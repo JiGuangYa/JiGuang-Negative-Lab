@@ -1,4 +1,5 @@
 import Foundation
+import JNLCore
 
 enum LibrarySection: String, CaseIterable, Identifiable, Codable {
     case roll
@@ -161,6 +162,8 @@ struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     var isConverted: Bool
     var isEdited: Bool
     var adjustments: FilmAdjustments
+    /// Optional so v0.3 and earlier libraries decode without migration.
+    var filmAnalysis: FilmAnalysis?
     /// Soft-delete marker. JNL never deletes the linked original from disk.
     var trashedAt: Date?
 
@@ -175,6 +178,7 @@ struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         isConverted: Bool = false,
         isEdited: Bool = false,
         adjustments: FilmAdjustments = FilmAdjustments(),
+        filmAnalysis: FilmAnalysis? = nil,
         trashedAt: Date? = nil
     ) {
         self.id = id
@@ -188,6 +192,7 @@ struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         self.isConverted = isConverted
         self.isEdited = isEdited
         self.adjustments = adjustments
+        self.filmAnalysis = filmAnalysis
         self.trashedAt = trashedAt
     }
 }
@@ -241,12 +246,4 @@ struct HistogramData: Sendable, Equatable {
         green: Array(repeating: 0, count: 64),
         blue: Array(repeating: 0, count: 64)
     )
-}
-
-struct FilmBaseColor: Sendable, Equatable {
-    var red: Double
-    var green: Double
-    var blue: Double
-
-    static let fallback = FilmBaseColor(red: 0.92, green: 0.62, blue: 0.58)
 }

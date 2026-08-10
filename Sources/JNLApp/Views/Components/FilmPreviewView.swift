@@ -1,3 +1,4 @@
+import JNLCore
 import SwiftUI
 
 @MainActor
@@ -35,14 +36,28 @@ struct FilmPreviewView: View {
     private var previewContent: some View {
         if let image = store.previewImage {
             GeometryReader { proxy in
+                let horizontalPadding = max(14, proxy.size.width * 0.035)
+                let verticalPadding = max(20, proxy.size.height * 0.08)
+                let availableSize = CGSize(
+                    width: max(1, proxy.size.width - horizontalPadding * 2),
+                    height: max(1, proxy.size.height - verticalPadding * 2)
+                )
+                let fittedSize = aspectFit(image.size, inside: availableSize)
+
                 ZStack {
                     Color.black.opacity(0.36)
 
-                    Image(nsImage: image)
-                        .resizable()
-                        .interpolation(.high)
-                        .scaledToFit()
-                        .padding(store.selectedAsset?.adjustments.preserveSprockets == true ? 11 : 0)
+                    ZStack {
+                        Image(nsImage: image)
+                            .resizable()
+                            .interpolation(.high)
+                            .frame(width: fittedSize.width, height: fittedSize.height)
+
+                        if let guide = analysisGuideRect {
+                            analysisGuide(guide, canvas: fittedSize)
+                        }
+                    }
+                        .frame(width: fittedSize.width, height: fittedSize.height)
                         .scaleEffect(viewport.zoomScale)
                         .offset(viewport.panOffset)
                         .contentShape(Rectangle())
@@ -62,8 +77,6 @@ struct FilmPreviewView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
                 .shadow(color: .black.opacity(0.48), radius: 18, y: 7)
-                .padding(.horizontal, max(14, proxy.size.width * 0.035))
-                .padding(.vertical, max(20, proxy.size.height * 0.08))
             }
         } else if let asset = store.selectedAsset, store.isSourceMissing(asset) {
             ContentUnavailableView {
@@ -87,6 +100,57 @@ struct FilmPreviewView: View {
                 .controlSize(.small)
                 .foregroundStyle(AppTheme.secondaryLabel)
         }
+    }
+
+    private var analysisGuideRect: NormalizedRect? {
+        guard
+            store.showFilmAnalysisOverlay,
+            store.selectedAsset?.adjustments.preserveSprockets == true,
+            let analysis = store.filmAnalysis,
+            let adjustments = store.selectedAsset?.adjustments
+        else { return nil }
+
+        let displayRect = NormalizedRect(
+            x: analysis.aperture.x,
+            y: 1 - analysis.aperture.maxY,
+            width: analysis.aperture.width,
+            height: analysis.aperture.height
+        )
+        return displayRect.oriented(
+            quarterTurns: adjustments.rotationQuarterTurns ?? 0,
+            horizontallyFlipped: adjustments.isHorizontallyFlipped == true
+        )
+    }
+
+    private func analysisGuide(_ rect: NormalizedRect, canvas: CGSize) -> some View {
+        let width = max(1, canvas.width * rect.width)
+        let height = max(1, canvas.height * rect.height)
+        let centerX = canvas.width * (rect.x + rect.width / 2)
+        let centerY = canvas.height * (rect.y + rect.height / 2)
+
+        return ZStack(alignment: .topLeading) {
+            Rectangle()
+                .fill(AppTheme.accent.opacity(0.055))
+            Rectangle()
+                .strokeBorder(AppTheme.accent.opacity(0.95), style: StrokeStyle(lineWidth: 1.5, dash: [7, 4]))
+            Text("自动画幅 \(Int(((store.filmAnalysis?.confidence ?? 0) * 100).rounded()))%")
+                .font(.system(size: 9, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 6)
+                .frame(height: 19)
+                .background(AppTheme.accent.opacity(0.86), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .padding(6)
+        }
+        .frame(width: width, height: height)
+        .position(x: centerX, y: centerY)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func aspectFit(_ source: CGSize, inside bounds: CGSize) -> CGSize {
+        guard source.width > 0, source.height > 0 else { return bounds }
+        let scale = min(bounds.width / source.width, bounds.height / source.height)
+        return CGSize(width: source.width * scale, height: source.height * scale)
     }
 
     private var previewHeader: some View {

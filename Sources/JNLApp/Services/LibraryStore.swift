@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import Foundation
+import JNLCore
 import UniformTypeIdentifiers
 
 @MainActor
@@ -17,6 +18,8 @@ final class LibraryStore: ObservableObject {
     @Published var histogram: HistogramData = .empty
     @Published var metadata = ImageMetadata()
     @Published var filmBase = FilmBaseColor.fallback
+    @Published var filmAnalysis: FilmAnalysis?
+    @Published var showFilmAnalysisOverlay = false
     @Published var isRendering = false
     @Published var statusMessage = "准备就绪"
     @Published var showingError: String?
@@ -319,11 +322,25 @@ final class LibraryStore: ObservableObject {
         guard selectedSection != .trash else { return }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
+            asset.filmAnalysis = nil
             asset.isConverted = true
             asset.isEdited = true
         }
+        filmAnalysis = nil
         statusMessage = "正在分析片基色罩…"
         schedulePreviewRender()
+    }
+
+    func reanalyzeSelectedFilm() {
+        guard let asset = selectedAsset, asset.isConverted, selectedSection != .trash else { return }
+        mutateAsset(asset.id) { $0.filmAnalysis = nil }
+        filmAnalysis = nil
+        showFilmAnalysisOverlay = true
+        saveLibrary()
+        statusMessage = "正在重新识别画幅与片基…"
+        Task { [weak self] in
+            await self?.renderSelectedPreview(forceAnalysis: true)
+        }
     }
 
     func resetSelected() {
@@ -336,6 +353,7 @@ final class LibraryStore: ObservableObject {
         for id in ids {
             mutateAsset(id) { asset in
                 asset.adjustments = FilmAdjustments()
+                asset.filmAnalysis = nil
                 asset.isConverted = false
                 asset.isEdited = false
             }
@@ -696,13 +714,14 @@ final class LibraryStore: ObservableObject {
             batchState.currentFilename = asset.filename
 
             do {
-                let image = try await pipeline.thumbnail(for: asset)
+                let frame = try await pipeline.thumbnailFrame(for: asset)
                 if Task.isCancelled { break }
                 mutateAsset(id) { storedAsset in
                     storedAsset.isConverted = true
                     storedAsset.isEdited = true
+                    storedAsset.filmAnalysis = frame.analysis
                 }
-                thumbnails[id] = NSImage(cgImage: image, size: .zero)
+                thumbnails[id] = NSImage(cgImage: frame.image, size: .zero)
             } catch {
                 failures += 1
             }
@@ -770,7 +789,7 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    func renderSelectedPreview() async {
+    func renderSelectedPreview(forceAnalysis: Bool = false) async {
         guard let asset = selectedAsset else {
             clearPreview(message: "未选择照片")
             return
@@ -796,7 +815,7 @@ final class LibraryStore: ObservableObject {
             }
         }
         do {
-            async let rendered = pipeline.preview(for: renderAsset)
+            async let rendered = pipeline.preview(for: renderAsset, forceAnalysis: forceAnalysis)
             async let loadedMetadata = pipeline.metadata(for: asset.url)
             let (frame, metadataValue) = try await (rendered, loadedMetadata)
             guard asset.id == selectedAssetID, generation == previewGeneration else { return }
@@ -805,11 +824,19 @@ final class LibraryStore: ObservableObject {
             filmBase = frame.filmBase
             metadata = metadataValue
             if !isShowingOriginal {
+                filmAnalysis = frame.analysis
+                if let analysis = frame.analysis,
+                   asset.filmAnalysis != analysis {
+                    mutateAsset(asset.id) { $0.filmAnalysis = analysis }
+                    saveLibrary()
+                }
+            }
+            if !isShowingOriginal {
                 thumbnails[asset.id] = NSImage(cgImage: frame.image, size: .zero)
             }
             statusMessage = isShowingOriginal
                 ? "正在对比未调整原片"
-                : (asset.isConverted ? "色罩已中和" : "显示原始负片")
+                : (asset.isConverted ? analysisStatusMessage : "显示原始负片")
         } catch {
             showingError = error.localizedDescription
             previewImage = nil
@@ -921,9 +948,16 @@ final class LibraryStore: ObservableObject {
         previewImage = nil
         histogram = .empty
         metadata = ImageMetadata()
+        filmAnalysis = nil
+        showFilmAnalysisOverlay = false
         isShowingOriginal = false
         isRendering = false
         statusMessage = message
+    }
+
+    private var analysisStatusMessage: String {
+        guard let filmAnalysis else { return "色罩已中和" }
+        return "画幅识别 \(Int((filmAnalysis.confidence * 100).rounded()))% · 色罩已中和"
     }
 
     private func mutateAsset(_ id: UUID, _ mutation: (inout FilmAsset) -> Void) {
@@ -1006,6 +1040,16 @@ final class LibraryStore: ObservableObject {
     }
 
     private var libraryURL: URL {
+        if let override = ProcessInfo.processInfo.environment["JNL_LIBRARY_PATH"],
+           !override.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let url = URL(fileURLWithPath: override).standardizedFileURL
+            try? FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            return url
+        }
+
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("JiGuang Negative Lab", isDirectory: true)
         try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)

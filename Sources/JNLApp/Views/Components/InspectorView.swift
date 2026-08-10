@@ -1,3 +1,4 @@
+import JNLCore
 import SwiftUI
 
 struct InspectorView: View {
@@ -10,6 +11,9 @@ struct InspectorView: View {
                     metadataSection
                     Divider().overlay(AppTheme.divider)
                     conversionSection
+                    Divider().overlay(AppTheme.divider)
+                    filmAnalysisSection
+                        .disabled(store.isBatchRunning || store.selectedSection == .trash || selectedSourceMissing)
                     Divider().overlay(AppTheme.divider)
                     adjustmentSection
                         .disabled(store.isBatchRunning || store.selectedSection == .trash || selectedSourceMissing)
@@ -142,6 +146,94 @@ struct InspectorView: View {
                 .font(.system(size: 9.5))
                 .foregroundStyle(AppTheme.tertiaryLabel)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var filmAnalysisSection: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Text("片基与画幅")
+                    .font(.system(size: 12, weight: .semibold))
+                Spacer()
+                if let analysis = store.filmAnalysis {
+                    Label(analysisHealth(analysis), systemImage: analysisHealthSymbol(analysis))
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(analysisHealthColor(analysis))
+                }
+            }
+
+            if let analysis = store.filmAnalysis {
+                HStack(spacing: 8) {
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(
+                            Color(
+                                red: analysis.filmBase.red,
+                                green: analysis.filmBase.green,
+                                blue: analysis.filmBase.blue
+                            )
+                        )
+                        .frame(width: 28, height: 22)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.20), lineWidth: 0.7)
+                        }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("自动片基色")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(AppTheme.label)
+                        Text("采样 \(analysis.filmBaseSampleCount) 点")
+                            .font(.system(size: 9))
+                            .foregroundStyle(AppTheme.tertiaryLabel)
+                    }
+                    Spacer()
+                    Text("\(Int((analysis.aperture.width * 100).rounded())) × \(Int((analysis.aperture.height * 100).rounded()))%")
+                        .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(AppTheme.secondaryLabel)
+                }
+
+                HStack {
+                    Text("信号端点")
+                        .foregroundStyle(AppTheme.secondaryLabel)
+                    Spacer()
+                    Text(
+                        String(
+                            format: "Dmin %.3f · Dmax %.3f",
+                            analysis.high.average,
+                            analysis.low.average
+                        )
+                    )
+                    .fontDesign(.monospaced)
+                    .foregroundStyle(AppTheme.label)
+                }
+                .font(.system(size: 9.5))
+
+                HStack(spacing: 7) {
+                    Button {
+                        store.showFilmAnalysisOverlay.toggle()
+                    } label: {
+                        Label(
+                            store.showFilmAnalysisOverlay ? "隐藏边界" : "检查边界",
+                            systemImage: store.showFilmAnalysisOverlay ? "eye.slash" : "rectangle.dashed"
+                        )
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    .disabled(store.selectedAsset?.adjustments.preserveSprockets != true)
+
+                    Button("重新分析") {
+                        store.reanalyzeSelectedFilm()
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                }
+            } else {
+                Text(store.selectedAsset?.isConverted == true ? "正在生成画幅与片基分析…" : "一键去色罩后会自动识别主体边界、片基色与信号端点。")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -357,6 +449,20 @@ struct InspectorView: View {
         case .charcoal: .black
         case .transparent: .gray.opacity(0.4)
         }
+    }
+
+    private func analysisHealth(_ analysis: FilmAnalysis) -> String {
+        if analysis.confidence >= 0.55 { return "可靠 \(Int((analysis.confidence * 100).rounded()))%" }
+        if analysis.confidence >= 0.18 { return "可用 \(Int((analysis.confidence * 100).rounded()))%" }
+        return "安全回退"
+    }
+
+    private func analysisHealthSymbol(_ analysis: FilmAnalysis) -> String {
+        analysis.confidence >= 0.55 ? "checkmark.circle.fill" : "exclamationmark.circle.fill"
+    }
+
+    private func analysisHealthColor(_ analysis: FilmAnalysis) -> Color {
+        analysis.confidence >= 0.55 ? AppTheme.success : .orange
     }
 }
 

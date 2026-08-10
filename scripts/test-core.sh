@@ -7,9 +7,23 @@ mkdir -p "$diagnostics_dir"
 
 xcrun swiftc \
   -parse-as-library \
+  -emit-module \
+  -emit-library \
+  -module-name JNLCore \
+  "$project_dir/Sources/JNLCore/FilmAnalysis.swift" \
+  -emit-module-path "$diagnostics_dir/JNLCore.swiftmodule" \
+  -o "$diagnostics_dir/libJNLCore.dylib"
+
+xcrun swiftc \
+  -parse-as-library \
   "$project_dir/Sources/JNLApp/Models/FilmModels.swift" \
   "$project_dir/Sources/JNLApp/Services/ImagePipeline.swift" \
   "$project_dir/Tests/JNLCoreDiagnostics.swift" \
+  -I "$diagnostics_dir" \
+  -L "$diagnostics_dir" \
+  -lJNLCore \
+  -Xlinker -rpath \
+  -Xlinker "$diagnostics_dir" \
   -framework AppKit \
   -framework CoreImage \
   -framework ImageIO \

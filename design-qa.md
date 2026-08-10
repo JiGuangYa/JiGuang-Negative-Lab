@@ -1,4 +1,4 @@
-# JNL macOS 0.3.0 Design QA
+# JNL macOS 0.4.0 Design QA
 
 ## Evidence
 
@@ -9,6 +9,9 @@
 - Trash screenshot: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.3.0-trash.png`
 - Normalized implementation: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.3.0-normalized.png`
 - Full-view comparison: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/reference-vs-implementation-v0.3.0.png`
+- v0.4 analysis inspector: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.4.0-analysis.png`
+- v0.4 boundary overlay: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.4.0-boundary.png`
+- v0.3/v0.4 same-state regression: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/v0.3-vs-v0.4-analysis.png`
 - Focused inspector comparison: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/focused-inspector-comparison-v0.2.0.png`
 - Source pixels: 1487 × 1058 at 1×.
 - Implementation viewport: 1195 × 850 logical points at 2×; the window content is 2390 × 1700 pixels inside the captured shadow.
@@ -71,6 +74,16 @@ The inspector was compared separately because full-view text and slider spacing 
 - State evidence: original comparison, 90° rotation and trash/restore screenshots listed above. The personal library JSON hash remained `a0dfa342f79ccc1d56d7571651a6f10cf534feb5967509e6d22b02d450b87c0d` before and after UI regression.
 - No remaining actionable P0/P1/P2 visual or interaction findings.
 
+### Pass 6 — v0.4.0 automatic frame analysis passed
+
+- Replaced fixed sprocket/aperture ratios with an automatic long-edge detector and persisted Dmin/Dmax, channel gamma, film-base color, sample counts and confidence.
+- First implementation detected the bright outer carrier line at the right as the aperture edge, producing a visibly washed-out positive. This was a `[P1]` image-quality regression and was rejected against the published v0.3 binary.
+- The final detector stops at the 35mm image-side boundary and samples inside it. On the real NEF it reports `77.2% × 75.8%`, `95%` confidence and about 1,000 valid film-base samples; tonal endpoints are back within the v0.3 baseline.
+- The dashed boundary guide was exercised in landscape and after a 90° rotation. It follows non-destructive orientation state and never enters the rendered/exported image.
+- Reanalysis changed the persisted analysis timestamp and reproduced the same boundary. UI QA ran against a temporary library path; the personal library hash remained `a0dfa342f79ccc1d56d7571651a6f10cf534feb5967509e6d22b02d450b87c0d`.
+- Final same-state evidence: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/v0.3-vs-v0.4-analysis.png`; boundary evidence: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.4.0-boundary.png`.
+- No remaining actionable P0/P1/P2 visual or interaction findings.
+
 ## Follow-up Polish
 
 - `[P3]` Replace the compatibility Core Image kernel-language implementation with a precompiled Metal CI kernel after the full Xcode toolchain is installed; current macOS 27 runtime behavior is correct, but the compatibility initializer emits a deprecation warning.
@@ -83,6 +96,7 @@ The inspector was compared separately because full-view text and slider spacing 
 - [x] Verify inspector typography, sliders, colors, and sprocket controls in a focused comparison.
 - [x] Exercise selection, multi-selection, conversion, reset, batch export, status, RAW decode, and histogram paths.
 - [x] Exercise original comparison, zoom/fit, rotation, soft trash/restore, offline-record preservation and relink-safe persistence.
+- [x] Exercise automatic aperture detection, Dmin/Dmax persistence, low-confidence fallback, dynamic no-sprocket crop, reanalysis and orientation-aware boundary overlay.
 - [x] Resolve all P0/P1/P2 findings.
 
 final result: passed

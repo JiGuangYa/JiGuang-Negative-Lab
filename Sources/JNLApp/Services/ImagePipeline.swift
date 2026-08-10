@@ -2,6 +2,7 @@ import AppKit
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import ImageIO
+import JNLCore
 import Metal
 import UniformTypeIdentifiers
 
@@ -25,6 +26,12 @@ struct RenderedFrame: @unchecked Sendable {
     var image: CGImage
     var histogram: HistogramData
     var filmBase: FilmBaseColor
+    var analysis: FilmAnalysis?
+}
+
+struct RenderedThumbnail: @unchecked Sendable {
+    var image: CGImage
+    var analysis: FilmAnalysis?
 }
 
 private struct NegativeProfile: Sendable {
@@ -33,12 +40,16 @@ private struct NegativeProfile: Sendable {
     var channelGamma: SIMD3<Double>
     var filmBase: FilmBaseColor
 
-    static let fallback = NegativeProfile(
-        low: SIMD3(0.20, 0.05, 0.20),
-        high: SIMD3(0.88, 0.72, 0.78),
-        channelGamma: SIMD3(repeating: 1),
-        filmBase: .fallback
-    )
+    init(analysis: FilmAnalysis) {
+        low = SIMD3(analysis.low.red, analysis.low.green, analysis.low.blue)
+        high = SIMD3(analysis.high.red, analysis.high.green, analysis.high.blue)
+        channelGamma = SIMD3(
+            analysis.channelGamma.red,
+            analysis.channelGamma.green,
+            analysis.channelGamma.blue
+        )
+        filmBase = analysis.filmBase
+    }
 }
 
 actor ImagePipeline {
@@ -74,19 +85,31 @@ actor ImagePipeline {
     }
 
     func thumbnail(for asset: FilmAsset, maxDimension: CGFloat = 240) throws -> CGImage {
-        let source = try sourceImage(at: asset.url, maxDimension: maxDimension)
-        let rendered = process(source, asset: asset, estimateBase: asset.isConverted)
-        return try makeCGImage(rendered.image, maxDimension: maxDimension)
+        try thumbnailFrame(for: asset, maxDimension: maxDimension).image
     }
 
-    func preview(for asset: FilmAsset, maxDimension: CGFloat = 1_800) throws -> RenderedFrame {
+    func thumbnailFrame(for asset: FilmAsset, maxDimension: CGFloat = 240) throws -> RenderedThumbnail {
         let source = try sourceImage(at: asset.url, maxDimension: maxDimension)
-        let rendered = process(source, asset: asset, estimateBase: asset.isConverted)
+        let rendered = process(source, asset: asset)
+        return RenderedThumbnail(
+            image: try makeCGImage(rendered.image, maxDimension: maxDimension),
+            analysis: rendered.analysis
+        )
+    }
+
+    func preview(
+        for asset: FilmAsset,
+        maxDimension: CGFloat = 1_800,
+        forceAnalysis: Bool = false
+    ) throws -> RenderedFrame {
+        let source = try sourceImage(at: asset.url, maxDimension: maxDimension)
+        let rendered = process(source, asset: asset, forceAnalysis: forceAnalysis)
         let image = try makeCGImage(rendered.image, maxDimension: maxDimension)
         return RenderedFrame(
             image: image,
             histogram: histogram(from: rendered.image),
-            filmBase: rendered.base
+            filmBase: rendered.analysis?.filmBase ?? .fallback,
+            analysis: rendered.analysis
         )
     }
 
@@ -120,7 +143,7 @@ actor ImagePipeline {
         quality: Double = 0.95
     ) throws {
         let source = try sourceImage(at: asset.url, maxDimension: nil)
-        let rendered = process(source, asset: asset, estimateBase: asset.isConverted)
+        let rendered = process(source, asset: asset)
         let finalImage = try makeCGImage(rendered.image, maxDimension: nil)
 
         guard
@@ -179,15 +202,27 @@ actor ImagePipeline {
     private func process(
         _ source: CIImage,
         asset: FilmAsset,
-        estimateBase: Bool
-    ) -> (image: CIImage, base: FilmBaseColor) {
+        forceAnalysis: Bool = false
+    ) -> (image: CIImage, analysis: FilmAnalysis?) {
         var image = source
-        var base = FilmBaseColor.fallback
+        var analysis: FilmAnalysis?
 
         if asset.isConverted {
-            let profile = estimateBase ? analyzeNegative(image) : .fallback
-            base = profile.filmBase
-            image = developNegative(image, profile: profile, adjustments: asset.adjustments)
+            let resolvedAnalysis: FilmAnalysis
+            if !forceAnalysis,
+               let stored = asset.filmAnalysis,
+               stored.version == FilmAnalysis.currentVersion {
+                resolvedAnalysis = stored
+            } else {
+                resolvedAnalysis = analyzeNegative(image)
+            }
+            analysis = resolvedAnalysis
+            image = developNegative(
+                image,
+                profile: NegativeProfile(analysis: resolvedAnalysis),
+                aperture: resolvedAnalysis.aperture,
+                adjustments: asset.adjustments
+            )
         }
 
         let adjustments = asset.adjustments
@@ -224,11 +259,12 @@ actor ImagePipeline {
 
         if !adjustments.preserveSprockets {
             let extent = image.extent
+            let aperture = analysis?.aperture ?? .nearlyFullFrame
             let crop = CGRect(
-                x: extent.minX + extent.width * 0.125,
-                y: extent.minY + extent.height * 0.17,
-                width: extent.width * 0.75,
-                height: extent.height * 0.66
+                x: extent.minX + extent.width * aperture.x,
+                y: extent.minY + extent.height * aperture.y,
+                width: extent.width * aperture.width,
+                height: extent.height * aperture.height
             )
             image = image.cropped(to: crop)
         }
@@ -249,12 +285,13 @@ actor ImagePipeline {
             image = image.oriented(.upMirrored)
         }
 
-        return (image, base)
+        return (image, analysis)
     }
 
     private func developNegative(
         _ image: CIImage,
         profile: NegativeProfile,
+        aperture: NormalizedRect,
         adjustments: FilmAdjustments
     ) -> CIImage {
         guard let negativeKernel else {
@@ -289,6 +326,7 @@ actor ImagePipeline {
             ),
             0.42,
             CIVector(x: extent.minX, y: extent.minY, z: extent.width, w: extent.height),
+            CIVector(x: aperture.x, y: aperture.y, z: aperture.width, w: aperture.height),
             adjustments.preserveSprockets ? 1.0 : 0.0,
             CIVector(x: borderColor.x, y: borderColor.y, z: borderColor.z, w: 1),
             CIVector(x: paperColor.x, y: paperColor.y, z: paperColor.z, w: 1)
@@ -297,7 +335,9 @@ actor ImagePipeline {
         return negativeKernel.apply(extent: extent, arguments: arguments) ?? image
     }
 
-    private func analyzeNegative(_ image: CIImage) -> NegativeProfile {
+    private func analyzeNegative(_ image: CIImage) -> FilmAnalysis {
+        // Keep the established 4:3 analysis raster so tonal percentiles remain
+        // stable across upgrades while the new core detects its aperture.
         let width = 128
         let height = 96
         let extent = image.extent
@@ -324,108 +364,7 @@ actor ImagePipeline {
             colorSpace: analysisColorSpace
         )
 
-        var roiRed: [Double] = []
-        var roiGreen: [Double] = []
-        var roiBlue: [Double] = []
-        var baseRed: [Double] = []
-        var baseGreen: [Double] = []
-        var baseBlue: [Double] = []
-
-        for y in 0..<height {
-            for x in 0..<width {
-                let offset = (y * width + x) * 4
-                let r = sRGBEncode(Double(pixels[offset]) / 255)
-                let g = sRGBEncode(Double(pixels[offset + 1]) / 255)
-                let b = sRGBEncode(Double(pixels[offset + 2]) / 255)
-
-                let normalizedX = Double(x) / Double(width - 1)
-                let normalizedY = Double(y) / Double(height - 1)
-                let isAperture = normalizedX > 0.18 && normalizedX < 0.94
-                    && normalizedY > 0.13 && normalizedY < 0.87
-
-                if isAperture {
-                    roiRed.append(r)
-                    roiGreen.append(g)
-                    roiBlue.append(b)
-                }
-
-                let isFilmBand = normalizedX > 0.16 && normalizedX < 0.96
-                    && (normalizedY < 0.115 || normalizedY > 0.885)
-                let maximum = max(r, g, b)
-                let minimum = min(r, g, b)
-                let saturation = maximum - minimum
-
-                if isFilmBand,
-                   r > 0.48,
-                   maximum < 0.995,
-                   saturation > 0.14,
-                   r - b > 0.16 {
-                    baseRed.append(r)
-                    baseGreen.append(g)
-                    baseBlue.append(b)
-                }
-            }
-        }
-
-        guard roiRed.count > 200 else { return .fallback }
-
-        let low = SIMD3(
-            percentile(roiRed, fraction: 0.005),
-            percentile(roiGreen, fraction: 0.005),
-            percentile(roiBlue, fraction: 0.005)
-        )
-        let high = SIMD3(
-            percentile(roiRed, fraction: 0.995),
-            percentile(roiGreen, fraction: 0.995),
-            percentile(roiBlue, fraction: 0.995)
-        )
-        let median = SIMD3(
-            percentile(roiRed, fraction: 0.50),
-            percentile(roiGreen, fraction: 0.50),
-            percentile(roiBlue, fraction: 0.50)
-        )
-        let normalizedMedian = SIMD3(
-            clamp((high.x - median.x) / max(high.x - low.x, 0.001), 0.01, 0.99),
-            clamp((high.y - median.y) / max(high.y - low.y, 0.001), 0.01, 0.99),
-            clamp((high.z - median.z) / max(high.z - low.z, 0.001), 0.01, 0.99)
-        )
-        let targetMedian = clamp(
-            (normalizedMedian.x + normalizedMedian.y + normalizedMedian.z) / 3,
-            0.18,
-            0.82
-        )
-        let gamma = SIMD3(
-            clamp(log(targetMedian) / log(normalizedMedian.x), 0.50, 2.40),
-            clamp(log(targetMedian) / log(normalizedMedian.y), 0.50, 2.40),
-            clamp(log(targetMedian) / log(normalizedMedian.z), 0.50, 2.40)
-        )
-
-        let filmBase: FilmBaseColor
-        if baseRed.count > 20 {
-            filmBase = FilmBaseColor(
-                red: percentile(baseRed, fraction: 0.75),
-                green: percentile(baseGreen, fraction: 0.75),
-                blue: percentile(baseBlue, fraction: 0.75)
-            )
-        } else {
-            filmBase = .fallback
-        }
-
-        return NegativeProfile(
-            low: low,
-            high: high,
-            channelGamma: gamma,
-            filmBase: filmBase
-        )
-    }
-
-    private func sRGBEncode(_ linear: Double) -> Double {
-        if linear <= 0.003_130_8 { return max(0, linear) * 12.92 }
-        return 1.055 * pow(max(0, linear), 1 / 2.4) - 0.055
-    }
-
-    private func clamp(_ value: Double, _ lower: Double, _ upper: Double) -> Double {
-        min(upper, max(lower, value))
+        return FilmFrameAnalyzer.analyze(rgba8: pixels, width: width, height: height)
     }
 
     private func histogram(from image: CIImage) -> HistogramData {
@@ -491,12 +430,6 @@ actor ImagePipeline {
         return result
     }
 
-    private func percentile(_ values: [Double], fraction: Double) -> Double {
-        let sorted = values.sorted()
-        let index = min(sorted.count - 1, max(0, Int(Double(sorted.count - 1) * fraction)))
-        return sorted[index]
-    }
-
     private static let negativeKernelSource = """
     kernel vec4 jnlNegative(
         __sample pixel,
@@ -505,6 +438,7 @@ actor ImagePipeline {
         vec4 curveGamma,
         float saturation,
         vec4 bounds,
+        vec4 aperture,
         float preserveSprockets,
         vec4 borderColor,
         vec4 paperColor
@@ -526,7 +460,8 @@ actor ImagePipeline {
 
         vec2 uv = (destCoord() - bounds.xy) / bounds.zw;
         if (preserveSprockets > 0.5 &&
-            (uv.x < 0.18 || uv.x > 0.94 || uv.y < 0.13 || uv.y > 0.87)) {
+            (uv.x < aperture.x || uv.x > aperture.x + aperture.z ||
+             uv.y < aperture.y || uv.y > aperture.y + aperture.w)) {
             float sourceLuma = dot(perceptual, vec3(0.2126, 0.7152, 0.0722));
             float sourceChroma = max(perceptual.r, max(perceptual.g, perceptual.b))
                 - min(perceptual.r, min(perceptual.g, perceptual.b));

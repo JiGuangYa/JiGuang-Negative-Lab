@@ -9,11 +9,17 @@ let package = Package(
         .macOS(.v27)
     ],
     products: [
+        .library(name: "JNLCore", targets: ["JNLCore"]),
         .executable(name: "JiGuangNegativeLab", targets: ["JNLApp"])
     ],
     targets: [
+        .target(
+            name: "JNLCore",
+            path: "Sources/JNLCore"
+        ),
         .executableTarget(
             name: "JNLApp",
+            dependencies: ["JNLCore"],
             path: "Sources/JNLApp"
         )
     ]

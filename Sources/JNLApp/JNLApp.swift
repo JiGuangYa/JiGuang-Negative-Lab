@@ -99,6 +99,21 @@ struct JiGuangNegativeLabApp: App {
                 }
                 .disabled(!store.canDevelopSelection || store.isBatchRunning)
 
+                Button("重新分析画幅与片基") {
+                    store.reanalyzeSelectedFilm()
+                }
+                .disabled(
+                    !store.canDevelopSelection
+                        || store.selectedAsset?.isConverted != true
+                        || store.isBatchRunning
+                )
+
+                Toggle("显示自动画幅边界", isOn: $store.showFilmAnalysisOverlay)
+                    .disabled(
+                        store.filmAnalysis == nil
+                            || store.selectedAsset?.adjustments.preserveSprockets != true
+                    )
+
                 Divider()
 
                 Button("批量去色罩") {

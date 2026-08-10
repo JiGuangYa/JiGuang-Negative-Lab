@@ -1,4 +1,5 @@
 import Foundation
+import JNLCore
 import UniformTypeIdentifiers
 
 private enum DiagnosticFailure: LocalizedError {
@@ -38,6 +39,27 @@ struct JNLCoreDiagnostics {
         try require(decodedManagedAsset.adjustments.rotationQuarterTurns == 1, "旋转状态持久化失败")
         try require(decodedManagedAsset.adjustments.isHorizontallyFlipped == true, "翻转状态持久化失败")
 
+        let expectedAperture = NormalizedRect(x: 0.18, y: 0.14, width: 0.76, height: 0.73)
+        let synthetic = syntheticNegative(width: 160, height: 120, aperture: expectedAperture)
+        let syntheticAnalysis = FilmFrameAnalyzer.analyze(rgba8: synthetic, width: 160, height: 120)
+        try require(syntheticAnalysis.confidence >= 0.18, "合成底片画幅识别置信度过低")
+        try require(abs(syntheticAnalysis.aperture.x - expectedAperture.x) < 0.07, "合成底片左边界识别异常")
+        try require(abs(syntheticAnalysis.aperture.y - expectedAperture.y) < 0.07, "合成底片上边界识别异常")
+        try require(abs(syntheticAnalysis.aperture.maxX - expectedAperture.maxX) < 0.07, "合成底片右边界识别异常")
+        try require(abs(syntheticAnalysis.aperture.maxY - expectedAperture.maxY) < 0.07, "合成底片下边界识别异常")
+        try require(syntheticAnalysis.apertureSampleCount > 4_000, "合成底片主体采样不足")
+
+        let flatPixels = [UInt8](repeating: 112, count: 160 * 120 * 4)
+        let flatAnalysis = FilmFrameAnalyzer.analyze(rgba8: flatPixels, width: 160, height: 120)
+        try require(flatAnalysis.confidence < 0.18, "无边界图像不应报告可靠画幅")
+        try require(flatAnalysis.aperture == .nearlyFullFrame, "无边界图像应安全回退为近全画面")
+
+        var analysisAsset = FilmAsset(url: source)
+        analysisAsset.filmAnalysis = syntheticAnalysis
+        let analysisData = try JSONEncoder().encode(analysisAsset)
+        let decodedAnalysisAsset = try JSONDecoder().decode(FilmAsset.self, from: analysisData)
+        try require(decodedAnalysisAsset.filmAnalysis == syntheticAnalysis, "片基分析持久化失败")
+
         let batch = BatchOperationState(
             kind: .conversion,
             total: 8,
@@ -54,12 +76,58 @@ struct JNLCoreDiagnostics {
             var asset = FilmAsset(url: sample)
             asset.isConverted = true
             let pipeline = ImagePipeline()
+            let thumbnailFrame = try await pipeline.thumbnailFrame(for: asset)
             let frame = try await pipeline.preview(for: asset, maxDimension: 900)
             try require(frame.image.width > 500, "NEF 显影宽度异常")
             try require(frame.image.height > 300, "NEF 显影高度异常")
             try require(frame.histogram.red.contains { $0 > 0 }, "红通道直方图为空")
             try require(frame.histogram.green.contains { $0 > 0 }, "绿通道直方图为空")
             try require(frame.histogram.blue.contains { $0 > 0 }, "蓝通道直方图为空")
+            if let analysis = frame.analysis {
+                guard let thumbnailAnalysis = thumbnailFrame.analysis else {
+                    throw DiagnosticFailure.failed("真实 NEF 缩略图未生成片基分析")
+                }
+                try require(
+                    abs(thumbnailAnalysis.aperture.x - analysis.aperture.x) < 0.04
+                        && abs(thumbnailAnalysis.aperture.y - analysis.aperture.y) < 0.04
+                        && abs(thumbnailAnalysis.aperture.width - analysis.aperture.width) < 0.04
+                        && abs(thumbnailAnalysis.aperture.height - analysis.aperture.height) < 0.04,
+                    "缩略图与预览的自动画幅不一致"
+                )
+                try require(
+                    abs(thumbnailAnalysis.low.average - analysis.low.average) < 0.08
+                        && abs(thumbnailAnalysis.high.average - analysis.high.average) < 0.08,
+                    "缩略图与预览的 Dmin/Dmax 分析不一致"
+                )
+                try require(analysis.apertureSampleCount > 1_000, "真实 NEF 画幅采样不足")
+                try require(analysis.aperture.width > 0.50, "真实 NEF 画幅宽度异常")
+                try require(analysis.aperture.height > 0.45, "真实 NEF 画幅高度异常")
+                print(
+                    String(
+                        format: "✓ 自动画幅 %.1f%% × %.1f%%，置信度 %.0f%%，片基采样 %d 点",
+                        analysis.aperture.width * 100,
+                        analysis.aperture.height * 100,
+                        analysis.confidence * 100,
+                        analysis.filmBaseSampleCount
+                    )
+                )
+
+                asset.filmAnalysis = analysis
+                asset.adjustments.preserveSprockets = false
+                let croppedFrame = try await pipeline.preview(for: asset, maxDimension: 900)
+                try require(croppedFrame.image.width < frame.image.width, "关闭齿孔后应按自动画幅收窄图像")
+                try require(croppedFrame.image.height < frame.image.height, "关闭齿孔后应按自动画幅降低图像高度")
+                let expectedAspect = (
+                    Double(frame.image.width) * analysis.aperture.width
+                ) / (
+                    Double(frame.image.height) * analysis.aperture.height
+                )
+                let croppedAspect = Double(croppedFrame.image.width) / Double(croppedFrame.image.height)
+                try require(abs(croppedAspect - expectedAspect) < 0.03, "自动画幅裁切比例异常")
+                asset.adjustments.preserveSprockets = true
+            } else {
+                throw DiagnosticFailure.failed("真实 NEF 未生成片基分析")
+            }
 
             asset.adjustments.rotationQuarterTurns = 1
             let rotatedFrame = try await pipeline.preview(for: asset, maxDimension: 900)
@@ -88,5 +156,45 @@ struct JNLCoreDiagnostics {
 
     private static func require(_ condition: @autoclosure () -> Bool, _ message: String) throws {
         guard condition() else { throw DiagnosticFailure.failed(message) }
+    }
+
+    private static func syntheticNegative(
+        width: Int,
+        height: Int,
+        aperture: NormalizedRect
+    ) -> [UInt8] {
+        var pixels = [UInt8](repeating: 255, count: width * height * 4)
+        let minX = Int(aperture.x * Double(width))
+        let maxX = Int(aperture.maxX * Double(width))
+        let minY = Int(aperture.y * Double(height))
+        let maxY = Int(aperture.maxY * Double(height))
+
+        for y in 0..<height {
+            for x in 0..<width {
+                let offset = (y * width + x) * 4
+                let inAperture = x >= minX && x < maxX && y >= minY && y < maxY
+                if inAperture {
+                    pixels[offset] = UInt8(75 + (x * 3 + y) % 70)
+                    pixels[offset + 1] = UInt8(40 + (x + y * 2) % 58)
+                    pixels[offset + 2] = UInt8(62 + (x * 2 + y * 3) % 64)
+                } else {
+                    let isSprocketBand = y < minY || y >= maxY
+                    let isHole = isSprocketBand && x > minX && x < maxX
+                        && ((x - minX) / 10) % 2 == 0
+                        && (y < max(2, minY - 5) || y > min(height - 3, maxY + 4))
+                    if isHole {
+                        pixels[offset] = 245
+                        pixels[offset + 1] = 245
+                        pixels[offset + 2] = 242
+                    } else {
+                        pixels[offset] = 205
+                        pixels[offset + 1] = 112
+                        pixels[offset + 2] = 82
+                    }
+                }
+                pixels[offset + 3] = 255
+            }
+        }
+        return pixels
     }
 }
