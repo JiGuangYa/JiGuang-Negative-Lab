@@ -17,15 +17,12 @@ var products: [Product] = [
     .executable(name: "jnl-core-cli", targets: ["JNLCoreCLI"])
 ]
 
+var cliDependencies: [Target.Dependency] = ["JNLCore"]
+
 var targets: [Target] = [
     .target(
         name: "JNLCore",
         path: "Sources/JNLCore"
-    ),
-    .executableTarget(
-        name: "JNLCoreCLI",
-        dependencies: ["JNLCore"],
-        path: "Sources/JNLCoreCLI"
     ),
     .testTarget(
         name: "JNLCoreTests",
@@ -33,6 +30,44 @@ var targets: [Target] = [
         path: "Tests/JNLCoreTests"
     )
 ]
+
+#if os(Windows)
+products.append(.library(name: "JNLWindowsImage", targets: ["JNLWindowsImage"]))
+cliDependencies.append("JNLWindowsImage")
+targets.append(
+    .target(
+        name: "CJNLWindowsImage",
+        path: "Sources/CJNLWindowsImage",
+        publicHeadersPath: "include",
+        linkerSettings: [
+            .linkedLibrary("ole32"),
+            .linkedLibrary("windowscodecs")
+        ]
+    )
+)
+targets.append(
+    .target(
+        name: "JNLWindowsImage",
+        dependencies: ["JNLCore", "CJNLWindowsImage"],
+        path: "Sources/JNLWindowsImage"
+    )
+)
+targets.append(
+    .testTarget(
+        name: "JNLWindowsImageTests",
+        dependencies: ["JNLWindowsImage"],
+        path: "Tests/JNLWindowsImageTests"
+    )
+)
+#endif
+
+targets.append(
+    .executableTarget(
+        name: "JNLCoreCLI",
+        dependencies: cliDependencies,
+        path: "Sources/JNLCoreCLI"
+    )
+)
 
 #if os(macOS)
 products.append(.executable(name: "JiGuangNegativeLab", targets: ["JNLApp"]))

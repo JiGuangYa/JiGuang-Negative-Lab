@@ -7,14 +7,20 @@ on:
       - Package.swift
       - Sources/JNLCore/**
       - Sources/JNLCoreCLI/**
+      - Sources/CJNLWindowsImage/**
+      - Sources/JNLWindowsImage/**
       - Tests/JNLCoreTests/**
+      - Tests/JNLWindowsImageTests/**
       - .github/workflows/jnlcore-windows.yml
   pull_request:
     paths:
       - Package.swift
       - Sources/JNLCore/**
       - Sources/JNLCoreCLI/**
+      - Sources/CJNLWindowsImage/**
+      - Sources/JNLWindowsImage/**
       - Tests/JNLCoreTests/**
+      - Tests/JNLWindowsImageTests/**
       - .github/workflows/jnlcore-windows.yml
 
 concurrency:
@@ -43,13 +49,20 @@ jobs:
           swift --version
           $package = swift package dump-package | ConvertFrom-Json
           $targetNames = @($package.targets | ForEach-Object { $_.name })
-          $expected = @("JNLCore", "JNLCoreCLI", "JNLCoreTests")
+          $expected = @(
+            "CJNLWindowsImage",
+            "JNLCore",
+            "JNLCoreCLI",
+            "JNLCoreTests",
+            "JNLWindowsImage",
+            "JNLWindowsImageTests"
+          )
           if (Compare-Object $targetNames $expected) {
             throw "Unexpected Windows targets: $($targetNames -join ', ')"
           }
 
-      - name: Run cross-platform unit tests
-        run: swift test --filter JNLCoreTests
+      - name: Run cross-platform and Windows image tests
+        run: swift test
 
       - name: Build and run verifier CLI
         shell: pwsh
@@ -63,4 +76,13 @@ jobs:
           }
           if (-not $report.flatImageUsedSafeFallback -or -not $report.ppmRoundTripPassed) {
             throw "JNLCore verifier safety checks did not pass"
+          }
+
+          $fixture = Join-Path $env:RUNNER_TEMP "jnl-wic-smoke.bmp"
+          $bytes = [Convert]::FromBase64String("Qk0+AAAAAAAAADYAAAAoAAAAAgAAAAEAAAABABgAAAAAAAgAAAATCwAAEwsAAAAAAAAAAAAAAAD/AP8AAAA=")
+          [IO.File]::WriteAllBytes($fixture, $bytes)
+          $imageReport = & $binary analyze-image $fixture | Out-String | ConvertFrom-Json
+          $imageReport | ConvertTo-Json -Depth 8
+          if ($imageReport.width -ne 2 -or $imageReport.height -ne 1) {
+            throw "WIC/CLI smoke test decoded unexpected dimensions"
           }

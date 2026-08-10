@@ -1,5 +1,8 @@
 import Foundation
 import JNLCore
+#if os(Windows)
+import JNLWindowsImage
+#endif
 
 private enum CLIError: Error, CustomStringConvertible {
     case usage
@@ -8,7 +11,11 @@ private enum CLIError: Error, CustomStringConvertible {
     var description: String {
         switch self {
         case .usage:
+            #if os(Windows)
+            "Usage: jnl-core-cli self-test | analyze <image.ppm> | analyze-image <image>"
+            #else
             "Usage: jnl-core-cli self-test | analyze <image.ppm>"
+            #endif
         case .selfTestFailed(let message):
             "JNLCore self-test failed: \(message)"
         }
@@ -49,6 +56,10 @@ private enum JNLCoreCLI {
             try runSelfTest()
         case "analyze" where arguments.count == 2:
             try analyze(path: arguments[1])
+        #if os(Windows)
+        case "analyze-image" where arguments.count == 2:
+            try analyzeWindowsImage(path: arguments[1])
+        #endif
         default:
             throw CLIError.usage
         }
@@ -57,6 +68,16 @@ private enum JNLCoreCLI {
     private static func analyze(path: String) throws {
         let data = try Data(contentsOf: URL(fileURLWithPath: path))
         let image = try PortablePixmap.decode(data)
+        try printAnalysis(image)
+    }
+
+    #if os(Windows)
+    private static func analyzeWindowsImage(path: String) throws {
+        try printAnalysis(WindowsImageDecoder.decode(path: path))
+    }
+    #endif
+
+    private static func printAnalysis(_ image: RGBA8Image) throws {
         let analysis = FilmFrameAnalyzer.analyze(
             rgba8: image.pixels,
             width: image.width,

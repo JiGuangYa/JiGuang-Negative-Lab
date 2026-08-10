@@ -1,0 +1,28 @@
+#ifndef CJNL_WINDOWS_IMAGE_H
+#define CJNL_WINDOWS_IMAGE_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/// Decodes the first frame through Windows Imaging Component into straight
+/// 8-bit RGBA pixels. The returned buffer must be released with
+/// `jnl_wic_free`. The return value is an HRESULT represented as `int32_t`.
+int32_t jnl_wic_decode_rgba8(
+    const char *utf8_path,
+    uint8_t **pixels,
+    uint32_t *width,
+    uint32_t *height,
+    size_t *length
+);
+
+void jnl_wic_free(void *buffer);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
