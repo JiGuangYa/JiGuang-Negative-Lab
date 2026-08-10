@@ -1,6 +1,6 @@
 # JNL cross-platform core
 
-JNL 0.7 keeps the deterministic analysis core shared and adds the first native Windows image-input and desktop-shell layer around it.
+JNL 0.8 shares both deterministic film analysis and a CPU reference negative developer, then displays that developed result in the native Windows shell.
 
 ## Shared now
 
@@ -10,10 +10,13 @@ JNL 0.7 keeps the deterministic analysis core shared and adds the first native W
 - Pure RGBA8 automatic aperture/film-base analysis.
 - Low-confidence near-full-frame fallback that avoids destructive subject cropping.
 - A dependency-free PPM P6 adapter for deterministic file-based verification.
-- A `jnl-core-cli` executable with `self-test` and `analyze <image.ppm>` commands.
-- Ten shared Swift Testing unit tests for analysis, automatic/manual geometry, legacy persistence and image-adapter behavior.
+- Explicit linear-sRGB versus encoded-sRGB RGBA8 input contracts.
+- A deterministic RGBA8 negative developer mirroring the macOS kernel's inversion, gamma, curve, saturation and sprocket-matte decisions.
+- A platform-independent preview resizer that bounds analysis and display memory.
+- A `jnl-core-cli` executable with `self-test`, `analyze` and `develop` commands.
+- Fifteen shared Swift Testing unit tests for analysis, geometry, persistence, image adapters and golden development pixels.
 - A Windows-only WIC adapter that converts built-in or installed-codec formats to straight RGBA8 pixels.
-- A Windows CLI `analyze-image` path and a native Win32 technical-preview shell.
+- Windows CLI `analyze-image`/`develop-image` paths and a native Win32 technical-preview shell with developed-image display.
 
 The target imports Foundation only. It does not import AppKit, SwiftUI, Core Image or Metal.
 
@@ -21,29 +24,30 @@ The target imports Foundation only. It does not import AppKit, SwiftUI, Core Ima
 
 | Environment | Compiler target | Verification |
 | --- | --- | --- |
-| macOS 27, Apple silicon | `arm64-apple-macos` | 10 shared tests, CLI self-test and real Nikon NEF integration diagnostics |
-| GitHub Windows Server 2022 | `x86_64-unknown-windows-msvc`, Swift 6.3.2 | 13 tests, WIC pixel fixture, CLI image analysis and hidden native-window smoke test |
+| macOS 27, Apple silicon | `arm64-apple-macos` | 15 shared tests, CLI self-test, app build and real Nikon NEF integration diagnostics |
+| GitHub Windows Server 2022 | `x86_64-unknown-windows-msvc`, Swift 6.3.2 | 18 tests, WIC fixture, CLI analysis/development and GDI hidden-window smoke test |
 
 The Windows workflow is defined in `.github/workflows/jnlcore-windows.yml`. It intentionally excludes the AppKit/SwiftUI application target and fails if it appears in the Windows package graph.
 
 ## Still macOS-specific
 
 - RAW decoding through `CIRAWFilter`.
-- GPU negative-development kernel and Display P3 rendering.
+- GPU negative-development and post-adjustment rendering in Display P3. Its base development settings now come from JNLCore.
 - JPEG/TIFF encoding and the SwiftUI library interface.
 
 ## Windows technical preview
 
 - Native WIC decoding for BMP, JPEG, PNG, GIF, ICO, TIFF, JPEG XR and DDS.
 - Optional DNG/camera RAW, HEIF and WebP decoding when the corresponding WIC extension is installed.
-- A native file picker and desktop window that report JNLCore aperture, confidence, sample counts and RGB endpoints.
-- No negative-development preview, managed library, non-destructive controls or export yet.
+- A native file picker and two-column desktop window that display a letterboxed developed image plus JNLCore analysis details.
+- Deterministic RGBA-to-BGRA GDI bitmap transfer with an explicit Swift-owned buffer lifecycle.
+- No managed library, manual-aperture UI, non-destructive controls or export yet.
 
 ## Windows path
 
-1. Port the negative-development kernel to a shared compute implementation and verify it against macOS golden images.
-2. Add image preview and reuse `JNLCore` persistence/manual-aperture models in the Windows library shell.
+1. Reuse `JNLCore` persistence/manual-aperture models in a Windows roll library and contact sheet.
+2. Add non-destructive controls around the shared settings and a background rendering queue.
 3. Add Windows color management, JPEG/TIFF export and per-roll library storage.
 4. Keep platform-native file pickers and UI while sharing deterministic image decisions.
 
-Windows application support is not yet claimed complete. Image input, shared analysis and a native shell now run on Windows; the render kernel, managed library and production desktop GUI remain future work.
+Windows application support is not yet claimed complete. Image input, shared analysis, reference development and native preview now run on Windows; the managed library, controls, export and production desktop GUI remain future work.

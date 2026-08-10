@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0 — 2026-08-10
+
+- 新增纯 Swift、无平台图像框架依赖的 `NegativeDeveloper`，将 macOS 负片内核的通道反相、伽马、S 曲线、降饱和齿孔/纸基规则抽成跨平台确定性参考显影器。
+- 显式区分线性 sRGB 与编码 sRGB 的 RGBA8 输入，Windows WIC/PPM 不再被二次应用传递曲线；macOS 保持 Core Image 线性分析路径。
+- 新增跨平台无依赖缩略图生成：Windows 分析限定为 384 像素长边，窗口预览限定为 1600 像素长边，避免高像素 RAW 的分析内存放大。
+- `jnl-core-cli` 新增 `develop <input.ppm> <output.ppm>`，Windows 新增 `develop-image <image> <output.ppm>`，可把 WIC 支持的图像直接转正为可检查 PPM。
+- Windows 原生窗口新增图像为主的双栏预览：Swift 返回共享显影结果，Win32/GDI 安全复制 RGBA→BGRA 位图并按比例缩放显示，右侧保留分析摘要。
+- 共享测试增至 15 项，Windows 总测试增至 18 项；新增反相黄金像素、齿孔纸白/边框色、手动画幅、传递函数、缩略图、CLI 显影输出和 GDI 隐藏窗口检查。
+- macOS GPU 显影路径改为读取共享伽马、饱和度与边框/纸基定义，避免两端参数各自演化。
+
 ## 0.7.0 — 2026-08-10
 
 - 新增 Windows 专属 WIC 图像适配层，将系统解码结果安全转换为与 macOS 共用的 `RGBA8Image`。
