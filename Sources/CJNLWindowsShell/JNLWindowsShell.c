@@ -3,10 +3,10 @@
 
 #include "CJNLWindowsShell.h"
 
-#include <commdlg.h>
-#include <dwmapi.h>
 #include <stdlib.h>
 #include <windows.h>
+#include <commdlg.h>
+#include <dwmapi.h>
 
 #ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
