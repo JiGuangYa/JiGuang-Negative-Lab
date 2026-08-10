@@ -33,6 +33,7 @@ var targets: [Target] = [
 
 #if os(Windows)
 products.append(.library(name: "JNLWindowsImage", targets: ["JNLWindowsImage"]))
+products.append(.executable(name: "JiGuangNegativeLabWindows", targets: ["JNLWindowsApp"]))
 cliDependencies.append("JNLWindowsImage")
 targets.append(
     .target(
@@ -57,6 +58,26 @@ targets.append(
         name: "JNLWindowsImageTests",
         dependencies: ["JNLWindowsImage"],
         path: "Tests/JNLWindowsImageTests"
+    )
+)
+targets.append(
+    .target(
+        name: "CJNLWindowsShell",
+        path: "Sources/CJNLWindowsShell",
+        publicHeadersPath: "include",
+        linkerSettings: [
+            .linkedLibrary("comdlg32"),
+            .linkedLibrary("dwmapi"),
+            .linkedLibrary("gdi32"),
+            .linkedLibrary("user32")
+        ]
+    )
+)
+targets.append(
+    .executableTarget(
+        name: "JNLWindowsApp",
+        dependencies: ["JNLCore", "JNLWindowsImage", "CJNLWindowsShell"],
+        path: "Sources/JNLWindowsApp"
     )
 )
 #endif

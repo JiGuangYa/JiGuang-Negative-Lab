@@ -8,7 +8,9 @@ on:
       - Sources/JNLCore/**
       - Sources/JNLCoreCLI/**
       - Sources/CJNLWindowsImage/**
+      - Sources/CJNLWindowsShell/**
       - Sources/JNLWindowsImage/**
+      - Sources/JNLWindowsApp/**
       - Tests/JNLCoreTests/**
       - Tests/JNLWindowsImageTests/**
       - .github/workflows/jnlcore-windows.yml
@@ -18,7 +20,9 @@ on:
       - Sources/JNLCore/**
       - Sources/JNLCoreCLI/**
       - Sources/CJNLWindowsImage/**
+      - Sources/CJNLWindowsShell/**
       - Sources/JNLWindowsImage/**
+      - Sources/JNLWindowsApp/**
       - Tests/JNLCoreTests/**
       - Tests/JNLWindowsImageTests/**
       - .github/workflows/jnlcore-windows.yml
@@ -51,9 +55,11 @@ jobs:
           $targetNames = @($package.targets | ForEach-Object { $_.name })
           $expected = @(
             "CJNLWindowsImage",
+            "CJNLWindowsShell",
             "JNLCore",
             "JNLCoreCLI",
             "JNLCoreTests",
+            "JNLWindowsApp",
             "JNLWindowsImage",
             "JNLWindowsImageTests"
           )
@@ -85,4 +91,11 @@ jobs:
           $imageReport | ConvertTo-Json -Depth 8
           if ($imageReport.width -ne 2 -or $imageReport.height -ne 1) {
             throw "WIC/CLI smoke test decoded unexpected dimensions"
+          }
+
+          swift build --product JiGuangNegativeLabWindows
+          $windowsApp = Join-Path (swift build --show-bin-path) "JiGuangNegativeLabWindows.exe"
+          & $windowsApp --self-test
+          if ($LASTEXITCODE -ne 0) {
+            throw "Native Windows shell smoke test failed"
           }
