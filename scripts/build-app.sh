@@ -37,6 +37,25 @@ fi
 
 cp "$project_dir/Support/ThirdPartyNotices.md" "$resources_dir/ThirdPartyNotices.md"
 
-xattr -cr "$app_dir"
-codesign --force --deep --sign - "$app_dir"
+signed_app=false
+for attempt in 1 2 3; do
+    # Cloud-backed Documents folders can reattach Finder/FileProvider xattrs
+    # between packaging and signing. Clear, sign and strictly verify as one
+    # bounded operation so local builds do not fail intermittently.
+    xattr -cr "$app_dir"
+    if codesign --force --deep --sign - "$app_dir"; then
+        xattr -d com.apple.FinderInfo "$app_dir" 2>/dev/null || true
+        xattr -d 'com.apple.fileprovider.fpfs#P' "$app_dir" 2>/dev/null || true
+        if codesign --verify --deep --strict "$app_dir"; then
+            signed_app=true
+            break
+        fi
+    fi
+    echo "签名验证未通过，重试 $attempt/3" >&2
+done
+
+if [[ "$signed_app" != true ]]; then
+    echo "无法在当前文件提供器目录中生成可验证的应用签名" >&2
+    exit 1
+fi
 echo "$app_dir"
