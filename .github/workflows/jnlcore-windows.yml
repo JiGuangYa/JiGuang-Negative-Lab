@@ -13,6 +13,8 @@ on:
       - Sources/JNLWindowsApp/**
       - Tests/JNLCoreTests/**
       - Tests/JNLWindowsImageTests/**
+      - VERSION
+      - docs/windows-preview.md
       - .github/workflows/jnlcore-windows.yml
   pull_request:
     paths:
@@ -25,6 +27,8 @@ on:
       - Sources/JNLWindowsApp/**
       - Tests/JNLCoreTests/**
       - Tests/JNLWindowsImageTests/**
+      - VERSION
+      - docs/windows-preview.md
       - .github/workflows/jnlcore-windows.yml
 
 concurrency:
@@ -99,3 +103,49 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             throw "Native Windows shell smoke test failed"
           }
+
+      - name: Package self-contained Windows preview
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          $stage = Join-Path $env:RUNNER_TEMP "JiGuang-Negative-Lab-$version-Windows-Preview"
+          $archive = Join-Path $env:GITHUB_WORKSPACE "JiGuang-Negative-Lab-$version-Windows-Preview.zip"
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+
+          swift build -c release --product JiGuangNegativeLabWindows
+          swift build -c release --product jnl-core-cli
+          $releaseBin = swift build -c release --show-bin-path
+          Copy-Item (Join-Path $releaseBin "JiGuangNegativeLabWindows.exe") $stage
+          Copy-Item (Join-Path $releaseBin "jnl-core-cli.exe") $stage
+          Copy-Item "docs/windows-preview.md" (Join-Path $stage "使用说明.md")
+
+          $targetInfo = swiftc -print-target-info | ConvertFrom-Json
+          foreach ($runtimePath in @($targetInfo.paths.runtimeLibraryPaths)) {
+            if (Test-Path $runtimePath) {
+              Get-ChildItem $runtimePath -Filter "*.dll" -File |
+                Copy-Item -Destination $stage -Force
+            }
+          }
+
+          $savedPath = $env:PATH
+          $env:PATH = "$stage;$env:SystemRoot\System32"
+          & (Join-Path $stage "JiGuangNegativeLabWindows.exe") --self-test
+          $smokeResult = $LASTEXITCODE
+          $env:PATH = $savedPath
+          if ($smokeResult -ne 0) {
+            throw "Packaged Windows preview is missing a runtime dependency"
+          }
+
+          Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $archive
+          $hash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          Write-Host "Windows preview SHA-256: $hash"
+          "WINDOWS_PREVIEW_ARCHIVE=$archive" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Upload Windows preview artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: JNL-Windows-Preview
+          path: ${{ env.WINDOWS_PREVIEW_ARCHIVE }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30

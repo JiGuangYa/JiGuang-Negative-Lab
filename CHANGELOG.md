@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.0 — 2026-08-10
+
+- 新增 Windows 专属 WIC 图像适配层，将系统解码结果安全转换为与 macOS 共用的 `RGBA8Image`。
+- Windows 内置支持 BMP、JPEG、PNG、GIF、ICO、TIFF、JPEG XR 与 DDS；安装系统/相机厂商 WIC 扩展后可继续识别 DNG、NEF、CR3、ARW、RAF、HEIF、WebP 等格式。
+- `jnl-core-cli` 在 Windows 新增 `analyze-image <path>`，常见图像无需先转为 PPM 即可运行 JNLCore 画幅与片基分析。
+- 新增第一个原生 Win32 桌面技术预览：系统文件选择器、深色标题栏、WIC 解码和 JNLCore 自动画幅/Dmin/Dmax 摘要。
+- Windows 测试增至 13 项，新增 BMP 像素级 RGBA 校验、缺失文件错误和内置/扩展编解码器边界检查。
+- GitHub Windows Server 2022 工作流新增隐藏窗口 smoke test，并生成带 Swift 运行库的可下载 Windows 技术预览包。
+- macOS 继续保留 v0.6 的图库、去色罩、齿孔留白与可逆手动画幅完整工作流，包图不引入任何 Win32 依赖。
+
 ## 0.6.0 — 2026-08-10
 
 - 新增非破坏手动画幅覆盖：自动分析结果始终保留，可随时一键恢复，不需要重新识别底片。

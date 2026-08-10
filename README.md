@@ -1,6 +1,6 @@
 # JiGuang Negative Lab (JNL)
 
-JNL 是一款面向数码相机胶片翻拍的原生 macOS 图库与负片显影工具。当前版本为 `0.6.0`，优先服务个人 Nikon NEF + 35mm 胶片翻拍流程。
+JNL 是一款面向数码相机胶片翻拍的跨平台图库与负片显影工具。当前版本为 `0.7.0`：macOS 端继续优先服务个人 Nikon NEF + 35mm 胶片翻拍流程，Windows 端已提供首个可运行技术预览。
 
 ## 已实现
 
@@ -23,7 +23,9 @@ JNL 是一款面向数码相机胶片翻拍的原生 macOS 图库与负片显影
 - 导出：单张或批量 JPEG/TIFF，自动避免覆盖同名文件。
 - macOS 27 原生 Liquid Glass 界面。
 - 已验证的跨平台核心：`JNLCore` 不依赖 AppKit、SwiftUI 或 Core Image，同一份画幅/片基算法已在 macOS 与 Windows Server 2022 上编译和运行通过。
-- 跨平台验证器：`jnl-core-cli` 可读取 PPM 图像或运行自检，10 项单元测试覆盖自动/手动画幅、安全回退、全部方向坐标、旧图库持久化与文件适配。
+- Windows 图像输入：WIC 原生读取 JPEG、PNG、TIFF 等内置格式，并自动使用系统已安装的 DNG/相机 RAW/HEIF/WebP 扩展。
+- Windows 桌面技术预览：原生 Win32 窗口和文件选择器可打开图像并显示 JNLCore 自动画幅、置信度、片基采样与 Dmin/Dmax 摘要。
+- 跨平台验证器：`jnl-core-cli` 可运行自检；Windows 额外支持 `analyze-image`，13 项测试覆盖共享核心与 WIC 像素解码。
 
 ## 运行与构建
 
@@ -38,6 +40,8 @@ open "Build/JiGuang Negative Lab.app"
 
 当前构建是供本机使用的 ad-hoc 签名版本。面向其他 Mac 分发时，还需使用完整 Xcode、Apple Developer 证书和 notarization。
 
+Windows 技术预览由 GitHub Actions 在 Windows Server 2022 上构建。解压后运行 `JiGuangNegativeLabWindows.exe`；当前仅用于验证原生文件输入、WIC 解码和 JNLCore 分析，不等同于 macOS 完整图库/显影界面。详见 [Windows 技术预览](docs/windows-preview.md)。
+
 ## 开发缓存
 
 ```bash
@@ -51,9 +55,9 @@ open "Build/JiGuang Negative Lab.app"
 1. 长条扫描的自动与手动分帧，以及多张底片的连续裁切工作流。
 2. 特定胶片预设、LUT、区域色温和三向调色。
 3. 完整颜色管理、16-bit TIFF 和导出队列。
-4. 为 Windows 接入 RAW/TIFF 解码与共享显影内核，再建立原生图库界面。
+4. 为 Windows 技术预览接入共享负片显影内核、图像预览和原生图库界面。
 
-> Windows 当前已完成核心算法与 CLI 的真实 CI 验证，尚未提供可日常使用的 Windows GUI 或 RAW 解码器。
+> Windows 当前已具备 WIC 图像/可选 RAW 输入和首个原生窗口，但尚未达到可日常使用的完整图库、显影预览或导出软件。
 
 ## 第三方资产
 
