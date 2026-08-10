@@ -7,6 +7,7 @@ private final class PreviewViewportState: ObservableObject {
     @Published var committedZoomScale: CGFloat = 1
     @Published var panOffset: CGSize = .zero
     @Published var committedPanOffset: CGSize = .zero
+    @Published var guideDragStart: NormalizedRect?
 }
 
 struct FilmPreviewView: View {
@@ -30,6 +31,9 @@ struct FilmPreviewView: View {
         }
         .clipped()
         .onChange(of: store.selectedAssetID) { _, _ in resetViewport() }
+        .onChange(of: store.isEditingFilmAperture) { _, isEditing in
+            if isEditing { resetViewport() }
+        }
     }
 
     @ViewBuilder
@@ -110,12 +114,7 @@ struct FilmPreviewView: View {
             let adjustments = store.selectedAsset?.adjustments
         else { return nil }
 
-        let displayRect = NormalizedRect(
-            x: analysis.aperture.x,
-            y: 1 - analysis.aperture.maxY,
-            width: analysis.aperture.width,
-            height: analysis.aperture.height
-        )
+        let displayRect = analysis.effectiveAperture.verticallyFlipped()
         return displayRect.oriented(
             quarterTurns: adjustments.rotationQuarterTurns ?? 0,
             horizontallyFlipped: adjustments.isHorizontallyFlipped == true
@@ -131,20 +130,130 @@ struct FilmPreviewView: View {
         return ZStack(alignment: .topLeading) {
             Rectangle()
                 .fill(AppTheme.accent.opacity(0.055))
+                .allowsHitTesting(false)
             Rectangle()
-                .strokeBorder(AppTheme.accent.opacity(0.95), style: StrokeStyle(lineWidth: 1.5, dash: [7, 4]))
-            Text("自动画幅 \(Int(((store.filmAnalysis?.confidence ?? 0) * 100).rounded()))%")
+                .strokeBorder(
+                    AppTheme.accent.opacity(0.95),
+                    style: StrokeStyle(
+                        lineWidth: store.isEditingFilmAperture ? 2 : 1.5,
+                        dash: store.isEditingFilmAperture ? [] : [7, 4]
+                    )
+                )
+                .allowsHitTesting(false)
+            Text(analysisGuideLabel)
                 .font(.system(size: 9, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 6)
                 .frame(height: 19)
                 .background(AppTheme.accent.opacity(0.86), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
                 .padding(6)
+                .allowsHitTesting(false)
+
+            if store.isEditingFilmAperture {
+                ForEach(FilmApertureEdge.allCases) { edge in
+                    apertureHandle(edge, rectSize: CGSize(width: width, height: height), canvas: canvas)
+                }
+            }
         }
         .frame(width: width, height: height)
         .position(x: centerX, y: centerY)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        .accessibilityHidden(!store.isEditingFilmAperture)
+    }
+
+    private var analysisGuideLabel: String {
+        guard let analysis = store.filmAnalysis else { return "画幅" }
+        if store.isEditingFilmAperture { return "拖动四边微调" }
+        if analysis.isManuallyAdjusted { return "手动画幅" }
+        return "自动画幅 \(Int((analysis.confidence * 100).rounded()))%"
+    }
+
+    private func apertureHandle(
+        _ edge: FilmApertureEdge,
+        rectSize: CGSize,
+        canvas: CGSize
+    ) -> some View {
+        let position: CGPoint
+        switch edge {
+        case .left:
+            position = CGPoint(x: 0, y: rectSize.height / 2)
+        case .top:
+            position = CGPoint(x: rectSize.width / 2, y: 0)
+        case .right:
+            position = CGPoint(x: rectSize.width, y: rectSize.height / 2)
+        case .bottom:
+            position = CGPoint(x: rectSize.width / 2, y: rectSize.height)
+        }
+
+        return ZStack {
+            Capsule(style: .continuous)
+                .fill(.white)
+                .frame(
+                    width: edge == .left || edge == .right ? 6 : 22,
+                    height: edge == .left || edge == .right ? 22 : 6
+                )
+                .shadow(color: .black.opacity(0.55), radius: 3, y: 1)
+        }
+        .frame(width: 30, height: 30)
+        .contentShape(Rectangle())
+        .position(position)
+        .gesture(apertureDragGesture(edge, canvas: canvas))
+        .accessibilityLabel("调整\(apertureEdgeTitle(edge))")
+    }
+
+    private func apertureDragGesture(
+        _ edge: FilmApertureEdge,
+        canvas: CGSize
+    ) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                guard
+                    let currentDisplayRect = analysisGuideRect,
+                    let adjustments = store.selectedAsset?.adjustments
+                else { return }
+                let start = viewport.guideDragStart ?? currentDisplayRect
+                if viewport.guideDragStart == nil { viewport.guideDragStart = start }
+
+                let startInsets = FilmApertureInsets(aperture: start)
+                let horizontalDelta = Double(value.translation.width / max(canvas.width, 1))
+                let verticalDelta = Double(value.translation.height / max(canvas.height, 1))
+                let startValue: Double
+                let proposed: Double
+                switch edge {
+                case .left:
+                    startValue = startInsets.left
+                    proposed = startValue + horizontalDelta
+                case .top:
+                    startValue = startInsets.top
+                    proposed = startValue + verticalDelta
+                case .right:
+                    startValue = startInsets.right
+                    proposed = startValue - horizontalDelta
+                case .bottom:
+                    startValue = startInsets.bottom
+                    proposed = startValue - verticalDelta
+                }
+
+                let displayed = startInsets.setting(edge, to: proposed).aperture()
+                let source = displayed
+                    .unoriented(
+                        quarterTurns: adjustments.rotationQuarterTurns ?? 0,
+                        horizontallyFlipped: adjustments.isHorizontallyFlipped == true
+                    )
+                    .verticallyFlipped()
+                store.setManualAperture(source)
+            }
+            .onEnded { _ in
+                viewport.guideDragStart = nil
+            }
+    }
+
+    private func apertureEdgeTitle(_ edge: FilmApertureEdge) -> String {
+        switch edge {
+        case .left: "左边界"
+        case .top: "上边界"
+        case .right: "右边界"
+        case .bottom: "下边界"
+        }
     }
 
     private func aspectFit(_ source: CGSize, inside bounds: CGSize) -> CGSize {
@@ -188,7 +297,12 @@ struct FilmPreviewView: View {
             previewControlRow(showSlider: false, showGeometry: false)
         }
         .frame(maxWidth: .infinity, alignment: .center)
-        .disabled(store.isRendering || store.isBatchRunning || store.selectedSection == .trash)
+        .disabled(
+            store.isRendering
+                || store.isBatchRunning
+                || store.selectedSection == .trash
+                || store.isEditingFilmAperture
+        )
     }
 
     private func previewControlRow(showSlider: Bool, showGeometry: Bool) -> some View {
@@ -263,7 +377,7 @@ struct FilmPreviewView: View {
     private var panGesture: some Gesture {
         DragGesture(minimumDistance: 3)
             .onChanged { value in
-                guard viewport.zoomScale > 1 else { return }
+                guard viewport.zoomScale > 1, !store.isEditingFilmAperture else { return }
                 viewport.panOffset = CGSize(
                     width: viewport.committedPanOffset.width + value.translation.width,
                     height: viewport.committedPanOffset.height + value.translation.height
@@ -303,5 +417,6 @@ struct FilmPreviewView: View {
         viewport.committedZoomScale = 1
         viewport.panOffset = .zero
         viewport.committedPanOffset = .zero
+        viewport.guideDragStart = nil
     }
 }

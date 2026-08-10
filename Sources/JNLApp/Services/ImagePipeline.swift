@@ -220,7 +220,7 @@ actor ImagePipeline {
             image = developNegative(
                 image,
                 profile: NegativeProfile(analysis: resolvedAnalysis),
-                aperture: resolvedAnalysis.aperture,
+                aperture: resolvedAnalysis.effectiveAperture,
                 adjustments: asset.adjustments
             )
         }
@@ -259,7 +259,7 @@ actor ImagePipeline {
 
         if !adjustments.preserveSprockets {
             let extent = image.extent
-            let aperture = analysis?.aperture ?? .nearlyFullFrame
+            let aperture = analysis?.effectiveAperture ?? .nearlyFullFrame
             let crop = CGRect(
                 x: extent.minX + extent.width * aperture.x,
                 y: extent.minY + extent.height * aperture.y,

@@ -29,6 +29,17 @@ public struct NormalizedRect: Codable, Hashable, Sendable {
         )
     }
 
+    /// Converts between bottom-left image coordinates and top-left display
+    /// coordinates. Applying the transform twice returns the source rectangle.
+    public func verticallyFlipped() -> NormalizedRect {
+        NormalizedRect(
+            x: x,
+            y: 1 - maxY,
+            width: width,
+            height: height
+        ).clamped()
+    }
+
     public func oriented(quarterTurns: Int, horizontallyFlipped: Bool) -> NormalizedRect {
         let turns = ((quarterTurns % 4) + 4) % 4
         let rotated: NormalizedRect
@@ -50,6 +61,97 @@ public struct NormalizedRect: Codable, Hashable, Sendable {
             width: rotated.width,
             height: rotated.height
         ).clamped()
+    }
+
+    /// Reverses `oriented(quarterTurns:horizontallyFlipped:)`, allowing a
+    /// platform UI to edit a displayed guide and persist it in source space.
+    public func unoriented(quarterTurns: Int, horizontallyFlipped: Bool) -> NormalizedRect {
+        let unflipped: NormalizedRect
+        if horizontallyFlipped {
+            unflipped = NormalizedRect(
+                x: 1 - maxX,
+                y: y,
+                width: width,
+                height: height
+            ).clamped()
+        } else {
+            unflipped = self
+        }
+        return unflipped.oriented(
+            quarterTurns: -quarterTurns,
+            horizontallyFlipped: false
+        )
+    }
+}
+
+public enum FilmApertureEdge: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
+    case left
+    case top
+    case right
+    case bottom
+
+    public var id: String { rawValue }
+}
+
+/// User-facing insets use visual top/left coordinates while `NormalizedRect`
+/// remains compatible with Core Image's bottom-left coordinate space.
+public struct FilmApertureInsets: Codable, Hashable, Sendable {
+    public static let minimumExtent = 0.06
+
+    public var left: Double
+    public var top: Double
+    public var right: Double
+    public var bottom: Double
+
+    public init(left: Double, top: Double, right: Double, bottom: Double) {
+        self.left = left
+        self.top = top
+        self.right = right
+        self.bottom = bottom
+    }
+
+    public init(aperture: NormalizedRect) {
+        let rect = aperture.clamped()
+        left = rect.x
+        top = 1 - rect.maxY
+        right = 1 - rect.maxX
+        bottom = rect.y
+    }
+
+    public func aperture(minimumExtent: Double = FilmApertureInsets.minimumExtent) -> NormalizedRect {
+        let minimum = min(1, max(0.001, minimumExtent))
+        let safeLeft = min(1 - minimum, max(0, left))
+        let safeRight = min(1 - minimum - safeLeft, max(0, right))
+        let safeTop = min(1 - minimum, max(0, top))
+        let safeBottom = min(1 - minimum - safeTop, max(0, bottom))
+        return NormalizedRect(
+            x: safeLeft,
+            y: safeBottom,
+            width: 1 - safeLeft - safeRight,
+            height: 1 - safeTop - safeBottom
+        ).clamped()
+    }
+
+    public func setting(
+        _ edge: FilmApertureEdge,
+        to value: Double,
+        minimumExtent: Double = FilmApertureInsets.minimumExtent
+    ) -> FilmApertureInsets {
+        let current = FilmApertureInsets(aperture: aperture(minimumExtent: minimumExtent))
+        let minimum = min(1, max(0.001, minimumExtent))
+        var updated = current
+
+        switch edge {
+        case .left:
+            updated.left = min(1 - current.right - minimum, max(0, value))
+        case .top:
+            updated.top = min(1 - current.bottom - minimum, max(0, value))
+        case .right:
+            updated.right = min(1 - current.left - minimum, max(0, value))
+        case .bottom:
+            updated.bottom = min(1 - current.top - minimum, max(0, value))
+        }
+        return updated
     }
 }
 
@@ -94,6 +196,9 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
     public var apertureSampleCount: Int
     public var filmBaseSampleCount: Int
     public var analyzedAt: Date
+    /// Optional user correction. Missing in v0.4/v0.5 libraries and therefore
+    /// decodes as nil without a migration.
+    public var manualAperture: NormalizedRect?
 
     public init(
         version: Int = FilmAnalysis.currentVersion,
@@ -105,7 +210,8 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
         confidence: Double,
         apertureSampleCount: Int,
         filmBaseSampleCount: Int,
-        analyzedAt: Date = .now
+        analyzedAt: Date = .now,
+        manualAperture: NormalizedRect? = nil
     ) {
         self.version = version
         self.aperture = aperture
@@ -117,6 +223,21 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
         self.apertureSampleCount = apertureSampleCount
         self.filmBaseSampleCount = filmBaseSampleCount
         self.analyzedAt = analyzedAt
+        self.manualAperture = manualAperture
+    }
+
+    public var effectiveAperture: NormalizedRect {
+        manualAperture ?? aperture
+    }
+
+    public var isManuallyAdjusted: Bool {
+        manualAperture != nil
+    }
+
+    public mutating func setManualAperture(_ aperture: NormalizedRect?) {
+        manualAperture = aperture.map {
+            FilmApertureInsets(aperture: $0).aperture()
+        }
     }
 
     public static let fallback = FilmAnalysis(

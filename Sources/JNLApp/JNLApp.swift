@@ -108,11 +108,29 @@ struct JiGuangNegativeLabApp: App {
                         || store.isBatchRunning
                 )
 
-                Toggle("显示自动画幅边界", isOn: $store.showFilmAnalysisOverlay)
+                Toggle("显示画幅边界", isOn: $store.showFilmAnalysisOverlay)
                     .disabled(
                         store.filmAnalysis == nil
                             || store.selectedAsset?.adjustments.preserveSprockets != true
                     )
+
+                Button(store.isEditingFilmAperture ? "完成画幅微调" : "手动微调画幅") {
+                    if store.isEditingFilmAperture {
+                        store.finishManualApertureEditing()
+                    } else {
+                        store.beginManualApertureEditing()
+                    }
+                }
+                .disabled(
+                    store.filmAnalysis == nil
+                        || store.selectedAsset?.adjustments.preserveSprockets != true
+                        || store.isBatchRunning
+                )
+
+                Button("恢复自动画幅") {
+                    store.restoreAutomaticAperture()
+                }
+                .disabled(store.filmAnalysis?.isManuallyAdjusted != true || store.isBatchRunning)
 
                 Divider()
 

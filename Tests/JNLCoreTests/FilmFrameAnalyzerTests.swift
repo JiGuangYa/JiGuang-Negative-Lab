@@ -52,6 +52,99 @@ struct FilmFrameAnalyzerTests {
             .oriented(quarterTurns: 0, horizontallyFlipped: true)
             .oriented(quarterTurns: 0, horizontallyFlipped: true)
         #expect(flippedTwice == original)
+
+        for turns in 0..<4 {
+            for flipped in [false, true] {
+                let displayed = original.oriented(
+                    quarterTurns: turns,
+                    horizontallyFlipped: flipped
+                )
+                let source = displayed.unoriented(
+                    quarterTurns: turns,
+                    horizontallyFlipped: flipped
+                )
+                #expect(abs(source.x - original.x) < 0.000_001)
+                #expect(abs(source.y - original.y) < 0.000_001)
+                #expect(abs(source.width - original.width) < 0.000_001)
+                #expect(abs(source.height - original.height) < 0.000_001)
+
+                let displayedFromImageSpace = original
+                    .verticallyFlipped()
+                    .oriented(
+                        quarterTurns: turns,
+                        horizontallyFlipped: flipped
+                    )
+                let imageSpace = displayedFromImageSpace
+                    .unoriented(
+                        quarterTurns: turns,
+                        horizontallyFlipped: flipped
+                    )
+                    .verticallyFlipped()
+                #expect(abs(imageSpace.x - original.x) < 0.000_001)
+                #expect(abs(imageSpace.y - original.y) < 0.000_001)
+                #expect(abs(imageSpace.width - original.width) < 0.000_001)
+                #expect(abs(imageSpace.height - original.height) < 0.000_001)
+            }
+        }
+    }
+
+    @Test("Manual aperture insets preserve a safe image extent")
+    func manualApertureInsetsPreserveSafeExtent() {
+        let automatic = NormalizedRect(x: 0.18, y: 0.14, width: 0.76, height: 0.73)
+        let originalInsets = FilmApertureInsets(aperture: automatic)
+        let roundTripped = originalInsets.aperture()
+        #expect(abs(roundTripped.x - automatic.x) < 0.000_001)
+        #expect(abs(roundTripped.y - automatic.y) < 0.000_001)
+        #expect(abs(roundTripped.width - automatic.width) < 0.000_001)
+        #expect(abs(roundTripped.height - automatic.height) < 0.000_001)
+
+        let narrowed = originalInsets
+            .setting(.left, to: 0.94)
+            .aperture()
+        #expect(narrowed.width >= 0.06)
+        #expect(narrowed.x >= 0)
+        #expect(narrowed.maxX <= 1)
+
+        let topAdjusted = originalInsets
+            .setting(.top, to: 0.22)
+            .aperture()
+        #expect(abs((1 - topAdjusted.maxY) - 0.22) < 0.000_001)
+    }
+
+    @Test("Film analysis retains automatic aperture under manual override")
+    func manualApertureOverrideIsReversible() throws {
+        var analysis = FilmAnalysis.fallback
+        let automatic = analysis.aperture
+        let manual = NormalizedRect(x: 0.12, y: 0.16, width: 0.72, height: 0.68)
+
+        analysis.setManualAperture(manual)
+        #expect(analysis.isManuallyAdjusted)
+        #expect(analysis.aperture == automatic)
+        #expect(analysis.effectiveAperture == manual)
+
+        let decoded = try JSONDecoder().decode(
+            FilmAnalysis.self,
+            from: JSONEncoder().encode(analysis)
+        )
+        #expect(decoded == analysis)
+
+        analysis.setManualAperture(nil)
+        #expect(!analysis.isManuallyAdjusted)
+        #expect(analysis.effectiveAperture == automatic)
+    }
+
+    @Test("Older film analysis JSON decodes without a manual override")
+    func legacyFilmAnalysisDecodesWithoutManualAperture() throws {
+        let encoded = try JSONEncoder().encode(FilmAnalysis.fallback)
+        var object = try #require(
+            JSONSerialization.jsonObject(with: encoded) as? [String: Any]
+        )
+        object.removeValue(forKey: "manualAperture")
+
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        let decoded = try JSONDecoder().decode(FilmAnalysis.self, from: legacyData)
+        #expect(!decoded.isManuallyAdjusted)
+        #expect(decoded.effectiveAperture == decoded.aperture)
     }
 
     @Test("Film analysis survives JSON persistence")

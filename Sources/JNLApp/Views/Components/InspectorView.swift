@@ -156,9 +156,12 @@ struct InspectorView: View {
                     .font(.system(size: 12, weight: .semibold))
                 Spacer()
                 if let analysis = store.filmAnalysis {
-                    Label(analysisHealth(analysis), systemImage: analysisHealthSymbol(analysis))
+                    Label(
+                        analysis.isManuallyAdjusted ? "手动画幅" : analysisHealth(analysis),
+                        systemImage: analysis.isManuallyAdjusted ? "hand.draw.fill" : analysisHealthSymbol(analysis)
+                    )
                         .font(.system(size: 9.5, weight: .medium))
-                        .foregroundStyle(analysisHealthColor(analysis))
+                        .foregroundStyle(analysis.isManuallyAdjusted ? AppTheme.accent : analysisHealthColor(analysis))
                 }
             }
 
@@ -187,7 +190,7 @@ struct InspectorView: View {
                             .foregroundStyle(AppTheme.tertiaryLabel)
                     }
                     Spacer()
-                    Text("\(Int((analysis.aperture.width * 100).rounded())) × \(Int((analysis.aperture.height * 100).rounded()))%")
+                    Text("\(Int((analysis.effectiveAperture.width * 100).rounded())) × \(Int((analysis.effectiveAperture.height * 100).rounded()))%")
                         .font(.system(size: 9.5, weight: .medium, design: .monospaced))
                         .foregroundStyle(AppTheme.secondaryLabel)
                 }
@@ -208,25 +211,46 @@ struct InspectorView: View {
                 }
                 .font(.system(size: 9.5))
 
-                HStack(spacing: 7) {
-                    Button {
-                        store.showFilmAnalysisOverlay.toggle()
-                    } label: {
-                        Label(
-                            store.showFilmAnalysisOverlay ? "隐藏边界" : "检查边界",
-                            systemImage: store.showFilmAnalysisOverlay ? "eye.slash" : "rectangle.dashed"
-                        )
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.glass)
-                    .controlSize(.small)
-                    .disabled(store.selectedAsset?.adjustments.preserveSprockets != true)
+                if store.isEditingFilmAperture {
+                    manualApertureControls(analysis)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                } else {
+                    HStack(spacing: 7) {
+                        Button {
+                            store.showFilmAnalysisOverlay.toggle()
+                        } label: {
+                            Label(
+                                store.showFilmAnalysisOverlay ? "隐藏边界" : "检查边界",
+                                systemImage: store.showFilmAnalysisOverlay ? "eye.slash" : "rectangle.dashed"
+                            )
+                            .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                        .disabled(store.selectedAsset?.adjustments.preserveSprockets != true)
 
-                    Button("重新分析") {
-                        store.reanalyzeSelectedFilm()
+                        Button(analysis.isManuallyAdjusted ? "继续微调" : "手动微调") {
+                            store.beginManualApertureEditing()
+                        }
+                        .buttonStyle(.glassProminent)
+                        .controlSize(.small)
+                        .disabled(store.selectedAsset?.adjustments.preserveSprockets != true)
                     }
-                    .buttonStyle(.glass)
-                    .controlSize(.small)
+
+                    HStack(spacing: 7) {
+                        Button("恢复自动") {
+                            store.restoreAutomaticAperture()
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                        .disabled(!analysis.isManuallyAdjusted)
+
+                        Button("重新分析") {
+                            store.reanalyzeSelectedFilm()
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                    }
                 }
             } else {
                 Text(store.selectedAsset?.isConverted == true ? "正在生成画幅与片基分析…" : "一键去色罩后会自动识别主体边界、片基色与信号端点。")
@@ -235,6 +259,59 @@ struct InspectorView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    @ViewBuilder
+    private func manualApertureControls(_ analysis: FilmAnalysis) -> some View {
+        let insets = FilmApertureInsets(aperture: analysis.effectiveAperture)
+        VStack(alignment: .leading, spacing: 5) {
+            Text("可直接拖动大图上的四条边；滑杆用于精确调整。")
+                .font(.system(size: 9.5))
+                .foregroundStyle(AppTheme.tertiaryLabel)
+                .fixedSize(horizontal: false, vertical: true)
+
+            ApertureInsetSlider(
+                title: "左边",
+                value: insets.left,
+                upperBound: max(insets.left, 1 - insets.right - FilmApertureInsets.minimumExtent),
+                set: store.setManualApertureLeft
+            )
+            ApertureInsetSlider(
+                title: "上边",
+                value: insets.top,
+                upperBound: max(insets.top, 1 - insets.bottom - FilmApertureInsets.minimumExtent),
+                set: store.setManualApertureTop
+            )
+            ApertureInsetSlider(
+                title: "右边",
+                value: insets.right,
+                upperBound: max(insets.right, 1 - insets.left - FilmApertureInsets.minimumExtent),
+                set: store.setManualApertureRight
+            )
+            ApertureInsetSlider(
+                title: "下边",
+                value: insets.bottom,
+                upperBound: max(insets.bottom, 1 - insets.top - FilmApertureInsets.minimumExtent),
+                set: store.setManualApertureBottom
+            )
+
+            HStack(spacing: 7) {
+                Button("完成") {
+                    store.finishManualApertureEditing()
+                }
+                .buttonStyle(.glassProminent)
+                .controlSize(.small)
+
+                Button("恢复自动") {
+                    store.restoreAutomaticAperture()
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .disabled(!analysis.isManuallyAdjusted)
+            }
+        }
+        .padding(8)
+        .background(AppTheme.accent.opacity(0.055), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
 
     private var adjustmentSection: some View {
@@ -463,6 +540,38 @@ struct InspectorView: View {
 
     private func analysisHealthColor(_ analysis: FilmAnalysis) -> Color {
         analysis.confidence >= 0.55 ? AppTheme.success : .orange
+    }
+}
+
+private struct ApertureInsetSlider: View {
+    let title: String
+    let value: Double
+    let upperBound: Double
+    let set: @MainActor @Sendable (Double) -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(title)
+                    .foregroundStyle(AppTheme.secondaryLabel)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(String(format: "%.1f%%", value * 100))
+                    .fontDesign(.monospaced)
+                    .foregroundStyle(AppTheme.label)
+                    .padding(.horizontal, 6)
+                    .frame(width: 52, height: 16, alignment: .trailing)
+                    .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            }
+            .font(.system(size: 9.5))
+
+            Slider(
+                value: Binding(get: { value }, set: { set($0) }),
+                in: 0...max(0.001, upperBound)
+            )
+            .tint(AppTheme.accent.opacity(0.78))
+            .controlSize(.mini)
+            .frame(height: 14)
+        }
     }
 }
 

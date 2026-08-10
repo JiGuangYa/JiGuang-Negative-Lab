@@ -20,6 +20,7 @@ final class LibraryStore: ObservableObject {
     @Published var filmBase = FilmBaseColor.fallback
     @Published var filmAnalysis: FilmAnalysis?
     @Published var showFilmAnalysisOverlay = false
+    @Published var isEditingFilmAperture = false
     @Published var isRendering = false
     @Published var statusMessage = "准备就绪"
     @Published var showingError: String?
@@ -56,6 +57,10 @@ final class LibraryStore: ObservableObject {
     }
 
     var selectedAssetCount: Int { selectedAssets.count }
+
+    var effectiveFilmAperture: NormalizedRect? {
+        filmAnalysis?.effectiveAperture
+    }
 
     var canExportSelection: Bool {
         selectedSection != .trash
@@ -270,6 +275,7 @@ final class LibraryStore: ObservableObject {
 
         if selectedAssetID != previousPrimaryID {
             isShowingOriginal = false
+            isEditingFilmAperture = false
         }
 
         guard selectedAssetID != nil else {
@@ -321,6 +327,7 @@ final class LibraryStore: ObservableObject {
     func convertSelected() {
         guard selectedSection != .trash else { return }
         isShowingOriginal = false
+        isEditingFilmAperture = false
         mutateSelectedAsset { asset in
             asset.filmAnalysis = nil
             asset.isConverted = true
@@ -333,6 +340,7 @@ final class LibraryStore: ObservableObject {
 
     func reanalyzeSelectedFilm() {
         guard let asset = selectedAsset, asset.isConverted, selectedSection != .trash else { return }
+        isEditingFilmAperture = false
         mutateAsset(asset.id) { $0.filmAnalysis = nil }
         filmAnalysis = nil
         showFilmAnalysisOverlay = true
@@ -349,6 +357,7 @@ final class LibraryStore: ObservableObject {
             : selectedAssetIDs
         guard !ids.isEmpty else { return }
         isShowingOriginal = false
+        isEditingFilmAperture = false
 
         for id in ids {
             mutateAsset(id) { asset in
@@ -384,6 +393,91 @@ final class LibraryStore: ObservableObject {
 
     func setBorderTone(_ value: BorderTone) {
         updateAdjustment(\.borderTone, value)
+    }
+
+    func beginManualApertureEditing() {
+        guard
+            filmAnalysis != nil,
+            selectedAsset?.isConverted == true,
+            selectedAsset?.adjustments.preserveSprockets == true,
+            selectedSection != .trash
+        else { return }
+        isShowingOriginal = false
+        showFilmAnalysisOverlay = true
+        isEditingFilmAperture = true
+        statusMessage = "拖动画幅边界，或使用右侧四边滑杆"
+    }
+
+    func finishManualApertureEditing() {
+        guard isEditingFilmAperture else { return }
+        isEditingFilmAperture = false
+        statusMessage = filmAnalysis?.isManuallyAdjusted == true ? "手动画幅已保存" : "保持自动画幅"
+    }
+
+    func setManualAperture(_ aperture: NormalizedRect) {
+        guard
+            var analysis = filmAnalysis,
+            let asset = selectedAsset,
+            asset.isConverted,
+            selectedSection != .trash
+        else { return }
+
+        analysis.setManualAperture(aperture)
+        filmAnalysis = analysis
+        isShowingOriginal = false
+        showFilmAnalysisOverlay = true
+        isEditingFilmAperture = true
+        mutateAsset(asset.id) { storedAsset in
+            storedAsset.filmAnalysis = analysis
+            storedAsset.isEdited = true
+        }
+        thumbnails.removeValue(forKey: asset.id)
+        statusMessage = "正在应用手动画幅…"
+        schedulePreviewRender()
+    }
+
+    func setManualApertureInset(_ edge: FilmApertureEdge, to value: Double) {
+        guard let aperture = effectiveFilmAperture else { return }
+        let updated = FilmApertureInsets(aperture: aperture)
+            .setting(edge, to: value)
+            .aperture()
+        setManualAperture(updated)
+    }
+
+    func setManualApertureLeft(_ value: Double) {
+        setManualApertureInset(.left, to: value)
+    }
+
+    func setManualApertureTop(_ value: Double) {
+        setManualApertureInset(.top, to: value)
+    }
+
+    func setManualApertureRight(_ value: Double) {
+        setManualApertureInset(.right, to: value)
+    }
+
+    func setManualApertureBottom(_ value: Double) {
+        setManualApertureInset(.bottom, to: value)
+    }
+
+    func restoreAutomaticAperture() {
+        guard
+            var analysis = filmAnalysis,
+            let asset = selectedAsset,
+            analysis.isManuallyAdjusted
+        else { return }
+
+        analysis.setManualAperture(nil)
+        filmAnalysis = analysis
+        isEditingFilmAperture = false
+        showFilmAnalysisOverlay = true
+        mutateAsset(asset.id) { storedAsset in
+            storedAsset.filmAnalysis = analysis
+            storedAsset.isEdited = true
+        }
+        thumbnails.removeValue(forKey: asset.id)
+        statusMessage = "正在恢复自动画幅…"
+        schedulePreviewRender()
     }
 
     func toggleOriginalPreview() {
@@ -950,6 +1044,7 @@ final class LibraryStore: ObservableObject {
         metadata = ImageMetadata()
         filmAnalysis = nil
         showFilmAnalysisOverlay = false
+        isEditingFilmAperture = false
         isShowingOriginal = false
         isRendering = false
         statusMessage = message

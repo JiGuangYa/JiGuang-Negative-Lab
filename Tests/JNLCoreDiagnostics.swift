@@ -55,10 +55,18 @@ struct JNLCoreDiagnostics {
         try require(flatAnalysis.aperture == .nearlyFullFrame, "无边界图像应安全回退为近全画面")
 
         var analysisAsset = FilmAsset(url: source)
-        analysisAsset.filmAnalysis = syntheticAnalysis
+        var manuallyAdjustedAnalysis = syntheticAnalysis
+        manuallyAdjustedAnalysis.setManualAperture(
+            NormalizedRect(x: 0.20, y: 0.16, width: 0.70, height: 0.68)
+        )
+        analysisAsset.filmAnalysis = manuallyAdjustedAnalysis
         let analysisData = try JSONEncoder().encode(analysisAsset)
         let decodedAnalysisAsset = try JSONDecoder().decode(FilmAsset.self, from: analysisData)
-        try require(decodedAnalysisAsset.filmAnalysis == syntheticAnalysis, "片基分析持久化失败")
+        try require(decodedAnalysisAsset.filmAnalysis == manuallyAdjustedAnalysis, "片基分析持久化失败")
+        try require(
+            decodedAnalysisAsset.filmAnalysis?.isManuallyAdjusted == true,
+            "手动画幅覆盖持久化失败"
+        )
 
         let batch = BatchOperationState(
             kind: .conversion,
@@ -124,6 +132,33 @@ struct JNLCoreDiagnostics {
                 )
                 let croppedAspect = Double(croppedFrame.image.width) / Double(croppedFrame.image.height)
                 try require(abs(croppedAspect - expectedAspect) < 0.03, "自动画幅裁切比例异常")
+
+                var manualAnalysis = analysis
+                let automaticInsets = FilmApertureInsets(aperture: analysis.aperture)
+                let manualAperture = automaticInsets
+                    .setting(.left, to: automaticInsets.left + 0.04)
+                    .setting(.right, to: automaticInsets.right + 0.03)
+                    .setting(.top, to: automaticInsets.top + 0.02)
+                    .aperture()
+                manualAnalysis.setManualAperture(manualAperture)
+                asset.filmAnalysis = manualAnalysis
+                let manuallyCroppedFrame = try await pipeline.preview(for: asset, maxDimension: 900)
+                let manualAspect = (
+                    Double(frame.image.width) * manualAperture.width
+                ) / (
+                    Double(frame.image.height) * manualAperture.height
+                )
+                try require(
+                    manuallyCroppedFrame.image.width < croppedFrame.image.width,
+                    "手动收紧左右边界后图像宽度未变化"
+                )
+                try require(
+                    abs(Double(manuallyCroppedFrame.image.width) / Double(manuallyCroppedFrame.image.height) - manualAspect) < 0.03,
+                    "手动画幅裁切比例异常"
+                )
+                manualAnalysis.setManualAperture(nil)
+                try require(manualAnalysis.effectiveAperture == analysis.aperture, "恢复自动画幅失败")
+                asset.filmAnalysis = analysis
                 asset.adjustments.preserveSprockets = true
             } else {
                 throw DiagnosticFailure.failed("真实 NEF 未生成片基分析")
