@@ -35,6 +35,9 @@ concurrency:
   group: jnlcore-windows-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: write
+
 jobs:
   windows-core:
     name: Swift 6.3.2 / Windows Server 2022
@@ -149,3 +152,13 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
+
+      - name: Attach tagged Windows preview to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload $env:GITHUB_REF_NAME $env:WINDOWS_PREVIEW_ARCHIVE `
+            --repo $env:GITHUB_REPOSITORY `
+            --clobber
