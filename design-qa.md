@@ -1,0 +1,66 @@
+# JNL macOS 0.1.0 Design QA
+
+## Evidence
+
+- Source visual truth: `/Users/jiguang/.codex/generated_images/019fe9e3-af72-7763-90ce-c912aea94052/exec-daf83031-1e82-41a6-932b-369f3342590d.png`
+- Implementation screenshot: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.1.0.png`
+- Normalized implementation: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-normalized.png`
+- Full-view comparison: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/reference-vs-implementation.png`
+- Focused inspector comparison: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/focused-inspector-comparison.png`
+- Source pixels: 1487 × 1058 at 1×.
+- Implementation viewport: 1195 × 850 logical points at 2×; captured at 2390 × 1700 pixels.
+- Density normalization: implementation downsampled to 1487 × 1058 before the side-by-side comparison.
+- State: dark appearance, `胶卷 001`, 36 linked NEF assets, frame 001 selected, converted, favorited, rated five stars, sprockets preserved, histogram collapsed.
+
+## Findings
+
+No actionable P0, P1, or P2 differences remain in the final comparison.
+
+- Typography: native SF system typography preserves the source hierarchy and small-control density. Dynamic filenames and camera metadata truncate safely instead of colliding. The implementation uses slightly larger inspector text than the generated mock to preserve macOS legibility; accepted as native-platform behavior.
+- Spacing and layout rhythm: the four-region structure, 4-column contact sheet, preview, inspector, toolbar, and bottom filmstrip match the selected composition after viewport normalization. Dividers, padding, radii, and panel hierarchy are consistent.
+- Colors and tokens: charcoal panels, translucent Liquid Glass controls, blue primary actions, green success state, muted labels, and white/colored slider treatments match the source intent.
+- Image quality and assets: the implementation deliberately uses the user's real 6048 × 4032 NEF rather than the generated mock's fictional street photograph. RAW preview is sharp, aspect-correct, and keeps the real frame and perforations without stretching or cropping the subject. The app icon is a rasterized, MIT-licensed source asset, not a code-drawn placeholder.
+- Copy and content: labels are coherent in Simplified Chinese and reflect the working JNL pipeline. Runtime camera/film content differs from the mock because it is sourced from the real file.
+- Icons and affordances: SF Symbols are consistent with native macOS controls; selected, success, disabled, rating, favorite, toggle, and glass-button states are visible.
+- Accessibility and interaction: the contact sheet and filmstrip use semantic buttons; primary controls remain keyboard/Accessibility reachable. Selection, conversion, reset, and status changes were exercised in the running app.
+- Responsive behavior: the selected target is represented at a 1195 × 850 logical viewport on the current MacBook while maintaining the source's 1487:1058 aspect. Window minimum size is 1100 × 720; panels remain separated and scroll independently.
+
+## Focused Region Review
+
+The inspector was compared separately because full-view text and slider spacing were too small to judge precisely. The focused evidence confirms matching metadata hierarchy, conversion CTA, tonal controls, white-balance gradients, and sprocket section. The implementation's optional RGB histogram is collapsed in the target state and can be toggled from the toolbar.
+
+## Comparison History
+
+### Pass 1 — blocked
+
+- Earlier findings: `[P0]` contact sheet incorrectly showed 0 assets because whitespace activated the search filter; `[P1]` the first conversion clipped to a cyan/white result.
+- Evidence: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/history-pass-1-empty-and-clipped.png`.
+- Fixes: normalized the search query and cleared transient search state at bootstrap; replaced film-base division with per-channel low/high/midtone analysis in perceptual space.
+- Post-fix evidence: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/history-pass-2-conversion.png`.
+
+### Pass 2 — blocked
+
+- Earlier findings: `[P1]` warm-white preview matte overwhelmed the dark canvas; `[P1]` the scaled viewport collapsed the contact sheet to three columns; `[P2]` toolbar safe-area alignment, title truncation, and the tall inspector drifted from the source; `[P2]` photo cells used tap gestures instead of semantic buttons.
+- Fixes: restored a dark preview canvas; calibrated the application to the source aspect; preserved four columns at the scaled width; aligned the toolbar under the hidden title bar; compacted inspector rhythm; moved the histogram to an optional toolbar state; converted photo cells to Buttons.
+- Post-fix evidence: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/reference-vs-implementation.png` and `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/focused-inspector-comparison.png`.
+
+### Pass 3 — passed
+
+- Full-view and focused comparisons found no remaining actionable P0/P1/P2 issues.
+- Primary interactions tested: select frame 002; run one-click conversion; observe `已去色罩` and `色罩已中和`; reset and observe `原始负片`; reselect frame 001; preserve sprocket state.
+- Core diagnostics tested real NEF decode, conversion, sprocket preservation, histogram generation, supported extensions, and model persistence.
+
+## Follow-up Polish
+
+- `[P3]` Replace the compatibility Core Image kernel-language implementation with a precompiled Metal CI kernel after the full Xcode toolchain is installed; current macOS 27 runtime behavior is correct, but the compatibility initializer emits a deprecation warning.
+- `[P3]` Add automatic frame-aperture detection for scan rigs whose film placement differs from the current 35mm camera-scan geometry.
+
+## Implementation Checklist
+
+- [x] Match source viewport, theme, and selected state.
+- [x] Verify full-view composition at equal normalized dimensions.
+- [x] Verify inspector typography, sliders, colors, and sprocket controls in a focused comparison.
+- [x] Exercise selection, conversion, reset, status, RAW decode, and histogram paths.
+- [x] Resolve all P0/P1/P2 findings.
+
+final result: passed

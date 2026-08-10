@@ -1,0 +1,45 @@
+# JiGuang Negative Lab (JNL)
+
+JNL 是一款面向数码相机胶片翻拍的原生 macOS 图库与负片显影工具。当前版本为 `0.1.0` 原型，优先服务个人 Nikon NEF + 35mm 胶片翻拍流程。
+
+## 已实现
+
+- 链接式图库：导入 RAW、JPEG、PNG、HEIC 和 TIFF，不复制大型原片。
+- 原生 RAW 解码：使用 Core Image `CIRAWFilter` 解码 NEF 等常见相机格式。
+- 一键去色罩：自动分析每通道黑白点、中间调与片基颜色，完成负片转正。
+- 齿孔保留：主画面与外圈片基分开处理，保留暖白齿孔，不裁切画面主体。
+- 非破坏调整：曝光、对比度、高光、阴影、黑白色阶、色温和色调。
+- 图库交互：接触印样表、底部胶片条、收藏、评分、搜索、直方图和元数据。
+- 导出：JPEG 与 TIFF。
+- macOS 27 原生 Liquid Glass 界面。
+
+## 运行与构建
+
+需要 macOS 27 与 Swift 6.4 Command Line Tools。
+
+```bash
+./scripts/test-core.sh
+./scripts/build-app.sh release
+open "Build/JiGuang Negative Lab.app"
+```
+
+当前构建是供本机使用的 ad-hoc 签名版本。面向其他 Mac 分发时，还需使用完整 Xcode、Apple Developer 证书和 notarization。
+
+## 开发缓存
+
+```bash
+./scripts/clean-dev-cache.sh
+```
+
+脚本只清理 Swift 构建缓存和 JNL 自身缓存，不删除图库或原始底片。
+
+## 路线图
+
+1. 更稳定的多胶卷自动片基/边缘识别与批量显影。
+2. 特定胶片预设、LUT、区域色温和三向调色。
+3. 完整颜色管理、16-bit TIFF 和导出队列。
+4. 拆分可复用图像核心，为 Windows 客户端做准备。
+
+## 第三方资产
+
+应用图标使用 MIT 许可的 Bootstrap Icons `film` 图标。完整声明见 [Support/ThirdPartyNotices.md](Support/ThirdPartyNotices.md)。

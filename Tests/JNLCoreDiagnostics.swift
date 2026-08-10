@@ -1,0 +1,52 @@
+import Foundation
+
+private enum DiagnosticFailure: LocalizedError {
+    case failed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .failed(let message): message
+        }
+    }
+}
+
+@main
+struct JNLCoreDiagnostics {
+    static func main() async throws {
+        let adjustments = FilmAdjustments()
+        try require(adjustments.preserveSprockets, "默认应保留齿孔")
+        try require(adjustments.borderTone == .warmWhite, "默认应使用暖白齿孔")
+
+        for ext in ["nef", "cr3", "arw", "dng", "raf", "jpg", "png", "tiff"] {
+            try require(ImagePipeline.supportedExtensions.contains(ext), "未支持格式：\(ext)")
+        }
+
+        let source = URL(fileURLWithPath: "/tmp/JNL-test.NEF")
+        let roll = FilmRoll(name: "测试胶卷", assets: [FilmAsset(url: source)])
+        let data = try JSONEncoder().encode(roll)
+        let decoded = try JSONDecoder().decode(FilmRoll.self, from: data)
+        try require(decoded == roll, "图库持久化往返不一致")
+
+        let sample = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("ShareDesktop/胶卷翻拍/胶卷 001/00_原片/胶卷001-0001.NEF")
+        if FileManager.default.fileExists(atPath: sample.path) {
+            var asset = FilmAsset(url: sample)
+            asset.isConverted = true
+            let frame = try await ImagePipeline().preview(for: asset, maxDimension: 900)
+            try require(frame.image.width > 500, "NEF 显影宽度异常")
+            try require(frame.image.height > 300, "NEF 显影高度异常")
+            try require(frame.histogram.red.contains { $0 > 0 }, "红通道直方图为空")
+            try require(frame.histogram.green.contains { $0 > 0 }, "绿通道直方图为空")
+            try require(frame.histogram.blue.contains { $0 > 0 }, "蓝通道直方图为空")
+            print("✓ 真实 NEF 解码、去色罩、齿孔保留和直方图检查通过")
+        } else {
+            print("– 未找到个人 NEF 样片，跳过真实 RAW 集成检查")
+        }
+
+        print("✓ JNL Core Diagnostics 全部通过")
+    }
+
+    private static func require(_ condition: @autoclosure () -> Bool, _ message: String) throws {
+        guard condition() else { throw DiagnosticFailure.failed(message) }
+    }
+}

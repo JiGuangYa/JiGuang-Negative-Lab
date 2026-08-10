@@ -1,0 +1,176 @@
+import Foundation
+
+enum LibrarySection: String, CaseIterable, Identifiable, Codable {
+    case allPhotos
+    case recentImports
+    case recentlyEdited
+    case trash
+    case favorites
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .allPhotos: "全部照片"
+        case .recentImports: "最近导入"
+        case .recentlyEdited: "最近编辑"
+        case .trash: "回收站"
+        case .favorites: "收藏"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .allPhotos: "photo.on.rectangle.angled"
+        case .recentImports: "clock.arrow.circlepath"
+        case .recentlyEdited: "slider.horizontal.3"
+        case .trash: "trash"
+        case .favorites: "star"
+        }
+    }
+}
+
+enum BorderTone: String, CaseIterable, Codable, Identifiable {
+    case warmWhite
+    case charcoal
+    case transparent
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .warmWhite: "暖白"
+        case .charcoal: "炭黑"
+        case .transparent: "透明"
+        }
+    }
+}
+
+struct FilmAdjustments: Codable, Hashable, Sendable {
+    var exposure: Double = 0.25
+    var contrast: Double = 0.08
+    var highlights: Double = -0.20
+    var shadows: Double = 0.15
+    var whites: Double = 0.08
+    var blacks: Double = -0.06
+    var temperature: Double = 200
+    var tint: Double = 5
+    var saturation: Double = 0
+    var gamma: Double = 0.88
+    var preserveSprockets = true
+    var borderTone: BorderTone = .warmWhite
+
+    static let neutral = FilmAdjustments(
+        exposure: 0,
+        contrast: 0,
+        highlights: 0,
+        shadows: 0,
+        whites: 0,
+        blacks: 0,
+        temperature: 0,
+        tint: 0,
+        saturation: 0,
+        gamma: 1,
+        preserveSprockets: true,
+        borderTone: .warmWhite
+    )
+}
+
+struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
+    let id: UUID
+    var url: URL
+    var filename: String
+    var importedAt: Date
+    var capturedAt: Date?
+    var isFavorite: Bool
+    var rating: Int
+    var colorLabel: Int
+    var isConverted: Bool
+    var isEdited: Bool
+    var adjustments: FilmAdjustments
+
+    init(
+        id: UUID = UUID(),
+        url: URL,
+        importedAt: Date = .now,
+        capturedAt: Date? = nil,
+        isFavorite: Bool = false,
+        rating: Int = 0,
+        colorLabel: Int = 0,
+        isConverted: Bool = false,
+        isEdited: Bool = false,
+        adjustments: FilmAdjustments = FilmAdjustments()
+    ) {
+        self.id = id
+        self.url = url
+        self.filename = url.lastPathComponent
+        self.importedAt = importedAt
+        self.capturedAt = capturedAt
+        self.isFavorite = isFavorite
+        self.rating = rating
+        self.colorLabel = colorLabel
+        self.isConverted = isConverted
+        self.isEdited = isEdited
+        self.adjustments = adjustments
+    }
+}
+
+struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
+    let id: UUID
+    var name: String
+    var createdAt: Date
+    var sourceFolder: URL?
+    var filmStock: String
+    var assets: [FilmAsset]
+
+    init(
+        id: UUID = UUID(),
+        name: String,
+        createdAt: Date = .now,
+        sourceFolder: URL? = nil,
+        filmStock: String = "Kodak Gold 200",
+        assets: [FilmAsset] = []
+    ) {
+        self.id = id
+        self.name = name
+        self.createdAt = createdAt
+        self.sourceFolder = sourceFolder
+        self.filmStock = filmStock
+        self.assets = assets
+    }
+}
+
+struct ImageMetadata: Sendable, Equatable {
+    var pixelWidth = 0
+    var pixelHeight = 0
+    var camera = "未知相机"
+    var lens = "未知镜头"
+    var capturedAt: Date?
+
+    var megapixels: String {
+        guard pixelWidth > 0, pixelHeight > 0 else { return "—" }
+        let value = Double(pixelWidth * pixelHeight) / 1_000_000
+        return String(format: "%.1f MP", value)
+    }
+}
+
+struct HistogramData: Sendable, Equatable {
+    var red: [Double]
+    var green: [Double]
+    var blue: [Double]
+
+    static let empty = HistogramData(
+        red: Array(repeating: 0, count: 64),
+        green: Array(repeating: 0, count: 64),
+        blue: Array(repeating: 0, count: 64)
+    )
+}
+
+struct FilmBaseColor: Sendable, Equatable {
+    var red: Double
+    var green: Double
+    var blue: Double
+
+    static let fallback = FilmBaseColor(red: 0.92, green: 0.62, blue: 0.58)
+}
+

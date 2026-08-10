@@ -1,0 +1,12 @@
+.DS_Store
+.build/
+Build/
+DerivedData/
+*.xcarchive
+*.dSYM
+*.app
+*.zip
+.swiftpm/
+.jnl-cache/
+design-qa-comparison.png
+
