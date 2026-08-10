@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 — 2026-08-10
+
+- 将 SwiftPM 包图拆成 macOS 原生 App 与跨平台 `JNLCore`/CLI/测试；Windows 构建不再解析 AppKit 与 SwiftUI 目标。
+- 新增 `jnl-core-cli self-test`，以合成底片验证自动画幅、低信心度安全回退与跨平台图像文件往返。
+- 新增纯 Foundation 的 PPM P6 文件适配器，支持 `jnl-core-cli analyze <image.ppm>` 输出可机读 JSON 分析。
+- 新增 7 项 Swift Testing 单元测试，覆盖自动画幅、片基采样、平坦图安全回退、旋转/翻转、JSON 持久化与 PPM 异常输入。
+- 新增 GitHub Windows Server 2022 工作流，使用官方 Swift 6.3.2（`x86_64-unknown-windows-msvc`）真实编译、测试并运行 `jnl-core-cli.exe`。
+- macOS 完整回归同时保留真实 Nikon NEF 解码、去色罩、齿孔保留与全尺寸 JPEG 导出检查。
+
 ## 0.4.0 — 2026-08-10
 
 - 新增自动画幅识别，以长边缘与常见 35mm 结构定位主体和片基内沿，不再使用固定裁切比例。
