@@ -90,6 +90,9 @@ jobs:
           if (-not $report.flatImageUsedSafeFallback -or -not $report.ppmRoundTripPassed) {
             throw "JNLCore verifier safety checks did not pass"
           }
+          if (-not $report.negativeDevelopmentPassed) {
+            throw "JNLCore negative development check did not pass"
+          }
 
           $fixture = Join-Path $env:RUNNER_TEMP "jnl-wic-smoke.bmp"
           $bytes = [Convert]::FromBase64String("Qk0+AAAAAAAAADYAAAAoAAAAAgAAAAEAAAABABgAAAAAAAgAAAATCwAAEwsAAAAAAAAAAAAAAAD/AP8AAAA=")
@@ -98,6 +101,17 @@ jobs:
           $imageReport | ConvertTo-Json -Depth 8
           if ($imageReport.width -ne 2 -or $imageReport.height -ne 1) {
             throw "WIC/CLI smoke test decoded unexpected dimensions"
+          }
+
+          $developedFixture = Join-Path $env:RUNNER_TEMP "jnl-wic-developed.ppm"
+          $developmentReport = & $binary develop-image $fixture $developedFixture |
+            Out-String | ConvertFrom-Json
+          $developmentReport | ConvertTo-Json -Depth 8
+          if (-not (Test-Path $developedFixture) -or
+              $developmentReport.inputWidth -ne 2 -or
+              $developmentReport.inputHeight -ne 1 -or
+              -not $developmentReport.preserveSprockets) {
+            throw "WIC/shared-developer CLI smoke test failed"
           }
 
           swift build --product JiGuangNegativeLabWindows
