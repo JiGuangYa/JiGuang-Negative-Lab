@@ -40,10 +40,24 @@ struct JiGuangNegativeLabApp: App {
 
             CommandGroup(after: .saveItem) {
                 Button("导出当前照片…") {
-                    store.exportSelected()
+                    store.exportSelection()
                 }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
-                .disabled(store.selectedAsset == nil)
+                .disabled(store.selectedAssetCount == 0 || store.isBatchRunning)
+            }
+
+            CommandMenu("选择") {
+                Button("全选可见照片") {
+                    store.selectAllVisible()
+                }
+                .keyboardShortcut("a", modifiers: .command)
+                .disabled(store.filteredAssets.isEmpty)
+
+                Button("取消选择") {
+                    store.clearSelection()
+                }
+                .keyboardShortcut("a", modifiers: [.command, .shift])
+                .disabled(store.selectedAssetCount == 0)
             }
 
             CommandMenu("显影") {
@@ -51,12 +65,27 @@ struct JiGuangNegativeLabApp: App {
                     store.convertSelected()
                 }
                 .keyboardShortcut("n", modifiers: .command)
-                .disabled(store.selectedAsset == nil)
+                .disabled(store.selectedAsset == nil || store.isBatchRunning)
 
                 Button("重置调整") {
                     store.resetSelected()
                 }
-                .disabled(store.selectedAsset == nil)
+                .disabled(store.selectedAsset == nil || store.isBatchRunning)
+
+                Divider()
+
+                Button("批量去色罩") {
+                    store.startBatchConversion()
+                }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+                .disabled(store.batchConversionCandidates.isEmpty || store.isBatchRunning)
+
+                if store.isBatchRunning {
+                    Button("取消批处理") {
+                        store.cancelBatchOperation()
+                    }
+                    .keyboardShortcut(".", modifiers: .command)
+                }
             }
         }
     }

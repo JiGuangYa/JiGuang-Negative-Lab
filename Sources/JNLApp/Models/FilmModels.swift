@@ -46,6 +46,49 @@ enum BorderTone: String, CaseIterable, Codable, Identifiable {
     }
 }
 
+enum AssetSelectionMode: Sendable {
+    case single
+    case toggle
+    case range
+}
+
+enum BatchOperationKind: String, Sendable {
+    case conversion
+    case export
+
+    var title: String {
+        switch self {
+        case .conversion: "批量去色罩"
+        case .export: "批量导出"
+        }
+    }
+}
+
+struct BatchOperationState: Equatable, Sendable {
+    var kind: BatchOperationKind?
+    var total = 0
+    var completed = 0
+    var failed = 0
+    var currentFilename = ""
+    var isCancelling = false
+
+    static let idle = BatchOperationState()
+
+    var isRunning: Bool { kind != nil }
+
+    var fractionCompleted: Double {
+        guard total > 0 else { return 0 }
+        return min(1, max(0, Double(completed) / Double(total)))
+    }
+
+    var progressLabel: String {
+        guard let kind else { return "" }
+        if isCancelling { return "正在取消…" }
+        let current = min(total, completed + 1)
+        return "\(kind.title) \(current)/\(total)"
+    }
+}
+
 struct FilmAdjustments: Codable, Hashable, Sendable {
     var exposure: Double = 0.25
     var contrast: Double = 0.08
@@ -173,4 +216,3 @@ struct FilmBaseColor: Sendable, Equatable {
 
     static let fallback = FilmBaseColor(red: 0.92, green: 0.62, blue: 0.58)
 }
-

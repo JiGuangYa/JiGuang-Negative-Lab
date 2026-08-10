@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct ContactSheetView: View {
@@ -75,18 +76,19 @@ struct ContactSheetView: View {
                         LazyVGrid(columns: columns, spacing: 9) {
                             ForEach(Array(store.filteredAssets.enumerated()), id: \.element.id) { index, asset in
                                 Button {
-                                    Task { await store.selectAsset(asset.id) }
+                                    let mode = currentSelectionMode()
+                                    Task { await store.selectAsset(asset.id, mode: mode) }
                                 } label: {
                                     ContactSheetCell(
                                         asset: asset,
                                         index: index + 1,
                                         image: store.thumbnails[asset.id],
-                                        selected: store.selectedAssetID == asset.id
+                                        selected: store.selectedAssetIDs.contains(asset.id)
                                     )
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("第 \(index + 1) 张，\(asset.filename)")
-                                .accessibilityAddTraits(store.selectedAssetID == asset.id ? .isSelected : [])
+                                .accessibilityAddTraits(store.selectedAssetIDs.contains(asset.id) ? .isSelected : [])
                                 .contextMenu {
                                     Button(asset.isFavorite ? "取消收藏" : "收藏") {
                                         store.toggleFavorite(asset.id)
@@ -106,6 +108,13 @@ struct ContactSheetView: View {
             }
         }
         .background(AppTheme.panel.opacity(0.92))
+    }
+
+    private func currentSelectionMode() -> AssetSelectionMode {
+        let modifiers = NSEvent.modifierFlags
+        if modifiers.contains(.shift) { return .range }
+        if modifiers.contains(.command) { return .toggle }
+        return .single
     }
 }
 

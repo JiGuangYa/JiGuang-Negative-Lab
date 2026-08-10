@@ -140,6 +140,7 @@ actor ImagePipeline {
         guard CGImageDestinationFinalize(destinationRef) else {
             throw ImagePipelineError.exportFinalizeFailed
         }
+        context.clearCaches()
     }
 
     private func sourceImage(at url: URL, maxDimension: CGFloat?) throws -> CIImage {

@@ -8,6 +8,7 @@ final class LibraryStore: ObservableObject {
     @Published var rolls: [FilmRoll] = []
     @Published var selectedRollID: UUID?
     @Published var selectedAssetID: UUID?
+    @Published var selectedAssetIDs: Set<UUID> = []
     @Published var selectedSection: LibrarySection = .allPhotos
     @Published var searchText = ""
     @Published var thumbnails: [UUID: NSImage] = [:]
@@ -19,11 +20,15 @@ final class LibraryStore: ObservableObject {
     @Published var statusMessage = "准备就绪"
     @Published var showingError: String?
     @Published var showHistogram = false
+    @Published private(set) var batchState = BatchOperationState.idle
 
     let pipeline = ImagePipeline()
 
     private var previewTask: Task<Void, Never>?
     private var thumbnailTask: Task<Void, Never>?
+    private var batchTask: Task<Void, Never>?
+    private var selectionAnchorID: UUID?
+    private var previewGeneration = 0
 
     init() {
         Task { await bootstrap() }
@@ -37,6 +42,25 @@ final class LibraryStore: ObservableObject {
         guard let selectedAssetID else { return nil }
         return selectedRoll?.assets.first { $0.id == selectedAssetID }
     }
+
+    var selectedAssets: [FilmAsset] {
+        guard let roll = selectedRoll else { return [] }
+        let ids = selectedAssetIDs.isEmpty
+            ? Set(selectedAssetID.map { [$0] } ?? [])
+            : selectedAssetIDs
+        return roll.assets.filter { ids.contains($0.id) }
+    }
+
+    var selectedAssetCount: Int { selectedAssets.count }
+
+    var batchConversionCandidates: [FilmAsset] {
+        if selectedAssetIDs.count > 1 {
+            return selectedAssets.filter { !$0.isConverted }
+        }
+        return filteredAssets.filter { !$0.isConverted }
+    }
+
+    var isBatchRunning: Bool { batchState.isRunning }
 
     var filteredAssets: [FilmAsset] {
         guard let roll = selectedRoll else { return [] }
@@ -77,6 +101,11 @@ final class LibraryStore: ObservableObject {
             seedPersonalRollIfAvailable()
         }
 
+        if let selectedAssetID {
+            selectedAssetIDs = [selectedAssetID]
+            selectionAnchorID = selectedAssetID
+        }
+
         if let firstID = selectedAssetID {
             await selectAsset(firstID)
         }
@@ -86,13 +115,56 @@ final class LibraryStore: ObservableObject {
     func selectRoll(_ id: UUID) async {
         selectedRollID = id
         selectedAssetID = selectedRoll?.assets.first?.id
+        selectedAssetIDs = Set(selectedAssetID.map { [$0] } ?? [])
+        selectionAnchorID = selectedAssetID
         thumbnails.removeAll(keepingCapacity: true)
         await loadThumbnails()
         if let selectedAssetID { await selectAsset(selectedAssetID) }
     }
 
-    func selectAsset(_ id: UUID) async {
-        selectedAssetID = id
+    func selectAsset(_ id: UUID, mode: AssetSelectionMode = .single) async {
+        guard selectedRoll?.assets.contains(where: { $0.id == id }) == true else { return }
+
+        switch mode {
+        case .single:
+            selectedAssetIDs = [id]
+            selectionAnchorID = id
+            selectedAssetID = id
+        case .toggle:
+            if selectedAssetIDs.contains(id) {
+                selectedAssetIDs.remove(id)
+                if selectedAssetID == id {
+                    selectedAssetID = selectedAssets.first?.id
+                }
+                if selectionAnchorID == id {
+                    selectionAnchorID = selectedAssetID
+                }
+            } else {
+                selectedAssetIDs.insert(id)
+                selectedAssetID = id
+                selectionAnchorID = selectionAnchorID ?? id
+            }
+        case .range:
+            let visibleIDs = filteredAssets.map(\.id)
+            let anchor = selectionAnchorID ?? selectedAssetID ?? id
+            if let anchorIndex = visibleIDs.firstIndex(of: anchor),
+               let targetIndex = visibleIDs.firstIndex(of: id) {
+                let bounds = min(anchorIndex, targetIndex)...max(anchorIndex, targetIndex)
+                selectedAssetIDs = Set(bounds.map { visibleIDs[$0] })
+            } else {
+                selectedAssetIDs = [id]
+                selectionAnchorID = id
+            }
+            selectedAssetID = id
+        }
+
+        guard selectedAssetID != nil else {
+            previewImage = nil
+            histogram = .empty
+            metadata = ImageMetadata()
+            statusMessage = "未选择照片"
+            return
+        }
         await renderSelectedPreview()
     }
 
@@ -124,6 +196,8 @@ final class LibraryStore: ObservableObject {
         rolls.append(roll)
         selectedRollID = roll.id
         selectedAssetID = roll.assets.first?.id
+        selectedAssetIDs = Set(selectedAssetID.map { [$0] } ?? [])
+        selectionAnchorID = selectedAssetID
         saveLibrary()
         statusMessage = "已导入 \(assets.count) 张"
         await loadThumbnails()
@@ -140,12 +214,27 @@ final class LibraryStore: ObservableObject {
     }
 
     func resetSelected() {
-        mutateSelectedAsset { asset in
-            asset.adjustments = FilmAdjustments()
-            asset.isConverted = false
-            asset.isEdited = false
+        let ids = selectedAssetIDs.isEmpty
+            ? Set(selectedAssetID.map { [$0] } ?? [])
+            : selectedAssetIDs
+        guard !ids.isEmpty else { return }
+
+        for id in ids {
+            mutateAsset(id) { asset in
+                asset.adjustments = FilmAdjustments()
+                asset.isConverted = false
+                asset.isEdited = false
+            }
+            thumbnails.removeValue(forKey: id)
         }
-        schedulePreviewRender()
+        saveLibrary()
+        statusMessage = ids.count > 1 ? "正在重置 \(ids.count) 张…" : "正在重置…"
+
+        Task { [weak self] in
+            guard let self else { return }
+            await loadThumbnails()
+            await renderSelectedPreview()
+        }
     }
 
     func setExposure(_ value: Double) { updateAdjustment(\.exposure, value) }
@@ -171,8 +260,33 @@ final class LibraryStore: ObservableObject {
     }
 
     func setRating(_ value: Int) {
-        mutateSelectedAsset { $0.rating = value }
+        let ids = selectedAssetIDs.isEmpty
+            ? Set(selectedAssetID.map { [$0] } ?? [])
+            : selectedAssetIDs
+        for id in ids {
+            mutateAsset(id) { $0.rating = value }
+        }
         saveLibrary()
+    }
+
+    func selectAllVisible() {
+        let ids = filteredAssets.map(\.id)
+        selectedAssetIDs = Set(ids)
+        selectedAssetID = selectedAssetID.flatMap { ids.contains($0) ? $0 : nil } ?? ids.first
+        selectionAnchorID = ids.first
+        statusMessage = "已选择 \(ids.count) 张"
+    }
+
+    func clearSelection() {
+        previewGeneration += 1
+        previewTask?.cancel()
+        selectedAssetIDs.removeAll()
+        selectedAssetID = nil
+        selectionAnchorID = nil
+        previewImage = nil
+        histogram = .empty
+        metadata = ImageMetadata()
+        statusMessage = "已取消选择"
     }
 
     func exportSelected() {
@@ -198,18 +312,176 @@ final class LibraryStore: ObservableObject {
         }
     }
 
+    func exportSelection() {
+        if selectedAssetIDs.count <= 1 {
+            exportSelected()
+            return
+        }
+        exportBatchWithPanel(assets: selectedAssets)
+    }
+
+    func startBatchConversion() {
+        guard !batchState.isRunning else { return }
+        let assets = batchConversionCandidates
+        guard !assets.isEmpty else {
+            statusMessage = "当前范围没有待处理负片"
+            return
+        }
+
+        let ids = assets.map(\.id)
+        batchState = BatchOperationState(kind: .conversion, total: ids.count)
+        statusMessage = "正在批量分析 \(ids.count) 张负片…"
+        batchTask = Task { [weak self] in
+            await self?.runBatchConversion(ids: ids)
+        }
+    }
+
+    func cancelBatchOperation() {
+        guard batchState.isRunning else { return }
+        batchState.isCancelling = true
+        batchTask?.cancel()
+    }
+
+    private func exportBatchWithPanel(assets: [FilmAsset]) {
+        guard !batchState.isRunning, !assets.isEmpty else { return }
+
+        let unconverted = assets.filter { !$0.isConverted }
+        guard unconverted.isEmpty else {
+            showingError = "所选照片中有 \(unconverted.count) 张尚未去色罩。请先运行批量处理。"
+            return
+        }
+
+        let panel = NSOpenPanel()
+        panel.title = "选择批量导出文件夹"
+        panel.prompt = "导出 \(assets.count) 张"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+
+        let formatPicker = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 150, height: 26))
+        formatPicker.addItems(withTitles: ["JPEG（95%）", "TIFF"])
+        let accessory = NSStackView(views: [NSTextField(labelWithString: "格式"), formatPicker])
+        accessory.orientation = .horizontal
+        accessory.spacing = 10
+        accessory.edgeInsets = NSEdgeInsets(top: 8, left: 0, bottom: 8, right: 0)
+        panel.accessoryView = accessory
+
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        let format: UTType = formatPicker.indexOfSelectedItem == 1 ? .tiff : .jpeg
+
+        batchState = BatchOperationState(kind: .export, total: assets.count)
+        statusMessage = "正在导出 \(assets.count) 张正片…"
+        batchTask = Task { [weak self] in
+            await self?.runBatchExport(assets: assets, folder: folder, format: format)
+        }
+    }
+
+    private func runBatchConversion(ids: [UUID]) async {
+        var failures = 0
+
+        for (index, id) in ids.enumerated() {
+            if Task.isCancelled { break }
+
+            guard var asset = asset(withID: id) else { continue }
+            asset.isConverted = true
+            asset.isEdited = true
+            batchState.currentFilename = asset.filename
+
+            do {
+                let image = try await pipeline.thumbnail(for: asset)
+                if Task.isCancelled { break }
+                mutateAsset(id) { storedAsset in
+                    storedAsset.isConverted = true
+                    storedAsset.isEdited = true
+                }
+                thumbnails[id] = NSImage(cgImage: image, size: .zero)
+            } catch {
+                failures += 1
+            }
+
+            batchState.completed = index + 1
+            batchState.failed = failures
+        }
+
+        saveLibrary()
+        let wasCancelled = Task.isCancelled || batchState.isCancelling
+        let completed = batchState.completed
+        batchState = .idle
+        batchTask = nil
+
+        let completionMessage: String
+        if wasCancelled {
+            completionMessage = "已取消，已处理 \(completed) 张"
+        } else if failures > 0 {
+            completionMessage = "批量处理完成，\(failures) 张失败"
+        } else {
+            completionMessage = "已批量去色罩 \(completed) 张"
+        }
+
+        if let selectedAssetID, ids.contains(selectedAssetID) {
+            await renderSelectedPreview()
+        }
+        statusMessage = completionMessage
+    }
+
+    private func runBatchExport(assets: [FilmAsset], folder: URL, format: UTType) async {
+        var failures = 0
+        let pathExtension = format == .tiff ? "tif" : "jpg"
+
+        for (index, asset) in assets.enumerated() {
+            if Task.isCancelled { break }
+            batchState.currentFilename = asset.filename
+
+            let destination = uniqueDestinationURL(
+                folder: folder,
+                baseName: asset.url.deletingPathExtension().lastPathComponent + "-JNL",
+                pathExtension: pathExtension
+            )
+
+            do {
+                try await pipeline.export(asset: asset, to: destination, format: format)
+            } catch {
+                failures += 1
+            }
+
+            batchState.completed = index + 1
+            batchState.failed = failures
+        }
+
+        let wasCancelled = Task.isCancelled || batchState.isCancelling
+        let completed = batchState.completed
+        batchState = .idle
+        batchTask = nil
+
+        if wasCancelled {
+            statusMessage = "已取消导出，已完成 \(completed) 张"
+        } else if failures > 0 {
+            statusMessage = "批量导出完成，\(failures) 张失败"
+        } else {
+            statusMessage = "已导出 \(completed) 张到 \(folder.lastPathComponent)"
+        }
+    }
+
     func renderSelectedPreview() async {
         guard let asset = selectedAsset else {
             previewImage = nil
             return
         }
 
+        previewGeneration += 1
+        let generation = previewGeneration
         isRendering = true
+        defer {
+            if generation == previewGeneration {
+                isRendering = false
+            }
+        }
         do {
             async let rendered = pipeline.preview(for: asset)
             async let loadedMetadata = pipeline.metadata(for: asset.url)
             let (frame, metadataValue) = try await (rendered, loadedMetadata)
-            guard asset.id == selectedAssetID else { return }
+            guard asset.id == selectedAssetID, generation == previewGeneration else { return }
             previewImage = NSImage(cgImage: frame.image, size: .zero)
             histogram = frame.histogram
             filmBase = frame.filmBase
@@ -220,7 +492,6 @@ final class LibraryStore: ObservableObject {
             showingError = error.localizedDescription
             previewImage = nil
         }
-        isRendering = false
     }
 
     func loadThumbnails() async {
@@ -269,10 +540,38 @@ final class LibraryStore: ObservableObject {
 
     private func mutateAsset(_ id: UUID, _ mutation: (inout FilmAsset) -> Void) {
         guard
-            let rollIndex = rolls.firstIndex(where: { $0.id == selectedRollID }),
+            let rollIndex = rolls.firstIndex(where: { roll in
+                roll.assets.contains(where: { $0.id == id })
+            }),
             let assetIndex = rolls[rollIndex].assets.firstIndex(where: { $0.id == id })
         else { return }
         mutation(&rolls[rollIndex].assets[assetIndex])
+    }
+
+    private func asset(withID id: UUID) -> FilmAsset? {
+        rolls.lazy.compactMap { roll in
+            roll.assets.first { $0.id == id }
+        }.first
+    }
+
+    private func uniqueDestinationURL(
+        folder: URL,
+        baseName: String,
+        pathExtension: String
+    ) -> URL {
+        let fileManager = FileManager.default
+        var candidate = folder
+            .appendingPathComponent(baseName)
+            .appendingPathExtension(pathExtension)
+        var suffix = 2
+
+        while fileManager.fileExists(atPath: candidate.path) {
+            candidate = folder
+                .appendingPathComponent("\(baseName)-\(suffix)")
+                .appendingPathExtension(pathExtension)
+            suffix += 1
+        }
+        return candidate
     }
 
     private func seedPersonalRollIfAvailable() {

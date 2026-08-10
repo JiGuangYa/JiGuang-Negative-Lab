@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct BottomFilmstripView: View {
@@ -28,18 +29,41 @@ struct BottomFilmstripView: View {
 
                 Spacer()
 
-                Button("批量处理") { batchConvertVisible() }
+                if store.isBatchRunning {
+                    HStack(spacing: 8) {
+                        ProgressView(value: store.batchState.fractionCompleted)
+                            .frame(width: 96)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(store.batchState.progressLabel)
+                            Text(store.batchState.currentFilename)
+                                .foregroundStyle(AppTheme.tertiaryLabel)
+                                .lineLimit(1)
+                        }
+                        .font(.system(size: 9.5, weight: .medium))
+                        .frame(width: 112, alignment: .leading)
+
+                        Button("取消") { store.cancelBatchOperation() }
+                            .buttonStyle(.glass)
+                            .controlSize(.small)
+                            .disabled(store.batchState.isCancelling)
+                    }
+                } else {
+                    Button(store.selectedAssetIDs.count > 1 ? "处理所选" : "处理本卷") {
+                        store.startBatchConversion()
+                    }
                     .buttonStyle(.glass)
                     .controlSize(.regular)
+                    .disabled(store.batchConversionCandidates.isEmpty)
 
-                Button {
-                    store.exportSelected()
-                } label: {
-                    Label("导出", systemImage: "square.and.arrow.up")
-                        .frame(minWidth: 76)
+                    Button {
+                        store.exportSelection()
+                    } label: {
+                        Label(exportLabel, systemImage: "square.and.arrow.up")
+                            .frame(minWidth: 76)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .disabled(store.selectedAssetCount == 0)
                 }
-                .buttonStyle(.glassProminent)
-                .disabled(store.selectedAsset == nil)
             }
             .padding(.horizontal, 12)
             .frame(height: 48)
@@ -50,12 +74,13 @@ struct BottomFilmstripView: View {
                 LazyHStack(spacing: 8) {
                     ForEach(Array(store.filteredAssets.enumerated()), id: \.element.id) { index, asset in
                         Button {
-                            Task { await store.selectAsset(asset.id) }
+                            let mode = currentSelectionMode()
+                            Task { await store.selectAsset(asset.id, mode: mode) }
                         } label: {
                             FilmstripCell(
                                 image: store.thumbnails[asset.id],
                                 index: index + 1,
-                                selected: store.selectedAssetID == asset.id,
+                                selected: store.selectedAssetIDs.contains(asset.id),
                                 rating: asset.rating
                             )
                         }
@@ -73,7 +98,11 @@ struct BottomFilmstripView: View {
 
     private var selectionLabel: String {
         guard let roll = store.selectedRoll else { return "未选择" }
-        return "已选择 \(store.selectedAsset == nil ? 0 : 1) 张（共 \(roll.assets.count) 张）"
+        return "已选择 \(store.selectedAssetCount) 张（共 \(roll.assets.count) 张）"
+    }
+
+    private var exportLabel: String {
+        store.selectedAssetCount > 1 ? "导出 \(store.selectedAssetCount) 张" : "导出"
     }
 
     private func labelColor(_ index: Int) -> Color {
@@ -87,14 +116,11 @@ struct BottomFilmstripView: View {
         }
     }
 
-    private func batchConvertVisible() {
-        guard let roll = store.selectedRoll else { return }
-        Task {
-            for asset in roll.assets where !asset.isConverted {
-                await store.selectAsset(asset.id)
-                store.convertSelected()
-            }
-        }
+    private func currentSelectionMode() -> AssetSelectionMode {
+        let modifiers = NSEvent.modifierFlags
+        if modifiers.contains(.shift) { return .range }
+        if modifiers.contains(.command) { return .toggle }
+        return .single
     }
 }
 

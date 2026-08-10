@@ -11,8 +11,10 @@ struct InspectorView: View {
                 conversionSection
                 Divider().overlay(AppTheme.divider)
                 adjustmentSection
+                    .disabled(store.isBatchRunning)
                 Divider().overlay(AppTheme.divider)
                 sprocketSection
+                    .disabled(store.isBatchRunning)
                 statusSection
             }
             .padding(12)
@@ -64,7 +66,7 @@ struct InspectorView: View {
             }
             .buttonStyle(.glassProminent)
             .controlSize(.small)
-            .disabled(store.selectedAsset == nil || store.isRendering)
+            .disabled(store.selectedAsset == nil || store.isRendering || store.isBatchRunning)
 
             HStack {
                 Text("状态")
@@ -105,6 +107,7 @@ struct InspectorView: View {
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)
+                .disabled(store.isBatchRunning)
             }
 
             if store.showHistogram {

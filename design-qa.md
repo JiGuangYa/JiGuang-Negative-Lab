@@ -1,12 +1,13 @@
-# JNL macOS 0.1.0 Design QA
+# JNL macOS 0.2.0 Design QA
 
 ## Evidence
 
 - Source visual truth: `/Users/jiguang/.codex/generated_images/019fe9e3-af72-7763-90ce-c912aea94052/exec-daf83031-1e82-41a6-932b-369f3342590d.png`
-- Implementation screenshot: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.1.0.png`
-- Normalized implementation: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-normalized.png`
-- Full-view comparison: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/reference-vs-implementation.png`
-- Focused inspector comparison: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/focused-inspector-comparison.png`
+- Implementation screenshot: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.2.0.png`
+- Multi-selection screenshot: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.2.0-multiselect.png`
+- Normalized implementation: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.2.0-normalized.png`
+- Full-view comparison: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/reference-vs-implementation-v0.2.0.png`
+- Focused inspector comparison: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/focused-inspector-comparison-v0.2.0.png`
 - Source pixels: 1487 × 1058 at 1×.
 - Implementation viewport: 1195 × 850 logical points at 2×; captured at 2390 × 1700 pixels.
 - Density normalization: implementation downsampled to 1487 × 1058 before the side-by-side comparison.
@@ -22,7 +23,7 @@ No actionable P0, P1, or P2 differences remain in the final comparison.
 - Image quality and assets: the implementation deliberately uses the user's real 6048 × 4032 NEF rather than the generated mock's fictional street photograph. RAW preview is sharp, aspect-correct, and keeps the real frame and perforations without stretching or cropping the subject. The app icon is a rasterized, MIT-licensed source asset, not a code-drawn placeholder.
 - Copy and content: labels are coherent in Simplified Chinese and reflect the working JNL pipeline. Runtime camera/film content differs from the mock because it is sourced from the real file.
 - Icons and affordances: SF Symbols are consistent with native macOS controls; selected, success, disabled, rating, favorite, toggle, and glass-button states are visible.
-- Accessibility and interaction: the contact sheet and filmstrip use semantic buttons; primary controls remain keyboard/Accessibility reachable. Selection, conversion, reset, and status changes were exercised in the running app.
+- Accessibility and interaction: the contact sheet and filmstrip use semantic buttons; primary controls remain keyboard/Accessibility reachable. Single, Command-toggle, Shift-range, Select All, batch conversion, batch reset, batch export, and error states were exercised in the running app.
 - Responsive behavior: the selected target is represented at a 1195 × 850 logical viewport on the current MacBook while maintaining the source's 1487:1058 aspect. Window minimum size is 1100 × 720; panels remain separated and scroll independently.
 
 ## Focused Region Review
@@ -50,6 +51,14 @@ The inspector was compared separately because full-view text and slider spacing 
 - Primary interactions tested: select frame 002; run one-click conversion; observe `已去色罩` and `色罩已中和`; reset and observe `原始负片`; reselect frame 001; preserve sprocket state.
 - Core diagnostics tested real NEF decode, conversion, sprocket preservation, histogram generation, supported extensions, and model persistence.
 
+### Pass 4 — v0.2.0 regression passed
+
+- Added multi-selection and batch controls without changing the four-region composition or hiding persistent controls.
+- Full-view and focused evidence: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/reference-vs-implementation-v0.2.0.png` and `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/focused-inspector-comparison-v0.2.0.png`.
+- Multi-selection evidence: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.2.0-multiselect.png` shows four consistently selected contact-sheet and filmstrip cells, `已选择 4 张`, `处理所选`, and `导出 4 张` states.
+- Real UI flow verified: Shift-select frames 002–005; batch-convert four NEFs; verify uncorrected count 35 → 31 and completion message; batch-reset and verify 31 → 35; batch-convert frames 002–003; export two full-resolution JPEG files (4,134,572 and 3,104,929 bytes); batch-reset and restore frame 001.
+- No new actionable P0/P1/P2 visual or interaction findings.
+
 ## Follow-up Polish
 
 - `[P3]` Replace the compatibility Core Image kernel-language implementation with a precompiled Metal CI kernel after the full Xcode toolchain is installed; current macOS 27 runtime behavior is correct, but the compatibility initializer emits a deprecation warning.
@@ -60,7 +69,7 @@ The inspector was compared separately because full-view text and slider spacing 
 - [x] Match source viewport, theme, and selected state.
 - [x] Verify full-view composition at equal normalized dimensions.
 - [x] Verify inspector typography, sliders, colors, and sprocket controls in a focused comparison.
-- [x] Exercise selection, conversion, reset, status, RAW decode, and histogram paths.
+- [x] Exercise selection, multi-selection, conversion, reset, batch export, status, RAW decode, and histogram paths.
 - [x] Resolve all P0/P1/P2 findings.
 
 final result: passed

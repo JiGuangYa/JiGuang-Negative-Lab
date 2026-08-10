@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 private enum DiagnosticFailure: LocalizedError {
     case failed(String)
@@ -27,18 +28,41 @@ struct JNLCoreDiagnostics {
         let decoded = try JSONDecoder().decode(FilmRoll.self, from: data)
         try require(decoded == roll, "图库持久化往返不一致")
 
+        let batch = BatchOperationState(
+            kind: .conversion,
+            total: 8,
+            completed: 3,
+            failed: 1,
+            currentFilename: "0004.NEF"
+        )
+        try require(batch.isRunning, "批处理状态未正确启动")
+        try require(abs(batch.fractionCompleted - 0.375) < 0.000_1, "批处理进度计算错误")
+
         let sample = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("ShareDesktop/胶卷翻拍/胶卷 001/00_原片/胶卷001-0001.NEF")
         if FileManager.default.fileExists(atPath: sample.path) {
             var asset = FilmAsset(url: sample)
             asset.isConverted = true
-            let frame = try await ImagePipeline().preview(for: asset, maxDimension: 900)
+            let pipeline = ImagePipeline()
+            let frame = try await pipeline.preview(for: asset, maxDimension: 900)
             try require(frame.image.width > 500, "NEF 显影宽度异常")
             try require(frame.image.height > 300, "NEF 显影高度异常")
             try require(frame.histogram.red.contains { $0 > 0 }, "红通道直方图为空")
             try require(frame.histogram.green.contains { $0 > 0 }, "绿通道直方图为空")
             try require(frame.histogram.blue.contains { $0 > 0 }, "蓝通道直方图为空")
+
+            let exportFolder = FileManager.default.temporaryDirectory
+                .appendingPathComponent("JNLDiagnostics-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: exportFolder, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: exportFolder) }
+
+            let exportURL = exportFolder.appendingPathComponent("diagnostic-JNL.jpg")
+            try await pipeline.export(asset: asset, to: exportURL, format: .jpeg)
+            let attributes = try FileManager.default.attributesOfItem(atPath: exportURL.path)
+            let exportBytes = attributes[.size] as? NSNumber
+            try require(exportBytes?.intValue ?? 0 > 100_000, "全尺寸 JPEG 导出文件异常")
             print("✓ 真实 NEF 解码、去色罩、齿孔保留和直方图检查通过")
+            print("✓ 真实 NEF 全尺寸 JPEG 导出检查通过")
         } else {
             print("– 未找到个人 NEF 样片，跳过真实 RAW 集成检查")
         }
