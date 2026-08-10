@@ -1,5 +1,8 @@
 import Foundation
 
+/// Straight-alpha RGBA8 pixels stored one top-to-bottom row at a time.
+/// The transfer function is supplied by the decoder/caller rather than stored
+/// in the buffer so the same type can represent WIC sRGB and Core Image data.
 public struct RGBA8Image: Hashable, Sendable {
     public var width: Int
     public var height: Int
@@ -56,6 +59,14 @@ public struct RGBA8Image: Hashable, Sendable {
 public enum RGBA8TransferFunction: String, Codable, Hashable, Sendable {
     case linearSRGB
     case sRGB
+}
+
+/// Describes how consecutive RGBA8 rows map to image-space Y. JNL persists
+/// apertures in bottom-left coordinates even when a decoder stores its first
+/// row at the visual top of the image.
+public enum RGBA8RowOrder: String, Codable, Hashable, Sendable {
+    case bottomToTop
+    case topToBottom
 }
 
 public enum PortablePixmapError: Error, Equatable, Sendable {

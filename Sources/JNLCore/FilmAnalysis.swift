@@ -253,15 +253,18 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
     )
 }
 
-/// Pure pixel analysis shared by the macOS image pipeline and the future Windows client.
-/// Input is an RGBA8 buffer rendered in a linear RGB color space.
+/// Pure pixel analysis shared by the macOS and Windows image pipelines.
+/// The legacy byte-array overload matches Core Image's linear, bottom-first
+/// analysis bitmap. `RGBA8Image` uses top-first storage with an explicit
+/// transfer function; all returned apertures use bottom-left image coordinates.
 public enum FilmFrameAnalyzer {
     public static func analyze(rgba8 pixels: [UInt8], width: Int, height: Int) -> FilmAnalysis {
         analyze(
             rgba8: pixels,
             width: width,
             height: height,
-            transferFunction: .linearSRGB
+            transferFunction: .linearSRGB,
+            rowOrder: .bottomToTop
         )
     }
 
@@ -273,7 +276,8 @@ public enum FilmFrameAnalyzer {
             rgba8: image.pixels,
             width: image.width,
             height: image.height,
-            transferFunction: transferFunction
+            transferFunction: transferFunction,
+            rowOrder: .topToBottom
         )
     }
 
@@ -281,7 +285,8 @@ public enum FilmFrameAnalyzer {
         rgba8 pixels: [UInt8],
         width: Int,
         height: Int,
-        transferFunction: RGBA8TransferFunction
+        transferFunction: RGBA8TransferFunction,
+        rowOrder: RGBA8RowOrder
     ) -> FilmAnalysis {
         guard width >= 32, height >= 24, pixels.count >= width * height * 4 else {
             return .fallback
@@ -305,13 +310,17 @@ public enum FilmFrameAnalyzer {
         }
 
         let detected = detectAperture(luma: luma, width: width, height: height)
-        let aperture = detected.confidence >= 0.18 ? detected.rect : .nearlyFullFrame
+        let memoryAperture = detected.confidence >= 0.18 ? detected.rect : .nearlyFullFrame
+        let aperture = switch rowOrder {
+        case .bottomToTop: memoryAperture
+        case .topToBottom: memoryAperture.verticallyFlipped()
+        }
         let insetX = max(1, Int(Double(width) * 0.01))
         let insetY = max(1, Int(Double(height) * 0.01))
-        let minX = min(width - 2, max(1, Int(aperture.x * Double(width)) + insetX))
-        let maxX = max(minX + 1, min(width - 1, Int(aperture.maxX * Double(width)) - insetX))
-        let minY = min(height - 2, max(1, Int(aperture.y * Double(height)) + insetY))
-        let maxY = max(minY + 1, min(height - 1, Int(aperture.maxY * Double(height)) - insetY))
+        let minX = min(width - 2, max(1, Int(memoryAperture.x * Double(width)) + insetX))
+        let maxX = max(minX + 1, min(width - 1, Int(memoryAperture.maxX * Double(width)) - insetX))
+        let minY = min(height - 2, max(1, Int(memoryAperture.y * Double(height)) + insetY))
+        let maxY = max(minY + 1, min(height - 1, Int(memoryAperture.maxY * Double(height)) - insetY))
 
         var roiRed: [Double] = []
         var roiGreen: [Double] = []
@@ -364,7 +373,7 @@ public enum FilmFrameAnalyzer {
             blue: blue,
             width: width,
             height: height,
-            aperture: aperture
+            aperture: memoryAperture
         )
         let filmBase: FilmBaseColor
         if baseSamples.red.count >= 16 {

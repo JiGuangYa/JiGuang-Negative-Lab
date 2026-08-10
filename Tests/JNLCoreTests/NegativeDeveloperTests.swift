@@ -50,6 +50,23 @@ struct NegativeDeveloperTests {
         #expect(pixel(output, x: 1, y: 1) != [34, 31, 29, 255])
     }
 
+    @Test("Top-first rows map asymmetric sprocket pixels to bottom-left aperture")
+    func topFirstSprocketRowsUseImageCoordinates() throws {
+        var pixels = [UInt8](repeating: 128, count: 4 * 8 * 4)
+        for alpha in stride(from: 3, to: pixels.count, by: 4) { pixels[alpha] = 255 }
+        setPixel(&pixels, width: 4, x: 1, y: 0, red: 245, green: 245, blue: 242)
+        setPixel(&pixels, width: 4, x: 1, y: 7, red: 205, green: 112, blue: 82)
+
+        let output = try NegativeDeveloper.develop(
+            RGBA8Image(width: 4, height: 8, pixels: pixels),
+            analysis: analysis(aperture: NormalizedRect(x: 0, y: 0.20, width: 1, height: 0.60)),
+            settings: NegativeDevelopmentSettings(gammaScale: 1, borderTone: .warmWhite)
+        )
+
+        #expect(pixel(output, x: 1, y: 0) == [247, 243, 236, 255])
+        #expect(pixel(output, x: 1, y: 7) == [34, 31, 29, 255])
+    }
+
     @Test("Manual aperture is the effective sprocket boundary")
     func manualApertureControlsBoundary() throws {
         let image = try RGBA8Image(

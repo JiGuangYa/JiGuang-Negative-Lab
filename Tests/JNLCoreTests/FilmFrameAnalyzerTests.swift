@@ -37,6 +37,31 @@ struct FilmFrameAnalyzerTests {
         #expect(FilmFrameAnalyzer.analyze(rgba8: [0, 0, 0, 255], width: 1, height: 1) == .fallback)
     }
 
+    @Test("Top-first decoder rows produce bottom-left aperture coordinates")
+    func topFirstRowsNormalizeToImageCoordinates() throws {
+        let memoryAperture = NormalizedRect(x: 0.18, y: 0.08, width: 0.76, height: 0.66)
+        let pixels = syntheticNegative(width: 200, height: 150, aperture: memoryAperture)
+        let image = try RGBA8Image(width: 200, height: 150, pixels: pixels)
+
+        let topFirst = FilmFrameAnalyzer.analyze(image, transferFunction: .sRGB)
+        let bottomFirst = FilmFrameAnalyzer.analyze(
+            rgba8: pixels,
+            width: image.width,
+            height: image.height,
+            transferFunction: .sRGB,
+            rowOrder: .bottomToTop
+        )
+        let expectedImageAperture = memoryAperture.verticallyFlipped()
+
+        #expect(topFirst.confidence >= 0.18)
+        #expect(bottomFirst.confidence >= 0.18)
+        #expect(abs(topFirst.aperture.y - expectedImageAperture.y) < 0.07)
+        #expect(abs(topFirst.aperture.maxY - expectedImageAperture.maxY) < 0.07)
+        #expect(abs(bottomFirst.aperture.y - memoryAperture.y) < 0.07)
+        #expect(abs(bottomFirst.aperture.maxY - memoryAperture.maxY) < 0.07)
+        #expect(abs(topFirst.aperture.y - bottomFirst.aperture.y) > 0.10)
+    }
+
     @Test("Normalized rectangle orientation round trips")
     func normalizedRectOrientationRoundTrip() {
         let original = NormalizedRect(x: 0.12, y: 0.20, width: 0.70, height: 0.55)
