@@ -257,6 +257,32 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
 /// Input is an RGBA8 buffer rendered in a linear RGB color space.
 public enum FilmFrameAnalyzer {
     public static func analyze(rgba8 pixels: [UInt8], width: Int, height: Int) -> FilmAnalysis {
+        analyze(
+            rgba8: pixels,
+            width: width,
+            height: height,
+            transferFunction: .linearSRGB
+        )
+    }
+
+    public static func analyze(
+        _ image: RGBA8Image,
+        transferFunction: RGBA8TransferFunction
+    ) -> FilmAnalysis {
+        analyze(
+            rgba8: image.pixels,
+            width: image.width,
+            height: image.height,
+            transferFunction: transferFunction
+        )
+    }
+
+    public static func analyze(
+        rgba8 pixels: [UInt8],
+        width: Int,
+        height: Int,
+        transferFunction: RGBA8TransferFunction
+    ) -> FilmAnalysis {
         guard width >= 32, height >= 24, pixels.count >= width * height * 4 else {
             return .fallback
         }
@@ -269,9 +295,9 @@ public enum FilmFrameAnalyzer {
 
         for index in 0..<pixelCount {
             let offset = index * 4
-            let r = sRGBEncode(Double(pixels[offset]) / 255)
-            let g = sRGBEncode(Double(pixels[offset + 1]) / 255)
-            let b = sRGBEncode(Double(pixels[offset + 2]) / 255)
+            let r = perceptual(Double(pixels[offset]) / 255, transferFunction: transferFunction)
+            let g = perceptual(Double(pixels[offset + 1]) / 255, transferFunction: transferFunction)
+            let b = perceptual(Double(pixels[offset + 2]) / 255, transferFunction: transferFunction)
             red[index] = r
             green[index] = g
             blue[index] = b
@@ -519,6 +545,16 @@ public enum FilmFrameAnalyzer {
     private static func sRGBEncode(_ linear: Double) -> Double {
         if linear <= 0.003_130_8 { return max(0, linear) * 12.92 }
         return 1.055 * pow(max(0, linear), 1 / 2.4) - 0.055
+    }
+
+    private static func perceptual(
+        _ value: Double,
+        transferFunction: RGBA8TransferFunction
+    ) -> Double {
+        switch transferFunction {
+        case .linearSRGB: sRGBEncode(value)
+        case .sRGB: min(1, max(0, value))
+        }
     }
 
     private static func clamp(_ value: Double, _ lower: Double, _ upper: Double) -> Double {

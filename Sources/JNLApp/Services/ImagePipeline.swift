@@ -299,37 +299,30 @@ actor ImagePipeline {
         }
 
         let extent = image.extent
-        let borderColor: SIMD3<Double>
-        let paperColor: SIMD3<Double>
-
-        switch adjustments.borderTone {
-        case .warmWhite:
-            borderColor = SIMD3(0.016, 0.014, 0.012)
-            paperColor = SIMD3(0.93, 0.90, 0.84)
-        case .charcoal:
-            borderColor = SIMD3(0.010, 0.010, 0.011)
-            paperColor = SIMD3(0.76, 0.77, 0.78)
-        case .transparent:
-            borderColor = SIMD3(0.035, 0.035, 0.038)
-            paperColor = SIMD3(0.90, 0.90, 0.90)
-        }
+        let sharedSettings = NegativeDevelopmentSettings(
+            gammaScale: adjustments.gamma,
+            preserveSprockets: adjustments.preserveSprockets,
+            borderTone: NegativeBorderTone(rawValue: adjustments.borderTone.rawValue) ?? .warmWhite
+        )
+        let borderColor = sharedSettings.borderTone.linearBorderColor
+        let paperColor = sharedSettings.borderTone.linearPaperColor
 
         let arguments: [Any] = [
             image,
             CIVector(x: profile.low.x, y: profile.low.y, z: profile.low.z, w: 0),
             CIVector(x: profile.high.x, y: profile.high.y, z: profile.high.z, w: 1),
             CIVector(
-                x: profile.channelGamma.x * adjustments.gamma,
-                y: profile.channelGamma.y * adjustments.gamma,
-                z: profile.channelGamma.z * adjustments.gamma,
+                x: profile.channelGamma.x * sharedSettings.gammaScale,
+                y: profile.channelGamma.y * sharedSettings.gammaScale,
+                z: profile.channelGamma.z * sharedSettings.gammaScale,
                 w: 1
             ),
-            0.42,
+            sharedSettings.saturation,
             CIVector(x: extent.minX, y: extent.minY, z: extent.width, w: extent.height),
             CIVector(x: aperture.x, y: aperture.y, z: aperture.width, w: aperture.height),
-            adjustments.preserveSprockets ? 1.0 : 0.0,
-            CIVector(x: borderColor.x, y: borderColor.y, z: borderColor.z, w: 1),
-            CIVector(x: paperColor.x, y: paperColor.y, z: paperColor.z, w: 1)
+            sharedSettings.preserveSprockets ? 1.0 : 0.0,
+            CIVector(x: borderColor.red, y: borderColor.green, z: borderColor.blue, w: 1),
+            CIVector(x: paperColor.red, y: paperColor.green, z: paperColor.blue, w: 1)
         ]
 
         return negativeKernel.apply(extent: extent, arguments: arguments) ?? image

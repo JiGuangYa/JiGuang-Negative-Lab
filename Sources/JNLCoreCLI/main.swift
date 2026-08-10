@@ -12,9 +12,9 @@ private enum CLIError: Error, CustomStringConvertible {
         switch self {
         case .usage:
             #if os(Windows)
-            "Usage: jnl-core-cli self-test | analyze <image.ppm> | analyze-image <image>"
+            "Usage: jnl-core-cli self-test | analyze <image.ppm> | develop <input.ppm> <output.ppm> | analyze-image <image> | develop-image <image> <output.ppm>"
             #else
-            "Usage: jnl-core-cli self-test | analyze <image.ppm>"
+            "Usage: jnl-core-cli self-test | analyze <image.ppm> | develop <input.ppm> <output.ppm>"
             #endif
         case .selfTestFailed(let message):
             "JNLCore self-test failed: \(message)"
@@ -43,6 +43,17 @@ private struct SelfTestReport: Encodable {
     var syntheticConfidence: Double
     var flatImageUsedSafeFallback: Bool
     var ppmRoundTripPassed: Bool
+    var negativeDevelopmentPassed: Bool
+}
+
+private struct DevelopmentReport: Encodable {
+    var schemaVersion = 1
+    var inputWidth: Int
+    var inputHeight: Int
+    var outputPath: String
+    var aperture: NormalizedRect
+    var confidence: Double
+    var preserveSprockets: Bool
 }
 
 @main
@@ -56,9 +67,13 @@ private enum JNLCoreCLI {
             try runSelfTest()
         case "analyze" where arguments.count == 2:
             try analyze(path: arguments[1])
+        case "develop" where arguments.count == 3:
+            try developPPM(inputPath: arguments[1], outputPath: arguments[2])
         #if os(Windows)
         case "analyze-image" where arguments.count == 2:
             try analyzeWindowsImage(path: arguments[1])
+        case "develop-image" where arguments.count == 3:
+            try developWindowsImage(inputPath: arguments[1], outputPath: arguments[2])
         #endif
         default:
             throw CLIError.usage
@@ -68,20 +83,33 @@ private enum JNLCoreCLI {
     private static func analyze(path: String) throws {
         let data = try Data(contentsOf: URL(fileURLWithPath: path))
         let image = try PortablePixmap.decode(data)
-        try printAnalysis(image)
+        try printAnalysis(image, transferFunction: .sRGB)
+    }
+
+    private static func developPPM(inputPath: String, outputPath: String) throws {
+        let data = try Data(contentsOf: URL(fileURLWithPath: inputPath))
+        try develop(PortablePixmap.decode(data), outputPath: outputPath)
     }
 
     #if os(Windows)
     private static func analyzeWindowsImage(path: String) throws {
-        try printAnalysis(WindowsImageDecoder.decode(path: path))
+        let image = try WindowsImageDecoder.decode(path: path)
+        try printAnalysis(image, transferFunction: .sRGB)
+    }
+
+    private static func developWindowsImage(inputPath: String, outputPath: String) throws {
+        try develop(WindowsImageDecoder.decode(path: inputPath), outputPath: outputPath)
     }
     #endif
 
-    private static func printAnalysis(_ image: RGBA8Image) throws {
+    private static func printAnalysis(
+        _ image: RGBA8Image,
+        transferFunction: RGBA8TransferFunction
+    ) throws {
+        let analysisImage = try image.resizedToFit(maxDimension: 384)
         let analysis = FilmFrameAnalyzer.analyze(
-            rgba8: image.pixels,
-            width: image.width,
-            height: image.height
+            analysisImage,
+            transferFunction: transferFunction
         )
         try printJSON(
             AnalysisReport(
@@ -95,6 +123,29 @@ private enum JNLCoreCLI {
                 filmBase: analysis.filmBase,
                 apertureSampleCount: analysis.apertureSampleCount,
                 filmBaseSampleCount: analysis.filmBaseSampleCount
+            )
+        )
+    }
+
+    private static func develop(_ image: RGBA8Image, outputPath: String) throws {
+        let analysisImage = try image.resizedToFit(maxDimension: 384)
+        let analysis = FilmFrameAnalyzer.analyze(analysisImage, transferFunction: .sRGB)
+        let settings = NegativeDevelopmentSettings()
+        let output = try NegativeDeveloper.develop(
+            image,
+            analysis: analysis,
+            settings: settings
+        )
+        let outputURL = URL(fileURLWithPath: outputPath)
+        try PortablePixmap.encode(output).write(to: outputURL, options: .atomic)
+        try printJSON(
+            DevelopmentReport(
+                inputWidth: image.width,
+                inputHeight: image.height,
+                outputPath: outputURL.path,
+                aperture: analysis.effectiveAperture,
+                confidence: analysis.confidence,
+                preserveSprockets: settings.preserveSprockets
             )
         )
     }
@@ -116,6 +167,17 @@ private enum JNLCoreCLI {
         let roundTripped = try PortablePixmap.decode(PortablePixmap.encode(image))
         try require(roundTripped == image, "PPM round trip changed RGBA pixels")
 
+        let developed = try NegativeDeveloper.develop(
+            image,
+            analysis: analysis,
+            settings: NegativeDevelopmentSettings(gammaScale: 1)
+        )
+        let negativeDevelopmentPassed = developed.width == image.width
+            && developed.height == image.height
+            && developed.pixels != image.pixels
+            && developed.pixels[3] == 255
+        try require(negativeDevelopmentPassed, "negative development did not produce a valid image")
+
         var flat = [UInt8](repeating: 112, count: width * height * 4)
         for alpha in stride(from: 3, to: flat.count, by: 4) {
             flat[alpha] = 255
@@ -129,7 +191,8 @@ private enum JNLCoreCLI {
                 syntheticAperture: analysis.aperture,
                 syntheticConfidence: analysis.confidence,
                 flatImageUsedSafeFallback: safeFallback,
-                ppmRoundTripPassed: roundTripped == image
+                ppmRoundTripPassed: roundTripped == image,
+                negativeDevelopmentPassed: negativeDevelopmentPassed
             )
         )
     }

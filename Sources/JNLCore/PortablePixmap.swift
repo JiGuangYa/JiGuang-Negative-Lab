@@ -16,6 +16,46 @@ public struct RGBA8Image: Hashable, Sendable {
         self.height = height
         self.pixels = pixels
     }
+
+    /// Creates a deterministic nearest-neighbour preview without introducing a
+    /// platform image framework. Rows remain in top-left memory order.
+    public func resizedToFit(maxDimension: Int) throws -> RGBA8Image {
+        guard maxDimension > 0 else { throw PortablePixmapError.invalidDimensions }
+        let longest = max(width, height)
+        guard longest > maxDimension else { return self }
+
+        let scale = Double(maxDimension) / Double(longest)
+        let outputWidth = max(1, Int((Double(width) * scale).rounded()))
+        let outputHeight = max(1, Int((Double(height) * scale).rounded()))
+        var output = [UInt8](repeating: 0, count: outputWidth * outputHeight * 4)
+
+        for outputY in 0..<outputHeight {
+            let sourceY = min(
+                height - 1,
+                Int((Double(outputY) + 0.5) * Double(height) / Double(outputHeight))
+            )
+            for outputX in 0..<outputWidth {
+                let sourceX = min(
+                    width - 1,
+                    Int((Double(outputX) + 0.5) * Double(width) / Double(outputWidth))
+                )
+                let source = (sourceY * width + sourceX) * 4
+                let destination = (outputY * outputWidth + outputX) * 4
+                output[destination] = pixels[source]
+                output[destination + 1] = pixels[source + 1]
+                output[destination + 2] = pixels[source + 2]
+                output[destination + 3] = pixels[source + 3]
+            }
+        }
+        return try RGBA8Image(width: outputWidth, height: outputHeight, pixels: output)
+    }
+}
+
+/// Transfer function carried by an RGBA8 buffer. Core Image analysis renders
+/// linear sRGB bytes, while WIC and PPM files normally provide encoded sRGB.
+public enum RGBA8TransferFunction: String, Codable, Hashable, Sendable {
+    case linearSRGB
+    case sRGB
 }
 
 public enum PortablePixmapError: Error, Equatable, Sendable {
