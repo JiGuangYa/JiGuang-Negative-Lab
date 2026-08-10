@@ -1,6 +1,6 @@
 # JiGuang Negative Lab (JNL)
 
-JNL 是一款面向数码相机胶片翻拍的跨平台图库与负片显影工具。当前版本为 `0.8.0`：macOS 端继续优先服务个人 Nikon NEF + 35mm 胶片翻拍流程，Windows 端已可显示由同一共享核心生成的负片转正预览。
+JNL 是一款面向数码相机胶片翻拍的跨平台图库与负片显影工具。当前版本为 `0.8.1`：macOS 端继续优先服务个人 Nikon NEF + 35mm 胶片翻拍流程，Windows 端已可显示由同一共享核心生成的负片转正预览。
 
 ## 已实现
 
@@ -25,8 +25,9 @@ JNL 是一款面向数码相机胶片翻拍的跨平台图库与负片显影工�
 - 已验证的跨平台核心：`JNLCore` 不依赖 AppKit、SwiftUI 或 Core Image，同一份画幅/片基算法已在 macOS 与 Windows Server 2022 上编译和运行通过。
 - Windows 图像输入：WIC 原生读取 JPEG、PNG、TIFF 等内置格式，并自动使用系统已安装的 DNG/相机 RAW/HEIF/WebP 扩展。
 - 确定性共享显影器：纯 Swift CPU 实现与 macOS 负片内核相同的反相、通道伽马、曲线、降饱和齿孔纸基规则。
+- 统一图像坐标：显式区分 Core Image 与 WIC/PPM 的上下行顺序，所有画幅与齿孔区域都按左下角原点传递。
 - Windows 桌面技术预览：原生 Win32 窗口左侧显示共享显影器的一键去色罩结果，右侧显示自动画幅、置信度、片基采样与 Dmin/Dmax。
-- 跨平台验证器：`jnl-core-cli` 可运行自检和输出 PPM 转正图；Windows 额外支持 `analyze-image` 与 `develop-image`，18 项测试覆盖共享核心与 WIC 像素解码。
+- 跨平台验证器：`jnl-core-cli` 可运行自检和输出 PPM 转正图；Windows 额外支持 `analyze-image` 与 `develop-image`，20 项测试覆盖共享核心与 WIC 像素解码。
 
 ## 运行与构建
 

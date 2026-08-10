@@ -1,4 +1,4 @@
-# JNL 0.8 Windows 技术预览
+# JNL 0.8.1 Windows 技术预览
 
 这是 JiGuang Negative Lab 的 Windows 原生桌面技术预览，用于验证 Windows 图像输入、共享胶片分析、负片转正和原生窗口链路。它还不是 macOS 版完整功能的移植。
 
@@ -16,6 +16,8 @@ Windows SmartScreen 可能提示这是未签名应用；当前技术预览尚未
 Windows 自带 WIC 解码器可读取 BMP、JPEG、PNG、GIF、ICO、TIFF、JPEG XR 与 DDS。DNG、NEF、CR2/CR3、ARW、RAF、RW2、ORF、HEIF 和 WebP 取决于系统是否安装对应的 Microsoft Store 或相机厂商 WIC 编解码器。
 
 `jnl-core-cli.exe analyze-image <文件路径>` 可输出相同分析的 JSON；`jnl-core-cli.exe develop-image <文件路径> <输出.ppm>` 可生成共享显影器的全尺寸 PPM 结果，便于诊断和像素级对比。
+
+0.8.1 起，WIC/PPM 的顶行优先像素会在分析边界统一转换为左下角图像坐标，因此即使上下齿孔留白不对称，显影预览也不会上下互换。
 
 ## 当前限制
 
