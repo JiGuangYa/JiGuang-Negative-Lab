@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   windows-core:
-    name: Swift 6.3.3 / Windows Server 2022
+    name: Swift 6.3.2 / Windows Server 2022
     runs-on: windows-2022
     timeout-minutes: 25
 
@@ -31,11 +31,11 @@ jobs:
       - name: Check out JNL
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
-      - name: Install official Swift 6.3.3 toolchain
+      - name: Install official Swift 6.3.2 toolchain
         uses: compnerd/gha-setup-swift@eeda069c5bc95ac8a9ac5cea7d4f588ae5420ca5
         with:
           swift-version: swift-6.3-release
-          swift-build: 6.3.3-RELEASE
+          swift-build: 6.3.2-RELEASE
 
       - name: Verify Windows-only package graph
         shell: pwsh
