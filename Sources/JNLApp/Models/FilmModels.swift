@@ -1,31 +1,40 @@
 import Foundation
 
 enum LibrarySection: String, CaseIterable, Identifiable, Codable {
+    case roll
     case allPhotos
     case recentImports
     case recentlyEdited
     case trash
     case favorites
+    case unconverted
+    case missingOriginals
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .roll: "当前胶卷"
         case .allPhotos: "全部照片"
         case .recentImports: "最近导入"
         case .recentlyEdited: "最近编辑"
         case .trash: "回收站"
         case .favorites: "收藏"
+        case .unconverted: "未校正负片"
+        case .missingOriginals: "离线原片"
         }
     }
 
     var symbol: String {
         switch self {
+        case .roll: "film.stack"
         case .allPhotos: "photo.on.rectangle.angled"
         case .recentImports: "clock.arrow.circlepath"
         case .recentlyEdited: "slider.horizontal.3"
         case .trash: "trash"
         case .favorites: "star"
+        case .unconverted: "circle.lefthalf.filled"
+        case .missingOriginals: "externaldrive.badge.exclamationmark"
         }
     }
 }
@@ -50,6 +59,22 @@ enum AssetSelectionMode: Sendable {
     case single
     case toggle
     case range
+}
+
+enum AssetSortOrder: String, CaseIterable, Identifiable, Sendable {
+    case filenameAscending
+    case importNewest
+    case ratingDescending
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .filenameAscending: "按文件名"
+        case .importNewest: "最新导入"
+        case .ratingDescending: "评分优先"
+        }
+    }
 }
 
 enum BatchOperationKind: String, Sendable {
@@ -102,6 +127,9 @@ struct FilmAdjustments: Codable, Hashable, Sendable {
     var gamma: Double = 0.88
     var preserveSprockets = true
     var borderTone: BorderTone = .warmWhite
+    /// Optional so libraries written by earlier JNL versions decode without migration.
+    var rotationQuarterTurns: Int?
+    var isHorizontallyFlipped: Bool?
 
     static let neutral = FilmAdjustments(
         exposure: 0,
@@ -115,7 +143,9 @@ struct FilmAdjustments: Codable, Hashable, Sendable {
         saturation: 0,
         gamma: 1,
         preserveSprockets: true,
-        borderTone: .warmWhite
+        borderTone: .warmWhite,
+        rotationQuarterTurns: nil,
+        isHorizontallyFlipped: nil
     )
 }
 
@@ -131,6 +161,8 @@ struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     var isConverted: Bool
     var isEdited: Bool
     var adjustments: FilmAdjustments
+    /// Soft-delete marker. JNL never deletes the linked original from disk.
+    var trashedAt: Date?
 
     init(
         id: UUID = UUID(),
@@ -142,7 +174,8 @@ struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         colorLabel: Int = 0,
         isConverted: Bool = false,
         isEdited: Bool = false,
-        adjustments: FilmAdjustments = FilmAdjustments()
+        adjustments: FilmAdjustments = FilmAdjustments(),
+        trashedAt: Date? = nil
     ) {
         self.id = id
         self.url = url
@@ -155,6 +188,7 @@ struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         self.isConverted = isConverted
         self.isEdited = isEdited
         self.adjustments = adjustments
+        self.trashedAt = trashedAt
     }
 }
 

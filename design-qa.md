@@ -1,16 +1,18 @@
-# JNL macOS 0.2.0 Design QA
+# JNL macOS 0.3.0 Design QA
 
 ## Evidence
 
 - Source visual truth: `/Users/jiguang/.codex/generated_images/019fe9e3-af72-7763-90ce-c912aea94052/exec-daf83031-1e82-41a6-932b-369f3342590d.png`
-- Implementation screenshot: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.2.0.png`
-- Multi-selection screenshot: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.2.0-multiselect.png`
-- Normalized implementation: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.2.0-normalized.png`
-- Full-view comparison: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/reference-vs-implementation-v0.2.0.png`
+- Implementation screenshot: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.3.0.png`
+- Original-comparison screenshot: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.3.0-original-compare.png`
+- Rotation screenshot: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.3.0-rotated.png`
+- Trash screenshot: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.3.0-trash.png`
+- Normalized implementation: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.3.0-normalized.png`
+- Full-view comparison: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/reference-vs-implementation-v0.3.0.png`
 - Focused inspector comparison: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/focused-inspector-comparison-v0.2.0.png`
 - Source pixels: 1487 × 1058 at 1×.
-- Implementation viewport: 1195 × 850 logical points at 2×; captured at 2390 × 1700 pixels.
-- Density normalization: implementation downsampled to 1487 × 1058 before the side-by-side comparison.
+- Implementation viewport: 1195 × 850 logical points at 2×; the window content is 2390 × 1700 pixels inside the captured shadow.
+- Density normalization: window content cropped and downsampled to 1487 × 1058 before the side-by-side comparison.
 - State: dark appearance, `胶卷 001`, 36 linked NEF assets, frame 001 selected, converted, favorited, rated five stars, sprockets preserved, histogram collapsed.
 
 ## Findings
@@ -24,7 +26,7 @@ No actionable P0, P1, or P2 differences remain in the final comparison.
 - Copy and content: labels are coherent in Simplified Chinese and reflect the working JNL pipeline. Runtime camera/film content differs from the mock because it is sourced from the real file.
 - Icons and affordances: SF Symbols are consistent with native macOS controls; selected, success, disabled, rating, favorite, toggle, and glass-button states are visible.
 - Accessibility and interaction: the contact sheet and filmstrip use semantic buttons; primary controls remain keyboard/Accessibility reachable. Single, Command-toggle, Shift-range, Select All, batch conversion, batch reset, batch export, and error states were exercised in the running app.
-- Responsive behavior: the selected target is represented at a 1195 × 850 logical viewport on the current MacBook while maintaining the source's 1487:1058 aspect. Window minimum size is 1100 × 720; panels remain separated and scroll independently.
+- Responsive behavior: the selected target is represented at a 1195 × 850 logical viewport on the current MacBook while maintaining the source's 1487:1058 aspect. Window minimum size is 1100 × 720; the contact sheet remains four columns at the target state, preview controls collapse to a compact zoom row when needed, and the inspector remains fully visible.
 
 ## Focused Region Review
 
@@ -59,6 +61,16 @@ The inspector was compared separately because full-view text and slider spacing 
 - Real UI flow verified: Shift-select frames 002–005; batch-convert four NEFs; verify uncorrected count 35 → 31 and completion message; batch-reset and verify 31 → 35; batch-convert frames 002–003; export two full-resolution JPEG files (4,134,572 and 3,104,929 bytes); batch-reset and restore frame 001.
 - No new actionable P0/P1/P2 visual or interaction findings.
 
+### Pass 5 — v0.3.0 library and preview regression passed
+
+- Added real global library sections, roll management, offline-source recovery and soft trash without changing the scheme-2 four-region composition.
+- Added original comparison, fit/zoom/pan, rotate and horizontal flip with persistent, non-destructive state.
+- The first v0.3 layout pass exposed `[P2]` trailing inspector clipping at the target window width. Root cause was the preview toolbar's native intrinsic width; the final responsive toolbar switches to compact zoom controls while the inspector keeps all geometry controls.
+- The next comparison exposed `[P2]` a three-column contact sheet after width redistribution. The final adaptive grid preserves four columns at the target viewport with smaller minimum cells.
+- Final full-view evidence: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/reference-vs-implementation-v0.3.0.png`.
+- State evidence: original comparison, 90° rotation and trash/restore screenshots listed above. The personal library JSON hash remained `a0dfa342f79ccc1d56d7571651a6f10cf534feb5967509e6d22b02d450b87c0d` before and after UI regression.
+- No remaining actionable P0/P1/P2 visual or interaction findings.
+
 ## Follow-up Polish
 
 - `[P3]` Replace the compatibility Core Image kernel-language implementation with a precompiled Metal CI kernel after the full Xcode toolchain is installed; current macOS 27 runtime behavior is correct, but the compatibility initializer emits a deprecation warning.
@@ -70,6 +82,7 @@ The inspector was compared separately because full-view text and slider spacing 
 - [x] Verify full-view composition at equal normalized dimensions.
 - [x] Verify inspector typography, sliders, colors, and sprocket controls in a focused comparison.
 - [x] Exercise selection, multi-selection, conversion, reset, batch export, status, RAW decode, and histogram paths.
+- [x] Exercise original comparison, zoom/fit, rotation, soft trash/restore, offline-record preservation and relink-safe persistence.
 - [x] Resolve all P0/P1/P2 findings.
 
 final result: passed

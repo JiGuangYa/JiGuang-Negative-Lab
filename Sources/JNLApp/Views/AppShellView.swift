@@ -7,7 +7,7 @@ struct AppShellView: View {
         GeometryReader { proxy in
             let targetScale = min(proxy.size.width / 1_487, proxy.size.height / 1_058)
             let sidebarWidth = min(AppTheme.sidebarWidth, max(194, AppTheme.sidebarWidth * targetScale))
-            let inspectorWidth = min(AppTheme.inspectorWidth, max(226, AppTheme.inspectorWidth * targetScale))
+            let inspectorWidth = min(AppTheme.inspectorWidth, max(260, AppTheme.inspectorWidth * targetScale))
             let availableCenter = proxy.size.width - sidebarWidth - inspectorWidth
             let contactWidth = min(
                 AppTheme.contactSheetWidth,
@@ -90,13 +90,13 @@ private struct AppToolbarView: View {
             Divider().overlay(AppTheme.divider)
 
             HStack(spacing: 10) {
-                if let roll = store.selectedRoll {
-                    Text(roll.name)
+                if store.selectedRoll != nil || store.selectedSection != .roll {
+                    Text(store.collectionTitle)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(AppTheme.secondaryLabel)
                     Text("·")
                         .foregroundStyle(AppTheme.tertiaryLabel)
-                    Text("\(roll.assets.count) 张")
+                    Text("\(store.filteredAssets.count) 张")
                         .font(.system(size: 11, weight: .medium, design: .rounded))
                         .foregroundStyle(AppTheme.tertiaryLabel)
                 }
@@ -105,11 +105,24 @@ private struct AppToolbarView: View {
 
                 GlassEffectContainer(spacing: 7) {
                     HStack(spacing: 7) {
-                        toolbarButton("waveform.path.ecg", help: "直方图") {
+                        toolbarButton("waveform.path.ecg", help: "直方图", active: store.showHistogram) {
                             store.showHistogram.toggle()
                         }
-                        toolbarButton("circle.lefthalf.filled", help: "对比原片") { }
-                        toolbarButton("info.circle", help: "图像信息") { }
+                        toolbarButton(
+                            "circle.lefthalf.filled",
+                            help: store.isShowingOriginal ? "返回显影效果" : "对比未调整原片",
+                            active: store.isShowingOriginal,
+                            disabled: store.selectedAsset == nil || store.isRendering
+                        ) {
+                            store.toggleOriginalPreview()
+                        }
+                        toolbarButton(
+                            "folder",
+                            help: "在访达中显示原片",
+                            disabled: !store.canExportSelection
+                        ) {
+                            store.revealSelectedOriginal()
+                        }
                         toolbarButton("square.and.arrow.down", help: "导入") {
                             store.importWithPanel()
                         }
@@ -124,14 +137,19 @@ private struct AppToolbarView: View {
     private func toolbarButton(
         _ symbol: String,
         help: String,
+        active: Bool = false,
+        disabled: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(active ? AppTheme.accent : AppTheme.label)
                 .frame(width: 28, height: 24)
         }
         .buttonStyle(.glass)
+        .disabled(disabled)
         .help(help)
+        .accessibilityLabel(help)
     }
 }

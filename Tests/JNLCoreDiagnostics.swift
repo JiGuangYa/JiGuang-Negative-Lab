@@ -28,6 +28,16 @@ struct JNLCoreDiagnostics {
         let decoded = try JSONDecoder().decode(FilmRoll.self, from: data)
         try require(decoded == roll, "图库持久化往返不一致")
 
+        var managedAsset = FilmAsset(url: source)
+        managedAsset.trashedAt = Date(timeIntervalSince1970: 1_700_000_000)
+        managedAsset.adjustments.rotationQuarterTurns = 1
+        managedAsset.adjustments.isHorizontallyFlipped = true
+        let managedData = try JSONEncoder().encode(managedAsset)
+        let decodedManagedAsset = try JSONDecoder().decode(FilmAsset.self, from: managedData)
+        try require(decodedManagedAsset.trashedAt == managedAsset.trashedAt, "回收站状态持久化失败")
+        try require(decodedManagedAsset.adjustments.rotationQuarterTurns == 1, "旋转状态持久化失败")
+        try require(decodedManagedAsset.adjustments.isHorizontallyFlipped == true, "翻转状态持久化失败")
+
         let batch = BatchOperationState(
             kind: .conversion,
             total: 8,
@@ -50,6 +60,12 @@ struct JNLCoreDiagnostics {
             try require(frame.histogram.red.contains { $0 > 0 }, "红通道直方图为空")
             try require(frame.histogram.green.contains { $0 > 0 }, "绿通道直方图为空")
             try require(frame.histogram.blue.contains { $0 > 0 }, "蓝通道直方图为空")
+
+            asset.adjustments.rotationQuarterTurns = 1
+            let rotatedFrame = try await pipeline.preview(for: asset, maxDimension: 900)
+            try require(rotatedFrame.image.width == frame.image.height, "90° 旋转后的宽度异常")
+            try require(rotatedFrame.image.height == frame.image.width, "90° 旋转后的高度异常")
+            asset.adjustments.rotationQuarterTurns = nil
 
             let exportFolder = FileManager.default.temporaryDirectory
                 .appendingPathComponent("JNLDiagnostics-\(UUID().uuidString)", isDirectory: true)

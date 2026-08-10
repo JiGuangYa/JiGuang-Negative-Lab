@@ -48,7 +48,7 @@ struct BottomFilmstripView: View {
                             .disabled(store.batchState.isCancelling)
                     }
                 } else {
-                    Button(store.selectedAssetIDs.count > 1 ? "处理所选" : "处理本卷") {
+                    Button(batchButtonLabel) {
                         store.startBatchConversion()
                     }
                     .buttonStyle(.glass)
@@ -62,7 +62,7 @@ struct BottomFilmstripView: View {
                             .frame(minWidth: 76)
                     }
                     .buttonStyle(.glassProminent)
-                    .disabled(store.selectedAssetCount == 0)
+                    .disabled(!store.canExportSelection)
                 }
             }
             .padding(.horizontal, 12)
@@ -81,10 +81,12 @@ struct BottomFilmstripView: View {
                                 image: store.thumbnails[asset.id],
                                 index: index + 1,
                                 selected: store.selectedAssetIDs.contains(asset.id),
-                                rating: asset.rating
+                                rating: asset.rating,
+                                sourceMissing: store.isSourceMissing(asset)
                             )
                         }
                         .buttonStyle(.plain)
+                        .task { await store.loadThumbnail(for: asset) }
                         .accessibilityLabel("底部胶片条第 \(index + 1) 张，\(asset.filename)")
                     }
                 }
@@ -97,12 +99,16 @@ struct BottomFilmstripView: View {
     }
 
     private var selectionLabel: String {
-        guard let roll = store.selectedRoll else { return "未选择" }
-        return "已选择 \(store.selectedAssetCount) 张（共 \(roll.assets.count) 张）"
+        "已选择 \(store.selectedAssetCount) 张（当前 \(store.filteredAssets.count) 张）"
     }
 
     private var exportLabel: String {
         store.selectedAssetCount > 1 ? "导出 \(store.selectedAssetCount) 张" : "导出"
+    }
+
+    private var batchButtonLabel: String {
+        if store.selectedAssetIDs.count > 1 { return "处理所选" }
+        return store.selectedSection == .roll ? "处理本卷" : "处理当前相簿"
     }
 
     private func labelColor(_ index: Int) -> Color {
@@ -151,6 +157,7 @@ private struct FilmstripCell: View {
     let index: Int
     let selected: Bool
     let rating: Int
+    let sourceMissing: Bool
 
     var body: some View {
         VStack(spacing: 4) {
@@ -162,7 +169,12 @@ private struct FilmstripCell: View {
                         .scaledToFit()
                         .padding(3)
                 } else {
-                    ProgressView().controlSize(.mini)
+                    if sourceMissing {
+                        Image(systemName: "externaldrive.badge.exclamationmark")
+                            .foregroundStyle(.orange)
+                    } else {
+                        ProgressView().controlSize(.mini)
+                    }
                 }
             }
             .frame(width: 96, height: 73)

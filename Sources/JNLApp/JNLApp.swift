@@ -43,7 +43,7 @@ struct JiGuangNegativeLabApp: App {
                     store.exportSelection()
                 }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
-                .disabled(store.selectedAssetCount == 0 || store.isBatchRunning)
+                .disabled(!store.canExportSelection || store.isBatchRunning)
             }
 
             CommandMenu("选择") {
@@ -60,17 +60,44 @@ struct JiGuangNegativeLabApp: App {
                 .disabled(store.selectedAssetCount == 0)
             }
 
+            CommandMenu("图库") {
+                Button("在访达中显示原片") {
+                    store.revealSelectedOriginal()
+                }
+                .disabled(!store.canExportSelection)
+
+                Divider()
+
+                if store.selectedSection == .trash {
+                    Button("恢复所选照片") {
+                        store.restoreSelectionFromTrash()
+                    }
+                    .disabled(store.selectedAssetCount == 0)
+
+                    Button("清空回收站…", role: .destructive) {
+                        store.emptyTrashWithConfirmation()
+                    }
+                    .disabled(store.trashCount == 0)
+                } else {
+                    Button("移到回收站", role: .destructive) {
+                        store.moveSelectionToTrash()
+                    }
+                    .keyboardShortcut(.delete, modifiers: .command)
+                    .disabled(store.selectedAssetCount == 0 || store.isBatchRunning)
+                }
+            }
+
             CommandMenu("显影") {
                 Button("一键去色罩") {
                     store.convertSelected()
                 }
                 .keyboardShortcut("n", modifiers: .command)
-                .disabled(store.selectedAsset == nil || store.isBatchRunning)
+                .disabled(!store.canDevelopSelection || store.isBatchRunning)
 
                 Button("重置调整") {
                     store.resetSelected()
                 }
-                .disabled(store.selectedAsset == nil || store.isBatchRunning)
+                .disabled(!store.canDevelopSelection || store.isBatchRunning)
 
                 Divider()
 
@@ -86,6 +113,31 @@ struct JiGuangNegativeLabApp: App {
                     }
                     .keyboardShortcut(".", modifiers: .command)
                 }
+
+                Divider()
+
+                Button(store.isShowingOriginal ? "返回显影效果" : "对比未调整原片") {
+                    store.toggleOriginalPreview()
+                }
+                .keyboardShortcut("\\", modifiers: .command)
+                .disabled(!store.canDevelopSelection || store.isRendering)
+
+                Button("逆时针旋转") {
+                    store.rotateSelection(clockwise: false)
+                }
+                .keyboardShortcut("[", modifiers: .command)
+                .disabled(!store.canDevelopSelection || store.isBatchRunning)
+
+                Button("顺时针旋转") {
+                    store.rotateSelection(clockwise: true)
+                }
+                .keyboardShortcut("]", modifiers: .command)
+                .disabled(!store.canDevelopSelection || store.isBatchRunning)
+
+                Button("水平翻转") {
+                    store.flipSelectionHorizontally()
+                }
+                .disabled(!store.canDevelopSelection || store.isBatchRunning)
             }
         }
     }

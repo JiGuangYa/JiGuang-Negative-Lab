@@ -9,9 +9,9 @@ struct SidebarView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     sidebarSection("图库") {
                         libraryRow(.allPhotos, count: store.allAssetCount)
-                        libraryRow(.recentImports, count: store.allAssetCount)
+                        libraryRow(.recentImports, count: store.recentImportCount)
                         libraryRow(.recentlyEdited, count: store.editedCount)
-                        libraryRow(.trash, count: 0)
+                        libraryRow(.trash, count: store.trashCount)
                     }
 
                     sidebarSection("胶卷", trailingAction: store.importWithPanel) {
@@ -22,50 +22,32 @@ struct SidebarView: View {
                                 SidebarRow(
                                     symbol: "film.stack",
                                     title: roll.name,
-                                    count: roll.assets.count,
-                                    selected: store.selectedRollID == roll.id
+                                    count: roll.assets.filter { $0.trashedAt == nil }.count,
+                                    selected: store.selectedSection == .roll && store.selectedRollID == roll.id,
+                                    showsWarning: roll.assets.contains(where: store.isSourceMissing)
                                 )
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel("胶卷 \(roll.name)，\(roll.assets.filter { $0.trashedAt == nil }.count) 张")
+                            .accessibilityHint("打开胶卷；更多操作请使用快捷菜单")
+                            .contextMenu {
+                                Button("重命名…") { store.renameRollWithPrompt(roll.id) }
+                                Button("重新定位原片文件夹…") { store.relinkRollWithPanel(roll.id) }
+                                Divider()
+                                Button("从图库移除…", role: .destructive) {
+                                    store.removeRollWithConfirmation(roll.id)
+                                }
+                            }
                         }
-
-                        SidebarRow(
-                            symbol: "archivebox",
-                            title: "更多胶卷",
-                            count: max(0, store.rolls.count - 4),
-                            selected: false
-                        )
                     }
 
-                    sidebarSection("智能相簿", trailingAction: {}) {
-                        SidebarRow(symbol: "circle.dotted", title: "未处理胶卷", count: unprocessedCount, selected: false)
-                        SidebarRow(symbol: "checkmark.circle", title: "未校正负片", count: unconvertedCount, selected: false)
-                        SidebarRow(symbol: "sun.max.trianglebadge.exclamationmark", title: "高曝光风险", count: 0, selected: false)
-                        SidebarRow(symbol: "moon.stars", title: "低曝光风险", count: 0, selected: false)
-                        SidebarRow(symbol: "circle.lefthalf.filled", title: "高对比度", count: 0, selected: false)
+                    sidebarSection("智能相簿") {
+                        libraryRow(.unconverted, count: store.unconvertedCount)
+                        libraryRow(.missingOriginals, count: store.missingOriginalCount)
                     }
 
                     sidebarSection("收藏") {
-                        Button {
-                            store.selectedSection = .favorites
-                        } label: {
-                            SidebarRow(
-                                symbol: "star",
-                                title: "五星",
-                                count: store.favoriteCount,
-                                selected: store.selectedSection == .favorites
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        SidebarRow(symbol: "heart", title: "人像精选", count: 0, selected: false)
-                        SidebarRow(symbol: "suitcase", title: "旅行", count: 0, selected: false)
-                        SidebarRow(symbol: "building.2", title: "街拍", count: 0, selected: false)
-                    }
-
-                    sidebarSection("导入", trailingAction: store.importWithPanel) {
-                        SidebarRow(symbol: "calendar", title: "今天", count: store.allAssetCount, selected: false)
-                        SidebarRow(symbol: "calendar.badge.clock", title: "昨天", count: 0, selected: false)
-                        SidebarRow(symbol: "calendar.day.timeline.leading", title: "本周", count: store.allAssetCount, selected: false)
+                        libraryRow(.favorites, count: store.favoriteCount)
                     }
                 }
                 .padding(.horizontal, 12)
@@ -82,22 +64,14 @@ struct SidebarView: View {
             }
             .buttonStyle(.glass)
             .padding(12)
+            .accessibilityLabel("导入胶片")
         }
         .background(.thinMaterial)
     }
 
-    private var unprocessedCount: Int {
-        store.rolls.filter { $0.assets.allSatisfy { !$0.isConverted } }.count
-    }
-
-    private var unconvertedCount: Int {
-        store.rolls.flatMap(\.assets).filter { !$0.isConverted }.count
-    }
-
     private func libraryRow(_ section: LibrarySection, count: Int) -> some View {
         Button {
-            store.selectedSection = section
-            Task { await store.loadThumbnails() }
+            Task { await store.selectSection(section) }
         } label: {
             SidebarRow(
                 symbol: section.symbol,
@@ -107,6 +81,14 @@ struct SidebarView: View {
             )
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("\(section.title)，\(count) 张")
+        .contextMenu {
+            if section == .trash, store.trashCount > 0 {
+                Button("清空回收站…", role: .destructive) {
+                    store.emptyTrashWithConfirmation()
+                }
+            }
+        }
     }
 
     @ViewBuilder
@@ -142,6 +124,7 @@ private struct SidebarRow: View {
     let title: String
     let count: Int
     let selected: Bool
+    var showsWarning = false
 
     var body: some View {
         HStack(spacing: 9) {
@@ -155,6 +138,11 @@ private struct SidebarRow: View {
                 .foregroundStyle(selected ? AppTheme.label : AppTheme.secondaryLabel)
                 .lineLimit(1)
             Spacer(minLength: 4)
+            if showsWarning {
+                Image(systemName: "externaldrive.badge.exclamationmark")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.orange)
+            }
             if count > 0 {
                 Text(count.formatted())
                     .font(.system(size: 10.5, weight: .medium, design: .rounded))
@@ -176,4 +164,3 @@ private struct SidebarRow: View {
         .contentShape(Rectangle())
     }
 }
-

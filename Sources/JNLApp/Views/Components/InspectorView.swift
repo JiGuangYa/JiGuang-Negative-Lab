@@ -4,20 +4,26 @@ struct InspectorView: View {
     @EnvironmentObject private var store: LibraryStore
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                metadataSection
-                Divider().overlay(AppTheme.divider)
-                conversionSection
-                Divider().overlay(AppTheme.divider)
-                adjustmentSection
-                    .disabled(store.isBatchRunning)
-                Divider().overlay(AppTheme.divider)
-                sprocketSection
-                    .disabled(store.isBatchRunning)
-                statusSection
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    metadataSection
+                    Divider().overlay(AppTheme.divider)
+                    conversionSection
+                    Divider().overlay(AppTheme.divider)
+                    adjustmentSection
+                        .disabled(store.isBatchRunning || store.selectedSection == .trash || selectedSourceMissing)
+                    Divider().overlay(AppTheme.divider)
+                    geometrySection
+                        .disabled(store.isBatchRunning || store.selectedSection == .trash || selectedSourceMissing)
+                    Divider().overlay(AppTheme.divider)
+                    sprocketSection
+                        .disabled(store.isBatchRunning || store.selectedSection == .trash || selectedSourceMissing)
+                    statusSection
+                }
+                .frame(width: max(0, proxy.size.width - 24), alignment: .leading)
+                .padding(12)
             }
-            .padding(12)
         }
         .background(.thinMaterial)
     }
@@ -30,14 +36,21 @@ struct InspectorView: View {
                     .foregroundStyle(AppTheme.label)
                     .lineLimit(1)
                 Spacer()
-                Image(systemName: "photo.badge.exclamationmark")
+                Image(systemName: selectedSourceMissing ? "externaldrive.badge.exclamationmark" : "photo")
                     .font(.system(size: 10))
-                    .foregroundStyle(AppTheme.tertiaryLabel)
+                    .foregroundStyle(selectedSourceMissing ? .orange : AppTheme.tertiaryLabel)
             }
             metadataLine("来源", store.selectedAsset?.url.pathExtension.uppercased() ?? "—")
             metadataLine("相机", store.metadata.camera.isEmpty ? "未知相机" : store.metadata.camera)
             metadataLine("镜头", store.metadata.lens)
             metadataLine("尺寸", sizeDescription)
+            if selectedSourceMissing, let asset = store.selectedAsset {
+                Button("重新定位所在胶卷…") {
+                    store.relinkRollContainingAsset(asset.id)
+                }
+                .buttonStyle(.glassProminent)
+                .controlSize(.small)
+            }
         }
         .padding(10)
         .jnlPanel(cornerRadius: 11)
@@ -49,11 +62,9 @@ struct InspectorView: View {
                 Text("转换")
                     .font(.system(size: 12, weight: .semibold))
                 Spacer()
-                Button(action: {}) {
-                    Image(systemName: "ellipsis")
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(AppTheme.secondaryLabel)
+                Text(store.selectedAsset?.isConverted == true ? "正片" : "负片")
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
             }
 
             Button {
@@ -66,7 +77,13 @@ struct InspectorView: View {
             }
             .buttonStyle(.glassProminent)
             .controlSize(.small)
-            .disabled(store.selectedAsset == nil || store.isRendering || store.isBatchRunning)
+            .disabled(
+                store.selectedAsset == nil
+                    || store.isRendering
+                    || store.isBatchRunning
+                    || store.selectedSection == .trash
+                    || selectedSourceMissing
+            )
 
             HStack {
                 Text("状态")
@@ -88,6 +105,43 @@ struct InspectorView: View {
                     .foregroundStyle(AppTheme.label)
             }
             .font(.system(size: 10.5))
+        }
+    }
+
+    private var geometrySection: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Text("方向与预览")
+                    .font(.system(size: 12, weight: .semibold))
+                Spacer()
+                Text(rotationDescription)
+                    .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+            }
+
+            HStack(spacing: 7) {
+                geometryButton("rotate.left", help: "逆时针旋转") {
+                    store.rotateSelection(clockwise: false)
+                }
+                geometryButton("rotate.right", help: "顺时针旋转") {
+                    store.rotateSelection(clockwise: true)
+                }
+                geometryButton("arrow.left.and.right.righttriangle.left.righttriangle.right", help: "水平翻转") {
+                    store.flipSelectionHorizontally()
+                }
+                geometryButton(
+                    store.isShowingOriginal ? "eye.slash" : "eye",
+                    help: store.isShowingOriginal ? "返回显影效果" : "对比未调整原片"
+                ) {
+                    store.toggleOriginalPreview()
+                }
+                .disabled(store.selectedAsset == nil || store.isRendering)
+            }
+
+            Text("双击预览可在适合窗口与 200% 之间切换；放大后拖动查看细节。")
+                .font(.system(size: 9.5))
+                .foregroundStyle(AppTheme.tertiaryLabel)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -230,6 +284,7 @@ struct InspectorView: View {
                     }
                     .buttonStyle(.plain)
                     .help(tone.title)
+                    .accessibilityLabel("齿孔边框：\(tone.title)")
                 }
             }
         }
@@ -255,6 +310,33 @@ struct InspectorView: View {
         return "\(store.metadata.pixelWidth) × \(store.metadata.pixelHeight) (\(store.metadata.megapixels))"
     }
 
+    private var selectedSourceMissing: Bool {
+        guard let asset = store.selectedAsset else { return false }
+        return store.isSourceMissing(asset)
+    }
+
+    private var rotationDescription: String {
+        let turns = store.selectedAsset?.adjustments.rotationQuarterTurns ?? 0
+        let degrees = ((turns % 4 + 4) % 4) * 90
+        let flipped = store.selectedAsset?.adjustments.isHorizontallyFlipped == true ? " · 已翻转" : ""
+        return "\(degrees)°\(flipped)"
+    }
+
+    private func geometryButton(
+        _ symbol: String,
+        help: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .frame(width: 24, height: 22)
+        }
+        .buttonStyle(.glass)
+        .controlSize(.small)
+        .help(help)
+        .accessibilityLabel(help)
+    }
+
     private func metadataLine(_ label: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(label)
@@ -263,7 +345,8 @@ struct InspectorView: View {
             Text(value)
                 .foregroundStyle(AppTheme.secondaryLabel)
                 .lineLimit(1)
-            Spacer(minLength: 0)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .font(.system(size: 9.5))
     }
@@ -306,15 +389,16 @@ private struct AdjustmentSlider<S: ShapeStyle>: View {
             HStack {
                 Text(title)
                     .foregroundStyle(AppTheme.secondaryLabel)
-                Spacer()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Text(display)
                     .fontDesign(.monospaced)
                     .foregroundStyle(AppTheme.label)
                     .padding(.horizontal, 6)
-                    .frame(minWidth: 38, minHeight: 16)
+                    .frame(width: 52, height: 16, alignment: .trailing)
                     .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
             }
             .font(.system(size: 9.5))
+            .frame(maxWidth: .infinity)
 
             Slider(
                 value: Binding(get: { value }, set: { newValue in set(newValue) }),

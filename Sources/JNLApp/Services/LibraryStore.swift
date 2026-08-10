@@ -9,8 +9,9 @@ final class LibraryStore: ObservableObject {
     @Published var selectedRollID: UUID?
     @Published var selectedAssetID: UUID?
     @Published var selectedAssetIDs: Set<UUID> = []
-    @Published var selectedSection: LibrarySection = .allPhotos
+    @Published var selectedSection: LibrarySection = .roll
     @Published var searchText = ""
+    @Published var sortOrder: AssetSortOrder = .filenameAscending
     @Published var thumbnails: [UUID: NSImage] = [:]
     @Published var previewImage: NSImage?
     @Published var histogram: HistogramData = .empty
@@ -20,6 +21,7 @@ final class LibraryStore: ObservableObject {
     @Published var statusMessage = "准备就绪"
     @Published var showingError: String?
     @Published var showHistogram = false
+    @Published var isShowingOriginal = false
     @Published private(set) var batchState = BatchOperationState.idle
 
     let pipeline = ImagePipeline()
@@ -40,66 +42,143 @@ final class LibraryStore: ObservableObject {
 
     var selectedAsset: FilmAsset? {
         guard let selectedAssetID else { return nil }
-        return selectedRoll?.assets.first { $0.id == selectedAssetID }
+        return asset(withID: selectedAssetID)
     }
 
     var selectedAssets: [FilmAsset] {
-        guard let roll = selectedRoll else { return [] }
         let ids = selectedAssetIDs.isEmpty
             ? Set(selectedAssetID.map { [$0] } ?? [])
             : selectedAssetIDs
-        return roll.assets.filter { ids.contains($0.id) }
+        return allAssets.filter { ids.contains($0.id) }
     }
 
     var selectedAssetCount: Int { selectedAssets.count }
 
+    var canExportSelection: Bool {
+        selectedSection != .trash
+            && !selectedAssets.isEmpty
+            && selectedAssets.allSatisfy { !isSourceMissing($0) }
+    }
+
+    var canDevelopSelection: Bool {
+        selectedSection != .trash
+            && selectedAsset.map { !isSourceMissing($0) } == true
+    }
+
     var batchConversionCandidates: [FilmAsset] {
+        guard selectedSection != .trash else { return [] }
         if selectedAssetIDs.count > 1 {
-            return selectedAssets.filter { !$0.isConverted }
+            return selectedAssets.filter { !$0.isConverted && !isSourceMissing($0) }
         }
-        return filteredAssets.filter { !$0.isConverted }
+        return filteredAssets.filter { !$0.isConverted && !isSourceMissing($0) }
     }
 
     var isBatchRunning: Bool { batchState.isRunning }
 
     var filteredAssets: [FilmAsset] {
-        guard let roll = selectedRoll else { return [] }
-        var assets = roll.assets
+        var assets: [FilmAsset]
 
         switch selectedSection {
+        case .roll:
+            assets = selectedRoll?.assets.filter { $0.trashedAt == nil } ?? []
+        case .allPhotos:
+            assets = activeAssets
+        case .recentImports:
+            assets = activeAssets
+                .filter { $0.importedAt >= Date.now.addingTimeInterval(-7 * 24 * 60 * 60) }
+                .sorted { $0.importedAt > $1.importedAt }
         case .favorites:
-            assets = assets.filter(\.isFavorite)
+            assets = activeAssets.filter(\.isFavorite)
+        case .unconverted:
+            assets = activeAssets.filter { !$0.isConverted }
+        case .missingOriginals:
+            assets = activeAssets.filter(isSourceMissing)
         case .recentlyEdited:
-            assets = assets.filter(\.isEdited)
-        default:
-            break
+            assets = activeAssets.filter(\.isEdited)
+        case .trash:
+            assets = allAssets.filter { $0.trashedAt != nil }
         }
 
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return assets }
-        return assets.filter { $0.filename.localizedCaseInsensitiveContains(query) }
+        if !query.isEmpty {
+            assets = assets.filter { $0.filename.localizedCaseInsensitiveContains(query) }
+        }
+
+        switch sortOrder {
+        case .filenameAscending:
+            return assets.sorted {
+                $0.filename.localizedStandardCompare($1.filename) == .orderedAscending
+            }
+        case .importNewest:
+            return assets.sorted { $0.importedAt > $1.importedAt }
+        case .ratingDescending:
+            return assets.sorted {
+                $0.rating == $1.rating
+                    ? $0.filename.localizedStandardCompare($1.filename) == .orderedAscending
+                    : $0.rating > $1.rating
+            }
+        }
     }
 
     var allAssetCount: Int {
-        rolls.reduce(0) { $0 + $1.assets.count }
+        activeAssets.count
     }
 
     var favoriteCount: Int {
-        rolls.flatMap(\.assets).filter(\.isFavorite).count
+        activeAssets.filter(\.isFavorite).count
     }
 
     var editedCount: Int {
-        rolls.flatMap(\.assets).filter(\.isEdited).count
+        activeAssets.filter(\.isEdited).count
+    }
+
+    var recentImportCount: Int {
+        activeAssets.filter { $0.importedAt >= Date.now.addingTimeInterval(-7 * 24 * 60 * 60) }.count
+    }
+
+    var trashCount: Int {
+        allAssets.filter { $0.trashedAt != nil }.count
+    }
+
+    var missingOriginalCount: Int {
+        activeAssets.filter(isSourceMissing).count
+    }
+
+    var unconvertedCount: Int {
+        activeAssets.filter { !$0.isConverted }.count
+    }
+
+    var selectedRollActiveCount: Int {
+        selectedRoll?.assets.filter { $0.trashedAt == nil }.count ?? 0
+    }
+
+    var collectionTitle: String {
+        selectedSection == .roll ? (selectedRoll?.name ?? "未选择胶卷") : selectedSection.title
+    }
+
+    private var allAssets: [FilmAsset] {
+        rolls.flatMap(\.assets)
+    }
+
+    private var activeAssets: [FilmAsset] {
+        allAssets.filter { $0.trashedAt == nil }
     }
 
     func bootstrap() async {
         searchText = ""
-        if loadLibrary(), !rolls.isEmpty {
-            selectedRollID = selectedRollID ?? rolls.first?.id
-            selectedAssetID = selectedAssetID ?? selectedRoll?.assets.first?.id
+        if loadLibrary() {
+            if !rolls.isEmpty {
+                selectedRollID = selectedRollID ?? rolls.first?.id
+                selectedAssetID = selectedAssetID
+                    ?? selectedRoll?.assets.first(where: { $0.trashedAt == nil })?.id
+            } else {
+                selectedRollID = nil
+                selectedAssetID = nil
+            }
         } else {
             seedPersonalRollIfAvailable()
         }
+        selectedSection = .roll
 
         if let selectedAssetID {
             selectedAssetIDs = [selectedAssetID]
@@ -113,17 +192,45 @@ final class LibraryStore: ObservableObject {
     }
 
     func selectRoll(_ id: UUID) async {
+        guard rolls.contains(where: { $0.id == id }) else { return }
         selectedRollID = id
-        selectedAssetID = selectedRoll?.assets.first?.id
+        selectedSection = .roll
+        searchText = ""
+        selectedAssetID = selectedRoll?.assets.first(where: { $0.trashedAt == nil })?.id
         selectedAssetIDs = Set(selectedAssetID.map { [$0] } ?? [])
         selectionAnchorID = selectedAssetID
+        isShowingOriginal = false
         thumbnails.removeAll(keepingCapacity: true)
         await loadThumbnails()
-        if let selectedAssetID { await selectAsset(selectedAssetID) }
+        if let selectedAssetID {
+            await selectAsset(selectedAssetID)
+        } else {
+            clearPreview(message: "这个胶卷暂时没有照片")
+        }
+    }
+
+    func selectSection(_ section: LibrarySection) async {
+        selectedSection = section
+        searchText = ""
+        isShowingOriginal = false
+        thumbnails.removeAll(keepingCapacity: true)
+
+        let firstID = filteredAssets.first?.id
+        selectedAssetID = firstID
+        selectedAssetIDs = Set(firstID.map { [$0] } ?? [])
+        selectionAnchorID = firstID
+
+        await loadThumbnails()
+        if let firstID {
+            await selectAsset(firstID)
+        } else {
+            clearPreview(message: section == .trash ? "回收站为空" : "这个相簿暂时没有照片")
+        }
     }
 
     func selectAsset(_ id: UUID, mode: AssetSelectionMode = .single) async {
-        guard selectedRoll?.assets.contains(where: { $0.id == id }) == true else { return }
+        guard asset(withID: id) != nil else { return }
+        let previousPrimaryID = selectedAssetID
 
         switch mode {
         case .single:
@@ -158,11 +265,12 @@ final class LibraryStore: ObservableObject {
             selectedAssetID = id
         }
 
+        if selectedAssetID != previousPrimaryID {
+            isShowingOriginal = false
+        }
+
         guard selectedAssetID != nil else {
-            previewImage = nil
-            histogram = .empty
-            metadata = ImageMetadata()
-            statusMessage = "未选择照片"
+            clearPreview(message: "未选择照片")
             return
         }
         await renderSelectedPreview()
@@ -195,9 +303,12 @@ final class LibraryStore: ObservableObject {
         let roll = FilmRoll(name: rollName, sourceFolder: sourceFolder, assets: assets)
         rolls.append(roll)
         selectedRollID = roll.id
+        selectedSection = .roll
         selectedAssetID = roll.assets.first?.id
         selectedAssetIDs = Set(selectedAssetID.map { [$0] } ?? [])
         selectionAnchorID = selectedAssetID
+        isShowingOriginal = false
+        thumbnails.removeAll(keepingCapacity: true)
         saveLibrary()
         statusMessage = "已导入 \(assets.count) 张"
         await loadThumbnails()
@@ -205,6 +316,8 @@ final class LibraryStore: ObservableObject {
     }
 
     func convertSelected() {
+        guard selectedSection != .trash else { return }
+        isShowingOriginal = false
         mutateSelectedAsset { asset in
             asset.isConverted = true
             asset.isEdited = true
@@ -218,6 +331,7 @@ final class LibraryStore: ObservableObject {
             ? Set(selectedAssetID.map { [$0] } ?? [])
             : selectedAssetIDs
         guard !ids.isEmpty else { return }
+        isShowingOriginal = false
 
         for id in ids {
             mutateAsset(id) { asset in
@@ -254,6 +368,202 @@ final class LibraryStore: ObservableObject {
         updateAdjustment(\.borderTone, value)
     }
 
+    func toggleOriginalPreview() {
+        guard selectedAsset != nil else { return }
+        isShowingOriginal.toggle()
+        statusMessage = isShowingOriginal ? "正在显示未调整原片…" : "正在返回显影效果…"
+        Task { [weak self] in
+            await self?.renderSelectedPreview()
+        }
+    }
+
+    func rotateSelection(clockwise: Bool) {
+        let delta = clockwise ? 1 : -1
+        updateSelectedAssets { asset in
+            let current = asset.adjustments.rotationQuarterTurns ?? 0
+            asset.adjustments.rotationQuarterTurns = ((current + delta) % 4 + 4) % 4
+            asset.isEdited = true
+        }
+        refreshEditedSelection(message: clockwise ? "已顺时针旋转" : "已逆时针旋转")
+    }
+
+    func flipSelectionHorizontally() {
+        updateSelectedAssets { asset in
+            asset.adjustments.isHorizontallyFlipped = !(asset.adjustments.isHorizontallyFlipped ?? false)
+            asset.isEdited = true
+        }
+        refreshEditedSelection(message: "已水平翻转")
+    }
+
+    func moveSelectionToTrash() {
+        guard selectedSection != .trash else { return }
+        let ids = effectiveSelectionIDs
+        guard !ids.isEmpty else { return }
+
+        for id in ids {
+            mutateAsset(id) { $0.trashedAt = .now }
+            thumbnails.removeValue(forKey: id)
+        }
+        saveLibrary()
+        Task { [weak self] in
+            await self?.refreshCollectionSelection(completionMessage: "已将 \(ids.count) 张移到回收站")
+        }
+    }
+
+    func restoreSelectionFromTrash() {
+        guard selectedSection == .trash else { return }
+        let ids = effectiveSelectionIDs
+        guard !ids.isEmpty else { return }
+
+        for id in ids {
+            mutateAsset(id) { $0.trashedAt = nil }
+            thumbnails.removeValue(forKey: id)
+        }
+        saveLibrary()
+        Task { [weak self] in
+            await self?.refreshCollectionSelection(completionMessage: "已恢复 \(ids.count) 张")
+        }
+    }
+
+    func emptyTrashWithConfirmation() {
+        guard trashCount > 0, !isBatchRunning else { return }
+
+        let alert = NSAlert()
+        alert.messageText = "清空回收站？"
+        alert.informativeText = "这会从 JNL 图库中移除 \(trashCount) 条记录，但不会删除磁盘上的原始照片。"
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "从图库移除")
+        alert.addButton(withTitle: "取消")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        let removedIDs = Set(allAssets.filter { $0.trashedAt != nil }.map(\.id))
+        for rollIndex in rolls.indices {
+            rolls[rollIndex].assets.removeAll { removedIDs.contains($0.id) }
+        }
+        thumbnails = thumbnails.filter { !removedIDs.contains($0.key) }
+        saveLibrary()
+        Task { [weak self] in
+            await self?.selectSection(.trash)
+            self?.statusMessage = "回收站已清空，原片未删除"
+        }
+    }
+
+    func renameRollWithPrompt(_ id: UUID) {
+        guard let index = rolls.firstIndex(where: { $0.id == id }) else { return }
+
+        let field = NSTextField(string: rolls[index].name)
+        field.frame = NSRect(x: 0, y: 0, width: 280, height: 24)
+
+        let alert = NSAlert()
+        alert.messageText = "重命名胶卷"
+        alert.informativeText = "只修改 JNL 中的名称，不会重命名磁盘文件夹。"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "重命名")
+        alert.addButton(withTitle: "取消")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else {
+            showingError = "胶卷名称不能为空。"
+            return
+        }
+        rolls[index].name = name
+        saveLibrary()
+        statusMessage = "胶卷已重命名为 \(name)"
+    }
+
+    func relinkRollWithPanel(_ id: UUID) {
+        guard let rollIndex = rolls.firstIndex(where: { $0.id == id }) else { return }
+
+        let panel = NSOpenPanel()
+        panel.title = "重新定位“\(rolls[rollIndex].name)”的原片文件夹"
+        panel.prompt = "重新定位"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.resolvesAliases = true
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+
+        let files = expandURL(folder).filter(isSupported)
+        var filesByName = Dictionary(grouping: files, by: { $0.lastPathComponent.lowercased() })
+        var matched = 0
+        let assetIDs = rolls[rollIndex].assets.map(\.id)
+
+        for assetIndex in rolls[rollIndex].assets.indices {
+            let key = rolls[rollIndex].assets[assetIndex].filename.lowercased()
+            guard var candidates = filesByName[key], let replacement = candidates.first else { continue }
+            rolls[rollIndex].assets[assetIndex].url = replacement
+            candidates.removeFirst()
+            filesByName[key] = candidates
+            matched += 1
+        }
+
+        guard matched > 0 else {
+            showingError = "新文件夹中没有找到与这卷胶片同名的原片。"
+            return
+        }
+
+        rolls[rollIndex].sourceFolder = folder
+        for id in assetIDs { thumbnails.removeValue(forKey: id) }
+        saveLibrary()
+        statusMessage = "已重新定位 \(matched)/\(assetIDs.count) 张原片"
+        Task { [weak self] in
+            guard let self else { return }
+            await loadThumbnails()
+            if let selectedAssetID, assetIDs.contains(selectedAssetID) {
+                await renderSelectedPreview()
+            }
+            statusMessage = "已重新定位 \(matched)/\(assetIDs.count) 张原片"
+        }
+    }
+
+    func removeRollWithConfirmation(_ id: UUID) {
+        guard let index = rolls.firstIndex(where: { $0.id == id }), !isBatchRunning else { return }
+        let roll = rolls[index]
+
+        let alert = NSAlert()
+        alert.messageText = "从 JNL 中移除“\(roll.name)”？"
+        alert.informativeText = "显影参数和图库记录会被移除，但磁盘上的 \(roll.assets.count) 张原片不会被删除。"
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "从图库移除")
+        alert.addButton(withTitle: "取消")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        let removedIDs = Set(roll.assets.map(\.id))
+        rolls.remove(at: index)
+        thumbnails = thumbnails.filter { !removedIDs.contains($0.key) }
+        if selectedRollID == id {
+            selectedRollID = rolls.first?.id
+            selectedSection = .roll
+        }
+        saveLibrary()
+        Task { [weak self] in
+            guard let self else { return }
+            if let selectedRollID {
+                await selectRoll(selectedRollID)
+            } else {
+                selectedAssetID = nil
+                selectedAssetIDs.removeAll()
+                clearPreview(message: "图库为空，请导入一卷胶片")
+            }
+            statusMessage = "已从图库移除胶卷，原片未删除"
+        }
+    }
+
+    func revealSelectedOriginal() {
+        guard let url = selectedAsset?.url else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    func relinkRollContainingAsset(_ assetID: UUID) {
+        guard let rollID = rolls.first(where: { $0.assets.contains(where: { $0.id == assetID }) })?.id else { return }
+        relinkRollWithPanel(rollID)
+    }
+
+    func isSourceMissing(_ asset: FilmAsset) -> Bool {
+        !FileManager.default.fileExists(atPath: asset.url.path)
+    }
+
     func toggleFavorite(_ id: UUID) {
         mutateAsset(id) { $0.isFavorite.toggle() }
         saveLibrary()
@@ -283,10 +593,7 @@ final class LibraryStore: ObservableObject {
         selectedAssetIDs.removeAll()
         selectedAssetID = nil
         selectionAnchorID = nil
-        previewImage = nil
-        histogram = .empty
-        metadata = ImageMetadata()
-        statusMessage = "已取消选择"
+        clearPreview(message: "已取消选择")
     }
 
     func exportSelected() {
@@ -465,8 +772,19 @@ final class LibraryStore: ObservableObject {
 
     func renderSelectedPreview() async {
         guard let asset = selectedAsset else {
-            previewImage = nil
+            clearPreview(message: "未选择照片")
             return
+        }
+
+        guard !isSourceMissing(asset) else {
+            clearPreview(message: "原片已离线，请重新定位胶卷")
+            return
+        }
+
+        var renderAsset = asset
+        if isShowingOriginal {
+            renderAsset.isConverted = false
+            renderAsset.adjustments = .neutral
         }
 
         previewGeneration += 1
@@ -478,7 +796,7 @@ final class LibraryStore: ObservableObject {
             }
         }
         do {
-            async let rendered = pipeline.preview(for: asset)
+            async let rendered = pipeline.preview(for: renderAsset)
             async let loadedMetadata = pipeline.metadata(for: asset.url)
             let (frame, metadataValue) = try await (rendered, loadedMetadata)
             guard asset.id == selectedAssetID, generation == previewGeneration else { return }
@@ -486,8 +804,12 @@ final class LibraryStore: ObservableObject {
             histogram = frame.histogram
             filmBase = frame.filmBase
             metadata = metadataValue
-            thumbnails[asset.id] = NSImage(cgImage: frame.image, size: .zero)
-            statusMessage = asset.isConverted ? "色罩已中和" : "显示原始负片"
+            if !isShowingOriginal {
+                thumbnails[asset.id] = NSImage(cgImage: frame.image, size: .zero)
+            }
+            statusMessage = isShowingOriginal
+                ? "正在对比未调整原片"
+                : (asset.isConverted ? "色罩已中和" : "显示原始负片")
         } catch {
             showingError = error.localizedDescription
             previewImage = nil
@@ -501,6 +823,7 @@ final class LibraryStore: ObservableObject {
             guard let self else { return }
             for asset in assets where thumbnails[asset.id] == nil {
                 if Task.isCancelled { return }
+                if isSourceMissing(asset) { continue }
                 do {
                     let cgImage = try await pipeline.thumbnail(for: asset)
                     thumbnails[asset.id] = NSImage(cgImage: cgImage, size: .zero)
@@ -510,6 +833,17 @@ final class LibraryStore: ObservableObject {
             }
         }
         await thumbnailTask?.value
+    }
+
+    func loadThumbnail(for asset: FilmAsset) async {
+        guard thumbnails[asset.id] == nil, !isSourceMissing(asset) else { return }
+        do {
+            let cgImage = try await pipeline.thumbnail(for: asset)
+            guard self.asset(withID: asset.id) != nil else { return }
+            thumbnails[asset.id] = NSImage(cgImage: cgImage, size: .zero)
+        } catch {
+            return
+        }
     }
 
     private func schedulePreviewRender() {
@@ -526,6 +860,7 @@ final class LibraryStore: ObservableObject {
         _ keyPath: WritableKeyPath<FilmAdjustments, Value>,
         _ value: Value
     ) {
+        isShowingOriginal = false
         mutateSelectedAsset { asset in
             asset.adjustments[keyPath: keyPath] = value
             asset.isEdited = true
@@ -536,6 +871,59 @@ final class LibraryStore: ObservableObject {
     private func mutateSelectedAsset(_ mutation: (inout FilmAsset) -> Void) {
         guard let selectedAssetID else { return }
         mutateAsset(selectedAssetID, mutation)
+    }
+
+    private var effectiveSelectionIDs: Set<UUID> {
+        selectedAssetIDs.isEmpty
+            ? Set(selectedAssetID.map { [$0] } ?? [])
+            : selectedAssetIDs
+    }
+
+    private func updateSelectedAssets(_ mutation: (inout FilmAsset) -> Void) {
+        for id in effectiveSelectionIDs {
+            mutateAsset(id, mutation)
+        }
+    }
+
+    private func refreshEditedSelection(message: String) {
+        let ids = effectiveSelectionIDs
+        guard !ids.isEmpty else { return }
+        isShowingOriginal = false
+        for id in ids { thumbnails.removeValue(forKey: id) }
+        saveLibrary()
+
+        Task { [weak self] in
+            guard let self else { return }
+            await loadThumbnails()
+            await renderSelectedPreview()
+            statusMessage = ids.count > 1 ? "\(message)（\(ids.count) 张）" : message
+        }
+    }
+
+    private func refreshCollectionSelection(completionMessage: String) async {
+        let firstID = filteredAssets.first?.id
+        selectedAssetID = firstID
+        selectedAssetIDs = Set(firstID.map { [$0] } ?? [])
+        selectionAnchorID = firstID
+        isShowingOriginal = false
+        await loadThumbnails()
+        if let firstID {
+            await selectAsset(firstID)
+        } else {
+            clearPreview(message: selectedSection == .trash ? "回收站为空" : "这个相簿暂时没有照片")
+        }
+        statusMessage = completionMessage
+    }
+
+    private func clearPreview(message: String) {
+        previewGeneration += 1
+        previewTask?.cancel()
+        previewImage = nil
+        histogram = .empty
+        metadata = ImageMetadata()
+        isShowingOriginal = false
+        isRendering = false
+        statusMessage = message
     }
 
     private func mutateAsset(_ id: UUID, _ mutation: (inout FilmAsset) -> Void) {
@@ -598,6 +986,7 @@ final class LibraryStore: ObservableObject {
         )
         rolls = [roll]
         selectedRollID = roll.id
+        selectedSection = .roll
         selectedAssetID = roll.assets.first?.id
         saveLibrary()
     }
@@ -628,11 +1017,9 @@ final class LibraryStore: ObservableObject {
         do {
             let data = try Data(contentsOf: libraryURL)
             let loaded = try JSONDecoder().decode([FilmRoll].self, from: data)
-            rolls = loaded.map { roll in
-                var copy = roll
-                copy.assets = roll.assets.filter { FileManager.default.fileExists(atPath: $0.url.path) }
-                return copy
-            }.filter { !$0.assets.isEmpty }
+            // Keep offline originals in the catalog so users can relink a moved drive/folder
+            // without losing ratings, conversion state or non-destructive adjustments.
+            rolls = loaded.filter { !$0.assets.isEmpty }
             return true
         } catch {
             return false

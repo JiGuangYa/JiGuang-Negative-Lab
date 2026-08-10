@@ -8,7 +8,7 @@ struct ContactSheetView: View {
         VStack(spacing: 0) {
             VStack(spacing: 12) {
                 HStack(spacing: 8) {
-                    Text(store.selectedRoll?.name ?? "未选择胶卷")
+                    Text(store.collectionTitle)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(AppTheme.label)
                     Text("·")
@@ -21,8 +21,18 @@ struct ContactSheetView: View {
                         .foregroundStyle(AppTheme.tertiaryLabel)
                     Spacer()
                     Image(systemName: "square.grid.2x2")
-                    Image(systemName: "line.3.horizontal.decrease")
-                    Image(systemName: "arrow.up.arrow.down")
+                    Menu {
+                        Picker("排序", selection: $store.sortOrder) {
+                            ForEach(AssetSortOrder.allCases) { order in
+                                Text(order.title).tag(order)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down")
+                            .frame(width: 22, height: 22)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .help("照片排序")
                 }
                 .font(.system(size: 11))
                 .foregroundStyle(AppTheme.secondaryLabel)
@@ -57,18 +67,20 @@ struct ContactSheetView: View {
 
             if store.filteredAssets.isEmpty {
                 ContentUnavailableView {
-                    Label("没有胶片", systemImage: "film")
+                    Label(emptyStateTitle, systemImage: emptyStateSymbol)
                 } description: {
-                    Text("导入 RAW 或扫描文件以开始显影")
+                    Text(emptyStateDescription)
                 } actions: {
-                    Button("导入胶片") { store.importWithPanel() }
-                        .buttonStyle(.glassProminent)
+                    if store.selectedSection != .trash {
+                        Button("导入胶片") { store.importWithPanel() }
+                            .buttonStyle(.glassProminent)
+                    }
                 }
             } else {
                 GeometryReader { proxy in
-                    let columnCount = proxy.size.width >= 360 ? 4 : 3
+                    let columnCount = proxy.size.width >= 330 ? 4 : 3
                     let columns = Array(
-                        repeating: GridItem(.flexible(minimum: 78), spacing: 8),
+                        repeating: GridItem(.flexible(minimum: 68), spacing: 8),
                         count: columnCount
                     )
 
@@ -83,20 +95,52 @@ struct ContactSheetView: View {
                                         asset: asset,
                                         index: index + 1,
                                         image: store.thumbnails[asset.id],
-                                        selected: store.selectedAssetIDs.contains(asset.id)
+                                        selected: store.selectedAssetIDs.contains(asset.id),
+                                        sourceMissing: store.isSourceMissing(asset)
                                     )
                                 }
                                 .buttonStyle(.plain)
+                                .task { await store.loadThumbnail(for: asset) }
                                 .accessibilityLabel("第 \(index + 1) 张，\(asset.filename)")
                                 .accessibilityAddTraits(store.selectedAssetIDs.contains(asset.id) ? .isSelected : [])
                                 .contextMenu {
-                                    Button(asset.isFavorite ? "取消收藏" : "收藏") {
-                                        store.toggleFavorite(asset.id)
-                                    }
-                                    Button("导出") {
-                                        Task {
-                                            await store.selectAsset(asset.id)
-                                            store.exportSelected()
+                                    if store.selectedSection == .trash {
+                                        Button("恢复到图库") {
+                                            Task {
+                                                await store.selectAsset(asset.id)
+                                                store.restoreSelectionFromTrash()
+                                            }
+                                        }
+                                    } else {
+                                        Button(asset.isFavorite ? "取消收藏" : "收藏") {
+                                            store.toggleFavorite(asset.id)
+                                        }
+                                        if store.isSourceMissing(asset) {
+                                            Button("重新定位所在胶卷…") {
+                                                store.relinkRollContainingAsset(asset.id)
+                                            }
+                                        } else {
+                                            Button("在访达中显示") {
+                                                Task {
+                                                    await store.selectAsset(asset.id)
+                                                    store.revealSelectedOriginal()
+                                                }
+                                            }
+                                            Button("导出") {
+                                                Task {
+                                                    await store.selectAsset(asset.id)
+                                                    store.exportSelected()
+                                                }
+                                            }
+                                        }
+                                        Divider()
+                                        Button("移到回收站", role: .destructive) {
+                                            Task {
+                                                if !store.selectedAssetIDs.contains(asset.id) {
+                                                    await store.selectAsset(asset.id)
+                                                }
+                                                store.moveSelectionToTrash()
+                                            }
                                         }
                                     }
                                 }
@@ -116,6 +160,33 @@ struct ContactSheetView: View {
         if modifiers.contains(.command) { return .toggle }
         return .single
     }
+
+    private var emptyStateTitle: String {
+        switch store.selectedSection {
+        case .trash: "回收站为空"
+        case .missingOriginals: "所有原片都在线"
+        case .unconverted: "所有负片都已校正"
+        default: "没有胶片"
+        }
+    }
+
+    private var emptyStateSymbol: String {
+        switch store.selectedSection {
+        case .trash: "trash"
+        case .missingOriginals: "externaldrive.badge.checkmark"
+        case .unconverted: "checkmark.circle"
+        default: "film"
+        }
+    }
+
+    private var emptyStateDescription: String {
+        switch store.selectedSection {
+        case .trash: "移到回收站的照片会显示在这里，原片不会被删除。"
+        case .missingOriginals: "当前图库没有需要重新定位的文件。"
+        case .unconverted: "当前图库没有待去色罩的负片。"
+        default: "导入 RAW 或扫描文件以开始显影。"
+        }
+    }
 }
 
 private struct ContactSheetCell: View {
@@ -123,6 +194,7 @@ private struct ContactSheetCell: View {
     let index: Int
     let image: NSImage?
     let selected: Bool
+    let sourceMissing: Bool
 
     var body: some View {
         VStack(spacing: 5) {
@@ -134,9 +206,15 @@ private struct ContactSheetCell: View {
                         .scaledToFit()
                         .padding(3)
                 } else {
-                    ProgressView()
-                        .controlSize(.small)
-                        .tint(AppTheme.secondaryLabel)
+                    if sourceMissing {
+                        Image(systemName: "externaldrive.badge.exclamationmark")
+                            .font(.system(size: 20, weight: .medium))
+                            .foregroundStyle(.orange)
+                    } else {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(AppTheme.secondaryLabel)
+                    }
                 }
             }
             .aspectRatio(1.34, contentMode: .fit)
@@ -160,6 +238,11 @@ private struct ContactSheetCell: View {
                     Image(systemName: "heart.fill")
                         .font(.system(size: 7))
                         .foregroundStyle(.red.opacity(0.88))
+                }
+                if asset.trashedAt != nil {
+                    Image(systemName: "trash.fill")
+                        .font(.system(size: 7))
+                        .foregroundStyle(AppTheme.tertiaryLabel)
                 }
             }
             .padding(.horizontal, 2)

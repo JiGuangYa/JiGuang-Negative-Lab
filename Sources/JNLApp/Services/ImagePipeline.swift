@@ -233,6 +233,22 @@ actor ImagePipeline {
             image = image.cropped(to: crop)
         }
 
+        let quarterTurns = ((adjustments.rotationQuarterTurns ?? 0) % 4 + 4) % 4
+        switch quarterTurns {
+        case 1:
+            image = image.oriented(.right)
+        case 2:
+            image = image.oriented(.down)
+        case 3:
+            image = image.oriented(.left)
+        default:
+            break
+        }
+
+        if adjustments.isHorizontallyFlipped == true {
+            image = image.oriented(.upMirrored)
+        }
+
         return (image, base)
     }
 
