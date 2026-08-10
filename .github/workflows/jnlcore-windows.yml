@@ -1,0 +1,66 @@
+name: JNLCore Windows
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - Package.swift
+      - Sources/JNLCore/**
+      - Sources/JNLCoreCLI/**
+      - Tests/JNLCoreTests/**
+      - .github/workflows/jnlcore-windows.yml
+  pull_request:
+    paths:
+      - Package.swift
+      - Sources/JNLCore/**
+      - Sources/JNLCoreCLI/**
+      - Tests/JNLCoreTests/**
+      - .github/workflows/jnlcore-windows.yml
+
+concurrency:
+  group: jnlcore-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-core:
+    name: Swift 6.3.3 / Windows Server 2022
+    runs-on: windows-2022
+    timeout-minutes: 25
+
+    steps:
+      - name: Check out JNL
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Install official Swift 6.3.3 toolchain
+        uses: compnerd/gha-setup-swift@eeda069c5bc95ac8a9ac5cea7d4f588ae5420ca5
+        with:
+          swift-version: swift-6.3-release
+          swift-build: 6.3.3-RELEASE
+
+      - name: Verify Windows-only package graph
+        shell: pwsh
+        run: |
+          swift --version
+          $package = swift package dump-package | ConvertFrom-Json
+          $targetNames = @($package.targets | ForEach-Object { $_.name })
+          $expected = @("JNLCore", "JNLCoreCLI", "JNLCoreTests")
+          if (Compare-Object $targetNames $expected) {
+            throw "Unexpected Windows targets: $($targetNames -join ', ')"
+          }
+
+      - name: Run cross-platform unit tests
+        run: swift test --filter JNLCoreTests
+
+      - name: Build and run verifier CLI
+        shell: pwsh
+        run: |
+          swift build --product jnl-core-cli
+          $binary = Join-Path (swift build --show-bin-path) "jnl-core-cli.exe"
+          $report = & $binary self-test | Out-String | ConvertFrom-Json
+          $report | ConvertTo-Json -Depth 8
+          if ($report.status -ne "pass") {
+            throw "JNLCore verifier did not report pass"
+          }
+          if (-not $report.flatImageUsedSafeFallback -or -not $report.ppmRoundTripPassed) {
+            throw "JNLCore verifier safety checks did not pass"
+          }
