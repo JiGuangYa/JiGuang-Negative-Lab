@@ -1,4 +1,4 @@
-# JNL macOS 0.12.0 Design QA
+# JNL macOS 0.13.0 Design QA
 
 ## Evidence
 
@@ -17,6 +17,8 @@
 - v0.12 three-way wheels and active LUT: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.12.0-color-lab.png`
 - v0.12 live wheel drag: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.12.0-color-wheel-drag.png`
 - v0.12 restart persistence: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.12.0-color-persistence.png`
+- v0.13 color-managed export settings: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.13.0-export-settings.png`
+- v0.13 persistent export queue: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.13.0-export-queue.png`
 - v0.3/v0.4 same-state regression: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/v0.3-vs-v0.4-analysis.png`
 - Focused inspector comparison: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/focused-inspector-comparison-v0.2.0.png`
 - Source pixels: 1487 × 1058 at 1×.
@@ -111,6 +113,16 @@ The inspector was compared separately because full-view text and slider spacing 
 - The `ui-ux-pro-max` checklist drove labeled native controls, single primary recommendation action, SF Symbols, destructive LUT confirmation, 4/8pt rhythm and keyboard/slider alternatives. Its optional search script remained an invalid placeholder, so the complete rule set was applied directly.
 - No new actionable P0/P1/P2 visual, interaction or accessibility findings remain.
 
+### Pass 9 — v0.13.0 export workflow passed
+
+- Replaced direct single/batch save panels with one native Liquid Glass settings sheet. Format, bit depth, output color space, JPEG quality, suffix, destination and task count are visible before the single primary “加入导出队列” action.
+- Added a toolbar queue affordance with a numeric badge plus a dedicated queue sheet. Waiting, running, completed, failed, cancelled and cancellation-requested states use SF Symbols and text as well as color.
+- A real 6048 × 4032 NEF exported to isolated storage and appeared as completed with a reveal action. The persisted job survived a process restart with its immutable recipe and snapshot.
+- Simulating an interrupted running job caused automatic recovery and a second successful export. The existing destination was preserved and the recovered job moved to a `-2.jpg` path.
+- Core Image file diagnostics confirmed full-resolution JPEG output and true 16-bit Display P3 TIFF output; the personal-library SHA-256 remained `ffa4ca9c2cbd72324af8359192770fe02152034d493ab13f23ed5c1677612fae`.
+- The `ui-ux-pro-max` checklist drove the single-primary-action sheets, status visibility, labeled controls, SF Symbol consistency, destructive cancellation styling and non-color-only feedback.
+- No new actionable P0/P1/P2 visual, interaction or accessibility findings remain.
+
 ## Follow-up Polish
 
 - `[P3]` Replace the compatibility Core Image kernel-language implementation with a precompiled Metal CI kernel after the full Xcode toolchain is installed; current macOS 27 runtime behavior is correct, but the compatibility initializer emits a deprecation warning.
@@ -126,6 +138,7 @@ The inspector was compared separately because full-view text and slider spacing 
 - [x] Exercise automatic aperture detection, Dmin/Dmax persistence, low-confidence fallback, dynamic no-sprocket crop, reanalysis and orientation-aware boundary overlay.
 - [x] Exercise built-in/custom presets, 36-frame batch application, per-frame orientation preservation, restart persistence and JSON import/export/delete.
 - [x] Exercise film-stock recommendations, three-way wheel/slider input, Cube LUT persistence, masked GPU preview and LUT-enabled full-resolution export.
+- [x] Exercise color-managed JPEG/16-bit TIFF export, persistent background queue, filename collision safety and interrupted-task recovery.
 - [x] Resolve all P0/P1/P2 findings.
 
 final result: passed

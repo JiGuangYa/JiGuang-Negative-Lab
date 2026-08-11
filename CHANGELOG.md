@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.13.0 — 2026-08-11
+
+- 新增跨平台 `ExportRecipe`，统一 JPEG/TIFF、8/16-bit、sRGB/Display P3/Adobe RGB (1998)、JPEG 品质和文件名后缀；无效 JPEG 16-bit 组合会安全归一化。
+- macOS 导出改用 Core Image 色彩管理编码器；真实 Nikon NEF 全尺寸诊断确认 JPEG 为 8-bit，并确认归档 TIFF 为真实 16-bit 且嵌入 Display P3 ICC。
+- 单张与多选统一进入原生导出设置 sheet，可沿用最近配方和文件夹，预先显示任务数量与格式摘要。
+- 新增独立后台导出管线，编码全尺寸文件时不会占用预览/调色渲染 actor；每项任务固化照片调整、自动/手动画幅和 LUT 快照。
+- 新增持久导出队列，任务状态保存到 `export-queue.json`；支持逐项取消、全部取消、失败/取消后重试、显示结果和清理已结束项目。
+- 应用异常退出时把运行中任务安全恢复为排队状态；若目标文件已经存在，会保留现有文件并自动生成不冲突的新名称。
+- 顶部工具栏新增带数字徽标的队列入口，状态同时使用图标、文字和颜色；菜单新增 `⇧⌘J`，导出仍使用 `⇧⌘E`。
+- 共享核心测试增至 41 项，Windows 总测试预期为 44 项；隔离 UI QA 验证 6048×4032 NEF 输出、重启持久化与中断恢复，正式个人图库 SHA-256 保持 `ffa4ca9c2cbd72324af8359192770fe02152034d493ab13f23ed5c1677612fae`。
+
 ## 0.12.0 — 2026-08-11
 
 - 新增 12 个胶片型号建议，覆盖 Kodak Gold/Portra/ColorPlus/UltraMax、Fujicolor/Superia、CineStill、Ilford HP5、Kodak Tri-X 与通用彩色/黑白负片；应用建议时保留每张照片方向和已选 LUT。
