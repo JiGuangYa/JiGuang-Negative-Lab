@@ -40,13 +40,7 @@ enum LibrarySection: String, CaseIterable, Identifiable, Codable {
     }
 }
 
-enum BorderTone: String, CaseIterable, Codable, Identifiable {
-    case warmWhite
-    case charcoal
-    case transparent
-
-    var id: String { rawValue }
-
+extension BorderTone {
     var title: String {
         switch self {
         case .warmWhite: "暖白"
@@ -113,41 +107,6 @@ struct BatchOperationState: Equatable, Sendable {
         let current = min(total, completed + 1)
         return "\(kind.title) \(current)/\(total)"
     }
-}
-
-struct FilmAdjustments: Codable, Hashable, Sendable {
-    var exposure: Double = 0.25
-    var contrast: Double = 0.08
-    var highlights: Double = -0.20
-    var shadows: Double = 0.15
-    var whites: Double = 0.08
-    var blacks: Double = -0.06
-    var temperature: Double = 200
-    var tint: Double = 5
-    var saturation: Double = 0
-    var gamma: Double = 0.88
-    var preserveSprockets = true
-    var borderTone: BorderTone = .warmWhite
-    /// Optional so libraries written by earlier JNL versions decode without migration.
-    var rotationQuarterTurns: Int?
-    var isHorizontallyFlipped: Bool?
-
-    static let neutral = FilmAdjustments(
-        exposure: 0,
-        contrast: 0,
-        highlights: 0,
-        shadows: 0,
-        whites: 0,
-        blacks: 0,
-        temperature: 0,
-        tint: 0,
-        saturation: 0,
-        gamma: 1,
-        preserveSprockets: true,
-        borderTone: .warmWhite,
-        rotationQuarterTurns: nil,
-        isHorizontallyFlipped: nil
-    )
 }
 
 struct FilmAsset: Identifiable, Codable, Hashable, Sendable {

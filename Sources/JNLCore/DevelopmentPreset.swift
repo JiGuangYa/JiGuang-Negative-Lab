@@ -1,0 +1,210 @@
+import Foundation
+
+public enum BorderTone: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
+    case warmWhite
+    case charcoal
+    case transparent
+
+    public var id: String { rawValue }
+}
+
+/// Non-destructive settings shared by the macOS library and future Windows UI.
+/// Aperture analysis remains separate because it is specific to each source frame.
+public struct FilmAdjustments: Codable, Hashable, Sendable {
+    public var exposure: Double
+    public var contrast: Double
+    public var highlights: Double
+    public var shadows: Double
+    public var whites: Double
+    public var blacks: Double
+    public var temperature: Double
+    public var tint: Double
+    public var saturation: Double
+    public var gamma: Double
+    public var preserveSprockets: Bool
+    public var borderTone: BorderTone
+    /// Optional so libraries written before orientation controls decode without migration.
+    public var rotationQuarterTurns: Int?
+    public var isHorizontallyFlipped: Bool?
+
+    public init(
+        exposure: Double = 0.25,
+        contrast: Double = 0.08,
+        highlights: Double = -0.20,
+        shadows: Double = 0.15,
+        whites: Double = 0.08,
+        blacks: Double = -0.06,
+        temperature: Double = 200,
+        tint: Double = 5,
+        saturation: Double = 0,
+        gamma: Double = 0.88,
+        preserveSprockets: Bool = true,
+        borderTone: BorderTone = .warmWhite,
+        rotationQuarterTurns: Int? = nil,
+        isHorizontallyFlipped: Bool? = nil
+    ) {
+        self.exposure = exposure
+        self.contrast = contrast
+        self.highlights = highlights
+        self.shadows = shadows
+        self.whites = whites
+        self.blacks = blacks
+        self.temperature = temperature
+        self.tint = tint
+        self.saturation = saturation
+        self.gamma = gamma
+        self.preserveSprockets = preserveSprockets
+        self.borderTone = borderTone
+        self.rotationQuarterTurns = rotationQuarterTurns
+        self.isHorizontallyFlipped = isHorizontallyFlipped
+    }
+
+    public static let neutral = FilmAdjustments(
+        exposure: 0,
+        contrast: 0,
+        highlights: 0,
+        shadows: 0,
+        whites: 0,
+        blacks: 0,
+        temperature: 0,
+        tint: 0,
+        saturation: 0,
+        gamma: 1,
+        preserveSprockets: true,
+        borderTone: .warmWhite
+    )
+
+    /// Applies a reusable look without changing per-frame orientation.
+    public func applyingPreset(_ preset: FilmAdjustments) -> FilmAdjustments {
+        var applied = preset
+        applied.rotationQuarterTurns = rotationQuarterTurns
+        applied.isHorizontallyFlipped = isHorizontallyFlipped
+        return applied
+    }
+
+    /// Preset matching deliberately ignores per-frame orientation.
+    public func matchesPreset(_ preset: FilmAdjustments) -> Bool {
+        applyingPreset(preset) == self
+    }
+}
+
+public struct DevelopmentPreset: Codable, Hashable, Identifiable, Sendable {
+    public static let currentVersion = 1
+
+    public var version: Int
+    public var id: UUID
+    public var name: String
+    public var summary: String
+    public var adjustments: FilmAdjustments
+    public var createdAt: Date
+    public var updatedAt: Date
+    public var isBuiltIn: Bool
+
+    public init(
+        version: Int = DevelopmentPreset.currentVersion,
+        id: UUID = UUID(),
+        name: String,
+        summary: String = "",
+        adjustments: FilmAdjustments,
+        createdAt: Date = .now,
+        updatedAt: Date = .now,
+        isBuiltIn: Bool = false
+    ) {
+        self.version = version
+        self.id = id
+        self.name = name
+        self.summary = summary
+        self.adjustments = adjustments
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.isBuiltIn = isBuiltIn
+    }
+}
+
+public struct DevelopmentPresetDocument: Codable, Hashable, Sendable {
+    public static let currentSchemaVersion = 1
+
+    public var schemaVersion: Int
+    public var presets: [DevelopmentPreset]
+
+    public init(
+        schemaVersion: Int = DevelopmentPresetDocument.currentSchemaVersion,
+        presets: [DevelopmentPreset]
+    ) {
+        self.schemaVersion = schemaVersion
+        self.presets = presets
+    }
+}
+
+public enum DevelopmentPresetCatalog {
+    public static let builtIn: [DevelopmentPreset] = [
+        DevelopmentPreset(
+            id: UUID(uuidString: "9A000001-4A4E-4C42-9000-000000000001")!,
+            name: "JNL 自然暖调",
+            summary: "适合 Kodak Gold 与日常整卷翻拍",
+            adjustments: FilmAdjustments(),
+            isBuiltIn: true
+        ),
+        DevelopmentPreset(
+            id: UUID(uuidString: "9A000002-4A4E-4C42-9000-000000000002")!,
+            name: "清透日光",
+            summary: "更中性的白平衡与轻微通透感",
+            adjustments: FilmAdjustments(
+                exposure: 0.15,
+                contrast: 0.04,
+                highlights: -0.12,
+                shadows: 0.08,
+                whites: 0.04,
+                blacks: -0.03,
+                temperature: 0,
+                tint: 0,
+                saturation: 0.04,
+                gamma: 0.94
+            ),
+            isBuiltIn: true
+        ),
+        DevelopmentPreset(
+            id: UUID(uuidString: "9A000003-4A4E-4C42-9000-000000000003")!,
+            name: "柔和人像",
+            summary: "压低高光、提升阴影并略微暖化肤色",
+            adjustments: FilmAdjustments(
+                exposure: 0.30,
+                contrast: -0.02,
+                highlights: -0.28,
+                shadows: 0.22,
+                whites: 0.03,
+                blacks: -0.02,
+                temperature: 280,
+                tint: 8,
+                saturation: -0.04,
+                gamma: 0.90
+            ),
+            isBuiltIn: true
+        ),
+        DevelopmentPreset(
+            id: UUID(uuidString: "9A000004-4A4E-4C42-9000-000000000004")!,
+            name: "高对比街拍",
+            summary: "更深黑位、更强层次与少量色彩增益",
+            adjustments: FilmAdjustments(
+                exposure: 0.20,
+                contrast: 0.18,
+                highlights: -0.12,
+                shadows: 0.05,
+                whites: 0.12,
+                blacks: -0.15,
+                temperature: 80,
+                tint: 2,
+                saturation: 0.06,
+                gamma: 0.84
+            ),
+            isBuiltIn: true
+        ),
+        DevelopmentPreset(
+            id: UUID(uuidString: "9A000005-4A4E-4C42-9000-000000000005")!,
+            name: "中性扫描",
+            summary: "不叠加额外明暗与白平衡，便于后续精修",
+            adjustments: .neutral,
+            isBuiltIn: true
+        )
+    ]
+}
