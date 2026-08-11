@@ -224,6 +224,37 @@ struct JNLCoreDiagnostics {
             try require(rotatedFrame.image.height == frame.image.width, "90° 旋转后的高度异常")
             asset.adjustments.rotationQuarterTurns = nil
 
+            asset.filmAnalysis = frame.analysis
+            asset.adjustments.colorGrading = ThreeWayColorGrading(
+                shadows: TonalColorAdjustment(hueDegrees: 215, amount: 0.12),
+                midtones: TonalColorAdjustment(hueDegrees: 28, amount: 0.30),
+                highlights: TonalColorAdjustment(hueDegrees: 48, amount: 0.10)
+            )
+            let gradedFrame = try await pipeline.preview(for: asset, maxDimension: 900)
+            let sourceCenter = try sampleRGB(frame.image, x: 0.5, y: 0.5)
+            let gradedCenter = try sampleRGB(gradedFrame.image, x: 0.5, y: 0.5)
+            try require(colorDistance(sourceCenter, gradedCenter) > 4, "GPU 三向调色未改变主体画幅")
+            let sourceEdge = try sampleRGB(frame.image, x: 0.01, y: 0.01)
+            let gradedEdge = try sampleRGB(gradedFrame.image, x: 0.01, y: 0.01)
+            try require(colorDistance(sourceEdge, gradedEdge) <= 2, "GPU 三向调色不应改变齿孔边框")
+
+            asset.adjustments.colorGrading = nil
+            let creativeCube = try diagnosticCube()
+            let diagnosticLook = ColorLook(
+                name: "Diagnostic LUT",
+                sourceFilename: "diagnostic.cube",
+                cube: creativeCube
+            )
+            let lutFrame = try await pipeline.preview(
+                for: asset,
+                colorLook: diagnosticLook,
+                maxDimension: 900
+            )
+            let lutCenter = try sampleRGB(lutFrame.image, x: 0.5, y: 0.5)
+            let lutEdge = try sampleRGB(lutFrame.image, x: 0.01, y: 0.01)
+            try require(colorDistance(sourceCenter, lutCenter) > 4, "Cube LUT 未改变主体画幅")
+            try require(colorDistance(sourceEdge, lutEdge) <= 2, "Cube LUT 不应改变齿孔边框")
+
             let exportFolder = FileManager.default.temporaryDirectory
                 .appendingPathComponent("JNLDiagnostics-\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(at: exportFolder, withIntermediateDirectories: true)
@@ -234,6 +265,17 @@ struct JNLCoreDiagnostics {
             let attributes = try FileManager.default.attributesOfItem(atPath: exportURL.path)
             let exportBytes = attributes[.size] as? NSNumber
             try require(exportBytes?.intValue ?? 0 > 100_000, "全尺寸 JPEG 导出文件异常")
+
+            let lutExportURL = exportFolder.appendingPathComponent("diagnostic-LUT-JNL.jpg")
+            try await pipeline.export(
+                asset: asset,
+                colorLook: diagnosticLook,
+                to: lutExportURL,
+                format: .jpeg
+            )
+            let lutExportAttributes = try FileManager.default.attributesOfItem(atPath: lutExportURL.path)
+            let lutExportBytes = lutExportAttributes[.size] as? NSNumber
+            try require(lutExportBytes?.intValue ?? 0 > 100_000, "带 LUT 的全尺寸 JPEG 导出异常")
 
             let virtualExportURL = exportFolder.appendingPathComponent("diagnostic-帧01-JNL.jpg")
             try await pipeline.export(asset: virtualFrameAsset, to: virtualExportURL, format: .jpeg)
@@ -255,6 +297,7 @@ struct JNLCoreDiagnostics {
                 "虚拟画格全尺寸导出尺寸异常"
             )
             print("✓ 真实 NEF 解码、去色罩、齿孔保留和直方图检查通过")
+            print("✓ GPU 三向调色与 Cube LUT 主体蒙版检查通过")
             print("✓ 真实 NEF 与虚拟画格全尺寸 JPEG 导出检查通过")
         } else {
             print("– 未找到个人 NEF 样片，跳过真实 RAW 集成检查")
@@ -265,6 +308,50 @@ struct JNLCoreDiagnostics {
 
     private static func require(_ condition: @autoclosure () -> Bool, _ message: String) throws {
         guard condition() else { throw DiagnosticFailure.failed(message) }
+    }
+
+    private static func diagnosticCube() throws -> CubeLUT {
+        var values: [RGBValue] = []
+        for blue in 0...1 {
+            for green in 0...1 {
+                for red in 0...1 {
+                    values.append(
+                        RGBValue(
+                            red: min(1, Double(red) * 0.82 + 0.10),
+                            green: Double(green) * 0.84,
+                            blue: min(1, Double(blue) * 1.06)
+                        )
+                    )
+                }
+            }
+        }
+        return try CubeLUT(title: "Diagnostic LUT", size: 2, values: values)
+    }
+
+    private static func sampleRGB(_ image: CGImage, x: Double, y: Double) throws -> [UInt8] {
+        let width = image.width
+        let height = image.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        guard let context = CGContext(
+            data: &pixels,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: width * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { throw DiagnosticFailure.failed("无法建立像素诊断画布") }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let column = min(width - 1, max(0, Int((Double(width - 1) * x).rounded())))
+        let row = min(height - 1, max(0, Int((Double(height - 1) * y).rounded())))
+        let offset = (row * width + column) * 4
+        return Array(pixels[offset..<(offset + 3)])
+    }
+
+    private static func colorDistance(_ lhs: [UInt8], _ rhs: [UInt8]) -> Int {
+        zip(lhs, rhs).reduce(0) { partial, pair in
+            partial + abs(Int(pair.0) - Int(pair.1))
+        }
     }
 
     private static func syntheticNegative(

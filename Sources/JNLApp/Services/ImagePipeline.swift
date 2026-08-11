@@ -71,6 +71,7 @@ actor ImagePipeline {
     private let displayColorSpace = CGColorSpace(name: CGColorSpace.displayP3)!
     private let analysisColorSpace = CGColorSpace(name: CGColorSpace.linearSRGB)!
     private let negativeKernel: CIColorKernel?
+    private let gradingKernel: CIColorKernel?
 
     init() {
         if let device = MTLCreateSystemDefaultDevice() {
@@ -87,15 +88,24 @@ actor ImagePipeline {
         }
 
         negativeKernel = CIColorKernel(source: Self.negativeKernelSource)
+        gradingKernel = CIColorKernel(source: Self.gradingKernelSource)
     }
 
-    func thumbnail(for asset: FilmAsset, maxDimension: CGFloat = 240) throws -> CGImage {
-        try thumbnailFrame(for: asset, maxDimension: maxDimension).image
+    func thumbnail(
+        for asset: FilmAsset,
+        colorLook: ColorLook? = nil,
+        maxDimension: CGFloat = 240
+    ) throws -> CGImage {
+        try thumbnailFrame(for: asset, colorLook: colorLook, maxDimension: maxDimension).image
     }
 
-    func thumbnailFrame(for asset: FilmAsset, maxDimension: CGFloat = 240) throws -> RenderedThumbnail {
+    func thumbnailFrame(
+        for asset: FilmAsset,
+        colorLook: ColorLook? = nil,
+        maxDimension: CGFloat = 240
+    ) throws -> RenderedThumbnail {
         let source = try sourceImage(for: asset, maxDimension: maxDimension)
-        let rendered = process(source, asset: asset)
+        let rendered = process(source, asset: asset, colorLook: colorLook)
         return RenderedThumbnail(
             image: try makeCGImage(rendered.image, maxDimension: maxDimension),
             analysis: rendered.analysis
@@ -104,11 +114,17 @@ actor ImagePipeline {
 
     func preview(
         for asset: FilmAsset,
+        colorLook: ColorLook? = nil,
         maxDimension: CGFloat = 1_800,
         forceAnalysis: Bool = false
     ) throws -> RenderedFrame {
         let source = try sourceImage(for: asset, maxDimension: maxDimension)
-        let rendered = process(source, asset: asset, forceAnalysis: forceAnalysis)
+        let rendered = process(
+            source,
+            asset: asset,
+            colorLook: colorLook,
+            forceAnalysis: forceAnalysis
+        )
         let image = try makeCGImage(rendered.image, maxDimension: maxDimension)
         return RenderedFrame(
             image: image,
@@ -197,12 +213,13 @@ actor ImagePipeline {
 
     func export(
         asset: FilmAsset,
+        colorLook: ColorLook? = nil,
         to destination: URL,
         format: UTType,
         quality: Double = 0.95
     ) throws {
         let source = try sourceImage(for: asset, maxDimension: nil)
-        let rendered = process(source, asset: asset)
+        let rendered = process(source, asset: asset, colorLook: colorLook)
         let finalImage = try makeCGImage(rendered.image, maxDimension: nil)
 
         guard
@@ -285,6 +302,7 @@ actor ImagePipeline {
     private func process(
         _ source: CIImage,
         asset: FilmAsset,
+        colorLook: ColorLook? = nil,
         forceAnalysis: Bool = false
     ) -> (image: CIImage, analysis: FilmAnalysis?) {
         var image = source
@@ -340,9 +358,24 @@ actor ImagePipeline {
             )
         }
 
+        let aperture = analysis?.effectiveAperture ?? .nearlyFullFrame
+        image = applyColorGrading(
+            to: image,
+            grading: adjustments.resolvedColorGrading,
+            aperture: aperture,
+            preserveSprockets: adjustments.preserveSprockets && analysis != nil
+        )
+        if let colorLook {
+            image = applyColorLook(
+                to: image,
+                cube: colorLook.cube,
+                aperture: aperture,
+                preserveSprockets: adjustments.preserveSprockets && analysis != nil
+            )
+        }
+
         if !adjustments.preserveSprockets {
             let extent = image.extent
-            let aperture = analysis?.effectiveAperture ?? .nearlyFullFrame
             let crop = CGRect(
                 x: extent.minX + extent.width * aperture.x,
                 y: extent.minY + extent.height * aperture.y,
@@ -369,6 +402,90 @@ actor ImagePipeline {
         }
 
         return (image, analysis)
+    }
+
+    private func applyColorGrading(
+        to image: CIImage,
+        grading: ThreeWayColorGrading,
+        aperture: NormalizedRect,
+        preserveSprockets: Bool
+    ) -> CIImage {
+        guard !grading.isNeutral, let gradingKernel else { return image }
+        let extent = image.extent
+        let shadows = grading.shadows.clamped
+        let midtones = grading.midtones.clamped
+        let highlights = grading.highlights.clamped
+        let shadowTint = ThreeWayColorGrader.tintVector(for: shadows)
+        let midtoneTint = ThreeWayColorGrader.tintVector(for: midtones)
+        let highlightTint = ThreeWayColorGrader.tintVector(for: highlights)
+        let arguments: [Any] = [
+            image,
+            CIVector(x: shadowTint.red, y: shadowTint.green, z: shadowTint.blue, w: shadows.amount),
+            CIVector(x: midtoneTint.red, y: midtoneTint.green, z: midtoneTint.blue, w: midtones.amount),
+            CIVector(x: highlightTint.red, y: highlightTint.green, z: highlightTint.blue, w: highlights.amount),
+            CIVector(x: extent.minX, y: extent.minY, z: extent.width, w: extent.height),
+            CIVector(x: aperture.x, y: aperture.y, z: aperture.width, w: aperture.height),
+            preserveSprockets ? 1.0 : 0.0
+        ]
+        return gradingKernel.apply(extent: extent, arguments: arguments) ?? image
+    }
+
+    private func applyColorLook(
+        to image: CIImage,
+        cube: CubeLUT,
+        aperture: NormalizedRect,
+        preserveSprockets: Bool
+    ) -> CIImage {
+        let domainScale = RGBValue(
+            red: 1 / (cube.domainMax.red - cube.domainMin.red),
+            green: 1 / (cube.domainMax.green - cube.domainMin.green),
+            blue: 1 / (cube.domainMax.blue - cube.domainMin.blue)
+        )
+        let normalized = image.applyingFilter(
+            "CIColorMatrix",
+            parameters: [
+                "inputRVector": CIVector(x: domainScale.red, y: 0, z: 0, w: 0),
+                "inputGVector": CIVector(x: 0, y: domainScale.green, z: 0, w: 0),
+                "inputBVector": CIVector(x: 0, y: 0, z: domainScale.blue, w: 0),
+                "inputBiasVector": CIVector(
+                    x: -cube.domainMin.red * domainScale.red,
+                    y: -cube.domainMin.green * domainScale.green,
+                    z: -cube.domainMin.blue * domainScale.blue,
+                    w: 0
+                )
+            ]
+        )
+        let values = cube.values.flatMap { color in
+            [Float(color.red), Float(color.green), Float(color.blue), Float(1)]
+        }
+        let data = values.withUnsafeBytes { Data($0) }
+        let looked = normalized.applyingFilter(
+            "CIColorCubeWithColorSpace",
+            parameters: [
+                "inputCubeDimension": cube.size,
+                "inputCubeData": data,
+                "inputColorSpace": CGColorSpace(name: CGColorSpace.sRGB) as Any
+            ]
+        )
+        guard preserveSprockets else { return looked }
+
+        let extent = image.extent
+        let apertureRect = CGRect(
+            x: extent.minX + extent.width * aperture.x,
+            y: extent.minY + extent.height * aperture.y,
+            width: extent.width * aperture.width,
+            height: extent.height * aperture.height
+        )
+        let background = CIImage(color: .black).cropped(to: extent)
+        let foreground = CIImage(color: .white).cropped(to: apertureRect)
+        let mask = foreground.composited(over: background)
+        return looked.applyingFilter(
+            "CIBlendWithMask",
+            parameters: [
+                kCIInputBackgroundImageKey: image,
+                kCIInputMaskImageKey: mask
+            ]
+        )
     }
 
     private func developNegative(
@@ -550,6 +667,47 @@ actor ImagePipeline {
             positive / 12.92,
             pow((positive + 0.055) / 1.055, vec3(2.4)),
             step(vec3(0.04045), positive)
+        );
+        return vec4(outputLinear, pixel.a);
+    }
+    """
+
+    private static let gradingKernelSource = """
+    kernel vec4 jnlThreeWayGrade(
+        __sample pixel,
+        vec4 shadows,
+        vec4 midtones,
+        vec4 highlights,
+        vec4 bounds,
+        vec4 aperture,
+        float preserveSprockets
+    ) {
+        vec2 uv = (destCoord() - bounds.xy) / bounds.zw;
+        if (preserveSprockets > 0.5 &&
+            (uv.x < aperture.x || uv.x > aperture.x + aperture.z ||
+             uv.y < aperture.y || uv.y > aperture.y + aperture.w)) {
+            return pixel;
+        }
+
+        vec3 linear = max(pixel.rgb, vec3(0.0));
+        vec3 perceptual = mix(
+            linear * 12.92,
+            1.055 * pow(linear, vec3(1.0 / 2.4)) - 0.055,
+            step(vec3(0.0031308), linear)
+        );
+        float luma = clamp(dot(perceptual, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+        float shadowWeight = (1.0 - luma) * (1.0 - luma);
+        float midtoneWeight = 4.0 * luma * (1.0 - luma);
+        float highlightWeight = luma * luma;
+        perceptual += shadows.rgb * shadows.a * shadowWeight * 0.18;
+        perceptual += midtones.rgb * midtones.a * midtoneWeight * 0.18;
+        perceptual += highlights.rgb * highlights.a * highlightWeight * 0.18;
+        perceptual = clamp(perceptual, 0.0, 1.0);
+
+        vec3 outputLinear = mix(
+            perceptual / 12.92,
+            pow((perceptual + 0.055) / 1.055, vec3(2.4)),
+            step(vec3(0.04045), perceptual)
         );
         return vec4(outputLinear, pixel.a);
     }

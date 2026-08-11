@@ -51,9 +51,11 @@ final class LibraryStore: ObservableObject {
     @Published var showingError: String?
     @Published var showHistogram = false
     @Published var isShowingOriginal = false
+    @Published var activeColorGradeRange: TonalRange = .midtones
     @Published private(set) var batchState = BatchOperationState.idle
     @Published private(set) var customDevelopmentPresets: [DevelopmentPreset] = []
     @Published private(set) var customFilmStripTemplates: [FilmStripTemplate] = []
+    @Published private(set) var customColorLooks: [ColorLook] = []
     @Published var activeDevelopmentPresetID: UUID?
     @Published var filmStripSplitDraft: FilmStripSplitDraft?
     @Published private(set) var isAnalyzingFilmStrip = false
@@ -107,6 +109,20 @@ final class LibraryStore: ObservableObject {
     var activeDevelopmentPreset: DevelopmentPreset? {
         guard let activeDevelopmentPresetID else { return nil }
         return developmentPreset(withID: activeDevelopmentPresetID)
+    }
+
+    var activeColorLook: ColorLook? {
+        guard let id = selectedAsset?.adjustments.colorLookID else { return nil }
+        return customColorLooks.first { $0.id == id }
+    }
+
+    var selectedFilmStockProfile: FilmStockProfile? {
+        guard let name = selectedRoll?.filmStock else { return nil }
+        return FilmStockProfileCatalog.profile(named: name)
+    }
+
+    var filmStockProfiles: [FilmStockProfile] {
+        FilmStockProfileCatalog.builtIn
     }
 
     var canDeleteActiveDevelopmentPreset: Bool {
@@ -249,6 +265,7 @@ final class LibraryStore: ObservableObject {
         searchText = ""
         loadDevelopmentPresets()
         loadFilmStripTemplates()
+        loadColorLooks()
         if loadLibrary() {
             if !rolls.isEmpty {
                 selectedRollID = selectedRollID ?? rolls.first?.id
@@ -663,6 +680,166 @@ final class LibraryStore: ObservableObject {
     func setBlacks(_ value: Double) { updateAdjustment(\.blacks, value) }
     func setTemperature(_ value: Double) { updateAdjustment(\.temperature, value) }
     func setTint(_ value: Double) { updateAdjustment(\.tint, value) }
+
+    func setColorGradeHue(_ value: Double, range: TonalRange) {
+        updateColorGrading { grading in
+            grading[range].hueDegrees = value
+        }
+    }
+
+    func setColorGradeAmount(_ value: Double, range: TonalRange) {
+        updateColorGrading { grading in
+            grading[range].amount = value
+        }
+    }
+
+    func setColorGrade(_ adjustment: TonalColorAdjustment, range: TonalRange) {
+        updateColorGrading { grading in
+            grading[range] = adjustment.clamped
+        }
+    }
+
+    func resetColorGrading() {
+        isShowingOriginal = false
+        mutateSelectedAsset { asset in
+            asset.adjustments.colorGrading = nil
+            asset.isEdited = true
+        }
+        syncActiveDevelopmentPreset()
+        schedulePreviewRender()
+    }
+
+    func setSelectedFilmStock(_ profileID: String) {
+        guard
+            let profile = FilmStockProfileCatalog.profile(id: profileID),
+            let selectedRollID,
+            let index = rolls.firstIndex(where: { $0.id == selectedRollID })
+        else { return }
+        rolls[index].filmStock = profile.name
+        saveLibrary()
+        statusMessage = "当前胶卷已标记为 \(profile.name)"
+    }
+
+    func applySelectedFilmStockRecommendation() {
+        guard selectedSection != .trash, let profile = selectedFilmStockProfile else { return }
+        let ids = effectiveSelectionIDs
+        guard !ids.isEmpty else { return }
+        isShowingOriginal = false
+        for id in ids {
+            mutateAsset(id) { asset in
+                let currentLookID = asset.adjustments.colorLookID
+                asset.adjustments = asset.adjustments.applyingPreset(profile.recommendedAdjustments)
+                asset.adjustments.colorLookID = currentLookID
+                asset.isConverted = true
+                asset.isEdited = true
+            }
+            thumbnails.removeValue(forKey: id)
+        }
+        syncActiveDevelopmentPreset()
+        saveLibrary()
+        Task { [weak self] in
+            guard let self else { return }
+            await loadThumbnails()
+            await renderSelectedPreview()
+            statusMessage = ids.count > 1
+                ? "已对 \(ids.count) 张应用 \(profile.name) 建议"
+                : "已应用 \(profile.name) 建议"
+        }
+    }
+
+    func applyColorLook(_ id: UUID?) {
+        guard selectedSection != .trash else { return }
+        if let id, !customColorLooks.contains(where: { $0.id == id }) { return }
+        let ids = effectiveSelectionIDs
+        guard !ids.isEmpty else { return }
+        for assetID in ids {
+            mutateAsset(assetID) { asset in
+                asset.adjustments.colorLookID = id
+                asset.isEdited = true
+            }
+            thumbnails.removeValue(forKey: assetID)
+        }
+        syncActiveDevelopmentPreset()
+        saveLibrary()
+        let lookName = id.flatMap { selectedID in
+            customColorLooks.first { $0.id == selectedID }?.name
+        } ?? "无 LUT"
+        Task { [weak self] in
+            guard let self else { return }
+            await loadThumbnails()
+            await renderSelectedPreview()
+            statusMessage = ids.count > 1
+                ? "已对 \(ids.count) 张应用 \(lookName)"
+                : "已应用 \(lookName)"
+        }
+    }
+
+    func importColorLookWithPanel() {
+        let panel = NSOpenPanel()
+        panel.title = "导入 3D Cube LUT"
+        panel.prompt = "导入"
+        panel.allowedContentTypes = [UTType(filenameExtension: "cube") ?? .data]
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = true
+        guard panel.runModal() == .OK else { return }
+
+        let originalLooks = customColorLooks
+        do {
+            var imported: [ColorLook] = []
+            for url in panel.urls {
+                let cube = try CubeLUT.parse(
+                    data: Data(contentsOf: url),
+                    fallbackTitle: url.deletingPathExtension().lastPathComponent
+                )
+                let look = ColorLook(
+                    name: uniqueColorLookName(base: cube.title),
+                    sourceFilename: url.lastPathComponent,
+                    cube: cube
+                )
+                customColorLooks.append(look)
+                imported.append(look)
+            }
+            sortColorLooks()
+            saveColorLooks()
+            if let last = imported.last { applyColorLook(last.id) }
+            statusMessage = "已导入 \(imported.count) 个 Cube LUT"
+        } catch {
+            customColorLooks = originalLooks
+            showingError = "LUT 导入失败：\(error.localizedDescription)"
+        }
+    }
+
+    func deleteActiveColorLookWithConfirmation() {
+        guard let look = activeColorLook else { return }
+        let affectedCount = allAssets.filter { $0.adjustments.colorLookID == look.id }.count
+        let alert = NSAlert()
+        alert.messageText = "删除 LUT“\(look.name)”？"
+        alert.informativeText = affectedCount > 0
+            ? "该 LUT 正用于 \(affectedCount) 张照片；删除后这些照片会恢复为无 LUT，其他显影参数保持不变。"
+            : "这不会修改任何原片文件。"
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "删除 LUT")
+        alert.addButton(withTitle: "取消")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        customColorLooks.removeAll { $0.id == look.id }
+        for rollIndex in rolls.indices {
+            for assetIndex in rolls[rollIndex].assets.indices
+            where rolls[rollIndex].assets[assetIndex].adjustments.colorLookID == look.id {
+                rolls[rollIndex].assets[assetIndex].adjustments.colorLookID = nil
+            }
+        }
+        thumbnails.removeAll(keepingCapacity: true)
+        saveColorLooks()
+        saveLibrary()
+        Task { [weak self] in
+            guard let self else { return }
+            await loadThumbnails()
+            await renderSelectedPreview()
+            statusMessage = "已删除 LUT“\(look.name)”"
+        }
+    }
 
     func setPreserveSprockets(_ value: Bool) {
         updateAdjustment(\.preserveSprockets, value)
@@ -1142,7 +1319,12 @@ final class LibraryStore: ObservableObject {
 
         Task {
             do {
-                try await pipeline.export(asset: asset, to: url, format: type)
+                try await pipeline.export(
+                    asset: asset,
+                    colorLook: colorLook(for: asset),
+                    to: url,
+                    format: type
+                )
                 statusMessage = "已导出 \(url.lastPathComponent)"
             } catch {
                 showingError = error.localizedDescription
@@ -1228,7 +1410,10 @@ final class LibraryStore: ObservableObject {
             batchState.currentFilename = asset.filename
 
             do {
-                let frame = try await pipeline.thumbnailFrame(for: asset)
+                let frame = try await pipeline.thumbnailFrame(
+                    for: asset,
+                    colorLook: colorLook(for: asset)
+                )
                 if Task.isCancelled { break }
                 mutateAsset(id) { storedAsset in
                     storedAsset.isConverted = true
@@ -1280,7 +1465,12 @@ final class LibraryStore: ObservableObject {
             )
 
             do {
-                try await pipeline.export(asset: asset, to: destination, format: format)
+                try await pipeline.export(
+                    asset: asset,
+                    colorLook: colorLook(for: asset),
+                    to: destination,
+                    format: format
+                )
             } catch {
                 failures += 1
             }
@@ -1329,7 +1519,12 @@ final class LibraryStore: ObservableObject {
             }
         }
         do {
-            async let rendered = pipeline.preview(for: renderAsset, forceAnalysis: forceAnalysis)
+            let look = colorLook(for: renderAsset)
+            async let rendered = pipeline.preview(
+                for: renderAsset,
+                colorLook: look,
+                forceAnalysis: forceAnalysis
+            )
             async let loadedMetadata = pipeline.metadata(for: asset)
             let (frame, metadataValue) = try await (rendered, loadedMetadata)
             guard asset.id == selectedAssetID, generation == previewGeneration else { return }
@@ -1366,7 +1561,10 @@ final class LibraryStore: ObservableObject {
                 if Task.isCancelled { return }
                 if isSourceMissing(asset) { continue }
                 do {
-                    let cgImage = try await pipeline.thumbnail(for: asset)
+                    let cgImage = try await pipeline.thumbnail(
+                        for: asset,
+                        colorLook: colorLook(for: asset)
+                    )
                     thumbnails[asset.id] = NSImage(cgImage: cgImage, size: .zero)
                 } catch {
                     continue
@@ -1379,7 +1577,10 @@ final class LibraryStore: ObservableObject {
     func loadThumbnail(for asset: FilmAsset) async {
         guard thumbnails[asset.id] == nil, !isSourceMissing(asset) else { return }
         do {
-            let cgImage = try await pipeline.thumbnail(for: asset)
+            let cgImage = try await pipeline.thumbnail(
+                for: asset,
+                colorLook: colorLook(for: asset)
+            )
             guard self.asset(withID: asset.id) != nil else { return }
             thumbnails[asset.id] = NSImage(cgImage: cgImage, size: .zero)
         } catch {
@@ -1404,6 +1605,20 @@ final class LibraryStore: ObservableObject {
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             asset.adjustments[keyPath: keyPath] = value
+            asset.isEdited = true
+        }
+        syncActiveDevelopmentPreset()
+        schedulePreviewRender()
+    }
+
+    private func updateColorGrading(
+        _ mutation: (inout ThreeWayColorGrading) -> Void
+    ) {
+        isShowingOriginal = false
+        mutateSelectedAsset { asset in
+            var grading = asset.adjustments.resolvedColorGrading
+            mutation(&grading)
+            asset.adjustments.colorGrading = grading.isNeutral ? nil : grading
             asset.isEdited = true
         }
         syncActiveDevelopmentPreset()
@@ -1514,6 +1729,28 @@ final class LibraryStore: ObservableObject {
 
     private func developmentPreset(withID id: UUID) -> DevelopmentPreset? {
         allDevelopmentPresets.first { $0.id == id }
+    }
+
+    private func colorLook(for asset: FilmAsset) -> ColorLook? {
+        guard let id = asset.adjustments.colorLookID else { return nil }
+        return customColorLooks.first { $0.id == id }
+    }
+
+    private func uniqueColorLookName(base rawBase: String) -> String {
+        let base = rawBase.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "Imported LUT"
+            : rawBase.trimmingCharacters(in: .whitespacesAndNewlines)
+        let existing = Set(customColorLooks.map { $0.name.lowercased() })
+        guard existing.contains(base.lowercased()) else { return base }
+        var suffix = 2
+        while existing.contains("\(base) \(suffix)".lowercased()) { suffix += 1 }
+        return "\(base) \(suffix)"
+    }
+
+    private func sortColorLooks() {
+        customColorLooks.sort {
+            $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
     }
 
     @discardableResult
@@ -1824,6 +2061,21 @@ final class LibraryStore: ObservableObject {
             .appendingPathComponent("film-strip-templates.json")
     }
 
+    private var colorLooksURL: URL {
+        if let override = ProcessInfo.processInfo.environment["JNL_COLOR_LOOKS_PATH"],
+           !override.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let url = URL(fileURLWithPath: override).standardizedFileURL
+            try? FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            return url
+        }
+
+        return libraryURL.deletingLastPathComponent()
+            .appendingPathComponent("color-looks.json")
+    }
+
     private var presetEncoder: JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -1918,6 +2170,42 @@ final class LibraryStore: ObservableObject {
         }
     }
 
+    private func loadColorLooks() {
+        let url = colorLooksURL
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            customColorLooks = []
+            return
+        }
+
+        do {
+            let data = try Data(contentsOf: url)
+            let document = try JSONDecoder().decode(ColorLookDocument.self, from: data)
+            guard document.schemaVersion <= ColorLookDocument.currentSchemaVersion else {
+                throw ColorLookStoreError.unsupportedSchema(document.schemaVersion)
+            }
+            var seen = Set<UUID>()
+            customColorLooks = document.looks.compactMap { source in
+                guard !source.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                      seen.insert(source.id).inserted
+                else { return nil }
+                return source
+            }
+            sortColorLooks()
+        } catch {
+            customColorLooks = []
+            showingError = "LUT 目录读取失败：\(error.localizedDescription)"
+        }
+    }
+
+    private func saveColorLooks() {
+        do {
+            let document = ColorLookDocument(looks: customColorLooks)
+            try presetEncoder.encode(document).write(to: colorLooksURL, options: .atomic)
+        } catch {
+            showingError = "LUT 目录保存失败：\(error.localizedDescription)"
+        }
+    }
+
     @discardableResult
     private func loadLibrary() -> Bool {
         do {
@@ -1939,6 +2227,17 @@ final class LibraryStore: ObservableObject {
             try encoder.encode(rolls).write(to: libraryURL, options: .atomic)
         } catch {
             showingError = "图库保存失败：\(error.localizedDescription)"
+        }
+    }
+}
+
+private enum ColorLookStoreError: LocalizedError {
+    case unsupportedSchema(Int)
+
+    var errorDescription: String? {
+        switch self {
+        case let .unsupportedSchema(version):
+            "LUT 目录版本 \(version) 新于当前 JNL，请先升级软件。"
         }
     }
 }

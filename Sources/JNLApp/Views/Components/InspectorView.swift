@@ -12,6 +12,9 @@ struct InspectorView: View {
                     Divider().overlay(AppTheme.divider)
                     conversionSection
                     Divider().overlay(AppTheme.divider)
+                    filmStockSection
+                        .disabled(store.isBatchRunning || store.selectedSection == .trash || selectedSourceMissing)
+                    Divider().overlay(AppTheme.divider)
                     developmentPresetSection
                         .disabled(store.isBatchRunning || store.selectedSection == .trash || selectedSourceMissing)
                     Divider().overlay(AppTheme.divider)
@@ -19,6 +22,9 @@ struct InspectorView: View {
                         .disabled(store.isBatchRunning || store.selectedSection == .trash || selectedSourceMissing)
                     Divider().overlay(AppTheme.divider)
                     adjustmentSection
+                        .disabled(store.isBatchRunning || store.selectedSection == .trash || selectedSourceMissing)
+                    Divider().overlay(AppTheme.divider)
+                    colorLabSection
                         .disabled(store.isBatchRunning || store.selectedSection == .trash || selectedSourceMissing)
                     Divider().overlay(AppTheme.divider)
                     geometrySection
@@ -119,6 +125,89 @@ struct InspectorView: View {
             }
             .font(.system(size: 10.5))
         }
+    }
+
+    private var filmStockSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("胶片型号")
+                    .font(.system(size: 12, weight: .semibold))
+                Spacer()
+                Image(systemName: "sparkles")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(AppTheme.accent)
+                    .accessibilityHidden(true)
+            }
+
+            Menu {
+                Section("彩色负片") {
+                    ForEach(store.filmStockProfiles.filter { $0.family == .colorNegative }) { profile in
+                        filmStockButton(profile)
+                    }
+                }
+                Section("黑白负片") {
+                    ForEach(store.filmStockProfiles.filter { $0.family == .blackAndWhiteNegative }) { profile in
+                        filmStockButton(profile)
+                    }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "film.stack")
+                        .foregroundStyle(AppTheme.accent)
+                    Text(store.selectedFilmStockProfile?.name ?? store.selectedRoll?.filmStock ?? "选择胶片型号")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(AppTheme.label)
+                        .lineLimit(1)
+                    Spacer()
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .foregroundStyle(AppTheme.tertiaryLabel)
+                }
+                .padding(.horizontal, 9)
+                .frame(maxWidth: .infinity, minHeight: 32)
+                .jnlGlass(cornerRadius: 9, interactive: true)
+            }
+            .menuStyle(.borderlessButton)
+            .disabled(store.selectedRoll == nil)
+            .accessibilityLabel("当前胶片型号：\(store.selectedFilmStockProfile?.name ?? "未识别")")
+
+            if let profile = store.selectedFilmStockProfile {
+                Text(profile.summary)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Button {
+                    store.applySelectedFilmStockRecommendation()
+                } label: {
+                    Label(
+                        store.selectedAssetCount > 1
+                            ? "应用建议到 \(store.selectedAssetCount) 张"
+                            : "应用型号建议",
+                        systemImage: "wand.and.stars"
+                    )
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+                .controlSize(.small)
+                .disabled(store.selectedAsset == nil)
+                .help("应用为该胶片准备的明暗、白平衡与三向调色起点")
+            }
+        }
+    }
+
+    private func filmStockButton(_ profile: FilmStockProfile) -> some View {
+        Button {
+            store.setSelectedFilmStock(profile.id)
+        } label: {
+            Label(
+                profile.name,
+                systemImage: store.selectedFilmStockProfile?.id == profile.id
+                    ? "checkmark.circle.fill"
+                    : "circle"
+            )
+        }
+        .help(profile.summary)
     }
 
     private var geometrySection: some View {
@@ -581,6 +670,172 @@ struct InspectorView: View {
         }
     }
 
+    private var colorLabSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("色彩实验室")
+                    .font(.system(size: 12, weight: .semibold))
+                Spacer()
+                Button {
+                    store.resetColorGrading()
+                } label: {
+                    Image(systemName: "arrow.counterclockwise")
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .disabled(store.selectedAsset?.adjustments.resolvedColorGrading.isNeutral != false)
+                .help("重置三向调色")
+                .accessibilityLabel("重置三向调色")
+            }
+
+            if let adjustments = store.selectedAsset?.adjustments {
+                let grading = adjustments.resolvedColorGrading
+                HStack(spacing: 8) {
+                    ForEach(TonalRange.allCases) { range in
+                        TonalColorWheel(
+                            title: range.title,
+                            adjustment: grading[range],
+                            isSelected: store.activeColorGradeRange == range,
+                            select: { store.activeColorGradeRange = range },
+                            set: { value in
+                                store.activeColorGradeRange = range
+                                store.setColorGrade(value, range: range)
+                            }
+                        )
+                    }
+                }
+                .frame(maxWidth: .infinity)
+
+                Picker(
+                    "精调范围",
+                    selection: Binding(
+                        get: { store.activeColorGradeRange },
+                        set: { store.activeColorGradeRange = $0 }
+                    )
+                ) {
+                    ForEach(TonalRange.allCases) { range in
+                        Text(range.shortTitle).tag(range)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.small)
+                .accessibilityLabel("三向调色精调范围")
+
+                AdjustmentSlider(
+                    title: "色相",
+                    value: grading[store.activeColorGradeRange].hueDegrees,
+                    range: 0...360,
+                    display: String(format: "%.0f°", grading[store.activeColorGradeRange].hueDegrees),
+                    tint: LinearGradient(
+                        colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    ),
+                    set: { store.setColorGradeHue($0, range: store.activeColorGradeRange) }
+                )
+                AdjustmentSlider(
+                    title: "强度",
+                    value: grading[store.activeColorGradeRange].amount,
+                    range: 0...1,
+                    display: String(format: "%.0f", grading[store.activeColorGradeRange].amount * 100),
+                    set: { store.setColorGradeAmount($0, range: store.activeColorGradeRange) }
+                )
+            }
+
+            Divider().overlay(AppTheme.divider)
+
+            HStack {
+                Text("3D LUT")
+                    .font(.system(size: 10.5, weight: .semibold))
+                Spacer()
+                Text(store.activeColorLook.map { "\($0.cube.size)³" } ?? "关闭")
+                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+            }
+
+            Menu {
+                Button {
+                    store.applyColorLook(nil)
+                } label: {
+                    Label(
+                        "无 LUT",
+                        systemImage: store.activeColorLook == nil ? "checkmark.circle.fill" : "circle"
+                    )
+                }
+                Divider()
+                if store.customColorLooks.isEmpty {
+                    Text("尚未导入 Cube LUT")
+                } else {
+                    ForEach(store.customColorLooks) { look in
+                        Button {
+                            store.applyColorLook(look.id)
+                        } label: {
+                            Label(
+                                look.name,
+                                systemImage: store.activeColorLook?.id == look.id
+                                    ? "checkmark.circle.fill"
+                                    : "circle"
+                            )
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "cube.transparent")
+                        .foregroundStyle(AppTheme.accent)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(store.activeColorLook?.name ?? "无 LUT")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(AppTheme.label)
+                            .lineLimit(1)
+                        Text(store.activeColorLook?.sourceFilename ?? "导入标准 .cube 文件")
+                            .font(.system(size: 8.5))
+                            .foregroundStyle(AppTheme.tertiaryLabel)
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .foregroundStyle(AppTheme.tertiaryLabel)
+                }
+                .padding(.horizontal, 9)
+                .frame(maxWidth: .infinity, minHeight: 38)
+                .jnlGlass(cornerRadius: 9, interactive: true)
+            }
+            .menuStyle(.borderlessButton)
+            .disabled(store.selectedAsset == nil)
+            .accessibilityLabel("3D LUT：\(store.activeColorLook?.name ?? "无")")
+
+            HStack(spacing: 7) {
+                Button {
+                    store.importColorLookWithPanel()
+                } label: {
+                    Label("导入 .cube", systemImage: "square.and.arrow.down")
+                        .frame(maxWidth: .infinity)
+                }
+                .help("导入 2 到 65 网格的 3D Cube LUT")
+
+                Button(role: .destructive) {
+                    store.deleteActiveColorLookWithConfirmation()
+                } label: {
+                    Image(systemName: "trash")
+                        .frame(width: 22)
+                }
+                .disabled(store.activeColorLook == nil)
+                .help("删除当前 LUT")
+                .accessibilityLabel("删除当前 LUT")
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+
+            Text("调色与 LUT 只作用于主体画幅；保留齿孔时不会改变边框与齿孔颜色。")
+                .font(.system(size: 9))
+                .foregroundStyle(AppTheme.tertiaryLabel)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     private var sprocketSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -712,6 +967,121 @@ struct InspectorView: View {
 
     private func analysisHealthColor(_ analysis: FilmAnalysis) -> Color {
         analysis.confidence >= 0.55 ? AppTheme.success : .orange
+    }
+}
+
+private extension TonalRange {
+    var title: String {
+        switch self {
+        case .shadows: "阴影"
+        case .midtones: "中间调"
+        case .highlights: "高光"
+        }
+    }
+
+    var shortTitle: String {
+        switch self {
+        case .shadows: "阴影"
+        case .midtones: "中调"
+        case .highlights: "高光"
+        }
+    }
+}
+
+private struct TonalColorWheel: View {
+    let title: String
+    let adjustment: TonalColorAdjustment
+    let isSelected: Bool
+    let select: @MainActor @Sendable () -> Void
+    let set: @MainActor @Sendable (TonalColorAdjustment) -> Void
+
+    var body: some View {
+        VStack(spacing: 4) {
+            GeometryReader { proxy in
+                let diameter = min(proxy.size.width, proxy.size.height)
+                let radius = diameter / 2
+                let safe = adjustment.clamped
+                let angle = safe.hueDegrees * .pi / 180
+                let dotRadius = max(0, radius - 5) * safe.amount
+
+                ZStack {
+                    Circle()
+                        .fill(
+                            AngularGradient(
+                                colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red],
+                                center: .center
+                            )
+                        )
+                    Circle()
+                        .fill(
+                            RadialGradient(
+                                colors: [.white, .white.opacity(0)],
+                                center: .center,
+                                startRadius: 0,
+                                endRadius: radius
+                            )
+                        )
+                    Circle()
+                        .fill(Color.black.opacity(0.16))
+                    Circle()
+                        .strokeBorder(
+                            isSelected ? AppTheme.accent : Color.white.opacity(0.20),
+                            lineWidth: isSelected ? 2 : 0.7
+                        )
+                    Circle()
+                        .fill(Color(hue: safe.hueDegrees / 360, saturation: safe.amount, brightness: 1))
+                        .frame(width: 8, height: 8)
+                        .overlay(Circle().stroke(Color.black.opacity(0.65), lineWidth: 1))
+                        .shadow(color: .black.opacity(0.45), radius: 1, y: 1)
+                        .offset(
+                            x: cos(angle) * dotRadius,
+                            y: sin(angle) * dotRadius
+                        )
+                }
+                .frame(width: diameter, height: diameter)
+                .contentShape(Circle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            select()
+                            let dx = value.location.x - radius
+                            let dy = value.location.y - radius
+                            let distance = sqrt(dx * dx + dy * dy)
+                            var degrees = atan2(dy, dx) * 180 / .pi
+                            if degrees < 0 { degrees += 360 }
+                            set(
+                                TonalColorAdjustment(
+                                    hueDegrees: degrees,
+                                    amount: min(1, max(0, distance / max(radius - 5, 1)))
+                                )
+                            )
+                        }
+                )
+            }
+            .aspectRatio(1, contentMode: .fit)
+
+            Text(title)
+                .font(.system(size: 9, weight: isSelected ? .semibold : .regular))
+                .foregroundStyle(isSelected ? AppTheme.accent : AppTheme.secondaryLabel)
+        }
+        .frame(maxWidth: .infinity)
+        .onTapGesture(perform: select)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title)调色轮")
+        .accessibilityValue(
+            "色相 \(Int(adjustment.clamped.hueDegrees.rounded())) 度，强度 \(Int((adjustment.clamped.amount * 100).rounded()))"
+        )
+        .accessibilityAdjustableAction { direction in
+            var updated = adjustment.clamped
+            switch direction {
+            case .increment: updated.amount = min(1, updated.amount + 0.05)
+            case .decrement: updated.amount = max(0, updated.amount - 0.05)
+            @unknown default: break
+            }
+            select()
+            set(updated)
+        }
+        .help("拖动选择 \(title)的色相与强度；也可使用下方滑杆精调")
     }
 }
 
