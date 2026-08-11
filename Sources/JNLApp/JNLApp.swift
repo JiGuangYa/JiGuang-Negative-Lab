@@ -44,6 +44,11 @@ struct JiGuangNegativeLabApp: App {
                 }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
                 .disabled(!store.canExportSelection || store.isBatchRunning)
+
+                Button("显示导出队列") {
+                    store.isShowingExportQueue = true
+                }
+                .keyboardShortcut("j", modifiers: [.command, .shift])
             }
 
             CommandMenu("选择") {

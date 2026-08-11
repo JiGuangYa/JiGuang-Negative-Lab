@@ -40,6 +40,7 @@ xcrun swiftc \
 xcrun swiftc \
   -parse-as-library \
   "$project_dir/Sources/JNLApp/Models/FilmModels.swift" \
+  "$project_dir/Sources/JNLApp/Models/ExportQueueModels.swift" \
   "$project_dir/Sources/JNLApp/Services/ImagePipeline.swift" \
   "$project_dir/Tests/JNLCoreDiagnostics.swift" \
   -I "$diagnostics_dir" \

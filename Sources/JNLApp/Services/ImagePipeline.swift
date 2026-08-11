@@ -9,15 +9,11 @@ import UniformTypeIdentifiers
 enum ImagePipelineError: LocalizedError {
     case unsupportedImage(URL)
     case renderFailed
-    case exportDestinationFailed
-    case exportFinalizeFailed
 
     var errorDescription: String? {
         switch self {
         case .unsupportedImage(let url): "无法读取图像：\(url.lastPathComponent)"
         case .renderFailed: "图像渲染失败"
-        case .exportDestinationFailed: "无法创建导出文件"
-        case .exportFinalizeFailed: "写入导出文件失败"
         }
     }
 }

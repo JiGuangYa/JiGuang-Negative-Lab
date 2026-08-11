@@ -53,6 +53,11 @@ final class LibraryStore: ObservableObject {
     @Published var isShowingOriginal = false
     @Published var activeColorGradeRange: TonalRange = .midtones
     @Published private(set) var batchState = BatchOperationState.idle
+    @Published private(set) var exportJobs: [ExportJob] = []
+    @Published var exportRecipe = ExportRecipe.standardJPEG
+    @Published var exportDestinationFolder: URL?
+    @Published var isShowingExportSetup = false
+    @Published var isShowingExportQueue = false
     @Published private(set) var customDevelopmentPresets: [DevelopmentPreset] = []
     @Published private(set) var customFilmStripTemplates: [FilmStripTemplate] = []
     @Published private(set) var customColorLooks: [ColorLook] = []
@@ -61,10 +66,13 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var isAnalyzingFilmStrip = false
 
     let pipeline = ImagePipeline()
+    private let exportPipeline = ImagePipeline()
 
     private var previewTask: Task<Void, Never>?
     private var thumbnailTask: Task<Void, Never>?
     private var batchTask: Task<Void, Never>?
+    private var exportQueueTask: Task<Void, Never>?
+    private var exportDraftAssets: [FilmAsset] = []
     private var selectionAnchorID: UUID?
     private var previewGeneration = 0
 
@@ -174,6 +182,29 @@ final class LibraryStore: ObservableObject {
 
     var isBatchRunning: Bool { batchState.isRunning }
 
+    var activeExportJob: ExportJob? {
+        exportJobs.first { $0.status == .running }
+    }
+
+    var pendingExportCount: Int {
+        exportJobs.filter { $0.status == .queued || $0.status == .running }.count
+    }
+
+    var failedExportCount: Int {
+        exportJobs.filter { $0.status == .failed }.count
+    }
+
+    var finishedExportCount: Int {
+        exportJobs.filter { $0.status.isFinished }.count
+    }
+
+    var exportQueueProgress: Double {
+        let current = exportJobs.filter { $0.status == .queued || $0.status == .running || $0.status == .completed || $0.status == .failed }.count
+        guard current > 0 else { return 0 }
+        let finished = exportJobs.filter { $0.status == .completed || $0.status == .failed }.count
+        return Double(finished) / Double(current)
+    }
+
     var filteredAssets: [FilmAsset] {
         var assets: [FilmAsset]
 
@@ -266,6 +297,7 @@ final class LibraryStore: ObservableObject {
         loadDevelopmentPresets()
         loadFilmStripTemplates()
         loadColorLooks()
+        loadExportQueue()
         if loadLibrary() {
             if !rolls.isEmpty {
                 selectedRollID = selectedRollID ?? rolls.first?.id
@@ -289,6 +321,7 @@ final class LibraryStore: ObservableObject {
             await selectAsset(firstID)
         }
         await loadThumbnails()
+        startExportQueueIfNeeded()
     }
 
     func selectRoll(_ id: UUID) async {
@@ -1306,39 +1339,94 @@ final class LibraryStore: ObservableObject {
     }
 
     func exportSelected() {
-        guard let asset = selectedAsset else { return }
-        let panel = NSSavePanel()
-        panel.title = "导出正片"
-        panel.nameFieldStringValue = asset.filenameStem + "-JNL.jpg"
-        panel.allowedContentTypes = [.jpeg, .tiff]
-        panel.canCreateDirectories = true
-
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        let type: UTType = url.pathExtension.lowercased().hasPrefix("tif") ? .tiff : .jpeg
-        statusMessage = "正在导出…"
-
-        Task {
-            do {
-                try await pipeline.export(
-                    asset: asset,
-                    colorLook: colorLook(for: asset),
-                    to: url,
-                    recipe: type == .tiff ? .archivalTIFF : .standardJPEG
-                )
-                statusMessage = "已导出 \(url.lastPathComponent)"
-            } catch {
-                showingError = error.localizedDescription
-                statusMessage = "导出失败"
-            }
-        }
+        exportSelection()
     }
 
     func exportSelection() {
-        if selectedAssetIDs.count <= 1 {
-            exportSelected()
+        let assets = selectedAssets
+        guard !assets.isEmpty, assets.allSatisfy({ !isSourceMissing($0) }) else { return }
+
+        let unconverted = assets.filter { !$0.isConverted }
+        guard unconverted.isEmpty else {
+            showingError = "所选照片中有 \(unconverted.count) 张尚未去色罩。请先运行一键去色罩或批量处理。"
             return
         }
-        exportBatchWithPanel(assets: selectedAssets)
+
+        exportDraftAssets = assets
+        if exportDestinationFolder == nil {
+            if let override = ProcessInfo.processInfo.environment["JNL_EXPORT_DESTINATION_PATH"],
+               !override.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                exportDestinationFolder = URL(fileURLWithPath: override, isDirectory: true)
+                    .standardizedFileURL
+            } else {
+                exportDestinationFolder = FileManager.default.urls(
+                    for: .picturesDirectory,
+                    in: .userDomainMask
+                ).first?.appendingPathComponent("JNL Exports", isDirectory: true)
+            }
+        }
+        isShowingExportSetup = true
+    }
+
+    var exportDraftAssetCount: Int { exportDraftAssets.count }
+
+    func chooseExportDestinationFolder() {
+        let panel = NSOpenPanel()
+        panel.title = "选择导出文件夹"
+        panel.prompt = "选择"
+        panel.directoryURL = exportDestinationFolder
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        exportDestinationFolder = folder.standardizedFileURL
+    }
+
+    func cancelExportSetup() {
+        exportDraftAssets = []
+        isShowingExportSetup = false
+    }
+
+    func enqueueExportDraft() {
+        guard let folder = exportDestinationFolder, !exportDraftAssets.isEmpty else {
+            showingError = "请先选择导出文件夹。"
+            return
+        }
+
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        } catch {
+            showingError = "无法创建导出文件夹：\(error.localizedDescription)"
+            return
+        }
+
+        let recipe = exportRecipe.normalized
+        exportRecipe = recipe
+        var reserved = Set(exportJobs.map { $0.destinationURL.standardizedFileURL })
+        let jobs = exportDraftAssets.map { asset -> ExportJob in
+            let destination = uniqueExportDestinationURL(
+                folder: folder,
+                baseName: asset.filenameStem + recipe.filenameSuffix,
+                pathExtension: recipe.fileExtension,
+                reserved: &reserved
+            )
+            return ExportJob(
+                asset: asset,
+                colorLook: colorLook(for: asset),
+                destinationURL: destination,
+                recipe: recipe
+            )
+        }
+        exportJobs.append(contentsOf: jobs)
+        exportDraftAssets = []
+        isShowingExportSetup = false
+        saveExportQueue()
+        statusMessage = "已加入导出队列 \(jobs.count) 张"
+        startExportQueueIfNeeded()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            self?.isShowingExportQueue = true
+        }
     }
 
     func startBatchConversion() {
@@ -1361,41 +1449,6 @@ final class LibraryStore: ObservableObject {
         guard batchState.isRunning else { return }
         batchState.isCancelling = true
         batchTask?.cancel()
-    }
-
-    private func exportBatchWithPanel(assets: [FilmAsset]) {
-        guard !batchState.isRunning, !assets.isEmpty else { return }
-
-        let unconverted = assets.filter { !$0.isConverted }
-        guard unconverted.isEmpty else {
-            showingError = "所选照片中有 \(unconverted.count) 张尚未去色罩。请先运行批量处理。"
-            return
-        }
-
-        let panel = NSOpenPanel()
-        panel.title = "选择批量导出文件夹"
-        panel.prompt = "导出 \(assets.count) 张"
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.canCreateDirectories = true
-
-        let formatPicker = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 150, height: 26))
-        formatPicker.addItems(withTitles: ["JPEG（95%）", "TIFF"])
-        let accessory = NSStackView(views: [NSTextField(labelWithString: "格式"), formatPicker])
-        accessory.orientation = .horizontal
-        accessory.spacing = 10
-        accessory.edgeInsets = NSEdgeInsets(top: 8, left: 0, bottom: 8, right: 0)
-        panel.accessoryView = accessory
-
-        guard panel.runModal() == .OK, let folder = panel.url else { return }
-        let format: UTType = formatPicker.indexOfSelectedItem == 1 ? .tiff : .jpeg
-
-        batchState = BatchOperationState(kind: .export, total: assets.count)
-        statusMessage = "正在导出 \(assets.count) 张正片…"
-        batchTask = Task { [weak self] in
-            await self?.runBatchExport(assets: assets, folder: folder, format: format)
-        }
     }
 
     private func runBatchConversion(ids: [UUID]) async {
@@ -1450,46 +1503,143 @@ final class LibraryStore: ObservableObject {
         statusMessage = completionMessage
     }
 
-    private func runBatchExport(assets: [FilmAsset], folder: URL, format: UTType) async {
-        var failures = 0
-        let pathExtension = format == .tiff ? "tif" : "jpg"
+    func cancelExportJob(_ id: UUID) {
+        guard let index = exportJobs.firstIndex(where: { $0.id == id }) else { return }
+        switch exportJobs[index].status {
+        case .queued:
+            exportJobs[index].status = .cancelled
+            exportJobs[index].finishedAt = .now
+        case .running:
+            exportJobs[index].cancellationRequested = true
+            exportQueueTask?.cancel()
+        case .completed, .failed, .cancelled:
+            return
+        }
+        saveExportQueue()
+    }
 
-        for (index, asset) in assets.enumerated() {
-            if Task.isCancelled { break }
-            batchState.currentFilename = asset.filename
+    func cancelPendingExports() {
+        var hasRunning = false
+        for index in exportJobs.indices {
+            switch exportJobs[index].status {
+            case .queued:
+                exportJobs[index].status = .cancelled
+                exportJobs[index].finishedAt = .now
+            case .running:
+                exportJobs[index].cancellationRequested = true
+                hasRunning = true
+            case .completed, .failed, .cancelled:
+                break
+            }
+        }
+        if hasRunning { exportQueueTask?.cancel() }
+        saveExportQueue()
+        statusMessage = hasRunning ? "正在取消当前导出…" : "已取消待处理导出"
+    }
 
-            let destination = uniqueDestinationURL(
-                folder: folder,
-                baseName: asset.filenameStem + "-JNL",
-                pathExtension: pathExtension
-            )
+    func retryExportJob(_ id: UUID) {
+        guard
+            let index = exportJobs.firstIndex(where: { $0.id == id }),
+            exportJobs[index].status == .failed || exportJobs[index].status == .cancelled
+        else { return }
+        let original = exportJobs[index].destinationURL
+        var reserved = Set(
+            exportJobs.enumerated().compactMap { offset, job in
+                offset == index ? nil : job.destinationURL.standardizedFileURL
+            }
+        )
+        let destination = uniqueExportDestinationURL(
+            folder: original.deletingLastPathComponent(),
+            baseName: original.deletingPathExtension().lastPathComponent,
+            pathExtension: exportJobs[index].recipe.fileExtension,
+            reserved: &reserved
+        )
+        exportJobs[index].prepareForRetry(destinationURL: destination)
+        saveExportQueue()
+        startExportQueueIfNeeded()
+    }
+
+    func clearFinishedExports() {
+        exportJobs.removeAll { $0.status.isFinished }
+        saveExportQueue()
+    }
+
+    func revealExportJob(_ id: UUID) {
+        guard let job = exportJobs.first(where: { $0.id == id }) else { return }
+        if FileManager.default.fileExists(atPath: job.destinationURL.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([job.destinationURL])
+        } else {
+            NSWorkspace.shared.open(job.destinationURL.deletingLastPathComponent())
+        }
+    }
+
+    private func startExportQueueIfNeeded() {
+        guard exportQueueTask == nil, exportJobs.contains(where: { $0.status == .queued }) else { return }
+        exportQueueTask = Task { [weak self] in
+            await self?.runExportQueue()
+        }
+    }
+
+    private func runExportQueue() async {
+        while let index = exportJobs.firstIndex(where: { $0.status == .queued }) {
+            var job = exportJobs[index]
+            let availableDestination = availableDestinationForProcessing(job)
+            job.destinationURL = availableDestination
+            job.status = .running
+            job.startedAt = .now
+            job.finishedAt = nil
+            job.failureMessage = nil
+            job.cancellationRequested = false
+            exportJobs[index] = job
+            saveExportQueue()
+            statusMessage = "正在导出 \(job.asset.filename)…"
 
             do {
-                try await pipeline.export(
-                    asset: asset,
-                    colorLook: colorLook(for: asset),
-                    to: destination,
-                    recipe: format == .tiff ? .archivalTIFF : .standardJPEG
+                try FileManager.default.createDirectory(
+                    at: job.destinationURL.deletingLastPathComponent(),
+                    withIntermediateDirectories: true
                 )
+                try await exportPipeline.export(
+                    asset: job.asset,
+                    colorLook: job.colorLook,
+                    to: job.destinationURL,
+                    recipe: job.recipe
+                )
+                guard let current = exportJobs.firstIndex(where: { $0.id == job.id }) else { continue }
+                if exportJobs[current].cancellationRequested || Task.isCancelled {
+                    try? FileManager.default.removeItem(at: job.destinationURL)
+                    exportJobs[current].status = .cancelled
+                } else {
+                    exportJobs[current].status = .completed
+                }
+                exportJobs[current].finishedAt = .now
+                exportJobs[current].cancellationRequested = false
             } catch {
-                failures += 1
+                guard let current = exportJobs.firstIndex(where: { $0.id == job.id }) else { continue }
+                if exportJobs[current].cancellationRequested || Task.isCancelled {
+                    try? FileManager.default.removeItem(at: job.destinationURL)
+                    exportJobs[current].status = .cancelled
+                } else {
+                    try? FileManager.default.removeItem(at: job.destinationURL)
+                    exportJobs[current].status = .failed
+                    exportJobs[current].failureMessage = error.localizedDescription
+                }
+                exportJobs[current].finishedAt = .now
+                exportJobs[current].cancellationRequested = false
             }
-
-            batchState.completed = index + 1
-            batchState.failed = failures
+            saveExportQueue()
+            if Task.isCancelled { break }
         }
 
-        let wasCancelled = Task.isCancelled || batchState.isCancelling
-        let completed = batchState.completed
-        batchState = .idle
-        batchTask = nil
-
-        if wasCancelled {
-            statusMessage = "已取消导出，已完成 \(completed) 张"
-        } else if failures > 0 {
-            statusMessage = "批量导出完成，\(failures) 张失败"
-        } else {
-            statusMessage = "已导出 \(completed) 张到 \(folder.lastPathComponent)"
+        let completed = exportJobs.filter { $0.status == .completed }.count
+        let failed = exportJobs.filter { $0.status == .failed }.count
+        exportQueueTask = nil
+        if exportJobs.contains(where: { $0.status == .queued }) {
+            startExportQueueIfNeeded()
+        } else if failed > 0 {
+            statusMessage = "导出队列完成，\(failed) 项失败"
+        } else if completed > 0 {
+            statusMessage = "导出队列完成，共 \(completed) 项"
         }
     }
 
@@ -1952,10 +2102,11 @@ final class LibraryStore: ObservableObject {
         return sanitized.isEmpty ? "JNL-Preset" : sanitized
     }
 
-    private func uniqueDestinationURL(
+    private func uniqueExportDestinationURL(
         folder: URL,
         baseName: String,
-        pathExtension: String
+        pathExtension: String,
+        reserved: inout Set<URL>
     ) -> URL {
         let fileManager = FileManager.default
         var candidate = folder
@@ -1963,13 +2114,32 @@ final class LibraryStore: ObservableObject {
             .appendingPathExtension(pathExtension)
         var suffix = 2
 
-        while fileManager.fileExists(atPath: candidate.path) {
+        while fileManager.fileExists(atPath: candidate.path)
+            || reserved.contains(candidate.standardizedFileURL) {
             candidate = folder
                 .appendingPathComponent("\(baseName)-\(suffix)")
                 .appendingPathExtension(pathExtension)
             suffix += 1
         }
+        reserved.insert(candidate.standardizedFileURL)
         return candidate
+    }
+
+    private func availableDestinationForProcessing(_ job: ExportJob) -> URL {
+        guard FileManager.default.fileExists(atPath: job.destinationURL.path) else {
+            return job.destinationURL
+        }
+        var reserved = Set(
+            exportJobs.compactMap { candidate in
+                candidate.id == job.id ? nil : candidate.destinationURL.standardizedFileURL
+            }
+        )
+        return uniqueExportDestinationURL(
+            folder: job.destinationURL.deletingLastPathComponent(),
+            baseName: job.destinationURL.deletingPathExtension().lastPathComponent,
+            pathExtension: job.recipe.fileExtension,
+            reserved: &reserved
+        )
     }
 
     private func seedPersonalRollIfAvailable() {
@@ -2074,6 +2244,21 @@ final class LibraryStore: ObservableObject {
 
         return libraryURL.deletingLastPathComponent()
             .appendingPathComponent("color-looks.json")
+    }
+
+    private var exportQueueURL: URL {
+        if let override = ProcessInfo.processInfo.environment["JNL_EXPORT_QUEUE_PATH"],
+           !override.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let url = URL(fileURLWithPath: override).standardizedFileURL
+            try? FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            return url
+        }
+
+        return libraryURL.deletingLastPathComponent()
+            .appendingPathComponent("export-queue.json")
     }
 
     private var presetEncoder: JSONEncoder {
@@ -2206,6 +2391,43 @@ final class LibraryStore: ObservableObject {
         }
     }
 
+    private func loadExportQueue() {
+        let url = exportQueueURL
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            exportJobs = []
+            exportRecipe = .standardJPEG
+            return
+        }
+
+        do {
+            let data = try Data(contentsOf: url)
+            var document = try JSONDecoder().decode(ExportQueueDocument.self, from: data)
+            guard document.schemaVersion <= ExportQueueDocument.currentSchemaVersion else {
+                throw ExportQueueStoreError.unsupportedSchema(document.schemaVersion)
+            }
+            document.recoverInterruptedJobs()
+            exportJobs = document.jobs
+            exportRecipe = document.lastRecipe.normalized
+            saveExportQueue()
+        } catch {
+            exportJobs = []
+            exportRecipe = .standardJPEG
+            showingError = "导出队列读取失败：\(error.localizedDescription)"
+        }
+    }
+
+    private func saveExportQueue() {
+        do {
+            let document = ExportQueueDocument(
+                lastRecipe: exportRecipe,
+                jobs: exportJobs
+            )
+            try presetEncoder.encode(document).write(to: exportQueueURL, options: .atomic)
+        } catch {
+            showingError = "导出队列保存失败：\(error.localizedDescription)"
+        }
+    }
+
     @discardableResult
     private func loadLibrary() -> Bool {
         do {
@@ -2238,6 +2460,17 @@ private enum ColorLookStoreError: LocalizedError {
         switch self {
         case let .unsupportedSchema(version):
             "LUT 目录版本 \(version) 新于当前 JNL，请先升级软件。"
+        }
+    }
+}
+
+private enum ExportQueueStoreError: LocalizedError {
+    case unsupportedSchema(Int)
+
+    var errorDescription: String? {
+        switch self {
+        case let .unsupportedSchema(version):
+            "导出队列版本 \(version) 新于当前 JNL，请先升级软件。"
         }
     }
 }

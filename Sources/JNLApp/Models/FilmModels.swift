@@ -74,12 +74,10 @@ enum AssetSortOrder: String, CaseIterable, Identifiable, Sendable {
 
 enum BatchOperationKind: String, Sendable {
     case conversion
-    case export
 
     var title: String {
         switch self {
         case .conversion: "批量去色罩"
-        case .export: "批量导出"
         }
     }
 }

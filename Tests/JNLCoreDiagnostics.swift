@@ -97,6 +97,24 @@ struct JNLCoreDiagnostics {
         try require(batch.isRunning, "批处理状态未正确启动")
         try require(abs(batch.fractionCompleted - 0.375) < 0.000_1, "批处理进度计算错误")
 
+        let queuedDestination = URL(fileURLWithPath: "/tmp/JNL-export-JNL.tif")
+        let runningJob = ExportJob(
+            asset: managedAsset,
+            destinationURL: queuedDestination,
+            recipe: .archivalTIFF,
+            status: .running
+        )
+        var queueDocument = try JSONDecoder().decode(
+            ExportQueueDocument.self,
+            from: JSONEncoder().encode(
+                ExportQueueDocument(lastRecipe: .archivalTIFF, jobs: [runningJob])
+            )
+        )
+        queueDocument.recoverInterruptedJobs()
+        try require(queueDocument.jobs.first?.status == .queued, "中断的导出任务未恢复排队")
+        try require(queueDocument.jobs.first?.recipe.bitDepth == .sixteen, "导出任务位深持久化失败")
+        try require(queueDocument.lastRecipe.colorSpace == .displayP3, "最近导出配方持久化失败")
+
         let sample = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("ShareDesktop/胶卷翻拍/胶卷 001/00_原片/胶卷001-0001.NEF")
         if FileManager.default.fileExists(atPath: sample.path) {

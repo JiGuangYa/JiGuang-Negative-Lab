@@ -57,6 +57,14 @@ struct AppShellView: View {
             FilmStripSplitView(draft: draft)
                 .environmentObject(store)
         }
+        .sheet(isPresented: $store.isShowingExportSetup) {
+            ExportSetupView()
+                .environmentObject(store)
+        }
+        .sheet(isPresented: $store.isShowingExportQueue) {
+            ExportQueueView()
+                .environmentObject(store)
+        }
         .alert(
             "JiGuang Negative Lab",
             isPresented: Binding(
@@ -121,6 +129,14 @@ private struct AppToolbarView: View {
                             store.toggleOriginalPreview()
                         }
                         toolbarButton(
+                            "tray.full",
+                            help: "导出队列",
+                            active: store.pendingExportCount > 0 || store.failedExportCount > 0,
+                            badge: store.pendingExportCount + store.failedExportCount
+                        ) {
+                            store.isShowingExportQueue = true
+                        }
+                        toolbarButton(
                             "folder",
                             help: "在访达中显示原片",
                             disabled: !store.canExportSelection
@@ -142,18 +158,31 @@ private struct AppToolbarView: View {
         _ symbol: String,
         help: String,
         active: Bool = false,
+        badge: Int = 0,
         disabled: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(active ? AppTheme.accent : AppTheme.label)
-                .frame(width: 28, height: 24)
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: symbol)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(active ? AppTheme.accent : AppTheme.label)
+                    .frame(width: 28, height: 24)
+                if badge > 0 {
+                    Text(badge > 99 ? "99+" : "\(badge)")
+                        .font(.system(size: badge > 99 ? 6.5 : 7.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 3)
+                        .frame(minWidth: 13, minHeight: 13)
+                        .background(.red, in: Capsule())
+                        .offset(x: 4, y: -3)
+                }
+            }
         }
         .buttonStyle(.glass)
         .disabled(disabled)
         .help(help)
         .accessibilityLabel(help)
+        .accessibilityValue(badge > 0 ? "\(badge) 项待关注" : "")
     }
 }
