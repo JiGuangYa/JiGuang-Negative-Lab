@@ -99,6 +99,64 @@ struct JiGuangNegativeLabApp: App {
                 }
                 .disabled(!store.canDevelopSelection || store.isBatchRunning)
 
+                Menu("应用显影预设") {
+                    Menu("内置外观") {
+                        ForEach(store.builtInDevelopmentPresets) { preset in
+                            Button {
+                                store.applyDevelopmentPreset(preset.id)
+                            } label: {
+                                Label(
+                                    preset.name,
+                                    systemImage: store.activeDevelopmentPresetID == preset.id
+                                        ? "checkmark.circle.fill"
+                                        : "circle"
+                                )
+                            }
+                        }
+                    }
+
+                    if !store.customDevelopmentPresets.isEmpty {
+                        Menu("自定义") {
+                            ForEach(store.customDevelopmentPresets) { preset in
+                                Button {
+                                    store.applyDevelopmentPreset(preset.id)
+                                } label: {
+                                    Label(
+                                        preset.name,
+                                        systemImage: store.activeDevelopmentPresetID == preset.id
+                                            ? "checkmark.circle.fill"
+                                            : "circle"
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                .disabled(!store.canDevelopSelection || store.isBatchRunning)
+
+                Button("存储当前显影预设…") {
+                    store.saveCurrentDevelopmentPresetWithPrompt()
+                }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+                .disabled(!store.canDevelopSelection || store.isBatchRunning)
+
+                Button("导入显影预设…") {
+                    store.importDevelopmentPresetWithPanel()
+                }
+                .disabled(store.isBatchRunning)
+
+                Button("导出当前显影预设…") {
+                    store.exportActiveDevelopmentPresetWithPanel()
+                }
+                .disabled(!store.canExportActiveDevelopmentPreset || store.isBatchRunning)
+
+                Button("删除当前自定义预设…", role: .destructive) {
+                    store.deleteActiveDevelopmentPresetWithConfirmation()
+                }
+                .disabled(!store.canDeleteActiveDevelopmentPreset || store.isBatchRunning)
+
+                Divider()
+
                 Button("重新分析画幅与片基") {
                     store.reanalyzeSelectedFilm()
                 }

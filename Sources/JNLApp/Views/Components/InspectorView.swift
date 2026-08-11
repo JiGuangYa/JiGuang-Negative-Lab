@@ -12,6 +12,9 @@ struct InspectorView: View {
                     Divider().overlay(AppTheme.divider)
                     conversionSection
                     Divider().overlay(AppTheme.divider)
+                    developmentPresetSection
+                        .disabled(store.isBatchRunning || store.selectedSection == .trash || selectedSourceMissing)
+                    Divider().overlay(AppTheme.divider)
                     filmAnalysisSection
                         .disabled(store.isBatchRunning || store.selectedSection == .trash || selectedSourceMissing)
                     Divider().overlay(AppTheme.divider)
@@ -147,6 +150,131 @@ struct InspectorView: View {
                 .foregroundStyle(AppTheme.tertiaryLabel)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private var developmentPresetSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("显影预设")
+                    .font(.system(size: 12, weight: .semibold))
+                Spacer()
+                if store.selectedAssetCount > 1 {
+                    Label("\(store.selectedAssetCount) 张", systemImage: "square.stack.3d.up.fill")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(AppTheme.accent)
+                        .padding(.horizontal, 7)
+                        .frame(height: 18)
+                        .background(AppTheme.accent.opacity(0.12), in: Capsule())
+                        .accessibilityLabel("将批量应用到 \(store.selectedAssetCount) 张照片")
+                }
+            }
+
+            Menu {
+                Section("内置外观") {
+                    ForEach(store.builtInDevelopmentPresets) { preset in
+                        developmentPresetButton(preset)
+                    }
+                }
+
+                Section("自定义") {
+                    if store.customDevelopmentPresets.isEmpty {
+                        Text("尚无自定义预设")
+                    } else {
+                        ForEach(store.customDevelopmentPresets) { preset in
+                            developmentPresetButton(preset)
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "camera.filters")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(AppTheme.accent)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(store.activeDevelopmentPreset?.name ?? "选择显影外观")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(AppTheme.label)
+                            .lineLimit(1)
+                        Text(store.activeDevelopmentPreset?.summary ?? "调整后可存为个人预设")
+                            .font(.system(size: 8.5))
+                            .foregroundStyle(AppTheme.tertiaryLabel)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .foregroundStyle(AppTheme.tertiaryLabel)
+                }
+                .padding(.horizontal, 9)
+                .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
+                .jnlGlass(cornerRadius: 9, interactive: true)
+            }
+            .menuStyle(.borderlessButton)
+            .disabled(store.selectedAsset == nil)
+            .accessibilityLabel("显影预设：\(store.activeDevelopmentPreset?.name ?? "未选择")")
+
+            HStack(spacing: 7) {
+                Button {
+                    store.saveCurrentDevelopmentPresetWithPrompt()
+                } label: {
+                    Label("存储当前", systemImage: "plus")
+                        .frame(maxWidth: .infinity)
+                }
+                .help("将当前显影参数存为自定义预设")
+
+                Button {
+                    store.importDevelopmentPresetWithPanel()
+                } label: {
+                    Image(systemName: "square.and.arrow.down")
+                        .frame(width: 22)
+                }
+                .help("导入 JNL 显影预设")
+                .accessibilityLabel("导入显影预设")
+
+                Button {
+                    store.exportActiveDevelopmentPresetWithPanel()
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                        .frame(width: 22)
+                }
+                .disabled(!store.canExportActiveDevelopmentPreset)
+                .help("导出当前显影预设")
+                .accessibilityLabel("导出当前显影预设")
+
+                Button(role: .destructive) {
+                    store.deleteActiveDevelopmentPresetWithConfirmation()
+                } label: {
+                    Image(systemName: "trash")
+                        .frame(width: 22)
+                }
+                .disabled(!store.canDeleteActiveDevelopmentPreset)
+                .help("删除当前自定义预设")
+                .accessibilityLabel("删除当前自定义预设")
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+
+            Text(store.selectedAssetCount > 1
+                 ? "应用后会更新所选 \(store.selectedAssetCount) 张；各自方向保持不变。"
+                 : "预设不会改变照片的旋转和翻转。")
+                .font(.system(size: 9))
+                .foregroundStyle(AppTheme.tertiaryLabel)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func developmentPresetButton(_ preset: DevelopmentPreset) -> some View {
+        Button {
+            store.applyDevelopmentPreset(preset.id)
+        } label: {
+            Label(
+                preset.name,
+                systemImage: store.activeDevelopmentPresetID == preset.id
+                    ? "checkmark.circle.fill"
+                    : "circle"
+            )
+        }
+        .help(preset.summary)
     }
 
     private var filmAnalysisSection: some View {
