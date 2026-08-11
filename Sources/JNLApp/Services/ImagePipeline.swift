@@ -34,6 +34,11 @@ struct RenderedThumbnail: @unchecked Sendable {
     var analysis: FilmAnalysis?
 }
 
+struct FilmStripAnalysisPreview: @unchecked Sendable {
+    var image: CGImage
+    var segmentation: FilmStripSegmentation
+}
+
 private struct NegativeProfile: Sendable {
     var low: SIMD3<Double>
     var high: SIMD3<Double>
@@ -147,6 +152,47 @@ actor ImagePipeline {
             swap(&value.pixelWidth, &value.pixelHeight)
         }
         return value
+    }
+
+    func analyzeFilmStrip(
+        for asset: FilmAsset,
+        previewMaxDimension: CGFloat = 1_600,
+        analysisMaxDimension: Int = 1_000
+    ) throws -> FilmStripAnalysisPreview {
+        // Always inspect the linked original rather than an existing child crop.
+        let source = try sourceImage(at: asset.url, maxDimension: previewMaxDimension)
+        let preview = try makeCGImage(source, maxDimension: previewMaxDimension)
+        let extent = source.extent
+        let longest = max(extent.width, extent.height)
+        let scale = CGFloat(analysisMaxDimension) / max(longest, 1)
+        let width = max(1, Int((extent.width * scale).rounded()))
+        let height = max(1, Int((extent.height * scale).rounded()))
+        let normalized = source.transformed(
+            by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY)
+        )
+        let scaled = normalized.transformed(
+            by: CGAffineTransform(
+                scaleX: CGFloat(width) / max(extent.width, 1),
+                y: CGFloat(height) / max(extent.height, 1)
+            )
+        )
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        context.render(
+            scaled,
+            toBitmap: &pixels,
+            rowBytes: width * 4,
+            bounds: CGRect(x: 0, y: 0, width: width, height: height),
+            format: .RGBA8,
+            colorSpace: analysisColorSpace
+        )
+        let segmentation = FilmStripAnalyzer.analyze(
+            rgba8: pixels,
+            width: width,
+            height: height,
+            transferFunction: .linearSRGB,
+            rowOrder: .bottomToTop
+        )
+        return FilmStripAnalysisPreview(image: preview, segmentation: segmentation)
     }
 
     func export(

@@ -53,6 +53,10 @@ struct AppShellView: View {
             .background(AppTheme.canvas)
         }
         .ignoresSafeArea(.container, edges: .top)
+        .sheet(item: $store.filmStripSplitDraft) { draft in
+            FilmStripSplitView(draft: draft)
+                .environmentObject(store)
+        }
         .alert(
             "JiGuang Negative Lab",
             isPresented: Binding(

@@ -120,6 +120,14 @@ struct ContactSheetView: View {
                                                 store.relinkRollContainingAsset(asset.id)
                                             }
                                         } else {
+                                            if !asset.isVirtualFrame {
+                                                Button("分割长条底片…") {
+                                                    Task {
+                                                        await store.selectAsset(asset.id)
+                                                        store.beginFilmStripSplit()
+                                                    }
+                                                }
+                                            }
                                             Button("在访达中显示") {
                                                 Task {
                                                     await store.selectAsset(asset.id)

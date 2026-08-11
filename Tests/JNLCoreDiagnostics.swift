@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import JNLCore
 import UniformTypeIdentifiers
 
@@ -143,6 +144,7 @@ struct JNLCoreDiagnostics {
                     && rotatedVirtualMetadata.pixelHeight == virtualMetadata.pixelWidth,
                 "虚拟画格旋转元数据异常"
             )
+            virtualFrameAsset.adjustments.rotationQuarterTurns = nil
             if let analysis = frame.analysis {
                 guard let thumbnailAnalysis = thumbnailFrame.analysis else {
                     throw DiagnosticFailure.failed("真实 NEF 缩略图未生成片基分析")
@@ -232,8 +234,28 @@ struct JNLCoreDiagnostics {
             let attributes = try FileManager.default.attributesOfItem(atPath: exportURL.path)
             let exportBytes = attributes[.size] as? NSNumber
             try require(exportBytes?.intValue ?? 0 > 100_000, "全尺寸 JPEG 导出文件异常")
+
+            let virtualExportURL = exportFolder.appendingPathComponent("diagnostic-帧01-JNL.jpg")
+            try await pipeline.export(asset: virtualFrameAsset, to: virtualExportURL, format: .jpeg)
+            guard
+                let virtualSource = CGImageSourceCreateWithURL(virtualExportURL as CFURL, nil),
+                let virtualProperties = CGImageSourceCopyPropertiesAtIndex(
+                    virtualSource,
+                    0,
+                    nil
+                ) as? [CFString: Any]
+            else {
+                throw DiagnosticFailure.failed("虚拟画格 JPEG 导出无法读取")
+            }
+            let exportedVirtualWidth = virtualProperties[kCGImagePropertyPixelWidth] as? Int ?? 0
+            let exportedVirtualHeight = virtualProperties[kCGImagePropertyPixelHeight] as? Int ?? 0
+            try require(
+                abs(exportedVirtualWidth - virtualMetadata.pixelWidth) <= 1
+                    && abs(exportedVirtualHeight - virtualMetadata.pixelHeight) <= 1,
+                "虚拟画格全尺寸导出尺寸异常"
+            )
             print("✓ 真实 NEF 解码、去色罩、齿孔保留和直方图检查通过")
-            print("✓ 真实 NEF 全尺寸 JPEG 导出检查通过")
+            print("✓ 真实 NEF 与虚拟画格全尺寸 JPEG 导出检查通过")
         } else {
             print("– 未找到个人 NEF 样片，跳过真实 RAW 集成检查")
         }

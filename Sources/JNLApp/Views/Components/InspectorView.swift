@@ -51,6 +51,12 @@ struct InspectorView: View {
             metadataLine("相机", store.metadata.camera.isEmpty ? "未知相机" : store.metadata.camera)
             metadataLine("镜头", store.metadata.lens)
             metadataLine("尺寸", sizeDescription)
+            if let asset = store.selectedAsset, asset.isVirtualFrame {
+                Label("无损虚拟画格 \(asset.sourceFrameIndex ?? 0)", systemImage: "rectangle.inset.filled")
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(AppTheme.accent)
+                    .accessibilityLabel("这是第 \(asset.sourceFrameIndex ?? 0) 个无损虚拟画格")
+            }
             if selectedSourceMissing, let asset = store.selectedAsset {
                 Button("重新定位所在胶卷…") {
                     store.relinkRollContainingAsset(asset.id)
@@ -144,6 +150,28 @@ struct InspectorView: View {
                 }
                 .disabled(store.selectedAsset == nil || store.isRendering)
             }
+
+            Button {
+                store.beginFilmStripSplit()
+            } label: {
+                HStack(spacing: 7) {
+                    if store.isAnalyzingFilmStrip {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Image(systemName: "rectangle.split.3x1")
+                    }
+                    Text(store.isAnalyzingFilmStrip ? "正在识别画格…" : "分割长条底片…")
+                    Spacer()
+                }
+                .font(.system(size: 10.5, weight: .medium))
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+            .disabled(!store.canSplitSelectedFilmStrip)
+            .help("自动识别长条扫描中的画格，并以无损虚拟切片加入图库")
+            .accessibilityLabel(store.isAnalyzingFilmStrip ? "正在识别长条底片画格" : "分割长条底片")
 
             Text("双击预览可在适合窗口与 200% 之间切换；放大后拖动查看细节。")
                 .font(.system(size: 9.5))

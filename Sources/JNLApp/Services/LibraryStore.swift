@@ -4,6 +4,26 @@ import Foundation
 import JNLCore
 import UniformTypeIdentifiers
 
+struct FilmStripSplitDraft: Identifiable {
+    var sourceAssetID: UUID
+    var sourceFilename: String
+    var previewImage: NSImage
+    var previewPixelSize: CGSize
+    var automaticSegmentation: FilmStripSegmentation
+    var replacingFrameCount: Int
+
+    var id: UUID { sourceAssetID }
+
+    var suggestedFrameCount: Int {
+        if automaticSegmentation.hasUsableFrames {
+            return automaticSegmentation.frames.count
+        }
+        let long = max(previewPixelSize.width, previewPixelSize.height)
+        let short = max(1, min(previewPixelSize.width, previewPixelSize.height))
+        return min(24, max(2, Int((long / short / 1.45).rounded())))
+    }
+}
+
 @MainActor
 final class LibraryStore: ObservableObject {
     @Published var rolls: [FilmRoll] = []
@@ -29,6 +49,8 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var batchState = BatchOperationState.idle
     @Published private(set) var customDevelopmentPresets: [DevelopmentPreset] = []
     @Published var activeDevelopmentPresetID: UUID?
+    @Published var filmStripSplitDraft: FilmStripSplitDraft?
+    @Published private(set) var isAnalyzingFilmStrip = false
 
     let pipeline = ImagePipeline()
 
@@ -96,6 +118,18 @@ final class LibraryStore: ObservableObject {
             && selectedAsset.map { !isSourceMissing($0) } == true
     }
 
+    var canSplitSelectedFilmStrip: Bool {
+        guard
+            selectedSection != .trash,
+            selectedAssetIDs.count <= 1,
+            let asset = selectedAsset
+        else { return false }
+        return !asset.isVirtualFrame
+            && !isSourceMissing(asset)
+            && !isBatchRunning
+            && !isAnalyzingFilmStrip
+    }
+
     var batchConversionCandidates: [FilmAsset] {
         guard selectedSection != .trash else { return [] }
         if selectedAssetIDs.count > 1 {
@@ -137,15 +171,13 @@ final class LibraryStore: ObservableObject {
 
         switch sortOrder {
         case .filenameAscending:
-            return assets.sorted {
-                $0.filename.localizedStandardCompare($1.filename) == .orderedAscending
-            }
+            return assets.sorted(by: filenameSortsBefore)
         case .importNewest:
             return assets.sorted { $0.importedAt > $1.importedAt }
         case .ratingDescending:
             return assets.sorted {
                 $0.rating == $1.rating
-                    ? $0.filename.localizedStandardCompare($1.filename) == .orderedAscending
+                    ? filenameSortsBefore($0, $1)
                     : $0.rating > $1.rating
             }
         }
@@ -347,6 +379,121 @@ final class LibraryStore: ObservableObject {
         statusMessage = "已导入 \(assets.count) 张"
         await loadThumbnails()
         if let selectedAssetID { await selectAsset(selectedAssetID) }
+    }
+
+    func beginFilmStripSplit() {
+        guard canSplitSelectedFilmStrip, let asset = selectedAsset else { return }
+        let existingCount = allAssets.filter { $0.sourceAssetID == asset.id }.count
+        if existingCount > 0 {
+            let alert = NSAlert()
+            alert.messageText = "重新分割“\(asset.filename)”？"
+            alert.informativeText = "现有 \(existingCount) 个虚拟画格会在确认新结果时被替换，链接的原片文件不会修改。"
+            alert.alertStyle = .warning
+            alert.addButton(withTitle: "继续分割")
+            alert.addButton(withTitle: "取消")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+
+        isAnalyzingFilmStrip = true
+        statusMessage = "正在识别长条底片画格…"
+        Task { [weak self] in
+            guard let self else { return }
+            defer { isAnalyzingFilmStrip = false }
+            do {
+                let analyzed = try await pipeline.analyzeFilmStrip(for: asset)
+                guard self.asset(withID: asset.id) != nil else { return }
+                filmStripSplitDraft = FilmStripSplitDraft(
+                    sourceAssetID: asset.id,
+                    sourceFilename: asset.filename,
+                    previewImage: NSImage(cgImage: analyzed.image, size: .zero),
+                    previewPixelSize: CGSize(width: analyzed.image.width, height: analyzed.image.height),
+                    automaticSegmentation: analyzed.segmentation,
+                    replacingFrameCount: existingCount
+                )
+                statusMessage = analyzed.segmentation.hasUsableFrames
+                    ? "自动识别到 \(analyzed.segmentation.frames.count) 个画格"
+                    : "未找到稳定间隔，请手动设置画格"
+            } catch {
+                showingError = error.localizedDescription
+                statusMessage = "长条底片识别失败"
+            }
+        }
+    }
+
+    func cancelFilmStripSplit() {
+        filmStripSplitDraft = nil
+        statusMessage = "已取消分割"
+    }
+
+    func commitFilmStripFrames(sourceAssetID: UUID, frames: [FilmStripFrame]) {
+        let safeFrames = frames.filter {
+            let crop = $0.crop.clamped()
+            return crop.width >= 0.01 && crop.height >= 0.01
+        }
+        guard
+            (2...24).contains(safeFrames.count),
+            let rollIndex = rolls.firstIndex(where: { roll in
+                roll.assets.contains(where: { $0.id == sourceAssetID })
+            }),
+            let sourceIndex = rolls[rollIndex].assets.firstIndex(where: { $0.id == sourceAssetID })
+        else {
+            showingError = "分割结果无效，请检查画格数量与边界。"
+            return
+        }
+
+        let source = rolls[rollIndex].assets[sourceIndex]
+        guard !source.isVirtualFrame else { return }
+        let removedIDs = Set(
+            rolls[rollIndex].assets
+                .filter { $0.sourceAssetID == sourceAssetID }
+                .map(\.id)
+        )
+        rolls[rollIndex].assets.removeAll { $0.sourceAssetID == sourceAssetID }
+        thumbnails = thumbnails.filter { !removedIDs.contains($0.key) }
+
+        guard let updatedSourceIndex = rolls[rollIndex].assets.firstIndex(where: { $0.id == sourceAssetID }) else {
+            return
+        }
+        let sourceExtension = source.url.pathExtension
+        let children = safeFrames.enumerated().map { offset, frame in
+            let frameNumber = offset + 1
+            let displayName = "\(source.filenameStem)-帧\(String(format: "%02d", frameNumber))"
+                + (sourceExtension.isEmpty ? "" : ".\(sourceExtension)")
+            return FilmAsset(
+                url: source.url,
+                filename: displayName,
+                importedAt: source.importedAt,
+                capturedAt: source.capturedAt,
+                isFavorite: source.isFavorite,
+                rating: source.rating,
+                colorLabel: source.colorLabel,
+                isConverted: source.isConverted,
+                isEdited: source.isEdited,
+                adjustments: source.adjustments,
+                filmAnalysis: nil,
+                sourceCrop: frame.crop,
+                sourceAssetID: source.id,
+                sourceFrameIndex: frameNumber
+            )
+        }
+        rolls[rollIndex].assets.insert(contentsOf: children, at: updatedSourceIndex + 1)
+        let childIDs = Set(children.map(\.id))
+        selectedRollID = rolls[rollIndex].id
+        selectedSection = .roll
+        selectedAssetID = children.first?.id
+        selectedAssetIDs = childIDs
+        selectionAnchorID = children.first?.id
+        filmStripSplitDraft = nil
+        isShowingOriginal = false
+        saveLibrary()
+        statusMessage = "已创建 \(children.count) 个无损虚拟画格"
+
+        Task { [weak self] in
+            guard let self else { return }
+            await loadThumbnails()
+            await renderSelectedPreview()
+            statusMessage = "已创建 \(children.count) 个无损虚拟画格"
+        }
     }
 
     func convertSelected() {
@@ -1241,6 +1388,25 @@ final class LibraryStore: ObservableObject {
         rolls.lazy.compactMap { roll in
             roll.assets.first { $0.id == id }
         }.first
+    }
+
+    private func filenameSortsBefore(_ left: FilmAsset, _ right: FilmAsset) -> Bool {
+        let leftParent = left.sourceAssetID.flatMap { asset(withID: $0) } ?? left
+        let rightParent = right.sourceAssetID.flatMap { asset(withID: $0) } ?? right
+        if leftParent.id == rightParent.id {
+            let leftIndex = left.isVirtualFrame ? (left.sourceFrameIndex ?? Int.max) : 0
+            let rightIndex = right.isVirtualFrame ? (right.sourceFrameIndex ?? Int.max) : 0
+            return leftIndex == rightIndex
+                ? left.filename.localizedStandardCompare(right.filename) == .orderedAscending
+                : leftIndex < rightIndex
+        }
+
+        let order = leftParent.filename.localizedStandardCompare(rightParent.filename)
+        if order != .orderedSame { return order == .orderedAscending }
+        if leftParent.importedAt != rightParent.importedAt {
+            return leftParent.importedAt < rightParent.importedAt
+        }
+        return leftParent.id.uuidString < rightParent.id.uuidString
     }
 
     private func developmentPreset(withID id: UUID) -> DevelopmentPreset? {
