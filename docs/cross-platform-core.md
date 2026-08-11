@@ -1,6 +1,6 @@
 # JNL cross-platform core
 
-JNL 0.10.0 shares deterministic film analysis, long-strip segmentation, a CPU reference negative developer and reusable development-preset documents, with explicit transfer-function and row-order contracts at every RGBA8 boundary.
+JNL 0.11.0 shares deterministic film analysis, editable long-strip geometry, reusable film-strip/development-preset documents and a CPU reference negative developer, with explicit transfer-function and row-order contracts at every RGBA8 boundary.
 
 ## Shared now
 
@@ -15,10 +15,12 @@ JNL 0.10.0 shares deterministic film analysis, long-strip segmentation, a CPU re
 - A deterministic RGBA8 negative developer mirroring the macOS kernel's inversion, gamma, curve, saturation and sprocket-matte decisions.
 - Horizontal/vertical long-strip segmentation with ordered normalized frame rectangles, confidence metadata and safe rejection of flat or ordinary single-frame images.
 - Deterministic manual equal-frame geometry for 2–24 frames, leading/trailing/cross insets and inter-frame gaps.
+- Safe arbitrary left/top/right/bottom frame-edge movement with minimum extents, neighbour collision prevention and deterministic reading-order reindexing.
+- Versioned `FilmStripTemplate` and `FilmStripTemplateDocument` values plus stable built-in 35mm/120 layouts.
 - Versioned `FilmAdjustments`, `DevelopmentPreset` and `DevelopmentPresetDocument` values, including five stable built-in looks and orientation-preserving application semantics.
 - A platform-independent preview resizer that bounds analysis and display memory.
 - A `jnl-core-cli` executable with `self-test`, `analyze` and `develop` commands.
-- Twenty-six shared Swift Testing unit tests for analysis, geometry, long-strip segmentation, persistence, presets, image adapters and golden development pixels.
+- Thirty shared Swift Testing unit tests for analysis, editable geometry, long-strip segmentation, strip/development presets, persistence, image adapters and golden development pixels.
 - A Windows-only WIC adapter that converts built-in or installed-codec formats to straight RGBA8 pixels.
 - Windows CLI `analyze-image`/`develop-image` paths and a native Win32 technical-preview shell with developed-image display.
 
@@ -28,8 +30,8 @@ The target imports Foundation only. It does not import AppKit, SwiftUI, Core Ima
 
 | Environment | Compiler target | Verification |
 | --- | --- | --- |
-| macOS 27, Apple silicon | `arm64-apple-macos` | 26 shared tests, CLI self-test, app build, isolated long-strip/preset UI QA and real Nikon NEF integration diagnostics |
-| GitHub Windows Server 2022 | `x86_64-unknown-windows-msvc`, Swift 6.3.2 | 29 tests, WIC fixture, strip/preset-document tests, CLI analysis/development and GDI hidden-window smoke test |
+| macOS 27, Apple silicon | `arm64-apple-macos` | 30 shared tests, CLI self-test, app build, isolated drag/template/batch-strip UI QA and real Nikon NEF integration diagnostics |
+| GitHub Windows Server 2022 | `x86_64-unknown-windows-msvc`, Swift 6.3.2 | 33 tests, WIC fixture, editable-strip/template-document tests, CLI analysis/development and GDI hidden-window smoke test |
 
 The Windows workflow is defined in `.github/workflows/jnlcore-windows.yml`. It intentionally excludes the AppKit/SwiftUI application target and fails if it appears in the Windows package graph.
 
@@ -39,7 +41,7 @@ The Windows workflow is defined in `.github/workflows/jnlcore-windows.yml`. It i
 - GPU negative-development and post-adjustment rendering in Display P3. Its base development settings now come from JNLCore.
 - JPEG/TIFF encoding and the SwiftUI library interface.
 - `presets.json` storage, native preset menus and multi-selection orchestration; the underlying schema and application semantics are shared.
-- Native long-strip preview, virtual-frame library orchestration and JPEG/TIFF crop export; the strip analysis and equal-frame geometry are shared.
+- Native long-strip preview, template-file storage, multi-source virtual-frame orchestration and JPEG/TIFF crop export; strip analysis, arbitrary geometry and template schema are shared.
 
 ## Windows technical preview
 
