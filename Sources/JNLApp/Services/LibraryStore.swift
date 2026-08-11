@@ -1323,7 +1323,7 @@ final class LibraryStore: ObservableObject {
                     asset: asset,
                     colorLook: colorLook(for: asset),
                     to: url,
-                    format: type
+                    recipe: type == .tiff ? .archivalTIFF : .standardJPEG
                 )
                 statusMessage = "已导出 \(url.lastPathComponent)"
             } catch {
@@ -1469,7 +1469,7 @@ final class LibraryStore: ObservableObject {
                     asset: asset,
                     colorLook: colorLook(for: asset),
                     to: destination,
-                    format: format
+                    recipe: format == .tiff ? .archivalTIFF : .standardJPEG
                 )
             } catch {
                 failures += 1

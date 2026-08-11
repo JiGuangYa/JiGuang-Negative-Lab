@@ -261,7 +261,7 @@ struct JNLCoreDiagnostics {
             defer { try? FileManager.default.removeItem(at: exportFolder) }
 
             let exportURL = exportFolder.appendingPathComponent("diagnostic-JNL.jpg")
-            try await pipeline.export(asset: asset, to: exportURL, format: .jpeg)
+            try await pipeline.export(asset: asset, to: exportURL)
             let attributes = try FileManager.default.attributesOfItem(atPath: exportURL.path)
             let exportBytes = attributes[.size] as? NSNumber
             try require(exportBytes?.intValue ?? 0 > 100_000, "全尺寸 JPEG 导出文件异常")
@@ -270,15 +270,14 @@ struct JNLCoreDiagnostics {
             try await pipeline.export(
                 asset: asset,
                 colorLook: diagnosticLook,
-                to: lutExportURL,
-                format: .jpeg
+                to: lutExportURL
             )
             let lutExportAttributes = try FileManager.default.attributesOfItem(atPath: lutExportURL.path)
             let lutExportBytes = lutExportAttributes[.size] as? NSNumber
             try require(lutExportBytes?.intValue ?? 0 > 100_000, "带 LUT 的全尺寸 JPEG 导出异常")
 
             let virtualExportURL = exportFolder.appendingPathComponent("diagnostic-帧01-JNL.jpg")
-            try await pipeline.export(asset: virtualFrameAsset, to: virtualExportURL, format: .jpeg)
+            try await pipeline.export(asset: virtualFrameAsset, to: virtualExportURL)
             guard
                 let virtualSource = CGImageSourceCreateWithURL(virtualExportURL as CFURL, nil),
                 let virtualProperties = CGImageSourceCopyPropertiesAtIndex(
@@ -296,9 +295,29 @@ struct JNLCoreDiagnostics {
                     && abs(exportedVirtualHeight - virtualMetadata.pixelHeight) <= 1,
                 "虚拟画格全尺寸导出尺寸异常"
             )
+            let tiffExportURL = exportFolder.appendingPathComponent("diagnostic-16bit-P3-JNL.tif")
+            try await pipeline.export(
+                asset: virtualFrameAsset,
+                to: tiffExportURL,
+                recipe: .archivalTIFF
+            )
+            guard
+                let tiffSource = CGImageSourceCreateWithURL(tiffExportURL as CFURL, nil),
+                let tiffProperties = CGImageSourceCopyPropertiesAtIndex(
+                    tiffSource,
+                    0,
+                    nil
+                ) as? [CFString: Any]
+            else {
+                throw DiagnosticFailure.failed("16-bit TIFF 导出无法读取")
+            }
+            let tiffDepth = tiffProperties[kCGImagePropertyDepth] as? Int ?? 0
+            let tiffProfile = tiffProperties[kCGImagePropertyProfileName] as? String ?? ""
+            try require(tiffDepth == 16, "TIFF 导出位深不是 16-bit")
+            try require(tiffProfile.localizedCaseInsensitiveContains("P3"), "TIFF 未嵌入 Display P3 配置")
             print("✓ 真实 NEF 解码、去色罩、齿孔保留和直方图检查通过")
             print("✓ GPU 三向调色与 Cube LUT 主体蒙版检查通过")
-            print("✓ 真实 NEF 与虚拟画格全尺寸 JPEG 导出检查通过")
+            print("✓ 全尺寸 JPEG 与 16-bit Display P3 TIFF 导出检查通过")
         } else {
             print("– 未找到个人 NEF 样片，跳过真实 RAW 集成检查")
         }

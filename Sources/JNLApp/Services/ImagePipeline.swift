@@ -215,31 +215,44 @@ actor ImagePipeline {
         asset: FilmAsset,
         colorLook: ColorLook? = nil,
         to destination: URL,
-        format: UTType,
-        quality: Double = 0.95
+        recipe: ExportRecipe = .standardJPEG
     ) throws {
+        let recipe = recipe.normalized
         let source = try sourceImage(for: asset, maxDimension: nil)
         let rendered = process(source, asset: asset, colorLook: colorLook)
-        let finalImage = try makeCGImage(rendered.image, maxDimension: nil)
+        let colorSpace = outputColorSpace(for: recipe.colorSpace)
 
-        guard
-            let destinationRef = CGImageDestinationCreateWithURL(
-                destination as CFURL,
-                format.identifier as CFString,
-                1,
-                nil
+        switch recipe.format {
+        case .jpeg:
+            let qualityKey = CIImageRepresentationOption(
+                rawValue: kCGImageDestinationLossyCompressionQuality as String
             )
-        else { throw ImagePipelineError.exportDestinationFailed }
-
-        let properties: [CFString: Any] = [
-            kCGImageDestinationLossyCompressionQuality: quality,
-            kCGImagePropertyColorModel: kCGImagePropertyColorModelRGB
-        ]
-        CGImageDestinationAddImage(destinationRef, finalImage, properties as CFDictionary)
-        guard CGImageDestinationFinalize(destinationRef) else {
-            throw ImagePipelineError.exportFinalizeFailed
+            try context.writeJPEGRepresentation(
+                of: rendered.image,
+                to: destination,
+                colorSpace: colorSpace,
+                options: [qualityKey: recipe.jpegQuality]
+            )
+        case .tiff:
+            try context.writeTIFFRepresentation(
+                of: rendered.image,
+                to: destination,
+                format: recipe.bitDepth == .sixteen ? .RGBA16 : .RGBA8,
+                colorSpace: colorSpace,
+                options: [:]
+            )
         }
         context.clearCaches()
+    }
+
+    private func outputColorSpace(for colorSpace: ExportColorSpace) -> CGColorSpace {
+        let name: CFString
+        switch colorSpace {
+        case .sRGB: name = CGColorSpace.sRGB
+        case .displayP3: name = CGColorSpace.displayP3
+        case .adobeRGB1998: name = CGColorSpace.adobeRGB1998
+        }
+        return CGColorSpace(name: name) ?? displayColorSpace
     }
 
     private func sourceImage(at url: URL, maxDimension: CGFloat?) throws -> CIImage {
