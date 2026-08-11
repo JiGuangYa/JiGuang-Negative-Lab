@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.0 — 2026-08-11
+
+- 新增跨平台 `DevelopmentPreset`/`DevelopmentPresetDocument` 模型，预设数据只依赖 Foundation，macOS 与后续 Windows 图库可共用同一 JSON 格式。
+- 内置“JNL 自然暖调”“清透日光”“柔和人像”“高对比街拍”“中性扫描”五种稳定外观。
+- macOS 右侧 Liquid Glass 检查器与“显影”菜单新增预设选择、存储当前、导入、导出和删除；自定义预设独立保存到 `presets.json`。
+- 预设可一次应用到多选或整卷照片，自动进入显影状态，并严格保留每张照片的 90° 旋转与水平翻转。
+- JSON 导入会检查 schema 版本、清理照片方向字段，并为与内置预设同名的文件自动生成“（自定义）”名称。
+- 共享核心测试增至 21 项，Windows 总测试预期为 24 项；实机 QA 验证了 36 张 NEF 批量应用、逐张方向隔离、退出重启持久化及导入/导出/删除。
+- 所有 QA 都通过 `JNL_LIBRARY_PATH`/`JNL_PRESETS_PATH` 使用隔离数据，没有写入正式图库。
+
 ## 0.8.1 — 2026-08-10
 
 - 新增显式 `RGBA8RowOrder`，区分 Core Image 自下而上的图像行与 WIC/PPM 自上而下的内存行。

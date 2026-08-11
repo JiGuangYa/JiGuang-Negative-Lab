@@ -1,4 +1,4 @@
-# JNL 0.8.1 Windows 技术预览
+# JNL 0.9.0 Windows 技术预览
 
 这是 JiGuang Negative Lab 的 Windows 原生桌面技术预览，用于验证 Windows 图像输入、共享胶片分析、负片转正和原生窗口链路。它还不是 macOS 版完整功能的移植。
 
@@ -19,10 +19,12 @@ Windows 自带 WIC 解码器可读取 BMP、JPEG、PNG、GIF、ICO、TIFF、JPEG
 
 0.8.1 起，WIC/PPM 的顶行优先像素会在分析边界统一转换为左下角图像坐标，因此即使上下齿孔留白不对称，显影预览也不会上下互换。
 
+0.9.0 起，Windows 构建同时编译与 macOS 一致的 `FilmAdjustments` 与 `DevelopmentPresetDocument` JSON 数据模型，并运行预设应用/持久化测试。当前 Win32 技术预览尚未提供预设菜单。
+
 ## 当前限制
 
 - 尚无胶卷图库、缩略图、评分、回收站或批处理。
-- 尚无手动画幅界面、非破坏调整和导出。
+- 尚无手动画幅界面、非破坏调整/预设菜单和导出。
 - 窗口预览使用 8-bit sRGB CPU 参考显影器；尚无显示器 ICC 颜色管理与 GPU 加速。
 - 技术预览为 x86_64 Windows 构建，未签名。
 

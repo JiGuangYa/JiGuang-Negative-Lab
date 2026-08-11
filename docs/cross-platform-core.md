@@ -1,6 +1,6 @@
 # JNL cross-platform core
 
-JNL 0.8.1 shares deterministic film analysis and a CPU reference negative developer, with explicit transfer-function and row-order contracts at every RGBA8 boundary.
+JNL 0.9.0 shares deterministic film analysis, a CPU reference negative developer and reusable development-preset documents, with explicit transfer-function and row-order contracts at every RGBA8 boundary.
 
 ## Shared now
 
@@ -13,9 +13,10 @@ JNL 0.8.1 shares deterministic film analysis and a CPU reference negative develo
 - Explicit linear-sRGB versus encoded-sRGB RGBA8 input contracts.
 - Explicit bottom-first versus top-first row-order contracts with bottom-left normalized aperture output.
 - A deterministic RGBA8 negative developer mirroring the macOS kernel's inversion, gamma, curve, saturation and sprocket-matte decisions.
+- Versioned `FilmAdjustments`, `DevelopmentPreset` and `DevelopmentPresetDocument` values, including five stable built-in looks and orientation-preserving application semantics.
 - A platform-independent preview resizer that bounds analysis and display memory.
 - A `jnl-core-cli` executable with `self-test`, `analyze` and `develop` commands.
-- Seventeen shared Swift Testing unit tests for analysis, geometry, persistence, image adapters and golden development pixels.
+- Twenty-one shared Swift Testing unit tests for analysis, geometry, persistence, presets, image adapters and golden development pixels.
 - A Windows-only WIC adapter that converts built-in or installed-codec formats to straight RGBA8 pixels.
 - Windows CLI `analyze-image`/`develop-image` paths and a native Win32 technical-preview shell with developed-image display.
 
@@ -25,8 +26,8 @@ The target imports Foundation only. It does not import AppKit, SwiftUI, Core Ima
 
 | Environment | Compiler target | Verification |
 | --- | --- | --- |
-| macOS 27, Apple silicon | `arm64-apple-macos` | 17 shared tests, CLI self-test, app build and real Nikon NEF integration diagnostics |
-| GitHub Windows Server 2022 | `x86_64-unknown-windows-msvc`, Swift 6.3.2 | 20 tests, WIC fixture, CLI analysis/development and GDI hidden-window smoke test |
+| macOS 27, Apple silicon | `arm64-apple-macos` | 21 shared tests, CLI self-test, app build, isolated preset UI QA and real Nikon NEF integration diagnostics |
+| GitHub Windows Server 2022 | `x86_64-unknown-windows-msvc`, Swift 6.3.2 | 24 tests, WIC fixture, preset-document tests, CLI analysis/development and GDI hidden-window smoke test |
 
 The Windows workflow is defined in `.github/workflows/jnlcore-windows.yml`. It intentionally excludes the AppKit/SwiftUI application target and fails if it appears in the Windows package graph.
 
@@ -35,6 +36,7 @@ The Windows workflow is defined in `.github/workflows/jnlcore-windows.yml`. It i
 - RAW decoding through `CIRAWFilter`.
 - GPU negative-development and post-adjustment rendering in Display P3. Its base development settings now come from JNLCore.
 - JPEG/TIFF encoding and the SwiftUI library interface.
+- `presets.json` storage, native preset menus and multi-selection orchestration; the underlying schema and application semantics are shared.
 
 ## Windows technical preview
 
@@ -46,7 +48,7 @@ The Windows workflow is defined in `.github/workflows/jnlcore-windows.yml`. It i
 
 ## Windows path
 
-1. Reuse `JNLCore` persistence/manual-aperture models in a Windows roll library and contact sheet.
+1. Reuse `JNLCore` persistence/manual-aperture/preset models in a Windows roll library and contact sheet.
 2. Add non-destructive controls around the shared settings and a background rendering queue.
 3. Add Windows color management, JPEG/TIFF export and per-roll library storage.
 4. Keep platform-native file pickers and UI while sharing deterministic image decisions.

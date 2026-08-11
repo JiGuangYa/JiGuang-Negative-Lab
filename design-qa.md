@@ -1,4 +1,4 @@
-# JNL macOS 0.4.0 Design QA
+# JNL macOS 0.9.0 Design QA
 
 ## Evidence
 
@@ -11,6 +11,8 @@
 - Full-view comparison: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/reference-vs-implementation-v0.3.0.png`
 - v0.4 analysis inspector: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.4.0-analysis.png`
 - v0.4 boundary overlay: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.4.0-boundary.png`
+- v0.9 persisted preset inspector: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.9.0-preset-persistence.png`
+- v0.9 36-frame preset selection: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.9.0-preset-multiselect.png`
 - v0.3/v0.4 same-state regression: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/v0.3-vs-v0.4-analysis.png`
 - Focused inspector comparison: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/focused-inspector-comparison-v0.2.0.png`
 - Source pixels: 1487 × 1058 at 1×.
@@ -84,6 +86,16 @@ The inspector was compared separately because full-view text and slider spacing 
 - Final same-state evidence: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/v0.3-vs-v0.4-analysis.png`; boundary evidence: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.4.0-boundary.png`.
 - No remaining actionable P0/P1/P2 visual or interaction findings.
 
+### Pass 7 — v0.9.0 development presets passed
+
+- Added a compact native preset section between conversion and frame analysis without changing the scheme-2 four-region composition. It uses the existing Liquid Glass hierarchy, SF Symbols and semantic native controls.
+- The inspector identifies the active built-in or custom look, groups menus by ownership, exposes save/import/export/delete actions, and shows a text + icon badge for multi-selection instead of relying on color alone.
+- Real UI automation applied “高对比街拍” to all 36 linked NEFs, then verified a 1/35 split of per-frame rotation state remained intact while applying a different look to one frame.
+- A custom preset was saved with orientation stripped, restored after process restart, exported as a portable document, re-imported with built-in-name collision avoidance, and deleted without changing already-applied photo settings.
+- QA used isolated `/tmp` library and preset paths. The pre-QA personal-library baseline was `ffa4ca9c2cbd72324af8359192770fe02152034d493ab13f23ed5c1677612fae` and remained unchanged throughout this pass.
+- The `ui-ux-pro-max` checklist informed the final native controls, clear disabled/destructive states, SF Symbol consistency, textual batch status and 4/8pt spacing rhythm. Its optional search script was absent from the installed skill package, so the fully read rule set was applied directly.
+- No new actionable P0/P1/P2 visual, interaction or accessibility findings remain.
+
 ## Follow-up Polish
 
 - `[P3]` Replace the compatibility Core Image kernel-language implementation with a precompiled Metal CI kernel after the full Xcode toolchain is installed; current macOS 27 runtime behavior is correct, but the compatibility initializer emits a deprecation warning.
@@ -97,6 +109,7 @@ The inspector was compared separately because full-view text and slider spacing 
 - [x] Exercise selection, multi-selection, conversion, reset, batch export, status, RAW decode, and histogram paths.
 - [x] Exercise original comparison, zoom/fit, rotation, soft trash/restore, offline-record preservation and relink-safe persistence.
 - [x] Exercise automatic aperture detection, Dmin/Dmax persistence, low-confidence fallback, dynamic no-sprocket crop, reanalysis and orientation-aware boundary overlay.
+- [x] Exercise built-in/custom presets, 36-frame batch application, per-frame orientation preservation, restart persistence and JSON import/export/delete.
 - [x] Resolve all P0/P1/P2 findings.
 
 final result: passed
