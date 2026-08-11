@@ -27,6 +27,8 @@ final class LibraryStore: ObservableObject {
     @Published var showHistogram = false
     @Published var isShowingOriginal = false
     @Published private(set) var batchState = BatchOperationState.idle
+    @Published private(set) var customDevelopmentPresets: [DevelopmentPreset] = []
+    @Published var activeDevelopmentPresetID: UUID?
 
     let pipeline = ImagePipeline()
 
@@ -57,6 +59,27 @@ final class LibraryStore: ObservableObject {
     }
 
     var selectedAssetCount: Int { selectedAssets.count }
+
+    var builtInDevelopmentPresets: [DevelopmentPreset] {
+        DevelopmentPresetCatalog.builtIn
+    }
+
+    var allDevelopmentPresets: [DevelopmentPreset] {
+        builtInDevelopmentPresets + customDevelopmentPresets
+    }
+
+    var activeDevelopmentPreset: DevelopmentPreset? {
+        guard let activeDevelopmentPresetID else { return nil }
+        return developmentPreset(withID: activeDevelopmentPresetID)
+    }
+
+    var canDeleteActiveDevelopmentPreset: Bool {
+        activeDevelopmentPreset.map { !$0.isBuiltIn } == true
+    }
+
+    var canExportActiveDevelopmentPreset: Bool {
+        activeDevelopmentPreset != nil
+    }
 
     var effectiveFilmAperture: NormalizedRect? {
         filmAnalysis?.effectiveAperture
@@ -174,6 +197,7 @@ final class LibraryStore: ObservableObject {
 
     func bootstrap() async {
         searchText = ""
+        loadDevelopmentPresets()
         if loadLibrary() {
             if !rolls.isEmpty {
                 selectedRollID = selectedRollID ?? rolls.first?.id
@@ -282,6 +306,7 @@ final class LibraryStore: ObservableObject {
             clearPreview(message: "未选择照片")
             return
         }
+        syncActiveDevelopmentPreset()
         await renderSelectedPreview()
     }
 
@@ -334,6 +359,7 @@ final class LibraryStore: ObservableObject {
             asset.isEdited = true
         }
         filmAnalysis = nil
+        syncActiveDevelopmentPreset()
         statusMessage = "正在分析片基色罩…"
         schedulePreviewRender()
     }
@@ -368,6 +394,7 @@ final class LibraryStore: ObservableObject {
             }
             thumbnails.removeValue(forKey: id)
         }
+        syncActiveDevelopmentPreset()
         saveLibrary()
         statusMessage = ids.count > 1 ? "正在重置 \(ids.count) 张…" : "正在重置…"
 
@@ -393,6 +420,132 @@ final class LibraryStore: ObservableObject {
 
     func setBorderTone(_ value: BorderTone) {
         updateAdjustment(\.borderTone, value)
+    }
+
+    func applyDevelopmentPreset(_ id: UUID) {
+        guard
+            selectedSection != .trash,
+            let preset = developmentPreset(withID: id)
+        else { return }
+
+        let ids = effectiveSelectionIDs
+        guard !ids.isEmpty else { return }
+
+        isShowingOriginal = false
+        isEditingFilmAperture = false
+        for assetID in ids {
+            mutateAsset(assetID) { asset in
+                asset.adjustments = asset.adjustments.applyingPreset(preset.adjustments)
+                asset.isConverted = true
+                asset.isEdited = true
+            }
+            thumbnails.removeValue(forKey: assetID)
+        }
+        activeDevelopmentPresetID = id
+        saveLibrary()
+
+        Task { [weak self] in
+            guard let self else { return }
+            await loadThumbnails()
+            await renderSelectedPreview()
+            statusMessage = ids.count > 1
+                ? "已对 \(ids.count) 张应用“\(preset.name)”"
+                : "已应用“\(preset.name)”"
+        }
+    }
+
+    func saveCurrentDevelopmentPresetWithPrompt() {
+        guard let asset = selectedAsset, selectedSection != .trash else { return }
+
+        let field = NSTextField(string: suggestedDevelopmentPresetName)
+        field.frame = NSRect(x: 0, y: 0, width: 300, height: 24)
+
+        let alert = NSAlert()
+        alert.messageText = "存储当前显影预设"
+        alert.informativeText = "保存去色罩、明暗、白平衡与齿孔设置；不保存每张照片的旋转和翻转。"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "存储")
+        alert.addButton(withTitle: "取消")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        do {
+            let preset = try saveDevelopmentPreset(
+                named: field.stringValue,
+                adjustments: asset.adjustments
+            )
+            activeDevelopmentPresetID = preset.id
+            statusMessage = "已存储显影预设“\(preset.name)”"
+        } catch {
+            showingError = error.localizedDescription
+        }
+    }
+
+    func importDevelopmentPresetWithPanel() {
+        let panel = NSOpenPanel()
+        panel.title = "导入 JNL 显影预设"
+        panel.prompt = "导入"
+        panel.allowedContentTypes = [.json]
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = true
+
+        guard panel.runModal() == .OK else { return }
+
+        do {
+            var importedCount = 0
+            for url in panel.urls {
+                let data = try Data(contentsOf: url)
+                importedCount += try importDevelopmentPresetData(data)
+            }
+            guard importedCount > 0 else {
+                throw DevelopmentPresetStoreError.noImportablePresets
+            }
+            saveDevelopmentPresets()
+            statusMessage = "已导入 \(importedCount) 个显影预设"
+        } catch {
+            showingError = "显影预设导入失败：\(error.localizedDescription)"
+        }
+    }
+
+    func exportActiveDevelopmentPresetWithPanel() {
+        guard let preset = activeDevelopmentPreset else { return }
+
+        let panel = NSSavePanel()
+        panel.title = "导出 JNL 显影预设"
+        panel.prompt = "导出"
+        panel.allowedContentTypes = [.json]
+        panel.canCreateDirectories = true
+        panel.nameFieldStringValue = safePresetFilename(preset.name) + ".jnlpreset.json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+
+        do {
+            var portable = preset
+            portable.isBuiltIn = false
+            portable.adjustments = reusableAdjustments(from: portable.adjustments)
+            let document = DevelopmentPresetDocument(presets: [portable])
+            try presetEncoder.encode(document).write(to: url, options: .atomic)
+            statusMessage = "已导出显影预设“\(preset.name)”"
+        } catch {
+            showingError = "显影预设导出失败：\(error.localizedDescription)"
+        }
+    }
+
+    func deleteActiveDevelopmentPresetWithConfirmation() {
+        guard let preset = activeDevelopmentPreset, !preset.isBuiltIn else { return }
+
+        let alert = NSAlert()
+        alert.messageText = "删除显影预设“\(preset.name)”？"
+        alert.informativeText = "已套用到照片上的非破坏性参数不会改变。"
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "删除预设")
+        alert.addButton(withTitle: "取消")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        customDevelopmentPresets.removeAll { $0.id == preset.id }
+        activeDevelopmentPresetID = nil
+        syncActiveDevelopmentPreset()
+        saveDevelopmentPresets()
+        statusMessage = "已删除显影预设“\(preset.name)”"
     }
 
     func beginManualApertureEditing() {
@@ -496,6 +649,7 @@ final class LibraryStore: ObservableObject {
             asset.adjustments.rotationQuarterTurns = ((current + delta) % 4 + 4) % 4
             asset.isEdited = true
         }
+        syncActiveDevelopmentPreset()
         refreshEditedSelection(message: clockwise ? "已顺时针旋转" : "已逆时针旋转")
     }
 
@@ -504,6 +658,7 @@ final class LibraryStore: ObservableObject {
             asset.adjustments.isHorizontallyFlipped = !(asset.adjustments.isHorizontallyFlipped ?? false)
             asset.isEdited = true
         }
+        syncActiveDevelopmentPreset()
         refreshEditedSelection(message: "已水平翻转")
     }
 
@@ -986,6 +1141,7 @@ final class LibraryStore: ObservableObject {
             asset.adjustments[keyPath: keyPath] = value
             asset.isEdited = true
         }
+        syncActiveDevelopmentPreset()
         schedulePreviewRender()
     }
 
@@ -1047,6 +1203,7 @@ final class LibraryStore: ObservableObject {
         isEditingFilmAperture = false
         isShowingOriginal = false
         isRendering = false
+        activeDevelopmentPresetID = nil
         statusMessage = message
     }
 
@@ -1069,6 +1226,148 @@ final class LibraryStore: ObservableObject {
         rolls.lazy.compactMap { roll in
             roll.assets.first { $0.id == id }
         }.first
+    }
+
+    private func developmentPreset(withID id: UUID) -> DevelopmentPreset? {
+        allDevelopmentPresets.first { $0.id == id }
+    }
+
+    private func syncActiveDevelopmentPreset() {
+        guard let adjustments = selectedAsset?.adjustments else {
+            activeDevelopmentPresetID = nil
+            return
+        }
+
+        if let current = activeDevelopmentPreset,
+           adjustments.matchesPreset(current.adjustments) {
+            return
+        }
+
+        activeDevelopmentPresetID = (customDevelopmentPresets + builtInDevelopmentPresets)
+            .first { adjustments.matchesPreset($0.adjustments) }?.id
+    }
+
+    @discardableResult
+    private func saveDevelopmentPreset(
+        named rawName: String,
+        adjustments: FilmAdjustments,
+        now: Date = .now
+    ) throws -> DevelopmentPreset {
+        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { throw DevelopmentPresetStoreError.emptyName }
+        guard !builtInDevelopmentPresets.contains(where: {
+            $0.name.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+        }) else {
+            throw DevelopmentPresetStoreError.reservedName(name)
+        }
+
+        let reusable = reusableAdjustments(from: adjustments)
+        if let index = customDevelopmentPresets.firstIndex(where: {
+            $0.name.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+        }) {
+            customDevelopmentPresets[index].name = name
+            customDevelopmentPresets[index].adjustments = reusable
+            customDevelopmentPresets[index].updatedAt = now
+            customDevelopmentPresets[index].summary = "用户自定义显影参数"
+            let updated = customDevelopmentPresets[index]
+            saveDevelopmentPresets()
+            return updated
+        }
+
+        let preset = DevelopmentPreset(
+            name: name,
+            summary: "用户自定义显影参数",
+            adjustments: reusable,
+            createdAt: now,
+            updatedAt: now
+        )
+        customDevelopmentPresets.append(preset)
+        sortCustomDevelopmentPresets()
+        saveDevelopmentPresets()
+        return preset
+    }
+
+    @discardableResult
+    private func importDevelopmentPresetData(_ data: Data, now: Date = .now) throws -> Int {
+        let document = try JSONDecoder().decode(DevelopmentPresetDocument.self, from: data)
+        guard document.schemaVersion <= DevelopmentPresetDocument.currentSchemaVersion else {
+            throw DevelopmentPresetStoreError.unsupportedSchema(document.schemaVersion)
+        }
+
+        var importedCount = 0
+        for source in document.presets {
+            var name = source.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { continue }
+
+            if builtInDevelopmentPresets.contains(where: {
+                $0.name.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+            }) {
+                name = uniqueCustomPresetName(base: "\(name)（自定义）")
+            }
+
+            let reusable = reusableAdjustments(from: source.adjustments)
+            if let index = customDevelopmentPresets.firstIndex(where: {
+                $0.name.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+            }) {
+                customDevelopmentPresets[index].adjustments = reusable
+                customDevelopmentPresets[index].summary = source.summary.isEmpty
+                    ? "导入的显影预设"
+                    : source.summary
+                customDevelopmentPresets[index].updatedAt = now
+                activeDevelopmentPresetID = customDevelopmentPresets[index].id
+            } else {
+                let preset = DevelopmentPreset(
+                    name: name,
+                    summary: source.summary.isEmpty ? "导入的显影预设" : source.summary,
+                    adjustments: reusable,
+                    createdAt: source.createdAt,
+                    updatedAt: now
+                )
+                customDevelopmentPresets.append(preset)
+                activeDevelopmentPresetID = preset.id
+            }
+            importedCount += 1
+        }
+        sortCustomDevelopmentPresets()
+        return importedCount
+    }
+
+    private var suggestedDevelopmentPresetName: String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd HHmm"
+        return "我的显影 \(formatter.string(from: .now))"
+    }
+
+    private func reusableAdjustments(from adjustments: FilmAdjustments) -> FilmAdjustments {
+        var reusable = adjustments
+        reusable.rotationQuarterTurns = nil
+        reusable.isHorizontallyFlipped = nil
+        return reusable
+    }
+
+    private func uniqueCustomPresetName(base: String) -> String {
+        let existing = Set(customDevelopmentPresets.map { $0.name.lowercased() })
+        guard existing.contains(base.lowercased()) else { return base }
+        var suffix = 2
+        while existing.contains("\(base) \(suffix)".lowercased()) {
+            suffix += 1
+        }
+        return "\(base) \(suffix)"
+    }
+
+    private func sortCustomDevelopmentPresets() {
+        customDevelopmentPresets.sort {
+            $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
+    }
+
+    private func safePresetFilename(_ name: String) -> String {
+        let invalid = CharacterSet.alphanumerics
+            .union(CharacterSet(charactersIn: "-_ "))
+            .inverted
+        let sanitized = name.components(separatedBy: invalid).joined()
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return sanitized.isEmpty ? "JNL-Preset" : sanitized
     }
 
     private func uniqueDestinationURL(
@@ -1151,6 +1450,70 @@ final class LibraryStore: ObservableObject {
         return support.appendingPathComponent("library.json")
     }
 
+    private var developmentPresetsURL: URL {
+        if let override = ProcessInfo.processInfo.environment["JNL_PRESETS_PATH"],
+           !override.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let url = URL(fileURLWithPath: override).standardizedFileURL
+            try? FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            return url
+        }
+
+        return libraryURL.deletingLastPathComponent().appendingPathComponent("presets.json")
+    }
+
+    private var presetEncoder: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return encoder
+    }
+
+    private func loadDevelopmentPresets() {
+        let url = developmentPresetsURL
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            customDevelopmentPresets = []
+            return
+        }
+
+        do {
+            let data = try Data(contentsOf: url)
+            let document = try JSONDecoder().decode(DevelopmentPresetDocument.self, from: data)
+            guard document.schemaVersion <= DevelopmentPresetDocument.currentSchemaVersion else {
+                throw DevelopmentPresetStoreError.unsupportedSchema(document.schemaVersion)
+            }
+
+            var seenIDs = Set(builtInDevelopmentPresets.map(\.id))
+            customDevelopmentPresets = document.presets.compactMap { source in
+                let name = source.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !name.isEmpty else { return nil }
+                var preset = source
+                preset.name = name
+                preset.isBuiltIn = false
+                preset.adjustments = reusableAdjustments(from: source.adjustments)
+                if seenIDs.contains(preset.id) {
+                    preset.id = UUID()
+                }
+                seenIDs.insert(preset.id)
+                return preset
+            }
+            sortCustomDevelopmentPresets()
+        } catch {
+            customDevelopmentPresets = []
+            showingError = "显影预设读取失败：\(error.localizedDescription)"
+        }
+    }
+
+    private func saveDevelopmentPresets() {
+        do {
+            let document = DevelopmentPresetDocument(presets: customDevelopmentPresets)
+            try presetEncoder.encode(document).write(to: developmentPresetsURL, options: .atomic)
+        } catch {
+            showingError = "显影预设保存失败：\(error.localizedDescription)"
+        }
+    }
+
     @discardableResult
     private func loadLibrary() -> Bool {
         do {
@@ -1172,6 +1535,26 @@ final class LibraryStore: ObservableObject {
             try encoder.encode(rolls).write(to: libraryURL, options: .atomic)
         } catch {
             showingError = "图库保存失败：\(error.localizedDescription)"
+        }
+    }
+}
+
+private enum DevelopmentPresetStoreError: LocalizedError {
+    case emptyName
+    case reservedName(String)
+    case noImportablePresets
+    case unsupportedSchema(Int)
+
+    var errorDescription: String? {
+        switch self {
+        case .emptyName:
+            "显影预设名称不能为空。"
+        case let .reservedName(name):
+            "“\(name)”是内置显影预设名称，请换一个名称。"
+        case .noImportablePresets:
+            "文件中没有可导入的显影预设。"
+        case let .unsupportedSchema(version):
+            "预设文件版本 \(version) 新于当前 JNL，请先升级软件。"
         }
     }
 }
