@@ -42,16 +42,28 @@ public struct FilmStripSegmentation: Codable, Hashable, Sendable {
     }
 
     public var hasUsableFrames: Bool {
-        (2...24).contains(frames.count) && frames.allSatisfy {
-            $0.crop.width > 0.01 && $0.crop.height > 0.01
-        }
+        FilmStripLayout.isUsable(frames, axis: axis)
     }
+}
+
+/// Visual rectangle edges used by native editors on every platform. `top`
+/// and `bottom` follow what the user sees while crops remain stored in the
+/// bottom-left image coordinate system.
+public enum FilmStripFrameEdge: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
+    case left
+    case top
+    case right
+    case bottom
+
+    public var id: String { rawValue }
 }
 
 /// Deterministic manual geometry shared by the native macOS and Windows shells.
 /// Leading/trailing follow visual reading order: left/right for a horizontal
 /// strip and top/bottom for a vertical strip.
 public enum FilmStripLayout {
+    public static let minimumFrameExtent = 0.02
+
     public static func equalFrames(
         axis: FilmStripAxis,
         count: Int,
@@ -95,6 +107,234 @@ public enum FilmStripLayout {
             return FilmStripFrame(index: offset + 1, crop: crop, confidence: 1)
         }
     }
+
+    /// Clamps, sorts and numbers arbitrary frame rectangles in visual reading
+    /// order. This is shared by drag editors, imported templates and batch
+    /// slicing so every platform persists identical geometry.
+    public static func reindexed(
+        _ frames: [FilmStripFrame],
+        axis: FilmStripAxis
+    ) -> [FilmStripFrame] {
+        var ordered = frames.map { frame in
+            FilmStripFrame(index: frame.index, crop: frame.crop, confidence: frame.confidence)
+        }
+        switch axis {
+        case .horizontal:
+            ordered.sort {
+                $0.crop.x == $1.crop.x
+                    ? $0.crop.y > $1.crop.y
+                    : $0.crop.x < $1.crop.x
+            }
+        case .vertical:
+            ordered.sort {
+                $0.crop.maxY == $1.crop.maxY
+                    ? $0.crop.x < $1.crop.x
+                    : $0.crop.maxY > $1.crop.maxY
+            }
+        }
+        for index in ordered.indices { ordered[index].index = index + 1 }
+        return ordered
+    }
+
+    public static func isUsable(
+        _ frames: [FilmStripFrame],
+        axis: FilmStripAxis,
+        minimumExtent: Double = FilmStripLayout.minimumFrameExtent
+    ) -> Bool {
+        guard (2...24).contains(frames.count) else { return false }
+        let minimum = min(0.25, max(0.001, minimumExtent))
+        let ordered = reindexed(frames, axis: axis)
+        guard ordered.allSatisfy({ frame in
+            let crop = frame.crop
+            return crop.x.isFinite && crop.y.isFinite
+                && crop.width.isFinite && crop.height.isFinite
+                && crop.x >= 0 && crop.y >= 0
+                && crop.maxX <= 1.000_001 && crop.maxY <= 1.000_001
+                && crop.width >= minimum && crop.height >= minimum
+        }) else { return false }
+
+        for index in 1..<ordered.count {
+            switch axis {
+            case .horizontal:
+                if ordered[index - 1].crop.maxX > ordered[index].crop.x + 0.000_001 {
+                    return false
+                }
+            case .vertical:
+                if ordered[index].crop.maxY > ordered[index - 1].crop.y + 0.000_001 {
+                    return false
+                }
+            }
+        }
+        return true
+    }
+
+    /// Moves one visual edge while preserving minimum size and preventing
+    /// overlap with its reading-order neighbours. `frameNumber` is one-based.
+    public static func movingEdge(
+        in frames: [FilmStripFrame],
+        axis: FilmStripAxis,
+        frameNumber: Int,
+        edge: FilmStripFrameEdge,
+        to position: Double,
+        minimumExtent: Double = FilmStripLayout.minimumFrameExtent,
+        minimumGap: Double = 0
+    ) -> [FilmStripFrame] {
+        var ordered = reindexed(frames, axis: axis)
+        let offset = frameNumber - 1
+        guard ordered.indices.contains(offset) else { return ordered }
+
+        let minimum = min(0.25, max(0.001, minimumExtent))
+        let gap = min(0.25, max(0, minimumGap))
+        let position = min(1, max(0, position))
+        var crop = ordered[offset].crop.clamped()
+
+        switch edge {
+        case .left:
+            let lower = axis == .horizontal && offset > 0
+                ? ordered[offset - 1].crop.maxX + gap
+                : 0
+            let upper = crop.maxX - minimum
+            let left = min(upper, max(lower, position))
+            crop.width = crop.maxX - left
+            crop.x = left
+
+        case .right:
+            let lower = crop.x + minimum
+            let upper = axis == .horizontal && offset + 1 < ordered.count
+                ? ordered[offset + 1].crop.x - gap
+                : 1
+            crop.width = min(upper, max(lower, position)) - crop.x
+
+        case .top:
+            let lower = crop.y + minimum
+            let upper = axis == .vertical && offset > 0
+                ? ordered[offset - 1].crop.y - gap
+                : 1
+            let top = min(upper, max(lower, position))
+            crop.height = top - crop.y
+
+        case .bottom:
+            let lower = axis == .vertical && offset + 1 < ordered.count
+                ? ordered[offset + 1].crop.maxY + gap
+                : 0
+            let upper = crop.maxY - minimum
+            let bottom = min(upper, max(lower, position))
+            crop.height = crop.maxY - bottom
+            crop.y = bottom
+        }
+
+        ordered[offset].crop = crop.clamped()
+        ordered[offset].confidence = 1
+        return reindexed(ordered, axis: axis)
+    }
+}
+
+public struct FilmStripTemplate: Codable, Hashable, Identifiable, Sendable {
+    public static let currentVersion = 1
+
+    public var version: Int
+    public var id: UUID
+    public var name: String
+    public var summary: String
+    public var axis: FilmStripAxis
+    public var frames: [FilmStripFrame]
+    public var createdAt: Date
+    public var updatedAt: Date
+    public var isBuiltIn: Bool
+
+    public init(
+        version: Int = FilmStripTemplate.currentVersion,
+        id: UUID = UUID(),
+        name: String,
+        summary: String = "",
+        axis: FilmStripAxis,
+        frames: [FilmStripFrame],
+        createdAt: Date = .now,
+        updatedAt: Date = .now,
+        isBuiltIn: Bool = false
+    ) {
+        self.version = version
+        self.id = id
+        self.name = name
+        self.summary = summary
+        self.axis = axis
+        self.frames = FilmStripLayout.reindexed(frames, axis: axis)
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.isBuiltIn = isBuiltIn
+    }
+
+    public var hasUsableLayout: Bool {
+        FilmStripLayout.isUsable(frames, axis: axis)
+    }
+}
+
+public struct FilmStripTemplateDocument: Codable, Hashable, Sendable {
+    public static let currentSchemaVersion = 1
+
+    public var schemaVersion: Int
+    public var templates: [FilmStripTemplate]
+
+    public init(
+        schemaVersion: Int = FilmStripTemplateDocument.currentSchemaVersion,
+        templates: [FilmStripTemplate]
+    ) {
+        self.schemaVersion = schemaVersion
+        self.templates = templates
+    }
+}
+
+public enum FilmStripTemplateCatalog {
+    public static let builtIn: [FilmStripTemplate] = [
+        FilmStripTemplate(
+            id: UUID(uuidString: "9B000001-4A4E-4C42-9000-000000000001")!,
+            name: "35mm · 6 格",
+            summary: "常见整条 35mm 翻拍，保留齿孔与边缘标记",
+            axis: .horizontal,
+            frames: FilmStripLayout.equalFrames(
+                axis: .horizontal,
+                count: 6,
+                leadingInset: 0.012,
+                trailingInset: 0.012,
+                gap: 0.008
+            ),
+            createdAt: .distantPast,
+            updatedAt: .distantPast,
+            isBuiltIn: true
+        ),
+        FilmStripTemplate(
+            id: UUID(uuidString: "9B000002-4A4E-4C42-9000-000000000002")!,
+            name: "35mm · 4 格",
+            summary: "适合四格短条或平板扫描",
+            axis: .horizontal,
+            frames: FilmStripLayout.equalFrames(
+                axis: .horizontal,
+                count: 4,
+                leadingInset: 0.014,
+                trailingInset: 0.014,
+                gap: 0.010
+            ),
+            createdAt: .distantPast,
+            updatedAt: .distantPast,
+            isBuiltIn: true
+        ),
+        FilmStripTemplate(
+            id: UUID(uuidString: "9B000003-4A4E-4C42-9000-000000000003")!,
+            name: "120 · 3 格",
+            summary: "中画幅三格长条，给片边留出完整空间",
+            axis: .horizontal,
+            frames: FilmStripLayout.equalFrames(
+                axis: .horizontal,
+                count: 3,
+                leadingInset: 0.016,
+                trailingInset: 0.016,
+                gap: 0.014
+            ),
+            createdAt: .distantPast,
+            updatedAt: .distantPast,
+            isBuiltIn: true
+        )
+    ]
 }
 
 /// Finds textured frame runs separated by low-detail gaps in an elongated film

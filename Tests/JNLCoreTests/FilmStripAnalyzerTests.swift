@@ -125,6 +125,82 @@ struct FilmStripAnalyzerTests {
         #expect(decoded == original)
     }
 
+    @Test("Arbitrary horizontal edges clamp against neighbouring frames")
+    func horizontalEdgeEditingIsSafe() {
+        let original = FilmStripLayout.equalFrames(
+            axis: .horizontal,
+            count: 3,
+            leadingInset: 0.03,
+            trailingInset: 0.03,
+            gap: 0.02
+        )
+        let widened = FilmStripLayout.movingEdge(
+            in: original,
+            axis: .horizontal,
+            frameNumber: 2,
+            edge: .left,
+            to: 0.10,
+            minimumGap: 0.01
+        )
+        #expect(widened[1].crop.x >= widened[0].crop.maxX + 0.01 - 0.000_001)
+
+        let narrowed = FilmStripLayout.movingEdge(
+            in: widened,
+            axis: .horizontal,
+            frameNumber: 2,
+            edge: .right,
+            to: widened[1].crop.x,
+            minimumExtent: 0.04
+        )
+        #expect(abs(narrowed[1].crop.width - 0.04) < 0.000_001)
+        #expect(FilmStripLayout.isUsable(narrowed, axis: .horizontal))
+    }
+
+    @Test("Vertical edge editing preserves top-to-bottom reading order")
+    func verticalEdgeEditingIsSafe() {
+        let original = FilmStripLayout.equalFrames(axis: .vertical, count: 3, gap: 0.02)
+        let edited = FilmStripLayout.movingEdge(
+            in: original,
+            axis: .vertical,
+            frameNumber: 2,
+            edge: .top,
+            to: 0.99,
+            minimumGap: 0.01
+        )
+        #expect(edited[1].crop.maxY <= edited[0].crop.y - 0.01 + 0.000_001)
+        #expect(edited.map(\.index) == [1, 2, 3])
+        #expect(FilmStripLayout.isUsable(edited, axis: .vertical))
+    }
+
+    @Test("Overlapping arbitrary frames are rejected")
+    func overlappingFramesAreRejected() {
+        let frames = [
+            FilmStripFrame(index: 1, crop: NormalizedRect(x: 0.05, y: 0, width: 0.50, height: 1)),
+            FilmStripFrame(index: 2, crop: NormalizedRect(x: 0.45, y: 0, width: 0.50, height: 1))
+        ]
+        #expect(!FilmStripLayout.isUsable(frames, axis: .horizontal))
+    }
+
+    @Test("Built-in and custom template documents survive JSON persistence")
+    func templateDocumentJSONRoundTrip() throws {
+        #expect(FilmStripTemplateCatalog.builtIn.count == 3)
+        #expect(FilmStripTemplateCatalog.builtIn.allSatisfy { $0.hasUsableLayout })
+
+        let custom = FilmStripTemplate(
+            name: "我的四格",
+            summary: "实验室固定机位",
+            axis: .horizontal,
+            frames: FilmStripLayout.equalFrames(axis: .horizontal, count: 4)
+        )
+        let original = FilmStripTemplateDocument(templates: [custom])
+        let decoded = try JSONDecoder().decode(
+            FilmStripTemplateDocument.self,
+            from: JSONEncoder().encode(original)
+        )
+        #expect(decoded == original)
+        #expect(decoded.templates.first?.frames.map(\.index) == [1, 2, 3, 4])
+    }
+
     private func syntheticStrip(
         width: Int,
         height: Int,
