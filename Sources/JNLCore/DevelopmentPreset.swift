@@ -26,6 +26,10 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     /// Optional so libraries written before orientation controls decode without migration.
     public var rotationQuarterTurns: Int?
     public var isHorizontallyFlipped: Bool?
+    /// Optional so v0.11 and earlier libraries decode without migration.
+    public var colorGrading: ThreeWayColorGrading?
+    /// References a LUT stored once in JNL's separate color-look catalog.
+    public var colorLookID: UUID?
 
     public init(
         exposure: Double = 0.25,
@@ -41,7 +45,9 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         preserveSprockets: Bool = true,
         borderTone: BorderTone = .warmWhite,
         rotationQuarterTurns: Int? = nil,
-        isHorizontallyFlipped: Bool? = nil
+        isHorizontallyFlipped: Bool? = nil,
+        colorGrading: ThreeWayColorGrading? = nil,
+        colorLookID: UUID? = nil
     ) {
         self.exposure = exposure
         self.contrast = contrast
@@ -57,6 +63,8 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         self.borderTone = borderTone
         self.rotationQuarterTurns = rotationQuarterTurns
         self.isHorizontallyFlipped = isHorizontallyFlipped
+        self.colorGrading = colorGrading
+        self.colorLookID = colorLookID
     }
 
     public static let neutral = FilmAdjustments(
@@ -85,6 +93,10 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     /// Preset matching deliberately ignores per-frame orientation.
     public func matchesPreset(_ preset: FilmAdjustments) -> Bool {
         applyingPreset(preset) == self
+    }
+
+    public var resolvedColorGrading: ThreeWayColorGrading {
+        colorGrading ?? .neutral
     }
 }
 

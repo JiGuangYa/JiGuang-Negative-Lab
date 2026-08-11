@@ -82,6 +82,31 @@ struct NegativeDeveloperTests {
         #expect(pixel(output, x: 1, y: 1).prefix(3) != [34, 31, 29])
     }
 
+    @Test("Shared developer applies grading and LUT only to the image aperture")
+    func sharedColorPipeline() throws {
+        let image = try RGBA8Image(
+            width: 2,
+            height: 1,
+            pixels: [128, 128, 128, 255, 128, 128, 128, 255]
+        )
+        let grading = ThreeWayColorGrading(
+            midtones: TonalColorAdjustment(hueDegrees: 0, amount: 0.8)
+        )
+        let output = try NegativeDeveloper.develop(
+            image,
+            analysis: analysis(aperture: NormalizedRect(x: 0.5, y: 0, width: 0.5, height: 1)),
+            settings: NegativeDevelopmentSettings(
+                gammaScale: 1,
+                saturation: 1,
+                preserveSprockets: true,
+                colorGrading: grading
+            )
+        )
+
+        #expect(pixel(output, x: 0, y: 0).prefix(3) == [34, 31, 29])
+        #expect(pixel(output, x: 1, y: 0)[0] > pixel(output, x: 1, y: 0)[1])
+    }
+
     @Test("sRGB analysis does not double-encode WIC or PPM bytes")
     func sRGBAnalysisTransferFunction() throws {
         var pixels = [UInt8](repeating: 0, count: 160 * 120 * 4)

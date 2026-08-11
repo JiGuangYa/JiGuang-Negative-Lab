@@ -27,6 +27,8 @@ struct DevelopmentPresetTests {
         #expect(applied.exposure == look.exposure)
         #expect(applied.temperature == look.temperature)
         #expect(applied.preserveSprockets == look.preserveSprockets)
+        #expect(applied.colorGrading == look.colorGrading)
+        #expect(applied.colorLookID == look.colorLookID)
         #expect(applied.rotationQuarterTurns == 3)
         #expect(applied.isHorizontallyFlipped == true)
         #expect(applied.matchesPreset(look))
@@ -51,7 +53,15 @@ struct DevelopmentPresetTests {
             id: UUID(uuidString: "09000000-0000-0000-0000-000000000001")!,
             name: "My 400-speed look",
             summary: "Camera scan preset",
-            adjustments: FilmAdjustments(exposure: 0.4, gamma: 0.91, borderTone: .charcoal),
+            adjustments: FilmAdjustments(
+                exposure: 0.4,
+                gamma: 0.91,
+                borderTone: .charcoal,
+                colorGrading: ThreeWayColorGrading(
+                    shadows: TonalColorAdjustment(hueDegrees: 220, amount: 0.2)
+                ),
+                colorLookID: UUID(uuidString: "C0120000-0000-0000-0000-000000000002")!
+            ),
             createdAt: date,
             updatedAt: date
         )
@@ -64,5 +74,7 @@ struct DevelopmentPresetTests {
         #expect(decoded == document)
         #expect(decoded.presets[0].adjustments.borderTone == .charcoal)
         #expect(decoded.presets[0].adjustments.gamma == 0.91)
+        #expect(decoded.presets[0].adjustments.colorGrading?.shadows.amount == 0.2)
+        #expect(decoded.presets[0].adjustments.colorLookID == UUID(uuidString: "C0120000-0000-0000-0000-000000000002"))
     }
 }

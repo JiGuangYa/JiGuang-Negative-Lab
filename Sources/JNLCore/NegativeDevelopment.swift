@@ -33,17 +33,23 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
     public var saturation: Double
     public var preserveSprockets: Bool
     public var borderTone: NegativeBorderTone
+    public var colorGrading: ThreeWayColorGrading
+    public var colorLUT: CubeLUT?
 
     public init(
         gammaScale: Double = 0.88,
         saturation: Double = NegativeDevelopmentSettings.defaultSaturation,
         preserveSprockets: Bool = true,
-        borderTone: NegativeBorderTone = .warmWhite
+        borderTone: NegativeBorderTone = .warmWhite,
+        colorGrading: ThreeWayColorGrading = .neutral,
+        colorLUT: CubeLUT? = nil
     ) {
         self.gammaScale = gammaScale
         self.saturation = saturation
         self.preserveSprockets = preserveSprockets
         self.borderTone = borderTone
+        self.colorGrading = colorGrading
+        self.colorLUT = colorLUT
     }
 }
 
@@ -117,11 +123,16 @@ public enum NegativeDeveloper {
                     let luma = positive.red * 0.2126
                         + positive.green * 0.7152
                         + positive.blue * 0.0722
-                    result = RGBValue(
+                    let saturated = RGBValue(
                         red: clamp(luma + saturation * (positive.red - luma)),
                         green: clamp(luma + saturation * (positive.green - luma)),
                         blue: clamp(luma + saturation * (positive.blue - luma))
                     )
+                    let graded = ThreeWayColorGrader.grade(
+                        saturated,
+                        grading: settings.colorGrading
+                    )
+                    result = settings.colorLUT?.sample(graded) ?? graded
                 }
 
                 output[offset] = byte(result.red)
