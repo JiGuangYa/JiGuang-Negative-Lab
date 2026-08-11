@@ -39,6 +39,24 @@ struct JNLCoreDiagnostics {
         try require(decodedManagedAsset.adjustments.rotationQuarterTurns == 1, "旋转状态持久化失败")
         try require(decodedManagedAsset.adjustments.isHorizontallyFlipped == true, "翻转状态持久化失败")
 
+        let sourceAssetID = UUID()
+        let virtualCrop = NormalizedRect(x: 0.25, y: 0.10, width: 0.40, height: 0.80)
+        let virtualAsset = FilmAsset(
+            url: source,
+            filename: "JNL-test-帧01.NEF",
+            sourceCrop: virtualCrop,
+            sourceAssetID: sourceAssetID,
+            sourceFrameIndex: 1
+        )
+        let decodedVirtualAsset = try JSONDecoder().decode(
+            FilmAsset.self,
+            from: JSONEncoder().encode(virtualAsset)
+        )
+        try require(decodedVirtualAsset.isVirtualFrame, "虚拟画格标记持久化失败")
+        try require(decodedVirtualAsset.sourceCrop == virtualCrop, "虚拟画格裁切框持久化失败")
+        try require(decodedVirtualAsset.sourceAssetID == sourceAssetID, "虚拟画格原片关联持久化失败")
+        try require(decodedVirtualAsset.filenameStem == "JNL-test-帧01", "虚拟画格导出名称异常")
+
         let expectedAperture = NormalizedRect(x: 0.18, y: 0.14, width: 0.76, height: 0.73)
         let synthetic = syntheticNegative(width: 160, height: 120, aperture: expectedAperture)
         let syntheticAnalysis = FilmFrameAnalyzer.analyze(rgba8: synthetic, width: 160, height: 120)
@@ -91,6 +109,40 @@ struct JNLCoreDiagnostics {
             try require(frame.histogram.red.contains { $0 > 0 }, "红通道直方图为空")
             try require(frame.histogram.green.contains { $0 > 0 }, "绿通道直方图为空")
             try require(frame.histogram.blue.contains { $0 > 0 }, "蓝通道直方图为空")
+
+            let sourceMetadata = await pipeline.metadata(for: asset)
+            var virtualFrameAsset = FilmAsset(
+                url: sample,
+                filename: "胶卷001-0001-帧01.NEF",
+                isConverted: true,
+                sourceCrop: NormalizedRect(x: 0.08, y: 0.12, width: 0.42, height: 0.74),
+                sourceAssetID: asset.id,
+                sourceFrameIndex: 1
+            )
+            let virtualFrame = try await pipeline.preview(for: virtualFrameAsset, maxDimension: 900)
+            let virtualMetadata = await pipeline.metadata(for: virtualFrameAsset)
+            let expectedVirtualAspect = (
+                Double(sourceMetadata.pixelWidth) * 0.42
+            ) / (
+                Double(sourceMetadata.pixelHeight) * 0.74
+            )
+            let virtualAspect = Double(virtualFrame.image.width) / Double(virtualFrame.image.height)
+            try require(abs(virtualAspect - expectedVirtualAspect) < 0.03, "虚拟画格预览裁切比例异常")
+            try require(
+                abs(Double(virtualMetadata.pixelWidth) / Double(sourceMetadata.pixelWidth) - 0.42) < 0.001,
+                "虚拟画格宽度元数据异常"
+            )
+            try require(
+                abs(Double(virtualMetadata.pixelHeight) / Double(sourceMetadata.pixelHeight) - 0.74) < 0.001,
+                "虚拟画格高度元数据异常"
+            )
+            virtualFrameAsset.adjustments.rotationQuarterTurns = 1
+            let rotatedVirtualMetadata = await pipeline.metadata(for: virtualFrameAsset)
+            try require(
+                rotatedVirtualMetadata.pixelWidth == virtualMetadata.pixelHeight
+                    && rotatedVirtualMetadata.pixelHeight == virtualMetadata.pixelWidth,
+                "虚拟画格旋转元数据异常"
+            )
             if let analysis = frame.analysis {
                 guard let thumbnailAnalysis = thumbnailFrame.analysis else {
                     throw DiagnosticFailure.failed("真实 NEF 缩略图未生成片基分析")

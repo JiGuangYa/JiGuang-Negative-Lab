@@ -125,10 +125,18 @@ struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     var filmAnalysis: FilmAnalysis?
     /// Soft-delete marker. JNL never deletes the linked original from disk.
     var trashedAt: Date?
+    /// Optional source-space crop for a non-destructive virtual frame. Missing
+    /// in v0.9 and earlier libraries and therefore decodes as nil.
+    var sourceCrop: NormalizedRect?
+    /// The unsplit library asset that owns the linked original file.
+    var sourceAssetID: UUID?
+    /// One-based reading-order index within the source strip.
+    var sourceFrameIndex: Int?
 
     init(
         id: UUID = UUID(),
         url: URL,
+        filename: String? = nil,
         importedAt: Date = .now,
         capturedAt: Date? = nil,
         isFavorite: Bool = false,
@@ -138,11 +146,14 @@ struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         isEdited: Bool = false,
         adjustments: FilmAdjustments = FilmAdjustments(),
         filmAnalysis: FilmAnalysis? = nil,
-        trashedAt: Date? = nil
+        trashedAt: Date? = nil,
+        sourceCrop: NormalizedRect? = nil,
+        sourceAssetID: UUID? = nil,
+        sourceFrameIndex: Int? = nil
     ) {
         self.id = id
         self.url = url
-        self.filename = url.lastPathComponent
+        self.filename = filename ?? url.lastPathComponent
         self.importedAt = importedAt
         self.capturedAt = capturedAt
         self.isFavorite = isFavorite
@@ -153,6 +164,21 @@ struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         self.adjustments = adjustments
         self.filmAnalysis = filmAnalysis
         self.trashedAt = trashedAt
+        self.sourceCrop = sourceCrop?.clamped()
+        self.sourceAssetID = sourceAssetID
+        self.sourceFrameIndex = sourceFrameIndex
+    }
+
+    var isVirtualFrame: Bool {
+        sourceCrop != nil && sourceAssetID != nil && sourceFrameIndex != nil
+    }
+
+    var sourceFilename: String {
+        url.lastPathComponent
+    }
+
+    var filenameStem: String {
+        (filename as NSString).deletingPathExtension
     }
 }
 

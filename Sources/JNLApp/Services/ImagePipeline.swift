@@ -89,7 +89,7 @@ actor ImagePipeline {
     }
 
     func thumbnailFrame(for asset: FilmAsset, maxDimension: CGFloat = 240) throws -> RenderedThumbnail {
-        let source = try sourceImage(at: asset.url, maxDimension: maxDimension)
+        let source = try sourceImage(for: asset, maxDimension: maxDimension)
         let rendered = process(source, asset: asset)
         return RenderedThumbnail(
             image: try makeCGImage(rendered.image, maxDimension: maxDimension),
@@ -102,7 +102,7 @@ actor ImagePipeline {
         maxDimension: CGFloat = 1_800,
         forceAnalysis: Bool = false
     ) throws -> RenderedFrame {
-        let source = try sourceImage(at: asset.url, maxDimension: maxDimension)
+        let source = try sourceImage(for: asset, maxDimension: maxDimension)
         let rendered = process(source, asset: asset, forceAnalysis: forceAnalysis)
         let image = try makeCGImage(rendered.image, maxDimension: maxDimension)
         return RenderedFrame(
@@ -136,13 +136,26 @@ actor ImagePipeline {
         )
     }
 
+    func metadata(for asset: FilmAsset) -> ImageMetadata {
+        var value = metadata(for: asset.url)
+        if let crop = asset.sourceCrop?.clamped() {
+            value.pixelWidth = Int((Double(value.pixelWidth) * crop.width).rounded())
+            value.pixelHeight = Int((Double(value.pixelHeight) * crop.height).rounded())
+        }
+        let turns = ((asset.adjustments.rotationQuarterTurns ?? 0) % 4 + 4) % 4
+        if turns % 2 == 1 {
+            swap(&value.pixelWidth, &value.pixelHeight)
+        }
+        return value
+    }
+
     func export(
         asset: FilmAsset,
         to destination: URL,
         format: UTType,
         quality: Double = 0.95
     ) throws {
-        let source = try sourceImage(at: asset.url, maxDimension: nil)
+        let source = try sourceImage(for: asset, maxDimension: nil)
         let rendered = process(source, asset: asset)
         let finalImage = try makeCGImage(rendered.image, maxDimension: nil)
 
@@ -197,6 +210,30 @@ actor ImagePipeline {
             throw ImagePipelineError.unsupportedImage(url)
         }
         return image
+    }
+
+    private func sourceImage(for asset: FilmAsset, maxDimension: CGFloat?) throws -> CIImage {
+        let source = try sourceImage(at: asset.url, maxDimension: maxDimension)
+        guard let crop = asset.sourceCrop?.clamped(), crop.width > 0, crop.height > 0 else {
+            return source
+        }
+
+        let extent = source.extent
+        let cropRect = CGRect(
+            x: extent.minX + extent.width * crop.x,
+            y: extent.minY + extent.height * crop.y,
+            width: extent.width * crop.width,
+            height: extent.height * crop.height
+        ).integral.intersection(extent)
+        guard cropRect.width >= 1, cropRect.height >= 1 else { return source }
+        return source
+            .cropped(to: cropRect)
+            .transformed(
+                by: CGAffineTransform(
+                    translationX: -cropRect.minX,
+                    y: -cropRect.minY
+                )
+            )
     }
 
     private func process(

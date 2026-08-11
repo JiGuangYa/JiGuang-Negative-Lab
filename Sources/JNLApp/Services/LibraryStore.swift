@@ -752,16 +752,31 @@ final class LibraryStore: ObservableObject {
         guard panel.runModal() == .OK, let folder = panel.url else { return }
 
         let files = expandURL(folder).filter(isSupported)
-        var filesByName = Dictionary(grouping: files, by: { $0.lastPathComponent.lowercased() })
+        let filesByName = Dictionary(grouping: files, by: { $0.lastPathComponent.lowercased() })
+        var nextCandidateByName: [String: Int] = [:]
+        var replacementByAssetID: [UUID: URL] = [:]
         var matched = 0
         let assetIDs = rolls[rollIndex].assets.map(\.id)
 
         for assetIndex in rolls[rollIndex].assets.indices {
-            let key = rolls[rollIndex].assets[assetIndex].filename.lowercased()
-            guard var candidates = filesByName[key], let replacement = candidates.first else { continue }
+            let asset = rolls[rollIndex].assets[assetIndex]
+            let key = asset.sourceFilename.lowercased()
+            let replacement: URL?
+            if let sourceAssetID = asset.sourceAssetID,
+               let sourceReplacement = replacementByAssetID[sourceAssetID] {
+                replacement = sourceReplacement
+            } else if let candidates = filesByName[key], !candidates.isEmpty {
+                let candidateIndex = min(nextCandidateByName[key, default: 0], candidates.count - 1)
+                replacement = candidates[candidateIndex]
+                if !asset.isVirtualFrame {
+                    nextCandidateByName[key] = candidateIndex + 1
+                }
+            } else {
+                replacement = nil
+            }
+            guard let replacement else { continue }
             rolls[rollIndex].assets[assetIndex].url = replacement
-            candidates.removeFirst()
-            filesByName[key] = candidates
+            replacementByAssetID[asset.id] = replacement
             matched += 1
         }
 
@@ -867,7 +882,7 @@ final class LibraryStore: ObservableObject {
         guard let asset = selectedAsset else { return }
         let panel = NSSavePanel()
         panel.title = "导出正片"
-        panel.nameFieldStringValue = asset.url.deletingPathExtension().lastPathComponent + "-JNL.jpg"
+        panel.nameFieldStringValue = asset.filenameStem + "-JNL.jpg"
         panel.allowedContentTypes = [.jpeg, .tiff]
         panel.canCreateDirectories = true
 
@@ -1010,7 +1025,7 @@ final class LibraryStore: ObservableObject {
 
             let destination = uniqueDestinationURL(
                 folder: folder,
-                baseName: asset.url.deletingPathExtension().lastPathComponent + "-JNL",
+                baseName: asset.filenameStem + "-JNL",
                 pathExtension: pathExtension
             )
 
@@ -1065,7 +1080,7 @@ final class LibraryStore: ObservableObject {
         }
         do {
             async let rendered = pipeline.preview(for: renderAsset, forceAnalysis: forceAnalysis)
-            async let loadedMetadata = pipeline.metadata(for: asset.url)
+            async let loadedMetadata = pipeline.metadata(for: asset)
             let (frame, metadataValue) = try await (rendered, loadedMetadata)
             guard asset.id == selectedAssetID, generation == previewGeneration else { return }
             previewImage = NSImage(cgImage: frame.image, size: .zero)
