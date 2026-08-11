@@ -1,4 +1,4 @@
-# JNL macOS 0.9.0 Design QA
+# JNL macOS 0.12.0 Design QA
 
 ## Evidence
 
@@ -13,6 +13,10 @@
 - v0.4 boundary overlay: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.4.0-boundary.png`
 - v0.9 persisted preset inspector: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.9.0-preset-persistence.png`
 - v0.9 36-frame preset selection: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.9.0-preset-multiselect.png`
+- v0.12 film-stock profile inspector: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.12.0-color-profile.png`
+- v0.12 three-way wheels and active LUT: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.12.0-color-lab.png`
+- v0.12 live wheel drag: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.12.0-color-wheel-drag.png`
+- v0.12 restart persistence: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.12.0-color-persistence.png`
 - v0.3/v0.4 same-state regression: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/v0.3-vs-v0.4-analysis.png`
 - Focused inspector comparison: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/focused-inspector-comparison-v0.2.0.png`
 - Source pixels: 1487 × 1058 at 1×.
@@ -96,6 +100,17 @@ The inspector was compared separately because full-view text and slider spacing 
 - The `ui-ux-pro-max` checklist informed the final native controls, clear disabled/destructive states, SF Symbol consistency, textual batch status and 4/8pt spacing rhythm. Its optional search script was absent from the installed skill package, so the fully read rule set was applied directly.
 - No new actionable P0/P1/P2 visual, interaction or accessibility findings remain.
 
+### Pass 8 — v0.12.0 color lab passed
+
+- Added a compact film-stock recommendation section plus a progressively disclosed color-lab section while preserving the scheme-2 four-region layout and native Liquid Glass hierarchy.
+- Three labeled wheels expose shadows, midtones and highlights directly. The selected wheel is identified by both blue stroke and text; segmented range selection, hue/amount sliders and accessibility adjustable actions provide non-gesture alternatives.
+- Dragging the midtone wheel changed the isolated asset from `28° / 30` to `180° / 100`, immediately updated the central NEF preview and persisted the exact values to the isolated library.
+- Restart QA restored the three-way state and active `JNL 暖调测试` LUT. Applying the Kodak Gold 200 recommendation then restored its exposure/white-balance/grading values while retaining the LUT UUID.
+- Real NEF pixel diagnostics confirmed both GPU three-way grading and Core Image Cube LUT alter the subject aperture while sampled sprocket-border pixels remain unchanged; LUT-enabled full-resolution JPEG export also passed.
+- QA used isolated library, preset, template and color-look paths. The personal-library SHA-256 remained `ffa4ca9c2cbd72324af8359192770fe02152034d493ab13f23ed5c1677612fae`.
+- The `ui-ux-pro-max` checklist drove labeled native controls, single primary recommendation action, SF Symbols, destructive LUT confirmation, 4/8pt rhythm and keyboard/slider alternatives. Its optional search script remained an invalid placeholder, so the complete rule set was applied directly.
+- No new actionable P0/P1/P2 visual, interaction or accessibility findings remain.
+
 ## Follow-up Polish
 
 - `[P3]` Replace the compatibility Core Image kernel-language implementation with a precompiled Metal CI kernel after the full Xcode toolchain is installed; current macOS 27 runtime behavior is correct, but the compatibility initializer emits a deprecation warning.
@@ -110,6 +125,7 @@ The inspector was compared separately because full-view text and slider spacing 
 - [x] Exercise original comparison, zoom/fit, rotation, soft trash/restore, offline-record preservation and relink-safe persistence.
 - [x] Exercise automatic aperture detection, Dmin/Dmax persistence, low-confidence fallback, dynamic no-sprocket crop, reanalysis and orientation-aware boundary overlay.
 - [x] Exercise built-in/custom presets, 36-frame batch application, per-frame orientation preservation, restart persistence and JSON import/export/delete.
+- [x] Exercise film-stock recommendations, three-way wheel/slider input, Cube LUT persistence, masked GPU preview and LUT-enabled full-resolution export.
 - [x] Resolve all P0/P1/P2 findings.
 
 final result: passed
