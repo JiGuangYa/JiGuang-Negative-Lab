@@ -61,7 +61,11 @@ struct JiGuangNegativeLabApp: App {
             }
 
             CommandMenu("图库") {
-                Button("分割长条底片…") {
+                Button(
+                    store.filmStripSplitCandidates.count > 1
+                        ? "批量分割所选长条…"
+                        : "分割长条底片…"
+                ) {
                     store.beginFilmStripSplit()
                 }
                 .disabled(!store.canSplitSelectedFilmStrip)

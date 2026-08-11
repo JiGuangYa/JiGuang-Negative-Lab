@@ -161,7 +161,13 @@ struct InspectorView: View {
                     } else {
                         Image(systemName: "rectangle.split.3x1")
                     }
-                    Text(store.isAnalyzingFilmStrip ? "正在识别画格…" : "分割长条底片…")
+                    Text(
+                        store.isAnalyzingFilmStrip
+                            ? "正在识别画格…"
+                            : store.filmStripSplitCandidates.count > 1
+                                ? "批量分割 \(store.filmStripSplitCandidates.count) 张长条…"
+                                : "分割长条底片…"
+                    )
                     Spacer()
                 }
                 .font(.system(size: 10.5, weight: .medium))
@@ -170,8 +176,18 @@ struct InspectorView: View {
             .buttonStyle(.glass)
             .controlSize(.small)
             .disabled(!store.canSplitSelectedFilmStrip)
-            .help("自动识别长条扫描中的画格，并以无损虚拟切片加入图库")
-            .accessibilityLabel(store.isAnalyzingFilmStrip ? "正在识别长条底片画格" : "分割长条底片")
+            .help(
+                store.filmStripSplitCandidates.count > 1
+                    ? "使用同一可编辑布局批量分割所选长条"
+                    : "自动识别长条扫描中的画格，并以无损虚拟切片加入图库"
+            )
+            .accessibilityLabel(
+                store.isAnalyzingFilmStrip
+                    ? "正在识别长条底片画格"
+                    : store.filmStripSplitCandidates.count > 1
+                        ? "批量分割所选 \(store.filmStripSplitCandidates.count) 张长条底片"
+                        : "分割长条底片"
+            )
 
             Text("双击预览可在适合窗口与 200% 之间切换；放大后拖动查看细节。")
                 .font(.system(size: 9.5))
