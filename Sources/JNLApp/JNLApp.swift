@@ -1,4 +1,5 @@
 import AppKit
+import JNLCore
 import SwiftUI
 
 final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
@@ -112,6 +113,37 @@ struct JiGuangNegativeLabApp: App {
                     store.resetSelected()
                 }
                 .disabled(!store.canDevelopSelection || store.isBatchRunning)
+
+                Divider()
+
+                Button("点选中性白平衡") {
+                    store.beginNeutralWhiteBalanceSampling()
+                }
+                .keyboardShortcut("w", modifiers: [.command, .option])
+                .disabled(
+                    store.selectedAsset?.isConverted != true
+                        || !store.canDevelopSelection
+                        || store.isBatchRunning
+                )
+
+                Button("添加径向蒙版") {
+                    store.addRadialLocalAdjustment()
+                }
+                .keyboardShortcut("m", modifiers: [.command, .option])
+                .disabled(
+                    store.selectedAsset?.isConverted != true
+                        || !store.canDevelopSelection
+                        || store.isBatchRunning
+                        || (store.selectedAsset?.adjustments.resolvedLocalAdjustments.count ?? 0)
+                            >= RadialLocalAdjustment.maximumCount
+                )
+
+                if store.isSpatialEditing {
+                    Button("完成局部编辑") {
+                        store.finishSpatialEditing()
+                    }
+                    .keyboardShortcut(.escape, modifiers: [])
+                }
 
                 Menu("应用显影预设") {
                     Menu("内置外观") {

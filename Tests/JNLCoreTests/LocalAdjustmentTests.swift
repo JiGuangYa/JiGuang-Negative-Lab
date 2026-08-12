@@ -21,6 +21,39 @@ struct LocalAdjustmentTests {
         }
     }
 
+    @Test("Preview mapper round trips full and cropped coordinates in all orientations")
+    func previewCoordinateMapperRoundTrip() {
+        let viewports = [
+            NormalizedRect(x: 0, y: 0, width: 1, height: 1),
+            NormalizedRect(x: 0.13, y: 0.21, width: 0.68, height: 0.57)
+        ]
+        let source = NormalizedPoint(x: 0.41, y: 0.52)
+        let radii = NormalizedPoint(x: 0.14, y: 0.09)
+
+        for viewport in viewports {
+            for turns in 0..<4 {
+                for flipped in [false, true] {
+                    let mapper = PreviewCoordinateMapper(
+                        sourceViewport: viewport,
+                        quarterTurns: turns,
+                        horizontallyFlipped: flipped
+                    )
+                    let restored = mapper.sourcePoint(
+                        forDisplayPoint: mapper.displayPoint(forSourcePoint: source)
+                    )
+                    #expect(abs(restored.x - source.x) < 0.000_001)
+                    #expect(abs(restored.y - source.y) < 0.000_001)
+
+                    let restoredRadii = mapper.sourceRadii(
+                        forDisplayRadii: mapper.displayRadii(forSourceRadii: radii)
+                    )
+                    #expect(abs(restoredRadii.x - radii.x) < 0.000_001)
+                    #expect(abs(restoredRadii.y - radii.y) < 0.000_001)
+                }
+            }
+        }
+    }
+
     @Test("Radial masks have a smooth deterministic feather")
     func radialMaskWeights() {
         let mask = RadialMask(

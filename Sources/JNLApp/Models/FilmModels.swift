@@ -56,6 +56,12 @@ enum AssetSelectionMode: Sendable {
     case range
 }
 
+enum SpatialEditingMode: String, Sendable {
+    case none
+    case neutralWhiteBalance
+    case radialMask
+}
+
 enum AssetSortOrder: String, CaseIterable, Identifiable, Sendable {
     case filenameAscending
     case importNewest

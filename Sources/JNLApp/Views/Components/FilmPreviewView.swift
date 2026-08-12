@@ -8,6 +8,7 @@ private final class PreviewViewportState: ObservableObject {
     @Published var panOffset: CGSize = .zero
     @Published var committedPanOffset: CGSize = .zero
     @Published var guideDragStart: NormalizedRect?
+    @Published var maskDragStart: RadialMask?
 }
 
 struct FilmPreviewView: View {
@@ -33,6 +34,9 @@ struct FilmPreviewView: View {
         .onChange(of: store.selectedAssetID) { _, _ in resetViewport() }
         .onChange(of: store.isEditingFilmAperture) { _, isEditing in
             if isEditing { resetViewport() }
+        }
+        .onChange(of: store.spatialEditingMode) { _, mode in
+            if mode != .none { resetViewport() }
         }
     }
 
@@ -60,6 +64,16 @@ struct FilmPreviewView: View {
                         if let guide = analysisGuideRect {
                             analysisGuide(guide, canvas: fittedSize)
                         }
+
+                        if let adjustment = store.selectedLocalAdjustment,
+                           store.spatialEditingMode == .radialMask {
+                            radialMaskGuide(adjustment, canvas: fittedSize)
+                        }
+
+                        if let correction = store.selectedAsset?.adjustments.neutralWhiteBalance,
+                           store.spatialEditingMode != .radialMask {
+                            whiteBalanceMarker(correction.point, canvas: fittedSize)
+                        }
                     }
                         .frame(width: fittedSize.width, height: fittedSize.height)
                         .scaleEffect(viewport.zoomScale)
@@ -67,6 +81,9 @@ struct FilmPreviewView: View {
                         .contentShape(Rectangle())
                         .gesture(magnifyGesture)
                         .simultaneousGesture(panGesture)
+                        .onTapGesture { location in
+                            handlePreviewTap(location, canvas: fittedSize)
+                        }
                         .onTapGesture(count: 2) {
                             withAnimation(.snappy(duration: 0.22)) {
                                 if viewport.zoomScale > 1.01 {
@@ -104,6 +121,120 @@ struct FilmPreviewView: View {
                 .controlSize(.small)
                 .foregroundStyle(AppTheme.secondaryLabel)
         }
+    }
+
+    private func handlePreviewTap(_ location: CGPoint, canvas: CGSize) {
+        guard store.spatialEditingMode == .neutralWhiteBalance else { return }
+        let display = NormalizedPoint(
+            x: Double(location.x / max(canvas.width, 1)),
+            y: Double(location.y / max(canvas.height, 1))
+        ).clamped()
+        let source = store.previewCoordinateMapper.sourcePoint(forDisplayPoint: display)
+        Task { await store.sampleNeutralWhiteBalance(at: source) }
+    }
+
+    private func whiteBalanceMarker(_ sourcePoint: NormalizedPoint, canvas: CGSize) -> some View {
+        let display = store.previewCoordinateMapper.displayPoint(forSourcePoint: sourcePoint)
+        return ZStack {
+            Circle()
+                .stroke(.white, lineWidth: 1.5)
+                .frame(width: 18, height: 18)
+            Circle()
+                .stroke(AppTheme.accent.opacity(0.95), lineWidth: 1)
+                .frame(width: 8, height: 8)
+            Rectangle().fill(.white).frame(width: 22, height: 1)
+            Rectangle().fill(.white).frame(width: 1, height: 22)
+        }
+        .shadow(color: .black.opacity(0.75), radius: 2)
+        .position(x: canvas.width * display.x, y: canvas.height * display.y)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func radialMaskGuide(
+        _ adjustment: RadialLocalAdjustment,
+        canvas: CGSize
+    ) -> some View {
+        let mapper = store.previewCoordinateMapper
+        let displayCenter = mapper.displayPoint(forSourcePoint: adjustment.mask.center)
+        let displayRadii = mapper.displayRadii(
+            forSourceRadii: NormalizedPoint(
+                x: adjustment.mask.radiusX,
+                y: adjustment.mask.radiusY
+            )
+        )
+        let width = max(30, canvas.width * displayRadii.x * 2)
+        let height = max(30, canvas.height * displayRadii.y * 2)
+
+        return ZStack {
+            ZStack {
+                Ellipse()
+                    .fill(AppTheme.accent.opacity(adjustment.isEnabled ? 0.055 : 0.018))
+                Ellipse()
+                    .stroke(
+                        adjustment.isEnabled ? AppTheme.accent : AppTheme.tertiaryLabel,
+                        style: StrokeStyle(lineWidth: 1.5, dash: [7, 4])
+                    )
+                Circle()
+                    .fill(.white)
+                    .frame(width: 12, height: 12)
+                    .overlay(Circle().stroke(AppTheme.accent, lineWidth: 2))
+                    .shadow(color: .black.opacity(0.55), radius: 2)
+                    .position(x: width / 2, y: height / 2)
+                Circle()
+                    .fill(.white)
+                    .frame(width: 12, height: 12)
+                    .overlay(Circle().stroke(AppTheme.accent, lineWidth: 2))
+                    .shadow(color: .black.opacity(0.55), radius: 2)
+                    .position(x: width, y: height)
+            }
+            .frame(width: width, height: height)
+            .position(x: canvas.width * displayCenter.x, y: canvas.height * displayCenter.y)
+        }
+        .frame(width: canvas.width, height: canvas.height)
+        .contentShape(Rectangle())
+        .gesture(radialMaskDragGesture(adjustment, canvas: canvas))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(adjustment.name)径向蒙版")
+        .accessibilityValue("中心横向 \(Int(adjustment.mask.center.x * 100))%，纵向 \(Int(adjustment.mask.center.y * 100))%")
+        .help("拖动移动蒙版；右侧滑杆可精确调整中心、大小和羽化")
+    }
+
+    private func radialMaskDragGesture(
+        _ adjustment: RadialLocalAdjustment,
+        canvas: CGSize
+    ) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                let start = viewport.maskDragStart ?? adjustment.mask
+                if viewport.maskDragStart == nil { viewport.maskDragStart = start }
+                let mapper = store.previewCoordinateMapper
+                let center = mapper.displayPoint(forSourcePoint: start.center)
+                let startRadii = mapper.displayRadii(
+                    forSourceRadii: NormalizedPoint(x: start.radiusX, y: start.radiusY)
+                )
+                let location = NormalizedPoint(
+                    x: Double(value.startLocation.x / max(canvas.width, 1)),
+                    y: Double(value.startLocation.y / max(canvas.height, 1))
+                )
+                let edge = NormalizedPoint(x: center.x + startRadii.x, y: center.y + startRadii.y)
+                let isResizing = hypot(location.x - edge.x, location.y - edge.y) < 0.09
+
+                if isResizing {
+                    let display = NormalizedPoint(
+                        x: max(0.015, abs(Double(value.location.x / max(canvas.width, 1)) - center.x)),
+                        y: max(0.015, abs(Double(value.location.y / max(canvas.height, 1)) - center.y))
+                    )
+                    store.setLocalMaskRadii(mapper.sourceRadii(forDisplayRadii: display))
+                } else {
+                    let proposedDisplay = NormalizedPoint(
+                        x: center.x + Double(value.translation.width / max(canvas.width, 1)),
+                        y: center.y + Double(value.translation.height / max(canvas.height, 1))
+                    ).clamped()
+                    store.setLocalMaskCenter(mapper.sourcePoint(forDisplayPoint: proposedDisplay))
+                }
+            }
+            .onEnded { _ in viewport.maskDragStart = nil }
     }
 
     private var analysisGuideRect: NormalizedRect? {
@@ -302,6 +433,7 @@ struct FilmPreviewView: View {
                 || store.isBatchRunning
                 || store.selectedSection == .trash
                 || store.isEditingFilmAperture
+                || store.isSpatialEditing
         )
     }
 
@@ -377,7 +509,9 @@ struct FilmPreviewView: View {
     private var panGesture: some Gesture {
         DragGesture(minimumDistance: 3)
             .onChanged { value in
-                guard viewport.zoomScale > 1, !store.isEditingFilmAperture else { return }
+                guard viewport.zoomScale > 1,
+                      !store.isEditingFilmAperture,
+                      !store.isSpatialEditing else { return }
                 viewport.panOffset = CGSize(
                     width: viewport.committedPanOffset.width + value.translation.width,
                     height: viewport.committedPanOffset.height + value.translation.height
@@ -418,5 +552,6 @@ struct FilmPreviewView: View {
         viewport.panOffset = .zero
         viewport.committedPanOffset = .zero
         viewport.guideDragStart = nil
+        viewport.maskDragStart = nil
     }
 }

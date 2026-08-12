@@ -34,11 +34,41 @@ struct JNLCoreDiagnostics {
         managedAsset.trashedAt = Date(timeIntervalSince1970: 1_700_000_000)
         managedAsset.adjustments.rotationQuarterTurns = 1
         managedAsset.adjustments.isHorizontallyFlipped = true
+        managedAsset.adjustments.neutralWhiteBalance = NeutralWhiteBalance(
+            point: NormalizedPoint(x: 0.41, y: 0.62),
+            sampledColor: RGBValue(red: 0.52, green: 0.44, blue: 0.38),
+            gains: RGBValue(red: 0.91, green: 1.02, blue: 1.13),
+            strength: 0.76
+        )
+        managedAsset.adjustments.localAdjustments = [
+            RadialLocalAdjustment(
+                id: UUID(uuidString: "14000000-0000-0000-0000-000000000014")!,
+                mask: RadialMask(
+                    center: NormalizedPoint(x: 0.42, y: 0.58),
+                    radiusX: 0.23,
+                    radiusY: 0.31,
+                    feather: 0.61
+                ),
+                tone: LocalToneAdjustment(exposure: 0.4, tint: -0.1)
+            )
+        ]
+        managedAsset.adjustments.skinProtection = 0.72
         let managedData = try JSONEncoder().encode(managedAsset)
         let decodedManagedAsset = try JSONDecoder().decode(FilmAsset.self, from: managedData)
         try require(decodedManagedAsset.trashedAt == managedAsset.trashedAt, "回收站状态持久化失败")
         try require(decodedManagedAsset.adjustments.rotationQuarterTurns == 1, "旋转状态持久化失败")
         try require(decodedManagedAsset.adjustments.isHorizontallyFlipped == true, "翻转状态持久化失败")
+        try require(
+            decodedManagedAsset.adjustments.neutralWhiteBalance
+                == managedAsset.adjustments.neutralWhiteBalance,
+            "区域白平衡持久化失败"
+        )
+        try require(
+            decodedManagedAsset.adjustments.localAdjustments
+                == managedAsset.adjustments.localAdjustments,
+            "局部蒙版持久化失败"
+        )
+        try require(decodedManagedAsset.adjustments.skinProtection == 0.72, "肤色保护持久化失败")
 
         let sourceAssetID = UUID()
         let virtualCrop = NormalizedRect(x: 0.25, y: 0.10, width: 0.40, height: 0.80)
@@ -114,6 +144,17 @@ struct JNLCoreDiagnostics {
         try require(queueDocument.jobs.first?.status == .queued, "中断的导出任务未恢复排队")
         try require(queueDocument.jobs.first?.recipe.bitDepth == .sixteen, "导出任务位深持久化失败")
         try require(queueDocument.lastRecipe.colorSpace == .displayP3, "最近导出配方持久化失败")
+        try require(
+            queueDocument.jobs.first?.asset.adjustments.localAdjustments
+                == managedAsset.adjustments.localAdjustments,
+            "导出队列未固定局部蒙版快照"
+        )
+        var changedAfterQueue = managedAsset
+        changedAfterQueue.adjustments.localAdjustments = nil
+        try require(
+            queueDocument.jobs.first?.asset.adjustments.localAdjustments?.count == 1,
+            "照片后续修改不应改变已排队任务快照"
+        )
 
         let sample = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("ShareDesktop/胶卷翻拍/胶卷 001/00_原片/胶卷001-0001.NEF")

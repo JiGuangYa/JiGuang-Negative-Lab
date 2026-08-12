@@ -46,6 +46,8 @@ final class LibraryStore: ObservableObject {
     @Published var filmAnalysis: FilmAnalysis?
     @Published var showFilmAnalysisOverlay = false
     @Published var isEditingFilmAperture = false
+    @Published var spatialEditingMode: SpatialEditingMode = .none
+    @Published var selectedLocalAdjustmentID: UUID?
     @Published var isRendering = false
     @Published var statusMessage = "准备就绪"
     @Published var showingError: String?
@@ -143,6 +145,30 @@ final class LibraryStore: ObservableObject {
 
     var effectiveFilmAperture: NormalizedRect? {
         filmAnalysis?.effectiveAperture
+    }
+
+    var selectedLocalAdjustment: RadialLocalAdjustment? {
+        guard let selectedLocalAdjustmentID else { return nil }
+        return selectedAsset?.adjustments.resolvedLocalAdjustments.first {
+            $0.id == selectedLocalAdjustmentID
+        }
+    }
+
+    var isSpatialEditing: Bool { spatialEditingMode != .none }
+
+    var previewCoordinateMapper: PreviewCoordinateMapper {
+        let adjustments = selectedAsset?.adjustments ?? .neutral
+        let viewport: NormalizedRect
+        if adjustments.preserveSprockets == false, let aperture = effectiveFilmAperture {
+            viewport = aperture
+        } else {
+            viewport = NormalizedRect(x: 0, y: 0, width: 1, height: 1)
+        }
+        return PreviewCoordinateMapper(
+            sourceViewport: viewport,
+            quarterTurns: adjustments.rotationQuarterTurns ?? 0,
+            horizontallyFlipped: adjustments.isHorizontallyFlipped == true
+        )
     }
 
     var canExportSelection: Bool {
@@ -401,6 +427,7 @@ final class LibraryStore: ObservableObject {
         if selectedAssetID != previousPrimaryID {
             isShowingOriginal = false
             isEditingFilmAperture = false
+            finishSpatialEditing(silent: true)
         }
 
         guard selectedAssetID != nil else {
@@ -653,6 +680,7 @@ final class LibraryStore: ObservableObject {
         guard selectedSection != .trash else { return }
         isShowingOriginal = false
         isEditingFilmAperture = false
+        finishSpatialEditing(silent: true)
         mutateSelectedAsset { asset in
             asset.filmAnalysis = nil
             asset.isConverted = true
@@ -667,6 +695,7 @@ final class LibraryStore: ObservableObject {
     func reanalyzeSelectedFilm() {
         guard let asset = selectedAsset, asset.isConverted, selectedSection != .trash else { return }
         isEditingFilmAperture = false
+        finishSpatialEditing(silent: true)
         mutateAsset(asset.id) { $0.filmAnalysis = nil }
         filmAnalysis = nil
         showFilmAnalysisOverlay = true
@@ -684,6 +713,7 @@ final class LibraryStore: ObservableObject {
         guard !ids.isEmpty else { return }
         isShowingOriginal = false
         isEditingFilmAperture = false
+        finishSpatialEditing(silent: true)
 
         for id in ids {
             mutateAsset(id) { asset in
@@ -713,6 +743,204 @@ final class LibraryStore: ObservableObject {
     func setBlacks(_ value: Double) { updateAdjustment(\.blacks, value) }
     func setTemperature(_ value: Double) { updateAdjustment(\.temperature, value) }
     func setTint(_ value: Double) { updateAdjustment(\.tint, value) }
+
+    func beginNeutralWhiteBalanceSampling() {
+        guard
+            selectedSection != .trash,
+            selectedAsset?.isConverted == true,
+            selectedAsset.map({ !isSourceMissing($0) }) == true
+        else {
+            showingError = "请先选择并转换一张可用底片"
+            return
+        }
+        isShowingOriginal = false
+        isEditingFilmAperture = false
+        spatialEditingMode = .neutralWhiteBalance
+        statusMessage = "在主体画幅内点选有细节的中性灰或白色区域"
+    }
+
+    func sampleNeutralWhiteBalance(at point: NormalizedPoint) async {
+        guard let asset = selectedAsset, asset.isConverted, selectedSection != .trash else { return }
+        statusMessage = "正在分析中性区域…"
+        do {
+            let correction = try await pipeline.sampleNeutralWhiteBalance(
+                for: asset,
+                at: point
+            )
+            guard selectedAssetID == asset.id else { return }
+            mutateAsset(asset.id) { storedAsset in
+                storedAsset.adjustments.neutralWhiteBalance = correction
+                storedAsset.isEdited = true
+            }
+            thumbnails.removeValue(forKey: asset.id)
+            spatialEditingMode = .none
+            saveLibrary()
+            await renderSelectedPreview()
+            statusMessage = "区域白平衡已取样并保存"
+        } catch {
+            showingError = error.localizedDescription
+            statusMessage = "取样未应用，请重新选择中性区域"
+        }
+    }
+
+    func sampleNeutralWhiteBalanceAtApertureCenter() {
+        let rect = effectiveFilmAperture ?? NormalizedRect(x: 0, y: 0, width: 1, height: 1)
+        let center = NormalizedPoint(x: rect.x + rect.width / 2, y: rect.y + rect.height / 2)
+        Task { [weak self] in await self?.sampleNeutralWhiteBalance(at: center) }
+    }
+
+    func setNeutralWhiteBalanceStrength(_ value: Double) {
+        guard var correction = selectedAsset?.adjustments.neutralWhiteBalance else { return }
+        correction.strength = min(1, max(0, value))
+        isShowingOriginal = false
+        mutateSelectedAsset { asset in
+            asset.adjustments.neutralWhiteBalance = correction
+            asset.isEdited = true
+        }
+        schedulePreviewRender()
+    }
+
+    func clearNeutralWhiteBalance() {
+        guard selectedAsset?.adjustments.neutralWhiteBalance != nil else { return }
+        isShowingOriginal = false
+        mutateSelectedAsset { asset in
+            asset.adjustments.neutralWhiteBalance = nil
+            asset.isEdited = true
+        }
+        spatialEditingMode = .none
+        schedulePreviewRender()
+        statusMessage = "已移除区域白平衡"
+    }
+
+    func addRadialLocalAdjustment() {
+        guard
+            selectedSection != .trash,
+            let asset = selectedAsset,
+            asset.isConverted,
+            asset.adjustments.resolvedLocalAdjustments.count < RadialLocalAdjustment.maximumCount
+        else { return }
+        let aperture = effectiveFilmAperture ?? NormalizedRect(x: 0, y: 0, width: 1, height: 1)
+        let current = asset.adjustments.resolvedLocalAdjustments
+        let adjustment = RadialLocalAdjustment(
+            name: "局部 \(current.count + 1)",
+            mask: RadialMask(
+                center: NormalizedPoint(
+                    x: aperture.x + aperture.width / 2,
+                    y: aperture.y + aperture.height / 2
+                ),
+                radiusX: min(0.24, aperture.width * 0.32),
+                radiusY: min(0.32, aperture.height * 0.42),
+                feather: 0.55
+            )
+        )
+        isShowingOriginal = false
+        isEditingFilmAperture = false
+        mutateSelectedAsset { storedAsset in
+            storedAsset.adjustments.localAdjustments = current + [adjustment]
+            storedAsset.isEdited = true
+        }
+        selectedLocalAdjustmentID = adjustment.id
+        spatialEditingMode = .radialMask
+        schedulePreviewRender()
+        statusMessage = "拖动蒙版中心和右下控制点，或使用右侧滑杆"
+    }
+
+    func selectLocalAdjustment(_ id: UUID) {
+        guard selectedAsset?.adjustments.resolvedLocalAdjustments.contains(where: { $0.id == id }) == true else {
+            return
+        }
+        selectedLocalAdjustmentID = id
+        spatialEditingMode = .radialMask
+        isEditingFilmAperture = false
+        isShowingOriginal = false
+        statusMessage = "正在编辑局部蒙版"
+    }
+
+    func finishSpatialEditing(silent: Bool = false) {
+        guard spatialEditingMode != .none || selectedLocalAdjustmentID != nil else { return }
+        spatialEditingMode = .none
+        if !silent { statusMessage = "局部校正已保存" }
+    }
+
+    func removeSelectedLocalAdjustment() {
+        guard let id = selectedLocalAdjustmentID else { return }
+        mutateSelectedAsset { asset in
+            var entries = asset.adjustments.resolvedLocalAdjustments
+            entries.removeAll { $0.id == id }
+            asset.adjustments.localAdjustments = entries.isEmpty ? nil : entries
+            asset.isEdited = true
+        }
+        let remaining = selectedAsset?.adjustments.resolvedLocalAdjustments ?? []
+        selectedLocalAdjustmentID = remaining.first?.id
+        if remaining.isEmpty { spatialEditingMode = .none }
+        schedulePreviewRender()
+        statusMessage = "已删除局部蒙版"
+    }
+
+    func setLocalAdjustmentEnabled(_ value: Bool) {
+        updateSelectedLocalAdjustment { $0.isEnabled = value }
+    }
+
+    func setLocalMaskCenter(_ point: NormalizedPoint) {
+        updateSelectedLocalAdjustment { $0.mask.center = point.clamped() }
+    }
+
+    func setLocalMaskCenterX(_ value: Double) {
+        updateSelectedLocalAdjustment { $0.mask.center.x = min(1, max(0, value)) }
+    }
+
+    func setLocalMaskCenterY(_ value: Double) {
+        updateSelectedLocalAdjustment { $0.mask.center.y = min(1, max(0, value)) }
+    }
+
+    func setLocalMaskRadii(_ radii: NormalizedPoint) {
+        updateSelectedLocalAdjustment {
+            $0.mask.radiusX = min(1, max(0.015, radii.x))
+            $0.mask.radiusY = min(1, max(0.015, radii.y))
+        }
+    }
+
+    func setLocalMaskRadiusX(_ value: Double) {
+        updateSelectedLocalAdjustment { $0.mask.radiusX = min(1, max(0.015, value)) }
+    }
+
+    func setLocalMaskRadiusY(_ value: Double) {
+        updateSelectedLocalAdjustment { $0.mask.radiusY = min(1, max(0.015, value)) }
+    }
+
+    func setLocalMaskFeather(_ value: Double) {
+        updateSelectedLocalAdjustment { $0.mask.feather = min(1, max(0, value)) }
+    }
+
+    func setLocalExposure(_ value: Double) {
+        updateSelectedLocalAdjustment { $0.tone.exposure = value }
+    }
+
+    func setLocalContrast(_ value: Double) {
+        updateSelectedLocalAdjustment { $0.tone.contrast = value }
+    }
+
+    func setLocalSaturation(_ value: Double) {
+        updateSelectedLocalAdjustment { $0.tone.saturation = value }
+    }
+
+    func setLocalTemperature(_ value: Double) {
+        updateSelectedLocalAdjustment { $0.tone.temperature = value }
+    }
+
+    func setLocalTint(_ value: Double) {
+        updateSelectedLocalAdjustment { $0.tone.tint = value }
+    }
+
+    func setSkinProtection(_ value: Double) {
+        isShowingOriginal = false
+        mutateSelectedAsset { asset in
+            let safe = min(1, max(0, value))
+            asset.adjustments.skinProtection = safe == 0 ? nil : safe
+            asset.isEdited = true
+        }
+        schedulePreviewRender()
+    }
 
     func setColorGradeHue(_ value: Double, range: TonalRange) {
         updateColorGrading { grading in
@@ -1016,6 +1244,7 @@ final class LibraryStore: ObservableObject {
             selectedSection != .trash
         else { return }
         isShowingOriginal = false
+        finishSpatialEditing(silent: true)
         showFilmAnalysisOverlay = true
         isEditingFilmAperture = true
         statusMessage = "拖动画幅边界，或使用右侧四边滑杆"
@@ -1775,6 +2004,24 @@ final class LibraryStore: ObservableObject {
         schedulePreviewRender()
     }
 
+    private func updateSelectedLocalAdjustment(
+        _ mutation: (inout RadialLocalAdjustment) -> Void
+    ) {
+        guard let selectedLocalAdjustmentID else { return }
+        isShowingOriginal = false
+        mutateSelectedAsset { asset in
+            var entries = asset.adjustments.resolvedLocalAdjustments
+            guard let index = entries.firstIndex(where: { $0.id == selectedLocalAdjustmentID }) else {
+                return
+            }
+            mutation(&entries[index])
+            entries[index] = entries[index].clamped
+            asset.adjustments.localAdjustments = entries
+            asset.isEdited = true
+        }
+        schedulePreviewRender()
+    }
+
     private func mutateSelectedAsset(_ mutation: (inout FilmAsset) -> Void) {
         guard let selectedAssetID else { return }
         mutateAsset(selectedAssetID, mutation)
@@ -1831,6 +2078,8 @@ final class LibraryStore: ObservableObject {
         filmAnalysis = nil
         showFilmAnalysisOverlay = false
         isEditingFilmAperture = false
+        spatialEditingMode = .none
+        selectedLocalAdjustmentID = nil
         isShowingOriginal = false
         isRendering = false
         activeDevelopmentPresetID = nil

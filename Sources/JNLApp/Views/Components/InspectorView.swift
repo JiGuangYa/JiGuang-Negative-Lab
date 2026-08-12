@@ -24,6 +24,9 @@ struct InspectorView: View {
                     adjustmentSection
                         .disabled(store.isBatchRunning || store.selectedSection == .trash || selectedSourceMissing)
                     Divider().overlay(AppTheme.divider)
+                    localCorrectionSection
+                        .disabled(store.isBatchRunning || store.selectedSection == .trash || selectedSourceMissing)
+                    Divider().overlay(AppTheme.divider)
                     colorLabSection
                         .disabled(store.isBatchRunning || store.selectedSection == .trash || selectedSourceMissing)
                     Divider().overlay(AppTheme.divider)
@@ -833,6 +836,261 @@ struct InspectorView: View {
                 .font(.system(size: 9))
                 .foregroundStyle(AppTheme.tertiaryLabel)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var localCorrectionSection: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Text("局部校正")
+                    .font(.system(size: 12, weight: .semibold))
+                Spacer()
+                if store.isSpatialEditing {
+                    Button("完成") { store.finishSpatialEditing() }
+                        .buttonStyle(.glassProminent)
+                        .controlSize(.small)
+                }
+            }
+
+            HStack(spacing: 7) {
+                Button {
+                    store.beginNeutralWhiteBalanceSampling()
+                } label: {
+                    Label("取样白平衡", systemImage: "eyedropper")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .disabled(store.selectedAsset?.isConverted != true)
+                .help("在大图主体画幅中点选有细节的中性灰或白色区域")
+
+                Button {
+                    store.addRadialLocalAdjustment()
+                } label: {
+                    Label("径向", systemImage: "circle.dotted")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+                .controlSize(.small)
+                .disabled(
+                    store.selectedAsset?.isConverted != true
+                        || (store.selectedAsset?.adjustments.resolvedLocalAdjustments.count ?? 0)
+                            >= RadialLocalAdjustment.maximumCount
+                )
+                .help("添加一个可羽化的椭圆局部蒙版")
+            }
+
+            if let correction = store.selectedAsset?.adjustments.neutralWhiteBalance {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Label("中性点已取样", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(AppTheme.success)
+                        Spacer()
+                        Button {
+                            store.clearNeutralWhiteBalance()
+                        } label: {
+                            Image(systemName: "trash")
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                        .help("移除区域白平衡")
+                        .accessibilityLabel("移除区域白平衡")
+                    }
+                    .font(.system(size: 9.5, weight: .medium))
+
+                    AdjustmentSlider(
+                        title: "校正强度",
+                        value: correction.strength,
+                        range: 0...1,
+                        display: String(format: "%.0f", correction.strength * 100),
+                        set: store.setNeutralWhiteBalanceStrength
+                    )
+
+                    Text(
+                        String(
+                            format: "位置 X %.1f%% · Y %.1f%% · 增益 %.2f / %.2f / %.2f",
+                            correction.point.x * 100,
+                            correction.point.y * 100,
+                            correction.gains.red,
+                            correction.gains.green,
+                            correction.gains.blue
+                        )
+                    )
+                    .font(.system(size: 8.5, design: .monospaced))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+                    .lineLimit(2)
+                }
+                .padding(8)
+                .jnlPanel(cornerRadius: 9)
+            } else if store.spatialEditingMode == .neutralWhiteBalance {
+                HStack(spacing: 7) {
+                    Image(systemName: "scope")
+                    Text("请在中央大图内点选中性区域")
+                    Spacer()
+                    Button("用画幅中心") {
+                        store.sampleNeutralWhiteBalanceAtApertureCenter()
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.mini)
+                }
+                .font(.system(size: 9.5, weight: .medium))
+                .foregroundStyle(AppTheme.secondaryLabel)
+                .padding(8)
+                .jnlPanel(cornerRadius: 9)
+            }
+
+            let entries = store.selectedAsset?.adjustments.resolvedLocalAdjustments ?? []
+            if !entries.isEmpty {
+                VStack(spacing: 5) {
+                    ForEach(entries) { entry in
+                        Button {
+                            store.selectLocalAdjustment(entry.id)
+                        } label: {
+                            HStack(spacing: 7) {
+                                Image(systemName: entry.isEnabled ? "circle.dotted" : "circle.slash")
+                                    .foregroundStyle(
+                                        store.selectedLocalAdjustmentID == entry.id
+                                            ? AppTheme.accent
+                                            : AppTheme.tertiaryLabel
+                                    )
+                                Text(entry.name)
+                                    .lineLimit(1)
+                                Spacer()
+                                Text(String(format: "%+.2f EV", entry.tone.exposure))
+                                    .fontDesign(.monospaced)
+                                    .foregroundStyle(AppTheme.tertiaryLabel)
+                            }
+                            .font(.system(size: 9.5, weight: .medium))
+                            .padding(.horizontal, 8)
+                            .frame(height: 28)
+                            .background(
+                                store.selectedLocalAdjustmentID == entry.id
+                                    ? AppTheme.accent.opacity(0.14)
+                                    : Color.white.opacity(0.025),
+                                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("编辑\(entry.name)")
+                    }
+                }
+            }
+
+            if let entry = store.selectedLocalAdjustment {
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack {
+                        Toggle("启用当前蒙版", isOn: Binding(
+                            get: { entry.isEnabled },
+                            set: store.setLocalAdjustmentEnabled
+                        ))
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        Spacer()
+                        Button(role: .destructive) {
+                            store.removeSelectedLocalAdjustment()
+                        } label: {
+                            Label("删除", systemImage: "trash")
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                    }
+                    .font(.system(size: 9.5, weight: .medium))
+
+                    Text("蒙版几何")
+                        .font(.system(size: 10.5, weight: .semibold))
+                    AdjustmentSlider(
+                        title: "中心 X",
+                        value: entry.mask.center.x,
+                        range: 0...1,
+                        display: String(format: "%.0f", entry.mask.center.x * 100),
+                        set: store.setLocalMaskCenterX
+                    )
+                    AdjustmentSlider(
+                        title: "中心 Y",
+                        value: entry.mask.center.y,
+                        range: 0...1,
+                        display: String(format: "%.0f", entry.mask.center.y * 100),
+                        set: store.setLocalMaskCenterY
+                    )
+                    AdjustmentSlider(
+                        title: "横向半径",
+                        value: entry.mask.radiusX,
+                        range: 0.015...1,
+                        display: String(format: "%.0f", entry.mask.radiusX * 100),
+                        set: store.setLocalMaskRadiusX
+                    )
+                    AdjustmentSlider(
+                        title: "纵向半径",
+                        value: entry.mask.radiusY,
+                        range: 0.015...1,
+                        display: String(format: "%.0f", entry.mask.radiusY * 100),
+                        set: store.setLocalMaskRadiusY
+                    )
+                    AdjustmentSlider(
+                        title: "羽化",
+                        value: entry.mask.feather,
+                        range: 0...1,
+                        display: String(format: "%.0f", entry.mask.feather * 100),
+                        set: store.setLocalMaskFeather
+                    )
+
+                    Text("蒙版内调整")
+                        .font(.system(size: 10.5, weight: .semibold))
+                    AdjustmentSlider(
+                        title: "曝光",
+                        value: entry.tone.exposure,
+                        range: -2...2,
+                        display: String(format: "%+.2f", entry.tone.exposure),
+                        set: store.setLocalExposure
+                    )
+                    AdjustmentSlider(
+                        title: "对比度",
+                        value: entry.tone.contrast,
+                        range: -1...1,
+                        display: String(format: "%+.0f", entry.tone.contrast * 100),
+                        set: store.setLocalContrast
+                    )
+                    AdjustmentSlider(
+                        title: "饱和度",
+                        value: entry.tone.saturation,
+                        range: -1...1,
+                        display: String(format: "%+.0f", entry.tone.saturation * 100),
+                        set: store.setLocalSaturation
+                    )
+                    AdjustmentSlider(
+                        title: "冷暖",
+                        value: entry.tone.temperature,
+                        range: -1...1,
+                        display: String(format: "%+.0f", entry.tone.temperature * 100),
+                        tint: LinearGradient(colors: [.blue, .white, .orange], startPoint: .leading, endPoint: .trailing),
+                        set: store.setLocalTemperature
+                    )
+                    AdjustmentSlider(
+                        title: "绿 / 洋红",
+                        value: entry.tone.tint,
+                        range: -1...1,
+                        display: String(format: "%+.0f", entry.tone.tint * 100),
+                        tint: LinearGradient(colors: [.green, .white, .pink], startPoint: .leading, endPoint: .trailing),
+                        set: store.setLocalTint
+                    )
+                }
+                .padding(8)
+                .jnlPanel(cornerRadius: 9)
+            }
+
+            if let adjustments = store.selectedAsset?.adjustments {
+                AdjustmentSlider(
+                    title: "自动肤色保护",
+                    value: adjustments.resolvedSkinProtection,
+                    range: 0...1,
+                    display: String(format: "%.0f", adjustments.resolvedSkinProtection * 100),
+                    set: store.setSkinProtection
+                )
+                Text("肤色保护只在本机按像素色域判断，不做人脸识别；它保护局部色彩、三向调色和 LUT，不削弱局部曝光与对比度。")
+                    .font(.system(size: 8.8))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 

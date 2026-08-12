@@ -47,6 +47,82 @@ public struct NormalizedPoint: Codable, Hashable, Sendable {
     }
 }
 
+/// Maps the rendered macOS/Windows preview back to JNL's persisted source
+/// coordinates. A preview cropped to the aperture uses a different viewport
+/// from a full film scan, so that distinction lives here instead of in UI code.
+public struct PreviewCoordinateMapper: Hashable, Sendable {
+    public var sourceViewport: NormalizedRect
+    public var quarterTurns: Int
+    public var horizontallyFlipped: Bool
+
+    public init(
+        sourceViewport: NormalizedRect = NormalizedRect(x: 0, y: 0, width: 1, height: 1),
+        quarterTurns: Int = 0,
+        horizontallyFlipped: Bool = false
+    ) {
+        let viewport = sourceViewport.clamped()
+        self.sourceViewport = viewport.width > 0.000_001 && viewport.height > 0.000_001
+            ? viewport
+            : NormalizedRect(x: 0, y: 0, width: 1, height: 1)
+        self.quarterTurns = ((quarterTurns % 4) + 4) % 4
+        self.horizontallyFlipped = horizontallyFlipped
+    }
+
+    public func displayPoint(forSourcePoint sourcePoint: NormalizedPoint) -> NormalizedPoint {
+        let viewport = sourceViewport
+        let source = sourcePoint.clamped()
+        let local = NormalizedPoint(
+            x: (source.x - viewport.x) / viewport.width,
+            y: (source.y - viewport.y) / viewport.height
+        ).clamped()
+        return local
+            .verticallyFlipped()
+            .oriented(
+                quarterTurns: quarterTurns,
+                horizontallyFlipped: horizontallyFlipped
+            )
+    }
+
+    public func sourcePoint(forDisplayPoint displayPoint: NormalizedPoint) -> NormalizedPoint {
+        let local = displayPoint
+            .clamped()
+            .unoriented(
+                quarterTurns: quarterTurns,
+                horizontallyFlipped: horizontallyFlipped
+            )
+            .verticallyFlipped()
+        let viewport = sourceViewport
+        return NormalizedPoint(
+            x: viewport.x + local.x * viewport.width,
+            y: viewport.y + local.y * viewport.height
+        ).clamped()
+    }
+
+    /// Ellipse radii in top-left rendered-preview coordinates.
+    public func displayRadii(forSourceRadii sourceRadii: NormalizedPoint) -> NormalizedPoint {
+        let horizontal = max(0, sourceRadii.x) / sourceViewport.width
+        let vertical = max(0, sourceRadii.y) / sourceViewport.height
+        return quarterTurns % 2 == 0
+            ? NormalizedPoint(x: horizontal, y: vertical)
+            : NormalizedPoint(x: vertical, y: horizontal)
+    }
+
+    public func sourceRadii(forDisplayRadii displayRadii: NormalizedPoint) -> NormalizedPoint {
+        let horizontal = max(0, displayRadii.x)
+        let vertical = max(0, displayRadii.y)
+        if quarterTurns % 2 == 0 {
+            return NormalizedPoint(
+                x: horizontal * sourceViewport.width,
+                y: vertical * sourceViewport.height
+            )
+        }
+        return NormalizedPoint(
+            x: vertical * sourceViewport.width,
+            y: horizontal * sourceViewport.height
+        )
+    }
+}
+
 /// A sampled neutral patch and its deterministic RGB correction. Storing the
 /// gains makes a photograph render identically even if the picker improves in
 /// a later JNL release.
