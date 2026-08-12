@@ -35,7 +35,13 @@ final class LibraryStore: ObservableObject {
     @Published var selectedRollID: UUID?
     @Published var selectedAssetID: UUID? {
         didSet {
-            if oldValue != selectedAssetID { whiteBalanceSampleGeneration &+= 1 }
+            guard oldValue != selectedAssetID else { return }
+            whiteBalanceSampleGeneration &+= 1
+            // Spatial coordinates and active mask IDs belong to one frame.
+            // Clear them immediately, before selection-driven thumbnail awaits.
+            spatialEditingMode = .none
+            selectedLocalAdjustmentID = nil
+            isEditingFilmAperture = false
         }
     }
     @Published var selectedAssetIDs: Set<UUID> = []
@@ -1345,6 +1351,10 @@ final class LibraryStore: ObservableObject {
 
     func toggleOriginalPreview() {
         guard selectedAsset != nil else { return }
+        if !isShowingOriginal {
+            finishSpatialEditing(silent: true)
+            isEditingFilmAperture = false
+        }
         isShowingOriginal.toggle()
         statusMessage = isShowingOriginal ? "正在显示未调整原片…" : "正在返回显影效果…"
         Task { [weak self] in

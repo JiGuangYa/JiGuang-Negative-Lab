@@ -384,12 +384,45 @@ public enum LocalAdjustmentProcessor {
         skinProtection: Double
     ) -> RGBValue {
         guard skinProtection > 0 else { return transformed }
-        let weight = 1 - clampUnit(skinProtection) * SkinToneProtection.confidence(for: original)
+        let restore = clampUnit(skinProtection) * SkinToneProtection.confidence(for: original)
+        guard restore > 0 else { return transformed }
+        let originalLinear = decodedExtendedSRGB(original)
+        let transformedLinear = decodedExtendedSRGB(transformed)
         return RGBValue(
-            red: original.red + (transformed.red - original.red) * weight,
-            green: original.green + (transformed.green - original.green) * weight,
-            blue: original.blue + (transformed.blue - original.blue) * weight
+            red: extendedSRGBEncode(
+                transformedLinear.red + (originalLinear.red - transformedLinear.red) * restore
+            ),
+            green: extendedSRGBEncode(
+                transformedLinear.green + (originalLinear.green - transformedLinear.green) * restore
+            ),
+            blue: extendedSRGBEncode(
+                transformedLinear.blue + (originalLinear.blue - transformedLinear.blue) * restore
+            )
         )
+    }
+
+    private static func decodedExtendedSRGB(_ color: RGBValue) -> RGBValue {
+        RGBValue(
+            red: extendedSRGBDecode(color.red),
+            green: extendedSRGBDecode(color.green),
+            blue: extendedSRGBDecode(color.blue)
+        )
+    }
+
+    private static func extendedSRGBDecode(_ encoded: Double) -> Double {
+        let value = finiteOr(encoded)
+        let magnitude = abs(value)
+        guard magnitude > 0.040_45 else { return value / 12.92 }
+        let linear = pow((magnitude + 0.055) / 1.055, 2.4)
+        return value < 0 ? -linear : linear
+    }
+
+    private static func extendedSRGBEncode(_ linear: Double) -> Double {
+        let value = finiteOr(linear)
+        let magnitude = abs(value)
+        guard magnitude > 0.003_130_8 else { return value * 12.92 }
+        let encoded = 1.055 * pow(magnitude, 1 / 2.4) - 0.055
+        return value < 0 ? -encoded : encoded
     }
 
     private static func apply(

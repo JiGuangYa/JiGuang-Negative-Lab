@@ -146,6 +146,27 @@ struct LocalAdjustmentTests {
         #expect(abs(protected.blue - transformed.blue) < 0.000_001)
     }
 
+    @Test("Skin protection blends creative effects in linear sRGB")
+    func skinProtectionUsesLinearBlend() {
+        let original = RGBValue(red: 0.72, green: 0.45, blue: 0.32)
+        let transformed = RGBValue(red: 0.12, green: 0.86, blue: 0.18)
+        let strength = 0.65
+        let restore = strength * SkinToneProtection.confidence(for: original)
+        let result = LocalAdjustmentProcessor.blendCreativeEffect(
+            original: original,
+            transformed: transformed,
+            skinProtection: strength
+        )
+
+        let expectedRed = encodeExtendedSRGB(
+            decodeExtendedSRGB(transformed.red) * (1 - restore)
+                + decodeExtendedSRGB(original.red) * restore
+        )
+        let encodedSpaceRed = transformed.red * (1 - restore) + original.red * restore
+        #expect(abs(result.red - expectedRed) < 0.000_001)
+        #expect(abs(result.red - encodedSpaceRed) > 0.001)
+    }
+
     @Test("Legacy adjustment JSON decodes without local fields")
     func legacyJSONCompatibility() throws {
         let json = """
@@ -283,5 +304,19 @@ struct LocalAdjustmentTests {
                 + pow(lhs.green - rhs.green, 2)
                 + pow(lhs.blue - rhs.blue, 2)
         )
+    }
+
+    private func decodeExtendedSRGB(_ value: Double) -> Double {
+        let magnitude = abs(value)
+        if magnitude <= 0.040_45 { return value / 12.92 }
+        let linear = pow((magnitude + 0.055) / 1.055, 2.4)
+        return value < 0 ? -linear : linear
+    }
+
+    private func encodeExtendedSRGB(_ value: Double) -> Double {
+        let magnitude = abs(value)
+        if magnitude <= 0.003_130_8 { return value * 12.92 }
+        let encoded = 1.055 * pow(magnitude, 1 / 2.4) - 0.055
+        return value < 0 ? -encoded : encoded
     }
 }
