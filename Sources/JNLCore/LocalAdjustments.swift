@@ -198,6 +198,8 @@ public struct LocalToneAdjustment: Codable, Hashable, Sendable {
 }
 
 public struct RadialLocalAdjustment: Codable, Hashable, Identifiable, Sendable {
+    public static let maximumCount = 8
+
     public var id: UUID
     public var name: String
     public var isEnabled: Bool
@@ -282,14 +284,20 @@ public enum LocalAdjustmentProcessor {
         var result = input.clamped
         let protection = clampUnit(skinProtection)
 
-        for entry in adjustments where entry.isEnabled && !entry.tone.isNeutral {
+        for entry in adjustments.prefix(RadialLocalAdjustment.maximumCount)
+        where entry.isEnabled && !entry.tone.isNeutral {
             let safe = entry.clamped
-            var weight = safe.mask.weight(at: point)
-            if protection > 0 {
-                weight *= 1 - protection * SkinToneProtection.confidence(for: result)
-            }
+            let weight = safe.mask.weight(at: point)
             guard weight > 0 else { continue }
-            result = apply(safe.tone, to: result, weight: weight)
+            let colorWeight = weight * (
+                1 - protection * SkinToneProtection.confidence(for: result)
+            )
+            result = apply(
+                safe.tone,
+                to: result,
+                toneWeight: weight,
+                colorWeight: colorWeight
+            )
         }
         return result.clamped
     }
@@ -310,32 +318,34 @@ public enum LocalAdjustmentProcessor {
     private static func apply(
         _ adjustment: LocalToneAdjustment,
         to input: RGBValue,
-        weight: Double
+        toneWeight: Double,
+        colorWeight: Double
     ) -> RGBValue {
         let safe = adjustment.clamped
-        let amount = clampUnit(weight)
-        let exposureScale = pow(2, safe.exposure * amount)
+        let toneAmount = clampUnit(toneWeight)
+        let colorAmount = clampUnit(colorWeight)
+        let exposureScale = pow(2, safe.exposure * toneAmount)
         var color = RGBValue(
             red: input.red * exposureScale,
             green: input.green * exposureScale,
             blue: input.blue * exposureScale
         )
 
-        let contrast = 1 + safe.contrast * amount
+        let contrast = 1 + safe.contrast * toneAmount
         color = RGBValue(
             red: (color.red - 0.5) * contrast + 0.5,
             green: (color.green - 0.5) * contrast + 0.5,
             blue: (color.blue - 0.5) * contrast + 0.5
         )
 
-        let warmth = safe.temperature * amount * 0.12
-        let magenta = safe.tint * amount * 0.08
+        let warmth = safe.temperature * colorAmount * 0.12
+        let magenta = safe.tint * colorAmount * 0.08
         color.red += warmth + magenta * 0.5
         color.green -= magenta
         color.blue -= warmth - magenta * 0.5
 
         let luma = color.red * 0.2126 + color.green * 0.7152 + color.blue * 0.0722
-        let saturation = 1 + safe.saturation * amount
+        let saturation = 1 + safe.saturation * colorAmount
         return RGBValue(
             red: luma + (color.red - luma) * saturation,
             green: luma + (color.green - luma) * saturation,

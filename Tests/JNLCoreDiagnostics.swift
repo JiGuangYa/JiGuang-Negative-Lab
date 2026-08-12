@@ -243,16 +243,43 @@ struct JNLCoreDiagnostics {
             asset.adjustments.rotationQuarterTurns = nil
 
             asset.filmAnalysis = frame.analysis
+            let sourceCenter = try sampleRGB(frame.image, x: 0.5, y: 0.5)
+            let sourceEdge = try sampleRGB(frame.image, x: 0.01, y: 0.01)
+            let whiteBalance = try await pipeline.sampleNeutralWhiteBalance(
+                for: asset,
+                at: NormalizedPoint(x: 0.5, y: 0.5)
+            )
+            asset.adjustments.neutralWhiteBalance = whiteBalance
+            asset.adjustments.localAdjustments = [
+                RadialLocalAdjustment(
+                    mask: RadialMask(
+                        center: NormalizedPoint(x: 0.5, y: 0.5),
+                        radiusX: 0.22,
+                        radiusY: 0.28,
+                        feather: 0.55
+                    ),
+                    tone: LocalToneAdjustment(
+                        exposure: 0.35,
+                        saturation: 0.18,
+                        temperature: 0.15
+                    )
+                )
+            ]
+            asset.adjustments.skinProtection = 0.72
+            let localizedFrame = try await pipeline.preview(for: asset, maxDimension: 900)
+            let localizedCenter = try sampleRGB(localizedFrame.image, x: 0.5, y: 0.5)
+            let localizedEdge = try sampleRGB(localizedFrame.image, x: 0.01, y: 0.01)
+            try require(colorDistance(sourceCenter, localizedCenter) > 4, "GPU 局部调整未改变主体画幅")
+            try require(colorDistance(sourceEdge, localizedEdge) <= 2, "GPU 局部调整不应改变齿孔边框")
+
             asset.adjustments.colorGrading = ThreeWayColorGrading(
                 shadows: TonalColorAdjustment(hueDegrees: 215, amount: 0.12),
                 midtones: TonalColorAdjustment(hueDegrees: 28, amount: 0.30),
                 highlights: TonalColorAdjustment(hueDegrees: 48, amount: 0.10)
             )
             let gradedFrame = try await pipeline.preview(for: asset, maxDimension: 900)
-            let sourceCenter = try sampleRGB(frame.image, x: 0.5, y: 0.5)
             let gradedCenter = try sampleRGB(gradedFrame.image, x: 0.5, y: 0.5)
-            try require(colorDistance(sourceCenter, gradedCenter) > 4, "GPU 三向调色未改变主体画幅")
-            let sourceEdge = try sampleRGB(frame.image, x: 0.01, y: 0.01)
+            try require(colorDistance(localizedCenter, gradedCenter) > 2, "GPU 三向调色未改变主体画幅")
             let gradedEdge = try sampleRGB(gradedFrame.image, x: 0.01, y: 0.01)
             try require(colorDistance(sourceEdge, gradedEdge) <= 2, "GPU 三向调色不应改变齿孔边框")
 
@@ -270,7 +297,7 @@ struct JNLCoreDiagnostics {
             )
             let lutCenter = try sampleRGB(lutFrame.image, x: 0.5, y: 0.5)
             let lutEdge = try sampleRGB(lutFrame.image, x: 0.01, y: 0.01)
-            try require(colorDistance(sourceCenter, lutCenter) > 4, "Cube LUT 未改变主体画幅")
+            try require(colorDistance(localizedCenter, lutCenter) > 4, "Cube LUT 未改变主体画幅")
             try require(colorDistance(sourceEdge, lutEdge) <= 2, "Cube LUT 不应改变齿孔边框")
 
             let exportFolder = FileManager.default.temporaryDirectory
@@ -334,7 +361,7 @@ struct JNLCoreDiagnostics {
             try require(tiffDepth == 16, "TIFF 导出位深不是 16-bit")
             try require(tiffProfile.localizedCaseInsensitiveContains("P3"), "TIFF 未嵌入 Display P3 配置")
             print("✓ 真实 NEF 解码、去色罩、齿孔保留和直方图检查通过")
-            print("✓ GPU 三向调色与 Cube LUT 主体蒙版检查通过")
+            print("✓ GPU 区域白平衡、局部蒙版、肤色保护、三向调色与 Cube LUT 检查通过")
             print("✓ 全尺寸 JPEG 与 16-bit Display P3 TIFF 导出检查通过")
         } else {
             print("– 未找到个人 NEF 样片，跳过真实 RAW 集成检查")

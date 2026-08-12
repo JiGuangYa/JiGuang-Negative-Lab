@@ -57,8 +57,49 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
         self.colorGrading = colorGrading
         self.colorLUT = colorLUT
         self.neutralWhiteBalance = neutralWhiteBalance
-        self.localAdjustments = localAdjustments
+        self.localAdjustments = Array(localAdjustments.prefix(RadialLocalAdjustment.maximumCount))
         self.skinProtection = min(1, max(0, skinProtection))
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case gammaScale
+        case saturation
+        case preserveSprockets
+        case borderTone
+        case colorGrading
+        case colorLUT
+        case neutralWhiteBalance
+        case localAdjustments
+        case skinProtection
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            gammaScale: try values.decodeIfPresent(Double.self, forKey: .gammaScale) ?? 0.88,
+            saturation: try values.decodeIfPresent(Double.self, forKey: .saturation)
+                ?? NegativeDevelopmentSettings.defaultSaturation,
+            preserveSprockets: try values.decodeIfPresent(Bool.self, forKey: .preserveSprockets) ?? true,
+            borderTone: try values.decodeIfPresent(NegativeBorderTone.self, forKey: .borderTone) ?? .warmWhite,
+            colorGrading: try values.decodeIfPresent(ThreeWayColorGrading.self, forKey: .colorGrading) ?? .neutral,
+            colorLUT: try values.decodeIfPresent(CubeLUT.self, forKey: .colorLUT),
+            neutralWhiteBalance: try values.decodeIfPresent(NeutralWhiteBalance.self, forKey: .neutralWhiteBalance),
+            localAdjustments: try values.decodeIfPresent([RadialLocalAdjustment].self, forKey: .localAdjustments) ?? [],
+            skinProtection: try values.decodeIfPresent(Double.self, forKey: .skinProtection) ?? 0
+        )
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(gammaScale, forKey: .gammaScale)
+        try values.encode(saturation, forKey: .saturation)
+        try values.encode(preserveSprockets, forKey: .preserveSprockets)
+        try values.encode(borderTone, forKey: .borderTone)
+        try values.encode(colorGrading, forKey: .colorGrading)
+        try values.encodeIfPresent(colorLUT, forKey: .colorLUT)
+        try values.encodeIfPresent(neutralWhiteBalance, forKey: .neutralWhiteBalance)
+        try values.encode(localAdjustments, forKey: .localAdjustments)
+        try values.encode(skinProtection, forKey: .skinProtection)
     }
 }
 

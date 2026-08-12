@@ -9,11 +9,17 @@ import UniformTypeIdentifiers
 enum ImagePipelineError: LocalizedError {
     case unsupportedImage(URL)
     case renderFailed
+    case whiteBalanceRequiresConversion
+    case invalidWhiteBalanceSample
+    case whiteBalanceSampleOutsideAperture
 
     var errorDescription: String? {
         switch self {
         case .unsupportedImage(let url): "无法读取图像：\(url.lastPathComponent)"
         case .renderFailed: "图像渲染失败"
+        case .whiteBalanceRequiresConversion: "请先完成一键去色罩，再取样白平衡"
+        case .invalidWhiteBalanceSample: "该区域过暗或已过曝，请选择有细节的中性区域"
+        case .whiteBalanceSampleOutsideAperture: "白平衡只能在主体画幅内取样"
         }
     }
 }
@@ -66,8 +72,12 @@ actor ImagePipeline {
     private let context: CIContext
     private let displayColorSpace = CGColorSpace(name: CGColorSpace.displayP3)!
     private let analysisColorSpace = CGColorSpace(name: CGColorSpace.linearSRGB)!
+    private let samplingColorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
     private let negativeKernel: CIColorKernel?
     private let gradingKernel: CIColorKernel?
+    private let whiteBalanceKernel: CIColorKernel?
+    private let localToneKernel: CIColorKernel?
+    private let skinProtectionKernel: CIColorKernel?
 
     init() {
         if let device = MTLCreateSystemDefaultDevice() {
@@ -85,6 +95,9 @@ actor ImagePipeline {
 
         negativeKernel = CIColorKernel(source: Self.negativeKernelSource)
         gradingKernel = CIColorKernel(source: Self.gradingKernelSource)
+        whiteBalanceKernel = CIColorKernel(source: Self.whiteBalanceKernelSource)
+        localToneKernel = CIColorKernel(source: Self.localToneKernelSource)
+        skinProtectionKernel = CIColorKernel(source: Self.skinProtectionKernelSource)
     }
 
     func thumbnail(
@@ -128,6 +141,83 @@ actor ImagePipeline {
             filmBase: rendered.analysis?.filmBase ?? .fallback,
             analysis: rendered.analysis
         )
+    }
+
+    /// Samples the converted positive before global/local corrections. The
+    /// returned deterministic gains are persisted in the photo rather than
+    /// recomputed during every render.
+    func sampleNeutralWhiteBalance(
+        for asset: FilmAsset,
+        at point: NormalizedPoint,
+        sampleRadius: Double = 0.012,
+        maxDimension: CGFloat = 1_800
+    ) throws -> NeutralWhiteBalance {
+        guard asset.isConverted else { throw ImagePipelineError.whiteBalanceRequiresConversion }
+        let source = try sourceImage(for: asset, maxDimension: maxDimension)
+        let analysis: FilmAnalysis
+        if let stored = asset.filmAnalysis, stored.version == FilmAnalysis.currentVersion {
+            analysis = stored
+        } else {
+            analysis = analyzeNegative(source)
+        }
+
+        let samplePoint = point.clamped()
+        let aperture = analysis.effectiveAperture.clamped()
+        guard samplePoint.x >= aperture.x, samplePoint.x <= aperture.maxX,
+              samplePoint.y >= aperture.y, samplePoint.y <= aperture.maxY else {
+            throw ImagePipelineError.whiteBalanceSampleOutsideAperture
+        }
+
+        let developed = developNegative(
+            source,
+            profile: NegativeProfile(analysis: analysis),
+            aperture: aperture,
+            adjustments: asset.adjustments
+        )
+        let extent = developed.extent
+        let radius = min(0.08, max(0.002, sampleRadius.isFinite ? sampleRadius : 0.012))
+        let apertureRect = CGRect(
+            x: extent.minX + extent.width * aperture.x,
+            y: extent.minY + extent.height * aperture.y,
+            width: extent.width * aperture.width,
+            height: extent.height * aperture.height
+        )
+        let sampleRect = CGRect(
+            x: extent.minX + extent.width * (samplePoint.x - radius),
+            y: extent.minY + extent.height * (samplePoint.y - radius),
+            width: extent.width * radius * 2,
+            height: extent.height * radius * 2
+        ).intersection(apertureRect).intersection(extent)
+        guard sampleRect.width >= 1, sampleRect.height >= 1 else {
+            throw ImagePipelineError.invalidWhiteBalanceSample
+        }
+
+        let average = developed.applyingFilter(
+            "CIAreaAverage",
+            parameters: [kCIInputExtentKey: CIVector(cgRect: sampleRect)]
+        )
+        var pixel = [UInt8](repeating: 0, count: 4)
+        context.render(
+            average,
+            toBitmap: &pixel,
+            rowBytes: 4,
+            bounds: average.extent,
+            format: .RGBA8,
+            colorSpace: samplingColorSpace
+        )
+        let sampledColor = RGBValue(
+            red: Double(pixel[0]) / 255,
+            green: Double(pixel[1]) / 255,
+            blue: Double(pixel[2]) / 255
+        )
+        guard let correction = NeutralWhiteBalanceSampler.correction(
+            at: samplePoint,
+            sampledColor: sampledColor,
+            sampleRadius: radius
+        ) else {
+            throw ImagePipelineError.invalidWhiteBalanceSample
+        }
+        return correction
     }
 
     func metadata(for url: URL) -> ImageMetadata {
@@ -336,6 +426,15 @@ actor ImagePipeline {
         }
 
         let adjustments = asset.adjustments
+        let aperture = analysis?.effectiveAperture ?? NormalizedRect(x: 0, y: 0, width: 1, height: 1)
+        if let correction = adjustments.neutralWhiteBalance {
+            image = applyNeutralWhiteBalance(
+                to: image,
+                correction: correction,
+                aperture: aperture,
+                limitToAperture: analysis != nil
+            )
+        }
         image = image
             .applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: adjustments.exposure])
             .applyingFilter(
@@ -367,7 +466,16 @@ actor ImagePipeline {
             )
         }
 
-        let aperture = analysis?.effectiveAperture ?? .nearlyFullFrame
+        image = applyLocalAdjustments(
+            to: image,
+            adjustments: adjustments.resolvedLocalAdjustments,
+            skinProtection: adjustments.resolvedSkinProtection,
+            aperture: aperture,
+            limitToAperture: analysis != nil
+        )
+
+        let creativeOriginal = image
+        let hasCreativeEffect = !adjustments.resolvedColorGrading.isNeutral || colorLook != nil
         image = applyColorGrading(
             to: image,
             grading: adjustments.resolvedColorGrading,
@@ -380,6 +488,15 @@ actor ImagePipeline {
                 cube: colorLook.cube,
                 aperture: aperture,
                 preserveSprockets: adjustments.preserveSprockets && analysis != nil
+            )
+        }
+        if hasCreativeEffect, adjustments.resolvedSkinProtection > 0 {
+            image = applySkinProtection(
+                original: creativeOriginal,
+                transformed: image,
+                strength: adjustments.resolvedSkinProtection,
+                aperture: aperture,
+                limitToAperture: analysis != nil
             )
         }
 
@@ -411,6 +528,90 @@ actor ImagePipeline {
         }
 
         return (image, analysis)
+    }
+
+    private func applyNeutralWhiteBalance(
+        to image: CIImage,
+        correction: NeutralWhiteBalance,
+        aperture: NormalizedRect,
+        limitToAperture: Bool
+    ) -> CIImage {
+        guard let whiteBalanceKernel else { return image }
+        let extent = image.extent
+        let gains = correction.effectiveGains
+        return whiteBalanceKernel.apply(
+            extent: extent,
+            arguments: [
+                image,
+                CIVector(x: gains.red, y: gains.green, z: gains.blue, w: 1),
+                CIVector(x: extent.minX, y: extent.minY, z: extent.width, w: extent.height),
+                CIVector(x: aperture.x, y: aperture.y, z: aperture.width, w: aperture.height),
+                limitToAperture ? 1.0 : 0.0
+            ]
+        ) ?? image
+    }
+
+    private func applyLocalAdjustments(
+        to image: CIImage,
+        adjustments: [RadialLocalAdjustment],
+        skinProtection: Double,
+        aperture: NormalizedRect,
+        limitToAperture: Bool
+    ) -> CIImage {
+        guard let localToneKernel else { return image }
+        let extent = image.extent
+        var output = image
+        for entry in adjustments.prefix(RadialLocalAdjustment.maximumCount)
+        where entry.isEnabled && !entry.tone.isNeutral {
+            let safe = entry.clamped
+            output = localToneKernel.apply(
+                extent: extent,
+                arguments: [
+                    output,
+                    CIVector(x: extent.minX, y: extent.minY, z: extent.width, w: extent.height),
+                    CIVector(x: aperture.x, y: aperture.y, z: aperture.width, w: aperture.height),
+                    limitToAperture ? 1.0 : 0.0,
+                    CIVector(
+                        x: safe.mask.center.x,
+                        y: safe.mask.center.y,
+                        z: safe.mask.radiusX,
+                        w: safe.mask.radiusY
+                    ),
+                    safe.mask.feather,
+                    CIVector(
+                        x: safe.tone.exposure,
+                        y: safe.tone.contrast,
+                        z: safe.tone.saturation,
+                        w: safe.tone.temperature
+                    ),
+                    safe.tone.tint,
+                    skinProtection
+                ]
+            ) ?? output
+        }
+        return output
+    }
+
+    private func applySkinProtection(
+        original: CIImage,
+        transformed: CIImage,
+        strength: Double,
+        aperture: NormalizedRect,
+        limitToAperture: Bool
+    ) -> CIImage {
+        guard let skinProtectionKernel else { return transformed }
+        let extent = original.extent
+        return skinProtectionKernel.apply(
+            extent: extent,
+            arguments: [
+                original,
+                transformed,
+                min(1, max(0, strength)),
+                CIVector(x: extent.minX, y: extent.minY, z: extent.width, w: extent.height),
+                CIVector(x: aperture.x, y: aperture.y, z: aperture.width, w: aperture.height),
+                limitToAperture ? 1.0 : 0.0
+            ]
+        ) ?? transformed
     }
 
     private func applyColorGrading(
@@ -719,6 +920,205 @@ actor ImagePipeline {
             step(vec3(0.04045), perceptual)
         );
         return vec4(outputLinear, pixel.a);
+    }
+    """
+
+    private static let whiteBalanceKernelSource = """
+    kernel vec4 jnlNeutralWhiteBalance(
+        __sample pixel,
+        vec4 gains,
+        vec4 bounds,
+        vec4 aperture,
+        float limitToAperture
+    ) {
+        vec2 uv = (destCoord() - bounds.xy) / bounds.zw;
+        if (limitToAperture > 0.5 &&
+            (uv.x < aperture.x || uv.x > aperture.x + aperture.z ||
+             uv.y < aperture.y || uv.y > aperture.y + aperture.w)) return pixel;
+
+        vec3 linear = max(pixel.rgb, vec3(0.0));
+        vec3 perceptual = mix(
+            linear * 12.92,
+            1.055 * pow(linear, vec3(1.0 / 2.4)) - 0.055,
+            step(vec3(0.0031308), linear)
+        );
+        perceptual = clamp(perceptual * gains.rgb, 0.0, 1.0);
+        vec3 outputLinear = mix(
+            perceptual / 12.92,
+            pow((perceptual + 0.055) / 1.055, vec3(2.4)),
+            step(vec3(0.04045), perceptual)
+        );
+        return vec4(outputLinear, pixel.a);
+    }
+    """
+
+    private static let localToneKernelSource = """
+    float jnlSmooth(float value) {
+        float t = clamp(value, 0.0, 1.0);
+        return t * t * (3.0 - 2.0 * t);
+    }
+
+    float jnlDescending(float value, float fullUntil, float zeroAt) {
+        return 1.0 - jnlSmooth((value - fullUntil) / max(0.000001, zeroAt - fullUntil));
+    }
+
+    float jnlBand(float value, float lowerZero, float lowerFull, float upperFull, float upperZero) {
+        float rising = jnlSmooth((value - lowerZero) / max(0.000001, lowerFull - lowerZero));
+        float falling = 1.0 - jnlSmooth((value - upperFull) / max(0.000001, upperZero - upperFull));
+        return clamp(min(rising, falling), 0.0, 1.0);
+    }
+
+    float jnlSkin(vec3 color) {
+        float maximum = max(color.r, max(color.g, color.b));
+        float minimum = min(color.r, min(color.g, color.b));
+        float chroma = maximum - minimum;
+        if (maximum <= 0.06 || maximum >= 0.985 || chroma <= 0.015) return 0.0;
+
+        float hue = 0.0;
+        if (maximum == color.r) hue = 60.0 * mod((color.g - color.b) / chroma, 6.0);
+        else if (maximum == color.g) hue = 60.0 * ((color.b - color.r) / chroma + 2.0);
+        else hue = 60.0 * ((color.r - color.g) / chroma + 4.0);
+        if (hue < 0.0) hue += 360.0;
+        float hueDistance = min(abs(hue - 24.0), 360.0 - abs(hue - 24.0));
+        float hueScore = jnlDescending(hueDistance, 12.0, 48.0);
+
+        float saturation = chroma / max(maximum, 0.000001);
+        float saturationScore = jnlBand(saturation, 0.025, 0.09, 0.68, 0.92);
+        float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
+        float lumaScore = jnlBand(luma, 0.035, 0.10, 0.88, 0.98);
+        float cb = 0.5 - 0.168736 * color.r - 0.331264 * color.g + 0.5 * color.b;
+        float cr = 0.5 + 0.5 * color.r - 0.418688 * color.g - 0.081312 * color.b;
+        float ellipse = sqrt(pow((cb - 0.42) / 0.16, 2.0) + pow((cr - 0.595) / 0.13, 2.0));
+        return clamp(hueScore * saturationScore * lumaScore * jnlDescending(ellipse, 0.42, 1.18), 0.0, 1.0);
+    }
+
+    kernel vec4 jnlLocalTone(
+        __sample pixel,
+        vec4 bounds,
+        vec4 aperture,
+        float limitToAperture,
+        vec4 ellipse,
+        float feather,
+        vec4 tone,
+        float tint,
+        float skinProtection
+    ) {
+        vec2 uv = (destCoord() - bounds.xy) / bounds.zw;
+        if (limitToAperture > 0.5 &&
+            (uv.x < aperture.x || uv.x > aperture.x + aperture.z ||
+             uv.y < aperture.y || uv.y > aperture.y + aperture.w)) return pixel;
+
+        vec2 delta = (uv - ellipse.xy) / max(ellipse.zw, vec2(0.015));
+        float distance = length(delta);
+        if (distance >= 1.0) return pixel;
+        float innerEdge = 1.0 - clamp(feather, 0.0, 1.0);
+        float weight = distance <= innerEdge || feather <= 0.000001
+            ? 1.0
+            : jnlSmooth((1.0 - distance) / feather);
+
+        vec3 linear = max(pixel.rgb, vec3(0.0));
+        vec3 color = mix(
+            linear * 12.92,
+            1.055 * pow(linear, vec3(1.0 / 2.4)) - 0.055,
+            step(vec3(0.0031308), linear)
+        );
+        float colorWeight = weight * (1.0 - clamp(skinProtection, 0.0, 1.0) * jnlSkin(color));
+
+        color *= pow(2.0, clamp(tone.x, -2.0, 2.0) * weight);
+        float contrast = 1.0 + clamp(tone.y, -1.0, 1.0) * weight;
+        color = (color - vec3(0.5)) * contrast + vec3(0.5);
+        float warmth = clamp(tone.w, -1.0, 1.0) * colorWeight * 0.12;
+        float magenta = clamp(tint, -1.0, 1.0) * colorWeight * 0.08;
+        color += vec3(warmth + magenta * 0.5, -magenta, -warmth + magenta * 0.5);
+        float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
+        color = vec3(luma) + (color - vec3(luma)) * (1.0 + clamp(tone.z, -1.0, 1.0) * colorWeight);
+        color = clamp(color, 0.0, 1.0);
+
+        vec3 outputLinear = mix(
+            color / 12.92,
+            pow((color + 0.055) / 1.055, vec3(2.4)),
+            step(vec3(0.04045), color)
+        );
+        return vec4(outputLinear, pixel.a);
+    }
+    """
+
+    private static let skinProtectionKernelSource = """
+    float jnlProtectSmooth(float value) {
+        float t = clamp(value, 0.0, 1.0);
+        return t * t * (3.0 - 2.0 * t);
+    }
+
+    float jnlProtectDescending(float value, float fullUntil, float zeroAt) {
+        return 1.0 - jnlProtectSmooth((value - fullUntil) / max(0.000001, zeroAt - fullUntil));
+    }
+
+    float jnlProtectBand(float value, float lowerZero, float lowerFull, float upperFull, float upperZero) {
+        float rising = jnlProtectSmooth((value - lowerZero) / max(0.000001, lowerFull - lowerZero));
+        float falling = 1.0 - jnlProtectSmooth((value - upperFull) / max(0.000001, upperZero - upperFull));
+        return clamp(min(rising, falling), 0.0, 1.0);
+    }
+
+    float jnlProtectSkin(vec3 color) {
+        float maximum = max(color.r, max(color.g, color.b));
+        float minimum = min(color.r, min(color.g, color.b));
+        float chroma = maximum - minimum;
+        if (maximum <= 0.06 || maximum >= 0.985 || chroma <= 0.015) return 0.0;
+        float hue = 0.0;
+        if (maximum == color.r) hue = 60.0 * mod((color.g - color.b) / chroma, 6.0);
+        else if (maximum == color.g) hue = 60.0 * ((color.b - color.r) / chroma + 2.0);
+        else hue = 60.0 * ((color.r - color.g) / chroma + 4.0);
+        if (hue < 0.0) hue += 360.0;
+        float hueDistance = min(abs(hue - 24.0), 360.0 - abs(hue - 24.0));
+        float hueScore = jnlProtectDescending(hueDistance, 12.0, 48.0);
+        float saturation = chroma / max(maximum, 0.000001);
+        float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
+        float cb = 0.5 - 0.168736 * color.r - 0.331264 * color.g + 0.5 * color.b;
+        float cr = 0.5 + 0.5 * color.r - 0.418688 * color.g - 0.081312 * color.b;
+        float ellipse = sqrt(pow((cb - 0.42) / 0.16, 2.0) + pow((cr - 0.595) / 0.13, 2.0));
+        return clamp(
+            hueScore *
+            jnlProtectBand(saturation, 0.025, 0.09, 0.68, 0.92) *
+            jnlProtectBand(luma, 0.035, 0.10, 0.88, 0.98) *
+            jnlProtectDescending(ellipse, 0.42, 1.18),
+            0.0,
+            1.0
+        );
+    }
+
+    kernel vec4 jnlSkinProtection(
+        __sample originalPixel,
+        __sample transformedPixel,
+        float strength,
+        vec4 bounds,
+        vec4 aperture,
+        float limitToAperture
+    ) {
+        vec2 uv = (destCoord() - bounds.xy) / bounds.zw;
+        if (limitToAperture > 0.5 &&
+            (uv.x < aperture.x || uv.x > aperture.x + aperture.z ||
+             uv.y < aperture.y || uv.y > aperture.y + aperture.w)) return transformedPixel;
+
+        vec3 originalLinear = max(originalPixel.rgb, vec3(0.0));
+        vec3 transformedLinear = max(transformedPixel.rgb, vec3(0.0));
+        vec3 original = mix(
+            originalLinear * 12.92,
+            1.055 * pow(originalLinear, vec3(1.0 / 2.4)) - 0.055,
+            step(vec3(0.0031308), originalLinear)
+        );
+        vec3 transformed = mix(
+            transformedLinear * 12.92,
+            1.055 * pow(transformedLinear, vec3(1.0 / 2.4)) - 0.055,
+            step(vec3(0.0031308), transformedLinear)
+        );
+        float weight = 1.0 - clamp(strength, 0.0, 1.0) * jnlProtectSkin(original);
+        vec3 outputColor = clamp(mix(original, transformed, weight), 0.0, 1.0);
+        vec3 outputLinear = mix(
+            outputColor / 12.92,
+            pow((outputColor + 0.055) / 1.055, vec3(2.4)),
+            step(vec3(0.04045), outputColor)
+        );
+        return vec4(outputLinear, transformedPixel.a);
     }
     """
 }

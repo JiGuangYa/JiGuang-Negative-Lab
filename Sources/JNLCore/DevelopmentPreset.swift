@@ -115,7 +115,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     }
 
     public var resolvedLocalAdjustments: [RadialLocalAdjustment] {
-        localAdjustments ?? []
+        Array((localAdjustments ?? []).prefix(RadialLocalAdjustment.maximumCount))
     }
 
     public var resolvedSkinProtection: Double {

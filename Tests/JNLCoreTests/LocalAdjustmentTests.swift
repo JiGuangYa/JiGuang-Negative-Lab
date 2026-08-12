@@ -109,6 +109,25 @@ struct LocalAdjustmentTests {
         #expect(decoded.neutralWhiteBalance == nil)
         #expect(decoded.resolvedLocalAdjustments.isEmpty)
         #expect(decoded.resolvedSkinProtection == 0)
+
+        let legacySettings = """
+        {
+          "gammaScale": 0.9, "saturation": 0.42,
+          "preserveSprockets": true, "borderTone": "warmWhite",
+          "colorGrading": {
+            "shadows": {"hueDegrees": 0, "amount": 0},
+            "midtones": {"hueDegrees": 0, "amount": 0},
+            "highlights": {"hueDegrees": 0, "amount": 0}
+          }
+        }
+        """
+        let settings = try JSONDecoder().decode(
+            NegativeDevelopmentSettings.self,
+            from: Data(legacySettings.utf8)
+        )
+        #expect(settings.localAdjustments.isEmpty)
+        #expect(settings.neutralWhiteBalance == nil)
+        #expect(settings.skinProtection == 0)
     }
 
     @Test("Applying a reusable preset preserves per-frame local corrections")
