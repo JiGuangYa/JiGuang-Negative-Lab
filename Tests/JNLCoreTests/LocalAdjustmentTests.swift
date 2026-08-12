@@ -1,0 +1,213 @@
+import Foundation
+import JNLCore
+import Testing
+
+@Suite("JNLCore local adjustments")
+struct LocalAdjustmentTests {
+    @Test("Normalized points round trip through display orientation")
+    func pointOrientationRoundTrip() {
+        let source = NormalizedPoint(x: 0.17, y: 0.73)
+        for turns in -4...4 {
+            for flipped in [false, true] {
+                let display = source
+                    .verticallyFlipped()
+                    .oriented(quarterTurns: turns, horizontallyFlipped: flipped)
+                let restored = display
+                    .unoriented(quarterTurns: turns, horizontallyFlipped: flipped)
+                    .verticallyFlipped()
+                #expect(abs(restored.x - source.x) < 0.000_001)
+                #expect(abs(restored.y - source.y) < 0.000_001)
+            }
+        }
+    }
+
+    @Test("Radial masks have a smooth deterministic feather")
+    func radialMaskWeights() {
+        let mask = RadialMask(
+            center: .center,
+            radiusX: 0.4,
+            radiusY: 0.2,
+            feather: 0.5
+        )
+        #expect(mask.weight(at: .center) == 1)
+        #expect(abs(mask.weight(at: NormalizedPoint(x: 0.8, y: 0.5)) - 0.5) < 0.000_001)
+        #expect(mask.weight(at: NormalizedPoint(x: 0.9, y: 0.5)) == 0)
+        #expect(mask.weight(at: NormalizedPoint(x: 0.5, y: 0.7)) == 0)
+    }
+
+    @Test("Neutral picker balances a valid patch and rejects clipped samples")
+    func neutralWhiteBalance() throws {
+        let sample = RGBValue(red: 0.8, green: 0.4, blue: 0.2)
+        let correction = try #require(
+            NeutralWhiteBalanceSampler.correction(at: .center, sampledColor: sample)
+        )
+        let balanced = LocalAdjustmentProcessor.applyNeutralWhiteBalance(
+            to: sample,
+            correction: correction
+        )
+
+        #expect(abs(balanced.red - balanced.green) < 0.000_001)
+        #expect(abs(balanced.green - balanced.blue) < 0.000_001)
+        #expect(NeutralWhiteBalanceSampler.correction(
+            at: .center,
+            sampledColor: RGBValue(red: 1, green: 1, blue: 1)
+        ) == nil)
+        #expect(NeutralWhiteBalanceSampler.correction(
+            at: .center,
+            sampledColor: RGBValue(red: 0, green: 0, blue: 0)
+        ) == nil)
+    }
+
+    @Test("Local tone changes only masked pixels and skin protection attenuates it")
+    func maskedToneAndSkinProtection() {
+        let adjustment = RadialLocalAdjustment(
+            mask: RadialMask(center: .center, radiusX: 0.3, radiusY: 0.3, feather: 0.5),
+            tone: LocalToneAdjustment(exposure: 1, temperature: -0.5)
+        )
+        let skin = RGBValue(red: 0.72, green: 0.45, blue: 0.32)
+        let outside = LocalAdjustmentProcessor.apply(
+            to: skin,
+            at: NormalizedPoint(x: 0.05, y: 0.05),
+            adjustments: [adjustment]
+        )
+        let unprotected = LocalAdjustmentProcessor.apply(
+            to: skin,
+            at: .center,
+            adjustments: [adjustment]
+        )
+        let protected = LocalAdjustmentProcessor.apply(
+            to: skin,
+            at: .center,
+            adjustments: [adjustment],
+            skinProtection: 1
+        )
+
+        #expect(outside == skin)
+        #expect(unprotected != skin)
+        #expect(colorDistance(protected, skin) < colorDistance(unprotected, skin))
+        #expect(SkinToneProtection.confidence(for: skin) > 0.5)
+        #expect(SkinToneProtection.confidence(
+            for: RGBValue(red: 0.18, green: 0.32, blue: 0.82)
+        ) < 0.05)
+    }
+
+    @Test("Legacy adjustment JSON decodes without local fields")
+    func legacyJSONCompatibility() throws {
+        let json = """
+        {
+          "exposure": 0.25, "contrast": 0.08, "highlights": -0.2,
+          "shadows": 0.15, "whites": 0.08, "blacks": -0.06,
+          "temperature": 200, "tint": 5, "saturation": 0,
+          "gamma": 0.88, "preserveSprockets": true,
+          "borderTone": "warmWhite"
+        }
+        """
+        let decoded = try JSONDecoder().decode(
+            FilmAdjustments.self,
+            from: Data(json.utf8)
+        )
+        #expect(decoded.neutralWhiteBalance == nil)
+        #expect(decoded.resolvedLocalAdjustments.isEmpty)
+        #expect(decoded.resolvedSkinProtection == 0)
+    }
+
+    @Test("Applying a reusable preset preserves per-frame local corrections")
+    func presetPreservesLocalCorrections() {
+        let local = RadialLocalAdjustment(
+            id: UUID(uuidString: "14000000-0000-0000-0000-000000000001")!,
+            mask: RadialMask(center: NormalizedPoint(x: 0.2, y: 0.8))
+        )
+        let whiteBalance = NeutralWhiteBalance(
+            point: NormalizedPoint(x: 0.3, y: 0.7),
+            sampledColor: RGBValue(red: 0.5, green: 0.4, blue: 0.3),
+            gains: RGBValue(red: 0.8, green: 1, blue: 1.2)
+        )
+        let source = FilmAdjustments(
+            neutralWhiteBalance: whiteBalance,
+            localAdjustments: [local],
+            skinProtection: 0.7
+        )
+        let applied = source.applyingPreset(DevelopmentPresetCatalog.builtIn[1].adjustments)
+
+        #expect(applied.neutralWhiteBalance == whiteBalance)
+        #expect(applied.localAdjustments == [local])
+        #expect(applied.skinProtection == 0.7)
+        #expect(applied.matchesPreset(DevelopmentPresetCatalog.builtIn[1].adjustments))
+    }
+
+    @Test("Reusable presets and virtual frames scrub unsafe spatial values")
+    func spatialValueScrubbing() {
+        let source = FilmAdjustments(
+            rotationQuarterTurns: 2,
+            isHorizontallyFlipped: true,
+            neutralWhiteBalance: NeutralWhiteBalance(
+                point: .center,
+                sampledColor: RGBValue(red: 0.4, green: 0.5, blue: 0.6),
+                gains: RGBValue(red: 1.2, green: 1, blue: 0.8)
+            ),
+            localAdjustments: [RadialLocalAdjustment()],
+            skinProtection: 0.6
+        )
+        let preset = source.reusablePresetAdjustments
+        #expect(preset.rotationQuarterTurns == nil)
+        #expect(preset.isHorizontallyFlipped == nil)
+        #expect(preset.neutralWhiteBalance == nil)
+        #expect(preset.localAdjustments == nil)
+        #expect(preset.skinProtection == nil)
+
+        let child = source.adjustmentsForVirtualFrame
+        #expect(child.rotationQuarterTurns == 2)
+        #expect(child.isHorizontallyFlipped == true)
+        #expect(child.neutralWhiteBalance == nil)
+        #expect(child.localAdjustments == nil)
+        #expect(child.skinProtection == nil)
+    }
+
+    @Test("CPU development keeps white balance and local masks inside the aperture")
+    func sharedDeveloperApertureBoundary() throws {
+        let image = try RGBA8Image(
+            width: 3,
+            height: 1,
+            pixels: [
+                128, 128, 128, 255,
+                128, 128, 128, 255,
+                128, 128, 128, 255
+            ]
+        )
+        let analysis = FilmAnalysis(
+            aperture: NormalizedRect(x: 1.0 / 3.0, y: 0, width: 2.0 / 3.0, height: 1),
+            low: RGBValue(red: 0.2, green: 0.2, blue: 0.2),
+            high: RGBValue(red: 0.8, green: 0.8, blue: 0.8),
+            channelGamma: RGBValue(red: 1, green: 1, blue: 1),
+            filmBase: .fallback,
+            confidence: 1,
+            apertureSampleCount: 1,
+            filmBaseSampleCount: 1
+        )
+        let local = RadialLocalAdjustment(
+            mask: RadialMask(center: NormalizedPoint(x: 0.5, y: 0.5), radiusX: 0.3, radiusY: 1, feather: 0),
+            tone: LocalToneAdjustment(exposure: 1)
+        )
+        let output = try NegativeDeveloper.develop(
+            image,
+            analysis: analysis,
+            settings: NegativeDevelopmentSettings(
+                gammaScale: 1,
+                saturation: 1,
+                preserveSprockets: true,
+                localAdjustments: [local]
+            )
+        )
+
+        #expect(Array(output.pixels[0..<3]) == [34, 31, 29])
+        #expect(output.pixels[4] > output.pixels[8])
+    }
+
+    private func colorDistance(_ lhs: RGBValue, _ rhs: RGBValue) -> Double {
+        sqrt(
+            pow(lhs.red - rhs.red, 2)
+                + pow(lhs.green - rhs.green, 2)
+                + pow(lhs.blue - rhs.blue, 2)
+        )
+    }
+}

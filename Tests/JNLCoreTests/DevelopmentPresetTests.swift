@@ -34,12 +34,14 @@ struct DevelopmentPresetTests {
         #expect(applied.matchesPreset(look))
     }
 
-    @Test("Preset matching ignores only orientation")
-    func presetMatchingIgnoresOnlyOrientation() {
+    @Test("Preset matching ignores frame-specific geometry and local corrections")
+    func presetMatchingIgnoresFrameSpecificCorrections() {
         let preset = DevelopmentPresetCatalog.builtIn[1].adjustments
         var oriented = preset
         oriented.rotationQuarterTurns = 1
         oriented.isHorizontallyFlipped = true
+        oriented.localAdjustments = [RadialLocalAdjustment()]
+        oriented.skinProtection = 0.65
         #expect(oriented.matchesPreset(preset))
 
         oriented.exposure += 0.01

@@ -35,6 +35,9 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
     public var borderTone: NegativeBorderTone
     public var colorGrading: ThreeWayColorGrading
     public var colorLUT: CubeLUT?
+    public var neutralWhiteBalance: NeutralWhiteBalance?
+    public var localAdjustments: [RadialLocalAdjustment]
+    public var skinProtection: Double
 
     public init(
         gammaScale: Double = 0.88,
@@ -42,7 +45,10 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
         preserveSprockets: Bool = true,
         borderTone: NegativeBorderTone = .warmWhite,
         colorGrading: ThreeWayColorGrading = .neutral,
-        colorLUT: CubeLUT? = nil
+        colorLUT: CubeLUT? = nil,
+        neutralWhiteBalance: NeutralWhiteBalance? = nil,
+        localAdjustments: [RadialLocalAdjustment] = [],
+        skinProtection: Double = 0
     ) {
         self.gammaScale = gammaScale
         self.saturation = saturation
@@ -50,6 +56,9 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
         self.borderTone = borderTone
         self.colorGrading = colorGrading
         self.colorLUT = colorLUT
+        self.neutralWhiteBalance = neutralWhiteBalance
+        self.localAdjustments = localAdjustments
+        self.skinProtection = min(1, max(0, skinProtection))
     }
 }
 
@@ -128,11 +137,26 @@ public enum NegativeDeveloper {
                         green: clamp(luma + saturation * (positive.green - luma)),
                         blue: clamp(luma + saturation * (positive.blue - luma))
                     )
+                    let whiteBalanced = LocalAdjustmentProcessor.applyNeutralWhiteBalance(
+                        to: saturated,
+                        correction: settings.neutralWhiteBalance
+                    )
+                    let locallyAdjusted = LocalAdjustmentProcessor.apply(
+                        to: whiteBalanced,
+                        at: NormalizedPoint(x: normalizedX, y: normalizedY),
+                        adjustments: settings.localAdjustments,
+                        skinProtection: settings.skinProtection
+                    )
                     let graded = ThreeWayColorGrader.grade(
-                        saturated,
+                        locallyAdjusted,
                         grading: settings.colorGrading
                     )
-                    result = settings.colorLUT?.sample(graded) ?? graded
+                    let transformed = settings.colorLUT?.sample(graded) ?? graded
+                    result = LocalAdjustmentProcessor.blendCreativeEffect(
+                        original: locallyAdjusted,
+                        transformed: transformed,
+                        skinProtection: settings.skinProtection
+                    )
                 }
 
                 output[offset] = byte(result.red)

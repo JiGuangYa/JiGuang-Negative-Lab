@@ -1,0 +1,387 @@
+import Foundation
+
+/// A point in source-image space. Like `NormalizedRect`, the origin is at the
+/// bottom-left so the same values can be passed to Core Image and Windows.
+public struct NormalizedPoint: Codable, Hashable, Sendable {
+    public var x: Double
+    public var y: Double
+
+    public init(x: Double, y: Double) {
+        self.x = x
+        self.y = y
+    }
+
+    public static let center = NormalizedPoint(x: 0.5, y: 0.5)
+
+    public func clamped() -> NormalizedPoint {
+        NormalizedPoint(x: clampUnit(x), y: clampUnit(y))
+    }
+
+    public func verticallyFlipped() -> NormalizedPoint {
+        let point = clamped()
+        return NormalizedPoint(x: point.x, y: 1 - point.y)
+    }
+
+    public func oriented(quarterTurns: Int, horizontallyFlipped: Bool) -> NormalizedPoint {
+        let point = clamped()
+        let turns = ((quarterTurns % 4) + 4) % 4
+        var rotated: NormalizedPoint
+        switch turns {
+        case 1:
+            rotated = NormalizedPoint(x: 1 - point.y, y: point.x)
+        case 2:
+            rotated = NormalizedPoint(x: 1 - point.x, y: 1 - point.y)
+        case 3:
+            rotated = NormalizedPoint(x: point.y, y: 1 - point.x)
+        default:
+            rotated = point
+        }
+        if horizontallyFlipped { rotated.x = 1 - rotated.x }
+        return rotated.clamped()
+    }
+
+    public func unoriented(quarterTurns: Int, horizontallyFlipped: Bool) -> NormalizedPoint {
+        var point = clamped()
+        if horizontallyFlipped { point.x = 1 - point.x }
+        return point.oriented(quarterTurns: -quarterTurns, horizontallyFlipped: false)
+    }
+}
+
+/// A sampled neutral patch and its deterministic RGB correction. Storing the
+/// gains makes a photograph render identically even if the picker improves in
+/// a later JNL release.
+public struct NeutralWhiteBalance: Codable, Hashable, Sendable {
+    public var point: NormalizedPoint
+    public var sampledColor: RGBValue
+    public var gains: RGBValue
+    public var strength: Double
+    public var sampleRadius: Double
+
+    public init(
+        point: NormalizedPoint,
+        sampledColor: RGBValue,
+        gains: RGBValue,
+        strength: Double = 1,
+        sampleRadius: Double = 0.012
+    ) {
+        self.point = point.clamped()
+        self.sampledColor = sampledColor.clamped
+        self.gains = gains.clamped(to: 0.25...4)
+        self.strength = clampUnit(strength)
+        self.sampleRadius = min(0.08, max(0.002, finiteOr(sampleRadius, fallback: 0.012)))
+    }
+
+    public var effectiveGains: RGBValue {
+        let amount = clampUnit(strength)
+        return RGBValue(
+            red: 1 + (gains.red - 1) * amount,
+            green: 1 + (gains.green - 1) * amount,
+            blue: 1 + (gains.blue - 1) * amount
+        )
+    }
+}
+
+public enum NeutralWhiteBalanceSampler {
+    /// Returns nil for clipped or nearly black patches because those samples do
+    /// not contain enough chroma information for a stable neutral correction.
+    public static func correction(
+        at point: NormalizedPoint,
+        sampledColor: RGBValue,
+        strength: Double = 1,
+        sampleRadius: Double = 0.012
+    ) -> NeutralWhiteBalance? {
+        let color = sampledColor.clamped
+        guard color.average > 0.025, max(color.red, color.green, color.blue) < 0.985 else {
+            return nil
+        }
+
+        let floor = 0.015
+        let target = pow(
+            max(floor, color.red) * max(floor, color.green) * max(floor, color.blue),
+            1.0 / 3.0
+        )
+        let gains = RGBValue(
+            red: target / max(floor, color.red),
+            green: target / max(floor, color.green),
+            blue: target / max(floor, color.blue)
+        ).clamped(to: 0.25...4)
+
+        return NeutralWhiteBalance(
+            point: point,
+            sampledColor: color,
+            gains: gains,
+            strength: strength,
+            sampleRadius: sampleRadius
+        )
+    }
+}
+
+public struct RadialMask: Codable, Hashable, Sendable {
+    public var center: NormalizedPoint
+    public var radiusX: Double
+    public var radiusY: Double
+    public var feather: Double
+
+    public init(
+        center: NormalizedPoint = .center,
+        radiusX: Double = 0.24,
+        radiusY: Double = 0.32,
+        feather: Double = 0.55
+    ) {
+        self.center = center.clamped()
+        self.radiusX = min(1, max(0.015, finiteOr(radiusX, fallback: 0.24)))
+        self.radiusY = min(1, max(0.015, finiteOr(radiusY, fallback: 0.32)))
+        self.feather = clampUnit(feather)
+    }
+
+    public var clamped: RadialMask {
+        RadialMask(center: center, radiusX: radiusX, radiusY: radiusY, feather: feather)
+    }
+
+    /// Smooth elliptical weight in source-image coordinates.
+    public func weight(at point: NormalizedPoint) -> Double {
+        let safe = clamped
+        let dx = (point.x - safe.center.x) / safe.radiusX
+        let dy = (point.y - safe.center.y) / safe.radiusY
+        let distance = sqrt(dx * dx + dy * dy)
+        guard distance < 1 - 0.000_000_001 else { return 0 }
+        let innerEdge = 1 - safe.feather
+        guard safe.feather > 0.000_001, distance > innerEdge else { return 1 }
+        let t = clampUnit((1 - distance) / safe.feather)
+        return t * t * (3 - 2 * t)
+    }
+}
+
+public struct LocalToneAdjustment: Codable, Hashable, Sendable {
+    public var exposure: Double
+    public var contrast: Double
+    public var saturation: Double
+    /// Normalized warm/cool correction in -1...1.
+    public var temperature: Double
+    /// Normalized green/magenta correction in -1...1.
+    public var tint: Double
+
+    public init(
+        exposure: Double = 0.35,
+        contrast: Double = 0,
+        saturation: Double = 0,
+        temperature: Double = 0,
+        tint: Double = 0
+    ) {
+        self.exposure = exposure
+        self.contrast = contrast
+        self.saturation = saturation
+        self.temperature = temperature
+        self.tint = tint
+    }
+
+    public static let neutral = LocalToneAdjustment(exposure: 0)
+
+    public var clamped: LocalToneAdjustment {
+        LocalToneAdjustment(
+            exposure: min(2, max(-2, finiteOr(exposure))),
+            contrast: min(1, max(-1, finiteOr(contrast))),
+            saturation: min(1, max(-1, finiteOr(saturation))),
+            temperature: min(1, max(-1, finiteOr(temperature))),
+            tint: min(1, max(-1, finiteOr(tint)))
+        )
+    }
+
+    public var isNeutral: Bool {
+        let safe = clamped
+        return safe.exposure == 0
+            && safe.contrast == 0
+            && safe.saturation == 0
+            && safe.temperature == 0
+            && safe.tint == 0
+    }
+}
+
+public struct RadialLocalAdjustment: Codable, Hashable, Identifiable, Sendable {
+    public var id: UUID
+    public var name: String
+    public var isEnabled: Bool
+    public var mask: RadialMask
+    public var tone: LocalToneAdjustment
+
+    public init(
+        id: UUID = UUID(),
+        name: String = "径向蒙版",
+        isEnabled: Bool = true,
+        mask: RadialMask = RadialMask(),
+        tone: LocalToneAdjustment = LocalToneAdjustment()
+    ) {
+        self.id = id
+        self.name = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "径向蒙版" : name
+        self.isEnabled = isEnabled
+        self.mask = mask.clamped
+        self.tone = tone.clamped
+    }
+
+    public var clamped: RadialLocalAdjustment {
+        RadialLocalAdjustment(id: id, name: name, isEnabled: isEnabled, mask: mask, tone: tone)
+    }
+}
+
+/// A deliberately conservative, continuous skin-likelihood estimate. It is a
+/// protection mask, not face recognition: no image or biometric data leaves JNL.
+public enum SkinToneProtection {
+    public static func confidence(for input: RGBValue) -> Double {
+        let color = input.clamped
+        let maximum = max(color.red, color.green, color.blue)
+        let minimum = min(color.red, color.green, color.blue)
+        let chroma = maximum - minimum
+        guard maximum > 0.06, maximum < 0.985, chroma > 0.015 else { return 0 }
+
+        let hue: Double
+        if maximum == color.red {
+            hue = 60 * ((color.green - color.blue) / chroma).truncatingRemainder(dividingBy: 6)
+        } else if maximum == color.green {
+            hue = 60 * ((color.blue - color.red) / chroma + 2)
+        } else {
+            hue = 60 * ((color.red - color.green) / chroma + 4)
+        }
+        let wrappedHue = hue < 0 ? hue + 360 : hue
+        let hueDistance = min(abs(wrappedHue - 24), 360 - abs(wrappedHue - 24))
+        let hueScore = smoothDescending(hueDistance, fullUntil: 12, zeroAt: 48)
+
+        let saturation = chroma / max(maximum, 0.000_001)
+        let saturationScore = smoothBand(saturation, lowerZero: 0.025, lowerFull: 0.09, upperFull: 0.68, upperZero: 0.92)
+        let luma = color.red * 0.2126 + color.green * 0.7152 + color.blue * 0.0722
+        let lumaScore = smoothBand(luma, lowerZero: 0.035, lowerFull: 0.10, upperFull: 0.88, upperZero: 0.98)
+
+        let cb = 0.5 - 0.168_736 * color.red - 0.331_264 * color.green + 0.5 * color.blue
+        let cr = 0.5 + 0.5 * color.red - 0.418_688 * color.green - 0.081_312 * color.blue
+        let ellipse = sqrt(pow((cb - 0.42) / 0.16, 2) + pow((cr - 0.595) / 0.13, 2))
+        let chromaScore = smoothDescending(ellipse, fullUntil: 0.42, zeroAt: 1.18)
+
+        return clampUnit(hueScore * saturationScore * lumaScore * chromaScore)
+    }
+}
+
+public enum LocalAdjustmentProcessor {
+    public static func applyNeutralWhiteBalance(
+        to input: RGBValue,
+        correction: NeutralWhiteBalance?
+    ) -> RGBValue {
+        guard let correction else { return input.clamped }
+        let gains = correction.effectiveGains
+        return RGBValue(
+            red: input.red * gains.red,
+            green: input.green * gains.green,
+            blue: input.blue * gains.blue
+        ).clamped
+    }
+
+    public static func apply(
+        to input: RGBValue,
+        at point: NormalizedPoint,
+        adjustments: [RadialLocalAdjustment],
+        skinProtection: Double = 0
+    ) -> RGBValue {
+        var result = input.clamped
+        let protection = clampUnit(skinProtection)
+
+        for entry in adjustments where entry.isEnabled && !entry.tone.isNeutral {
+            let safe = entry.clamped
+            var weight = safe.mask.weight(at: point)
+            if protection > 0 {
+                weight *= 1 - protection * SkinToneProtection.confidence(for: result)
+            }
+            guard weight > 0 else { continue }
+            result = apply(safe.tone, to: result, weight: weight)
+        }
+        return result.clamped
+    }
+
+    public static func blendCreativeEffect(
+        original: RGBValue,
+        transformed: RGBValue,
+        skinProtection: Double
+    ) -> RGBValue {
+        let weight = 1 - clampUnit(skinProtection) * SkinToneProtection.confidence(for: original)
+        return RGBValue(
+            red: original.red + (transformed.red - original.red) * weight,
+            green: original.green + (transformed.green - original.green) * weight,
+            blue: original.blue + (transformed.blue - original.blue) * weight
+        ).clamped
+    }
+
+    private static func apply(
+        _ adjustment: LocalToneAdjustment,
+        to input: RGBValue,
+        weight: Double
+    ) -> RGBValue {
+        let safe = adjustment.clamped
+        let amount = clampUnit(weight)
+        let exposureScale = pow(2, safe.exposure * amount)
+        var color = RGBValue(
+            red: input.red * exposureScale,
+            green: input.green * exposureScale,
+            blue: input.blue * exposureScale
+        )
+
+        let contrast = 1 + safe.contrast * amount
+        color = RGBValue(
+            red: (color.red - 0.5) * contrast + 0.5,
+            green: (color.green - 0.5) * contrast + 0.5,
+            blue: (color.blue - 0.5) * contrast + 0.5
+        )
+
+        let warmth = safe.temperature * amount * 0.12
+        let magenta = safe.tint * amount * 0.08
+        color.red += warmth + magenta * 0.5
+        color.green -= magenta
+        color.blue -= warmth - magenta * 0.5
+
+        let luma = color.red * 0.2126 + color.green * 0.7152 + color.blue * 0.0722
+        let saturation = 1 + safe.saturation * amount
+        return RGBValue(
+            red: luma + (color.red - luma) * saturation,
+            green: luma + (color.green - luma) * saturation,
+            blue: luma + (color.blue - luma) * saturation
+        ).clamped
+    }
+}
+
+public extension RGBValue {
+    var clamped: RGBValue { clamped(to: 0...1) }
+
+    func clamped(to range: ClosedRange<Double>) -> RGBValue {
+        RGBValue(
+            red: min(range.upperBound, max(range.lowerBound, finiteOr(red))),
+            green: min(range.upperBound, max(range.lowerBound, finiteOr(green))),
+            blue: min(range.upperBound, max(range.lowerBound, finiteOr(blue)))
+        )
+    }
+}
+
+private func finiteOr(_ value: Double, fallback: Double = 0) -> Double {
+    value.isFinite ? value : fallback
+}
+
+private func clampUnit(_ value: Double) -> Double {
+    min(1, max(0, finiteOr(value)))
+}
+
+private func smoothStep(_ value: Double) -> Double {
+    let t = clampUnit(value)
+    return t * t * (3 - 2 * t)
+}
+
+private func smoothDescending(_ value: Double, fullUntil: Double, zeroAt: Double) -> Double {
+    guard zeroAt > fullUntil else { return value <= fullUntil ? 1 : 0 }
+    return 1 - smoothStep((value - fullUntil) / (zeroAt - fullUntil))
+}
+
+private func smoothBand(
+    _ value: Double,
+    lowerZero: Double,
+    lowerFull: Double,
+    upperFull: Double,
+    upperZero: Double
+) -> Double {
+    let rising = smoothStep((value - lowerZero) / max(0.000_001, lowerFull - lowerZero))
+    let falling = 1 - smoothStep((value - upperFull) / max(0.000_001, upperZero - upperFull))
+    return clampUnit(min(rising, falling))
+}

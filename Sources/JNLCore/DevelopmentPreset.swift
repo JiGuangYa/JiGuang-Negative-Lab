@@ -30,6 +30,12 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     public var colorGrading: ThreeWayColorGrading?
     /// References a LUT stored once in JNL's separate color-look catalog.
     public var colorLookID: UUID?
+    /// Optional so v0.13 and earlier libraries decode without migration.
+    public var neutralWhiteBalance: NeutralWhiteBalance?
+    /// Spatial corrections are per-frame and deliberately optional for legacy JSON.
+    public var localAdjustments: [RadialLocalAdjustment]?
+    /// 0...1 automatic protection applied to local and creative color effects.
+    public var skinProtection: Double?
 
     public init(
         exposure: Double = 0.25,
@@ -47,7 +53,10 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         rotationQuarterTurns: Int? = nil,
         isHorizontallyFlipped: Bool? = nil,
         colorGrading: ThreeWayColorGrading? = nil,
-        colorLookID: UUID? = nil
+        colorLookID: UUID? = nil,
+        neutralWhiteBalance: NeutralWhiteBalance? = nil,
+        localAdjustments: [RadialLocalAdjustment]? = nil,
+        skinProtection: Double? = nil
     ) {
         self.exposure = exposure
         self.contrast = contrast
@@ -65,6 +74,9 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         self.isHorizontallyFlipped = isHorizontallyFlipped
         self.colorGrading = colorGrading
         self.colorLookID = colorLookID
+        self.neutralWhiteBalance = neutralWhiteBalance
+        self.localAdjustments = localAdjustments
+        self.skinProtection = skinProtection
     }
 
     public static let neutral = FilmAdjustments(
@@ -87,6 +99,9 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         var applied = preset
         applied.rotationQuarterTurns = rotationQuarterTurns
         applied.isHorizontallyFlipped = isHorizontallyFlipped
+        applied.neutralWhiteBalance = neutralWhiteBalance
+        applied.localAdjustments = localAdjustments
+        applied.skinProtection = skinProtection
         return applied
     }
 
@@ -97,6 +112,36 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
 
     public var resolvedColorGrading: ThreeWayColorGrading {
         colorGrading ?? .neutral
+    }
+
+    public var resolvedLocalAdjustments: [RadialLocalAdjustment] {
+        localAdjustments ?? []
+    }
+
+    public var resolvedSkinProtection: Double {
+        min(1, max(0, skinProtection ?? 0))
+    }
+
+    /// Removes all fields whose coordinates or meaning belong to one frame.
+    /// Development presets may safely retain global look settings only.
+    public var reusablePresetAdjustments: FilmAdjustments {
+        var reusable = self
+        reusable.rotationQuarterTurns = nil
+        reusable.isHorizontallyFlipped = nil
+        reusable.neutralWhiteBalance = nil
+        reusable.localAdjustments = nil
+        reusable.skinProtection = nil
+        return reusable
+    }
+
+    /// A newly created virtual frame has a different coordinate system from
+    /// its source strip, so spatial corrections must start empty.
+    public var adjustmentsForVirtualFrame: FilmAdjustments {
+        var child = self
+        child.neutralWhiteBalance = nil
+        child.localAdjustments = nil
+        child.skinProtection = nil
+        return child
     }
 }
 

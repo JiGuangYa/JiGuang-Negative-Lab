@@ -565,7 +565,7 @@ final class LibraryStore: ObservableObject {
                     colorLabel: source.colorLabel,
                     isConverted: source.isConverted,
                     isEdited: source.isEdited,
-                    adjustments: source.adjustments,
+                    adjustments: source.adjustments.adjustmentsForVirtualFrame,
                     filmAnalysis: nil,
                     sourceCrop: frame.crop,
                     sourceAssetID: source.id,
@@ -2071,10 +2071,7 @@ final class LibraryStore: ObservableObject {
     }
 
     private func reusableAdjustments(from adjustments: FilmAdjustments) -> FilmAdjustments {
-        var reusable = adjustments
-        reusable.rotationQuarterTurns = nil
-        reusable.isHorizontallyFlipped = nil
-        return reusable
+        adjustments.reusablePresetAdjustments
     }
 
     private func uniqueCustomPresetName(base: String) -> String {
