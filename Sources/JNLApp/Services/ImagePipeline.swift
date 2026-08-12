@@ -182,11 +182,19 @@ actor ImagePipeline {
             width: extent.width * aperture.width,
             height: extent.height * aperture.height
         )
+        // `sampleRadius` is relative to the shorter source edge so the picker
+        // always covers a square pixel patch, including portrait and panorama
+        // scans. The persisted point remains in normalized source space.
+        let radiusPixels = min(extent.width, extent.height) * radius
+        let sampleCenter = CGPoint(
+            x: extent.minX + extent.width * samplePoint.x,
+            y: extent.minY + extent.height * samplePoint.y
+        )
         let sampleRect = CGRect(
-            x: extent.minX + extent.width * (samplePoint.x - radius),
-            y: extent.minY + extent.height * (samplePoint.y - radius),
-            width: extent.width * radius * 2,
-            height: extent.height * radius * 2
+            x: sampleCenter.x - radiusPixels,
+            y: sampleCenter.y - radiusPixels,
+            width: radiusPixels * 2,
+            height: radiusPixels * 2
         ).intersection(apertureRect).intersection(extent)
         guard sampleRect.width >= 1, sampleRect.height >= 1 else {
             throw ImagePipelineError.invalidWhiteBalanceSample
@@ -427,7 +435,7 @@ actor ImagePipeline {
 
         let adjustments = asset.adjustments
         let aperture = analysis?.effectiveAperture ?? NormalizedRect(x: 0, y: 0, width: 1, height: 1)
-        if let correction = adjustments.neutralWhiteBalance {
+        if asset.isConverted, let correction = adjustments.neutralWhiteBalance {
             image = applyNeutralWhiteBalance(
                 to: image,
                 correction: correction,
@@ -468,8 +476,8 @@ actor ImagePipeline {
 
         image = applyLocalAdjustments(
             to: image,
-            adjustments: adjustments.resolvedLocalAdjustments,
-            skinProtection: adjustments.resolvedSkinProtection,
+            adjustments: asset.isConverted ? adjustments.resolvedLocalAdjustments : [],
+            skinProtection: asset.isConverted ? adjustments.resolvedSkinProtection : 0,
             aperture: aperture,
             limitToAperture: analysis != nil
         )
@@ -490,7 +498,7 @@ actor ImagePipeline {
                 preserveSprockets: adjustments.preserveSprockets && analysis != nil
             )
         }
-        if hasCreativeEffect, adjustments.resolvedSkinProtection > 0 {
+        if asset.isConverted, hasCreativeEffect, adjustments.resolvedSkinProtection > 0 {
             image = applySkinProtection(
                 original: creativeOriginal,
                 transformed: image,
@@ -1099,25 +1107,17 @@ actor ImagePipeline {
             (uv.x < aperture.x || uv.x > aperture.x + aperture.z ||
              uv.y < aperture.y || uv.y > aperture.y + aperture.w)) return transformedPixel;
 
-        vec3 originalLinear = max(originalPixel.rgb, vec3(0.0));
-        vec3 transformedLinear = max(transformedPixel.rgb, vec3(0.0));
+        // Classification uses a bounded perceptual copy, while the actual
+        // blend stays in the extended linear working space. This preserves
+        // LUT values below zero or above one for wide-gamut/16-bit output.
+        vec3 originalLinear = clamp(originalPixel.rgb, 0.0, 1.0);
         vec3 original = mix(
             originalLinear * 12.92,
             1.055 * pow(originalLinear, vec3(1.0 / 2.4)) - 0.055,
             step(vec3(0.0031308), originalLinear)
         );
-        vec3 transformed = mix(
-            transformedLinear * 12.92,
-            1.055 * pow(transformedLinear, vec3(1.0 / 2.4)) - 0.055,
-            step(vec3(0.0031308), transformedLinear)
-        );
-        float weight = 1.0 - clamp(strength, 0.0, 1.0) * jnlProtectSkin(original);
-        vec3 outputColor = clamp(mix(original, transformed, weight), 0.0, 1.0);
-        vec3 outputLinear = mix(
-            outputColor / 12.92,
-            pow((outputColor + 0.055) / 1.055, vec3(2.4)),
-            step(vec3(0.04045), outputColor)
-        );
+        float restore = clamp(strength, 0.0, 1.0) * jnlProtectSkin(original);
+        vec3 outputLinear = mix(transformedPixel.rgb, originalPixel.rgb, restore);
         return vec4(outputLinear, transformedPixel.a);
     }
     """

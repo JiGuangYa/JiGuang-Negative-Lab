@@ -218,7 +218,11 @@ struct FilmPreviewView: View {
                     y: Double(value.startLocation.y / max(canvas.height, 1))
                 )
                 let edge = NormalizedPoint(x: center.x + startRadii.x, y: center.y + startRadii.y)
-                let isResizing = hypot(location.x - edge.x, location.y - edge.y) < 0.09
+                let handleDistance = hypot(
+                    (location.x - edge.x) * canvas.width,
+                    (location.y - edge.y) * canvas.height
+                )
+                let isResizing = handleDistance <= 26
 
                 if isResizing {
                     let display = NormalizedPoint(

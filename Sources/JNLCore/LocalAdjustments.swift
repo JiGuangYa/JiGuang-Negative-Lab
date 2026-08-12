@@ -383,12 +383,13 @@ public enum LocalAdjustmentProcessor {
         transformed: RGBValue,
         skinProtection: Double
     ) -> RGBValue {
+        guard skinProtection > 0 else { return transformed }
         let weight = 1 - clampUnit(skinProtection) * SkinToneProtection.confidence(for: original)
         return RGBValue(
             red: original.red + (transformed.red - original.red) * weight,
             green: original.green + (transformed.green - original.green) * weight,
             blue: original.blue + (transformed.blue - original.blue) * weight
-        ).clamped
+        )
     }
 
     private static func apply(

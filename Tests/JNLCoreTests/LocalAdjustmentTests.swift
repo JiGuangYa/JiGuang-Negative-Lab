@@ -124,6 +124,28 @@ struct LocalAdjustmentTests {
         ) < 0.05)
     }
 
+    @Test("Skin protection preserves extended creative values")
+    func skinProtectionPreservesExtendedValues() {
+        let original = RGBValue(red: 0.72, green: 0.45, blue: 0.32)
+        let transformed = RGBValue(red: -0.18, green: 1.24, blue: 0.38)
+
+        #expect(LocalAdjustmentProcessor.blendCreativeEffect(
+            original: original,
+            transformed: transformed,
+            skinProtection: 0
+        ) == transformed)
+
+        let nonSkin = RGBValue(red: 0.18, green: 0.32, blue: 0.82)
+        let protected = LocalAdjustmentProcessor.blendCreativeEffect(
+            original: nonSkin,
+            transformed: transformed,
+            skinProtection: 1
+        )
+        #expect(abs(protected.red - transformed.red) < 0.000_001)
+        #expect(abs(protected.green - transformed.green) < 0.000_001)
+        #expect(abs(protected.blue - transformed.blue) < 0.000_001)
+    }
+
     @Test("Legacy adjustment JSON decodes without local fields")
     func legacyJSONCompatibility() throws {
         let json = """

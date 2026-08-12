@@ -33,7 +33,11 @@ struct FilmStripSplitDraft: Identifiable {
 final class LibraryStore: ObservableObject {
     @Published var rolls: [FilmRoll] = []
     @Published var selectedRollID: UUID?
-    @Published var selectedAssetID: UUID?
+    @Published var selectedAssetID: UUID? {
+        didSet {
+            if oldValue != selectedAssetID { whiteBalanceSampleGeneration &+= 1 }
+        }
+    }
     @Published var selectedAssetIDs: Set<UUID> = []
     @Published var selectedSection: LibrarySection = .roll
     @Published var searchText = ""
@@ -77,6 +81,7 @@ final class LibraryStore: ObservableObject {
     private var exportDraftAssets: [FilmAsset] = []
     private var selectionAnchorID: UUID?
     private var previewGeneration = 0
+    private var whiteBalanceSampleGeneration = 0
 
     init() {
         Task { await bootstrap() }
@@ -352,6 +357,7 @@ final class LibraryStore: ObservableObject {
 
     func selectRoll(_ id: UUID) async {
         guard rolls.contains(where: { $0.id == id }) else { return }
+        invalidateWhiteBalanceSampling()
         selectedRollID = id
         selectedSection = .roll
         searchText = ""
@@ -369,6 +375,7 @@ final class LibraryStore: ObservableObject {
     }
 
     func selectSection(_ section: LibrarySection) async {
+        invalidateWhiteBalanceSampling()
         selectedSection = section
         searchText = ""
         isShowingOriginal = false
@@ -389,6 +396,9 @@ final class LibraryStore: ObservableObject {
 
     func selectAsset(_ id: UUID, mode: AssetSelectionMode = .single) async {
         guard asset(withID: id) != nil else { return }
+        // Invalidate even when the primary ID ultimately stays the same. This
+        // prevents an A → B → A selection race from accepting A's old sample.
+        invalidateWhiteBalanceSampling()
         let previousPrimaryID = selectedAssetID
 
         switch mode {
@@ -678,6 +688,7 @@ final class LibraryStore: ObservableObject {
 
     func convertSelected() {
         guard selectedSection != .trash else { return }
+        invalidateWhiteBalanceSampling()
         isShowingOriginal = false
         isEditingFilmAperture = false
         finishSpatialEditing(silent: true)
@@ -694,6 +705,7 @@ final class LibraryStore: ObservableObject {
 
     func reanalyzeSelectedFilm() {
         guard let asset = selectedAsset, asset.isConverted, selectedSection != .trash else { return }
+        invalidateWhiteBalanceSampling()
         isEditingFilmAperture = false
         finishSpatialEditing(silent: true)
         mutateAsset(asset.id) { $0.filmAnalysis = nil }
@@ -711,6 +723,7 @@ final class LibraryStore: ObservableObject {
             ? Set(selectedAssetID.map { [$0] } ?? [])
             : selectedAssetIDs
         guard !ids.isEmpty else { return }
+        invalidateWhiteBalanceSampling()
         isShowingOriginal = false
         isEditingFilmAperture = false
         finishSpatialEditing(silent: true)
@@ -753,6 +766,7 @@ final class LibraryStore: ObservableObject {
             showingError = "请先选择并转换一张可用底片"
             return
         }
+        invalidateWhiteBalanceSampling()
         isShowingOriginal = false
         isEditingFilmAperture = false
         spatialEditingMode = .neutralWhiteBalance
@@ -761,13 +775,15 @@ final class LibraryStore: ObservableObject {
 
     func sampleNeutralWhiteBalance(at point: NormalizedPoint) async {
         guard let asset = selectedAsset, asset.isConverted, selectedSection != .trash else { return }
+        whiteBalanceSampleGeneration &+= 1
+        let generation = whiteBalanceSampleGeneration
         statusMessage = "正在分析中性区域…"
         do {
             let correction = try await pipeline.sampleNeutralWhiteBalance(
                 for: asset,
                 at: point
             )
-            guard selectedAssetID == asset.id else { return }
+            guard isCurrentWhiteBalanceSample(generation, snapshot: asset) else { return }
             mutateAsset(asset.id) { storedAsset in
                 storedAsset.adjustments.neutralWhiteBalance = correction
                 storedAsset.isEdited = true
@@ -776,8 +792,10 @@ final class LibraryStore: ObservableObject {
             spatialEditingMode = .none
             saveLibrary()
             await renderSelectedPreview()
+            guard generation == whiteBalanceSampleGeneration else { return }
             statusMessage = "区域白平衡已取样并保存"
         } catch {
+            guard isCurrentWhiteBalanceSample(generation, snapshot: asset) else { return }
             showingError = error.localizedDescription
             statusMessage = "取样未应用，请重新选择中性区域"
         }
@@ -858,6 +876,7 @@ final class LibraryStore: ObservableObject {
 
     func finishSpatialEditing(silent: Bool = false) {
         guard spatialEditingMode != .none || selectedLocalAdjustmentID != nil else { return }
+        invalidateWhiteBalanceSampling()
         spatialEditingMode = .none
         if !silent { statusMessage = "局部校正已保存" }
     }
@@ -1264,6 +1283,7 @@ final class LibraryStore: ObservableObject {
             selectedSection != .trash
         else { return }
 
+        invalidateWhiteBalanceSampling()
         analysis.setManualAperture(aperture)
         filmAnalysis = analysis
         isShowingOriginal = false
@@ -1309,6 +1329,7 @@ final class LibraryStore: ObservableObject {
             analysis.isManuallyAdjusted
         else { return }
 
+        invalidateWhiteBalanceSampling()
         analysis.setManualAperture(nil)
         filmAnalysis = analysis
         isEditingFilmAperture = false
@@ -1551,6 +1572,7 @@ final class LibraryStore: ObservableObject {
     }
 
     func selectAllVisible() {
+        invalidateWhiteBalanceSampling()
         let ids = filteredAssets.map(\.id)
         selectedAssetIDs = Set(ids)
         selectedAssetID = selectedAssetID.flatMap { ids.contains($0) ? $0 : nil } ?? ids.first
@@ -2070,6 +2092,7 @@ final class LibraryStore: ObservableObject {
     }
 
     private func clearPreview(message: String) {
+        invalidateWhiteBalanceSampling()
         previewGeneration += 1
         previewTask?.cancel()
         previewImage = nil
@@ -2084,6 +2107,27 @@ final class LibraryStore: ObservableObject {
         isRendering = false
         activeDevelopmentPresetID = nil
         statusMessage = message
+    }
+
+    private func invalidateWhiteBalanceSampling() {
+        whiteBalanceSampleGeneration &+= 1
+    }
+
+    private func isCurrentWhiteBalanceSample(
+        _ generation: Int,
+        snapshot: FilmAsset
+    ) -> Bool {
+        guard
+            generation == whiteBalanceSampleGeneration,
+            spatialEditingMode == .neutralWhiteBalance,
+            selectedAssetID == snapshot.id,
+            let current = asset(withID: snapshot.id),
+            current.isConverted,
+            current.url == snapshot.url,
+            current.sourceCrop == snapshot.sourceCrop,
+            current.adjustments.gamma == snapshot.adjustments.gamma
+        else { return false }
+        return true
     }
 
     private var analysisStatusMessage: String {
