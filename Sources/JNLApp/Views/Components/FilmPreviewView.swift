@@ -130,7 +130,7 @@ struct FilmPreviewView: View {
             y: Double(location.y / max(canvas.height, 1))
         ).clamped()
         let source = store.previewCoordinateMapper.sourcePoint(forDisplayPoint: display)
-        Task { await store.sampleNeutralWhiteBalance(at: source) }
+        store.requestNeutralWhiteBalanceSample(at: source)
     }
 
     private func whiteBalanceMarker(_ sourcePoint: NormalizedPoint, canvas: CGSize) -> some View {

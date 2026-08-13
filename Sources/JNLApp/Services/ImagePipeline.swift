@@ -26,6 +26,7 @@ enum ImagePipelineError: LocalizedError {
 
 struct RenderedFrame: @unchecked Sendable {
     var image: CGImage
+    var thumbnail: CGImage
     var histogram: HistogramData
     var filmBase: FilmBaseColor
     var analysis: FilmAnalysis?
@@ -86,11 +87,17 @@ actor ImagePipeline {
                 options: [
                     .workingColorSpace: CGColorSpace(name: CGColorSpace.linearSRGB) as Any,
                     .outputColorSpace: CGColorSpace(name: CGColorSpace.displayP3) as Any,
-                    .cacheIntermediates: true
+                    // Interactive RAW edits rebuild the graph frequently. Do
+                    // not retain every intermediate Metal texture between
+                    // frames; this keeps long editing sessions bounded.
+                    .cacheIntermediates: false
                 ]
             )
         } else {
-            context = CIContext(options: [.useSoftwareRenderer: false])
+            context = CIContext(options: [
+                .useSoftwareRenderer: false,
+                .cacheIntermediates: false
+            ])
         }
 
         negativeKernel = CIColorKernel(source: Self.negativeKernelSource)
@@ -113,10 +120,15 @@ actor ImagePipeline {
         colorLook: ColorLook? = nil,
         maxDimension: CGFloat = 240
     ) throws -> RenderedThumbnail {
+        defer { context.clearCaches() }
+        try Task.checkCancellation()
         let source = try sourceImage(for: asset, maxDimension: maxDimension)
+        try Task.checkCancellation()
         let rendered = process(source, asset: asset, colorLook: colorLook)
+        let image = try makeCGImage(rendered.image, maxDimension: maxDimension)
+        try Task.checkCancellation()
         return RenderedThumbnail(
-            image: try makeCGImage(rendered.image, maxDimension: maxDimension),
+            image: image,
             analysis: rendered.analysis
         )
     }
@@ -127,7 +139,10 @@ actor ImagePipeline {
         maxDimension: CGFloat = 1_800,
         forceAnalysis: Bool = false
     ) throws -> RenderedFrame {
+        defer { context.clearCaches() }
+        try Task.checkCancellation()
         let source = try sourceImage(for: asset, maxDimension: maxDimension)
+        try Task.checkCancellation()
         let rendered = process(
             source,
             asset: asset,
@@ -135,9 +150,17 @@ actor ImagePipeline {
             forceAnalysis: forceAnalysis
         )
         let image = try makeCGImage(rendered.image, maxDimension: maxDimension)
+        try Task.checkCancellation()
+        // Build follow-up products from the materialized preview instead of
+        // evaluating the full RAW + local-adjustment graph a second time.
+        let materialized = CIImage(cgImage: image)
+        let thumbnail = try makeCGImage(materialized, maxDimension: 240)
+        let histogram = histogram(from: materialized)
+        try Task.checkCancellation()
         return RenderedFrame(
             image: image,
-            histogram: histogram(from: rendered.image),
+            thumbnail: thumbnail,
+            histogram: histogram,
             filmBase: rendered.analysis?.filmBase ?? .fallback,
             analysis: rendered.analysis
         )
@@ -152,8 +175,11 @@ actor ImagePipeline {
         sampleRadius: Double = 0.012,
         maxDimension: CGFloat = 1_800
     ) throws -> NeutralWhiteBalance {
+        defer { context.clearCaches() }
+        try Task.checkCancellation()
         guard asset.isConverted else { throw ImagePipelineError.whiteBalanceRequiresConversion }
         let source = try sourceImage(for: asset, maxDimension: maxDimension)
+        try Task.checkCancellation()
         let analysis: FilmAnalysis
         if let stored = asset.filmAnalysis, stored.version == FilmAnalysis.currentVersion {
             analysis = stored
@@ -213,6 +239,7 @@ actor ImagePipeline {
             format: .RGBA8,
             colorSpace: samplingColorSpace
         )
+        try Task.checkCancellation()
         let sampledColor = RGBValue(
             red: Double(pixel[0]) / 255,
             green: Double(pixel[1]) / 255,
@@ -269,9 +296,12 @@ actor ImagePipeline {
         previewMaxDimension: CGFloat = 1_600,
         analysisMaxDimension: Int = 1_000
     ) throws -> FilmStripAnalysisPreview {
+        defer { context.clearCaches() }
+        try Task.checkCancellation()
         // Always inspect the linked original rather than an existing child crop.
         let source = try sourceImage(at: asset.url, maxDimension: previewMaxDimension)
         let preview = try makeCGImage(source, maxDimension: previewMaxDimension)
+        try Task.checkCancellation()
         let extent = source.extent
         let longest = max(extent.width, extent.height)
         let scale = CGFloat(analysisMaxDimension) / max(longest, 1)
@@ -295,6 +325,7 @@ actor ImagePipeline {
             format: .RGBA8,
             colorSpace: analysisColorSpace
         )
+        try Task.checkCancellation()
         let segmentation = FilmStripAnalyzer.analyze(
             rgba8: pixels,
             width: width,
@@ -311,8 +342,11 @@ actor ImagePipeline {
         to destination: URL,
         recipe: ExportRecipe = .standardJPEG
     ) throws {
+        defer { context.clearCaches() }
+        try Task.checkCancellation()
         let recipe = recipe.normalized
         let source = try sourceImage(for: asset, maxDimension: nil)
+        try Task.checkCancellation()
         let rendered = process(source, asset: asset, colorLook: colorLook)
         let colorSpace = outputColorSpace(for: recipe.colorSpace)
 
@@ -336,7 +370,7 @@ actor ImagePipeline {
                 options: [:]
             )
         }
-        context.clearCaches()
+        try Task.checkCancellation()
     }
 
     private func outputColorSpace(for colorSpace: ExportColorSpace) -> CGColorSpace {
@@ -821,6 +855,7 @@ actor ImagePipeline {
     }
 
     private func makeCGImage(_ image: CIImage, maxDimension: CGFloat?) throws -> CGImage {
+        try Task.checkCancellation()
         var output = image
         let extent = image.extent
 
@@ -838,6 +873,7 @@ actor ImagePipeline {
             format: .RGBA8,
             colorSpace: displayColorSpace
         ) else { throw ImagePipelineError.renderFailed }
+        try Task.checkCancellation()
         return result
     }
 

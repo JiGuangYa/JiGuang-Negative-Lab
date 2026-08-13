@@ -29,6 +29,15 @@ struct FilmStripSplitDraft: Identifiable {
     }
 }
 
+private struct ThumbnailRenderFingerprint: Hashable {
+    var url: URL
+    var isConverted: Bool
+    var adjustments: FilmAdjustments
+    var analysis: FilmAnalysis?
+    var sourceCrop: NormalizedRect?
+    var colorLookImportedAt: Date?
+}
+
 @MainActor
 final class LibraryStore: ObservableObject {
     @Published var rolls: [FilmRoll] = []
@@ -36,7 +45,8 @@ final class LibraryStore: ObservableObject {
     @Published var selectedAssetID: UUID? {
         didSet {
             guard oldValue != selectedAssetID else { return }
-            whiteBalanceSampleGeneration &+= 1
+            invalidateWhiteBalanceSampling()
+            invalidatePreviewRendering()
             // Spatial coordinates and active mask IDs belong to one frame.
             // Clear them immediately, before selection-driven thumbnail awaits.
             spatialEditingMode = .none
@@ -81,6 +91,7 @@ final class LibraryStore: ObservableObject {
     private let exportPipeline = ImagePipeline()
 
     private var previewTask: Task<Void, Never>?
+    private var whiteBalanceTask: Task<Void, Never>?
     private var thumbnailTask: Task<Void, Never>?
     private var batchTask: Task<Void, Never>?
     private var exportQueueTask: Task<Void, Never>?
@@ -88,6 +99,10 @@ final class LibraryStore: ObservableObject {
     private var selectionAnchorID: UUID?
     private var previewGeneration = 0
     private var whiteBalanceSampleGeneration = 0
+    private var thumbnailRequestsInFlight = Set<UUID>()
+    private var thumbnailRecency: [UUID] = []
+    private var thumbnailFingerprints: [UUID: ThumbnailRenderFingerprint] = [:]
+    private let thumbnailCacheLimit = 96
 
     init() {
         Task { await bootstrap() }
@@ -779,11 +794,35 @@ final class LibraryStore: ObservableObject {
         statusMessage = "在主体画幅内点选有细节的中性灰或白色区域"
     }
 
-    func sampleNeutralWhiteBalance(at point: NormalizedPoint) async {
-        guard let asset = selectedAsset, asset.isConverted, selectedSection != .trash else { return }
+    func requestNeutralWhiteBalanceSample(at point: NormalizedPoint) {
+        guard
+            let asset = selectedAsset,
+            asset.isConverted,
+            selectedSection != .trash,
+            spatialEditingMode == .neutralWhiteBalance
+        else { return }
+        whiteBalanceTask?.cancel()
         whiteBalanceSampleGeneration &+= 1
         let generation = whiteBalanceSampleGeneration
         statusMessage = "正在分析中性区域…"
+        whiteBalanceTask = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            await self?.sampleNeutralWhiteBalance(
+                at: point,
+                generation: generation,
+                snapshot: asset
+            )
+        }
+    }
+
+    private func sampleNeutralWhiteBalance(
+        at point: NormalizedPoint,
+        generation: Int,
+        snapshot asset: FilmAsset
+    ) async {
+        guard !Task.isCancelled, isCurrentWhiteBalanceSample(generation, snapshot: asset) else {
+            return
+        }
         do {
             let correction = try await pipeline.sampleNeutralWhiteBalance(
                 for: asset,
@@ -801,6 +840,7 @@ final class LibraryStore: ObservableObject {
             guard generation == whiteBalanceSampleGeneration else { return }
             statusMessage = "区域白平衡已取样并保存"
         } catch {
+            if error is CancellationError { return }
             guard isCurrentWhiteBalanceSample(generation, snapshot: asset) else { return }
             showingError = error.localizedDescription
             statusMessage = "取样未应用，请重新选择中性区域"
@@ -810,7 +850,7 @@ final class LibraryStore: ObservableObject {
     func sampleNeutralWhiteBalanceAtApertureCenter() {
         let rect = effectiveFilmAperture ?? NormalizedRect(x: 0, y: 0, width: 1, height: 1)
         let center = NormalizedPoint(x: rect.x + rect.width / 2, y: rect.y + rect.height / 2)
-        Task { [weak self] in await self?.sampleNeutralWhiteBalance(at: center) }
+        requestNeutralWhiteBalanceSample(at: center)
     }
 
     func setNeutralWhiteBalanceStrength(_ value: Double) {
@@ -1591,8 +1631,7 @@ final class LibraryStore: ObservableObject {
     }
 
     func clearSelection() {
-        previewGeneration += 1
-        previewTask?.cancel()
+        invalidatePreviewRendering()
         selectedAssetIDs.removeAll()
         selectedAssetID = nil
         selectionAnchorID = nil
@@ -1734,8 +1773,19 @@ final class LibraryStore: ObservableObject {
                     storedAsset.isEdited = true
                     storedAsset.filmAnalysis = frame.analysis
                 }
-                thumbnails[id] = NSImage(cgImage: frame.image, size: .zero)
+                if let storedAsset = self.asset(withID: id) {
+                    var renderedAsset = asset
+                    renderedAsset.isConverted = true
+                    renderedAsset.isEdited = true
+                    renderedAsset.filmAnalysis = frame.analysis
+                    if thumbnailFingerprint(for: renderedAsset) == thumbnailFingerprint(for: storedAsset) {
+                        cacheThumbnail(frame.image, for: storedAsset)
+                    } else {
+                        await loadThumbnail(for: storedAsset)
+                    }
+                }
             } catch {
+                if error is CancellationError || Task.isCancelled { break }
                 failures += 1
             }
 
@@ -1905,6 +1955,25 @@ final class LibraryStore: ObservableObject {
     }
 
     func renderSelectedPreview(forceAnalysis: Bool = false) async {
+        previewTask?.cancel()
+        previewGeneration &+= 1
+        let generation = previewGeneration
+        let task = Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            await self.performSelectedPreview(
+                forceAnalysis: forceAnalysis,
+                generation: generation
+            )
+        }
+        previewTask = task
+        await task.value
+    }
+
+    private func performSelectedPreview(
+        forceAnalysis: Bool = false,
+        generation: Int
+    ) async {
+        guard !Task.isCancelled, generation == previewGeneration else { return }
         guard let asset = selectedAsset else {
             clearPreview(message: "未选择照片")
             return
@@ -1921,8 +1990,6 @@ final class LibraryStore: ObservableObject {
             renderAsset.adjustments = .neutral
         }
 
-        previewGeneration += 1
-        let generation = previewGeneration
         isRendering = true
         defer {
             if generation == previewGeneration {
@@ -1950,14 +2017,16 @@ final class LibraryStore: ObservableObject {
                     mutateAsset(asset.id) { $0.filmAnalysis = analysis }
                     saveLibrary()
                 }
-            }
-            if !isShowingOriginal {
-                thumbnails[asset.id] = NSImage(cgImage: frame.image, size: .zero)
+                if let currentAsset = self.asset(withID: asset.id) {
+                    cacheThumbnail(frame.thumbnail, for: currentAsset)
+                }
             }
             statusMessage = isShowingOriginal
                 ? "正在对比未调整原片"
                 : (asset.isConverted ? analysisStatusMessage : "显示原始负片")
         } catch {
+            if error is CancellationError { return }
+            guard generation == previewGeneration, asset.id == selectedAssetID else { return }
             showingError = error.localizedDescription
             previewImage = nil
         }
@@ -1968,45 +2037,100 @@ final class LibraryStore: ObservableObject {
         let assets = Array(filteredAssets.prefix(36))
         thumbnailTask = Task { [weak self] in
             guard let self else { return }
-            for asset in assets where thumbnails[asset.id] == nil {
+            for asset in assets where self.thumbnails[asset.id] == nil {
                 if Task.isCancelled { return }
-                if isSourceMissing(asset) { continue }
-                do {
-                    let cgImage = try await pipeline.thumbnail(
-                        for: asset,
-                        colorLook: colorLook(for: asset)
-                    )
-                    thumbnails[asset.id] = NSImage(cgImage: cgImage, size: .zero)
-                } catch {
-                    continue
-                }
+                await self.loadThumbnail(for: asset)
             }
         }
         await thumbnailTask?.value
     }
 
     func loadThumbnail(for asset: FilmAsset) async {
-        guard thumbnails[asset.id] == nil, !isSourceMissing(asset) else { return }
-        do {
-            let cgImage = try await pipeline.thumbnail(
-                for: asset,
-                colorLook: colorLook(for: asset)
-            )
-            guard self.asset(withID: asset.id) != nil else { return }
-            thumbnails[asset.id] = NSImage(cgImage: cgImage, size: .zero)
-        } catch {
-            return
+        let assetID = asset.id
+        var renderAttempts = 0
+
+        while !Task.isCancelled, renderAttempts < 2 {
+            guard let currentAsset = self.asset(withID: assetID), !isSourceMissing(currentAsset) else {
+                return
+            }
+            let fingerprint = thumbnailFingerprint(for: currentAsset)
+            if thumbnails[assetID] != nil,
+               thumbnailFingerprints[assetID] == fingerprint {
+                touchThumbnail(assetID)
+                return
+            }
+
+            if thumbnailRequestsInFlight.contains(assetID) {
+                while thumbnailRequestsInFlight.contains(assetID), !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(25))
+                }
+                // Re-read the latest asset and cache state without adding an
+                // async recursion frame. A cancelled producer leaves this
+                // waiter free to become the next producer.
+                continue
+            }
+
+            thumbnailRequestsInFlight.insert(assetID)
+            do {
+                let cgImage = try await pipeline.thumbnail(
+                    for: currentAsset,
+                    colorLook: colorLook(for: currentAsset)
+                )
+                thumbnailRequestsInFlight.remove(assetID)
+                guard !Task.isCancelled, let latestAsset = self.asset(withID: assetID) else { return }
+                if thumbnailFingerprint(for: latestAsset) == fingerprint {
+                    cacheThumbnail(cgImage, for: latestAsset)
+                    return
+                }
+                // The photo changed while rendering. Drop this materialized
+                // image before one bounded retry so slider drags cannot build
+                // an unbounded chain of retained CGImages.
+                renderAttempts += 1
+            } catch {
+                thumbnailRequestsInFlight.remove(assetID)
+                return
+            }
         }
     }
 
     private func schedulePreviewRender() {
         saveLibrary()
         previewTask?.cancel()
+        previewGeneration &+= 1
+        let generation = previewGeneration
         previewTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(110))
             guard !Task.isCancelled else { return }
-            await self?.renderSelectedPreview()
+            await self?.performSelectedPreview(generation: generation)
         }
+    }
+
+    private func cacheThumbnail(_ image: CGImage, for asset: FilmAsset) {
+        assert(max(image.width, image.height) <= 240)
+        thumbnails[asset.id] = NSImage(cgImage: image, size: .zero)
+        thumbnailFingerprints[asset.id] = thumbnailFingerprint(for: asset)
+        touchThumbnail(asset.id)
+        while thumbnailRecency.count > thumbnailCacheLimit {
+            let evicted = thumbnailRecency.removeFirst()
+            thumbnails.removeValue(forKey: evicted)
+            thumbnailFingerprints.removeValue(forKey: evicted)
+        }
+    }
+
+    private func touchThumbnail(_ assetID: UUID) {
+        thumbnailRecency.removeAll { $0 == assetID }
+        thumbnailRecency.append(assetID)
+    }
+
+    private func thumbnailFingerprint(for asset: FilmAsset) -> ThumbnailRenderFingerprint {
+        ThumbnailRenderFingerprint(
+            url: asset.url,
+            isConverted: asset.isConverted,
+            adjustments: asset.adjustments,
+            analysis: asset.filmAnalysis,
+            sourceCrop: asset.sourceCrop,
+            colorLookImportedAt: colorLook(for: asset)?.importedAt
+        )
     }
 
     private func updateAdjustment<Value>(
@@ -2103,8 +2227,7 @@ final class LibraryStore: ObservableObject {
 
     private func clearPreview(message: String) {
         invalidateWhiteBalanceSampling()
-        previewGeneration += 1
-        previewTask?.cancel()
+        invalidatePreviewRendering()
         previewImage = nil
         histogram = .empty
         metadata = ImageMetadata()
@@ -2121,6 +2244,15 @@ final class LibraryStore: ObservableObject {
 
     private func invalidateWhiteBalanceSampling() {
         whiteBalanceSampleGeneration &+= 1
+        whiteBalanceTask?.cancel()
+        whiteBalanceTask = nil
+    }
+
+    private func invalidatePreviewRendering() {
+        previewGeneration &+= 1
+        previewTask?.cancel()
+        previewTask = nil
+        isRendering = false
     }
 
     private func isCurrentWhiteBalanceSample(

@@ -86,7 +86,14 @@ struct BottomFilmstripView: View {
                             )
                         }
                         .buttonStyle(.plain)
-                        .task { await store.loadThumbnail(for: asset) }
+                        .task(
+                            id: FilmstripThumbnailTaskID(
+                                assetID: asset.id,
+                                isMissing: store.thumbnails[asset.id] == nil
+                            )
+                        ) {
+                            await store.loadThumbnail(for: asset)
+                        }
                         .accessibilityLabel("底部胶片条第 \(index + 1) 张，\(asset.filename)")
                     }
                 }
@@ -128,6 +135,11 @@ struct BottomFilmstripView: View {
         if modifiers.contains(.command) { return .toggle }
         return .single
     }
+}
+
+private struct FilmstripThumbnailTaskID: Hashable {
+    var assetID: UUID
+    var isMissing: Bool
 }
 
 private struct RatingControl: View {

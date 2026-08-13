@@ -100,7 +100,14 @@ struct ContactSheetView: View {
                                     )
                                 }
                                 .buttonStyle(.plain)
-                                .task { await store.loadThumbnail(for: asset) }
+                                .task(
+                                    id: ContactThumbnailTaskID(
+                                        assetID: asset.id,
+                                        isMissing: store.thumbnails[asset.id] == nil
+                                    )
+                                ) {
+                                    await store.loadThumbnail(for: asset)
+                                }
                                 .accessibilityLabel("第 \(index + 1) 张，\(asset.filename)")
                                 .accessibilityAddTraits(store.selectedAssetIDs.contains(asset.id) ? .isSelected : [])
                                 .contextMenu {
@@ -195,6 +202,11 @@ struct ContactSheetView: View {
         default: "导入 RAW 或扫描文件以开始显影。"
         }
     }
+}
+
+private struct ContactThumbnailTaskID: Hashable {
+    var assetID: UUID
+    var isMissing: Bool
 }
 
 private struct ContactSheetCell: View {
