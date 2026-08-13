@@ -1,4 +1,4 @@
-# JNL 0.13.0 Windows 技术预览
+# JNL 0.14.0 Windows 技术预览
 
 这是 JiGuang Negative Lab 的 Windows 原生桌面技术预览，用于验证 Windows 图像输入、共享胶片分析、负片转正和原生窗口链路。它还不是 macOS 版完整功能的移植。
 
@@ -27,10 +27,12 @@ Windows 自带 WIC 解码器可读取 BMP、JPEG、PNG、GIF、ICO、TIFF、JPEG
 
 0.13.0 起，Windows 共享核心新增平台无关的 `ExportRecipe`，可以稳定读写 JPEG/TIFF、8/16-bit、sRGB/Display P3/Adobe RGB (1998)、品质和后缀设置，并执行 41 项共享测试（加上 3 项 Windows WIC 测试共 44 项）。当前 Win32 技术预览尚未接入 Windows 编码器与后台队列 UI。
 
+0.14.0 起，Windows 共享核心新增区域白平衡、最多 8 个径向局部蒙版、肤色保护、裁切/方向坐标映射与旧图库兼容，并执行 52 项共享测试（加上 3 项 Windows WIC 测试共 55 项）。这些能力目前是确定性的 CPU 参考、数据模型与持久化契约；Win32 技术预览仍未提供交互式白平衡、蒙版或肤色保护控件。
+
 ## 当前限制
 
 - 尚无胶卷图库、缩略图、评分、回收站或批处理。
-- 尚无手动画幅界面、非破坏调整/预设菜单和导出。
+- 尚无手动画幅界面、白平衡/蒙版/肤色保护、其他非破坏调整/预设菜单和导出。
 - 窗口预览使用 8-bit sRGB CPU 参考显影器；尚无显示器 ICC 颜色管理与 GPU 加速。
 - 技术预览为 x86_64 Windows 构建，未签名。
 

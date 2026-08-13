@@ -1,4 +1,4 @@
-# JNL macOS 0.13.0 Design QA
+# JNL macOS 0.14.0 Design QA
 
 ## Evidence
 
@@ -19,6 +19,8 @@
 - v0.12 restart persistence: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.12.0-color-persistence.png`
 - v0.13 color-managed export settings: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.13.0-export-settings.png`
 - v0.13 persistent export queue: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.13.0-export-queue.png`
+- v0.14 regional white balance and persisted mask controls: `qa/implementation-v0.14.0-white-balance.png`
+- v0.14 radial mask geometry and controls: `qa/implementation-v0.14.0-local-controls.png`
 - v0.3/v0.4 same-state regression: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/v0.3-vs-v0.4-analysis.png`
 - Focused inspector comparison: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/focused-inspector-comparison-v0.2.0.png`
 - Source pixels: 1487 × 1058 at 1×.
@@ -123,6 +125,17 @@ The inspector was compared separately because full-view text and slider spacing 
 - The `ui-ux-pro-max` checklist drove the single-primary-action sheets, status visibility, labeled controls, SF Symbol consistency, destructive cancellation styling and non-color-only feedback.
 - No new actionable P0/P1/P2 visual, interaction or accessibility findings remain.
 
+### Pass 10 — v0.14.0 local correction workspace passed
+
+- Added one compact local-correction section inside the existing scheme-2 inspector. Native glass buttons expose neutral-region sampling and radial masks; completed samples use icon, text and numeric gains rather than color alone.
+- Real 6048×4032 NEF QA persisted a point-sampled white balance and multiple radial masks. Center/radius dragging and precise exposure, contrast, saturation, temperature, tint and feather sliders update the same non-destructive source-space model.
+- Rotation, horizontal flip, source crop and sprocket-preservation coordinate paths were exercised through shared golden tests. Presets and virtual frames do not leak per-frame point or mask coordinates.
+- Automatic skin protection is described in-product as local pixel-color analysis, not face recognition. It protects chroma effects while preserving local exposure/contrast and extended linear color values.
+- A system memory warning during the initial stress pass was treated as a release blocker. The final build disables cross-frame CI intermediate caching, cancels stale RAW work and bounds true 240-pixel thumbnails to 96 entries.
+- On an isolated 36-frame NEF library, rapid switching peaked near 813 MB and continuous mask dragging near 798 MB; settled footprint returned to roughly 110–127 MB. No empty/old thumbnail, stale WB or preview-generation race remained.
+- The personal library SHA-256 remained `ffa4ca9c2cbd72324af8359192770fe02152034d493ab13f23ed5c1677612fae` throughout QA.
+- No new actionable P0/P1/P2 visual, interaction, accessibility or memory findings remain.
+
 ## Follow-up Polish
 
 - `[P3]` Replace the compatibility Core Image kernel-language implementation with a precompiled Metal CI kernel after the full Xcode toolchain is installed; current macOS 27 runtime behavior is correct, but the compatibility initializer emits a deprecation warning.
@@ -139,6 +152,7 @@ The inspector was compared separately because full-view text and slider spacing 
 - [x] Exercise built-in/custom presets, 36-frame batch application, per-frame orientation preservation, restart persistence and JSON import/export/delete.
 - [x] Exercise film-stock recommendations, three-way wheel/slider input, Cube LUT persistence, masked GPU preview and LUT-enabled full-resolution export.
 - [x] Exercise color-managed JPEG/16-bit TIFF export, persistent background queue, filename collision safety and interrupted-task recovery.
+- [x] Exercise regional WB latest-wins, mask dragging/precision controls, skin protection, restart persistence, coordinate isolation and RAW memory stress.
 - [x] Resolve all P0/P1/P2 findings.
 
 final result: passed

@@ -1,6 +1,6 @@
 # JNL cross-platform core
 
-JNL 0.13.0 shares deterministic film analysis, editable long-strip geometry, reusable film-strip/development-preset documents, export recipes, three-way color grading, Cube LUT sampling and a CPU reference negative developer, with explicit transfer-function and row-order contracts at every RGBA8 boundary.
+JNL 0.14.0 shares deterministic film analysis, editable long-strip geometry, reusable film-strip/development-preset documents, export recipes, regional white balance, radial local masks, skin protection, three-way color grading, Cube LUT sampling and a CPU reference negative developer, with explicit transfer-function and row-order contracts at every RGBA8 boundary.
 
 ## Shared now
 
@@ -23,9 +23,11 @@ JNL 0.13.0 shares deterministic film analysis, editable long-strip geometry, reu
 - Twelve stable color/B&W film-stock recommendations and portable adjustment values.
 - Versioned `ColorLook` and `ColorLookDocument` values so applications can store one LUT grid and lightweight per-photo references.
 - A normalized `ExportRecipe` contract for JPEG/TIFF, 8/16-bit depth, sRGB/Display P3/Adobe RGB (1998), JPEG quality and filename suffixes.
+- Persistable regional white-balance samples, up to eight feathered radial masks and deterministic skin-protection blending in extended linear sRGB.
+- Source/aperture/display coordinate mappers that round-trip spatial edits through crop, rotation and horizontal flip while keeping sprocket borders outside local effects.
 - A platform-independent preview resizer that bounds analysis and display memory.
 - A `jnl-core-cli` executable with `self-test`, `analyze` and `develop` commands.
-- Forty-one shared Swift Testing unit tests for export recipes, analysis, color grading/LUTs, film-stock recommendations, editable geometry, long-strip segmentation, strip/development presets, persistence, image adapters and golden development pixels.
+- Fifty-two shared Swift Testing unit tests for local corrections, export recipes, analysis, color grading/LUTs, film-stock recommendations, editable geometry, long-strip segmentation, strip/development presets, persistence, image adapters and golden development pixels.
 - A Windows-only WIC adapter that converts built-in or installed-codec formats to straight RGBA8 pixels.
 - Windows CLI `analyze-image`/`develop-image` paths and a native Win32 technical-preview shell with developed-image display.
 
@@ -35,8 +37,8 @@ The target imports Foundation only. It does not import AppKit, SwiftUI, Core Ima
 
 | Environment | Compiler target | Verification |
 | --- | --- | --- |
-| macOS 27, Apple silicon | `arm64-apple-macos` | 41 shared tests, CLI self-test, app build, isolated export/color/strip UI QA and real Nikon NEF GPU/LUT/16-bit TIFF integration diagnostics |
-| GitHub Windows Server 2022 | `x86_64-unknown-windows-msvc`, Swift 6.3.2 | 44 tests, WIC fixture, export-recipe/color/LUT and editable-strip/template tests, CLI analysis/development and GDI hidden-window smoke test |
+| macOS 27, Apple silicon | `arm64-apple-macos` | 52 shared tests, CLI self-test, app build, isolated local/export/color/strip UI QA and real Nikon NEF GPU/LUT/16-bit TIFF integration diagnostics |
+| GitHub Windows Server 2022 | `x86_64-unknown-windows-msvc`, Swift 6.3.2 | 55 tests, WIC fixture, local/export/color/LUT and editable-strip/template tests, CLI analysis/development and GDI hidden-window smoke test |
 
 The Windows workflow is defined in `.github/workflows/jnlcore-windows.yml`. It intentionally excludes the AppKit/SwiftUI application target and fails if it appears in the Windows package graph.
 
@@ -44,6 +46,7 @@ The Windows workflow is defined in `.github/workflows/jnlcore-windows.yml`. It i
 
 - RAW decoding through `CIRAWFilter`.
 - GPU negative-development, masked three-way grading, Core Image color-cube rendering and post-adjustment rendering in Display P3. Their deterministic references come from JNLCore.
+- Interactive neutral-region picking, radial-mask handles and GPU local-correction orchestration; their models, coordinate contracts and CPU references are shared.
 - JPEG/TIFF ICC encoding, persistent background-queue orchestration and the SwiftUI library interface; the queue's `ExportRecipe` payload is shared.
 - `presets.json` storage, native preset menus and multi-selection orchestration; the underlying schema and application semantics are shared.
 - Native long-strip preview, template-file storage, multi-source virtual-frame orchestration and JPEG/TIFF crop export; strip analysis, arbitrary geometry and template schema are shared.
