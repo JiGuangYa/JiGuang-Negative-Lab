@@ -17,6 +17,9 @@ struct ExportJob: Identifiable, Codable, Hashable, Sendable {
     var id: UUID
     var asset: FilmAsset
     var colorLook: ColorLook?
+    /// Immutable roll-level calibration snapshot captured when the job enters
+    /// the queue, so later profile replacement cannot change the export.
+    var flatFieldProfile: FlatFieldProfile?
     var destinationURL: URL
     var recipe: ExportRecipe
     var status: ExportJobStatus
@@ -30,6 +33,7 @@ struct ExportJob: Identifiable, Codable, Hashable, Sendable {
         id: UUID = UUID(),
         asset: FilmAsset,
         colorLook: ColorLook? = nil,
+        flatFieldProfile: FlatFieldProfile? = nil,
         destinationURL: URL,
         recipe: ExportRecipe,
         status: ExportJobStatus = .queued,
@@ -42,6 +46,7 @@ struct ExportJob: Identifiable, Codable, Hashable, Sendable {
         self.id = id
         self.asset = asset
         self.colorLook = colorLook
+        self.flatFieldProfile = flatFieldProfile
         self.destinationURL = destinationURL
         self.recipe = recipe.normalized
         self.status = status
@@ -65,7 +70,7 @@ struct ExportJob: Identifiable, Codable, Hashable, Sendable {
 }
 
 struct ExportQueueDocument: Codable, Hashable, Sendable {
-    static let currentSchemaVersion = 1
+    static let currentSchemaVersion = 2
 
     var schemaVersion: Int
     var lastRecipe: ExportRecipe

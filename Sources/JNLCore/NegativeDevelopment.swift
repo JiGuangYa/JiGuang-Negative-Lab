@@ -41,6 +41,7 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
     public var skinProtection: Double
     public var conversionMethod: NegativeConversionMethod
     public var densityCalibration: DensityCalibration?
+    public var sourceFlatFieldRevision: UUID?
 
     public init(
         gammaScale: Double = 0.88,
@@ -53,7 +54,8 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
         localAdjustments: [RadialLocalAdjustment] = [],
         skinProtection: Double = 0,
         conversionMethod: NegativeConversionMethod = .adaptiveLegacy,
-        densityCalibration: DensityCalibration? = nil
+        densityCalibration: DensityCalibration? = nil,
+        sourceFlatFieldRevision: UUID? = nil
     ) {
         self.gammaScale = gammaScale
         self.saturation = saturation ?? (
@@ -70,6 +72,7 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
         self.skinProtection = min(1, max(0, skinProtection))
         self.conversionMethod = conversionMethod
         self.densityCalibration = densityCalibration
+        self.sourceFlatFieldRevision = sourceFlatFieldRevision
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -84,6 +87,7 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
         case skinProtection
         case conversionMethod
         case densityCalibration
+        case sourceFlatFieldRevision
     }
 
     public init(from decoder: Decoder) throws {
@@ -101,7 +105,8 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
             localAdjustments: try values.decodeIfPresent([RadialLocalAdjustment].self, forKey: .localAdjustments) ?? [],
             skinProtection: try values.decodeIfPresent(Double.self, forKey: .skinProtection) ?? 0,
             conversionMethod: method,
-            densityCalibration: try values.decodeIfPresent(DensityCalibration.self, forKey: .densityCalibration)
+            densityCalibration: try values.decodeIfPresent(DensityCalibration.self, forKey: .densityCalibration),
+            sourceFlatFieldRevision: try values.decodeIfPresent(UUID.self, forKey: .sourceFlatFieldRevision)
         )
     }
 
@@ -118,6 +123,7 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
         try values.encode(skinProtection, forKey: .skinProtection)
         try values.encode(conversionMethod, forKey: .conversionMethod)
         try values.encodeIfPresent(densityCalibration, forKey: .densityCalibration)
+        try values.encodeIfPresent(sourceFlatFieldRevision, forKey: .sourceFlatFieldRevision)
     }
 }
 
@@ -142,7 +148,8 @@ public enum NegativeDeveloper {
         let saturation = min(2, max(0, settings.saturation))
         let densityProfile = DensityDevelopmentProfile(
             analysis: analysis,
-            calibration: settings.densityCalibration
+            calibration: settings.densityCalibration,
+            sourceFlatFieldRevision: settings.sourceFlatFieldRevision
         )
         let useDensity = settings.conversionMethod == .densityV1 && densityProfile.isValid
         let border = encoded(settings.borderTone.linearBorderColor)

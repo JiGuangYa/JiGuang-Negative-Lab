@@ -203,6 +203,9 @@ struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
     var createdAt: Date
     var sourceFolder: URL?
     var filmStock: String
+    /// One self-contained calibration for the fixed camera/light setup used by
+    /// this roll. Optional keeps all pre-0.16 libraries source-compatible.
+    var flatFieldProfile: FlatFieldProfile?
     var assets: [FilmAsset]
 
     init(
@@ -211,6 +214,7 @@ struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
         createdAt: Date = .now,
         sourceFolder: URL? = nil,
         filmStock: String = "Kodak Gold 200",
+        flatFieldProfile: FlatFieldProfile? = nil,
         assets: [FilmAsset] = []
     ) {
         self.id = id
@@ -218,6 +222,7 @@ struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
         self.createdAt = createdAt
         self.sourceFolder = sourceFolder
         self.filmStock = filmStock
+        self.flatFieldProfile = flatFieldProfile
         self.assets = assets
     }
 }
@@ -227,12 +232,38 @@ struct ImageMetadata: Sendable, Equatable {
     var pixelHeight = 0
     var camera = "未知相机"
     var lens = "未知镜头"
+    var cameraSerial: String?
+    var lensSerial: String?
+    var focalLengthMM: Double?
+    var apertureFNumber: Double?
+    /// ImageIO EXIF orientation before decoding. Pixel dimensions above are
+    /// already normalized to the displayed orientation.
+    var sourceOrientation = 1
     var capturedAt: Date?
 
     var megapixels: String {
         guard pixelWidth > 0, pixelHeight > 0 else { return "—" }
         let value = Double(pixelWidth * pixelHeight) / 1_000_000
         return String(format: "%.1f MP", value)
+    }
+
+    var flatFieldCaptureSignature: FlatFieldCaptureSignature {
+        FlatFieldCaptureSignature(
+            camera: knownValue(camera, placeholder: "未知相机"),
+            cameraSerial: knownValue(cameraSerial),
+            lens: knownValue(lens, placeholder: "未知镜头"),
+            lensSerial: knownValue(lensSerial),
+            focalLengthMM: focalLengthMM,
+            apertureFNumber: apertureFNumber,
+            sourceOrientation: (1...8).contains(sourceOrientation) ? sourceOrientation : nil
+        )
+    }
+
+    private func knownValue(_ value: String?, placeholder: String? = nil) -> String? {
+        guard let value else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != placeholder else { return nil }
+        return trimmed
     }
 }
 

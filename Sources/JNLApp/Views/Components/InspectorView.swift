@@ -10,6 +10,9 @@ struct InspectorView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     metadataSection
                     Divider().overlay(AppTheme.divider)
+                    flatFieldSection
+                        .disabled(store.isBatchRunning || store.selectedSection == .trash || selectedSourceMissing)
+                    Divider().overlay(AppTheme.divider)
                     conversionSection
                     Divider().overlay(AppTheme.divider)
                     filmStockSection
@@ -76,6 +79,133 @@ struct InspectorView: View {
         }
         .padding(10)
         .jnlPanel(cornerRadius: 11)
+    }
+
+    private var flatFieldSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("翻拍平场")
+                    .font(.system(size: 12, weight: .semibold))
+                Spacer()
+                if let profile = store.activeFlatFieldProfile {
+                    Label(
+                        !profile.isValid ? "需重建" : (profile.isEnabled ? "已启用" : "已暂停"),
+                        systemImage: !profile.isValid
+                            ? "exclamationmark.triangle.fill"
+                            : (profile.isEnabled ? "checkmark.circle.fill" : "pause.circle")
+                    )
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(
+                        !profile.isValid
+                            ? Color.orange
+                            : (profile.isEnabled ? AppTheme.success : AppTheme.secondaryLabel)
+                    )
+                } else {
+                    Text("未设置")
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(AppTheme.tertiaryLabel)
+                }
+            }
+
+            if let profile = store.activeFlatFieldProfile {
+                Toggle(
+                    "应用于本卷全部画格",
+                    isOn: Binding(
+                        get: { profile.isEnabled },
+                        set: store.setFlatFieldEnabled
+                    )
+                )
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .disabled(!profile.isValid)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(profile.sourceFilename, systemImage: "light.overhead.right")
+                        .lineLimit(1)
+                    Text(
+                        String(
+                            format: "%d×%d 源 · %d×%d 网格 · 最大补偿 %.2f EV",
+                            profile.sourcePixelWidth,
+                            profile.sourcePixelHeight,
+                            profile.gridWidth,
+                            profile.gridHeight,
+                            profile.diagnostics.maximumCompensationEV
+                        )
+                    )
+                    if let signature = profile.captureSignature {
+                        Text(flatFieldRigDescription(signature))
+                            .lineLimit(2)
+                    }
+                }
+                .font(.system(size: 8.5))
+                .foregroundStyle(AppTheme.tertiaryLabel)
+
+                if store.densityReferencesNeedFlatFieldResampling
+                    || store.neutralWhiteBalanceNeedsFlatFieldResampling {
+                    Label("旧取样已保留，但在当前平场下暂停使用；请重新取样", systemImage: "exclamationmark.triangle.fill")
+                        .font(.system(size: 8.5, weight: .medium))
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                HStack(spacing: 6) {
+                    Button("替换…") {
+                        store.importFlatFieldWithPanel()
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.mini)
+
+                    Button("移除", role: .destructive) {
+                        store.removeFlatFieldWithConfirmation()
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.mini)
+
+                    Spacer()
+
+                    if store.isImportingFlatField {
+                        ProgressView()
+                            .controlSize(.mini)
+                    }
+                }
+            } else {
+                Text("修正灯箱不均和镜头暗角，在密度显影之前应用，不改变全局色偏。")
+                    .font(.system(size: 8.5))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Button {
+                    store.importFlatFieldWithPanel()
+                } label: {
+                    Label("导入空白灯箱图…", systemImage: "square.and.arrow.down")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .disabled(store.selectedAsset == nil || store.isImportingFlatField)
+            }
+
+            Text("要求同一相机、镜头、光圈、焦距、方向、灯箱与片夹；参考图不能带胶片。")
+                .font(.system(size: 8.2))
+                .foregroundStyle(AppTheme.tertiaryLabel)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func flatFieldRigDescription(_ signature: FlatFieldCaptureSignature) -> String {
+        var components: [String] = []
+        if let camera = signature.camera { components.append(camera) }
+        if let lens = signature.lens { components.append(lens) }
+        if let focalLength = signature.focalLengthMM {
+            components.append(String(format: "%.0f mm", focalLength))
+        }
+        if let aperture = signature.apertureFNumber {
+            components.append(String(format: "f/%.1f", aperture))
+        }
+        if let orientation = signature.sourceOrientation {
+            components.append("方向 \(orientation)")
+        }
+        return components.isEmpty ? "未读取到拍摄装置元数据" : components.joined(separator: " · ")
     }
 
     private var conversionSection: some View {
@@ -152,8 +282,13 @@ struct InspectorView: View {
 
     private var densityCalibrationPanel: some View {
         let calibration = store.selectedAsset?.adjustments.densityCalibration
+        let flatFieldRevision = store.activeFlatFieldRevision
         let profile = store.filmAnalysis.map {
-            DensityDevelopmentProfile(analysis: $0, calibration: calibration)
+            DensityDevelopmentProfile(
+                analysis: $0,
+                calibration: calibration,
+                sourceFlatFieldRevision: flatFieldRevision
+            )
         }
         return VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
@@ -194,17 +329,17 @@ struct InspectorView: View {
             HStack(spacing: 8) {
                 densityReferenceStatus(
                     "Dmin",
-                    isManual: calibration?.filmBase != nil
+                    isManual: calibration?.filmBaseReference(for: flatFieldRevision) != nil
                 )
                 densityReferenceStatus(
                     "Dmax",
-                    isManual: calibration?.maximumDensity != nil
+                    isManual: calibration?.maximumDensityReference(for: flatFieldRevision) != nil
                 )
                 Spacer()
-                Text(calibration?.hasTwoPointCalibration == true ? "双锚点" : "自动补全")
+                Text(calibration?.hasTwoPointCalibration(for: flatFieldRevision) == true ? "双锚点" : "自动补全")
                     .font(.system(size: 8.5, weight: .semibold))
                     .foregroundStyle(
-                        calibration?.hasTwoPointCalibration == true
+                        calibration?.hasTwoPointCalibration(for: flatFieldRevision) == true
                             ? AppTheme.success
                             : AppTheme.tertiaryLabel
                     )
@@ -234,7 +369,7 @@ struct InspectorView: View {
                     .foregroundStyle(AppTheme.tertiaryLabel)
             }
 
-            if calibration?.hasAnyManualReference == true {
+            if calibration?.hasAnyManualReference(for: flatFieldRevision) == true {
                 HStack(spacing: 6) {
                     Button("同步到本卷 \(store.selectedRoll?.assets.count ?? 0) 张") {
                         store.synchronizeDensityCalibrationToCurrentRoll()
@@ -251,6 +386,12 @@ struct InspectorView: View {
                     .buttonStyle(.glass)
                     .controlSize(.mini)
                 }
+            }
+
+            if store.densityReferencesNeedFlatFieldResampling {
+                Label("旧 Dmin/Dmax 属于其他平场状态，当前使用自动参考", systemImage: "arrow.clockwise.circle")
+                    .font(.system(size: 8.5, weight: .medium))
+                    .foregroundStyle(.orange)
             }
 
             Text("整卷同步要求同一灯源与固定相机曝光")

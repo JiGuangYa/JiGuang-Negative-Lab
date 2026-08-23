@@ -43,13 +43,13 @@ download_verified \
   "https://upload.wikimedia.org/wikipedia/commons/thumb/b/bf/KodakEktar100GrainScan04.tif/lossless-page1-960px-KodakEktar100GrainScan04.tif.png" \
   "$cache_dir/KodakEktar100GrainScan04-960.png" \
   "3917388" \
-  "bbbdb1a2f75cff3d60d3939799106b6bdba3f0f0b69b0d2af64f3052b8a3d178"
+  "5f151b90387ac217671b71d2a17ce2f52d0ececa8aee4421d1ac9b85cf114cb9"
 
 download_verified \
   "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c9/DirtPath_colorChecker_source_RAW-Export.png/960px-DirtPath_colorChecker_source_RAW-Export.png" \
   "$cache_dir/DirtPath-colorchecker-960.png" \
   "6775911" \
-  "11ff7afe2ceabfad59584d31aa8db70aa58d6873f48c881cbbad8b0883134f8a"
+  "1c1d235194285fd8d58ea21f8a8db03187aa10bdf6d2d6f2c78a253840f9df4b"
 
 if [[ "${1:-}" == "--full" ]]; then
   download_verified \

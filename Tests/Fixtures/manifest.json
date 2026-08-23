@@ -20,7 +20,8 @@
         "width": 960,
         "height": 625,
         "bytes": 3917388,
-        "sha256": "bbbdb1a2f75cff3d60d3939799106b6bdba3f0f0b69b0d2af64f3052b8a3d178"
+        "sha256": "5f151b90387ac217671b71d2a17ce2f52d0ececa8aee4421d1ac9b85cf114cb9",
+        "verifiedAt": "2026-08-24"
       },
       "notes": "16-bit RGBA; channel four is an infrared dust scan, not transparency. Uniform medium density is suitable for decode, grain, precision and IR-alpha tests, not scene-color accuracy."
     },
@@ -43,7 +44,8 @@
         "width": 960,
         "height": 1440,
         "bytes": 6775911,
-        "sha256": "11ff7afe2ceabfad59584d31aa8db70aa58d6873f48c881cbbad8b0883134f8a"
+        "sha256": "1c1d235194285fd8d58ea21f8a8db03187aa10bdf6d2d6f2c78a253840f9df4b",
+        "verifiedAt": "2026-08-24"
       },
       "notes": "16-bit RGB ColorChecker scene used only to generate deterministic synthetic C-41 negatives with known ground truth."
     }

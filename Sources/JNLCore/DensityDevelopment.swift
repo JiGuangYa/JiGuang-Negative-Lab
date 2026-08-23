@@ -20,17 +20,22 @@ public struct DensityReference: Codable, Hashable, Sendable {
     public var linearRGB: RGBValue
     public var point: NormalizedPoint?
     public var sourceAssetID: UUID?
+    /// The exact input correction present when the linear sample was read.
+    /// nil means no flat field and remains compatible with v0.15 libraries.
+    public var sourceFlatFieldRevision: UUID?
     public var sampledAt: Date
 
     public init(
         linearRGB: RGBValue,
         point: NormalizedPoint? = nil,
         sourceAssetID: UUID? = nil,
+        sourceFlatFieldRevision: UUID? = nil,
         sampledAt: Date = .now
     ) {
         self.linearRGB = linearRGB.sanitizedLinearReference
         self.point = point?.clamped()
         self.sourceAssetID = sourceAssetID
+        self.sourceFlatFieldRevision = sourceFlatFieldRevision
         self.sampledAt = sampledAt
     }
 
@@ -135,6 +140,26 @@ public struct DensityCalibration: Codable, Hashable, Sendable {
 
     public var hasTwoPointCalibration: Bool {
         filmBase != nil && maximumDensity != nil
+    }
+
+    public func filmBaseReference(for flatFieldRevision: UUID?) -> DensityReference? {
+        guard filmBase?.sourceFlatFieldRevision == flatFieldRevision else { return nil }
+        return filmBase
+    }
+
+    public func maximumDensityReference(for flatFieldRevision: UUID?) -> DensityReference? {
+        guard maximumDensity?.sourceFlatFieldRevision == flatFieldRevision else { return nil }
+        return maximumDensity
+    }
+
+    public func hasAnyManualReference(for flatFieldRevision: UUID?) -> Bool {
+        filmBaseReference(for: flatFieldRevision) != nil
+            || maximumDensityReference(for: flatFieldRevision) != nil
+    }
+
+    public func hasTwoPointCalibration(for flatFieldRevision: UUID?) -> Bool {
+        filmBaseReference(for: flatFieldRevision) != nil
+            && maximumDensityReference(for: flatFieldRevision) != nil
     }
 
     /// Keeps physical RGB references while removing coordinates belonging to a
@@ -322,7 +347,11 @@ public struct DensityDevelopmentProfile: Hashable, Sendable {
     public var usesManualMaximumDensity: Bool
     public var isValid: Bool
 
-    public init(analysis: FilmAnalysis, calibration: DensityCalibration? = nil) {
+    public init(
+        analysis: FilmAnalysis,
+        calibration: DensityCalibration? = nil,
+        sourceFlatFieldRevision: UUID? = nil
+    ) {
         let automaticBase: RGBValue
         let automaticDense: RGBValue
         if let statistics = analysis.densityStatistics {
@@ -341,8 +370,10 @@ public struct DensityDevelopmentProfile: Hashable, Sendable {
             automaticBase = perceptual.decodedSRGB
             automaticDense = analysis.low.decodedSRGB
         }
-        let selectedBase = calibration?.filmBase?.linearRGB ?? automaticBase
-        let selectedDense = calibration?.maximumDensity?.linearRGB ?? automaticDense
+        let manualBase = calibration?.filmBaseReference(for: sourceFlatFieldRevision)
+        let manualDense = calibration?.maximumDensityReference(for: sourceFlatFieldRevision)
+        let selectedBase = manualBase?.linearRGB ?? automaticBase
+        let selectedDense = manualDense?.linearRGB ?? automaticDense
         let matrix = (calibration?.crosstalkMatrix ?? .identity).validatedForDensity
         let strength = min(1, max(0, calibration?.crosstalkStrength ?? 0))
 
@@ -350,8 +381,8 @@ public struct DensityDevelopmentProfile: Hashable, Sendable {
         denseLinear = selectedDense.sanitizedLinearReference
         crosstalkMatrix = matrix
         crosstalkStrength = strength
-        usesManualBase = calibration?.filmBase != nil
-        usesManualMaximumDensity = calibration?.maximumDensity != nil
+        usesManualBase = manualBase != nil
+        usesManualMaximumDensity = manualDense != nil
 
         let rawRange = RGBValue(
             red: Self.relativeDensity(base: baseLinear.red, signal: denseLinear.red),

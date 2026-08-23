@@ -1,0 +1,134 @@
+name: JNL macOS
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - Package.swift
+      - Sources/JNLCore/**
+      - Sources/JNLCoreCLI/**
+      - Sources/JNLApp/**
+      - Tests/JNLCoreTests/**
+      - Tests/JNLCoreDiagnostics.swift
+      - Tests/Fixtures/**
+      - Support/**
+      - scripts/**
+      - docs/**
+      - README.md
+      - CHANGELOG.md
+      - VERSION
+      - .github/workflows/jnl-macos.yml
+  pull_request:
+    paths:
+      - Package.swift
+      - Sources/JNLCore/**
+      - Sources/JNLCoreCLI/**
+      - Sources/JNLApp/**
+      - Tests/JNLCoreTests/**
+      - Tests/JNLCoreDiagnostics.swift
+      - Tests/Fixtures/**
+      - Support/**
+      - scripts/**
+      - docs/**
+      - README.md
+      - CHANGELOG.md
+      - VERSION
+      - .github/workflows/jnl-macos.yml
+
+concurrency:
+  group: jnl-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  shared-core:
+    name: Shared core / macOS 26
+    runs-on: macos-26
+    timeout-minutes: 25
+
+    steps:
+      - name: Check out JNL
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Install Swift 6.3.2
+        uses: compnerd/gha-setup-swift@eeda069c5bc95ac8a9ac5cea7d4f588ae5420ca5
+        with:
+          swift-version: swift-6.3.2-release
+          swift-build: 6.3.2-RELEASE
+
+      - name: Verify toolchain and release metadata
+        run: |
+          swift --version
+          sw_vers
+          ./scripts/release-preflight.sh --metadata-only
+
+      - name: Run portable core tests and CLI verifier
+        # Package.swift intentionally targets macOS 27 for the app. The shared
+        # Foundation-only products are also supported on older hosts, so this
+        # explicit triple lets the stable macOS 26 runner execute them.
+        run: ./scripts/test-core.sh --shared-only --deployment-target 15.0
+
+  macos27-sdk-build:
+    name: App build / Xcode 27 SDK
+    needs: shared-core
+    runs-on: xcode-27
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out JNL
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Verify Xcode 27 SDK and metadata
+        run: |
+          xcodebuild -version
+          sdk_version=$(xcrun --sdk macosx --show-sdk-version)
+          test "${sdk_version%%.*}" -ge 27
+          ./scripts/release-preflight.sh --metadata-only
+
+      - name: Build ad-hoc signed macOS app
+        run: |
+          ./scripts/build-app.sh release
+          codesign --verify --deep --strict "Build/JiGuang Negative Lab.app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' 'Build/JiGuang Negative Lab.app/Contents/Info.plist')" = "$(tr -d '[:space:]' < VERSION)"
+
+      - name: Package CI artifact
+        run: |
+          version=$(tr -d '[:space:]' < VERSION)
+          ditto -c -k --norsrc --keepParent \
+            "Build/JiGuang Negative Lab.app" \
+            "Build/JiGuang-Negative-Lab-${version}-macOS-CI.zip"
+          echo "JNL_MACOS_ARTIFACT=Build/JiGuang-Negative-Lab-${version}-macOS-CI.zip" >> "$GITHUB_ENV"
+
+      - name: Upload macOS build artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: JNL-macOS-ad-hoc
+          path: ${{ env.JNL_MACOS_ARTIFACT }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  macos27-runtime-gate:
+    name: Full diagnostics / self-hosted macOS 27
+    needs: shared-core
+    # Never execute pull-request code on a persistent machine. Fork pull
+    # requests normally receive a restricted token, but that does not protect
+    # the host itself from an untrusted build script.
+    if: ${{ vars.JNL_ENABLE_MACOS27_SELF_HOSTED == 'true' && github.event_name != 'pull_request' }}
+    runs-on: [self-hosted, macOS, ARM64, jnl-macos27]
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out JNL
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Verify macOS 27 runtime
+        run: |
+          os_major=$(sw_vers -productVersion | cut -d. -f1)
+          test "$os_major" -ge 27
+          swift --version
+
+      - name: Run strict public-fixture preflight
+        run: ./scripts/release-preflight.sh --with-public-fixtures

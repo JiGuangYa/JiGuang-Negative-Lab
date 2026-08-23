@@ -202,6 +202,9 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
     /// Optional full-precision linear statistics used by the v0.15 density
     /// engine. Legacy analyses decode with nil and keep their old renderer.
     public var densityStatistics: DensityStatistics?
+    /// Identifies the exact flat-field map applied before this analysis. A nil
+    /// value means the source was analyzed without flat-field correction.
+    public var sourceFlatFieldRevision: UUID?
 
     public init(
         version: Int = FilmAnalysis.currentVersion,
@@ -215,7 +218,8 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
         filmBaseSampleCount: Int,
         analyzedAt: Date = .now,
         manualAperture: NormalizedRect? = nil,
-        densityStatistics: DensityStatistics? = nil
+        densityStatistics: DensityStatistics? = nil,
+        sourceFlatFieldRevision: UUID? = nil
     ) {
         self.version = version
         self.aperture = aperture
@@ -229,6 +233,7 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
         self.analyzedAt = analyzedAt
         self.manualAperture = manualAperture
         self.densityStatistics = densityStatistics
+        self.sourceFlatFieldRevision = sourceFlatFieldRevision
     }
 
     public var effectiveAperture: NormalizedRect {

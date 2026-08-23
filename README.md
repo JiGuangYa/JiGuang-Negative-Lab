@@ -1,11 +1,13 @@
 # JiGuang Negative Lab (JNL)
 
-JNL 是一款面向数码相机胶片翻拍的跨平台图库与负片显影工具。当前版本为 `0.15.0`：macOS 端新增 Float32 线性密度显影、Dmin/Dmax 双锚点标定和最终齿孔合成；Windows 共享同一密度 CPU 参考、数据模型与持久化契约。
+JNL 是一款面向数码相机胶片翻拍的跨平台图库与负片显影工具。当前版本为 `0.16.0` (build 17)：macOS 端新增按卷保存的非破坏平场校正；Windows 继续共享密度显影、平场数据/校准模型与持久化契约。
 
 ## 已实现
 
 - 链接式图库：导入 RAW、JPEG、PNG、HEIC 和 TIFF，不复制大型原片。
 - 原生 RAW 解码：使用 Core Image `CIRAWFilter` 解码 NEF 等常见相机格式。
+- 翻拍平场校正：从同一相机/镜头/光圈/对焦/灯箱机位拍摄的无胶片参考图生成低频逐通道增益图，修正暗角和灯面色彩不均。配置随胶卷持久化，可启停、替换或移除。
+- 非破坏平场契约：保留原片，在虚拟画格裁切前应用整幅平场；缩略图、预览与导出使用同一修订，导出队列保存入队时的平场快照。
 - 一键密度显影：默认在线性 RGB 中根据片基 Dmin 与最大密度 Dmax 计算相对光学密度，经指数相纸曲线转正；也可切换到 `0.14 兼容` 显影。
 - Float32 线性分析：保留 8-bit 以下的高密度暗部信号，并稳健过滤异常数值、灰尘与中性高亮齿孔。
 - 双锚点标定：macOS 可直接在未转正的线性原图上点取片基 Dmin 和全曝光片头 Dmax，并将去除空间坐标的实测 RGB 参考同步到固定机位的同卷底片。
@@ -50,11 +52,11 @@ JNL 是一款面向数码相机胶片翻拍的跨平台图库与负片显影工�
 - 统一图像坐标：显式区分 Core Image 与 WIC/PPM 的上下行顺序，所有画幅与齿孔区域都按左下角原点传递。
 - Windows 桌面技术预览：原生 Win32 窗口左侧显示共享显影器的一键去色罩结果，右侧显示自动画幅、置信度、片基采样与 Dmin/Dmax。
 - 交互内存边界：预览取消采用 latest-wins，Core Image 不保留跨帧中间纹理；缩略图真实降采样至 240 像素并使用 96 项 LRU。
-- 跨平台验证器：`jnl-core-cli` 可运行自检和输出 PPM 转正图；60 项共享测试覆盖密度显影、Float32 分析、黑白片基、旧 JSON 兼容、局部调整、导出配方、调色/LUT 与分帧几何；Windows 加上 3 项 WIC 测试共 63 项。
+- 跨平台验证器：`jnl-core-cli` 可运行自检和输出 PPM 转正图；71 项共享测试包含平场校准/量化/行序/兼容性、密度显影、Float32 分析、旧 JSON 兼容、局部调整、导出配方、调色/LUT 与分帧几何；Windows 再加 3 项 WIC 测试。
 
 ## 运行与构建
 
-需要 macOS 27 与 Swift 6.4 Command Line Tools。
+需要 macOS 27 SDK 与能读取 Swift tools 6.3 包的工具链；当前本地验证使用 macOS 27 与 Apple Swift 6.4 Command Line Tools。
 
 ```bash
 ./scripts/test-core.sh
@@ -62,6 +64,16 @@ xcrun swift run jnl-core-cli self-test
 ./scripts/build-app.sh release
 open "Build/JiGuang Negative Lab.app"
 ```
+
+正式候选包先运行发布预检。默认要求 Git 工作树干净，但仅在 GitHub tag 构建或显式给出 `--require-tag` 时要求 `v<VERSION>` 标签：
+
+```bash
+./scripts/release-preflight.sh --with-public-fixtures
+./scripts/release-preflight.sh --with-public-fixtures --real-raw /path/to/private-sample.NEF --require-tag
+./scripts/package-release.sh
+```
+
+`package-release.sh` 自动强制公开样片、annotated tag、完整预检与独立 SHA-256 文件。`--allow-dirty` 只是本地诊断的显式逃生口，不应用于正式发布。完整策略见 [发布与 macOS CI](docs/releasing.md)。
 
 发布诊断不依赖私人底片。下载固定版本与哈希的 CC0 紧凑样片后，`test-core.sh` 会默认使用真实 Kodak Ektar 100 负片扫描：
 
@@ -72,17 +84,28 @@ open "Build/JiGuang Negative Lab.app"
 
 `./scripts/fetch-public-fixtures.sh --full` 只用于手动或夜间内存验证；下载文件位于被 Git 忽略的 `Tests/.fixture-cache` 中。素材来源、许可与校验值见 [Tests/Fixtures/README.md](Tests/Fixtures/README.md) 和 [Tests/Fixtures/manifest.json](Tests/Fixtures/manifest.json)。
 
+公开 fixture 用于解码、通道、Float32 统计与已知数学变换回归；它们不是 JNL 对不同相机/RAW 组合的色度准确性认证。`--real-raw` 只能证明该文件在当前 Core Image/OS 解码栈上完成工程流程。
+
 当前构建是供本机使用的 ad-hoc 签名版本。面向其他 Mac 分发时，还需使用完整 Xcode、Apple Developer 证书和 notarization。
 
 Windows 技术预览由 GitHub Actions 在 Windows Server 2022 上构建。解压后运行 `JiGuangNegativeLabWindows.exe`；当前已可验证原生文件输入、WIC 解码、JNLCore 分析和负片转正预览，但尚不等同于 macOS 完整图库/调整/导出界面。详见 [Windows 技术预览](docs/windows-preview.md)。
+
+macOS GitHub Actions 使用两层托管门禁：`macos-26` 运行可移植核心，`xcode-27` 使用 macOS 27 SDK 编译 app。由于 `xcode-27` 当前宿主仍是 macOS 26，完整 AppKit/Core Image 运行诊断只在本地 macOS 27，或开启仓库变量 `JNL_ENABLE_MACOS27_SELF_HOSTED=true` 后的自托管门禁中执行。
 
 ## 开发缓存
 
 ```bash
 ./scripts/clean-dev-cache.sh
+./scripts/clean-dev-cache.sh --swiftpm
+./scripts/clean-dev-cache.sh --build-products --keep-fixtures
+./scripts/clean-dev-cache.sh --all
 ```
 
-脚本只清理 Swift 构建缓存和 JNL 自身缓存，不删除图库或原始底片。
+默认清理 `.build`、JNL 自身缓存、公开 fixture 缓存与项目内 DerivedData。`.swiftpm` 和本地 `Build/` 只在显式选项下删除；脚本不删除图库或原始底片。
+
+## 平场拍摄限制
+
+平场不是自动镜头配置库。参考图应移除胶片，并保持与本卷翻拍相同的相机、镜头、光圈、对焦距离、方向和灯箱位置；更换任一项后应重拍。曝光应充足但不剪切，灯面应无胶片、标记或可见纹理。灰尘、刮痕、频闪或与底片不匹配的旋转/长宽比可导致校准被拒绝或产生伪影。
 
 ## 路线图
 

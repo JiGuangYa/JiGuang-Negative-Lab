@@ -23,7 +23,18 @@ cp "$bin_dir/JiGuangNegativeLab" "$macos_dir/JiGuangNegativeLab"
 cp "$project_dir/Support/Info.plist" "$contents_dir/Info.plist"
 
 version=$(tr -d '[:space:]' < "$project_dir/VERSION")
+plist_version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$project_dir/Support/Info.plist")
+build_number=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$project_dir/Support/Info.plist")
+if [[ "$version" != "$plist_version" ]]; then
+    print -u2 "VERSION ($version) 与 Support/Info.plist ($plist_version) 不一致"
+    exit 1
+fi
+if [[ "$build_number" != <-> ]]; then
+    print -u2 "CFBundleVersion 必须是正整数，当前为 $build_number"
+    exit 1
+fi
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$contents_dir/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build_number" "$contents_dir/Info.plist"
 
 if [[ ! -f "$project_dir/Support/JNLIcon.icns" || "$project_dir/Support/AppIcon.svg" -nt "$project_dir/Support/JNLIcon.icns" ]]; then
     "$project_dir/scripts/generate-icon.sh" >/dev/null

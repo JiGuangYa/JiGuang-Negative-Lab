@@ -36,6 +36,7 @@ private struct ThumbnailRenderFingerprint: Hashable {
     var analysis: FilmAnalysis?
     var sourceCrop: NormalizedRect?
     var colorLookImportedAt: Date?
+    var flatFieldRenderRevision: UUID?
 }
 
 @MainActor
@@ -87,6 +88,7 @@ final class LibraryStore: ObservableObject {
     @Published var activeDevelopmentPresetID: UUID?
     @Published var filmStripSplitDraft: FilmStripSplitDraft?
     @Published private(set) var isAnalyzingFilmStrip = false
+    @Published private(set) var isImportingFlatField = false
 
     let pipeline = ImagePipeline()
     private let exportPipeline = ImagePipeline()
@@ -106,6 +108,10 @@ final class LibraryStore: ObservableObject {
     private var thumbnailRequestsInFlight = Set<UUID>()
     private var thumbnailRecency: [UUID] = []
     private var thumbnailFingerprints: [UUID: ThumbnailRenderFingerprint] = [:]
+    /// One visible report per roll/profile revision prevents a broken flat
+    /// field from failing every thumbnail silently without producing an alert
+    /// storm for the rest of the contact sheet.
+    private var reportedFlatFieldThumbnailErrors: [UUID: UUID] = [:]
     private let thumbnailCacheLimit = 96
 
     init() {
@@ -159,6 +165,26 @@ final class LibraryStore: ObservableObject {
     var selectedFilmStockProfile: FilmStockProfile? {
         guard let name = selectedRoll?.filmStock else { return nil }
         return FilmStockProfileCatalog.profile(named: name)
+    }
+
+    var activeFlatFieldProfile: FlatFieldProfile? {
+        guard let selectedAsset else { return nil }
+        return flatFieldProfile(for: selectedAsset)
+    }
+
+    var activeFlatFieldRevision: UUID? {
+        activeFlatFieldProfile?.effectiveRenderRevision
+    }
+
+    var densityReferencesNeedFlatFieldResampling: Bool {
+        guard let calibration = selectedAsset?.adjustments.densityCalibration else { return false }
+        return calibration.hasAnyManualReference
+            && !calibration.hasAnyManualReference(for: activeFlatFieldRevision)
+    }
+
+    var neutralWhiteBalanceNeedsFlatFieldResampling: Bool {
+        guard let correction = selectedAsset?.adjustments.neutralWhiteBalance else { return false }
+        return correction.sourceFlatFieldRevision != activeFlatFieldRevision
     }
 
     var filmStockProfiles: [FilmStockProfile] {
@@ -489,6 +515,121 @@ final class LibraryStore: ObservableObject {
         Task { await importURLs(panel.urls) }
     }
 
+    func importFlatFieldWithPanel() {
+        guard !isImportingFlatField, let asset = selectedAsset,
+              let rollIndex = rollIndex(containing: asset.id) else {
+            showingError = "请先选择一个胶卷中的照片"
+            return
+        }
+        let panel = NSOpenPanel()
+        panel.title = "导入空白灯箱平场图"
+        panel.prompt = "生成平场"
+        panel.message = "请使用无胶片、同一相机、镜头、光圈、焦距、方向和灯箱拍摄的均匀参考图。"
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        panel.resolvesAliases = true
+        guard panel.runModal() == .OK, let referenceURL = panel.url else { return }
+        guard isSupported(referenceURL) else {
+            showingError = "平场图必须是 JNL 支持的 RAW、TIFF、PNG、HEIC 或 JPEG 图像"
+            return
+        }
+
+        let targetRollID = rolls[rollIndex].id
+        let sourceURLs = Array(Set(rolls[rollIndex].assets.map(\.url)))
+            .sorted { $0.path < $1.path }
+        isImportingFlatField = true
+        statusMessage = "正在分析线性平场…"
+        Task { [weak self] in
+            guard let self else { return }
+            defer { isImportingFlatField = false }
+            do {
+                let profile = try await pipeline.makeFlatFieldProfile(from: referenceURL)
+                var urlsToValidate = sourceURLs
+                var didCommit = false
+                for attempt in 0..<2 {
+                    // This call forces decoder + flat kernel evaluation for
+                    // every original. Nothing is persisted before it succeeds.
+                    try await pipeline.validateFlatFieldProfile(
+                        profile,
+                        for: urlsToValidate
+                    )
+                    guard let currentIndex = rolls.firstIndex(where: { $0.id == targetRollID }) else {
+                        throw ImagePipelineError.flatFieldSourceSetChanged
+                    }
+                    let currentURLs = Array(Set(rolls[currentIndex].assets.map(\.url)))
+                        .sorted { $0.path < $1.path }
+                    if currentURLs != urlsToValidate {
+                        guard attempt == 0 else {
+                            throw ImagePipelineError.flatFieldSourceSetChanged
+                        }
+                        urlsToValidate = currentURLs
+                        continue
+                    }
+                    invalidateDensityReferenceSampling()
+                    invalidateWhiteBalanceSampling()
+                    rolls[currentIndex].flatFieldProfile = profile
+                    reportedFlatFieldThumbnailErrors.removeValue(forKey: targetRollID)
+                    saveLibrary()
+                    didCommit = true
+                    break
+                }
+                guard didCommit,
+                      let currentIndex = rolls.firstIndex(where: { $0.id == targetRollID }) else {
+                    throw ImagePipelineError.flatFieldSourceSetChanged
+                }
+                let rollName = rolls[currentIndex].name
+                await refreshFlatFieldRendering(for: targetRollID)
+                statusMessage = "已为“\(rollName)”启用平场校正"
+            } catch {
+                if error is CancellationError { return }
+                showingError = error.localizedDescription
+                statusMessage = "平场校正未应用"
+            }
+        }
+    }
+
+    func setFlatFieldEnabled(_ enabled: Bool) {
+        guard let asset = selectedAsset,
+              let index = rollIndex(containing: asset.id),
+              rolls[index].flatFieldProfile != nil else { return }
+        let rollID = rolls[index].id
+        invalidateDensityReferenceSampling()
+        invalidateWhiteBalanceSampling()
+        rolls[index].flatFieldProfile?.setEnabled(enabled)
+        reportedFlatFieldThumbnailErrors.removeValue(forKey: rollID)
+        saveLibrary()
+        Task { [weak self] in
+            guard let self else { return }
+            await refreshFlatFieldRendering(for: rollID)
+            statusMessage = enabled ? "已启用本卷平场校正" : "已暂停本卷平场校正"
+        }
+    }
+
+    func removeFlatFieldWithConfirmation() {
+        guard let asset = selectedAsset,
+              let index = rollIndex(containing: asset.id),
+              let profile = rolls[index].flatFieldProfile else { return }
+        let alert = NSAlert()
+        alert.messageText = "移除本卷平场校正？"
+        alert.informativeText = "将移除由“\(profile.sourceFilename)”生成的校正网格，不会删除任何原片或参考图。"
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "移除平场")
+        alert.addButton(withTitle: "取消")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let rollID = rolls[index].id
+        invalidateDensityReferenceSampling()
+        invalidateWhiteBalanceSampling()
+        rolls[index].flatFieldProfile = nil
+        reportedFlatFieldThumbnailErrors.removeValue(forKey: rollID)
+        saveLibrary()
+        Task { [weak self] in
+            guard let self else { return }
+            await refreshFlatFieldRendering(for: rollID)
+            statusMessage = "已移除本卷平场校正"
+        }
+    }
+
     func importURLs(_ urls: [URL]) async {
         let files = urls.flatMap(expandURL).filter(isSupported)
         guard !files.isEmpty else {
@@ -546,7 +687,10 @@ final class LibraryStore: ObservableObject {
             guard let self else { return }
             defer { isAnalyzingFilmStrip = false }
             do {
-                let analyzed = try await pipeline.analyzeFilmStrip(for: asset)
+                let analyzed = try await pipeline.analyzeFilmStrip(
+                    for: asset,
+                    flatFieldProfile: flatFieldProfile(for: asset)
+                )
                 guard self.asset(withID: asset.id) != nil else { return }
                 filmStripSplitDraft = FilmStripSplitDraft(
                     sourceAssetID: asset.id,
@@ -852,6 +996,8 @@ final class LibraryStore: ObservableObject {
             return
         }
         let mode = spatialEditingMode
+        let flatFieldProfileSnapshot = flatFieldProfile(for: asset)
+        let flatFieldRevision = flatFieldProfileSnapshot?.effectiveRenderRevision
         densityReferenceTask?.cancel()
         densityReferenceSampleGeneration &+= 1
         let generation = densityReferenceSampleGeneration
@@ -862,7 +1008,9 @@ final class LibraryStore: ObservableObject {
                 at: point,
                 mode: mode,
                 generation: generation,
-                snapshot: asset
+                snapshot: asset,
+                flatFieldProfileSnapshot: flatFieldProfileSnapshot,
+                expectedFlatFieldRevision: flatFieldRevision
             )
         }
     }
@@ -871,19 +1019,39 @@ final class LibraryStore: ObservableObject {
         at point: NormalizedPoint,
         mode: SpatialEditingMode,
         generation: Int,
-        snapshot asset: FilmAsset
+        snapshot asset: FilmAsset,
+        flatFieldProfileSnapshot: FlatFieldProfile?,
+        expectedFlatFieldRevision: UUID?
     ) async {
-        guard isCurrentDensityReferenceSample(generation, mode: mode, snapshot: asset) else { return }
+        guard isCurrentDensityReferenceSample(
+            generation,
+            mode: mode,
+            snapshot: asset,
+            expectedFlatFieldRevision: expectedFlatFieldRevision
+        ) else { return }
         do {
-            let reference = try await pipeline.sampleDensityReference(for: asset, at: point)
-            guard isCurrentDensityReferenceSample(generation, mode: mode, snapshot: asset) else { return }
+            let reference = try await pipeline.sampleDensityReference(
+                for: asset,
+                at: point,
+                flatFieldProfile: flatFieldProfileSnapshot
+            )
+            guard reference.sourceFlatFieldRevision == expectedFlatFieldRevision,
+                  isCurrentDensityReferenceSample(
+                    generation,
+                    mode: mode,
+                    snapshot: asset,
+                    expectedFlatFieldRevision: expectedFlatFieldRevision
+                  ) else { return }
             var calibration = asset.adjustments.densityCalibration ?? DensityCalibration()
             if mode == .densityFilmBase {
                 calibration.filmBase = reference
             } else {
                 calibration.maximumDensity = reference
             }
-            guard densityCalibrationIsPlausible(calibration) else {
+            guard densityCalibrationIsPlausible(
+                calibration,
+                flatFieldRevision: expectedFlatFieldRevision
+            ) else {
                 showingError = "Dmin 必须比 Dmax 更透亮；请分别选择橙色透明片基和充分曝光的深色片头"
                 statusMessage = "密度参考未应用"
                 return
@@ -899,11 +1067,20 @@ final class LibraryStore: ObservableObject {
             spatialEditingMode = .none
             saveLibrary()
             await renderSelectedPreview()
-            guard generation == densityReferenceSampleGeneration else { return }
+            guard generation == densityReferenceSampleGeneration,
+                  selectedAssetID == asset.id,
+                  let current = self.asset(withID: asset.id),
+                  flatFieldProfile(for: current)?.effectiveRenderRevision
+                    == expectedFlatFieldRevision else { return }
             statusMessage = mode == .densityFilmBase ? "Dmin 片基参考已保存" : "Dmax 最大密度参考已保存"
         } catch {
             if error is CancellationError { return }
-            guard isCurrentDensityReferenceSample(generation, mode: mode, snapshot: asset) else { return }
+            guard isCurrentDensityReferenceSample(
+                generation,
+                mode: mode,
+                snapshot: asset,
+                expectedFlatFieldRevision: expectedFlatFieldRevision
+            ) else { return }
             showingError = error.localizedDescription
             statusMessage = "密度参考未应用，请重新取样"
         }
@@ -926,9 +1103,16 @@ final class LibraryStore: ObservableObject {
         guard
             let source = selectedAsset,
             let calibration = source.adjustments.densityCalibration,
+            calibration.hasAnyManualReference(for: activeFlatFieldRevision),
             let rollIndex = rolls.firstIndex(where: { $0.assets.contains(where: { $0.id == source.id }) })
         else { return }
-        let shared = calibration.withoutSpatialMarkers
+        let effectiveCalibration = DensityCalibration(
+            filmBase: calibration.filmBaseReference(for: activeFlatFieldRevision),
+            maximumDensity: calibration.maximumDensityReference(for: activeFlatFieldRevision),
+            crosstalkMatrix: calibration.crosstalkMatrix,
+            crosstalkStrength: calibration.crosstalkStrength
+        )
+        let shared = effectiveCalibration.withoutSpatialMarkers
         let ids = rolls[rollIndex].assets.map(\.id)
         for id in ids {
             mutateAsset(id) { asset in
@@ -976,13 +1160,17 @@ final class LibraryStore: ObservableObject {
         whiteBalanceTask?.cancel()
         whiteBalanceSampleGeneration &+= 1
         let generation = whiteBalanceSampleGeneration
+        let flatFieldProfileSnapshot = flatFieldProfile(for: asset)
+        let flatFieldRevision = flatFieldProfileSnapshot?.effectiveRenderRevision
         statusMessage = "正在分析中性区域…"
         whiteBalanceTask = Task { [weak self] in
             guard !Task.isCancelled else { return }
             await self?.sampleNeutralWhiteBalance(
                 at: point,
                 generation: generation,
-                snapshot: asset
+                snapshot: asset,
+                flatFieldProfileSnapshot: flatFieldProfileSnapshot,
+                expectedFlatFieldRevision: flatFieldRevision
             )
         }
     }
@@ -990,17 +1178,30 @@ final class LibraryStore: ObservableObject {
     private func sampleNeutralWhiteBalance(
         at point: NormalizedPoint,
         generation: Int,
-        snapshot asset: FilmAsset
+        snapshot asset: FilmAsset,
+        flatFieldProfileSnapshot: FlatFieldProfile?,
+        expectedFlatFieldRevision: UUID?
     ) async {
-        guard !Task.isCancelled, isCurrentWhiteBalanceSample(generation, snapshot: asset) else {
+        guard !Task.isCancelled,
+              isCurrentWhiteBalanceSample(
+                generation,
+                snapshot: asset,
+                expectedFlatFieldRevision: expectedFlatFieldRevision
+              ) else {
             return
         }
         do {
             let correction = try await pipeline.sampleNeutralWhiteBalance(
                 for: asset,
-                at: point
+                at: point,
+                flatFieldProfile: flatFieldProfileSnapshot
             )
-            guard isCurrentWhiteBalanceSample(generation, snapshot: asset) else { return }
+            guard correction.sourceFlatFieldRevision == expectedFlatFieldRevision,
+                  isCurrentWhiteBalanceSample(
+                    generation,
+                    snapshot: asset,
+                    expectedFlatFieldRevision: expectedFlatFieldRevision
+                  ) else { return }
             mutateAsset(asset.id) { storedAsset in
                 storedAsset.adjustments.neutralWhiteBalance = correction
                 storedAsset.isEdited = true
@@ -1009,11 +1210,19 @@ final class LibraryStore: ObservableObject {
             spatialEditingMode = .none
             saveLibrary()
             await renderSelectedPreview()
-            guard generation == whiteBalanceSampleGeneration else { return }
+            guard generation == whiteBalanceSampleGeneration,
+                  selectedAssetID == asset.id,
+                  let current = self.asset(withID: asset.id),
+                  flatFieldProfile(for: current)?.effectiveRenderRevision
+                    == expectedFlatFieldRevision else { return }
             statusMessage = "区域白平衡已取样并保存"
         } catch {
             if error is CancellationError { return }
-            guard isCurrentWhiteBalanceSample(generation, snapshot: asset) else { return }
+            guard isCurrentWhiteBalanceSample(
+                generation,
+                snapshot: asset,
+                expectedFlatFieldRevision: expectedFlatFieldRevision
+            ) else { return }
             showingError = error.localizedDescription
             statusMessage = "取样未应用，请重新选择中性区域"
         }
@@ -1902,6 +2111,7 @@ final class LibraryStore: ObservableObject {
             return ExportJob(
                 asset: asset,
                 colorLook: colorLook(for: asset),
+                flatFieldProfile: flatFieldProfile(for: asset),
                 destinationURL: destination,
                 recipe: recipe
             )
@@ -1954,7 +2164,8 @@ final class LibraryStore: ObservableObject {
             do {
                 let frame = try await pipeline.thumbnailFrame(
                     for: asset,
-                    colorLook: colorLook(for: asset)
+                    colorLook: colorLook(for: asset),
+                    flatFieldProfile: flatFieldProfile(for: asset)
                 )
                 if Task.isCancelled { break }
                 mutateAsset(id) { storedAsset in
@@ -2103,6 +2314,7 @@ final class LibraryStore: ObservableObject {
                 try await exportPipeline.export(
                     asset: job.asset,
                     colorLook: job.colorLook,
+                    flatFieldProfile: job.flatFieldProfile,
                     to: job.destinationURL,
                     recipe: job.recipe
                 )
@@ -2188,9 +2400,11 @@ final class LibraryStore: ObservableObject {
         }
         do {
             let look = colorLook(for: renderAsset)
+            let flatField = isShowingOriginal ? nil : flatFieldProfile(for: asset)
             async let rendered = pipeline.preview(
                 for: renderAsset,
                 colorLook: look,
+                flatFieldProfile: flatField,
                 forceAnalysis: forceAnalysis
             )
             async let loadedMetadata = pipeline.metadata(for: asset)
@@ -2267,7 +2481,8 @@ final class LibraryStore: ObservableObject {
             do {
                 let cgImage = try await pipeline.thumbnail(
                     for: currentAsset,
-                    colorLook: colorLook(for: currentAsset)
+                    colorLook: colorLook(for: currentAsset),
+                    flatFieldProfile: flatFieldProfile(for: currentAsset)
                 )
                 thumbnailRequestsInFlight.remove(assetID)
                 guard !Task.isCancelled, let latestAsset = self.asset(withID: assetID) else { return }
@@ -2281,6 +2496,7 @@ final class LibraryStore: ObservableObject {
                 renderAttempts += 1
             } catch {
                 thumbnailRequestsInFlight.remove(assetID)
+                reportFlatFieldThumbnailError(error, for: currentAsset)
                 return
             }
         }
@@ -2322,7 +2538,8 @@ final class LibraryStore: ObservableObject {
             adjustments: asset.adjustments,
             analysis: asset.filmAnalysis,
             sourceCrop: asset.sourceCrop,
-            colorLookImportedAt: colorLook(for: asset)?.importedAt
+            colorLookImportedAt: colorLook(for: asset)?.importedAt,
+            flatFieldRenderRevision: flatFieldProfile(for: asset)?.effectiveRenderRevision
         )
     }
 
@@ -2458,7 +2675,8 @@ final class LibraryStore: ObservableObject {
 
     private func isCurrentWhiteBalanceSample(
         _ generation: Int,
-        snapshot: FilmAsset
+        snapshot: FilmAsset,
+        expectedFlatFieldRevision: UUID?
     ) -> Bool {
         guard
             generation == whiteBalanceSampleGeneration,
@@ -2468,7 +2686,9 @@ final class LibraryStore: ObservableObject {
             current.isConverted,
             current.url == snapshot.url,
             current.sourceCrop == snapshot.sourceCrop,
-            current.adjustments.gamma == snapshot.adjustments.gamma
+            current.adjustments.gamma == snapshot.adjustments.gamma,
+            flatFieldProfile(for: current)?.effectiveRenderRevision
+                == expectedFlatFieldRevision
         else { return false }
         return true
     }
@@ -2476,7 +2696,8 @@ final class LibraryStore: ObservableObject {
     private func isCurrentDensityReferenceSample(
         _ generation: Int,
         mode: SpatialEditingMode,
-        snapshot: FilmAsset
+        snapshot: FilmAsset,
+        expectedFlatFieldRevision: UUID?
     ) -> Bool {
         guard
             generation == densityReferenceSampleGeneration,
@@ -2485,14 +2706,21 @@ final class LibraryStore: ObservableObject {
             let current = asset(withID: snapshot.id),
             current.isConverted,
             current.url == snapshot.url,
-            current.sourceCrop == snapshot.sourceCrop
+            current.sourceCrop == snapshot.sourceCrop,
+            flatFieldProfile(for: current)?.effectiveRenderRevision
+                == expectedFlatFieldRevision
         else { return false }
         return true
     }
 
-    private func densityCalibrationIsPlausible(_ calibration: DensityCalibration) -> Bool {
-        guard let base = calibration.filmBase?.linearRGB,
-              let dense = calibration.maximumDensity?.linearRGB else { return true }
+    private func densityCalibrationIsPlausible(
+        _ calibration: DensityCalibration,
+        flatFieldRevision: UUID?
+    ) -> Bool {
+        guard let base = calibration.filmBaseReference(for: flatFieldRevision)?.linearRGB,
+              let dense = calibration.maximumDensityReference(for: flatFieldRevision)?.linearRGB else {
+            return true
+        }
         return base.red > dense.red * 1.01
             && base.green > dense.green * 1.01
             && base.blue > dense.blue * 1.01
@@ -2545,6 +2773,60 @@ final class LibraryStore: ObservableObject {
     private func colorLook(for asset: FilmAsset) -> ColorLook? {
         guard let id = asset.adjustments.colorLookID else { return nil }
         return customColorLooks.first { $0.id == id }
+    }
+
+    private func rollIndex(containing assetID: UUID) -> Int? {
+        rolls.firstIndex { roll in
+            roll.assets.contains { $0.id == assetID }
+        }
+    }
+
+    private func flatFieldProfile(for asset: FilmAsset) -> FlatFieldProfile? {
+        guard let index = rollIndex(containing: asset.id) else { return nil }
+        return rolls[index].flatFieldProfile
+    }
+
+    private func reportFlatFieldThumbnailError(_ error: Error, for asset: FilmAsset) {
+        guard let pipelineError = error as? ImagePipelineError else { return }
+        switch pipelineError {
+        case .incompatibleFlatFieldReference,
+             .invalidFlatFieldProfile,
+             .flatFieldRendererUnavailable,
+             .flatFieldRenderFailed:
+            break
+        default:
+            return
+        }
+        guard let index = rollIndex(containing: asset.id),
+              let profile = rolls[index].flatFieldProfile,
+              profile.isEnabled else { return }
+        let roll = rolls[index]
+        guard reportedFlatFieldThumbnailErrors[roll.id] != profile.renderRevision else { return }
+        statusMessage = "“\(roll.name)”的平场缩略图生成失败"
+        // Do not overwrite an unrelated alert. Because the thumbnail remains
+        // absent, a later load will retry and surface this once the alert clears.
+        guard showingError == nil else { return }
+        reportedFlatFieldThumbnailErrors[roll.id] = profile.renderRevision
+        showingError = "“\(roll.name)”平场校正失败：\(error.localizedDescription)"
+    }
+
+    private func refreshFlatFieldRendering(for rollID: UUID) async {
+        invalidateDensityReferenceSampling()
+        invalidateWhiteBalanceSampling()
+        guard let roll = rolls.first(where: { $0.id == rollID }) else { return }
+        let ids = Set(roll.assets.map(\.id))
+        for id in ids {
+            thumbnails.removeValue(forKey: id)
+            thumbnailFingerprints.removeValue(forKey: id)
+            thumbnailRecency.removeAll { $0 == id }
+        }
+        if let selectedAssetID, ids.contains(selectedAssetID) {
+            filmAnalysis = nil
+        }
+        await loadThumbnails()
+        if let selectedAssetID, ids.contains(selectedAssetID) {
+            await renderSelectedPreview(forceAnalysis: true)
+        }
     }
 
     private func uniqueColorLookName(base rawBase: String) -> String {

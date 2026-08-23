@@ -13,6 +13,11 @@ enum ImagePipelineError: LocalizedError {
     case invalidWhiteBalanceSample
     case whiteBalanceSampleOutsideAperture
     case invalidDensityReferenceSample
+    case incompatibleFlatFieldReference
+    case invalidFlatFieldProfile
+    case flatFieldRendererUnavailable
+    case flatFieldRenderFailed
+    case flatFieldSourceSetChanged
 
     var errorDescription: String? {
         switch self {
@@ -22,6 +27,11 @@ enum ImagePipelineError: LocalizedError {
         case .invalidWhiteBalanceSample: "该区域过暗或已过曝，请选择有细节的中性区域"
         case .whiteBalanceSampleOutsideAperture: "白平衡只能在主体画幅内取样"
         case .invalidDensityReferenceSample: "该区域信号过低、过曝或无效，请改选均匀片基区域"
+        case .incompatibleFlatFieldReference: "平场图与当前胶卷的 RAW/已渲染类型、原始尺寸、相机、镜头、光圈、焦距或画面方向不一致"
+        case .invalidFlatFieldProfile: "平场校正数据已损坏，请移除后重新导入参考图"
+        case .flatFieldRendererUnavailable: "当前设备无法初始化平场渲染器，请重新启动软件或关闭平场校正"
+        case .flatFieldRenderFailed: "平场校正渲染失败，未输出未经校正的替代图像"
+        case .flatFieldSourceSetChanged: "验证平场时胶卷内容发生变化，请重新导入参考图"
         }
     }
 }
@@ -62,6 +72,19 @@ private struct NegativeProfile: Sendable {
     }
 }
 
+private struct PreparedSource {
+    var image: CIImage
+    var flatFieldRevision: UUID?
+}
+
+private struct DecodedSource {
+    var image: CIImage
+    var decodeClass: FlatFieldDecodeClass
+    /// Full-resolution dimensions after the decoder's EXIF orientation.
+    var nativePixelWidth: Int
+    var nativePixelHeight: Int
+}
+
 actor ImagePipeline {
     static let supportedExtensions: Set<String> = [
         "nef", "nrw", "cr2", "cr3", "arw", "dng", "raf", "rw2", "orf", "pef",
@@ -82,6 +105,7 @@ actor ImagePipeline {
     private let localToneKernel: CIColorKernel?
     private let skinProtectionKernel: CIColorKernel?
     private let filmEdgeKernel: CIColorKernel?
+    private let flatFieldKernel: CIColorKernel?
 
     init() {
         if let device = MTLCreateSystemDefaultDevice() {
@@ -109,26 +133,43 @@ actor ImagePipeline {
         localToneKernel = CIColorKernel(source: Self.localToneKernelSource)
         skinProtectionKernel = CIColorKernel(source: Self.skinProtectionKernelSource)
         filmEdgeKernel = CIColorKernel(source: Self.filmEdgeKernelSource)
+        flatFieldKernel = CIColorKernel(source: Self.flatFieldKernelSource)
     }
 
     func thumbnail(
         for asset: FilmAsset,
         colorLook: ColorLook? = nil,
+        flatFieldProfile: FlatFieldProfile? = nil,
         maxDimension: CGFloat = 240
     ) throws -> CGImage {
-        try thumbnailFrame(for: asset, colorLook: colorLook, maxDimension: maxDimension).image
+        try thumbnailFrame(
+            for: asset,
+            colorLook: colorLook,
+            flatFieldProfile: flatFieldProfile,
+            maxDimension: maxDimension
+        ).image
     }
 
     func thumbnailFrame(
         for asset: FilmAsset,
         colorLook: ColorLook? = nil,
+        flatFieldProfile: FlatFieldProfile? = nil,
         maxDimension: CGFloat = 240
     ) throws -> RenderedThumbnail {
         defer { context.clearCaches() }
         try Task.checkCancellation()
-        let source = try sourceImage(for: asset, maxDimension: maxDimension)
+        let source = try preparedSource(
+            for: asset,
+            flatFieldProfile: flatFieldProfile,
+            maxDimension: maxDimension
+        )
         try Task.checkCancellation()
-        let rendered = process(source, asset: asset, colorLook: colorLook)
+        let rendered = process(
+            source.image,
+            asset: asset,
+            colorLook: colorLook,
+            sourceFlatFieldRevision: source.flatFieldRevision
+        )
         let image = try makeCGImage(rendered.image, maxDimension: maxDimension)
         try Task.checkCancellation()
         return RenderedThumbnail(
@@ -140,18 +181,24 @@ actor ImagePipeline {
     func preview(
         for asset: FilmAsset,
         colorLook: ColorLook? = nil,
+        flatFieldProfile: FlatFieldProfile? = nil,
         maxDimension: CGFloat = 1_800,
         forceAnalysis: Bool = false
     ) throws -> RenderedFrame {
         defer { context.clearCaches() }
         try Task.checkCancellation()
-        let source = try sourceImage(for: asset, maxDimension: maxDimension)
+        let source = try preparedSource(
+            for: asset,
+            flatFieldProfile: flatFieldProfile,
+            maxDimension: maxDimension
+        )
         try Task.checkCancellation()
         let rendered = process(
-            source,
+            source.image,
             asset: asset,
             colorLook: colorLook,
-            forceAnalysis: forceAnalysis
+            forceAnalysis: forceAnalysis,
+            sourceFlatFieldRevision: source.flatFieldRevision
         )
         let image = try makeCGImage(rendered.image, maxDimension: maxDimension)
         try Task.checkCancellation()
@@ -176,19 +223,29 @@ actor ImagePipeline {
     func sampleNeutralWhiteBalance(
         for asset: FilmAsset,
         at point: NormalizedPoint,
+        flatFieldProfile: FlatFieldProfile? = nil,
         sampleRadius: Double = 0.012,
         maxDimension: CGFloat = 1_800
     ) throws -> NeutralWhiteBalance {
         defer { context.clearCaches() }
         try Task.checkCancellation()
         guard asset.isConverted else { throw ImagePipelineError.whiteBalanceRequiresConversion }
-        let source = try sourceImage(for: asset, maxDimension: maxDimension)
+        let source = try preparedSource(
+            for: asset,
+            flatFieldProfile: flatFieldProfile,
+            maxDimension: maxDimension
+        )
         try Task.checkCancellation()
         let analysis: FilmAnalysis
-        if let stored = asset.filmAnalysis, stored.version == FilmAnalysis.currentVersion {
+        if let stored = asset.filmAnalysis,
+           stored.version == FilmAnalysis.currentVersion,
+           stored.sourceFlatFieldRevision == source.flatFieldRevision {
             analysis = stored
         } else {
-            analysis = analyzeNegative(source)
+            analysis = analyzeNegative(
+                source.image,
+                sourceFlatFieldRevision: source.flatFieldRevision
+            )
         }
 
         let samplePoint = point.clamped()
@@ -199,10 +256,11 @@ actor ImagePipeline {
         }
 
         let developed = developNegative(
-            source,
+            source.image,
             analysis: analysis,
             aperture: aperture,
-            adjustments: asset.adjustments
+            adjustments: asset.adjustments,
+            sourceFlatFieldRevision: source.flatFieldRevision
         )
         let extent = developed.extent
         let radius = min(0.08, max(0.002, sampleRadius.isFinite ? sampleRadius : 0.012))
@@ -252,7 +310,8 @@ actor ImagePipeline {
         guard let correction = NeutralWhiteBalanceSampler.correction(
             at: samplePoint,
             sampledColor: sampledColor,
-            sampleRadius: radius
+            sampleRadius: radius,
+            sourceFlatFieldRevision: source.flatFieldRevision
         ) else {
             throw ImagePipelineError.invalidWhiteBalanceSample
         }
@@ -265,13 +324,18 @@ actor ImagePipeline {
     func sampleDensityReference(
         for asset: FilmAsset,
         at point: NormalizedPoint,
+        flatFieldProfile: FlatFieldProfile? = nil,
         sampleRadius: Double = 0.012,
         maxDimension: CGFloat = 2_400
     ) throws -> DensityReference {
         defer { context.clearCaches() }
         try Task.checkCancellation()
-        let source = try sourceImage(for: asset, maxDimension: maxDimension)
-        let extent = source.extent
+        let source = try preparedSource(
+            for: asset,
+            flatFieldProfile: flatFieldProfile,
+            maxDimension: maxDimension
+        )
+        let extent = source.image.extent
         let samplePoint = point.clamped()
         let radius = min(0.08, max(0.002, sampleRadius.isFinite ? sampleRadius : 0.012))
         let radiusPixels = min(extent.width, extent.height) * radius
@@ -296,7 +360,7 @@ actor ImagePipeline {
         let pixelHeight = max(1, Int(integralRect.height))
         var pixels = [Float](repeating: 0, count: pixelWidth * pixelHeight * 4)
         context.render(
-            source,
+            source.image,
             toBitmap: &pixels,
             rowBytes: pixelWidth * MemoryLayout<Float>.size * 4,
             bounds: integralRect,
@@ -334,8 +398,119 @@ actor ImagePipeline {
         return DensityReference(
             linearRGB: linear,
             point: samplePoint,
-            sourceAssetID: asset.id
+            sourceAssetID: asset.id,
+            sourceFlatFieldRevision: source.flatFieldRevision
         )
+    }
+
+    /// Builds a compact low-frequency profile from a blank light-source frame.
+    /// The original file is never retained or copied into the library.
+    func makeFlatFieldProfile(from url: URL) throws -> FlatFieldProfile {
+        defer { context.clearCaches() }
+        try Task.checkCancellation()
+        let metadata = metadata(for: url)
+        let decoded = try sourceImage(
+            at: url,
+            maxDimension: 1_024,
+            disableAutomaticLensCorrection: true
+        )
+        let source = decoded.image
+        let extent = source.extent.integral
+        let longest = max(extent.width, extent.height)
+        let scale = min(1, 768 / max(longest, 1))
+        let width = max(32, Int((extent.width * scale).rounded()))
+        let height = max(24, Int((extent.height * scale).rounded()))
+        let normalized = source.transformed(
+            by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY)
+        )
+        let scaled = normalized.transformed(
+            by: CGAffineTransform(
+                scaleX: CGFloat(width) / max(extent.width, 1),
+                y: CGFloat(height) / max(extent.height, 1)
+            )
+        )
+        var pixels = [Float](repeating: 0, count: width * height * 4)
+        context.render(
+            scaled,
+            toBitmap: &pixels,
+            rowBytes: width * MemoryLayout<Float>.size * 4,
+            bounds: CGRect(x: 0, y: 0, width: width, height: height),
+            format: .RGBAf,
+            colorSpace: analysisColorSpace
+        )
+        try Task.checkCancellation()
+        return try FlatFieldCalibrator.build(
+            linearRGBA: pixels,
+            width: width,
+            height: height,
+            sourceFilename: url.lastPathComponent,
+            // Persist the full native raster after EXIF orientation, never the
+            // 768 px analysis buffer. This distinguishes same-aspect sensor
+            // crop modes that cannot share one physical shading map.
+            sourcePixelWidth: decoded.nativePixelWidth,
+            sourcePixelHeight: decoded.nativePixelHeight,
+            decodeClass: decoded.decodeClass,
+            captureSignature: metadata.flatFieldCaptureSignature,
+            rowOrder: .bottomToTop
+        )
+    }
+
+    /// Fully decodes, applies and materializes a candidate profile against one
+    /// source. Metadata-only compatibility is insufficient because a missing
+    /// Core Image kernel or decoder/runtime failure otherwise appears only
+    /// after the profile has already been persisted.
+    func validateFlatFieldProfile(
+        _ profile: FlatFieldProfile,
+        for sourceURL: URL,
+        materializationDimension: CGFloat = 96
+    ) throws {
+        try validateFlatFieldProfile(
+            profile,
+            for: [sourceURL],
+            materializationDimension: materializationDimension
+        )
+    }
+
+    /// Materializes every distinct linked original before an atomic roll-level
+    /// commit. Callers may pass a representative one-element list when that is
+    /// the desired validation scope; the import path deliberately passes all.
+    func validateFlatFieldProfile(
+        _ profile: FlatFieldProfile,
+        for sourceURLs: [URL],
+        materializationDimension: CGFloat = 96
+    ) throws {
+        defer { context.clearCaches() }
+        guard profile.isEnabled, profile.isValid else {
+            throw ImagePipelineError.invalidFlatFieldProfile
+        }
+        let uniqueURLs = Array(Set(sourceURLs)).sorted { $0.path < $1.path }
+        guard !uniqueURLs.isEmpty else {
+            throw ImagePipelineError.incompatibleFlatFieldReference
+        }
+        let materializationDimension = min(256, max(32, materializationDimension))
+
+        for sourceURL in uniqueURLs {
+            try Task.checkCancellation()
+            let metadata = metadata(for: sourceURL)
+            let decoded = try sourceImage(
+                at: sourceURL,
+                maxDimension: max(256, materializationDimension),
+                disableAutomaticLensCorrection: true
+            )
+            let corrected = try applyingFlatFieldIfCompatible(
+                to: decoded.image,
+                profile: profile,
+                sourcePixelWidth: decoded.nativePixelWidth,
+                sourcePixelHeight: decoded.nativePixelHeight,
+                decodeClass: decoded.decodeClass,
+                captureSignature: profile.captureSignature == nil
+                    ? nil
+                    : metadata.flatFieldCaptureSignature
+            ).image
+            _ = try makeCGImage(corrected, maxDimension: materializationDimension)
+            try Task.checkCancellation()
+            context.clearCaches()
+        }
     }
 
     func metadata(for url: URL) -> ImageMetadata {
@@ -346,17 +521,30 @@ actor ImagePipeline {
 
         let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
         let tiff = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
-        let width = properties[kCGImagePropertyPixelWidth] as? Int ?? 0
-        let height = properties[kCGImagePropertyPixelHeight] as? Int ?? 0
+        var width = properties[kCGImagePropertyPixelWidth] as? Int ?? 0
+        var height = properties[kCGImagePropertyPixelHeight] as? Int ?? 0
+        let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
+        if (5...8).contains(orientation) {
+            swap(&width, &height)
+        }
         let make = tiff?[kCGImagePropertyTIFFMake] as? String ?? ""
         let model = tiff?[kCGImagePropertyTIFFModel] as? String ?? ""
         let lens = exif?[kCGImagePropertyExifLensModel] as? String ?? "未知镜头"
+        let cameraSerial = exif?[kCGImagePropertyExifBodySerialNumber] as? String
+        let lensSerial = exif?[kCGImagePropertyExifLensSerialNumber] as? String
+        let focalLength = (exif?[kCGImagePropertyExifFocalLength] as? NSNumber)?.doubleValue
+        let aperture = (exif?[kCGImagePropertyExifFNumber] as? NSNumber)?.doubleValue
 
         return ImageMetadata(
             pixelWidth: width,
             pixelHeight: height,
             camera: [make, model].filter { !$0.isEmpty }.joined(separator: " "),
             lens: lens,
+            cameraSerial: cameraSerial,
+            lensSerial: lensSerial,
+            focalLengthMM: focalLength,
+            apertureFNumber: aperture,
+            sourceOrientation: orientation,
             capturedAt: nil
         )
     }
@@ -376,13 +564,29 @@ actor ImagePipeline {
 
     func analyzeFilmStrip(
         for asset: FilmAsset,
+        flatFieldProfile: FlatFieldProfile? = nil,
         previewMaxDimension: CGFloat = 1_600,
         analysisMaxDimension: Int = 1_000
     ) throws -> FilmStripAnalysisPreview {
         defer { context.clearCaches() }
         try Task.checkCancellation()
         // Always inspect the linked original rather than an existing child crop.
-        let source = try sourceImage(at: asset.url, maxDimension: previewMaxDimension)
+        let sourceMetadata = metadata(for: asset.url)
+        let decoded = try sourceImage(
+            at: asset.url,
+            maxDimension: previewMaxDimension,
+            disableAutomaticLensCorrection: flatFieldProfile?.isEnabled == true
+        )
+        let source = try applyingFlatFieldIfCompatible(
+            to: decoded.image,
+            profile: flatFieldProfile,
+            sourcePixelWidth: decoded.nativePixelWidth,
+            sourcePixelHeight: decoded.nativePixelHeight,
+            decodeClass: decoded.decodeClass,
+            captureSignature: flatFieldProfile?.captureSignature == nil
+                ? nil
+                : sourceMetadata.flatFieldCaptureSignature
+        ).image
         let preview = try makeCGImage(source, maxDimension: previewMaxDimension)
         try Task.checkCancellation()
         let extent = source.extent
@@ -422,15 +626,25 @@ actor ImagePipeline {
     func export(
         asset: FilmAsset,
         colorLook: ColorLook? = nil,
+        flatFieldProfile: FlatFieldProfile? = nil,
         to destination: URL,
         recipe: ExportRecipe = .standardJPEG
     ) throws {
         defer { context.clearCaches() }
         try Task.checkCancellation()
         let recipe = recipe.normalized
-        let source = try sourceImage(for: asset, maxDimension: nil)
+        let source = try preparedSource(
+            for: asset,
+            flatFieldProfile: flatFieldProfile,
+            maxDimension: nil
+        )
         try Task.checkCancellation()
-        let rendered = process(source, asset: asset, colorLook: colorLook)
+        let rendered = process(
+            source.image,
+            asset: asset,
+            colorLook: colorLook,
+            sourceFlatFieldRevision: source.flatFieldRevision
+        )
         let colorSpace = outputColorSpace(for: recipe.colorSpace)
 
         switch recipe.format {
@@ -466,10 +680,17 @@ actor ImagePipeline {
         return CGColorSpace(name: name) ?? displayColorSpace
     }
 
-    private func sourceImage(at url: URL, maxDimension: CGFloat?) throws -> CIImage {
+    private func sourceImage(
+        at url: URL,
+        maxDimension: CGFloat?,
+        disableAutomaticLensCorrection: Bool = false
+    ) throws -> DecodedSource {
         let ext = url.pathExtension.lowercased()
 
-        if Self.rawExtensions.contains(ext), let raw = CIRAWFilter(imageURL: url) {
+        if Self.rawExtensions.contains(ext) {
+            guard let raw = CIRAWFilter(imageURL: url) else {
+                throw ImagePipelineError.unsupportedImage(url)
+            }
             if let maxDimension {
                 let longest = max(raw.nativeSize.width, raw.nativeSize.height)
                 raw.scaleFactor = Float(min(1, maxDimension / max(longest, 1)))
@@ -481,10 +702,29 @@ actor ImagePipeline {
             raw.boostAmount = 0
             raw.localToneMapAmount = 0
             raw.extendedDynamicRangeAmount = 0
+            // A JNL flat-field map models the complete physical copy rig,
+            // including lens falloff. Apple's RAW lens correction default
+            // varies by image, so leaving it enabled would double-correct some
+            // files and make one roll nondeterministic. Preserve the historic
+            // decoder default when no JNL profile is active.
+            if disableAutomaticLensCorrection, raw.isLensCorrectionSupported {
+                raw.isLensCorrectionEnabled = false
+            }
             guard let image = raw.outputImage else {
                 throw ImagePipelineError.unsupportedImage(url)
             }
-            return image.oriented(forExifOrientation: Int32(raw.orientation.rawValue))
+            let orientation = Int(raw.orientation.rawValue)
+            var nativeWidth = max(1, Int(raw.nativeSize.width.rounded()))
+            var nativeHeight = max(1, Int(raw.nativeSize.height.rounded()))
+            if (5...8).contains(orientation) {
+                swap(&nativeWidth, &nativeHeight)
+            }
+            return DecodedSource(
+                image: image.oriented(forExifOrientation: Int32(orientation)),
+                decodeClass: .rawLinearWithLensCorrectionDisabledV1,
+                nativePixelWidth: nativeWidth,
+                nativePixelHeight: nativeHeight
+            )
         }
 
         guard let image = CIImage(
@@ -502,9 +742,19 @@ actor ImagePipeline {
         // prevents IR data from darkening the visible scan.
         let unpremultiplied = image.applyingFilter("CIUnpremultiply")
         let opaqueBlack = CIImage(color: .black).cropped(to: image.extent)
-        return unpremultiplied.applyingFilter(
+        let prepared = unpremultiplied.applyingFilter(
             "CISourceOverCompositing",
             parameters: [kCIInputBackgroundImageKey: opaqueBlack]
+        )
+        let nativeExtent = prepared.extent.integral
+        guard nativeExtent.width >= 1, nativeExtent.height >= 1 else {
+            throw ImagePipelineError.unsupportedImage(url)
+        }
+        return DecodedSource(
+            image: prepared,
+            decodeClass: .renderedImageLinearV1,
+            nativePixelWidth: max(1, Int(nativeExtent.width.rounded())),
+            nativePixelHeight: max(1, Int(nativeExtent.height.rounded()))
         )
     }
 
@@ -518,21 +768,42 @@ actor ImagePipeline {
         return sum / Double(range.count)
     }
 
-    private func sourceImage(for asset: FilmAsset, maxDimension: CGFloat?) throws -> CIImage {
-        let source = try sourceImage(at: asset.url, maxDimension: maxDimension)
+    private func preparedSource(
+        for asset: FilmAsset,
+        flatFieldProfile: FlatFieldProfile?,
+        maxDimension: CGFloat?
+    ) throws -> PreparedSource {
+        let sourceMetadata = flatFieldProfile?.isEnabled == true
+            ? metadata(for: asset.url)
+            : ImageMetadata()
+        let decoded = try sourceImage(
+            at: asset.url,
+            maxDimension: maxDimension,
+            disableAutomaticLensCorrection: flatFieldProfile?.isEnabled == true
+        )
+        var prepared = try applyingFlatFieldIfCompatible(
+            to: decoded.image,
+            profile: flatFieldProfile,
+            sourcePixelWidth: decoded.nativePixelWidth,
+            sourcePixelHeight: decoded.nativePixelHeight,
+            decodeClass: decoded.decodeClass,
+            captureSignature: flatFieldProfile?.captureSignature == nil
+                ? nil
+                : sourceMetadata.flatFieldCaptureSignature
+        )
         guard let crop = asset.sourceCrop?.clamped(), crop.width > 0, crop.height > 0 else {
-            return source
+            return prepared
         }
 
-        let extent = source.extent
+        let extent = prepared.image.extent
         let cropRect = CGRect(
             x: extent.minX + extent.width * crop.x,
             y: extent.minY + extent.height * crop.y,
             width: extent.width * crop.width,
             height: extent.height * crop.height
         ).integral.intersection(extent)
-        guard cropRect.width >= 1, cropRect.height >= 1 else { return source }
-        return source
+        guard cropRect.width >= 1, cropRect.height >= 1 else { return prepared }
+        prepared.image = prepared.image
             .cropped(to: cropRect)
             .transformed(
                 by: CGAffineTransform(
@@ -540,13 +811,94 @@ actor ImagePipeline {
                     y: -cropRect.minY
                 )
             )
+        return prepared
+    }
+
+    private func applyingFlatFieldIfCompatible(
+        to source: CIImage,
+        profile: FlatFieldProfile?,
+        sourcePixelWidth: Int,
+        sourcePixelHeight: Int,
+        decodeClass: FlatFieldDecodeClass,
+        captureSignature: FlatFieldCaptureSignature?
+    ) throws -> PreparedSource {
+        guard let profile, profile.isEnabled else {
+            return PreparedSource(image: source, flatFieldRevision: nil)
+        }
+        guard profile.isValid,
+              let revision = profile.effectiveRenderRevision,
+              let log2Gains = profile.decodedLog2Gains() else {
+            throw ImagePipelineError.invalidFlatFieldProfile
+        }
+        guard let flatFieldKernel else {
+            throw ImagePipelineError.flatFieldRendererUnavailable
+        }
+        let extent = source.extent
+        guard profile.isCompatible(
+            pixelWidth: sourcePixelWidth,
+            pixelHeight: sourcePixelHeight,
+            decodeClass: decodeClass,
+            captureSignature: captureSignature
+        ) else {
+            throw ImagePipelineError.incompatibleFlatFieldReference
+        }
+
+        var gainPixels: [Float] = []
+        gainPixels.reserveCapacity(profile.gridWidth * profile.gridHeight * 4)
+        for value in log2Gains {
+            gainPixels.append(Float(exp2(value.red)))
+            gainPixels.append(Float(exp2(value.green)))
+            gainPixels.append(Float(exp2(value.blue)))
+            gainPixels.append(1)
+        }
+        let gainData = gainPixels.withUnsafeBytes { Data($0) }
+        let grid = CIImage(
+            bitmapData: gainData,
+            bytesPerRow: profile.gridWidth * MemoryLayout<Float>.size * 4,
+            size: CGSize(width: profile.gridWidth, height: profile.gridHeight),
+            format: .RGBAf,
+            colorSpace: nil
+        )
+        // FlatFieldProfile rows are explicitly serialized bottom-to-top.
+        // CIImage(bitmapData:) interprets the first memory row at the opposite
+        // edge on this path, so normalize it once before interpolation. Without
+        // this transform a gain sampled at y=0.15 is applied from y=0.85.
+        let bottomToTopGrid = grid.transformed(
+            by: CGAffineTransform(
+                a: 1,
+                b: 0,
+                c: 0,
+                d: -1,
+                tx: 0,
+                ty: CGFloat(profile.gridHeight)
+            )
+        )
+        let scaled = bottomToTopGrid
+            .transformed(
+                by: CGAffineTransform(
+                    scaleX: extent.width / CGFloat(profile.gridWidth),
+                    y: extent.height / CGFloat(profile.gridHeight)
+                )
+            )
+            .transformed(
+                by: CGAffineTransform(translationX: extent.minX, y: extent.minY)
+            )
+            .cropped(to: extent)
+        guard let corrected = flatFieldKernel.apply(
+            extent: extent,
+            arguments: [source, scaled]
+        ) else {
+            throw ImagePipelineError.flatFieldRenderFailed
+        }
+        return PreparedSource(image: corrected, flatFieldRevision: revision)
     }
 
     private func process(
         _ source: CIImage,
         asset: FilmAsset,
         colorLook: ColorLook? = nil,
-        forceAnalysis: Bool = false
+        forceAnalysis: Bool = false,
+        sourceFlatFieldRevision: UUID? = nil
     ) -> (image: CIImage, analysis: FilmAnalysis?) {
         var image = source
         var analysis: FilmAnalysis?
@@ -556,15 +908,18 @@ actor ImagePipeline {
             let stored = asset.filmAnalysis
             let needsDensityAnalysis = asset.adjustments.resolvedNegativeConversionMethod == .densityV1
                 && stored?.densityStatistics == nil
+            let needsFlatFieldAnalysis = stored?.sourceFlatFieldRevision != sourceFlatFieldRevision
             if !forceAnalysis,
                let stored,
                stored.version == FilmAnalysis.currentVersion,
-               !needsDensityAnalysis {
+               !needsDensityAnalysis,
+               !needsFlatFieldAnalysis {
                 resolvedAnalysis = stored
             } else {
                 var refreshed = analyzeNegative(
                     image,
-                    densityApertureOverride: stored?.manualAperture
+                    densityApertureOverride: stored?.manualAperture,
+                    sourceFlatFieldRevision: sourceFlatFieldRevision
                 )
                 // A density upgrade or explicit reanalysis must not discard a
                 // user's carefully corrected picture aperture.
@@ -578,13 +933,16 @@ actor ImagePipeline {
                 image,
                 analysis: resolvedAnalysis,
                 aperture: resolvedAnalysis.effectiveAperture,
-                adjustments: asset.adjustments
+                adjustments: asset.adjustments,
+                sourceFlatFieldRevision: sourceFlatFieldRevision
             )
         }
 
         let adjustments = asset.adjustments
         let aperture = analysis?.effectiveAperture ?? NormalizedRect(x: 0, y: 0, width: 1, height: 1)
-        if asset.isConverted, let correction = adjustments.neutralWhiteBalance {
+        if asset.isConverted,
+           let correction = adjustments.neutralWhiteBalance,
+           correction.sourceFlatFieldRevision == sourceFlatFieldRevision {
             image = applyNeutralWhiteBalance(
                 to: image,
                 correction: correction,
@@ -874,7 +1232,8 @@ actor ImagePipeline {
         _ image: CIImage,
         analysis: FilmAnalysis,
         aperture: NormalizedRect,
-        adjustments: FilmAdjustments
+        adjustments: FilmAdjustments,
+        sourceFlatFieldRevision: UUID? = nil
     ) -> CIImage {
         guard let negativeKernel else {
             return image.applyingFilter("CIColorInvert")
@@ -887,11 +1246,13 @@ actor ImagePipeline {
             preserveSprockets: adjustments.preserveSprockets,
             borderTone: NegativeBorderTone(rawValue: adjustments.borderTone.rawValue) ?? .warmWhite,
             conversionMethod: adjustments.resolvedNegativeConversionMethod,
-            densityCalibration: adjustments.densityCalibration
+            densityCalibration: adjustments.densityCalibration,
+            sourceFlatFieldRevision: sourceFlatFieldRevision
         )
         let density = DensityDevelopmentProfile(
             analysis: analysis,
-            calibration: sharedSettings.densityCalibration
+            calibration: sharedSettings.densityCalibration,
+            sourceFlatFieldRevision: sourceFlatFieldRevision
         )
         let useDensity = sharedSettings.conversionMethod == .densityV1 && density.isValid
         let borderColor = sharedSettings.borderTone.linearBorderColor
@@ -954,7 +1315,8 @@ actor ImagePipeline {
 
     private func analyzeNegative(
         _ image: CIImage,
-        densityApertureOverride: NormalizedRect? = nil
+        densityApertureOverride: NormalizedRect? = nil,
+        sourceFlatFieldRevision: UUID? = nil
     ) -> FilmAnalysis {
         // Keep the established 4:3 analysis raster so tonal percentiles remain
         // stable across upgrades while the new core detects its aperture.
@@ -1012,6 +1374,7 @@ actor ImagePipeline {
             aperture: densityApertureOverride ?? analysis.aperture,
             rowOrder: .bottomToTop
         )
+        analysis.sourceFlatFieldRevision = sourceFlatFieldRevision
         return analysis
     }
 
@@ -1428,6 +1791,17 @@ actor ImagePipeline {
         float restore = clamp(strength, 0.0, 1.0) * jnlProtectSkin(original);
         vec3 outputLinear = mix(transformedPixel.rgb, originalPixel.rgb, restore);
         return vec4(outputLinear, transformedPixel.a);
+    }
+    """
+
+    private static let flatFieldKernelSource = """
+    kernel vec4 jnlFlatField(
+        __sample source,
+        __sample gain
+    ) {
+        // Deliberately retain extended linear values. Density development and
+        // the selected output format decide later where clipping belongs.
+        return vec4(source.rgb * max(gain.rgb, vec3(0.0)), source.a);
     }
     """
 }

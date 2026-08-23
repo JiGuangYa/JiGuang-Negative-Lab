@@ -1,6 +1,6 @@
 # JNL cross-platform core
 
-JNL 0.15.0 shares deterministic film analysis, Float32 linear density statistics, two-reference density calibration, legacy-render compatibility, editable long-strip geometry, reusable film-strip/development-preset documents, export recipes, regional white balance, radial local masks, skin protection, three-way color grading, Cube LUT sampling and a CPU reference negative developer. Transfer-function and row-order contracts remain explicit at every RGBA8 or linear-Float boundary.
+JNL 0.16.0 shares deterministic film analysis, Float32 linear density statistics, two-reference density calibration, versioned flat-field calibration/profile data, legacy-render compatibility, editable long-strip geometry, reusable film-strip/development-preset documents, export recipes, regional white balance, radial local masks, skin protection, three-way color grading, Cube LUT sampling and a CPU reference negative developer. Transfer-function and row-order contracts remain explicit at every RGBA8 or linear-Float boundary.
 
 ## Shared now
 
@@ -10,6 +10,8 @@ JNL 0.15.0 shares deterministic film analysis, Float32 linear density statistics
 - A versioned `NegativeConversionMethod` contract: new adjustments default to `densityV1`, while documents written before 0.15 resolve to `adaptiveLegacy` so existing libraries retain their prior render.
 - Persistable linear-RGB Dmin film-base and Dmax maximum-density references, with optional source-space markers that are stripped before cross-frame reuse.
 - Robust `LinearDensityAnalyzer` statistics from interleaved Float32 linear RGBA, including sub-8-bit signal preservation, non-finite rejection, color-negative/neutral-film base filtering and joint bright/dense pixel selection.
+- A versioned `FlatFieldProfile` in post-decode linear sRGB, containing a compact bottom-first Int16 log2-gain grid, source dimensions/aspect compatibility, diagnostics and an explicit render revision.
+- A platform-independent `FlatFieldCalibrator` that robustly estimates each grid cell, replaces only isolated outliers and uses a separate low-pass texture diagnostic without flattening genuine falloff. It rejects insufficient/clipped/textured references and caps compensation at 2 EV. The profile is portable; decoding and GPU application remain platform work.
 - A `DensityDevelopmentProfile` that evaluates relative optical density with `log10`, validates per-channel density range, applies a guarded neutral-preserving 3×3 crosstalk matrix and maps normalized density through a deterministic exponential paper curve.
 - Pure RGBA8 automatic aperture/film-base analysis.
 - Low-confidence near-full-frame fallback that avoids destructive subject cropping.
@@ -31,7 +33,7 @@ JNL 0.15.0 shares deterministic film analysis, Float32 linear density statistics
 - Source/aperture/display coordinate mappers that round-trip spatial edits through crop, rotation and horizontal flip while keeping sprocket borders outside local effects.
 - A platform-independent preview resizer that bounds analysis and display memory.
 - A `jnl-core-cli` executable with `self-test`, `analyze` and `develop` commands.
-- Sixty shared Swift Testing unit tests for density anchors, Float32 precision, color-negative and neutral black-and-white film bases, row order, fallback/legacy JSON behavior, local corrections, export recipes, analysis, color grading/LUTs, film-stock recommendations, editable geometry, long-strip segmentation, strip/development presets, persistence, image adapters and golden development pixels.
+- Seventy-one shared Swift Testing unit tests for flat-field calibration/quantization/row order/profile compatibility, density anchors, Float32 precision, color-negative and neutral black-and-white film bases, fallback/legacy JSON behavior, local corrections, export recipes, analysis, color grading/LUTs, film-stock recommendations, editable geometry, long-strip segmentation, strip/development presets, persistence, image adapters and golden development pixels.
 - A Windows-only WIC adapter that converts built-in or installed-codec formats to straight RGBA8 pixels.
 - Windows CLI `analyze-image`/`develop-image` paths and a native Win32 technical-preview shell with developed-image display.
 
@@ -41,14 +43,17 @@ The target imports Foundation only. It does not import AppKit, SwiftUI, Core Ima
 
 | Environment | Compiler target | Verification |
 | --- | --- | --- |
-| macOS 27, Apple silicon | `arm64-apple-macos` | 60 shared tests, CLI self-test, app build, public CC0 Ektar 16-bit/infrared-channel diagnostics, ColorChecker known-truth recovery, synthetic CPU/GPU density parity and final-sprocket-composite checks |
-| GitHub Windows Server 2022 | `x86_64-unknown-windows-msvc`, Swift 6.3.2 | 63 tests (60 shared + 3 WIC), CLI analysis/development and GDI hidden-window smoke test |
+| macOS 27, Apple silicon | `arm64-apple-macos` | 71 shared tests, CLI self-test, app build, optional public CC0 diagnostics, synthetic CPU/GPU density and flat-field pipeline contracts, EXIF-orientation and final-sprocket-composite checks |
+| GitHub macOS 26 Arm64 | explicit `arm64-apple-macosx15.0`, Swift 6.3.2 | Stable hosted gate for the 71 Foundation-only shared tests and CLI self-test; it does not run the macOS 27 app |
+| GitHub `xcode-27` public-preview image | macOS 27 SDK on a macOS 26 host | Compiles and ad-hoc-signs the app; the host cannot execute binaries whose minimum OS is macOS 27 |
+| GitHub Windows Server 2022 | `x86_64-unknown-windows-msvc`, Swift 6.3.2 | Workflow target: 74 tests (71 shared + 3 WIC), CLI analysis/development and GDI hidden-window smoke test |
 
-The Windows workflow is defined in `.github/workflows/jnlcore-windows.yml`. It intentionally excludes the AppKit/SwiftUI application target and fails if it appears in the Windows package graph.
+The macOS and Windows workflows are defined in `.github/workflows/jnl-macos.yml` and `.github/workflows/jnlcore-windows.yml`. Windows intentionally excludes the AppKit/SwiftUI application target and fails if it appears in the Windows package graph. A full macOS 27 runtime gate can be enabled with the repository variable `JNL_ENABLE_MACOS27_SELF_HOSTED=true` on a runner labelled `self-hosted`, `macOS`, `ARM64`, `jnl-macos27`.
 
 ## Still macOS-specific
 
-- RAW decoding through `CIRAWFilter`. The 0.15 release diagnostics use pinned public TIFF/PNG fixtures; they do not claim a real camera-RAW regression run.
+- RAW decoding through `CIRAWFilter`. The 0.16 release diagnostics use pinned public TIFF/PNG fixtures; they do not claim a real camera-RAW regression run unless `JNL_REAL_RAW_SAMPLE` is explicitly supplied.
+- Blank-lightbox reference decoding, roll assignment and Core Image application of a flat-field profile. Windows shares the profile/calibrator contract but does not yet expose the capture/import UI or apply the grid in its preview shell.
 - GPU density/legacy negative development, final sprocket/matte compositing, masked three-way grading, Core Image color-cube rendering and post-adjustment rendering in Display P3. Their deterministic references come from JNLCore.
 - Interactive Dmin/Dmax source sampling and roll synchronization. The physical reference model and CPU density development are shared, but the Windows preview does not yet expose the complete two-anchor UI.
 - Interactive neutral-region picking, radial-mask handles and GPU local-correction orchestration; their models, coordinate contracts and CPU references are shared.

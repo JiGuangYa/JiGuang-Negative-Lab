@@ -132,19 +132,22 @@ public struct NeutralWhiteBalance: Codable, Hashable, Sendable {
     public var gains: RGBValue
     public var strength: Double
     public var sampleRadius: Double
+    public var sourceFlatFieldRevision: UUID?
 
     public init(
         point: NormalizedPoint,
         sampledColor: RGBValue,
         gains: RGBValue,
         strength: Double = 1,
-        sampleRadius: Double = 0.012
+        sampleRadius: Double = 0.012,
+        sourceFlatFieldRevision: UUID? = nil
     ) {
         self.point = point.clamped()
         self.sampledColor = sampledColor.clamped
         self.gains = gains.clamped(to: 0.25...4)
         self.strength = clampUnit(strength)
         self.sampleRadius = min(0.08, max(0.002, finiteOr(sampleRadius, fallback: 0.012)))
+        self.sourceFlatFieldRevision = sourceFlatFieldRevision
     }
 
     public var effectiveGains: RGBValue {
@@ -164,7 +167,8 @@ public enum NeutralWhiteBalanceSampler {
         at point: NormalizedPoint,
         sampledColor: RGBValue,
         strength: Double = 1,
-        sampleRadius: Double = 0.012
+        sampleRadius: Double = 0.012,
+        sourceFlatFieldRevision: UUID? = nil
     ) -> NeutralWhiteBalance? {
         let color = sampledColor.clamped
         guard color.average > 0.025, max(color.red, color.green, color.blue) < 0.985 else {
@@ -187,7 +191,8 @@ public enum NeutralWhiteBalanceSampler {
             sampledColor: color,
             gains: gains,
             strength: strength,
-            sampleRadius: sampleRadius
+            sampleRadius: sampleRadius,
+            sourceFlatFieldRevision: sourceFlatFieldRevision
         )
     }
 }
