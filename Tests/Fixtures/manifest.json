@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "fixtures": [
+    {
+      "id": "wikimedia-ektar100-negative-04",
+      "role": "real-color-negative-scan",
+      "sourcePageRevision": "https://commons.wikimedia.org/w/index.php?title=File:KodakEktar100GrainScan04.tif&oldid=1119587591",
+      "license": "CC0-1.0",
+      "author": "Wiley.andrew.r",
+      "original": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/b/bf/KodakEktar100GrainScan04.tif",
+        "width": 5579,
+        "height": 3632,
+        "bytes": 162104613,
+        "sha1": "b990ea7ab616ef7280ad159c6d215fd279f0e856"
+      },
+      "preview": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/bf/KodakEktar100GrainScan04.tif/lossless-page1-960px-KodakEktar100GrainScan04.tif.png",
+        "path": "Tests/.fixture-cache/KodakEktar100GrainScan04-960.png",
+        "width": 960,
+        "height": 625,
+        "bytes": 3917388,
+        "sha256": "bbbdb1a2f75cff3d60d3939799106b6bdba3f0f0b69b0d2af64f3052b8a3d178"
+      },
+      "notes": "16-bit RGBA; channel four is an infrared dust scan, not transparency. Uniform medium density is suitable for decode, grain, precision and IR-alpha tests, not scene-color accuracy."
+    },
+    {
+      "id": "wikimedia-dirtpath-colorchecker",
+      "role": "cc0-positive-ground-truth-source",
+      "sourcePageRevision": "https://commons.wikimedia.org/w/index.php?title=File:DirtPath_colorChecker_source_RAW-Export.png&oldid=1165967962",
+      "license": "CC0-1.0",
+      "author": "Alexander Scholten / Poly Haven",
+      "original": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/c/c9/DirtPath_colorChecker_source_RAW-Export.png",
+        "width": 4640,
+        "height": 6960,
+        "bytes": 164355407,
+        "sha1": "3782a63e99eb45da8e36eccfef13ca338a4ee0c3"
+      },
+      "preview": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c9/DirtPath_colorChecker_source_RAW-Export.png/960px-DirtPath_colorChecker_source_RAW-Export.png",
+        "path": "Tests/.fixture-cache/DirtPath-colorchecker-960.png",
+        "width": 960,
+        "height": 1440,
+        "bytes": 6775911,
+        "sha256": "11ff7afe2ceabfad59584d31aa8db70aa58d6873f48c881cbbad8b0883134f8a"
+      },
+      "notes": "16-bit RGB ColorChecker scene used only to generate deterministic synthetic C-41 negatives with known ground truth."
+    }
+  ]
+}

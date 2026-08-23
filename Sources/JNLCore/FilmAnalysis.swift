@@ -199,6 +199,9 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
     /// Optional user correction. Missing in v0.4/v0.5 libraries and therefore
     /// decodes as nil without a migration.
     public var manualAperture: NormalizedRect?
+    /// Optional full-precision linear statistics used by the v0.15 density
+    /// engine. Legacy analyses decode with nil and keep their old renderer.
+    public var densityStatistics: DensityStatistics?
 
     public init(
         version: Int = FilmAnalysis.currentVersion,
@@ -211,7 +214,8 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
         apertureSampleCount: Int,
         filmBaseSampleCount: Int,
         analyzedAt: Date = .now,
-        manualAperture: NormalizedRect? = nil
+        manualAperture: NormalizedRect? = nil,
+        densityStatistics: DensityStatistics? = nil
     ) {
         self.version = version
         self.aperture = aperture
@@ -224,6 +228,7 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
         self.filmBaseSampleCount = filmBaseSampleCount
         self.analyzedAt = analyzedAt
         self.manualAperture = manualAperture
+        self.densityStatistics = densityStatistics
     }
 
     public var effectiveAperture: NormalizedRect {

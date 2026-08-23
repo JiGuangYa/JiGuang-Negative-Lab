@@ -1,13 +1,15 @@
 # JiGuang Negative Lab (JNL)
 
-JNL 是一款面向数码相机胶片翻拍的跨平台图库与负片显影工具。当前版本为 `0.14.0`：macOS 端新增点选区域白平衡、径向局部校正与画幅内自动肤色保护；Windows 共享同一空间调整模型、持久化契约和确定性 CPU 参考实现。
+JNL 是一款面向数码相机胶片翻拍的跨平台图库与负片显影工具。当前版本为 `0.15.0`：macOS 端新增 Float32 线性密度显影、Dmin/Dmax 双锚点标定和最终齿孔合成；Windows 共享同一密度 CPU 参考、数据模型与持久化契约。
 
 ## 已实现
 
 - 链接式图库：导入 RAW、JPEG、PNG、HEIC 和 TIFF，不复制大型原片。
 - 原生 RAW 解码：使用 Core Image `CIRAWFilter` 解码 NEF 等常见相机格式。
-- 一键去色罩：自动分析每通道黑白点、中间调与片基颜色，完成负片转正。
-- 自动画幅识别：纯像素检测主体与片基内沿，保存画幅、Dmin/Dmax、片基色、采样数和置信度。
+- 一键密度显影：默认在线性 RGB 中根据片基 Dmin 与最大密度 Dmax 计算相对光学密度，经指数相纸曲线转正；也可切换到 `0.14 兼容` 显影。
+- Float32 线性分析：保留 8-bit 以下的高密度暗部信号，并稳健过滤异常数值、灰尘与中性高亮齿孔。
+- 双锚点标定：macOS 可直接在未转正的线性原图上点取片基 Dmin 和全曝光片头 Dmax，并将去除空间坐标的实测 RGB 参考同步到固定机位的同卷底片。
+- 自动画幅识别：纯像素检测主体与片基内沿，保存画幅、自动密度锚点、片基色、采样数和置信度。
 - 可检查分析：在大图上显示自动画幅边界，可随旋转/翻转同步，并支持一键重新分析。
 - 非破坏手动画幅：直接拖动大图四边或使用精确滑杆修正自动识别，结果按照片保存，并可一键恢复原始自动画幅。
 - 长条自动分帧：识别横向/竖向扫描中的纹理画格与低细节帧间隔，输出 2–24 个按阅读顺序排列的边界和置信度。
@@ -16,7 +18,7 @@ JNL 是一款面向数码相机胶片翻拍的跨平台图库与负片显影工�
 - 分帧模板：内置 35mm 6 格、35mm 4 格和 120 3 格，可保存或删除自己翻拍机位的精调布局。
 - 批量长条切片：多选同一机位的原长条后，一次将当前布局应用到全部来源。
 - 无损虚拟画格：原长条永远保留，子画格只记录归一化裁切框；缩略图、去色罩、预览与全尺寸 JPEG/TIFF 导出使用同一边界。
-- 齿孔保留：主画面与外圈片基分开处理，保留暖白齿孔，不裁切画面主体。
+- 齿孔保留：外圈片基与暖白齿孔在全部全局、局部、调色与 LUT 之后最终合成，不受主画面调整污染，也不裁切主体。
 - 非破坏调整：曝光、对比度、高光、阴影、黑白色阶、色温和色调。
 - 区域白平衡：在主体画幅内点选有细节的中性灰/白区域，保存中性点、采样颜色、RGB 增益与可调强度。
 - 径向局部校正：每张照片最多 8 个可羽化椭圆蒙版，可直接拖动中心和半径，并独立调整曝光、对比度、饱和度、冷暖与绿/洋红。
@@ -44,11 +46,11 @@ JNL 是一款面向数码相机胶片翻拍的跨平台图库与负片显影工�
 - macOS 27 原生 Liquid Glass 界面。
 - 已验证的跨平台核心：`JNLCore` 不依赖 AppKit、SwiftUI 或 Core Image，同一份画幅/片基算法已在 macOS 与 Windows Server 2022 上编译和运行通过。
 - Windows 图像输入：WIC 原生读取 JPEG、PNG、TIFF 等内置格式，并自动使用系统已安装的 DNG/相机 RAW/HEIF/WebP 扩展。
-- 确定性共享显影器：纯 Swift CPU 实现与 macOS 负片内核相同的反相、通道伽马、曲线、降饱和齿孔纸基规则。
+- 确定性共享显影器：纯 Swift CPU 实现同一密度归一化、可选去串扰矩阵、相纸曲线与旧版兼容路径。
 - 统一图像坐标：显式区分 Core Image 与 WIC/PPM 的上下行顺序，所有画幅与齿孔区域都按左下角原点传递。
 - Windows 桌面技术预览：原生 Win32 窗口左侧显示共享显影器的一键去色罩结果，右侧显示自动画幅、置信度、片基采样与 Dmin/Dmax。
 - 交互内存边界：预览取消采用 latest-wins，Core Image 不保留跨帧中间纹理；缩略图真实降采样至 240 像素并使用 96 项 LRU。
-- 跨平台验证器：`jnl-core-cli` 可运行自检和输出 PPM 转正图；Windows 额外支持 `analyze-image` 与 `develop-image`，55 项测试覆盖局部调整、共享导出配方、调色/LUT、胶片建议、任意分帧几何、模板/显影预设文档与 WIC 像素解码。
+- 跨平台验证器：`jnl-core-cli` 可运行自检和输出 PPM 转正图；60 项共享测试覆盖密度显影、Float32 分析、黑白片基、旧 JSON 兼容、局部调整、导出配方、调色/LUT 与分帧几何；Windows 加上 3 项 WIC 测试共 63 项。
 
 ## 运行与构建
 
@@ -60,6 +62,15 @@ xcrun swift run jnl-core-cli self-test
 ./scripts/build-app.sh release
 open "Build/JiGuang Negative Lab.app"
 ```
+
+发布诊断不依赖私人底片。下载固定版本与哈希的 CC0 紧凑样片后，`test-core.sh` 会默认使用真实 Kodak Ektar 100 负片扫描：
+
+```bash
+./scripts/fetch-public-fixtures.sh
+./scripts/test-core.sh
+```
+
+`./scripts/fetch-public-fixtures.sh --full` 只用于手动或夜间内存验证；下载文件位于被 Git 忽略的 `Tests/.fixture-cache` 中。素材来源、许可与校验值见 [Tests/Fixtures/README.md](Tests/Fixtures/README.md) 和 [Tests/Fixtures/manifest.json](Tests/Fixtures/manifest.json)。
 
 当前构建是供本机使用的 ad-hoc 签名版本。面向其他 Mac 分发时，还需使用完整 Xcode、Apple Developer 证书和 notarization。
 
@@ -83,6 +94,6 @@ Windows 技术预览由 GitHub Actions 在 Windows Server 2022 上构建。解�
 
 ## 第三方资产
 
-应用图标使用 MIT 许可的 Bootstrap Icons `film` 图标。完整声明见 [Support/ThirdPartyNotices.md](Support/ThirdPartyNotices.md)。
+应用图标使用 MIT 许可的 Bootstrap Icons `film` 图标；密度归一化与指数相纸曲线参考了 MIT 许可的 `simple-inversion`。完整声明见 [Support/ThirdPartyNotices.md](Support/ThirdPartyNotices.md)。
 
 跨平台边界与当前限制见 [docs/cross-platform-core.md](docs/cross-platform-core.md)。

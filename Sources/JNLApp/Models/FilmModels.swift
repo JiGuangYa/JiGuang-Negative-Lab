@@ -50,6 +50,15 @@ extension BorderTone {
     }
 }
 
+extension NegativeConversionMethod {
+    var title: String {
+        switch self {
+        case .densityV1: "JNL 密度"
+        case .adaptiveLegacy: "0.14 兼容"
+        }
+    }
+}
+
 enum AssetSelectionMode: Sendable {
     case single
     case toggle
@@ -60,6 +69,8 @@ enum SpatialEditingMode: String, Sendable {
     case none
     case neutralWhiteBalance
     case radialMask
+    case densityFilmBase
+    case densityMaximum
 }
 
 enum AssetSortOrder: String, CaseIterable, Identifiable, Sendable {

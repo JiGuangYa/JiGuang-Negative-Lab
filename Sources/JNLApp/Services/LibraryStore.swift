@@ -46,6 +46,7 @@ final class LibraryStore: ObservableObject {
         didSet {
             guard oldValue != selectedAssetID else { return }
             invalidateWhiteBalanceSampling()
+            invalidateDensityReferenceSampling()
             invalidatePreviewRendering()
             // Spatial coordinates and active mask IDs belong to one frame.
             // Clear them immediately, before selection-driven thumbnail awaits.
@@ -92,6 +93,7 @@ final class LibraryStore: ObservableObject {
 
     private var previewTask: Task<Void, Never>?
     private var whiteBalanceTask: Task<Void, Never>?
+    private var densityReferenceTask: Task<Void, Never>?
     private var thumbnailTask: Task<Void, Never>?
     private var batchTask: Task<Void, Never>?
     private var exportQueueTask: Task<Void, Never>?
@@ -99,6 +101,8 @@ final class LibraryStore: ObservableObject {
     private var selectionAnchorID: UUID?
     private var previewGeneration = 0
     private var whiteBalanceSampleGeneration = 0
+    private var densityReferenceSampleGeneration = 0
+    private var isDensityReferencePreviewReady = false
     private var thumbnailRequestsInFlight = Set<UUID>()
     private var thumbnailRecency: [UUID] = []
     private var thumbnailFingerprints: [UUID: ThumbnailRenderFingerprint] = [:]
@@ -183,6 +187,9 @@ final class LibraryStore: ObservableObject {
     var isSpatialEditing: Bool { spatialEditingMode != .none }
 
     var previewCoordinateMapper: PreviewCoordinateMapper {
+        if isShowingOriginal {
+            return PreviewCoordinateMapper()
+        }
         let adjustments = selectedAsset?.adjustments ?? .neutral
         let viewport: NormalizedRect
         if adjustments.preserveSprockets == false, let aperture = effectiveFilmAperture {
@@ -714,11 +721,12 @@ final class LibraryStore: ObservableObject {
         isEditingFilmAperture = false
         finishSpatialEditing(silent: true)
         mutateSelectedAsset { asset in
-            asset.filmAnalysis = nil
+            asset.filmAnalysis?.densityStatistics = nil
+            asset.adjustments.negativeConversionMethod = .densityV1
             asset.isConverted = true
             asset.isEdited = true
         }
-        filmAnalysis = nil
+        filmAnalysis?.densityStatistics = nil
         syncActiveDevelopmentPreset()
         statusMessage = "正在分析片基色罩…"
         schedulePreviewRender()
@@ -729,8 +737,8 @@ final class LibraryStore: ObservableObject {
         invalidateWhiteBalanceSampling()
         isEditingFilmAperture = false
         finishSpatialEditing(silent: true)
-        mutateAsset(asset.id) { $0.filmAnalysis = nil }
-        filmAnalysis = nil
+        mutateAsset(asset.id) { $0.filmAnalysis?.densityStatistics = nil }
+        filmAnalysis?.densityStatistics = nil
         showFilmAnalysisOverlay = true
         saveLibrary()
         statusMessage = "正在重新识别画幅与片基…"
@@ -778,6 +786,169 @@ final class LibraryStore: ObservableObject {
     func setTemperature(_ value: Double) { updateAdjustment(\.temperature, value) }
     func setTint(_ value: Double) { updateAdjustment(\.tint, value) }
 
+    func setNegativeConversionMethod(_ method: NegativeConversionMethod) {
+        guard selectedSection != .trash, let selectedAsset else { return }
+        invalidateDensityReferenceSampling()
+        invalidateWhiteBalanceSampling()
+        isShowingOriginal = false
+        finishSpatialEditing(silent: true)
+        mutateAsset(selectedAsset.id) { asset in
+            asset.adjustments.negativeConversionMethod = method
+            asset.isEdited = true
+        }
+        filmAnalysis = selectedAsset.filmAnalysis
+        thumbnails.removeValue(forKey: selectedAsset.id)
+        saveLibrary()
+        schedulePreviewRender()
+        statusMessage = method == .densityV1 ? "已切换为 JNL 密度显影" : "已切换为 0.14 兼容显影"
+    }
+
+    func beginDensityFilmBaseSampling() {
+        beginDensityReferenceSampling(mode: .densityFilmBase)
+    }
+
+    func beginDensityMaximumSampling() {
+        beginDensityReferenceSampling(mode: .densityMaximum)
+    }
+
+    private func beginDensityReferenceSampling(mode: SpatialEditingMode) {
+        guard
+            mode == .densityFilmBase || mode == .densityMaximum,
+            selectedSection != .trash,
+            let asset = selectedAsset,
+            asset.isConverted,
+            !isSourceMissing(asset)
+        else {
+            showingError = "请先选择并转换一张可用底片"
+            return
+        }
+        invalidateWhiteBalanceSampling()
+        invalidateDensityReferenceSampling()
+        isEditingFilmAperture = false
+        selectedLocalAdjustmentID = nil
+        // Display the untouched full scan so border/leader points remain
+        // visible even when the positive preview normally crops the aperture.
+        isShowingOriginal = true
+        isDensityReferencePreviewReady = false
+        spatialEditingMode = mode
+        schedulePreviewRender()
+        statusMessage = mode == .densityFilmBase
+            ? "点选未曝光、均匀的橙色透明片基（Dmin）"
+            : "点选充分曝光的黑色片头或最密区域（Dmax）"
+    }
+
+    func requestDensityReferenceSample(at point: NormalizedPoint) {
+        guard
+            let asset = selectedAsset,
+            asset.isConverted,
+            selectedSection != .trash,
+            isShowingOriginal,
+            isDensityReferencePreviewReady,
+            spatialEditingMode == .densityFilmBase || spatialEditingMode == .densityMaximum
+        else {
+            if spatialEditingMode == .densityFilmBase || spatialEditingMode == .densityMaximum {
+                statusMessage = "正在准备未调整原片，请稍候再点取"
+            }
+            return
+        }
+        let mode = spatialEditingMode
+        densityReferenceTask?.cancel()
+        densityReferenceSampleGeneration &+= 1
+        let generation = densityReferenceSampleGeneration
+        statusMessage = "正在读取线性密度参考…"
+        densityReferenceTask = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            await self?.sampleDensityReference(
+                at: point,
+                mode: mode,
+                generation: generation,
+                snapshot: asset
+            )
+        }
+    }
+
+    private func sampleDensityReference(
+        at point: NormalizedPoint,
+        mode: SpatialEditingMode,
+        generation: Int,
+        snapshot asset: FilmAsset
+    ) async {
+        guard isCurrentDensityReferenceSample(generation, mode: mode, snapshot: asset) else { return }
+        do {
+            let reference = try await pipeline.sampleDensityReference(for: asset, at: point)
+            guard isCurrentDensityReferenceSample(generation, mode: mode, snapshot: asset) else { return }
+            var calibration = asset.adjustments.densityCalibration ?? DensityCalibration()
+            if mode == .densityFilmBase {
+                calibration.filmBase = reference
+            } else {
+                calibration.maximumDensity = reference
+            }
+            guard densityCalibrationIsPlausible(calibration) else {
+                showingError = "Dmin 必须比 Dmax 更透亮；请分别选择橙色透明片基和充分曝光的深色片头"
+                statusMessage = "密度参考未应用"
+                return
+            }
+            mutateAsset(asset.id) { storedAsset in
+                storedAsset.adjustments.negativeConversionMethod = .densityV1
+                storedAsset.adjustments.densityCalibration = calibration
+                storedAsset.isEdited = true
+            }
+            thumbnails.removeValue(forKey: asset.id)
+            isDensityReferencePreviewReady = false
+            isShowingOriginal = false
+            spatialEditingMode = .none
+            saveLibrary()
+            await renderSelectedPreview()
+            guard generation == densityReferenceSampleGeneration else { return }
+            statusMessage = mode == .densityFilmBase ? "Dmin 片基参考已保存" : "Dmax 最大密度参考已保存"
+        } catch {
+            if error is CancellationError { return }
+            guard isCurrentDensityReferenceSample(generation, mode: mode, snapshot: asset) else { return }
+            showingError = error.localizedDescription
+            statusMessage = "密度参考未应用，请重新取样"
+        }
+    }
+
+    func clearDensityCalibration() {
+        guard selectedAsset?.adjustments.densityCalibration != nil else { return }
+        invalidateDensityReferenceSampling()
+        isShowingOriginal = false
+        mutateSelectedAsset { asset in
+            asset.adjustments.densityCalibration = nil
+            asset.isEdited = true
+        }
+        spatialEditingMode = .none
+        schedulePreviewRender()
+        statusMessage = "已恢复自动密度参考"
+    }
+
+    func synchronizeDensityCalibrationToCurrentRoll() {
+        guard
+            let source = selectedAsset,
+            let calibration = source.adjustments.densityCalibration,
+            let rollIndex = rolls.firstIndex(where: { $0.assets.contains(where: { $0.id == source.id }) })
+        else { return }
+        let shared = calibration.withoutSpatialMarkers
+        let ids = rolls[rollIndex].assets.map(\.id)
+        for id in ids {
+            mutateAsset(id) { asset in
+                asset.adjustments.negativeConversionMethod = .densityV1
+                // Keep the visible markers on the source frame; coordinates
+                // are removed only from the other frames in the roll.
+                asset.adjustments.densityCalibration = id == source.id ? calibration : shared
+                asset.isEdited = true
+            }
+            thumbnails.removeValue(forKey: id)
+        }
+        saveLibrary()
+        Task { [weak self] in
+            guard let self else { return }
+            await loadThumbnails()
+            await renderSelectedPreview()
+            statusMessage = "已将密度参考同步到当前胶卷 \(ids.count) 张（同一灯源与相机曝光）"
+        }
+    }
+
     func beginNeutralWhiteBalanceSampling() {
         guard
             selectedSection != .trash,
@@ -788,6 +959,7 @@ final class LibraryStore: ObservableObject {
             return
         }
         invalidateWhiteBalanceSampling()
+        invalidateDensityReferenceSampling()
         isShowingOriginal = false
         isEditingFilmAperture = false
         spatialEditingMode = .neutralWhiteBalance
@@ -922,9 +1094,19 @@ final class LibraryStore: ObservableObject {
 
     func finishSpatialEditing(silent: Bool = false) {
         guard spatialEditingMode != .none || selectedLocalAdjustmentID != nil else { return }
+        let finishedMode = spatialEditingMode
         invalidateWhiteBalanceSampling()
+        invalidateDensityReferenceSampling()
         spatialEditingMode = .none
-        if !silent { statusMessage = "局部校正已保存" }
+        if finishedMode == .densityFilmBase || finishedMode == .densityMaximum {
+            isShowingOriginal = false
+            schedulePreviewRender()
+        }
+        if !silent {
+            statusMessage = finishedMode == .densityFilmBase || finishedMode == .densityMaximum
+                ? "已取消密度取样"
+                : "局部校正已保存"
+        }
     }
 
     func removeSelectedLocalAdjustment() {
@@ -1331,6 +1513,9 @@ final class LibraryStore: ObservableObject {
 
         invalidateWhiteBalanceSampling()
         analysis.setManualAperture(aperture)
+        if asset.adjustments.resolvedNegativeConversionMethod == .densityV1 {
+            analysis.densityStatistics = nil
+        }
         filmAnalysis = analysis
         isShowingOriginal = false
         showFilmAnalysisOverlay = true
@@ -1377,6 +1562,9 @@ final class LibraryStore: ObservableObject {
 
         invalidateWhiteBalanceSampling()
         analysis.setManualAperture(nil)
+        if asset.adjustments.resolvedNegativeConversionMethod == .densityV1 {
+            analysis.densityStatistics = nil
+        }
         filmAnalysis = analysis
         isEditingFilmAperture = false
         showFilmAnalysisOverlay = true
@@ -1760,6 +1948,7 @@ final class LibraryStore: ObservableObject {
             guard var asset = asset(withID: id) else { continue }
             asset.isConverted = true
             asset.isEdited = true
+            asset.adjustments.negativeConversionMethod = .densityV1
             batchState.currentFilename = asset.filename
 
             do {
@@ -1771,6 +1960,7 @@ final class LibraryStore: ObservableObject {
                 mutateAsset(id) { storedAsset in
                     storedAsset.isConverted = true
                     storedAsset.isEdited = true
+                    storedAsset.adjustments.negativeConversionMethod = .densityV1
                     storedAsset.filmAnalysis = frame.analysis
                 }
                 if let storedAsset = self.asset(withID: id) {
@@ -2020,6 +2210,9 @@ final class LibraryStore: ObservableObject {
                 if let currentAsset = self.asset(withID: asset.id) {
                     cacheThumbnail(frame.thumbnail, for: currentAsset)
                 }
+            } else if spatialEditingMode == .densityFilmBase
+                        || spatialEditingMode == .densityMaximum {
+                isDensityReferencePreviewReady = true
             }
             statusMessage = isShowingOriginal
                 ? "正在对比未调整原片"
@@ -2227,6 +2420,7 @@ final class LibraryStore: ObservableObject {
 
     private func clearPreview(message: String) {
         invalidateWhiteBalanceSampling()
+        invalidateDensityReferenceSampling()
         invalidatePreviewRendering()
         previewImage = nil
         histogram = .empty
@@ -2246,6 +2440,13 @@ final class LibraryStore: ObservableObject {
         whiteBalanceSampleGeneration &+= 1
         whiteBalanceTask?.cancel()
         whiteBalanceTask = nil
+    }
+
+    private func invalidateDensityReferenceSampling() {
+        densityReferenceSampleGeneration &+= 1
+        densityReferenceTask?.cancel()
+        densityReferenceTask = nil
+        isDensityReferencePreviewReady = false
     }
 
     private func invalidatePreviewRendering() {
@@ -2270,6 +2471,31 @@ final class LibraryStore: ObservableObject {
             current.adjustments.gamma == snapshot.adjustments.gamma
         else { return false }
         return true
+    }
+
+    private func isCurrentDensityReferenceSample(
+        _ generation: Int,
+        mode: SpatialEditingMode,
+        snapshot: FilmAsset
+    ) -> Bool {
+        guard
+            generation == densityReferenceSampleGeneration,
+            spatialEditingMode == mode,
+            selectedAssetID == snapshot.id,
+            let current = asset(withID: snapshot.id),
+            current.isConverted,
+            current.url == snapshot.url,
+            current.sourceCrop == snapshot.sourceCrop
+        else { return false }
+        return true
+    }
+
+    private func densityCalibrationIsPlausible(_ calibration: DensityCalibration) -> Bool {
+        guard let base = calibration.filmBase?.linearRGB,
+              let dense = calibration.maximumDensity?.linearRGB else { return true }
+        return base.red > dense.red * 1.01
+            && base.green > dense.green * 1.01
+            && base.blue > dense.blue * 1.01
     }
 
     private var analysisStatusMessage: String {

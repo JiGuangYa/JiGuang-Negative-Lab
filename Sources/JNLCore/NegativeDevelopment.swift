@@ -28,6 +28,7 @@ public enum NegativeBorderTone: String, CaseIterable, Codable, Hashable, Identif
 
 public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
     public static let defaultSaturation = 0.42
+    public static let defaultDensitySaturation = 1.0
 
     public var gammaScale: Double
     public var saturation: Double
@@ -38,20 +39,28 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
     public var neutralWhiteBalance: NeutralWhiteBalance?
     public var localAdjustments: [RadialLocalAdjustment]
     public var skinProtection: Double
+    public var conversionMethod: NegativeConversionMethod
+    public var densityCalibration: DensityCalibration?
 
     public init(
         gammaScale: Double = 0.88,
-        saturation: Double = NegativeDevelopmentSettings.defaultSaturation,
+        saturation: Double? = nil,
         preserveSprockets: Bool = true,
         borderTone: NegativeBorderTone = .warmWhite,
         colorGrading: ThreeWayColorGrading = .neutral,
         colorLUT: CubeLUT? = nil,
         neutralWhiteBalance: NeutralWhiteBalance? = nil,
         localAdjustments: [RadialLocalAdjustment] = [],
-        skinProtection: Double = 0
+        skinProtection: Double = 0,
+        conversionMethod: NegativeConversionMethod = .adaptiveLegacy,
+        densityCalibration: DensityCalibration? = nil
     ) {
         self.gammaScale = gammaScale
-        self.saturation = saturation
+        self.saturation = saturation ?? (
+            conversionMethod == .densityV1
+                ? NegativeDevelopmentSettings.defaultDensitySaturation
+                : NegativeDevelopmentSettings.defaultSaturation
+        )
         self.preserveSprockets = preserveSprockets
         self.borderTone = borderTone
         self.colorGrading = colorGrading
@@ -59,6 +68,8 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
         self.neutralWhiteBalance = neutralWhiteBalance
         self.localAdjustments = Array(localAdjustments.prefix(RadialLocalAdjustment.maximumCount))
         self.skinProtection = min(1, max(0, skinProtection))
+        self.conversionMethod = conversionMethod
+        self.densityCalibration = densityCalibration
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -71,21 +82,26 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
         case neutralWhiteBalance
         case localAdjustments
         case skinProtection
+        case conversionMethod
+        case densityCalibration
     }
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        let method = try values.decodeIfPresent(NegativeConversionMethod.self, forKey: .conversionMethod)
+            ?? .adaptiveLegacy
         self.init(
             gammaScale: try values.decodeIfPresent(Double.self, forKey: .gammaScale) ?? 0.88,
-            saturation: try values.decodeIfPresent(Double.self, forKey: .saturation)
-                ?? NegativeDevelopmentSettings.defaultSaturation,
+            saturation: try values.decodeIfPresent(Double.self, forKey: .saturation),
             preserveSprockets: try values.decodeIfPresent(Bool.self, forKey: .preserveSprockets) ?? true,
             borderTone: try values.decodeIfPresent(NegativeBorderTone.self, forKey: .borderTone) ?? .warmWhite,
             colorGrading: try values.decodeIfPresent(ThreeWayColorGrading.self, forKey: .colorGrading) ?? .neutral,
             colorLUT: try values.decodeIfPresent(CubeLUT.self, forKey: .colorLUT),
             neutralWhiteBalance: try values.decodeIfPresent(NeutralWhiteBalance.self, forKey: .neutralWhiteBalance),
             localAdjustments: try values.decodeIfPresent([RadialLocalAdjustment].self, forKey: .localAdjustments) ?? [],
-            skinProtection: try values.decodeIfPresent(Double.self, forKey: .skinProtection) ?? 0
+            skinProtection: try values.decodeIfPresent(Double.self, forKey: .skinProtection) ?? 0,
+            conversionMethod: method,
+            densityCalibration: try values.decodeIfPresent(DensityCalibration.self, forKey: .densityCalibration)
         )
     }
 
@@ -100,6 +116,8 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
         try values.encodeIfPresent(neutralWhiteBalance, forKey: .neutralWhiteBalance)
         try values.encode(localAdjustments, forKey: .localAdjustments)
         try values.encode(skinProtection, forKey: .skinProtection)
+        try values.encode(conversionMethod, forKey: .conversionMethod)
+        try values.encodeIfPresent(densityCalibration, forKey: .densityCalibration)
     }
 }
 
@@ -122,6 +140,11 @@ public enum NegativeDeveloper {
             blue: clampedGamma(analysis.channelGamma.blue * settings.gammaScale)
         )
         let saturation = min(2, max(0, settings.saturation))
+        let densityProfile = DensityDevelopmentProfile(
+            analysis: analysis,
+            calibration: settings.densityCalibration
+        )
+        let useDensity = settings.conversionMethod == .densityV1 && densityProfile.isValid
         let border = encoded(settings.borderTone.linearBorderColor)
         let paper = encoded(settings.borderTone.linearPaperColor)
         var output = image.pixels
@@ -150,34 +173,59 @@ public enum NegativeDeveloper {
                         - min(source.red, source.green, source.blue)
                     result = luma > 0.90 && chroma < 0.14 ? paper : border
                 } else {
-                    let positive = RGBValue(
-                        red: developedChannel(
-                            source.red,
-                            low: analysis.low.red,
-                            high: analysis.high.red,
-                            gamma: gamma.red
-                        ),
-                        green: developedChannel(
-                            source.green,
-                            low: analysis.low.green,
-                            high: analysis.high.green,
-                            gamma: gamma.green
-                        ),
-                        blue: developedChannel(
-                            source.blue,
-                            low: analysis.low.blue,
-                            high: analysis.high.blue,
-                            gamma: gamma.blue
+                    let positive: RGBValue
+                    if useDensity {
+                        let normalized = densityProfile.normalizedDensity(
+                            forLinearRGB: decoded(source)
                         )
-                    )
-                    let luma = positive.red * 0.2126
-                        + positive.green * 0.7152
-                        + positive.blue * 0.0722
-                    let saturated = RGBValue(
-                        red: clamp(luma + saturation * (positive.red - luma)),
-                        green: clamp(luma + saturation * (positive.green - luma)),
-                        blue: clamp(luma + saturation * (positive.blue - luma))
-                    )
+                        let linearPositive = RGBValue(
+                            red: DensityDevelopmentProfile.paperCurve(normalized.red, grade: settings.gammaScale),
+                            green: DensityDevelopmentProfile.paperCurve(normalized.green, grade: settings.gammaScale),
+                            blue: DensityDevelopmentProfile.paperCurve(normalized.blue, grade: settings.gammaScale)
+                        )
+                        let luma = linearPositive.red * 0.2126
+                            + linearPositive.green * 0.7152
+                            + linearPositive.blue * 0.0722
+                        positive = encoded(RGBValue(
+                            red: clamp(luma + saturation * (linearPositive.red - luma)),
+                            green: clamp(luma + saturation * (linearPositive.green - luma)),
+                            blue: clamp(luma + saturation * (linearPositive.blue - luma))
+                        ))
+                    } else {
+                        positive = RGBValue(
+                            red: developedChannel(
+                                source.red,
+                                low: analysis.low.red,
+                                high: analysis.high.red,
+                                gamma: gamma.red
+                            ),
+                            green: developedChannel(
+                                source.green,
+                                low: analysis.low.green,
+                                high: analysis.high.green,
+                                gamma: gamma.green
+                            ),
+                            blue: developedChannel(
+                                source.blue,
+                                low: analysis.low.blue,
+                                high: analysis.high.blue,
+                                gamma: gamma.blue
+                            )
+                        )
+                    }
+                    let saturated: RGBValue
+                    if useDensity {
+                        saturated = positive
+                    } else {
+                        let luma = positive.red * 0.2126
+                            + positive.green * 0.7152
+                            + positive.blue * 0.0722
+                        saturated = RGBValue(
+                            red: clamp(luma + saturation * (positive.red - luma)),
+                            green: clamp(luma + saturation * (positive.green - luma)),
+                            blue: clamp(luma + saturation * (positive.blue - luma))
+                        )
+                    }
                     let whiteBalanced = LocalAdjustmentProcessor.applyNeutralWhiteBalance(
                         to: saturated,
                         correction: settings.neutralWhiteBalance
@@ -228,6 +276,20 @@ public enum NegativeDeveloper {
             green: sRGBEncode(linear.green),
             blue: sRGBEncode(linear.blue)
         )
+    }
+
+    private static func decoded(_ encoded: RGBValue) -> RGBValue {
+        RGBValue(
+            red: sRGBDecode(encoded.red),
+            green: sRGBDecode(encoded.green),
+            blue: sRGBDecode(encoded.blue)
+        )
+    }
+
+    private static func sRGBDecode(_ encoded: Double) -> Double {
+        let value = max(0, encoded.isFinite ? encoded : 0)
+        if value <= 0.04045 { return value / 12.92 }
+        return pow((value + 0.055) / 1.055, 2.4)
     }
 
     private static func sRGBEncode(_ linear: Double) -> Double {

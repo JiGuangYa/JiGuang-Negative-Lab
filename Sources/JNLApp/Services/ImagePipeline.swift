@@ -12,6 +12,7 @@ enum ImagePipelineError: LocalizedError {
     case whiteBalanceRequiresConversion
     case invalidWhiteBalanceSample
     case whiteBalanceSampleOutsideAperture
+    case invalidDensityReferenceSample
 
     var errorDescription: String? {
         switch self {
@@ -20,6 +21,7 @@ enum ImagePipelineError: LocalizedError {
         case .whiteBalanceRequiresConversion: "请先完成一键去色罩，再取样白平衡"
         case .invalidWhiteBalanceSample: "该区域过暗或已过曝，请选择有细节的中性区域"
         case .whiteBalanceSampleOutsideAperture: "白平衡只能在主体画幅内取样"
+        case .invalidDensityReferenceSample: "该区域信号过低、过曝或无效，请改选均匀片基区域"
         }
     }
 }
@@ -79,6 +81,7 @@ actor ImagePipeline {
     private let whiteBalanceKernel: CIColorKernel?
     private let localToneKernel: CIColorKernel?
     private let skinProtectionKernel: CIColorKernel?
+    private let filmEdgeKernel: CIColorKernel?
 
     init() {
         if let device = MTLCreateSystemDefaultDevice() {
@@ -105,6 +108,7 @@ actor ImagePipeline {
         whiteBalanceKernel = CIColorKernel(source: Self.whiteBalanceKernelSource)
         localToneKernel = CIColorKernel(source: Self.localToneKernelSource)
         skinProtectionKernel = CIColorKernel(source: Self.skinProtectionKernelSource)
+        filmEdgeKernel = CIColorKernel(source: Self.filmEdgeKernelSource)
     }
 
     func thumbnail(
@@ -196,7 +200,7 @@ actor ImagePipeline {
 
         let developed = developNegative(
             source,
-            profile: NegativeProfile(analysis: analysis),
+            analysis: analysis,
             aperture: aperture,
             adjustments: asset.adjustments
         )
@@ -253,6 +257,85 @@ actor ImagePipeline {
             throw ImagePipelineError.invalidWhiteBalanceSample
         }
         return correction
+    }
+
+    /// Samples the untouched source in Float32 linear sRGB. Unlike neutral
+    /// white balance, density references may intentionally live on the film
+    /// border or leader outside the detected image aperture.
+    func sampleDensityReference(
+        for asset: FilmAsset,
+        at point: NormalizedPoint,
+        sampleRadius: Double = 0.012,
+        maxDimension: CGFloat = 2_400
+    ) throws -> DensityReference {
+        defer { context.clearCaches() }
+        try Task.checkCancellation()
+        let source = try sourceImage(for: asset, maxDimension: maxDimension)
+        let extent = source.extent
+        let samplePoint = point.clamped()
+        let radius = min(0.08, max(0.002, sampleRadius.isFinite ? sampleRadius : 0.012))
+        let radiusPixels = min(extent.width, extent.height) * radius
+        let center = CGPoint(
+            x: extent.minX + extent.width * samplePoint.x,
+            y: extent.minY + extent.height * samplePoint.y
+        )
+        let sampleRect = CGRect(
+            x: center.x - radiusPixels,
+            y: center.y - radiusPixels,
+            width: radiusPixels * 2,
+            height: radiusPixels * 2
+        ).intersection(extent)
+        guard sampleRect.width >= 1, sampleRect.height >= 1 else {
+            throw ImagePipelineError.invalidDensityReferenceSample
+        }
+
+        // A 10%-trimmed patch statistic rejects small dust spots, scratches
+        // and illuminated sprocket pixels that would bias CIAreaAverage.
+        let integralRect = sampleRect.integral.intersection(extent)
+        let pixelWidth = max(1, Int(integralRect.width))
+        let pixelHeight = max(1, Int(integralRect.height))
+        var pixels = [Float](repeating: 0, count: pixelWidth * pixelHeight * 4)
+        context.render(
+            source,
+            toBitmap: &pixels,
+            rowBytes: pixelWidth * MemoryLayout<Float>.size * 4,
+            bounds: integralRect,
+            format: .RGBAf,
+            colorSpace: analysisColorSpace
+        )
+        try Task.checkCancellation()
+        var channels = Array(repeating: [Float](), count: 3)
+        channels.indices.forEach { channels[$0].reserveCapacity(pixelWidth * pixelHeight) }
+        for offset in stride(from: 0, to: pixels.count, by: 4) {
+            let red = pixels[offset]
+            let green = pixels[offset + 1]
+            let blue = pixels[offset + 2]
+            guard red.isFinite, green.isFinite, blue.isFinite,
+                  red >= 0, green >= 0, blue >= 0 else { continue }
+            channels[0].append(red)
+            channels[1].append(green)
+            channels[2].append(blue)
+        }
+        guard let red = Self.trimmedMean(channels[0]),
+              let green = Self.trimmedMean(channels[1]),
+              let blue = Self.trimmedMean(channels[2]) else {
+            throw ImagePipelineError.invalidDensityReferenceSample
+        }
+        let linear = RGBValue(
+            red: red,
+            green: green,
+            blue: blue
+        )
+        guard linear.red.isFinite, linear.green.isFinite, linear.blue.isFinite,
+              min(linear.red, linear.green, linear.blue) > DensityDevelopmentProfile.minimumSignal,
+              max(linear.red, linear.green, linear.blue) < 8 else {
+            throw ImagePipelineError.invalidDensityReferenceSample
+        }
+        return DensityReference(
+            linearRGB: linear,
+            point: samplePoint,
+            sourceAssetID: asset.id
+        )
     }
 
     func metadata(for url: URL) -> ImageMetadata {
@@ -413,7 +496,26 @@ actor ImagePipeline {
         ) else {
             throw ImagePipelineError.unsupportedImage(url)
         }
-        return image
+        // Scanner TIFFs often store an infrared dust channel in the fourth
+        // sample. Core Image exposes that sample as alpha, so explicitly
+        // unpremultiply RGB and then make photographic sources opaque. This
+        // prevents IR data from darkening the visible scan.
+        let unpremultiplied = image.applyingFilter("CIUnpremultiply")
+        let opaqueBlack = CIImage(color: .black).cropped(to: image.extent)
+        return unpremultiplied.applyingFilter(
+            "CISourceOverCompositing",
+            parameters: [kCIInputBackgroundImageKey: opaqueBlack]
+        )
+    }
+
+    private static func trimmedMean(_ values: [Float], trimFraction: Double = 0.10) -> Double? {
+        guard values.count >= 4 else { return nil }
+        let sorted = values.sorted()
+        let trim = min(sorted.count / 3, max(0, Int(Double(sorted.count) * trimFraction)))
+        let range = trim..<(sorted.count - trim)
+        guard !range.isEmpty else { return nil }
+        let sum = range.reduce(0.0) { $0 + Double(sorted[$1]) }
+        return sum / Double(range.count)
     }
 
     private func sourceImage(for asset: FilmAsset, maxDimension: CGFloat?) throws -> CIImage {
@@ -451,17 +553,30 @@ actor ImagePipeline {
 
         if asset.isConverted {
             let resolvedAnalysis: FilmAnalysis
+            let stored = asset.filmAnalysis
+            let needsDensityAnalysis = asset.adjustments.resolvedNegativeConversionMethod == .densityV1
+                && stored?.densityStatistics == nil
             if !forceAnalysis,
-               let stored = asset.filmAnalysis,
-               stored.version == FilmAnalysis.currentVersion {
+               let stored,
+               stored.version == FilmAnalysis.currentVersion,
+               !needsDensityAnalysis {
                 resolvedAnalysis = stored
             } else {
-                resolvedAnalysis = analyzeNegative(image)
+                var refreshed = analyzeNegative(
+                    image,
+                    densityApertureOverride: stored?.manualAperture
+                )
+                // A density upgrade or explicit reanalysis must not discard a
+                // user's carefully corrected picture aperture.
+                if let manualAperture = stored?.manualAperture {
+                    refreshed.setManualAperture(manualAperture)
+                }
+                resolvedAnalysis = refreshed
             }
             analysis = resolvedAnalysis
             image = developNegative(
                 image,
-                profile: NegativeProfile(analysis: resolvedAnalysis),
+                analysis: resolvedAnalysis,
                 aperture: resolvedAnalysis.effectiveAperture,
                 adjustments: asset.adjustments
             )
@@ -539,6 +654,21 @@ actor ImagePipeline {
                 strength: adjustments.resolvedSkinProtection,
                 aperture: aperture,
                 limitToAperture: analysis != nil
+            )
+        }
+
+        // Film edge is a final-stage composite. Every edit above can affect the
+        // picture aperture, while the matte/sprocket rendering remains stable
+        // and can never change the subject's crop or tonal response.
+        if asset.isConverted,
+           adjustments.preserveSprockets,
+           analysis != nil,
+           adjustments.resolvedNegativeConversionMethod == .densityV1 {
+            image = compositeFilmEdge(
+                developed: image,
+                source: source,
+                aperture: aperture,
+                borderTone: NegativeBorderTone(rawValue: adjustments.borderTone.rawValue) ?? .warmWhite
             )
         }
 
@@ -742,7 +872,7 @@ actor ImagePipeline {
 
     private func developNegative(
         _ image: CIImage,
-        profile: NegativeProfile,
+        analysis: FilmAnalysis,
         aperture: NormalizedRect,
         adjustments: FilmAdjustments
     ) -> CIImage {
@@ -751,13 +881,22 @@ actor ImagePipeline {
         }
 
         let extent = image.extent
+        let profile = NegativeProfile(analysis: analysis)
         let sharedSettings = NegativeDevelopmentSettings(
             gammaScale: adjustments.gamma,
             preserveSprockets: adjustments.preserveSprockets,
-            borderTone: NegativeBorderTone(rawValue: adjustments.borderTone.rawValue) ?? .warmWhite
+            borderTone: NegativeBorderTone(rawValue: adjustments.borderTone.rawValue) ?? .warmWhite,
+            conversionMethod: adjustments.resolvedNegativeConversionMethod,
+            densityCalibration: adjustments.densityCalibration
         )
+        let density = DensityDevelopmentProfile(
+            analysis: analysis,
+            calibration: sharedSettings.densityCalibration
+        )
+        let useDensity = sharedSettings.conversionMethod == .densityV1 && density.isValid
         let borderColor = sharedSettings.borderTone.linearBorderColor
         let paperColor = sharedSettings.borderTone.linearPaperColor
+        let matrix = density.crosstalkMatrix
 
         let arguments: [Any] = [
             image,
@@ -772,15 +911,51 @@ actor ImagePipeline {
             sharedSettings.saturation,
             CIVector(x: extent.minX, y: extent.minY, z: extent.width, w: extent.height),
             CIVector(x: aperture.x, y: aperture.y, z: aperture.width, w: aperture.height),
-            sharedSettings.preserveSprockets ? 1.0 : 0.0,
+            // Density mode composites the edge after every creative/global
+            // edit. Legacy mode retains the exact 0.14 early-edge behavior.
+            useDensity ? 0.0 : (sharedSettings.preserveSprockets ? 1.0 : 0.0),
             CIVector(x: borderColor.red, y: borderColor.green, z: borderColor.blue, w: 1),
-            CIVector(x: paperColor.red, y: paperColor.green, z: paperColor.blue, w: 1)
+            CIVector(x: paperColor.red, y: paperColor.green, z: paperColor.blue, w: 1),
+            useDensity ? 1.0 : 0.0,
+            CIVector(x: density.baseLinear.red, y: density.baseLinear.green, z: density.baseLinear.blue, w: 1),
+            CIVector(x: density.densityRange.red, y: density.densityRange.green, z: density.densityRange.blue, w: 1),
+            CIVector(x: matrix.row0.red, y: matrix.row0.green, z: matrix.row0.blue, w: 0),
+            CIVector(x: matrix.row1.red, y: matrix.row1.green, z: matrix.row1.blue, w: 0),
+            CIVector(x: matrix.row2.red, y: matrix.row2.green, z: matrix.row2.blue, w: 0),
+            density.crosstalkStrength,
+            sharedSettings.gammaScale
         ]
 
         return negativeKernel.apply(extent: extent, arguments: arguments) ?? image
     }
 
-    private func analyzeNegative(_ image: CIImage) -> FilmAnalysis {
+    private func compositeFilmEdge(
+        developed: CIImage,
+        source: CIImage,
+        aperture: NormalizedRect,
+        borderTone: NegativeBorderTone
+    ) -> CIImage {
+        guard let filmEdgeKernel else { return developed }
+        let extent = developed.extent
+        let border = borderTone.linearBorderColor
+        let paper = borderTone.linearPaperColor
+        return filmEdgeKernel.apply(
+            extent: extent,
+            arguments: [
+                developed,
+                source,
+                CIVector(x: extent.minX, y: extent.minY, z: extent.width, w: extent.height),
+                CIVector(x: aperture.x, y: aperture.y, z: aperture.width, w: aperture.height),
+                CIVector(x: border.red, y: border.green, z: border.blue, w: 1),
+                CIVector(x: paper.red, y: paper.green, z: paper.blue, w: 1)
+            ]
+        ) ?? developed
+    }
+
+    private func analyzeNegative(
+        _ image: CIImage,
+        densityApertureOverride: NormalizedRect? = nil
+    ) -> FilmAnalysis {
         // Keep the established 4:3 analysis raster so tonal percentiles remain
         // stable across upgrades while the new core detects its aperture.
         let width = 128
@@ -809,7 +984,35 @@ actor ImagePipeline {
             colorSpace: analysisColorSpace
         )
 
-        return FilmFrameAnalyzer.analyze(rgba8: pixels, width: width, height: height)
+        var analysis = FilmFrameAnalyzer.analyze(rgba8: pixels, width: width, height: height)
+
+        // Density inversion receives a separate Float32 analysis raster. The
+        // legacy analyzer above remains unchanged for aperture and old renders.
+        let densityWidth = 256
+        let densityHeight = 192
+        let densityScaled = normalized.transformed(
+            by: CGAffineTransform(
+                scaleX: CGFloat(densityWidth) / max(extent.width, 1),
+                y: CGFloat(densityHeight) / max(extent.height, 1)
+            )
+        )
+        var linearPixels = [Float](repeating: 0, count: densityWidth * densityHeight * 4)
+        context.render(
+            densityScaled,
+            toBitmap: &linearPixels,
+            rowBytes: densityWidth * MemoryLayout<Float>.size * 4,
+            bounds: CGRect(x: 0, y: 0, width: densityWidth, height: densityHeight),
+            format: .RGBAf,
+            colorSpace: analysisColorSpace
+        )
+        analysis.densityStatistics = LinearDensityAnalyzer.analyze(
+            rgba: linearPixels,
+            width: densityWidth,
+            height: densityHeight,
+            aperture: densityApertureOverride ?? analysis.aperture,
+            rowOrder: .bottomToTop
+        )
+        return analysis
     }
 
     private func histogram(from image: CIImage) -> HistogramData {
@@ -888,7 +1091,15 @@ actor ImagePipeline {
         vec4 aperture,
         float preserveSprockets,
         vec4 borderColor,
-        vec4 paperColor
+        vec4 paperColor,
+        float useDensity,
+        vec4 densityBase,
+        vec4 densityRange,
+        vec4 densityRow0,
+        vec4 densityRow1,
+        vec4 densityRow2,
+        float densityCrosstalkStrength,
+        float densityGrade
     ) {
         vec3 linear = max(pixel.rgb, vec3(0.0));
         vec3 perceptual = mix(
@@ -897,13 +1108,33 @@ actor ImagePipeline {
             step(vec3(0.0031308), linear)
         );
 
-        vec3 span = max(high.rgb - low.rgb, vec3(0.001));
-        vec3 positive = clamp((high.rgb - perceptual) / span, 0.0, 1.0);
-        positive = pow(positive, curveGamma.rgb);
-        positive = positive * positive * (3.0 - 2.0 * positive);
-
-        float luma = dot(positive, vec3(0.2126, 0.7152, 0.0722));
-        positive = clamp(vec3(luma) + saturation * (positive - vec3(luma)), 0.0, 1.0);
+        vec3 positive = vec3(0.0);
+        vec3 densityPositiveLinear = vec3(0.0);
+        if (useDensity > 0.5) {
+            vec3 rawDensity = log(
+                max(densityBase.rgb, vec3(0.000001)) /
+                max(linear, vec3(0.000001))
+            ) / log(10.0);
+            vec3 unmixedDensity = vec3(
+                dot(densityRow0.rgb, rawDensity),
+                dot(densityRow1.rgb, rawDensity),
+                dot(densityRow2.rgb, rawDensity)
+            );
+            rawDensity = mix(rawDensity, unmixedDensity, clamp(densityCrosstalkStrength, 0.0, 1.0));
+            vec3 normalizedDensity = clamp(rawDensity / max(densityRange.rgb, vec3(0.025)), 0.0, 1.0);
+            float grade = clamp(densityGrade, 0.001, 8.0);
+            float denominator = max(pow(10.0, grade) - 1.0, 0.000001);
+            densityPositiveLinear = clamp(
+                (pow(vec3(10.0), normalizedDensity * grade) - 1.0) / denominator,
+                0.0,
+                1.0
+            );
+        } else {
+            vec3 span = max(high.rgb - low.rgb, vec3(0.001));
+            positive = clamp((high.rgb - perceptual) / span, 0.0, 1.0);
+            positive = pow(positive, curveGamma.rgb);
+            positive = positive * positive * (3.0 - 2.0 * positive);
+        }
 
         vec2 uv = (destCoord() - bounds.xy) / bounds.zw;
         if (preserveSprockets > 0.5 &&
@@ -916,6 +1147,19 @@ actor ImagePipeline {
             if (sourceLuma > 0.90 && sourceChroma < 0.14) matte = paperColor.rgb;
             return vec4(matte, pixel.a);
         }
+
+        if (useDensity > 0.5) {
+            float linearLuma = dot(densityPositiveLinear, vec3(0.2126, 0.7152, 0.0722));
+            densityPositiveLinear = clamp(
+                vec3(linearLuma) + saturation * (densityPositiveLinear - vec3(linearLuma)),
+                0.0,
+                1.0
+            );
+            return vec4(densityPositiveLinear, pixel.a);
+        }
+
+        float luma = dot(positive, vec3(0.2126, 0.7152, 0.0722));
+        positive = clamp(vec3(luma) + saturation * (positive - vec3(luma)), 0.0, 1.0);
 
         vec3 outputLinear = mix(
             positive / 12.92,
@@ -964,6 +1208,35 @@ actor ImagePipeline {
             step(vec3(0.04045), perceptual)
         );
         return vec4(outputLinear, pixel.a);
+    }
+    """
+
+    private static let filmEdgeKernelSource = """
+    kernel vec4 jnlFilmEdge(
+        __sample developed,
+        __sample source,
+        vec4 bounds,
+        vec4 aperture,
+        vec4 borderColor,
+        vec4 paperColor
+    ) {
+        vec2 uv = (destCoord() - bounds.xy) / bounds.zw;
+        if (uv.x >= aperture.x && uv.x <= aperture.x + aperture.z &&
+            uv.y >= aperture.y && uv.y <= aperture.y + aperture.w) {
+            return developed;
+        }
+
+        vec3 linear = max(source.rgb, vec3(0.0));
+        vec3 perceptual = mix(
+            linear * 12.92,
+            1.055 * pow(linear, vec3(1.0 / 2.4)) - 0.055,
+            step(vec3(0.0031308), linear)
+        );
+        float luma = dot(perceptual, vec3(0.2126, 0.7152, 0.0722));
+        float chroma = max(perceptual.r, max(perceptual.g, perceptual.b))
+            - min(perceptual.r, min(perceptual.g, perceptual.b));
+        vec3 matte = luma > 0.90 && chroma < 0.14 ? paperColor.rgb : borderColor.rgb;
+        return vec4(matte, developed.a);
     }
     """
 

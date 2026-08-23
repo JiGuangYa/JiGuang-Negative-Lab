@@ -17,5 +17,10 @@ if [[ "$project_cache" == */Library/Caches/com.jiguang.negative-lab && -d "$proj
     rm -rf "$project_cache"
 fi
 
+fixture_cache="$project_dir/Tests/.fixture-cache"
+if [[ "$fixture_cache" == "$project_dir/Tests/.fixture-cache" && -d "$fixture_cache" ]]; then
+    find "$fixture_cache" -depth -delete
+fi
+
 find "$project_dir" -maxdepth 2 -type d \( -name "DerivedData" -o -name ".jnl-cache" \) -prune -exec rm -rf {} +
 echo "JNL 开发缓存已清理"

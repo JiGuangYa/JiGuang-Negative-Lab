@@ -119,15 +119,155 @@ struct InspectorView: View {
             }
             .font(.system(size: 10.5, weight: .medium))
 
-            HStack {
-                Text("方法")
+            VStack(alignment: .leading, spacing: 6) {
+                Text("显影方法")
+                    .font(.system(size: 9.5, weight: .medium))
                     .foregroundStyle(AppTheme.secondaryLabel)
-                Spacer()
-                Text("JNL 片基分析")
-                    .foregroundStyle(AppTheme.label)
+
+                Picker(
+                    "显影方法",
+                    selection: Binding(
+                        get: {
+                            store.selectedAsset?.adjustments.resolvedNegativeConversionMethod
+                                ?? .densityV1
+                        },
+                        set: store.setNegativeConversionMethod
+                    )
+                ) {
+                    ForEach(NegativeConversionMethod.allCases) { method in
+                        Text(method.title).tag(method)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .controlSize(.small)
+                .disabled(store.selectedAsset == nil || store.isRendering)
             }
-            .font(.system(size: 10.5))
+
+            if store.selectedAsset?.adjustments.resolvedNegativeConversionMethod == .densityV1 {
+                densityCalibrationPanel
+            }
         }
+    }
+
+    private var densityCalibrationPanel: some View {
+        let calibration = store.selectedAsset?.adjustments.densityCalibration
+        let profile = store.filmAnalysis.map {
+            DensityDevelopmentProfile(analysis: $0, calibration: calibration)
+        }
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Button {
+                    store.beginDensityFilmBaseSampling()
+                } label: {
+                    Label("Dmin 片基", systemImage: "eyedropper.halffull")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+                .controlSize(.small)
+                .help("点选未曝光、均匀的橙色透明片基")
+
+                Button {
+                    store.beginDensityMaximumSampling()
+                } label: {
+                    Label("Dmax 片头", systemImage: "eyedropper")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .help("点选充分曝光的最深色片头；没有时可保持自动")
+            }
+            .disabled(store.selectedAsset?.isConverted != true)
+
+            if store.spatialEditingMode == .densityFilmBase
+                || store.spatialEditingMode == .densityMaximum {
+                Label(
+                    store.spatialEditingMode == .densityFilmBase
+                        ? "请在大图点选橙色透明片基"
+                        : "请在大图点选最深色片头",
+                    systemImage: "scope"
+                )
+                .font(.system(size: 9.5, weight: .medium))
+                .foregroundStyle(AppTheme.accent)
+            }
+
+            HStack(spacing: 8) {
+                densityReferenceStatus(
+                    "Dmin",
+                    isManual: calibration?.filmBase != nil
+                )
+                densityReferenceStatus(
+                    "Dmax",
+                    isManual: calibration?.maximumDensity != nil
+                )
+                Spacer()
+                Text(calibration?.hasTwoPointCalibration == true ? "双锚点" : "自动补全")
+                    .font(.system(size: 8.5, weight: .semibold))
+                    .foregroundStyle(
+                        calibration?.hasTwoPointCalibration == true
+                            ? AppTheme.success
+                            : AppTheme.tertiaryLabel
+                    )
+            }
+
+            if let profile, profile.isValid {
+                Text(
+                    String(
+                        format: "有效 ΔD  %.2f / %.2f / %.2f",
+                        profile.densityRange.red,
+                        profile.densityRange.green,
+                        profile.densityRange.blue
+                    )
+                )
+                .font(.system(size: 8.5, design: .monospaced))
+                .foregroundStyle(AppTheme.tertiaryLabel)
+            } else if store.selectedAsset?.isConverted == true, profile != nil {
+                Label("动态范围不足 · 已回退兼容显影", systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 8.5, weight: .semibold))
+                    .foregroundStyle(.orange)
+                Text("请重新分析或取样，也可切换到 0.14 兼容模式")
+                    .font(.system(size: 8.5))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+            } else {
+                Text(store.isRendering ? "正在分析 Float32 线性密度…" : "转换后会自动估计有效 ΔD")
+                    .font(.system(size: 8.5))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+            }
+
+            if calibration?.hasAnyManualReference == true {
+                HStack(spacing: 6) {
+                    Button("同步到本卷 \(store.selectedRoll?.assets.count ?? 0) 张") {
+                        store.synchronizeDensityCalibrationToCurrentRoll()
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.mini)
+                    .help("仅用于同一灯源、相机和固定曝光的整卷翻拍")
+
+                    Spacer()
+
+                    Button("恢复自动") {
+                        store.clearDensityCalibration()
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.mini)
+                }
+            }
+
+            Text("整卷同步要求同一灯源与固定相机曝光")
+                .font(.system(size: 8.5))
+                .foregroundStyle(AppTheme.tertiaryLabel)
+        }
+        .padding(8)
+        .jnlPanel(cornerRadius: 9)
+    }
+
+    private func densityReferenceStatus(_ label: String, isManual: Bool) -> some View {
+        Label(
+            "\(label) \(isManual ? "手动" : "自动")",
+            systemImage: isManual ? "checkmark.circle.fill" : "wand.and.stars"
+        )
+        .font(.system(size: 8.5, weight: .medium))
+        .foregroundStyle(isManual ? AppTheme.success : AppTheme.secondaryLabel)
     }
 
     private var filmStockSection: some View {
@@ -460,14 +600,14 @@ struct InspectorView: View {
                 }
 
                 HStack {
-                    Text("信号端点")
+                    Text("兼容信号端点")
                         .foregroundStyle(AppTheme.secondaryLabel)
                     Spacer()
                     Text(
                         String(
-                            format: "Dmin %.3f · Dmax %.3f",
-                            analysis.high.average,
-                            analysis.low.average
+                            format: "低 %.3f · 高 %.3f",
+                            analysis.low.average,
+                            analysis.high.average
                         )
                     )
                     .fontDesign(.monospaced)

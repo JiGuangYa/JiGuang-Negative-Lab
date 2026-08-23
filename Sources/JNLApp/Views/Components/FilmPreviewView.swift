@@ -38,6 +38,11 @@ struct FilmPreviewView: View {
         .onChange(of: store.spatialEditingMode) { _, mode in
             if mode != .none { resetViewport() }
         }
+        .onExitCommand {
+            if store.isSpatialEditing {
+                store.finishSpatialEditing()
+            }
+        }
     }
 
     @ViewBuilder
@@ -73,6 +78,21 @@ struct FilmPreviewView: View {
                         if let correction = store.selectedAsset?.adjustments.neutralWhiteBalance,
                            store.spatialEditingMode != .radialMask {
                             whiteBalanceMarker(correction.point, canvas: fittedSize)
+                        }
+
+                        if let asset = store.selectedAsset,
+                           store.spatialEditingMode != .radialMask,
+                           let calibration = asset.adjustments.densityCalibration {
+                            if let reference = calibration.filmBase,
+                               reference.sourceAssetID == asset.id,
+                               let point = reference.point {
+                                densityMarker(point, label: "Dmin", color: .orange, canvas: fittedSize)
+                            }
+                            if let reference = calibration.maximumDensity,
+                               reference.sourceAssetID == asset.id,
+                               let point = reference.point {
+                                densityMarker(point, label: "Dmax", color: .cyan, canvas: fittedSize)
+                            }
                         }
                     }
                         .frame(width: fittedSize.width, height: fittedSize.height)
@@ -124,13 +144,43 @@ struct FilmPreviewView: View {
     }
 
     private func handlePreviewTap(_ location: CGPoint, canvas: CGSize) {
-        guard store.spatialEditingMode == .neutralWhiteBalance else { return }
+        guard store.spatialEditingMode == .neutralWhiteBalance
+                || store.spatialEditingMode == .densityFilmBase
+                || store.spatialEditingMode == .densityMaximum else { return }
         let display = NormalizedPoint(
             x: Double(location.x / max(canvas.width, 1)),
             y: Double(location.y / max(canvas.height, 1))
         ).clamped()
         let source = store.previewCoordinateMapper.sourcePoint(forDisplayPoint: display)
-        store.requestNeutralWhiteBalanceSample(at: source)
+        if store.spatialEditingMode == .neutralWhiteBalance {
+            store.requestNeutralWhiteBalanceSample(at: source)
+        } else {
+            store.requestDensityReferenceSample(at: source)
+        }
+    }
+
+    private func densityMarker(
+        _ sourcePoint: NormalizedPoint,
+        label: String,
+        color: Color,
+        canvas: CGSize
+    ) -> some View {
+        let display = store.previewCoordinateMapper.displayPoint(forSourcePoint: sourcePoint)
+        return ZStack {
+            Circle()
+                .fill(.black.opacity(0.62))
+                .frame(width: 24, height: 24)
+            Circle()
+                .stroke(color, lineWidth: 1.5)
+                .frame(width: 22, height: 22)
+            Text(label)
+                .font(.system(size: 6.5, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+        }
+        .shadow(color: .black.opacity(0.75), radius: 2)
+        .position(x: canvas.width * display.x, y: canvas.height * display.y)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private func whiteBalanceMarker(_ sourcePoint: NormalizedPoint, canvas: CGSize) -> some View {
@@ -409,6 +459,28 @@ struct FilmPreviewView: View {
                 .padding(.horizontal, 9)
                 .frame(height: 25)
                 .jnlGlass(cornerRadius: 13)
+            }
+
+            if store.spatialEditingMode == .densityFilmBase
+                || store.spatialEditingMode == .densityMaximum {
+                Label(
+                    store.spatialEditingMode == .densityFilmBase
+                        ? "取样 Dmin · 透明橙色片基"
+                        : "取样 Dmax · 充分曝光最深区域",
+                    systemImage: "scope"
+                )
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(AppTheme.accent)
+                .padding(.horizontal, 9)
+                .frame(height: 25)
+                .jnlGlass(cornerRadius: 13, interactive: true)
+
+                Button("取消") {
+                    store.finishSpatialEditing()
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .keyboardShortcut(.cancelAction)
             }
 
             Spacer()
