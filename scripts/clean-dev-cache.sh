@@ -52,8 +52,14 @@ while (( $# > 0 )); do
 done
 
 delete_tree() {
-    local path="$1"
-    [[ ! -e "$path" ]] || find "$path" -depth -delete
+    # `path` is a special tied array in zsh; declaring it locally replaces
+    # PATH inside this function and makes commands such as find disappear.
+    local target_path="$1"
+    [[ ! -e "$target_path" ]] || /usr/bin/find "$target_path" -depth -delete
+    if [[ -e "$target_path" ]]; then
+        print -u2 "缓存路径未能完整清理：$target_path"
+        return 1
+    fi
 }
 
 cd "$project_dir"
@@ -78,7 +84,7 @@ fi
 
 while IFS= read -r -d '' local_cache; do
     delete_tree "$local_cache"
-done < <(find "$project_dir" -maxdepth 2 -type d \( -name "DerivedData" -o -name ".jnl-cache" \) -prune -print0)
+done < <(/usr/bin/find "$project_dir" -maxdepth 2 -type d \( -name "DerivedData" -o -name ".jnl-cache" \) -prune -print0)
 
 if [[ "$clear_swiftpm" == true ]]; then
     swiftpm_cache="$project_dir/.swiftpm"
