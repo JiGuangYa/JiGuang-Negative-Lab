@@ -79,6 +79,7 @@ struct ExportRecipeTests {
         // Unknown tokens stay visible; an empty result falls back to the name.
         #expect(ExportFilenameTemplate.render("{nme}-{seq}", values: values) == "{nme}-007")
         #expect(ExportFilenameTemplate.render("  ://  ", values: values) == "DSC_0042")
+        #expect(ExportFilenameTemplate.render("{name}", values: ["name": " .. "]) == "JNL")
         #expect(ExportFilenameTemplate.sanitizedComponent("a:b*c?\"d\nE") == "a b c d E")
         #expect(ExportFilenameTemplate.sanitizedComponent(String(repeating: "x", count: 300)).count == 120)
     }
@@ -93,5 +94,11 @@ struct ExportRecipeTests {
         let decoded = try JSONDecoder().decode(ExportRecipe.self, from: legacy)
         #expect(decoded.embedsMetadata == nil && decoded.resolvedEmbedsMetadata)
         #expect(decoded.filenameTemplate == nil)
+
+        // Quick presets change the encoding but keep naming and privacy choices.
+        let custom = ExportRecipe(maxLongEdge: 2048, embedsMetadata: false, filenameTemplate: "{roll}-{seq}")
+        let archival = custom.adoptingEncoding(of: .archivalTIFF)
+        #expect(archival.format == .tiff && archival.bitDepth == .sixteen && archival.maxLongEdge == nil)
+        #expect(archival.filenameTemplate == "{roll}-{seq}" && !archival.resolvedEmbedsMetadata)
     }
 }

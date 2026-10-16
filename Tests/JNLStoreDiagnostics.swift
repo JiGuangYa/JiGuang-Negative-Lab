@@ -114,6 +114,13 @@ struct JNLStoreDiagnostics {
         step(undo) { store.flipSelectionHorizontally() }
         geometry = store.selectedAsset!.adjustments
         try require(geometry.keystoneVertical == -0.2 && geometry.keystoneHorizontal == 0.4, "水平翻转应镜像水平梯形")
+        // A mirrored frame still turns clockwise on screen: the quarter turn
+        // runs before the mirror, so the stored turn goes the other way.
+        step(undo) { store.rotateSelection(clockwise: true) }
+        geometry = store.selectedAsset!.adjustments
+        try require((geometry.rotationQuarterTurns ?? 0) == 0, "镜像画格顺时针旋转方向错误")
+        try require(geometry.keystoneVertical == 0.4 && geometry.keystoneHorizontal == 0.2, "镜像画格旋转后梯形方向错误")
+        undo.undo()
         undo.undo()
         undo.undo()
         undo.undo()

@@ -101,24 +101,37 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
         correction.hasKeystone
     }
 
+    /// Oriented → display scale per axis around `sourceCenter`.
+    private func localScale(at sourceCenter: NormalizedPoint?) -> (x: Double, y: Double) {
+        guard let sourceCenter, correction.hasKeystone else {
+            return (x: 1 / straightenScale, y: 1 / straightenScale)
+        }
+        let oriented = orientedPoint(forSourcePoint: sourceCenter)
+        return correction.localScale(atOrientedPoint: (x: oriented.x, y: oriented.y))
+    }
+
     public var straightenRadians: Double {
         straightenDegrees * .pi / 180
     }
 
     public func displayPoint(forSourcePoint sourcePoint: NormalizedPoint) -> NormalizedPoint {
+        displayPoint(forOrientedPoint: orientedPoint(forSourcePoint: sourcePoint))
+    }
+
+    /// Source (bottom-left) → oriented (top-left, pre-correction) point.
+    public func orientedPoint(forSourcePoint sourcePoint: NormalizedPoint) -> NormalizedPoint {
         let viewport = sourceViewport
         let source = sourcePoint.clamped()
         let local = NormalizedPoint(
             x: (source.x - viewport.x) / viewport.width,
             y: (source.y - viewport.y) / viewport.height
         ).clamped()
-        let oriented = local
+        return local
             .verticallyFlipped()
             .oriented(
                 quarterTurns: quarterTurns,
                 horizontallyFlipped: horizontallyFlipped
             )
-        return displayPoint(forOrientedPoint: oriented)
     }
 
     public func sourcePoint(forDisplayPoint displayPoint: NormalizedPoint) -> NormalizedPoint {
@@ -151,19 +164,27 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
 
     /// Ellipse radii in top-left rendered-preview coordinates, measured along
     /// the ellipse's own axes (which are rotated by `straightenDegrees`).
-    public func displayRadii(forSourceRadii sourceRadii: NormalizedPoint) -> NormalizedPoint {
-        let scale = straightenScale
-        let horizontal = max(0, sourceRadii.x) / sourceViewport.width / scale
-        let vertical = max(0, sourceRadii.y) / sourceViewport.height / scale
+    /// Keystone stretches the frame unevenly, so pass the mask's center to
+    /// size the ellipse for where it sits.
+    public func displayRadii(
+        forSourceRadii sourceRadii: NormalizedPoint,
+        at sourceCenter: NormalizedPoint? = nil
+    ) -> NormalizedPoint {
+        let scale = localScale(at: sourceCenter)
+        let horizontal = max(0, sourceRadii.x) / sourceViewport.width
+        let vertical = max(0, sourceRadii.y) / sourceViewport.height
         return quarterTurns % 2 == 0
-            ? NormalizedPoint(x: horizontal, y: vertical)
-            : NormalizedPoint(x: vertical, y: horizontal)
+            ? NormalizedPoint(x: horizontal * scale.x, y: vertical * scale.y)
+            : NormalizedPoint(x: vertical * scale.x, y: horizontal * scale.y)
     }
 
-    public func sourceRadii(forDisplayRadii displayRadii: NormalizedPoint) -> NormalizedPoint {
-        let scale = straightenScale
-        let horizontal = max(0, displayRadii.x) * scale
-        let vertical = max(0, displayRadii.y) * scale
+    public func sourceRadii(
+        forDisplayRadii displayRadii: NormalizedPoint,
+        at sourceCenter: NormalizedPoint? = nil
+    ) -> NormalizedPoint {
+        let scale = localScale(at: sourceCenter)
+        let horizontal = max(0, displayRadii.x) / scale.x
+        let vertical = max(0, displayRadii.y) / scale.y
         if quarterTurns % 2 == 0 {
             return NormalizedPoint(
                 x: horizontal * sourceViewport.width,

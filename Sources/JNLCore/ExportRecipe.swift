@@ -92,6 +92,16 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         filenameSuffix: "-JNL"
     )
 
+    /// Switches to a quick preset's encoding (format, depth, color space,
+    /// quality, suffix and size) while keeping the user's naming template
+    /// and metadata choice.
+    public func adoptingEncoding(of preset: ExportRecipe) -> ExportRecipe {
+        var result = preset
+        result.filenameTemplate = filenameTemplate
+        result.embedsMetadata = embedsMetadata
+        return result
+    }
+
     /// Resolves combinations unsupported by common image encoders and makes
     /// free-form values safe to persist and use as filenames.
     public var normalized: ExportRecipe {
@@ -158,7 +168,9 @@ public enum ExportFilenameTemplate {
             }
         }
         let cleaned = sanitizedComponent(output)
-        return cleaned.isEmpty ? (values["name"].map(sanitizedComponent) ?? "JNL") : cleaned
+        if !cleaned.isEmpty { return cleaned }
+        let name = values["name"].map(sanitizedComponent) ?? ""
+        return name.isEmpty ? "JNL" : name
     }
 
     /// Removes path separators and characters Finder, Windows or SMB shares

@@ -98,6 +98,23 @@ public struct GeometryCorrection: Hashable, Sendable {
         )
     }
 
+    /// On-screen length per unit of oriented length along the oriented x and
+    /// y axes at `point`, both measured in frame heights. Uniformly
+    /// 1 / cropScale without keystone; perspective makes it vary locally.
+    public func localScale(atOrientedPoint point: (x: Double, y: Double)) -> (x: Double, y: Double) {
+        guard hasKeystone else { return (x: 1 / cropScale, y: 1 / cropScale) }
+        let step = 0.001
+        func span(_ from: (x: Double, y: Double), _ to: (x: Double, y: Double)) -> Double {
+            let a = displayPoint(forOrientedPoint: from)
+            let b = displayPoint(forOrientedPoint: to)
+            return hypot((b.x - a.x) * aspect, b.y - a.y)
+        }
+        return (
+            x: span((x: point.x - step, y: point.y), (x: point.x + step, y: point.y)) / (2 * step * aspect),
+            y: span((x: point.x, y: point.y - step), (x: point.x, y: point.y + step)) / (2 * step)
+        )
+    }
+
     /// Displayed → oriented (top-left normalized) point.
     public func orientedPoint(forDisplayPoint point: (x: Double, y: Double)) -> (x: Double, y: Double) {
         guard !isIdentity else { return point }

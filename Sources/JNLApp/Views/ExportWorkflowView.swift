@@ -14,10 +14,10 @@ struct ExportSetupView: View {
                     LabeledContent("快速配方") {
                         HStack(spacing: 8) {
                             Button("分享 JPEG") {
-                                store.exportRecipe = ExportRecipe.standardJPEG
+                                store.exportRecipe = store.exportRecipe.adoptingEncoding(of: .standardJPEG)
                             }
                             Button("归档 16-bit TIFF") {
-                                store.exportRecipe = ExportRecipe.archivalTIFF
+                                store.exportRecipe = store.exportRecipe.adoptingEncoding(of: .archivalTIFF)
                             }
                         }
                         .buttonStyle(.glass)
@@ -279,8 +279,9 @@ private struct ExportJobRow: View {
                     Text("·")
                     Text(job.recipe.summary)
                     if let failure = job.failureMessage, !failure.isEmpty {
+                        // A completed job's note is a metadata warning.
                         Text("· \(failure)")
-                            .foregroundStyle(.red)
+                            .foregroundStyle(job.status == .completed ? .orange : .red)
                             .lineLimit(1)
                     }
                 }

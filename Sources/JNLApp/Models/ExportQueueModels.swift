@@ -22,7 +22,8 @@ struct ExportMetadata: Codable, Hashable, Sendable {
     var filmStock: String?
     var rollName: String?
 
-    /// Lightroom/Bridge label names; Finder and Photos read them as text.
+    /// Lightroom label names (Orange has no Lightroom default and shows as
+    /// a custom label there); Finder and Photos read them as text.
     var colorLabelName: String? {
         switch colorLabel {
         case 1: "Red"

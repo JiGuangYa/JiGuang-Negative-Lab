@@ -68,6 +68,30 @@ struct GeometryCorrectionTests {
         #expect(!inside(correction.cropScale * 1.01))
     }
 
+    @Test("Mask radii follow the local keystone stretch")
+    func localRadii() {
+        let mapper = PreviewCoordinateMapper(displayAspect: 1.5, keystoneVertical: 0.8)
+        let radii = NormalizedPoint(x: 0.004, y: 0.004)
+        for center in [NormalizedPoint(x: 0.5, y: 0.85), NormalizedPoint(x: 0.3, y: 0.2)] {
+            let display = mapper.displayRadii(forSourceRadii: radii, at: center)
+            let origin = mapper.displayPoint(forSourcePoint: center)
+            let right = mapper.displayPoint(forSourcePoint: NormalizedPoint(x: center.x + radii.x, y: center.y))
+            let up = mapper.displayPoint(forSourcePoint: NormalizedPoint(x: center.x, y: center.y + radii.y))
+            let expectedX = hypot((right.x - origin.x) * 1.5, right.y - origin.y) / 1.5
+            let expectedY = hypot((up.x - origin.x) * 1.5, up.y - origin.y)
+            #expect(abs(display.x - expectedX) <= expectedX * 0.01)
+            #expect(abs(display.y - expectedY) <= expectedY * 0.01)
+            let back = mapper.sourceRadii(forDisplayRadii: display, at: center)
+            #expect(close(back.x, radii.x) && close(back.y, radii.y))
+        }
+        // Positive vertical keystone widens the top, so masks there grow.
+        let top = mapper.displayRadii(forSourceRadii: radii, at: NormalizedPoint(x: 0.5, y: 0.85))
+        let bottom = mapper.displayRadii(forSourceRadii: radii, at: NormalizedPoint(x: 0.5, y: 0.15))
+        #expect(top.x > bottom.x * 1.1)
+        // Without a center the uniform crop scale applies.
+        #expect(close(mapper.displayRadii(forSourceRadii: radii).x, radii.x / mapper.straightenScale))
+    }
+
     @Test("Keystone is per-frame geometry for presets and opt-in for sync")
     func presetAndSync() throws {
         let corrected = FilmAdjustments(keystoneVertical: 0.3, keystoneHorizontal: -0.2)

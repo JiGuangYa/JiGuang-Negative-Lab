@@ -660,6 +660,9 @@ actor ImagePipeline {
         return FilmStripAnalysisPreview(image: preview, segmentation: segmentation)
     }
 
+    /// Returns false when the image was written but its XMP could not be
+    /// added; the finished image is kept either way.
+    @discardableResult
     func export(
         asset: FilmAsset,
         colorLook: ColorLook? = nil,
@@ -667,7 +670,7 @@ actor ImagePipeline {
         to destination: URL,
         recipe: ExportRecipe = .standardJPEG,
         metadata: ExportMetadata? = nil
-    ) throws {
+    ) throws -> Bool {
         defer { context.clearCaches() }
         try Task.checkCancellation()
         let recipe = recipe.normalized
@@ -707,8 +710,12 @@ actor ImagePipeline {
             )
         }
         try Task.checkCancellation()
-        if let metadata, recipe.resolvedEmbedsMetadata {
+        guard let metadata, recipe.resolvedEmbedsMetadata else { return true }
+        do {
             try Self.embed(metadata, in: destination)
+            return true
+        } catch {
+            return false
         }
     }
 

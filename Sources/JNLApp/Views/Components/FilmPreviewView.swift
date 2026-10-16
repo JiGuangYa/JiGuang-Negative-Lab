@@ -290,7 +290,8 @@ struct FilmPreviewView: View {
             forSourceRadii: NormalizedPoint(
                 x: adjustment.mask.radiusX,
                 y: adjustment.mask.radiusY
-            )
+            ),
+            at: adjustment.mask.center
         )
         let width = max(30, canvas.width * displayRadii.x * 2)
         let height = max(30, canvas.height * displayRadii.y * 2)
@@ -341,7 +342,8 @@ struct FilmPreviewView: View {
                 let mapper = store.previewCoordinateMapper
                 let center = mapper.displayPoint(forSourcePoint: start.center)
                 let startRadii = mapper.displayRadii(
-                    forSourceRadii: NormalizedPoint(x: start.radiusX, y: start.radiusY)
+                    forSourceRadii: NormalizedPoint(x: start.radiusX, y: start.radiusY),
+                    at: start.center
                 )
                 // Work in points: the ellipse's axes are turned by the
                 // straighten angle (clockwise on screen, y pointing down).
@@ -372,7 +374,7 @@ struct FilmPreviewView: View {
                         x: max(0.015, abs(Double(alongX / max(canvas.width, 1)))),
                         y: max(0.015, abs(Double(alongY / max(canvas.height, 1))))
                     )
-                    store.setLocalMaskRadii(mapper.sourceRadii(forDisplayRadii: display))
+                    store.setLocalMaskRadii(mapper.sourceRadii(forDisplayRadii: display, at: start.center))
                 } else {
                     let proposedDisplay = NormalizedPoint(
                         x: center.x + Double(value.translation.width / max(canvas.width, 1)),

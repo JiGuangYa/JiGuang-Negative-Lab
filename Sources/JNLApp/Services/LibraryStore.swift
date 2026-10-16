@@ -2124,10 +2124,13 @@ final class LibraryStore: ObservableObject {
     }
 
     func rotateSelection(clockwise: Bool) {
-        let delta = clockwise ? 1 : -1
         guard !effectiveSelectionIDs.isEmpty else { return }
         guard registerUndo(clockwise ? "顺时针旋转" : "逆时针旋转") else { return }
         updateSelectedAssets { asset in
+            // The quarter turn renders before the mirror, so a mirrored frame
+            // needs the opposite turn to rotate the way the button says.
+            let mirrored = asset.adjustments.isHorizontallyFlipped == true
+            let delta = clockwise != mirrored ? 1 : -1
             let current = asset.adjustments.rotationQuarterTurns ?? 0
             asset.adjustments.rotationQuarterTurns = ((current + delta) % 4 + 4) % 4
             // Keystone is defined on screen, so a quarter turn moves it with
@@ -2705,7 +2708,7 @@ final class LibraryStore: ObservableObject {
                     at: job.destinationURL.deletingLastPathComponent(),
                     withIntermediateDirectories: true
                 )
-                try await exportPipeline.export(
+                let metadataWritten = try await exportPipeline.export(
                     asset: job.asset,
                     colorLook: job.colorLook,
                     flatFieldProfile: job.flatFieldProfile,
@@ -2719,6 +2722,9 @@ final class LibraryStore: ObservableObject {
                     exportJobs[current].status = .cancelled
                 } else {
                     exportJobs[current].status = .completed
+                    if !metadataWritten {
+                        exportJobs[current].failureMessage = ImagePipelineError.metadataWriteFailed.localizedDescription
+                    }
                 }
                 exportJobs[current].finishedAt = .now
                 exportJobs[current].cancellationRequested = false
@@ -4320,6 +4326,17 @@ extension LibraryStore {
         statusMessage = target == .none ? "已清除色标" : "已标记为\(target.title)"
     }
 
+    /// The visible photo after the primary selection. Culling captures it
+    /// before marking, since a mark can re-sort or filter the photo away.
+    var nextVisibleAssetID: FilmAsset.ID? {
+        let visible = filteredAssets
+        guard let id = selectedAssetID,
+              let index = visible.firstIndex(where: { $0.id == id }),
+              index + 1 < visible.count
+        else { return nil }
+        return visible[index + 1].id
+    }
+
     /// Moves the primary selection through the visible photos.
     func selectAdjacentAsset(offset: Int, extendingSelection: Bool = false) async {
         let visible = filteredAssets
@@ -4702,17 +4719,24 @@ extension LibraryStore {
     /// position in this export batch.
     func exportTemplateValues(for asset: FilmAsset, sequence: Int, date: Date) -> [String: String] {
         let roll = location(of: asset.id).map { rolls[$0.roll] }
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyyMMdd"
         return [
             "name": asset.filenameStem,
             "roll": roll?.name ?? "",
             "stock": roll?.filmStock ?? "",
             "seq": String(format: "%03d", sequence),
-            "date": formatter.string(from: date),
+            "date": Self.exportDateFormatter.string(from: date),
             "rating": String(asset.rating)
         ]
     }
+
+    /// Gregorian digits regardless of the user's calendar and locale.
+    private static let exportDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd"
+        return formatter
+    }()
 
     func exportBaseName(for asset: FilmAsset, sequence: Int, date: Date, recipe: ExportRecipe) -> String {
         guard let template = recipe.normalized.filenameTemplate else { return asset.filenameStem }

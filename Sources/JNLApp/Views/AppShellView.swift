@@ -346,23 +346,28 @@ private struct LibraryKeyboardShortcuts: ViewModifier {
         guard !extending, let key = event.charactersIgnoringModifiers?.lowercased().first else { return false }
         // Marks have field-scoped undo, so culling continues during a batch.
         let canMark = store.selectedAsset != nil && store.selectedSection != .trash
+        // Labels and favorites toggle, and auto-advance would walk the roll:
+        // a held mark key acts once.
+        let isMarkKey = "0123456789.p".contains(key)
+        if isMarkKey, canMark, event.isARepeat { return true }
+        let next = isMarkKey && canMark ? Self.autoAdvanceTarget(store) : nil
         switch key {
         case "0", "1", "2", "3", "4", "5":
             guard canMark, let value = key.wholeNumberValue else { return false }
             store.setRating(value)
-            Self.advanceAfterMarking(store)
+            Self.advance(to: next, store)
             return true
         case "6", "7", "8", "9":
             guard canMark,
                   let label = FilmColorLabel.allCases.first(where: { $0.keyboardDigit == key })
             else { return false }
             store.setColorLabel(label)
-            Self.advanceAfterMarking(store)
+            Self.advance(to: next, store)
             return true
         case ".", "p":
             guard canMark else { return false }
             store.toggleFavoriteForSelection()
-            Self.advanceAfterMarking(store)
+            Self.advance(to: next, store)
             return true
         case "\\":
             guard store.selectedAsset != nil, !store.isRendering else { return false }
@@ -377,15 +382,21 @@ private struct LibraryKeyboardShortcuts: ViewModifier {
         }
     }
 
-    /// Culling mode: after marking a single photo from the keyboard, move
-    /// to the next one (Settings › 通用 › 标记后自动前进).
+    /// Culling mode (Settings › 通用 › 标记后自动前进): the photo after a
+    /// single marked one, captured before the mark so a rating sort or
+    /// filter that moves or hides the marked photo cannot skip frames.
     @MainActor
-    private static func advanceAfterMarking(_ store: LibraryStore) {
+    private static func autoAdvanceTarget(_ store: LibraryStore) -> FilmAsset.ID? {
         guard AppDefaults.store.bool(forKey: AutoAdvance.defaultsKey),
-              store.selectedAssetCount == 1,
-              store.hasNextAsset
-        else { return }
-        Task { await store.selectAdjacentAsset(offset: 1) }
+              store.selectedAssetCount == 1
+        else { return nil }
+        return store.nextVisibleAssetID
+    }
+
+    @MainActor
+    private static func advance(to next: FilmAsset.ID?, _ store: LibraryStore) {
+        guard let next, store.filteredAssets.contains(where: { $0.id == next }) else { return }
+        Task { await store.selectAsset(next) }
     }
 
     private static func isEditingText(in window: NSWindow) -> Bool {
