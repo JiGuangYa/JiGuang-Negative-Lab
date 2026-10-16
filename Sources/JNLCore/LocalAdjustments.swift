@@ -54,11 +54,18 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
     public var sourceViewport: NormalizedRect
     public var quarterTurns: Int
     public var horizontallyFlipped: Bool
+    /// Clockwise fine rotation applied after orientation, with auto-crop.
+    public var straightenDegrees: Double
+    /// Width / height of the oriented (and therefore displayed) image.
+    /// Rotation happens in pixel space, so normalized coordinates need it.
+    public var displayAspect: Double
 
     public init(
         sourceViewport: NormalizedRect = NormalizedRect(x: 0, y: 0, width: 1, height: 1),
         quarterTurns: Int = 0,
-        horizontallyFlipped: Bool = false
+        horizontallyFlipped: Bool = false,
+        straightenDegrees: Double = 0,
+        displayAspect: Double = 1
     ) {
         let viewport = sourceViewport.clamped()
         self.sourceViewport = viewport.width > 0.000_001 && viewport.height > 0.000_001
@@ -66,6 +73,17 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
             : NormalizedRect(x: 0, y: 0, width: 1, height: 1)
         self.quarterTurns = ((quarterTurns % 4) + 4) % 4
         self.horizontallyFlipped = horizontallyFlipped
+        self.straightenDegrees = StraightenGeometry.clampedDegrees(straightenDegrees)
+        self.displayAspect = displayAspect.isFinite && displayAspect > 0 ? displayAspect : 1
+    }
+
+    /// Linear crop scale introduced by straightening (1 when level).
+    public var straightenScale: Double {
+        StraightenGeometry.cropScale(aspect: displayAspect, degrees: straightenDegrees)
+    }
+
+    public var straightenRadians: Double {
+        straightenDegrees * .pi / 180
     }
 
     public func displayPoint(forSourcePoint sourcePoint: NormalizedPoint) -> NormalizedPoint {
@@ -75,16 +93,17 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
             x: (source.x - viewport.x) / viewport.width,
             y: (source.y - viewport.y) / viewport.height
         ).clamped()
-        return local
+        let oriented = local
             .verticallyFlipped()
             .oriented(
                 quarterTurns: quarterTurns,
                 horizontallyFlipped: horizontallyFlipped
             )
+        return displayPoint(forOrientedPoint: oriented)
     }
 
     public func sourcePoint(forDisplayPoint displayPoint: NormalizedPoint) -> NormalizedPoint {
-        let local = displayPoint
+        let local = orientedPoint(forDisplayPoint: displayPoint)
             .clamped()
             .unoriented(
                 quarterTurns: quarterTurns,
@@ -98,18 +117,52 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
         ).clamped()
     }
 
-    /// Ellipse radii in top-left rendered-preview coordinates.
+    /// Oriented (top-left, pre-straighten) → displayed point. Points in the
+    /// cropped-away corners land outside 0...1.
+    public func displayPoint(forOrientedPoint oriented: NormalizedPoint) -> NormalizedPoint {
+        guard straightenDegrees != 0 else { return oriented }
+        let scale = straightenScale
+        let x = (oriented.x - 0.5) * displayAspect
+        let y = oriented.y - 0.5
+        let cosine = cos(straightenRadians)
+        let sine = sin(straightenRadians)
+        // Clockwise on screen with y pointing down.
+        let rotatedX = x * cosine - y * sine
+        let rotatedY = x * sine + y * cosine
+        return NormalizedPoint(
+            x: rotatedX / (displayAspect * scale) + 0.5,
+            y: rotatedY / scale + 0.5
+        )
+    }
+
+    /// Displayed → oriented (top-left, pre-straighten) point.
+    public func orientedPoint(forDisplayPoint display: NormalizedPoint) -> NormalizedPoint {
+        guard straightenDegrees != 0 else { return display }
+        let scale = straightenScale
+        let rotatedX = (display.x - 0.5) * displayAspect * scale
+        let rotatedY = (display.y - 0.5) * scale
+        let cosine = cos(straightenRadians)
+        let sine = sin(straightenRadians)
+        let x = rotatedX * cosine + rotatedY * sine
+        let y = -rotatedX * sine + rotatedY * cosine
+        return NormalizedPoint(x: x / displayAspect + 0.5, y: y + 0.5)
+    }
+
+    /// Ellipse radii in top-left rendered-preview coordinates, measured along
+    /// the ellipse's own axes (which are rotated by `straightenDegrees`).
     public func displayRadii(forSourceRadii sourceRadii: NormalizedPoint) -> NormalizedPoint {
-        let horizontal = max(0, sourceRadii.x) / sourceViewport.width
-        let vertical = max(0, sourceRadii.y) / sourceViewport.height
+        let scale = straightenScale
+        let horizontal = max(0, sourceRadii.x) / sourceViewport.width / scale
+        let vertical = max(0, sourceRadii.y) / sourceViewport.height / scale
         return quarterTurns % 2 == 0
             ? NormalizedPoint(x: horizontal, y: vertical)
             : NormalizedPoint(x: vertical, y: horizontal)
     }
 
     public func sourceRadii(forDisplayRadii displayRadii: NormalizedPoint) -> NormalizedPoint {
-        let horizontal = max(0, displayRadii.x)
-        let vertical = max(0, displayRadii.y)
+        let scale = straightenScale
+        let horizontal = max(0, displayRadii.x) * scale
+        let vertical = max(0, displayRadii.y) * scale
         if quarterTurns % 2 == 0 {
             return NormalizedPoint(
                 x: horizontal * sourceViewport.width,

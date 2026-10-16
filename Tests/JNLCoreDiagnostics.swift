@@ -1150,6 +1150,34 @@ struct JNLCoreDiagnostics {
         let notEnlarged = try await exportedSize(ExportRecipe(maxLongEdge: 4_096), name: "full.jpg")
         try require(notEnlarged.0 == 1_200 && notEnlarged.1 == 800, "小图不应被放大导出：\(notEnlarged)")
         print("✓ 长边尺寸导出（JPEG/16-bit TIFF、不放大）检查通过")
+
+        // Straightening crops to the same aspect, reports the same size in
+        // metadata, and leaves no empty or darkened corners.
+        asset.adjustments.straightenDegrees = 3
+        let scale = StraightenGeometry.cropScale(aspect: 1.5, degrees: 3)
+        let expected = (Int((1_200 * scale).rounded(.down)), Int((800 * scale).rounded(.down)))
+        let straightened = try await exportedSize(.standardJPEG, name: "straightened.jpg")
+        try require(
+            abs(straightened.0 - expected.0) <= 1 && abs(straightened.1 - expected.1) <= 1,
+            "拉直导出尺寸异常：\(straightened) / \(expected)"
+        )
+        let reported = await pipeline.metadata(for: asset)
+        try require(
+            abs(reported.pixelWidth - straightened.0) <= 1 && abs(reported.pixelHeight - straightened.1) <= 1,
+            "拉直后元数据尺寸与导出不一致"
+        )
+        guard let straightenedSource = CGImageSourceCreateWithURL(
+                folder.appendingPathComponent("straightened.jpg") as CFURL,
+                nil
+              ),
+              let straightenedImage = CGImageSourceCreateImageAtIndex(straightenedSource, 0, nil) else {
+            throw DiagnosticFailure.failed("拉直导出无法解码")
+        }
+        for corner in [(0.0005, 0.0005), (0.9995, 0.0005), (0.0005, 0.9995), (0.9995, 0.9995)] {
+            let pixel = try sampleRGB(straightenedImage, x: corner.0, y: corner.1)
+            try require(colorDistance(pixel, [255, 255, 255]) < 6, "拉直导出角落出现空白或压暗：\(pixel)")
+        }
+        print("✓ 拉直导出尺寸、元数据与无空白角检查通过")
     }
 
     private static func verifyPublicColorCheckerGroundTruth(at sourceURL: URL) async throws {

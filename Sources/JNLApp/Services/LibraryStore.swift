@@ -383,10 +383,15 @@ final class LibraryStore: ObservableObject {
         } else {
             viewport = NormalizedRect(x: 0, y: 0, width: 1, height: 1)
         }
+        let size = previewImage?.size ?? .zero
         return PreviewCoordinateMapper(
             sourceViewport: viewport,
             quarterTurns: adjustments.rotationQuarterTurns ?? 0,
-            horizontallyFlipped: adjustments.isHorizontallyFlipped == true
+            horizontallyFlipped: adjustments.isHorizontallyFlipped == true,
+            straightenDegrees: adjustments.resolvedStraightenDegrees,
+            // Straightening keeps the aspect ratio, so the rendered preview's
+            // aspect is the oriented image's aspect.
+            displayAspect: size.height > 0 ? Double(size.width / size.height) : 1
         )
     }
 
@@ -1569,9 +1574,11 @@ final class LibraryStore: ObservableObject {
             schedulePreviewRender()
         }
         if !silent {
-            statusMessage = finishedMode == .densityFilmBase || finishedMode == .densityMaximum
-                ? "已取消密度取样"
-                : "局部校正已保存"
+            switch finishedMode {
+            case .densityFilmBase, .densityMaximum: statusMessage = "已取消密度取样"
+            case .straightenLine: statusMessage = "已取消画线拉直"
+            default: statusMessage = "局部校正已保存"
+            }
         }
     }
 
@@ -4539,5 +4546,47 @@ extension LibraryStore {
         }
         saveLibrary()
         statusMessage = (isUndoing ? "已撤销：" : "已重做：") + actionName
+    }
+}
+
+// MARK: - Straightening
+
+extension LibraryStore {
+    func setStraighten(_ degrees: Double) {
+        let value = StraightenGeometry.clampedDegrees(degrees)
+        let rounded = (value * 10).rounded() / 10
+        updateAdjustment(\.straightenDegrees, rounded == 0 ? nil : rounded, actionName: "拉直")
+    }
+
+    /// Lets the user draw along a horizon or vertical edge on the preview.
+    func beginStraightenLine() {
+        guard selectedAsset != nil, selectedSection != .trash, previewImage != nil else { return }
+        guard !refuseDuringBatch("拉直") else { return }
+        invalidateWhiteBalanceSampling()
+        invalidateDensityReferenceSampling()
+        isShowingOriginal = false
+        isEditingFilmAperture = false
+        selectedLocalAdjustmentID = nil
+        spatialEditingMode = .straightenLine
+        statusMessage = "沿地平线或垂直边缘拖一条线，松开即拉直"
+    }
+
+    /// Applies the angle that makes the drawn line level (or plumb). `dx`/`dy`
+    /// are the line's extent on the displayed preview, y pointing down.
+    func applyStraightenLine(dx: Double, dy: Double) {
+        guard spatialEditingMode == .straightenLine, let asset = selectedAsset else { return }
+        spatialEditingMode = .none
+        guard hypot(dx, dy) >= 12,
+              let degrees = StraightenGeometry.levelingDegrees(
+                currentDegrees: asset.adjustments.resolvedStraightenDegrees,
+                dx: dx,
+                dy: dy
+              )
+        else {
+            statusMessage = "线段太短，未拉直"
+            return
+        }
+        setStraighten(degrees)
+        statusMessage = String(format: "已拉直 %+.1f°", (degrees * 10).rounded() / 10)
     }
 }

@@ -719,6 +719,34 @@ struct InspectorView: View {
                 .disabled(store.selectedAsset == nil || store.isRendering)
             }
 
+            if let adjustments = store.selectedAsset?.adjustments {
+                HStack(alignment: .bottom, spacing: 8) {
+                    AdjustmentSlider(
+                        title: "拉直",
+                        value: adjustments.resolvedStraightenDegrees,
+                        range: -15...15,
+                        display: String(format: "%+.1f°", adjustments.resolvedStraightenDegrees),
+                        defaultValue: 0,
+                        set: store.setStraighten
+                    )
+                    Button {
+                        store.beginStraightenLine()
+                    } label: {
+                        Image(systemName: "level")
+                            .frame(width: 24, height: 22)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    .disabled(store.previewImage == nil || store.isRendering)
+                    .help("沿地平线或垂直边缘画线自动拉直")
+                    .accessibilityLabel("画线拉直")
+                }
+                Text("顺时针为正；拉直后自动裁去空白角，局部蒙版、取样点与画幅会一起转动。")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             Button {
                 store.beginFilmStripSplit()
             } label: {
@@ -1674,7 +1702,9 @@ struct InspectorView: View {
         let turns = store.selectedAsset?.adjustments.rotationQuarterTurns ?? 0
         let degrees = ((turns % 4 + 4) % 4) * 90
         let flipped = store.selectedAsset?.adjustments.isHorizontallyFlipped == true ? " · 已翻转" : ""
-        return "\(degrees)°\(flipped)"
+        let straighten = store.selectedAsset?.adjustments.resolvedStraightenDegrees ?? 0
+        let fine = straighten == 0 ? "" : String(format: " %+.1f°", straighten)
+        return "\(degrees)°\(fine)\(flipped)"
     }
 
     private func geometryButton(

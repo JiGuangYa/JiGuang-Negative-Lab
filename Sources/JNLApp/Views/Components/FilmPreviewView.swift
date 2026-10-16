@@ -111,6 +111,12 @@ struct FilmPreviewView: View {
                             analysisGuide(guide, canvas: fittedSize)
                         }
 
+                        if store.spatialEditingMode == .straightenLine {
+                            StraightenLineOverlay(canvas: fittedSize) { dx, dy in
+                                store.applyStraightenLine(dx: dx, dy: dy)
+                            }
+                        }
+
                         if let adjustment = store.selectedLocalAdjustment,
                            store.spatialEditingMode == .radialMask {
                             radialMaskGuide(adjustment, canvas: fittedSize)
@@ -296,6 +302,7 @@ struct FilmPreviewView: View {
                     .position(x: width, y: height)
             }
             .frame(width: width, height: height)
+            .rotationEffect(.radians(mapper.straightenRadians))
             .position(x: canvas.width * displayCenter.x, y: canvas.height * displayCenter.y)
         }
         .frame(width: canvas.width, height: canvas.height)
@@ -320,21 +327,34 @@ struct FilmPreviewView: View {
                 let startRadii = mapper.displayRadii(
                     forSourceRadii: NormalizedPoint(x: start.radiusX, y: start.radiusY)
                 )
-                let location = NormalizedPoint(
-                    x: Double(value.startLocation.x / max(canvas.width, 1)),
-                    y: Double(value.startLocation.y / max(canvas.height, 1))
+                // Work in points: the ellipse's axes are turned by the
+                // straighten angle (clockwise on screen, y pointing down).
+                let angle = mapper.straightenRadians
+                let cosine = cos(angle)
+                let sine = sin(angle)
+                let centerPoint = CGPoint(x: center.x * canvas.width, y: center.y * canvas.height)
+                let handleOffset = CGPoint(
+                    x: startRadii.x * canvas.width,
+                    y: startRadii.y * canvas.height
                 )
-                let edge = NormalizedPoint(x: center.x + startRadii.x, y: center.y + startRadii.y)
+                let handle = CGPoint(
+                    x: centerPoint.x + handleOffset.x * cosine - handleOffset.y * sine,
+                    y: centerPoint.y + handleOffset.x * sine + handleOffset.y * cosine
+                )
                 let handleDistance = hypot(
-                    (location.x - edge.x) * canvas.width,
-                    (location.y - edge.y) * canvas.height
+                    value.startLocation.x - handle.x,
+                    value.startLocation.y - handle.y
                 )
                 let isResizing = handleDistance <= 26
 
                 if isResizing {
+                    let vx = value.location.x - centerPoint.x
+                    let vy = value.location.y - centerPoint.y
+                    let alongX = vx * cosine + vy * sine
+                    let alongY = -vx * sine + vy * cosine
                     let display = NormalizedPoint(
-                        x: max(0.015, abs(Double(value.location.x / max(canvas.width, 1)) - center.x)),
-                        y: max(0.015, abs(Double(value.location.y / max(canvas.height, 1)) - center.y))
+                        x: max(0.015, abs(Double(alongX / max(canvas.width, 1)))),
+                        y: max(0.015, abs(Double(alongY / max(canvas.height, 1))))
                     )
                     store.setLocalMaskRadii(mapper.sourceRadii(forDisplayRadii: display))
                 } else {
@@ -364,10 +384,17 @@ struct FilmPreviewView: View {
     }
 
     private func analysisGuide(_ rect: NormalizedRect, canvas: CGSize) -> some View {
-        let width = max(1, canvas.width * rect.width)
-        let height = max(1, canvas.height * rect.height)
-        let centerX = canvas.width * (rect.x + rect.width / 2)
-        let centerY = canvas.height * (rect.y + rect.height / 2)
+        // `rect` is in oriented (pre-straighten) space; straightening scales
+        // it by the crop and turns it with the photo.
+        let mapper = store.previewCoordinateMapper
+        let scale = mapper.straightenScale
+        let width = max(1, canvas.width * rect.width / scale)
+        let height = max(1, canvas.height * rect.height / scale)
+        let center = mapper.displayPoint(
+            forOrientedPoint: NormalizedPoint(x: rect.x + rect.width / 2, y: rect.y + rect.height / 2)
+        )
+        let centerX = canvas.width * center.x
+        let centerY = canvas.height * center.y
 
         return ZStack(alignment: .topLeading) {
             Rectangle()
@@ -398,6 +425,7 @@ struct FilmPreviewView: View {
             }
         }
         .frame(width: width, height: height)
+        .rotationEffect(.radians(mapper.straightenRadians))
         .position(x: centerX, y: centerY)
         .accessibilityHidden(!store.isEditingFilmAperture)
     }
@@ -456,8 +484,11 @@ struct FilmPreviewView: View {
                 if viewport.guideDragStart == nil { viewport.guideDragStart = start }
 
                 let startInsets = FilmApertureInsets(aperture: start)
-                let horizontalDelta = Double(value.translation.width / max(canvas.width, 1))
-                let verticalDelta = Double(value.translation.height / max(canvas.height, 1))
+                // The handle lives inside the rotated guide, so the translation
+                // is already along the oriented axes; undo the crop scale.
+                let scale = store.previewCoordinateMapper.straightenScale
+                let horizontalDelta = Double(value.translation.width / max(canvas.width, 1)) * scale
+                let verticalDelta = Double(value.translation.height / max(canvas.height, 1)) * scale
                 let startValue: Double
                 let proposed: Double
                 switch edge {
@@ -525,6 +556,8 @@ struct FilmPreviewView: View {
                             Label(spatialEditingTitle, systemImage: "scope")
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(AppTheme.accent)
+                                .lineLimit(1)
+                                .fixedSize()
                             Button(store.isEditingFilmAperture || store.spatialEditingMode == .radialMask ? "完成" : "取消") {
                                 if store.isEditingFilmAperture {
                                     store.finishManualApertureEditing()
@@ -570,7 +603,10 @@ struct FilmPreviewView: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
 
-            statusChip
+            // While a tool is active its chip already carries the instruction.
+            if store.spatialEditingMode == .none && !store.isEditingFilmAperture {
+                statusChip
+            }
         }
         .animation(.snappy(duration: 0.2), value: store.isBatchRunning)
         .animation(.snappy(duration: 0.2), value: store.spatialEditingMode)
@@ -583,6 +619,7 @@ struct FilmPreviewView: View {
         case .densityMaximum: return "点选 Dmax · 充分曝光的最深区域"
         case .neutralWhiteBalance: return "点选中性灰或白色区域"
         case .radialMask: return "拖动蒙版中心与右下控制点"
+        case .straightenLine: return "沿地平线或垂直边缘拖一条线"
         case .none: return ""
         }
     }
@@ -656,6 +693,9 @@ struct FilmPreviewView: View {
                         }
                         controlButton("arrow.left.and.right.righttriangle.left.righttriangle.right", help: "水平翻转") {
                             store.flipSelectionHorizontally()
+                        }
+                        controlButton("level", help: "画线拉直") {
+                            store.beginStraightenLine()
                         }
                     }
                     .padding(.horizontal, 4)
@@ -899,5 +939,68 @@ private struct PreviewScrollMonitor: NSViewRepresentable {
         isolated deinit {
             if let monitor { NSEvent.removeMonitor(monitor) }
         }
+    }
+}
+
+/// Draws a guide line along a horizon or vertical edge; releasing it levels
+/// the photo. A fine grid helps judge the result.
+private struct StraightenLineOverlay: View {
+    let canvas: CGSize
+    let commit: (Double, Double) -> Void
+    @State private var start: CGPoint?
+    @State private var end: CGPoint?
+
+    var body: some View {
+        ZStack {
+            Canvas { context, size in
+                var grid = Path()
+                let columns = 6
+                let rows = 4
+                for index in 1..<columns {
+                    let x = size.width * CGFloat(index) / CGFloat(columns)
+                    grid.move(to: CGPoint(x: x, y: 0))
+                    grid.addLine(to: CGPoint(x: x, y: size.height))
+                }
+                for index in 1..<rows {
+                    let y = size.height * CGFloat(index) / CGFloat(rows)
+                    grid.move(to: CGPoint(x: 0, y: y))
+                    grid.addLine(to: CGPoint(x: size.width, y: y))
+                }
+                context.stroke(grid, with: .color(.white.opacity(0.32)), lineWidth: 0.6)
+
+                if let start, let end {
+                    var line = Path()
+                    line.move(to: start)
+                    line.addLine(to: end)
+                    context.stroke(line, with: .color(.black.opacity(0.55)), lineWidth: 3.5)
+                    context.stroke(line, with: .color(.accentColor), lineWidth: 1.8)
+                    for point in [start, end] {
+                        let dot = Path(ellipseIn: CGRect(x: point.x - 4, y: point.y - 4, width: 8, height: 8))
+                        context.fill(dot, with: .color(.white))
+                    }
+                }
+            }
+            .allowsHitTesting(false)
+        }
+        .frame(width: canvas.width, height: canvas.height)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    start = value.startLocation
+                    end = value.location
+                }
+                .onEnded { value in
+                    commit(
+                        Double(value.location.x - value.startLocation.x),
+                        Double(value.location.y - value.startLocation.y)
+                    )
+                    start = nil
+                    end = nil
+                }
+        )
+        .accessibilityLabel("拉直参考线")
+        .accessibilityHint("沿地平线或垂直边缘拖动，松开即拉直")
+        .help("沿地平线或垂直边缘拖一条线，松开即拉直；按 Esc 取消")
     }
 }

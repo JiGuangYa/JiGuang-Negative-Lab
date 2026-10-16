@@ -419,6 +419,17 @@ private struct LibraryCommands: Commands {
                 store.flipSelectionHorizontally()
             }
             .disabled(!store.canDevelopSelection || store.isBatchRunning)
+
+            Button("画线拉直…") {
+                store.beginStraightenLine()
+            }
+            .keyboardShortcut("l", modifiers: [.command, .option])
+            .disabled(!store.canDevelopSelection || store.isBatchRunning || store.previewImage == nil)
+
+            Button("清除拉直") {
+                store.setStraighten(0)
+            }
+            .disabled(store.selectedAsset?.adjustments.resolvedStraightenDegrees ?? 0 == 0 || store.isBatchRunning)
         }
 
         CommandGroup(replacing: .help) {

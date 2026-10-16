@@ -41,6 +41,9 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     public var negativeConversionMethod: NegativeConversionMethod?
     /// Per-frame/roll physical references for density-domain inversion.
     public var densityCalibration: DensityCalibration?
+    /// Fine rotation in degrees, clockwise positive, applied after quarter
+    /// turns and flip. Optional so libraries before 0.17 decode unchanged.
+    public var straightenDegrees: Double?
 
     public init(
         exposure: Double = 0.25,
@@ -63,7 +66,8 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         localAdjustments: [RadialLocalAdjustment]? = nil,
         skinProtection: Double? = nil,
         negativeConversionMethod: NegativeConversionMethod? = .densityV1,
-        densityCalibration: DensityCalibration? = nil
+        densityCalibration: DensityCalibration? = nil,
+        straightenDegrees: Double? = nil
     ) {
         self.exposure = exposure
         self.contrast = contrast
@@ -86,6 +90,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         self.skinProtection = skinProtection
         self.negativeConversionMethod = negativeConversionMethod
         self.densityCalibration = densityCalibration
+        self.straightenDegrees = straightenDegrees
     }
 
     public static let neutral = FilmAdjustments(
@@ -108,6 +113,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         var applied = preset
         applied.rotationQuarterTurns = rotationQuarterTurns
         applied.isHorizontallyFlipped = isHorizontallyFlipped
+        applied.straightenDegrees = straightenDegrees
         applied.neutralWhiteBalance = neutralWhiteBalance
         applied.localAdjustments = localAdjustments
         applied.skinProtection = skinProtection
@@ -145,6 +151,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         var reusable = self
         reusable.rotationQuarterTurns = nil
         reusable.isHorizontallyFlipped = nil
+        reusable.straightenDegrees = nil
         reusable.neutralWhiteBalance = nil
         reusable.localAdjustments = nil
         reusable.skinProtection = nil

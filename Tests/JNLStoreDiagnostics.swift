@@ -74,6 +74,20 @@ struct JNLStoreDiagnostics {
         undo.undo()
         try require(store.selectedAsset?.adjustments.exposure == originalExposure, "连续拖动应合并为一步撤销")
 
+        // Straightening is clamped, rounded to 0.1°, coalesced and undoable.
+        step(undo) {
+            store.setStraighten(1.23)
+            store.setStraighten(2.46)
+        }
+        try require(store.selectedAsset?.adjustments.straightenDegrees == 2.5, "拉直角度未按 0.1° 保存")
+        undo.undo()
+        try require(store.selectedAsset?.adjustments.straightenDegrees == nil, "撤销拉直失败")
+        undo.redo()
+        step(undo) { store.setStraighten(0) }
+        try require(store.selectedAsset?.adjustments.straightenDegrees == nil, "拉直归零应清除字段")
+        undo.undo()
+        try require(store.selectedAsset?.adjustments.straightenDegrees == 2.5, "撤销清除拉直失败")
+
         // Copy settings from frame 1 and paste the standard groups onto frame 2.
         step(undo) {
             store.setExposure(1.1)

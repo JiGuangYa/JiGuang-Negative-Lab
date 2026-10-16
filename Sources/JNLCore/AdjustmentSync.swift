@@ -28,7 +28,8 @@ public struct AdjustmentSyncGroups: OptionSet, Codable, Hashable, Sendable {
     /// Radial masks. Their coordinates are relative to the source frame, so
     /// this group is opt-in and only meaningful for matching compositions.
     public static let localAdjustments = AdjustmentSyncGroups(rawValue: 1 << 7)
-    /// Quarter-turn rotation and horizontal flip. Opt-in for the same reason.
+    /// Quarter-turn rotation, horizontal flip and straightening. Opt-in for
+    /// the same reason.
     public static let orientation = AdjustmentSyncGroups(rawValue: 1 << 8)
 
     /// Global look settings that are always safe to share across a roll.
@@ -105,6 +106,7 @@ extension FilmAdjustments {
         if groups.contains(.orientation) {
             result.rotationQuarterTurns = source.rotationQuarterTurns
             result.isHorizontallyFlipped = source.isHorizontallyFlipped
+            result.straightenDegrees = source.straightenDegrees
         }
         return result
     }
