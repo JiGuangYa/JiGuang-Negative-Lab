@@ -48,10 +48,10 @@ struct InspectorView: View {
 
             Picker("检查器分区", selection: $tab) {
                 ForEach(InspectorTab.allCases) { tab in
-                    Text(tab.title).tag(tab)
+                    Label(tab.title, systemImage: tab.symbol).tag(tab)
                 }
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.tabs)
             .labelsHidden()
             .controlSize(.large)
             .padding(.horizontal, 14)
