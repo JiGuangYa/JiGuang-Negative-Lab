@@ -306,6 +306,12 @@ private struct LibraryKeyboardShortcuts: ViewModifier {
         case 119: // End
             Task { await store.selectBoundaryAsset(last: true) }
             return true
+        case 51, 117: // ⌫ / ⌦ — soft delete; undoable and never touches the original
+            guard !extending, store.selectedSection != .trash, store.selectedAssetCount > 0,
+                  !store.isBatchRunning, !store.isSpatialEditing, !store.isEditingFilmAperture
+            else { return false }
+            store.moveSelectionToTrash()
+            return true
         default:
             break
         }

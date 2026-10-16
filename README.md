@@ -132,6 +132,6 @@ macOS GitHub Actions 使用两层托管门禁：`macos-26` 运行可移植核心
 
 ## 第三方资产
 
-应用图标使用 MIT 许可的 Bootstrap Icons `film` 图标；密度归一化与指数相纸曲线参考了 MIT 许可的 `simple-inversion`。完整声明见 [Support/ThirdPartyNotices.md](Support/ThirdPartyNotices.md)。
+应用图标是 JNL 原创的分层 Liquid Glass 图标（`Support/AppIcon.icon`，可用 Xcode 的 Icon Composer 编辑，完整 Xcode 构建时由 actool 编译，仅有命令行工具时使用预渲染的 `JNLIcon.icns`）；密度归一化与指数相纸曲线参考了 MIT 许可的 `simple-inversion`。完整声明见 [Support/ThirdPartyNotices.md](Support/ThirdPartyNotices.md)。
 
 跨平台边界与当前限制见 [docs/cross-platform-core.md](docs/cross-platform-core.md)。
