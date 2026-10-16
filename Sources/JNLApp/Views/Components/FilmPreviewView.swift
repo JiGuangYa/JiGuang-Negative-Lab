@@ -163,10 +163,21 @@ struct FilmPreviewView: View {
                 .buttonStyle(.glassProminent)
             }
         } else if store.selectedAsset == nil {
-            ContentUnavailableView {
-                Label("选择一张底片", systemImage: "photo")
-            } description: {
-                Text("从接触印样表中选择照片")
+            if store.rolls.isEmpty {
+                ContentUnavailableView {
+                    Label("导入一卷翻拍底片", systemImage: "film.stack")
+                } description: {
+                    Text("支持 NEF、CR3、ARW、DNG 等相机 RAW 以及 TIFF、JPEG、PNG、HEIC。可直接把文件夹拖进窗口。")
+                } actions: {
+                    Button("导入胶片…") { store.importWithPanel() }
+                        .buttonStyle(.glassProminent)
+                }
+            } else {
+                ContentUnavailableView {
+                    Label("选择一张底片", systemImage: "photo")
+                } description: {
+                    Text("在接触印样中点按照片，或使用 ← → 浏览")
+                }
             }
         } else {
             ProgressView("正在解码 RAW…")

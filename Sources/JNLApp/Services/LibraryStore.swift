@@ -122,7 +122,9 @@ final class LibraryStore: ObservableObject {
     @Published var isShowingOriginal = false
     @Published var activeColorGradeRange: TonalRange = .midtones
     @Published private(set) var batchState = BatchOperationState.idle
-    @Published private(set) var exportJobs: [ExportJob] = []
+    @Published private(set) var exportJobs: [ExportJob] = [] {
+        didSet { updateDockBadge() }
+    }
     @Published var exportRecipe = ExportRecipe.standardJPEG
     @Published var exportDestinationFolder: URL? {
         didSet {
@@ -173,6 +175,7 @@ final class LibraryStore: ObservableObject {
     private var assetLocationsAreValid = false
     private var isMutatingAssetInPlace = false
     private var cachedVisibleAssets: [FilmAsset]?
+    private var cachedCounts: LibraryCounts?
     /// `fileExists` is a syscall that can stall on sleeping or disconnected
     /// volumes; views ask for it per cell, so answers are cached until the
     /// app reactivates, a volume mounts/unmounts or a roll is relinked.
@@ -481,32 +484,35 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    var allAssetCount: Int {
-        activeAssets.count
-    }
+    var allAssetCount: Int { libraryCounts.all }
+    var favoriteCount: Int { libraryCounts.favorites }
+    var editedCount: Int { libraryCounts.edited }
+    var recentImportCount: Int { libraryCounts.recentImports }
+    var trashCount: Int { libraryCounts.trash }
+    var missingOriginalCount: Int { libraryCounts.missing }
+    var unconvertedCount: Int { libraryCounts.unconverted }
 
-    var favoriteCount: Int {
-        activeAssets.filter(\.isFavorite).count
-    }
-
-    var editedCount: Int {
-        activeAssets.filter(\.isEdited).count
-    }
-
-    var recentImportCount: Int {
-        activeAssets.filter { $0.importedAt >= Date.now.addingTimeInterval(-7 * 24 * 60 * 60) }.count
-    }
-
-    var trashCount: Int {
-        allAssets.filter { $0.trashedAt != nil }.count
-    }
-
-    var missingOriginalCount: Int {
-        activeAssets.filter(isSourceMissing).count
-    }
-
-    var unconvertedCount: Int {
-        activeAssets.filter { !$0.isConverted }.count
+    /// Sidebar badges, computed in one pass and cached with the visible list.
+    private var libraryCounts: LibraryCounts {
+        if let cachedCounts { return cachedCounts }
+        var counts = LibraryCounts()
+        let recentCutoff = Date.now.addingTimeInterval(-7 * 24 * 60 * 60)
+        for roll in rolls {
+            for asset in roll.assets {
+                guard asset.trashedAt == nil else {
+                    counts.trash += 1
+                    continue
+                }
+                counts.all += 1
+                if asset.isFavorite { counts.favorites += 1 }
+                if asset.isEdited { counts.edited += 1 }
+                if !asset.isConverted { counts.unconverted += 1 }
+                if asset.importedAt >= recentCutoff { counts.recentImports += 1 }
+                if isSourceMissing(asset) { counts.missing += 1 }
+            }
+        }
+        cachedCounts = counts
+        return counts
     }
 
     var selectedRollActiveCount: Int {
@@ -514,7 +520,8 @@ final class LibraryStore: ObservableObject {
     }
 
     var collectionTitle: String {
-        selectedSection == .roll ? (selectedRoll?.name ?? "未选择胶卷") : selectedSection.title
+        if rolls.isEmpty, selectedSection == .roll { return "图库" }
+        return selectedSection == .roll ? (selectedRoll?.name ?? "未选择胶卷") : selectedSection.title
     }
 
     private var allAssets: [FilmAsset] {
@@ -2567,8 +2574,10 @@ final class LibraryStore: ObservableObject {
             startExportQueueIfNeeded()
         } else if failed > 0 {
             statusMessage = "导出队列完成，\(failed) 项失败"
+            requestAttentionIfInactive()
         } else if completed > 0 {
             statusMessage = "导出队列完成，共 \(completed) 项"
+            requestAttentionIfInactive()
         }
     }
 
@@ -3008,6 +3017,7 @@ final class LibraryStore: ObservableObject {
 
     private func invalidateVisibleAssets() {
         cachedVisibleAssets = nil
+        cachedCounts = nil
     }
 
     private func filenameSortsBefore(_ left: FilmAsset, _ right: FilmAsset) -> Bool {
@@ -3745,6 +3755,16 @@ private enum FilmStripTemplateStoreError: LocalizedError {
     }
 }
 
+private struct LibraryCounts {
+    var all = 0
+    var favorites = 0
+    var edited = 0
+    var recentImports = 0
+    var trash = 0
+    var missing = 0
+    var unconverted = 0
+}
+
 private struct AssetLocation: Hashable {
     var roll: Int
     var asset: Int
@@ -4022,5 +4042,25 @@ extension LibraryStore {
 
     var libraryFolderURL: URL {
         libraryURL.deletingLastPathComponent()
+    }
+}
+
+// MARK: - Dock feedback
+
+extension LibraryStore {
+    /// Shows queued, running and failed exports on the Dock icon so progress
+    /// stays visible while JNL is in the background.
+    fileprivate func updateDockBadge() {
+        guard let app = NSApp as NSApplication? else { return }
+        let attention = pendingExportCount + failedExportCount
+        let label = attention > 0 ? "\(attention)" : nil
+        if app.dockTile.badgeLabel != label {
+            app.dockTile.badgeLabel = label
+        }
+    }
+
+    fileprivate func requestAttentionIfInactive() {
+        guard let app = NSApp as NSApplication?, !app.isActive else { return }
+        app.requestUserAttention(.informationalRequest)
     }
 }
