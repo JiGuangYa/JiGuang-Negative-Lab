@@ -2611,11 +2611,13 @@ final class LibraryStore: ObservableObject {
             return
         }
 
-        var renderAsset = asset
-        if isShowingOriginal {
-            renderAsset.isConverted = false
-            renderAsset.adjustments = .neutral
-        }
+        let renderAsset: FilmAsset = {
+            guard isShowingOriginal else { return asset }
+            var original = asset
+            original.isConverted = false
+            original.adjustments = .neutral
+            return original
+        }()
 
         isRendering = true
         defer {
