@@ -16,25 +16,17 @@ struct BottomFilmstripView: View {
                             Task { await store.selectAsset(asset.id, mode: mode) }
                         } label: {
                             FilmstripCell(
-                                image: store.thumbnails[asset.id],
                                 index: index + 1,
                                 selected: store.selectedAssetIDs.contains(asset.id),
                                 isPrimary: store.selectedAssetID == asset.id,
                                 asset: asset,
-                                sourceMissing: store.isSourceMissing(asset)
+                                sourceMissing: store.isSourceMissing(asset),
+                                load: { [store] in await store.loadThumbnail(for: asset) }
                             )
                         }
                         .buttonStyle(.plain)
                         .focusEffectDisabled()
                         .id(asset.id)
-                        .task(
-                            id: FilmstripThumbnailTaskID(
-                                assetID: asset.id,
-                                isMissing: store.thumbnails[asset.id] == nil
-                            )
-                        ) {
-                            await store.loadThumbnail(for: asset)
-                        }
                         .accessibilityLabel("胶片条第 \(index + 1) 张，\(asset.filename)")
                         .accessibilityAddTraits(store.selectedAssetIDs.contains(asset.id) ? .isSelected : [])
                     }
@@ -68,36 +60,22 @@ struct BottomFilmstripView: View {
     }
 }
 
-private struct FilmstripThumbnailTaskID: Hashable {
-    var assetID: UUID
-    var isMissing: Bool
-}
-
 private struct FilmstripCell: View {
-    let image: NSImage?
     let index: Int
     let selected: Bool
     let isPrimary: Bool
     let asset: FilmAsset
     let sourceMissing: Bool
+    let load: @MainActor () async -> Void
 
     var body: some View {
         VStack(spacing: 3) {
-            ZStack {
-                AppTheme.mat
-                if let image {
-                    Image(nsImage: image)
-                        .resizable()
-                        .interpolation(.high)
-                        .scaledToFit()
-                        .padding(2)
-                } else if sourceMissing {
-                    Image(systemName: "externaldrive.badge.exclamationmark")
-                        .foregroundStyle(.orange)
-                } else {
-                    ProgressView().controlSize(.mini)
-                }
-            }
+            ThumbnailImageView(
+                assetID: asset.id,
+                sourceMissing: sourceMissing,
+                inset: 2,
+                load: load
+            )
             .frame(width: 92, height: 66)
             .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
 

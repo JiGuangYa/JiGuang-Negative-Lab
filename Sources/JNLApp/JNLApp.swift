@@ -66,6 +66,7 @@ struct JiGuangNegativeLabApp: App {
         Window("JiGuang Negative Lab", id: "library") {
             AppShellView()
                 .environmentObject(store)
+                .environmentObject(store.thumbnailCache)
                 .defaultAppStorage(AppDefaults.store)
                 .frame(minWidth: 1_080, minHeight: 680)
                 .onAppear { appDelegate.attach(store) }

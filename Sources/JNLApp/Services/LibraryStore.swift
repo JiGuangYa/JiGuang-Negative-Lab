@@ -39,6 +39,14 @@ private struct ThumbnailRenderFingerprint: Hashable {
     var flatFieldRenderRevision: UUID?
 }
 
+/// Rendered contact-sheet thumbnails, kept apart from `LibraryStore` so that
+/// each finished thumbnail refreshes only the thumbnail views instead of the
+/// whole window (sidebar, inspector, toolbar and menus).
+@MainActor
+final class ThumbnailCache: ObservableObject {
+    @Published var images: [UUID: NSImage] = [:]
+}
+
 /// Copied development settings waiting to be pasted onto other frames.
 /// Why the catalog could not be opened, and whether a backup can restore it.
 struct LibraryLoadFailure: Equatable {
@@ -124,7 +132,12 @@ final class LibraryStore: ObservableObject {
     @Published var libraryLoadFailure: LibraryLoadFailure?
     /// Incremented by the Z shortcut; the preview toggles fit / 2× zoom.
     @Published var zoomToggleRequest = 0
-    @Published var thumbnails: [UUID: NSImage] = [:]
+    /// Observed only by thumbnail views; see `ThumbnailCache`.
+    let thumbnailCache = ThumbnailCache()
+    var thumbnails: [UUID: NSImage] {
+        get { thumbnailCache.images }
+        set { thumbnailCache.images = newValue }
+    }
     @Published var previewImage: NSImage? {
         // Any new or cleared preview supersedes a sharper zoom render.
         didSet { if previewImage !== oldValue { clearDetailPreview() } }

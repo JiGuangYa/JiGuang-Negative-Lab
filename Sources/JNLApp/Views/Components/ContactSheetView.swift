@@ -77,24 +77,16 @@ struct ContactSheetView: View {
             ContactSheetCell(
                 asset: asset,
                 index: index + 1,
-                image: store.thumbnails[asset.id],
                 selected: selected,
                 isPrimary: store.selectedAssetID == asset.id,
-                sourceMissing: store.isSourceMissing(asset)
+                sourceMissing: store.isSourceMissing(asset),
+                load: { [store] in await store.loadThumbnail(for: asset) }
             )
         }
         .buttonStyle(.plain)
         // Selection, not keyboard focus, is the meaningful state here; the
         // arrow keys move the selection through the window key monitor.
         .focusEffectDisabled()
-        .task(
-            id: ContactThumbnailTaskID(
-                assetID: asset.id,
-                isMissing: store.thumbnails[asset.id] == nil
-            )
-        ) {
-            await store.loadThumbnail(for: asset)
-        }
         .accessibilityLabel(accessibilityLabel(asset, index: index))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .contextMenu { contextMenu(for: asset) }
@@ -382,53 +374,24 @@ struct ContactSheetView: View {
     }
 }
 
-private struct ContactThumbnailTaskID: Hashable {
-    var assetID: UUID
-    var isMissing: Bool
-}
-
 private struct ContactSheetCell: View {
     let asset: FilmAsset
     let index: Int
-    let image: NSImage?
     let selected: Bool
     let isPrimary: Bool
     let sourceMissing: Bool
+    let load: @MainActor () async -> Void
 
     var body: some View {
         VStack(spacing: 5) {
-            ZStack {
-                AppTheme.mat
-                if let image {
-                    Image(nsImage: image)
-                        .resizable()
-                        .interpolation(.high)
-                        .scaledToFit()
-                        .padding(3)
-                } else if sourceMissing {
-                    Image(systemName: "externaldrive.badge.exclamationmark")
-                        .font(.title3)
-                        .foregroundStyle(.orange)
-                } else {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-            }
+            ThumbnailImageView(
+                assetID: asset.id,
+                sourceMissing: sourceMissing,
+                badgeNegative: !asset.isConverted,
+                load: load
+            )
             .aspectRatio(1.34, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .overlay(alignment: .bottomLeading) {
-                if !asset.isConverted && image != nil {
-                    Text("负片")
-                        .font(.system(size: 8.5, weight: .semibold))
-                        .foregroundStyle(.orange)
-                        .padding(.horizontal, 5)
-                        .frame(height: 15)
-                        .background(.black.opacity(0.62), in: Capsule())
-                        .padding(5)
-                        .help("尚未去色罩")
-                        .accessibilityHidden(true)
-                }
-            }
 
             HStack(spacing: 4) {
                 Text(String(format: "%03d", index))
