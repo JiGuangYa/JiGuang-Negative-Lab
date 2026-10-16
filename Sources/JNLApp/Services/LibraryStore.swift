@@ -29,6 +29,17 @@ struct FilmStripSplitDraft: Identifiable {
     }
 }
 
+private struct RollDensityKey: Hashable {
+    var rollID: UUID
+    var session: DensityScanSession?
+}
+
+private struct RollDensityContribution: Equatable {
+    var base: RGBValue
+    var session: DensityScanSession?
+    var flatFieldRevision: UUID?
+}
+
 private struct ThumbnailRenderFingerprint: Hashable {
     var url: URL
     var isConverted: Bool
@@ -254,6 +265,10 @@ final class LibraryStore: ObservableObject {
     private var thumbnailRequestsInFlight = Set<UUID>()
     private var thumbnailRecency: [UUID] = []
     private var thumbnailFingerprints: [UUID: ThumbnailRenderFingerprint] = [:]
+    /// Roll bases per roll and scan session, including nil results.
+    private var rollDensityReferenceCache: [RollDensityKey: RollDensityReference?] = [:]
+    /// Film base the selected preview was last rendered with.
+    private var previewDensityBase: RGBValue?
     /// One visible report per roll/profile revision prevents a broken flat
     /// field from failing every thumbnail silently without producing an alert
     /// storm for the rest of the contact sheet.
@@ -394,14 +409,15 @@ final class LibraryStore: ObservableObject {
     }
 
     /// The density anchors the selected photo renders with (manual samples,
-    /// its own border, the roll base or a frame estimate); nil before analysis.
+    /// its own border, the roll base or a frame estimate); nil until the
+    /// Float32 density analysis exists.
     var activeDensityProfile: DensityDevelopmentProfile? {
-        guard let selectedAsset, let filmAnalysis else { return nil }
+        guard let selectedAsset, let filmAnalysis, filmAnalysis.densityStatistics != nil else { return nil }
         return DensityDevelopmentProfile(
             analysis: filmAnalysis,
             calibration: selectedAsset.adjustments.densityCalibration,
             sourceFlatFieldRevision: activeFlatFieldRevision,
-            rollReference: rollDensityReference(for: selectedAsset)
+            rollReference: renderedRollDensityReference(for: selectedAsset)
         )
     }
 
@@ -1496,7 +1512,7 @@ final class LibraryStore: ObservableObject {
         let generation = whiteBalanceSampleGeneration
         let flatFieldProfileSnapshot = flatFieldProfile(for: asset)
         let flatFieldRevision = flatFieldProfileSnapshot?.effectiveRenderRevision
-        let rollDensityReferenceSnapshot = rollDensityReference(for: asset)
+        let rollDensityReferenceSnapshot = renderedRollDensityReference(for: asset)
         statusMessage = "正在分析中性区域…"
         whiteBalanceTask = Task { [weak self] in
             guard !Task.isCancelled else { return }
@@ -2557,7 +2573,7 @@ final class LibraryStore: ObservableObject {
                 asset: asset,
                 colorLook: colorLook(for: asset),
                 flatFieldProfile: flatFieldProfile(for: asset),
-                rollDensityReference: rollDensityReference(for: asset),
+                rollDensityReference: renderedRollDensityReference(for: asset),
                 destinationURL: destination,
                 recipe: recipe,
                 metadata: exportMetadata(for: asset)
@@ -2614,17 +2630,15 @@ final class LibraryStore: ObservableObject {
                     for: asset,
                     colorLook: colorLook(for: asset),
                     flatFieldProfile: flatFieldProfile(for: asset),
-                    rollDensityReference: rollDensityReference(for: asset)
+                    rollDensityReference: renderedRollDensityReference(for: asset)
                 )
                 if Task.isCancelled { break }
-                let previousRollReference = self.asset(withID: id).flatMap(rollDensityReference(for:))
                 mutateAsset(id) { storedAsset in
                     storedAsset.isConverted = true
                     storedAsset.isEdited = true
                     storedAsset.adjustments.negativeConversionMethod = .densityV1
                     storedAsset.filmAnalysis = frame.analysis
                 }
-                refreshRollDensityDependents(of: id, previousReference: previousRollReference)
                 if let storedAsset = self.asset(withID: id) {
                     var renderedAsset = asset
                     renderedAsset.isConverted = true
@@ -2744,7 +2758,30 @@ final class LibraryStore: ObservableObject {
     }
 
     private func runExportQueue() async {
-        while let index = exportJobs.firstIndex(where: { $0.status == .queued }) {
+        var analysedRolls = Set<UUID>()
+        while let queuedIndex = exportJobs.firstIndex(where: { $0.status == .queued }) {
+            var index = queuedIndex
+            // A borderless frame enqueued before its siblings were analysed
+            // gets the roll base now, independent of what was browsed.
+            let pending = exportJobs[index]
+            if pending.rollDensityReference == nil,
+               pending.asset.isConverted,
+               pending.asset.adjustments.resolvedNegativeConversionMethod == .densityV1,
+               pending.asset.filmAnalysis?.densityStatistics?.hasOwnFilmBorder != true,
+               let location = location(of: pending.asset.id) {
+                if analysedRolls.insert(rolls[location.roll].id).inserted {
+                    await analyzeMissingRollDensity(forRollOf: pending.asset.id)
+                }
+                // The queue may have changed while siblings were analysed.
+                guard let refreshed = exportJobs.firstIndex(where: { $0.id == pending.id }),
+                      exportJobs[refreshed].status == .queued else { continue }
+                index = refreshed
+                var probe = pending.asset
+                if probe.filmAnalysis?.densityStatistics == nil {
+                    probe.filmAnalysis = asset(withID: pending.asset.id)?.filmAnalysis
+                }
+                exportJobs[index].rollDensityReference = renderedRollDensityReference(for: probe)
+            }
             var job = exportJobs[index]
             let availableDestination = availableDestinationForProcessing(job)
             job.destinationURL = availableDestination
@@ -2871,11 +2908,12 @@ final class LibraryStore: ObservableObject {
         do {
             let look = colorLook(for: renderAsset)
             let flatField = isShowingOriginal ? nil : flatFieldProfile(for: asset)
+            let rollReference = isShowingOriginal ? nil : renderedRollDensityReference(for: asset)
             async let rendered = pipeline.preview(
                 for: renderAsset,
                 colorLook: look,
                 flatFieldProfile: flatField,
-                rollDensityReference: isShowingOriginal ? nil : rollDensityReference(for: asset),
+                rollDensityReference: rollReference,
                 maxDimension: PreviewQuality.current.maxDimension,
                 forceAnalysis: forceAnalysis
             )
@@ -2892,6 +2930,14 @@ final class LibraryStore: ObservableObject {
             metadata = metadataValue
             if !isShowingOriginal {
                 filmAnalysis = frame.analysis
+                previewDensityBase = frame.analysis.map {
+                    DensityDevelopmentProfile(
+                        analysis: $0,
+                        calibration: asset.adjustments.densityCalibration,
+                        sourceFlatFieldRevision: flatField?.effectiveRenderRevision,
+                        rollReference: rollReference
+                    ).baseLinear
+                }
                 // Persist the analysis only while the inputs it was derived
                 // from are unchanged; an undo, re-analysis or aperture edit
                 // made during the render wins. Tone edits do not matter.
@@ -2904,9 +2950,7 @@ final class LibraryStore: ObservableObject {
                    current.isConverted == asset.isConverted,
                    current.adjustments.resolvedNegativeConversionMethod
                     == asset.adjustments.resolvedNegativeConversionMethod {
-                    let previousRollReference = rollDensityReference(for: current)
                     mutateAsset(asset.id) { $0.filmAnalysis = analysis }
-                    refreshRollDensityDependents(of: asset.id, previousReference: previousRollReference)
                     saveLibrary()
                 }
                 // A temporary level render (aperture editing) is not the
@@ -2976,16 +3020,38 @@ final class LibraryStore: ObservableObject {
 
             thumbnailRequestsInFlight.insert(assetID)
             do {
-                let cgImage = try await pipeline.thumbnail(
+                let frame = try await pipeline.thumbnailFrame(
                     for: currentAsset,
                     colorLook: colorLook(for: currentAsset),
                     flatFieldProfile: flatFieldProfile(for: currentAsset),
-                    rollDensityReference: rollDensityReference(for: currentAsset)
+                    rollDensityReference: renderedRollDensityReference(for: currentAsset)
                 )
                 thumbnailRequestsInFlight.remove(assetID)
                 guard !Task.isCancelled, let latestAsset = self.asset(withID: assetID) else { return }
-                if thumbnailFingerprint(for: latestAsset) == fingerprint {
-                    cacheThumbnail(cgImage, for: latestAsset)
+                // Keep the analysis a thumbnail had to compute, as batch
+                // conversion does, so roll-level anchors do not depend on
+                // which photos were opened. The selected photo's preview owns
+                // its own, higher-resolution analysis.
+                if let analysis = frame.analysis,
+                   analysis != currentAsset.filmAnalysis,
+                   assetID != selectedAssetID,
+                   latestAsset.filmAnalysis == currentAsset.filmAnalysis,
+                   latestAsset.url == currentAsset.url,
+                   latestAsset.sourceCrop == currentAsset.sourceCrop,
+                   latestAsset.isConverted == currentAsset.isConverted,
+                   latestAsset.adjustments.resolvedNegativeConversionMethod
+                    == currentAsset.adjustments.resolvedNegativeConversionMethod {
+                    mutateAsset(assetID) { $0.filmAnalysis = analysis }
+                    saveLibrary()
+                    var rendered = currentAsset
+                    rendered.filmAnalysis = analysis
+                    if let storedAsset = self.asset(withID: assetID),
+                       thumbnailFingerprint(for: rendered) == thumbnailFingerprint(for: storedAsset) {
+                        cacheThumbnail(frame.image, for: storedAsset)
+                        return
+                    }
+                } else if thumbnailFingerprint(for: latestAsset) == fingerprint {
+                    cacheThumbnail(frame.image, for: latestAsset)
                     return
                 }
                 // The photo changed while rendering. Drop this materialized
@@ -3038,7 +3104,7 @@ final class LibraryStore: ObservableObject {
             sourceCrop: asset.sourceCrop,
             colorLookImportedAt: colorLook(for: asset)?.importedAt,
             flatFieldRenderRevision: flatFieldProfile(for: asset)?.effectiveRenderRevision,
-            rollDensityReference: rollDensityReference(for: asset)
+            rollDensityReference: renderedRollDensityReference(for: asset)
         )
     }
 
@@ -3310,11 +3376,15 @@ final class LibraryStore: ObservableObject {
 
     private func mutateAsset(_ id: UUID, _ mutation: (inout FilmAsset) -> Void) {
         guard let location = location(of: id) else { return }
+        let contribution = Self.rollDensityContribution(of: rolls[location.roll].assets[location.asset])
         // Editing one asset in place never moves another, so the location
         // index stays valid; only derived collections are invalidated.
         isMutatingAssetInPlace = true
-        defer { isMutatingAssetInPlace = false }
         mutation(&rolls[location.roll].assets[location.asset])
+        isMutatingAssetInPlace = false
+        if Self.rollDensityContribution(of: rolls[location.roll].assets[location.asset]) != contribution {
+            refreshRollDensityReferences(in: [rolls[location.roll].id])
+        }
     }
 
     private func asset(withID id: UUID) -> FilmAsset? {
@@ -3348,6 +3418,9 @@ final class LibraryStore: ObservableObject {
     private func libraryContentDidChange() {
         if !isMutatingAssetInPlace {
             assetLocationsAreValid = false
+            // Imports, undo, trash, flat-field changes and the like can move
+            // any roll base; in-place edits are checked in `mutateAsset`.
+            refreshRollDensityReferences(in: nil)
         }
         invalidateVisibleAssets()
     }
@@ -3392,48 +3465,123 @@ final class LibraryStore: ObservableObject {
     }
 
     private func flatFieldProfile(for asset: FilmAsset) -> FlatFieldProfile? {
-        guard let index = rollIndex(containing: asset.id) else { return nil }
-        return rolls[index].flatFieldProfile
+        location(of: asset.id).flatMap { rolls[$0.roll].flatFieldProfile }
     }
 
-    /// Automatic film base shared from frames of the same roll whose own
-    /// unexposed border was verified under the current flat field. It is
-    /// derived on demand, never stored, and only used by frames without a
-    /// border or manual Dmin sample (see `DensityDevelopmentProfile`).
+    /// Automatic film base shared from frames of the same roll and scan
+    /// session whose own unexposed border was verified under the current flat
+    /// field. Derived on demand and cached per roll; never stored.
     func rollDensityReference(for asset: FilmAsset) -> RollDensityReference? {
         guard let location = location(of: asset.id) else { return nil }
-        return Self.rollDensityReference(in: rolls[location.roll])
+        return rollDensityReference(
+            in: rolls[location.roll],
+            session: asset.filmAnalysis?.densityStatistics?.scanSession
+        )
     }
 
-    private static func rollDensityReference(in roll: FilmRoll) -> RollDensityReference? {
+    /// The roll base a render of `asset` can use. It is nil for frames with
+    /// their own border, a manual Dmin sample or a brighter scan, so a roll
+    /// change leaves their thumbnails and exports untouched; a frame that is
+    /// about to be (re)analysed receives it in case it turns out borderless.
+    private func renderedRollDensityReference(for asset: FilmAsset) -> RollDensityReference? {
+        guard asset.isConverted,
+              asset.adjustments.resolvedNegativeConversionMethod == .densityV1,
+              let reference = rollDensityReference(for: asset) else { return nil }
+        let revision = reference.sourceFlatFieldRevision
+        if asset.adjustments.densityCalibration?.filmBaseReference(for: revision) != nil { return nil }
+        guard let analysis = asset.filmAnalysis,
+              analysis.sourceFlatFieldRevision == revision,
+              let statistics = analysis.densityStatistics else { return reference }
+        return reference.applies(to: statistics, flatFieldRevision: revision) ? reference : nil
+    }
+
+    private func rollDensityReference(in roll: FilmRoll, session: DensityScanSession?) -> RollDensityReference? {
+        let key = RollDensityKey(rollID: roll.id, session: session)
+        if let cached = rollDensityReferenceCache[key] { return cached }
         let analyses = roll.assets.compactMap { sibling -> FilmAnalysis? in
             guard sibling.trashedAt == nil, sibling.isConverted else { return nil }
             return sibling.filmAnalysis
         }
-        return RollDensityReference.make(
+        let reference = RollDensityReference.make(
             from: analyses,
-            flatFieldRevision: roll.flatFieldProfile?.effectiveRenderRevision
+            flatFieldRevision: roll.flatFieldProfile?.effectiveRenderRevision,
+            scanSession: session
+        )
+        rollDensityReferenceCache[key] = reference
+        return reference
+    }
+
+    /// What a frame contributes to its roll base.
+    private static func rollDensityContribution(of asset: FilmAsset) -> RollDensityContribution? {
+        guard asset.trashedAt == nil, asset.isConverted,
+              let analysis = asset.filmAnalysis,
+              let statistics = analysis.densityStatistics,
+              statistics.filmBaseSource == .filmBorder else { return nil }
+        return RollDensityContribution(
+            base: statistics.filmBaseLinear,
+            session: statistics.scanSession,
+            flatFieldRevision: analysis.sourceFlatFieldRevision
         )
     }
 
-    /// A new or changed analysis can change the roll base that borderless
-    /// siblings render with. Their thumbnails reload on demand; a borderless
-    /// selected photo is re-rendered.
-    private func refreshRollDensityDependents(
-        of assetID: UUID,
-        previousReference: RollDensityReference?
-    ) {
+    /// Recomputes cached roll bases (all rolls when `rollIDs` is nil) and
+    /// refreshes whatever rendered with a value that changed: thumbnails whose
+    /// fingerprint no longer matches, and the selected preview. Every key a
+    /// fingerprint used stays cached, so changes are never missed.
+    private func refreshRollDensityReferences(in rollIDs: Set<UUID>?) {
+        let previous = rollDensityReferenceCache.filter { rollIDs?.contains($0.key.rollID) ?? true }
+        guard !previous.isEmpty else { return }
+        for key in previous.keys { rollDensityReferenceCache.removeValue(forKey: key) }
+        var changed = Set<UUID>()
+        for (key, value) in previous {
+            guard let roll = rolls.first(where: { $0.id == key.rollID }) else { continue }
+            if rollDensityReference(in: roll, session: key.session) != value { changed.insert(key.rollID) }
+        }
+        guard !changed.isEmpty else { return }
+        for roll in rolls where changed.contains(roll.id) {
+            for asset in roll.assets where thumbnailFingerprints[asset.id] != nil {
+                if thumbnailFingerprints[asset.id] != thumbnailFingerprint(for: asset) {
+                    thumbnails.removeValue(forKey: asset.id)
+                    thumbnailFingerprints.removeValue(forKey: asset.id)
+                }
+            }
+        }
+        if let selectedAsset, let location = location(of: selectedAsset.id),
+           changed.contains(rolls[location.roll].id),
+           !isShowingOriginal,
+           let base = activeDensityProfile?.baseLinear,
+           base != previewDensityBase {
+            schedulePreviewRender()
+        }
+    }
+
+    /// Analyses converted density frames of a roll that have no current
+    /// statistics, so the roll base an export snapshots does not depend on
+    /// which photos were browsed.
+    private func analyzeMissingRollDensity(forRollOf assetID: UUID) async {
         guard let location = location(of: assetID) else { return }
         let roll = rolls[location.roll]
-        guard Self.rollDensityReference(in: roll) != previousReference else { return }
-        var selectedNeedsRender = false
-        for sibling in roll.assets where sibling.id != assetID
-            && sibling.filmAnalysis?.densityStatistics?.filmBaseSource == .frameHighlight {
-            thumbnails.removeValue(forKey: sibling.id)
-            thumbnailFingerprints.removeValue(forKey: sibling.id)
-            if sibling.id == selectedAssetID { selectedNeedsRender = true }
+        let revision = roll.flatFieldProfile?.effectiveRenderRevision
+        let missing = roll.assets.filter { asset in
+            asset.trashedAt == nil && asset.isConverted
+                && asset.adjustments.resolvedNegativeConversionMethod == .densityV1
+                && (asset.filmAnalysis?.densityStatistics == nil
+                    || asset.filmAnalysis?.sourceFlatFieldRevision != revision)
+                && !isSourceMissing(asset)
         }
-        if selectedNeedsRender { schedulePreviewRender() }
+        for asset in missing {
+            if Task.isCancelled { return }
+            guard let analysis = try? await exportPipeline.densityAnalysis(
+                for: asset,
+                flatFieldProfile: roll.flatFieldProfile
+            ), let current = self.asset(withID: asset.id),
+               current.filmAnalysis == asset.filmAnalysis,
+               current.url == asset.url,
+               current.sourceCrop == asset.sourceCrop,
+               current.isConverted else { continue }
+            mutateAsset(asset.id) { $0.filmAnalysis = analysis }
+        }
+        if !missing.isEmpty { saveLibrary() }
     }
 
     private func reportFlatFieldThumbnailError(_ error: Error, for asset: FilmAsset) {
@@ -4262,10 +4410,6 @@ extension LibraryStore {
             current.rolls.map { ($0.id, $0.flatFieldProfile?.effectiveRenderRevision) },
             uniquingKeysWith: { first, _ in first }
         )
-        let previousRollDensityReferences = Dictionary(
-            current.rolls.map { ($0.id, Self.rollDensityReference(in: $0)) },
-            uniquingKeysWith: { first, _ in first }
-        )
         // LUT catalog: re-add looks the snapshot had (undo of 删除 LUT) and
         // drop looks that existed when the snapshot was taken but were absent
         // from it (redo of 删除 LUT). Looks imported later are never removed.
@@ -4284,8 +4428,7 @@ extension LibraryStore {
         rolls = snapshot.rolls
         for roll in rolls {
             let flatFieldChanged = previousFlatFields[roll.id] != roll.flatFieldProfile?.effectiveRenderRevision
-            let rollBaseChanged = previousRollDensityReferences[roll.id] != Self.rollDensityReference(in: roll)
-            for asset in roll.assets where flatFieldChanged || rollBaseChanged || previousAssets[asset.id] != asset {
+            for asset in roll.assets where flatFieldChanged || previousAssets[asset.id] != asset {
                 thumbnails.removeValue(forKey: asset.id)
             }
         }
@@ -4673,7 +4816,7 @@ extension LibraryStore {
         }
         let look = colorLook(for: renderAsset)
         let flatField = showingOriginal ? nil : flatFieldProfile(for: asset)
-        let rollReference = showingOriginal ? nil : rollDensityReference(for: asset)
+        let rollReference = showingOriginal ? nil : renderedRollDensityReference(for: asset)
         let frozenAsset = renderAsset
         detailPreviewTask = Task { [weak self] in
             guard let self else { return }

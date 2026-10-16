@@ -42,6 +42,9 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
     public var conversionMethod: NegativeConversionMethod
     public var densityCalibration: DensityCalibration?
     public var sourceFlatFieldRevision: UUID?
+    /// Automatic roll film base for frames without their own border, so the
+    /// CPU reference reproduces renders that use it.
+    public var rollDensityReference: RollDensityReference?
 
     public init(
         gammaScale: Double = 0.88,
@@ -55,7 +58,8 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
         skinProtection: Double = 0,
         conversionMethod: NegativeConversionMethod = .adaptiveLegacy,
         densityCalibration: DensityCalibration? = nil,
-        sourceFlatFieldRevision: UUID? = nil
+        sourceFlatFieldRevision: UUID? = nil,
+        rollDensityReference: RollDensityReference? = nil
     ) {
         self.gammaScale = gammaScale
         self.saturation = saturation ?? (
@@ -73,6 +77,7 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
         self.conversionMethod = conversionMethod
         self.densityCalibration = densityCalibration
         self.sourceFlatFieldRevision = sourceFlatFieldRevision
+        self.rollDensityReference = rollDensityReference
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -88,6 +93,7 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
         case conversionMethod
         case densityCalibration
         case sourceFlatFieldRevision
+        case rollDensityReference
     }
 
     public init(from decoder: Decoder) throws {
@@ -106,7 +112,8 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
             skinProtection: try values.decodeIfPresent(Double.self, forKey: .skinProtection) ?? 0,
             conversionMethod: method,
             densityCalibration: try values.decodeIfPresent(DensityCalibration.self, forKey: .densityCalibration),
-            sourceFlatFieldRevision: try values.decodeIfPresent(UUID.self, forKey: .sourceFlatFieldRevision)
+            sourceFlatFieldRevision: try values.decodeIfPresent(UUID.self, forKey: .sourceFlatFieldRevision),
+            rollDensityReference: try values.decodeIfPresent(RollDensityReference.self, forKey: .rollDensityReference)
         )
     }
 
@@ -124,6 +131,7 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
         try values.encode(conversionMethod, forKey: .conversionMethod)
         try values.encodeIfPresent(densityCalibration, forKey: .densityCalibration)
         try values.encodeIfPresent(sourceFlatFieldRevision, forKey: .sourceFlatFieldRevision)
+        try values.encodeIfPresent(rollDensityReference, forKey: .rollDensityReference)
     }
 }
 
@@ -149,7 +157,8 @@ public enum NegativeDeveloper {
         let densityProfile = DensityDevelopmentProfile(
             analysis: analysis,
             calibration: settings.densityCalibration,
-            sourceFlatFieldRevision: settings.sourceFlatFieldRevision
+            sourceFlatFieldRevision: settings.sourceFlatFieldRevision,
+            rollReference: settings.rollDensityReference
         )
         let useDensity = settings.conversionMethod == .densityV1 && densityProfile.isValid
         let border = encoded(settings.borderTone.linearBorderColor)
