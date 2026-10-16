@@ -383,6 +383,8 @@ struct ImageMetadata: Sendable, Equatable {
     var lensSerial: String?
     var focalLengthMM: Double?
     var apertureFNumber: Double?
+    var exposureTimeSeconds: Double?
+    var isoSpeed: Double?
     /// ImageIO EXIF orientation before decoding. Pixel dimensions above are
     /// already normalized to the displayed orientation.
     var sourceOrientation = 1
@@ -404,6 +406,19 @@ struct ImageMetadata: Sendable, Equatable {
             apertureFNumber: apertureFNumber,
             sourceOrientation: (1...8).contains(sourceOrientation) ? sourceOrientation : nil
         )
+    }
+
+    /// Frames share an automatic roll film base only within one session.
+    var densityScanSession: DensityScanSession? {
+        let identity = [knownValue(camera, placeholder: "未知相机"), knownValue(cameraSerial)]
+            .compactMap { $0 }
+            .joined(separator: " #")
+        return DensityScanSession(
+            camera: identity,
+            exposureTimeSeconds: exposureTimeSeconds,
+            apertureFNumber: apertureFNumber,
+            isoSpeed: isoSpeed
+        ).identifying
     }
 
     private func knownValue(_ value: String?, placeholder: String? = nil) -> String? {

@@ -176,8 +176,8 @@ public struct DensityCalibration: Codable, Hashable, Sendable {
 
 /// Where a frame's automatic film-base (Dmin) anchor came from.
 public enum DensityFilmBaseSource: String, Codable, Hashable, Sendable {
-    /// A uniform band outside the picture aperture that touches the image edge
-    /// and is brighter than everything inside the picture: unexposed base.
+    /// A uniform band outside a detected picture aperture that touches the
+    /// image edge and is brighter than everything inside the picture.
     case filmBorder
     /// No trustworthy border was visible, so the brightest pixels inside the
     /// picture stand in for the base. That is a lower bound on the real base
@@ -187,14 +187,51 @@ public enum DensityFilmBaseSource: String, Codable, Hashable, Sendable {
 
 /// How a frame's automatic maximum-density (Dmax) anchor was chosen.
 public enum DensityMaximumSource: String, Codable, Hashable, Sendable {
-    /// The densest 1% of the picture, already close to the neutral axis.
+    /// The densest 1% of the picture.
     case densestRegion
     /// The densest region was coloured (a sunset sky, a lamp shade); a nearly
     /// as dense neutral highlight supplied the channel balance instead.
     case neutralHighlight
-    /// The densest region was coloured and no neutral highlight was available;
-    /// its tint was limited toward the frame's neutral axis.
+    /// Written only by 0.17 development builds, which also limited the tint of
+    /// a coloured densest region without a neutral highlight. That proved
+    /// unsafe for shaded coloured surfaces; the value is kept so such stored
+    /// analyses still decode.
     case chromaLimited
+}
+
+/// Camera settings that fix how bright clear base appears in a camera scan
+/// under one light. Frames share a roll base only within one session, so a
+/// frame shot at another shutter speed, aperture, ISO or on another camera
+/// keeps its own anchors. Sources without this metadata (scanner TIFFs, PNG)
+/// have no session and match each other.
+public struct DensityScanSession: Codable, Hashable, Sendable {
+    public var camera: String?
+    public var exposureTimeSeconds: Double?
+    public var apertureFNumber: Double?
+    public var isoSpeed: Double?
+
+    public init(
+        camera: String? = nil,
+        exposureTimeSeconds: Double? = nil,
+        apertureFNumber: Double? = nil,
+        isoSpeed: Double? = nil
+    ) {
+        let trimmed = camera?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.camera = trimmed?.isEmpty == false ? trimmed : nil
+        self.exposureTimeSeconds = Self.positive(exposureTimeSeconds)
+        self.apertureFNumber = Self.positive(apertureFNumber)
+        self.isoSpeed = Self.positive(isoSpeed)
+    }
+
+    /// nil when nothing identifying is known.
+    public var identifying: DensityScanSession? {
+        camera == nil && exposureTimeSeconds == nil && apertureFNumber == nil && isoSpeed == nil ? nil : self
+    }
+
+    private static func positive(_ value: Double?) -> Double? {
+        guard let value, value.isFinite, value > 0 else { return nil }
+        return value
+    }
 }
 
 /// Robust automatic anchors measured from Float32 linear scan data. Keeping
@@ -214,6 +251,12 @@ public struct DensityStatistics: Codable, Hashable, Sendable {
     /// external (roll-level) base must pass for this frame.
     public var apertureHighlightLinear: RGBValue?
     public var maximumDensitySource: DensityMaximumSource?
+    /// The film base the Dmax chroma check was measured against: the frame's
+    /// own border, or a roll base supplied at analysis time. nil when no
+    /// trustworthy base was available and the plain densest region was kept.
+    public var maximumDensityBaseLinear: RGBValue?
+    /// Capture settings of the scan, set by the platform pipeline.
+    public var scanSession: DensityScanSession?
 
     public init(
         filmBaseLinear: RGBValue,
@@ -222,7 +265,9 @@ public struct DensityStatistics: Codable, Hashable, Sendable {
         filmBaseSampleCount: Int,
         filmBaseSource: DensityFilmBaseSource? = nil,
         apertureHighlightLinear: RGBValue? = nil,
-        maximumDensitySource: DensityMaximumSource? = nil
+        maximumDensitySource: DensityMaximumSource? = nil,
+        maximumDensityBaseLinear: RGBValue? = nil,
+        scanSession: DensityScanSession? = nil
     ) {
         self.filmBaseLinear = filmBaseLinear.sanitizedLinearReference
         self.maximumDensityLinear = maximumDensityLinear.sanitizedLinearReference
@@ -231,6 +276,8 @@ public struct DensityStatistics: Codable, Hashable, Sendable {
         self.filmBaseSource = filmBaseSource
         self.apertureHighlightLinear = apertureHighlightLinear?.sanitizedLinearReference
         self.maximumDensitySource = maximumDensitySource
+        self.maximumDensityBaseLinear = maximumDensityBaseLinear?.sanitizedLinearReference
+        self.scanSession = scanSession?.identifying
     }
 
     /// The frame measured its own clear base. Legacy statistics without a
@@ -250,42 +297,55 @@ public struct RollDensityReference: Codable, Hashable, Sendable {
     /// Sibling bases more than this far from the roll median (≈ ±8%, 0.03 D)
     /// suggest a different exposure or light and are left out.
     static let agreementTolerance = log(1.08)
+    /// One frame alone is never trusted: its "border" could be scene content.
+    public static let minimumContributingFrames = 2
     /// A frame whose picture is brighter than the roll base by more than this
     /// in any channel was scanned brighter and cannot use it.
-    static let frameDominanceTolerance = 1.2
+    public static let frameDominanceTolerance = 1.2
 
     public var filmBaseLinear: RGBValue
     public var contributingFrameCount: Int
     public var sourceFlatFieldRevision: UUID?
+    public var scanSession: DensityScanSession?
 
-    public init(filmBaseLinear: RGBValue, contributingFrameCount: Int, sourceFlatFieldRevision: UUID?) {
+    public init(
+        filmBaseLinear: RGBValue,
+        contributingFrameCount: Int,
+        sourceFlatFieldRevision: UUID?,
+        scanSession: DensityScanSession? = nil
+    ) {
         self.filmBaseLinear = filmBaseLinear.sanitizedLinearReference
         self.contributingFrameCount = max(0, contributingFrameCount)
         self.sourceFlatFieldRevision = sourceFlatFieldRevision
+        self.scanSession = scanSession?.identifying
     }
 
-    /// Combines the verified borders of `analyses` (one per frame) that were
-    /// measured under `flatFieldRevision`. Returns nil when no frame shows a
-    /// border, or when the borders disagree (auto exposure, mixed sessions).
-    public static func make(from analyses: [FilmAnalysis], flatFieldRevision: UUID?) -> RollDensityReference? {
+    /// Combines the verified borders of `analyses` (one per frame) measured
+    /// under `flatFieldRevision` in `scanSession`. Returns nil unless at least
+    /// two frames show a border and most of them agree (auto exposure, a
+    /// changed light or mixed sessions disagree).
+    public static func make(
+        from analyses: [FilmAnalysis],
+        flatFieldRevision: UUID?,
+        scanSession: DensityScanSession? = nil
+    ) -> RollDensityReference? {
+        let session = scanSession?.identifying
         let bases = analyses.compactMap { analysis -> RGBValue? in
             guard analysis.sourceFlatFieldRevision == flatFieldRevision,
                   let statistics = analysis.densityStatistics,
-                  statistics.filmBaseSource == .filmBorder else { return nil }
+                  statistics.filmBaseSource == .filmBorder,
+                  statistics.scanSession == session else { return nil }
             return statistics.filmBaseLinear
         }
-        guard !bases.isEmpty else { return nil }
+        guard bases.count >= minimumContributingFrames else { return nil }
         let median = RGBValue(
             red: LinearDensityAnalyzer.median(bases.map(\.red)),
             green: LinearDensityAnalyzer.median(bases.map(\.green)),
             blue: LinearDensityAnalyzer.median(bases.map(\.blue))
         )
-        let agreeing = bases.filter { base in
-            abs(log(base.red / median.red)) <= agreementTolerance
-                && abs(log(base.green / median.green)) <= agreementTolerance
-                && abs(log(base.blue / median.blue)) <= agreementTolerance
-        }
-        guard !agreeing.isEmpty, Double(agreeing.count) >= Double(bases.count) * 0.6 else { return nil }
+        let agreeing = bases.filter { LinearDensityAnalyzer.agrees($0, median, tolerance: agreementTolerance) }
+        guard agreeing.count >= minimumContributingFrames,
+              Double(agreeing.count) >= Double(bases.count) * 0.6 else { return nil }
         return RollDensityReference(
             filmBaseLinear: RGBValue(
                 red: LinearDensityAnalyzer.median(agreeing.map(\.red)),
@@ -293,21 +353,20 @@ public struct RollDensityReference: Codable, Hashable, Sendable {
                 blue: LinearDensityAnalyzer.median(agreeing.map(\.blue))
             ),
             contributingFrameCount: agreeing.count,
-            sourceFlatFieldRevision: flatFieldRevision
+            sourceFlatFieldRevision: flatFieldRevision,
+            scanSession: session
         )
     }
 
-    /// True when this frame lacks its own border and nothing inside its
-    /// picture is brighter than the roll base (clear film is the brightest
-    /// thing a negative can transmit).
+    /// True when this frame lacks its own border, comes from the same scan
+    /// session and flat field, and nothing inside its picture is brighter than
+    /// the roll base (clear film is the brightest thing a negative transmits).
     public func applies(to statistics: DensityStatistics, flatFieldRevision: UUID?) -> Bool {
         guard sourceFlatFieldRevision == flatFieldRevision,
               statistics.filmBaseSource == .frameHighlight,
+              statistics.scanSession == scanSession,
               let highlight = statistics.apertureHighlightLinear else { return false }
-        let tolerance = Self.frameDominanceTolerance
-        return highlight.red <= filmBaseLinear.red * tolerance
-            && highlight.green <= filmBaseLinear.green * tolerance
-            && highlight.blue <= filmBaseLinear.blue * tolerance
+        return LinearDensityAnalyzer.dominates(filmBaseLinear, highlight, tolerance: Self.frameDominanceTolerance)
     }
 }
 
@@ -319,31 +378,47 @@ public enum LinearDensityAnalyzer {
     /// stops counting as clear base. It absorbs camera-scan vignetting at the
     /// frame edge and toe noise, but not real scene content: the darkest scene
     /// tone of a tight crop is several times brighter than a mid-tone border.
-    static let borderDominanceTolerance = 1.2
+    static let borderDominanceTolerance = 1.3
     /// Unexposed base is flat: at least `borderMinimumPlateauFraction` of a
     /// side's base-like pixels lie within ±8% of its estimate in every channel.
     static let borderPlateauTolerance = log(1.08)
     static let borderMinimumPlateauFraction = 0.2
     static let borderMinimumSideSamples = 24
+    /// Side pixels this far below the brightest picture tone in every channel
+    /// are holder, mask or dense edge print, never clear base.
+    static let borderMinimumRelativeSignal = 0.4
+    /// Picture pixels brighter than a border candidate by this factor in every
+    /// channel transmit more than film can: holes or leaks. Up to
+    /// `holeMaximumFraction` of the picture may be set aside as such.
+    static let holeMinimumExcess = 1.12
+    static let holeMaximumFraction = 0.02
 
     /// Chroma is compared as normalized density ratios (d / mean d, ≈ 1 per
     /// channel). A ratio difference of 0.05 already reads as a strong cast.
     static let maximumDensitySeparation = 0.03
     static let maximumDensityNeutralTolerance = 0.03
-    static let maximumDensityCapDeviation = 0.02
-    /// A competing chroma must be supported by at least this many density
-    /// levels, and by this many more than the densest region's own chroma.
-    static let maximumDensityMinimumSupport = 3
-    static let maximumDensitySupportMargin = 2
-    /// A neutral replacement must be nearly as dense as the densest region.
-    static let maximumDensityReplacementLevel = 0.85
+    /// Dmax moves at most this far from the densest region's own chroma.
+    static let maximumDensityNeutralShift = 0.06
+    /// A measured neutral replacement must be about as dense as the densest
+    /// region; candidates and the densest region's area are taken from 85%.
+    static let maximumDensityReplacementLevel = 0.95
+    static let maximumDensityNearTopLevel = 0.85
+    /// Only a large densest region (a sky, not a white object or highlight)
+    /// may be replaced; a small one is the most trustworthy white there is.
+    static let maximumDensityMinimumTopArea = 0.03
 
+    /// `searchesFilmBorder` is false when the aperture is only the detector's
+    /// near-full-frame fallback: there is no evidence of a border, and the
+    /// band around it is picture. `externalFilmBase` (a roll base) is used for
+    /// the Dmax chroma check of a frame without its own border.
     public static func analyze(
         rgba: [Float],
         width: Int,
         height: Int,
         aperture: NormalizedRect,
-        rowOrder: RGBA8RowOrder = .bottomToTop
+        rowOrder: RGBA8RowOrder = .bottomToTop,
+        searchesFilmBorder: Bool = true,
+        externalFilmBase: RGBValue? = nil
     ) -> DensityStatistics? {
         guard width >= 16, height >= 12, rgba.count >= width * height * 4 else { return nil }
         let memoryAperture = rowOrder == .topToBottom
@@ -355,6 +430,12 @@ public enum LinearDensityAnalyzer {
         let maxX = max(minX + 1, min(width - 1, Int(memoryAperture.maxX * Double(width)) - insetX))
         let minY = min(height - 2, max(1, Int(memoryAperture.y * Double(height)) + insetY))
         let maxY = max(minY + 1, min(height - 1, Int(memoryAperture.maxY * Double(height)) - insetY))
+        // The ring within one inset of the aperture edge, on either side,
+        // belongs to neither the picture nor the border.
+        let outerMinX = Int(memoryAperture.x * Double(width)) - insetX
+        let outerMaxX = Int(memoryAperture.maxX * Double(width)) + insetX
+        let outerMinY = Int(memoryAperture.y * Double(height)) - insetY
+        let outerMaxY = Int(memoryAperture.maxY * Double(height)) + insetY
 
         var apertureSamples: [RGBValue] = []
         apertureSamples.reserveCapacity((maxX - minX) * (maxY - minY))
@@ -369,59 +450,72 @@ public enum LinearDensityAnalyzer {
                       let green = validSignal(rgba[offset + 1]),
                       let blue = validSignal(rgba[offset + 2]) else { continue }
                 let sample = RGBValue(red: red, green: green, blue: blue)
-                let inside = x >= minX && x < maxX && y >= minY && y < maxY
-                if inside {
+                if x >= minX && x < maxX && y >= minY && y < maxY {
                     apertureSamples.append(sample)
-                } else if looksLikeFilmBase(sample) {
-                    let side = y < minY ? 0 : (y >= maxY ? 1 : (x < minX ? 2 : 3))
+                } else if searchesFilmBorder, looksLikeFilmBase(sample) {
+                    let side: Int
+                    if y < outerMinY {
+                        side = 0
+                    } else if y >= outerMaxY {
+                        side = 1
+                    } else if x < outerMinX {
+                        side = 2
+                    } else if x >= outerMaxX {
+                        side = 3
+                    } else {
+                        continue
+                    }
                     sideSamples[side].append(sample)
                 }
             }
         }
 
         guard apertureSamples.count >= 128 else { return nil }
-        // Illuminated holes inside a loose aperture are not picture content.
+        // Neutral illuminated holes inside a loose aperture are not picture.
         let pictureSamples = apertureSamples.filter { !looksLikeIlluminatedHole($0) }
-        let pictureForHighlight = pictureSamples.count >= 128 ? pictureSamples : apertureSamples
-        let highlight = RGBValue(
-            red: percentile(pictureForHighlight.map(\.red), fraction: 0.995),
-            green: percentile(pictureForHighlight.map(\.green), fraction: 0.995),
-            blue: percentile(pictureForHighlight.map(\.blue), fraction: 0.995)
-        )
+        let picture = pictureSamples.count >= 128 ? pictureSamples : apertureSamples
+        let highlight = channelPercentile(picture, fraction: 0.995)
 
         // Out-of-aperture pixels are clear base only when they look like it:
         // a flat band at the image edge that nothing in the picture outshines.
         // On a tight crop they are scene content, typically several times
         // denser than the real base.
-        let borderSamples = sideSamples
-            .filter { isUnexposedBorder($0, pictureHighlight: highlight) }
-            .flatMap { $0 }
+        let sides = sideSamples.compactMap { borderSide($0, picture: picture, highlight: highlight) }
+        var borderSamples: [RGBValue] = []
+        if let brightest = sides.max(by: { $0.estimate.geometricMean < $1.estimate.geometricMean }) {
+            // Pool only sides that agree with the brightest one, so a dimmer
+            // flat side (holder shadow, dark backdrop) cannot drag it down.
+            borderSamples = sides
+                .filter { agrees($0.estimate, brightest.estimate, tolerance: borderPlateauTolerance) }
+                .flatMap(\.samples)
+        }
         let hasBorderBase = borderSamples.count >= 32
         let base: RGBValue
         if hasBorderBase {
-            base = RGBValue(
-                red: percentile(borderSamples.map(\.red), fraction: 0.75),
-                green: percentile(borderSamples.map(\.green), fraction: 0.75),
-                blue: percentile(borderSamples.map(\.blue), fraction: 0.75)
-            )
+            base = channelPercentile(borderSamples, fraction: 0.75)
         } else {
             // When a tight crop contains no border, keep the fallback anchor
             // paired to one bright group. Independent 99.5th-percentile
             // channels can otherwise combine three unrelated colored objects.
-            let brightCandidateCount = min(
-                pictureForHighlight.count,
-                max(8, Int(Double(pictureForHighlight.count) * 0.005))
-            )
-            let brightCandidates = pictureForHighlight.sorted { lhs, rhs in
+            let brightCandidateCount = min(picture.count, max(8, Int(Double(picture.count) * 0.005)))
+            let brightCandidates = picture.sorted { lhs, rhs in
                 lhs.red + lhs.green + lhs.blue > rhs.red + rhs.green + rhs.blue
             }.prefix(brightCandidateCount)
-            base = RGBValue(
-                red: percentile(brightCandidates.map(\.red), fraction: 0.5),
-                green: percentile(brightCandidates.map(\.green), fraction: 0.5),
-                blue: percentile(brightCandidates.map(\.blue), fraction: 0.5)
-            )
+            base = channelMedian(brightCandidates)
         }
-        let maximum = maximumDensity(samples: apertureSamples, base: base)
+
+        // The Dmax chroma check needs a trustworthy base: densities measured
+        // from the darkest scene tone are shifted per channel.
+        let chromaBase: RGBValue?
+        if hasBorderBase {
+            chromaBase = base
+        } else if let externalFilmBase,
+                  dominates(externalFilmBase, highlight, tolerance: RollDensityReference.frameDominanceTolerance) {
+            chromaBase = externalFilmBase.sanitizedLinearReference
+        } else {
+            chromaBase = nil
+        }
+        let maximum = maximumDensity(samples: apertureSamples, base: chromaBase ?? base, checksChroma: chromaBase != nil)
         return DensityStatistics(
             filmBaseLinear: base,
             maximumDensityLinear: maximum.linear,
@@ -429,7 +523,8 @@ public enum LinearDensityAnalyzer {
             filmBaseSampleCount: hasBorderBase ? borderSamples.count : 0,
             filmBaseSource: hasBorderBase ? .filmBorder : .frameHighlight,
             apertureHighlightLinear: highlight,
-            maximumDensitySource: maximum.source
+            maximumDensitySource: maximum.source,
+            maximumDensityBaseLinear: chromaBase
         )
     }
 
@@ -454,24 +549,44 @@ public enum LinearDensityAnalyzer {
         return maximum >= 0.90 && (maximum - minimum) / maximum <= 0.035
     }
 
-    private static func isUnexposedBorder(_ samples: [RGBValue], pictureHighlight: RGBValue) -> Bool {
-        guard samples.count >= borderMinimumSideSamples else { return false }
-        let estimate = RGBValue(
-            red: percentile(samples.map(\.red), fraction: 0.75),
-            green: percentile(samples.map(\.green), fraction: 0.75),
-            blue: percentile(samples.map(\.blue), fraction: 0.75)
-        )
-        let tolerance = borderDominanceTolerance
-        guard pictureHighlight.red <= estimate.red * tolerance,
-              pictureHighlight.green <= estimate.green * tolerance,
-              pictureHighlight.blue <= estimate.blue * tolerance else { return false }
-        let plateau = samples.reduce(0) { count, sample in
-            let flat = abs(log(sample.red / estimate.red)) <= borderPlateauTolerance
-                && abs(log(sample.green / estimate.green)) <= borderPlateauTolerance
-                && abs(log(sample.blue / estimate.blue)) <= borderPlateauTolerance
-            return flat ? count + 1 : count
+    /// One image side's clear-base estimate, or nil when the side is picture,
+    /// holder or too small to tell.
+    private static func borderSide(
+        _ candidates: [RGBValue],
+        picture: [RGBValue],
+        highlight: RGBValue
+    ) -> (estimate: RGBValue, samples: [RGBValue])? {
+        let samples = candidates.filter { sample in
+            max(
+                sample.red / highlight.red,
+                sample.green / highlight.green,
+                sample.blue / highlight.blue
+            ) >= borderMinimumRelativeSignal
         }
-        return Double(plateau) >= Double(samples.count) * borderMinimumPlateauFraction
+        guard samples.count >= borderMinimumSideSamples else { return nil }
+        let estimate = channelPercentile(samples, fraction: 0.75)
+
+        // Nothing inside a negative transmits more than clear base, except
+        // holes or leaks. A small population brighter than the candidate in
+        // every channel is set aside; a large one means the candidate is not
+        // clear base at all.
+        let holeThreshold = RGBValue(
+            red: estimate.red * holeMinimumExcess,
+            green: estimate.green * holeMinimumExcess,
+            blue: estimate.blue * holeMinimumExcess
+        )
+        let film = picture.filter { !dominates($0, holeThreshold, tolerance: 1) }
+        let excess = picture.count - film.count
+        let pictureHighlight = excess > 0 && Double(excess) <= Double(picture.count) * holeMaximumFraction
+            ? channelPercentile(film, fraction: 0.995)
+            : highlight
+        guard dominates(estimate, pictureHighlight, tolerance: borderDominanceTolerance) else { return nil }
+
+        let plateau = samples.reduce(0) { count, sample in
+            agrees(sample, estimate, tolerance: borderPlateauTolerance) ? count + 1 : count
+        }
+        guard Double(plateau) >= Double(samples.count) * borderMinimumPlateauFraction else { return nil }
+        return (estimate, samples)
     }
 
     // MARK: Maximum density
@@ -481,14 +596,17 @@ public enum LinearDensityAnalyzer {
     /// unrelated colored objects into a physically impossible Dmax.
     ///
     /// Per-channel normalization renders Dmax neutral, so a coloured densest
-    /// region (a sunset sky brighter than any white) would tint every neutral.
-    /// Neutral tones share one density ratio at every exposure level (whites,
-    /// greys and shadows line up), while a coloured object occupies only its
-    /// own level. The densest region is replaced only when a competing chroma
-    /// is supported by clearly more density levels than its own.
+    /// region (a sunset sky as dense as any white) would tint every neutral.
+    /// Pixel statistics alone cannot tell a family of greys from one smoothly
+    /// shaded coloured surface (a face, a sky gradient), so the densest region
+    /// is replaced only on strong evidence: it is large; another chroma is
+    /// measured at the same density; that chroma also appears at shadow and
+    /// highlight levels, at clearly more levels than the densest region's
+    /// own; and Dmax moves at most a bounded step toward it.
     private static func maximumDensity(
         samples: [RGBValue],
-        base: RGBValue
+        base: RGBValue,
+        checksChroma: Bool
     ) -> (linear: RGBValue, source: DensityMaximumSource) {
         let denseCandidateCount = min(samples.count, max(8, Int(Double(samples.count) * 0.01)))
         let ranked = samples
@@ -498,7 +616,8 @@ public enum LinearDensityAnalyzer {
         let dense = channelMedian(ranked.prefix(denseCandidateCount))
         let topDensity = density(of: dense, base: base)
         let topLevel = topDensity.average
-        guard topLevel >= 0.15, min(topDensity.red, topDensity.green, topDensity.blue) > 0.02 else {
+        guard checksChroma, topLevel >= 0.15,
+              min(topDensity.red, topDensity.green, topDensity.blue) > 0.02 else {
             return (dense, .densestRegion)
         }
         let topRatio = densityRatio(topDensity)
@@ -512,47 +631,40 @@ public enum LinearDensityAnalyzer {
         }
         let support = ChromaSupport(points: points, topLevel: topLevel)
         guard support.isUsable else { return (dense, .densestRegion) }
-
-        // Competing chromas: the dominant chroma of every level, plus a nearly
-        // as dense group that differs from the densest region.
         let minimumGroup = max(8, denseCandidateCount / 3)
-        let nearTop = points.filter { $0.level >= topLevel * maximumDensityReplacementLevel }
-        var candidates = support.levelModes
-        let alternative = nearTop.filter {
-            chromaDistance($0.ratio, topRatio) > maximumDensitySeparation
+        let nearTop = points.filter { $0.level >= topLevel * maximumDensityNearTopLevel }
+        let topArea = nearTop.reduce(0) { count, point in
+            chromaDistance(point.ratio, topRatio) <= maximumDensityNeutralTolerance ? count + 1 : count
         }
-        if alternative.count >= minimumGroup {
-            candidates.append(ratioMedian(alternative))
-        }
-        let topSupport = support.levels(supporting: topRatio)
-        let scored = candidates.map { (ratio: $0, levels: support.levels(supporting: $0)) }
-        guard let best = scored.max(by: { $0.levels < $1.levels }),
-              best.levels >= max(maximumDensityMinimumSupport, topSupport + maximumDensitySupportMargin),
-              chromaDistance(best.ratio, topRatio) > maximumDensitySeparation else {
+        guard Double(topArea) >= Double(points.count) * maximumDensityMinimumTopArea else {
             return (dense, .densestRegion)
         }
 
-        // Prefer a measured neutral highlight, densest first.
-        let neutral = nearTop
-            .filter { chromaDistance($0.ratio, best.ratio) <= maximumDensityNeutralTolerance }
-            .prefix(denseCandidateCount)
-        if neutral.count >= minimumGroup {
-            let neutralDensity = density(of: channelMedian(ArraySlice(neutral.map(\.sample))), base: base)
-            // Keep the white point at the densest level (no extra clipping)
-            // and borrow only the neutral group's channel balance.
-            return (linear(ratio: densityRatio(neutralDensity), level: topLevel, base: base), .neutralHighlight)
+        // A measured, equally dense highlight of another chroma. Several
+        // may share the near-top levels (a blue sky and a white card), so
+        // each dominant chroma competes on its own.
+        let alternative = nearTop.filter {
+            $0.level >= topLevel * maximumDensityReplacementLevel
+                && chromaDistance($0.ratio, topRatio) > maximumDensitySeparation
+        }
+        let winner = ChromaSupport.modes(of: alternative.map(\.ratio), limit: 3, minimumCount: minimumGroup)
+            .map { (ratio: $0, duel: support.duel($0, against: topRatio)) }
+            .filter { $0.duel.wins(minimumLevels: 3, margin: 2) }
+            .max { $0.duel.candidateLevels < $1.duel.candidateLevels }
+        if let winner {
+            let neutral = alternative
+                .filter { chromaDistance($0.ratio, winner.ratio) <= maximumDensityNeutralTolerance }
+                .prefix(denseCandidateCount)
+            if neutral.count >= minimumGroup {
+                let measured = densityRatio(density(of: channelMedian(ArraySlice(neutral.map(\.sample))), base: base))
+                return (
+                    linear(ratio: step(from: topRatio, toward: measured, limit: maximumDensityNeutralShift), level: topLevel, base: base),
+                    .neutralHighlight
+                )
+            }
         }
 
-        // No neutral highlight: limit how far the densest region may tint the
-        // channels, measured from the best-supported chroma.
-        let distance = chromaDistance(topRatio, best.ratio)
-        let keep = min(1, maximumDensityCapDeviation / distance)
-        let limited = RGBValue(
-            red: best.ratio.red + (topRatio.red - best.ratio.red) * keep,
-            green: best.ratio.green + (topRatio.green - best.ratio.green) * keep,
-            blue: best.ratio.blue + (topRatio.blue - best.ratio.blue) * keep
-        )
-        return (linear(ratio: limited, level: topLevel, base: base), .chromaLimited)
+        return (dense, .densestRegion)
     }
 
     private struct ChromaPoint {
@@ -561,23 +673,40 @@ public enum LinearDensityAnalyzer {
         var ratio: RGBValue
     }
 
-    /// Counts the density levels (bins between 45% and 97% of the densest
-    /// level) that contain a real population of a given chroma.
+    /// Density levels (bins from 25% to 105% of the densest level) in which a
+    /// chroma has a real population.
     private struct ChromaSupport {
+        struct Duel {
+            var candidateLevels = 0
+            var topLevels = 0
+            var candidateReachesShadows = false
+            var candidateReachesHighlights = false
+
+            func wins(minimumLevels: Int, margin: Int) -> Bool {
+                candidateReachesShadows && candidateReachesHighlights
+                    && candidateLevels >= minimumLevels
+                    && candidateLevels >= topLevels + margin
+            }
+        }
+
+        static let lowerLevel = 0.25
+        static let binWidth = 0.10
         static let binCount = 8
-        static let tolerance = 0.025
+        /// Bins whose upper edge is at most 55% / whose lower edge is at least
+        /// 75% of the densest level.
+        static let shadowBins = 0..<3
+        static let highlightBins = 5..<8
         static let modeCell = 0.01
 
         var bins: [[RGBValue]]
         var minimumCount: Int
 
         init(points: [ChromaPoint], topLevel: Double) {
-            let lower = topLevel * 0.45
-            let width = (topLevel * 0.97 - lower) / Double(Self.binCount)
             var bins = Array(repeating: [RGBValue](), count: Self.binCount)
-            for point in points where point.level >= lower {
-                let index = Int((point.level - lower) / width)
-                guard index < Self.binCount else { continue }
+            for point in points {
+                let relative = point.level / topLevel
+                let index = Int(((relative - Self.lowerLevel) / Self.binWidth).rounded(.down))
+                guard index >= 0, index < Self.binCount else { continue }
                 bins[index].append(point.ratio)
             }
             self.bins = bins
@@ -588,55 +717,75 @@ public enum LinearDensityAnalyzer {
             bins.filter { $0.count >= minimumCount }.count >= 3
         }
 
-        func levels(supporting ratio: RGBValue) -> Int {
-            bins.reduce(0) { total, bin in
-                guard bin.count >= minimumCount else { return total }
-                var matches = 0
-                for value in bin where chromaDistance(value, ratio) <= Self.tolerance {
-                    matches += 1
-                    if matches >= minimumCount { return total + 1 }
-                }
-                return total
-            }
+        /// Neutral ratios drift slightly toward the toe (unequal layer speeds),
+        /// so the match tolerance widens in the shadows.
+        static func tolerance(bin index: Int) -> Double {
+            let center = lowerLevel + (Double(index) + 0.5) * binWidth
+            return 0.025 + 0.035 * min(1, max(0, (0.6 - center) / 0.35))
         }
 
-        /// The most populated chroma of each level (a coarse 2D histogram of
-        /// the red and blue ratios, refined by the median of its members).
-        var levelModes: [RGBValue] {
-            bins.compactMap { bin in
-                guard bin.count >= minimumCount else { return nil }
-                var cells: [Int: Int] = [:]
-                for value in bin {
-                    cells[Self.cellKey(value), default: 0] += 1
-                }
-                var bestKey = 0
-                var bestCount = -1
-                for (key, _) in cells {
-                    let red = key >> 16
-                    let blue = key & 0xFFFF
-                    var count = 0
-                    for dr in -1...1 {
-                        for db in -1...1 {
-                            count += cells[((red + dr) << 16) | (blue + db)] ?? 0
-                        }
-                    }
-                    if count > bestCount || (count == bestCount && key < bestKey) {
-                        bestCount = count
-                        bestKey = key
+        /// Each pixel supports whichever of the two chromas it is closer to.
+        func duel(_ candidate: RGBValue, against top: RGBValue) -> Duel {
+            var result = Duel()
+            for (index, bin) in bins.enumerated() where bin.count >= minimumCount {
+                let tolerance = Self.tolerance(bin: index)
+                var candidateCount = 0
+                var topCount = 0
+                for ratio in bin {
+                    let toCandidate = LinearDensityAnalyzer.chromaDistance(ratio, candidate)
+                    let toTop = LinearDensityAnalyzer.chromaDistance(ratio, top)
+                    if toCandidate <= tolerance, toCandidate < toTop {
+                        candidateCount += 1
+                    } else if toTop <= tolerance, toTop <= toCandidate {
+                        topCount += 1
                     }
                 }
-                let center = RGBValue(
-                    red: Double(bestKey >> 16) * Self.modeCell,
-                    green: 0,
-                    blue: Double(bestKey & 0xFFFF) * Self.modeCell
-                )
-                let members = bin.filter {
-                    abs($0.red - center.red) <= Self.modeCell * 1.5
-                        && abs($0.blue - center.blue) <= Self.modeCell * 1.5
+                if candidateCount >= minimumCount {
+                    result.candidateLevels += 1
+                    if Self.shadowBins.contains(index) { result.candidateReachesShadows = true }
+                    if Self.highlightBins.contains(index) { result.candidateReachesHighlights = true }
                 }
-                guard !members.isEmpty else { return nil }
-                return LinearDensityAnalyzer.ratioMedian(members)
+                if topCount >= minimumCount { result.topLevels += 1 }
             }
+            return result
+        }
+
+        /// Up to `limit` distinct dominant chromas: peaks of a coarse 2D
+        /// histogram of the red and blue ratios (3×3 cells), each refined by
+        /// the median of its members. Later peaks must lie clear of earlier ones.
+        static func modes(of ratios: [RGBValue], limit: Int, minimumCount: Int) -> [RGBValue] {
+            var cells: [Int: Int] = [:]
+            for value in ratios {
+                cells[cellKey(value), default: 0] += 1
+            }
+            func neighbourhood(_ key: Int) -> Int {
+                let red = key >> 16
+                let blue = key & 0xFFFF
+                var count = 0
+                for dr in -1...1 {
+                    for db in -1...1 where red + dr >= 0 && blue + db >= 0 {
+                        count += cells[((red + dr) << 16) | (blue + db)] ?? 0
+                    }
+                }
+                return count
+            }
+            let peaks = cells.keys
+                .map { (key: $0, count: neighbourhood($0)) }
+                .sorted { $0.count != $1.count ? $0.count > $1.count : $0.key < $1.key }
+            var result: [RGBValue] = []
+            for peak in peaks where result.count < limit && peak.count >= minimumCount {
+                let centerRed = Double(peak.key >> 16) * modeCell
+                let centerBlue = Double(peak.key & 0xFFFF) * modeCell
+                let members = ratios.filter {
+                    abs($0.red - centerRed) <= modeCell * 1.5 && abs($0.blue - centerBlue) <= modeCell * 1.5
+                }
+                guard !members.isEmpty else { continue }
+                let mode = LinearDensityAnalyzer.ratioMedian(members)
+                if result.allSatisfy({ LinearDensityAnalyzer.chromaDistance($0, mode) > LinearDensityAnalyzer.maximumDensitySeparation }) {
+                    result.append(mode)
+                }
+            }
+            return result
         }
 
         private static func cellKey(_ ratio: RGBValue) -> Int {
@@ -646,8 +795,16 @@ public enum LinearDensityAnalyzer {
         }
     }
 
-    private static func ratioMedian(_ points: [ChromaPoint]) -> RGBValue {
-        ratioMedian(points.map(\.ratio))
+    /// Moves `from` toward `target` by at most `limit` (largest channel change).
+    private static func step(from: RGBValue, toward target: RGBValue, limit: Double) -> RGBValue {
+        let distance = chromaDistance(from, target)
+        guard distance > 0 else { return from }
+        let amount = min(1, limit / distance)
+        return densityRatio(RGBValue(
+            red: from.red + (target.red - from.red) * amount,
+            green: from.green + (target.green - from.green) * amount,
+            blue: from.blue + (target.blue - from.blue) * amount
+        ))
     }
 
     private static func ratioMedian(_ ratios: [RGBValue]) -> RGBValue {
@@ -685,15 +842,33 @@ public enum LinearDensityAnalyzer {
         )
     }
 
-    private static func channelMedian(_ samples: ArraySlice<RGBValue>) -> RGBValue {
-        RGBValue(
-            red: percentile(samples.map(\.red), fraction: 0.5),
-            green: percentile(samples.map(\.green), fraction: 0.5),
-            blue: percentile(samples.map(\.blue), fraction: 0.5)
-        )
+    // MARK: Shared helpers
+
+    /// True when `base` is at least `value / tolerance` in every channel.
+    static func dominates(_ base: RGBValue, _ value: RGBValue, tolerance: Double) -> Bool {
+        value.red <= base.red * tolerance
+            && value.green <= base.green * tolerance
+            && value.blue <= base.blue * tolerance
     }
 
-    // MARK: Shared helpers
+    /// True when every channel of `lhs` is within a log `tolerance` of `rhs`.
+    static func agrees(_ lhs: RGBValue, _ rhs: RGBValue, tolerance: Double) -> Bool {
+        abs(log(lhs.red / rhs.red)) <= tolerance
+            && abs(log(lhs.green / rhs.green)) <= tolerance
+            && abs(log(lhs.blue / rhs.blue)) <= tolerance
+    }
+
+    private static func channelMedian<Samples: Collection>(_ samples: Samples) -> RGBValue where Samples.Element == RGBValue {
+        channelPercentile(Array(samples), fraction: 0.5)
+    }
+
+    private static func channelPercentile(_ samples: [RGBValue], fraction: Double) -> RGBValue {
+        RGBValue(
+            red: percentile(samples.map(\.red), fraction: fraction),
+            green: percentile(samples.map(\.green), fraction: fraction),
+            blue: percentile(samples.map(\.blue), fraction: fraction)
+        )
+    }
 
     private static func validSignal(_ value: Float) -> Double? {
         let result = Double(value)
@@ -887,6 +1062,10 @@ private extension RGBValue {
 
     var decodedSRGB: RGBValue {
         RGBValue(red: Self.decode(red), green: Self.decode(green), blue: Self.decode(blue))
+    }
+
+    var geometricMean: Double {
+        cbrt(max(0, red) * max(0, green) * max(0, blue))
     }
 
     static func decode(_ encoded: Double) -> Double {

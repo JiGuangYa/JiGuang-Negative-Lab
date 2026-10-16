@@ -255,6 +255,35 @@ actor ImagePipeline {
         return image
     }
 
+    /// Analyses a converted frame without rendering it, so anchors that other
+    /// frames rely on (the automatic roll film base) do not depend on which
+    /// photos were browsed. Uses the thumbnail resolution, like batch
+    /// conversion, so analyses from either path agree.
+    func densityAnalysis(
+        for asset: FilmAsset,
+        flatFieldProfile: FlatFieldProfile? = nil,
+        maxDimension: CGFloat = 240
+    ) throws -> FilmAnalysis {
+        defer { context.clearCaches() }
+        try Task.checkCancellation()
+        let source = try preparedSource(
+            for: asset,
+            flatFieldProfile: flatFieldProfile,
+            maxDimension: maxDimension
+        )
+        try Task.checkCancellation()
+        var analysis = analyzeNegative(
+            source.image,
+            densityApertureOverride: asset.filmAnalysis?.manualAperture,
+            sourceFlatFieldRevision: source.flatFieldRevision,
+            scanSession: metadata(for: asset.url).densityScanSession
+        )
+        if let manualAperture = asset.filmAnalysis?.manualAperture {
+            analysis.setManualAperture(manualAperture)
+        }
+        return analysis
+    }
+
     /// Samples the converted positive before global/local corrections. The
     /// returned deterministic gains are persisted in the photo rather than
     /// recomputed during every render.
@@ -283,7 +312,10 @@ actor ImagePipeline {
         } else {
             analysis = analyzeNegative(
                 source.image,
-                sourceFlatFieldRevision: source.flatFieldRevision
+                densityApertureOverride: asset.filmAnalysis?.manualAperture,
+                sourceFlatFieldRevision: source.flatFieldRevision,
+                rollDensityReference: rollDensityReference,
+                scanSession: metadata(for: asset.url).densityScanSession
             )
         }
 
@@ -574,6 +606,8 @@ actor ImagePipeline {
         let lensSerial = exif?[kCGImagePropertyExifLensSerialNumber] as? String
         let focalLength = (exif?[kCGImagePropertyExifFocalLength] as? NSNumber)?.doubleValue
         let aperture = (exif?[kCGImagePropertyExifFNumber] as? NSNumber)?.doubleValue
+        let exposureTime = (exif?[kCGImagePropertyExifExposureTime] as? NSNumber)?.doubleValue
+        let iso = (exif?[kCGImagePropertyExifISOSpeedRatings] as? [NSNumber])?.first?.doubleValue
 
         return ImageMetadata(
             pixelWidth: width,
@@ -584,6 +618,8 @@ actor ImagePipeline {
             lensSerial: lensSerial,
             focalLengthMM: focalLength,
             apertureFNumber: aperture,
+            exposureTimeSeconds: exposureTime,
+            isoSpeed: iso,
             sourceOrientation: orientation,
             capturedAt: nil
         )
@@ -1055,17 +1091,26 @@ actor ImagePipeline {
             let needsDensityAnalysis = asset.adjustments.resolvedNegativeConversionMethod == .densityV1
                 && stored?.densityStatistics == nil
             let needsFlatFieldAnalysis = stored?.sourceFlatFieldRevision != sourceFlatFieldRevision
+            // A borderless frame's Dmax chroma check is measured against the
+            // roll base it renders with; a new roll base needs a new check.
+            let needsRollMaximumDensity = stored?.densityStatistics.map { statistics in
+                rollDensityReference?.applies(to: statistics, flatFieldRevision: sourceFlatFieldRevision) == true
+                    && statistics.maximumDensityBaseLinear != rollDensityReference?.filmBaseLinear
+            } ?? false
             if !forceAnalysis,
                let stored,
                stored.version == FilmAnalysis.currentVersion,
                !needsDensityAnalysis,
-               !needsFlatFieldAnalysis {
+               !needsFlatFieldAnalysis,
+               !needsRollMaximumDensity {
                 resolvedAnalysis = stored
             } else {
                 var refreshed = analyzeNegative(
                     image,
                     densityApertureOverride: stored?.manualAperture,
-                    sourceFlatFieldRevision: sourceFlatFieldRevision
+                    sourceFlatFieldRevision: sourceFlatFieldRevision,
+                    rollDensityReference: rollDensityReference,
+                    scanSession: metadata(for: asset.url).densityScanSession
                 )
                 // A density upgrade or explicit reanalysis must not discard a
                 // user's carefully corrected picture aperture.
@@ -1527,7 +1572,9 @@ actor ImagePipeline {
     private func analyzeNegative(
         _ image: CIImage,
         densityApertureOverride: NormalizedRect? = nil,
-        sourceFlatFieldRevision: UUID? = nil
+        sourceFlatFieldRevision: UUID? = nil,
+        rollDensityReference: RollDensityReference? = nil,
+        scanSession: DensityScanSession? = nil
     ) -> FilmAnalysis {
         // Keep the established 4:3 analysis raster so tonal percentiles remain
         // stable across upgrades while the new core detects its aperture.
@@ -1578,13 +1625,25 @@ actor ImagePipeline {
             format: .RGBAf,
             colorSpace: analysisColorSpace
         )
+        // Without a detected film edge the band outside the fallback aperture
+        // is picture, never border. A roll base from the same session and
+        // flat field lets a borderless frame check its Dmax chroma.
+        let session = scanSession?.identifying
+        let externalBase = rollDensityReference.flatMap { reference in
+            reference.sourceFlatFieldRevision == sourceFlatFieldRevision && reference.scanSession == session
+                ? reference.filmBaseLinear
+                : nil
+        }
         analysis.densityStatistics = LinearDensityAnalyzer.analyze(
             rgba: linearPixels,
             width: densityWidth,
             height: densityHeight,
             aperture: densityApertureOverride ?? analysis.aperture,
-            rowOrder: .bottomToTop
+            rowOrder: .bottomToTop,
+            searchesFilmBorder: densityApertureOverride != nil || analysis.hasDetectedAperture,
+            externalFilmBase: externalBase
         )
+        analysis.densityStatistics?.scanSession = session
         analysis.sourceFlatFieldRevision = sourceFlatFieldRevision
         return analysis
     }

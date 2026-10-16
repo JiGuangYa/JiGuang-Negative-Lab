@@ -244,6 +244,12 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
         manualAperture != nil
     }
 
+    /// False when the aperture is only the detector's near-full-frame
+    /// fallback, i.e. no film edge was found in the scan.
+    public var hasDetectedAperture: Bool {
+        manualAperture != nil || confidence >= FilmFrameAnalyzer.minimumApertureConfidence
+    }
+
     public mutating func setManualAperture(_ aperture: NormalizedRect?) {
         manualAperture = aperture.map {
             FilmApertureInsets(aperture: $0).aperture()
@@ -268,6 +274,10 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
 /// analysis bitmap. `RGBA8Image` uses top-first storage with an explicit
 /// transfer function; all returned apertures use bottom-left image coordinates.
 public enum FilmFrameAnalyzer {
+    /// Below this confidence the detected rectangle is replaced by
+    /// `NormalizedRect.nearlyFullFrame`.
+    public static let minimumApertureConfidence = 0.18
+
     public static func analyze(rgba8 pixels: [UInt8], width: Int, height: Int) -> FilmAnalysis {
         analyze(
             rgba8: pixels,
@@ -320,7 +330,7 @@ public enum FilmFrameAnalyzer {
         }
 
         let detected = detectAperture(luma: luma, width: width, height: height)
-        let memoryAperture = detected.confidence >= 0.18 ? detected.rect : .nearlyFullFrame
+        let memoryAperture = detected.confidence >= minimumApertureConfidence ? detected.rect : .nearlyFullFrame
         let aperture = switch rowOrder {
         case .bottomToTop: memoryAperture
         case .topToBottom: memoryAperture.verticallyFlipped()

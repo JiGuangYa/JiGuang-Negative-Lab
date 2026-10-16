@@ -626,7 +626,19 @@ struct InspectorView: View {
         profile: DensityDevelopmentProfile?,
         statistics: DensityStatistics?
     ) -> some View {
-        switch profile?.filmBaseOrigin {
+        // An invalid profile renders with the 0.14 fallback; its anchors
+        // explain nothing on screen.
+        if let profile, profile.isValid {
+            densityAnchorDetails(profile: profile, statistics: statistics)
+        }
+    }
+
+    @ViewBuilder
+    private func densityAnchorDetails(
+        profile: DensityDevelopmentProfile,
+        statistics: DensityStatistics?
+    ) -> some View {
+        switch profile.filmBaseOrigin {
         case .frameHighlight:
             Label("未找到片边，片基按画面最亮处估计", systemImage: "exclamationmark.triangle.fill")
                 .font(.system(size: 10, weight: .semibold))
@@ -640,10 +652,10 @@ struct InspectorView: View {
                 .font(.system(size: 10))
                 .foregroundStyle(AppTheme.tertiaryLabel)
                 .fixedSize(horizontal: false, vertical: true)
-        default:
+        case .manual, .filmBorder:
             EmptyView()
         }
-        if !(profile?.usesManualMaximumDensity ?? false) {
+        if !profile.usesManualMaximumDensity {
             switch statistics?.maximumDensitySource {
             case .neutralHighlight:
                 Text("最亮处是彩色高光，白点已改用同样明亮的中性高光")
@@ -659,7 +671,7 @@ struct InspectorView: View {
                 EmptyView()
             }
         }
-        if statistics != nil, statistics?.filmBaseSource == nil, profile?.filmBaseOrigin != .manual {
+        if statistics != nil, statistics?.filmBaseSource == nil, profile.filmBaseOrigin != .manual {
             Text("旧版分析：点“重新分析色罩”可校验片边并识别彩色高光")
                 .font(.system(size: 10))
                 .foregroundStyle(AppTheme.tertiaryLabel)
