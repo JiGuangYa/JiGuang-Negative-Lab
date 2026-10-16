@@ -39,19 +39,37 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
     public var colorSpace: ExportColorSpace
     public var jpegQuality: Double
     public var filenameSuffix: String
+    /// Optional long-edge limit in pixels; nil exports at full resolution.
+    /// Optional so queue documents written before 0.17 decode unchanged.
+    public var maxLongEdge: Int?
+
+    public static let longEdgeRange = 256...30_000
+
+    /// Common sharing sizes offered by export UIs.
+    public static let longEdgePresets = [6_000, 4_096, 3_000, 2_048, 1_600, 1_080]
 
     public init(
         format: ExportFileFormat = .jpeg,
         bitDepth: ExportBitDepth = .eight,
         colorSpace: ExportColorSpace = .sRGB,
         jpegQuality: Double = 0.95,
-        filenameSuffix: String = "-JNL"
+        filenameSuffix: String = "-JNL",
+        maxLongEdge: Int? = nil
     ) {
         self.format = format
         self.bitDepth = bitDepth
         self.colorSpace = colorSpace
         self.jpegQuality = jpegQuality
         self.filenameSuffix = filenameSuffix
+        self.maxLongEdge = maxLongEdge
+    }
+
+    /// Scale to apply to an image of the given size, never enlarging.
+    public func downscaleFactor(width: Double, height: Double) -> Double {
+        guard let limit = normalized.maxLongEdge else { return 1 }
+        let longest = max(width, height)
+        guard longest.isFinite, longest > Double(limit) else { return 1 }
+        return Double(limit) / longest
     }
 
     public static let standardJPEG = ExportRecipe()
@@ -73,6 +91,9 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         }
         value.jpegQuality = min(1, max(0.1, value.jpegQuality.isFinite ? value.jpegQuality : 0.95))
         value.filenameSuffix = Self.sanitizedSuffix(value.filenameSuffix)
+        value.maxLongEdge = value.maxLongEdge.map {
+            min(Self.longEdgeRange.upperBound, max(Self.longEdgeRange.lowerBound, $0))
+        }
         return value
     }
 

@@ -16,7 +16,7 @@ struct SettingsView: View {
                 KeyboardShortcutsView()
             }
         }
-        .frame(width: 540)
+        .frame(width: 560, height: 600)
         .scenePadding()
     }
 }
@@ -101,6 +101,12 @@ private struct ExportSettingsView: View {
                 Picker("输出色域", selection: $store.exportRecipe.colorSpace) {
                     ForEach(ExportColorSpace.allCases) { space in
                         Text(space.title).tag(space)
+                    }
+                }
+                Picker("输出尺寸", selection: $store.exportRecipe.maxLongEdge) {
+                    Text("原始尺寸").tag(Int?.none)
+                    ForEach(ExportRecipe.longEdgePresets, id: \.self) { edge in
+                        Text("长边 \(edge) px").tag(Int?.some(edge))
                     }
                 }
                 LabeledContent("摘要", value: store.exportRecipe.summary)

@@ -171,6 +171,7 @@ struct JNLCoreDiagnostics {
         try require(abs(batch.fractionCompleted - 0.375) < 0.000_1, "批处理进度计算错误")
 
         try await verifySyntheticDensityGPUParity()
+        try await verifyLongEdgeExport()
         try verifyFlatFieldRowOrderContract()
         try await verifyFlatFieldEXIFOrientationContract()
         try await verifyFlatFieldPipelineContracts()
@@ -1090,6 +1091,52 @@ struct JNLCoreDiagnostics {
         print("✓ CPU/GPU 密度显影合成像素对齐通过")
         print("✓ 齿孔最终合成与主体调整隔离通过")
         print("✓ 0.14 兼容模式的旧版齿孔语义通过")
+    }
+
+    /// Sharing-size exports render at full quality, then downsample so the
+    /// long edge matches the recipe exactly; smaller sources are not enlarged.
+    private static func verifyLongEdgeExport() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("JNLLongEdge-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let sourceURL = folder.appendingPathComponent("long-edge-source.png")
+        let source = CIImage(color: CIColor(red: 0.82, green: 0.52, blue: 0.33))
+            .cropped(to: CGRect(x: 0, y: 0, width: 1_200, height: 800))
+        let context = CIContext()
+        try context.writePNGRepresentation(
+            of: source,
+            to: sourceURL,
+            format: .RGBA8,
+            colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
+        )
+        var asset = FilmAsset(url: sourceURL)
+        asset.isConverted = true
+        let pipeline = ImagePipeline()
+
+        func exportedSize(_ recipe: ExportRecipe, name: String) async throws -> (Int, Int) {
+            let url = folder.appendingPathComponent(name)
+            try await pipeline.export(asset: asset, to: url, recipe: recipe)
+            guard let image = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let properties = CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [CFString: Any]
+            else { throw DiagnosticFailure.failed("长边导出无法读取：\(name)") }
+            return (
+                properties[kCGImagePropertyPixelWidth] as? Int ?? 0,
+                properties[kCGImagePropertyPixelHeight] as? Int ?? 0
+            )
+        }
+
+        let resized = try await exportedSize(ExportRecipe(maxLongEdge: 512), name: "resized.jpg")
+        try require(resized.0 == 512 && abs(resized.1 - 341) <= 1, "长边 512 导出尺寸异常：\(resized)")
+        let tiff = try await exportedSize(
+            ExportRecipe(format: .tiff, bitDepth: .sixteen, maxLongEdge: 600),
+            name: "resized.tif"
+        )
+        try require(tiff.0 == 600 && tiff.1 == 400, "长边 600 TIFF 导出尺寸异常：\(tiff)")
+        let notEnlarged = try await exportedSize(ExportRecipe(maxLongEdge: 4_096), name: "full.jpg")
+        try require(notEnlarged.0 == 1_200 && notEnlarged.1 == 800, "小图不应被放大导出：\(notEnlarged)")
+        print("✓ 长边尺寸导出（JPEG/16-bit TIFF、不放大）检查通过")
     }
 
     private static func verifyPublicColorCheckerGroundTruth(at sourceURL: URL) async throws {

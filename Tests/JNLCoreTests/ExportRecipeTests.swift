@@ -44,4 +44,23 @@ struct ExportRecipeTests {
         )
         #expect(decoded == source)
     }
+
+    @Test("Long-edge limits clamp, never enlarge and decode from older queues")
+    func longEdgeLimits() throws {
+        #expect(ExportRecipe(maxLongEdge: 10).normalized.maxLongEdge == 256)
+        #expect(ExportRecipe(maxLongEdge: 99_999).normalized.maxLongEdge == 30_000)
+        #expect(ExportRecipe(maxLongEdge: nil).downscaleFactor(width: 6_000, height: 4_000) == 1)
+
+        let sharing = ExportRecipe(maxLongEdge: 2_048)
+        #expect(sharing.downscaleFactor(width: 6_144, height: 4_096) == 2_048.0 / 6_144.0)
+        #expect(sharing.downscaleFactor(width: 1_200, height: 800) == 1)
+
+        let legacy = Data(#"{"format":"jpeg","bitDepth":8,"colorSpace":"sRGB","jpegQuality":0.9,"filenameSuffix":"-JNL"}"#.utf8)
+        let decoded = try JSONDecoder().decode(ExportRecipe.self, from: legacy)
+        #expect(decoded.maxLongEdge == nil)
+        #expect(decoded.jpegQuality == 0.9)
+
+        let roundTrip = try JSONDecoder().decode(ExportRecipe.self, from: JSONEncoder().encode(sharing))
+        #expect(roundTrip == sharing)
+    }
 }

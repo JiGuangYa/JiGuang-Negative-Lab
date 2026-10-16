@@ -69,6 +69,15 @@ struct JiGuangNegativeLabApp: App {
             LibraryCommands(store: store)
         }
 
+        Window("JiGuang Negative Lab 快捷键", id: "shortcuts") {
+            KeyboardShortcutsView()
+                .padding(20)
+                .frame(width: 520)
+        }
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+
         Settings {
             SettingsView()
                 .environmentObject(store)
@@ -82,6 +91,7 @@ struct JiGuangNegativeLabApp: App {
 private struct LibraryCommands: Commands {
     @ObservedObject var store: LibraryStore
     @FocusedValue(\.workspaceLayout) private var layout
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -403,9 +413,13 @@ private struct LibraryCommands: Commands {
 
         CommandGroup(replacing: .help) {
             Button("JiGuang Negative Lab 快捷键") {
-                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+                openWindow(id: "shortcuts")
             }
             .keyboardShortcut("/", modifiers: .command)
+
+            Button("打开图库文件夹") {
+                NSWorkspace.shared.activateFileViewerSelecting([store.libraryFolderURL])
+            }
         }
     }
 

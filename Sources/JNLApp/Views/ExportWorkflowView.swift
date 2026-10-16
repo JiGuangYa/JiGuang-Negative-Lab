@@ -11,6 +11,19 @@ struct ExportSetupView: View {
 
             Form {
                 Section("输出文件") {
+                    LabeledContent("快速配方") {
+                        HStack(spacing: 8) {
+                            Button("分享 JPEG") {
+                                store.exportRecipe = ExportRecipe.standardJPEG
+                            }
+                            Button("归档 16-bit TIFF") {
+                                store.exportRecipe = ExportRecipe.archivalTIFF
+                            }
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                    }
+
                     Picker("格式", selection: $store.exportRecipe.format) {
                         ForEach(ExportFileFormat.allCases) { format in
                             Text(format.title).tag(format)
@@ -44,6 +57,13 @@ struct ExportSetupView: View {
                                     .monospacedDigit()
                                     .frame(width: 42, alignment: .trailing)
                             }
+                        }
+                    }
+
+                    Picker("输出尺寸", selection: $store.exportRecipe.maxLongEdge) {
+                        Text("原始尺寸").tag(Int?.none)
+                        ForEach(ExportRecipe.longEdgePresets, id: \.self) { edge in
+                            Text("长边 \(edge) px").tag(Int?.some(edge))
                         }
                     }
 
@@ -94,7 +114,7 @@ struct ExportSetupView: View {
             }
             .padding(16)
         }
-        .frame(width: 560, height: store.exportRecipe.format == .jpeg ? 560 : 520)
+        .frame(width: 580, height: store.exportRecipe.format == .jpeg ? 640 : 600)
         .background(.ultraThinMaterial)
     }
 
@@ -130,7 +150,7 @@ struct ExportQueueView: View {
                 ContentUnavailableView {
                     Label("导出队列为空", systemImage: "tray")
                 } description: {
-                    Text("从底部工具栏选择“导出”即可添加任务。")
+                    Text("在工具栏点按“导出”或按 ⇧⌘E 即可添加任务。")
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -340,6 +360,7 @@ extension ExportColorSpace {
 extension ExportRecipe {
     var summary: String {
         let depth = format == .tiff ? " · \(bitDepth.rawValue)-bit" : ""
-        return "\(format.title)\(depth) · \(colorSpace.title)"
+        let size = normalized.maxLongEdge.map { " · 长边 \($0) px" } ?? ""
+        return "\(format.title)\(depth) · \(colorSpace.title)\(size)"
     }
 }

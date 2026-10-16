@@ -253,8 +253,17 @@ final class LibraryStore: ObservableObject {
         return customColorLooks.first { $0.id == id }
     }
 
+    /// The roll that owns the selected photo. In cross-roll collections such
+    /// as 全部照片 this differs from the last roll opened in the sidebar.
+    var selectedAssetRoll: FilmRoll? {
+        guard let selectedAssetID, let location = location(of: selectedAssetID) else {
+            return selectedRoll
+        }
+        return rolls[location.roll]
+    }
+
     var selectedFilmStockProfile: FilmStockProfile? {
-        guard let name = selectedRoll?.filmStock else { return nil }
+        guard let name = selectedAssetRoll?.filmStock else { return nil }
         return FilmStockProfileCatalog.profile(named: name)
     }
 
@@ -423,7 +432,15 @@ final class LibraryStore: ObservableObject {
 
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !query.isEmpty {
-            assets = assets.filter { $0.filename.localizedCaseInsensitiveContains(query) }
+            // Match the filename, or the owning roll's name or film stock.
+            let matchingRollIndices = Set(rolls.indices.filter {
+                rolls[$0].name.localizedCaseInsensitiveContains(query)
+                    || rolls[$0].filmStock.localizedCaseInsensitiveContains(query)
+            })
+            assets = assets.filter { asset in
+                asset.filename.localizedCaseInsensitiveContains(query)
+                    || location(of: asset.id).map { matchingRollIndices.contains($0.roll) } == true
+            }
         }
         if libraryFilter.isActive {
             assets = assets.filter(libraryFilter.matches)
@@ -1583,13 +1600,13 @@ final class LibraryStore: ObservableObject {
     func setSelectedFilmStock(_ profileID: String) {
         guard
             let profile = FilmStockProfileCatalog.profile(id: profileID),
-            let selectedRollID,
-            let index = rolls.firstIndex(where: { $0.id == selectedRollID })
+            let rollID = selectedAssetRoll?.id,
+            let index = rolls.firstIndex(where: { $0.id == rollID })
         else { return }
         registerUndo("设置胶片型号")
         rolls[index].filmStock = profile.name
         saveLibrary()
-        statusMessage = "当前胶卷已标记为 \(profile.name)"
+        statusMessage = "“\(rolls[index].name)”已标记为 \(profile.name)"
     }
 
     func applySelectedFilmStockRecommendation() {

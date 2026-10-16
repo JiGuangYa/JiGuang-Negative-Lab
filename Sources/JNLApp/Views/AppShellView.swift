@@ -25,7 +25,7 @@ struct AppShellView: View {
                 }
         }
         .navigationSplitViewStyle(.balanced)
-        .searchable(text: $store.searchText, placement: .toolbar, prompt: "搜索文件名")
+        .searchable(text: $store.searchText, placement: .toolbar, prompt: "搜索文件名、胶卷或型号")
         .background(WindowReader(window: $hostWindow))
         .modifier(LibraryKeyboardShortcuts(window: hostWindow))
         .onAppear { store.undoManager = undoManager }

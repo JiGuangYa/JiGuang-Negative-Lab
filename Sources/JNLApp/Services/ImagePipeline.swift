@@ -646,6 +646,7 @@ actor ImagePipeline {
             sourceFlatFieldRevision: source.flatFieldRevision
         )
         let colorSpace = outputColorSpace(for: recipe.colorSpace)
+        let output = resizedForExport(rendered.image, recipe: recipe)
 
         switch recipe.format {
         case .jpeg:
@@ -653,14 +654,14 @@ actor ImagePipeline {
                 rawValue: kCGImageDestinationLossyCompressionQuality as String
             )
             try context.writeJPEGRepresentation(
-                of: rendered.image,
+                of: output,
                 to: destination,
                 colorSpace: colorSpace,
                 options: [qualityKey: recipe.jpegQuality]
             )
         case .tiff:
             try context.writeTIFFRepresentation(
-                of: rendered.image,
+                of: output,
                 to: destination,
                 format: recipe.bitDepth == .sixteen ? .RGBA16 : .RGBA8,
                 colorSpace: colorSpace,
@@ -668,6 +669,25 @@ actor ImagePipeline {
             )
         }
         try Task.checkCancellation()
+    }
+
+    /// Full-quality render, then a Lanczos downsample to the recipe's long
+    /// edge. Decoding stays at full resolution (no RAW draft mode) so small
+    /// exports keep full demosaic quality.
+    private func resizedForExport(_ image: CIImage, recipe: ExportRecipe) -> CIImage {
+        let extent = image.extent
+        let scale = recipe.downscaleFactor(width: extent.width, height: extent.height)
+        guard scale < 1 else { return image }
+        let normalized = image.transformed(
+            by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY)
+        )
+        let scaled = normalized.applyingFilter(
+            "CILanczosScaleTransform",
+            parameters: [kCIInputScaleKey: scale, kCIInputAspectRatioKey: 1]
+        )
+        let width = max(1, (extent.width * scale).rounded())
+        let height = max(1, (extent.height * scale).rounded())
+        return scaled.cropped(to: CGRect(x: 0, y: 0, width: width, height: height))
     }
 
     private func outputColorSpace(for colorSpace: ExportColorSpace) -> CGColorSpace {

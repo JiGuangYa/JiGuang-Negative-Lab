@@ -224,8 +224,8 @@ struct InspectorView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 7) {
-                    metadataLine("胶卷", store.rolls.first(where: { $0.assets.contains(where: { $0.id == asset.id }) })?.name ?? "—")
-                    metadataLine("型号", store.selectedRoll?.filmStock ?? "—")
+                    metadataLine("胶卷", store.selectedAssetRoll?.name ?? "—")
+                    metadataLine("型号", store.selectedAssetRoll?.filmStock ?? "—")
                     metadataLine("格式", asset.url.pathExtension.uppercased())
                     metadataLine("尺寸", sizeDescription)
                     metadataLine("相机", store.metadata.camera.isEmpty ? "未知相机" : store.metadata.camera)
@@ -567,7 +567,7 @@ struct InspectorView: View {
 
             if calibration?.hasAnyManualReference(for: flatFieldRevision) == true {
                 HStack(spacing: 6) {
-                    Button("同步到本卷 \(store.selectedRoll?.assets.count ?? 0) 张") {
+                    Button("同步到本卷 \(store.selectedAssetRoll?.assets.count ?? 0) 张") {
                         store.synchronizeDensityCalibrationToCurrentRoll()
                     }
                     .buttonStyle(.glass)
@@ -634,7 +634,7 @@ struct InspectorView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "film.stack")
                         .foregroundStyle(AppTheme.accent)
-                    Text(store.selectedFilmStockProfile?.name ?? store.selectedRoll?.filmStock ?? "选择胶片型号")
+                    Text(store.selectedFilmStockProfile?.name ?? store.selectedAssetRoll?.filmStock ?? "选择胶片型号")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(AppTheme.label)
                         .lineLimit(1)
@@ -648,7 +648,7 @@ struct InspectorView: View {
                 .jnlGlass(cornerRadius: 9, interactive: true)
             }
             .menuStyle(.borderlessButton)
-            .disabled(store.selectedRoll == nil)
+            .disabled(store.selectedAssetRoll == nil)
             .accessibilityLabel("当前胶片型号：\(store.selectedFilmStockProfile?.name ?? "未识别")")
 
             if let profile = store.selectedFilmStockProfile {
@@ -1419,6 +1419,30 @@ struct InspectorView: View {
             }
 
             let entries = store.selectedAsset?.adjustments.resolvedLocalAdjustments ?? []
+            if entries.isEmpty,
+               store.selectedAsset?.adjustments.neutralWhiteBalance == nil,
+               store.spatialEditingMode == .none {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("区域白平衡", systemImage: "eyedropper")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text("在主体画幅内点选一块有细节的中性灰或白色区域，JNL 会计算 RGB 增益并可调整强度。")
+                    Label("径向蒙版", systemImage: "circle.dotted")
+                        .font(.system(size: 12, weight: .semibold))
+                        .padding(.top, 4)
+                    Text("每张最多 \(RadialLocalAdjustment.maximumCount) 个可羽化椭圆蒙版，单独调整曝光、对比度、饱和度与冷暖。可在大图上直接拖动中心和右下控制点。")
+                    if store.selectedAsset?.isConverted != true {
+                        Label("请先一键去色罩，再进行局部校正。", systemImage: "info.circle")
+                            .foregroundStyle(.orange)
+                            .padding(.top, 4)
+                    }
+                }
+                .font(.system(size: 11))
+                .foregroundStyle(AppTheme.secondaryLabel)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .jnlPanel(cornerRadius: 11)
+            }
             if !entries.isEmpty {
                 VStack(spacing: 5) {
                     ForEach(entries) { entry in

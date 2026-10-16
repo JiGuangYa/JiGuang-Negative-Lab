@@ -1,3 +1,4 @@
+import AppKit
 import JNLCore
 import SwiftUI
 
@@ -9,6 +10,21 @@ private final class PreviewViewportState: ObservableObject {
     @Published var committedPanOffset: CGSize = .zero
     @Published var guideDragStart: NormalizedRect?
     @Published var maskDragStart: RadialMask?
+    /// Fitted (zoom 1) size of the photo; bounds panning at higher zooms.
+    var fittedSize: CGSize = .zero
+
+    /// Keeps the zoomed photo covering its fitted frame so it can never be
+    /// dragged or scrolled out of view.
+    func clampedPan(_ offset: CGSize, zoom: CGFloat? = nil) -> CGSize {
+        let scale = zoom ?? zoomScale
+        guard scale > 1, fittedSize.width > 0, fittedSize.height > 0 else { return .zero }
+        let maxX = fittedSize.width * (scale - 1) / 2
+        let maxY = fittedSize.height * (scale - 1) / 2
+        return CGSize(
+            width: min(maxX, max(-maxX, offset.width)),
+            height: min(maxY, max(-maxY, offset.height))
+        )
+    }
 }
 
 struct FilmPreviewView: View {
@@ -120,8 +136,7 @@ struct FilmPreviewView: View {
                                 if viewport.zoomScale > 1.01 {
                                     resetViewport()
                                 } else {
-                                    viewport.zoomScale = 2
-                                    viewport.committedZoomScale = 2
+                                    setZoom(2)
                                 }
                             }
                         }
@@ -129,7 +144,13 @@ struct FilmPreviewView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
                 .shadow(color: .black.opacity(0.48), radius: 18, y: 7)
+                .onChange(of: fittedSize, initial: true) { _, size in
+                    viewport.fittedSize = size
+                    viewport.panOffset = viewport.clampedPan(viewport.panOffset)
+                    viewport.committedPanOffset = viewport.panOffset
+                }
             }
+            .background(PreviewScrollMonitor(handler: handleScroll))
         } else if let asset = store.selectedAsset, store.isSourceMissing(asset) {
             ContentUnavailableView {
                 Label("原片已离线", systemImage: "externaldrive.badge.exclamationmark")
@@ -726,14 +747,12 @@ struct FilmPreviewView: View {
         MagnifyGesture()
             .onChanged { value in
                 viewport.zoomScale = min(6, max(1, viewport.committedZoomScale * value.magnification))
-                if viewport.zoomScale <= 1 { viewport.panOffset = .zero }
+                viewport.panOffset = viewport.clampedPan(viewport.committedPanOffset)
             }
             .onEnded { _ in
                 viewport.committedZoomScale = viewport.zoomScale
-                if viewport.zoomScale <= 1 {
-                    viewport.panOffset = .zero
-                    viewport.committedPanOffset = .zero
-                }
+                viewport.panOffset = viewport.clampedPan(viewport.panOffset)
+                viewport.committedPanOffset = viewport.panOffset
             }
     }
 
@@ -743,10 +762,10 @@ struct FilmPreviewView: View {
                 guard viewport.zoomScale > 1,
                       !store.isEditingFilmAperture,
                       !store.isSpatialEditing else { return }
-                viewport.panOffset = CGSize(
+                viewport.panOffset = viewport.clampedPan(CGSize(
                     width: viewport.committedPanOffset.width + value.translation.width,
                     height: viewport.committedPanOffset.height + value.translation.height
-                )
+                ))
             }
             .onEnded { _ in
                 viewport.committedPanOffset = viewport.panOffset
@@ -772,10 +791,30 @@ struct FilmPreviewView: View {
     private func setZoom(_ value: CGFloat) {
         viewport.zoomScale = min(6, max(1, value))
         viewport.committedZoomScale = viewport.zoomScale
-        if viewport.zoomScale <= 1 {
-            viewport.panOffset = .zero
-            viewport.committedPanOffset = .zero
+        viewport.panOffset = viewport.clampedPan(viewport.panOffset)
+        viewport.committedPanOffset = viewport.panOffset
+    }
+
+    /// Trackpad two-finger scrolling pans a zoomed photo; ⌘-scroll or a
+    /// mouse wheel zooms. Unzoomed trackpad scrolling is left to the system.
+    private func handleScroll(_ event: NSEvent) -> Bool {
+        guard store.previewImage != nil,
+              !store.isEditingFilmAperture,
+              store.spatialEditingMode != .radialMask else { return false }
+        let commandHeld = event.modifierFlags.contains(.command)
+        if commandHeld || !event.hasPreciseScrollingDeltas {
+            let delta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY / 120 : event.scrollingDeltaY / 12
+            guard delta != 0 else { return true }
+            setZoom(viewport.zoomScale * exp(delta))
+            return true
         }
+        guard viewport.zoomScale > 1.01 else { return false }
+        viewport.panOffset = viewport.clampedPan(CGSize(
+            width: viewport.panOffset.width + event.scrollingDeltaX,
+            height: viewport.panOffset.height + event.scrollingDeltaY
+        ))
+        viewport.committedPanOffset = viewport.panOffset
+        return true
     }
 
     private func resetViewport() {
@@ -785,5 +824,51 @@ struct FilmPreviewView: View {
         viewport.committedPanOffset = .zero
         viewport.guideDragStart = nil
         viewport.maskDragStart = nil
+    }
+}
+
+/// Delivers scroll-wheel and trackpad scroll events that land on the preview.
+/// SwiftUI has no scroll-wheel modifier on macOS, so a local monitor is
+/// scoped to this view's window and bounds; unhandled events pass through.
+private struct PreviewScrollMonitor: NSViewRepresentable {
+    let handler: @MainActor (NSEvent) -> Bool
+
+    func makeNSView(context: Context) -> MonitorView {
+        let view = MonitorView()
+        view.handler = handler
+        return view
+    }
+
+    func updateNSView(_ view: MonitorView, context: Context) {
+        view.handler = handler
+    }
+
+    final class MonitorView: NSView {
+        var handler: (@MainActor (NSEvent) -> Bool)?
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                nonisolated(unsafe) let event = event
+                let handled = MainActor.assumeIsolated { () -> Bool in
+                    guard let self, let window = self.window, event.window === window,
+                          window.attachedSheet == nil else { return false }
+                    let point = self.convert(event.locationInWindow, from: nil)
+                    guard self.bounds.contains(point) else { return false }
+                    return self.handler?(event) ?? false
+                }
+                return handled ? nil : event
+            }
+        }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        isolated deinit {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+        }
     }
 }
