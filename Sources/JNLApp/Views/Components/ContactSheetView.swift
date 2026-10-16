@@ -16,6 +16,11 @@ struct ContactSheetView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(AppTheme.panel)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if store.isLibraryWriteProtected {
+                readOnlyBanner
+            }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             footer
         }
@@ -263,6 +268,28 @@ struct ContactSheetView: View {
 
     // MARK: Footer and empty states
 
+    private var readOnlyBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "lock.fill")
+                .foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("图库只读")
+                    .font(.callout.weight(.semibold))
+                Text("原图库文件无法读取，本次修改不会保存。")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.secondaryLabel)
+            }
+            Spacer(minLength: 8)
+            Button("恢复图库…") { store.presentLibraryRecovery() }
+                .buttonStyle(.glassProminent)
+                .controlSize(.small)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .glassEffect(.regular.tint(.orange.opacity(0.12)), in: .rect(cornerRadius: 12))
+        .padding(10)
+    }
+
     private var footer: some View {
         HStack(spacing: 10) {
             Text(selectionSummary)
@@ -317,6 +344,7 @@ struct ContactSheetView: View {
                 if store.selectedSection != .trash {
                     Button("导入胶片…") { store.importWithPanel() }
                         .buttonStyle(.glassProminent)
+                        .disabled(store.isBatchRunning)
                 }
             }
         }

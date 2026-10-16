@@ -220,7 +220,6 @@ struct InspectorView: View {
                     .font(.system(size: 13))
                     .padding(10)
                     .jnlPanel(cornerRadius: 11)
-                    .disabled(store.isBatchRunning)
                 }
 
                 VStack(alignment: .leading, spacing: 7) {

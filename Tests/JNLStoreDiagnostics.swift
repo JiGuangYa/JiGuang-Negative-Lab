@@ -179,20 +179,30 @@ struct JNLStoreDiagnostics {
         try require(queue.lastRecipe.maxLongEdge == 2_048, "默认导出尺寸未保存")
         store.exportRecipe.maxLongEdge = nil
 
-        // A running batch refuses other undoable edits, and one undo reverts
-        // the whole batch.
+        // While a batch runs, culling marks still work with their own
+        // field-scoped undo; whole-library edits are refused visibly; one
+        // undo later reverts the whole batch without touching the marks.
         await store.selectSection(.allPhotos)
         try await waitUntil("全部照片") { store.filteredAssets.count == 4 }
         let unconvertedBefore = store.unconvertedCount
         store.selectAllVisible()
         step(undo) { store.startBatchConversion() }
         try require(store.isBatchRunning, "批处理未启动")
-        let ratingBeforeBatchEdit = store.asset(id: ids[2])?.rating
         await store.selectAsset(ids[2])
-        store.setRating(5)
-        try require(store.asset(id: ids[2])?.rating == ratingBeforeBatchEdit, "批处理中不应接受可撤销的编辑")
+        let ratingBeforeBatchEdit = store.asset(id: ids[2])?.rating
+        step(undo) { store.setRating(5) }
+        try require(store.asset(id: ids[2])?.rating == 5, "批处理中应允许评分")
+        let exposureBefore = store.asset(id: ids[2])?.adjustments.exposure
+        store.setExposure(1.7) // outside a group: any undo registration would raise
+        try require(store.asset(id: ids[2])?.adjustments.exposure == exposureBefore, "批处理中不应接受整库可撤销编辑")
+        try require(store.showingError != nil, "批处理中拒绝编辑时应明确提示")
+        store.showingError = nil
         try await waitUntil("批处理完成", timeout: .seconds(60)) { !store.isBatchRunning }
-        try require(store.unconvertedCount < unconvertedBefore, "批处理未转换任何照片")
+        let unconvertedAfterBatch = store.unconvertedCount
+        try require(unconvertedAfterBatch < unconvertedBefore, "批处理未转换任何照片")
+        undo.undo()
+        try require(store.asset(id: ids[2])?.rating == ratingBeforeBatchEdit, "撤销评分失败")
+        try require(store.unconvertedCount == unconvertedAfterBatch, "撤销评分不应还原批处理结果")
         undo.undo()
         try await waitUntil("撤销批处理") { store.unconvertedCount == unconvertedBefore }
         await store.selectRoll(store.rolls[0].id)
@@ -223,9 +233,18 @@ struct JNLStoreDiagnostics {
         try require(recovering.rolls.isEmpty, "损坏图库应先以空图库打开")
         try require(recovering.isLibraryWriteProtected, "损坏图库应进入写保护")
         try require(recovering.libraryLoadFailure?.backupDate != nil, "应识别可用的图库备份")
+        recovering.keepLibraryReadOnly()
+        try require(recovering.libraryLoadFailure == nil && recovering.isLibraryWriteProtected, "只读后应保持写保护")
+        recovering.sortOrder = .importNewest
+        recovering.libraryFilter.favoritesOnly = true
+        recovering.clearLibraryFilter()
+        await recovering.importURLs(images)
         recovering.flushPendingSave()
         let bytesAfterFlush = try Data(contentsOf: brokenLibrary)
         try require(bytesAfterFlush == brokenBytes, "写保护期间不应覆盖原图库")
+        try require(recovering.hasUnsavedReadOnlyChanges, "只读期间的修改应被标记为未保存")
+        recovering.presentLibraryRecovery()
+        try require(recovering.libraryLoadFailure != nil, "应能从只读状态重新打开恢复选项")
         recovering.restoreLibraryFromBackup()
         try await waitUntil("从备份恢复") { recovering.rolls.count == 1 }
         try require(!recovering.isLibraryWriteProtected, "恢复后应允许保存")

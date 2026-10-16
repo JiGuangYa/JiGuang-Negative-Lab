@@ -55,6 +55,7 @@ struct AdjustmentClipboard: Equatable {
 /// One reversible state of the library. Value semantics keep snapshots cheap:
 /// unchanged rolls and assets share storage with the live library.
 private struct LibraryUndoSnapshot: Sendable {
+    var takenAt: Date
     var rolls: [FilmRoll]
     /// Undo only ever re-adds LUTs (e.g. after 删除 LUT); it never removes a
     /// LUT imported later, so the catalog is merged rather than replaced.
@@ -214,7 +215,11 @@ final class LibraryStore: ObservableObject {
     private var pendingSaveTask: Task<Void, Never>?
     private var exportRecipeSaveTask: Task<Void, Never>?
     /// Set when library.json could not be read; no save may overwrite it.
-    private(set) var isLibraryWriteProtected = false
+    @Published private(set) var isLibraryWriteProtected = false
+    /// Edits were made while write-protected and will be lost on quit.
+    private(set) var hasUnsavedReadOnlyChanges = false
+    /// Kept while write-protected so the recovery alert can be reopened.
+    private var libraryRecoveryInfo: LibraryLoadFailure?
     private var isLoadingExportQueue = false
     private var assetLocations: [UUID: AssetLocation] = [:]
     private var assetLocationsAreValid = false
@@ -414,10 +419,16 @@ final class LibraryStore: ObservableObject {
 
     var batchConversionCandidates: [FilmAsset] {
         guard selectedSection != .trash else { return [] }
-        if selectedAssetIDs.count > 1 {
+        if hasMultipleSelection {
             return selectedAssets.filter { !$0.isConverted && !isSourceMissing($0) }
         }
         return filteredAssets.filter { !$0.isConverted && !isSourceMissing($0) }
+    }
+
+    /// True when more than one visible photo is selected; batch actions then
+    /// apply to the selection instead of the whole collection.
+    var hasMultipleSelection: Bool {
+        effectiveSelectionIDs.count > 1
     }
 
     var isBatchRunning: Bool { batchState.isRunning }
@@ -623,6 +634,8 @@ final class LibraryStore: ObservableObject {
         selectedRollID = id
         selectedSection = .roll
         searchText = ""
+        // Resetting the search may have scheduled a debounced render.
+        invalidatePreviewRendering()
         selectedAssetID = selectedRoll?.assets.first(where: { $0.trashedAt == nil })?.id
         selectedAssetIDs = Set(selectedAssetID.map { [$0] } ?? [])
         selectionAnchorID = selectedAssetID
@@ -640,6 +653,7 @@ final class LibraryStore: ObservableObject {
         invalidateWhiteBalanceSampling()
         selectedSection = section
         searchText = ""
+        invalidatePreviewRendering()
         isShowingOriginal = false
         thumbnails.removeAll(keepingCapacity: true)
 
@@ -710,7 +724,16 @@ final class LibraryStore: ObservableObject {
         await renderSelectedPreview()
     }
 
+    /// Refuses whole-library edits up front while a batch runs, so no panel
+    /// or dialog is filled in only to be discarded.
+    private func refuseDuringBatch(_ action: String) -> Bool {
+        guard isBatchRunning else { return false }
+        showingError = "批量去色罩进行中，请在完成或取消后再\(action)。"
+        return true
+    }
+
     func importWithPanel() {
+        guard !refuseDuringBatch("导入") else { return }
         let panel = NSOpenPanel()
         panel.title = "导入胶片翻拍文件"
         panel.prompt = "导入"
@@ -724,6 +747,7 @@ final class LibraryStore: ObservableObject {
     }
 
     func importFlatFieldWithPanel() {
+        guard !refuseDuringBatch("导入平场") else { return }
         guard !isImportingFlatField, let asset = selectedAsset,
               let rollIndex = rollIndex(containing: asset.id) else {
             showingError = "请先选择一个胶卷中的照片"
@@ -842,6 +866,7 @@ final class LibraryStore: ObservableObject {
     }
 
     func importURLs(_ urls: [URL]) async {
+        guard !refuseDuringBatch("导入") else { return }
         let files = urls.flatMap(expandURL).filter(isSupported)
         guard !files.isEmpty else {
             showingError = "没有找到支持的 RAW、JPEG、PNG、HEIC 或 TIFF 文件。"
@@ -1107,9 +1132,7 @@ final class LibraryStore: ObservableObject {
     }
 
     func resetSelected() {
-        let ids = selectedAssetIDs.isEmpty
-            ? Set(selectedAssetID.map { [$0] } ?? [])
-            : selectedAssetIDs
+        let ids = effectiveSelectionIDs
         guard !ids.isEmpty else { return }
         invalidateWhiteBalanceSampling()
         isShowingOriginal = false
@@ -1273,7 +1296,10 @@ final class LibraryStore: ObservableObject {
                 statusMessage = "密度参考未应用"
                 return
             }
-            guard registerUndo(mode == .densityFilmBase ? "Dmin 片基取样" : "Dmax 片头取样") else { return }
+            guard registerUndo(mode == .densityFilmBase ? "Dmin 片基取样" : "Dmax 片头取样") else {
+                finishSpatialEditing(silent: true)
+                return
+            }
             mutateAsset(asset.id) { storedAsset in
                 storedAsset.adjustments.negativeConversionMethod = .densityV1
                 storedAsset.adjustments.densityCalibration = calibration
@@ -1422,7 +1448,10 @@ final class LibraryStore: ObservableObject {
                     snapshot: asset,
                     expectedFlatFieldRevision: expectedFlatFieldRevision
                   ) else { return }
-            guard registerUndo("区域白平衡取样") else { return }
+            guard registerUndo("区域白平衡取样") else {
+                finishSpatialEditing(silent: true)
+                return
+            }
             mutateAsset(asset.id) { storedAsset in
                 storedAsset.adjustments.neutralWhiteBalance = correction
                 storedAsset.isEdited = true
@@ -2123,6 +2152,7 @@ final class LibraryStore: ObservableObject {
     }
 
     func renameRollWithPrompt(_ id: UUID) {
+        guard !refuseDuringBatch("重命名胶卷") else { return }
         guard let index = rolls.firstIndex(where: { $0.id == id }) else { return }
 
         let field = NSTextField(string: rolls[index].name)
@@ -2148,6 +2178,7 @@ final class LibraryStore: ObservableObject {
     }
 
     func relinkRollWithPanel(_ id: UUID) {
+        guard !refuseDuringBatch("重新定位原片") else { return }
         guard let rollIndex = rolls.firstIndex(where: { $0.id == id }) else { return }
 
         let panel = NSOpenPanel()
@@ -2289,7 +2320,7 @@ final class LibraryStore: ObservableObject {
 
     func toggleFavorite(_ id: UUID) {
         guard asset(withID: id) != nil else { return }
-        guard registerUndo("收藏") else { return }
+        registerMarksUndo("收藏", ids: [id])
         mutateAsset(id) { $0.isFavorite.toggle() }
         saveLibrary()
     }
@@ -2298,7 +2329,7 @@ final class LibraryStore: ObservableObject {
         let ids = effectiveSelectionIDs
         let rating = min(5, max(0, value))
         guard !ids.isEmpty, ids.contains(where: { asset(withID: $0)?.rating != rating }) else { return }
-        guard registerUndo(rating == 0 ? "清除评分" : "评为 \(rating) 星") else { return }
+        registerMarksUndo(rating == 0 ? "清除评分" : "评为 \(rating) 星", ids: ids)
         for id in ids {
             mutateAsset(id) { $0.rating = rating }
         }
@@ -2309,6 +2340,13 @@ final class LibraryStore: ObservableObject {
     func selectAllVisible() {
         invalidateWhiteBalanceSampling()
         let ids = filteredAssets.map(\.id)
+        guard !ids.isEmpty else {
+            selectedAssetIDs.removeAll()
+            selectedAssetID = nil
+            selectionAnchorID = nil
+            clearPreview(message: "没有可选择的照片")
+            return
+        }
         selectedAssetIDs = Set(ids)
         selectedAssetID = selectedAssetID.flatMap { ids.contains($0) ? $0 : nil } ?? ids.first
         selectionAnchorID = ids.first
@@ -3764,10 +3802,11 @@ final class LibraryStore: ObservableObject {
         } catch {
             rolls = []
             isLibraryWriteProtected = true
-            libraryLoadFailure = LibraryLoadFailure(
+            libraryRecoveryInfo = LibraryLoadFailure(
                 message: "“\(url.lastPathComponent)”可能已损坏、由更新版本的 JNL 写入，或磁盘暂时无法读取。原文件保持原样，未做任何修改；在你选择之前，JNL 不会保存图库。原片不受影响。\n\n（\(error.localizedDescription)）",
                 backupDate: decodableBackup()?.date
             )
+            libraryLoadFailure = libraryRecoveryInfo
         }
     }
 
@@ -3835,7 +3874,10 @@ final class LibraryStore: ObservableObject {
 
     private func writeLibrary() {
         pendingSaveTask = nil
-        guard !isLibraryWriteProtected else { return }
+        guard !isLibraryWriteProtected else {
+            hasUnsavedReadOnlyChanges = true
+            return
+        }
         do {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -3939,7 +3981,9 @@ extension LibraryStore {
         snapshotRolls: [FilmRoll]? = nil
     ) -> Bool {
         if isBatchRunning {
-            statusMessage = "批量去色罩进行中，完成或取消后再修改"
+            let message = "批量去色罩进行中，请在完成或取消后再修改。评分、色标和收藏不受影响。"
+            statusMessage = message
+            if showingError == nil { showingError = message }
             return false
         }
         guard !isApplyingUndoSnapshot, let undoManager else { return true }
@@ -3965,6 +4009,7 @@ extension LibraryStore {
 
     private func makeUndoSnapshot() -> LibraryUndoSnapshot {
         LibraryUndoSnapshot(
+            takenAt: .now,
             rolls: rolls,
             colorLooks: customColorLooks,
             selectedRollID: selectedRollID,
@@ -4008,9 +4053,17 @@ extension LibraryStore {
             current.rolls.map { ($0.id, $0.flatFieldProfile?.effectiveRenderRevision) },
             uniquingKeysWith: { first, _ in first }
         )
+        // LUT catalog: re-add looks the snapshot had (undo of 删除 LUT) and
+        // drop looks that existed when the snapshot was taken but were absent
+        // from it (redo of 删除 LUT). Looks imported later are never removed.
         let knownLookIDs = Set(customColorLooks.map(\.id))
+        let snapshotLookIDs = Set(snapshot.colorLooks.map(\.id))
         let restoredLooks = snapshot.colorLooks.filter { !knownLookIDs.contains($0.id) }
-        if !restoredLooks.isEmpty {
+        let deletedLookIDs = Set(customColorLooks.filter {
+            !snapshotLookIDs.contains($0.id) && $0.importedAt <= snapshot.takenAt
+        }.map(\.id))
+        if !restoredLooks.isEmpty || !deletedLookIDs.isEmpty {
+            customColorLooks.removeAll { deletedLookIDs.contains($0.id) }
             customColorLooks.append(contentsOf: restoredLooks)
             sortColorLooks()
             saveColorLooks()
@@ -4031,10 +4084,12 @@ extension LibraryStore {
             selectedRollID = rolls.first?.id
         }
         selectedSection = snapshot.selectedSection
-        var selection = snapshot.selectedAssetIDs.intersection(liveIDs)
         let visibleIDs = filteredAssets.map(\.id)
-        let primary = snapshot.selectedAssetID.flatMap { liveIDs.contains($0) ? $0 : nil }
-            ?? selection.first
+        let visibleSet = Set(visibleIDs)
+        // Only restore what the current search and filters show.
+        var selection = snapshot.selectedAssetIDs.intersection(liveIDs).intersection(visibleSet)
+        let primary = snapshot.selectedAssetID.flatMap { visibleSet.contains($0) ? $0 : nil }
+            ?? visibleIDs.first(where: selection.contains)
             ?? visibleIDs.first
         if selection.isEmpty, let primary { selection = [primary] }
         selectedAssetIDs = selection
@@ -4151,7 +4206,7 @@ extension LibraryStore {
         let ids = effectiveSelectionIDs
         guard !ids.isEmpty else { return }
         let makeFavorite = !selectionIsFavorite
-        guard registerUndo(makeFavorite ? "收藏" : "取消收藏") else { return }
+        registerMarksUndo(makeFavorite ? "收藏" : "取消收藏", ids: ids)
         for id in ids {
             mutateAsset(id) { $0.isFavorite = makeFavorite }
         }
@@ -4166,7 +4221,7 @@ extension LibraryStore {
         let ids = effectiveSelectionIDs
         guard !ids.isEmpty else { return }
         let target: FilmColorLabel = selectionColorLabel == label && label != .none ? .none : label
-        guard registerUndo(target == .none ? "清除色标" : "色标：\(target.title)") else { return }
+        registerMarksUndo(target == .none ? "清除色标" : "色标：\(target.title)", ids: ids)
         for id in ids {
             mutateAsset(id) { $0.colorLabel = target.rawValue }
         }
@@ -4250,6 +4305,7 @@ extension LibraryStore {
     /// Opens the roll, selects every visible photo and starts batch conversion.
     func convertRoll(_ id: UUID) async {
         guard !isBatchRunning else { return }
+        clearLibraryFilter()
         await selectRoll(id)
         selectAllVisible()
         startBatchConversion()
@@ -4258,6 +4314,7 @@ extension LibraryStore {
     /// Opens the roll, selects its developed, online photos and shows export
     /// settings. Undeveloped or offline frames are skipped and reported.
     func exportRoll(_ id: UUID) async {
+        clearLibraryFilter()
         await selectRoll(id)
         let visible = filteredAssets
         let exportable = visible.filter { $0.isConverted && !isSourceMissing($0) }
@@ -4280,13 +4337,15 @@ extension LibraryStore {
 extension LibraryStore {
     /// Loads library.backup.json after keeping a copy of the unreadable file.
     func restoreLibraryFromBackup() {
-        guard libraryLoadFailure != nil, let backup = decodableBackup() else { return }
+        guard isLibraryWriteProtected, let backup = decodableBackup() else { return }
         guard preserveUnreadableLibrary() != nil else {
             showingError = "无法保留原图库文件的副本，已取消恢复以免覆盖它。"
             return
         }
         libraryLoadFailure = nil
+        libraryRecoveryInfo = nil
         isLibraryWriteProtected = false
+        hasUnsavedReadOnlyChanges = false
         rolls = backup.rolls.filter { !$0.assets.isEmpty }
         writeLibrary()
         undoManager?.removeAllActions()
@@ -4299,13 +4358,18 @@ extension LibraryStore {
 
     /// Starts an empty catalog after keeping a copy of the unreadable file.
     func startNewLibraryAfterLoadFailure() {
-        guard libraryLoadFailure != nil else { return }
+        guard isLibraryWriteProtected else { return }
         guard let preserved = preserveUnreadableLibrary() else {
             showingError = "无法保留原图库文件的副本，图库保持只读以免覆盖它。"
             return
         }
         libraryLoadFailure = nil
+        libraryRecoveryInfo = nil
         isLibraryWriteProtected = false
+        hasUnsavedReadOnlyChanges = false
+        // Persist now (including anything imported while read-only) so the
+        // unreadable file is replaced and the alert does not return.
+        writeLibrary()
         statusMessage = "已开始新的图库，原文件保留为“\(preserved.lastPathComponent)”"
     }
 
@@ -4313,6 +4377,13 @@ extension LibraryStore {
     func keepLibraryReadOnly() {
         libraryLoadFailure = nil
         statusMessage = "图库只读：本次修改不会保存，原文件保持不变"
+    }
+
+    /// Reopens the recovery choices from the read-only banner or File menu.
+    func presentLibraryRecovery() {
+        guard isLibraryWriteProtected else { return }
+        libraryLoadFailure = libraryRecoveryInfo
+            ?? LibraryLoadFailure(message: "图库文件无法读取。", backupDate: decodableBackup()?.date)
     }
 }
 
@@ -4408,5 +4479,65 @@ extension LibraryStore {
         detailPreviewGeneration &+= 1
         detailPreviewLongEdge = 0
         if detailPreviewImage != nil { detailPreviewImage = nil }
+    }
+}
+
+// MARK: - Field-scoped undo for culling marks
+
+/// Rating, color label and favorite of one photo. Batch conversion never
+/// writes these, so their undo can be scoped to just these fields and stays
+/// safe — and allowed — while a batch is running.
+private struct AssetMarks: Sendable, Equatable {
+    var rating: Int
+    var colorLabel: Int
+    var isFavorite: Bool
+
+    init(_ asset: FilmAsset) {
+        rating = asset.rating
+        colorLabel = asset.colorLabel
+        isFavorite = asset.isFavorite
+    }
+}
+
+extension LibraryStore {
+    fileprivate func registerMarksUndo(_ actionName: String, ids: Set<UUID>) {
+        guard !isApplyingUndoSnapshot, let undoManager else { return }
+        lastUndoCoalescingKey = nil
+        let before = currentMarks(for: ids)
+        undoManager.registerUndo(withTarget: self) { store in
+            MainActor.assumeIsolated {
+                store.applyMarks(before, actionName: actionName)
+            }
+        }
+        undoManager.setActionName(actionName)
+    }
+
+    private func currentMarks(for ids: Set<UUID>) -> [UUID: AssetMarks] {
+        var marks: [UUID: AssetMarks] = [:]
+        for id in ids {
+            if let asset = asset(withID: id) { marks[id] = AssetMarks(asset) }
+        }
+        return marks
+    }
+
+    private func applyMarks(_ marks: [UUID: AssetMarks], actionName: String) {
+        let isUndoing = undoManager?.isUndoing == true
+        let current = currentMarks(for: Set(marks.keys))
+        undoManager?.registerUndo(withTarget: self) { store in
+            MainActor.assumeIsolated {
+                store.applyMarks(current, actionName: actionName)
+            }
+        }
+        undoManager?.setActionName(actionName)
+        lastUndoCoalescingKey = nil
+        for (id, value) in marks {
+            mutateAsset(id) { asset in
+                asset.rating = value.rating
+                asset.colorLabel = value.colorLabel
+                asset.isFavorite = value.isFavorite
+            }
+        }
+        saveLibrary()
+        statusMessage = (isUndoing ? "已撤销：" : "已重做：") + actionName
     }
 }

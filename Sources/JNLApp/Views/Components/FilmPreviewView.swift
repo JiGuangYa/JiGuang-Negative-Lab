@@ -730,7 +730,6 @@ struct FilmPreviewView: View {
                     .padding(.horizontal, 10)
                     .frame(height: 34)
                     .glassEffect(.regular.interactive(), in: .capsule)
-                    .disabled(store.isBatchRunning)
                 }
             }
         }

@@ -40,8 +40,16 @@ final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        store?.flushPendingSave()
-        return .terminateNow
+        guard let store else { return .terminateNow }
+        store.flushPendingSave()
+        guard store.isLibraryWriteProtected, store.hasUnsavedReadOnlyChanges else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "图库处于只读状态"
+        alert.informativeText = "原图库文件无法读取，本次会话中的导入和修改不会保存。可以先“恢复图库…”从备份恢复或开始新图库。"
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "取消")
+        alert.addButton(withTitle: "仍要退出")
+        return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -99,6 +107,7 @@ private struct LibraryCommands: Commands {
                 store.importWithPanel()
             }
             .keyboardShortcut("i", modifiers: .command)
+            .disabled(store.isBatchRunning)
         }
 
         CommandGroup(after: .saveItem) {
@@ -112,6 +121,13 @@ private struct LibraryCommands: Commands {
                 store.isShowingExportQueue = true
             }
             .keyboardShortcut("j", modifiers: [.command, .shift])
+
+            if store.isLibraryWriteProtected {
+                Divider()
+                Button("恢复图库…") {
+                    store.presentLibraryRecovery()
+                }
+            }
         }
 
         CommandGroup(after: .pasteboard) {
@@ -418,7 +434,7 @@ private struct LibraryCommands: Commands {
     }
 
     private var canMark: Bool {
-        store.selectedAsset != nil && store.selectedSection != .trash && !store.isBatchRunning
+        store.selectedAsset != nil && store.selectedSection != .trash
     }
 
     private var pasteTitle: String {

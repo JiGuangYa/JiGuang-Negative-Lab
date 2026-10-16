@@ -24,7 +24,9 @@ struct AppShellView: View {
                     "无法读取图库",
                     isPresented: Binding(
                         get: { store.libraryLoadFailure != nil },
-                        set: { if !$0, store.libraryLoadFailure != nil { store.keepLibraryReadOnly() } }
+                        // Dismissal only hides the alert; recovery actions do
+                        // not depend on it and the banner can reopen it.
+                        set: { if !$0 { store.libraryLoadFailure = nil } }
                     ),
                     presenting: store.libraryLoadFailure
                 ) { failure in
@@ -85,6 +87,7 @@ struct AppShellView: View {
             Text(store.showingError ?? "")
         }
         .dropDestination(for: URL.self) { urls, _ in
+            guard !store.isBatchRunning else { return false }
             Task { await store.importURLs(urls) }
             return true
         }
@@ -161,7 +164,7 @@ struct AppShellView: View {
     }
 
     private var batchConversionTitle: String {
-        if store.selectedAssetIDs.count > 1 { return "批量去色罩所选 \(store.batchConversionCandidates.count) 张" }
+        if store.hasMultipleSelection { return "批量去色罩所选 \(store.batchConversionCandidates.count) 张" }
         return store.selectedSection == .roll
             ? "批量去色罩本卷 \(store.batchConversionCandidates.count) 张"
             : "批量去色罩当前相簿 \(store.batchConversionCandidates.count) 张"
@@ -329,6 +332,8 @@ private struct LibraryKeyboardShortcuts: ViewModifier {
             Task { await store.selectBoundaryAsset(last: true) }
             return true
         case 51, 117: // ⌫ / ⌦ — soft delete; undoable and never touches the original
+            // Holding the key must not walk through the roll trashing photos.
+            if event.isARepeat { return true }
             guard !extending, store.selectedSection != .trash, store.selectedAssetCount > 0,
                   !store.isBatchRunning, !store.isSpatialEditing, !store.isEditingFilmAperture
             else { return false }
@@ -339,7 +344,8 @@ private struct LibraryKeyboardShortcuts: ViewModifier {
         }
 
         guard !extending, let key = event.charactersIgnoringModifiers?.lowercased().first else { return false }
-        let canMark = store.selectedAsset != nil && store.selectedSection != .trash && !store.isBatchRunning
+        // Marks have field-scoped undo, so culling continues during a batch.
+        let canMark = store.selectedAsset != nil && store.selectedSection != .trash
         switch key {
         case "0", "1", "2", "3", "4", "5":
             guard canMark, let value = key.wholeNumberValue else { return false }

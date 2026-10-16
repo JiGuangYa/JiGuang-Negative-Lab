@@ -73,10 +73,12 @@ struct SidebarView: View {
                 } label: {
                     Label("导入胶片", systemImage: "plus")
                 }
-                .help("导入胶片（⌘I）")
+                .help(store.isBatchRunning ? "批量去色罩进行中，完成后再导入" : "导入胶片（⌘I）")
+                .disabled(store.isBatchRunning)
             }
         }
         .dropDestination(for: URL.self) { urls, _ in
+            guard !store.isBatchRunning else { return false }
             Task { await store.importURLs(urls) }
             return true
         }
@@ -135,7 +137,9 @@ struct SidebarView: View {
             .disabled(store.isBatchRunning || !roll.assets.contains { $0.trashedAt == nil && $0.isConverted })
             Divider()
             Button("重命名…") { store.renameRollWithPrompt(roll.id) }
+                .disabled(store.isBatchRunning)
             Button("重新定位原片文件夹…") { store.relinkRollWithPanel(roll.id) }
+                .disabled(store.isBatchRunning)
             if let folder = roll.sourceFolder {
                 Button("在访达中显示文件夹") {
                     NSWorkspace.shared.activateFileViewerSelecting([folder])
@@ -145,6 +149,7 @@ struct SidebarView: View {
             Button("从图库移除…", role: .destructive) {
                 store.removeRollWithConfirmation(roll.id)
             }
+            .disabled(store.isBatchRunning)
         }
     }
 }
