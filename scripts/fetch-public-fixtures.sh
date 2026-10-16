@@ -3,6 +3,7 @@ set -euo pipefail
 
 project_dir="${0:A:h:h}"
 cache_dir="$project_dir/Tests/.fixture-cache"
+pixel_digest="$project_dir/scripts/png-pixel-digest.py"
 mkdir -p "$cache_dir"
 
 download_verified() {
@@ -30,6 +31,7 @@ download_verified() {
   local actual_sha256
   actual_sha256=$(shasum -a "$digest_bits" "$temporary" | awk '{print $1}')
   if [[ "$actual_bytes" != "$expected_bytes" || "$actual_sha256" != "$expected_digest" ]]; then
+    rm -f "$temporary"
     print -u2 "素材校验失败：$(basename "$destination")"
     print -u2 "bytes $actual_bytes / $expected_bytes"
     print -u2 "sha$digest_bits $actual_sha256 / $expected_digest"
@@ -39,17 +41,47 @@ download_verified() {
   print "✓ 已下载并校验 $(basename "$destination")"
 }
 
-download_verified \
+# Wikimedia re-renders thumbnails from the immutable original and refreshes
+# PNG metadata (tIME/tEXt/eXIf) each time, so whole-file hashes drift while the
+# image stays identical. Preview fixtures are therefore pinned by a digest of
+# the decoded pixels; the original files below keep their exact SHA-1 pins.
+download_pixel_verified() {
+  local url="$1"
+  local destination="$2"
+  local expected_pixel_digest="$3"
+
+  if [[ -f "$destination" ]]; then
+    local cached_digest
+    cached_digest=$(python3 "$pixel_digest" "$destination" 2>/dev/null || true)
+    if [[ "$cached_digest" == "$expected_pixel_digest" ]]; then
+      print "✓ 已校验 $(basename "$destination")"
+      return
+    fi
+  fi
+
+  local temporary="$destination.part"
+  curl --fail --location --retry 3 --output "$temporary" "$url"
+  local actual_digest
+  actual_digest=$(python3 "$pixel_digest" "$temporary" || true)
+  if [[ "$actual_digest" != "$expected_pixel_digest" ]]; then
+    rm -f "$temporary"
+    print -u2 "素材像素校验失败：$(basename "$destination")"
+    print -u2 "pixel-sha256 ${actual_digest:-<无法解码>} / $expected_pixel_digest"
+    return 1
+  fi
+  mv -f "$temporary" "$destination"
+  print "✓ 已下载并按像素校验 $(basename "$destination")"
+}
+
+download_pixel_verified \
   "https://upload.wikimedia.org/wikipedia/commons/thumb/b/bf/KodakEktar100GrainScan04.tif/lossless-page1-960px-KodakEktar100GrainScan04.tif.png" \
   "$cache_dir/KodakEktar100GrainScan04-960.png" \
-  "3917388" \
-  "5f151b90387ac217671b71d2a17ce2f52d0ececa8aee4421d1ac9b85cf114cb9"
+  "a130e815fe5aae055c2df2b34b4f13866a674c42f7ac97b84571cd9652ad53ae"
 
-download_verified \
+download_pixel_verified \
   "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c9/DirtPath_colorChecker_source_RAW-Export.png/960px-DirtPath_colorChecker_source_RAW-Export.png" \
   "$cache_dir/DirtPath-colorchecker-960.png" \
-  "6775911" \
-  "1c1d235194285fd8d58ea21f8a8db03187aa10bdf6d2d6f2c78a253840f9df4b"
+  "dd7cd8abce7ea9ee0924ca2d69af2ab3d93b2c87b359a7735cd7af74b99fa8f3"
 
 if [[ "${1:-}" == "--full" ]]; then
   download_verified \

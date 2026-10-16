@@ -8,10 +8,14 @@ catalog in `manifest.json` pins two CC0 sources from Wikimedia Commons:
   truth.
 
 Run `./scripts/fetch-public-fixtures.sh` to download the compact 960 px files
-into the ignored `Tests/.fixture-cache` directory. Every download is checked by
-both byte count and SHA-256 before it replaces the local cache. Run with
+into the ignored `Tests/.fixture-cache` directory. Wikimedia periodically
+re-renders these thumbnails and refreshes their PNG metadata (`tIME`, `tEXt`,
+`eXIf`) without changing the image, so each preview is pinned by
+`pixelSHA256`: a SHA-256 of the decoded, unfiltered scanlines computed by
+`scripts/png-pixel-digest.py` (Python standard library only). A download that
+does not decode to exactly the pinned pixels never replaces the local cache. Run with
 `--full` only for manual/nightly memory testing of the two roughly 160 MB
-originals.
+originals; those immutable originals keep exact byte-count and SHA-1 pins.
 
 The real Ektar scan is a uniform medium-density grain sample. It validates TIFF
 decode, precision, orange-mask statistics, infrared-alpha isolation and memory;

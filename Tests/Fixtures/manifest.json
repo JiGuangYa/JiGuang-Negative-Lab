@@ -19,9 +19,9 @@
         "path": "Tests/.fixture-cache/KodakEktar100GrainScan04-960.png",
         "width": 960,
         "height": 625,
-        "bytes": 3917388,
-        "sha256": "5f151b90387ac217671b71d2a17ce2f52d0ececa8aee4421d1ac9b85cf114cb9",
-        "verifiedAt": "2026-08-24"
+        "verifiedAt": "2026-10-16",
+        "pixelSHA256": "a130e815fe5aae055c2df2b34b4f13866a674c42f7ac97b84571cd9652ad53ae",
+        "pixelDigest": "scripts/png-pixel-digest.py"
       },
       "notes": "16-bit RGBA; channel four is an infrared dust scan, not transparency. Uniform medium density is suitable for decode, grain, precision and IR-alpha tests, not scene-color accuracy."
     },
@@ -43,9 +43,9 @@
         "path": "Tests/.fixture-cache/DirtPath-colorchecker-960.png",
         "width": 960,
         "height": 1440,
-        "bytes": 6775911,
-        "sha256": "1c1d235194285fd8d58ea21f8a8db03187aa10bdf6d2d6f2c78a253840f9df4b",
-        "verifiedAt": "2026-08-24"
+        "verifiedAt": "2026-10-16",
+        "pixelSHA256": "dd7cd8abce7ea9ee0924ca2d69af2ab3d93b2c87b359a7735cd7af74b99fa8f3",
+        "pixelDigest": "scripts/png-pixel-digest.py"
       },
       "notes": "16-bit RGB ColorChecker scene used only to generate deterministic synthetic C-41 negatives with known ground truth."
     }
