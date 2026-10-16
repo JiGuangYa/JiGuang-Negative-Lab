@@ -217,7 +217,8 @@ struct JNLStoreDiagnostics {
         try JSONEncoder().encode([roll]).write(to: brokenRoot.appendingPathComponent("library.backup.json"))
         configureEnvironment(root: brokenRoot, library: brokenLibrary)
         let recovering = LibraryStore()
-        recovering.undoManager = UndoManager()
+        let recoveringUndo = UndoManager()
+        recovering.undoManager = recoveringUndo
         try await waitUntil("损坏图库处理") { recovering.libraryLoadFailure != nil }
         try require(recovering.rolls.isEmpty, "损坏图库应先以空图库打开")
         try require(recovering.isLibraryWriteProtected, "损坏图库应进入写保护")
@@ -233,6 +234,7 @@ struct JNLStoreDiagnostics {
         try require(preserved.count == 1, "恢复前应保留原图库副本")
         let restored = try JSONDecoder().decode([FilmRoll].self, from: Data(contentsOf: brokenLibrary))
         try require(restored.first?.assets.count == ids.count, "恢复的图库未写回")
+        try require(!recoveringUndo.canUndo, "从备份恢复后不应保留旧图库的撤销记录")
         print("✓ 损坏图库写保护、保留原文件并可从备份恢复")
         print("✓ JNL Store Diagnostics 全部通过")
     }
