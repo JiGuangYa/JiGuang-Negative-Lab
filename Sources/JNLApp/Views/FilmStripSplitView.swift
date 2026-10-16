@@ -169,15 +169,14 @@ struct FilmStripSplitView: View {
                 Divider().overlay(AppTheme.divider)
 
                 controls
-                    .frame(width: 286)
+                    .frame(width: 304)
             }
 
             Divider().overlay(AppTheme.divider)
             footer
         }
-        .frame(width: 940, height: 660)
+        .frame(width: 980, height: 680)
         .background(AppTheme.canvas)
-        .preferredColorScheme(.dark)
     }
 
     private var header: some View {
@@ -196,7 +195,7 @@ struct FilmStripSplitView: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(AppTheme.label)
                 Text(draft.sourceFilename)
-                    .font(.system(size: 10.5))
+                    .font(.system(size: 12))
                     .foregroundStyle(AppTheme.secondaryLabel)
                     .lineLimit(1)
             }
@@ -204,7 +203,7 @@ struct FilmStripSplitView: View {
             Spacer()
             if draft.isBatch {
                 Label("批量 \(draft.targetCount) 张", systemImage: "square.stack.3d.up.fill")
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(AppTheme.accent)
                     .padding(.horizontal, 10)
                     .frame(height: 28)
@@ -225,7 +224,7 @@ struct FilmStripSplitView: View {
             usable ? "识别 \(draft.automaticSegmentation.frames.count) 格 · \(confidence)%" : "未稳定识别 · 需检查",
             systemImage: usable ? "checkmark.seal.fill" : "exclamationmark.triangle.fill"
         )
-        .font(.system(size: 10.5, weight: .semibold))
+        .font(.system(size: 12, weight: .semibold))
         .foregroundStyle(usable ? AppTheme.success : Color.orange)
         .padding(.horizontal, 10)
         .frame(height: 28)
@@ -252,7 +251,7 @@ struct FilmStripSplitView: View {
             .padding(20)
 
             Label("点选画格后可直接拖动四边；原片保持不变，导出时才全尺寸渲染。", systemImage: "lock.shield")
-                .font(.system(size: 9.5))
+                .font(.system(size: 11))
                 .foregroundStyle(AppTheme.tertiaryLabel)
                 .padding(.horizontal, 20)
                 .padding(.bottom, 12)
@@ -307,7 +306,7 @@ struct FilmStripSplitView: View {
     private var templateControls: some View {
         VStack(alignment: .leading, spacing: 7) {
             Text("分帧模板")
-                .font(.system(size: 10.5, weight: .medium))
+                .font(.system(size: 12, weight: .medium))
 
             HStack(spacing: 8) {
                 Menu {
@@ -381,7 +380,7 @@ struct FilmStripSplitView: View {
                     ? "viewfinder"
                     : "slider.horizontal.3"
             )
-            .font(.system(size: 10.5, weight: .medium))
+            .font(.system(size: 12, weight: .medium))
             .foregroundStyle(
                 draft.automaticSegmentation.hasUsableFrames
                     ? AppTheme.secondaryLabel
@@ -389,7 +388,7 @@ struct FilmStripSplitView: View {
             )
 
             Text("识别结果是起点；拖动任意一边后会自动转为手动调整，并保留其他画格不变。")
-                .font(.system(size: 9.5))
+                .font(.system(size: 11))
                 .foregroundStyle(AppTheme.tertiaryLabel)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -401,7 +400,7 @@ struct FilmStripSplitView: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 7) {
                 Text("长条方向")
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
                 Picker(
                     "长条方向",
                     selection: Binding(get: { state.axis }, set: { state.setAxis($0) })
@@ -415,18 +414,18 @@ struct FilmStripSplitView: View {
 
             HStack {
                 Text("画格数量")
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
                 Spacer()
                 Stepper(
                     value: Binding(get: { state.frameCount }, set: { state.setFrameCount($0) }),
                     in: 2...24
                 ) {
                     Text("\(state.frameCount)")
-                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
                 }
                 .labelsHidden()
                 Text("\(state.frameCount) 格")
-                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
                     .frame(width: 38, alignment: .trailing)
             }
 
@@ -451,7 +450,7 @@ struct FilmStripSplitView: View {
                     .fontDesign(.monospaced)
                     .foregroundStyle(AppTheme.secondaryLabel)
             }
-            .font(.system(size: 9.5, weight: .medium))
+            .font(.system(size: 11, weight: .medium))
             Slider(
                 value: Binding(
                     get: { state[keyPath: keyPath] },
@@ -467,7 +466,7 @@ struct FilmStripSplitView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Label("画格精细边界", systemImage: "rectangle.dashed")
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                 Spacer()
                 Picker(
                     "正在调整的画格",
@@ -486,7 +485,7 @@ struct FilmStripSplitView: View {
             }
 
             Text("边界滑杆是拖动操作的键盘与 VoiceOver 替代方式；相邻画格不会交叉。")
-                .font(.system(size: 9.5))
+                .font(.system(size: 11))
                 .foregroundStyle(AppTheme.tertiaryLabel)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -502,7 +501,7 @@ struct FilmStripSplitView: View {
                     .fontDesign(.monospaced)
                     .foregroundStyle(AppTheme.secondaryLabel)
             }
-            .font(.system(size: 9.5, weight: .medium))
+            .font(.system(size: 11, weight: .medium))
             Slider(
                 value: Binding(
                     get: { state.edgeValue(edge) },
@@ -521,11 +520,11 @@ struct FilmStripSplitView: View {
         HStack(spacing: 10) {
             if draft.replacingFrameCount > 0 {
                 Label("将替换现有 \(draft.replacingFrameCount) 个画格", systemImage: "arrow.triangle.2.circlepath")
-                    .font(.system(size: 9.5, weight: .medium))
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(Color.orange)
             } else if draft.isBatch {
                 Label("同一布局应用到 \(draft.targetCount) 张长条", systemImage: "square.stack.3d.up")
-                    .font(.system(size: 9.5, weight: .medium))
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(AppTheme.secondaryLabel)
             }
             Spacer()
@@ -604,7 +603,7 @@ private struct FilmStripOverlayPreview: View {
                             )
                         if rect.width >= 30, rect.height >= 30 {
                             Text("\(frame.index)")
-                                .font(.system(size: 10, weight: .bold, design: .rounded))
+                                .font(.system(size: 11.5, weight: .bold, design: .rounded))
                                 .foregroundStyle(.white)
                                 .frame(minWidth: 22, minHeight: 22)
                                 .background(AppTheme.accent, in: Circle())
@@ -635,7 +634,7 @@ private struct FilmStripOverlayPreview: View {
             }
             .overlay {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
+                    .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
             }
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .coordinateSpace(name: Self.coordinateSpaceName)

@@ -135,7 +135,11 @@ private struct LibraryCommands: Commands {
             .disabled(!store.canPasteAdjustments)
         }
 
-        CommandGroup(replacing: .sidebar) {
+        SidebarCommands()
+
+        CommandGroup(after: .sidebar) {
+            Divider()
+
             Button(layout?.showsInspector.wrappedValue == false ? "显示检查器" : "隐藏检查器") {
                 layout?.showsInspector.wrappedValue.toggle()
             }
@@ -149,19 +153,7 @@ private struct LibraryCommands: Commands {
             .disabled(layout == nil)
 
             Toggle("显示直方图", isOn: $store.showHistogram)
-                .keyboardShortcut("h", modifiers: [.command, .option])
-
-            Divider()
-
-            Button("专注显影") {
-                guard let layout else { return }
-                let focused = layout.columnVisibility.wrappedValue == .detailOnly
-                withAnimation {
-                    layout.columnVisibility.wrappedValue = focused ? .all : .detailOnly
-                }
-            }
-            .keyboardShortcut("f", modifiers: [.command, .control, .shift])
-            .disabled(layout == nil)
+                .keyboardShortcut("h", modifiers: [.command, .shift])
 
             Divider()
         }
@@ -271,7 +263,8 @@ private struct LibraryCommands: Commands {
             Button("点选中性白平衡") {
                 store.beginNeutralWhiteBalanceSampling()
             }
-            .keyboardShortcut("w", modifiers: [.command, .option])
+            // ⌥⌘W is File › Close All (an alternate item); use ⌃⌘W.
+            .keyboardShortcut("w", modifiers: [.command, .control])
             .disabled(
                 store.selectedAsset?.isConverted != true
                     || !store.canDevelopSelection
@@ -281,7 +274,8 @@ private struct LibraryCommands: Commands {
             Button("添加径向蒙版") {
                 store.addRadialLocalAdjustment()
             }
-            .keyboardShortcut("m", modifiers: [.command, .option])
+            // ⌥⌘M is Window › Minimize All; use ⌃⌘M.
+            .keyboardShortcut("m", modifiers: [.command, .control])
             .disabled(
                 store.selectedAsset?.isConverted != true
                     || !store.canDevelopSelection

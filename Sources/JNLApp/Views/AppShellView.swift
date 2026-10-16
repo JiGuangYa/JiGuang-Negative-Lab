@@ -18,7 +18,7 @@ struct AppShellView: View {
         } content: {
             ContactSheetView()
         } detail: {
-            DetailWorkspaceView(showsFilmstrip: showsFilmstrip || columnVisibility == .detailOnly)
+            DetailWorkspaceView(showsFilmstrip: showsFilmstrip)
                 .toolbar { detailToolbar }
                 .inspector(isPresented: $showsInspector) {
                     InspectorView()
