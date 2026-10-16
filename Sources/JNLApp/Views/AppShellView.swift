@@ -350,16 +350,19 @@ private struct LibraryKeyboardShortcuts: ViewModifier {
         case "0", "1", "2", "3", "4", "5":
             guard canMark, let value = key.wholeNumberValue else { return false }
             store.setRating(value)
+            Self.advanceAfterMarking(store)
             return true
         case "6", "7", "8", "9":
             guard canMark,
                   let label = FilmColorLabel.allCases.first(where: { $0.keyboardDigit == key })
             else { return false }
             store.setColorLabel(label)
+            Self.advanceAfterMarking(store)
             return true
         case ".", "p":
             guard canMark else { return false }
             store.toggleFavoriteForSelection()
+            Self.advanceAfterMarking(store)
             return true
         case "\\":
             guard store.selectedAsset != nil, !store.isRendering else { return false }
@@ -372,6 +375,17 @@ private struct LibraryKeyboardShortcuts: ViewModifier {
         default:
             return false
         }
+    }
+
+    /// Culling mode: after marking a single photo from the keyboard, move
+    /// to the next one (Settings › 通用 › 标记后自动前进).
+    @MainActor
+    private static func advanceAfterMarking(_ store: LibraryStore) {
+        guard AppDefaults.store.bool(forKey: AutoAdvance.defaultsKey),
+              store.selectedAssetCount == 1,
+              store.hasNextAsset
+        else { return }
+        Task { await store.selectAdjacentAsset(offset: 1) }
     }
 
     private static func isEditingText(in window: NSWindow) -> Bool {

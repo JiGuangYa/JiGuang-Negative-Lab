@@ -26,6 +26,7 @@ private struct GeneralSettingsView: View {
     @AppStorage(AppAppearance.defaultsKey) private var appearance = AppAppearance.dark.rawValue
     @AppStorage(PreviewQuality.defaultsKey) private var previewQuality = PreviewQuality.standard.rawValue
     @AppStorage("JNLShowsFilmstrip") private var showsFilmstrip = false
+    @AppStorage(AutoAdvance.defaultsKey) private var autoAdvance = false
 
     var body: some View {
         Form {
@@ -37,6 +38,13 @@ private struct GeneralSettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 Text("深色环境最适合判断负片转正后的影调；浅色与跟随系统同样使用原生 Liquid Glass。")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.secondaryLabel)
+            }
+
+            Section("挑片") {
+                Toggle("用键盘评分、色标或收藏后自动前进到下一张", isOn: $autoAdvance)
+                Text("适合快速整卷挑片；只在单选时生效，鼠标点按不会跳转。")
                     .font(.caption)
                     .foregroundStyle(AppTheme.secondaryLabel)
             }
@@ -141,7 +149,7 @@ struct KeyboardShortcutsView: View {
             ("\\ 或 ⌘\\", "对比未调整原片")
         ]),
         ("标记", [
-            ("1 – 5 / 0", "评分 / 清除评分"),
+            ("1 – 5 / 0", "评分 / 清除评分（可在设置中开启自动前进）"),
             ("6 / 7 / 8 / 9", "红 / 黄 / 绿 / 蓝色标（再按清除）"),
             (". 或 P", "收藏 / 取消收藏"),
             ("⌫ 或 ⌘⌫", "移到回收站（可撤销，不删除原片）")

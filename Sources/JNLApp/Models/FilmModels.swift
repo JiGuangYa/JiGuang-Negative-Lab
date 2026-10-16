@@ -74,6 +74,12 @@ enum AppDefaults {
     }()
 }
 
+/// Culling preference: advance to the next photo after a keyboard rating,
+/// color label or favorite.
+enum AutoAdvance {
+    static let defaultsKey = "JNLAutoAdvanceAfterMarking"
+}
+
 /// Long edge of the interactive preview render. Higher values stay sharp when
 /// zoomed in, at the cost of decode time and memory.
 enum PreviewQuality: String, CaseIterable, Identifiable, Sendable {
