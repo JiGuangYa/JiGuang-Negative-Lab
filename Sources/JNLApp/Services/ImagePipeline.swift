@@ -415,7 +415,7 @@ actor ImagePipeline {
         flatFieldProfile: FlatFieldProfile? = nil,
         spacingFraction: Double = 0.22,
         maxDimension: CGFloat = 2_400
-    ) throws -> [RGBValue] {
+    ) throws -> (samples: [RGBValue], flatFieldRevision: UUID?) {
         defer { context.clearCaches() }
         try Task.checkCancellation()
         guard centers.count >= 2 else { throw ImagePipelineError.colorCheckerSampleInvalid }
@@ -446,7 +446,7 @@ actor ImagePipeline {
             }
             samples.append(linear)
         }
-        return samples
+        return (samples, source.flatFieldRevision)
     }
 
     /// A 10%-trimmed patch statistic rejects small dust spots, scratches and

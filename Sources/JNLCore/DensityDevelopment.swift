@@ -831,7 +831,8 @@ public struct DensityDevelopmentProfile: Hashable, Sendable {
         let selectedBase = manualBase?.linearRGB ?? automaticBase
         let selectedDense = manualDense?.linearRGB ?? automaticDense
         let matrix = (calibration?.crosstalkMatrix ?? .identity).validatedForDensity
-        let strength = min(1, max(0, calibration?.crosstalkStrength ?? 0))
+        // A chart calibration without an explicit strength applies fully.
+        let strength = min(1, max(0, calibration?.crosstalkStrength ?? (calibration?.channelSlope != nil ? 1 : 0)))
 
         baseLinear = selectedBase.sanitizedLinearReference
         denseLinear = selectedDense.sanitizedLinearReference

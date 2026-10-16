@@ -636,7 +636,7 @@ struct InspectorView: View {
                 }
                 .buttonStyle(.glass)
                 .controlSize(.mini)
-                .help("只复制色卡校准，各帧保留自己的 Dmin/Dmax")
+                .help("只复制色卡校准并切换到 JNL 密度显影，各帧保留自己的 Dmin/Dmax")
                 Spacer()
                 Button("清除") {
                     store.clearColorChartCalibration()

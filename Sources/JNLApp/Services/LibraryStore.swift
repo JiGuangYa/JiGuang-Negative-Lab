@@ -173,7 +173,17 @@ final class LibraryStore: ObservableObject {
     /// Geometry of the preview currently on screen. Overlays and tools map
     /// against what the user actually sees, even while a re-render is pending.
     @Published private(set) var renderedPreviewGeometry = PreviewRenderGeometry()
-    @Published var spatialEditingMode: SpatialEditingMode = .none
+    @Published var spatialEditingMode: SpatialEditingMode = .none {
+        didSet {
+            // Switching photos, undo or another tool can end chart mode
+            // directly; an in-flight sample must not outlive it.
+            if oldValue == .colorChecker, spatialEditingMode != .colorChecker {
+                colorCheckerTask?.cancel()
+                colorCheckerTask = nil
+                isCalibratingColorChecker = false
+            }
+        }
+    }
     @Published var selectedLocalAdjustmentID: UUID?
     @Published var isRendering = false
     @Published var statusMessage = "准备就绪"
@@ -1407,6 +1417,9 @@ final class LibraryStore: ObservableObject {
             var kept = asset.adjustments.densityCalibration
             kept?.filmBase = nil
             kept?.maximumDensity = nil
+            if kept?.hasColorChartCalibration != true {
+                kept = kept?.settingColorChart(matrix: nil, channelSlope: nil, strength: nil, fit: nil)
+            }
             asset.adjustments.densityCalibration = kept?.isEmpty == false ? kept : nil
             asset.isEdited = true
         }
@@ -1422,21 +1435,24 @@ final class LibraryStore: ObservableObject {
             calibration.hasAnyManualReference(for: activeFlatFieldRevision),
             let rollIndex = rolls.firstIndex(where: { $0.assets.contains(where: { $0.id == source.id }) })
         else { return }
-        let effectiveCalibration = DensityCalibration(
-            filmBase: calibration.filmBaseReference(for: activeFlatFieldRevision),
-            maximumDensity: calibration.maximumDensityReference(for: activeFlatFieldRevision),
-            crosstalkMatrix: calibration.crosstalkMatrix,
-            crosstalkStrength: calibration.crosstalkStrength
-        )
-        let shared = effectiveCalibration.withoutSpatialMarkers
+        let sharedBase = calibration.filmBaseReference(for: activeFlatFieldRevision)?.withoutSpatialMarker()
+        let sharedMaximum = calibration.maximumDensityReference(for: activeFlatFieldRevision)?.withoutSpatialMarker()
         let ids = rolls[rollIndex].assets.map(\.id)
         guard registerUndo("同步密度参考到整卷") else { return }
         for id in ids {
             mutateAsset(id) { asset in
                 asset.adjustments.negativeConversionMethod = .densityV1
                 // Keep the visible markers on the source frame; coordinates
-                // are removed only from the other frames in the roll.
-                asset.adjustments.densityCalibration = id == source.id ? calibration : shared
+                // are removed only from the other frames in the roll. Only
+                // Dmin/Dmax travel: each frame keeps its own chart calibration.
+                if id == source.id {
+                    asset.adjustments.densityCalibration = calibration
+                } else {
+                    var target = asset.adjustments.densityCalibration ?? DensityCalibration()
+                    target.filmBase = sharedBase
+                    target.maximumDensity = sharedMaximum
+                    asset.adjustments.densityCalibration = target.isEmpty ? nil : target
+                }
                 asset.isEdited = true
             }
             thumbnails.removeValue(forKey: id)
@@ -1640,11 +1656,6 @@ final class LibraryStore: ObservableObject {
         let finishedMode = spatialEditingMode
         invalidateWhiteBalanceSampling()
         invalidateDensityReferenceSampling()
-        if finishedMode == .colorChecker {
-            colorCheckerTask?.cancel()
-            colorCheckerTask = nil
-            isCalibratingColorChecker = false
-        }
         spatialEditingMode = .none
         if finishedMode == .densityFilmBase || finishedMode == .densityMaximum {
             isShowingOriginal = false
@@ -4963,40 +4974,60 @@ extension LibraryStore {
         let mapper = previewCoordinateMapper
         let sourceCenters = displayCenters.map { mapper.sourcePoint(forDisplayPoint: $0) }
         let flatField = flatFieldProfile(for: asset)
+        let flatFieldRevision = flatField?.effectiveRenderRevision
+        guard let anchors = colorChartAnchors(for: asset) else {
+            showingError = Self.colorCheckerMessage(for: ColorCheckerCalibrationError.invalidSamples)
+            return
+        }
+        let grade = asset.adjustments.gamma
         colorCheckerTask?.cancel()
         isCalibratingColorChecker = true
         statusMessage = "正在读取色卡 24 个色块…"
+        let pipeline = pipeline
         colorCheckerTask = Task { [weak self] in
-            guard let self else { return }
             do {
-                let samples = try await pipeline.sampleLinearPatches(
+                let sampled = try await pipeline.sampleLinearPatches(
                     for: asset,
                     at: sourceCenters,
                     flatFieldProfile: flatField
                 )
+                guard sampled.flatFieldRevision == flatFieldRevision else {
+                    throw ImagePipelineError.flatFieldSourceSetChanged
+                }
+                // About a thousand renders of 24 patches: keep it off the
+                // main actor.
+                let result = try await Task.detached(priority: .userInitiated) {
+                    try ColorCheckerCalibrator.solve(
+                        patchSignals: sampled.samples,
+                        base: anchors.baseLinear,
+                        dense: anchors.denseLinear,
+                        grade: grade,
+                        sourceAssetID: asset.id
+                    )
+                }.value
+                guard let self else { return }
+                isCalibratingColorChecker = false
                 guard !Task.isCancelled,
                       spatialEditingMode == .colorChecker,
-                      selectedAssetID == asset.id else { return }
-                isCalibratingColorChecker = false
-                try applyColorCheckerSamples(samples, to: asset.id)
+                      selectedAssetID == asset.id,
+                      flatFieldProfile(for: asset)?.effectiveRenderRevision == flatFieldRevision
+                else { return }
+                storeColorChart(result, for: asset.id)
                 spatialEditingMode = .none
-            } catch is CancellationError {
-                isCalibratingColorChecker = false
             } catch {
+                guard let self else { return }
                 isCalibratingColorChecker = false
-                guard selectedAssetID == asset.id else { return }
+                guard !(error is CancellationError), !Task.isCancelled, selectedAssetID == asset.id else { return }
                 showingError = Self.colorCheckerMessage(for: error)
                 statusMessage = "色卡校准未应用"
             }
         }
     }
 
-    /// Solves and stores the calibration for `id` from 24 linear samples in
-    /// chart order. Dmin/Dmax stay automatic or manual as they were.
-    func applyColorCheckerSamples(_ samples: [RGBValue], to id: FilmAsset.ID) throws {
-        guard let asset = asset(withID: id),
-              let analysis = (id == selectedAssetID ? filmAnalysis : nil) ?? asset.filmAnalysis
-        else { throw ColorCheckerCalibrationError.invalidSamples }
+    /// The Dmin/Dmax anchors a chart is fitted against: the frame's own,
+    /// ignoring any existing chart calibration.
+    private func colorChartAnchors(for asset: FilmAsset) -> DensityDevelopmentProfile? {
+        guard let analysis = (asset.id == selectedAssetID ? filmAnalysis : nil) ?? asset.filmAnalysis else { return nil }
         let anchors = DensityDevelopmentProfile(
             analysis: analysis,
             calibration: asset.adjustments.densityCalibration?.settingColorChart(
@@ -5005,7 +5036,15 @@ extension LibraryStore {
             sourceFlatFieldRevision: flatFieldProfile(for: asset)?.effectiveRenderRevision,
             rollReference: rollDensityReference(for: asset)
         )
-        guard anchors.isValid else { throw ColorCheckerCalibrationError.invalidSamples }
+        return anchors.isValid ? anchors : nil
+    }
+
+    /// Solves and stores the calibration for `id` from 24 linear samples in
+    /// chart order. Dmin/Dmax stay automatic or manual as they were.
+    func applyColorCheckerSamples(_ samples: [RGBValue], to id: FilmAsset.ID) throws {
+        guard let asset = asset(withID: id), let anchors = colorChartAnchors(for: asset) else {
+            throw ColorCheckerCalibrationError.invalidSamples
+        }
         let result = try ColorCheckerCalibrator.solve(
             patchSignals: samples,
             base: anchors.baseLinear,
@@ -5013,6 +5052,10 @@ extension LibraryStore {
             grade: asset.adjustments.gamma,
             sourceAssetID: id
         )
+        storeColorChart(result, for: id)
+    }
+
+    private func storeColorChart(_ result: ColorCheckerCalibrator.Result, for id: FilmAsset.ID) {
         guard registerUndo("色卡校准") else { return }
         mutateAsset(id) { stored in
             stored.adjustments.negativeConversionMethod = .densityV1

@@ -172,6 +172,11 @@ public enum ColorCheckerCalibrator {
             green: 1,
             blue: unnormalized.slope.blue * sums[1] / sums[2]
         )
+        // The renderer only uses a calibration it can apply without floors;
+        // refuse anything it would silently ignore.
+        guard [slope.red, slope.blue].allSatisfy({ $0.isFinite && $0 > 0.2 && $0 < 5 }),
+              matrix.applying(to: range).green >= DensityDevelopmentProfile.minimumDensityRange
+        else { throw .poorFit(meanDeltaE: .infinity) }
 
         let calibrated = densities.map {
             render(
