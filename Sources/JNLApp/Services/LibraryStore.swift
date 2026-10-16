@@ -4066,3 +4066,34 @@ extension LibraryStore {
         app.requestUserAttention(.informationalRequest)
     }
 }
+
+// MARK: - Whole-roll actions
+
+extension LibraryStore {
+    /// Opens the roll, selects every visible photo and starts batch conversion.
+    func convertRoll(_ id: UUID) async {
+        guard !isBatchRunning else { return }
+        await selectRoll(id)
+        selectAllVisible()
+        startBatchConversion()
+    }
+
+    /// Opens the roll, selects its developed, online photos and shows export
+    /// settings. Undeveloped or offline frames are skipped and reported.
+    func exportRoll(_ id: UUID) async {
+        await selectRoll(id)
+        let visible = filteredAssets
+        let exportable = visible.filter { $0.isConverted && !isSourceMissing($0) }
+        guard let first = exportable.first else {
+            showingError = "这卷胶片还没有可导出的照片。请先批量去色罩，并确认原片在线。"
+            return
+        }
+        await selectAsset(first.id)
+        selectedAssetIDs = Set(exportable.map(\.id))
+        let skipped = visible.count - exportable.count
+        exportSelection()
+        if skipped > 0 {
+            statusMessage = "将导出 \(exportable.count) 张，已跳过 \(skipped) 张未去色罩或离线的照片"
+        }
+    }
+}

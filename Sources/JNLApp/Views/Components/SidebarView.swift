@@ -125,6 +125,15 @@ struct SidebarView: View {
         .accessibilityLabel("胶卷 \(roll.name)，\(activeCount) 张\(hasMissing ? "，部分原片离线" : "")")
         .accessibilityHint("打开胶卷；更多操作请使用快捷菜单")
         .contextMenu {
+            Button("批量去色罩本卷") {
+                Task { await store.convertRoll(roll.id) }
+            }
+            .disabled(store.isBatchRunning || !roll.assets.contains { $0.trashedAt == nil && !$0.isConverted })
+            Button("导出整卷…") {
+                Task { await store.exportRoll(roll.id) }
+            }
+            .disabled(store.isBatchRunning || !roll.assets.contains { $0.trashedAt == nil && $0.isConverted })
+            Divider()
             Button("重命名…") { store.renameRollWithPrompt(roll.id) }
             Button("重新定位原片文件夹…") { store.relinkRollWithPanel(roll.id) }
             if let folder = roll.sourceFolder {
