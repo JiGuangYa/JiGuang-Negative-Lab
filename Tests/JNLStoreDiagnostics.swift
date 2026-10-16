@@ -88,6 +88,20 @@ struct JNLStoreDiagnostics {
         undo.undo()
         try require(store.selectedAsset?.adjustments.straightenDegrees == 2.5, "撤销清除拉直失败")
 
+        // The level line corrects relative to the angle on screen, and a
+        // horizontal flip mirrors the straighten direction.
+        try await waitUntil("拉直预览") { store.renderedPreviewGeometry.straightenDegrees == 2.5 }
+        store.beginStraightenLine()
+        step(undo) {
+            store.applyStraightenLine(dx: 200, dy: 200 * tan(2 * Double.pi / 180))
+        }
+        try require(store.selectedAsset?.adjustments.straightenDegrees == 0.5, "画线拉直应相对屏幕上的角度校正")
+        step(undo) { store.flipSelectionHorizontally() }
+        try require(store.selectedAsset?.adjustments.straightenDegrees == -0.5, "水平翻转应镜像拉直方向")
+        undo.undo()
+        undo.undo()
+        try require(store.selectedAsset?.adjustments.straightenDegrees == 2.5, "撤销画线拉直失败")
+
         // Copy settings from frame 1 and paste the standard groups onto frame 2.
         step(undo) {
             store.setExposure(1.1)

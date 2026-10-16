@@ -43,7 +43,7 @@ struct ThumbnailImageView: View {
                     .accessibilityHidden(true)
             }
         }
-        .task(id: ThumbnailTaskID(assetID: assetID, isMissing: image == nil)) {
+        .task(id: ThumbnailTaskID(assetID: assetID, isMissing: image == nil, sourceMissing: sourceMissing)) {
             guard image == nil, !sourceMissing else { return }
             await load()
         }
@@ -53,4 +53,6 @@ struct ThumbnailImageView: View {
 private struct ThumbnailTaskID: Hashable {
     var assetID: UUID
     var isMissing: Bool
+    /// Reconnecting a drive must retry cells first shown while offline.
+    var sourceMissing: Bool
 }

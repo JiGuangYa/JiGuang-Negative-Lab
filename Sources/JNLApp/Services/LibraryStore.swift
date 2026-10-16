@@ -47,6 +47,12 @@ final class ThumbnailCache: ObservableObject {
     @Published var images: [UUID: NSImage] = [:]
 }
 
+/// How the on-screen preview was rendered.
+struct PreviewRenderGeometry: Equatable {
+    var isOriginal = false
+    var straightenDegrees = 0.0
+}
+
 /// Copied development settings waiting to be pasted onto other frames.
 /// Why the catalog could not be opened, and whether a backup can restore it.
 struct LibraryLoadFailure: Equatable {
@@ -149,7 +155,14 @@ final class LibraryStore: ObservableObject {
     @Published var filmBase = FilmBaseColor.fallback
     @Published var filmAnalysis: FilmAnalysis?
     @Published var showFilmAnalysisOverlay = false
-    @Published var isEditingFilmAperture = false
+    @Published var isEditingFilmAperture = false {
+        // Aperture editing shows the level frame; entering or leaving it
+        // must re-render whenever the photo is straightened.
+        didSet { if oldValue != isEditingFilmAperture { refreshPreviewIfGeometryStale() } }
+    }
+    /// Geometry of the preview currently on screen. Overlays and tools map
+    /// against what the user actually sees, even while a re-render is pending.
+    @Published private(set) var renderedPreviewGeometry = PreviewRenderGeometry()
     @Published var spatialEditingMode: SpatialEditingMode = .none
     @Published var selectedLocalAdjustmentID: UUID?
     @Published var isRendering = false
@@ -386,7 +399,7 @@ final class LibraryStore: ObservableObject {
     var isSpatialEditing: Bool { spatialEditingMode != .none }
 
     var previewCoordinateMapper: PreviewCoordinateMapper {
-        if isShowingOriginal {
+        if renderedPreviewGeometry.isOriginal {
             return PreviewCoordinateMapper()
         }
         let adjustments = selectedAsset?.adjustments ?? .neutral
@@ -401,7 +414,7 @@ final class LibraryStore: ObservableObject {
             sourceViewport: viewport,
             quarterTurns: adjustments.rotationQuarterTurns ?? 0,
             horizontallyFlipped: adjustments.isHorizontallyFlipped == true,
-            straightenDegrees: isEditingFilmAperture ? 0 : adjustments.resolvedStraightenDegrees,
+            straightenDegrees: renderedPreviewGeometry.straightenDegrees,
             // Straightening keeps the aspect ratio, so the rendered preview's
             // aspect is the oriented image's aspect.
             displayAspect: size.height > 0 ? Double(size.width / size.height) : 1
@@ -1410,6 +1423,7 @@ final class LibraryStore: ObservableObject {
         invalidateDensityReferenceSampling()
         isShowingOriginal = false
         isEditingFilmAperture = false
+        refreshPreviewIfGeometryStale()
         spatialEditingMode = .neutralWhiteBalance
         statusMessage = "在主体画幅内点选有细节的中性灰或白色区域"
     }
@@ -1573,6 +1587,7 @@ final class LibraryStore: ObservableObject {
         spatialEditingMode = .radialMask
         isEditingFilmAperture = false
         isShowingOriginal = false
+        refreshPreviewIfGeometryStale()
         statusMessage = "正在编辑局部蒙版"
     }
 
@@ -1992,21 +2007,15 @@ final class LibraryStore: ObservableObject {
         finishSpatialEditing(silent: true)
         showFilmAnalysisOverlay = true
         isEditingFilmAperture = true
-        statusMessage = "拖动画幅边界，或使用右侧四边滑杆"
         // Edges are edited on the level, uncropped frame so all four handles
-        // stay reachable whatever the straighten angle.
-        if selectedAsset?.adjustments.resolvedStraightenDegrees != 0 {
-            schedulePreviewRender()
-        }
+        // stay reachable whatever the straighten angle (see the didSet).
+        statusMessage = "拖动画幅边界，或使用右侧四边滑杆"
     }
 
     func finishManualApertureEditing() {
         guard isEditingFilmAperture else { return }
         isEditingFilmAperture = false
         statusMessage = filmAnalysis?.isManuallyAdjusted == true ? "手动画幅已保存" : "保持自动画幅"
-        if selectedAsset?.adjustments.resolvedStraightenDegrees != 0 {
-            schedulePreviewRender()
-        }
     }
 
     func setManualAperture(_ aperture: NormalizedRect) {
@@ -2121,6 +2130,9 @@ final class LibraryStore: ObservableObject {
         guard registerUndo("水平翻转") else { return }
         updateSelectedAssets { asset in
             asset.adjustments.isHorizontallyFlipped = !(asset.adjustments.isHorizontallyFlipped ?? false)
+            // Straightening runs after the flip, so mirror its direction too;
+            // otherwise a levelled horizon would tilt by twice the angle.
+            asset.adjustments.straightenDegrees = asset.adjustments.straightenDegrees.map { -$0 }
             asset.isEdited = true
         }
         syncActiveDevelopmentPreset()
@@ -2778,6 +2790,10 @@ final class LibraryStore: ObservableObject {
             let (frame, metadataValue) = try await (rendered, loadedMetadata)
             guard asset.id == selectedAssetID, generation == previewGeneration else { return }
             previewImage = NSImage(cgImage: frame.image, size: .zero)
+            renderedPreviewGeometry = PreviewRenderGeometry(
+                isOriginal: isShowingOriginal,
+                straightenDegrees: renderAsset.adjustments.resolvedStraightenDegrees
+            )
             histogram = frame.histogram
             filmBase = frame.filmBase
             metadata = metadataValue
@@ -2802,6 +2818,13 @@ final class LibraryStore: ObservableObject {
                 // photo's look and must not become its thumbnail.
                 if renderAsset == asset, let currentAsset = self.asset(withID: asset.id) {
                     cacheThumbnail(frame.thumbnail, for: currentAsset)
+                } else if let currentAsset = self.asset(withID: asset.id),
+                          let cached = thumbnailFingerprints[asset.id],
+                          cached != thumbnailFingerprint(for: currentAsset) {
+                    // Edits made during a level render still invalidate the
+                    // old thumbnail; the cell then renders the real look.
+                    thumbnails.removeValue(forKey: asset.id)
+                    thumbnailFingerprints.removeValue(forKey: asset.id)
                 }
             } else if spatialEditingMode == .densityFilmBase
                         || spatialEditingMode == .densityMaximum {
@@ -4596,6 +4619,7 @@ extension LibraryStore {
         invalidateDensityReferenceSampling()
         isShowingOriginal = false
         isEditingFilmAperture = false
+        refreshPreviewIfGeometryStale()
         selectedLocalAdjustmentID = nil
         spatialEditingMode = .straightenLine
         statusMessage = "沿地平线或垂直边缘拖一条线，松开即拉直"
@@ -4604,11 +4628,17 @@ extension LibraryStore {
     /// Applies the angle that makes the drawn line level (or plumb). `dx`/`dy`
     /// are the line's extent on the displayed preview, y pointing down.
     func applyStraightenLine(dx: Double, dy: Double) {
-        guard spatialEditingMode == .straightenLine, let asset = selectedAsset else { return }
+        guard spatialEditingMode == .straightenLine, selectedAsset != nil else { return }
         spatialEditingMode = .none
+        // The line was drawn on the preview as rendered; correct relative to
+        // that, never to a stored angle that is not yet on screen.
+        guard !renderedPreviewGeometry.isOriginal else {
+            statusMessage = "预览尚未更新，请再画一次"
+            return
+        }
         guard hypot(dx, dy) >= 12,
               let degrees = StraightenGeometry.levelingDegrees(
-                currentDegrees: asset.adjustments.resolvedStraightenDegrees,
+                currentDegrees: renderedPreviewGeometry.straightenDegrees,
                 dx: dx,
                 dy: dy
               )
@@ -4618,5 +4648,20 @@ extension LibraryStore {
         }
         setStraighten(degrees)
         statusMessage = String(format: "已拉直 %+.1f°", (degrees * 10).rounded() / 10)
+    }
+}
+
+extension LibraryStore {
+    /// Re-renders when the on-screen preview's geometry no longer matches
+    /// the current mode (original view, aperture editing or straightening).
+    fileprivate func refreshPreviewIfGeometryStale() {
+        guard previewImage != nil, let asset = selectedAsset else { return }
+        let expected = PreviewRenderGeometry(
+            isOriginal: isShowingOriginal,
+            straightenDegrees: isShowingOriginal || isEditingFilmAperture
+                ? 0
+                : asset.adjustments.resolvedStraightenDegrees
+        )
+        if renderedPreviewGeometry != expected { schedulePreviewRender() }
     }
 }

@@ -242,6 +242,8 @@ struct FilmPreviewView: View {
         }
         .shadow(color: .black.opacity(0.75), radius: 2)
         .position(x: canvas.width * display.x, y: canvas.height * display.y)
+        // Points cropped away by straightening are not on the photo.
+        .opacity((0...1).contains(display.x) && (0...1).contains(display.y) ? 1 : 0)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -260,6 +262,8 @@ struct FilmPreviewView: View {
         }
         .shadow(color: .black.opacity(0.75), radius: 2)
         .position(x: canvas.width * display.x, y: canvas.height * display.y)
+        // Points cropped away by straightening are not on the photo.
+        .opacity((0...1).contains(display.x) && (0...1).contains(display.y) ? 1 : 0)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

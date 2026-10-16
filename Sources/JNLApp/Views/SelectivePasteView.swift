@@ -12,7 +12,7 @@ extension AdjustmentSyncGroups {
         case .skinProtection: "肤色保护"
         case .sprocketBorder: "齿孔与边框"
         case .localAdjustments: "径向蒙版"
-        case .orientation: "旋转与翻转"
+        case .orientation: "旋转、翻转与拉直"
         default: "显影设置"
         }
     }
@@ -27,7 +27,7 @@ extension AdjustmentSyncGroups {
         case .skinProtection: "自动肤色保护强度"
         case .sprocketBorder: "是否保留齿孔及边框底色"
         case .localAdjustments: "按相对位置复制；仅适合构图一致的画格"
-        case .orientation: "90° 旋转与水平翻转"
+        case .orientation: "90° 旋转、水平翻转与拉直角度"
         default: ""
         }
     }
