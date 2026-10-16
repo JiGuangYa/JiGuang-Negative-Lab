@@ -10,6 +10,7 @@ on:
       - Sources/JNLApp/**
       - Tests/JNLCoreTests/**
       - Tests/JNLCoreDiagnostics.swift
+      - Tests/JNLStoreDiagnostics.swift
       - Tests/Fixtures/**
       - Support/**
       - scripts/**
@@ -26,6 +27,7 @@ on:
       - Sources/JNLApp/**
       - Tests/JNLCoreTests/**
       - Tests/JNLCoreDiagnostics.swift
+      - Tests/JNLStoreDiagnostics.swift
       - Tests/Fixtures/**
       - Support/**
       - scripts/**

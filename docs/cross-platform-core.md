@@ -1,6 +1,6 @@
 # JNL cross-platform core
 
-JNL 0.16.0 shares deterministic film analysis, Float32 linear density statistics, two-reference density calibration, versioned flat-field calibration/profile data, legacy-render compatibility, editable long-strip geometry, reusable film-strip/development-preset documents, export recipes, regional white balance, radial local masks, skin protection, three-way color grading, Cube LUT sampling and a CPU reference negative developer. Transfer-function and row-order contracts remain explicit at every RGBA8 or linear-Float boundary.
+JNL 0.17.0 shares deterministic film analysis, Float32 linear density statistics, two-reference density calibration, versioned flat-field calibration/profile data, legacy-render compatibility, editable long-strip geometry, reusable film-strip/development-preset documents, export recipes with long-edge limits, grouped copy/paste of development settings (`AdjustmentSyncGroups`), regional white balance, radial local masks, skin protection, three-way color grading, Cube LUT sampling and a CPU reference negative developer. Transfer-function and row-order contracts remain explicit at every RGBA8 or linear-Float boundary.
 
 ## Shared now
 
@@ -43,16 +43,16 @@ The target imports Foundation only. It does not import AppKit, SwiftUI, Core Ima
 
 | Environment | Compiler target | Verification |
 | --- | --- | --- |
-| macOS 27, Apple silicon | `arm64-apple-macos` | 71 shared tests, CLI self-test, app build, optional public CC0 diagnostics, synthetic CPU/GPU density and flat-field pipeline contracts, EXIF-orientation and final-sprocket-composite checks |
-| GitHub macOS 26 Arm64 | explicit `arm64-apple-macosx15.0`, Swift 6.3.2 | Stable hosted gate for the 71 Foundation-only shared tests and CLI self-test; it does not run the macOS 27 app |
+| macOS 27, Apple silicon | `arm64-apple-macos` | 78 shared tests, CLI self-test, headless library-store diagnostics, app build, optional public CC0 diagnostics, synthetic CPU/GPU density and flat-field pipeline contracts, EXIF-orientation and final-sprocket-composite checks |
+| GitHub macOS 26 Arm64 | explicit `arm64-apple-macosx15.0`, Swift 6.3.2 | Stable hosted gate for the 78 Foundation-only shared tests and CLI self-test; it does not run the macOS 27 app |
 | GitHub `xcode-27` public-preview image | macOS 27 SDK on a macOS 26 host | Compiles and ad-hoc-signs the app; the host cannot execute binaries whose minimum OS is macOS 27 |
-| GitHub Windows Server 2022 | `x86_64-unknown-windows-msvc`, Swift 6.3.2 | Workflow target: 74 tests (71 shared + 3 WIC), CLI analysis/development and GDI hidden-window smoke test |
+| GitHub Windows Server 2022 | `x86_64-unknown-windows-msvc`, Swift 6.3.2 | Workflow target: 81 tests (78 shared + 3 WIC), CLI analysis/development and GDI hidden-window smoke test |
 
 The macOS and Windows workflows are defined in `.github/workflows/jnl-macos.yml` and `.github/workflows/jnlcore-windows.yml`. Windows intentionally excludes the AppKit/SwiftUI application target and fails if it appears in the Windows package graph. A full macOS 27 runtime gate can be enabled with the repository variable `JNL_ENABLE_MACOS27_SELF_HOSTED=true` on a runner labelled `self-hosted`, `macOS`, `ARM64`, `jnl-macos27`.
 
 ## Still macOS-specific
 
-- RAW decoding through `CIRAWFilter`. The 0.16 release diagnostics use pinned public TIFF/PNG fixtures; they do not claim a real camera-RAW regression run unless `JNL_REAL_RAW_SAMPLE` is explicitly supplied.
+- RAW decoding through `CIRAWFilter`. The 0.17 release diagnostics use pinned public TIFF/PNG fixtures (verified by decoded-pixel digests); they do not claim a real camera-RAW regression run unless `JNL_REAL_RAW_SAMPLE` is explicitly supplied.
 - Blank-lightbox reference decoding, roll assignment and Core Image application of a flat-field profile. Windows shares the profile/calibrator contract but does not yet expose the capture/import UI or apply the grid in its preview shell.
 - GPU density/legacy negative development, final sprocket/matte compositing, masked three-way grading, Core Image color-cube rendering and post-adjustment rendering in Display P3. Their deterministic references come from JNLCore.
 - Interactive Dmin/Dmax source sampling and roll synchronization. The physical reference model and CPU density development are shared, but the Windows preview does not yet expose the complete two-anchor UI.
