@@ -314,7 +314,7 @@ private struct ExportJobRow: View {
     }
 }
 
-private extension ExportFileFormat {
+extension ExportFileFormat {
     var title: String {
         switch self {
         case .jpeg: "JPEG"
@@ -323,11 +323,11 @@ private extension ExportFileFormat {
     }
 }
 
-private extension ExportBitDepth {
+extension ExportBitDepth {
     var title: String { "\(rawValue)-bit" }
 }
 
-private extension ExportColorSpace {
+extension ExportColorSpace {
     var title: String {
         switch self {
         case .sRGB: "sRGB"
@@ -337,7 +337,7 @@ private extension ExportColorSpace {
     }
 }
 
-private extension ExportRecipe {
+extension ExportRecipe {
     var summary: String {
         let depth = format == .tiff ? " · \(bitDepth.rawValue)-bit" : ""
         return "\(format.title)\(depth) · \(colorSpace.title)"

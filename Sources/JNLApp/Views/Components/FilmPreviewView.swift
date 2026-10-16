@@ -28,7 +28,7 @@ struct FilmPreviewView: View {
                     previewControls
                 }
             }
-            .padding(12)
+            .padding(14)
         }
         .clipped()
         .onChange(of: store.selectedAssetID) { _, _ in resetViewport() }
@@ -38,9 +38,20 @@ struct FilmPreviewView: View {
         .onChange(of: store.spatialEditingMode) { _, mode in
             if mode != .none { resetViewport() }
         }
+        .onChange(of: store.zoomToggleRequest) { _, _ in
+            withAnimation(.snappy(duration: 0.22)) {
+                if viewport.zoomScale > 1.01 {
+                    resetViewport()
+                } else {
+                    setZoom(2)
+                }
+            }
+        }
         .onExitCommand {
             if store.isSpatialEditing {
                 store.finishSpatialEditing()
+            } else if store.isEditingFilmAperture {
+                store.finishManualApertureEditing()
             }
         }
     }
@@ -448,123 +459,267 @@ struct FilmPreviewView: View {
     }
 
     private var previewHeader: some View {
-        HStack(spacing: 8) {
-            if let asset = store.selectedAsset {
-                Label(
-                    store.isShowingOriginal ? "未调整原片" : (asset.isConverted ? "JNL 正片" : "原始负片"),
-                    systemImage: store.isShowingOriginal ? "eye" : "sparkles"
-                )
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(store.isShowingOriginal ? .orange : AppTheme.secondaryLabel)
-                .padding(.horizontal, 9)
-                .frame(height: 25)
-                .jnlGlass(cornerRadius: 13)
-            }
+        HStack(alignment: .top, spacing: 8) {
+            GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    if let asset = store.selectedAsset {
+                        Label(
+                            store.isShowingOriginal ? "未调整原片" : (asset.isConverted ? "JNL 正片" : "原始负片"),
+                            systemImage: store.isShowingOriginal ? "eye" : (asset.isConverted ? "sparkles" : "film")
+                        )
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(store.isShowingOriginal ? .orange : AppTheme.label)
+                        .padding(.horizontal, 10)
+                        .frame(height: 28)
+                        .glassEffect(.regular, in: .capsule)
+                    }
 
-            if store.spatialEditingMode == .densityFilmBase
-                || store.spatialEditingMode == .densityMaximum {
-                Label(
-                    store.spatialEditingMode == .densityFilmBase
-                        ? "取样 Dmin · 透明橙色片基"
-                        : "取样 Dmax · 充分曝光最深区域",
-                    systemImage: "scope"
-                )
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(AppTheme.accent)
-                .padding(.horizontal, 9)
-                .frame(height: 25)
-                .jnlGlass(cornerRadius: 13, interactive: true)
-
-                Button("取消") {
-                    store.finishSpatialEditing()
+                    if store.spatialEditingMode != .none || store.isEditingFilmAperture {
+                        HStack(spacing: 8) {
+                            Label(spatialEditingTitle, systemImage: "scope")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(AppTheme.accent)
+                            Button(store.isEditingFilmAperture || store.spatialEditingMode == .radialMask ? "完成" : "取消") {
+                                if store.isEditingFilmAperture {
+                                    store.finishManualApertureEditing()
+                                } else {
+                                    store.finishSpatialEditing()
+                                }
+                            }
+                            .buttonStyle(.glassProminent)
+                            .controlSize(.small)
+                            .keyboardShortcut(.cancelAction)
+                        }
+                        .padding(.leading, 10)
+                        .padding(.trailing, 4)
+                        .frame(height: 30)
+                        .glassEffect(.regular.tint(AppTheme.accent.opacity(0.10)), in: .capsule)
+                    }
                 }
-                .buttonStyle(.glass)
-                .controlSize(.small)
-                .keyboardShortcut(.cancelAction)
             }
 
-            Spacer()
+            Spacer(minLength: 12)
 
-            if store.isRendering {
-                HStack(spacing: 7) {
-                    ProgressView().controlSize(.mini)
-                    Text("显影中")
-                        .font(.system(size: 10, weight: .medium))
+            if store.isBatchRunning {
+                HStack(spacing: 8) {
+                    ProgressView(value: store.batchState.fractionCompleted)
+                        .frame(width: 90)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(store.batchState.progressLabel)
+                            .font(.system(size: 10.5, weight: .semibold))
+                        Text(store.batchState.currentFilename)
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(AppTheme.secondaryLabel)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: 150, alignment: .leading)
+                    Button("取消") { store.cancelBatchOperation() }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                        .disabled(store.batchState.isCancelling)
                 }
                 .padding(.horizontal, 10)
-                .frame(height: 26)
-                .jnlGlass(cornerRadius: 13)
+                .frame(height: 36)
+                .glassEffect(.regular, in: .capsule)
+                .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
+
+            statusChip
         }
+        .animation(.snappy(duration: 0.2), value: store.isBatchRunning)
+        .animation(.snappy(duration: 0.2), value: store.spatialEditingMode)
+    }
+
+    private var spatialEditingTitle: String {
+        if store.isEditingFilmAperture { return "拖动四边微调画幅" }
+        switch store.spatialEditingMode {
+        case .densityFilmBase: return "点选 Dmin · 透明橙色片基"
+        case .densityMaximum: return "点选 Dmax · 充分曝光的最深区域"
+        case .neutralWhiteBalance: return "点选中性灰或白色区域"
+        case .radialMask: return "拖动蒙版中心与右下控制点"
+        case .none: return ""
+        }
+    }
+
+    private var statusChip: some View {
+        HStack(spacing: 7) {
+            if store.isRendering || store.isImportingFlatField || store.isAnalyzingFilmStrip {
+                ProgressView().controlSize(.mini)
+            } else {
+                Image(systemName: "checkmark.circle")
+                    .foregroundStyle(AppTheme.secondaryLabel)
+            }
+            Text(store.isRendering ? "显影中…" : store.statusMessage)
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+        .font(.system(size: 11, weight: .medium))
+        .foregroundStyle(AppTheme.secondaryLabel)
+        .padding(.horizontal, 10)
+        .frame(height: 28)
+        .frame(maxWidth: 300, alignment: .trailing)
+        .glassEffect(.regular, in: .capsule)
+        .fixedSize(horizontal: true, vertical: false)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("状态：\(store.isRendering ? "显影中" : store.statusMessage)")
     }
 
     private var previewControls: some View {
         ViewThatFits(in: .horizontal) {
-            previewControlRow(showSlider: true, showGeometry: true)
-            previewControlRow(showSlider: false, showGeometry: false)
+            previewControlRow(showSlider: true, showGeometry: true, showMarks: true)
+            previewControlRow(showSlider: false, showGeometry: true, showMarks: true)
+            previewControlRow(showSlider: false, showGeometry: false, showMarks: true)
+            previewControlRow(showSlider: false, showGeometry: false, showMarks: false)
         }
         .frame(maxWidth: .infinity, alignment: .center)
-        .disabled(
-            store.isRendering
-                || store.isBatchRunning
-                || store.selectedSection == .trash
-                || store.isEditingFilmAperture
-                || store.isSpatialEditing
-        )
     }
 
-    private func previewControlRow(showSlider: Bool, showGeometry: Bool) -> some View {
-        HStack(spacing: showSlider ? 7 : 5) {
-            if showGeometry {
-                controlButton("rotate.left", help: "逆时针旋转") {
-                    store.rotateSelection(clockwise: false)
+    private var editingLocked: Bool {
+        store.isRendering
+            || store.isBatchRunning
+            || store.selectedSection == .trash
+            || store.isEditingFilmAperture
+            || store.isSpatialEditing
+    }
+
+    private func previewControlRow(showSlider: Bool, showGeometry: Bool, showMarks: Bool) -> some View {
+        GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 10) {
+                HStack(spacing: 2) {
+                    controlButton("chevron.left", help: "上一张（←）") {
+                        Task { await store.selectAdjacentAsset(offset: -1) }
+                    }
+                    .disabled(!store.hasPreviousAsset)
+                    controlButton("chevron.right", help: "下一张（→）") {
+                        Task { await store.selectAdjacentAsset(offset: 1) }
+                    }
+                    .disabled(!store.hasNextAsset)
                 }
-                controlButton("rotate.right", help: "顺时针旋转") {
-                    store.rotateSelection(clockwise: true)
+                .padding(.horizontal, 4)
+                .frame(height: 34)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .disabled(store.isEditingFilmAperture || store.isSpatialEditing)
+
+                if showGeometry {
+                    HStack(spacing: 2) {
+                        controlButton("rotate.left", help: "逆时针旋转（⌘[）") {
+                            store.rotateSelection(clockwise: false)
+                        }
+                        controlButton("rotate.right", help: "顺时针旋转（⌘]）") {
+                            store.rotateSelection(clockwise: true)
+                        }
+                        controlButton("arrow.left.and.right.righttriangle.left.righttriangle.right", help: "水平翻转") {
+                            store.flipSelectionHorizontally()
+                        }
+                    }
+                    .padding(.horizontal, 4)
+                    .frame(height: 34)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .disabled(editingLocked)
                 }
-                controlButton("arrow.left.and.right.righttriangle.left.righttriangle.right", help: "水平翻转") {
-                    store.flipSelectionHorizontally()
+
+                HStack(spacing: 2) {
+                    controlButton("minus.magnifyingglass", help: "缩小") {
+                        setZoom(viewport.zoomScale - 0.5)
+                    }
+                    .disabled(viewport.zoomScale <= 1)
+
+                    if showSlider {
+                        Slider(
+                            value: Binding(
+                                get: { viewport.zoomScale },
+                                set: { setZoom($0) }
+                            ),
+                            in: 1...6
+                        )
+                        .controlSize(.mini)
+                        .frame(width: 84)
+                        .accessibilityLabel("缩放")
+                    }
+
+                    controlButton("plus.magnifyingglass", help: "放大") {
+                        setZoom(viewport.zoomScale + 0.5)
+                    }
+                    .disabled(viewport.zoomScale >= 6)
+
+                    Button {
+                        withAnimation(.snappy(duration: 0.22)) {
+                            if viewport.zoomScale > 1.01 { resetViewport() } else { setZoom(2) }
+                        }
+                    } label: {
+                        Text(zoomLabel)
+                            .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .frame(minWidth: 40)
+                            .frame(height: 26)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("在适合窗口与 2× 之间切换（Z 或双击预览）")
+                    .accessibilityLabel("缩放 \(zoomLabel)")
                 }
+                .padding(.horizontal, 4)
+                .frame(height: 34)
+                .glassEffect(.regular.interactive(), in: .capsule)
 
-                Divider()
-                    .frame(height: 16)
-                    .overlay(AppTheme.divider)
+                if showMarks, store.selectedSection != .trash, store.selectedAsset != nil {
+                    HStack(spacing: 8) {
+                        StarRatingControl(rating: store.selectedAsset?.rating ?? 0, size: 11.5) {
+                            store.setRating($0)
+                        }
+                        colorLabelMenu
+                        Button {
+                            store.toggleFavoriteForSelection()
+                        } label: {
+                            Image(systemName: store.selectionIsFavorite ? "heart.fill" : "heart")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(store.selectionIsFavorite ? Color.red : AppTheme.secondaryLabel)
+                                .frame(width: 22, height: 26)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(store.selectionIsFavorite ? "取消收藏（.）" : "收藏（.）")
+                        .accessibilityLabel(store.selectionIsFavorite ? "取消收藏" : "收藏")
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(height: 34)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .disabled(store.isBatchRunning)
+                }
             }
-
-            controlButton("minus.magnifyingglass", help: "缩小") {
-                setZoom(viewport.zoomScale - 0.25)
-            }
-
-            if showSlider {
-                Slider(
-                    value: Binding(
-                        get: { viewport.zoomScale },
-                        set: { setZoom($0) }
-                    ),
-                    in: 1...6
-                )
-                .controlSize(.mini)
-                .frame(width: 88)
-            }
-
-            controlButton("plus.magnifyingglass", help: "放大") {
-                setZoom(viewport.zoomScale + 0.25)
-            }
-
-            Text("\(Int((viewport.zoomScale * 100).rounded()))%")
-                .font(.system(size: 9.5, weight: .medium, design: .monospaced))
-                .foregroundStyle(AppTheme.secondaryLabel)
-                .frame(width: 38, alignment: .trailing)
-
-            controlButton("arrow.down.right.and.arrow.up.left", help: "适合窗口") {
-                resetViewport()
-            }
-                .disabled(viewport.zoomScale == 1 && viewport.panOffset == .zero)
         }
-        .padding(.horizontal, 8)
-        .frame(height: 34)
-        .jnlGlass(cornerRadius: 11)
         .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var colorLabelMenu: some View {
+        let current = store.selectionColorLabel ?? .none
+        return Menu {
+            ForEach(FilmColorLabel.allCases) { label in
+                Button {
+                    store.setColorLabel(label)
+                } label: {
+                    if let digit = label.keyboardDigit {
+                        Text("\(label.title)（\(String(digit))）")
+                    } else {
+                        Text(label.title)
+                    }
+                }
+            }
+        } label: {
+            ColorLabelDot(label: current, size: 12)
+                .frame(width: 22, height: 26)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("色标：\(current.title)")
+        .accessibilityLabel("色标：\(current.title)")
+    }
+
+    private var zoomLabel: String {
+        viewport.zoomScale <= 1.01 ? "适合" : String(format: "%.1f×", viewport.zoomScale)
     }
 
     private var magnifyGesture: some Gesture {
@@ -605,10 +760,11 @@ struct FilmPreviewView: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 11, weight: .semibold))
-                .frame(width: 24, height: 22)
+                .font(.system(size: 12, weight: .medium))
+                .frame(width: 28, height: 26)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.glass)
+        .buttonStyle(.plain)
         .help(help)
         .accessibilityLabel(help)
     }

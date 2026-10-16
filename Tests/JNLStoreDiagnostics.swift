@@ -1,0 +1,248 @@
+import AppKit
+import CoreGraphics
+import Foundation
+import ImageIO
+import JNLCore
+import UniformTypeIdentifiers
+
+/// Headless regression checks for the macOS library store: undo/redo,
+/// slider coalescing, copy/paste settings, labels and filters, keyboard
+/// navigation, trash, debounced persistence and unreadable-library recovery.
+/// Runs against an isolated temporary library; never touches user data.
+private enum StoreDiagnosticFailure: LocalizedError {
+    case failed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .failed(let message): message
+        }
+    }
+}
+
+@main
+struct JNLStoreDiagnostics {
+    @MainActor
+    static func main() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("jnl-store-diagnostics-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let images = try (1...4).map { index in
+            try writeSampleNegative(to: root.appendingPathComponent(String(format: "frame-%02d.png", index)))
+        }
+        let library = root.appendingPathComponent("library.json")
+        let assets = images.map { FilmAsset(url: $0) }
+        let roll = FilmRoll(name: "诊断胶卷", sourceFolder: root, assets: assets)
+        try JSONEncoder().encode([roll]).write(to: library)
+        let defaultsSuite = "com.jiguang.negative-lab.diagnostics.\(UUID().uuidString)"
+        setenv("JNL_DEFAULTS_SUITE", defaultsSuite, 1)
+        defer { UserDefaults.standard.removePersistentDomain(forName: defaultsSuite) }
+        configureEnvironment(root: root, library: library)
+        try require(AppDefaults.store !== UserDefaults.standard, "诊断必须使用隔离的偏好设置域")
+
+        let store = LibraryStore()
+        try await waitUntil("图库载入") { store.rolls.count == 1 && store.selectedAssetID != nil }
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store.undoManager = undo
+
+        let ids = assets.map(\.id)
+        try require(store.filteredAssets.map(\.id) == ids, "可见照片顺序应按文件名")
+
+        // Rating, undo and redo.
+        await store.selectAsset(ids[0])
+        step(undo) { store.setRating(4) }
+        try require(store.selectedAsset?.rating == 4, "评分未写入")
+        undo.undo()
+        try require(store.selectedAsset?.rating == 0, "撤销评分失败")
+        undo.redo()
+        try require(store.selectedAsset?.rating == 4, "重做评分失败")
+
+        // One slider drag is one undo step; a different control starts another.
+        let originalExposure = store.selectedAsset!.adjustments.exposure
+        step(undo) {
+            store.setExposure(0.5)
+            store.setExposure(0.9)
+            store.setExposure(1.2)
+        }
+        step(undo) { store.setTemperature(-600) }
+        try require(store.selectedAsset?.adjustments.exposure == 1.2, "曝光未写入")
+        undo.undo()
+        try require(store.selectedAsset?.adjustments.temperature == FilmAdjustments().temperature, "撤销色温失败")
+        try require(store.selectedAsset?.adjustments.exposure == 1.2, "撤销色温不应影响曝光")
+        undo.undo()
+        try require(store.selectedAsset?.adjustments.exposure == originalExposure, "连续拖动应合并为一步撤销")
+
+        // Copy settings from frame 1 and paste the standard groups onto frame 2.
+        step(undo) {
+            store.setExposure(1.1)
+            store.setTint(33)
+            store.rotateSelection(clockwise: true)
+        }
+        store.copyAdjustments()
+        try require(store.adjustmentClipboard != nil, "拷贝显影设置失败")
+        await store.selectAsset(ids[1])
+        let beforePaste = store.selectedAsset!
+        step(undo) { store.pasteAdjustments() }
+        let pasted = store.selectedAsset!
+        try require(pasted.adjustments.exposure == 1.1, "粘贴未复制曝光")
+        try require(pasted.adjustments.tint == 33, "粘贴未复制色调")
+        try require(pasted.adjustments.rotationQuarterTurns == beforePaste.adjustments.rotationQuarterTurns, "默认粘贴不应改变方向")
+        try require(pasted.isEdited, "粘贴后应标记为已编辑")
+        undo.undo()
+        try require(store.selectedAsset?.adjustments == beforePaste.adjustments, "撤销粘贴失败")
+
+        // Selective paste of orientation only never develops a negative.
+        step(undo) { store.pasteAdjustments(groups: [.orientation]) }
+        try require(store.selectedAsset?.adjustments.rotationQuarterTurns == 1, "选择性粘贴方向失败")
+        try require(store.selectedAsset?.adjustments.exposure == beforePaste.adjustments.exposure, "仅粘贴方向不应改变曝光")
+
+        // Labels toggle like Finder tags, filters hide non-matching frames.
+        step(undo) { store.setColorLabel(.red) }
+        try require(store.selectedAsset?.colorLabel == FilmColorLabel.red.rawValue, "色标未写入")
+        store.libraryFilter.colorLabel = .red
+        try require(store.filteredAssets.map(\.id) == [ids[1]], "色标筛选结果错误")
+        try require(store.unfilteredCollectionCount == ids.count, "筛选不应改变相簿总数")
+        store.clearLibraryFilter()
+        step(undo) { store.setColorLabel(.red) }
+        try require(store.selectedAsset?.colorLabel == FilmColorLabel.none.rawValue, "重复应用相同色标应清除")
+        undo.undo()
+
+        store.libraryFilter.minimumRating = 4
+        try require(store.filteredAssets.map(\.id) == [ids[0]], "评分筛选结果错误")
+        store.clearLibraryFilter()
+
+        store.sortOrder = .colorLabel
+        try require(store.filteredAssets.first?.id == ids[1], "按色标排序应把有色标的照片放在前面")
+        store.sortOrder = .filenameAscending
+
+        // Favorites toggle across a multi-selection.
+        await store.selectAsset(ids[2])
+        await store.selectAsset(ids[3], mode: .toggle)
+        step(undo) { store.toggleFavoriteForSelection() }
+        try require(store.selectedAssets.allSatisfy(\.isFavorite), "批量收藏失败")
+        step(undo) { store.toggleFavoriteForSelection() }
+        try require(store.selectedAssets.allSatisfy { !$0.isFavorite }, "批量取消收藏失败")
+
+        // Keyboard navigation clamps at the ends.
+        await store.selectAsset(ids[0])
+        await store.selectAdjacentAsset(offset: 1)
+        try require(store.selectedAssetID == ids[1], "下一张失败")
+        try require(store.selectedAssetIDs == [ids[1]], "单选导航应只保留一张")
+        await store.selectAdjacentAsset(offset: 1, extendingSelection: true)
+        try require(store.selectedAssetIDs == [ids[1], ids[2]], "Shift 导航应扩展选择")
+        await store.selectBoundaryAsset(last: true)
+        await store.selectAdjacentAsset(offset: 1)
+        try require(store.selectedAssetID == ids[3], "最后一张后不应越界")
+        try require(!store.hasNextAsset && store.hasPreviousAsset, "首尾状态错误")
+
+        // Trash is undoable and restores the selection.
+        step(undo) { store.moveSelectionToTrash() }
+        try await waitUntil("移到回收站") { store.trashCount == 1 }
+        try require(store.filteredAssets.count == 3, "回收站照片仍在胶卷中显示")
+        undo.undo()
+        try await waitUntil("撤销回收站") { store.trashCount == 0 }
+        try require(store.filteredAssets.count == 4, "撤销后照片未恢复")
+        try require(store.selectedAssetID == ids[3], "撤销后应恢复原选择")
+
+        // Debounced saves reach disk when flushed.
+        store.flushPendingSave()
+        let saved = try JSONDecoder().decode([FilmRoll].self, from: Data(contentsOf: library))
+        try require(saved.first?.assets.first(where: { $0.id == ids[0] })?.rating == 4, "图库未持久化评分")
+        try require(
+            saved.first?.assets.first(where: { $0.id == ids[1] })?.colorLabel == FilmColorLabel.red.rawValue,
+            "图库未持久化色标"
+        )
+        print("✓ 撤销/重做、拖动合并、拷贝粘贴、色标筛选、导航与回收站检查通过")
+
+        // An unreadable catalog is preserved, never overwritten.
+        let brokenRoot = root.appendingPathComponent("broken", isDirectory: true)
+        try FileManager.default.createDirectory(at: brokenRoot, withIntermediateDirectories: true)
+        let brokenLibrary = brokenRoot.appendingPathComponent("library.json")
+        try Data("{ not json".utf8).write(to: brokenLibrary)
+        configureEnvironment(root: brokenRoot, library: brokenLibrary)
+        let recovering = LibraryStore()
+        try await waitUntil("损坏图库处理") { recovering.showingError != nil }
+        try require(recovering.rolls.isEmpty, "损坏图库应以空图库启动")
+        let preserved = try FileManager.default.contentsOfDirectory(atPath: brokenRoot.path)
+            .filter { $0.hasPrefix("library.unreadable-") }
+        try require(preserved.count == 1, "损坏图库未被原样保留")
+        try require(!FileManager.default.fileExists(atPath: brokenLibrary.path), "损坏图库不应留在原位置被覆盖")
+        print("✓ 损坏图库原样保留并以空图库安全启动")
+        print("✓ JNL Store Diagnostics 全部通过")
+    }
+
+    @MainActor
+    private static func step(_ undo: UndoManager, _ body: () -> Void) {
+        undo.beginUndoGrouping()
+        body()
+        undo.endUndoGrouping()
+    }
+
+    private static func configureEnvironment(root: URL, library: URL) {
+        setenv("JNL_LIBRARY_PATH", library.path, 1)
+        setenv("JNL_PRESETS_PATH", root.appendingPathComponent("presets.json").path, 1)
+        setenv("JNL_FILM_STRIP_TEMPLATES_PATH", root.appendingPathComponent("templates.json").path, 1)
+        setenv("JNL_COLOR_LOOKS_PATH", root.appendingPathComponent("looks.json").path, 1)
+        setenv("JNL_EXPORT_QUEUE_PATH", root.appendingPathComponent("queue.json").path, 1)
+        setenv("JNL_EXPORT_DESTINATION_PATH", root.appendingPathComponent("exports").path, 1)
+    }
+
+    @MainActor
+    private static func waitUntil(
+        _ label: String,
+        timeout: Duration = .seconds(20),
+        _ condition: @MainActor () -> Bool
+    ) async throws {
+        let clock = ContinuousClock()
+        let deadline = clock.now + timeout
+        while !condition() {
+            guard clock.now < deadline else { throw StoreDiagnosticFailure.failed("等待超时：\(label)") }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    private static func require(_ condition: @autoclosure () -> Bool, _ message: String) throws {
+        guard condition() else { throw StoreDiagnosticFailure.failed(message) }
+    }
+
+    /// A small orange-masked synthetic negative with a darker image area.
+    private static func writeSampleNegative(to url: URL) throws -> URL {
+        let width = 96, height = 64
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        for y in 0..<height {
+            for x in 0..<width {
+                let inFrame = x > 8 && x < width - 8 && y > 6 && y < height - 6
+                let shade = inFrame ? UInt8(90 + (x * 2 + y) % 80) : 230
+                let index = (y * width + x) * 4
+                pixels[index] = shade
+                pixels[index + 1] = UInt8(Double(shade) * 0.62)
+                pixels[index + 2] = UInt8(Double(shade) * 0.38)
+                pixels[index + 3] = 255
+            }
+        }
+        let provider = CGDataProvider(data: Data(pixels) as CFData)!
+        let image = CGImage(
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bitsPerPixel: 32,
+            bytesPerRow: width * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: false,
+            intent: .defaultIntent
+        )!
+        guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
+            throw StoreDiagnosticFailure.failed("无法创建测试图像")
+        }
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination) else {
+            throw StoreDiagnosticFailure.failed("无法写入测试图像")
+        }
+        return url
+    }
+}

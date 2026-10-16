@@ -39,10 +39,35 @@ private struct ThumbnailRenderFingerprint: Hashable {
     var flatFieldRenderRevision: UUID?
 }
 
+/// Copied development settings waiting to be pasted onto other frames.
+struct AdjustmentClipboard: Equatable {
+    var adjustments: FilmAdjustments
+    var sourceWasConverted: Bool
+    var sourceFilename: String
+}
+
+/// One reversible state of the library. Value semantics keep snapshots cheap:
+/// unchanged rolls and assets share storage with the live library.
+private struct LibraryUndoSnapshot: Sendable {
+    var rolls: [FilmRoll]
+    var selectedRollID: UUID?
+    var selectedSection: LibrarySection
+    var selectedAssetID: UUID?
+    var selectedAssetIDs: Set<UUID>
+}
+
 @MainActor
 final class LibraryStore: ObservableObject {
-    @Published var rolls: [FilmRoll] = []
-    @Published var selectedRollID: UUID?
+    @Published var rolls: [FilmRoll] = [] {
+        didSet { libraryContentDidChange() }
+    }
+    @Published var selectedRollID: UUID? {
+        didSet {
+            guard oldValue != selectedRollID else { return }
+            invalidateVisibleAssets()
+            AppDefaults.store.set(selectedRollID?.uuidString, forKey: Self.selectedRollDefaultsKey)
+        }
+    }
     @Published var selectedAssetID: UUID? {
         didSet {
             guard oldValue != selectedAssetID else { return }
@@ -57,9 +82,29 @@ final class LibraryStore: ObservableObject {
         }
     }
     @Published var selectedAssetIDs: Set<UUID> = []
-    @Published var selectedSection: LibrarySection = .roll
-    @Published var searchText = ""
-    @Published var sortOrder: AssetSortOrder = .filenameAscending
+    @Published var selectedSection: LibrarySection = .roll {
+        didSet { if oldValue != selectedSection { invalidateVisibleAssets() } }
+    }
+    @Published var searchText = "" {
+        didSet { if oldValue != searchText { invalidateVisibleAssets() } }
+    }
+    @Published var sortOrder: AssetSortOrder = .filenameAscending {
+        didSet {
+            guard oldValue != sortOrder else { return }
+            invalidateVisibleAssets()
+            AppDefaults.store.set(sortOrder.rawValue, forKey: Self.sortOrderDefaultsKey)
+        }
+    }
+    @Published var libraryFilter = LibraryFilter() {
+        didSet { if oldValue != libraryFilter { invalidateVisibleAssets() } }
+    }
+    @Published private(set) var adjustmentClipboard: AdjustmentClipboard?
+    @Published var pasteGroups: AdjustmentSyncGroups = .standard {
+        didSet { AppDefaults.store.set(pasteGroups.rawValue, forKey: Self.pasteGroupsDefaultsKey) }
+    }
+    @Published var isShowingSelectivePaste = false
+    /// Incremented by the Z shortcut; the preview toggles fit / 2× zoom.
+    @Published var zoomToggleRequest = 0
     @Published var thumbnails: [UUID: NSImage] = [:]
     @Published var previewImage: NSImage?
     @Published var histogram: HistogramData = .empty
@@ -79,7 +124,13 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var batchState = BatchOperationState.idle
     @Published private(set) var exportJobs: [ExportJob] = []
     @Published var exportRecipe = ExportRecipe.standardJPEG
-    @Published var exportDestinationFolder: URL?
+    @Published var exportDestinationFolder: URL? {
+        didSet {
+            // QA/diagnostic overrides must never leak into saved preferences.
+            guard ProcessInfo.processInfo.environment["JNL_EXPORT_DESTINATION_PATH"] == nil else { return }
+            AppDefaults.store.set(exportDestinationFolder?.path, forKey: Self.exportFolderDefaultsKey)
+        }
+    }
     @Published var isShowingExportSetup = false
     @Published var isShowingExportQueue = false
     @Published private(set) var customDevelopmentPresets: [DevelopmentPreset] = []
@@ -112,9 +163,49 @@ final class LibraryStore: ObservableObject {
     /// field from failing every thumbnail silently without producing an alert
     /// storm for the rest of the contact sheet.
     private var reportedFlatFieldThumbnailErrors: [UUID: UUID] = [:]
-    private let thumbnailCacheLimit = 96
+    /// Must stay above the number of cells a dense contact sheet plus the
+    /// filmstrip can show at once, otherwise visible cells evict each other.
+    private let thumbnailCacheLimit = 256
+    /// Edits are coalesced into one atomic library write shortly after the
+    /// last change. `flushPendingSave()` runs before the app terminates.
+    private var pendingSaveTask: Task<Void, Never>?
+    private var assetLocations: [UUID: AssetLocation] = [:]
+    private var assetLocationsAreValid = false
+    private var isMutatingAssetInPlace = false
+    private var cachedVisibleAssets: [FilmAsset]?
+    /// `fileExists` is a syscall that can stall on sleeping or disconnected
+    /// volumes; views ask for it per cell, so answers are cached until the
+    /// app reactivates, a volume mounts/unmounts or a roll is relinked.
+    private var sourceAvailability: [URL: Bool] = [:]
+    private var notificationObservers: [NSObjectProtocol] = []
+
+    /// The key window's undo manager, provided by the root view.
+    weak var undoManager: UndoManager?
+    private var isApplyingUndoSnapshot = false
+    private var lastUndoCoalescingKey: String?
+    private var lastUndoRegistration = Date.distantPast
+
+    static let sortOrderDefaultsKey = "JNLSortOrder"
+    static let selectedRollDefaultsKey = "JNLSelectedRoll"
+    static let exportFolderDefaultsKey = "JNLExportFolder"
+    static let pasteGroupsDefaultsKey = "JNLPasteGroups"
 
     init() {
+        let defaults = AppDefaults.store
+        if let raw = defaults.string(forKey: Self.sortOrderDefaultsKey),
+           let order = AssetSortOrder(rawValue: raw) {
+            sortOrder = order
+        }
+        if defaults.object(forKey: Self.pasteGroupsDefaultsKey) != nil {
+            let groups = AdjustmentSyncGroups(rawValue: defaults.integer(forKey: Self.pasteGroupsDefaultsKey))
+                .intersection(.all)
+            pasteGroups = groups.isEmpty ? .standard : groups
+        }
+        if ProcessInfo.processInfo.environment["JNL_EXPORT_DESTINATION_PATH"] == nil,
+           let path = defaults.string(forKey: Self.exportFolderDefaultsKey) {
+            exportDestinationFolder = URL(fileURLWithPath: path, isDirectory: true)
+        }
+        observeEnvironmentChanges()
         Task { await bootstrap() }
     }
 
@@ -290,45 +381,85 @@ final class LibraryStore: ObservableObject {
         return Double(finished) / Double(current)
     }
 
+    /// The ordered photos shown in the contact sheet and filmstrip. Views read
+    /// this many times per update, so the result is cached until the library,
+    /// collection, search, filter or sort order changes.
     var filteredAssets: [FilmAsset] {
-        var assets: [FilmAsset]
+        if let cachedVisibleAssets { return cachedVisibleAssets }
+        let assets = computeVisibleAssets()
+        cachedVisibleAssets = assets
+        return assets
+    }
 
+    /// Photos in the current collection before search and attribute filters,
+    /// used to tell "empty collection" apart from "everything filtered out".
+    var unfilteredCollectionCount: Int {
+        collectionAssets().count
+    }
+
+    private func collectionAssets() -> [FilmAsset] {
         switch selectedSection {
         case .roll:
-            assets = selectedRoll?.assets.filter { $0.trashedAt == nil } ?? []
+            selectedRoll?.assets.filter { $0.trashedAt == nil } ?? []
         case .allPhotos:
-            assets = activeAssets
+            activeAssets
         case .recentImports:
-            assets = activeAssets
-                .filter { $0.importedAt >= Date.now.addingTimeInterval(-7 * 24 * 60 * 60) }
-                .sorted { $0.importedAt > $1.importedAt }
+            activeAssets.filter { $0.importedAt >= Date.now.addingTimeInterval(-7 * 24 * 60 * 60) }
         case .favorites:
-            assets = activeAssets.filter(\.isFavorite)
+            activeAssets.filter(\.isFavorite)
         case .unconverted:
-            assets = activeAssets.filter { !$0.isConverted }
+            activeAssets.filter { !$0.isConverted }
         case .missingOriginals:
-            assets = activeAssets.filter(isSourceMissing)
+            activeAssets.filter(isSourceMissing)
         case .recentlyEdited:
-            assets = activeAssets.filter(\.isEdited)
+            activeAssets.filter(\.isEdited)
         case .trash:
-            assets = allAssets.filter { $0.trashedAt != nil }
+            allAssets.filter { $0.trashedAt != nil }
         }
+    }
+
+    private func computeVisibleAssets() -> [FilmAsset] {
+        var assets = collectionAssets()
 
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !query.isEmpty {
             assets = assets.filter { $0.filename.localizedCaseInsensitiveContains(query) }
         }
+        if libraryFilter.isActive {
+            assets = assets.filter(libraryFilter.matches)
+        }
 
         switch sortOrder {
         case .filenameAscending:
             return assets.sorted(by: filenameSortsBefore)
+        case .filenameDescending:
+            return assets.sorted { filenameSortsBefore($1, $0) }
         case .importNewest:
-            return assets.sorted { $0.importedAt > $1.importedAt }
+            return assets.sorted {
+                $0.importedAt == $1.importedAt
+                    ? filenameSortsBefore($0, $1)
+                    : $0.importedAt > $1.importedAt
+            }
+        case .importOldest:
+            return assets.sorted {
+                $0.importedAt == $1.importedAt
+                    ? filenameSortsBefore($0, $1)
+                    : $0.importedAt < $1.importedAt
+            }
         case .ratingDescending:
             return assets.sorted {
                 $0.rating == $1.rating
                     ? filenameSortsBefore($0, $1)
                     : $0.rating > $1.rating
+            }
+        case .colorLabel:
+            // Labeled frames first in label order, unlabeled frames last.
+            func rank(_ asset: FilmAsset) -> Int {
+                let label = FilmColorLabel(storedValue: asset.colorLabel)
+                return label == .none ? Int.max : label.rawValue
+            }
+            return assets.sorted {
+                rank($0) == rank($1) ? filenameSortsBefore($0, $1) : rank($0) < rank($1)
             }
         }
     }
@@ -383,17 +514,18 @@ final class LibraryStore: ObservableObject {
         loadFilmStripTemplates()
         loadColorLooks()
         loadExportQueue()
-        if loadLibrary() {
-            if !rolls.isEmpty {
-                selectedRollID = selectedRollID ?? rolls.first?.id
-                selectedAssetID = selectedAssetID
-                    ?? selectedRoll?.assets.first(where: { $0.trashedAt == nil })?.id
-            } else {
-                selectedRollID = nil
-                selectedAssetID = nil
-            }
+        loadLibrary()
+        if !rolls.isEmpty {
+            let remembered = AppDefaults.store.string(forKey: Self.selectedRollDefaultsKey)
+                .flatMap(UUID.init(uuidString:))
+            selectedRollID = selectedRollID
+                ?? remembered.flatMap { id in rolls.contains(where: { $0.id == id }) ? id : nil }
+                ?? rolls.first?.id
+            selectedAssetID = selectedAssetID
+                ?? selectedRoll?.assets.first(where: { $0.trashedAt == nil })?.id
         } else {
-            seedPersonalRollIfAvailable()
+            selectedRollID = nil
+            selectedAssetID = nil
         }
         selectedSection = .roll
 
@@ -568,6 +700,7 @@ final class LibraryStore: ObservableObject {
                     }
                     invalidateDensityReferenceSampling()
                     invalidateWhiteBalanceSampling()
+                    registerUndo("导入平场校正")
                     rolls[currentIndex].flatFieldProfile = profile
                     reportedFlatFieldThumbnailErrors.removeValue(forKey: targetRollID)
                     saveLibrary()
@@ -596,6 +729,7 @@ final class LibraryStore: ObservableObject {
         let rollID = rolls[index].id
         invalidateDensityReferenceSampling()
         invalidateWhiteBalanceSampling()
+        registerUndo(enabled ? "启用平场校正" : "暂停平场校正")
         rolls[index].flatFieldProfile?.setEnabled(enabled)
         reportedFlatFieldThumbnailErrors.removeValue(forKey: rollID)
         saveLibrary()
@@ -620,6 +754,7 @@ final class LibraryStore: ObservableObject {
         let rollID = rolls[index].id
         invalidateDensityReferenceSampling()
         invalidateWhiteBalanceSampling()
+        registerUndo("移除平场校正")
         rolls[index].flatFieldProfile = nil
         reportedFlatFieldThumbnailErrors.removeValue(forKey: rollID)
         saveLibrary()
@@ -642,6 +777,7 @@ final class LibraryStore: ObservableObject {
         let assets = files.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
             .map { FilmAsset(url: $0) }
         let roll = FilmRoll(name: rollName, sourceFolder: sourceFolder, assets: assets)
+        registerUndo("导入胶片")
         rolls.append(roll)
         selectedRollID = roll.id
         selectedSection = .roll
@@ -740,6 +876,7 @@ final class LibraryStore: ObservableObject {
         var removedIDs = Set<UUID>()
         var createdChildren: [FilmAsset] = []
         var affectedRollIDs = Set<UUID>()
+        registerUndo("分割长条底片")
 
         for sourceID in uniqueSourceIDs {
             guard
@@ -864,6 +1001,7 @@ final class LibraryStore: ObservableObject {
         isShowingOriginal = false
         isEditingFilmAperture = false
         finishSpatialEditing(silent: true)
+        registerUndo("一键去色罩")
         mutateSelectedAsset { asset in
             asset.filmAnalysis?.densityStatistics = nil
             asset.adjustments.negativeConversionMethod = .densityV1
@@ -881,6 +1019,7 @@ final class LibraryStore: ObservableObject {
         invalidateWhiteBalanceSampling()
         isEditingFilmAperture = false
         finishSpatialEditing(silent: true)
+        registerUndo("重新分析画幅与片基")
         mutateAsset(asset.id) { $0.filmAnalysis?.densityStatistics = nil }
         filmAnalysis?.densityStatistics = nil
         showFilmAnalysisOverlay = true
@@ -900,6 +1039,7 @@ final class LibraryStore: ObservableObject {
         isShowingOriginal = false
         isEditingFilmAperture = false
         finishSpatialEditing(silent: true)
+        registerUndo(ids.count > 1 ? "重置 \(ids.count) 张" : "重置调整")
 
         for id in ids {
             mutateAsset(id) { asset in
@@ -921,14 +1061,14 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    func setExposure(_ value: Double) { updateAdjustment(\.exposure, value) }
-    func setContrast(_ value: Double) { updateAdjustment(\.contrast, value) }
-    func setHighlights(_ value: Double) { updateAdjustment(\.highlights, value) }
-    func setShadows(_ value: Double) { updateAdjustment(\.shadows, value) }
-    func setWhites(_ value: Double) { updateAdjustment(\.whites, value) }
-    func setBlacks(_ value: Double) { updateAdjustment(\.blacks, value) }
-    func setTemperature(_ value: Double) { updateAdjustment(\.temperature, value) }
-    func setTint(_ value: Double) { updateAdjustment(\.tint, value) }
+    func setExposure(_ value: Double) { updateAdjustment(\.exposure, value, actionName: "曝光") }
+    func setContrast(_ value: Double) { updateAdjustment(\.contrast, value, actionName: "对比度") }
+    func setHighlights(_ value: Double) { updateAdjustment(\.highlights, value, actionName: "高光") }
+    func setShadows(_ value: Double) { updateAdjustment(\.shadows, value, actionName: "阴影") }
+    func setWhites(_ value: Double) { updateAdjustment(\.whites, value, actionName: "白色色阶") }
+    func setBlacks(_ value: Double) { updateAdjustment(\.blacks, value, actionName: "黑色色阶") }
+    func setTemperature(_ value: Double) { updateAdjustment(\.temperature, value, actionName: "色温") }
+    func setTint(_ value: Double) { updateAdjustment(\.tint, value, actionName: "色调") }
 
     func setNegativeConversionMethod(_ method: NegativeConversionMethod) {
         guard selectedSection != .trash, let selectedAsset else { return }
@@ -936,6 +1076,7 @@ final class LibraryStore: ObservableObject {
         invalidateWhiteBalanceSampling()
         isShowingOriginal = false
         finishSpatialEditing(silent: true)
+        registerUndo("切换显影方法")
         mutateAsset(selectedAsset.id) { asset in
             asset.adjustments.negativeConversionMethod = method
             asset.isEdited = true
@@ -1056,6 +1197,7 @@ final class LibraryStore: ObservableObject {
                 statusMessage = "密度参考未应用"
                 return
             }
+            registerUndo(mode == .densityFilmBase ? "Dmin 片基取样" : "Dmax 片头取样")
             mutateAsset(asset.id) { storedAsset in
                 storedAsset.adjustments.negativeConversionMethod = .densityV1
                 storedAsset.adjustments.densityCalibration = calibration
@@ -1090,6 +1232,7 @@ final class LibraryStore: ObservableObject {
         guard selectedAsset?.adjustments.densityCalibration != nil else { return }
         invalidateDensityReferenceSampling()
         isShowingOriginal = false
+        registerUndo("恢复自动密度参考")
         mutateSelectedAsset { asset in
             asset.adjustments.densityCalibration = nil
             asset.isEdited = true
@@ -1114,6 +1257,7 @@ final class LibraryStore: ObservableObject {
         )
         let shared = effectiveCalibration.withoutSpatialMarkers
         let ids = rolls[rollIndex].assets.map(\.id)
+        registerUndo("同步密度参考到整卷")
         for id in ids {
             mutateAsset(id) { asset in
                 asset.adjustments.negativeConversionMethod = .densityV1
@@ -1202,6 +1346,7 @@ final class LibraryStore: ObservableObject {
                     snapshot: asset,
                     expectedFlatFieldRevision: expectedFlatFieldRevision
                   ) else { return }
+            registerUndo("区域白平衡取样")
             mutateAsset(asset.id) { storedAsset in
                 storedAsset.adjustments.neutralWhiteBalance = correction
                 storedAsset.isEdited = true
@@ -1237,6 +1382,9 @@ final class LibraryStore: ObservableObject {
     func setNeutralWhiteBalanceStrength(_ value: Double) {
         guard var correction = selectedAsset?.adjustments.neutralWhiteBalance else { return }
         correction.strength = min(1, max(0, value))
+        if let selectedAssetID {
+            registerUndo("区域白平衡强度", coalescing: "wb-strength|\(selectedAssetID)")
+        }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             asset.adjustments.neutralWhiteBalance = correction
@@ -1248,6 +1396,7 @@ final class LibraryStore: ObservableObject {
     func clearNeutralWhiteBalance() {
         guard selectedAsset?.adjustments.neutralWhiteBalance != nil else { return }
         isShowingOriginal = false
+        registerUndo("移除区域白平衡")
         mutateSelectedAsset { asset in
             asset.adjustments.neutralWhiteBalance = nil
             asset.isEdited = true
@@ -1280,6 +1429,7 @@ final class LibraryStore: ObservableObject {
         )
         isShowingOriginal = false
         isEditingFilmAperture = false
+        registerUndo("添加径向蒙版")
         mutateSelectedAsset { storedAsset in
             storedAsset.adjustments.localAdjustments = current + [adjustment]
             storedAsset.isEdited = true
@@ -1320,6 +1470,7 @@ final class LibraryStore: ObservableObject {
 
     func removeSelectedLocalAdjustment() {
         guard let id = selectedLocalAdjustmentID else { return }
+        registerUndo("删除径向蒙版")
         mutateSelectedAsset { asset in
             var entries = asset.adjustments.resolvedLocalAdjustments
             entries.removeAll { $0.id == id }
@@ -1389,6 +1540,8 @@ final class LibraryStore: ObservableObject {
     }
 
     func setSkinProtection(_ value: Double) {
+        guard let selectedAssetID else { return }
+        registerUndo("肤色保护", coalescing: "skin|\(selectedAssetID)")
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             let safe = min(1, max(0, value))
@@ -1417,6 +1570,7 @@ final class LibraryStore: ObservableObject {
     }
 
     func resetColorGrading() {
+        registerUndo("重置三向调色")
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             asset.adjustments.colorGrading = nil
@@ -1432,6 +1586,7 @@ final class LibraryStore: ObservableObject {
             let selectedRollID,
             let index = rolls.firstIndex(where: { $0.id == selectedRollID })
         else { return }
+        registerUndo("设置胶片型号")
         rolls[index].filmStock = profile.name
         saveLibrary()
         statusMessage = "当前胶卷已标记为 \(profile.name)"
@@ -1442,6 +1597,7 @@ final class LibraryStore: ObservableObject {
         let ids = effectiveSelectionIDs
         guard !ids.isEmpty else { return }
         isShowingOriginal = false
+        registerUndo("应用胶片型号建议")
         for id in ids {
             mutateAsset(id) { asset in
                 let currentLookID = asset.adjustments.colorLookID
@@ -1469,6 +1625,7 @@ final class LibraryStore: ObservableObject {
         if let id, !customColorLooks.contains(where: { $0.id == id }) { return }
         let ids = effectiveSelectionIDs
         guard !ids.isEmpty else { return }
+        registerUndo(id == nil ? "移除 LUT" : "应用 LUT")
         for assetID in ids {
             mutateAsset(assetID) { asset in
                 asset.adjustments.colorLookID = id
@@ -1559,11 +1716,11 @@ final class LibraryStore: ObservableObject {
     }
 
     func setPreserveSprockets(_ value: Bool) {
-        updateAdjustment(\.preserveSprockets, value)
+        updateAdjustment(\.preserveSprockets, value, actionName: value ? "保留齿孔" : "裁去齿孔")
     }
 
     func setBorderTone(_ value: BorderTone) {
-        updateAdjustment(\.borderTone, value)
+        updateAdjustment(\.borderTone, value, actionName: "边框色调")
     }
 
     func applyDevelopmentPreset(_ id: UUID) {
@@ -1577,6 +1734,7 @@ final class LibraryStore: ObservableObject {
 
         isShowingOriginal = false
         isEditingFilmAperture = false
+        registerUndo("应用显影预设")
         for assetID in ids {
             mutateAsset(assetID) { asset in
                 asset.adjustments = asset.adjustments.applyingPreset(preset.adjustments)
@@ -1721,6 +1879,7 @@ final class LibraryStore: ObservableObject {
         else { return }
 
         invalidateWhiteBalanceSampling()
+        registerUndo("手动画幅", coalescing: "aperture|\(asset.id)")
         analysis.setManualAperture(aperture)
         if asset.adjustments.resolvedNegativeConversionMethod == .densityV1 {
             analysis.densityStatistics = nil
@@ -1770,6 +1929,7 @@ final class LibraryStore: ObservableObject {
         else { return }
 
         invalidateWhiteBalanceSampling()
+        registerUndo("恢复自动画幅")
         analysis.setManualAperture(nil)
         if asset.adjustments.resolvedNegativeConversionMethod == .densityV1 {
             analysis.densityStatistics = nil
@@ -1801,6 +1961,8 @@ final class LibraryStore: ObservableObject {
 
     func rotateSelection(clockwise: Bool) {
         let delta = clockwise ? 1 : -1
+        guard !effectiveSelectionIDs.isEmpty else { return }
+        registerUndo(clockwise ? "顺时针旋转" : "逆时针旋转")
         updateSelectedAssets { asset in
             let current = asset.adjustments.rotationQuarterTurns ?? 0
             asset.adjustments.rotationQuarterTurns = ((current + delta) % 4 + 4) % 4
@@ -1811,6 +1973,8 @@ final class LibraryStore: ObservableObject {
     }
 
     func flipSelectionHorizontally() {
+        guard !effectiveSelectionIDs.isEmpty else { return }
+        registerUndo("水平翻转")
         updateSelectedAssets { asset in
             asset.adjustments.isHorizontallyFlipped = !(asset.adjustments.isHorizontallyFlipped ?? false)
             asset.isEdited = true
@@ -1824,14 +1988,13 @@ final class LibraryStore: ObservableObject {
         let ids = effectiveSelectionIDs
         guard !ids.isEmpty else { return }
 
+        registerUndo("移到回收站")
         for id in ids {
             mutateAsset(id) { $0.trashedAt = .now }
             thumbnails.removeValue(forKey: id)
         }
         saveLibrary()
-        Task { [weak self] in
-            await self?.refreshCollectionSelection(completionMessage: "已将 \(ids.count) 张移到回收站")
-        }
+        refreshCollectionSelection(completionMessage: "已将 \(ids.count) 张移到回收站")
     }
 
     func restoreSelectionFromTrash() {
@@ -1839,14 +2002,13 @@ final class LibraryStore: ObservableObject {
         let ids = effectiveSelectionIDs
         guard !ids.isEmpty else { return }
 
+        registerUndo("从回收站恢复")
         for id in ids {
             mutateAsset(id) { $0.trashedAt = nil }
             thumbnails.removeValue(forKey: id)
         }
         saveLibrary()
-        Task { [weak self] in
-            await self?.refreshCollectionSelection(completionMessage: "已恢复 \(ids.count) 张")
-        }
+        refreshCollectionSelection(completionMessage: "已恢复 \(ids.count) 张")
     }
 
     func emptyTrashWithConfirmation() {
@@ -1861,6 +2023,7 @@ final class LibraryStore: ObservableObject {
         guard alert.runModal() == .alertFirstButtonReturn else { return }
 
         let removedIDs = Set(allAssets.filter { $0.trashedAt != nil }.map(\.id))
+        registerUndo("清空回收站")
         for rollIndex in rolls.indices {
             rolls[rollIndex].assets.removeAll { removedIDs.contains($0.id) }
         }
@@ -1891,6 +2054,7 @@ final class LibraryStore: ObservableObject {
             showingError = "胶卷名称不能为空。"
             return
         }
+        registerUndo("重命名胶卷")
         rolls[index].name = name
         saveLibrary()
         statusMessage = "胶卷已重命名为 \(name)"
@@ -1914,6 +2078,7 @@ final class LibraryStore: ObservableObject {
         var replacementByAssetID: [UUID: URL] = [:]
         var matched = 0
         let assetIDs = rolls[rollIndex].assets.map(\.id)
+        let rollsBeforeRelink = rolls
 
         for assetIndex in rolls[rollIndex].assets.indices {
             let asset = rolls[rollIndex].assets[assetIndex]
@@ -1938,9 +2103,12 @@ final class LibraryStore: ObservableObject {
         }
 
         guard matched > 0 else {
+            rolls = rollsBeforeRelink
             showingError = "新文件夹中没有找到与这卷胶片同名的原片。"
             return
         }
+        registerUndo("重新定位原片", snapshotRolls: rollsBeforeRelink)
+        refreshSourceAvailability()
 
         rolls[rollIndex].sourceFolder = folder
         for id in assetIDs { thumbnails.removeValue(forKey: id) }
@@ -1969,6 +2137,7 @@ final class LibraryStore: ObservableObject {
         guard alert.runModal() == .alertFirstButtonReturn else { return }
 
         let removedIDs = Set(roll.assets.map(\.id))
+        registerUndo("移除胶卷")
         rolls.remove(at: index)
         thumbnails = thumbnails.filter { !removedIDs.contains($0.key) }
         if selectedRollID == id {
@@ -2000,21 +2169,50 @@ final class LibraryStore: ObservableObject {
     }
 
     func isSourceMissing(_ asset: FilmAsset) -> Bool {
-        !FileManager.default.fileExists(atPath: asset.url.path)
+        if let available = sourceAvailability[asset.url] { return !available }
+        let available = FileManager.default.fileExists(atPath: asset.url.path)
+        sourceAvailability[asset.url] = available
+        return !available
+    }
+
+    /// Forgets cached file availability so offline/online badges refresh.
+    func refreshSourceAvailability() {
+        guard !sourceAvailability.isEmpty else { return }
+        sourceAvailability.removeAll(keepingCapacity: true)
+        invalidateVisibleAssets()
+        objectWillChange.send()
+    }
+
+    private func observeEnvironmentChanges() {
+        let center = NotificationCenter.default
+        let workspace = NSWorkspace.shared.notificationCenter
+        let refresh: @Sendable (Notification) -> Void = { [weak self] _ in
+            Task { @MainActor in self?.refreshSourceAvailability() }
+        }
+        notificationObservers = [
+            center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main, using: refresh),
+            workspace.addObserver(forName: NSWorkspace.didMountNotification, object: nil, queue: .main, using: refresh),
+            workspace.addObserver(forName: NSWorkspace.didUnmountNotification, object: nil, queue: .main, using: refresh),
+            workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main, using: refresh)
+        ]
     }
 
     func toggleFavorite(_ id: UUID) {
+        guard asset(withID: id) != nil else { return }
+        registerUndo("收藏")
         mutateAsset(id) { $0.isFavorite.toggle() }
         saveLibrary()
     }
 
     func setRating(_ value: Int) {
-        let ids = selectedAssetIDs.isEmpty
-            ? Set(selectedAssetID.map { [$0] } ?? [])
-            : selectedAssetIDs
+        let ids = effectiveSelectionIDs
+        let rating = min(5, max(0, value))
+        guard !ids.isEmpty, ids.contains(where: { asset(withID: $0)?.rating != rating }) else { return }
+        registerUndo(rating == 0 ? "清除评分" : "评为 \(rating) 星")
         for id in ids {
-            mutateAsset(id) { $0.rating = value }
+            mutateAsset(id) { $0.rating = rating }
         }
+        statusMessage = rating == 0 ? "已清除评分" : "已评为 \(rating) 星"
         saveLibrary()
     }
 
@@ -2136,6 +2334,7 @@ final class LibraryStore: ObservableObject {
         }
 
         let ids = assets.map(\.id)
+        registerUndo("批量去色罩")
         batchState = BatchOperationState(kind: .conversion, total: ids.count)
         statusMessage = "正在批量分析 \(ids.count) 张负片…"
         batchTask = Task { [weak self] in
@@ -2405,6 +2604,7 @@ final class LibraryStore: ObservableObject {
                 for: renderAsset,
                 colorLook: look,
                 flatFieldProfile: flatField,
+                maxDimension: PreviewQuality.current.maxDimension,
                 forceAnalysis: forceAnalysis
             )
             async let loadedMetadata = pipeline.metadata(for: asset)
@@ -2543,10 +2743,14 @@ final class LibraryStore: ObservableObject {
         )
     }
 
-    private func updateAdjustment<Value>(
+    private func updateAdjustment<Value: Equatable>(
         _ keyPath: WritableKeyPath<FilmAdjustments, Value>,
-        _ value: Value
+        _ value: Value,
+        actionName: String
     ) {
+        guard let selectedAssetID,
+              selectedAsset?.adjustments[keyPath: keyPath] != value else { return }
+        registerUndo(actionName, coalescing: "\(keyPath)|\(selectedAssetID)")
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             asset.adjustments[keyPath: keyPath] = value
@@ -2559,6 +2763,8 @@ final class LibraryStore: ObservableObject {
     private func updateColorGrading(
         _ mutation: (inout ThreeWayColorGrading) -> Void
     ) {
+        guard let selectedAssetID else { return }
+        registerUndo("三向调色", coalescing: "grading|\(selectedAssetID)")
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             var grading = asset.adjustments.resolvedColorGrading
@@ -2573,7 +2779,8 @@ final class LibraryStore: ObservableObject {
     private func updateSelectedLocalAdjustment(
         _ mutation: (inout RadialLocalAdjustment) -> Void
     ) {
-        guard let selectedLocalAdjustmentID else { return }
+        guard let selectedLocalAdjustmentID, let selectedAssetID else { return }
+        registerUndo("调整径向蒙版", coalescing: "local|\(selectedAssetID)|\(selectedLocalAdjustmentID)")
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             var entries = asset.adjustments.resolvedLocalAdjustments
@@ -2620,19 +2827,26 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    private func refreshCollectionSelection(completionMessage: String) async {
+    /// Moves the selection synchronously, so an immediate undo restores a
+    /// selection the deferred render below will not overwrite.
+    private func refreshCollectionSelection(completionMessage: String) {
         let firstID = filteredAssets.first?.id
         selectedAssetID = firstID
         selectedAssetIDs = Set(firstID.map { [$0] } ?? [])
         selectionAnchorID = firstID
         isShowingOriginal = false
-        await loadThumbnails()
-        if let firstID {
-            await selectAsset(firstID)
-        } else {
-            clearPreview(message: selectedSection == .trash ? "回收站为空" : "这个相簿暂时没有照片")
-        }
         statusMessage = completionMessage
+        Task { [weak self] in
+            guard let self else { return }
+            await loadThumbnails()
+            guard selectedAssetID == firstID else { return }
+            if let firstID {
+                await selectAsset(firstID)
+            } else {
+                clearPreview(message: selectedSection == .trash ? "回收站为空" : "这个相簿暂时没有照片")
+            }
+            statusMessage = completionMessage
+        }
     }
 
     private func clearPreview(message: String) {
@@ -2732,19 +2946,51 @@ final class LibraryStore: ObservableObject {
     }
 
     private func mutateAsset(_ id: UUID, _ mutation: (inout FilmAsset) -> Void) {
-        guard
-            let rollIndex = rolls.firstIndex(where: { roll in
-                roll.assets.contains(where: { $0.id == id })
-            }),
-            let assetIndex = rolls[rollIndex].assets.firstIndex(where: { $0.id == id })
-        else { return }
-        mutation(&rolls[rollIndex].assets[assetIndex])
+        guard let location = location(of: id) else { return }
+        // Editing one asset in place never moves another, so the location
+        // index stays valid; only derived collections are invalidated.
+        isMutatingAssetInPlace = true
+        defer { isMutatingAssetInPlace = false }
+        mutation(&rolls[location.roll].assets[location.asset])
     }
 
     private func asset(withID id: UUID) -> FilmAsset? {
-        rolls.lazy.compactMap { roll in
-            roll.assets.first { $0.id == id }
-        }.first
+        location(of: id).map { rolls[$0.roll].assets[$0.asset] }
+    }
+
+    private func location(of id: UUID) -> AssetLocation? {
+        if !assetLocationsAreValid {
+            var locations: [UUID: AssetLocation] = [:]
+            locations.reserveCapacity(rolls.reduce(0) { $0 + $1.assets.count })
+            for (rollIndex, roll) in rolls.enumerated() {
+                for (assetIndex, asset) in roll.assets.enumerated() {
+                    locations[asset.id] = AssetLocation(roll: rollIndex, asset: assetIndex)
+                }
+            }
+            assetLocations = locations
+            assetLocationsAreValid = true
+        }
+        guard let found = assetLocations[id] else { return nil }
+        guard rolls.indices.contains(found.roll),
+              rolls[found.roll].assets.indices.contains(found.asset),
+              rolls[found.roll].assets[found.asset].id == id
+        else {
+            // Defensive: a structural edit slipped past invalidation.
+            assetLocationsAreValid = false
+            return self.location(of: id)
+        }
+        return found
+    }
+
+    private func libraryContentDidChange() {
+        if !isMutatingAssetInPlace {
+            assetLocationsAreValid = false
+        }
+        invalidateVisibleAssets()
+    }
+
+    private func invalidateVisibleAssets() {
+        cachedVisibleAssets = nil
     }
 
     private func filenameSortsBefore(_ left: FilmAsset, _ right: FilmAsset) -> Bool {
@@ -3082,35 +3328,6 @@ final class LibraryStore: ObservableObject {
         )
     }
 
-    private func seedPersonalRollIfAvailable() {
-        let folder = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("ShareDesktop/胶卷翻拍/胶卷 001/00_原片", isDirectory: true)
-        guard FileManager.default.fileExists(atPath: folder.path) else { return }
-
-        let files = expandURL(folder).filter(isSupported)
-            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-        guard !files.isEmpty else { return }
-
-        var assets = files.map { FilmAsset(url: $0) }
-        if !assets.isEmpty {
-            assets[0].isConverted = true
-            assets[0].isEdited = true
-            assets[0].rating = 5
-            assets[0].isFavorite = true
-        }
-        let roll = FilmRoll(
-            name: "胶卷 001",
-            sourceFolder: folder,
-            filmStock: "Kodak Gold 200",
-            assets: assets
-        )
-        rolls = [roll]
-        selectedRollID = roll.id
-        selectedSection = .roll
-        selectedAssetID = roll.assets.first?.id
-        saveLibrary()
-    }
-
     private func expandURL(_ url: URL) -> [URL] {
         guard url.hasDirectoryPath else { return [url] }
         guard let enumerator = FileManager.default.enumerator(
@@ -3368,21 +3585,77 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    @discardableResult
-    private func loadLibrary() -> Bool {
+    /// Loads the catalog. A missing file is a fresh install; an unreadable
+    /// file is moved aside instead of being silently overwritten by the next
+    /// save, and the user is told where the preserved copy lives.
+    private func loadLibrary() {
+        let url = libraryURL
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            rolls = []
+            return
+        }
         do {
-            let data = try Data(contentsOf: libraryURL)
+            let data = try Data(contentsOf: url)
             let loaded = try JSONDecoder().decode([FilmRoll].self, from: data)
             // Keep offline originals in the catalog so users can relink a moved drive/folder
             // without losing ratings, conversion state or non-destructive adjustments.
             rolls = loaded.filter { !$0.assets.isEmpty }
-            return true
+            backUpLibraryIfNeeded(data)
         } catch {
-            return false
+            rolls = []
+            let preserved = preserveUnreadableLibrary(at: url)
+            showingError = preserved.map {
+                "图库文件无法读取，已原样保留为“\($0.lastPathComponent)”，并以空图库启动。原片不受影响。（\(error.localizedDescription)）"
+            } ?? "图库文件无法读取：\(error.localizedDescription)"
         }
     }
 
+    /// Keeps one copy of the last library that decoded successfully, refreshed
+    /// at most once a day, next to the catalog.
+    private func backUpLibraryIfNeeded(_ data: Data) {
+        let backup = libraryURL.deletingLastPathComponent()
+            .appendingPathComponent("library.backup.json")
+        let attributes = try? FileManager.default.attributesOfItem(atPath: backup.path)
+        if let modified = attributes?[.modificationDate] as? Date,
+           Date.now.timeIntervalSince(modified) < 24 * 60 * 60 {
+            return
+        }
+        try? data.write(to: backup, options: .atomic)
+    }
+
+    private func preserveUnreadableLibrary(at url: URL) -> URL? {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        let destination = url.deletingLastPathComponent()
+            .appendingPathComponent("library.unreadable-\(formatter.string(from: .now)).json")
+        do {
+            try FileManager.default.moveItem(at: url, to: destination)
+            return destination
+        } catch {
+            return nil
+        }
+    }
+
+    /// Coalesces bursts of edits (slider drags, batch updates) into a single
+    /// atomic write instead of re-encoding the whole catalog on every tick.
     private func saveLibrary() {
+        pendingSaveTask?.cancel()
+        pendingSaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled else { return }
+            self?.writeLibrary()
+        }
+    }
+
+    /// Writes any pending library change immediately. Called before quitting.
+    func flushPendingSave() {
+        guard pendingSaveTask != nil else { return }
+        pendingSaveTask?.cancel()
+        writeLibrary()
+    }
+
+    private func writeLibrary() {
+        pendingSaveTask = nil
         do {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -3452,5 +3725,285 @@ private enum FilmStripTemplateStoreError: LocalizedError {
         case let .unsupportedSchema(version):
             "分帧模板文件版本 \(version) 新于当前 JNL，请先升级软件。"
         }
+    }
+}
+
+private struct AssetLocation: Hashable {
+    var roll: Int
+    var asset: Int
+}
+
+// MARK: - Undo and redo
+
+extension LibraryStore {
+    /// Records the library as it is *before* a user edit. Calls that share a
+    /// coalescing key within a short window (one slider or handle drag) form
+    /// a single undo step.
+    func registerUndo(
+        _ actionName: String,
+        coalescing key: String? = nil,
+        snapshotRolls: [FilmRoll]? = nil
+    ) {
+        guard !isApplyingUndoSnapshot, let undoManager else { return }
+        let now = Date.now
+        if let key,
+           key == lastUndoCoalescingKey,
+           now.timeIntervalSince(lastUndoRegistration) < 1.2 {
+            lastUndoRegistration = now
+            return
+        }
+        lastUndoCoalescingKey = key
+        lastUndoRegistration = now
+        var snapshot = makeUndoSnapshot()
+        if let snapshotRolls { snapshot.rolls = snapshotRolls }
+        undoManager.registerUndo(withTarget: self) { store in
+            MainActor.assumeIsolated {
+                store.applyUndoSnapshot(snapshot, actionName: actionName)
+            }
+        }
+        undoManager.setActionName(actionName)
+    }
+
+    private func makeUndoSnapshot() -> LibraryUndoSnapshot {
+        LibraryUndoSnapshot(
+            rolls: rolls,
+            selectedRollID: selectedRollID,
+            selectedSection: selectedSection,
+            selectedAssetID: selectedAssetID,
+            selectedAssetIDs: selectedAssetIDs
+        )
+    }
+
+    private func applyUndoSnapshot(_ snapshot: LibraryUndoSnapshot, actionName: String) {
+        let current = makeUndoSnapshot()
+        let isUndoing = undoManager?.isUndoing == true
+        undoManager?.registerUndo(withTarget: self) { store in
+            MainActor.assumeIsolated {
+                store.applyUndoSnapshot(current, actionName: actionName)
+            }
+        }
+        undoManager?.setActionName(actionName)
+
+        isApplyingUndoSnapshot = true
+        defer { isApplyingUndoSnapshot = false }
+        lastUndoCoalescingKey = nil
+        if isBatchRunning { cancelBatchOperation() }
+        invalidateWhiteBalanceSampling()
+        invalidateDensityReferenceSampling()
+        spatialEditingMode = .none
+        selectedLocalAdjustmentID = nil
+        isEditingFilmAperture = false
+        isShowingOriginal = false
+
+        // Drop cached thumbnails for every asset whose state differs, and for
+        // whole rolls whose flat field changed.
+        let previousAssets = Dictionary(
+            current.rolls.flatMap(\.assets).map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let previousFlatFields = Dictionary(
+            current.rolls.map { ($0.id, $0.flatFieldProfile?.effectiveRenderRevision) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        rolls = snapshot.rolls
+        for roll in rolls {
+            let flatFieldChanged = previousFlatFields[roll.id] != roll.flatFieldProfile?.effectiveRenderRevision
+            for asset in roll.assets where flatFieldChanged || previousAssets[asset.id] != asset {
+                thumbnails.removeValue(forKey: asset.id)
+            }
+        }
+        let liveIDs = Set(allAssets.map(\.id))
+        thumbnails = thumbnails.filter { liveIDs.contains($0.key) }
+
+        if let rollID = snapshot.selectedRollID, rolls.contains(where: { $0.id == rollID }) {
+            selectedRollID = rollID
+        } else if selectedRollID.map({ id in !rolls.contains(where: { $0.id == id }) }) ?? true {
+            selectedRollID = rolls.first?.id
+        }
+        selectedSection = snapshot.selectedSection
+        var selection = snapshot.selectedAssetIDs.intersection(liveIDs)
+        let visibleIDs = filteredAssets.map(\.id)
+        let primary = snapshot.selectedAssetID.flatMap { liveIDs.contains($0) ? $0 : nil }
+            ?? selection.first
+            ?? visibleIDs.first
+        if selection.isEmpty, let primary { selection = [primary] }
+        selectedAssetIDs = selection
+        selectedAssetID = primary
+        selectionAnchorID = primary
+        filmAnalysis = selectedAsset?.filmAnalysis
+        syncActiveDevelopmentPreset()
+        saveLibrary()
+
+        let message = (isUndoing ? "已撤销：" : "已重做：") + actionName
+        statusMessage = message
+        Task { [weak self] in
+            guard let self else { return }
+            await loadThumbnails()
+            if selectedAssetID != nil {
+                await renderSelectedPreview()
+            } else {
+                clearPreview(message: message)
+            }
+            statusMessage = message
+        }
+    }
+}
+
+// MARK: - Copy and paste development settings
+
+extension LibraryStore {
+    var canCopyAdjustments: Bool {
+        selectedAsset != nil && selectedSection != .trash
+    }
+
+    var canPasteAdjustments: Bool {
+        adjustmentClipboard != nil
+            && selectedSection != .trash
+            && !effectiveSelectionIDs.isEmpty
+            && !isBatchRunning
+    }
+
+    func copyAdjustments() {
+        guard canCopyAdjustments, let asset = selectedAsset else { return }
+        adjustmentClipboard = AdjustmentClipboard(
+            adjustments: asset.adjustments,
+            sourceWasConverted: asset.isConverted,
+            sourceFilename: asset.filename
+        )
+        statusMessage = "已拷贝“\(asset.filename)”的显影设置"
+    }
+
+    /// Pastes the copied settings onto every selected frame. `groups` defaults
+    /// to the user's last selective-paste choice.
+    func pasteAdjustments(groups requested: AdjustmentSyncGroups? = nil) {
+        guard canPasteAdjustments, let clipboard = adjustmentClipboard else { return }
+        let groups = (requested ?? pasteGroups).intersection(.all)
+        guard !groups.isEmpty else { return }
+        let ids = effectiveSelectionIDs
+        invalidateWhiteBalanceSampling()
+        invalidateDensityReferenceSampling()
+        finishSpatialEditing(silent: true)
+        isEditingFilmAperture = false
+        isShowingOriginal = false
+        registerUndo(ids.count > 1 ? "粘贴显影设置到 \(ids.count) 张" : "粘贴显影设置")
+
+        // Orientation and border-only pastes must not silently develop a
+        // negative; any look group from a developed source does.
+        let developsTarget = clipboard.sourceWasConverted
+            && !groups.isSubset(of: [.orientation, .sprocketBorder])
+        for id in ids {
+            mutateAsset(id) { asset in
+                let previousMethod = asset.adjustments.resolvedNegativeConversionMethod
+                let previousCalibration = asset.adjustments.densityCalibration
+                asset.adjustments = asset.adjustments.pasting(clipboard.adjustments, groups: groups)
+                if asset.adjustments.resolvedNegativeConversionMethod != previousMethod
+                    || asset.adjustments.densityCalibration != previousCalibration {
+                    asset.filmAnalysis?.densityStatistics = nil
+                }
+                if developsTarget { asset.isConverted = true }
+                asset.isEdited = true
+            }
+        }
+        if let selectedAsset {
+            filmAnalysis = selectedAsset.filmAnalysis ?? filmAnalysis
+        }
+        syncActiveDevelopmentPreset()
+        refreshEditedSelection(message: "已粘贴“\(clipboard.sourceFilename)”的显影设置")
+    }
+
+    func pasteAdjustmentsSelectively() {
+        guard canPasteAdjustments else { return }
+        isShowingSelectivePaste = true
+    }
+}
+
+// MARK: - Flags, labels and keyboard navigation
+
+extension LibraryStore {
+    var selectionIsFavorite: Bool {
+        let assets = selectedAssets
+        return !assets.isEmpty && assets.allSatisfy(\.isFavorite)
+    }
+
+    var selectionColorLabel: FilmColorLabel? {
+        let labels = Set(selectedAssets.map { FilmColorLabel(storedValue: $0.colorLabel) })
+        return labels.count == 1 ? labels.first : nil
+    }
+
+    func toggleFavoriteForSelection() {
+        guard selectedSection != .trash else { return }
+        let ids = effectiveSelectionIDs
+        guard !ids.isEmpty else { return }
+        let makeFavorite = !selectionIsFavorite
+        registerUndo(makeFavorite ? "收藏" : "取消收藏")
+        for id in ids {
+            mutateAsset(id) { $0.isFavorite = makeFavorite }
+        }
+        saveLibrary()
+        statusMessage = makeFavorite ? "已收藏 \(ids.count) 张" : "已取消收藏 \(ids.count) 张"
+    }
+
+    /// Applies a color label to the selection; applying the label every
+    /// selected frame already has clears it, like Finder tags.
+    func setColorLabel(_ label: FilmColorLabel) {
+        guard selectedSection != .trash else { return }
+        let ids = effectiveSelectionIDs
+        guard !ids.isEmpty else { return }
+        let target: FilmColorLabel = selectionColorLabel == label && label != .none ? .none : label
+        registerUndo(target == .none ? "清除色标" : "色标：\(target.title)")
+        for id in ids {
+            mutateAsset(id) { $0.colorLabel = target.rawValue }
+        }
+        saveLibrary()
+        statusMessage = target == .none ? "已清除色标" : "已标记为\(target.title)"
+    }
+
+    /// Moves the primary selection through the visible photos.
+    func selectAdjacentAsset(offset: Int, extendingSelection: Bool = false) async {
+        let visible = filteredAssets
+        guard !visible.isEmpty else { return }
+        let currentIndex = selectedAssetID.flatMap { id in visible.firstIndex(where: { $0.id == id }) }
+        let targetIndex: Int
+        if let currentIndex {
+            targetIndex = min(visible.count - 1, max(0, currentIndex + offset))
+            guard targetIndex != currentIndex else { return }
+        } else {
+            targetIndex = offset >= 0 ? 0 : visible.count - 1
+        }
+        await selectAsset(visible[targetIndex].id, mode: extendingSelection ? .range : .single)
+    }
+
+    func selectBoundaryAsset(last: Bool) async {
+        let visible = filteredAssets
+        guard let target = last ? visible.last : visible.first else { return }
+        await selectAsset(target.id)
+    }
+
+    var hasPreviousAsset: Bool {
+        guard let first = filteredAssets.first else { return false }
+        return selectedAssetID != first.id
+    }
+
+    var hasNextAsset: Bool {
+        guard let last = filteredAssets.last else { return false }
+        return selectedAssetID != last.id
+    }
+
+    func clearLibraryFilter() {
+        libraryFilter = LibraryFilter()
+    }
+}
+
+// MARK: - Preferences
+
+extension LibraryStore {
+    /// Re-renders the large preview after the preview-quality preference changes.
+    func previewQualityDidChange() {
+        guard selectedAsset != nil else { return }
+        Task { await renderSelectedPreview() }
+    }
+
+    var libraryFolderURL: URL {
+        libraryURL.deletingLastPathComponent()
     }
 }

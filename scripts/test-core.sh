@@ -146,4 +146,25 @@ $swift_compiler \
   -framework UniformTypeIdentifiers \
   -o "$diagnostics_dir/jnl-core-diagnostics"
 
+$swift_compiler \
+  -parse-as-library \
+  "$project_dir/Sources/JNLApp/Models/FilmModels.swift" \
+  "$project_dir/Sources/JNLApp/Models/ExportQueueModels.swift" \
+  "$project_dir/Sources/JNLApp/Services/ImagePipeline.swift" \
+  "$project_dir/Sources/JNLApp/Services/LibraryStore.swift" \
+  "$project_dir/Tests/JNLStoreDiagnostics.swift" \
+  -I "$diagnostics_dir" \
+  -L "$diagnostics_dir" \
+  -lJNLCore \
+  -Xlinker -rpath \
+  -Xlinker "$diagnostics_dir" \
+  -framework AppKit \
+  -framework CoreImage \
+  -framework ImageIO \
+  -framework Metal \
+  -framework UniformTypeIdentifiers \
+  -o "$diagnostics_dir/jnl-store-diagnostics"
+
+"$diagnostics_dir/jnl-store-diagnostics"
+
 "$diagnostics_dir/jnl-core-diagnostics"
