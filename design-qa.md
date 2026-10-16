@@ -1,3 +1,22 @@
+# JNL macOS 0.17.0 Liquid Glass QA
+
+## Evidence
+
+- Dark workspace: `qa/implementation-v0.17.0-liquid-glass-dark.png`
+- Light workspace: `qa/implementation-v0.17.0-liquid-glass-light.png`
+- Inspector pages (显影/色彩/局部/画幅/信息): `qa/implementation-v0.17.0-inspector-tabs.png`
+- Histogram on top of the inspector: `qa/implementation-v0.17.0-histogram.png`
+- Selective paste sheet and Settings window: `qa/implementation-v0.17.0-selective-paste-settings.png`
+- State: isolated QA library (`JNL_*_PATH` + `JNL_DEFAULTS_SUITE`) with six CC0-derived synthetic negatives built with the diagnostics' density model (`base / (1 + 9 × positive)` in linear sRGB) plus the CC0 Ektar scan; frame 001 converted, rated four stars. Captured at 1440 × 900 points on macOS 27.2, system accent purple.
+
+## Findings
+
+- Structure: the custom hidden-title-bar layout is replaced by a native three-column `NavigationSplitView`, a native inspector column and a unified Liquid Glass toolbar. Toolbar items group into glass capsules with fixed spacers; search lives in the toolbar. The four-region composition of earlier releases (sources, contact sheet, preview, inspector) is preserved.
+- Interaction (driven with synthetic events against the running app): ← → navigation, 0–5 ratings, 6–9 labels, ⌘Z/⇧⌘Z, ⇧⌘C/⌥⇧⌘V selective paste, ⇧⌘E → Return export into the queue (file written), ⇧⌘H histogram, inspector tab switching, split sheet, Settings and the empty first-run library.
+- Issues found and fixed during QA: keyboard focus rings duplicating the selection ring on grid cells; previous/next placed beside the collection title (moved into the preview HUD); the content column cannot be collapsed programmatically on macOS, so the planned focus mode was removed; ⌥⌘H/⌥⌘W/⌥⌘M collided with system Hide Others / Close All / Minimize All; replacing the sidebar command group had removed Show/Hide Sidebar.
+- Appearance: dark is the default; light and follow-system resolve every color through system semantic colors and the user's accent. The preview surround stays neutral in both.
+- Known limits: the preview surround and synthetic test negatives are not a color-accuracy reference; real camera-RAW behavior is still only claimed when `JNL_REAL_RAW_SAMPLE` diagnostics are run.
+
 # JNL macOS 0.15.0 Design QA
 
 ## Evidence
