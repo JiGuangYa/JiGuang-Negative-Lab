@@ -63,4 +63,35 @@ struct ExportRecipeTests {
         let roundTrip = try JSONDecoder().decode(ExportRecipe.self, from: JSONEncoder().encode(sharing))
         #expect(roundTrip == sharing)
     }
+
+    @Test("Filename templates substitute tokens and stay filename-safe")
+    func filenameTemplates() {
+        let values = [
+            "name": "DSC_0042",
+            "roll": "胶卷 03 / 东京",
+            "stock": "Kodak Portra 400",
+            "seq": "007",
+            "date": "20261016",
+            "rating": "4"
+        ]
+        #expect(ExportFilenameTemplate.render("{roll}-{seq}-{name}", values: values) == "胶卷 03 东京-007-DSC_0042")
+        #expect(ExportFilenameTemplate.render("{stock}_{date}", values: values) == "Kodak Portra 400_20261016")
+        // Unknown tokens stay visible; an empty result falls back to the name.
+        #expect(ExportFilenameTemplate.render("{nme}-{seq}", values: values) == "{nme}-007")
+        #expect(ExportFilenameTemplate.render("  ://  ", values: values) == "DSC_0042")
+        #expect(ExportFilenameTemplate.sanitizedComponent("a:b*c?\"d\nE") == "a b c d E")
+        #expect(ExportFilenameTemplate.sanitizedComponent(String(repeating: "x", count: 300)).count == 120)
+    }
+
+    @Test("Metadata embedding defaults on and templates normalize")
+    func metadataAndTemplateDefaults() throws {
+        #expect(ExportRecipe().resolvedEmbedsMetadata)
+        #expect(!ExportRecipe(embedsMetadata: false).resolvedEmbedsMetadata)
+        #expect(ExportRecipe(filenameTemplate: "   ").normalized.filenameTemplate == nil)
+        #expect(ExportRecipe(filenameTemplate: " {name} ").normalized.filenameTemplate == "{name}")
+        let legacy = Data(#"{"format":"tiff","bitDepth":16,"colorSpace":"displayP3","jpegQuality":1,"filenameSuffix":"-JNL"}"#.utf8)
+        let decoded = try JSONDecoder().decode(ExportRecipe.self, from: legacy)
+        #expect(decoded.embedsMetadata == nil && decoded.resolvedEmbedsMetadata)
+        #expect(decoded.filenameTemplate == nil)
+    }
 }

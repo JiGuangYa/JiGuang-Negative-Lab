@@ -18,6 +18,7 @@ enum ImagePipelineError: LocalizedError {
     case flatFieldRendererUnavailable
     case flatFieldRenderFailed
     case flatFieldSourceSetChanged
+    case metadataWriteFailed
 
     var errorDescription: String? {
         switch self {
@@ -32,6 +33,7 @@ enum ImagePipelineError: LocalizedError {
         case .flatFieldRendererUnavailable: "当前设备无法初始化平场渲染器，请重新启动软件或关闭平场校正"
         case .flatFieldRenderFailed: "平场校正渲染失败，未输出未经校正的替代图像"
         case .flatFieldSourceSetChanged: "验证平场时胶卷内容发生变化，请重新导入参考图"
+        case .metadataWriteFailed: "图像已导出，但无法写入评分与胶片元数据"
         }
     }
 }
@@ -665,7 +667,8 @@ actor ImagePipeline {
         colorLook: ColorLook? = nil,
         flatFieldProfile: FlatFieldProfile? = nil,
         to destination: URL,
-        recipe: ExportRecipe = .standardJPEG
+        recipe: ExportRecipe = .standardJPEG,
+        metadata: ExportMetadata? = nil
     ) throws {
         defer { context.clearCaches() }
         try Task.checkCancellation()
@@ -706,6 +709,72 @@ actor ImagePipeline {
             )
         }
         try Task.checkCancellation()
+        if let metadata, recipe.resolvedEmbedsMetadata {
+            try Self.embed(metadata, in: destination)
+        }
+    }
+
+    /// A standard XMP packet: language-alternative title and description and
+    /// a keyword bag, as Lightroom, Bridge and Photos expect.
+    nonisolated static func xmpPacket(for metadata: ExportMetadata) -> String {
+        func escaped(_ value: String) -> String {
+            value
+                .replacingOccurrences(of: "&", with: "&amp;")
+                .replacingOccurrences(of: "<", with: "&lt;")
+                .replacingOccurrences(of: ">", with: "&gt;")
+                .replacingOccurrences(of: "\"", with: "&quot;")
+        }
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        var attributes = [
+            "xmp:Rating=\"\(min(5, max(0, metadata.rating)))\"",
+            "xmp:CreatorTool=\"\(escaped("JiGuang Negative Lab" + (version.map { " \($0)" } ?? "")))\""
+        ]
+        if let label = metadata.colorLabelName {
+            attributes.append("xmp:Label=\"\(label)\"")
+        }
+        var elements: [String] = []
+        if !metadata.title.isEmpty {
+            elements.append("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">\(escaped(metadata.title))</rdf:li></rdf:Alt></dc:title>")
+        }
+        if !metadata.summary.isEmpty {
+            elements.append("<dc:description><rdf:Alt><rdf:li xml:lang=\"x-default\">\(escaped(metadata.summary))</rdf:li></rdf:Alt></dc:description>")
+        }
+        let keywords = metadata.keywords.map { "<rdf:li>\(escaped($0))</rdf:li>" }.joined()
+        elements.append("<dc:subject><rdf:Bag>\(keywords)</rdf:Bag></dc:subject>")
+        return """
+        <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\
+        <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" \
+        xmlns:xmp="http://ns.adobe.com/xap/1.0/" \(attributes.joined(separator: " "))>\
+        \(elements.joined())</rdf:Description></rdf:RDF></x:xmpmeta>
+        """
+    }
+
+    /// Adds XMP to an encoded JPEG/TIFF without re-encoding pixels: the image
+    /// data, bit depth and ICC profile are copied unchanged.
+    nonisolated static func embed(_ metadata: ExportMetadata, in url: URL) throws {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let type = CGImageSourceGetType(source) else {
+            throw ImagePipelineError.metadataWriteFailed
+        }
+        guard let xmp = CGImageMetadataCreateFromXMPData(Data(xmpPacket(for: metadata).utf8) as CFData) else {
+            throw ImagePipelineError.metadataWriteFailed
+        }
+
+        let temporary = url.deletingLastPathComponent()
+            .appendingPathComponent(".jnl-metadata-\(UUID().uuidString)-\(url.lastPathComponent)")
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        guard let destination = CGImageDestinationCreateWithURL(temporary as CFURL, type, 1, nil) else {
+            throw ImagePipelineError.metadataWriteFailed
+        }
+        let options: [CFString: Any] = [
+            kCGImageDestinationMetadata: xmp,
+            kCGImageDestinationMergeMetadata: true
+        ]
+        var error: Unmanaged<CFError>?
+        guard CGImageDestinationCopyImageSource(destination, source, options as CFDictionary, &error) else {
+            throw error?.takeRetainedValue() ?? ImagePipelineError.metadataWriteFailed
+        }
+        _ = try FileManager.default.replaceItemAt(url, withItemAt: temporary)
     }
 
     /// Full-quality render, then a Lanczos downsample to the recipe's long

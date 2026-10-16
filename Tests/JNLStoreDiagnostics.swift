@@ -235,6 +235,16 @@ struct JNLStoreDiagnostics {
         try await waitUntil("撤销批处理") { store.unconvertedCount == unconvertedBefore }
         await store.selectRoll(store.rolls[0].id)
 
+        // Export names follow the template with roll and batch sequence.
+        let namedRecipe = ExportRecipe(filenameSuffix: "", filenameTemplate: "{roll}-{seq}-{name}")
+        let firstAsset = try requireValue(store.asset(id: ids[0]), "缺少测试照片")
+        let named = store.exportBaseName(for: firstAsset, sequence: 7, date: .now, recipe: namedRecipe)
+        try require(named == "诊断胶卷-007-frame-01", "导出命名模板结果异常：\(named)")
+        try require(
+            store.exportBaseName(for: firstAsset, sequence: 1, date: .now, recipe: ExportRecipe()) == "frame-01",
+            "未设置模板时应沿用原文件名"
+        )
+
         // Debounced saves reach disk when flushed.
         store.flushPendingSave()
         let saved = try JSONDecoder().decode([FilmRoll].self, from: Data(contentsOf: library))
@@ -318,6 +328,11 @@ struct JNLStoreDiagnostics {
 
     private static func require(_ condition: @autoclosure () -> Bool, _ message: String) throws {
         guard condition() else { throw StoreDiagnosticFailure.failed(message) }
+    }
+
+    private static func requireValue<Value>(_ value: Value?, _ message: String) throws -> Value {
+        guard let value else { throw StoreDiagnosticFailure.failed(message) }
+        return value
     }
 
     /// A small orange-masked synthetic negative with a darker image area.

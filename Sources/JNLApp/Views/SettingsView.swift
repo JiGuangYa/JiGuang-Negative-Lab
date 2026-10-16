@@ -117,8 +117,16 @@ private struct ExportSettingsView: View {
                         Text("长边 \(edge) px").tag(Int?.some(edge))
                     }
                 }
+                Toggle("写入评分、色标与胶片信息（XMP）", isOn: Binding(
+                    get: { store.exportRecipe.resolvedEmbedsMetadata },
+                    set: { store.exportRecipe.embedsMetadata = $0 }
+                ))
+                TextField("命名模板", text: Binding(
+                    get: { store.exportRecipe.filenameTemplate ?? "" },
+                    set: { store.exportRecipe.filenameTemplate = $0.isEmpty ? nil : $0 }
+                ), prompt: Text("{name}"))
                 LabeledContent("摘要", value: store.exportRecipe.summary)
-                Text("导出设置会在下次导出时沿用，并随每个队列任务独立保存。")
+                Text("模板可用 {name} {roll} {stock} {seq} {date} {rating}。导出设置会在下次导出时沿用，并随每个队列任务独立保存。")
                     .font(.caption)
                     .foregroundStyle(AppTheme.secondaryLabel)
             }

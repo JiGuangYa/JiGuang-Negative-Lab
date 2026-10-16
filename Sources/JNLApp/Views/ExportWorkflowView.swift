@@ -69,6 +69,38 @@ struct ExportSetupView: View {
 
                     TextField("文件名后缀", text: $store.exportRecipe.filenameSuffix)
                         .accessibilityHint("添加在原文件名和扩展名之间")
+
+                    Toggle("写入评分、色标与胶片信息（XMP）", isOn: Binding(
+                        get: { store.exportRecipe.resolvedEmbedsMetadata },
+                        set: { store.exportRecipe.embedsMetadata = $0 }
+                    ))
+                }
+
+                Section("文件名") {
+                    TextField("命名模板", text: Binding(
+                        get: { store.exportRecipe.filenameTemplate ?? "" },
+                        set: { store.exportRecipe.filenameTemplate = $0.isEmpty ? nil : $0 }
+                    ), prompt: Text("留空则使用原文件名"))
+                    .font(.body.monospaced())
+                    HStack(spacing: 6) {
+                        ForEach(ExportFilenameTemplate.tokens, id: \.key) { token in
+                            Button(token.title) {
+                                let current = store.exportRecipe.filenameTemplate ?? ""
+                                let separator = current.isEmpty || current.hasSuffix("-") || current.hasSuffix("_") ? "" : "-"
+                                store.exportRecipe.filenameTemplate = current + separator + "{\(token.key)}"
+                            }
+                            .help("插入 {\(token.key)}")
+                        }
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    LabeledContent("示例") {
+                        Text(store.exportFilenamePreview)
+                            .font(.callout.monospaced())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
                 }
 
                 Section("保存位置") {
@@ -114,7 +146,7 @@ struct ExportSetupView: View {
             }
             .padding(16)
         }
-        .frame(width: 580, height: store.exportRecipe.format == .jpeg ? 640 : 600)
+        .frame(width: 600, height: store.exportRecipe.format == .jpeg ? 780 : 740)
         .background(.ultraThinMaterial)
     }
 

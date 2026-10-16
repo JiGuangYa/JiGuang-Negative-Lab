@@ -42,6 +42,10 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
     /// Optional long-edge limit in pixels; nil exports at full resolution.
     /// Optional so queue documents written before 0.17 decode unchanged.
     public var maxLongEdge: Int?
+    /// Write rating, label, title and film information as XMP. nil = on.
+    public var embedsMetadata: Bool?
+    /// Optional `ExportFilenameTemplate`; nil keeps the source filename.
+    public var filenameTemplate: String?
 
     public static let longEdgeRange = 256...30_000
 
@@ -54,7 +58,9 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         colorSpace: ExportColorSpace = .sRGB,
         jpegQuality: Double = 0.95,
         filenameSuffix: String = "-JNL",
-        maxLongEdge: Int? = nil
+        maxLongEdge: Int? = nil,
+        embedsMetadata: Bool? = nil,
+        filenameTemplate: String? = nil
     ) {
         self.format = format
         self.bitDepth = bitDepth
@@ -62,7 +68,11 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         self.jpegQuality = jpegQuality
         self.filenameSuffix = filenameSuffix
         self.maxLongEdge = maxLongEdge
+        self.embedsMetadata = embedsMetadata
+        self.filenameTemplate = filenameTemplate
     }
+
+    public var resolvedEmbedsMetadata: Bool { embedsMetadata ?? true }
 
     /// Scale to apply to an image of the given size, never enlarging.
     public func downscaleFactor(width: Double, height: Double) -> Double {
@@ -94,6 +104,8 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         value.maxLongEdge = value.maxLongEdge.map {
             min(Self.longEdgeRange.upperBound, max(Self.longEdgeRange.lowerBound, $0))
         }
+        let template = value.filenameTemplate?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        value.filenameTemplate = template.isEmpty ? nil : String(template.prefix(160))
         return value
     }
 
@@ -106,5 +118,60 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
             .union(CharacterSet(charactersIn: "-_ "))
         let safeScalars = trimmed.unicodeScalars.filter(allowed.contains)
         return String(String.UnicodeScalarView(safeScalars)).prefix(48).description
+    }
+}
+
+/// Export filename templates such as `{roll}-{seq}-{name}`. Unknown tokens
+/// are kept literally so a typo is visible in the preview instead of
+/// silently disappearing; every substituted value is made filename-safe.
+public enum ExportFilenameTemplate {
+    public struct Token: Hashable, Sendable {
+        public var key: String
+        public var title: String
+    }
+
+    public static let tokens: [Token] = [
+        Token(key: "name", title: "原文件名"),
+        Token(key: "roll", title: "胶卷"),
+        Token(key: "stock", title: "胶片型号"),
+        Token(key: "seq", title: "序号"),
+        Token(key: "date", title: "日期"),
+        Token(key: "rating", title: "评分")
+    ]
+
+    public static func render(_ template: String, values: [String: String]) -> String {
+        var output = ""
+        var index = template.startIndex
+        while index < template.endIndex {
+            if template[index] == "{",
+               let close = template[index...].firstIndex(of: "}") {
+                let key = String(template[template.index(after: index)..<close])
+                if let value = values[key] {
+                    output += sanitizedComponent(value)
+                } else {
+                    output += String(template[index...close])
+                }
+                index = template.index(after: close)
+            } else {
+                output.append(template[index])
+                index = template.index(after: index)
+            }
+        }
+        let cleaned = sanitizedComponent(output)
+        return cleaned.isEmpty ? (values["name"].map(sanitizedComponent) ?? "JNL") : cleaned
+    }
+
+    /// Removes path separators and characters Finder, Windows or SMB shares
+    /// reject, collapses whitespace and caps the length.
+    public static func sanitizedComponent(_ value: String) -> String {
+        let forbidden = CharacterSet(charactersIn: "/\\:*?\"<>|")
+            .union(.controlCharacters)
+            .union(.newlines)
+        let scalars = value.unicodeScalars.map { forbidden.contains($0) ? " " : Character($0) }
+        let collapsed = String(scalars)
+            .split(whereSeparator: { $0 == " " || $0 == "\t" })
+            .joined(separator: " ")
+            .trimmingCharacters(in: CharacterSet(charactersIn: " ."))
+        return String(collapsed.prefix(120))
     }
 }

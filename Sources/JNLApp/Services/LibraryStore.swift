@@ -2467,10 +2467,12 @@ final class LibraryStore: ObservableObject {
         let recipe = exportRecipe.normalized
         exportRecipe = recipe
         var reserved = Set(exportJobs.map { $0.destinationURL.standardizedFileURL })
-        let jobs = exportDraftAssets.map { asset -> ExportJob in
+        let exportDate = Date.now
+        let jobs = exportDraftAssets.enumerated().map { offset, asset -> ExportJob in
             let destination = uniqueExportDestinationURL(
                 folder: folder,
-                baseName: asset.filenameStem + recipe.filenameSuffix,
+                baseName: exportBaseName(for: asset, sequence: offset + 1, date: exportDate, recipe: recipe)
+                    + recipe.filenameSuffix,
                 pathExtension: recipe.fileExtension,
                 reserved: &reserved
             )
@@ -2479,7 +2481,8 @@ final class LibraryStore: ObservableObject {
                 colorLook: colorLook(for: asset),
                 flatFieldProfile: flatFieldProfile(for: asset),
                 destinationURL: destination,
-                recipe: recipe
+                recipe: recipe,
+                metadata: exportMetadata(for: asset)
             )
         }
         exportJobs.append(contentsOf: jobs)
@@ -2683,7 +2686,8 @@ final class LibraryStore: ObservableObject {
                     colorLook: job.colorLook,
                     flatFieldProfile: job.flatFieldProfile,
                     to: job.destinationURL,
-                    recipe: job.recipe
+                    recipe: job.recipe,
+                    metadata: job.metadata
                 )
                 guard let current = exportJobs.firstIndex(where: { $0.id == job.id }) else { continue }
                 if exportJobs[current].cancellationRequested || Task.isCancelled {
@@ -4663,5 +4667,52 @@ extension LibraryStore {
                 : asset.adjustments.resolvedStraightenDegrees
         )
         if renderedPreviewGeometry != expected { schedulePreviewRender() }
+    }
+}
+
+// MARK: - Export naming and metadata
+
+extension LibraryStore {
+    /// Token values for `ExportFilenameTemplate`; `seq` is the photo's
+    /// position in this export batch.
+    func exportTemplateValues(for asset: FilmAsset, sequence: Int, date: Date) -> [String: String] {
+        let roll = location(of: asset.id).map { rolls[$0.roll] }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyyMMdd"
+        return [
+            "name": asset.filenameStem,
+            "roll": roll?.name ?? "",
+            "stock": roll?.filmStock ?? "",
+            "seq": String(format: "%03d", sequence),
+            "date": formatter.string(from: date),
+            "rating": String(asset.rating)
+        ]
+    }
+
+    func exportBaseName(for asset: FilmAsset, sequence: Int, date: Date, recipe: ExportRecipe) -> String {
+        guard let template = recipe.normalized.filenameTemplate else { return asset.filenameStem }
+        return ExportFilenameTemplate.render(
+            template,
+            values: exportTemplateValues(for: asset, sequence: sequence, date: date)
+        )
+    }
+
+    /// First filename the current recipe would produce, for the export sheet.
+    var exportFilenamePreview: String {
+        let recipe = exportRecipe.normalized
+        guard let asset = exportDraftAssets.first ?? selectedAsset else { return "" }
+        return exportBaseName(for: asset, sequence: 1, date: .now, recipe: recipe)
+            + recipe.filenameSuffix + "." + recipe.fileExtension
+    }
+
+    fileprivate func exportMetadata(for asset: FilmAsset) -> ExportMetadata {
+        let roll = location(of: asset.id).map { rolls[$0.roll] }
+        return ExportMetadata(
+            title: asset.filenameStem,
+            rating: asset.rating,
+            colorLabel: asset.colorLabel,
+            filmStock: roll?.filmStock,
+            rollName: roll?.name
+        )
     }
 }

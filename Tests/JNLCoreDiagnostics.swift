@@ -1178,6 +1178,48 @@ struct JNLCoreDiagnostics {
             try require(colorDistance(pixel, [255, 255, 255]) < 6, "拉直导出角落出现空白或压暗：\(pixel)")
         }
         print("✓ 拉直导出尺寸、元数据与无空白角检查通过")
+
+        // XMP is added without touching the encoded pixels, depth or profile,
+        // and can be switched off per recipe.
+        asset.adjustments.straightenDegrees = nil
+        let catalog = ExportMetadata(
+            title: "帧01",
+            rating: 4,
+            colorLabel: 1,
+            filmStock: "Kodak Portra 400",
+            rollName: "胶卷 03"
+        )
+        let taggedURL = folder.appendingPathComponent("tagged.tif")
+        try await pipeline.export(asset: asset, to: taggedURL, recipe: .archivalTIFF, metadata: catalog)
+        guard let taggedSource = CGImageSourceCreateWithURL(taggedURL as CFURL, nil),
+              let tagged = CGImageSourceCopyMetadataAtIndex(taggedSource, 0, nil),
+              let taggedProperties = CGImageSourceCopyPropertiesAtIndex(taggedSource, 0, nil) as? [CFString: Any]
+        else { throw DiagnosticFailure.failed("带元数据的导出无法读取") }
+        func xmp(_ path: String) -> String? {
+            CGImageMetadataCopyStringValueWithPath(tagged, nil, path as CFString) as String?
+        }
+        try require(xmp("xmp:Rating") == "4", "XMP 评分未写入")
+        try require(xmp("xmp:Label") == "Red", "XMP 色标未写入")
+        try require(xmp("dc:description")?.contains("Kodak Portra 400") == true, "XMP 胶片描述未写入")
+        try require(taggedProperties[kCGImagePropertyDepth] as? Int == 16, "写入元数据后 TIFF 位深改变")
+        try require(
+            (taggedProperties[kCGImagePropertyProfileName] as? String)?.localizedCaseInsensitiveContains("P3") == true,
+            "写入元数据后 ICC 配置丢失"
+        )
+        let plainURL = folder.appendingPathComponent("plain.jpg")
+        try await pipeline.export(
+            asset: asset,
+            to: plainURL,
+            recipe: ExportRecipe(embedsMetadata: false),
+            metadata: catalog
+        )
+        let plainMetadata = CGImageSourceCreateWithURL(plainURL as CFURL, nil)
+            .flatMap { CGImageSourceCopyMetadataAtIndex($0, 0, nil) }
+        try require(
+            plainMetadata.flatMap { CGImageMetadataCopyStringValueWithPath($0, nil, "xmp:Rating" as CFString) } == nil,
+            "关闭元数据后不应写入 XMP"
+        )
+        print("✓ 导出 XMP 评分/色标/胶片信息与无损写入检查通过")
     }
 
     private static func verifyPublicColorCheckerGroundTruth(at sourceURL: URL) async throws {
