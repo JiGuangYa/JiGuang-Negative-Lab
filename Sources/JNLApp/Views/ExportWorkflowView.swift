@@ -232,6 +232,7 @@ private struct ExportJobRow: View {
             Image(systemName: statusSymbol)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(statusColor)
+                .symbolEffect(.rotate, isActive: job.status == .running && !job.cancellationRequested)
                 .frame(width: 30, height: 30)
                 .background(statusColor.opacity(0.12), in: Circle())
                 .accessibilityHidden(true)
@@ -292,10 +293,10 @@ private struct ExportJobRow: View {
         }
         .padding(.horizontal, 13)
         .padding(.vertical, 10)
-        .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .background(AppTheme.subtleFill, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.07), lineWidth: 0.5)
+                .strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.5)
         }
         .accessibilityElement(children: .combine)
     }
