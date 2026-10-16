@@ -478,13 +478,8 @@ struct InspectorView: View {
     private var densityCalibrationPanel: some View {
         let calibration = store.selectedAsset?.adjustments.densityCalibration
         let flatFieldRevision = store.activeFlatFieldRevision
-        let profile = store.filmAnalysis.map {
-            DensityDevelopmentProfile(
-                analysis: $0,
-                calibration: calibration,
-                sourceFlatFieldRevision: flatFieldRevision
-            )
-        }
+        let profile = store.activeDensityProfile
+        let statistics = store.filmAnalysis?.densityStatistics
         return VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
                 Button {
@@ -522,13 +517,10 @@ struct InspectorView: View {
             }
 
             HStack(spacing: 8) {
-                densityReferenceStatus(
-                    "Dmin",
-                    isManual: calibration?.filmBaseReference(for: flatFieldRevision) != nil
-                )
-                densityReferenceStatus(
-                    "Dmax",
-                    isManual: calibration?.maximumDensityReference(for: flatFieldRevision) != nil
+                densityBaseStatus(profile?.filmBaseOrigin)
+                densityMaximumStatus(
+                    isManual: calibration?.maximumDensityReference(for: flatFieldRevision) != nil,
+                    source: statistics?.maximumDensitySource
                 )
                 Spacer()
                 Text(calibration?.hasTwoPointCalibration(for: flatFieldRevision) == true ? "双锚点" : "自动补全")
@@ -539,6 +531,8 @@ struct InspectorView: View {
                             : AppTheme.tertiaryLabel
                     )
             }
+
+            densityAnchorNotes(profile: profile, statistics: statistics)
 
             if let profile, profile.isValid {
                 Text(
@@ -597,13 +591,80 @@ struct InspectorView: View {
         .jnlPanel(cornerRadius: 9)
     }
 
-    private func densityReferenceStatus(_ label: String, isManual: Bool) -> some View {
-        Label(
-            "\(label) \(isManual ? "手动" : "自动")",
+    private func densityBaseStatus(_ origin: DensityFilmBaseOrigin?) -> some View {
+        let (title, symbol, color): (String, String, Color) = switch origin {
+        case .manual: ("Dmin 手动", "checkmark.circle.fill", AppTheme.success)
+        case .filmBorder: ("Dmin 片边", "wand.and.stars", AppTheme.secondaryLabel)
+        case .roll: ("Dmin 同卷", "film.stack", AppTheme.accent)
+        case .frameHighlight: ("Dmin 估计", "exclamationmark.triangle.fill", .orange)
+        case nil: ("Dmin 自动", "wand.and.stars", AppTheme.secondaryLabel)
+        }
+        return Label(title, systemImage: symbol)
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(color)
+    }
+
+    private func densityMaximumStatus(isManual: Bool, source: DensityMaximumSource?) -> some View {
+        let corrected = !isManual && (source == .neutralHighlight || source == .chromaLimited)
+        return Label(
+            isManual ? "Dmax 手动" : (corrected ? "Dmax 去偏色" : "Dmax 自动"),
             systemImage: isManual ? "checkmark.circle.fill" : "wand.and.stars"
         )
         .font(.system(size: 10, weight: .medium))
         .foregroundStyle(isManual ? AppTheme.success : AppTheme.secondaryLabel)
+        .help(
+            corrected
+                ? "画面最亮处是彩色高光（如晚霞），已改用中性高光或限制其偏色，避免整张偏色"
+                : "画面中密度最高的区域作为白点"
+        )
+    }
+
+    /// Explains where the automatic anchors came from and, without a film
+    /// border, asks for a Dmin sample instead of silently guessing.
+    @ViewBuilder
+    private func densityAnchorNotes(
+        profile: DensityDevelopmentProfile?,
+        statistics: DensityStatistics?
+    ) -> some View {
+        switch profile?.filmBaseOrigin {
+        case .frameHighlight:
+            Label("未找到片边，片基按画面最亮处估计", systemImage: "exclamationmark.triangle.fill")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.orange)
+            Text("暗部可能偏色或偏暗。请用“Dmin 片基”点选片边；本帧没有片边时，可在同卷带片边的画格取样后同步到本卷。")
+                .font(.system(size: 10))
+                .foregroundStyle(AppTheme.tertiaryLabel)
+                .fixedSize(horizontal: false, vertical: true)
+        case .roll:
+            Text("本帧没有片边，片基取自同卷 \(store.activeRollDensityReference?.contributingFrameCount ?? 0) 张带片边画格（自动参考，不写入手动标定）")
+                .font(.system(size: 10))
+                .foregroundStyle(AppTheme.tertiaryLabel)
+                .fixedSize(horizontal: false, vertical: true)
+        default:
+            EmptyView()
+        }
+        if !(profile?.usesManualMaximumDensity ?? false) {
+            switch statistics?.maximumDensitySource {
+            case .neutralHighlight:
+                Text("最亮处是彩色高光，白点已改用同样明亮的中性高光")
+                    .font(.system(size: 10))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+            case .chromaLimited:
+                Text("最亮处是彩色高光且没有中性高光，已限制它对整张色彩的影响；可用“Dmax 片头”取样获得准确白点")
+                    .font(.system(size: 10))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+            default:
+                EmptyView()
+            }
+        }
+        if statistics != nil, statistics?.filmBaseSource == nil, profile?.filmBaseOrigin != .manual {
+            Text("旧版分析：点“重新分析色罩”可校验片边并识别彩色高光")
+                .font(.system(size: 10))
+                .foregroundStyle(AppTheme.tertiaryLabel)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private var filmStockSection: some View {

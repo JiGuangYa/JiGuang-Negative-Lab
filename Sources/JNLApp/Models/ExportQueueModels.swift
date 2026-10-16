@@ -55,6 +55,9 @@ struct ExportJob: Identifiable, Codable, Hashable, Sendable {
     /// Immutable roll-level calibration snapshot captured when the job enters
     /// the queue, so later profile replacement cannot change the export.
     var flatFieldProfile: FlatFieldProfile?
+    /// Automatic roll film base at enqueue time. Optional so queue documents
+    /// written before it existed decode unchanged.
+    var rollDensityReference: RollDensityReference?
     var destinationURL: URL
     var recipe: ExportRecipe
     /// Optional so queue documents written before 0.17 decode unchanged.
@@ -71,6 +74,7 @@ struct ExportJob: Identifiable, Codable, Hashable, Sendable {
         asset: FilmAsset,
         colorLook: ColorLook? = nil,
         flatFieldProfile: FlatFieldProfile? = nil,
+        rollDensityReference: RollDensityReference? = nil,
         destinationURL: URL,
         recipe: ExportRecipe,
         metadata: ExportMetadata? = nil,
@@ -85,6 +89,7 @@ struct ExportJob: Identifiable, Codable, Hashable, Sendable {
         self.asset = asset
         self.colorLook = colorLook
         self.flatFieldProfile = flatFieldProfile
+        self.rollDensityReference = rollDensityReference
         self.destinationURL = destinationURL
         self.recipe = recipe.normalized
         self.metadata = metadata

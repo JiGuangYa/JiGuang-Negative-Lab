@@ -142,12 +142,14 @@ actor ImagePipeline {
         for asset: FilmAsset,
         colorLook: ColorLook? = nil,
         flatFieldProfile: FlatFieldProfile? = nil,
+        rollDensityReference: RollDensityReference? = nil,
         maxDimension: CGFloat = 240
     ) throws -> CGImage {
         try thumbnailFrame(
             for: asset,
             colorLook: colorLook,
             flatFieldProfile: flatFieldProfile,
+            rollDensityReference: rollDensityReference,
             maxDimension: maxDimension
         ).image
     }
@@ -156,6 +158,7 @@ actor ImagePipeline {
         for asset: FilmAsset,
         colorLook: ColorLook? = nil,
         flatFieldProfile: FlatFieldProfile? = nil,
+        rollDensityReference: RollDensityReference? = nil,
         maxDimension: CGFloat = 240
     ) throws -> RenderedThumbnail {
         defer { context.clearCaches() }
@@ -170,7 +173,8 @@ actor ImagePipeline {
             source.image,
             asset: asset,
             colorLook: colorLook,
-            sourceFlatFieldRevision: source.flatFieldRevision
+            sourceFlatFieldRevision: source.flatFieldRevision,
+            rollDensityReference: rollDensityReference
         )
         let image = try makeCGImage(rendered.image, maxDimension: maxDimension)
         try Task.checkCancellation()
@@ -184,6 +188,7 @@ actor ImagePipeline {
         for asset: FilmAsset,
         colorLook: ColorLook? = nil,
         flatFieldProfile: FlatFieldProfile? = nil,
+        rollDensityReference: RollDensityReference? = nil,
         maxDimension: CGFloat = 1_800,
         forceAnalysis: Bool = false
     ) throws -> RenderedFrame {
@@ -200,7 +205,8 @@ actor ImagePipeline {
             asset: asset,
             colorLook: colorLook,
             forceAnalysis: forceAnalysis,
-            sourceFlatFieldRevision: source.flatFieldRevision
+            sourceFlatFieldRevision: source.flatFieldRevision,
+            rollDensityReference: rollDensityReference
         )
         let image = try makeCGImage(rendered.image, maxDimension: maxDimension)
         try Task.checkCancellation()
@@ -226,6 +232,7 @@ actor ImagePipeline {
         for asset: FilmAsset,
         colorLook: ColorLook? = nil,
         flatFieldProfile: FlatFieldProfile? = nil,
+        rollDensityReference: RollDensityReference? = nil,
         maxDimension: CGFloat
     ) throws -> CGImage {
         defer { context.clearCaches() }
@@ -240,7 +247,8 @@ actor ImagePipeline {
             source.image,
             asset: asset,
             colorLook: colorLook,
-            sourceFlatFieldRevision: source.flatFieldRevision
+            sourceFlatFieldRevision: source.flatFieldRevision,
+            rollDensityReference: rollDensityReference
         )
         let image = try makeCGImage(rendered.image, maxDimension: maxDimension)
         try Task.checkCancellation()
@@ -254,6 +262,7 @@ actor ImagePipeline {
         for asset: FilmAsset,
         at point: NormalizedPoint,
         flatFieldProfile: FlatFieldProfile? = nil,
+        rollDensityReference: RollDensityReference? = nil,
         sampleRadius: Double = 0.012,
         maxDimension: CGFloat = 1_800
     ) throws -> NeutralWhiteBalance {
@@ -290,7 +299,8 @@ actor ImagePipeline {
             analysis: analysis,
             aperture: aperture,
             adjustments: asset.adjustments,
-            sourceFlatFieldRevision: source.flatFieldRevision
+            sourceFlatFieldRevision: source.flatFieldRevision,
+            rollDensityReference: rollDensityReference
         )
         let extent = developed.extent
         let radius = min(0.08, max(0.002, sampleRadius.isFinite ? sampleRadius : 0.012))
@@ -667,6 +677,7 @@ actor ImagePipeline {
         asset: FilmAsset,
         colorLook: ColorLook? = nil,
         flatFieldProfile: FlatFieldProfile? = nil,
+        rollDensityReference: RollDensityReference? = nil,
         to destination: URL,
         recipe: ExportRecipe = .standardJPEG,
         metadata: ExportMetadata? = nil
@@ -684,7 +695,8 @@ actor ImagePipeline {
             source.image,
             asset: asset,
             colorLook: colorLook,
-            sourceFlatFieldRevision: source.flatFieldRevision
+            sourceFlatFieldRevision: source.flatFieldRevision,
+            rollDensityReference: rollDensityReference
         )
         let colorSpace = outputColorSpace(for: recipe.colorSpace)
         let output = resizedForExport(rendered.image, recipe: recipe)
@@ -1031,7 +1043,8 @@ actor ImagePipeline {
         asset: FilmAsset,
         colorLook: ColorLook? = nil,
         forceAnalysis: Bool = false,
-        sourceFlatFieldRevision: UUID? = nil
+        sourceFlatFieldRevision: UUID? = nil,
+        rollDensityReference: RollDensityReference? = nil
     ) -> (image: CIImage, analysis: FilmAnalysis?) {
         var image = source
         var analysis: FilmAnalysis?
@@ -1067,7 +1080,8 @@ actor ImagePipeline {
                 analysis: resolvedAnalysis,
                 aperture: resolvedAnalysis.effectiveAperture,
                 adjustments: asset.adjustments,
-                sourceFlatFieldRevision: sourceFlatFieldRevision
+                sourceFlatFieldRevision: sourceFlatFieldRevision,
+                rollDensityReference: rollDensityReference
             )
         }
 
@@ -1428,7 +1442,8 @@ actor ImagePipeline {
         analysis: FilmAnalysis,
         aperture: NormalizedRect,
         adjustments: FilmAdjustments,
-        sourceFlatFieldRevision: UUID? = nil
+        sourceFlatFieldRevision: UUID? = nil,
+        rollDensityReference: RollDensityReference? = nil
     ) -> CIImage {
         guard let negativeKernel else {
             return image.applyingFilter("CIColorInvert")
@@ -1447,7 +1462,8 @@ actor ImagePipeline {
         let density = DensityDevelopmentProfile(
             analysis: analysis,
             calibration: sharedSettings.densityCalibration,
-            sourceFlatFieldRevision: sourceFlatFieldRevision
+            sourceFlatFieldRevision: sourceFlatFieldRevision,
+            rollReference: rollDensityReference
         )
         let useDensity = sharedSettings.conversionMethod == .densityV1 && density.isValid
         let borderColor = sharedSettings.borderTone.linearBorderColor

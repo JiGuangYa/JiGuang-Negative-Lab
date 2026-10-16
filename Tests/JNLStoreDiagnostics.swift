@@ -281,6 +281,67 @@ struct JNLStoreDiagnostics {
         )
         print("✓ 撤销/重做、拖动合并、拷贝粘贴、色标筛选、导航与回收站检查通过")
 
+        // A borderless frame reuses the verified border of a sibling on the
+        // same roll; trashed frames and frame estimates never contribute.
+        let rollRoot = root.appendingPathComponent("roll-base", isDirectory: true)
+        try FileManager.default.createDirectory(at: rollRoot, withIntermediateDirectories: true)
+        let rollImages = try (1...3).map { index in
+            try writeSampleNegative(to: rollRoot.appendingPathComponent(String(format: "roll-%02d.png", index)))
+        }
+        func analysed(_ url: URL, source: DensityFilmBaseSource, base: RGBValue, trashed: Bool = false) -> FilmAsset {
+            var asset = FilmAsset(url: url)
+            asset.isConverted = true
+            asset.adjustments.negativeConversionMethod = .densityV1
+            asset.filmAnalysis = FilmAnalysis(
+                aperture: NormalizedRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8),
+                low: RGBValue(red: 0.2, green: 0.1, blue: 0.1),
+                high: RGBValue(red: 0.9, green: 0.7, blue: 0.6),
+                channelGamma: RGBValue(red: 1, green: 1, blue: 1),
+                filmBase: .fallback,
+                confidence: 0.8,
+                apertureSampleCount: 1_000,
+                filmBaseSampleCount: source == .filmBorder ? 400 : 0,
+                densityStatistics: DensityStatistics(
+                    filmBaseLinear: base,
+                    maximumDensityLinear: RGBValue(red: 0.02, green: 0.012, blue: 0.008),
+                    apertureSampleCount: 1_000,
+                    filmBaseSampleCount: source == .filmBorder ? 400 : 0,
+                    filmBaseSource: source,
+                    apertureHighlightLinear: RGBValue(red: 0.3, green: 0.18, blue: 0.1)
+                )
+            )
+            if trashed { asset.trashedAt = .now }
+            return asset
+        }
+        let bordered = analysed(rollImages[0], source: .filmBorder, base: RGBValue(red: 0.80, green: 0.52, blue: 0.33))
+        let borderless = analysed(rollImages[1], source: .frameHighlight, base: RGBValue(red: 0.30, green: 0.18, blue: 0.10))
+        let trashedBorder = analysed(
+            rollImages[2],
+            source: .filmBorder,
+            base: RGBValue(red: 1.2, green: 0.8, blue: 0.5),
+            trashed: true
+        )
+        let rollLibrary = rollRoot.appendingPathComponent("library.json")
+        try JSONEncoder().encode([
+            FilmRoll(name: "片基共享", sourceFolder: rollRoot, assets: [bordered, borderless, trashedBorder])
+        ]).write(to: rollLibrary)
+        configureEnvironment(root: rollRoot, library: rollLibrary)
+        let rollStore = LibraryStore()
+        try await waitUntil("片基共享图库载入") { rollStore.rolls.count == 1 && rollStore.selectedAssetID != nil }
+        let shared = try requireValue(rollStore.rollDensityReference(for: borderless), "无片边画格应得到同卷片基")
+        try require(
+            shared.contributingFrameCount == 1 && abs(shared.filmBaseLinear.red - 0.80) < 0.000_1,
+            "同卷片基应只来自未删除、已校验片边的画格"
+        )
+        await rollStore.selectAsset(borderless.id)
+        try await waitUntil("无片边画格分析") { rollStore.filmAnalysis?.densityStatistics?.filmBaseSource == .frameHighlight }
+        try require(rollStore.activeDensityProfile?.filmBaseOrigin == .roll, "无片边画格应使用同卷片基")
+        await rollStore.selectAsset(bordered.id)
+        try await waitUntil("片边画格分析") { rollStore.filmAnalysis?.densityStatistics?.filmBaseSource == .filmBorder }
+        try require(rollStore.activeDensityProfile?.filmBaseOrigin == .filmBorder, "有片边的画格应使用自身片边")
+        rollStore.flushPendingSave()
+        print("✓ 同卷片基共享只取未删除且已校验片边的画格，自身片边优先")
+
         // An unreadable catalog is never moved or overwritten: the session is
         // write-protected until the user restores the backup or starts fresh.
         let brokenRoot = root.appendingPathComponent("broken", isDirectory: true)

@@ -37,6 +37,7 @@ private struct ThumbnailRenderFingerprint: Hashable {
     var sourceCrop: NormalizedRect?
     var colorLookImportedAt: Date?
     var flatFieldRenderRevision: UUID?
+    var rollDensityReference: RollDensityReference?
 }
 
 /// Rendered contact-sheet thumbnails, kept apart from `LibraryStore` so that
@@ -369,6 +370,24 @@ final class LibraryStore: ObservableObject {
 
     var activeFlatFieldRevision: UUID? {
         activeFlatFieldProfile?.effectiveRenderRevision
+    }
+
+    /// Automatic film base shared from the selected photo's roll, if any.
+    var activeRollDensityReference: RollDensityReference? {
+        guard let selectedAsset else { return nil }
+        return rollDensityReference(for: selectedAsset)
+    }
+
+    /// The density anchors the selected photo renders with (manual samples,
+    /// its own border, the roll base or a frame estimate); nil before analysis.
+    var activeDensityProfile: DensityDevelopmentProfile? {
+        guard let selectedAsset, let filmAnalysis else { return nil }
+        return DensityDevelopmentProfile(
+            analysis: filmAnalysis,
+            calibration: selectedAsset.adjustments.densityCalibration,
+            sourceFlatFieldRevision: activeFlatFieldRevision,
+            rollReference: rollDensityReference(for: selectedAsset)
+        )
     }
 
     var densityReferencesNeedFlatFieldResampling: Bool {
@@ -1451,6 +1470,7 @@ final class LibraryStore: ObservableObject {
         let generation = whiteBalanceSampleGeneration
         let flatFieldProfileSnapshot = flatFieldProfile(for: asset)
         let flatFieldRevision = flatFieldProfileSnapshot?.effectiveRenderRevision
+        let rollDensityReferenceSnapshot = rollDensityReference(for: asset)
         statusMessage = "正在分析中性区域…"
         whiteBalanceTask = Task { [weak self] in
             guard !Task.isCancelled else { return }
@@ -1459,6 +1479,7 @@ final class LibraryStore: ObservableObject {
                 generation: generation,
                 snapshot: asset,
                 flatFieldProfileSnapshot: flatFieldProfileSnapshot,
+                rollDensityReferenceSnapshot: rollDensityReferenceSnapshot,
                 expectedFlatFieldRevision: flatFieldRevision
             )
         }
@@ -1469,6 +1490,7 @@ final class LibraryStore: ObservableObject {
         generation: Int,
         snapshot asset: FilmAsset,
         flatFieldProfileSnapshot: FlatFieldProfile?,
+        rollDensityReferenceSnapshot: RollDensityReference?,
         expectedFlatFieldRevision: UUID?
     ) async {
         guard !Task.isCancelled,
@@ -1483,7 +1505,8 @@ final class LibraryStore: ObservableObject {
             let correction = try await pipeline.sampleNeutralWhiteBalance(
                 for: asset,
                 at: point,
-                flatFieldProfile: flatFieldProfileSnapshot
+                flatFieldProfile: flatFieldProfileSnapshot,
+                rollDensityReference: rollDensityReferenceSnapshot
             )
             guard correction.sourceFlatFieldRevision == expectedFlatFieldRevision,
                   isCurrentWhiteBalanceSample(
@@ -2507,6 +2530,7 @@ final class LibraryStore: ObservableObject {
                 asset: asset,
                 colorLook: colorLook(for: asset),
                 flatFieldProfile: flatFieldProfile(for: asset),
+                rollDensityReference: rollDensityReference(for: asset),
                 destinationURL: destination,
                 recipe: recipe,
                 metadata: exportMetadata(for: asset)
@@ -2562,15 +2586,18 @@ final class LibraryStore: ObservableObject {
                 let frame = try await pipeline.thumbnailFrame(
                     for: asset,
                     colorLook: colorLook(for: asset),
-                    flatFieldProfile: flatFieldProfile(for: asset)
+                    flatFieldProfile: flatFieldProfile(for: asset),
+                    rollDensityReference: rollDensityReference(for: asset)
                 )
                 if Task.isCancelled { break }
+                let previousRollReference = self.asset(withID: id).flatMap(rollDensityReference(for:))
                 mutateAsset(id) { storedAsset in
                     storedAsset.isConverted = true
                     storedAsset.isEdited = true
                     storedAsset.adjustments.negativeConversionMethod = .densityV1
                     storedAsset.filmAnalysis = frame.analysis
                 }
+                refreshRollDensityDependents(of: id, previousReference: previousRollReference)
                 if let storedAsset = self.asset(withID: id) {
                     var renderedAsset = asset
                     renderedAsset.isConverted = true
@@ -2712,6 +2739,7 @@ final class LibraryStore: ObservableObject {
                     asset: job.asset,
                     colorLook: job.colorLook,
                     flatFieldProfile: job.flatFieldProfile,
+                    rollDensityReference: job.rollDensityReference,
                     to: job.destinationURL,
                     recipe: job.recipe,
                     metadata: job.metadata
@@ -2820,6 +2848,7 @@ final class LibraryStore: ObservableObject {
                 for: renderAsset,
                 colorLook: look,
                 flatFieldProfile: flatField,
+                rollDensityReference: isShowingOriginal ? nil : rollDensityReference(for: asset),
                 maxDimension: PreviewQuality.current.maxDimension,
                 forceAnalysis: forceAnalysis
             )
@@ -2848,7 +2877,9 @@ final class LibraryStore: ObservableObject {
                    current.isConverted == asset.isConverted,
                    current.adjustments.resolvedNegativeConversionMethod
                     == asset.adjustments.resolvedNegativeConversionMethod {
+                    let previousRollReference = rollDensityReference(for: current)
                     mutateAsset(asset.id) { $0.filmAnalysis = analysis }
+                    refreshRollDensityDependents(of: asset.id, previousReference: previousRollReference)
                     saveLibrary()
                 }
                 // A temporary level render (aperture editing) is not the
@@ -2921,7 +2952,8 @@ final class LibraryStore: ObservableObject {
                 let cgImage = try await pipeline.thumbnail(
                     for: currentAsset,
                     colorLook: colorLook(for: currentAsset),
-                    flatFieldProfile: flatFieldProfile(for: currentAsset)
+                    flatFieldProfile: flatFieldProfile(for: currentAsset),
+                    rollDensityReference: rollDensityReference(for: currentAsset)
                 )
                 thumbnailRequestsInFlight.remove(assetID)
                 guard !Task.isCancelled, let latestAsset = self.asset(withID: assetID) else { return }
@@ -2978,7 +3010,8 @@ final class LibraryStore: ObservableObject {
             analysis: asset.filmAnalysis,
             sourceCrop: asset.sourceCrop,
             colorLookImportedAt: colorLook(for: asset)?.importedAt,
-            flatFieldRenderRevision: flatFieldProfile(for: asset)?.effectiveRenderRevision
+            flatFieldRenderRevision: flatFieldProfile(for: asset)?.effectiveRenderRevision,
+            rollDensityReference: rollDensityReference(for: asset)
         )
     }
 
@@ -3233,7 +3266,19 @@ final class LibraryStore: ObservableObject {
 
     private var analysisStatusMessage: String {
         guard let filmAnalysis else { return "色罩已中和" }
-        return "画幅识别 \(Int((filmAnalysis.confidence * 100).rounded()))% · 色罩已中和"
+        let frame = "画幅识别 \(Int((filmAnalysis.confidence * 100).rounded()))%"
+        guard selectedAsset?.adjustments.resolvedNegativeConversionMethod == .densityV1,
+              let profile = activeDensityProfile, profile.isValid else {
+            return "\(frame) · 色罩已中和"
+        }
+        switch profile.filmBaseOrigin {
+        case .frameHighlight:
+            return "\(frame) · 未找到片边，建议取样 Dmin 片基"
+        case .roll:
+            return "\(frame) · 片基取自同卷 \(activeRollDensityReference?.contributingFrameCount ?? 0) 张"
+        case .manual, .filmBorder:
+            return "\(frame) · 色罩已中和"
+        }
     }
 
     private func mutateAsset(_ id: UUID, _ mutation: (inout FilmAsset) -> Void) {
@@ -3322,6 +3367,46 @@ final class LibraryStore: ObservableObject {
     private func flatFieldProfile(for asset: FilmAsset) -> FlatFieldProfile? {
         guard let index = rollIndex(containing: asset.id) else { return nil }
         return rolls[index].flatFieldProfile
+    }
+
+    /// Automatic film base shared from frames of the same roll whose own
+    /// unexposed border was verified under the current flat field. It is
+    /// derived on demand, never stored, and only used by frames without a
+    /// border or manual Dmin sample (see `DensityDevelopmentProfile`).
+    func rollDensityReference(for asset: FilmAsset) -> RollDensityReference? {
+        guard let location = location(of: asset.id) else { return nil }
+        return Self.rollDensityReference(in: rolls[location.roll])
+    }
+
+    private static func rollDensityReference(in roll: FilmRoll) -> RollDensityReference? {
+        let analyses = roll.assets.compactMap { sibling -> FilmAnalysis? in
+            guard sibling.trashedAt == nil, sibling.isConverted else { return nil }
+            return sibling.filmAnalysis
+        }
+        return RollDensityReference.make(
+            from: analyses,
+            flatFieldRevision: roll.flatFieldProfile?.effectiveRenderRevision
+        )
+    }
+
+    /// A new or changed analysis can change the roll base that borderless
+    /// siblings render with. Their thumbnails reload on demand; a borderless
+    /// selected photo is re-rendered.
+    private func refreshRollDensityDependents(
+        of assetID: UUID,
+        previousReference: RollDensityReference?
+    ) {
+        guard let location = location(of: assetID) else { return }
+        let roll = rolls[location.roll]
+        guard Self.rollDensityReference(in: roll) != previousReference else { return }
+        var selectedNeedsRender = false
+        for sibling in roll.assets where sibling.id != assetID
+            && sibling.filmAnalysis?.densityStatistics?.filmBaseSource == .frameHighlight {
+            thumbnails.removeValue(forKey: sibling.id)
+            thumbnailFingerprints.removeValue(forKey: sibling.id)
+            if sibling.id == selectedAssetID { selectedNeedsRender = true }
+        }
+        if selectedNeedsRender { schedulePreviewRender() }
     }
 
     private func reportFlatFieldThumbnailError(_ error: Error, for asset: FilmAsset) {
@@ -4150,6 +4235,10 @@ extension LibraryStore {
             current.rolls.map { ($0.id, $0.flatFieldProfile?.effectiveRenderRevision) },
             uniquingKeysWith: { first, _ in first }
         )
+        let previousRollDensityReferences = Dictionary(
+            current.rolls.map { ($0.id, Self.rollDensityReference(in: $0)) },
+            uniquingKeysWith: { first, _ in first }
+        )
         // LUT catalog: re-add looks the snapshot had (undo of 删除 LUT) and
         // drop looks that existed when the snapshot was taken but were absent
         // from it (redo of 删除 LUT). Looks imported later are never removed.
@@ -4168,7 +4257,8 @@ extension LibraryStore {
         rolls = snapshot.rolls
         for roll in rolls {
             let flatFieldChanged = previousFlatFields[roll.id] != roll.flatFieldProfile?.effectiveRenderRevision
-            for asset in roll.assets where flatFieldChanged || previousAssets[asset.id] != asset {
+            let rollBaseChanged = previousRollDensityReferences[roll.id] != Self.rollDensityReference(in: roll)
+            for asset in roll.assets where flatFieldChanged || rollBaseChanged || previousAssets[asset.id] != asset {
                 thumbnails.removeValue(forKey: asset.id)
             }
         }
@@ -4556,6 +4646,7 @@ extension LibraryStore {
         }
         let look = colorLook(for: renderAsset)
         let flatField = showingOriginal ? nil : flatFieldProfile(for: asset)
+        let rollReference = showingOriginal ? nil : rollDensityReference(for: asset)
         let frozenAsset = renderAsset
         detailPreviewTask = Task { [weak self] in
             guard let self else { return }
@@ -4564,6 +4655,7 @@ extension LibraryStore {
                     for: frozenAsset,
                     colorLook: look,
                     flatFieldProfile: flatField,
+                    rollDensityReference: rollReference,
                     maxDimension: target
                 )
                 guard !Task.isCancelled,
