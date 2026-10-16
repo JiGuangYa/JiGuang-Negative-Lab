@@ -29,6 +29,7 @@ private final class PreviewViewportState: ObservableObject {
 
 struct FilmPreviewView: View {
     @EnvironmentObject private var store: LibraryStore
+    @Environment(\.displayScale) private var displayScale
     @StateObject private var viewport = PreviewViewportState()
 
     var body: some View {
@@ -53,6 +54,19 @@ struct FilmPreviewView: View {
         }
         .onChange(of: store.spatialEditingMode) { _, mode in
             if mode != .none { resetViewport() }
+        }
+        // Sharper zoom: once the zoom settles, ask for a render whose pixels
+        // match what is on screen (bounded in the store); drop it at fit.
+        .task(id: DetailRequest(zoom: viewport.zoomScale, preview: store.previewImage.map(ObjectIdentifier.init))) {
+            let zoom = viewport.zoomScale
+            guard zoom > 1.25 else {
+                store.clearDetailPreview()
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(280))
+            guard !Task.isCancelled else { return }
+            let fittedLongEdge = max(viewport.fittedSize.width, viewport.fittedSize.height)
+            store.requestDetailPreview(targetLongEdge: fittedLongEdge * zoom * displayScale)
         }
         .onChange(of: store.zoomToggleRequest) { _, _ in
             withAnimation(.snappy(duration: 0.22)) {
@@ -88,7 +102,7 @@ struct FilmPreviewView: View {
                     Color.black.opacity(0.36)
 
                     ZStack {
-                        Image(nsImage: image)
+                        Image(nsImage: store.detailPreviewImage ?? image)
                             .resizable()
                             .interpolation(.high)
                             .frame(width: fittedSize.width, height: fittedSize.height)
@@ -836,6 +850,11 @@ struct FilmPreviewView: View {
         viewport.guideDragStart = nil
         viewport.maskDragStart = nil
     }
+}
+
+private struct DetailRequest: Equatable {
+    var zoom: CGFloat
+    var preview: ObjectIdentifier?
 }
 
 /// Delivers scroll-wheel and trackpad scroll events that land on the preview.

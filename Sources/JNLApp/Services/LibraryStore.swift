@@ -124,7 +124,12 @@ final class LibraryStore: ObservableObject {
     /// Incremented by the Z shortcut; the preview toggles fit / 2× zoom.
     @Published var zoomToggleRequest = 0
     @Published var thumbnails: [UUID: NSImage] = [:]
-    @Published var previewImage: NSImage?
+    @Published var previewImage: NSImage? {
+        // Any new or cleared preview supersedes a sharper zoom render.
+        didSet { if previewImage !== oldValue { clearDetailPreview() } }
+    }
+    /// Higher-resolution render of `previewImage` for zoomed inspection.
+    @Published private(set) var detailPreviewImage: NSImage?
     @Published var histogram: HistogramData = .empty
     @Published var metadata = ImageMetadata()
     @Published var filmBase = FilmBaseColor.fallback
@@ -175,6 +180,12 @@ final class LibraryStore: ObservableObject {
 
     let pipeline = ImagePipeline()
     private let exportPipeline = ImagePipeline()
+    /// Separate actor so a slow full-quality zoom render never delays the
+    /// interactive preview behind it.
+    private let detailPipeline = ImagePipeline()
+    private var detailPreviewTask: Task<Void, Never>?
+    private var detailPreviewGeneration = 0
+    private var detailPreviewLongEdge: CGFloat = 0
 
     private var previewTask: Task<Void, Never>?
     private var whiteBalanceTask: Task<Void, Never>?
@@ -4327,5 +4338,75 @@ private extension RadialLocalAdjustment {
             && nearlyEqual(mask.radiusX, other.mask.radiusX)
             && nearlyEqual(mask.radiusY, other.mask.radiusY)
             && nearlyEqual(mask.feather, other.mask.feather)
+    }
+}
+
+// MARK: - Sharper zoom
+
+extension LibraryStore {
+    /// Upper bound for zoom renders (≈45 MB at 8-bit RGBA), keeping the
+    /// interactive memory budget intact even on 6K displays at 6×.
+    static let detailPreviewLimit: CGFloat = 4_096
+
+    /// Renders the selected photo again at up to `targetLongEdge` pixels so a
+    /// zoomed preview shows real detail instead of an upscaled preview.
+    func requestDetailPreview(targetLongEdge: CGFloat) {
+        guard let asset = selectedAsset,
+              let preview = previewImage,
+              !isSourceMissing(asset),
+              !isSpatialEditing,
+              !isEditingFilmAperture
+        else { return }
+        let base = max(preview.size.width, preview.size.height)
+        // `metadata` describes the displayed orientation and crop; a preview
+        // already at native size cannot gain detail.
+        let native = CGFloat(max(metadata.pixelWidth, metadata.pixelHeight))
+        var target = min(Self.detailPreviewLimit, (targetLongEdge / 256).rounded(.up) * 256)
+        if native > 0 { target = min(target, native) }
+        guard target > base * 1.15 else { return }
+        if detailPreviewImage != nil, detailPreviewLongEdge >= target { return }
+
+        detailPreviewTask?.cancel()
+        detailPreviewGeneration &+= 1
+        let generation = detailPreviewGeneration
+        let showingOriginal = isShowingOriginal
+        var renderAsset = asset
+        if showingOriginal {
+            renderAsset.isConverted = false
+            renderAsset.adjustments = .neutral
+        }
+        let look = colorLook(for: renderAsset)
+        let flatField = showingOriginal ? nil : flatFieldProfile(for: asset)
+        let frozenAsset = renderAsset
+        detailPreviewTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let image = try await detailPipeline.detailPreview(
+                    for: frozenAsset,
+                    colorLook: look,
+                    flatFieldProfile: flatField,
+                    maxDimension: target
+                )
+                guard !Task.isCancelled,
+                      generation == detailPreviewGeneration,
+                      previewImage === preview,
+                      selectedAssetID == asset.id,
+                      self.asset(withID: asset.id) == asset,
+                      isShowingOriginal == showingOriginal
+                else { return }
+                detailPreviewImage = NSImage(cgImage: image, size: .zero)
+                detailPreviewLongEdge = CGFloat(max(image.width, image.height))
+            } catch {
+                // The regular preview stays visible; nothing to report.
+            }
+        }
+    }
+
+    func clearDetailPreview() {
+        detailPreviewTask?.cancel()
+        detailPreviewTask = nil
+        detailPreviewGeneration &+= 1
+        detailPreviewLongEdge = 0
+        if detailPreviewImage != nil { detailPreviewImage = nil }
     }
 }

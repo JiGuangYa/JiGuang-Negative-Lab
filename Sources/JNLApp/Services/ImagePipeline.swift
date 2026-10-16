@@ -217,6 +217,34 @@ actor ImagePipeline {
         )
     }
 
+    /// A higher-resolution render of the current preview for zoomed
+    /// inspection. It reuses the stored film analysis (never re-analyses)
+    /// and skips the thumbnail and histogram the regular preview produces.
+    func detailPreview(
+        for asset: FilmAsset,
+        colorLook: ColorLook? = nil,
+        flatFieldProfile: FlatFieldProfile? = nil,
+        maxDimension: CGFloat
+    ) throws -> CGImage {
+        defer { context.clearCaches() }
+        try Task.checkCancellation()
+        let source = try preparedSource(
+            for: asset,
+            flatFieldProfile: flatFieldProfile,
+            maxDimension: maxDimension
+        )
+        try Task.checkCancellation()
+        let rendered = process(
+            source.image,
+            asset: asset,
+            colorLook: colorLook,
+            sourceFlatFieldRevision: source.flatFieldRevision
+        )
+        let image = try makeCGImage(rendered.image, maxDimension: maxDimension)
+        try Task.checkCancellation()
+        return image
+    }
+
     /// Samples the converted positive before global/local corrections. The
     /// returned deterministic gains are persisted in the photo rather than
     /// recomputed during every render.
