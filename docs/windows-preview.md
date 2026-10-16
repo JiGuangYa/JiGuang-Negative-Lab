@@ -31,7 +31,7 @@ Windows 自带 WIC 解码器可读取 BMP、JPEG、PNG、GIF、ICO、TIFF、JPEG
 
 0.15.0 起，Windows 共享核心新增 Float32 线性密度统计、Dmin 片基/Dmax 最大密度双参考模型、相对光学密度计算、可选去串扰矩阵、指数相纸曲线与 `0.14 兼容` 路径。旧 JSON 缺少显影方法字段时会保持旧外观；新调整默认使用密度模型。工作流执行 60 项共享测试，加上 3 项 Windows WIC 测试共 63 项。Win32 窗口尚未完整暴露 Dmin/Dmax 点取、卷内同步或显影方法切换 UI。
 
-0.16.0 起，Windows 继续共享平台无关的平场配置/校准数据模型、版本化持久化契约、线性 RGB 逐通道增益量化与 CPU 参考校正算法，并保持旧 JSON 缺少平场字段时的兼容行为。工作流执行 86 项共享测试，加上 3 项 Windows WIC 测试共 89 项。当前 Win32 技术预览没有导入空白灯箱参考、生成/选择平场配置、按卷同步或预览/导出应用平场的应用层 UI；这一版只是共享底层模型、算法和兼容契约。
+0.16.0 起，Windows 继续共享平台无关的平场配置/校准数据模型、版本化持久化契约、线性 RGB 逐通道增益量化与 CPU 参考校正算法，并保持旧 JSON 缺少平场字段时的兼容行为。工作流执行 91 项共享测试，加上 3 项 Windows WIC 测试共 94 项。当前 Win32 技术预览没有导入空白灯箱参考、生成/选择平场配置、按卷同步或预览/导出应用平场的应用层 UI；这一版只是共享底层模型、算法和兼容契约。
 
 ## 当前限制
 
@@ -42,4 +42,4 @@ Windows 自带 WIC 解码器可读取 BMP、JPEG、PNG、GIF、ICO、TIFF、JPEG
 
 这些限制会在后续版本逐项收敛；macOS 完整工作流不受影响。
 
-0.17.0 起，Windows 同样获得平台无关的显影设置分组复制（`AdjustmentSyncGroups` / `FilmAdjustments.pasting`）、导出配方长边限制与拉直几何（`StraightenGeometry`、`PreviewCoordinateMapper.straightenDegrees`）的数据契约；Win32 技术预览尚未提供对应界面，CPU 参考显影器也暂不应用方向与拉直。
+0.17.0 起，Windows 同样获得平台无关的显影设置分组复制（`AdjustmentSyncGroups` / `FilmAdjustments.pasting`）、导出配方长边限制与拉直/梯形几何（`StraightenGeometry`、`GeometryCorrection`、`PreviewCoordinateMapper`）的数据契约；Win32 技术预览尚未提供对应界面，CPU 参考显影器也暂不应用方向、拉直与梯形校正。

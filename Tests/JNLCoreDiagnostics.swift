@@ -172,6 +172,7 @@ struct JNLCoreDiagnostics {
 
         try await verifySyntheticDensityGPUParity()
         try await verifyLongEdgeExport()
+        try await verifyGeometryCorrectionAlignment()
         try verifyFlatFieldRowOrderContract()
         try await verifyFlatFieldEXIFOrientationContract()
         try await verifyFlatFieldPipelineContracts()
@@ -1220,6 +1221,87 @@ struct JNLCoreDiagnostics {
             "关闭元数据后不应写入 XMP"
         )
         print("✓ 导出 XMP 评分/色标/胶片信息与无损写入检查通过")
+    }
+
+    /// Rendered keystone + straighten must put image content exactly where
+    /// `GeometryCorrection` (and therefore every overlay and tap) expects it.
+    private static func verifyGeometryCorrectionAlignment() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("JNLGeometry-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let width = 900, height = 600
+        let red = (x: 0.32, y: 0.27)
+        let blue = (x: 0.71, y: 0.78)
+        guard let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ) else { throw DiagnosticFailure.failed("无法建立几何诊断画布") }
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        // CGContext is y up; marker positions are given top-left, y down.
+        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+        context.fillEllipse(in: CGRect(x: red.x * 900 - 7, y: (1 - red.y) * 600 - 7, width: 14, height: 14))
+        context.setFillColor(CGColor(red: 0, green: 0, blue: 1, alpha: 1))
+        context.fillEllipse(in: CGRect(x: blue.x * 900 - 7, y: (1 - blue.y) * 600 - 7, width: 14, height: 14))
+        let sourceURL = folder.appendingPathComponent("markers.png")
+        guard let markers = context.makeImage(),
+              let destination = CGImageDestinationCreateWithURL(sourceURL as CFURL, UTType.png.identifier as CFString, 1, nil)
+        else { throw DiagnosticFailure.failed("无法写入几何诊断图") }
+        CGImageDestinationAddImage(destination, markers, nil)
+        guard CGImageDestinationFinalize(destination) else { throw DiagnosticFailure.failed("无法写入几何诊断图") }
+
+        var asset = FilmAsset(url: sourceURL)
+        asset.adjustments = .neutral
+        asset.adjustments.keystoneVertical = 0.5
+        asset.adjustments.keystoneHorizontal = -0.3
+        asset.adjustments.straightenDegrees = 3
+        let outputURL = folder.appendingPathComponent("corrected.tif")
+        try await ImagePipeline().export(asset: asset, to: outputURL, recipe: ExportRecipe(format: .tiff))
+        guard let outputSource = CGImageSourceCreateWithURL(outputURL as CFURL, nil),
+              let output = CGImageSourceCreateImageAtIndex(outputSource, 0, nil)
+        else { throw DiagnosticFailure.failed("几何校正导出无法读取") }
+
+        var pixels = [UInt8](repeating: 0, count: output.width * output.height * 4)
+        guard let readback = CGContext(
+            data: &pixels, width: output.width, height: output.height, bitsPerComponent: 8,
+            bytesPerRow: output.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { throw DiagnosticFailure.failed("无法读取几何校正像素") }
+        readback.draw(output, in: CGRect(x: 0, y: 0, width: output.width, height: output.height))
+        func centroid(_ matches: (UInt8, UInt8, UInt8) -> Bool) -> (x: Double, y: Double)? {
+            var sumX = 0.0, sumY = 0.0, count = 0.0
+            for row in 0..<output.height {
+                for column in 0..<output.width {
+                    let index = (row * output.width + column) * 4
+                    if matches(pixels[index], pixels[index + 1], pixels[index + 2]) {
+                        sumX += Double(column) + 0.5
+                        sumY += Double(row) + 0.5
+                        count += 1
+                    }
+                }
+            }
+            guard count > 20 else { return nil }
+            // Bitmap rows from CGContext are stored top row first.
+            return (x: sumX / count / Double(output.width), y: sumY / count / Double(output.height))
+        }
+        let correction = asset.adjustments.geometryCorrection(aspect: 1.5)
+        for (marker, matches) in [
+            (red, { (r: UInt8, g: UInt8, b: UInt8) in r > 180 && g < 90 && b < 90 }),
+            (blue, { (r: UInt8, g: UInt8, b: UInt8) in b > 180 && r < 90 && g < 90 })
+        ] {
+            guard let found = centroid(matches) else { throw DiagnosticFailure.failed("几何校正后找不到标记点") }
+            let expected = correction.displayPoint(forOrientedPoint: marker)
+            try require(
+                abs(found.x - expected.x) < 0.008 && abs(found.y - expected.y) < 0.008,
+                "梯形/拉直渲染与坐标映射不一致：实际 \(found) / 预期 \(expected)"
+            )
+        }
+        let expectedWidth = Int((900 * correction.cropScale).rounded(.down))
+        try require(abs(output.width - expectedWidth) <= 1, "梯形校正导出尺寸异常")
+        print("✓ 梯形 + 拉直渲染与坐标映射逐点对齐")
     }
 
     private static func verifyPublicColorCheckerGroundTruth(at sourceURL: URL) async throws {

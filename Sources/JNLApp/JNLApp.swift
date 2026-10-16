@@ -427,10 +427,10 @@ private struct LibraryCommands: Commands {
             .keyboardShortcut("l", modifiers: [.command, .option])
             .disabled(!store.canDevelopSelection || store.isBatchRunning || store.previewImage == nil)
 
-            Button("清除拉直") {
-                store.setStraighten(0)
+            Button("清除拉直与梯形校正") {
+                store.resetGeometryCorrection()
             }
-            .disabled(store.selectedAsset?.adjustments.resolvedStraightenDegrees ?? 0 == 0 || store.isBatchRunning)
+            .disabled(store.selectedAsset?.adjustments.hasGeometryCorrection != true || store.isBatchRunning)
         }
 
         CommandGroup(replacing: .help) {

@@ -51,6 +51,15 @@ final class ThumbnailCache: ObservableObject {
 struct PreviewRenderGeometry: Equatable {
     var isOriginal = false
     var straightenDegrees = 0.0
+    var keystoneVertical = 0.0
+    var keystoneHorizontal = 0.0
+
+    init(isOriginal: Bool = false, adjustments: FilmAdjustments? = nil) {
+        self.isOriginal = isOriginal
+        straightenDegrees = adjustments?.resolvedStraightenDegrees ?? 0
+        keystoneVertical = adjustments?.resolvedKeystoneVertical ?? 0
+        keystoneHorizontal = adjustments?.resolvedKeystoneHorizontal ?? 0
+    }
 }
 
 /// Copied development settings waiting to be pasted onto other frames.
@@ -415,9 +424,11 @@ final class LibraryStore: ObservableObject {
             quarterTurns: adjustments.rotationQuarterTurns ?? 0,
             horizontallyFlipped: adjustments.isHorizontallyFlipped == true,
             straightenDegrees: renderedPreviewGeometry.straightenDegrees,
-            // Straightening keeps the aspect ratio, so the rendered preview's
-            // aspect is the oriented image's aspect.
-            displayAspect: size.height > 0 ? Double(size.width / size.height) : 1
+            // Geometry correction keeps the aspect ratio, so the rendered
+            // preview's aspect is the oriented image's aspect.
+            displayAspect: size.height > 0 ? Double(size.width / size.height) : 1,
+            keystoneVertical: renderedPreviewGeometry.keystoneVertical,
+            keystoneHorizontal: renderedPreviewGeometry.keystoneHorizontal
         )
     }
 
@@ -2119,6 +2130,18 @@ final class LibraryStore: ObservableObject {
         updateSelectedAssets { asset in
             let current = asset.adjustments.rotationQuarterTurns ?? 0
             asset.adjustments.rotationQuarterTurns = ((current + delta) % 4 + 4) % 4
+            // Keystone is defined on screen, so a quarter turn moves it with
+            // the content: the former top becomes the right (clockwise) or
+            // the left (counter-clockwise) edge.
+            let vertical = asset.adjustments.keystoneVertical
+            let horizontal = asset.adjustments.keystoneHorizontal
+            if clockwise {
+                asset.adjustments.keystoneVertical = horizontal
+                asset.adjustments.keystoneHorizontal = vertical.map { -$0 }
+            } else {
+                asset.adjustments.keystoneVertical = horizontal.map { -$0 }
+                asset.adjustments.keystoneHorizontal = vertical
+            }
             asset.isEdited = true
         }
         syncActiveDevelopmentPreset()
@@ -2133,6 +2156,7 @@ final class LibraryStore: ObservableObject {
             // Straightening runs after the flip, so mirror its direction too;
             // otherwise a levelled horizon would tilt by twice the angle.
             asset.adjustments.straightenDegrees = asset.adjustments.straightenDegrees.map { -$0 }
+            asset.adjustments.keystoneHorizontal = asset.adjustments.keystoneHorizontal.map { -$0 }
             asset.isEdited = true
         }
         syncActiveDevelopmentPreset()
@@ -2766,9 +2790,12 @@ final class LibraryStore: ObservableObject {
                 original.adjustments = .neutral
                 return original
             }
-            if isEditingFilmAperture, asset.adjustments.straightenDegrees != nil {
+            if isEditingFilmAperture, asset.adjustments.hasGeometryCorrection {
+                // Aperture edges are edited on the unwarped, level frame.
                 var level = asset
                 level.adjustments.straightenDegrees = nil
+                level.adjustments.keystoneVertical = nil
+                level.adjustments.keystoneHorizontal = nil
                 return level
             }
             return asset
@@ -2796,7 +2823,7 @@ final class LibraryStore: ObservableObject {
             previewImage = NSImage(cgImage: frame.image, size: .zero)
             renderedPreviewGeometry = PreviewRenderGeometry(
                 isOriginal: isShowingOriginal,
-                straightenDegrees: renderAsset.adjustments.resolvedStraightenDegrees
+                adjustments: renderAsset.adjustments
             )
             histogram = frame.histogram
             filmBase = frame.filmBase
@@ -4662,9 +4689,7 @@ extension LibraryStore {
         guard previewImage != nil, let asset = selectedAsset else { return }
         let expected = PreviewRenderGeometry(
             isOriginal: isShowingOriginal,
-            straightenDegrees: isShowingOriginal || isEditingFilmAperture
-                ? 0
-                : asset.adjustments.resolvedStraightenDegrees
+            adjustments: isShowingOriginal || isEditingFilmAperture ? nil : asset.adjustments
         )
         if renderedPreviewGeometry != expected { schedulePreviewRender() }
     }
@@ -4714,5 +4739,34 @@ extension LibraryStore {
             filmStock: roll?.filmStock,
             rollName: roll?.name
         )
+    }
+}
+
+// MARK: - Keystone
+
+extension LibraryStore {
+    func setKeystoneVertical(_ value: Double) {
+        let rounded = (GeometryCorrection.clampedKeystone(value) * 100).rounded() / 100
+        updateAdjustment(\.keystoneVertical, rounded == 0 ? nil : rounded, actionName: "垂直梯形校正")
+    }
+
+    func setKeystoneHorizontal(_ value: Double) {
+        let rounded = (GeometryCorrection.clampedKeystone(value) * 100).rounded() / 100
+        updateAdjustment(\.keystoneHorizontal, rounded == 0 ? nil : rounded, actionName: "水平梯形校正")
+    }
+
+    /// Clears straightening and keystone together.
+    func resetGeometryCorrection() {
+        guard let asset = selectedAsset, asset.adjustments.hasGeometryCorrection else { return }
+        guard registerUndo("清除几何校正") else { return }
+        isShowingOriginal = false
+        mutateSelectedAsset { asset in
+            asset.adjustments.straightenDegrees = nil
+            asset.adjustments.keystoneVertical = nil
+            asset.adjustments.keystoneHorizontal = nil
+            asset.isEdited = true
+        }
+        schedulePreviewRender()
+        statusMessage = "已清除拉直与梯形校正"
     }
 }

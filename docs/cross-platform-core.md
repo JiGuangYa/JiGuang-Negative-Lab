@@ -43,10 +43,10 @@ The target imports Foundation only. It does not import AppKit, SwiftUI, Core Ima
 
 | Environment | Compiler target | Verification |
 | --- | --- | --- |
-| macOS 27, Apple silicon | `arm64-apple-macos` | 86 shared tests, CLI self-test, headless library-store diagnostics, app build, optional public CC0 diagnostics, synthetic CPU/GPU density and flat-field pipeline contracts, EXIF-orientation and final-sprocket-composite checks |
+| macOS 27, Apple silicon | `arm64-apple-macos` | 91 shared tests, CLI self-test, headless library-store diagnostics, app build, optional public CC0 diagnostics, synthetic CPU/GPU density and flat-field pipeline contracts, EXIF-orientation and final-sprocket-composite checks |
 | GitHub macOS 26 Arm64 | explicit `arm64-apple-macosx15.0`, Swift 6.3.2 | Stable hosted gate for the 78 Foundation-only shared tests and CLI self-test; it does not run the macOS 27 app |
 | GitHub `xcode-27` public-preview image | macOS 27 SDK on a macOS 26 host | Compiles and ad-hoc-signs the app; the host cannot execute binaries whose minimum OS is macOS 27 |
-| GitHub Windows Server 2022 | `x86_64-unknown-windows-msvc`, Swift 6.3.2 | Workflow target: 89 tests (86 shared + 3 WIC), CLI analysis/development and GDI hidden-window smoke test |
+| GitHub Windows Server 2022 | `x86_64-unknown-windows-msvc`, Swift 6.3.2 | Workflow target: 94 tests (91 shared + 3 WIC), CLI analysis/development and GDI hidden-window smoke test |
 
 The macOS and Windows workflows are defined in `.github/workflows/jnl-macos.yml` and `.github/workflows/jnlcore-windows.yml`. Windows intentionally excludes the AppKit/SwiftUI application target and fails if it appears in the Windows package graph. A full macOS 27 runtime gate can be enabled with the repository variable `JNL_ENABLE_MACOS27_SELF_HOSTED=true` on a runner labelled `self-hosted`, `macOS`, `ARM64`, `jnl-macos27`.
 

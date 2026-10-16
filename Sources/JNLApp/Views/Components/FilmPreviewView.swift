@@ -108,7 +108,19 @@ struct FilmPreviewView: View {
                             .frame(width: fittedSize.width, height: fittedSize.height)
 
                         if let guide = analysisGuideRect {
-                            analysisGuide(guide, canvas: fittedSize)
+                            // Straightening and keystone push the frame edge
+                            // past the crop; keep the guide on the photo
+                            // except while its handles are being dragged.
+                            if store.previewCoordinateMapper.hasKeystone {
+                                keystoneGuide(guide, canvas: fittedSize)
+                                    .clipped()
+                            } else if store.isEditingFilmAperture {
+                                analysisGuide(guide, canvas: fittedSize)
+                            } else {
+                                analysisGuide(guide, canvas: fittedSize)
+                                    .frame(width: fittedSize.width, height: fittedSize.height)
+                                    .clipped()
+                            }
                         }
 
                         if store.spatialEditingMode == .straightenLine {
@@ -385,6 +397,40 @@ struct FilmPreviewView: View {
             quarterTurns: adjustments.rotationQuarterTurns ?? 0,
             horizontallyFlipped: adjustments.isHorizontallyFlipped == true
         )
+    }
+
+    /// With keystone the aperture is a quadrilateral on screen; it is drawn
+    /// through its mapped corners. Editing always uses the unwarped frame.
+    private func keystoneGuide(_ rect: NormalizedRect, canvas: CGSize) -> some View {
+        let mapper = store.previewCoordinateMapper
+        let corners = [
+            NormalizedPoint(x: rect.x, y: rect.y),
+            NormalizedPoint(x: rect.x + rect.width, y: rect.y),
+            NormalizedPoint(x: rect.x + rect.width, y: rect.y + rect.height),
+            NormalizedPoint(x: rect.x, y: rect.y + rect.height)
+        ].map { point -> CGPoint in
+            let display = mapper.displayPoint(forOrientedPoint: point)
+            return CGPoint(x: display.x * canvas.width, y: display.y * canvas.height)
+        }
+        let outline = Path { path in
+            path.move(to: corners[0])
+            corners.dropFirst().forEach { path.addLine(to: $0) }
+            path.closeSubpath()
+        }
+        return ZStack(alignment: .topLeading) {
+            outline.fill(AppTheme.accent.opacity(0.055))
+            outline.stroke(AppTheme.accent.opacity(0.95), style: StrokeStyle(lineWidth: 1.5, dash: [7, 4]))
+            Text(analysisGuideLabel)
+                .font(.system(size: 9, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 6)
+                .frame(height: 19)
+                .background(AppTheme.accent.opacity(0.86), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .position(x: min(max(corners[0].x + 50, 50), canvas.width - 50), y: min(max(corners[0].y + 16, 16), canvas.height - 16))
+        }
+        .frame(width: canvas.width, height: canvas.height)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private func analysisGuide(_ rect: NormalizedRect, canvas: CGSize) -> some View {

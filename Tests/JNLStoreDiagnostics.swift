@@ -102,6 +102,25 @@ struct JNLStoreDiagnostics {
         undo.undo()
         try require(store.selectedAsset?.adjustments.straightenDegrees == 2.5, "撤销画线拉直失败")
 
+        // Keystone follows the content through quarter turns and flips.
+        step(undo) {
+            store.setKeystoneVertical(0.3)
+            store.setKeystoneVertical(0.4)
+        }
+        step(undo) { store.setKeystoneHorizontal(-0.2) }
+        step(undo) { store.rotateSelection(clockwise: true) }
+        var geometry = store.selectedAsset!.adjustments
+        try require(geometry.keystoneVertical == -0.2 && geometry.keystoneHorizontal == -0.4, "顺时针旋转后梯形方向错误")
+        step(undo) { store.flipSelectionHorizontally() }
+        geometry = store.selectedAsset!.adjustments
+        try require(geometry.keystoneVertical == -0.2 && geometry.keystoneHorizontal == 0.4, "水平翻转应镜像水平梯形")
+        undo.undo()
+        undo.undo()
+        undo.undo()
+        try require(store.selectedAsset?.adjustments.keystoneHorizontal == nil, "撤销水平梯形失败")
+        undo.undo()
+        try require(store.selectedAsset?.adjustments.keystoneVertical == nil, "连续拖动梯形应合并为一步撤销")
+
         // Copy settings from frame 1 and paste the standard groups onto frame 2.
         step(undo) {
             store.setExposure(1.1)

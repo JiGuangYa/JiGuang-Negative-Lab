@@ -59,13 +59,19 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
     /// Width / height of the oriented (and therefore displayed) image.
     /// Rotation happens in pixel space, so normalized coordinates need it.
     public var displayAspect: Double
+    /// Keystone correction applied before straightening (−1...1).
+    public var keystoneVertical: Double
+    public var keystoneHorizontal: Double
+    private var correction: GeometryCorrection
 
     public init(
         sourceViewport: NormalizedRect = NormalizedRect(x: 0, y: 0, width: 1, height: 1),
         quarterTurns: Int = 0,
         horizontallyFlipped: Bool = false,
         straightenDegrees: Double = 0,
-        displayAspect: Double = 1
+        displayAspect: Double = 1,
+        keystoneVertical: Double = 0,
+        keystoneHorizontal: Double = 0
     ) {
         let viewport = sourceViewport.clamped()
         self.sourceViewport = viewport.width > 0.000_001 && viewport.height > 0.000_001
@@ -75,11 +81,24 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
         self.horizontallyFlipped = horizontallyFlipped
         self.straightenDegrees = StraightenGeometry.clampedDegrees(straightenDegrees)
         self.displayAspect = displayAspect.isFinite && displayAspect > 0 ? displayAspect : 1
+        self.keystoneVertical = GeometryCorrection.clampedKeystone(keystoneVertical)
+        self.keystoneHorizontal = GeometryCorrection.clampedKeystone(keystoneHorizontal)
+        correction = GeometryCorrection(
+            aspect: self.displayAspect,
+            straightenDegrees: self.straightenDegrees,
+            keystoneVertical: self.keystoneVertical,
+            keystoneHorizontal: self.keystoneHorizontal
+        )
     }
 
-    /// Linear crop scale introduced by straightening (1 when level).
+    /// Linear crop scale introduced by straightening and keystone (1 when
+    /// no geometry correction is applied).
     public var straightenScale: Double {
-        StraightenGeometry.cropScale(aspect: displayAspect, degrees: straightenDegrees)
+        correction.cropScale
+    }
+
+    public var hasKeystone: Bool {
+        correction.hasKeystone
     }
 
     public var straightenRadians: Double {
@@ -117,35 +136,17 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
         ).clamped()
     }
 
-    /// Oriented (top-left, pre-straighten) → displayed point. Points in the
-    /// cropped-away corners land outside 0...1.
+    /// Oriented (top-left, pre-correction) → displayed point. Points in the
+    /// cropped-away areas land outside 0...1.
     public func displayPoint(forOrientedPoint oriented: NormalizedPoint) -> NormalizedPoint {
-        guard straightenDegrees != 0 else { return oriented }
-        let scale = straightenScale
-        let x = (oriented.x - 0.5) * displayAspect
-        let y = oriented.y - 0.5
-        let cosine = cos(straightenRadians)
-        let sine = sin(straightenRadians)
-        // Clockwise on screen with y pointing down.
-        let rotatedX = x * cosine - y * sine
-        let rotatedY = x * sine + y * cosine
-        return NormalizedPoint(
-            x: rotatedX / (displayAspect * scale) + 0.5,
-            y: rotatedY / scale + 0.5
-        )
+        let display = correction.displayPoint(forOrientedPoint: (x: oriented.x, y: oriented.y))
+        return NormalizedPoint(x: display.x, y: display.y)
     }
 
-    /// Displayed → oriented (top-left, pre-straighten) point.
+    /// Displayed → oriented (top-left, pre-correction) point.
     public func orientedPoint(forDisplayPoint display: NormalizedPoint) -> NormalizedPoint {
-        guard straightenDegrees != 0 else { return display }
-        let scale = straightenScale
-        let rotatedX = (display.x - 0.5) * displayAspect * scale
-        let rotatedY = (display.y - 0.5) * scale
-        let cosine = cos(straightenRadians)
-        let sine = sin(straightenRadians)
-        let x = rotatedX * cosine + rotatedY * sine
-        let y = -rotatedX * sine + rotatedY * cosine
-        return NormalizedPoint(x: x / displayAspect + 0.5, y: y + 0.5)
+        let oriented = correction.orientedPoint(forDisplayPoint: (x: display.x, y: display.y))
+        return NormalizedPoint(x: oriented.x, y: oriented.y)
     }
 
     /// Ellipse radii in top-left rendered-preview coordinates, measured along

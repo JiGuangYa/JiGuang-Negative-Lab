@@ -744,7 +744,25 @@ struct InspectorView: View {
                     .help("沿地平线或垂直边缘画线自动拉直")
                     .accessibilityLabel("画线拉直")
                 }
-                Text("顺时针为正；拉直后自动裁去空白角，局部蒙版、取样点与画幅会一起转动。")
+                AdjustmentSlider(
+                    title: "垂直梯形",
+                    value: adjustments.resolvedKeystoneVertical,
+                    range: -1...1,
+                    display: String(format: "%+.0f", adjustments.resolvedKeystoneVertical * 100),
+                    defaultValue: 0,
+                    set: store.setKeystoneVertical
+                )
+                .help("正值加宽顶部，校正向上汇聚的竖线（相机未与底片平行）")
+                AdjustmentSlider(
+                    title: "水平梯形",
+                    value: adjustments.resolvedKeystoneHorizontal,
+                    range: -1...1,
+                    display: String(format: "%+.0f", adjustments.resolvedKeystoneHorizontal * 100),
+                    defaultValue: 0,
+                    set: store.setKeystoneHorizontal
+                )
+                .help("正值加高左侧，校正左右两边高度不一")
+                Text("拉直顺时针为正；梯形校正修正翻拍时相机与底片不平行。校正后自动裁去空白区域，局部蒙版、取样点与画幅会一起变换。")
                     .font(.system(size: 10.5))
                     .foregroundStyle(AppTheme.tertiaryLabel)
                     .fixedSize(horizontal: false, vertical: true)

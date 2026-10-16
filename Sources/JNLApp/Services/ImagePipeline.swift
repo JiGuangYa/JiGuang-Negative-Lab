@@ -589,12 +589,10 @@ actor ImagePipeline {
         if turns % 2 == 1 {
             swap(&value.pixelWidth, &value.pixelHeight)
         }
-        let degrees = asset.adjustments.resolvedStraightenDegrees
-        if degrees != 0, value.pixelWidth > 0, value.pixelHeight > 0 {
-            let scale = StraightenGeometry.cropScale(
-                aspect: Double(value.pixelWidth) / Double(value.pixelHeight),
-                degrees: degrees
-            )
+        if asset.adjustments.hasGeometryCorrection, value.pixelWidth > 0, value.pixelHeight > 0 {
+            let scale = asset.adjustments.geometryCorrection(
+                aspect: Double(value.pixelWidth) / Double(value.pixelHeight)
+            ).cropScale
             value.pixelWidth = max(1, Int((Double(value.pixelWidth) * scale).rounded(.down)))
             value.pixelHeight = max(1, Int((Double(value.pixelHeight) * scale).rounded(.down)))
         }
@@ -1185,40 +1183,67 @@ actor ImagePipeline {
             image = image.oriented(.upMirrored)
         }
 
-        image = straightened(image, degrees: adjustments.resolvedStraightenDegrees)
+        image = geometryCorrected(image, adjustments: adjustments)
 
         return (image, analysis)
     }
 
-    /// Rotates the finished, oriented frame about its center (clockwise for
-    /// positive angles) and crops to the largest same-aspect rectangle with no
-    /// empty corners. Matches `PreviewCoordinateMapper` exactly so overlays
-    /// and clicks stay aligned.
-    private func straightened(_ image: CIImage, degrees: Double) -> CIImage {
-        guard degrees != 0 else { return image }
+    /// Keystone, then straightening, on the finished oriented frame, cropped
+    /// to the largest centered same-aspect rectangle with no empty areas.
+    /// Uses `GeometryCorrection` so overlays and taps stay exactly aligned.
+    private func geometryCorrected(_ image: CIImage, adjustments: FilmAdjustments) -> CIImage {
+        guard adjustments.hasGeometryCorrection else { return image }
         let extent = image.extent
         guard extent.width > 1, extent.height > 1 else { return image }
-        let scale = StraightenGeometry.cropScale(
-            aspect: extent.width / extent.height,
-            degrees: degrees
-        )
+        let correction = adjustments.geometryCorrection(aspect: extent.width / extent.height)
+        // Clamp first so resampling at the crop edge never sees the
+        // transparent pixels outside the warped and rotated frame.
+        var output = image.clampedToExtent()
+
+        if correction.hasKeystone {
+            // Aspect space is measured in units of the frame height, y down;
+            // Core Image is y up.
+            let corners = GeometryCorrection.keystoneCorners(
+                aspect: correction.aspect,
+                vertical: correction.keystoneVertical,
+                horizontal: correction.keystoneHorizontal
+            )
+            func vector(_ corner: (x: Double, y: Double)) -> CIVector {
+                CIVector(
+                    x: extent.minX + corner.x * extent.height,
+                    y: extent.minY + (1 - corner.y) * extent.height
+                )
+            }
+            output = output.applyingFilter(
+                "CIPerspectiveTransformWithExtent",
+                parameters: [
+                    "inputExtent": CIVector(cgRect: extent),
+                    "inputTopLeft": vector(corners[0]),
+                    "inputTopRight": vector(corners[1]),
+                    "inputBottomRight": vector(corners[2]),
+                    "inputBottomLeft": vector(corners[3])
+                ]
+            )
+        }
+
         let center = CGPoint(x: extent.midX, y: extent.midY)
-        // Core Image is y-up, so a clockwise turn on screen is negative here.
-        let rotation = CGAffineTransform(translationX: center.x, y: center.y)
-            .rotated(by: -degrees * .pi / 180)
-            .translatedBy(x: -center.x, y: -center.y)
-        let width = max(1, (extent.width * scale).rounded(.down))
-        let height = max(1, (extent.height * scale).rounded(.down))
+        if correction.straightenDegrees != 0 {
+            // A clockwise turn on screen is negative in y-up Core Image space.
+            let rotation = CGAffineTransform(translationX: center.x, y: center.y)
+                .rotated(by: -correction.straightenDegrees * .pi / 180)
+                .translatedBy(x: -center.x, y: -center.y)
+            output = output.transformed(by: rotation)
+        }
+
+        let width = max(1, (extent.width * correction.cropScale).rounded(.down))
+        let height = max(1, (extent.height * correction.cropScale).rounded(.down))
         let crop = CGRect(
             x: center.x - width / 2,
             y: center.y - height / 2,
             width: width,
             height: height
         )
-        // Clamping first keeps resampling at the crop edge free of the
-        // transparent pixels outside the rotated frame.
-        return image.clampedToExtent()
-            .transformed(by: rotation)
+        return output
             .cropped(to: crop)
             .transformed(by: CGAffineTransform(translationX: -crop.minX, y: -crop.minY))
     }

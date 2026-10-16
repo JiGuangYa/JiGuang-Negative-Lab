@@ -44,6 +44,9 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     /// Fine rotation in degrees, clockwise positive, applied after quarter
     /// turns and flip. Optional so libraries before 0.17 decode unchanged.
     public var straightenDegrees: Double?
+    /// Keystone correction (−1...1); optional so older libraries decode.
+    public var keystoneVertical: Double?
+    public var keystoneHorizontal: Double?
 
     public init(
         exposure: Double = 0.25,
@@ -67,7 +70,9 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         skinProtection: Double? = nil,
         negativeConversionMethod: NegativeConversionMethod? = .densityV1,
         densityCalibration: DensityCalibration? = nil,
-        straightenDegrees: Double? = nil
+        straightenDegrees: Double? = nil,
+        keystoneVertical: Double? = nil,
+        keystoneHorizontal: Double? = nil
     ) {
         self.exposure = exposure
         self.contrast = contrast
@@ -91,6 +96,8 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         self.negativeConversionMethod = negativeConversionMethod
         self.densityCalibration = densityCalibration
         self.straightenDegrees = straightenDegrees
+        self.keystoneVertical = keystoneVertical
+        self.keystoneHorizontal = keystoneHorizontal
     }
 
     public static let neutral = FilmAdjustments(
@@ -114,6 +121,8 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         applied.rotationQuarterTurns = rotationQuarterTurns
         applied.isHorizontallyFlipped = isHorizontallyFlipped
         applied.straightenDegrees = straightenDegrees
+        applied.keystoneVertical = keystoneVertical
+        applied.keystoneHorizontal = keystoneHorizontal
         applied.neutralWhiteBalance = neutralWhiteBalance
         applied.localAdjustments = localAdjustments
         applied.skinProtection = skinProtection
@@ -152,6 +161,8 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         reusable.rotationQuarterTurns = nil
         reusable.isHorizontallyFlipped = nil
         reusable.straightenDegrees = nil
+        reusable.keystoneVertical = nil
+        reusable.keystoneHorizontal = nil
         reusable.neutralWhiteBalance = nil
         reusable.localAdjustments = nil
         reusable.skinProtection = nil
