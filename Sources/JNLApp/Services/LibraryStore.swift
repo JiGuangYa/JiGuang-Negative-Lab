@@ -227,6 +227,11 @@ final class LibraryStore: ObservableObject {
     private var previewTask: Task<Void, Never>?
     private var whiteBalanceTask: Task<Void, Never>?
     private var densityReferenceTask: Task<Void, Never>?
+    /// ColorChecker corner handles in displayed-preview coordinates, in
+    /// handle order (dark skin, bluish green, black, white).
+    @Published var colorCheckerCorners: [NormalizedPoint] = []
+    @Published private(set) var isCalibratingColorChecker = false
+    private var colorCheckerTask: Task<Void, Never>?
     private var thumbnailTask: Task<Void, Never>?
     private var batchTask: Task<Void, Never>?
     private var exportQueueTask: Task<Void, Never>?
@@ -1397,7 +1402,12 @@ final class LibraryStore: ObservableObject {
         isShowingOriginal = false
         guard registerUndo("恢复自动密度参考") else { return }
         mutateSelectedAsset { asset in
-            asset.adjustments.densityCalibration = nil
+            // A ColorChecker calibration is independent of the Dmin/Dmax
+            // samples and survives returning to automatic anchors.
+            var kept = asset.adjustments.densityCalibration
+            kept?.filmBase = nil
+            kept?.maximumDensity = nil
+            asset.adjustments.densityCalibration = kept?.isEmpty == false ? kept : nil
             asset.isEdited = true
         }
         spatialEditingMode = .none
@@ -1630,6 +1640,11 @@ final class LibraryStore: ObservableObject {
         let finishedMode = spatialEditingMode
         invalidateWhiteBalanceSampling()
         invalidateDensityReferenceSampling()
+        if finishedMode == .colorChecker {
+            colorCheckerTask?.cancel()
+            colorCheckerTask = nil
+            isCalibratingColorChecker = false
+        }
         spatialEditingMode = .none
         if finishedMode == .densityFilmBase || finishedMode == .densityMaximum {
             isShowingOriginal = false
@@ -1639,6 +1654,7 @@ final class LibraryStore: ObservableObject {
             switch finishedMode {
             case .densityFilmBase, .densityMaximum: statusMessage = "已取消密度取样"
             case .straightenLine: statusMessage = "已取消画线拉直"
+            case .colorChecker: statusMessage = "已取消色卡校准"
             default: statusMessage = "局部校正已保存"
             }
         }
@@ -4884,5 +4900,217 @@ extension LibraryStore {
         }
         schedulePreviewRender()
         statusMessage = "已清除拉直与梯形校正"
+    }
+}
+
+// MARK: - ColorChecker calibration
+
+extension LibraryStore {
+    /// A centered placement that roughly matches a chart filling a third of
+    /// the frame; the user drags each handle onto its patch.
+    static let defaultColorCheckerCorners = [
+        NormalizedPoint(x: 0.30, y: 0.32),
+        NormalizedPoint(x: 0.70, y: 0.32),
+        NormalizedPoint(x: 0.70, y: 0.66),
+        NormalizedPoint(x: 0.30, y: 0.66)
+    ]
+
+    var canCalibrateColorChecker: Bool {
+        guard let asset = selectedAsset else { return false }
+        return asset.isConverted
+            && asset.adjustments.resolvedNegativeConversionMethod == .densityV1
+            && selectedSection != .trash
+            && previewImage != nil
+            && !isCalibratingColorChecker
+    }
+
+    func beginColorCheckerCalibration() {
+        guard canCalibrateColorChecker else { return }
+        guard !refuseDuringBatch("色卡校准") else { return }
+        invalidateWhiteBalanceSampling()
+        invalidateDensityReferenceSampling()
+        isShowingOriginal = false
+        isEditingFilmAperture = false
+        refreshPreviewIfGeometryStale()
+        selectedLocalAdjustmentID = nil
+        if colorCheckerCorners.count != 4 {
+            colorCheckerCorners = Self.defaultColorCheckerCorners
+        }
+        spatialEditingMode = .colorChecker
+        statusMessage = "把四个角对准色卡 1、6、24、19 号色块中心，然后点“校准”"
+    }
+
+    /// Turns the handle assignment by a quarter, for charts photographed
+    /// sideways or upside down.
+    func rotateColorCheckerCorners() {
+        guard colorCheckerCorners.count == 4 else { return }
+        let corners = colorCheckerCorners
+        colorCheckerCorners = [corners[3], corners[0], corners[1], corners[2]]
+    }
+
+    /// Samples the 24 patches under the handles from the linear scan and
+    /// stores the fitted calibration on the selected frame.
+    func applyColorCheckerCalibration() {
+        guard spatialEditingMode == .colorChecker,
+              let asset = selectedAsset,
+              colorCheckerCorners.count == 4,
+              !isCalibratingColorChecker else { return }
+        let displayCenters = ColorChecker.patchCenters(corners: colorCheckerCorners)
+        guard displayCenters.allSatisfy({ (0...1).contains($0.x) && (0...1).contains($0.y) }) else {
+            showingError = "有色块超出了画面，请把四个角都放在画面内对应色块的中心"
+            return
+        }
+        let mapper = previewCoordinateMapper
+        let sourceCenters = displayCenters.map { mapper.sourcePoint(forDisplayPoint: $0) }
+        let flatField = flatFieldProfile(for: asset)
+        colorCheckerTask?.cancel()
+        isCalibratingColorChecker = true
+        statusMessage = "正在读取色卡 24 个色块…"
+        colorCheckerTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let samples = try await pipeline.sampleLinearPatches(
+                    for: asset,
+                    at: sourceCenters,
+                    flatFieldProfile: flatField
+                )
+                guard !Task.isCancelled,
+                      spatialEditingMode == .colorChecker,
+                      selectedAssetID == asset.id else { return }
+                isCalibratingColorChecker = false
+                try applyColorCheckerSamples(samples, to: asset.id)
+                spatialEditingMode = .none
+            } catch is CancellationError {
+                isCalibratingColorChecker = false
+            } catch {
+                isCalibratingColorChecker = false
+                guard selectedAssetID == asset.id else { return }
+                showingError = Self.colorCheckerMessage(for: error)
+                statusMessage = "色卡校准未应用"
+            }
+        }
+    }
+
+    /// Solves and stores the calibration for `id` from 24 linear samples in
+    /// chart order. Dmin/Dmax stay automatic or manual as they were.
+    func applyColorCheckerSamples(_ samples: [RGBValue], to id: FilmAsset.ID) throws {
+        guard let asset = asset(withID: id),
+              let analysis = (id == selectedAssetID ? filmAnalysis : nil) ?? asset.filmAnalysis
+        else { throw ColorCheckerCalibrationError.invalidSamples }
+        let anchors = DensityDevelopmentProfile(
+            analysis: analysis,
+            calibration: asset.adjustments.densityCalibration?.settingColorChart(
+                matrix: nil, channelSlope: nil, strength: nil, fit: nil
+            ),
+            sourceFlatFieldRevision: flatFieldProfile(for: asset)?.effectiveRenderRevision,
+            rollReference: rollDensityReference(for: asset)
+        )
+        guard anchors.isValid else { throw ColorCheckerCalibrationError.invalidSamples }
+        let result = try ColorCheckerCalibrator.solve(
+            patchSignals: samples,
+            base: anchors.baseLinear,
+            dense: anchors.denseLinear,
+            grade: asset.adjustments.gamma,
+            sourceAssetID: id
+        )
+        guard registerUndo("色卡校准") else { return }
+        mutateAsset(id) { stored in
+            stored.adjustments.negativeConversionMethod = .densityV1
+            stored.adjustments.densityCalibration = (stored.adjustments.densityCalibration ?? DensityCalibration())
+                .settingColorChart(
+                    matrix: result.matrix,
+                    channelSlope: result.channelSlope,
+                    strength: 1,
+                    fit: result.fit
+                )
+            stored.isEdited = true
+        }
+        thumbnails.removeValue(forKey: id)
+        syncActiveDevelopmentPreset()
+        saveLibrary()
+        schedulePreviewRender()
+        statusMessage = String(
+            format: "色卡校准完成：平均色差 ΔE %.1f → %.1f",
+            result.fit.uncalibratedMeanDeltaE,
+            result.fit.meanDeltaE
+        )
+    }
+
+    func setColorChartStrength(_ value: Double) {
+        guard let calibration = selectedAsset?.adjustments.densityCalibration,
+              calibration.hasColorChartCalibration else { return }
+        let rounded = (min(1, max(0, value.isFinite ? value : 1)) * 100).rounded() / 100
+        updateAdjustment(
+            \.densityCalibration,
+            calibration.settingColorChart(
+                matrix: calibration.crosstalkMatrix,
+                channelSlope: calibration.channelSlope,
+                strength: rounded,
+                fit: calibration.colorChart
+            ),
+            actionName: "色卡校准强度"
+        )
+    }
+
+    func clearColorChartCalibration() {
+        guard let asset = selectedAsset,
+              let calibration = asset.adjustments.densityCalibration,
+              calibration.hasColorChartCalibration else { return }
+        guard registerUndo("清除色卡校准") else { return }
+        let cleared = calibration.settingColorChart(matrix: nil, channelSlope: nil, strength: nil, fit: nil)
+        mutateSelectedAsset { stored in
+            stored.adjustments.densityCalibration = cleared.isEmpty ? nil : cleared
+            stored.isEdited = true
+        }
+        thumbnails.removeValue(forKey: asset.id)
+        syncActiveDevelopmentPreset()
+        schedulePreviewRender()
+        statusMessage = "已清除色卡校准"
+    }
+
+    /// Copies only the chart calibration to every frame of the roll; each
+    /// frame keeps its own Dmin/Dmax references.
+    func synchronizeColorChartToCurrentRoll() {
+        guard let source = selectedAsset,
+              let calibration = source.adjustments.densityCalibration,
+              calibration.hasColorChartCalibration,
+              let rollIndex = rolls.firstIndex(where: { $0.assets.contains(where: { $0.id == source.id }) })
+        else { return }
+        let ids = rolls[rollIndex].assets.map(\.id).filter { $0 != source.id }
+        guard !ids.isEmpty, registerUndo("同步色卡校准到整卷") else { return }
+        for id in ids {
+            mutateAsset(id) { asset in
+                asset.adjustments.negativeConversionMethod = .densityV1
+                asset.adjustments.densityCalibration = (asset.adjustments.densityCalibration ?? DensityCalibration())
+                    .settingColorChart(
+                        matrix: calibration.crosstalkMatrix,
+                        channelSlope: calibration.channelSlope,
+                        strength: calibration.crosstalkStrength,
+                        fit: calibration.colorChart
+                    )
+                asset.isEdited = true
+            }
+            thumbnails.removeValue(forKey: id)
+        }
+        saveLibrary()
+        Task { [weak self] in await self?.loadThumbnails() }
+        statusMessage = "已将色卡校准同步到本卷 \(ids.count + 1) 张（同一胶片、灯源与相机）"
+    }
+
+    static func colorCheckerMessage(for error: Error) -> String {
+        switch error as? ColorCheckerCalibrationError {
+        case .invalidSamples:
+            return "色块读数无效：请确认照片已去色罩、色卡完整位于画面内"
+        case .grayRampReversed:
+            return "白色与黑色色块对调了：请把 19 号角放在白色块、24 号角放在黑色块上"
+        case .grayRampNotMonotonic:
+            return "灰阶色块读数不连续：四个角可能没有对准色块中心，或色卡方向不对（可点旋转按钮）"
+        case .insufficientContrast:
+            return "色卡反差太低，无法校准：请检查该帧是否严重过曝或欠曝"
+        case .poorFit:
+            return "校准没有改善色彩：请检查四个角是否对准、色卡是否被遮挡或反光"
+        case nil:
+            return error.localizedDescription
+        }
     }
 }

@@ -42,4 +42,4 @@ Windows 自带 WIC 解码器可读取 BMP、JPEG、PNG、GIF、ICO、TIFF、JPEG
 
 这些限制会在后续版本逐项收敛；macOS 完整工作流不受影响。
 
-0.17.0 起，Windows 同样获得平台无关的显影设置分组复制（`AdjustmentSyncGroups` / `FilmAdjustments.pasting`）、导出配方长边限制与拉直/梯形几何（`StraightenGeometry`、`GeometryCorrection`、`PreviewCoordinateMapper`）的数据契约；Win32 技术预览尚未提供对应界面，CPU 参考显影器也暂不应用方向、拉直与梯形校正。共享密度分析同时加入片边校验、同卷片基参考（`RollDensityReference`）与识别彩色高光的自动 Dmax；Win32 窗口尚无胶卷图库，因此只使用单帧结果。工作流执行 102 项共享测试，加上 3 项 Windows WIC 测试共 105 项。
+0.17.0 起，Windows 同样获得平台无关的显影设置分组复制（`AdjustmentSyncGroups` / `FilmAdjustments.pasting`）、导出配方长边限制与拉直/梯形几何（`StraightenGeometry`、`GeometryCorrection`、`PreviewCoordinateMapper`）的数据契约；Win32 技术预览尚未提供对应界面，CPU 参考显影器也暂不应用方向、拉直与梯形校正。共享密度分析同时加入片边校验、同卷片基参考（`RollDensityReference`）与识别彩色高光的自动 Dmax；Win32 窗口尚无胶卷图库，因此只使用单帧结果。色卡校准的求解器（`ColorCheckerCalibrator`）与校准后的密度归一化同样位于共享核心，CPU 参考显影器会按校准结果渲染。工作流执行 107 项共享测试，加上 3 项 Windows WIC 测试共 110 项。

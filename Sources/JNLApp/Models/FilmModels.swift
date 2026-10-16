@@ -125,6 +125,7 @@ enum SpatialEditingMode: String, Sendable {
     case densityFilmBase
     case densityMaximum
     case straightenLine
+    case colorChecker
 }
 
 enum AssetSortOrder: String, CaseIterable, Identifiable, Sendable {

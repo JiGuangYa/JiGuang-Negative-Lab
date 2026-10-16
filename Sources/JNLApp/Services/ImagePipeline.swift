@@ -19,6 +19,7 @@ enum ImagePipelineError: LocalizedError {
     case flatFieldRenderFailed
     case flatFieldSourceSetChanged
     case metadataWriteFailed
+    case colorCheckerSampleInvalid
 
     var errorDescription: String? {
         switch self {
@@ -34,6 +35,7 @@ enum ImagePipelineError: LocalizedError {
         case .flatFieldRenderFailed: "平场校正渲染失败，未输出未经校正的替代图像"
         case .flatFieldSourceSetChanged: "验证平场时胶卷内容发生变化，请重新导入参考图"
         case .metadataWriteFailed: "图像已导出，但无法写入评分与胶片元数据"
+        case .colorCheckerSampleInvalid: "色卡色块超出画面或信号无效，请把四个角对准色卡角上的色块中心"
         }
     }
 }
@@ -393,14 +395,70 @@ actor ImagePipeline {
             throw ImagePipelineError.invalidDensityReferenceSample
         }
 
-        // A 10%-trimmed patch statistic rejects small dust spots, scratches
-        // and illuminated sprocket pixels that would bias CIAreaAverage.
-        let integralRect = sampleRect.integral.intersection(extent)
+        guard let linear = try trimmedLinearMean(of: source.image, in: sampleRect) else {
+            throw ImagePipelineError.invalidDensityReferenceSample
+        }
+        return DensityReference(
+            linearRGB: linear,
+            point: samplePoint,
+            sourceAssetID: asset.id,
+            sourceFlatFieldRevision: source.flatFieldRevision
+        )
+    }
+
+    /// Linear scan averages at a grid of patch centers (ColorChecker
+    /// calibration). Each sample square follows the patch spacing, so it
+    /// stays inside its patch whatever the chart's size or rotation.
+    func sampleLinearPatches(
+        for asset: FilmAsset,
+        at centers: [NormalizedPoint],
+        flatFieldProfile: FlatFieldProfile? = nil,
+        spacingFraction: Double = 0.22,
+        maxDimension: CGFloat = 2_400
+    ) throws -> [RGBValue] {
+        defer { context.clearCaches() }
+        try Task.checkCancellation()
+        guard centers.count >= 2 else { throw ImagePipelineError.colorCheckerSampleInvalid }
+        let source = try preparedSource(
+            for: asset,
+            flatFieldProfile: flatFieldProfile,
+            maxDimension: maxDimension
+        )
+        let extent = source.image.extent
+        let points = centers.map {
+            CGPoint(x: extent.minX + extent.width * $0.x, y: extent.minY + extent.height * $0.y)
+        }
+        let spacings = points.indices.map { index in
+            points.indices
+                .filter { $0 != index }
+                .map { hypot(points[$0].x - points[index].x, points[$0].y - points[index].y) }
+                .min() ?? 0
+        }.sorted()
+        let half = max(1.5, spacings[spacings.count / 2] * spacingFraction)
+        var samples: [RGBValue] = []
+        samples.reserveCapacity(points.count)
+        for point in points {
+            try Task.checkCancellation()
+            let rect = CGRect(x: point.x - half, y: point.y - half, width: half * 2, height: half * 2)
+            guard extent.contains(rect),
+                  let linear = try trimmedLinearMean(of: source.image, in: rect) else {
+                throw ImagePipelineError.colorCheckerSampleInvalid
+            }
+            samples.append(linear)
+        }
+        return samples
+    }
+
+    /// A 10%-trimmed patch statistic rejects small dust spots, scratches and
+    /// illuminated sprocket pixels that would bias CIAreaAverage.
+    private func trimmedLinearMean(of image: CIImage, in rect: CGRect) throws -> RGBValue? {
+        let integralRect = rect.integral.intersection(image.extent)
+        guard integralRect.width >= 1, integralRect.height >= 1 else { return nil }
         let pixelWidth = max(1, Int(integralRect.width))
         let pixelHeight = max(1, Int(integralRect.height))
         var pixels = [Float](repeating: 0, count: pixelWidth * pixelHeight * 4)
         context.render(
-            source.image,
+            image,
             toBitmap: &pixels,
             rowBytes: pixelWidth * MemoryLayout<Float>.size * 4,
             bounds: integralRect,
@@ -422,25 +480,12 @@ actor ImagePipeline {
         }
         guard let red = Self.trimmedMean(channels[0]),
               let green = Self.trimmedMean(channels[1]),
-              let blue = Self.trimmedMean(channels[2]) else {
-            throw ImagePipelineError.invalidDensityReferenceSample
-        }
-        let linear = RGBValue(
-            red: red,
-            green: green,
-            blue: blue
-        )
+              let blue = Self.trimmedMean(channels[2]) else { return nil }
+        let linear = RGBValue(red: red, green: green, blue: blue)
         guard linear.red.isFinite, linear.green.isFinite, linear.blue.isFinite,
               min(linear.red, linear.green, linear.blue) > DensityDevelopmentProfile.minimumSignal,
-              max(linear.red, linear.green, linear.blue) < 8 else {
-            throw ImagePipelineError.invalidDensityReferenceSample
-        }
-        return DensityReference(
-            linearRGB: linear,
-            point: samplePoint,
-            sourceAssetID: asset.id,
-            sourceFlatFieldRevision: source.flatFieldRevision
-        )
+              max(linear.red, linear.green, linear.blue) < 8 else { return nil }
+        return linear
     }
 
     /// Builds a compact low-frequency profile from a blank light-source frame.
@@ -1495,7 +1540,13 @@ actor ImagePipeline {
             CIVector(x: matrix.row1.red, y: matrix.row1.green, z: matrix.row1.blue, w: 0),
             CIVector(x: matrix.row2.red, y: matrix.row2.green, z: matrix.row2.blue, w: 0),
             density.crosstalkStrength,
-            sharedSettings.gammaScale
+            sharedSettings.gammaScale,
+            CIVector(
+                x: density.channelSlope?.red ?? 1,
+                y: density.channelSlope?.green ?? 1,
+                z: density.channelSlope?.blue ?? 1,
+                w: density.channelSlope == nil ? 0 : 1
+            )
         ]
 
         return negativeKernel.apply(extent: extent, arguments: arguments) ?? image
@@ -1673,7 +1724,8 @@ actor ImagePipeline {
         vec4 densityRow1,
         vec4 densityRow2,
         float densityCrosstalkStrength,
-        float densityGrade
+        float densityGrade,
+        vec4 densityChannelSlope
     ) {
         vec3 linear = max(pixel.rgb, vec3(0.0));
         vec3 perceptual = mix(
@@ -1689,13 +1741,33 @@ actor ImagePipeline {
                 max(densityBase.rgb, vec3(0.000001)) /
                 max(linear, vec3(0.000001))
             ) / log(10.0);
-            vec3 unmixedDensity = vec3(
-                dot(densityRow0.rgb, rawDensity),
-                dot(densityRow1.rgb, rawDensity),
-                dot(densityRow2.rgb, rawDensity)
-            );
-            rawDensity = mix(rawDensity, unmixedDensity, clamp(densityCrosstalkStrength, 0.0, 1.0));
-            vec3 normalizedDensity = clamp(rawDensity / max(densityRange.rgb, vec3(0.025)), 0.0, 1.0);
+            vec3 normalizedDensity;
+            if (densityChannelSlope.a > 0.5) {
+                // ColorChecker calibration: unmix (Dmax - density) and fix
+                // each channel's contrast by its slope, anchored at Dmax.
+                vec3 plain = rawDensity / max(densityRange.rgb, vec3(0.025));
+                vec3 gap = densityRange.rgb - rawDensity;
+                vec3 unmixedGap = vec3(
+                    dot(densityRow0.rgb, gap),
+                    dot(densityRow1.rgb, gap),
+                    dot(densityRow2.rgb, gap)
+                );
+                float scale = max(dot(densityRow1.rgb, densityRange.rgb), 0.000001);
+                vec3 calibrated = vec3(1.0) - unmixedGap / (scale * max(densityChannelSlope.rgb, vec3(0.05)));
+                normalizedDensity = clamp(
+                    mix(plain, calibrated, clamp(densityCrosstalkStrength, 0.0, 1.0)),
+                    0.0,
+                    1.0
+                );
+            } else {
+                vec3 unmixedDensity = vec3(
+                    dot(densityRow0.rgb, rawDensity),
+                    dot(densityRow1.rgb, rawDensity),
+                    dot(densityRow2.rgb, rawDensity)
+                );
+                rawDensity = mix(rawDensity, unmixedDensity, clamp(densityCrosstalkStrength, 0.0, 1.0));
+                normalizedDensity = clamp(rawDensity / max(densityRange.rgb, vec3(0.025)), 0.0, 1.0);
+            }
             float grade = clamp(densityGrade, 0.001, 8.0);
             float denominator = max(pow(10.0, grade) - 1.0, 0.000001);
             densityPositiveLinear = clamp(

@@ -121,17 +121,51 @@ public struct DensityCalibration: Codable, Hashable, Sendable {
     public var maximumDensity: DensityReference?
     public var crosstalkMatrix: DensityCrosstalkMatrix?
     public var crosstalkStrength: Double?
+    /// Per-channel density slopes relative to green, fitted from a
+    /// ColorChecker together with `crosstalkMatrix`. Present only for a chart
+    /// calibration, which switches to the white-anchored normalisation.
+    public var channelSlope: RGBValue?
+    /// How well the chart calibration fits; informational.
+    public var colorChart: ColorChartFit?
 
     public init(
         filmBase: DensityReference? = nil,
         maximumDensity: DensityReference? = nil,
         crosstalkMatrix: DensityCrosstalkMatrix? = nil,
-        crosstalkStrength: Double? = nil
+        crosstalkStrength: Double? = nil,
+        channelSlope: RGBValue? = nil,
+        colorChart: ColorChartFit? = nil
     ) {
         self.filmBase = filmBase
         self.maximumDensity = maximumDensity
         self.crosstalkMatrix = crosstalkMatrix
         self.crosstalkStrength = crosstalkStrength.map { min(1, max(0, $0.isFinite ? $0 : 0)) }
+        self.channelSlope = channelSlope
+        self.colorChart = colorChart
+    }
+
+    public var hasColorChartCalibration: Bool {
+        crosstalkMatrix != nil && channelSlope != nil
+    }
+
+    /// Replaces only the chart calibration, keeping Dmin/Dmax references.
+    public func settingColorChart(
+        matrix: DensityCrosstalkMatrix?,
+        channelSlope: RGBValue?,
+        strength: Double?,
+        fit: ColorChartFit?
+    ) -> DensityCalibration {
+        var copy = self
+        copy.crosstalkMatrix = matrix
+        copy.channelSlope = channelSlope
+        copy.crosstalkStrength = strength.map { min(1, max(0, $0.isFinite ? $0 : 0)) }
+        copy.colorChart = fit
+        return copy
+    }
+
+    /// True when nothing is left to store.
+    public var isEmpty: Bool {
+        filmBase == nil && maximumDensity == nil && crosstalkMatrix == nil && channelSlope == nil
     }
 
     public var hasAnyManualReference: Bool {
@@ -169,7 +203,9 @@ public struct DensityCalibration: Codable, Hashable, Sendable {
             filmBase: filmBase?.withoutSpatialMarker(),
             maximumDensity: maximumDensity?.withoutSpatialMarker(),
             crosstalkMatrix: crosstalkMatrix,
-            crosstalkStrength: crosstalkStrength
+            crosstalkStrength: crosstalkStrength,
+            channelSlope: channelSlope,
+            colorChart: colorChart
         )
     }
 }
@@ -746,6 +782,9 @@ public struct DensityDevelopmentProfile: Hashable, Sendable {
     public var densityRange: RGBValue
     public var crosstalkMatrix: DensityCrosstalkMatrix
     public var crosstalkStrength: Double
+    /// Set when a ColorChecker calibration applies; `densityRange` is then
+    /// the plain Dmin→Dmax range and the matrix acts on (Dmax − density).
+    public var channelSlope: RGBValue?
     public var usesManualBase: Bool
     public var usesManualMaximumDensity: Bool
     public var filmBaseOrigin: DensityFilmBaseOrigin
@@ -807,7 +846,15 @@ public struct DensityDevelopmentProfile: Hashable, Sendable {
             green: Self.relativeDensity(base: baseLinear.green, signal: denseLinear.green),
             blue: Self.relativeDensity(base: baseLinear.blue, signal: denseLinear.blue)
         )
-        densityRange = matrix.applying(to: rawRange, strength: strength)
+        let slope = calibration?.channelSlope.flatMap { slope -> RGBValue? in
+            guard calibration?.crosstalkMatrix != nil,
+                  [slope.red, slope.green, slope.blue].allSatisfy({ $0.isFinite && $0 > 0.05 }),
+                  matrix.applying(to: rawRange).green >= Self.minimumDensityRange
+            else { return nil }
+            return slope
+        }
+        channelSlope = slope
+        densityRange = slope == nil ? matrix.applying(to: rawRange, strength: strength) : rawRange
         isValid = Self.validChannel(base: baseLinear.red, dense: denseLinear.red, range: densityRange.red)
             && Self.validChannel(base: baseLinear.green, dense: denseLinear.green, range: densityRange.green)
             && Self.validChannel(base: baseLinear.blue, dense: denseLinear.blue, range: densityRange.blue)
@@ -828,11 +875,25 @@ public struct DensityDevelopmentProfile: Hashable, Sendable {
     /// curve so the underlying optical-density measurement is not destroyed.
     public func unboundedNormalizedDensity(forLinearRGB source: RGBValue) -> RGBValue {
         guard isValid else { return .init(red: 0, green: 0, blue: 0) }
-        let raw = RGBValue(
-            red: Self.relativeDensity(base: baseLinear.red, signal: source.red),
-            green: Self.relativeDensity(base: baseLinear.green, signal: source.green),
-            blue: Self.relativeDensity(base: baseLinear.blue, signal: source.blue)
-        )
+        let raw = Self.rawDensity(base: baseLinear, signal: source)
+        if let channelSlope {
+            let plain = RGBValue(
+                red: raw.red / densityRange.red,
+                green: raw.green / densityRange.green,
+                blue: raw.blue / densityRange.blue
+            )
+            let calibrated = Self.calibratedNormalizedDensity(
+                raw: raw,
+                rawRange: densityRange,
+                matrix: crosstalkMatrix,
+                channelSlope: channelSlope
+            )
+            return RGBValue(
+                red: plain.red + (calibrated.red - plain.red) * crosstalkStrength,
+                green: plain.green + (calibrated.green - plain.green) * crosstalkStrength,
+                blue: plain.blue + (calibrated.blue - plain.blue) * crosstalkStrength
+            )
+        }
         let unmixed = crosstalkMatrix.applying(to: raw, strength: crosstalkStrength)
         return RGBValue(
             red: unmixed.red / densityRange.red,
@@ -851,6 +912,39 @@ public struct DensityDevelopmentProfile: Hashable, Sendable {
         let denominator = pow(10, g) - 1
         guard denominator.isFinite, denominator > 1e-9 else { return x }
         return clamp((pow(10, x * g) - 1) / denominator)
+    }
+
+    /// log10(base / signal) per channel.
+    public static func rawDensity(base: RGBValue, signal: RGBValue) -> RGBValue {
+        RGBValue(
+            red: relativeDensity(base: base.red, signal: signal.red),
+            green: relativeDensity(base: base.green, signal: signal.green),
+            blue: relativeDensity(base: base.blue, signal: signal.blue)
+        )
+    }
+
+    /// Chart-calibrated normalisation, anchored at Dmax (1) with each
+    /// channel's contrast fixed by its calibrated slope. A different light
+    /// or exposure then only shifts the channels, which Dmax and the
+    /// neutral picker absorb, instead of bending their contrast. The film
+    /// base only sets green's overall scale.
+    public static func calibratedNormalizedDensity(
+        raw: RGBValue,
+        rawRange: RGBValue,
+        matrix: DensityCrosstalkMatrix,
+        channelSlope: RGBValue
+    ) -> RGBValue {
+        let gap = matrix.applying(to: RGBValue(
+            red: rawRange.red - raw.red,
+            green: rawRange.green - raw.green,
+            blue: rawRange.blue - raw.blue
+        ))
+        let scale = max(minimumSignal, matrix.applying(to: rawRange).green)
+        return RGBValue(
+            red: 1 - gap.red / (scale * max(0.05, channelSlope.red)),
+            green: 1 - gap.green / (scale * max(0.05, channelSlope.green)),
+            blue: 1 - gap.blue / (scale * max(0.05, channelSlope.blue))
+        )
     }
 
     private static func relativeDensity(base: Double, signal: Double) -> Double {

@@ -339,6 +339,71 @@ struct JNLStoreDiagnostics {
         await rollStore.selectAsset(bordered.id)
         try await waitUntil("片边画格分析") { rollStore.filmAnalysis?.densityStatistics?.filmBaseSource == .filmBorder }
         try require(rollStore.activeDensityProfile?.filmBaseOrigin == .filmBorder, "有片边的画格应使用自身片边")
+
+        // A ColorChecker calibration is stored, coalesces its strength,
+        // syncs to the roll without touching Dmin/Dmax, and undoes cleanly.
+        let rollUndo = UndoManager()
+        rollUndo.groupsByEvent = false
+        rollStore.undoManager = rollUndo
+        let anchors = try requireValue(rollStore.activeDensityProfile, "色卡校准需要密度参数")
+        let rawRange = [
+            log10(anchors.baseLinear.red / anchors.denseLinear.red),
+            log10(anchors.baseLinear.green / anchors.denseLinear.green),
+            log10(anchors.baseLinear.blue / anchors.denseLinear.blue)
+        ]
+        let dyes = [[1.0, 0.1, 0.03], [0.08, 1.0, 0.14], [0.02, 0.12, 1.0]]
+        let layerGamma = [0.58, 0.64, 0.70]
+        let chartDensities = ColorChecker.referenceLinear.map { reference -> [Double] in
+            let logs = [reference.red, reference.green, reference.blue].enumerated().map { channel, value in
+                layerGamma[channel] * max(0, log10(value / 0.18) + 1.5)
+            }
+            return dyes.map { $0[0] * logs[0] + $0[1] * logs[1] + $0[2] * logs[2] }
+        }
+        let densest = chartDensities[18].max() ?? 1
+        let scale = 0.9 * (rawRange.min() ?? 1) / densest
+        let chartSamples = chartDensities.map { density in
+            RGBValue(
+                red: anchors.baseLinear.red * pow(10, -scale * density[0]),
+                green: anchors.baseLinear.green * pow(10, -scale * density[1]),
+                blue: anchors.baseLinear.blue * pow(10, -scale * density[2])
+            )
+        }
+        var chartError: Error?
+        step(rollUndo) {
+            do { try rollStore.applyColorCheckerSamples(chartSamples, to: bordered.id) } catch { chartError = error }
+        }
+        try require(chartError == nil, "色卡校准失败：\(String(describing: chartError))")
+        let chart = try requireValue(rollStore.selectedAsset?.adjustments.densityCalibration, "色卡校准未写入")
+        try require(chart.hasColorChartCalibration && chart.crosstalkStrength == 1, "色卡校准应写入矩阵、斜率与强度")
+        try require(
+            (chart.colorChart?.meanDeltaE ?? .infinity) < (chart.colorChart?.uncalibratedMeanDeltaE ?? 0),
+            "色卡校准应降低色差"
+        )
+        try require(rollStore.activeDensityProfile?.channelSlope != nil, "当前画格应使用色卡校准显影")
+        step(rollUndo) {
+            rollStore.setColorChartStrength(0.6)
+            rollStore.setColorChartStrength(0.4)
+        }
+        try require(rollStore.selectedAsset?.adjustments.densityCalibration?.crosstalkStrength == 0.4, "校准强度未写入")
+        rollUndo.undo()
+        try require(rollStore.selectedAsset?.adjustments.densityCalibration?.crosstalkStrength == 1, "连续拖动校准强度应合并为一步撤销")
+        step(rollUndo) { rollStore.synchronizeColorChartToCurrentRoll() }
+        let synced = rollStore.rolls[0].assets.first { $0.id == borderless.id }?.adjustments.densityCalibration
+        try require(synced?.hasColorChartCalibration == true && synced?.filmBase == nil, "同步色卡校准不应带上 Dmin/Dmax")
+        rollUndo.undo()
+        try require(
+            rollStore.rolls[0].assets.first { $0.id == borderless.id }?.adjustments.densityCalibration == nil,
+            "撤销同步色卡校准失败"
+        )
+        step(rollUndo) { rollStore.clearDensityCalibration() }
+        try require(rollStore.selectedAsset?.adjustments.densityCalibration?.hasColorChartCalibration == true, "恢复自动 Dmin/Dmax 不应清除色卡校准")
+        step(rollUndo) { rollStore.clearColorChartCalibration() }
+        try require(rollStore.selectedAsset?.adjustments.densityCalibration == nil, "清除色卡校准后不应留下空标定")
+        rollUndo.undo()
+        rollUndo.undo()
+        rollUndo.undo()
+        try require(rollStore.selectedAsset?.adjustments.densityCalibration == nil, "撤销色卡校准失败")
+        print("✓ 色卡校准写入、强度合并撤销、整卷同步与清除检查通过")
         rollStore.flushPendingSave()
         print("✓ 同卷片基共享只取未删除且已校验片边的画格，自身片边优先")
 

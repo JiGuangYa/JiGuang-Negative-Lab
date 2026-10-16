@@ -123,6 +123,10 @@ struct FilmPreviewView: View {
                             }
                         }
 
+                        if store.spatialEditingMode == .colorChecker {
+                            ColorCheckerOverlay(canvas: fittedSize, corners: $store.colorCheckerCorners)
+                        }
+
                         if store.spatialEditingMode == .straightenLine {
                             StraightenLineOverlay(canvas: fittedSize) { dx, dy in
                                 store.applyStraightenLine(dx: dx, dy: dy)
@@ -610,16 +614,20 @@ struct FilmPreviewView: View {
                                 .foregroundStyle(AppTheme.accent)
                                 .lineLimit(1)
                                 .fixedSize()
-                            Button(store.isEditingFilmAperture || store.spatialEditingMode == .radialMask ? "完成" : "取消") {
-                                if store.isEditingFilmAperture {
-                                    store.finishManualApertureEditing()
-                                } else {
-                                    store.finishSpatialEditing()
+                            if store.spatialEditingMode == .colorChecker {
+                                colorCheckerControls
+                            } else {
+                                Button(store.isEditingFilmAperture || store.spatialEditingMode == .radialMask ? "完成" : "取消") {
+                                    if store.isEditingFilmAperture {
+                                        store.finishManualApertureEditing()
+                                    } else {
+                                        store.finishSpatialEditing()
+                                    }
                                 }
+                                .buttonStyle(.glassProminent)
+                                .controlSize(.small)
+                                .keyboardShortcut(.cancelAction)
                             }
-                            .buttonStyle(.glassProminent)
-                            .controlSize(.small)
-                            .keyboardShortcut(.cancelAction)
                         }
                         .padding(.leading, 10)
                         .padding(.trailing, 4)
@@ -664,6 +672,36 @@ struct FilmPreviewView: View {
         .animation(.snappy(duration: 0.2), value: store.spatialEditingMode)
     }
 
+    @ViewBuilder
+    private var colorCheckerControls: some View {
+        Button {
+            store.rotateColorCheckerCorners()
+        } label: {
+            Image(systemName: "rotate.right")
+        }
+        .buttonStyle(.glass)
+        .controlSize(.small)
+        .help("色卡横放或倒置时，把四个角的对应关系转 90°")
+        .accessibilityLabel("旋转色卡方向")
+        Button("取消") { store.finishSpatialEditing() }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+            .keyboardShortcut(.cancelAction)
+        Button {
+            store.applyColorCheckerCalibration()
+        } label: {
+            if store.isCalibratingColorChecker {
+                ProgressView().controlSize(.mini)
+            } else {
+                Text("校准")
+            }
+        }
+        .buttonStyle(.glassProminent)
+        .controlSize(.small)
+        .keyboardShortcut(.defaultAction)
+        .disabled(store.isCalibratingColorChecker)
+    }
+
     private var spatialEditingTitle: String {
         if store.isEditingFilmAperture { return "拖动四边微调画幅" }
         switch store.spatialEditingMode {
@@ -672,6 +710,7 @@ struct FilmPreviewView: View {
         case .neutralWhiteBalance: return "点选中性灰或白色区域"
         case .radialMask: return "拖动蒙版中心与右下控制点"
         case .straightenLine: return "沿地平线或垂直边缘拖一条线"
+        case .colorChecker: return "四个角对准色卡 1·6·24·19 号色块"
         case .none: return ""
         }
     }
@@ -1054,5 +1093,90 @@ private struct StraightenLineOverlay: View {
         .accessibilityLabel("拉直参考线")
         .accessibilityHint("沿地平线或垂直边缘拖动，松开即拉直")
         .help("沿地平线或垂直边缘拖一条线，松开即拉直；按 Esc 取消")
+    }
+}
+
+/// The 24-patch grid of a ColorChecker over the preview. Each corner handle
+/// sits on a named corner patch; the swatches show the reference colours so
+/// the grid is easy to line up with the photographed chart.
+private struct ColorCheckerOverlay: View {
+    let canvas: CGSize
+    @Binding var corners: [NormalizedPoint]
+
+    private static let handles = [("1", "深肤色"), ("6", "蓝绿"), ("24", "黑"), ("19", "白")]
+    private static let space = "colorCheckerOverlay"
+
+    var body: some View {
+        let points = corners.map { CGPoint(x: $0.x * canvas.width, y: $0.y * canvas.height) }
+        let centers = ColorChecker.patchCenters(corners: corners).map {
+            CGPoint(x: $0.x * canvas.width, y: $0.y * canvas.height)
+        }
+        let spacing = centers.count == ColorChecker.patchCount
+            ? min(
+                hypot(centers[1].x - centers[0].x, centers[1].y - centers[0].y),
+                hypot(centers[6].x - centers[0].x, centers[6].y - centers[0].y)
+            )
+            : 0
+        ZStack {
+            Canvas { context, _ in
+                guard points.count == 4 else { return }
+                var outline = Path()
+                outline.move(to: points[0])
+                points.dropFirst().forEach { outline.addLine(to: $0) }
+                outline.closeSubpath()
+                context.stroke(outline, with: .color(.black.opacity(0.5)), lineWidth: 3)
+                context.stroke(outline, with: .color(.white.opacity(0.85)), lineWidth: 1)
+                // The sampled square inside each patch, filled with the
+                // reference colour it will be matched to.
+                let half = max(3, spacing * 0.22)
+                for (index, center) in centers.enumerated() {
+                    let reference = ColorChecker.referenceSRGB8[index]
+                    let square = Path(CGRect(x: center.x - half, y: center.y - half, width: half * 2, height: half * 2))
+                    context.fill(square, with: .color(Color(
+                        .sRGB,
+                        red: reference.red / 255,
+                        green: reference.green / 255,
+                        blue: reference.blue / 255
+                    )))
+                    context.stroke(square, with: .color(.white.opacity(0.9)), lineWidth: 1)
+                }
+            }
+            .allowsHitTesting(false)
+
+            ForEach(Array(points.enumerated()), id: \.offset) { index, point in
+                handle(index, at: point)
+            }
+        }
+        .frame(width: canvas.width, height: canvas.height)
+        .coordinateSpace(.named(Self.space))
+    }
+
+    private func handle(_ index: Int, at point: CGPoint) -> some View {
+        let (number, name) = Self.handles[index]
+        return ZStack {
+            Circle()
+                .fill(AppTheme.accent.opacity(0.42))
+            Circle()
+                .strokeBorder(.white, lineWidth: 2)
+            Text(number)
+                .font(.system(size: 9, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+        }
+        .frame(width: 24, height: 24)
+        .shadow(color: .black.opacity(0.6), radius: 2)
+        .contentShape(Circle().inset(by: -10))
+        .position(point)
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
+                .onChanged { value in
+                    guard corners.indices.contains(index) else { return }
+                    corners[index] = NormalizedPoint(
+                        x: min(1, max(0, Double(value.location.x / max(canvas.width, 1)))),
+                        y: min(1, max(0, Double(value.location.y / max(canvas.height, 1))))
+                    )
+                }
+        )
+        .help("拖到色卡第 \(number) 号色块（\(name)）的中心")
+        .accessibilityLabel("色卡角点 \(number) 号 \(name)")
     }
 }

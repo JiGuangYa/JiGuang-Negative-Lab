@@ -173,6 +173,7 @@ struct JNLCoreDiagnostics {
         try await verifySyntheticDensityGPUParity()
         try await verifyLongEdgeExport()
         try await verifyGeometryCorrectionAlignment()
+        try await verifyColorChartCalibrationParity()
         try verifyFlatFieldRowOrderContract()
         try await verifyFlatFieldEXIFOrientationContract()
         try await verifyFlatFieldPipelineContracts()
@@ -1302,6 +1303,107 @@ struct JNLCoreDiagnostics {
         let expectedWidth = Int((900 * correction.cropScale).rounded(.down))
         try require(abs(output.width - expectedWidth) <= 1, "梯形校正导出尺寸异常")
         print("✓ 梯形 + 拉直渲染与坐标映射逐点对齐")
+    }
+
+    /// A ColorChecker calibration must render on the GPU exactly as the
+    /// portable profile computes it: matrix, slopes and Dmax anchoring.
+    private static func verifyColorChartCalibrationParity() async throws {
+        let base = RGBValue(red: 0.85, green: 0.55, blue: 0.35)
+        let gamma = [0.58, 0.64, 0.70]
+        let dyes = [[1.0, 0.10, 0.03], [0.08, 1.0, 0.14], [0.02, 0.12, 1.0]]
+        func scan(_ scene: RGBValue) -> RGBValue {
+            let logs = [scene.red, scene.green, scene.blue].enumerated().map { channel, value in
+                gamma[channel] * max(0, log10(max(value, 1e-6) / 0.18) + 1.5)
+            }
+            let density = dyes.map { $0[0] * logs[0] + $0[1] * logs[1] + $0[2] * logs[2] }
+            return RGBValue(
+                red: base.red * pow(10, -density[0]),
+                green: base.green * pow(10, -density[1]),
+                blue: base.blue * pow(10, -density[2])
+            )
+        }
+        let signals = ColorChecker.referenceLinear.map(scan)
+
+        // One vertical stripe per patch, so row order cannot matter.
+        let stripe = 20, width = ColorChecker.patchCount * stripe, height = 40
+        var floats = [Float](repeating: 1, count: width * height * 4)
+        for y in 0..<height {
+            for x in 0..<width {
+                let signal = signals[x / stripe]
+                let offset = (y * width + x) * 4
+                floats[offset] = Float(signal.red)
+                floats[offset + 1] = Float(signal.green)
+                floats[offset + 2] = Float(signal.blue)
+            }
+        }
+        guard let linear = CGColorSpace(name: CGColorSpace.linearSRGB) else {
+            throw DiagnosticFailure.failed("无法建立线性色彩空间")
+        }
+        let negative = CIImage(
+            bitmapData: floats.withUnsafeBufferPointer { Data(buffer: $0) },
+            bytesPerRow: width * MemoryLayout<Float>.size * 4,
+            size: CGSize(width: width, height: height),
+            format: .RGBAf,
+            colorSpace: linear
+        )
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("JNLColorChart-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let sourceURL = folder.appendingPathComponent("chart-negative.tif")
+        try CIContext(options: [.workingColorSpace: linear, .outputColorSpace: linear]).writeTIFFRepresentation(
+            of: negative, to: sourceURL, format: .RGBA16, colorSpace: linear, options: [:]
+        )
+
+        let statistics = DensityStatistics(
+            filmBaseLinear: base,
+            maximumDensityLinear: signals[18],
+            apertureSampleCount: width * height,
+            filmBaseSampleCount: 1_000
+        )
+        let analysis = FilmAnalysis(
+            aperture: NormalizedRect(x: 0, y: 0, width: 1, height: 1),
+            low: RGBValue(red: 0.1, green: 0.1, blue: 0.1),
+            high: RGBValue(red: 0.9, green: 0.9, blue: 0.9),
+            channelGamma: RGBValue(red: 1, green: 1, blue: 1),
+            filmBase: .fallback,
+            confidence: 1,
+            apertureSampleCount: width * height,
+            filmBaseSampleCount: 1_000,
+            densityStatistics: statistics
+        )
+        let result = try ColorCheckerCalibrator.solve(
+            patchSignals: signals, base: base, dense: signals[18], grade: 1
+        )
+        var asset = FilmAsset(url: sourceURL)
+        asset.isConverted = true
+        asset.filmAnalysis = analysis
+        asset.adjustments = .neutral
+        asset.adjustments.negativeConversionMethod = .densityV1
+        asset.adjustments.preserveSprockets = false
+        asset.adjustments.densityCalibration = DensityCalibration().settingColorChart(
+            matrix: result.matrix, channelSlope: result.channelSlope, strength: 1, fit: result.fit
+        )
+        let gpu = try await ImagePipeline().preview(for: asset, maxDimension: 900)
+        let profile = DensityDevelopmentProfile(analysis: analysis, calibration: asset.adjustments.densityCalibration)
+        try require(profile.channelSlope != nil, "色卡校准未进入校准显影路径")
+        let saturation = NegativeDevelopmentSettings.defaultDensitySaturation
+        var changed = 0
+        for (index, signal) in signals.enumerated() {
+            let x = profile.normalizedDensity(forLinearRGB: signal)
+            let paper = [x.red, x.green, x.blue].map { DensityDevelopmentProfile.paperCurve($0, grade: 1) }
+            let luma = paper[0] * 0.2126 + paper[1] * 0.7152 + paper[2] * 0.0722
+            let expected = paper.map { sRGBByte(min(1, max(0, luma + saturation * ($0 - luma)))) }
+            let measured = try sampleRGB(gpu.image, x: (Double(index) + 0.5) / Double(ColorChecker.patchCount), y: 0.5)
+            try require(
+                colorDistance(expected, measured) <= 6,
+                "色卡校准 GPU 渲染与核心计算不一致：色块 \(index + 1) 预期 \(expected) 实际 \(measured)"
+            )
+            let plain = DensityDevelopmentProfile(analysis: analysis).normalizedDensity(forLinearRGB: signal)
+            if abs(plain.red - x.red) + abs(plain.green - x.green) + abs(plain.blue - x.blue) > 0.02 { changed += 1 }
+        }
+        try require(changed >= 12, "色卡校准没有改变彩色色块")
+        print("✓ 色卡校准 GPU 渲染与核心计算逐色块一致")
     }
 
     private static func verifyPublicColorCheckerGroundTruth(at sourceURL: URL) async throws {

@@ -577,6 +577,8 @@ struct InspectorView: View {
                 }
             }
 
+            colorChartSection(calibration)
+
             if store.densityReferencesNeedFlatFieldResampling {
                 Label("旧 Dmin/Dmax 属于其他平场状态，当前使用自动参考", systemImage: "arrow.clockwise.circle")
                     .font(.system(size: 10, weight: .medium))
@@ -589,6 +591,65 @@ struct InspectorView: View {
         }
         .padding(8)
         .jnlPanel(cornerRadius: 9)
+    }
+
+    /// ColorChecker calibration: fits channel crosstalk and per-channel
+    /// contrast from a chart shot on the same roll.
+    @ViewBuilder
+    private func colorChartSection(_ calibration: DensityCalibration?) -> some View {
+        let calibrated = calibration?.hasColorChartCalibration == true
+        Divider()
+            .padding(.vertical, 2)
+        Button {
+            store.beginColorCheckerCalibration()
+        } label: {
+            Label(calibrated ? "重新校准色卡" : "色卡校准…", systemImage: "checkerboard.rectangle")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.glass)
+        .controlSize(.small)
+        .disabled(!store.canCalibrateColorChecker || store.spatialEditingMode == .colorChecker)
+        .help("用本卷上拍摄的 24 色 ColorChecker 色卡，校准串色与三通道反差；结果可同步到整卷")
+
+        if let calibration, calibrated {
+            if let fit = calibration.colorChart {
+                Label(
+                    String(format: "色卡校准 · 平均色差 ΔE %.1f → %.1f", fit.uncalibratedMeanDeltaE, fit.meanDeltaE),
+                    systemImage: "checkmark.seal.fill"
+                )
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(AppTheme.success)
+                .help(String(format: "拟合后最大色差 ΔE %.1f；只在同一胶片、灯源与相机设置下有效", fit.maxDeltaE))
+            }
+            AdjustmentSlider(
+                title: "校准强度",
+                value: (calibration.crosstalkStrength ?? 1) * 100,
+                range: 0...100,
+                display: String(format: "%.0f%%", (calibration.crosstalkStrength ?? 1) * 100),
+                tint: AppTheme.accent,
+                defaultValue: 100,
+                set: { store.setColorChartStrength($0 / 100) }
+            )
+            HStack(spacing: 6) {
+                Button("同步到本卷 \(store.selectedAssetRoll?.assets.count ?? 0) 张") {
+                    store.synchronizeColorChartToCurrentRoll()
+                }
+                .buttonStyle(.glass)
+                .controlSize(.mini)
+                .help("只复制色卡校准，各帧保留自己的 Dmin/Dmax")
+                Spacer()
+                Button("清除") {
+                    store.clearColorChartCalibration()
+                }
+                .buttonStyle(.glass)
+                .controlSize(.mini)
+            }
+        } else {
+            Text("在本卷某一帧拍下色卡，即可校准胶片与相机的串色，让整卷颜色更准")
+                .font(.system(size: 10))
+                .foregroundStyle(AppTheme.tertiaryLabel)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private func densityBaseStatus(_ origin: DensityFilmBaseOrigin?) -> some View {

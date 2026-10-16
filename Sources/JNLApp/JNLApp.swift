@@ -431,6 +431,13 @@ private struct LibraryCommands: Commands {
                 store.resetGeometryCorrection()
             }
             .disabled(store.selectedAsset?.adjustments.hasGeometryCorrection != true || store.isBatchRunning)
+
+            Divider()
+
+            Button("色卡校准…") {
+                store.beginColorCheckerCalibration()
+            }
+            .disabled(!store.canCalibrateColorChecker || store.isBatchRunning)
         }
 
         CommandGroup(replacing: .help) {
