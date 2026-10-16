@@ -721,10 +721,13 @@ struct InspectorView: View {
 
             if let adjustments = store.selectedAsset?.adjustments {
                 HStack(alignment: .bottom, spacing: 8) {
+                    // ±15° covers typical scans; the level tool can reach
+                    // ±45°, so the slider widens to keep the value in range.
+                    let straightenLimit = max(15, (abs(adjustments.resolvedStraightenDegrees) / 5).rounded(.up) * 5)
                     AdjustmentSlider(
                         title: "拉直",
                         value: adjustments.resolvedStraightenDegrees,
-                        range: -15...15,
+                        range: -straightenLimit...straightenLimit,
                         display: String(format: "%+.1f°", adjustments.resolvedStraightenDegrees),
                         defaultValue: 0,
                         set: store.setStraighten

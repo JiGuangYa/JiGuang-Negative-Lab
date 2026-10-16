@@ -401,7 +401,7 @@ final class LibraryStore: ObservableObject {
             sourceViewport: viewport,
             quarterTurns: adjustments.rotationQuarterTurns ?? 0,
             horizontallyFlipped: adjustments.isHorizontallyFlipped == true,
-            straightenDegrees: adjustments.resolvedStraightenDegrees,
+            straightenDegrees: isEditingFilmAperture ? 0 : adjustments.resolvedStraightenDegrees,
             // Straightening keeps the aspect ratio, so the rendered preview's
             // aspect is the oriented image's aspect.
             displayAspect: size.height > 0 ? Double(size.width / size.height) : 1
@@ -1993,12 +1993,20 @@ final class LibraryStore: ObservableObject {
         showFilmAnalysisOverlay = true
         isEditingFilmAperture = true
         statusMessage = "拖动画幅边界，或使用右侧四边滑杆"
+        // Edges are edited on the level, uncropped frame so all four handles
+        // stay reachable whatever the straighten angle.
+        if selectedAsset?.adjustments.resolvedStraightenDegrees != 0 {
+            schedulePreviewRender()
+        }
     }
 
     func finishManualApertureEditing() {
         guard isEditingFilmAperture else { return }
         isEditingFilmAperture = false
         statusMessage = filmAnalysis?.isManuallyAdjusted == true ? "手动画幅已保存" : "保持自动画幅"
+        if selectedAsset?.adjustments.resolvedStraightenDegrees != 0 {
+            schedulePreviewRender()
+        }
     }
 
     func setManualAperture(_ aperture: NormalizedRect) {
@@ -2736,11 +2744,18 @@ final class LibraryStore: ObservableObject {
         }
 
         let renderAsset: FilmAsset = {
-            guard isShowingOriginal else { return asset }
-            var original = asset
-            original.isConverted = false
-            original.adjustments = .neutral
-            return original
+            if isShowingOriginal {
+                var original = asset
+                original.isConverted = false
+                original.adjustments = .neutral
+                return original
+            }
+            if isEditingFilmAperture, asset.adjustments.straightenDegrees != nil {
+                var level = asset
+                level.adjustments.straightenDegrees = nil
+                return level
+            }
+            return asset
         }()
 
         isRendering = true
@@ -2783,7 +2798,9 @@ final class LibraryStore: ObservableObject {
                     mutateAsset(asset.id) { $0.filmAnalysis = analysis }
                     saveLibrary()
                 }
-                if let currentAsset = self.asset(withID: asset.id) {
+                // A temporary level render (aperture editing) is not the
+                // photo's look and must not become its thumbnail.
+                if renderAsset == asset, let currentAsset = self.asset(withID: asset.id) {
                     cacheThumbnail(frame.thumbnail, for: currentAsset)
                 }
             } else if spatialEditingMode == .densityFilmBase
