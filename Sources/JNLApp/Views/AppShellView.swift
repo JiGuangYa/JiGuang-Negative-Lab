@@ -20,6 +20,28 @@ struct AppShellView: View {
         } detail: {
             DetailWorkspaceView(showsFilmstrip: showsFilmstrip)
                 .toolbar { detailToolbar }
+                .alert(
+                    "无法读取图库",
+                    isPresented: Binding(
+                        get: { store.libraryLoadFailure != nil },
+                        set: { if !$0, store.libraryLoadFailure != nil { store.keepLibraryReadOnly() } }
+                    ),
+                    presenting: store.libraryLoadFailure
+                ) { failure in
+                    if let date = failure.backupDate {
+                        Button("从 \(date.formatted(date: .abbreviated, time: .shortened)) 的备份恢复") {
+                            store.restoreLibraryFromBackup()
+                        }
+                    }
+                    Button("开始新的空图库（保留原文件副本）") {
+                        store.startNewLibraryAfterLoadFailure()
+                    }
+                    Button("暂不处理（只读）", role: .cancel) {
+                        store.keepLibraryReadOnly()
+                    }
+                } message: { failure in
+                    Text(failure.message)
+                }
                 .inspector(isPresented: $showsInspector) {
                     InspectorView()
                 }

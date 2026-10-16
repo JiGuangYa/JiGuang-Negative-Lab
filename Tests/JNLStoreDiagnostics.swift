@@ -146,6 +146,57 @@ struct JNLStoreDiagnostics {
         try require(store.filteredAssets.count == 4, "撤销后照片未恢复")
         try require(store.selectedAssetID == ids[3], "撤销后应恢复原选择")
 
+        // No-op edits do not create undo steps.
+        // Called outside an undo group on purpose: with `groupsByEvent` off,
+        // any registration here raises immediately and fails the run.
+        await store.selectAsset(ids[0])
+        let lastRealAction = undo.undoActionName
+        store.setRating(4)
+        store.setSkinProtection(0)
+        store.resetColorGrading()
+        try require(undo.undoActionName == lastRealAction, "未变化的编辑不应产生撤销步骤")
+
+        // Search/filter changes drop hidden photos from the selection, and
+        // actions never reach photos the user cannot see.
+        store.selectAllVisible()
+        try require(store.selectedAssetIDs.count == 4, "全选失败")
+        store.searchText = "frame-02"
+        try require(store.selectedAssetIDs == [ids[1]], "搜索后应只保留可见的已选照片")
+        try require(store.selectedAssetID == ids[1], "预览应移到仍可见的已选照片")
+        store.searchText = ""
+        store.selectAllVisible()
+        store.libraryFilter.minimumRating = 4
+        step(undo) { store.setRating(2) }
+        try require(store.asset(id: ids[1])?.rating != 2, "隐藏的照片不应被评分")
+        undo.undo()
+        store.clearLibraryFilter()
+
+        // Export defaults persist without exporting anything.
+        store.exportRecipe.maxLongEdge = 2_048
+        store.flushPendingSave()
+        let queueData = try Data(contentsOf: root.appendingPathComponent("queue.json"))
+        let queue = try JSONDecoder().decode(ExportQueueDocument.self, from: queueData)
+        try require(queue.lastRecipe.maxLongEdge == 2_048, "默认导出尺寸未保存")
+        store.exportRecipe.maxLongEdge = nil
+
+        // A running batch refuses other undoable edits, and one undo reverts
+        // the whole batch.
+        await store.selectSection(.allPhotos)
+        try await waitUntil("全部照片") { store.filteredAssets.count == 4 }
+        let unconvertedBefore = store.unconvertedCount
+        store.selectAllVisible()
+        step(undo) { store.startBatchConversion() }
+        try require(store.isBatchRunning, "批处理未启动")
+        let ratingBeforeBatchEdit = store.asset(id: ids[2])?.rating
+        await store.selectAsset(ids[2])
+        store.setRating(5)
+        try require(store.asset(id: ids[2])?.rating == ratingBeforeBatchEdit, "批处理中不应接受可撤销的编辑")
+        try await waitUntil("批处理完成", timeout: .seconds(60)) { !store.isBatchRunning }
+        try require(store.unconvertedCount < unconvertedBefore, "批处理未转换任何照片")
+        undo.undo()
+        try await waitUntil("撤销批处理") { store.unconvertedCount == unconvertedBefore }
+        await store.selectRoll(store.rolls[0].id)
+
         // Debounced saves reach disk when flushed.
         store.flushPendingSave()
         let saved = try JSONDecoder().decode([FilmRoll].self, from: Data(contentsOf: library))
@@ -156,20 +207,33 @@ struct JNLStoreDiagnostics {
         )
         print("✓ 撤销/重做、拖动合并、拷贝粘贴、色标筛选、导航与回收站检查通过")
 
-        // An unreadable catalog is preserved, never overwritten.
+        // An unreadable catalog is never moved or overwritten: the session is
+        // write-protected until the user restores the backup or starts fresh.
         let brokenRoot = root.appendingPathComponent("broken", isDirectory: true)
         try FileManager.default.createDirectory(at: brokenRoot, withIntermediateDirectories: true)
         let brokenLibrary = brokenRoot.appendingPathComponent("library.json")
-        try Data("{ not json".utf8).write(to: brokenLibrary)
+        let brokenBytes = Data("{ not json".utf8)
+        try brokenBytes.write(to: brokenLibrary)
+        try JSONEncoder().encode([roll]).write(to: brokenRoot.appendingPathComponent("library.backup.json"))
         configureEnvironment(root: brokenRoot, library: brokenLibrary)
         let recovering = LibraryStore()
-        try await waitUntil("损坏图库处理") { recovering.showingError != nil }
-        try require(recovering.rolls.isEmpty, "损坏图库应以空图库启动")
+        recovering.undoManager = UndoManager()
+        try await waitUntil("损坏图库处理") { recovering.libraryLoadFailure != nil }
+        try require(recovering.rolls.isEmpty, "损坏图库应先以空图库打开")
+        try require(recovering.isLibraryWriteProtected, "损坏图库应进入写保护")
+        try require(recovering.libraryLoadFailure?.backupDate != nil, "应识别可用的图库备份")
+        recovering.flushPendingSave()
+        let bytesAfterFlush = try Data(contentsOf: brokenLibrary)
+        try require(bytesAfterFlush == brokenBytes, "写保护期间不应覆盖原图库")
+        recovering.restoreLibraryFromBackup()
+        try await waitUntil("从备份恢复") { recovering.rolls.count == 1 }
+        try require(!recovering.isLibraryWriteProtected, "恢复后应允许保存")
         let preserved = try FileManager.default.contentsOfDirectory(atPath: brokenRoot.path)
             .filter { $0.hasPrefix("library.unreadable-") }
-        try require(preserved.count == 1, "损坏图库未被原样保留")
-        try require(!FileManager.default.fileExists(atPath: brokenLibrary.path), "损坏图库不应留在原位置被覆盖")
-        print("✓ 损坏图库原样保留并以空图库安全启动")
+        try require(preserved.count == 1, "恢复前应保留原图库副本")
+        let restored = try JSONDecoder().decode([FilmRoll].self, from: Data(contentsOf: brokenLibrary))
+        try require(restored.first?.assets.count == ids.count, "恢复的图库未写回")
+        print("✓ 损坏图库写保护、保留原文件并可从备份恢复")
         print("✓ JNL Store Diagnostics 全部通过")
     }
 

@@ -1102,7 +1102,7 @@ struct JNLCoreDiagnostics {
         defer { try? FileManager.default.removeItem(at: folder) }
 
         let sourceURL = folder.appendingPathComponent("long-edge-source.png")
-        let source = CIImage(color: CIColor(red: 0.82, green: 0.52, blue: 0.33))
+        let source = CIImage(color: CIColor(red: 1, green: 1, blue: 1))
             .cropped(to: CGRect(x: 0, y: 0, width: 1_200, height: 800))
         let context = CIContext()
         try context.writePNGRepresentation(
@@ -1111,8 +1111,11 @@ struct JNLCoreDiagnostics {
             format: .RGBA8,
             colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
         )
+        // An unconverted, neutral render keeps the white source white, so
+        // any darkened border pixel can only come from the resampler.
         var asset = FilmAsset(url: sourceURL)
-        asset.isConverted = true
+        asset.adjustments = .neutral
+        asset.adjustments.preserveSprockets = false
         let pipeline = ImagePipeline()
 
         func exportedSize(_ recipe: ExportRecipe, name: String) async throws -> (Int, Int) {
@@ -1129,6 +1132,16 @@ struct JNLCoreDiagnostics {
 
         let resized = try await exportedSize(ExportRecipe(maxLongEdge: 512), name: "resized.jpg")
         try require(resized.0 == 512 && abs(resized.1 - 341) <= 1, "长边 512 导出尺寸异常：\(resized)")
+        guard let resizedSource = CGImageSourceCreateWithURL(
+                folder.appendingPathComponent("resized.jpg") as CFURL,
+                nil
+              ),
+              let resizedImage = CGImageSourceCreateImageAtIndex(resizedSource, 0, nil) else {
+            throw DiagnosticFailure.failed("长边导出无法解码")
+        }
+        let edge = try sampleRGB(resizedImage, x: 0.0005, y: 0.0005)
+        let center = try sampleRGB(resizedImage, x: 0.5, y: 0.5)
+        try require(colorDistance(edge, center) < 3, "长边导出边缘被重采样压暗：\(edge) / \(center)")
         let tiff = try await exportedSize(
             ExportRecipe(format: .tiff, bitDepth: .sixteen, maxLongEdge: 600),
             name: "resized.tif"

@@ -66,7 +66,7 @@ private struct GeneralSettingsView: View {
                         }
                     }
                 }
-                Text("JNL 只保存链接与非破坏参数，不复制、不修改原片。每天自动保留一份最近可读的图库备份 library.backup.json。")
+                Text("JNL 只保存链接与非破坏参数，不复制、不修改原片。每天自动保留一份最近可读的图库备份 library.backup.json；若图库无法读取，JNL 不会覆盖它，并可从备份恢复。")
                     .font(.caption)
                     .foregroundStyle(AppTheme.secondaryLabel)
             }

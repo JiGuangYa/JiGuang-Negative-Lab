@@ -681,7 +681,9 @@ actor ImagePipeline {
         let normalized = image.transformed(
             by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY)
         )
-        let scaled = normalized.applyingFilter(
+        // Clamp first: Lanczos samples beyond the edge, and transparent
+        // pixels there would darken (JPEG) or fade (TIFF alpha) the border.
+        let scaled = normalized.clampedToExtent().applyingFilter(
             "CILanczosScaleTransform",
             parameters: [kCIInputScaleKey: scale, kCIInputAspectRatioKey: 1]
         )
