@@ -13,12 +13,55 @@ enum ExportJobStatus: String, Codable, Hashable, Sendable {
     }
 }
 
+/// Catalog facts written into an exported file as XMP so other apps (Photos,
+/// Lightroom, Bridge, Finder) see the rating, label, title and film.
+struct ExportMetadata: Codable, Hashable, Sendable {
+    var title: String
+    var rating: Int
+    var colorLabel: Int
+    var filmStock: String?
+    var rollName: String?
+
+    /// Lightroom label names (Orange has no Lightroom default and shows as
+    /// a custom label there); Finder and Photos read them as text.
+    var colorLabelName: String? {
+        switch colorLabel {
+        case 1: "Red"
+        case 2: "Orange"
+        case 3: "Yellow"
+        case 4: "Green"
+        case 5: "Blue"
+        case 6: "Purple"
+        default: nil
+        }
+    }
+
+    var keywords: [String] {
+        var values = ["胶片扫描", "film scan"]
+        if let filmStock, !filmStock.isEmpty { values.append(filmStock) }
+        if let rollName, !rollName.isEmpty { values.append(rollName) }
+        return values
+    }
+
+    var summary: String {
+        [filmStock, rollName].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
+    }
+}
+
 struct ExportJob: Identifiable, Codable, Hashable, Sendable {
     var id: UUID
     var asset: FilmAsset
     var colorLook: ColorLook?
+    /// Immutable roll-level calibration snapshot captured when the job enters
+    /// the queue, so later profile replacement cannot change the export.
+    var flatFieldProfile: FlatFieldProfile?
+    /// Automatic roll film base at enqueue time. Optional so queue documents
+    /// written before it existed decode unchanged.
+    var rollDensityReference: RollDensityReference?
     var destinationURL: URL
     var recipe: ExportRecipe
+    /// Optional so queue documents written before 0.17 decode unchanged.
+    var metadata: ExportMetadata?
     var status: ExportJobStatus
     var createdAt: Date
     var startedAt: Date?
@@ -30,8 +73,11 @@ struct ExportJob: Identifiable, Codable, Hashable, Sendable {
         id: UUID = UUID(),
         asset: FilmAsset,
         colorLook: ColorLook? = nil,
+        flatFieldProfile: FlatFieldProfile? = nil,
+        rollDensityReference: RollDensityReference? = nil,
         destinationURL: URL,
         recipe: ExportRecipe,
+        metadata: ExportMetadata? = nil,
         status: ExportJobStatus = .queued,
         createdAt: Date = .now,
         startedAt: Date? = nil,
@@ -42,8 +88,11 @@ struct ExportJob: Identifiable, Codable, Hashable, Sendable {
         self.id = id
         self.asset = asset
         self.colorLook = colorLook
+        self.flatFieldProfile = flatFieldProfile
+        self.rollDensityReference = rollDensityReference
         self.destinationURL = destinationURL
         self.recipe = recipe.normalized
+        self.metadata = metadata
         self.status = status
         self.createdAt = createdAt
         self.startedAt = startedAt
@@ -65,7 +114,7 @@ struct ExportJob: Identifiable, Codable, Hashable, Sendable {
 }
 
 struct ExportQueueDocument: Codable, Hashable, Sendable {
-    static let currentSchemaVersion = 1
+    static let currentSchemaVersion = 2
 
     var schemaVersion: Int
     var lastRecipe: ExportRecipe

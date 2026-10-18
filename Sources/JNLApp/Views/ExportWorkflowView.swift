@@ -11,6 +11,19 @@ struct ExportSetupView: View {
 
             Form {
                 Section("输出文件") {
+                    LabeledContent("快速配方") {
+                        HStack(spacing: 8) {
+                            Button("分享 JPEG") {
+                                store.exportRecipe = store.exportRecipe.adoptingEncoding(of: .standardJPEG)
+                            }
+                            Button("归档 16-bit TIFF") {
+                                store.exportRecipe = store.exportRecipe.adoptingEncoding(of: .archivalTIFF)
+                            }
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                    }
+
                     Picker("格式", selection: $store.exportRecipe.format) {
                         ForEach(ExportFileFormat.allCases) { format in
                             Text(format.title).tag(format)
@@ -47,8 +60,47 @@ struct ExportSetupView: View {
                         }
                     }
 
+                    Picker("输出尺寸", selection: $store.exportRecipe.maxLongEdge) {
+                        Text("原始尺寸").tag(Int?.none)
+                        ForEach(ExportRecipe.longEdgePresets, id: \.self) { edge in
+                            Text("长边 \(edge) px").tag(Int?.some(edge))
+                        }
+                    }
+
                     TextField("文件名后缀", text: $store.exportRecipe.filenameSuffix)
                         .accessibilityHint("添加在原文件名和扩展名之间")
+
+                    Toggle("写入评分、色标与胶片信息（XMP）", isOn: Binding(
+                        get: { store.exportRecipe.resolvedEmbedsMetadata },
+                        set: { store.exportRecipe.embedsMetadata = $0 }
+                    ))
+                }
+
+                Section("文件名") {
+                    TextField("命名模板", text: Binding(
+                        get: { store.exportRecipe.filenameTemplate ?? "" },
+                        set: { store.exportRecipe.filenameTemplate = $0.isEmpty ? nil : $0 }
+                    ), prompt: Text("留空则使用原文件名"))
+                    .font(.body.monospaced())
+                    HStack(spacing: 6) {
+                        ForEach(ExportFilenameTemplate.tokens, id: \.key) { token in
+                            Button(token.title) {
+                                let current = store.exportRecipe.filenameTemplate ?? ""
+                                let separator = current.isEmpty || current.hasSuffix("-") || current.hasSuffix("_") ? "" : "-"
+                                store.exportRecipe.filenameTemplate = current + separator + "{\(token.key)}"
+                            }
+                            .help("插入 {\(token.key)}")
+                        }
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    LabeledContent("示例") {
+                        Text(store.exportFilenamePreview)
+                            .font(.callout.monospaced())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
                 }
 
                 Section("保存位置") {
@@ -94,7 +146,7 @@ struct ExportSetupView: View {
             }
             .padding(16)
         }
-        .frame(width: 560, height: store.exportRecipe.format == .jpeg ? 560 : 520)
+        .frame(width: 600, height: store.exportRecipe.format == .jpeg ? 780 : 740)
         .background(.ultraThinMaterial)
     }
 
@@ -130,7 +182,7 @@ struct ExportQueueView: View {
                 ContentUnavailableView {
                     Label("导出队列为空", systemImage: "tray")
                 } description: {
-                    Text("从底部工具栏选择“导出”即可添加任务。")
+                    Text("在工具栏点按“导出”或按 ⇧⌘E 即可添加任务。")
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -212,6 +264,7 @@ private struct ExportJobRow: View {
             Image(systemName: statusSymbol)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(statusColor)
+                .symbolEffect(.rotate, isActive: job.status == .running && !job.cancellationRequested)
                 .frame(width: 30, height: 30)
                 .background(statusColor.opacity(0.12), in: Circle())
                 .accessibilityHidden(true)
@@ -226,8 +279,9 @@ private struct ExportJobRow: View {
                     Text("·")
                     Text(job.recipe.summary)
                     if let failure = job.failureMessage, !failure.isEmpty {
+                        // A completed job's note is a metadata warning.
                         Text("· \(failure)")
-                            .foregroundStyle(.red)
+                            .foregroundStyle(job.status == .completed ? .orange : .red)
                             .lineLimit(1)
                     }
                 }
@@ -272,10 +326,10 @@ private struct ExportJobRow: View {
         }
         .padding(.horizontal, 13)
         .padding(.vertical, 10)
-        .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .background(AppTheme.subtleFill, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.07), lineWidth: 0.5)
+                .strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.5)
         }
         .accessibilityElement(children: .combine)
     }
@@ -314,7 +368,7 @@ private struct ExportJobRow: View {
     }
 }
 
-private extension ExportFileFormat {
+extension ExportFileFormat {
     var title: String {
         switch self {
         case .jpeg: "JPEG"
@@ -323,11 +377,11 @@ private extension ExportFileFormat {
     }
 }
 
-private extension ExportBitDepth {
+extension ExportBitDepth {
     var title: String { "\(rawValue)-bit" }
 }
 
-private extension ExportColorSpace {
+extension ExportColorSpace {
     var title: String {
         switch self {
         case .sRGB: "sRGB"
@@ -337,9 +391,10 @@ private extension ExportColorSpace {
     }
 }
 
-private extension ExportRecipe {
+extension ExportRecipe {
     var summary: String {
         let depth = format == .tiff ? " · \(bitDepth.rawValue)-bit" : ""
-        return "\(format.title)\(depth) · \(colorSpace.title)"
+        let size = normalized.maxLongEdge.map { " · 长边 \($0) px" } ?? ""
+        return "\(format.title)\(depth) · \(colorSpace.title)\(size)"
     }
 }

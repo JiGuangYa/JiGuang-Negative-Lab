@@ -1,0 +1,577 @@
+import AppKit
+import CoreGraphics
+import Foundation
+import ImageIO
+import JNLCore
+import UniformTypeIdentifiers
+
+/// Headless regression checks for the macOS library store: undo/redo,
+/// slider coalescing, copy/paste settings, labels and filters, keyboard
+/// navigation, trash, debounced persistence and unreadable-library recovery.
+/// Runs against an isolated temporary library; never touches user data.
+private enum StoreDiagnosticFailure: LocalizedError {
+    case failed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .failed(let message): message
+        }
+    }
+}
+
+@main
+struct JNLStoreDiagnostics {
+    @MainActor
+    static func main() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("jnl-store-diagnostics-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let images = try (1...4).map { index in
+            try writeSampleNegative(to: root.appendingPathComponent(String(format: "frame-%02d.png", index)))
+        }
+        let library = root.appendingPathComponent("library.json")
+        let assets = images.map { FilmAsset(url: $0) }
+        let roll = FilmRoll(name: "诊断胶卷", sourceFolder: root, assets: assets)
+        try JSONEncoder().encode([roll]).write(to: library)
+        let defaultsSuite = "com.jiguang.negative-lab.diagnostics.\(UUID().uuidString)"
+        setenv("JNL_DEFAULTS_SUITE", defaultsSuite, 1)
+        defer { UserDefaults.standard.removePersistentDomain(forName: defaultsSuite) }
+        configureEnvironment(root: root, library: library)
+        try require(AppDefaults.store !== UserDefaults.standard, "诊断必须使用隔离的偏好设置域")
+
+        let store = LibraryStore()
+        try await waitUntil("图库载入") { store.rolls.count == 1 && store.selectedAssetID != nil }
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store.undoManager = undo
+
+        let ids = assets.map(\.id)
+        try require(store.filteredAssets.map(\.id) == ids, "可见照片顺序应按文件名")
+
+        // Rating, undo and redo.
+        await store.selectAsset(ids[0])
+        step(undo) { store.setRating(4) }
+        try require(store.selectedAsset?.rating == 4, "评分未写入")
+        undo.undo()
+        try require(store.selectedAsset?.rating == 0, "撤销评分失败")
+        undo.redo()
+        try require(store.selectedAsset?.rating == 4, "重做评分失败")
+
+        // One slider drag is one undo step; a different control starts another.
+        let originalExposure = store.selectedAsset!.adjustments.exposure
+        step(undo) {
+            store.setExposure(0.5)
+            store.setExposure(0.9)
+            store.setExposure(1.2)
+        }
+        step(undo) { store.setTemperature(-600) }
+        try require(store.selectedAsset?.adjustments.exposure == 1.2, "曝光未写入")
+        undo.undo()
+        try require(store.selectedAsset?.adjustments.temperature == FilmAdjustments().temperature, "撤销色温失败")
+        try require(store.selectedAsset?.adjustments.exposure == 1.2, "撤销色温不应影响曝光")
+        undo.undo()
+        try require(store.selectedAsset?.adjustments.exposure == originalExposure, "连续拖动应合并为一步撤销")
+
+        // Straightening is clamped, rounded to 0.1°, coalesced and undoable.
+        step(undo) {
+            store.setStraighten(1.23)
+            store.setStraighten(2.46)
+        }
+        try require(store.selectedAsset?.adjustments.straightenDegrees == 2.5, "拉直角度未按 0.1° 保存")
+        undo.undo()
+        try require(store.selectedAsset?.adjustments.straightenDegrees == nil, "撤销拉直失败")
+        undo.redo()
+        step(undo) { store.setStraighten(0) }
+        try require(store.selectedAsset?.adjustments.straightenDegrees == nil, "拉直归零应清除字段")
+        undo.undo()
+        try require(store.selectedAsset?.adjustments.straightenDegrees == 2.5, "撤销清除拉直失败")
+
+        // The level line corrects relative to the angle on screen, and a
+        // horizontal flip mirrors the straighten direction.
+        try await waitUntil("拉直预览") { store.renderedPreviewGeometry.straightenDegrees == 2.5 }
+        store.beginStraightenLine()
+        step(undo) {
+            store.applyStraightenLine(dx: 200, dy: 200 * tan(2 * Double.pi / 180))
+        }
+        try require(store.selectedAsset?.adjustments.straightenDegrees == 0.5, "画线拉直应相对屏幕上的角度校正")
+        step(undo) { store.flipSelectionHorizontally() }
+        try require(store.selectedAsset?.adjustments.straightenDegrees == -0.5, "水平翻转应镜像拉直方向")
+        undo.undo()
+        undo.undo()
+        try require(store.selectedAsset?.adjustments.straightenDegrees == 2.5, "撤销画线拉直失败")
+
+        // Keystone follows the content through quarter turns and flips.
+        step(undo) {
+            store.setKeystoneVertical(0.3)
+            store.setKeystoneVertical(0.4)
+        }
+        step(undo) { store.setKeystoneHorizontal(-0.2) }
+        step(undo) { store.rotateSelection(clockwise: true) }
+        var geometry = store.selectedAsset!.adjustments
+        try require(geometry.keystoneVertical == -0.2 && geometry.keystoneHorizontal == -0.4, "顺时针旋转后梯形方向错误")
+        step(undo) { store.flipSelectionHorizontally() }
+        geometry = store.selectedAsset!.adjustments
+        try require(geometry.keystoneVertical == -0.2 && geometry.keystoneHorizontal == 0.4, "水平翻转应镜像水平梯形")
+        // A mirrored frame still turns clockwise on screen: the quarter turn
+        // runs before the mirror, so the stored turn goes the other way.
+        step(undo) { store.rotateSelection(clockwise: true) }
+        geometry = store.selectedAsset!.adjustments
+        try require((geometry.rotationQuarterTurns ?? 0) == 0, "镜像画格顺时针旋转方向错误")
+        try require(geometry.keystoneVertical == 0.4 && geometry.keystoneHorizontal == 0.2, "镜像画格旋转后梯形方向错误")
+        undo.undo()
+        undo.undo()
+        undo.undo()
+        undo.undo()
+        try require(store.selectedAsset?.adjustments.keystoneHorizontal == nil, "撤销水平梯形失败")
+        undo.undo()
+        try require(store.selectedAsset?.adjustments.keystoneVertical == nil, "连续拖动梯形应合并为一步撤销")
+
+        // Copy settings from frame 1 and paste the standard groups onto frame 2.
+        step(undo) {
+            store.setExposure(1.1)
+            store.setTint(33)
+            store.rotateSelection(clockwise: true)
+        }
+        store.copyAdjustments()
+        try require(store.adjustmentClipboard != nil, "拷贝显影设置失败")
+        await store.selectAsset(ids[1])
+        let beforePaste = store.selectedAsset!
+        step(undo) { store.pasteAdjustments() }
+        let pasted = store.selectedAsset!
+        try require(pasted.adjustments.exposure == 1.1, "粘贴未复制曝光")
+        try require(pasted.adjustments.tint == 33, "粘贴未复制色调")
+        try require(pasted.adjustments.rotationQuarterTurns == beforePaste.adjustments.rotationQuarterTurns, "默认粘贴不应改变方向")
+        try require(pasted.isEdited, "粘贴后应标记为已编辑")
+        undo.undo()
+        try require(store.selectedAsset?.adjustments == beforePaste.adjustments, "撤销粘贴失败")
+
+        // Selective paste of orientation only never develops a negative.
+        step(undo) { store.pasteAdjustments(groups: [.orientation]) }
+        try require(store.selectedAsset?.adjustments.rotationQuarterTurns == 1, "选择性粘贴方向失败")
+        try require(store.selectedAsset?.adjustments.exposure == beforePaste.adjustments.exposure, "仅粘贴方向不应改变曝光")
+
+        // Labels toggle like Finder tags, filters hide non-matching frames.
+        step(undo) { store.setColorLabel(.red) }
+        try require(store.selectedAsset?.colorLabel == FilmColorLabel.red.rawValue, "色标未写入")
+        store.libraryFilter.colorLabel = .red
+        try require(store.filteredAssets.map(\.id) == [ids[1]], "色标筛选结果错误")
+        try require(store.unfilteredCollectionCount == ids.count, "筛选不应改变相簿总数")
+        store.clearLibraryFilter()
+        step(undo) { store.setColorLabel(.red) }
+        try require(store.selectedAsset?.colorLabel == FilmColorLabel.none.rawValue, "重复应用相同色标应清除")
+        undo.undo()
+
+        store.libraryFilter.minimumRating = 4
+        try require(store.filteredAssets.map(\.id) == [ids[0]], "评分筛选结果错误")
+        store.clearLibraryFilter()
+
+        store.sortOrder = .colorLabel
+        try require(store.filteredAssets.first?.id == ids[1], "按色标排序应把有色标的照片放在前面")
+        store.sortOrder = .filenameAscending
+
+        // Favorites toggle across a multi-selection.
+        await store.selectAsset(ids[2])
+        await store.selectAsset(ids[3], mode: .toggle)
+        step(undo) { store.toggleFavoriteForSelection() }
+        try require(store.selectedAssets.allSatisfy(\.isFavorite), "批量收藏失败")
+        step(undo) { store.toggleFavoriteForSelection() }
+        try require(store.selectedAssets.allSatisfy { !$0.isFavorite }, "批量取消收藏失败")
+
+        // Keyboard navigation clamps at the ends.
+        await store.selectAsset(ids[0])
+        await store.selectAdjacentAsset(offset: 1)
+        try require(store.selectedAssetID == ids[1], "下一张失败")
+        try require(store.selectedAssetIDs == [ids[1]], "单选导航应只保留一张")
+        await store.selectAdjacentAsset(offset: 1, extendingSelection: true)
+        try require(store.selectedAssetIDs == [ids[1], ids[2]], "Shift 导航应扩展选择")
+        await store.selectBoundaryAsset(last: true)
+        await store.selectAdjacentAsset(offset: 1)
+        try require(store.selectedAssetID == ids[3], "最后一张后不应越界")
+        try require(!store.hasNextAsset && store.hasPreviousAsset, "首尾状态错误")
+
+        // Trash is undoable and restores the selection.
+        step(undo) { store.moveSelectionToTrash() }
+        try await waitUntil("移到回收站") { store.trashCount == 1 }
+        try require(store.filteredAssets.count == 3, "回收站照片仍在胶卷中显示")
+        undo.undo()
+        try await waitUntil("撤销回收站") { store.trashCount == 0 }
+        try require(store.filteredAssets.count == 4, "撤销后照片未恢复")
+        try require(store.selectedAssetID == ids[3], "撤销后应恢复原选择")
+
+        // No-op edits do not create undo steps.
+        // Called outside an undo group on purpose: with `groupsByEvent` off,
+        // any registration here raises immediately and fails the run.
+        await store.selectAsset(ids[0])
+        let lastRealAction = undo.undoActionName
+        store.setRating(4)
+        store.setSkinProtection(0)
+        store.resetColorGrading()
+        try require(undo.undoActionName == lastRealAction, "未变化的编辑不应产生撤销步骤")
+
+        // Search/filter changes drop hidden photos from the selection, and
+        // actions never reach photos the user cannot see.
+        store.selectAllVisible()
+        try require(store.selectedAssetIDs.count == 4, "全选失败")
+        store.searchText = "frame-02"
+        try require(store.selectedAssetIDs == [ids[1]], "搜索后应只保留可见的已选照片")
+        try require(store.selectedAssetID == ids[1], "预览应移到仍可见的已选照片")
+        store.searchText = ""
+        store.selectAllVisible()
+        store.libraryFilter.minimumRating = 4
+        step(undo) { store.setRating(2) }
+        try require(store.asset(id: ids[1])?.rating != 2, "隐藏的照片不应被评分")
+        undo.undo()
+        store.clearLibraryFilter()
+
+        // Export defaults persist without exporting anything.
+        store.exportRecipe.maxLongEdge = 2_048
+        store.flushPendingSave()
+        let queueData = try Data(contentsOf: root.appendingPathComponent("queue.json"))
+        let queue = try JSONDecoder().decode(ExportQueueDocument.self, from: queueData)
+        try require(queue.lastRecipe.maxLongEdge == 2_048, "默认导出尺寸未保存")
+        store.exportRecipe.maxLongEdge = nil
+
+        // While a batch runs, culling marks still work with their own
+        // field-scoped undo; whole-library edits are refused visibly; one
+        // undo later reverts the whole batch without touching the marks.
+        await store.selectSection(.allPhotos)
+        try await waitUntil("全部照片") { store.filteredAssets.count == 4 }
+        let unconvertedBefore = store.unconvertedCount
+        store.selectAllVisible()
+        step(undo) { store.startBatchConversion() }
+        try require(store.isBatchRunning, "批处理未启动")
+        await store.selectAsset(ids[2])
+        let ratingBeforeBatchEdit = store.asset(id: ids[2])?.rating
+        step(undo) { store.setRating(5) }
+        try require(store.asset(id: ids[2])?.rating == 5, "批处理中应允许评分")
+        let exposureBefore = store.asset(id: ids[2])?.adjustments.exposure
+        store.setExposure(1.7) // outside a group: any undo registration would raise
+        try require(store.asset(id: ids[2])?.adjustments.exposure == exposureBefore, "批处理中不应接受整库可撤销编辑")
+        try require(store.showingError != nil, "批处理中拒绝编辑时应明确提示")
+        store.showingError = nil
+        try await waitUntil("批处理完成", timeout: .seconds(60)) { !store.isBatchRunning }
+        let unconvertedAfterBatch = store.unconvertedCount
+        try require(unconvertedAfterBatch < unconvertedBefore, "批处理未转换任何照片")
+        undo.undo()
+        try require(store.asset(id: ids[2])?.rating == ratingBeforeBatchEdit, "撤销评分失败")
+        try require(store.unconvertedCount == unconvertedAfterBatch, "撤销评分不应还原批处理结果")
+        undo.undo()
+        try await waitUntil("撤销批处理") { store.unconvertedCount == unconvertedBefore }
+        await store.selectRoll(store.rolls[0].id)
+
+        // Export names follow the template with roll and batch sequence.
+        let namedRecipe = ExportRecipe(filenameSuffix: "", filenameTemplate: "{roll}-{seq}-{name}")
+        let firstAsset = try requireValue(store.asset(id: ids[0]), "缺少测试照片")
+        let named = store.exportBaseName(for: firstAsset, sequence: 7, date: .now, recipe: namedRecipe)
+        try require(named == "诊断胶卷-007-frame-01", "导出命名模板结果异常：\(named)")
+        try require(
+            store.exportBaseName(for: firstAsset, sequence: 1, date: .now, recipe: ExportRecipe()) == "frame-01",
+            "未设置模板时应沿用原文件名"
+        )
+
+        // Debounced saves reach disk when flushed.
+        store.flushPendingSave()
+        let saved = try JSONDecoder().decode([FilmRoll].self, from: Data(contentsOf: library))
+        try require(saved.first?.assets.first(where: { $0.id == ids[0] })?.rating == 4, "图库未持久化评分")
+        try require(
+            saved.first?.assets.first(where: { $0.id == ids[1] })?.colorLabel == FilmColorLabel.red.rawValue,
+            "图库未持久化色标"
+        )
+        print("✓ 撤销/重做、拖动合并、拷贝粘贴、色标筛选、导航与回收站检查通过")
+
+        // A borderless frame reuses the verified borders of two agreeing
+        // siblings on the same roll; trashed frames and frame estimates never
+        // contribute, and the cached roll base follows trash and undo.
+        let rollRoot = root.appendingPathComponent("roll-base", isDirectory: true)
+        try FileManager.default.createDirectory(at: rollRoot, withIntermediateDirectories: true)
+        let rollImages = try (1...5).map { index in
+            try writeSampleNegative(to: rollRoot.appendingPathComponent(String(format: "roll-%02d.png", index)))
+        }
+        func analysed(
+            _ url: URL,
+            source: DensityFilmBaseSource?,
+            base: RGBValue,
+            maximumDensityBase: RGBValue? = nil,
+            trashed: Bool = false
+        ) -> FilmAsset {
+            var asset = FilmAsset(url: url)
+            asset.isConverted = true
+            asset.adjustments.negativeConversionMethod = .densityV1
+            if let source {
+                asset.filmAnalysis = FilmAnalysis(
+                    aperture: NormalizedRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8),
+                    low: RGBValue(red: 0.2, green: 0.1, blue: 0.1),
+                    high: RGBValue(red: 0.9, green: 0.7, blue: 0.6),
+                    channelGamma: RGBValue(red: 1, green: 1, blue: 1),
+                    filmBase: .fallback,
+                    confidence: 0.8,
+                    apertureSampleCount: 1_000,
+                    filmBaseSampleCount: source == .filmBorder ? 400 : 0,
+                    densityStatistics: DensityStatistics(
+                        filmBaseLinear: base,
+                        maximumDensityLinear: RGBValue(red: 0.02, green: 0.012, blue: 0.008),
+                        apertureSampleCount: 1_000,
+                        filmBaseSampleCount: source == .filmBorder ? 400 : 0,
+                        filmBaseSource: source,
+                        apertureHighlightLinear: RGBValue(red: 0.3, green: 0.18, blue: 0.1),
+                        maximumDensityBaseLinear: maximumDensityBase ?? (source == .filmBorder ? base : nil)
+                    )
+                )
+            }
+            if trashed { asset.trashedAt = .now }
+            return asset
+        }
+        let rollBase = RGBValue(red: 0.80, green: 0.52, blue: 0.33)
+        let bordered = analysed(rollImages[0], source: .filmBorder, base: rollBase)
+        let secondBordered = analysed(rollImages[1], source: .filmBorder, base: RGBValue(red: 0.81, green: 0.52, blue: 0.33))
+        // Stored as if its Dmax had already been checked against the roll
+        // base, so rendering does not re-analyse the synthetic image.
+        let expectedRoll = try requireValue(
+            RollDensityReference.make(
+                from: [bordered, secondBordered].compactMap(\.filmAnalysis),
+                flatFieldRevision: nil
+            ),
+            "两张一致的片边画格应构成同卷片基"
+        )
+        let borderless = analysed(
+            rollImages[2],
+            source: .frameHighlight,
+            base: RGBValue(red: 0.30, green: 0.18, blue: 0.10),
+            maximumDensityBase: expectedRoll.filmBaseLinear
+        )
+        let trashedBorder = analysed(
+            rollImages[3],
+            source: .filmBorder,
+            base: RGBValue(red: 1.2, green: 0.8, blue: 0.5),
+            trashed: true
+        )
+        let unanalysed = analysed(rollImages[4], source: nil, base: rollBase)
+        let rollLibrary = rollRoot.appendingPathComponent("library.json")
+        try JSONEncoder().encode([
+            FilmRoll(
+                name: "片基共享",
+                sourceFolder: rollRoot,
+                assets: [bordered, secondBordered, borderless, trashedBorder, unanalysed]
+            )
+        ]).write(to: rollLibrary)
+        configureEnvironment(root: rollRoot, library: rollLibrary)
+        let rollStore = LibraryStore()
+        let rollUndo = UndoManager()
+        rollUndo.groupsByEvent = false
+        rollStore.undoManager = rollUndo
+        try await waitUntil("片基共享图库载入") { rollStore.rolls.count == 1 && rollStore.selectedAssetID != nil }
+        let shared = try requireValue(rollStore.rollDensityReference(for: borderless), "无片边画格应得到同卷片基")
+        try require(
+            shared.contributingFrameCount == 2 && abs(shared.filmBaseLinear.red - 0.805) < 0.000_1,
+            "同卷片基应只来自未删除、已校验片边的画格"
+        )
+        await rollStore.selectAsset(borderless.id)
+        try await waitUntil("无片边画格分析") { rollStore.filmAnalysis?.densityStatistics?.filmBaseSource == .frameHighlight }
+        try require(rollStore.activeDensityProfile?.filmBaseOrigin == .roll, "无片边画格应使用同卷片基")
+        await rollStore.selectAsset(bordered.id)
+        try await waitUntil("片边画格分析") { rollStore.filmAnalysis?.densityStatistics?.filmBaseSource == .filmBorder }
+        try require(rollStore.activeDensityProfile?.filmBaseOrigin == .filmBorder, "有片边的画格应使用自身片边")
+
+        // A ColorChecker calibration is stored, coalesces its strength,
+        // syncs to the roll without touching Dmin/Dmax, and undoes cleanly.
+        let anchors = try requireValue(rollStore.activeDensityProfile, "色卡校准需要密度参数")
+        let rawRange = [
+            log10(anchors.baseLinear.red / anchors.denseLinear.red),
+            log10(anchors.baseLinear.green / anchors.denseLinear.green),
+            log10(anchors.baseLinear.blue / anchors.denseLinear.blue)
+        ]
+        let dyes = [[1.0, 0.1, 0.03], [0.08, 1.0, 0.14], [0.02, 0.12, 1.0]]
+        let layerGamma = [0.58, 0.64, 0.70]
+        let chartDensities = ColorChecker.referenceLinear.map { reference -> [Double] in
+            let logs = [reference.red, reference.green, reference.blue].enumerated().map { channel, value in
+                layerGamma[channel] * max(0, log10(value / 0.18) + 1.5)
+            }
+            return dyes.map { $0[0] * logs[0] + $0[1] * logs[1] + $0[2] * logs[2] }
+        }
+        let densest = chartDensities[18].max() ?? 1
+        let scale = 0.9 * (rawRange.min() ?? 1) / densest
+        let chartSamples = chartDensities.map { density in
+            RGBValue(
+                red: anchors.baseLinear.red * pow(10, -scale * density[0]),
+                green: anchors.baseLinear.green * pow(10, -scale * density[1]),
+                blue: anchors.baseLinear.blue * pow(10, -scale * density[2])
+            )
+        }
+        var chartError: Error?
+        step(rollUndo) {
+            do { try rollStore.applyColorCheckerSamples(chartSamples, to: bordered.id) } catch { chartError = error }
+        }
+        try require(chartError == nil, "色卡校准失败：\(String(describing: chartError))")
+        let chart = try requireValue(rollStore.selectedAsset?.adjustments.densityCalibration, "色卡校准未写入")
+        try require(chart.hasColorChartCalibration && chart.crosstalkStrength == 1, "色卡校准应写入矩阵、斜率与强度")
+        try require(
+            (chart.colorChart?.meanDeltaE ?? .infinity) < (chart.colorChart?.uncalibratedMeanDeltaE ?? 0),
+            "色卡校准应降低色差"
+        )
+        try require(rollStore.activeDensityProfile?.channelSlope != nil, "当前画格应使用色卡校准显影")
+        step(rollUndo) {
+            rollStore.setColorChartStrength(0.6)
+            rollStore.setColorChartStrength(0.4)
+        }
+        try require(rollStore.selectedAsset?.adjustments.densityCalibration?.crosstalkStrength == 0.4, "校准强度未写入")
+        rollUndo.undo()
+        try require(rollStore.selectedAsset?.adjustments.densityCalibration?.crosstalkStrength == 1, "连续拖动校准强度应合并为一步撤销")
+        step(rollUndo) { rollStore.synchronizeColorChartToCurrentRoll() }
+        let synced = rollStore.rolls[0].assets.first { $0.id == borderless.id }?.adjustments.densityCalibration
+        try require(synced?.hasColorChartCalibration == true && synced?.filmBase == nil, "同步色卡校准不应带上 Dmin/Dmax")
+        rollUndo.undo()
+        try require(
+            rollStore.rolls[0].assets.first { $0.id == borderless.id }?.adjustments.densityCalibration == nil,
+            "撤销同步色卡校准失败"
+        )
+        step(rollUndo) { rollStore.clearDensityCalibration() }
+        try require(rollStore.selectedAsset?.adjustments.densityCalibration?.hasColorChartCalibration == true, "恢复自动 Dmin/Dmax 不应清除色卡校准")
+        step(rollUndo) { rollStore.clearColorChartCalibration() }
+        try require(rollStore.selectedAsset?.adjustments.densityCalibration == nil, "清除色卡校准后不应留下空标定")
+        rollUndo.undo()
+        rollUndo.undo()
+        rollUndo.undo()
+        try require(rollStore.selectedAsset?.adjustments.densityCalibration == nil, "撤销色卡校准失败")
+        print("✓ 色卡校准写入、强度合并撤销、整卷同步与清除检查通过")
+
+        // A thumbnail keeps the analysis it had to compute, so the roll base
+        // does not depend on which photos were opened.
+        await rollStore.loadThumbnail(for: unanalysed)
+        try require(
+            rollStore.rolls[0].assets.first { $0.id == unanalysed.id }?.filmAnalysis?.densityStatistics != nil,
+            "缩略图生成的分析应写回图库"
+        )
+
+        // Trashing one of the two agreeing borders withdraws the roll base;
+        // undo brings it back.
+        step(rollUndo) { rollStore.moveSelectionToTrash() }
+        try require(rollStore.rollDensityReference(for: borderless) == nil, "删除片边画格后同卷片基应失效")
+        await rollStore.selectAsset(borderless.id)
+        try await waitUntil("回收后重新选择") { rollStore.filmAnalysis?.densityStatistics?.filmBaseSource == .frameHighlight }
+        try require(rollStore.activeDensityProfile?.filmBaseOrigin == .frameHighlight, "同卷片基失效后应回到画面估计")
+        rollUndo.undo()
+        try require(rollStore.rollDensityReference(for: borderless)?.contributingFrameCount == 2, "撤销回收后同卷片基应恢复")
+        rollStore.flushPendingSave()
+        print("✓ 同卷片基共享：需两张一致的片边画格，缩略图分析写回，回收与撤销即时更新")
+
+        // An unreadable catalog is never moved or overwritten: the session is
+        // write-protected until the user restores the backup or starts fresh.
+        let brokenRoot = root.appendingPathComponent("broken", isDirectory: true)
+        try FileManager.default.createDirectory(at: brokenRoot, withIntermediateDirectories: true)
+        let brokenLibrary = brokenRoot.appendingPathComponent("library.json")
+        let brokenBytes = Data("{ not json".utf8)
+        try brokenBytes.write(to: brokenLibrary)
+        try JSONEncoder().encode([roll]).write(to: brokenRoot.appendingPathComponent("library.backup.json"))
+        configureEnvironment(root: brokenRoot, library: brokenLibrary)
+        let recovering = LibraryStore()
+        let recoveringUndo = UndoManager()
+        recovering.undoManager = recoveringUndo
+        try await waitUntil("损坏图库处理") { recovering.libraryLoadFailure != nil }
+        try require(recovering.rolls.isEmpty, "损坏图库应先以空图库打开")
+        try require(recovering.isLibraryWriteProtected, "损坏图库应进入写保护")
+        try require(recovering.libraryLoadFailure?.backupDate != nil, "应识别可用的图库备份")
+        recovering.keepLibraryReadOnly()
+        try require(recovering.libraryLoadFailure == nil && recovering.isLibraryWriteProtected, "只读后应保持写保护")
+        recovering.sortOrder = .importNewest
+        recovering.libraryFilter.favoritesOnly = true
+        recovering.clearLibraryFilter()
+        await recovering.importURLs(images)
+        recovering.flushPendingSave()
+        let bytesAfterFlush = try Data(contentsOf: brokenLibrary)
+        try require(bytesAfterFlush == brokenBytes, "写保护期间不应覆盖原图库")
+        try require(recovering.hasUnsavedReadOnlyChanges, "只读期间的修改应被标记为未保存")
+        recovering.presentLibraryRecovery()
+        try require(recovering.libraryLoadFailure != nil, "应能从只读状态重新打开恢复选项")
+        recovering.restoreLibraryFromBackup()
+        try await waitUntil("从备份恢复") { recovering.rolls.count == 1 }
+        try require(!recovering.isLibraryWriteProtected, "恢复后应允许保存")
+        let preserved = try FileManager.default.contentsOfDirectory(atPath: brokenRoot.path)
+            .filter { $0.hasPrefix("library.unreadable-") }
+        try require(preserved.count == 1, "恢复前应保留原图库副本")
+        let restored = try JSONDecoder().decode([FilmRoll].self, from: Data(contentsOf: brokenLibrary))
+        try require(restored.first?.assets.count == ids.count, "恢复的图库未写回")
+        try require(!recoveringUndo.canUndo, "从备份恢复后不应保留旧图库的撤销记录")
+        print("✓ 损坏图库写保护、保留原文件并可从备份恢复")
+        print("✓ JNL Store Diagnostics 全部通过")
+    }
+
+    @MainActor
+    private static func step(_ undo: UndoManager, _ body: () -> Void) {
+        undo.beginUndoGrouping()
+        body()
+        undo.endUndoGrouping()
+    }
+
+    private static func configureEnvironment(root: URL, library: URL) {
+        setenv("JNL_LIBRARY_PATH", library.path, 1)
+        setenv("JNL_PRESETS_PATH", root.appendingPathComponent("presets.json").path, 1)
+        setenv("JNL_FILM_STRIP_TEMPLATES_PATH", root.appendingPathComponent("templates.json").path, 1)
+        setenv("JNL_COLOR_LOOKS_PATH", root.appendingPathComponent("looks.json").path, 1)
+        setenv("JNL_EXPORT_QUEUE_PATH", root.appendingPathComponent("queue.json").path, 1)
+        setenv("JNL_EXPORT_DESTINATION_PATH", root.appendingPathComponent("exports").path, 1)
+    }
+
+    @MainActor
+    private static func waitUntil(
+        _ label: String,
+        timeout: Duration = .seconds(20),
+        _ condition: @MainActor () -> Bool
+    ) async throws {
+        let clock = ContinuousClock()
+        let deadline = clock.now + timeout
+        while !condition() {
+            guard clock.now < deadline else { throw StoreDiagnosticFailure.failed("等待超时：\(label)") }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    private static func require(_ condition: @autoclosure () -> Bool, _ message: String) throws {
+        guard condition() else { throw StoreDiagnosticFailure.failed(message) }
+    }
+
+    private static func requireValue<Value>(_ value: Value?, _ message: String) throws -> Value {
+        guard let value else { throw StoreDiagnosticFailure.failed(message) }
+        return value
+    }
+
+    /// A small orange-masked synthetic negative with a darker image area.
+    private static func writeSampleNegative(to url: URL) throws -> URL {
+        let width = 96, height = 64
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        for y in 0..<height {
+            for x in 0..<width {
+                let inFrame = x > 8 && x < width - 8 && y > 6 && y < height - 6
+                let shade = inFrame ? UInt8(90 + (x * 2 + y) % 80) : 230
+                let index = (y * width + x) * 4
+                pixels[index] = shade
+                pixels[index + 1] = UInt8(Double(shade) * 0.62)
+                pixels[index + 2] = UInt8(Double(shade) * 0.38)
+                pixels[index + 3] = 255
+            }
+        }
+        let provider = CGDataProvider(data: Data(pixels) as CFData)!
+        let image = CGImage(
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bitsPerPixel: 32,
+            bytesPerRow: width * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: false,
+            intent: .defaultIntent
+        )!
+        guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
+            throw StoreDiagnosticFailure.failed("无法创建测试图像")
+        }
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination) else {
+            throw StoreDiagnosticFailure.failed("无法写入测试图像")
+        }
+        return url
+    }
+}

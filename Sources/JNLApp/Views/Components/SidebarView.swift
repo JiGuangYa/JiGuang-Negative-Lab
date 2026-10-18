@@ -1,166 +1,155 @@
 import SwiftUI
 
+/// Identity of one row in the source list.
+enum SidebarItem: Hashable {
+    case section(LibrarySection)
+    case roll(UUID)
+}
+
 struct SidebarView: View {
     @EnvironmentObject private var store: LibraryStore
 
-    var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    sidebarSection("图库") {
-                        libraryRow(.allPhotos, count: store.allAssetCount)
-                        libraryRow(.recentImports, count: store.recentImportCount)
-                        libraryRow(.recentlyEdited, count: store.editedCount)
-                        libraryRow(.trash, count: store.trashCount)
-                    }
-
-                    sidebarSection("胶卷", trailingAction: store.importWithPanel) {
-                        ForEach(store.rolls) { roll in
-                            Button {
-                                Task { await store.selectRoll(roll.id) }
-                            } label: {
-                                SidebarRow(
-                                    symbol: "film.stack",
-                                    title: roll.name,
-                                    count: roll.assets.filter { $0.trashedAt == nil }.count,
-                                    selected: store.selectedSection == .roll && store.selectedRollID == roll.id,
-                                    showsWarning: roll.assets.contains(where: store.isSourceMissing)
-                                )
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("胶卷 \(roll.name)，\(roll.assets.filter { $0.trashedAt == nil }.count) 张")
-                            .accessibilityHint("打开胶卷；更多操作请使用快捷菜单")
-                            .contextMenu {
-                                Button("重命名…") { store.renameRollWithPrompt(roll.id) }
-                                Button("重新定位原片文件夹…") { store.relinkRollWithPanel(roll.id) }
-                                Divider()
-                                Button("从图库移除…", role: .destructive) {
-                                    store.removeRollWithConfirmation(roll.id)
-                                }
-                            }
-                        }
-                    }
-
-                    sidebarSection("智能相簿") {
-                        libraryRow(.unconverted, count: store.unconvertedCount)
-                        libraryRow(.missingOriginals, count: store.missingOriginalCount)
-                    }
-
-                    sidebarSection("收藏") {
-                        libraryRow(.favorites, count: store.favoriteCount)
-                    }
+    private var selection: Binding<SidebarItem?> {
+        Binding(
+            get: {
+                if store.selectedSection == .roll {
+                    return store.selectedRollID.map(SidebarItem.roll)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 18)
+                return .section(store.selectedSection)
+            },
+            set: { item in
+                guard let item else { return }
+                switch item {
+                case let .section(section):
+                    guard section != store.selectedSection else { return }
+                    Task { await store.selectSection(section) }
+                case let .roll(id):
+                    guard store.selectedSection != .roll || store.selectedRollID != id else { return }
+                    Task { await store.selectRoll(id) }
+                }
+            }
+        )
+    }
+
+    var body: some View {
+        List(selection: selection) {
+            Section("图库") {
+                libraryRow(.allPhotos, count: store.allAssetCount)
+                libraryRow(.recentImports, count: store.recentImportCount)
+                libraryRow(.recentlyEdited, count: store.editedCount)
+                libraryRow(.favorites, count: store.favoriteCount)
             }
 
-            Divider().overlay(AppTheme.divider)
-
-            Button(action: store.importWithPanel) {
-                Label("导入胶片", systemImage: "plus")
-                    .font(.system(size: 12, weight: .semibold))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 32)
+            Section("胶卷") {
+                if store.rolls.isEmpty {
+                    Button {
+                        store.importWithPanel()
+                    } label: {
+                        Label("导入第一卷胶片…", systemImage: "plus.circle")
+                            .foregroundStyle(AppTheme.secondaryLabel)
+                    }
+                    .buttonStyle(.plain)
+                }
+                ForEach(store.rolls) { roll in
+                    rollRow(roll)
+                }
             }
-            .buttonStyle(.glass)
-            .padding(12)
-            .accessibilityLabel("导入胶片")
+
+            Section("智能相簿") {
+                libraryRow(.unconverted, count: store.unconvertedCount)
+                libraryRow(.missingOriginals, count: store.missingOriginalCount)
+            }
+
+            Section {
+                libraryRow(.trash, count: store.trashCount)
+            }
         }
-        .background(.thinMaterial)
+        .listStyle(.sidebar)
+        .navigationSplitViewColumnWidth(min: 190, ideal: AppTheme.sidebarIdealWidth, max: 320)
+        .toolbar {
+            ToolbarItem {
+                Button {
+                    store.importWithPanel()
+                } label: {
+                    Label("导入胶片", systemImage: "plus")
+                }
+                .help(store.isBatchRunning ? "批量去色罩进行中，完成后再导入" : "导入胶片（⌘I）")
+                .disabled(store.isBatchRunning)
+            }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            guard !store.isBatchRunning else { return false }
+            Task { await store.importURLs(urls) }
+            return true
+        }
     }
 
     private func libraryRow(_ section: LibrarySection, count: Int) -> some View {
-        Button {
-            Task { await store.selectSection(section) }
-        } label: {
-            SidebarRow(
-                symbol: section.symbol,
-                title: section.title,
-                count: count,
-                selected: store.selectedSection == section
-            )
+        Label(section.title, systemImage: section.symbol)
+            .badge(count)
+            .tag(SidebarItem.section(section))
+            .accessibilityLabel("\(section.title)，\(count) 张")
+            .contextMenu {
+                if section == .trash {
+                    Button("清空回收站…", role: .destructive) {
+                        store.emptyTrashWithConfirmation()
+                    }
+                    .disabled(store.trashCount == 0 || store.isBatchRunning)
+                }
+            }
+    }
+
+    private func rollRow(_ roll: FilmRoll) -> some View {
+        let activeCount = roll.assets.filter { $0.trashedAt == nil }.count
+        let hasMissing = roll.assets.contains(where: store.isSourceMissing)
+        return Label {
+            HStack(spacing: 6) {
+                Text(roll.name)
+                    .lineLimit(1)
+                if hasMissing {
+                    Image(systemName: "externaldrive.badge.exclamationmark")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .help("部分原片离线，可在快捷菜单中重新定位")
+                }
+                if roll.flatFieldProfile?.isEnabled == true {
+                    Image(systemName: "light.overhead.right")
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.secondaryLabel)
+                        .help("本卷已启用平场校正")
+                }
+            }
+        } icon: {
+            Image(systemName: "film.stack")
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(section.title)，\(count) 张")
+        .badge(activeCount)
+        .tag(SidebarItem.roll(roll.id))
+        .accessibilityLabel("胶卷 \(roll.name)，\(activeCount) 张\(hasMissing ? "，部分原片离线" : "")")
+        .accessibilityHint("打开胶卷；更多操作请使用快捷菜单")
         .contextMenu {
-            if section == .trash, store.trashCount > 0 {
-                Button("清空回收站…", role: .destructive) {
-                    store.emptyTrashWithConfirmation()
+            Button("批量去色罩本卷") {
+                Task { await store.convertRoll(roll.id) }
+            }
+            .disabled(store.isBatchRunning || !roll.assets.contains { $0.trashedAt == nil && !$0.isConverted })
+            Button("导出整卷…") {
+                Task { await store.exportRoll(roll.id) }
+            }
+            .disabled(store.isBatchRunning || !roll.assets.contains { $0.trashedAt == nil && $0.isConverted })
+            Divider()
+            Button("重命名…") { store.renameRollWithPrompt(roll.id) }
+                .disabled(store.isBatchRunning)
+            Button("重新定位原片文件夹…") { store.relinkRollWithPanel(roll.id) }
+                .disabled(store.isBatchRunning)
+            if let folder = roll.sourceFolder {
+                Button("在访达中显示文件夹") {
+                    NSWorkspace.shared.activateFileViewerSelecting([folder])
                 }
             }
-        }
-    }
-
-    @ViewBuilder
-    private func sidebarSection<Content: View>(
-        _ title: String,
-        trailingAction: (() -> Void)? = nil,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(title)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(AppTheme.secondaryLabel)
-                Spacer()
-                if let trailingAction {
-                    Button(action: trailingAction) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 9, weight: .bold))
-                            .frame(width: 20, height: 20)
-                    }
-                    .buttonStyle(.glass)
-                }
+            Divider()
+            Button("从图库移除…", role: .destructive) {
+                store.removeRollWithConfirmation(roll.id)
             }
-            .padding(.horizontal, 6)
-
-            VStack(spacing: 2, content: content)
+            .disabled(store.isBatchRunning)
         }
-    }
-}
-
-private struct SidebarRow: View {
-    let symbol: String
-    let title: String
-    let count: Int
-    let selected: Bool
-    var showsWarning = false
-
-    var body: some View {
-        HStack(spacing: 9) {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .medium))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(selected ? .white : AppTheme.secondaryLabel)
-                .frame(width: 17)
-            Text(title)
-                .font(.system(size: 12, weight: selected ? .semibold : .regular))
-                .foregroundStyle(selected ? AppTheme.label : AppTheme.secondaryLabel)
-                .lineLimit(1)
-            Spacer(minLength: 4)
-            if showsWarning {
-                Image(systemName: "externaldrive.badge.exclamationmark")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.orange)
-            }
-            if count > 0 {
-                Text(count.formatted())
-                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
-                    .foregroundStyle(selected ? .white.opacity(0.76) : AppTheme.tertiaryLabel)
-            }
-        }
-        .padding(.horizontal, 9)
-        .frame(height: 28)
-        .background {
-            if selected {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(AppTheme.accent.opacity(0.30))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
-                    }
-            }
-        }
-        .contentShape(Rectangle())
     }
 }

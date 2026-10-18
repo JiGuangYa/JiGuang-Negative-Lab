@@ -23,17 +23,45 @@ cp "$bin_dir/JiGuangNegativeLab" "$macos_dir/JiGuangNegativeLab"
 cp "$project_dir/Support/Info.plist" "$contents_dir/Info.plist"
 
 version=$(tr -d '[:space:]' < "$project_dir/VERSION")
+plist_version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$project_dir/Support/Info.plist")
+build_number=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$project_dir/Support/Info.plist")
+if [[ "$version" != "$plist_version" ]]; then
+    print -u2 "VERSION ($version) 与 Support/Info.plist ($plist_version) 不一致"
+    exit 1
+fi
+if [[ "$build_number" != <-> ]]; then
+    print -u2 "CFBundleVersion 必须是正整数，当前为 $build_number"
+    exit 1
+fi
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$contents_dir/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build_number" "$contents_dir/Info.plist"
 
-if [[ ! -f "$project_dir/Support/JNLIcon.icns" || "$project_dir/Support/AppIcon.svg" -nt "$project_dir/Support/JNLIcon.icns" ]]; then
-    "$project_dir/scripts/generate-icon.sh" >/dev/null
-fi
+set_plist_string() {
+    /usr/libexec/PlistBuddy -c "Add :$1 string $2" "$contents_dir/Info.plist" 2>/dev/null || \
+        /usr/libexec/PlistBuddy -c "Set :$1 $2" "$contents_dir/Info.plist"
+}
 
-if [[ -f "$project_dir/Support/JNLIcon.icns" ]]; then
+# Prefer the layered Liquid Glass icon compiled by actool (full Xcode). It
+# provides the light, dark, tinted and clear variants macOS 26+ renders.
+# Command Line Tools-only builds fall back to the pre-rendered .icns.
+icon_work_dir=$(mktemp -d /tmp/jnl-app-icon.XXXXXX)
+if xcrun --find actool >/dev/null 2>&1 && xcrun actool "$project_dir/Support/AppIcon.icon" \
+        --compile "$icon_work_dir" \
+        --platform macosx \
+        --minimum-deployment-target 27.0 \
+        --app-icon AppIcon \
+        --output-partial-info-plist "$icon_work_dir/partial.plist" \
+        --output-format human-readable-text >/dev/null 2>&1 \
+    && [[ -f "$icon_work_dir/Assets.car" && -f "$icon_work_dir/AppIcon.icns" ]]; then
+    cp "$icon_work_dir/Assets.car" "$resources_dir/Assets.car"
+    cp "$icon_work_dir/AppIcon.icns" "$resources_dir/AppIcon.icns"
+    set_plist_string CFBundleIconFile AppIcon
+    set_plist_string CFBundleIconName AppIcon
+elif [[ -f "$project_dir/Support/JNLIcon.icns" ]]; then
     cp "$project_dir/Support/JNLIcon.icns" "$resources_dir/JNLIcon.icns"
-    /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string JNLIcon" "$contents_dir/Info.plist" 2>/dev/null || \
-        /usr/libexec/PlistBuddy -c "Set :CFBundleIconFile JNLIcon" "$contents_dir/Info.plist"
+    set_plist_string CFBundleIconFile JNLIcon
 fi
+rm -rf "$icon_work_dir"
 
 cp "$project_dir/Support/ThirdPartyNotices.md" "$resources_dir/ThirdPartyNotices.md"
 

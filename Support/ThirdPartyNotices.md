@@ -1,12 +1,20 @@
 # Third-party notices
 
-## Bootstrap Icons — Film
+## Application icon
 
-JNL's application icon uses the `film` icon from Bootstrap Icons.
+Since 0.17.0 the application icon (`Support/AppIcon.icon`, a layered Icon
+Composer document) is original JNL artwork; earlier releases used the MIT
+licensed Bootstrap Icons `film` glyph, which is no longer included.
 
-Copyright (c) 2019–2024 The Bootstrap Authors
+## simple-inversion
 
-Licensed under the MIT License. Source: https://icons.getbootstrap.com/icons/film/
+JNL's density-domain normalization and exponential paper curve are adapted from `simple-inversion`.
+
+Source: https://github.com/amoslu-photo/simple-inversion (reference revision `40979806b88ff942f07c38655265e104a1af82ad`)
+
+MIT License
+
+Copyright (c) 2025 amoslu-photo
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

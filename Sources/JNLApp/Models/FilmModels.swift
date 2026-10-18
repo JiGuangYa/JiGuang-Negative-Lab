@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import JNLCore
 
@@ -33,7 +34,7 @@ enum LibrarySection: String, CaseIterable, Identifiable, Codable {
         case .recentImports: "clock.arrow.circlepath"
         case .recentlyEdited: "slider.horizontal.3"
         case .trash: "trash"
-        case .favorites: "star"
+        case .favorites: "heart"
         case .unconverted: "circle.lefthalf.filled"
         case .missingOriginals: "externaldrive.badge.exclamationmark"
         }
@@ -50,6 +51,67 @@ extension BorderTone {
     }
 }
 
+extension NegativeConversionMethod {
+    var title: String {
+        switch self {
+        case .densityV1: "JNL 密度"
+        case .adaptiveLegacy: "0.14 兼容"
+        }
+    }
+}
+
+/// Preferences domain. `JNL_DEFAULTS_SUITE` isolates QA and diagnostics runs
+/// from the user's real preferences, like the `JNL_*_PATH` data overrides.
+enum AppDefaults {
+    nonisolated(unsafe) static let store: UserDefaults = {
+        if let suite = ProcessInfo.processInfo.environment["JNL_DEFAULTS_SUITE"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !suite.isEmpty,
+           let defaults = UserDefaults(suiteName: suite) {
+            return defaults
+        }
+        return .standard
+    }()
+}
+
+/// Culling preference: advance to the next photo after a keyboard rating,
+/// color label or favorite.
+enum AutoAdvance {
+    static let defaultsKey = "JNLAutoAdvanceAfterMarking"
+}
+
+/// Long edge of the interactive preview render. Higher values stay sharp when
+/// zoomed in, at the cost of decode time and memory.
+enum PreviewQuality: String, CaseIterable, Identifiable, Sendable {
+    case standard
+    case high
+    case maximum
+
+    static let defaultsKey = "JNLPreviewQuality"
+
+    static var current: PreviewQuality {
+        AppDefaults.store.string(forKey: defaultsKey).flatMap(PreviewQuality.init(rawValue:)) ?? .standard
+    }
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .standard: "标准（1800 px）"
+        case .high: "高（2600 px）"
+        case .maximum: "极高（3600 px）"
+        }
+    }
+
+    var maxDimension: CGFloat {
+        switch self {
+        case .standard: 1_800
+        case .high: 2_600
+        case .maximum: 3_600
+        }
+    }
+}
+
 enum AssetSelectionMode: Sendable {
     case single
     case toggle
@@ -60,20 +122,117 @@ enum SpatialEditingMode: String, Sendable {
     case none
     case neutralWhiteBalance
     case radialMask
+    case densityFilmBase
+    case densityMaximum
+    case straightenLine
+    case colorChecker
 }
 
 enum AssetSortOrder: String, CaseIterable, Identifiable, Sendable {
     case filenameAscending
+    case filenameDescending
     case importNewest
+    case importOldest
     case ratingDescending
+    case colorLabel
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .filenameAscending: "按文件名"
+        case .filenameAscending: "文件名（A–Z）"
+        case .filenameDescending: "文件名（Z–A）"
         case .importNewest: "最新导入"
+        case .importOldest: "最早导入"
         case .ratingDescending: "评分优先"
+        case .colorLabel: "按色标"
+        }
+    }
+}
+
+/// Finder-style color labels persisted as `FilmAsset.colorLabel`.
+enum FilmColorLabel: Int, CaseIterable, Identifiable, Sendable {
+    case none = 0
+    case red
+    case orange
+    case yellow
+    case green
+    case blue
+    case purple
+
+    var id: Int { rawValue }
+
+    /// Unknown values from future libraries decode as no label.
+    init(storedValue: Int) {
+        self = FilmColorLabel(rawValue: storedValue) ?? .none
+    }
+
+    var title: String {
+        switch self {
+        case .none: "无色标"
+        case .red: "红色"
+        case .orange: "橙色"
+        case .yellow: "黄色"
+        case .green: "绿色"
+        case .blue: "蓝色"
+        case .purple: "紫色"
+        }
+    }
+
+    /// Lightroom-compatible digit shortcuts for the four most used labels.
+    var keyboardDigit: Character? {
+        switch self {
+        case .red: "6"
+        case .yellow: "7"
+        case .green: "8"
+        case .blue: "9"
+        default: nil
+        }
+    }
+
+    static let labeled: [FilmColorLabel] = allCases.filter { $0 != .none }
+}
+
+enum DevelopmentStateFilter: String, CaseIterable, Identifiable, Sendable {
+    case any
+    case converted
+    case unconverted
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .any: "全部状态"
+        case .converted: "已去色罩"
+        case .unconverted: "原始负片"
+        }
+    }
+}
+
+/// Attribute filters layered on top of the current collection and search.
+struct LibraryFilter: Equatable, Sendable {
+    var minimumRating = 0
+    var colorLabel: FilmColorLabel?
+    var favoritesOnly = false
+    var developmentState: DevelopmentStateFilter = .any
+
+    var isActive: Bool {
+        minimumRating > 0 || colorLabel != nil || favoritesOnly || developmentState != .any
+    }
+
+    var activeCount: Int {
+        [minimumRating > 0, colorLabel != nil, favoritesOnly, developmentState != .any]
+            .filter { $0 }.count
+    }
+
+    func matches(_ asset: FilmAsset) -> Bool {
+        if asset.rating < minimumRating { return false }
+        if let colorLabel, FilmColorLabel(storedValue: asset.colorLabel) != colorLabel { return false }
+        if favoritesOnly, !asset.isFavorite { return false }
+        switch developmentState {
+        case .any: return true
+        case .converted: return asset.isConverted
+        case .unconverted: return !asset.isConverted
         }
     }
 }
@@ -192,6 +351,9 @@ struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
     var createdAt: Date
     var sourceFolder: URL?
     var filmStock: String
+    /// One self-contained calibration for the fixed camera/light setup used by
+    /// this roll. Optional keeps all pre-0.16 libraries source-compatible.
+    var flatFieldProfile: FlatFieldProfile?
     var assets: [FilmAsset]
 
     init(
@@ -200,6 +362,7 @@ struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
         createdAt: Date = .now,
         sourceFolder: URL? = nil,
         filmStock: String = "Kodak Gold 200",
+        flatFieldProfile: FlatFieldProfile? = nil,
         assets: [FilmAsset] = []
     ) {
         self.id = id
@@ -207,6 +370,7 @@ struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
         self.createdAt = createdAt
         self.sourceFolder = sourceFolder
         self.filmStock = filmStock
+        self.flatFieldProfile = flatFieldProfile
         self.assets = assets
     }
 }
@@ -216,12 +380,53 @@ struct ImageMetadata: Sendable, Equatable {
     var pixelHeight = 0
     var camera = "未知相机"
     var lens = "未知镜头"
+    var cameraSerial: String?
+    var lensSerial: String?
+    var focalLengthMM: Double?
+    var apertureFNumber: Double?
+    var exposureTimeSeconds: Double?
+    var isoSpeed: Double?
+    /// ImageIO EXIF orientation before decoding. Pixel dimensions above are
+    /// already normalized to the displayed orientation.
+    var sourceOrientation = 1
     var capturedAt: Date?
 
     var megapixels: String {
         guard pixelWidth > 0, pixelHeight > 0 else { return "—" }
         let value = Double(pixelWidth * pixelHeight) / 1_000_000
         return String(format: "%.1f MP", value)
+    }
+
+    var flatFieldCaptureSignature: FlatFieldCaptureSignature {
+        FlatFieldCaptureSignature(
+            camera: knownValue(camera, placeholder: "未知相机"),
+            cameraSerial: knownValue(cameraSerial),
+            lens: knownValue(lens, placeholder: "未知镜头"),
+            lensSerial: knownValue(lensSerial),
+            focalLengthMM: focalLengthMM,
+            apertureFNumber: apertureFNumber,
+            sourceOrientation: (1...8).contains(sourceOrientation) ? sourceOrientation : nil
+        )
+    }
+
+    /// Frames share an automatic roll film base only within one session.
+    var densityScanSession: DensityScanSession? {
+        let identity = [knownValue(camera, placeholder: "未知相机"), knownValue(cameraSerial)]
+            .compactMap { $0 }
+            .joined(separator: " #")
+        return DensityScanSession(
+            camera: identity,
+            exposureTimeSeconds: exposureTimeSeconds,
+            apertureFNumber: apertureFNumber,
+            isoSpeed: isoSpeed
+        ).identifying
+    }
+
+    private func knownValue(_ value: String?, placeholder: String? = nil) -> String? {
+        guard let value else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != placeholder else { return nil }
+        return trimmed
     }
 }
 

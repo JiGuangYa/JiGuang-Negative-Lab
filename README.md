@@ -1,13 +1,32 @@
 # JiGuang Negative Lab (JNL)
 
-JNL 是一款面向数码相机胶片翻拍的跨平台图库与负片显影工具。当前版本为 `0.14.0`：macOS 端新增点选区域白平衡、径向局部校正与画幅内自动肤色保护；Windows 共享同一空间调整模型、持久化契约和确定性 CPU 参考实现。
+JNL 是一款面向数码相机胶片翻拍的跨平台图库与负片显影工具。当前版本为 `0.17.0` (build 18)：macOS 端以原生 Liquid Glass 重建界面，并加入全图库撤销/重做、拷贝粘贴显影设置、色标与筛选、单键快捷键和分享尺寸导出；Windows 继续共享密度显影、平场、设置同步与导出配方的数据模型和持久化契约。
 
 ## 已实现
 
+### macOS 原生 Liquid Glass 工作区
+
+- 单窗口三栏 `NavigationSplitView`：来源列表（图库、胶卷、智能相簿、回收站，带数量徽标）、可调缩略图大小的接触印样、大图预览；原生检查器栏与统一 Liquid Glass 工具栏，工具栏内置搜索（文件名、胶卷名、胶片型号）。
+- 检查器分为显影、色彩、局部、画幅、信息五页；直方图置顶；滑杆双击恢复默认值。
+- 预览悬浮玻璃控制条：上一张/下一张、旋转/翻转、缩放、评分、色标、收藏；触控板双指平移放大的照片，⌘ 滚动或鼠标滚轮缩放；放大停止后按屏幕像素重新渲染更清晰的细节图（最多 4096 px，回到适合窗口即释放）。
+- 深色（默认）、浅色、跟随系统三种外观，颜色全部为系统语义色并跟随强调色；可选底部胶片条（⌥⌘F），边栏与检查器均可收起。
+- 全图库撤销/重做，连续拖动合并为一步；拷贝/粘贴/选择性粘贴显影设置（⇧⌘C、⇧⌘V、⌥⇧⌘V）。
+- 真实色标（六色）、评分/色标/收藏/显影状态筛选、六种排序。
+- 单键快捷键：← → 浏览、0–5 评分、6–9 色标、. 或 P 收藏、`\` 对比原片、Z 缩放，输入文字时不拦截；完整列表见“帮助 › 快捷键”（⌘/）。
+- 访达“打开方式”、拖到程序坞图标导入；程序坞图标显示导出队列待处理/失败数。
+
+### 显影与图库
+
 - 链接式图库：导入 RAW、JPEG、PNG、HEIC 和 TIFF，不复制大型原片。
 - 原生 RAW 解码：使用 Core Image `CIRAWFilter` 解码 NEF 等常见相机格式。
-- 一键去色罩：自动分析每通道黑白点、中间调与片基颜色，完成负片转正。
-- 自动画幅识别：纯像素检测主体与片基内沿，保存画幅、Dmin/Dmax、片基色、采样数和置信度。
+- 翻拍平场校正：从同一相机/镜头/光圈/对焦/灯箱机位拍摄的无胶片参考图生成低频逐通道增益图，修正暗角和灯面色彩不均。配置随胶卷持久化，可启停、替换或移除。
+- 非破坏平场契约：保留原片，在虚拟画格裁切前应用整幅平场；缩略图、预览与导出使用同一修订，导出队列保存入队时的平场快照。
+- 一键密度显影：默认在线性 RGB 中根据片基 Dmin 与最大密度 Dmax 计算相对光学密度，经指数相纸曲线转正；也可切换到 `0.14 兼容` 显影。
+- Float32 线性分析：保留 8-bit 以下的高密度暗部信号，并稳健过滤异常数值、灰尘与中性高亮齿孔。
+- 色卡校准：用本卷拍下的 24 色 ColorChecker 拟合串色矩阵与三通道反差，修正胶片与相机的串色，可调强度并同步整卷。
+- 双锚点标定：macOS 可直接在未转正的线性原图上点取片基 Dmin 和全曝光片头 Dmax，并将去除空间坐标的实测 RGB 参考同步到固定机位的同卷底片。
+- 稳健的自动锚点：只有贴着图像边缘、均匀且比画面内任何像素都亮的外圈才算片边，紧裁切扫描中的天空、草地或灰背景不会被当作片基；没有片边的画格自动沿用同卷、同一翻拍设置下至少两张一致的片边画格的片基（自动参考，不写入手动标定），都没有时检查器明确提示取样 Dmin。画面最亮处是大面积彩色高光（如晚霞）且有同样明亮的中性高光时，白点改用该中性高光；小块白色和平滑的肤色、天空渐变不会改变白点。
+- 自动画幅识别：纯像素检测主体与片基内沿，保存画幅、自动密度锚点、片基色、采样数和置信度。
 - 可检查分析：在大图上显示自动画幅边界，可随旋转/翻转同步，并支持一键重新分析。
 - 非破坏手动画幅：直接拖动大图四边或使用精确滑杆修正自动识别，结果按照片保存，并可一键恢复原始自动画幅。
 - 长条自动分帧：识别横向/竖向扫描中的纹理画格与低细节帧间隔，输出 2–24 个按阅读顺序排列的边界和置信度。
@@ -16,7 +35,7 @@ JNL 是一款面向数码相机胶片翻拍的跨平台图库与负片显影工�
 - 分帧模板：内置 35mm 6 格、35mm 4 格和 120 3 格，可保存或删除自己翻拍机位的精调布局。
 - 批量长条切片：多选同一机位的原长条后，一次将当前布局应用到全部来源。
 - 无损虚拟画格：原长条永远保留，子画格只记录归一化裁切框；缩略图、去色罩、预览与全尺寸 JPEG/TIFF 导出使用同一边界。
-- 齿孔保留：主画面与外圈片基分开处理，保留暖白齿孔，不裁切画面主体。
+- 齿孔保留：外圈片基与暖白齿孔在全部全局、局部、调色与 LUT 之后最终合成，不受主画面调整污染，也不裁切主体。
 - 非破坏调整：曝光、对比度、高光、阴影、黑白色阶、色温和色调。
 - 区域白平衡：在主体画幅内点选有细节的中性灰/白区域，保存中性点、采样颜色、RGB 增益与可调强度。
 - 径向局部校正：每张照片最多 8 个可羽化椭圆蒙版，可直接拖动中心和半径，并独立调整曝光、对比度、饱和度、冷暖与绿/洋红。
@@ -37,22 +56,22 @@ JNL 是一款面向数码相机胶片翻拍的跨平台图库与负片显影工�
 - 多选：⌘ 增减选择、Shift 连选、⌘A 全选，选择在接触印样和底部胶片条同步。
 - 整卷工作流：所选/本卷批量去色罩，带进度、失败计数和取消。
 - 大图预览：适合窗口、100–600% 缩放、放大后拖动、双击切换，以及未调整原片对比。
-- 非破坏方向调整：90° 左右旋转与水平翻转，可随图库持久保存。
-- 色彩管理导出：JPEG 与 8/16-bit TIFF 可选择 sRGB、Display P3 或 Adobe RGB (1998)，写入匹配的 ICC 配置并自动避免覆盖同名文件。
+- 非破坏方向调整：90° 左右旋转、水平翻转、任意角度拉直（滑杆或沿地平线画线）与垂直/水平梯形校正（修正翻拍时相机与底片不平行），自动裁去空白区域，可随图库持久保存。
+- 色彩管理导出：JPEG 与 8/16-bit TIFF 可选择 sRGB、Display P3 或 Adobe RGB (1998)，写入匹配的 ICC 配置并自动避免覆盖同名文件；可限制长边（6000–1080 px，绝不放大），全分辨率渲染后 Lanczos 降采样；默认写入评分、色标、标题与胶片信息的 XMP 元数据，并支持 {name}/{roll}/{stock}/{seq}/{date}/{rating} 命名模板。
 - 后台导出队列：单张和多选使用同一输出设置，可在独立渲染管线连续执行；任务固定保存当时的调整和 LUT 快照。
 - 可靠任务状态：队列持久化到 `export-queue.json`，支持逐项/全部取消、失败重试、显示结果、清理历史，并在异常退出后自动恢复未完成任务。
-- macOS 27 原生 Liquid Glass 界面。
+- 图库安全：只链接原片；`library.json` 无法读取时保持原文件不动并进入写保护，可从每日 `library.backup.json` 恢复、开始新图库（先保留原文件副本）或只读打开；编辑合并为原子写入并在退出前落盘。
 - 已验证的跨平台核心：`JNLCore` 不依赖 AppKit、SwiftUI 或 Core Image，同一份画幅/片基算法已在 macOS 与 Windows Server 2022 上编译和运行通过。
 - Windows 图像输入：WIC 原生读取 JPEG、PNG、TIFF 等内置格式，并自动使用系统已安装的 DNG/相机 RAW/HEIF/WebP 扩展。
-- 确定性共享显影器：纯 Swift CPU 实现与 macOS 负片内核相同的反相、通道伽马、曲线、降饱和齿孔纸基规则。
+- 确定性共享显影器：纯 Swift CPU 实现同一密度归一化、可选去串扰矩阵、相纸曲线与旧版兼容路径。
 - 统一图像坐标：显式区分 Core Image 与 WIC/PPM 的上下行顺序，所有画幅与齿孔区域都按左下角原点传递。
 - Windows 桌面技术预览：原生 Win32 窗口左侧显示共享显影器的一键去色罩结果，右侧显示自动画幅、置信度、片基采样与 Dmin/Dmax。
-- 交互内存边界：预览取消采用 latest-wins，Core Image 不保留跨帧中间纹理；缩略图真实降采样至 240 像素并使用 96 项 LRU。
-- 跨平台验证器：`jnl-core-cli` 可运行自检和输出 PPM 转正图；Windows 额外支持 `analyze-image` 与 `develop-image`，55 项测试覆盖局部调整、共享导出配方、调色/LUT、胶片建议、任意分帧几何、模板/显影预设文档与 WIC 像素解码。
+- 交互内存边界：预览取消采用 latest-wins，Core Image 不保留跨帧中间纹理；缩略图真实降采样至 240 像素并使用 384 项 LRU；照片位置索引、可见列表、侧栏计数与原片在线状态均有缓存。
+- 跨平台验证器：`jnl-core-cli` 可运行自检和输出 PPM 转正图；114 项共享测试包含色卡校准、梯形与拉直几何、导出命名模板、设置同步、平场校准/量化/行序/兼容性、密度显影、Float32 分析、非循环 C-41 模拟下的片边校验/同卷片基/无色卡渐变/彩色高光白点、旧 JSON 兼容、局部调整、导出配方与长边、调色/LUT 与分帧几何；Windows 再加 3 项 WIC 测试。macOS 另有无界面的图库存储诊断，覆盖撤销/重做、拷贝粘贴、筛选、导航、回收站、延迟保存、同卷片基共享与损坏图库恢复。
 
 ## 运行与构建
 
-需要 macOS 27 与 Swift 6.4 Command Line Tools。
+需要 macOS 27 SDK 与能读取 Swift tools 6.3 包的工具链；当前本地验证使用 macOS 27 与 Apple Swift 6.4 Command Line Tools。
 
 ```bash
 ./scripts/test-core.sh
@@ -61,28 +80,61 @@ xcrun swift run jnl-core-cli self-test
 open "Build/JiGuang Negative Lab.app"
 ```
 
+正式候选包先运行发布预检。默认要求 Git 工作树干净，但仅在 GitHub tag 构建或显式给出 `--require-tag` 时要求 `v<VERSION>` 标签：
+
+```bash
+./scripts/release-preflight.sh --with-public-fixtures
+./scripts/release-preflight.sh --with-public-fixtures --real-raw /path/to/private-sample.NEF --require-tag
+./scripts/package-release.sh
+```
+
+`package-release.sh` 自动强制公开样片、annotated tag、完整预检与独立 SHA-256 文件。`--allow-dirty` 只是本地诊断的显式逃生口，不应用于正式发布。完整策略见 [发布与 macOS CI](docs/releasing.md)。
+
+发布诊断不依赖私人底片。下载固定版本与哈希的 CC0 紧凑样片后，`test-core.sh` 会默认使用真实 Kodak Ektar 100 负片扫描：
+
+```bash
+./scripts/fetch-public-fixtures.sh
+./scripts/test-core.sh
+```
+
+`./scripts/fetch-public-fixtures.sh --full` 只用于手动或夜间内存验证；下载文件位于被 Git 忽略的 `Tests/.fixture-cache` 中。素材来源、许可与校验值见 [Tests/Fixtures/README.md](Tests/Fixtures/README.md) 和 [Tests/Fixtures/manifest.json](Tests/Fixtures/manifest.json)。
+
+公开 fixture 用于解码、通道、Float32 统计与已知数学变换回归；它们不是 JNL 对不同相机/RAW 组合的色度准确性认证。`--real-raw` 只能证明该文件在当前 Core Image/OS 解码栈上完成工程流程。
+
 当前构建是供本机使用的 ad-hoc 签名版本。面向其他 Mac 分发时，还需使用完整 Xcode、Apple Developer 证书和 notarization。
 
 Windows 技术预览由 GitHub Actions 在 Windows Server 2022 上构建。解压后运行 `JiGuangNegativeLabWindows.exe`；当前已可验证原生文件输入、WIC 解码、JNLCore 分析和负片转正预览，但尚不等同于 macOS 完整图库/调整/导出界面。详见 [Windows 技术预览](docs/windows-preview.md)。
+
+macOS GitHub Actions 使用两层托管门禁：`macos-26` 运行可移植核心，`xcode-27` 使用 macOS 27 SDK 编译 app。由于 `xcode-27` 当前宿主仍是 macOS 26，完整 AppKit/Core Image 运行诊断只在本地 macOS 27，或开启仓库变量 `JNL_ENABLE_MACOS27_SELF_HOSTED=true` 后的自托管门禁中执行。
 
 ## 开发缓存
 
 ```bash
 ./scripts/clean-dev-cache.sh
+./scripts/clean-dev-cache.sh --swiftpm
+./scripts/clean-dev-cache.sh --build-products --keep-fixtures
+./scripts/clean-dev-cache.sh --all
 ```
 
-脚本只清理 Swift 构建缓存和 JNL 自身缓存，不删除图库或原始底片。
+默认清理 `.build`、JNL 自身缓存、公开 fixture 缓存与项目内 DerivedData。
+
+界面 QA 可用 `JNL_LIBRARY_PATH`、`JNL_PRESETS_PATH`、`JNL_FILM_STRIP_TEMPLATES_PATH`、`JNL_COLOR_LOOKS_PATH`、`JNL_EXPORT_QUEUE_PATH`、`JNL_EXPORT_DESTINATION_PATH` 与 `JNL_DEFAULTS_SUITE` 把图库、预设、模板、LUT、导出队列、导出目录和偏好设置全部指向隔离位置，正式个人图库与偏好设置不会被读写。`.swiftpm` 和本地 `Build/` 只在显式选项下删除；脚本不删除图库或原始底片。
+
+## 平场拍摄限制
+
+平场不是自动镜头配置库。参考图应移除胶片，并保持与本卷翻拍相同的相机、镜头、光圈、对焦距离、方向和灯箱位置；更换任一项后应重拍。曝光应充足但不剪切，灯面应无胶片、标记或可见纹理。灰尘、刮痕、频闪或与底片不匹配的旋转/长宽比可导致校准被拒绝或产生伪影。
 
 ## 路线图
 
 1. 分帧模板导入/导出、按扫描机位自动推荐，以及批量中逐条自动识别模式。
 2. 为 Windows 技术预览接入原生图库、长条分帧 UI、非破坏调整与高质量导出。
 3. 迁移到预编译 Metal Core Image Kernel，并继续加强非 35mm 翻拍机位的自动画幅分析。
+4. 放大超过 4096 px 上限时改为按可见区域渲染全分辨率图块（当前放大会按屏幕像素重新渲染至最多 4096 px）。
 
 > Windows 当前已具备 WIC 图像/可选 RAW 输入、共享负片显影预览和原生窗口，但尚未达到可日常使用的完整图库与导出软件。
 
 ## 第三方资产
 
-应用图标使用 MIT 许可的 Bootstrap Icons `film` 图标。完整声明见 [Support/ThirdPartyNotices.md](Support/ThirdPartyNotices.md)。
+应用图标是 JNL 原创的分层 Liquid Glass 图标（`Support/AppIcon.icon`，可用 Xcode 的 Icon Composer 编辑，完整 Xcode 构建时由 actool 编译，仅有命令行工具时使用预渲染的 `JNLIcon.icns`）；密度归一化与指数相纸曲线参考了 MIT 许可的 `simple-inversion`。完整声明见 [Support/ThirdPartyNotices.md](Support/ThirdPartyNotices.md)。
 
 跨平台边界与当前限制见 [docs/cross-platform-core.md](docs/cross-platform-core.md)。

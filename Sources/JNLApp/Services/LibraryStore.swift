@@ -29,6 +29,17 @@ struct FilmStripSplitDraft: Identifiable {
     }
 }
 
+private struct RollDensityKey: Hashable {
+    var rollID: UUID
+    var session: DensityScanSession?
+}
+
+private struct RollDensityContribution: Equatable {
+    var base: RGBValue
+    var session: DensityScanSession?
+    var flatFieldRevision: UUID?
+}
+
 private struct ThumbnailRenderFingerprint: Hashable {
     var url: URL
     var isConverted: Bool
@@ -36,16 +47,77 @@ private struct ThumbnailRenderFingerprint: Hashable {
     var analysis: FilmAnalysis?
     var sourceCrop: NormalizedRect?
     var colorLookImportedAt: Date?
+    var flatFieldRenderRevision: UUID?
+    var rollDensityReference: RollDensityReference?
+}
+
+/// Rendered contact-sheet thumbnails, kept apart from `LibraryStore` so that
+/// each finished thumbnail refreshes only the thumbnail views instead of the
+/// whole window (sidebar, inspector, toolbar and menus).
+@MainActor
+final class ThumbnailCache: ObservableObject {
+    @Published var images: [UUID: NSImage] = [:]
+}
+
+/// How the on-screen preview was rendered.
+struct PreviewRenderGeometry: Equatable {
+    var isOriginal = false
+    var straightenDegrees = 0.0
+    var keystoneVertical = 0.0
+    var keystoneHorizontal = 0.0
+
+    init(isOriginal: Bool = false, adjustments: FilmAdjustments? = nil) {
+        self.isOriginal = isOriginal
+        straightenDegrees = adjustments?.resolvedStraightenDegrees ?? 0
+        keystoneVertical = adjustments?.resolvedKeystoneVertical ?? 0
+        keystoneHorizontal = adjustments?.resolvedKeystoneHorizontal ?? 0
+    }
+}
+
+/// Copied development settings waiting to be pasted onto other frames.
+/// Why the catalog could not be opened, and whether a backup can restore it.
+struct LibraryLoadFailure: Equatable {
+    var message: String
+    var backupDate: Date?
+}
+
+struct AdjustmentClipboard: Equatable {
+    var adjustments: FilmAdjustments
+    var sourceWasConverted: Bool
+    var sourceFilename: String
+}
+
+/// One reversible state of the library. Value semantics keep snapshots cheap:
+/// unchanged rolls and assets share storage with the live library.
+private struct LibraryUndoSnapshot: Sendable {
+    var takenAt: Date
+    var rolls: [FilmRoll]
+    /// Undo only ever re-adds LUTs (e.g. after 删除 LUT); it never removes a
+    /// LUT imported later, so the catalog is merged rather than replaced.
+    var colorLooks: [ColorLook]
+    var selectedRollID: UUID?
+    var selectedSection: LibrarySection
+    var selectedAssetID: UUID?
+    var selectedAssetIDs: Set<UUID>
 }
 
 @MainActor
 final class LibraryStore: ObservableObject {
-    @Published var rolls: [FilmRoll] = []
-    @Published var selectedRollID: UUID?
+    @Published var rolls: [FilmRoll] = [] {
+        didSet { libraryContentDidChange() }
+    }
+    @Published var selectedRollID: UUID? {
+        didSet {
+            guard oldValue != selectedRollID else { return }
+            invalidateVisibleAssets()
+            AppDefaults.store.set(selectedRollID?.uuidString, forKey: Self.selectedRollDefaultsKey)
+        }
+    }
     @Published var selectedAssetID: UUID? {
         didSet {
             guard oldValue != selectedAssetID else { return }
             invalidateWhiteBalanceSampling()
+            invalidateDensityReferenceSampling()
             invalidatePreviewRendering()
             // Spatial coordinates and active mask IDs belong to one frame.
             // Clear them immediately, before selection-driven thumbnail awaits.
@@ -55,18 +127,74 @@ final class LibraryStore: ObservableObject {
         }
     }
     @Published var selectedAssetIDs: Set<UUID> = []
-    @Published var selectedSection: LibrarySection = .roll
-    @Published var searchText = ""
-    @Published var sortOrder: AssetSortOrder = .filenameAscending
-    @Published var thumbnails: [UUID: NSImage] = [:]
-    @Published var previewImage: NSImage?
+    @Published var selectedSection: LibrarySection = .roll {
+        didSet { if oldValue != selectedSection { invalidateVisibleAssets() } }
+    }
+    @Published var searchText = "" {
+        didSet {
+            guard oldValue != searchText else { return }
+            invalidateVisibleAssets()
+            trimSelectionToVisible()
+        }
+    }
+    @Published var sortOrder: AssetSortOrder = .filenameAscending {
+        didSet {
+            guard oldValue != sortOrder else { return }
+            invalidateVisibleAssets()
+            AppDefaults.store.set(sortOrder.rawValue, forKey: Self.sortOrderDefaultsKey)
+        }
+    }
+    @Published var libraryFilter = LibraryFilter() {
+        didSet {
+            guard oldValue != libraryFilter else { return }
+            invalidateVisibleAssets()
+            trimSelectionToVisible()
+        }
+    }
+    @Published private(set) var adjustmentClipboard: AdjustmentClipboard?
+    @Published var pasteGroups: AdjustmentSyncGroups = .standard {
+        didSet { AppDefaults.store.set(pasteGroups.rawValue, forKey: Self.pasteGroupsDefaultsKey) }
+    }
+    @Published var isShowingSelectivePaste = false
+    @Published var libraryLoadFailure: LibraryLoadFailure?
+    /// Incremented by the Z shortcut; the preview toggles fit / 2× zoom.
+    @Published var zoomToggleRequest = 0
+    /// Observed only by thumbnail views; see `ThumbnailCache`.
+    let thumbnailCache = ThumbnailCache()
+    var thumbnails: [UUID: NSImage] {
+        get { thumbnailCache.images }
+        set { thumbnailCache.images = newValue }
+    }
+    @Published var previewImage: NSImage? {
+        // Any new or cleared preview supersedes a sharper zoom render.
+        didSet { if previewImage !== oldValue { clearDetailPreview() } }
+    }
+    /// Higher-resolution render of `previewImage` for zoomed inspection.
+    @Published private(set) var detailPreviewImage: NSImage?
     @Published var histogram: HistogramData = .empty
     @Published var metadata = ImageMetadata()
     @Published var filmBase = FilmBaseColor.fallback
     @Published var filmAnalysis: FilmAnalysis?
     @Published var showFilmAnalysisOverlay = false
-    @Published var isEditingFilmAperture = false
-    @Published var spatialEditingMode: SpatialEditingMode = .none
+    @Published var isEditingFilmAperture = false {
+        // Aperture editing shows the level frame; entering or leaving it
+        // must re-render whenever the photo is straightened.
+        didSet { if oldValue != isEditingFilmAperture { refreshPreviewIfGeometryStale() } }
+    }
+    /// Geometry of the preview currently on screen. Overlays and tools map
+    /// against what the user actually sees, even while a re-render is pending.
+    @Published private(set) var renderedPreviewGeometry = PreviewRenderGeometry()
+    @Published var spatialEditingMode: SpatialEditingMode = .none {
+        didSet {
+            // Switching photos, undo or another tool can end chart mode
+            // directly; an in-flight sample must not outlive it.
+            if oldValue == .colorChecker, spatialEditingMode != .colorChecker {
+                colorCheckerTask?.cancel()
+                colorCheckerTask = nil
+                isCalibratingColorChecker = false
+            }
+        }
+    }
     @Published var selectedLocalAdjustmentID: UUID?
     @Published var isRendering = false
     @Published var statusMessage = "准备就绪"
@@ -75,9 +203,29 @@ final class LibraryStore: ObservableObject {
     @Published var isShowingOriginal = false
     @Published var activeColorGradeRange: TonalRange = .midtones
     @Published private(set) var batchState = BatchOperationState.idle
-    @Published private(set) var exportJobs: [ExportJob] = []
-    @Published var exportRecipe = ExportRecipe.standardJPEG
-    @Published var exportDestinationFolder: URL?
+    @Published private(set) var exportJobs: [ExportJob] = [] {
+        didSet { updateDockBadge() }
+    }
+    @Published var exportRecipe = ExportRecipe.standardJPEG {
+        didSet {
+            // Settings › 导出 edits must survive a quit without exporting.
+            guard oldValue != exportRecipe, !isLoadingExportQueue else { return }
+            exportRecipeSaveTask?.cancel()
+            exportRecipeSaveTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(400))
+                guard !Task.isCancelled else { return }
+                self?.exportRecipeSaveTask = nil
+                self?.saveExportQueue()
+            }
+        }
+    }
+    @Published var exportDestinationFolder: URL? {
+        didSet {
+            // QA/diagnostic overrides must never leak into saved preferences.
+            guard ProcessInfo.processInfo.environment["JNL_EXPORT_DESTINATION_PATH"] == nil else { return }
+            AppDefaults.store.set(exportDestinationFolder?.path, forKey: Self.exportFolderDefaultsKey)
+        }
+    }
     @Published var isShowingExportSetup = false
     @Published var isShowingExportQueue = false
     @Published private(set) var customDevelopmentPresets: [DevelopmentPreset] = []
@@ -86,12 +234,25 @@ final class LibraryStore: ObservableObject {
     @Published var activeDevelopmentPresetID: UUID?
     @Published var filmStripSplitDraft: FilmStripSplitDraft?
     @Published private(set) var isAnalyzingFilmStrip = false
+    @Published private(set) var isImportingFlatField = false
 
     let pipeline = ImagePipeline()
     private let exportPipeline = ImagePipeline()
+    /// Separate actor so a slow full-quality zoom render never delays the
+    /// interactive preview behind it.
+    private let detailPipeline = ImagePipeline()
+    private var detailPreviewTask: Task<Void, Never>?
+    private var detailPreviewGeneration = 0
+    private var detailPreviewLongEdge: CGFloat = 0
 
     private var previewTask: Task<Void, Never>?
     private var whiteBalanceTask: Task<Void, Never>?
+    private var densityReferenceTask: Task<Void, Never>?
+    /// ColorChecker corner handles in displayed-preview coordinates, in
+    /// handle order (dark skin, bluish green, black, white).
+    @Published var colorCheckerCorners: [NormalizedPoint] = []
+    @Published private(set) var isCalibratingColorChecker = false
+    private var colorCheckerTask: Task<Void, Never>?
     private var thumbnailTask: Task<Void, Never>?
     private var batchTask: Task<Void, Never>?
     private var exportQueueTask: Task<Void, Never>?
@@ -99,12 +260,71 @@ final class LibraryStore: ObservableObject {
     private var selectionAnchorID: UUID?
     private var previewGeneration = 0
     private var whiteBalanceSampleGeneration = 0
+    private var densityReferenceSampleGeneration = 0
+    private var isDensityReferencePreviewReady = false
     private var thumbnailRequestsInFlight = Set<UUID>()
     private var thumbnailRecency: [UUID] = []
     private var thumbnailFingerprints: [UUID: ThumbnailRenderFingerprint] = [:]
-    private let thumbnailCacheLimit = 96
+    /// Roll bases per roll and scan session, including nil results.
+    private var rollDensityReferenceCache: [RollDensityKey: RollDensityReference?] = [:]
+    /// Film base the selected preview was last rendered with.
+    private var previewDensityBase: RGBValue?
+    /// One visible report per roll/profile revision prevents a broken flat
+    /// field from failing every thumbnail silently without producing an alert
+    /// storm for the rest of the contact sheet.
+    private var reportedFlatFieldThumbnailErrors: [UUID: UUID] = [:]
+    /// Must stay above the number of cells a dense contact sheet plus the
+    /// filmstrip can show at once, otherwise visible cells evict each other.
+    private let thumbnailCacheLimit = 384
+    /// Edits are coalesced into one atomic library write shortly after the
+    /// last change. `flushPendingSave()` runs before the app terminates.
+    private var pendingSaveTask: Task<Void, Never>?
+    private var exportRecipeSaveTask: Task<Void, Never>?
+    /// Set when library.json could not be read; no save may overwrite it.
+    @Published private(set) var isLibraryWriteProtected = false
+    /// Edits were made while write-protected and will be lost on quit.
+    private(set) var hasUnsavedReadOnlyChanges = false
+    /// Kept while write-protected so the recovery alert can be reopened.
+    private var libraryRecoveryInfo: LibraryLoadFailure?
+    private var isLoadingExportQueue = false
+    private var assetLocations: [UUID: AssetLocation] = [:]
+    private var assetLocationsAreValid = false
+    private var isMutatingAssetInPlace = false
+    private var cachedVisibleAssets: [FilmAsset]?
+    private var cachedCounts: LibraryCounts?
+    /// `fileExists` is a syscall that can stall on sleeping or disconnected
+    /// volumes; views ask for it per cell, so answers are cached until the
+    /// app reactivates, a volume mounts/unmounts or a roll is relinked.
+    private var sourceAvailability: [URL: Bool] = [:]
+    private var notificationObservers: [NSObjectProtocol] = []
+
+    /// The key window's undo manager, provided by the root view.
+    weak var undoManager: UndoManager?
+    private var isApplyingUndoSnapshot = false
+    private var lastUndoCoalescingKey: String?
+    private var lastUndoRegistration = Date.distantPast
+
+    static let sortOrderDefaultsKey = "JNLSortOrder"
+    static let selectedRollDefaultsKey = "JNLSelectedRoll"
+    static let exportFolderDefaultsKey = "JNLExportFolder"
+    static let pasteGroupsDefaultsKey = "JNLPasteGroups"
 
     init() {
+        let defaults = AppDefaults.store
+        if let raw = defaults.string(forKey: Self.sortOrderDefaultsKey),
+           let order = AssetSortOrder(rawValue: raw) {
+            sortOrder = order
+        }
+        if defaults.object(forKey: Self.pasteGroupsDefaultsKey) != nil {
+            let groups = AdjustmentSyncGroups(rawValue: defaults.integer(forKey: Self.pasteGroupsDefaultsKey))
+                .intersection(.all)
+            pasteGroups = groups.isEmpty ? .standard : groups
+        }
+        if ProcessInfo.processInfo.environment["JNL_EXPORT_DESTINATION_PATH"] == nil,
+           let path = defaults.string(forKey: Self.exportFolderDefaultsKey) {
+            exportDestinationFolder = URL(fileURLWithPath: path, isDirectory: true)
+        }
+        observeEnvironmentChanges()
         Task { await bootstrap() }
     }
 
@@ -117,14 +337,21 @@ final class LibraryStore: ObservableObject {
         return asset(withID: selectedAssetID)
     }
 
+    /// The photos actions apply to, in display order. See `effectiveSelectionIDs`.
     var selectedAssets: [FilmAsset] {
-        let ids = selectedAssetIDs.isEmpty
-            ? Set(selectedAssetID.map { [$0] } ?? [])
-            : selectedAssetIDs
+        let ids = effectiveSelectionIDs
+        guard !ids.isEmpty else { return [] }
+        let visible = filteredAssets.filter { ids.contains($0.id) }
+        if visible.count == ids.count { return visible }
         return allAssets.filter { ids.contains($0.id) }
     }
 
     var selectedAssetCount: Int { selectedAssets.count }
+
+    /// Read-only lookup of any photo in the library by identity.
+    func asset(id: UUID) -> FilmAsset? {
+        asset(withID: id)
+    }
 
     var builtInDevelopmentPresets: [DevelopmentPreset] {
         DevelopmentPresetCatalog.builtIn
@@ -152,9 +379,57 @@ final class LibraryStore: ObservableObject {
         return customColorLooks.first { $0.id == id }
     }
 
+    /// The roll that owns the selected photo. In cross-roll collections such
+    /// as 全部照片 this differs from the last roll opened in the sidebar.
+    var selectedAssetRoll: FilmRoll? {
+        guard let selectedAssetID, let location = location(of: selectedAssetID) else {
+            return selectedRoll
+        }
+        return rolls[location.roll]
+    }
+
     var selectedFilmStockProfile: FilmStockProfile? {
-        guard let name = selectedRoll?.filmStock else { return nil }
+        guard let name = selectedAssetRoll?.filmStock else { return nil }
         return FilmStockProfileCatalog.profile(named: name)
+    }
+
+    var activeFlatFieldProfile: FlatFieldProfile? {
+        guard let selectedAsset else { return nil }
+        return flatFieldProfile(for: selectedAsset)
+    }
+
+    var activeFlatFieldRevision: UUID? {
+        activeFlatFieldProfile?.effectiveRenderRevision
+    }
+
+    /// Automatic film base shared from the selected photo's roll, if any.
+    var activeRollDensityReference: RollDensityReference? {
+        guard let selectedAsset else { return nil }
+        return rollDensityReference(for: selectedAsset)
+    }
+
+    /// The density anchors the selected photo renders with (manual samples,
+    /// its own border, the roll base or a frame estimate); nil until the
+    /// Float32 density analysis exists.
+    var activeDensityProfile: DensityDevelopmentProfile? {
+        guard let selectedAsset, let filmAnalysis, filmAnalysis.densityStatistics != nil else { return nil }
+        return DensityDevelopmentProfile(
+            analysis: filmAnalysis,
+            calibration: selectedAsset.adjustments.densityCalibration,
+            sourceFlatFieldRevision: activeFlatFieldRevision,
+            rollReference: renderedRollDensityReference(for: selectedAsset)
+        )
+    }
+
+    var densityReferencesNeedFlatFieldResampling: Bool {
+        guard let calibration = selectedAsset?.adjustments.densityCalibration else { return false }
+        return calibration.hasAnyManualReference
+            && !calibration.hasAnyManualReference(for: activeFlatFieldRevision)
+    }
+
+    var neutralWhiteBalanceNeedsFlatFieldResampling: Bool {
+        guard let correction = selectedAsset?.adjustments.neutralWhiteBalance else { return false }
+        return correction.sourceFlatFieldRevision != activeFlatFieldRevision
     }
 
     var filmStockProfiles: [FilmStockProfile] {
@@ -183,6 +458,9 @@ final class LibraryStore: ObservableObject {
     var isSpatialEditing: Bool { spatialEditingMode != .none }
 
     var previewCoordinateMapper: PreviewCoordinateMapper {
+        if renderedPreviewGeometry.isOriginal {
+            return PreviewCoordinateMapper()
+        }
         let adjustments = selectedAsset?.adjustments ?? .neutral
         let viewport: NormalizedRect
         if adjustments.preserveSprockets == false, let aperture = effectiveFilmAperture {
@@ -190,10 +468,17 @@ final class LibraryStore: ObservableObject {
         } else {
             viewport = NormalizedRect(x: 0, y: 0, width: 1, height: 1)
         }
+        let size = previewImage?.size ?? .zero
         return PreviewCoordinateMapper(
             sourceViewport: viewport,
             quarterTurns: adjustments.rotationQuarterTurns ?? 0,
-            horizontallyFlipped: adjustments.isHorizontallyFlipped == true
+            horizontallyFlipped: adjustments.isHorizontallyFlipped == true,
+            straightenDegrees: renderedPreviewGeometry.straightenDegrees,
+            // Geometry correction keeps the aspect ratio, so the rendered
+            // preview's aspect is the oriented image's aspect.
+            displayAspect: size.height > 0 ? Double(size.width / size.height) : 1,
+            keystoneVertical: renderedPreviewGeometry.keystoneVertical,
+            keystoneHorizontal: renderedPreviewGeometry.keystoneHorizontal
         )
     }
 
@@ -226,10 +511,16 @@ final class LibraryStore: ObservableObject {
 
     var batchConversionCandidates: [FilmAsset] {
         guard selectedSection != .trash else { return [] }
-        if selectedAssetIDs.count > 1 {
+        if hasMultipleSelection {
             return selectedAssets.filter { !$0.isConverted && !isSourceMissing($0) }
         }
         return filteredAssets.filter { !$0.isConverted && !isSourceMissing($0) }
+    }
+
+    /// True when more than one visible photo is selected; batch actions then
+    /// apply to the selection instead of the whole collection.
+    var hasMultipleSelection: Bool {
+        effectiveSelectionIDs.count > 1
     }
 
     var isBatchRunning: Bool { batchState.isRunning }
@@ -257,75 +548,126 @@ final class LibraryStore: ObservableObject {
         return Double(finished) / Double(current)
     }
 
+    /// The ordered photos shown in the contact sheet and filmstrip. Views read
+    /// this many times per update, so the result is cached until the library,
+    /// collection, search, filter or sort order changes.
     var filteredAssets: [FilmAsset] {
-        var assets: [FilmAsset]
+        if let cachedVisibleAssets { return cachedVisibleAssets }
+        let assets = computeVisibleAssets()
+        cachedVisibleAssets = assets
+        return assets
+    }
 
+    /// Photos in the current collection before search and attribute filters,
+    /// used to tell "empty collection" apart from "everything filtered out".
+    var unfilteredCollectionCount: Int {
+        collectionAssets().count
+    }
+
+    private func collectionAssets() -> [FilmAsset] {
         switch selectedSection {
         case .roll:
-            assets = selectedRoll?.assets.filter { $0.trashedAt == nil } ?? []
+            selectedRoll?.assets.filter { $0.trashedAt == nil } ?? []
         case .allPhotos:
-            assets = activeAssets
+            activeAssets
         case .recentImports:
-            assets = activeAssets
-                .filter { $0.importedAt >= Date.now.addingTimeInterval(-7 * 24 * 60 * 60) }
-                .sorted { $0.importedAt > $1.importedAt }
+            activeAssets.filter { $0.importedAt >= Date.now.addingTimeInterval(-7 * 24 * 60 * 60) }
         case .favorites:
-            assets = activeAssets.filter(\.isFavorite)
+            activeAssets.filter(\.isFavorite)
         case .unconverted:
-            assets = activeAssets.filter { !$0.isConverted }
+            activeAssets.filter { !$0.isConverted }
         case .missingOriginals:
-            assets = activeAssets.filter(isSourceMissing)
+            activeAssets.filter(isSourceMissing)
         case .recentlyEdited:
-            assets = activeAssets.filter(\.isEdited)
+            activeAssets.filter(\.isEdited)
         case .trash:
-            assets = allAssets.filter { $0.trashedAt != nil }
+            allAssets.filter { $0.trashedAt != nil }
         }
+    }
+
+    private func computeVisibleAssets() -> [FilmAsset] {
+        var assets = collectionAssets()
 
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !query.isEmpty {
-            assets = assets.filter { $0.filename.localizedCaseInsensitiveContains(query) }
+            // Match the filename, or the owning roll's name or film stock.
+            let matchingRollIndices = Set(rolls.indices.filter {
+                rolls[$0].name.localizedCaseInsensitiveContains(query)
+                    || rolls[$0].filmStock.localizedCaseInsensitiveContains(query)
+            })
+            assets = assets.filter { asset in
+                asset.filename.localizedCaseInsensitiveContains(query)
+                    || location(of: asset.id).map { matchingRollIndices.contains($0.roll) } == true
+            }
+        }
+        if libraryFilter.isActive {
+            assets = assets.filter(libraryFilter.matches)
         }
 
         switch sortOrder {
         case .filenameAscending:
             return assets.sorted(by: filenameSortsBefore)
+        case .filenameDescending:
+            return assets.sorted { filenameSortsBefore($1, $0) }
         case .importNewest:
-            return assets.sorted { $0.importedAt > $1.importedAt }
+            return assets.sorted {
+                $0.importedAt == $1.importedAt
+                    ? filenameSortsBefore($0, $1)
+                    : $0.importedAt > $1.importedAt
+            }
+        case .importOldest:
+            return assets.sorted {
+                $0.importedAt == $1.importedAt
+                    ? filenameSortsBefore($0, $1)
+                    : $0.importedAt < $1.importedAt
+            }
         case .ratingDescending:
             return assets.sorted {
                 $0.rating == $1.rating
                     ? filenameSortsBefore($0, $1)
                     : $0.rating > $1.rating
             }
+        case .colorLabel:
+            // Labeled frames first in label order, unlabeled frames last.
+            func rank(_ asset: FilmAsset) -> Int {
+                let label = FilmColorLabel(storedValue: asset.colorLabel)
+                return label == .none ? Int.max : label.rawValue
+            }
+            return assets.sorted {
+                rank($0) == rank($1) ? filenameSortsBefore($0, $1) : rank($0) < rank($1)
+            }
         }
     }
 
-    var allAssetCount: Int {
-        activeAssets.count
-    }
+    var allAssetCount: Int { libraryCounts.all }
+    var favoriteCount: Int { libraryCounts.favorites }
+    var editedCount: Int { libraryCounts.edited }
+    var recentImportCount: Int { libraryCounts.recentImports }
+    var trashCount: Int { libraryCounts.trash }
+    var missingOriginalCount: Int { libraryCounts.missing }
+    var unconvertedCount: Int { libraryCounts.unconverted }
 
-    var favoriteCount: Int {
-        activeAssets.filter(\.isFavorite).count
-    }
-
-    var editedCount: Int {
-        activeAssets.filter(\.isEdited).count
-    }
-
-    var recentImportCount: Int {
-        activeAssets.filter { $0.importedAt >= Date.now.addingTimeInterval(-7 * 24 * 60 * 60) }.count
-    }
-
-    var trashCount: Int {
-        allAssets.filter { $0.trashedAt != nil }.count
-    }
-
-    var missingOriginalCount: Int {
-        activeAssets.filter(isSourceMissing).count
-    }
-
-    var unconvertedCount: Int {
-        activeAssets.filter { !$0.isConverted }.count
+    /// Sidebar badges, computed in one pass and cached with the visible list.
+    private var libraryCounts: LibraryCounts {
+        if let cachedCounts { return cachedCounts }
+        var counts = LibraryCounts()
+        let recentCutoff = Date.now.addingTimeInterval(-7 * 24 * 60 * 60)
+        for roll in rolls {
+            for asset in roll.assets {
+                guard asset.trashedAt == nil else {
+                    counts.trash += 1
+                    continue
+                }
+                counts.all += 1
+                if asset.isFavorite { counts.favorites += 1 }
+                if asset.isEdited { counts.edited += 1 }
+                if !asset.isConverted { counts.unconverted += 1 }
+                if asset.importedAt >= recentCutoff { counts.recentImports += 1 }
+                if isSourceMissing(asset) { counts.missing += 1 }
+            }
+        }
+        cachedCounts = counts
+        return counts
     }
 
     var selectedRollActiveCount: Int {
@@ -333,7 +675,8 @@ final class LibraryStore: ObservableObject {
     }
 
     var collectionTitle: String {
-        selectedSection == .roll ? (selectedRoll?.name ?? "未选择胶卷") : selectedSection.title
+        if rolls.isEmpty, selectedSection == .roll { return "图库" }
+        return selectedSection == .roll ? (selectedRoll?.name ?? "未选择胶卷") : selectedSection.title
     }
 
     private var allAssets: [FilmAsset] {
@@ -350,17 +693,18 @@ final class LibraryStore: ObservableObject {
         loadFilmStripTemplates()
         loadColorLooks()
         loadExportQueue()
-        if loadLibrary() {
-            if !rolls.isEmpty {
-                selectedRollID = selectedRollID ?? rolls.first?.id
-                selectedAssetID = selectedAssetID
-                    ?? selectedRoll?.assets.first(where: { $0.trashedAt == nil })?.id
-            } else {
-                selectedRollID = nil
-                selectedAssetID = nil
-            }
+        loadLibrary()
+        if !rolls.isEmpty {
+            let remembered = AppDefaults.store.string(forKey: Self.selectedRollDefaultsKey)
+                .flatMap(UUID.init(uuidString:))
+            selectedRollID = selectedRollID
+                ?? remembered.flatMap { id in rolls.contains(where: { $0.id == id }) ? id : nil }
+                ?? rolls.first?.id
+            selectedAssetID = selectedAssetID
+                ?? selectedRoll?.assets.first(where: { $0.trashedAt == nil })?.id
         } else {
-            seedPersonalRollIfAvailable()
+            selectedRollID = nil
+            selectedAssetID = nil
         }
         selectedSection = .roll
 
@@ -382,6 +726,8 @@ final class LibraryStore: ObservableObject {
         selectedRollID = id
         selectedSection = .roll
         searchText = ""
+        // Resetting the search may have scheduled a debounced render.
+        invalidatePreviewRendering()
         selectedAssetID = selectedRoll?.assets.first(where: { $0.trashedAt == nil })?.id
         selectedAssetIDs = Set(selectedAssetID.map { [$0] } ?? [])
         selectionAnchorID = selectedAssetID
@@ -399,6 +745,7 @@ final class LibraryStore: ObservableObject {
         invalidateWhiteBalanceSampling()
         selectedSection = section
         searchText = ""
+        invalidatePreviewRendering()
         isShowingOriginal = false
         thumbnails.removeAll(keepingCapacity: true)
 
@@ -469,7 +816,16 @@ final class LibraryStore: ObservableObject {
         await renderSelectedPreview()
     }
 
+    /// Refuses whole-library edits up front while a batch runs, so no panel
+    /// or dialog is filled in only to be discarded.
+    private func refuseDuringBatch(_ action: String) -> Bool {
+        guard isBatchRunning else { return false }
+        showingError = "批量去色罩进行中，请在完成或取消后再\(action)。"
+        return true
+    }
+
     func importWithPanel() {
+        guard !refuseDuringBatch("导入") else { return }
         let panel = NSOpenPanel()
         panel.title = "导入胶片翻拍文件"
         panel.prompt = "导入"
@@ -482,7 +838,127 @@ final class LibraryStore: ObservableObject {
         Task { await importURLs(panel.urls) }
     }
 
+    func importFlatFieldWithPanel() {
+        guard !refuseDuringBatch("导入平场") else { return }
+        guard !isImportingFlatField, let asset = selectedAsset,
+              let rollIndex = rollIndex(containing: asset.id) else {
+            showingError = "请先选择一个胶卷中的照片"
+            return
+        }
+        let panel = NSOpenPanel()
+        panel.title = "导入空白灯箱平场图"
+        panel.prompt = "生成平场"
+        panel.message = "请使用无胶片、同一相机、镜头、光圈、焦距、方向和灯箱拍摄的均匀参考图。"
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        panel.resolvesAliases = true
+        guard panel.runModal() == .OK, let referenceURL = panel.url else { return }
+        guard isSupported(referenceURL) else {
+            showingError = "平场图必须是 JNL 支持的 RAW、TIFF、PNG、HEIC 或 JPEG 图像"
+            return
+        }
+
+        let targetRollID = rolls[rollIndex].id
+        let sourceURLs = Array(Set(rolls[rollIndex].assets.map(\.url)))
+            .sorted { $0.path < $1.path }
+        isImportingFlatField = true
+        statusMessage = "正在分析线性平场…"
+        Task { [weak self] in
+            guard let self else { return }
+            defer { isImportingFlatField = false }
+            do {
+                let profile = try await pipeline.makeFlatFieldProfile(from: referenceURL)
+                var urlsToValidate = sourceURLs
+                var didCommit = false
+                for attempt in 0..<2 {
+                    // This call forces decoder + flat kernel evaluation for
+                    // every original. Nothing is persisted before it succeeds.
+                    try await pipeline.validateFlatFieldProfile(
+                        profile,
+                        for: urlsToValidate
+                    )
+                    guard let currentIndex = rolls.firstIndex(where: { $0.id == targetRollID }) else {
+                        throw ImagePipelineError.flatFieldSourceSetChanged
+                    }
+                    let currentURLs = Array(Set(rolls[currentIndex].assets.map(\.url)))
+                        .sorted { $0.path < $1.path }
+                    if currentURLs != urlsToValidate {
+                        guard attempt == 0 else {
+                            throw ImagePipelineError.flatFieldSourceSetChanged
+                        }
+                        urlsToValidate = currentURLs
+                        continue
+                    }
+                    invalidateDensityReferenceSampling()
+                    invalidateWhiteBalanceSampling()
+                    guard registerUndo("导入平场校正") else { return }
+                    rolls[currentIndex].flatFieldProfile = profile
+                    reportedFlatFieldThumbnailErrors.removeValue(forKey: targetRollID)
+                    saveLibrary()
+                    didCommit = true
+                    break
+                }
+                guard didCommit,
+                      let currentIndex = rolls.firstIndex(where: { $0.id == targetRollID }) else {
+                    throw ImagePipelineError.flatFieldSourceSetChanged
+                }
+                let rollName = rolls[currentIndex].name
+                await refreshFlatFieldRendering(for: targetRollID)
+                statusMessage = "已为“\(rollName)”启用平场校正"
+            } catch {
+                if error is CancellationError { return }
+                showingError = error.localizedDescription
+                statusMessage = "平场校正未应用"
+            }
+        }
+    }
+
+    func setFlatFieldEnabled(_ enabled: Bool) {
+        guard let asset = selectedAsset,
+              let index = rollIndex(containing: asset.id),
+              rolls[index].flatFieldProfile != nil else { return }
+        let rollID = rolls[index].id
+        invalidateDensityReferenceSampling()
+        invalidateWhiteBalanceSampling()
+        guard registerUndo(enabled ? "启用平场校正" : "暂停平场校正") else { return }
+        rolls[index].flatFieldProfile?.setEnabled(enabled)
+        reportedFlatFieldThumbnailErrors.removeValue(forKey: rollID)
+        saveLibrary()
+        Task { [weak self] in
+            guard let self else { return }
+            await refreshFlatFieldRendering(for: rollID)
+            statusMessage = enabled ? "已启用本卷平场校正" : "已暂停本卷平场校正"
+        }
+    }
+
+    func removeFlatFieldWithConfirmation() {
+        guard let asset = selectedAsset,
+              let index = rollIndex(containing: asset.id),
+              let profile = rolls[index].flatFieldProfile else { return }
+        let alert = NSAlert()
+        alert.messageText = "移除本卷平场校正？"
+        alert.informativeText = "将移除由“\(profile.sourceFilename)”生成的校正网格，不会删除任何原片或参考图。"
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "移除平场")
+        alert.addButton(withTitle: "取消")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let rollID = rolls[index].id
+        invalidateDensityReferenceSampling()
+        invalidateWhiteBalanceSampling()
+        guard registerUndo("移除平场校正") else { return }
+        rolls[index].flatFieldProfile = nil
+        reportedFlatFieldThumbnailErrors.removeValue(forKey: rollID)
+        saveLibrary()
+        Task { [weak self] in
+            guard let self else { return }
+            await refreshFlatFieldRendering(for: rollID)
+            statusMessage = "已移除本卷平场校正"
+        }
+    }
+
     func importURLs(_ urls: [URL]) async {
+        guard !refuseDuringBatch("导入") else { return }
         let files = urls.flatMap(expandURL).filter(isSupported)
         guard !files.isEmpty else {
             showingError = "没有找到支持的 RAW、JPEG、PNG、HEIC 或 TIFF 文件。"
@@ -494,6 +970,7 @@ final class LibraryStore: ObservableObject {
         let assets = files.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
             .map { FilmAsset(url: $0) }
         let roll = FilmRoll(name: rollName, sourceFolder: sourceFolder, assets: assets)
+        guard registerUndo("导入胶片") else { return }
         rolls.append(roll)
         selectedRollID = roll.id
         selectedSection = .roll
@@ -539,7 +1016,10 @@ final class LibraryStore: ObservableObject {
             guard let self else { return }
             defer { isAnalyzingFilmStrip = false }
             do {
-                let analyzed = try await pipeline.analyzeFilmStrip(for: asset)
+                let analyzed = try await pipeline.analyzeFilmStrip(
+                    for: asset,
+                    flatFieldProfile: flatFieldProfile(for: asset)
+                )
                 guard self.asset(withID: asset.id) != nil else { return }
                 filmStripSplitDraft = FilmStripSplitDraft(
                     sourceAssetID: asset.id,
@@ -589,6 +1069,7 @@ final class LibraryStore: ObservableObject {
         var removedIDs = Set<UUID>()
         var createdChildren: [FilmAsset] = []
         var affectedRollIDs = Set<UUID>()
+        guard registerUndo("分割长条底片") else { return }
 
         for sourceID in uniqueSourceIDs {
             guard
@@ -708,17 +1189,19 @@ final class LibraryStore: ObservableObject {
     }
 
     func convertSelected() {
-        guard selectedSection != .trash else { return }
+        guard selectedSection != .trash, selectedAsset != nil else { return }
         invalidateWhiteBalanceSampling()
         isShowingOriginal = false
         isEditingFilmAperture = false
         finishSpatialEditing(silent: true)
+        guard registerUndo("一键去色罩") else { return }
         mutateSelectedAsset { asset in
-            asset.filmAnalysis = nil
+            asset.filmAnalysis?.densityStatistics = nil
+            asset.adjustments.negativeConversionMethod = .densityV1
             asset.isConverted = true
             asset.isEdited = true
         }
-        filmAnalysis = nil
+        filmAnalysis?.densityStatistics = nil
         syncActiveDevelopmentPreset()
         statusMessage = "正在分析片基色罩…"
         schedulePreviewRender()
@@ -729,8 +1212,9 @@ final class LibraryStore: ObservableObject {
         invalidateWhiteBalanceSampling()
         isEditingFilmAperture = false
         finishSpatialEditing(silent: true)
-        mutateAsset(asset.id) { $0.filmAnalysis = nil }
-        filmAnalysis = nil
+        guard registerUndo("重新分析画幅与片基") else { return }
+        mutateAsset(asset.id) { $0.filmAnalysis?.densityStatistics = nil }
+        filmAnalysis?.densityStatistics = nil
         showFilmAnalysisOverlay = true
         saveLibrary()
         statusMessage = "正在重新识别画幅与片基…"
@@ -740,14 +1224,13 @@ final class LibraryStore: ObservableObject {
     }
 
     func resetSelected() {
-        let ids = selectedAssetIDs.isEmpty
-            ? Set(selectedAssetID.map { [$0] } ?? [])
-            : selectedAssetIDs
+        let ids = effectiveSelectionIDs
         guard !ids.isEmpty else { return }
         invalidateWhiteBalanceSampling()
         isShowingOriginal = false
         isEditingFilmAperture = false
         finishSpatialEditing(silent: true)
+        guard registerUndo(ids.count > 1 ? "重置 \(ids.count) 张" : "重置调整") else { return }
 
         for id in ids {
             mutateAsset(id) { asset in
@@ -769,14 +1252,235 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    func setExposure(_ value: Double) { updateAdjustment(\.exposure, value) }
-    func setContrast(_ value: Double) { updateAdjustment(\.contrast, value) }
-    func setHighlights(_ value: Double) { updateAdjustment(\.highlights, value) }
-    func setShadows(_ value: Double) { updateAdjustment(\.shadows, value) }
-    func setWhites(_ value: Double) { updateAdjustment(\.whites, value) }
-    func setBlacks(_ value: Double) { updateAdjustment(\.blacks, value) }
-    func setTemperature(_ value: Double) { updateAdjustment(\.temperature, value) }
-    func setTint(_ value: Double) { updateAdjustment(\.tint, value) }
+    func setExposure(_ value: Double) { updateAdjustment(\.exposure, value, actionName: "曝光") }
+    func setContrast(_ value: Double) { updateAdjustment(\.contrast, value, actionName: "对比度") }
+    func setHighlights(_ value: Double) { updateAdjustment(\.highlights, value, actionName: "高光") }
+    func setShadows(_ value: Double) { updateAdjustment(\.shadows, value, actionName: "阴影") }
+    func setWhites(_ value: Double) { updateAdjustment(\.whites, value, actionName: "白色色阶") }
+    func setBlacks(_ value: Double) { updateAdjustment(\.blacks, value, actionName: "黑色色阶") }
+    func setTemperature(_ value: Double) { updateAdjustment(\.temperature, value, actionName: "色温") }
+    func setTint(_ value: Double) { updateAdjustment(\.tint, value, actionName: "色调") }
+
+    func setNegativeConversionMethod(_ method: NegativeConversionMethod) {
+        guard selectedSection != .trash, let selectedAsset else { return }
+        invalidateDensityReferenceSampling()
+        invalidateWhiteBalanceSampling()
+        isShowingOriginal = false
+        finishSpatialEditing(silent: true)
+        guard registerUndo("切换显影方法") else { return }
+        mutateAsset(selectedAsset.id) { asset in
+            asset.adjustments.negativeConversionMethod = method
+            asset.isEdited = true
+        }
+        filmAnalysis = selectedAsset.filmAnalysis
+        thumbnails.removeValue(forKey: selectedAsset.id)
+        saveLibrary()
+        schedulePreviewRender()
+        statusMessage = method == .densityV1 ? "已切换为 JNL 密度显影" : "已切换为 0.14 兼容显影"
+    }
+
+    func beginDensityFilmBaseSampling() {
+        beginDensityReferenceSampling(mode: .densityFilmBase)
+    }
+
+    func beginDensityMaximumSampling() {
+        beginDensityReferenceSampling(mode: .densityMaximum)
+    }
+
+    private func beginDensityReferenceSampling(mode: SpatialEditingMode) {
+        guard
+            mode == .densityFilmBase || mode == .densityMaximum,
+            selectedSection != .trash,
+            let asset = selectedAsset,
+            asset.isConverted,
+            !isSourceMissing(asset)
+        else {
+            showingError = "请先选择并转换一张可用底片"
+            return
+        }
+        invalidateWhiteBalanceSampling()
+        invalidateDensityReferenceSampling()
+        isEditingFilmAperture = false
+        selectedLocalAdjustmentID = nil
+        // Display the untouched full scan so border/leader points remain
+        // visible even when the positive preview normally crops the aperture.
+        isShowingOriginal = true
+        isDensityReferencePreviewReady = false
+        spatialEditingMode = mode
+        schedulePreviewRender()
+        statusMessage = mode == .densityFilmBase
+            ? "点选未曝光、均匀的橙色透明片基（Dmin）"
+            : "点选充分曝光的黑色片头或最密区域（Dmax）"
+    }
+
+    func requestDensityReferenceSample(at point: NormalizedPoint) {
+        guard
+            let asset = selectedAsset,
+            asset.isConverted,
+            selectedSection != .trash,
+            isShowingOriginal,
+            isDensityReferencePreviewReady,
+            spatialEditingMode == .densityFilmBase || spatialEditingMode == .densityMaximum
+        else {
+            if spatialEditingMode == .densityFilmBase || spatialEditingMode == .densityMaximum {
+                statusMessage = "正在准备未调整原片，请稍候再点取"
+            }
+            return
+        }
+        let mode = spatialEditingMode
+        let flatFieldProfileSnapshot = flatFieldProfile(for: asset)
+        let flatFieldRevision = flatFieldProfileSnapshot?.effectiveRenderRevision
+        densityReferenceTask?.cancel()
+        densityReferenceSampleGeneration &+= 1
+        let generation = densityReferenceSampleGeneration
+        statusMessage = "正在读取线性密度参考…"
+        densityReferenceTask = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            await self?.sampleDensityReference(
+                at: point,
+                mode: mode,
+                generation: generation,
+                snapshot: asset,
+                flatFieldProfileSnapshot: flatFieldProfileSnapshot,
+                expectedFlatFieldRevision: flatFieldRevision
+            )
+        }
+    }
+
+    private func sampleDensityReference(
+        at point: NormalizedPoint,
+        mode: SpatialEditingMode,
+        generation: Int,
+        snapshot asset: FilmAsset,
+        flatFieldProfileSnapshot: FlatFieldProfile?,
+        expectedFlatFieldRevision: UUID?
+    ) async {
+        guard isCurrentDensityReferenceSample(
+            generation,
+            mode: mode,
+            snapshot: asset,
+            expectedFlatFieldRevision: expectedFlatFieldRevision
+        ) else { return }
+        do {
+            let reference = try await pipeline.sampleDensityReference(
+                for: asset,
+                at: point,
+                flatFieldProfile: flatFieldProfileSnapshot
+            )
+            guard reference.sourceFlatFieldRevision == expectedFlatFieldRevision,
+                  isCurrentDensityReferenceSample(
+                    generation,
+                    mode: mode,
+                    snapshot: asset,
+                    expectedFlatFieldRevision: expectedFlatFieldRevision
+                  ) else { return }
+            var calibration = asset.adjustments.densityCalibration ?? DensityCalibration()
+            if mode == .densityFilmBase {
+                calibration.filmBase = reference
+            } else {
+                calibration.maximumDensity = reference
+            }
+            guard densityCalibrationIsPlausible(
+                calibration,
+                flatFieldRevision: expectedFlatFieldRevision
+            ) else {
+                showingError = "Dmin 必须比 Dmax 更透亮；请分别选择橙色透明片基和充分曝光的深色片头"
+                statusMessage = "密度参考未应用"
+                return
+            }
+            guard registerUndo(mode == .densityFilmBase ? "Dmin 片基取样" : "Dmax 片头取样") else {
+                finishSpatialEditing(silent: true)
+                return
+            }
+            mutateAsset(asset.id) { storedAsset in
+                storedAsset.adjustments.negativeConversionMethod = .densityV1
+                storedAsset.adjustments.densityCalibration = calibration
+                storedAsset.isEdited = true
+            }
+            thumbnails.removeValue(forKey: asset.id)
+            isDensityReferencePreviewReady = false
+            isShowingOriginal = false
+            spatialEditingMode = .none
+            saveLibrary()
+            await renderSelectedPreview()
+            guard generation == densityReferenceSampleGeneration,
+                  selectedAssetID == asset.id,
+                  let current = self.asset(withID: asset.id),
+                  flatFieldProfile(for: current)?.effectiveRenderRevision
+                    == expectedFlatFieldRevision else { return }
+            statusMessage = mode == .densityFilmBase ? "Dmin 片基参考已保存" : "Dmax 最大密度参考已保存"
+        } catch {
+            if error is CancellationError { return }
+            guard isCurrentDensityReferenceSample(
+                generation,
+                mode: mode,
+                snapshot: asset,
+                expectedFlatFieldRevision: expectedFlatFieldRevision
+            ) else { return }
+            showingError = error.localizedDescription
+            statusMessage = "密度参考未应用，请重新取样"
+        }
+    }
+
+    func clearDensityCalibration() {
+        guard selectedAsset?.adjustments.densityCalibration != nil else { return }
+        invalidateDensityReferenceSampling()
+        isShowingOriginal = false
+        guard registerUndo("恢复自动密度参考") else { return }
+        mutateSelectedAsset { asset in
+            // A ColorChecker calibration is independent of the Dmin/Dmax
+            // samples and survives returning to automatic anchors.
+            var kept = asset.adjustments.densityCalibration
+            kept?.filmBase = nil
+            kept?.maximumDensity = nil
+            if kept?.hasColorChartCalibration != true {
+                kept = kept?.settingColorChart(matrix: nil, channelSlope: nil, strength: nil, fit: nil)
+            }
+            asset.adjustments.densityCalibration = kept?.isEmpty == false ? kept : nil
+            asset.isEdited = true
+        }
+        spatialEditingMode = .none
+        schedulePreviewRender()
+        statusMessage = "已恢复自动密度参考"
+    }
+
+    func synchronizeDensityCalibrationToCurrentRoll() {
+        guard
+            let source = selectedAsset,
+            let calibration = source.adjustments.densityCalibration,
+            calibration.hasAnyManualReference(for: activeFlatFieldRevision),
+            let rollIndex = rolls.firstIndex(where: { $0.assets.contains(where: { $0.id == source.id }) })
+        else { return }
+        let sharedBase = calibration.filmBaseReference(for: activeFlatFieldRevision)?.withoutSpatialMarker()
+        let sharedMaximum = calibration.maximumDensityReference(for: activeFlatFieldRevision)?.withoutSpatialMarker()
+        let ids = rolls[rollIndex].assets.map(\.id)
+        guard registerUndo("同步密度参考到整卷") else { return }
+        for id in ids {
+            mutateAsset(id) { asset in
+                asset.adjustments.negativeConversionMethod = .densityV1
+                // Keep the visible markers on the source frame; coordinates
+                // are removed only from the other frames in the roll. Only
+                // Dmin/Dmax travel: each frame keeps its own chart calibration.
+                if id == source.id {
+                    asset.adjustments.densityCalibration = calibration
+                } else {
+                    var target = asset.adjustments.densityCalibration ?? DensityCalibration()
+                    target.filmBase = sharedBase
+                    target.maximumDensity = sharedMaximum
+                    asset.adjustments.densityCalibration = target.isEmpty ? nil : target
+                }
+                asset.isEdited = true
+            }
+            thumbnails.removeValue(forKey: id)
+        }
+        saveLibrary()
+        Task { [weak self] in
+            guard let self else { return }
+            await loadThumbnails()
+            await renderSelectedPreview()
+            statusMessage = "已将密度参考同步到当前胶卷 \(ids.count) 张（同一灯源与相机曝光）"
+        }
+    }
 
     func beginNeutralWhiteBalanceSampling() {
         guard
@@ -788,8 +1492,10 @@ final class LibraryStore: ObservableObject {
             return
         }
         invalidateWhiteBalanceSampling()
+        invalidateDensityReferenceSampling()
         isShowingOriginal = false
         isEditingFilmAperture = false
+        refreshPreviewIfGeometryStale()
         spatialEditingMode = .neutralWhiteBalance
         statusMessage = "在主体画幅内点选有细节的中性灰或白色区域"
     }
@@ -804,13 +1510,19 @@ final class LibraryStore: ObservableObject {
         whiteBalanceTask?.cancel()
         whiteBalanceSampleGeneration &+= 1
         let generation = whiteBalanceSampleGeneration
+        let flatFieldProfileSnapshot = flatFieldProfile(for: asset)
+        let flatFieldRevision = flatFieldProfileSnapshot?.effectiveRenderRevision
+        let rollDensityReferenceSnapshot = renderedRollDensityReference(for: asset)
         statusMessage = "正在分析中性区域…"
         whiteBalanceTask = Task { [weak self] in
             guard !Task.isCancelled else { return }
             await self?.sampleNeutralWhiteBalance(
                 at: point,
                 generation: generation,
-                snapshot: asset
+                snapshot: asset,
+                flatFieldProfileSnapshot: flatFieldProfileSnapshot,
+                rollDensityReferenceSnapshot: rollDensityReferenceSnapshot,
+                expectedFlatFieldRevision: flatFieldRevision
             )
         }
     }
@@ -818,17 +1530,36 @@ final class LibraryStore: ObservableObject {
     private func sampleNeutralWhiteBalance(
         at point: NormalizedPoint,
         generation: Int,
-        snapshot asset: FilmAsset
+        snapshot asset: FilmAsset,
+        flatFieldProfileSnapshot: FlatFieldProfile?,
+        rollDensityReferenceSnapshot: RollDensityReference?,
+        expectedFlatFieldRevision: UUID?
     ) async {
-        guard !Task.isCancelled, isCurrentWhiteBalanceSample(generation, snapshot: asset) else {
+        guard !Task.isCancelled,
+              isCurrentWhiteBalanceSample(
+                generation,
+                snapshot: asset,
+                expectedFlatFieldRevision: expectedFlatFieldRevision
+              ) else {
             return
         }
         do {
             let correction = try await pipeline.sampleNeutralWhiteBalance(
                 for: asset,
-                at: point
+                at: point,
+                flatFieldProfile: flatFieldProfileSnapshot,
+                rollDensityReference: rollDensityReferenceSnapshot
             )
-            guard isCurrentWhiteBalanceSample(generation, snapshot: asset) else { return }
+            guard correction.sourceFlatFieldRevision == expectedFlatFieldRevision,
+                  isCurrentWhiteBalanceSample(
+                    generation,
+                    snapshot: asset,
+                    expectedFlatFieldRevision: expectedFlatFieldRevision
+                  ) else { return }
+            guard registerUndo("区域白平衡取样") else {
+                finishSpatialEditing(silent: true)
+                return
+            }
             mutateAsset(asset.id) { storedAsset in
                 storedAsset.adjustments.neutralWhiteBalance = correction
                 storedAsset.isEdited = true
@@ -837,11 +1568,19 @@ final class LibraryStore: ObservableObject {
             spatialEditingMode = .none
             saveLibrary()
             await renderSelectedPreview()
-            guard generation == whiteBalanceSampleGeneration else { return }
+            guard generation == whiteBalanceSampleGeneration,
+                  selectedAssetID == asset.id,
+                  let current = self.asset(withID: asset.id),
+                  flatFieldProfile(for: current)?.effectiveRenderRevision
+                    == expectedFlatFieldRevision else { return }
             statusMessage = "区域白平衡已取样并保存"
         } catch {
             if error is CancellationError { return }
-            guard isCurrentWhiteBalanceSample(generation, snapshot: asset) else { return }
+            guard isCurrentWhiteBalanceSample(
+                generation,
+                snapshot: asset,
+                expectedFlatFieldRevision: expectedFlatFieldRevision
+            ) else { return }
             showingError = error.localizedDescription
             statusMessage = "取样未应用，请重新选择中性区域"
         }
@@ -855,7 +1594,12 @@ final class LibraryStore: ObservableObject {
 
     func setNeutralWhiteBalanceStrength(_ value: Double) {
         guard var correction = selectedAsset?.adjustments.neutralWhiteBalance else { return }
-        correction.strength = min(1, max(0, value))
+        let strength = min(1, max(0, value))
+        guard abs(strength - correction.strength) > 0.000_001 else { return }
+        correction.strength = strength
+        if let selectedAssetID {
+            guard registerUndo("区域白平衡强度", coalescing: "wb-strength|\(selectedAssetID)") else { return }
+        }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             asset.adjustments.neutralWhiteBalance = correction
@@ -867,6 +1611,7 @@ final class LibraryStore: ObservableObject {
     func clearNeutralWhiteBalance() {
         guard selectedAsset?.adjustments.neutralWhiteBalance != nil else { return }
         isShowingOriginal = false
+        guard registerUndo("移除区域白平衡") else { return }
         mutateSelectedAsset { asset in
             asset.adjustments.neutralWhiteBalance = nil
             asset.isEdited = true
@@ -899,6 +1644,7 @@ final class LibraryStore: ObservableObject {
         )
         isShowingOriginal = false
         isEditingFilmAperture = false
+        guard registerUndo("添加径向蒙版") else { return }
         mutateSelectedAsset { storedAsset in
             storedAsset.adjustments.localAdjustments = current + [adjustment]
             storedAsset.isEdited = true
@@ -917,18 +1663,33 @@ final class LibraryStore: ObservableObject {
         spatialEditingMode = .radialMask
         isEditingFilmAperture = false
         isShowingOriginal = false
+        refreshPreviewIfGeometryStale()
         statusMessage = "正在编辑局部蒙版"
     }
 
     func finishSpatialEditing(silent: Bool = false) {
         guard spatialEditingMode != .none || selectedLocalAdjustmentID != nil else { return }
+        let finishedMode = spatialEditingMode
         invalidateWhiteBalanceSampling()
+        invalidateDensityReferenceSampling()
         spatialEditingMode = .none
-        if !silent { statusMessage = "局部校正已保存" }
+        if finishedMode == .densityFilmBase || finishedMode == .densityMaximum {
+            isShowingOriginal = false
+            schedulePreviewRender()
+        }
+        if !silent {
+            switch finishedMode {
+            case .densityFilmBase, .densityMaximum: statusMessage = "已取消密度取样"
+            case .straightenLine: statusMessage = "已取消画线拉直"
+            case .colorChecker: statusMessage = "已取消色卡校准"
+            default: statusMessage = "局部校正已保存"
+            }
+        }
     }
 
     func removeSelectedLocalAdjustment() {
         guard let id = selectedLocalAdjustmentID else { return }
+        guard registerUndo("删除径向蒙版") else { return }
         mutateSelectedAsset { asset in
             var entries = asset.adjustments.resolvedLocalAdjustments
             entries.removeAll { $0.id == id }
@@ -998,6 +1759,10 @@ final class LibraryStore: ObservableObject {
     }
 
     func setSkinProtection(_ value: Double) {
+        guard let selectedAssetID,
+              let current = selectedAsset?.adjustments.resolvedSkinProtection,
+              abs(min(1, max(0, value)) - current) > 0.000_001 else { return }
+        guard registerUndo("肤色保护", coalescing: "skin|\(selectedAssetID)") else { return }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             let safe = min(1, max(0, value))
@@ -1026,6 +1791,8 @@ final class LibraryStore: ObservableObject {
     }
 
     func resetColorGrading() {
+        guard selectedAsset?.adjustments.resolvedColorGrading.isNeutral == false else { return }
+        guard registerUndo("重置三向调色") else { return }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             asset.adjustments.colorGrading = nil
@@ -1038,12 +1805,13 @@ final class LibraryStore: ObservableObject {
     func setSelectedFilmStock(_ profileID: String) {
         guard
             let profile = FilmStockProfileCatalog.profile(id: profileID),
-            let selectedRollID,
-            let index = rolls.firstIndex(where: { $0.id == selectedRollID })
+            let rollID = selectedAssetRoll?.id,
+            let index = rolls.firstIndex(where: { $0.id == rollID })
         else { return }
+        guard registerUndo("设置胶片型号") else { return }
         rolls[index].filmStock = profile.name
         saveLibrary()
-        statusMessage = "当前胶卷已标记为 \(profile.name)"
+        statusMessage = "“\(rolls[index].name)”已标记为 \(profile.name)"
     }
 
     func applySelectedFilmStockRecommendation() {
@@ -1051,6 +1819,7 @@ final class LibraryStore: ObservableObject {
         let ids = effectiveSelectionIDs
         guard !ids.isEmpty else { return }
         isShowingOriginal = false
+        guard registerUndo("应用胶片型号建议") else { return }
         for id in ids {
             mutateAsset(id) { asset in
                 let currentLookID = asset.adjustments.colorLookID
@@ -1078,6 +1847,7 @@ final class LibraryStore: ObservableObject {
         if let id, !customColorLooks.contains(where: { $0.id == id }) { return }
         let ids = effectiveSelectionIDs
         guard !ids.isEmpty else { return }
+        guard registerUndo(id == nil ? "移除 LUT" : "应用 LUT") else { return }
         for assetID in ids {
             mutateAsset(assetID) { asset in
                 asset.adjustments.colorLookID = id
@@ -1148,6 +1918,7 @@ final class LibraryStore: ObservableObject {
         alert.addButton(withTitle: "删除 LUT")
         alert.addButton(withTitle: "取消")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard registerUndo("删除 LUT") else { return }
 
         customColorLooks.removeAll { $0.id == look.id }
         for rollIndex in rolls.indices {
@@ -1168,11 +1939,11 @@ final class LibraryStore: ObservableObject {
     }
 
     func setPreserveSprockets(_ value: Bool) {
-        updateAdjustment(\.preserveSprockets, value)
+        updateAdjustment(\.preserveSprockets, value, actionName: value ? "保留齿孔" : "裁去齿孔")
     }
 
     func setBorderTone(_ value: BorderTone) {
-        updateAdjustment(\.borderTone, value)
+        updateAdjustment(\.borderTone, value, actionName: "边框色调")
     }
 
     func applyDevelopmentPreset(_ id: UUID) {
@@ -1186,6 +1957,7 @@ final class LibraryStore: ObservableObject {
 
         isShowingOriginal = false
         isEditingFilmAperture = false
+        guard registerUndo("应用显影预设") else { return }
         for assetID in ids {
             mutateAsset(assetID) { asset in
                 asset.adjustments = asset.adjustments.applyingPreset(preset.adjustments)
@@ -1312,6 +2084,8 @@ final class LibraryStore: ObservableObject {
         finishSpatialEditing(silent: true)
         showFilmAnalysisOverlay = true
         isEditingFilmAperture = true
+        // Edges are edited on the level, uncropped frame so all four handles
+        // stay reachable whatever the straighten angle (see the didSet).
         statusMessage = "拖动画幅边界，或使用右侧四边滑杆"
     }
 
@@ -1329,8 +2103,17 @@ final class LibraryStore: ObservableObject {
             selectedSection != .trash
         else { return }
 
+        // A click on an edge handle without dragging must not turn an
+        // automatic aperture into a "manual" one or add an undo step.
+        var proposed = analysis
+        proposed.setManualAperture(aperture)
+        guard !proposed.effectiveAperture.isApproximatelyEqual(to: analysis.effectiveAperture) else { return }
         invalidateWhiteBalanceSampling()
+        guard registerUndo("手动画幅", coalescing: "aperture|\(asset.id)") else { return }
         analysis.setManualAperture(aperture)
+        if asset.adjustments.resolvedNegativeConversionMethod == .densityV1 {
+            analysis.densityStatistics = nil
+        }
         filmAnalysis = analysis
         isShowingOriginal = false
         showFilmAnalysisOverlay = true
@@ -1376,7 +2159,11 @@ final class LibraryStore: ObservableObject {
         else { return }
 
         invalidateWhiteBalanceSampling()
+        guard registerUndo("恢复自动画幅") else { return }
         analysis.setManualAperture(nil)
+        if asset.adjustments.resolvedNegativeConversionMethod == .densityV1 {
+            analysis.densityStatistics = nil
+        }
         filmAnalysis = analysis
         isEditingFilmAperture = false
         showFilmAnalysisOverlay = true
@@ -1403,10 +2190,27 @@ final class LibraryStore: ObservableObject {
     }
 
     func rotateSelection(clockwise: Bool) {
-        let delta = clockwise ? 1 : -1
+        guard !effectiveSelectionIDs.isEmpty else { return }
+        guard registerUndo(clockwise ? "顺时针旋转" : "逆时针旋转") else { return }
         updateSelectedAssets { asset in
+            // The quarter turn renders before the mirror, so a mirrored frame
+            // needs the opposite turn to rotate the way the button says.
+            let mirrored = asset.adjustments.isHorizontallyFlipped == true
+            let delta = clockwise != mirrored ? 1 : -1
             let current = asset.adjustments.rotationQuarterTurns ?? 0
             asset.adjustments.rotationQuarterTurns = ((current + delta) % 4 + 4) % 4
+            // Keystone is defined on screen, so a quarter turn moves it with
+            // the content: the former top becomes the right (clockwise) or
+            // the left (counter-clockwise) edge.
+            let vertical = asset.adjustments.keystoneVertical
+            let horizontal = asset.adjustments.keystoneHorizontal
+            if clockwise {
+                asset.adjustments.keystoneVertical = horizontal
+                asset.adjustments.keystoneHorizontal = vertical.map { -$0 }
+            } else {
+                asset.adjustments.keystoneVertical = horizontal.map { -$0 }
+                asset.adjustments.keystoneHorizontal = vertical
+            }
             asset.isEdited = true
         }
         syncActiveDevelopmentPreset()
@@ -1414,8 +2218,14 @@ final class LibraryStore: ObservableObject {
     }
 
     func flipSelectionHorizontally() {
+        guard !effectiveSelectionIDs.isEmpty else { return }
+        guard registerUndo("水平翻转") else { return }
         updateSelectedAssets { asset in
             asset.adjustments.isHorizontallyFlipped = !(asset.adjustments.isHorizontallyFlipped ?? false)
+            // Straightening runs after the flip, so mirror its direction too;
+            // otherwise a levelled horizon would tilt by twice the angle.
+            asset.adjustments.straightenDegrees = asset.adjustments.straightenDegrees.map { -$0 }
+            asset.adjustments.keystoneHorizontal = asset.adjustments.keystoneHorizontal.map { -$0 }
             asset.isEdited = true
         }
         syncActiveDevelopmentPreset()
@@ -1427,14 +2237,13 @@ final class LibraryStore: ObservableObject {
         let ids = effectiveSelectionIDs
         guard !ids.isEmpty else { return }
 
+        guard registerUndo("移到回收站") else { return }
         for id in ids {
             mutateAsset(id) { $0.trashedAt = .now }
             thumbnails.removeValue(forKey: id)
         }
         saveLibrary()
-        Task { [weak self] in
-            await self?.refreshCollectionSelection(completionMessage: "已将 \(ids.count) 张移到回收站")
-        }
+        refreshCollectionSelection(completionMessage: "已将 \(ids.count) 张移到回收站")
     }
 
     func restoreSelectionFromTrash() {
@@ -1442,14 +2251,13 @@ final class LibraryStore: ObservableObject {
         let ids = effectiveSelectionIDs
         guard !ids.isEmpty else { return }
 
+        guard registerUndo("从回收站恢复") else { return }
         for id in ids {
             mutateAsset(id) { $0.trashedAt = nil }
             thumbnails.removeValue(forKey: id)
         }
         saveLibrary()
-        Task { [weak self] in
-            await self?.refreshCollectionSelection(completionMessage: "已恢复 \(ids.count) 张")
-        }
+        refreshCollectionSelection(completionMessage: "已恢复 \(ids.count) 张")
     }
 
     func emptyTrashWithConfirmation() {
@@ -1464,6 +2272,7 @@ final class LibraryStore: ObservableObject {
         guard alert.runModal() == .alertFirstButtonReturn else { return }
 
         let removedIDs = Set(allAssets.filter { $0.trashedAt != nil }.map(\.id))
+        guard registerUndo("清空回收站") else { return }
         for rollIndex in rolls.indices {
             rolls[rollIndex].assets.removeAll { removedIDs.contains($0.id) }
         }
@@ -1476,6 +2285,7 @@ final class LibraryStore: ObservableObject {
     }
 
     func renameRollWithPrompt(_ id: UUID) {
+        guard !refuseDuringBatch("重命名胶卷") else { return }
         guard let index = rolls.firstIndex(where: { $0.id == id }) else { return }
 
         let field = NSTextField(string: rolls[index].name)
@@ -1494,12 +2304,14 @@ final class LibraryStore: ObservableObject {
             showingError = "胶卷名称不能为空。"
             return
         }
+        guard registerUndo("重命名胶卷") else { return }
         rolls[index].name = name
         saveLibrary()
         statusMessage = "胶卷已重命名为 \(name)"
     }
 
     func relinkRollWithPanel(_ id: UUID) {
+        guard !refuseDuringBatch("重新定位原片") else { return }
         guard let rollIndex = rolls.firstIndex(where: { $0.id == id }) else { return }
 
         let panel = NSOpenPanel()
@@ -1517,6 +2329,7 @@ final class LibraryStore: ObservableObject {
         var replacementByAssetID: [UUID: URL] = [:]
         var matched = 0
         let assetIDs = rolls[rollIndex].assets.map(\.id)
+        let rollsBeforeRelink = rolls
 
         for assetIndex in rolls[rollIndex].assets.indices {
             let asset = rolls[rollIndex].assets[assetIndex]
@@ -1541,9 +2354,15 @@ final class LibraryStore: ObservableObject {
         }
 
         guard matched > 0 else {
+            rolls = rollsBeforeRelink
             showingError = "新文件夹中没有找到与这卷胶片同名的原片。"
             return
         }
+        guard registerUndo("重新定位原片", snapshotRolls: rollsBeforeRelink) else {
+            rolls = rollsBeforeRelink
+            return
+        }
+        refreshSourceAvailability()
 
         rolls[rollIndex].sourceFolder = folder
         for id in assetIDs { thumbnails.removeValue(forKey: id) }
@@ -1572,6 +2391,7 @@ final class LibraryStore: ObservableObject {
         guard alert.runModal() == .alertFirstButtonReturn else { return }
 
         let removedIDs = Set(roll.assets.map(\.id))
+        guard registerUndo("移除胶卷") else { return }
         rolls.remove(at: index)
         thumbnails = thumbnails.filter { !removedIDs.contains($0.key) }
         if selectedRollID == id {
@@ -1603,27 +2423,63 @@ final class LibraryStore: ObservableObject {
     }
 
     func isSourceMissing(_ asset: FilmAsset) -> Bool {
-        !FileManager.default.fileExists(atPath: asset.url.path)
+        if let available = sourceAvailability[asset.url] { return !available }
+        let available = FileManager.default.fileExists(atPath: asset.url.path)
+        sourceAvailability[asset.url] = available
+        return !available
+    }
+
+    /// Forgets cached file availability so offline/online badges refresh.
+    func refreshSourceAvailability() {
+        guard !sourceAvailability.isEmpty else { return }
+        sourceAvailability.removeAll(keepingCapacity: true)
+        invalidateVisibleAssets()
+        objectWillChange.send()
+    }
+
+    private func observeEnvironmentChanges() {
+        let center = NotificationCenter.default
+        let workspace = NSWorkspace.shared.notificationCenter
+        let refresh: @Sendable (Notification) -> Void = { [weak self] _ in
+            Task { @MainActor in self?.refreshSourceAvailability() }
+        }
+        notificationObservers = [
+            center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main, using: refresh),
+            workspace.addObserver(forName: NSWorkspace.didMountNotification, object: nil, queue: .main, using: refresh),
+            workspace.addObserver(forName: NSWorkspace.didUnmountNotification, object: nil, queue: .main, using: refresh),
+            workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main, using: refresh)
+        ]
     }
 
     func toggleFavorite(_ id: UUID) {
+        guard asset(withID: id) != nil else { return }
+        registerMarksUndo("收藏", ids: [id])
         mutateAsset(id) { $0.isFavorite.toggle() }
         saveLibrary()
     }
 
     func setRating(_ value: Int) {
-        let ids = selectedAssetIDs.isEmpty
-            ? Set(selectedAssetID.map { [$0] } ?? [])
-            : selectedAssetIDs
+        let ids = effectiveSelectionIDs
+        let rating = min(5, max(0, value))
+        guard !ids.isEmpty, ids.contains(where: { asset(withID: $0)?.rating != rating }) else { return }
+        registerMarksUndo(rating == 0 ? "清除评分" : "评为 \(rating) 星", ids: ids)
         for id in ids {
-            mutateAsset(id) { $0.rating = value }
+            mutateAsset(id) { $0.rating = rating }
         }
+        statusMessage = rating == 0 ? "已清除评分" : "已评为 \(rating) 星"
         saveLibrary()
     }
 
     func selectAllVisible() {
         invalidateWhiteBalanceSampling()
         let ids = filteredAssets.map(\.id)
+        guard !ids.isEmpty else {
+            selectedAssetIDs.removeAll()
+            selectedAssetID = nil
+            selectionAnchorID = nil
+            clearPreview(message: "没有可选择的照片")
+            return
+        }
         selectedAssetIDs = Set(ids)
         selectedAssetID = selectedAssetID.flatMap { ids.contains($0) ? $0 : nil } ?? ids.first
         selectionAnchorID = ids.first
@@ -1704,18 +2560,23 @@ final class LibraryStore: ObservableObject {
         let recipe = exportRecipe.normalized
         exportRecipe = recipe
         var reserved = Set(exportJobs.map { $0.destinationURL.standardizedFileURL })
-        let jobs = exportDraftAssets.map { asset -> ExportJob in
+        let exportDate = Date.now
+        let jobs = exportDraftAssets.enumerated().map { offset, asset -> ExportJob in
             let destination = uniqueExportDestinationURL(
                 folder: folder,
-                baseName: asset.filenameStem + recipe.filenameSuffix,
+                baseName: exportBaseName(for: asset, sequence: offset + 1, date: exportDate, recipe: recipe)
+                    + recipe.filenameSuffix,
                 pathExtension: recipe.fileExtension,
                 reserved: &reserved
             )
             return ExportJob(
                 asset: asset,
                 colorLook: colorLook(for: asset),
+                flatFieldProfile: flatFieldProfile(for: asset),
+                rollDensityReference: renderedRollDensityReference(for: asset),
                 destinationURL: destination,
-                recipe: recipe
+                recipe: recipe,
+                metadata: exportMetadata(for: asset)
             )
         }
         exportJobs.append(contentsOf: jobs)
@@ -1738,6 +2599,7 @@ final class LibraryStore: ObservableObject {
         }
 
         let ids = assets.map(\.id)
+        guard registerUndo("批量去色罩") else { return }
         batchState = BatchOperationState(kind: .conversion, total: ids.count)
         statusMessage = "正在批量分析 \(ids.count) 张负片…"
         batchTask = Task { [weak self] in
@@ -1760,17 +2622,21 @@ final class LibraryStore: ObservableObject {
             guard var asset = asset(withID: id) else { continue }
             asset.isConverted = true
             asset.isEdited = true
+            asset.adjustments.negativeConversionMethod = .densityV1
             batchState.currentFilename = asset.filename
 
             do {
                 let frame = try await pipeline.thumbnailFrame(
                     for: asset,
-                    colorLook: colorLook(for: asset)
+                    colorLook: colorLook(for: asset),
+                    flatFieldProfile: flatFieldProfile(for: asset),
+                    rollDensityReference: renderedRollDensityReference(for: asset)
                 )
                 if Task.isCancelled { break }
                 mutateAsset(id) { storedAsset in
                     storedAsset.isConverted = true
                     storedAsset.isEdited = true
+                    storedAsset.adjustments.negativeConversionMethod = .densityV1
                     storedAsset.filmAnalysis = frame.analysis
                 }
                 if let storedAsset = self.asset(withID: id) {
@@ -1892,7 +2758,30 @@ final class LibraryStore: ObservableObject {
     }
 
     private func runExportQueue() async {
-        while let index = exportJobs.firstIndex(where: { $0.status == .queued }) {
+        var analysedRolls = Set<UUID>()
+        while let queuedIndex = exportJobs.firstIndex(where: { $0.status == .queued }) {
+            var index = queuedIndex
+            // A borderless frame enqueued before its siblings were analysed
+            // gets the roll base now, independent of what was browsed.
+            let pending = exportJobs[index]
+            if pending.rollDensityReference == nil,
+               pending.asset.isConverted,
+               pending.asset.adjustments.resolvedNegativeConversionMethod == .densityV1,
+               pending.asset.filmAnalysis?.densityStatistics?.hasOwnFilmBorder != true,
+               let location = location(of: pending.asset.id) {
+                if analysedRolls.insert(rolls[location.roll].id).inserted {
+                    await analyzeMissingRollDensity(forRollOf: pending.asset.id)
+                }
+                // The queue may have changed while siblings were analysed.
+                guard let refreshed = exportJobs.firstIndex(where: { $0.id == pending.id }),
+                      exportJobs[refreshed].status == .queued else { continue }
+                index = refreshed
+                var probe = pending.asset
+                if probe.filmAnalysis?.densityStatistics == nil {
+                    probe.filmAnalysis = asset(withID: pending.asset.id)?.filmAnalysis
+                }
+                exportJobs[index].rollDensityReference = renderedRollDensityReference(for: probe)
+            }
             var job = exportJobs[index]
             let availableDestination = availableDestinationForProcessing(job)
             job.destinationURL = availableDestination
@@ -1910,11 +2799,14 @@ final class LibraryStore: ObservableObject {
                     at: job.destinationURL.deletingLastPathComponent(),
                     withIntermediateDirectories: true
                 )
-                try await exportPipeline.export(
+                let metadataWritten = try await exportPipeline.export(
                     asset: job.asset,
                     colorLook: job.colorLook,
+                    flatFieldProfile: job.flatFieldProfile,
+                    rollDensityReference: job.rollDensityReference,
                     to: job.destinationURL,
-                    recipe: job.recipe
+                    recipe: job.recipe,
+                    metadata: job.metadata
                 )
                 guard let current = exportJobs.firstIndex(where: { $0.id == job.id }) else { continue }
                 if exportJobs[current].cancellationRequested || Task.isCancelled {
@@ -1922,6 +2814,9 @@ final class LibraryStore: ObservableObject {
                     exportJobs[current].status = .cancelled
                 } else {
                     exportJobs[current].status = .completed
+                    if !metadataWritten {
+                        exportJobs[current].failureMessage = ImagePipelineError.metadataWriteFailed.localizedDescription
+                    }
                 }
                 exportJobs[current].finishedAt = .now
                 exportJobs[current].cancellationRequested = false
@@ -1949,8 +2844,10 @@ final class LibraryStore: ObservableObject {
             startExportQueueIfNeeded()
         } else if failed > 0 {
             statusMessage = "导出队列完成，\(failed) 项失败"
+            requestAttentionIfInactive()
         } else if completed > 0 {
             statusMessage = "导出队列完成，共 \(completed) 项"
+            requestAttentionIfInactive()
         }
     }
 
@@ -1984,11 +2881,23 @@ final class LibraryStore: ObservableObject {
             return
         }
 
-        var renderAsset = asset
-        if isShowingOriginal {
-            renderAsset.isConverted = false
-            renderAsset.adjustments = .neutral
-        }
+        let renderAsset: FilmAsset = {
+            if isShowingOriginal {
+                var original = asset
+                original.isConverted = false
+                original.adjustments = .neutral
+                return original
+            }
+            if isEditingFilmAperture, asset.adjustments.hasGeometryCorrection {
+                // Aperture edges are edited on the unwarped, level frame.
+                var level = asset
+                level.adjustments.straightenDegrees = nil
+                level.adjustments.keystoneVertical = nil
+                level.adjustments.keystoneHorizontal = nil
+                return level
+            }
+            return asset
+        }()
 
         isRendering = true
         defer {
@@ -1998,28 +2907,67 @@ final class LibraryStore: ObservableObject {
         }
         do {
             let look = colorLook(for: renderAsset)
+            let flatField = isShowingOriginal ? nil : flatFieldProfile(for: asset)
+            let rollReference = isShowingOriginal ? nil : renderedRollDensityReference(for: asset)
             async let rendered = pipeline.preview(
                 for: renderAsset,
                 colorLook: look,
+                flatFieldProfile: flatField,
+                rollDensityReference: rollReference,
+                maxDimension: PreviewQuality.current.maxDimension,
                 forceAnalysis: forceAnalysis
             )
             async let loadedMetadata = pipeline.metadata(for: asset)
             let (frame, metadataValue) = try await (rendered, loadedMetadata)
             guard asset.id == selectedAssetID, generation == previewGeneration else { return }
             previewImage = NSImage(cgImage: frame.image, size: .zero)
+            renderedPreviewGeometry = PreviewRenderGeometry(
+                isOriginal: isShowingOriginal,
+                adjustments: renderAsset.adjustments
+            )
             histogram = frame.histogram
             filmBase = frame.filmBase
             metadata = metadataValue
             if !isShowingOriginal {
                 filmAnalysis = frame.analysis
+                previewDensityBase = frame.analysis.map {
+                    DensityDevelopmentProfile(
+                        analysis: $0,
+                        calibration: asset.adjustments.densityCalibration,
+                        sourceFlatFieldRevision: flatField?.effectiveRenderRevision,
+                        rollReference: rollReference
+                    ).baseLinear
+                }
+                // Persist the analysis only while the inputs it was derived
+                // from are unchanged; an undo, re-analysis or aperture edit
+                // made during the render wins. Tone edits do not matter.
                 if let analysis = frame.analysis,
-                   asset.filmAnalysis != analysis {
+                   asset.filmAnalysis != analysis,
+                   let current = self.asset(withID: asset.id),
+                   current.filmAnalysis == asset.filmAnalysis,
+                   current.url == asset.url,
+                   current.sourceCrop == asset.sourceCrop,
+                   current.isConverted == asset.isConverted,
+                   current.adjustments.resolvedNegativeConversionMethod
+                    == asset.adjustments.resolvedNegativeConversionMethod {
                     mutateAsset(asset.id) { $0.filmAnalysis = analysis }
                     saveLibrary()
                 }
-                if let currentAsset = self.asset(withID: asset.id) {
+                // A temporary level render (aperture editing) is not the
+                // photo's look and must not become its thumbnail.
+                if renderAsset == asset, let currentAsset = self.asset(withID: asset.id) {
                     cacheThumbnail(frame.thumbnail, for: currentAsset)
+                } else if let currentAsset = self.asset(withID: asset.id),
+                          let cached = thumbnailFingerprints[asset.id],
+                          cached != thumbnailFingerprint(for: currentAsset) {
+                    // Edits made during a level render still invalidate the
+                    // old thumbnail; the cell then renders the real look.
+                    thumbnails.removeValue(forKey: asset.id)
+                    thumbnailFingerprints.removeValue(forKey: asset.id)
                 }
+            } else if spatialEditingMode == .densityFilmBase
+                        || spatialEditingMode == .densityMaximum {
+                isDensityReferencePreviewReady = true
             }
             statusMessage = isShowingOriginal
                 ? "正在对比未调整原片"
@@ -2072,14 +3020,38 @@ final class LibraryStore: ObservableObject {
 
             thumbnailRequestsInFlight.insert(assetID)
             do {
-                let cgImage = try await pipeline.thumbnail(
+                let frame = try await pipeline.thumbnailFrame(
                     for: currentAsset,
-                    colorLook: colorLook(for: currentAsset)
+                    colorLook: colorLook(for: currentAsset),
+                    flatFieldProfile: flatFieldProfile(for: currentAsset),
+                    rollDensityReference: renderedRollDensityReference(for: currentAsset)
                 )
                 thumbnailRequestsInFlight.remove(assetID)
                 guard !Task.isCancelled, let latestAsset = self.asset(withID: assetID) else { return }
-                if thumbnailFingerprint(for: latestAsset) == fingerprint {
-                    cacheThumbnail(cgImage, for: latestAsset)
+                // Keep the analysis a thumbnail had to compute, as batch
+                // conversion does, so roll-level anchors do not depend on
+                // which photos were opened. The selected photo's preview owns
+                // its own, higher-resolution analysis.
+                if let analysis = frame.analysis,
+                   analysis != currentAsset.filmAnalysis,
+                   assetID != selectedAssetID,
+                   latestAsset.filmAnalysis == currentAsset.filmAnalysis,
+                   latestAsset.url == currentAsset.url,
+                   latestAsset.sourceCrop == currentAsset.sourceCrop,
+                   latestAsset.isConverted == currentAsset.isConverted,
+                   latestAsset.adjustments.resolvedNegativeConversionMethod
+                    == currentAsset.adjustments.resolvedNegativeConversionMethod {
+                    mutateAsset(assetID) { $0.filmAnalysis = analysis }
+                    saveLibrary()
+                    var rendered = currentAsset
+                    rendered.filmAnalysis = analysis
+                    if let storedAsset = self.asset(withID: assetID),
+                       thumbnailFingerprint(for: rendered) == thumbnailFingerprint(for: storedAsset) {
+                        cacheThumbnail(frame.image, for: storedAsset)
+                        return
+                    }
+                } else if thumbnailFingerprint(for: latestAsset) == fingerprint {
+                    cacheThumbnail(frame.image, for: latestAsset)
                     return
                 }
                 // The photo changed while rendering. Drop this materialized
@@ -2088,6 +3060,7 @@ final class LibraryStore: ObservableObject {
                 renderAttempts += 1
             } catch {
                 thumbnailRequestsInFlight.remove(assetID)
+                reportFlatFieldThumbnailError(error, for: currentAsset)
                 return
             }
         }
@@ -2129,14 +3102,20 @@ final class LibraryStore: ObservableObject {
             adjustments: asset.adjustments,
             analysis: asset.filmAnalysis,
             sourceCrop: asset.sourceCrop,
-            colorLookImportedAt: colorLook(for: asset)?.importedAt
+            colorLookImportedAt: colorLook(for: asset)?.importedAt,
+            flatFieldRenderRevision: flatFieldProfile(for: asset)?.effectiveRenderRevision,
+            rollDensityReference: renderedRollDensityReference(for: asset)
         )
     }
 
-    private func updateAdjustment<Value>(
+    private func updateAdjustment<Value: Equatable>(
         _ keyPath: WritableKeyPath<FilmAdjustments, Value>,
-        _ value: Value
+        _ value: Value,
+        actionName: String
     ) {
+        guard let selectedAssetID,
+              selectedAsset?.adjustments[keyPath: keyPath] != value else { return }
+        guard registerUndo(actionName, coalescing: "\(keyPath)|\(selectedAssetID)") else { return }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             asset.adjustments[keyPath: keyPath] = value
@@ -2149,6 +3128,11 @@ final class LibraryStore: ObservableObject {
     private func updateColorGrading(
         _ mutation: (inout ThreeWayColorGrading) -> Void
     ) {
+        guard let selectedAssetID, let current = selectedAsset?.adjustments.resolvedColorGrading else { return }
+        var proposed = current
+        mutation(&proposed)
+        guard proposed != current else { return }
+        guard registerUndo("三向调色", coalescing: "grading|\(selectedAssetID)") else { return }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             var grading = asset.adjustments.resolvedColorGrading
@@ -2163,7 +3147,15 @@ final class LibraryStore: ObservableObject {
     private func updateSelectedLocalAdjustment(
         _ mutation: (inout RadialLocalAdjustment) -> Void
     ) {
-        guard let selectedLocalAdjustmentID else { return }
+        guard let selectedLocalAdjustmentID, let selectedAssetID,
+              let current = selectedAsset?.adjustments.resolvedLocalAdjustments
+                .first(where: { $0.id == selectedLocalAdjustmentID })
+        else { return }
+        var proposed = current
+        mutation(&proposed)
+        // A click on a mask handle without movement is not an edit.
+        guard !proposed.clamped.isApproximatelyEqual(to: current.clamped) else { return }
+        guard registerUndo("调整径向蒙版", coalescing: "local|\(selectedAssetID)|\(selectedLocalAdjustmentID)") else { return }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             var entries = asset.adjustments.resolvedLocalAdjustments
@@ -2183,10 +3175,52 @@ final class LibraryStore: ObservableObject {
         mutateAsset(selectedAssetID, mutation)
     }
 
+    /// Selected photos that are still visible. Actions never reach photos a
+    /// search or filter has hidden; the previewed photo stays actionable even
+    /// when an edit (e.g. a rating below the filter) just hid it.
     private var effectiveSelectionIDs: Set<UUID> {
-        selectedAssetIDs.isEmpty
+        let base = selectedAssetIDs.isEmpty
             ? Set(selectedAssetID.map { [$0] } ?? [])
             : selectedAssetIDs
+        guard !base.isEmpty else { return [] }
+        let visible = Set(filteredAssets.map(\.id))
+        let shown = base.intersection(visible)
+        if !shown.isEmpty { return shown }
+        return selectedAssetID.map { [$0] } ?? []
+    }
+
+    /// Drops selected photos that a new search or filter hides, and moves the
+    /// preview to the first visible photo if the previewed one was hidden.
+    private func trimSelectionToVisible() {
+        let visible = filteredAssets
+        let visibleIDs = Set(visible.map(\.id))
+        let trimmed = selectedAssetIDs.intersection(visibleIDs)
+        if trimmed != selectedAssetIDs { selectedAssetIDs = trimmed }
+        // Keep a still-visible preview; otherwise (hidden, or nothing shown
+        // after a search that matched nothing) show the first visible photo.
+        if let primary = selectedAssetID, visibleIDs.contains(primary) { return }
+        let next = visible.first(where: { trimmed.contains($0.id) }) ?? visible.first
+        guard let next else {
+            guard selectedAssetID != nil else { return }
+            selectedAssetID = nil
+            selectionAnchorID = nil
+            clearPreview(message: "没有符合条件的照片")
+            return
+        }
+        selectedAssetID = next.id
+        if selectedAssetIDs.isEmpty { selectedAssetIDs = [next.id] }
+        selectionAnchorID = next.id
+        isShowingOriginal = false
+        syncActiveDevelopmentPreset()
+        // Debounced: typing in the search field must not decode a RAW per key.
+        previewTask?.cancel()
+        previewGeneration &+= 1
+        let generation = previewGeneration
+        previewTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(220))
+            guard !Task.isCancelled else { return }
+            await self?.performSelectedPreview(generation: generation)
+        }
     }
 
     private func updateSelectedAssets(_ mutation: (inout FilmAsset) -> Void) {
@@ -2210,23 +3244,31 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    private func refreshCollectionSelection(completionMessage: String) async {
+    /// Moves the selection synchronously, so an immediate undo restores a
+    /// selection the deferred render below will not overwrite.
+    private func refreshCollectionSelection(completionMessage: String) {
         let firstID = filteredAssets.first?.id
         selectedAssetID = firstID
         selectedAssetIDs = Set(firstID.map { [$0] } ?? [])
         selectionAnchorID = firstID
         isShowingOriginal = false
-        await loadThumbnails()
-        if let firstID {
-            await selectAsset(firstID)
-        } else {
-            clearPreview(message: selectedSection == .trash ? "回收站为空" : "这个相簿暂时没有照片")
-        }
         statusMessage = completionMessage
+        Task { [weak self] in
+            guard let self else { return }
+            await loadThumbnails()
+            guard selectedAssetID == firstID else { return }
+            if let firstID {
+                await selectAsset(firstID)
+            } else {
+                clearPreview(message: selectedSection == .trash ? "回收站为空" : "这个相簿暂时没有照片")
+            }
+            statusMessage = completionMessage
+        }
     }
 
     private func clearPreview(message: String) {
         invalidateWhiteBalanceSampling()
+        invalidateDensityReferenceSampling()
         invalidatePreviewRendering()
         previewImage = nil
         histogram = .empty
@@ -2248,6 +3290,13 @@ final class LibraryStore: ObservableObject {
         whiteBalanceTask = nil
     }
 
+    private func invalidateDensityReferenceSampling() {
+        densityReferenceSampleGeneration &+= 1
+        densityReferenceTask?.cancel()
+        densityReferenceTask = nil
+        isDensityReferencePreviewReady = false
+    }
+
     private func invalidatePreviewRendering() {
         previewGeneration &+= 1
         previewTask?.cancel()
@@ -2257,7 +3306,8 @@ final class LibraryStore: ObservableObject {
 
     private func isCurrentWhiteBalanceSample(
         _ generation: Int,
-        snapshot: FilmAsset
+        snapshot: FilmAsset,
+        expectedFlatFieldRevision: UUID?
     ) -> Bool {
         guard
             generation == whiteBalanceSampleGeneration,
@@ -2267,30 +3317,117 @@ final class LibraryStore: ObservableObject {
             current.isConverted,
             current.url == snapshot.url,
             current.sourceCrop == snapshot.sourceCrop,
-            current.adjustments.gamma == snapshot.adjustments.gamma
+            current.adjustments.gamma == snapshot.adjustments.gamma,
+            flatFieldProfile(for: current)?.effectiveRenderRevision
+                == expectedFlatFieldRevision
         else { return false }
         return true
     }
 
+    private func isCurrentDensityReferenceSample(
+        _ generation: Int,
+        mode: SpatialEditingMode,
+        snapshot: FilmAsset,
+        expectedFlatFieldRevision: UUID?
+    ) -> Bool {
+        guard
+            generation == densityReferenceSampleGeneration,
+            spatialEditingMode == mode,
+            selectedAssetID == snapshot.id,
+            let current = asset(withID: snapshot.id),
+            current.isConverted,
+            current.url == snapshot.url,
+            current.sourceCrop == snapshot.sourceCrop,
+            flatFieldProfile(for: current)?.effectiveRenderRevision
+                == expectedFlatFieldRevision
+        else { return false }
+        return true
+    }
+
+    private func densityCalibrationIsPlausible(
+        _ calibration: DensityCalibration,
+        flatFieldRevision: UUID?
+    ) -> Bool {
+        guard let base = calibration.filmBaseReference(for: flatFieldRevision)?.linearRGB,
+              let dense = calibration.maximumDensityReference(for: flatFieldRevision)?.linearRGB else {
+            return true
+        }
+        return base.red > dense.red * 1.01
+            && base.green > dense.green * 1.01
+            && base.blue > dense.blue * 1.01
+    }
+
     private var analysisStatusMessage: String {
         guard let filmAnalysis else { return "色罩已中和" }
-        return "画幅识别 \(Int((filmAnalysis.confidence * 100).rounded()))% · 色罩已中和"
+        let frame = "画幅识别 \(Int((filmAnalysis.confidence * 100).rounded()))%"
+        guard selectedAsset?.adjustments.resolvedNegativeConversionMethod == .densityV1,
+              let profile = activeDensityProfile, profile.isValid else {
+            return "\(frame) · 色罩已中和"
+        }
+        switch profile.filmBaseOrigin {
+        case .frameHighlight:
+            return "\(frame) · 未找到片边，建议取样 Dmin 片基"
+        case .roll:
+            return "\(frame) · 片基取自同卷 \(activeRollDensityReference?.contributingFrameCount ?? 0) 张"
+        case .manual, .filmBorder:
+            return "\(frame) · 色罩已中和"
+        }
     }
 
     private func mutateAsset(_ id: UUID, _ mutation: (inout FilmAsset) -> Void) {
-        guard
-            let rollIndex = rolls.firstIndex(where: { roll in
-                roll.assets.contains(where: { $0.id == id })
-            }),
-            let assetIndex = rolls[rollIndex].assets.firstIndex(where: { $0.id == id })
-        else { return }
-        mutation(&rolls[rollIndex].assets[assetIndex])
+        guard let location = location(of: id) else { return }
+        let contribution = Self.rollDensityContribution(of: rolls[location.roll].assets[location.asset])
+        // Editing one asset in place never moves another, so the location
+        // index stays valid; only derived collections are invalidated.
+        isMutatingAssetInPlace = true
+        mutation(&rolls[location.roll].assets[location.asset])
+        isMutatingAssetInPlace = false
+        if Self.rollDensityContribution(of: rolls[location.roll].assets[location.asset]) != contribution {
+            refreshRollDensityReferences(in: [rolls[location.roll].id])
+        }
     }
 
     private func asset(withID id: UUID) -> FilmAsset? {
-        rolls.lazy.compactMap { roll in
-            roll.assets.first { $0.id == id }
-        }.first
+        location(of: id).map { rolls[$0.roll].assets[$0.asset] }
+    }
+
+    private func location(of id: UUID) -> AssetLocation? {
+        if !assetLocationsAreValid {
+            var locations: [UUID: AssetLocation] = [:]
+            locations.reserveCapacity(rolls.reduce(0) { $0 + $1.assets.count })
+            for (rollIndex, roll) in rolls.enumerated() {
+                for (assetIndex, asset) in roll.assets.enumerated() {
+                    locations[asset.id] = AssetLocation(roll: rollIndex, asset: assetIndex)
+                }
+            }
+            assetLocations = locations
+            assetLocationsAreValid = true
+        }
+        guard let found = assetLocations[id] else { return nil }
+        guard rolls.indices.contains(found.roll),
+              rolls[found.roll].assets.indices.contains(found.asset),
+              rolls[found.roll].assets[found.asset].id == id
+        else {
+            // Defensive: a structural edit slipped past invalidation.
+            assetLocationsAreValid = false
+            return self.location(of: id)
+        }
+        return found
+    }
+
+    private func libraryContentDidChange() {
+        if !isMutatingAssetInPlace {
+            assetLocationsAreValid = false
+            // Imports, undo, trash, flat-field changes and the like can move
+            // any roll base; in-place edits are checked in `mutateAsset`.
+            refreshRollDensityReferences(in: nil)
+        }
+        invalidateVisibleAssets()
+    }
+
+    private func invalidateVisibleAssets() {
+        cachedVisibleAssets = nil
+        cachedCounts = nil
     }
 
     private func filenameSortsBefore(_ left: FilmAsset, _ right: FilmAsset) -> Bool {
@@ -2319,6 +3456,175 @@ final class LibraryStore: ObservableObject {
     private func colorLook(for asset: FilmAsset) -> ColorLook? {
         guard let id = asset.adjustments.colorLookID else { return nil }
         return customColorLooks.first { $0.id == id }
+    }
+
+    private func rollIndex(containing assetID: UUID) -> Int? {
+        rolls.firstIndex { roll in
+            roll.assets.contains { $0.id == assetID }
+        }
+    }
+
+    private func flatFieldProfile(for asset: FilmAsset) -> FlatFieldProfile? {
+        location(of: asset.id).flatMap { rolls[$0.roll].flatFieldProfile }
+    }
+
+    /// Automatic film base shared from frames of the same roll and scan
+    /// session whose own unexposed border was verified under the current flat
+    /// field. Derived on demand and cached per roll; never stored.
+    func rollDensityReference(for asset: FilmAsset) -> RollDensityReference? {
+        guard let location = location(of: asset.id) else { return nil }
+        return rollDensityReference(
+            in: rolls[location.roll],
+            session: asset.filmAnalysis?.densityStatistics?.scanSession
+        )
+    }
+
+    /// The roll base a render of `asset` can use. It is nil for frames with
+    /// their own border, a manual Dmin sample or a brighter scan, so a roll
+    /// change leaves their thumbnails and exports untouched; a frame that is
+    /// about to be (re)analysed receives it in case it turns out borderless.
+    private func renderedRollDensityReference(for asset: FilmAsset) -> RollDensityReference? {
+        guard asset.isConverted,
+              asset.adjustments.resolvedNegativeConversionMethod == .densityV1,
+              let reference = rollDensityReference(for: asset) else { return nil }
+        let revision = reference.sourceFlatFieldRevision
+        if asset.adjustments.densityCalibration?.filmBaseReference(for: revision) != nil { return nil }
+        guard let analysis = asset.filmAnalysis,
+              analysis.sourceFlatFieldRevision == revision,
+              let statistics = analysis.densityStatistics else { return reference }
+        return reference.applies(to: statistics, flatFieldRevision: revision) ? reference : nil
+    }
+
+    private func rollDensityReference(in roll: FilmRoll, session: DensityScanSession?) -> RollDensityReference? {
+        let key = RollDensityKey(rollID: roll.id, session: session)
+        if let cached = rollDensityReferenceCache[key] { return cached }
+        let analyses = roll.assets.compactMap { sibling -> FilmAnalysis? in
+            guard sibling.trashedAt == nil, sibling.isConverted else { return nil }
+            return sibling.filmAnalysis
+        }
+        let reference = RollDensityReference.make(
+            from: analyses,
+            flatFieldRevision: roll.flatFieldProfile?.effectiveRenderRevision,
+            scanSession: session
+        )
+        rollDensityReferenceCache[key] = reference
+        return reference
+    }
+
+    /// What a frame contributes to its roll base.
+    private static func rollDensityContribution(of asset: FilmAsset) -> RollDensityContribution? {
+        guard asset.trashedAt == nil, asset.isConverted,
+              let analysis = asset.filmAnalysis,
+              let statistics = analysis.densityStatistics,
+              statistics.filmBaseSource == .filmBorder else { return nil }
+        return RollDensityContribution(
+            base: statistics.filmBaseLinear,
+            session: statistics.scanSession,
+            flatFieldRevision: analysis.sourceFlatFieldRevision
+        )
+    }
+
+    /// Recomputes cached roll bases (all rolls when `rollIDs` is nil) and
+    /// refreshes whatever rendered with a value that changed: thumbnails whose
+    /// fingerprint no longer matches, and the selected preview. Every key a
+    /// fingerprint used stays cached, so changes are never missed.
+    private func refreshRollDensityReferences(in rollIDs: Set<UUID>?) {
+        let previous = rollDensityReferenceCache.filter { rollIDs?.contains($0.key.rollID) ?? true }
+        guard !previous.isEmpty else { return }
+        for key in previous.keys { rollDensityReferenceCache.removeValue(forKey: key) }
+        var changed = Set<UUID>()
+        for (key, value) in previous {
+            guard let roll = rolls.first(where: { $0.id == key.rollID }) else { continue }
+            if rollDensityReference(in: roll, session: key.session) != value { changed.insert(key.rollID) }
+        }
+        guard !changed.isEmpty else { return }
+        for roll in rolls where changed.contains(roll.id) {
+            for asset in roll.assets where thumbnailFingerprints[asset.id] != nil {
+                if thumbnailFingerprints[asset.id] != thumbnailFingerprint(for: asset) {
+                    thumbnails.removeValue(forKey: asset.id)
+                    thumbnailFingerprints.removeValue(forKey: asset.id)
+                }
+            }
+        }
+        if let selectedAsset, let location = location(of: selectedAsset.id),
+           changed.contains(rolls[location.roll].id),
+           !isShowingOriginal,
+           let base = activeDensityProfile?.baseLinear,
+           base != previewDensityBase {
+            schedulePreviewRender()
+        }
+    }
+
+    /// Analyses converted density frames of a roll that have no current
+    /// statistics, so the roll base an export snapshots does not depend on
+    /// which photos were browsed.
+    private func analyzeMissingRollDensity(forRollOf assetID: UUID) async {
+        guard let location = location(of: assetID) else { return }
+        let roll = rolls[location.roll]
+        let revision = roll.flatFieldProfile?.effectiveRenderRevision
+        let missing = roll.assets.filter { asset in
+            asset.trashedAt == nil && asset.isConverted
+                && asset.adjustments.resolvedNegativeConversionMethod == .densityV1
+                && (asset.filmAnalysis?.densityStatistics == nil
+                    || asset.filmAnalysis?.sourceFlatFieldRevision != revision)
+                && !isSourceMissing(asset)
+        }
+        for asset in missing {
+            if Task.isCancelled { return }
+            guard let analysis = try? await exportPipeline.densityAnalysis(
+                for: asset,
+                flatFieldProfile: roll.flatFieldProfile
+            ), let current = self.asset(withID: asset.id),
+               current.filmAnalysis == asset.filmAnalysis,
+               current.url == asset.url,
+               current.sourceCrop == asset.sourceCrop,
+               current.isConverted else { continue }
+            mutateAsset(asset.id) { $0.filmAnalysis = analysis }
+        }
+        if !missing.isEmpty { saveLibrary() }
+    }
+
+    private func reportFlatFieldThumbnailError(_ error: Error, for asset: FilmAsset) {
+        guard let pipelineError = error as? ImagePipelineError else { return }
+        switch pipelineError {
+        case .incompatibleFlatFieldReference,
+             .invalidFlatFieldProfile,
+             .flatFieldRendererUnavailable,
+             .flatFieldRenderFailed:
+            break
+        default:
+            return
+        }
+        guard let index = rollIndex(containing: asset.id),
+              let profile = rolls[index].flatFieldProfile,
+              profile.isEnabled else { return }
+        let roll = rolls[index]
+        guard reportedFlatFieldThumbnailErrors[roll.id] != profile.renderRevision else { return }
+        statusMessage = "“\(roll.name)”的平场缩略图生成失败"
+        // Do not overwrite an unrelated alert. Because the thumbnail remains
+        // absent, a later load will retry and surface this once the alert clears.
+        guard showingError == nil else { return }
+        reportedFlatFieldThumbnailErrors[roll.id] = profile.renderRevision
+        showingError = "“\(roll.name)”平场校正失败：\(error.localizedDescription)"
+    }
+
+    private func refreshFlatFieldRendering(for rollID: UUID) async {
+        invalidateDensityReferenceSampling()
+        invalidateWhiteBalanceSampling()
+        guard let roll = rolls.first(where: { $0.id == rollID }) else { return }
+        let ids = Set(roll.assets.map(\.id))
+        for id in ids {
+            thumbnails.removeValue(forKey: id)
+            thumbnailFingerprints.removeValue(forKey: id)
+            thumbnailRecency.removeAll { $0 == id }
+        }
+        if let selectedAssetID, ids.contains(selectedAssetID) {
+            filmAnalysis = nil
+        }
+        await loadThumbnails()
+        if let selectedAssetID, ids.contains(selectedAssetID) {
+            await renderSelectedPreview(forceAnalysis: true)
+        }
     }
 
     private func uniqueColorLookName(base rawBase: String) -> String {
@@ -2574,35 +3880,6 @@ final class LibraryStore: ObservableObject {
         )
     }
 
-    private func seedPersonalRollIfAvailable() {
-        let folder = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("ShareDesktop/胶卷翻拍/胶卷 001/00_原片", isDirectory: true)
-        guard FileManager.default.fileExists(atPath: folder.path) else { return }
-
-        let files = expandURL(folder).filter(isSupported)
-            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-        guard !files.isEmpty else { return }
-
-        var assets = files.map { FilmAsset(url: $0) }
-        if !assets.isEmpty {
-            assets[0].isConverted = true
-            assets[0].isEdited = true
-            assets[0].rating = 5
-            assets[0].isFavorite = true
-        }
-        let roll = FilmRoll(
-            name: "胶卷 001",
-            sourceFolder: folder,
-            filmStock: "Kodak Gold 200",
-            assets: assets
-        )
-        rolls = [roll]
-        selectedRollID = roll.id
-        selectedSection = .roll
-        selectedAssetID = roll.assets.first?.id
-        saveLibrary()
-    }
-
     private func expandURL(_ url: URL) -> [URL] {
         guard url.hasDirectoryPath else { return [url] }
         guard let enumerator = FileManager.default.enumerator(
@@ -2824,6 +4101,8 @@ final class LibraryStore: ObservableObject {
     }
 
     private func loadExportQueue() {
+        isLoadingExportQueue = true
+        defer { isLoadingExportQueue = false }
         let url = exportQueueURL
         guard FileManager.default.fileExists(atPath: url.path) else {
             exportJobs = []
@@ -2860,21 +4139,102 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    @discardableResult
-    private func loadLibrary() -> Bool {
+    /// Loads the catalog. A missing file is a fresh install. An unreadable
+    /// file (corrupt, written by a newer JNL, or a transient read error) is
+    /// left exactly where it is and the session becomes write-protected until
+    /// the user chooses how to recover; nothing can silently overwrite it.
+    private func loadLibrary() {
+        let url = libraryURL
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            rolls = []
+            return
+        }
         do {
-            let data = try Data(contentsOf: libraryURL)
+            let data = try Data(contentsOf: url)
             let loaded = try JSONDecoder().decode([FilmRoll].self, from: data)
             // Keep offline originals in the catalog so users can relink a moved drive/folder
             // without losing ratings, conversion state or non-destructive adjustments.
             rolls = loaded.filter { !$0.assets.isEmpty }
-            return true
+            backUpLibraryIfNeeded(data)
         } catch {
-            return false
+            rolls = []
+            isLibraryWriteProtected = true
+            libraryRecoveryInfo = LibraryLoadFailure(
+                message: "“\(url.lastPathComponent)”可能已损坏、由更新版本的 JNL 写入，或磁盘暂时无法读取。原文件保持原样，未做任何修改；在你选择之前，JNL 不会保存图库。原片不受影响。\n\n（\(error.localizedDescription)）",
+                backupDate: decodableBackup()?.date
+            )
+            libraryLoadFailure = libraryRecoveryInfo
         }
     }
 
+    private var libraryBackupURL: URL {
+        libraryURL.deletingLastPathComponent().appendingPathComponent("library.backup.json")
+    }
+
+    /// Keeps one copy of the last library that decoded successfully, refreshed
+    /// at most once a day, next to the catalog.
+    private func backUpLibraryIfNeeded(_ data: Data) {
+        let backup = libraryBackupURL
+        let attributes = try? FileManager.default.attributesOfItem(atPath: backup.path)
+        if let modified = attributes?[.modificationDate] as? Date,
+           Date.now.timeIntervalSince(modified) < 24 * 60 * 60 {
+            return
+        }
+        try? data.write(to: backup, options: .atomic)
+    }
+
+    private func decodableBackup() -> (rolls: [FilmRoll], date: Date)? {
+        let backup = libraryBackupURL
+        guard let data = try? Data(contentsOf: backup),
+              let rolls = try? JSONDecoder().decode([FilmRoll].self, from: data) else { return nil }
+        let date = (try? FileManager.default.attributesOfItem(atPath: backup.path))?[.modificationDate] as? Date
+        return (rolls, date ?? .distantPast)
+    }
+
+    /// Copies (never moves) the unreadable catalog beside itself.
+    private func preserveUnreadableLibrary() -> URL? {
+        let url = libraryURL
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        let destination = url.deletingLastPathComponent()
+            .appendingPathComponent("library.unreadable-\(formatter.string(from: .now)).json")
+        do {
+            try FileManager.default.copyItem(at: url, to: destination)
+            return destination
+        } catch {
+            return nil
+        }
+    }
+
+    /// Coalesces bursts of edits (slider drags, batch updates) into a single
+    /// atomic write instead of re-encoding the whole catalog on every tick.
     private func saveLibrary() {
+        pendingSaveTask?.cancel()
+        pendingSaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled else { return }
+            self?.writeLibrary()
+        }
+    }
+
+    /// Writes any pending library change immediately. Called before quitting.
+    func flushPendingSave() {
+        if exportRecipeSaveTask != nil {
+            exportRecipeSaveTask?.cancel()
+            exportRecipeSaveTask = nil
+            saveExportQueue()
+        }
+        guard pendingSaveTask != nil else { return }
+        pendingSaveTask?.cancel()
+        writeLibrary()
+    }
+
+    private func writeLibrary() {
+        pendingSaveTask = nil
+        guard !isLibraryWriteProtected else {
+            hasUnsavedReadOnlyChanges = true
+            return
+        }
         do {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -2943,6 +4303,1000 @@ private enum FilmStripTemplateStoreError: LocalizedError {
             "分帧边界重叠或过小，无法存储为模板。"
         case let .unsupportedSchema(version):
             "分帧模板文件版本 \(version) 新于当前 JNL，请先升级软件。"
+        }
+    }
+}
+
+private struct LibraryCounts {
+    var all = 0
+    var favorites = 0
+    var edited = 0
+    var recentImports = 0
+    var trash = 0
+    var missing = 0
+    var unconverted = 0
+}
+
+private struct AssetLocation: Hashable {
+    var roll: Int
+    var asset: Int
+}
+
+// MARK: - Undo and redo
+
+extension LibraryStore {
+    /// Records the library as it is *before* a user edit. Calls that share a
+    /// coalescing key within a short window (one slider or handle drag) form
+    /// a single undo step.
+    /// Returns false — and the caller must not mutate — while a batch is
+    /// running. Every undo step restores a whole-library snapshot, so an edit
+    /// recorded mid-batch would later roll back frames the batch converted.
+    @discardableResult
+    func registerUndo(
+        _ actionName: String,
+        coalescing key: String? = nil,
+        snapshotRolls: [FilmRoll]? = nil
+    ) -> Bool {
+        if isBatchRunning {
+            let message = "批量去色罩进行中，请在完成或取消后再修改。评分、色标和收藏不受影响。"
+            statusMessage = message
+            if showingError == nil { showingError = message }
+            return false
+        }
+        guard !isApplyingUndoSnapshot, let undoManager else { return true }
+        let now = Date.now
+        if let key,
+           key == lastUndoCoalescingKey,
+           now.timeIntervalSince(lastUndoRegistration) < 1.2 {
+            lastUndoRegistration = now
+            return true
+        }
+        lastUndoCoalescingKey = key
+        lastUndoRegistration = now
+        var snapshot = makeUndoSnapshot()
+        if let snapshotRolls { snapshot.rolls = snapshotRolls }
+        undoManager.registerUndo(withTarget: self) { store in
+            MainActor.assumeIsolated {
+                store.applyUndoSnapshot(snapshot, actionName: actionName)
+            }
+        }
+        undoManager.setActionName(actionName)
+        return true
+    }
+
+    private func makeUndoSnapshot() -> LibraryUndoSnapshot {
+        LibraryUndoSnapshot(
+            takenAt: .now,
+            rolls: rolls,
+            colorLooks: customColorLooks,
+            selectedRollID: selectedRollID,
+            selectedSection: selectedSection,
+            selectedAssetID: selectedAssetID,
+            selectedAssetIDs: selectedAssetIDs
+        )
+    }
+
+    private func applyUndoSnapshot(_ snapshot: LibraryUndoSnapshot, actionName: String) {
+        let current = makeUndoSnapshot()
+        let isUndoing = undoManager?.isUndoing == true
+        undoManager?.registerUndo(withTarget: self) { store in
+            MainActor.assumeIsolated {
+                store.applyUndoSnapshot(current, actionName: actionName)
+            }
+        }
+        undoManager?.setActionName(actionName)
+
+        isApplyingUndoSnapshot = true
+        defer { isApplyingUndoSnapshot = false }
+        lastUndoCoalescingKey = nil
+        if isBatchRunning { cancelBatchOperation() }
+        // A render started before the undo must not write its analysis back
+        // over the restored state.
+        invalidatePreviewRendering()
+        invalidateWhiteBalanceSampling()
+        invalidateDensityReferenceSampling()
+        spatialEditingMode = .none
+        selectedLocalAdjustmentID = nil
+        isEditingFilmAperture = false
+        isShowingOriginal = false
+
+        // Drop cached thumbnails for every asset whose state differs, and for
+        // whole rolls whose flat field changed.
+        let previousAssets = Dictionary(
+            current.rolls.flatMap(\.assets).map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let previousFlatFields = Dictionary(
+            current.rolls.map { ($0.id, $0.flatFieldProfile?.effectiveRenderRevision) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        // LUT catalog: re-add looks the snapshot had (undo of 删除 LUT) and
+        // drop looks that existed when the snapshot was taken but were absent
+        // from it (redo of 删除 LUT). Looks imported later are never removed.
+        let knownLookIDs = Set(customColorLooks.map(\.id))
+        let snapshotLookIDs = Set(snapshot.colorLooks.map(\.id))
+        let restoredLooks = snapshot.colorLooks.filter { !knownLookIDs.contains($0.id) }
+        let deletedLookIDs = Set(customColorLooks.filter {
+            !snapshotLookIDs.contains($0.id) && $0.importedAt <= snapshot.takenAt
+        }.map(\.id))
+        if !restoredLooks.isEmpty || !deletedLookIDs.isEmpty {
+            customColorLooks.removeAll { deletedLookIDs.contains($0.id) }
+            customColorLooks.append(contentsOf: restoredLooks)
+            sortColorLooks()
+            saveColorLooks()
+        }
+        rolls = snapshot.rolls
+        for roll in rolls {
+            let flatFieldChanged = previousFlatFields[roll.id] != roll.flatFieldProfile?.effectiveRenderRevision
+            for asset in roll.assets where flatFieldChanged || previousAssets[asset.id] != asset {
+                thumbnails.removeValue(forKey: asset.id)
+            }
+        }
+        let liveIDs = Set(allAssets.map(\.id))
+        thumbnails = thumbnails.filter { liveIDs.contains($0.key) }
+
+        if let rollID = snapshot.selectedRollID, rolls.contains(where: { $0.id == rollID }) {
+            selectedRollID = rollID
+        } else if selectedRollID.map({ id in !rolls.contains(where: { $0.id == id }) }) ?? true {
+            selectedRollID = rolls.first?.id
+        }
+        selectedSection = snapshot.selectedSection
+        let visibleIDs = filteredAssets.map(\.id)
+        let visibleSet = Set(visibleIDs)
+        // Only restore what the current search and filters show.
+        var selection = snapshot.selectedAssetIDs.intersection(liveIDs).intersection(visibleSet)
+        let primary = snapshot.selectedAssetID.flatMap { visibleSet.contains($0) ? $0 : nil }
+            ?? visibleIDs.first(where: selection.contains)
+            ?? visibleIDs.first
+        if selection.isEmpty, let primary { selection = [primary] }
+        selectedAssetIDs = selection
+        selectedAssetID = primary
+        selectionAnchorID = primary
+        filmAnalysis = selectedAsset?.filmAnalysis
+        syncActiveDevelopmentPreset()
+        saveLibrary()
+
+        let message = (isUndoing ? "已撤销：" : "已重做：") + actionName
+        statusMessage = message
+        Task { [weak self] in
+            guard let self else { return }
+            if selectedAssetID != nil {
+                await renderSelectedPreview()
+            } else {
+                clearPreview(message: message)
+            }
+            await loadThumbnails()
+            statusMessage = message
+        }
+    }
+}
+
+// MARK: - Copy and paste development settings
+
+extension LibraryStore {
+    var canCopyAdjustments: Bool {
+        selectedAsset != nil && selectedSection != .trash
+    }
+
+    var canPasteAdjustments: Bool {
+        adjustmentClipboard != nil
+            && selectedSection != .trash
+            && !effectiveSelectionIDs.isEmpty
+            && !isBatchRunning
+    }
+
+    func copyAdjustments() {
+        guard canCopyAdjustments, let asset = selectedAsset else { return }
+        adjustmentClipboard = AdjustmentClipboard(
+            adjustments: asset.adjustments,
+            sourceWasConverted: asset.isConverted,
+            sourceFilename: asset.filename
+        )
+        statusMessage = "已拷贝“\(asset.filename)”的显影设置"
+    }
+
+    /// Pastes the copied settings onto every selected frame. `groups` defaults
+    /// to the user's last selective-paste choice.
+    func pasteAdjustments(groups requested: AdjustmentSyncGroups? = nil) {
+        guard canPasteAdjustments, let clipboard = adjustmentClipboard else { return }
+        let groups = (requested ?? pasteGroups).intersection(.all)
+        guard !groups.isEmpty else { return }
+        let ids = effectiveSelectionIDs
+        invalidateWhiteBalanceSampling()
+        invalidateDensityReferenceSampling()
+        finishSpatialEditing(silent: true)
+        isEditingFilmAperture = false
+        isShowingOriginal = false
+        guard registerUndo(ids.count > 1 ? "粘贴显影设置到 \(ids.count) 张" : "粘贴显影设置") else { return }
+
+        // Orientation and border-only pastes must not silently develop a
+        // negative; any look group from a developed source does.
+        let developsTarget = clipboard.sourceWasConverted
+            && !groups.isSubset(of: [.orientation, .sprocketBorder])
+        // A LUT deleted since copying pastes as "no LUT" rather than a
+        // dangling reference.
+        var source = clipboard.adjustments
+        if let lookID = source.colorLookID, !customColorLooks.contains(where: { $0.id == lookID }) {
+            source.colorLookID = nil
+        }
+        for id in ids {
+            mutateAsset(id) { asset in
+                let previousMethod = asset.adjustments.resolvedNegativeConversionMethod
+                let previousCalibration = asset.adjustments.densityCalibration
+                asset.adjustments = asset.adjustments.pasting(source, groups: groups)
+                if asset.adjustments.resolvedNegativeConversionMethod != previousMethod
+                    || asset.adjustments.densityCalibration != previousCalibration {
+                    asset.filmAnalysis?.densityStatistics = nil
+                }
+                if developsTarget { asset.isConverted = true }
+                asset.isEdited = true
+            }
+        }
+        if let selectedAsset {
+            filmAnalysis = selectedAsset.filmAnalysis ?? filmAnalysis
+        }
+        syncActiveDevelopmentPreset()
+        refreshEditedSelection(message: "已粘贴“\(clipboard.sourceFilename)”的显影设置")
+    }
+
+    func pasteAdjustmentsSelectively() {
+        guard canPasteAdjustments else { return }
+        isShowingSelectivePaste = true
+    }
+}
+
+// MARK: - Flags, labels and keyboard navigation
+
+extension LibraryStore {
+    var selectionIsFavorite: Bool {
+        let assets = selectedAssets
+        return !assets.isEmpty && assets.allSatisfy(\.isFavorite)
+    }
+
+    var selectionColorLabel: FilmColorLabel? {
+        let labels = Set(selectedAssets.map { FilmColorLabel(storedValue: $0.colorLabel) })
+        return labels.count == 1 ? labels.first : nil
+    }
+
+    func toggleFavoriteForSelection() {
+        guard selectedSection != .trash else { return }
+        let ids = effectiveSelectionIDs
+        guard !ids.isEmpty else { return }
+        let makeFavorite = !selectionIsFavorite
+        registerMarksUndo(makeFavorite ? "收藏" : "取消收藏", ids: ids)
+        for id in ids {
+            mutateAsset(id) { $0.isFavorite = makeFavorite }
+        }
+        saveLibrary()
+        statusMessage = makeFavorite ? "已收藏 \(ids.count) 张" : "已取消收藏 \(ids.count) 张"
+    }
+
+    /// Applies a color label to the selection; applying the label every
+    /// selected frame already has clears it, like Finder tags.
+    func setColorLabel(_ label: FilmColorLabel) {
+        guard selectedSection != .trash else { return }
+        let ids = effectiveSelectionIDs
+        guard !ids.isEmpty else { return }
+        let target: FilmColorLabel = selectionColorLabel == label && label != .none ? .none : label
+        registerMarksUndo(target == .none ? "清除色标" : "色标：\(target.title)", ids: ids)
+        for id in ids {
+            mutateAsset(id) { $0.colorLabel = target.rawValue }
+        }
+        saveLibrary()
+        statusMessage = target == .none ? "已清除色标" : "已标记为\(target.title)"
+    }
+
+    /// The visible photo after the primary selection. Culling captures it
+    /// before marking, since a mark can re-sort or filter the photo away.
+    var nextVisibleAssetID: FilmAsset.ID? {
+        let visible = filteredAssets
+        guard let id = selectedAssetID,
+              let index = visible.firstIndex(where: { $0.id == id }),
+              index + 1 < visible.count
+        else { return nil }
+        return visible[index + 1].id
+    }
+
+    /// Moves the primary selection through the visible photos.
+    func selectAdjacentAsset(offset: Int, extendingSelection: Bool = false) async {
+        let visible = filteredAssets
+        guard !visible.isEmpty else { return }
+        let currentIndex = selectedAssetID.flatMap { id in visible.firstIndex(where: { $0.id == id }) }
+        let targetIndex: Int
+        if let currentIndex {
+            targetIndex = min(visible.count - 1, max(0, currentIndex + offset))
+            guard targetIndex != currentIndex else { return }
+        } else {
+            targetIndex = offset >= 0 ? 0 : visible.count - 1
+        }
+        await selectAsset(visible[targetIndex].id, mode: extendingSelection ? .range : .single)
+    }
+
+    func selectBoundaryAsset(last: Bool) async {
+        let visible = filteredAssets
+        guard let target = last ? visible.last : visible.first else { return }
+        await selectAsset(target.id)
+    }
+
+    var hasPreviousAsset: Bool {
+        guard let first = filteredAssets.first else { return false }
+        return selectedAssetID != first.id
+    }
+
+    var hasNextAsset: Bool {
+        guard let last = filteredAssets.last else { return false }
+        return selectedAssetID != last.id
+    }
+
+    func clearLibraryFilter() {
+        libraryFilter = LibraryFilter()
+    }
+}
+
+// MARK: - Preferences
+
+extension LibraryStore {
+    /// Re-renders the large preview after the preview-quality preference changes.
+    func previewQualityDidChange() {
+        guard selectedAsset != nil else { return }
+        Task { await renderSelectedPreview() }
+    }
+
+    var libraryFolderURL: URL {
+        libraryURL.deletingLastPathComponent()
+    }
+}
+
+// MARK: - Dock feedback
+
+extension LibraryStore {
+    /// Shows queued, running and failed exports on the Dock icon so progress
+    /// stays visible while JNL is in the background.
+    fileprivate func updateDockBadge() {
+        guard let app = NSApp as NSApplication? else { return }
+        let attention = pendingExportCount + failedExportCount
+        let label = attention > 0 ? "\(attention)" : nil
+        if app.dockTile.badgeLabel != label {
+            app.dockTile.badgeLabel = label
+        }
+    }
+
+    fileprivate func requestAttentionIfInactive() {
+        guard let app = NSApp as NSApplication?, !app.isActive else { return }
+        app.requestUserAttention(.informationalRequest)
+    }
+}
+
+// MARK: - Whole-roll actions
+
+extension LibraryStore {
+    /// Opens the roll, selects every visible photo and starts batch conversion.
+    func convertRoll(_ id: UUID) async {
+        guard !isBatchRunning else { return }
+        clearLibraryFilter()
+        await selectRoll(id)
+        selectAllVisible()
+        startBatchConversion()
+    }
+
+    /// Opens the roll, selects its developed, online photos and shows export
+    /// settings. Undeveloped or offline frames are skipped and reported.
+    func exportRoll(_ id: UUID) async {
+        clearLibraryFilter()
+        await selectRoll(id)
+        let visible = filteredAssets
+        let exportable = visible.filter { $0.isConverted && !isSourceMissing($0) }
+        guard let first = exportable.first else {
+            showingError = "这卷胶片还没有可导出的照片。请先批量去色罩，并确认原片在线。"
+            return
+        }
+        await selectAsset(first.id)
+        selectedAssetIDs = Set(exportable.map(\.id))
+        let skipped = visible.count - exportable.count
+        exportSelection()
+        if skipped > 0 {
+            statusMessage = "将导出 \(exportable.count) 张，已跳过 \(skipped) 张未去色罩或离线的照片"
+        }
+    }
+}
+
+// MARK: - Recovering from an unreadable library
+
+extension LibraryStore {
+    /// Loads library.backup.json after keeping a copy of the unreadable file.
+    func restoreLibraryFromBackup() {
+        guard isLibraryWriteProtected, let backup = decodableBackup() else { return }
+        guard preserveUnreadableLibrary() != nil else {
+            showingError = "无法保留原图库文件的副本，已取消恢复以免覆盖它。"
+            return
+        }
+        libraryLoadFailure = nil
+        libraryRecoveryInfo = nil
+        isLibraryWriteProtected = false
+        hasUnsavedReadOnlyChanges = false
+        rolls = backup.rolls.filter { !$0.assets.isEmpty }
+        writeLibrary()
+        undoManager?.removeAllActions()
+        Task { [weak self] in
+            guard let self, let first = rolls.first?.id else { return }
+            await selectRoll(first)
+            statusMessage = "已从 \(backup.date.formatted(date: .abbreviated, time: .shortened)) 的备份恢复图库"
+        }
+    }
+
+    /// Starts an empty catalog after keeping a copy of the unreadable file.
+    func startNewLibraryAfterLoadFailure() {
+        guard isLibraryWriteProtected else { return }
+        guard let preserved = preserveUnreadableLibrary() else {
+            showingError = "无法保留原图库文件的副本，图库保持只读以免覆盖它。"
+            return
+        }
+        libraryLoadFailure = nil
+        libraryRecoveryInfo = nil
+        isLibraryWriteProtected = false
+        hasUnsavedReadOnlyChanges = false
+        // Persist now (including anything imported while read-only) so the
+        // unreadable file is replaced and the alert does not return.
+        writeLibrary()
+        statusMessage = "已开始新的图库，原文件保留为“\(preserved.lastPathComponent)”"
+    }
+
+    /// Leaves the unreadable file untouched; edits this session are not saved.
+    func keepLibraryReadOnly() {
+        libraryLoadFailure = nil
+        statusMessage = "图库只读：本次修改不会保存，原文件保持不变"
+    }
+
+    /// Reopens the recovery choices from the read-only banner or File menu.
+    func presentLibraryRecovery() {
+        guard isLibraryWriteProtected else { return }
+        libraryLoadFailure = libraryRecoveryInfo
+            ?? LibraryLoadFailure(message: "图库文件无法读取。", backupDate: decodableBackup()?.date)
+    }
+}
+
+// MARK: - Tolerant comparisons for drag gestures
+
+private func nearlyEqual(_ lhs: Double, _ rhs: Double) -> Bool {
+    abs(lhs - rhs) <= 1e-7
+}
+
+private extension NormalizedRect {
+    func isApproximatelyEqual(to other: NormalizedRect) -> Bool {
+        nearlyEqual(x, other.x) && nearlyEqual(y, other.y)
+            && nearlyEqual(width, other.width) && nearlyEqual(height, other.height)
+    }
+}
+
+private extension RadialLocalAdjustment {
+    /// Geometry within float round-trip noise; tone and identity exact.
+    func isApproximatelyEqual(to other: RadialLocalAdjustment) -> Bool {
+        id == other.id && name == other.name && isEnabled == other.isEnabled && tone == other.tone
+            && nearlyEqual(mask.center.x, other.mask.center.x)
+            && nearlyEqual(mask.center.y, other.mask.center.y)
+            && nearlyEqual(mask.radiusX, other.mask.radiusX)
+            && nearlyEqual(mask.radiusY, other.mask.radiusY)
+            && nearlyEqual(mask.feather, other.mask.feather)
+    }
+}
+
+// MARK: - Sharper zoom
+
+extension LibraryStore {
+    /// Upper bound for zoom renders (≈45 MB at 8-bit RGBA), keeping the
+    /// interactive memory budget intact even on 6K displays at 6×.
+    static let detailPreviewLimit: CGFloat = 4_096
+
+    /// Renders the selected photo again at up to `targetLongEdge` pixels so a
+    /// zoomed preview shows real detail instead of an upscaled preview.
+    func requestDetailPreview(targetLongEdge: CGFloat) {
+        guard let asset = selectedAsset,
+              let preview = previewImage,
+              !isSourceMissing(asset),
+              !isSpatialEditing,
+              !isEditingFilmAperture
+        else { return }
+        let base = max(preview.size.width, preview.size.height)
+        // `metadata` describes the displayed orientation and crop; a preview
+        // already at native size cannot gain detail.
+        let native = CGFloat(max(metadata.pixelWidth, metadata.pixelHeight))
+        var target = min(Self.detailPreviewLimit, (targetLongEdge / 256).rounded(.up) * 256)
+        if native > 0 { target = min(target, native) }
+        guard target > base * 1.15 else { return }
+        if detailPreviewImage != nil, detailPreviewLongEdge >= target { return }
+
+        detailPreviewTask?.cancel()
+        detailPreviewGeneration &+= 1
+        let generation = detailPreviewGeneration
+        let showingOriginal = isShowingOriginal
+        var renderAsset = asset
+        if showingOriginal {
+            renderAsset.isConverted = false
+            renderAsset.adjustments = .neutral
+        }
+        let look = colorLook(for: renderAsset)
+        let flatField = showingOriginal ? nil : flatFieldProfile(for: asset)
+        let rollReference = showingOriginal ? nil : renderedRollDensityReference(for: asset)
+        let frozenAsset = renderAsset
+        detailPreviewTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let image = try await detailPipeline.detailPreview(
+                    for: frozenAsset,
+                    colorLook: look,
+                    flatFieldProfile: flatField,
+                    rollDensityReference: rollReference,
+                    maxDimension: target
+                )
+                guard !Task.isCancelled,
+                      generation == detailPreviewGeneration,
+                      previewImage === preview,
+                      selectedAssetID == asset.id,
+                      self.asset(withID: asset.id) == asset,
+                      isShowingOriginal == showingOriginal
+                else { return }
+                detailPreviewImage = NSImage(cgImage: image, size: .zero)
+                detailPreviewLongEdge = CGFloat(max(image.width, image.height))
+            } catch {
+                // The regular preview stays visible; nothing to report.
+            }
+        }
+    }
+
+    func clearDetailPreview() {
+        detailPreviewTask?.cancel()
+        detailPreviewTask = nil
+        detailPreviewGeneration &+= 1
+        detailPreviewLongEdge = 0
+        if detailPreviewImage != nil { detailPreviewImage = nil }
+    }
+}
+
+// MARK: - Field-scoped undo for culling marks
+
+/// Rating, color label and favorite of one photo. Batch conversion never
+/// writes these, so their undo can be scoped to just these fields and stays
+/// safe — and allowed — while a batch is running.
+private struct AssetMarks: Sendable, Equatable {
+    var rating: Int
+    var colorLabel: Int
+    var isFavorite: Bool
+
+    init(_ asset: FilmAsset) {
+        rating = asset.rating
+        colorLabel = asset.colorLabel
+        isFavorite = asset.isFavorite
+    }
+}
+
+extension LibraryStore {
+    fileprivate func registerMarksUndo(_ actionName: String, ids: Set<UUID>) {
+        guard !isApplyingUndoSnapshot, let undoManager else { return }
+        lastUndoCoalescingKey = nil
+        let before = currentMarks(for: ids)
+        undoManager.registerUndo(withTarget: self) { store in
+            MainActor.assumeIsolated {
+                store.applyMarks(before, actionName: actionName)
+            }
+        }
+        undoManager.setActionName(actionName)
+    }
+
+    private func currentMarks(for ids: Set<UUID>) -> [UUID: AssetMarks] {
+        var marks: [UUID: AssetMarks] = [:]
+        for id in ids {
+            if let asset = asset(withID: id) { marks[id] = AssetMarks(asset) }
+        }
+        return marks
+    }
+
+    private func applyMarks(_ marks: [UUID: AssetMarks], actionName: String) {
+        let isUndoing = undoManager?.isUndoing == true
+        let current = currentMarks(for: Set(marks.keys))
+        undoManager?.registerUndo(withTarget: self) { store in
+            MainActor.assumeIsolated {
+                store.applyMarks(current, actionName: actionName)
+            }
+        }
+        undoManager?.setActionName(actionName)
+        lastUndoCoalescingKey = nil
+        for (id, value) in marks {
+            mutateAsset(id) { asset in
+                asset.rating = value.rating
+                asset.colorLabel = value.colorLabel
+                asset.isFavorite = value.isFavorite
+            }
+        }
+        saveLibrary()
+        statusMessage = (isUndoing ? "已撤销：" : "已重做：") + actionName
+    }
+}
+
+// MARK: - Straightening
+
+extension LibraryStore {
+    func setStraighten(_ degrees: Double) {
+        let value = StraightenGeometry.clampedDegrees(degrees)
+        let rounded = (value * 10).rounded() / 10
+        updateAdjustment(\.straightenDegrees, rounded == 0 ? nil : rounded, actionName: "拉直")
+    }
+
+    /// Lets the user draw along a horizon or vertical edge on the preview.
+    func beginStraightenLine() {
+        guard selectedAsset != nil, selectedSection != .trash, previewImage != nil else { return }
+        guard !refuseDuringBatch("拉直") else { return }
+        invalidateWhiteBalanceSampling()
+        invalidateDensityReferenceSampling()
+        isShowingOriginal = false
+        isEditingFilmAperture = false
+        refreshPreviewIfGeometryStale()
+        selectedLocalAdjustmentID = nil
+        spatialEditingMode = .straightenLine
+        statusMessage = "沿地平线或垂直边缘拖一条线，松开即拉直"
+    }
+
+    /// Applies the angle that makes the drawn line level (or plumb). `dx`/`dy`
+    /// are the line's extent on the displayed preview, y pointing down.
+    func applyStraightenLine(dx: Double, dy: Double) {
+        guard spatialEditingMode == .straightenLine, selectedAsset != nil else { return }
+        spatialEditingMode = .none
+        // The line was drawn on the preview as rendered; correct relative to
+        // that, never to a stored angle that is not yet on screen.
+        guard !renderedPreviewGeometry.isOriginal else {
+            statusMessage = "预览尚未更新，请再画一次"
+            return
+        }
+        guard hypot(dx, dy) >= 12,
+              let degrees = StraightenGeometry.levelingDegrees(
+                currentDegrees: renderedPreviewGeometry.straightenDegrees,
+                dx: dx,
+                dy: dy
+              )
+        else {
+            statusMessage = "线段太短，未拉直"
+            return
+        }
+        setStraighten(degrees)
+        statusMessage = String(format: "已拉直 %+.1f°", (degrees * 10).rounded() / 10)
+    }
+}
+
+extension LibraryStore {
+    /// Re-renders when the on-screen preview's geometry no longer matches
+    /// the current mode (original view, aperture editing or straightening).
+    fileprivate func refreshPreviewIfGeometryStale() {
+        guard previewImage != nil, let asset = selectedAsset else { return }
+        let expected = PreviewRenderGeometry(
+            isOriginal: isShowingOriginal,
+            adjustments: isShowingOriginal || isEditingFilmAperture ? nil : asset.adjustments
+        )
+        if renderedPreviewGeometry != expected { schedulePreviewRender() }
+    }
+}
+
+// MARK: - Export naming and metadata
+
+extension LibraryStore {
+    /// Token values for `ExportFilenameTemplate`; `seq` is the photo's
+    /// position in this export batch.
+    func exportTemplateValues(for asset: FilmAsset, sequence: Int, date: Date) -> [String: String] {
+        let roll = location(of: asset.id).map { rolls[$0.roll] }
+        return [
+            "name": asset.filenameStem,
+            "roll": roll?.name ?? "",
+            "stock": roll?.filmStock ?? "",
+            "seq": String(format: "%03d", sequence),
+            "date": Self.exportDateFormatter.string(from: date),
+            "rating": String(asset.rating)
+        ]
+    }
+
+    /// Gregorian digits regardless of the user's calendar and locale.
+    private static let exportDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd"
+        return formatter
+    }()
+
+    func exportBaseName(for asset: FilmAsset, sequence: Int, date: Date, recipe: ExportRecipe) -> String {
+        guard let template = recipe.normalized.filenameTemplate else { return asset.filenameStem }
+        return ExportFilenameTemplate.render(
+            template,
+            values: exportTemplateValues(for: asset, sequence: sequence, date: date)
+        )
+    }
+
+    /// First filename the current recipe would produce, for the export sheet.
+    var exportFilenamePreview: String {
+        let recipe = exportRecipe.normalized
+        guard let asset = exportDraftAssets.first ?? selectedAsset else { return "" }
+        return exportBaseName(for: asset, sequence: 1, date: .now, recipe: recipe)
+            + recipe.filenameSuffix + "." + recipe.fileExtension
+    }
+
+    fileprivate func exportMetadata(for asset: FilmAsset) -> ExportMetadata {
+        let roll = location(of: asset.id).map { rolls[$0.roll] }
+        return ExportMetadata(
+            title: asset.filenameStem,
+            rating: asset.rating,
+            colorLabel: asset.colorLabel,
+            filmStock: roll?.filmStock,
+            rollName: roll?.name
+        )
+    }
+}
+
+// MARK: - Keystone
+
+extension LibraryStore {
+    func setKeystoneVertical(_ value: Double) {
+        let rounded = (GeometryCorrection.clampedKeystone(value) * 100).rounded() / 100
+        updateAdjustment(\.keystoneVertical, rounded == 0 ? nil : rounded, actionName: "垂直梯形校正")
+    }
+
+    func setKeystoneHorizontal(_ value: Double) {
+        let rounded = (GeometryCorrection.clampedKeystone(value) * 100).rounded() / 100
+        updateAdjustment(\.keystoneHorizontal, rounded == 0 ? nil : rounded, actionName: "水平梯形校正")
+    }
+
+    /// Clears straightening and keystone together.
+    func resetGeometryCorrection() {
+        guard let asset = selectedAsset, asset.adjustments.hasGeometryCorrection else { return }
+        guard registerUndo("清除几何校正") else { return }
+        isShowingOriginal = false
+        mutateSelectedAsset { asset in
+            asset.adjustments.straightenDegrees = nil
+            asset.adjustments.keystoneVertical = nil
+            asset.adjustments.keystoneHorizontal = nil
+            asset.isEdited = true
+        }
+        schedulePreviewRender()
+        statusMessage = "已清除拉直与梯形校正"
+    }
+}
+
+// MARK: - ColorChecker calibration
+
+extension LibraryStore {
+    /// A centered placement that roughly matches a chart filling a third of
+    /// the frame; the user drags each handle onto its patch.
+    static let defaultColorCheckerCorners = [
+        NormalizedPoint(x: 0.30, y: 0.32),
+        NormalizedPoint(x: 0.70, y: 0.32),
+        NormalizedPoint(x: 0.70, y: 0.66),
+        NormalizedPoint(x: 0.30, y: 0.66)
+    ]
+
+    var canCalibrateColorChecker: Bool {
+        guard let asset = selectedAsset else { return false }
+        return asset.isConverted
+            && asset.adjustments.resolvedNegativeConversionMethod == .densityV1
+            && selectedSection != .trash
+            && previewImage != nil
+            && !isCalibratingColorChecker
+    }
+
+    func beginColorCheckerCalibration() {
+        guard canCalibrateColorChecker else { return }
+        guard !refuseDuringBatch("色卡校准") else { return }
+        invalidateWhiteBalanceSampling()
+        invalidateDensityReferenceSampling()
+        isShowingOriginal = false
+        isEditingFilmAperture = false
+        refreshPreviewIfGeometryStale()
+        selectedLocalAdjustmentID = nil
+        if colorCheckerCorners.count != 4 {
+            colorCheckerCorners = Self.defaultColorCheckerCorners
+        }
+        spatialEditingMode = .colorChecker
+        statusMessage = "把四个角对准色卡 1、6、24、19 号色块中心，然后点“校准”"
+    }
+
+    /// Turns the handle assignment by a quarter, for charts photographed
+    /// sideways or upside down.
+    func rotateColorCheckerCorners() {
+        guard colorCheckerCorners.count == 4 else { return }
+        let corners = colorCheckerCorners
+        colorCheckerCorners = [corners[3], corners[0], corners[1], corners[2]]
+    }
+
+    /// Samples the 24 patches under the handles from the linear scan and
+    /// stores the fitted calibration on the selected frame.
+    func applyColorCheckerCalibration() {
+        guard spatialEditingMode == .colorChecker,
+              let asset = selectedAsset,
+              colorCheckerCorners.count == 4,
+              !isCalibratingColorChecker else { return }
+        let displayCenters = ColorChecker.patchCenters(corners: colorCheckerCorners)
+        guard displayCenters.allSatisfy({ (0...1).contains($0.x) && (0...1).contains($0.y) }) else {
+            showingError = "有色块超出了画面，请把四个角都放在画面内对应色块的中心"
+            return
+        }
+        let mapper = previewCoordinateMapper
+        let sourceCenters = displayCenters.map { mapper.sourcePoint(forDisplayPoint: $0) }
+        let flatField = flatFieldProfile(for: asset)
+        let flatFieldRevision = flatField?.effectiveRenderRevision
+        guard let anchors = colorChartAnchors(for: asset) else {
+            showingError = Self.colorCheckerMessage(for: ColorCheckerCalibrationError.invalidSamples)
+            return
+        }
+        let grade = asset.adjustments.gamma
+        colorCheckerTask?.cancel()
+        isCalibratingColorChecker = true
+        statusMessage = "正在读取色卡 24 个色块…"
+        let pipeline = pipeline
+        colorCheckerTask = Task { [weak self] in
+            do {
+                let sampled = try await pipeline.sampleLinearPatches(
+                    for: asset,
+                    at: sourceCenters,
+                    flatFieldProfile: flatField
+                )
+                guard sampled.flatFieldRevision == flatFieldRevision else {
+                    throw ImagePipelineError.flatFieldSourceSetChanged
+                }
+                // About a thousand renders of 24 patches: keep it off the
+                // main actor.
+                let result = try await Task.detached(priority: .userInitiated) {
+                    try ColorCheckerCalibrator.solve(
+                        patchSignals: sampled.samples,
+                        base: anchors.baseLinear,
+                        dense: anchors.denseLinear,
+                        grade: grade,
+                        sourceAssetID: asset.id
+                    )
+                }.value
+                guard let self else { return }
+                isCalibratingColorChecker = false
+                guard !Task.isCancelled,
+                      spatialEditingMode == .colorChecker,
+                      selectedAssetID == asset.id,
+                      flatFieldProfile(for: asset)?.effectiveRenderRevision == flatFieldRevision
+                else { return }
+                storeColorChart(result, for: asset.id)
+                spatialEditingMode = .none
+            } catch {
+                guard let self else { return }
+                isCalibratingColorChecker = false
+                guard !(error is CancellationError), !Task.isCancelled, selectedAssetID == asset.id else { return }
+                showingError = Self.colorCheckerMessage(for: error)
+                statusMessage = "色卡校准未应用"
+            }
+        }
+    }
+
+    /// The Dmin/Dmax anchors a chart is fitted against: the frame's own,
+    /// ignoring any existing chart calibration.
+    private func colorChartAnchors(for asset: FilmAsset) -> DensityDevelopmentProfile? {
+        guard let analysis = (asset.id == selectedAssetID ? filmAnalysis : nil) ?? asset.filmAnalysis else { return nil }
+        let anchors = DensityDevelopmentProfile(
+            analysis: analysis,
+            calibration: asset.adjustments.densityCalibration?.settingColorChart(
+                matrix: nil, channelSlope: nil, strength: nil, fit: nil
+            ),
+            sourceFlatFieldRevision: flatFieldProfile(for: asset)?.effectiveRenderRevision,
+            rollReference: rollDensityReference(for: asset)
+        )
+        return anchors.isValid ? anchors : nil
+    }
+
+    /// Solves and stores the calibration for `id` from 24 linear samples in
+    /// chart order. Dmin/Dmax stay automatic or manual as they were.
+    func applyColorCheckerSamples(_ samples: [RGBValue], to id: FilmAsset.ID) throws {
+        guard let asset = asset(withID: id), let anchors = colorChartAnchors(for: asset) else {
+            throw ColorCheckerCalibrationError.invalidSamples
+        }
+        let result = try ColorCheckerCalibrator.solve(
+            patchSignals: samples,
+            base: anchors.baseLinear,
+            dense: anchors.denseLinear,
+            grade: asset.adjustments.gamma,
+            sourceAssetID: id
+        )
+        storeColorChart(result, for: id)
+    }
+
+    private func storeColorChart(_ result: ColorCheckerCalibrator.Result, for id: FilmAsset.ID) {
+        guard registerUndo("色卡校准") else { return }
+        mutateAsset(id) { stored in
+            stored.adjustments.negativeConversionMethod = .densityV1
+            stored.adjustments.densityCalibration = (stored.adjustments.densityCalibration ?? DensityCalibration())
+                .settingColorChart(
+                    matrix: result.matrix,
+                    channelSlope: result.channelSlope,
+                    strength: 1,
+                    fit: result.fit
+                )
+            stored.isEdited = true
+        }
+        thumbnails.removeValue(forKey: id)
+        syncActiveDevelopmentPreset()
+        saveLibrary()
+        schedulePreviewRender()
+        statusMessage = String(
+            format: "色卡校准完成：平均色差 ΔE %.1f → %.1f",
+            result.fit.uncalibratedMeanDeltaE,
+            result.fit.meanDeltaE
+        )
+    }
+
+    func setColorChartStrength(_ value: Double) {
+        guard let calibration = selectedAsset?.adjustments.densityCalibration,
+              calibration.hasColorChartCalibration else { return }
+        let rounded = (min(1, max(0, value.isFinite ? value : 1)) * 100).rounded() / 100
+        updateAdjustment(
+            \.densityCalibration,
+            calibration.settingColorChart(
+                matrix: calibration.crosstalkMatrix,
+                channelSlope: calibration.channelSlope,
+                strength: rounded,
+                fit: calibration.colorChart
+            ),
+            actionName: "色卡校准强度"
+        )
+    }
+
+    func clearColorChartCalibration() {
+        guard let asset = selectedAsset,
+              let calibration = asset.adjustments.densityCalibration,
+              calibration.hasColorChartCalibration else { return }
+        guard registerUndo("清除色卡校准") else { return }
+        let cleared = calibration.settingColorChart(matrix: nil, channelSlope: nil, strength: nil, fit: nil)
+        mutateSelectedAsset { stored in
+            stored.adjustments.densityCalibration = cleared.isEmpty ? nil : cleared
+            stored.isEdited = true
+        }
+        thumbnails.removeValue(forKey: asset.id)
+        syncActiveDevelopmentPreset()
+        schedulePreviewRender()
+        statusMessage = "已清除色卡校准"
+    }
+
+    /// Copies only the chart calibration to every frame of the roll; each
+    /// frame keeps its own Dmin/Dmax references.
+    func synchronizeColorChartToCurrentRoll() {
+        guard let source = selectedAsset,
+              let calibration = source.adjustments.densityCalibration,
+              calibration.hasColorChartCalibration,
+              let rollIndex = rolls.firstIndex(where: { $0.assets.contains(where: { $0.id == source.id }) })
+        else { return }
+        let ids = rolls[rollIndex].assets.map(\.id).filter { $0 != source.id }
+        guard !ids.isEmpty, registerUndo("同步色卡校准到整卷") else { return }
+        for id in ids {
+            mutateAsset(id) { asset in
+                asset.adjustments.negativeConversionMethod = .densityV1
+                asset.adjustments.densityCalibration = (asset.adjustments.densityCalibration ?? DensityCalibration())
+                    .settingColorChart(
+                        matrix: calibration.crosstalkMatrix,
+                        channelSlope: calibration.channelSlope,
+                        strength: calibration.crosstalkStrength,
+                        fit: calibration.colorChart
+                    )
+                asset.isEdited = true
+            }
+            thumbnails.removeValue(forKey: id)
+        }
+        saveLibrary()
+        Task { [weak self] in await self?.loadThumbnails() }
+        statusMessage = "已将色卡校准同步到本卷 \(ids.count + 1) 张（同一胶片、灯源与相机）"
+    }
+
+    static func colorCheckerMessage(for error: Error) -> String {
+        switch error as? ColorCheckerCalibrationError {
+        case .invalidSamples:
+            return "色块读数无效：请确认照片已去色罩、色卡完整位于画面内"
+        case .grayRampReversed:
+            return "白色与黑色色块对调了：请把 19 号角放在白色块、24 号角放在黑色块上"
+        case .grayRampNotMonotonic:
+            return "灰阶色块读数不连续：四个角可能没有对准色块中心，或色卡方向不对（可点旋转按钮）"
+        case .insufficientContrast:
+            return "色卡反差太低，无法校准：请检查该帧是否严重过曝或欠曝"
+        case .poorFit:
+            return "校准没有改善色彩：请检查四个角是否对准、色卡是否被遮挡或反光"
+        case nil:
+            return error.localizedDescription
         }
     }
 }

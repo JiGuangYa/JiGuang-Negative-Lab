@@ -1,4 +1,5 @@
 .DS_Store
+Tests/.fixture-cache/
 .build/
 Build/
 DerivedData/
@@ -9,4 +10,3 @@ DerivedData/
 .swiftpm/
 .jnl-cache/
 design-qa-comparison.png
-

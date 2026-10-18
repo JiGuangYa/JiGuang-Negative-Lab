@@ -44,4 +44,61 @@ struct ExportRecipeTests {
         )
         #expect(decoded == source)
     }
+
+    @Test("Long-edge limits clamp, never enlarge and decode from older queues")
+    func longEdgeLimits() throws {
+        #expect(ExportRecipe(maxLongEdge: 10).normalized.maxLongEdge == 256)
+        #expect(ExportRecipe(maxLongEdge: 99_999).normalized.maxLongEdge == 30_000)
+        #expect(ExportRecipe(maxLongEdge: nil).downscaleFactor(width: 6_000, height: 4_000) == 1)
+
+        let sharing = ExportRecipe(maxLongEdge: 2_048)
+        #expect(sharing.downscaleFactor(width: 6_144, height: 4_096) == 2_048.0 / 6_144.0)
+        #expect(sharing.downscaleFactor(width: 1_200, height: 800) == 1)
+
+        let legacy = Data(#"{"format":"jpeg","bitDepth":8,"colorSpace":"sRGB","jpegQuality":0.9,"filenameSuffix":"-JNL"}"#.utf8)
+        let decoded = try JSONDecoder().decode(ExportRecipe.self, from: legacy)
+        #expect(decoded.maxLongEdge == nil)
+        #expect(decoded.jpegQuality == 0.9)
+
+        let roundTrip = try JSONDecoder().decode(ExportRecipe.self, from: JSONEncoder().encode(sharing))
+        #expect(roundTrip == sharing)
+    }
+
+    @Test("Filename templates substitute tokens and stay filename-safe")
+    func filenameTemplates() {
+        let values = [
+            "name": "DSC_0042",
+            "roll": "胶卷 03 / 东京",
+            "stock": "Kodak Portra 400",
+            "seq": "007",
+            "date": "20261016",
+            "rating": "4"
+        ]
+        #expect(ExportFilenameTemplate.render("{roll}-{seq}-{name}", values: values) == "胶卷 03 东京-007-DSC_0042")
+        #expect(ExportFilenameTemplate.render("{stock}_{date}", values: values) == "Kodak Portra 400_20261016")
+        // Unknown tokens stay visible; an empty result falls back to the name.
+        #expect(ExportFilenameTemplate.render("{nme}-{seq}", values: values) == "{nme}-007")
+        #expect(ExportFilenameTemplate.render("  ://  ", values: values) == "DSC_0042")
+        #expect(ExportFilenameTemplate.render("{name}", values: ["name": " .. "]) == "JNL")
+        #expect(ExportFilenameTemplate.sanitizedComponent("a:b*c?\"d\nE") == "a b c d E")
+        #expect(ExportFilenameTemplate.sanitizedComponent(String(repeating: "x", count: 300)).count == 120)
+    }
+
+    @Test("Metadata embedding defaults on and templates normalize")
+    func metadataAndTemplateDefaults() throws {
+        #expect(ExportRecipe().resolvedEmbedsMetadata)
+        #expect(!ExportRecipe(embedsMetadata: false).resolvedEmbedsMetadata)
+        #expect(ExportRecipe(filenameTemplate: "   ").normalized.filenameTemplate == nil)
+        #expect(ExportRecipe(filenameTemplate: " {name} ").normalized.filenameTemplate == "{name}")
+        let legacy = Data(#"{"format":"tiff","bitDepth":16,"colorSpace":"displayP3","jpegQuality":1,"filenameSuffix":"-JNL"}"#.utf8)
+        let decoded = try JSONDecoder().decode(ExportRecipe.self, from: legacy)
+        #expect(decoded.embedsMetadata == nil && decoded.resolvedEmbedsMetadata)
+        #expect(decoded.filenameTemplate == nil)
+
+        // Quick presets change the encoding but keep naming and privacy choices.
+        let custom = ExportRecipe(maxLongEdge: 2048, embedsMetadata: false, filenameTemplate: "{roll}-{seq}")
+        let archival = custom.adoptingEncoding(of: .archivalTIFF)
+        #expect(archival.format == .tiff && archival.bitDepth == .sixteen && archival.maxLongEdge == nil)
+        #expect(archival.filenameTemplate == "{roll}-{seq}" && !archival.resolvedEmbedsMetadata)
+    }
 }

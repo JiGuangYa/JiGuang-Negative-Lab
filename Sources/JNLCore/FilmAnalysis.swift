@@ -199,6 +199,12 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
     /// Optional user correction. Missing in v0.4/v0.5 libraries and therefore
     /// decodes as nil without a migration.
     public var manualAperture: NormalizedRect?
+    /// Optional full-precision linear statistics used by the v0.15 density
+    /// engine. Legacy analyses decode with nil and keep their old renderer.
+    public var densityStatistics: DensityStatistics?
+    /// Identifies the exact flat-field map applied before this analysis. A nil
+    /// value means the source was analyzed without flat-field correction.
+    public var sourceFlatFieldRevision: UUID?
 
     public init(
         version: Int = FilmAnalysis.currentVersion,
@@ -211,7 +217,9 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
         apertureSampleCount: Int,
         filmBaseSampleCount: Int,
         analyzedAt: Date = .now,
-        manualAperture: NormalizedRect? = nil
+        manualAperture: NormalizedRect? = nil,
+        densityStatistics: DensityStatistics? = nil,
+        sourceFlatFieldRevision: UUID? = nil
     ) {
         self.version = version
         self.aperture = aperture
@@ -224,6 +232,8 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
         self.filmBaseSampleCount = filmBaseSampleCount
         self.analyzedAt = analyzedAt
         self.manualAperture = manualAperture
+        self.densityStatistics = densityStatistics
+        self.sourceFlatFieldRevision = sourceFlatFieldRevision
     }
 
     public var effectiveAperture: NormalizedRect {
@@ -232,6 +242,12 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
 
     public var isManuallyAdjusted: Bool {
         manualAperture != nil
+    }
+
+    /// False when the aperture is only the detector's near-full-frame
+    /// fallback, i.e. no film edge was found in the scan.
+    public var hasDetectedAperture: Bool {
+        manualAperture != nil || confidence >= FilmFrameAnalyzer.minimumApertureConfidence
     }
 
     public mutating func setManualAperture(_ aperture: NormalizedRect?) {
@@ -258,6 +274,10 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
 /// analysis bitmap. `RGBA8Image` uses top-first storage with an explicit
 /// transfer function; all returned apertures use bottom-left image coordinates.
 public enum FilmFrameAnalyzer {
+    /// Below this confidence the detected rectangle is replaced by
+    /// `NormalizedRect.nearlyFullFrame`.
+    public static let minimumApertureConfidence = 0.18
+
     public static func analyze(rgba8 pixels: [UInt8], width: Int, height: Int) -> FilmAnalysis {
         analyze(
             rgba8: pixels,
@@ -310,7 +330,7 @@ public enum FilmFrameAnalyzer {
         }
 
         let detected = detectAperture(luma: luma, width: width, height: height)
-        let memoryAperture = detected.confidence >= 0.18 ? detected.rect : .nearlyFullFrame
+        let memoryAperture = detected.confidence >= minimumApertureConfidence ? detected.rect : .nearlyFullFrame
         let aperture = switch rowOrder {
         case .bottomToTop: memoryAperture
         case .topToBottom: memoryAperture.verticallyFlipped()

@@ -2,33 +2,124 @@
 set -euo pipefail
 
 project_dir="${0:A:h:h}"
+shared_only=false
+deployment_target=""
+
+usage() {
+  cat <<'EOF'
+Usage: ./scripts/test-core.sh [--shared-only] [--deployment-target VERSION]
+
+  --shared-only               Run portable JNLCore tests and CLI self-test only.
+  --deployment-target VERSION Override SwiftPM's macOS target for hosted CI.
+EOF
+}
+
+while (( $# > 0 )); do
+  case "$1" in
+    --shared-only)
+      shared_only=true
+      shift
+      ;;
+    --deployment-target)
+      if (( $# < 2 )); then
+        print -u2 -- "--deployment-target 缺少版本号"
+        exit 2
+      fi
+      deployment_target="$2"
+      shift 2
+      ;;
+    --help|-h)
+      usage
+      exit 0
+      ;;
+    *)
+      print -u2 "未知参数：$1"
+      usage >&2
+      exit 2
+      ;;
+  esac
+done
+
 portable_scratch=$(mktemp -d /tmp/jnl-portable-tests.XXXXXX)
 diagnostics_dir=$(mktemp -d /tmp/jnl-diagnostics.XXXXXX)
+portable_package=""
 
 cleanup() {
   [[ ! -d "$portable_scratch" ]] || find "$portable_scratch" -depth -delete
   [[ ! -d "$diagnostics_dir" ]] || find "$diagnostics_dir" -depth -delete
+  [[ -z "$portable_package" || ! -d "$portable_package" ]] || find "$portable_package" -depth -delete
 }
 trap cleanup EXIT
 
-# Swift 6.4 Command Line Tools currently ship Swift Testing outside the
-# default runtime search paths. Keep this local workaround in the script; the
-# official Windows toolchain does not require these macOS-only flags.
-xcrun swift test \
-  --scratch-path "$portable_scratch" \
-  --filter JNLCoreTests \
-  -Xswiftc -plugin-path \
-  -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing \
-  -Xlinker -rpath \
-  -Xlinker /Library/Developer/CommandLineTools/Library/Developer/Frameworks \
-  -Xlinker -rpath \
-  -Xlinker /Library/Developer/CommandLineTools/Library/Developer/usr/lib
+package_under_test="$project_dir"
+if [[ "$shared_only" == true ]]; then
+  # `swift test` builds every macOS package product, even when a test filter is
+  # supplied. Stage a minimal package graph so the stable macOS 26 CI runner
+  # never parses or compiles the macOS 27 AppKit target.
+  portable_package=$(mktemp -d /tmp/jnl-shared-package.XXXXXX)
+  mkdir -p "$portable_package/Sources" "$portable_package/Tests"
+  /usr/bin/ditto "$project_dir/Sources/JNLCore" "$portable_package/Sources/JNLCore"
+  /usr/bin/ditto "$project_dir/Sources/JNLCoreCLI" "$portable_package/Sources/JNLCoreCLI"
+  /usr/bin/ditto "$project_dir/Tests/JNLCoreTests" "$portable_package/Tests/JNLCoreTests"
+  cp "$project_dir/scripts/JNLCorePortable.Package.swift" "$portable_package/Package.swift"
+  package_under_test="$portable_package"
+fi
 
-xcrun swift run \
+swift_driver=$(command -v swift)
+swift_compiler=$(command -v swiftc)
+swiftpm_platform_args=()
+if [[ -n "$deployment_target" ]]; then
+  if [[ "$deployment_target" != <->(|.<->)(|.<->) ]]; then
+    print -u2 "无效的 macOS 部署版本：$deployment_target"
+    exit 2
+  fi
+  machine_arch=$(uname -m)
+  if [[ "$machine_arch" != "arm64" && "$machine_arch" != "x86_64" ]]; then
+    print -u2 "无法为架构 $machine_arch 构造 macOS target triple"
+    exit 2
+  fi
+  swiftpm_platform_args=(--triple "$machine_arch-apple-macosx$deployment_target")
+fi
+
+test_args=(
+  test
+  --package-path "$package_under_test"
+  --scratch-path "$portable_scratch"
+  --filter JNLCoreTests
+  "${swiftpm_platform_args[@]}"
+)
+
+# Apple Swift 6.4 Command Line Tools place Swift Testing outside the default
+# runtime search path. Apply the workaround only for that exact toolchain; a
+# Swift toolchain installed by CI remains selected through PATH.
+swift_version=$($swift_driver --version)
+testing_plugin="/Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing"
+testing_frameworks="/Library/Developer/CommandLineTools/Library/Developer/Frameworks"
+testing_runtime="/Library/Developer/CommandLineTools/Library/Developer/usr/lib"
+if [[ "$swift_version" == *"Swift version 6.4"* && -d "$testing_plugin" ]]; then
+  test_args+=(
+    -Xswiftc -plugin-path
+    -Xswiftc "$testing_plugin"
+    -Xlinker -rpath
+    -Xlinker "$testing_frameworks"
+    -Xlinker -rpath
+    -Xlinker "$testing_runtime"
+  )
+fi
+
+$swift_driver "${test_args[@]}"
+
+$swift_driver run \
+  --package-path "$package_under_test" \
   --scratch-path "$portable_scratch" \
+  "${swiftpm_platform_args[@]}" \
   jnl-core-cli self-test
 
-xcrun swiftc \
+if [[ "$shared_only" == true ]]; then
+  exit 0
+fi
+
+$swift_compiler \
   -parse-as-library \
   -emit-module \
   -emit-library \
@@ -37,7 +128,7 @@ xcrun swiftc \
   -emit-module-path "$diagnostics_dir/JNLCore.swiftmodule" \
   -o "$diagnostics_dir/libJNLCore.dylib"
 
-xcrun swiftc \
+$swift_compiler \
   -parse-as-library \
   "$project_dir/Sources/JNLApp/Models/FilmModels.swift" \
   "$project_dir/Sources/JNLApp/Models/ExportQueueModels.swift" \
@@ -54,5 +145,26 @@ xcrun swiftc \
   -framework Metal \
   -framework UniformTypeIdentifiers \
   -o "$diagnostics_dir/jnl-core-diagnostics"
+
+$swift_compiler \
+  -parse-as-library \
+  "$project_dir/Sources/JNLApp/Models/FilmModels.swift" \
+  "$project_dir/Sources/JNLApp/Models/ExportQueueModels.swift" \
+  "$project_dir/Sources/JNLApp/Services/ImagePipeline.swift" \
+  "$project_dir/Sources/JNLApp/Services/LibraryStore.swift" \
+  "$project_dir/Tests/JNLStoreDiagnostics.swift" \
+  -I "$diagnostics_dir" \
+  -L "$diagnostics_dir" \
+  -lJNLCore \
+  -Xlinker -rpath \
+  -Xlinker "$diagnostics_dir" \
+  -framework AppKit \
+  -framework CoreImage \
+  -framework ImageIO \
+  -framework Metal \
+  -framework UniformTypeIdentifiers \
+  -o "$diagnostics_dir/jnl-store-diagnostics"
+
+"$diagnostics_dir/jnl-store-diagnostics"
 
 "$diagnostics_dir/jnl-core-diagnostics"

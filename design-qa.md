@@ -1,4 +1,23 @@
-# JNL macOS 0.14.0 Design QA
+# JNL macOS 0.17.0 Liquid Glass QA
+
+## Evidence
+
+- Dark workspace: `qa/implementation-v0.17.0-liquid-glass-dark.png`
+- Light workspace: `qa/implementation-v0.17.0-liquid-glass-light.png`
+- Inspector pages (显影/色彩/局部/画幅/信息): `qa/implementation-v0.17.0-inspector-tabs.png`
+- Histogram on top of the inspector: `qa/implementation-v0.17.0-histogram.png`
+- Selective paste sheet and Settings window: `qa/implementation-v0.17.0-selective-paste-settings.png`
+- State: isolated QA library (`JNL_*_PATH` + `JNL_DEFAULTS_SUITE`) with six CC0-derived synthetic negatives built with the diagnostics' density model (`base / (1 + 9 × positive)` in linear sRGB) plus the CC0 Ektar scan; frame 001 converted, rated four stars. Captured at 1440 × 900 points on macOS 27.2, system accent purple.
+
+## Findings
+
+- Structure: the custom hidden-title-bar layout is replaced by a native three-column `NavigationSplitView`, a native inspector column and a unified Liquid Glass toolbar. Toolbar items group into glass capsules with fixed spacers; search lives in the toolbar. The four-region composition of earlier releases (sources, contact sheet, preview, inspector) is preserved.
+- Interaction (driven with synthetic events against the running app): ← → navigation, 0–5 ratings, 6–9 labels, ⌘Z/⇧⌘Z, ⇧⌘C/⌥⇧⌘V selective paste, ⇧⌘E → Return export into the queue (file written), ⇧⌘H histogram, inspector tab switching, split sheet, Settings and the empty first-run library.
+- Issues found and fixed during QA: keyboard focus rings duplicating the selection ring on grid cells; previous/next placed beside the collection title (moved into the preview HUD); the content column cannot be collapsed programmatically on macOS, so the planned focus mode was removed; ⌥⌘H/⌥⌘W/⌥⌘M collided with system Hide Others / Close All / Minimize All; replacing the sidebar command group had removed Show/Hide Sidebar.
+- Appearance: dark is the default; light and follow-system resolve every color through system semantic colors and the user's accent. The preview surround stays neutral in both.
+- Known limits: the preview surround and synthetic test negatives are not a color-accuracy reference; real camera-RAW behavior is still only claimed when `JNL_REAL_RAW_SAMPLE` diagnostics are run.
+
+# JNL macOS 0.15.0 Design QA
 
 ## Evidence
 
@@ -21,12 +40,15 @@
 - v0.13 persistent export queue: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.13.0-export-queue.png`
 - v0.14 regional white balance and persisted mask controls: `qa/implementation-v0.14.0-white-balance.png`
 - v0.14 radial mask geometry and controls: `qa/implementation-v0.14.0-local-controls.png`
+- v0.15 density method and two-anchor inspector: `qa/implementation-v0.15.0-density.png`
+- v0.15 public-fixture catalog and fixed checksums: `Tests/Fixtures/manifest.json`
+- v0.15 density CPU/GPU, Float32 and final-sprocket diagnostics: `Tests/JNLCoreDiagnostics.swift`
 - v0.3/v0.4 same-state regression: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/v0.3-vs-v0.4-analysis.png`
 - Focused inspector comparison: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/focused-inspector-comparison-v0.2.0.png`
 - Source pixels: 1487 × 1058 at 1×.
 - Implementation viewport: 1195 × 850 logical points at 2×; the window content is 2390 × 1700 pixels inside the captured shadow.
 - Density normalization: window content cropped and downsampled to 1487 × 1058 before the side-by-side comparison.
-- State: dark appearance, `胶卷 001`, 36 linked NEF assets, frame 001 selected, converted, favorited, rated five stars, sprockets preserved, histogram collapsed.
+- Historical visual-baseline state: dark appearance, `胶卷 001`, 36 linked NEF assets, frame 001 selected, converted, favorited, rated five stars, sprockets preserved, histogram collapsed. The 0.15 release gate no longer requires those private NEFs.
 
 ## Findings
 
@@ -35,7 +57,7 @@ No actionable P0, P1, or P2 differences remain in the final comparison.
 - Typography: native SF system typography preserves the source hierarchy and small-control density. Dynamic filenames and camera metadata truncate safely instead of colliding. The implementation uses slightly larger inspector text than the generated mock to preserve macOS legibility; accepted as native-platform behavior.
 - Spacing and layout rhythm: the four-region structure, 4-column contact sheet, preview, inspector, toolbar, and bottom filmstrip match the selected composition after viewport normalization. Dividers, padding, radii, and panel hierarchy are consistent.
 - Colors and tokens: charcoal panels, translucent Liquid Glass controls, blue primary actions, green success state, muted labels, and white/colored slider treatments match the source intent.
-- Image quality and assets: the implementation deliberately uses the user's real 6048 × 4032 NEF rather than the generated mock's fictional street photograph. RAW preview is sharp, aspect-correct, and keeps the real frame and perforations without stretching or cropping the subject. The app icon is a rasterized, MIT-licensed source asset, not a code-drawn placeholder.
+- Image quality and assets: the historical comparison used a 6048 × 4032 NEF and remains useful only as earlier visual evidence. The 0.15 release diagnostics instead use a pinned CC0 Kodak Ektar 100 16-bit negative scan, plus a pinned CC0 ColorChecker scene for deterministic synthetic-negative truth. This release does not claim that a real camera-RAW regression was run. The app icon is a rasterized, MIT-licensed source asset, not a code-drawn placeholder.
 - Copy and content: labels are coherent in Simplified Chinese and reflect the working JNL pipeline. Runtime camera/film content differs from the mock because it is sourced from the real file.
 - Icons and affordances: SF Symbols are consistent with native macOS controls; selected, success, disabled, rating, favorite, toggle, and glass-button states are visible.
 - Accessibility and interaction: the contact sheet and filmstrip use semantic buttons; primary controls remain keyboard/Accessibility reachable. Single, Command-toggle, Shift-range, Select All, batch conversion, batch reset, batch export, and error states were exercised in the running app.
@@ -136,6 +158,16 @@ The inspector was compared separately because full-view text and slider spacing 
 - The personal library SHA-256 remained `ffa4ca9c2cbd72324af8359192770fe02152034d493ab13f23ed5c1677612fae` throughout QA.
 - No new actionable P0/P1/P2 visual, interaction, accessibility or memory findings remain.
 
+### Pass 11 — v0.15.0 density-development release gate passed
+
+- Added an explicit `JNL 密度` / `0.14 兼容` method selector and a compact Dmin/Dmax calibration card inside the existing inspector hierarchy. Sampling instructions, source markers, roll synchronization, clear/cancel actions and automatic-fallback state use text and symbols rather than color alone.
+- Density analysis consumes Float32 linear RGBA and preserves signals below 8-bit precision. Golden tests cover exact base/dense anchors, geometric midpoint, exponential-paper endpoints, row-order equivalence, invalid-density fallback and legacy JSON behavior.
+- The real public Ektar fixture exercises 16-bit decode, the infrared fourth channel, Float32 density statistics and opaque output. The CC0 ColorChecker scene provides deterministic synthetic-negative truth; neither fixture is copied into Git or tied to the user's former private library.
+- CPU/GPU density parity is checked on generated pixels. A separate final-composite diagnostic verifies that exposure/white-balance changes affect the aperture while the retained sprocket corner remains unchanged.
+- The density calibration model keeps measured RGB references when synchronizing a fixed-exposure roll, but removes source-only coordinates from presets and virtual frames. Documents created before 0.15 resolve to the legacy method to preserve their existing appearance.
+- The current release gate is 60 shared tests on macOS and 63 expected in the Windows workflow (60 shared plus 3 WIC tests). Windows shares the CPU model and persistence contract, but its Win32 preview does not yet expose the complete two-anchor calibration UI.
+- No real camera-RAW integration result is claimed for v0.15.0.
+
 ## Follow-up Polish
 
 - `[P3]` Replace the compatibility Core Image kernel-language implementation with a precompiled Metal CI kernel after the full Xcode toolchain is installed; current macOS 27 runtime behavior is correct, but the compatibility initializer emits a deprecation warning.
@@ -153,6 +185,7 @@ The inspector was compared separately because full-view text and slider spacing 
 - [x] Exercise film-stock recommendations, three-way wheel/slider input, Cube LUT persistence, masked GPU preview and LUT-enabled full-resolution export.
 - [x] Exercise color-managed JPEG/16-bit TIFF export, persistent background queue, filename collision safety and interrupted-task recovery.
 - [x] Exercise regional WB latest-wins, mask dragging/precision controls, skin protection, restart persistence, coordinate isolation and RAW memory stress.
+- [x] Exercise density anchors, Float32 precision, CPU/GPU parity, legacy-library compatibility, public-fixture integrity and final sprocket compositing.
 - [x] Resolve all P0/P1/P2 findings.
 
 final result: passed

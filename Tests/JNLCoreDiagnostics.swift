@@ -1,4 +1,5 @@
 import Foundation
+import CoreImage
 import ImageIO
 import JNLCore
 import UniformTypeIdentifiers
@@ -29,6 +30,48 @@ struct JNLCoreDiagnostics {
         let data = try JSONEncoder().encode(roll)
         let decoded = try JSONDecoder().decode(FilmRoll.self, from: data)
         try require(decoded == roll, "图库持久化往返不一致")
+
+        let flatFieldProfile = diagnosticFlatFieldProfile(
+            sourcePixelWidth: 160,
+            sourcePixelHeight: 96
+        )
+        let calibratedRoll = FilmRoll(
+            id: UUID(uuidString: "16000000-0000-0000-0000-000000000016")!,
+            name: "含平场的胶卷",
+            createdAt: Date(timeIntervalSince1970: 1_710_000_000),
+            sourceFolder: URL(fileURLWithPath: "/tmp/JNL-calibrated-roll"),
+            filmStock: "Kodak Gold 200",
+            flatFieldProfile: flatFieldProfile,
+            assets: [FilmAsset(url: source)]
+        )
+        let calibratedRollData = try JSONEncoder().encode(calibratedRoll)
+        let decodedCalibratedRoll = try JSONDecoder().decode(
+            FilmRoll.self,
+            from: calibratedRollData
+        )
+        try require(decodedCalibratedRoll == calibratedRoll, "胶卷平场配置持久化往返不一致")
+        try require(
+            decodedCalibratedRoll.flatFieldProfile?.renderRevision
+                == flatFieldProfile.renderRevision,
+            "胶卷平场渲染修订号持久化失败"
+        )
+        try require(
+            decodedCalibratedRoll.flatFieldProfile?.log2GainData
+                == flatFieldProfile.log2GainData,
+            "胶卷平场网格持久化失败"
+        )
+
+        var legacyRollObject = try requireValue(
+            JSONSerialization.jsonObject(with: calibratedRollData) as? [String: Any],
+            "无法构造旧版 FilmRoll JSON"
+        )
+        legacyRollObject.removeValue(forKey: "flatFieldProfile")
+        let legacyRollData = try JSONSerialization.data(withJSONObject: legacyRollObject)
+        let decodedLegacyRoll = try JSONDecoder().decode(FilmRoll.self, from: legacyRollData)
+        try require(decodedLegacyRoll.id == calibratedRoll.id, "旧 FilmRoll JSON 胶卷标识迁移失败")
+        try require(decodedLegacyRoll.assets == calibratedRoll.assets, "旧 FilmRoll JSON 照片迁移失败")
+        try require(decodedLegacyRoll.flatFieldProfile == nil, "旧 FilmRoll JSON 应将缺失平场解码为 nil")
+        print("✓ FilmRoll 新平场数据与旧版无平场 JSON 兼容性通过")
 
         var managedAsset = FilmAsset(url: source)
         managedAsset.trashedAt = Date(timeIntervalSince1970: 1_700_000_000)
@@ -127,9 +170,18 @@ struct JNLCoreDiagnostics {
         try require(batch.isRunning, "批处理状态未正确启动")
         try require(abs(batch.fractionCompleted - 0.375) < 0.000_1, "批处理进度计算错误")
 
+        try await verifySyntheticDensityGPUParity()
+        try await verifyLongEdgeExport()
+        try await verifyGeometryCorrectionAlignment()
+        try await verifyColorChartCalibrationParity()
+        try verifyFlatFieldRowOrderContract()
+        try await verifyFlatFieldEXIFOrientationContract()
+        try await verifyFlatFieldPipelineContracts()
+
         let queuedDestination = URL(fileURLWithPath: "/tmp/JNL-export-JNL.tif")
         let runningJob = ExportJob(
             asset: managedAsset,
+            flatFieldProfile: flatFieldProfile,
             destinationURL: queuedDestination,
             recipe: .archivalTIFF,
             status: .running
@@ -149,15 +201,115 @@ struct JNLCoreDiagnostics {
                 == managedAsset.adjustments.localAdjustments,
             "导出队列未固定局部蒙版快照"
         )
+        try require(queueDocument.schemaVersion == 2, "v0.16 导出队列应使用 schema 2")
+        try require(
+            queueDocument.jobs.first?.flatFieldProfile == flatFieldProfile,
+            "schema 2 导出队列未持久化平场快照"
+        )
         var changedAfterQueue = managedAsset
         changedAfterQueue.adjustments.localAdjustments = nil
         try require(
             queueDocument.jobs.first?.asset.adjustments.localAdjustments?.count == 1,
             "照片后续修改不应改变已排队任务快照"
         )
+        var replacementProfile = flatFieldProfile
+        replacementProfile.renderRevision = UUID()
+        replacementProfile.isEnabled = false
+        try require(
+            queueDocument.jobs.first?.flatFieldProfile?.renderRevision
+                == flatFieldProfile.renderRevision,
+            "胶卷后续替换或停用平场不应改变已排队快照"
+        )
+        try require(
+            queueDocument.jobs.first?.flatFieldProfile != replacementProfile,
+            "导出队列平场快照意外跟随后续修改"
+        )
 
-        let sample = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("ShareDesktop/胶卷翻拍/胶卷 001/00_原片/胶卷001-0001.NEF")
+        var legacyQueueObject = try requireValue(
+            JSONSerialization.jsonObject(
+                with: JSONEncoder().encode(
+                    ExportQueueDocument(
+                        schemaVersion: 1,
+                        lastRecipe: .archivalTIFF,
+                        jobs: [runningJob]
+                    )
+                )
+            ) as? [String: Any],
+            "无法构造 schema 1 导出队列 JSON"
+        )
+        if var jobs = legacyQueueObject["jobs"] as? [[String: Any]], !jobs.isEmpty {
+            jobs[0].removeValue(forKey: "flatFieldProfile")
+            legacyQueueObject["jobs"] = jobs
+        }
+        let legacyQueueData = try JSONSerialization.data(withJSONObject: legacyQueueObject)
+        var legacyQueue = try JSONDecoder().decode(ExportQueueDocument.self, from: legacyQueueData)
+        try require(legacyQueue.schemaVersion == 1, "schema 1 导出队列版本迁移失败")
+        try require(legacyQueue.jobs.first?.flatFieldProfile == nil, "schema 1 缺失平场应解码为 nil")
+        legacyQueue.recoverInterruptedJobs()
+        try require(legacyQueue.jobs.first?.status == .queued, "schema 1 中断任务恢复失败")
+        print("✓ ExportQueue schema 1/2 兼容与不可变平场快照通过")
+
+        let publicSample = ProcessInfo.processInfo.environment["JNL_PUBLIC_NEGATIVE_SAMPLE"]
+            .map { URL(fileURLWithPath: $0) }
+            ?? URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+                .appendingPathComponent("Tests/.fixture-cache/KodakEktar100GrainScan04-960.png")
+        if FileManager.default.fileExists(atPath: publicSample.path) {
+            var publicAsset = FilmAsset(url: publicSample)
+            publicAsset.isConverted = true
+            publicAsset.adjustments.negativeConversionMethod = .densityV1
+            let publicPipeline = ImagePipeline()
+            let publicFrame = try await publicPipeline.preview(for: publicAsset, maxDimension: 900)
+            let publicMetadata = await publicPipeline.metadata(for: publicAsset)
+            try require(publicMetadata.pixelWidth == 960, "CC0 Ektar 样片宽度异常")
+            try require(publicMetadata.pixelHeight == 625, "CC0 Ektar 样片高度异常")
+            try require(publicFrame.image.width >= 850, "CC0 Ektar 预览尺寸异常")
+            let publicAnalysis = try requireValue(
+                publicFrame.analysis,
+                "CC0 Ektar 样片未生成片基分析"
+            )
+            let density = try requireValue(
+                publicAnalysis.densityStatistics,
+                "CC0 Ektar 样片未生成 Float32 密度统计"
+            )
+            try require(density.apertureSampleCount > 1_000, "CC0 Ektar Float32 密度采样不足")
+            try require(
+                density.filmBaseLinear.red.isFinite
+                    && density.maximumDensityLinear.red.isFinite,
+                "CC0 Ektar 密度统计含非有限值"
+            )
+            let reference = try await publicPipeline.sampleDensityReference(
+                for: publicAsset,
+                at: .center,
+                sampleRadius: 0.002
+            )
+            try require(reference.linearRGB.average > 0, "CC0 Ektar 线性取样失败")
+            try require(
+                abs(reference.linearRGB.red - 0.4160) < 0.01
+                    && abs(reference.linearRGB.green - 0.1453) < 0.01
+                    && abs(reference.linearRGB.blue - 0.0993) < 0.01,
+                "Ektar 红外第四通道错误地预乘或改变了可见 RGB"
+            )
+            let rgba = try sampleRGBA(publicFrame.image, x: 0.5, y: 0.5)
+            try require(rgba[3] == 255, "Ektar 红外第四通道不应成为显示透明度")
+            try require(publicFrame.histogram.red.contains { $0 > 0 }, "CC0 Ektar 红通道直方图为空")
+            print("✓ CC0 Kodak Ektar 100 负片的 16-bit/IRα/Float32 密度检查通过")
+        } else if ProcessInfo.processInfo.environment["JNL_REQUIRE_PUBLIC_FIXTURE"] == "1" {
+            throw DiagnosticFailure.failed("未找到必需的 CC0 Ektar 样片，请先运行 ./scripts/fetch-public-fixtures.sh")
+        } else {
+            print("– CC0 公开样片未缓存；可运行 ./scripts/fetch-public-fixtures.sh 启用集成检查")
+        }
+
+        let colorCheckerSample = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            .appendingPathComponent("Tests/.fixture-cache/DirtPath-colorchecker-960.png")
+        if FileManager.default.fileExists(atPath: colorCheckerSample.path) {
+            try await verifyPublicColorCheckerGroundTruth(at: colorCheckerSample)
+        } else if ProcessInfo.processInfo.environment["JNL_REQUIRE_PUBLIC_FIXTURE"] == "1" {
+            throw DiagnosticFailure.failed("未找到必需的 CC0 ColorChecker 样片，请先运行 ./scripts/fetch-public-fixtures.sh")
+        }
+
+        let sample = ProcessInfo.processInfo.environment["JNL_REAL_RAW_SAMPLE"]
+            .map { URL(fileURLWithPath: $0) }
+            ?? URL(fileURLWithPath: "/tmp/JNL-optional-real-negative.NEF")
         if FileManager.default.fileExists(atPath: sample.path) {
             var asset = FilmAsset(url: sample)
             asset.isConverted = true
@@ -405,7 +557,7 @@ struct JNLCoreDiagnostics {
             print("✓ GPU 区域白平衡、局部蒙版、肤色保护、三向调色与 Cube LUT 检查通过")
             print("✓ 全尺寸 JPEG 与 16-bit Display P3 TIFF 导出检查通过")
         } else {
-            print("– 未找到个人 NEF 样片，跳过真实 RAW 集成检查")
+            print("– 未设置 JNL_REAL_RAW_SAMPLE，跳过可选 RAW 集成检查")
         }
 
         print("✓ JNL Core Diagnostics 全部通过")
@@ -413,6 +565,398 @@ struct JNLCoreDiagnostics {
 
     private static func require(_ condition: @autoclosure () -> Bool, _ message: String) throws {
         guard condition() else { throw DiagnosticFailure.failed(message) }
+    }
+
+    private static func requireValue<Value>(_ value: Value?, _ message: String) throws -> Value {
+        guard let value else { throw DiagnosticFailure.failed(message) }
+        return value
+    }
+
+    private static func diagnosticFlatFieldProfile(
+        sourcePixelWidth: Int,
+        sourcePixelHeight: Int,
+        sourceFilename: String = "diagnostic-flat-field.tif",
+        renderRevision: UUID = UUID(uuidString: "16000000-0000-0000-0000-0000000000F1")!
+    ) -> FlatFieldProfile {
+        let gridWidth = 32
+        let gridHeight = 20
+        var data = Data(capacity: gridWidth * gridHeight * 6)
+        var maximumEV = 0.0
+        for y in 0..<gridHeight {
+            let normalizedY = Double(y) / Double(gridHeight - 1) - 0.5
+            for x in 0..<gridWidth {
+                let normalizedX = Double(x) / Double(gridWidth - 1) - 0.5
+                let value = RGBValue(
+                    red: 0.62 * normalizedX + 0.28 * normalizedY,
+                    green: -0.24 * normalizedX + 0.42 * normalizedY,
+                    blue: 0.35 * normalizedX - 0.50 * normalizedY
+                )
+                maximumEV = max(
+                    maximumEV,
+                    max(abs(value.red), max(abs(value.green), abs(value.blue)))
+                )
+                appendFlatFieldEV(value.red, to: &data)
+                appendFlatFieldEV(value.green, to: &data)
+                appendFlatFieldEV(value.blue, to: &data)
+            }
+        }
+        return FlatFieldProfile(
+            id: UUID(uuidString: "16000000-0000-0000-0000-0000000000F0")!,
+            renderRevision: renderRevision,
+            sourceFilename: sourceFilename,
+            sourcePixelWidth: sourcePixelWidth,
+            sourcePixelHeight: sourcePixelHeight,
+            gridWidth: gridWidth,
+            gridHeight: gridHeight,
+            log2GainData: data,
+            diagnostics: FlatFieldDiagnostics(
+                centerReference: RGBValue(red: 0.25, green: 0.25, blue: 0.25),
+                maximumCompensationEV: maximumEV,
+                residualTextureEV: 0,
+                validPixelFraction: 1,
+                clippedPixelFraction: 0
+            ),
+            createdAt: Date(timeIntervalSince1970: 1_710_000_016)
+        )
+    }
+
+    private static func appendFlatFieldEV(_ value: Double, to data: inout Data) {
+        let quantized = Int16(
+            (min(
+                FlatFieldProfile.maximumCompensationEV,
+                max(-FlatFieldProfile.maximumCompensationEV, value)
+            ) * FlatFieldProfile.quantizationScale).rounded()
+        )
+        let bits = UInt16(bitPattern: quantized).littleEndian
+        data.append(UInt8(bits & 0x00ff))
+        data.append(UInt8((bits & 0xff00) >> 8))
+    }
+
+    private static func verifyFlatFieldPipelineContracts() async throws {
+        let width = 160
+        let height = 96
+        let linearSignal = 0.18
+        let encodedSignal = sRGBByte(linearSignal)
+        var pixels = [UInt8](repeating: 255, count: width * height * 4)
+        for offset in stride(from: 0, to: pixels.count, by: 4) {
+            pixels[offset] = encodedSignal
+            pixels[offset + 1] = encodedSignal
+            pixels[offset + 2] = encodedSignal
+        }
+
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("JNLFlatFieldGPU-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let sourceURL = folder.appendingPathComponent("uniform-source.png")
+        try writeRGBA8PNG(pixels, width: width, height: height, to: sourceURL)
+
+        let profile = diagnosticFlatFieldProfile(
+            sourcePixelWidth: width,
+            sourcePixelHeight: height
+        )
+        try require(profile.isValid, "GPU 平场诊断配置无效")
+        let pipeline = ImagePipeline()
+        // Import preflight must force decoder + kernel evaluation, not merely
+        // compare metadata before the roll is mutated.
+        try await pipeline.validateFlatFieldProfile(profile, for: sourceURL)
+        let asset = FilmAsset(url: sourceURL)
+        let baseline = try await pipeline.sampleDensityReference(
+            for: asset,
+            at: .center,
+            sampleRadius: 0.012
+        )
+        try require(baseline.sourceFlatFieldRevision == nil, "未传入平场时不应产生修订号")
+
+        let representativePoints = [
+            NormalizedPoint(x: 0.02, y: 0.02),
+            NormalizedPoint(x: 0.20, y: 0.15),
+            NormalizedPoint(x: 0.50, y: 0.50),
+            NormalizedPoint(x: 0.80, y: 0.85),
+            NormalizedPoint(x: 0.98, y: 0.98)
+        ]
+        for point in representativePoints {
+            let uncorrected = try await pipeline.sampleDensityReference(
+                for: asset,
+                at: point,
+                sampleRadius: 0.012
+            )
+            let corrected = try await pipeline.sampleDensityReference(
+                for: asset,
+                at: point,
+                flatFieldProfile: profile,
+                sampleRadius: 0.012
+            )
+            try require(
+                corrected.sourceFlatFieldRevision == profile.renderRevision,
+                "GPU 平场未标记实际使用的修订号"
+            )
+            let expectedGain = profile.correcting(
+                RGBValue(red: 1, green: 1, blue: 1),
+                at: point
+            )
+            let measuredGain = RGBValue(
+                red: corrected.linearRGB.red / uncorrected.linearRGB.red,
+                green: corrected.linearRGB.green / uncorrected.linearRGB.green,
+                blue: corrected.linearRGB.blue / uncorrected.linearRGB.blue
+            )
+            try require(
+                relativeError(measuredGain.red, expectedGain.red) <= 0.035
+                    && relativeError(measuredGain.green, expectedGain.green) <= 0.035
+                    && relativeError(measuredGain.blue, expectedGain.blue) <= 0.035,
+                String(
+                    format: "GPU 平场与 CPU 网格取样在代表点不一致 (%.2f, %.2f): 实测 %.4f/%.4f/%.4f，期望 %.4f/%.4f/%.4f",
+                    point.x,
+                    point.y,
+                    measuredGain.red,
+                    measuredGain.green,
+                    measuredGain.blue,
+                    expectedGain.red,
+                    expectedGain.green,
+                    expectedGain.blue
+                )
+            )
+        }
+
+        let crop = NormalizedRect(x: 0.25, y: 0.25, width: 0.50, height: 0.50)
+        let childPoint = NormalizedPoint(x: 0.20, y: 0.75)
+        let parentPoint = NormalizedPoint(
+            x: crop.x + crop.width * childPoint.x,
+            y: crop.y + crop.height * childPoint.y
+        )
+        let child = FilmAsset(
+            url: sourceURL,
+            filename: "uniform-source-帧01.png",
+            sourceCrop: crop,
+            sourceAssetID: asset.id,
+            sourceFrameIndex: 1
+        )
+        let parentSample = try await pipeline.sampleDensityReference(
+            for: asset,
+            at: parentPoint,
+            flatFieldProfile: profile,
+            sampleRadius: 0.012
+        )
+        let childSample = try await pipeline.sampleDensityReference(
+            for: child,
+            at: childPoint,
+            flatFieldProfile: profile,
+            sampleRadius: 0.012
+        )
+        try require(
+            childSample.sourceFlatFieldRevision == profile.renderRevision,
+            "虚拟画格裁切前未应用整幅平场"
+        )
+        try require(
+            relativeError(childSample.linearRGB.red, parentSample.linearRGB.red) <= 0.025
+                && relativeError(childSample.linearRGB.green, parentSample.linearRGB.green) <= 0.025
+                && relativeError(childSample.linearRGB.blue, parentSample.linearRGB.blue) <= 0.025,
+            "虚拟画格未遵守‘整幅平场后再裁切’契约"
+        )
+
+        var disabledProfile = profile
+        disabledProfile.setEnabled(false)
+        try require(disabledProfile.isValid, "停用平场后 payload 校验失效")
+        let disabledSample = try await pipeline.sampleDensityReference(
+            for: asset,
+            at: .center,
+            flatFieldProfile: disabledProfile,
+            sampleRadius: 0.012
+        )
+        try require(disabledSample.sourceFlatFieldRevision == nil, "停用平场仍泄漏渲染修订号")
+        try require(
+            relativeError(disabledSample.linearRGB.red, baseline.linearRGB.red) <= 0.005
+                && relativeError(disabledSample.linearRGB.green, baseline.linearRGB.green) <= 0.005
+                && relativeError(disabledSample.linearRGB.blue, baseline.linearRGB.blue) <= 0.005,
+            "停用平场后仍改变源像素"
+        )
+
+        let incompatibleProfile = diagnosticFlatFieldProfile(
+            sourcePixelWidth: height,
+            sourcePixelHeight: width,
+            renderRevision: UUID(uuidString: "16000000-0000-0000-0000-0000000000F2")!
+        )
+        do {
+            _ = try await pipeline.sampleDensityReference(
+                for: asset,
+                at: .center,
+                flatFieldProfile: incompatibleProfile,
+                sampleRadius: 0.012
+            )
+            throw DiagnosticFailure.failed("方向不兼容的平场应显式拒绝而非静默跳过")
+        } catch ImagePipelineError.incompatibleFlatFieldReference {
+            // Expected: an active, incompatible profile must never silently
+            // produce an uncorrected preview or export.
+        }
+        var invalidProfile = profile
+        invalidProfile.log2GainData.removeLast()
+        do {
+            _ = try await pipeline.sampleDensityReference(
+                for: asset,
+                at: .center,
+                flatFieldProfile: invalidProfile,
+                sampleRadius: 0.012
+            )
+            throw DiagnosticFailure.failed("已损坏的平场应显式拒绝而非静默跳过")
+        } catch ImagePipelineError.invalidFlatFieldProfile {
+            // Expected: corrupt persisted data must be reported rather than
+            // silently changing the look of a queued preview or export.
+        }
+        print("✓ GPU/CPU 平场代表点、启停与兼容性检查通过")
+        print("✓ 整幅平场后再虚拟裁切的管线契约通过")
+    }
+
+    private static func verifyFlatFieldRowOrderContract() throws {
+        let width = 64
+        let height = 48
+        var topToBottom = [Float](repeating: 1, count: width * height * 4)
+        var bottomToTop = [Float](repeating: 1, count: width * height * 4)
+        for memoryY in 0..<height {
+            let topLogicalY = height - 1 - memoryY
+            let bottomLogicalY = memoryY
+            for x in 0..<width {
+                let horizontal = Double(x) / Double(width - 1)
+                for (buffer, logicalY) in [(0, topLogicalY), (1, bottomLogicalY)] {
+                    let vertical = Double(logicalY) / Double(height - 1)
+                    let red = Float(0.20 + 0.16 * vertical + 0.025 * horizontal)
+                    let green = Float(0.24 + 0.12 * vertical + 0.020 * horizontal)
+                    let blue = Float(0.28 + 0.10 * vertical + 0.015 * horizontal)
+                    let offset = (memoryY * width + x) * 4
+                    if buffer == 0 {
+                        topToBottom[offset] = red
+                        topToBottom[offset + 1] = green
+                        topToBottom[offset + 2] = blue
+                    } else {
+                        bottomToTop[offset] = red
+                        bottomToTop[offset + 1] = green
+                        bottomToTop[offset + 2] = blue
+                    }
+                }
+            }
+        }
+        let topProfile = try FlatFieldCalibrator.build(
+            linearRGBA: topToBottom,
+            width: width,
+            height: height,
+            sourceFilename: "top-to-bottom.tif",
+            sourcePixelWidth: width,
+            sourcePixelHeight: height,
+            rowOrder: .topToBottom,
+            targetLongEdge: 16
+        )
+        let bottomProfile = try FlatFieldCalibrator.build(
+            linearRGBA: bottomToTop,
+            width: width,
+            height: height,
+            sourceFilename: "bottom-to-top.tif",
+            sourcePixelWidth: width,
+            sourcePixelHeight: height,
+            rowOrder: .bottomToTop,
+            targetLongEdge: 16
+        )
+        for point in [
+            NormalizedPoint(x: 0.25, y: 0.15),
+            NormalizedPoint(x: 0.50, y: 0.50),
+            NormalizedPoint(x: 0.75, y: 0.85)
+        ] {
+            let first = try requireValue(topProfile.log2Gain(at: point), "顶到底平场取样失败")
+            let second = try requireValue(bottomProfile.log2Gain(at: point), "底到顶平场取样失败")
+            try require(
+                abs(first.red - second.red) <= 0.001
+                    && abs(first.green - second.green) <= 0.001
+                    && abs(first.blue - second.blue) <= 0.001,
+                "平场校准未将不同内存行序统一到左下原点"
+            )
+        }
+        let bottomGain = try requireValue(
+            topProfile.log2Gain(at: NormalizedPoint(x: 0.5, y: 0.10)),
+            "底部平场取样失败"
+        )
+        let topGain = try requireValue(
+            topProfile.log2Gain(at: NormalizedPoint(x: 0.5, y: 0.90)),
+            "顶部平场取样失败"
+        )
+        try require(bottomGain.red > topGain.red, "平场网格 Y 轴方向反转")
+        print("✓ 平场校准的 top-to-bottom / bottom-to-top 行序契约通过")
+    }
+
+    private static func verifyFlatFieldEXIFOrientationContract() async throws {
+        let rawWidth = 96
+        let rawHeight = 64
+        var pixels = [UInt8](repeating: 255, count: rawWidth * rawHeight * 4)
+        for y in 0..<rawHeight {
+            for x in 0..<rawWidth {
+                let normalizedX = Double(x) / Double(rawWidth - 1)
+                let normalizedY = Double(y) / Double(rawHeight - 1)
+                let offset = (y * rawWidth + x) * 4
+                pixels[offset] = sRGBByte(0.28 + 0.08 * normalizedX + 0.03 * normalizedY)
+                pixels[offset + 1] = sRGBByte(0.32 + 0.05 * normalizedX + 0.04 * normalizedY)
+                pixels[offset + 2] = sRGBByte(0.36 + 0.03 * normalizedX + 0.06 * normalizedY)
+            }
+        }
+
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("JNLFlatFieldEXIF-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let sourceURL = folder.appendingPathComponent("oriented-flat-field.tif")
+        try writeRGBA8TIFF(
+            pixels,
+            width: rawWidth,
+            height: rawHeight,
+            orientation: 6,
+            to: sourceURL
+        )
+
+        guard let imageSource = CGImageSourceCreateWithURL(sourceURL as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(
+                imageSource,
+                0,
+                nil
+              ) as? [CFString: Any],
+              let storedOrientation = properties[kCGImagePropertyOrientation] as? Int,
+              let oriented = CIImage(
+                contentsOf: sourceURL,
+                options: [.applyOrientationProperty: true]
+              ) else {
+            throw DiagnosticFailure.failed("无法读取带 EXIF 方向的平场诊断图")
+        }
+        try require(storedOrientation == 6, "平场诊断 TIFF 未保留 EXIF 方向 6")
+        let orientedExtent = oriented.extent.integral
+        try require(
+            Int(orientedExtent.width) == rawHeight && Int(orientedExtent.height) == rawWidth,
+            "ImageIO 未按 EXIF 方向 6 旋转诊断图"
+        )
+
+        let pipeline = ImagePipeline()
+        let metadata = await pipeline.metadata(for: sourceURL)
+        try require(
+            metadata.pixelWidth == Int(orientedExtent.width)
+                && metadata.pixelHeight == Int(orientedExtent.height)
+                && metadata.sourceOrientation == 6,
+            "带 EXIF 方向的图像元数据未归一到显示尺寸"
+        )
+        let profile = try await pipeline.makeFlatFieldProfile(from: sourceURL)
+        try require(
+            profile.sourcePixelWidth == Int(orientedExtent.width)
+                && profile.sourcePixelHeight == Int(orientedExtent.height),
+            "平场配置记录了未旋转尺寸，同一 EXIF 素材会在渲染时静默失效"
+        )
+        let sample = try await pipeline.sampleDensityReference(
+            for: FilmAsset(url: sourceURL),
+            at: .center,
+            flatFieldProfile: profile,
+            sampleRadius: 0.012
+        )
+        try require(
+            sample.sourceFlatFieldRevision == profile.renderRevision,
+            "从带 EXIF 方向素材生成的平场未能应用回同一素材"
+        )
+        print("✓ EXIF 方向旋转后的平场尺寸与运行时兼容性通过")
+    }
+
+    private static func relativeError(_ lhs: Double, _ rhs: Double) -> Double {
+        abs(lhs - rhs) / max(1e-9, max(abs(lhs), abs(rhs)))
     }
 
     private static func diagnosticCube() throws -> CubeLUT {
@@ -433,7 +977,609 @@ struct JNLCoreDiagnostics {
         return try CubeLUT(title: "Diagnostic LUT", size: 2, values: values)
     }
 
+    private static func verifySyntheticDensityGPUParity() async throws {
+        let width = 96
+        let height = 32
+        let baseLinear = 0.80
+        let denseLinear = 0.08
+        let middleLinear = sqrt(baseLinear * denseLinear)
+        let signals = [baseLinear, middleLinear, denseLinear]
+        var pixels = [UInt8](repeating: 255, count: width * height * 4)
+        for y in 0..<height {
+            for x in 0..<width {
+                let signal = signals[min(2, x / (width / 3))]
+                let encoded = sRGBByte(signal)
+                let offset = (y * width + x) * 4
+                pixels[offset] = encoded
+                pixels[offset + 1] = encoded
+                pixels[offset + 2] = encoded
+                pixels[offset + 3] = 255
+            }
+        }
+
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("JNLDensityGPU-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let sourceURL = folder.appendingPathComponent("density-bands.png")
+        try writeRGBA8PNG(pixels, width: width, height: height, to: sourceURL)
+
+        let statistics = DensityStatistics(
+            filmBaseLinear: RGBValue(red: baseLinear, green: baseLinear, blue: baseLinear),
+            maximumDensityLinear: RGBValue(red: denseLinear, green: denseLinear, blue: denseLinear),
+            apertureSampleCount: width * height,
+            filmBaseSampleCount: width * height / 3
+        )
+        let analysis = FilmAnalysis(
+            aperture: NormalizedRect(x: 0, y: 0, width: 1, height: 1),
+            low: RGBValue(red: 0.2, green: 0.2, blue: 0.2),
+            high: RGBValue(red: 0.9, green: 0.9, blue: 0.9),
+            channelGamma: RGBValue(red: 1, green: 1, blue: 1),
+            filmBase: .fallback,
+            confidence: 1,
+            apertureSampleCount: width * height,
+            filmBaseSampleCount: width * height / 3,
+            densityStatistics: statistics
+        )
+        var asset = FilmAsset(url: sourceURL)
+        asset.isConverted = true
+        asset.filmAnalysis = analysis
+        asset.adjustments = .neutral
+        asset.adjustments.negativeConversionMethod = .densityV1
+        asset.adjustments.preserveSprockets = false
+
+        let pipeline = ImagePipeline()
+        let gpu = try await pipeline.preview(for: asset, maxDimension: 900)
+        let cpu = try NegativeDeveloper.develop(
+            RGBA8Image(width: width, height: height, pixels: pixels),
+            analysis: analysis,
+            settings: NegativeDevelopmentSettings(
+                gammaScale: 1,
+                preserveSprockets: false,
+                conversionMethod: .densityV1
+            )
+        )
+        for (column, normalizedX) in [(16, 0.17), (48, 0.51), (80, 0.84)] {
+            let cpuOffset = ((height / 2) * width + column) * 4
+            let cpuRGB = Array(cpu.pixels[cpuOffset..<(cpuOffset + 3)])
+            let gpuRGB = try sampleRGB(gpu.image, x: normalizedX, y: 0.5)
+            try require(colorDistance(cpuRGB, gpuRGB) <= 6, "CPU/GPU 密度显影像素不一致")
+        }
+        let base = try sampleRGB(gpu.image, x: 0.17, y: 0.5)[0]
+        let middle = try sampleRGB(gpu.image, x: 0.51, y: 0.5)[0]
+        let dense = try sampleRGB(gpu.image, x: 0.84, y: 0.5)[0]
+        try require(base < middle && middle < dense, "GPU 密度端点顺序异常")
+
+        var legacyAnalysis = analysis
+        legacyAnalysis.densityStatistics = nil
+        let manualAperture = NormalizedRect(x: 0.08, y: 0.12, width: 0.84, height: 0.76)
+        legacyAnalysis.setManualAperture(manualAperture)
+        asset.filmAnalysis = legacyAnalysis
+        let upgraded = try await pipeline.preview(for: asset, maxDimension: 900)
+        try require(
+            upgraded.analysis?.manualAperture == manualAperture,
+            "旧图库补做密度分析时丢失了手动画幅"
+        )
+        try require(upgraded.analysis?.densityStatistics != nil, "旧图库未补做 Float32 密度分析")
+        asset.filmAnalysis = analysis
+
+        var edgeAnalysis = analysis
+        edgeAnalysis.aperture = NormalizedRect(x: 0.18, y: 0.18, width: 0.64, height: 0.64)
+        asset.filmAnalysis = edgeAnalysis
+        asset.adjustments.preserveSprockets = true
+        let neutralEdge = try await pipeline.preview(for: asset, maxDimension: 900)
+        asset.adjustments.exposure = 2
+        asset.adjustments.temperature = 900
+        let editedEdge = try await pipeline.preview(for: asset, maxDimension: 900)
+        let neutralCorner = try sampleRGB(neutralEdge.image, x: 0.02, y: 0.02)
+        let editedCorner = try sampleRGB(editedEdge.image, x: 0.02, y: 0.02)
+        let neutralCenter = try sampleRGB(neutralEdge.image, x: 0.5, y: 0.5)
+        let editedCenter = try sampleRGB(editedEdge.image, x: 0.5, y: 0.5)
+        try require(colorDistance(neutralCorner, editedCorner) == 0, "最终齿孔合成被全局调整污染")
+        try require(colorDistance(neutralCenter, editedCenter) > 8, "主体全局调整未生效")
+
+        asset.adjustments.negativeConversionMethod = .adaptiveLegacy
+        asset.adjustments.exposure = 0
+        asset.adjustments.temperature = 0
+        let legacyNeutralEdge = try await pipeline.preview(for: asset, maxDimension: 900)
+        asset.adjustments.exposure = 2
+        let legacyEditedEdge = try await pipeline.preview(for: asset, maxDimension: 900)
+        let legacyNeutralCorner = try sampleRGB(legacyNeutralEdge.image, x: 0.02, y: 0.02)
+        let legacyEditedCorner = try sampleRGB(legacyEditedEdge.image, x: 0.02, y: 0.02)
+        try require(
+            colorDistance(legacyNeutralCorner, legacyEditedCorner) > 2,
+            "0.14 兼容模式未保留旧版早期齿孔处理语义"
+        )
+        print("✓ CPU/GPU 密度显影合成像素对齐通过")
+        print("✓ 齿孔最终合成与主体调整隔离通过")
+        print("✓ 0.14 兼容模式的旧版齿孔语义通过")
+    }
+
+    /// Sharing-size exports render at full quality, then downsample so the
+    /// long edge matches the recipe exactly; smaller sources are not enlarged.
+    private static func verifyLongEdgeExport() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("JNLLongEdge-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let sourceURL = folder.appendingPathComponent("long-edge-source.png")
+        let source = CIImage(color: CIColor(red: 1, green: 1, blue: 1))
+            .cropped(to: CGRect(x: 0, y: 0, width: 1_200, height: 800))
+        let context = CIContext()
+        try context.writePNGRepresentation(
+            of: source,
+            to: sourceURL,
+            format: .RGBA8,
+            colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
+        )
+        // An unconverted, neutral render keeps the white source white, so
+        // any darkened border pixel can only come from the resampler.
+        var asset = FilmAsset(url: sourceURL)
+        asset.adjustments = .neutral
+        asset.adjustments.preserveSprockets = false
+        let pipeline = ImagePipeline()
+
+        func exportedSize(_ recipe: ExportRecipe, name: String) async throws -> (Int, Int) {
+            let url = folder.appendingPathComponent(name)
+            try await pipeline.export(asset: asset, to: url, recipe: recipe)
+            guard let image = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let properties = CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [CFString: Any]
+            else { throw DiagnosticFailure.failed("长边导出无法读取：\(name)") }
+            return (
+                properties[kCGImagePropertyPixelWidth] as? Int ?? 0,
+                properties[kCGImagePropertyPixelHeight] as? Int ?? 0
+            )
+        }
+
+        let resized = try await exportedSize(ExportRecipe(maxLongEdge: 512), name: "resized.jpg")
+        try require(resized.0 == 512 && abs(resized.1 - 341) <= 1, "长边 512 导出尺寸异常：\(resized)")
+        guard let resizedSource = CGImageSourceCreateWithURL(
+                folder.appendingPathComponent("resized.jpg") as CFURL,
+                nil
+              ),
+              let resizedImage = CGImageSourceCreateImageAtIndex(resizedSource, 0, nil) else {
+            throw DiagnosticFailure.failed("长边导出无法解码")
+        }
+        let edge = try sampleRGB(resizedImage, x: 0.0005, y: 0.0005)
+        let center = try sampleRGB(resizedImage, x: 0.5, y: 0.5)
+        try require(colorDistance(edge, center) < 3, "长边导出边缘被重采样压暗：\(edge) / \(center)")
+        let tiff = try await exportedSize(
+            ExportRecipe(format: .tiff, bitDepth: .sixteen, maxLongEdge: 600),
+            name: "resized.tif"
+        )
+        try require(tiff.0 == 600 && tiff.1 == 400, "长边 600 TIFF 导出尺寸异常：\(tiff)")
+        let notEnlarged = try await exportedSize(ExportRecipe(maxLongEdge: 4_096), name: "full.jpg")
+        try require(notEnlarged.0 == 1_200 && notEnlarged.1 == 800, "小图不应被放大导出：\(notEnlarged)")
+        print("✓ 长边尺寸导出（JPEG/16-bit TIFF、不放大）检查通过")
+
+        // Straightening crops to the same aspect, reports the same size in
+        // metadata, and leaves no empty or darkened corners.
+        asset.adjustments.straightenDegrees = 3
+        let scale = StraightenGeometry.cropScale(aspect: 1.5, degrees: 3)
+        let expected = (Int((1_200 * scale).rounded(.down)), Int((800 * scale).rounded(.down)))
+        let straightened = try await exportedSize(.standardJPEG, name: "straightened.jpg")
+        try require(
+            abs(straightened.0 - expected.0) <= 1 && abs(straightened.1 - expected.1) <= 1,
+            "拉直导出尺寸异常：\(straightened) / \(expected)"
+        )
+        let reported = await pipeline.metadata(for: asset)
+        try require(
+            abs(reported.pixelWidth - straightened.0) <= 1 && abs(reported.pixelHeight - straightened.1) <= 1,
+            "拉直后元数据尺寸与导出不一致"
+        )
+        guard let straightenedSource = CGImageSourceCreateWithURL(
+                folder.appendingPathComponent("straightened.jpg") as CFURL,
+                nil
+              ),
+              let straightenedImage = CGImageSourceCreateImageAtIndex(straightenedSource, 0, nil) else {
+            throw DiagnosticFailure.failed("拉直导出无法解码")
+        }
+        for corner in [(0.0005, 0.0005), (0.9995, 0.0005), (0.0005, 0.9995), (0.9995, 0.9995)] {
+            let pixel = try sampleRGB(straightenedImage, x: corner.0, y: corner.1)
+            try require(colorDistance(pixel, [255, 255, 255]) < 6, "拉直导出角落出现空白或压暗：\(pixel)")
+        }
+        print("✓ 拉直导出尺寸、元数据与无空白角检查通过")
+
+        // XMP is added without touching the encoded pixels, depth or profile,
+        // and can be switched off per recipe.
+        asset.adjustments.straightenDegrees = nil
+        let catalog = ExportMetadata(
+            title: "帧01",
+            rating: 4,
+            colorLabel: 1,
+            filmStock: "Kodak Portra 400",
+            rollName: "胶卷 03"
+        )
+        let taggedURL = folder.appendingPathComponent("tagged.tif")
+        try await pipeline.export(asset: asset, to: taggedURL, recipe: .archivalTIFF, metadata: catalog)
+        guard let taggedSource = CGImageSourceCreateWithURL(taggedURL as CFURL, nil),
+              let tagged = CGImageSourceCopyMetadataAtIndex(taggedSource, 0, nil),
+              let taggedProperties = CGImageSourceCopyPropertiesAtIndex(taggedSource, 0, nil) as? [CFString: Any]
+        else { throw DiagnosticFailure.failed("带元数据的导出无法读取") }
+        func xmp(_ path: String) -> String? {
+            CGImageMetadataCopyStringValueWithPath(tagged, nil, path as CFString) as String?
+        }
+        try require(xmp("xmp:Rating") == "4", "XMP 评分未写入")
+        try require(xmp("xmp:Label") == "Red", "XMP 色标未写入")
+        try require(xmp("dc:description")?.contains("Kodak Portra 400") == true, "XMP 胶片描述未写入")
+        try require(taggedProperties[kCGImagePropertyDepth] as? Int == 16, "写入元数据后 TIFF 位深改变")
+        try require(
+            (taggedProperties[kCGImagePropertyProfileName] as? String)?.localizedCaseInsensitiveContains("P3") == true,
+            "写入元数据后 ICC 配置丢失"
+        )
+        let plainURL = folder.appendingPathComponent("plain.jpg")
+        try await pipeline.export(
+            asset: asset,
+            to: plainURL,
+            recipe: ExportRecipe(embedsMetadata: false),
+            metadata: catalog
+        )
+        let plainMetadata = CGImageSourceCreateWithURL(plainURL as CFURL, nil)
+            .flatMap { CGImageSourceCopyMetadataAtIndex($0, 0, nil) }
+        try require(
+            plainMetadata.flatMap { CGImageMetadataCopyStringValueWithPath($0, nil, "xmp:Rating" as CFString) } == nil,
+            "关闭元数据后不应写入 XMP"
+        )
+        print("✓ 导出 XMP 评分/色标/胶片信息与无损写入检查通过")
+    }
+
+    /// Rendered keystone + straighten must put image content exactly where
+    /// `GeometryCorrection` (and therefore every overlay and tap) expects it.
+    private static func verifyGeometryCorrectionAlignment() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("JNLGeometry-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let width = 900, height = 600
+        let red = (x: 0.32, y: 0.27)
+        let blue = (x: 0.71, y: 0.78)
+        guard let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ) else { throw DiagnosticFailure.failed("无法建立几何诊断画布") }
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        // CGContext is y up; marker positions are given top-left, y down.
+        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+        context.fillEllipse(in: CGRect(x: red.x * 900 - 7, y: (1 - red.y) * 600 - 7, width: 14, height: 14))
+        context.setFillColor(CGColor(red: 0, green: 0, blue: 1, alpha: 1))
+        context.fillEllipse(in: CGRect(x: blue.x * 900 - 7, y: (1 - blue.y) * 600 - 7, width: 14, height: 14))
+        let sourceURL = folder.appendingPathComponent("markers.png")
+        guard let markers = context.makeImage(),
+              let destination = CGImageDestinationCreateWithURL(sourceURL as CFURL, UTType.png.identifier as CFString, 1, nil)
+        else { throw DiagnosticFailure.failed("无法写入几何诊断图") }
+        CGImageDestinationAddImage(destination, markers, nil)
+        guard CGImageDestinationFinalize(destination) else { throw DiagnosticFailure.failed("无法写入几何诊断图") }
+
+        var asset = FilmAsset(url: sourceURL)
+        asset.adjustments = .neutral
+        asset.adjustments.keystoneVertical = 0.5
+        asset.adjustments.keystoneHorizontal = -0.3
+        asset.adjustments.straightenDegrees = 3
+        let outputURL = folder.appendingPathComponent("corrected.tif")
+        try await ImagePipeline().export(asset: asset, to: outputURL, recipe: ExportRecipe(format: .tiff))
+        guard let outputSource = CGImageSourceCreateWithURL(outputURL as CFURL, nil),
+              let output = CGImageSourceCreateImageAtIndex(outputSource, 0, nil)
+        else { throw DiagnosticFailure.failed("几何校正导出无法读取") }
+
+        var pixels = [UInt8](repeating: 0, count: output.width * output.height * 4)
+        guard let readback = CGContext(
+            data: &pixels, width: output.width, height: output.height, bitsPerComponent: 8,
+            bytesPerRow: output.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { throw DiagnosticFailure.failed("无法读取几何校正像素") }
+        readback.draw(output, in: CGRect(x: 0, y: 0, width: output.width, height: output.height))
+        func centroid(_ matches: (UInt8, UInt8, UInt8) -> Bool) -> (x: Double, y: Double)? {
+            var sumX = 0.0, sumY = 0.0, count = 0.0
+            for row in 0..<output.height {
+                for column in 0..<output.width {
+                    let index = (row * output.width + column) * 4
+                    if matches(pixels[index], pixels[index + 1], pixels[index + 2]) {
+                        sumX += Double(column) + 0.5
+                        sumY += Double(row) + 0.5
+                        count += 1
+                    }
+                }
+            }
+            guard count > 20 else { return nil }
+            // Bitmap rows from CGContext are stored top row first.
+            return (x: sumX / count / Double(output.width), y: sumY / count / Double(output.height))
+        }
+        let correction = asset.adjustments.geometryCorrection(aspect: 1.5)
+        for (marker, matches) in [
+            (red, { (r: UInt8, g: UInt8, b: UInt8) in r > 180 && g < 90 && b < 90 }),
+            (blue, { (r: UInt8, g: UInt8, b: UInt8) in b > 180 && r < 90 && g < 90 })
+        ] {
+            guard let found = centroid(matches) else { throw DiagnosticFailure.failed("几何校正后找不到标记点") }
+            let expected = correction.displayPoint(forOrientedPoint: marker)
+            try require(
+                abs(found.x - expected.x) < 0.008 && abs(found.y - expected.y) < 0.008,
+                "梯形/拉直渲染与坐标映射不一致：实际 \(found) / 预期 \(expected)"
+            )
+        }
+        let expectedWidth = Int((900 * correction.cropScale).rounded(.down))
+        try require(abs(output.width - expectedWidth) <= 1, "梯形校正导出尺寸异常")
+        print("✓ 梯形 + 拉直渲染与坐标映射逐点对齐")
+    }
+
+    /// A ColorChecker calibration must render on the GPU exactly as the
+    /// portable profile computes it: matrix, slopes and Dmax anchoring.
+    private static func verifyColorChartCalibrationParity() async throws {
+        let base = RGBValue(red: 0.85, green: 0.55, blue: 0.35)
+        let gamma = [0.58, 0.64, 0.70]
+        let dyes = [[1.0, 0.10, 0.03], [0.08, 1.0, 0.14], [0.02, 0.12, 1.0]]
+        func scan(_ scene: RGBValue) -> RGBValue {
+            let logs = [scene.red, scene.green, scene.blue].enumerated().map { channel, value in
+                gamma[channel] * max(0, log10(max(value, 1e-6) / 0.18) + 1.5)
+            }
+            let density = dyes.map { $0[0] * logs[0] + $0[1] * logs[1] + $0[2] * logs[2] }
+            return RGBValue(
+                red: base.red * pow(10, -density[0]),
+                green: base.green * pow(10, -density[1]),
+                blue: base.blue * pow(10, -density[2])
+            )
+        }
+        let signals = ColorChecker.referenceLinear.map(scan)
+
+        // One vertical stripe per patch, so row order cannot matter.
+        let stripe = 20, width = ColorChecker.patchCount * stripe, height = 40
+        var floats = [Float](repeating: 1, count: width * height * 4)
+        for y in 0..<height {
+            for x in 0..<width {
+                let signal = signals[x / stripe]
+                let offset = (y * width + x) * 4
+                floats[offset] = Float(signal.red)
+                floats[offset + 1] = Float(signal.green)
+                floats[offset + 2] = Float(signal.blue)
+            }
+        }
+        guard let linear = CGColorSpace(name: CGColorSpace.linearSRGB) else {
+            throw DiagnosticFailure.failed("无法建立线性色彩空间")
+        }
+        let negative = CIImage(
+            bitmapData: floats.withUnsafeBufferPointer { Data(buffer: $0) },
+            bytesPerRow: width * MemoryLayout<Float>.size * 4,
+            size: CGSize(width: width, height: height),
+            format: .RGBAf,
+            colorSpace: linear
+        )
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("JNLColorChart-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let sourceURL = folder.appendingPathComponent("chart-negative.tif")
+        try CIContext(options: [.workingColorSpace: linear, .outputColorSpace: linear]).writeTIFFRepresentation(
+            of: negative, to: sourceURL, format: .RGBA16, colorSpace: linear, options: [:]
+        )
+
+        let statistics = DensityStatistics(
+            filmBaseLinear: base,
+            maximumDensityLinear: signals[18],
+            apertureSampleCount: width * height,
+            filmBaseSampleCount: 1_000
+        )
+        let analysis = FilmAnalysis(
+            aperture: NormalizedRect(x: 0, y: 0, width: 1, height: 1),
+            low: RGBValue(red: 0.1, green: 0.1, blue: 0.1),
+            high: RGBValue(red: 0.9, green: 0.9, blue: 0.9),
+            channelGamma: RGBValue(red: 1, green: 1, blue: 1),
+            filmBase: .fallback,
+            confidence: 1,
+            apertureSampleCount: width * height,
+            filmBaseSampleCount: 1_000,
+            densityStatistics: statistics
+        )
+        let result = try ColorCheckerCalibrator.solve(
+            patchSignals: signals, base: base, dense: signals[18], grade: 1
+        )
+        var asset = FilmAsset(url: sourceURL)
+        asset.isConverted = true
+        asset.filmAnalysis = analysis
+        asset.adjustments = .neutral
+        asset.adjustments.negativeConversionMethod = .densityV1
+        asset.adjustments.preserveSprockets = false
+        asset.adjustments.densityCalibration = DensityCalibration().settingColorChart(
+            matrix: result.matrix, channelSlope: result.channelSlope, strength: 1, fit: result.fit
+        )
+        let gpu = try await ImagePipeline().preview(for: asset, maxDimension: 900)
+        let profile = DensityDevelopmentProfile(analysis: analysis, calibration: asset.adjustments.densityCalibration)
+        try require(profile.channelSlope != nil, "色卡校准未进入校准显影路径")
+        let saturation = NegativeDevelopmentSettings.defaultDensitySaturation
+        var changed = 0
+        for (index, signal) in signals.enumerated() {
+            let x = profile.normalizedDensity(forLinearRGB: signal)
+            let paper = [x.red, x.green, x.blue].map { DensityDevelopmentProfile.paperCurve($0, grade: 1) }
+            let luma = paper[0] * 0.2126 + paper[1] * 0.7152 + paper[2] * 0.0722
+            let expected = paper.map { sRGBByte(min(1, max(0, luma + saturation * ($0 - luma)))) }
+            let measured = try sampleRGB(gpu.image, x: (Double(index) + 0.5) / Double(ColorChecker.patchCount), y: 0.5)
+            try require(
+                colorDistance(expected, measured) <= 6,
+                "色卡校准 GPU 渲染与核心计算不一致：色块 \(index + 1) 预期 \(expected) 实际 \(measured)"
+            )
+            let plain = DensityDevelopmentProfile(analysis: analysis).normalizedDensity(forLinearRGB: signal)
+            if abs(plain.red - x.red) + abs(plain.green - x.green) + abs(plain.blue - x.blue) > 0.02 { changed += 1 }
+        }
+        try require(changed >= 12, "色卡校准没有改变彩色色块")
+        print("✓ 色卡校准 GPU 渲染与核心计算逐色块一致")
+    }
+
+    private static func verifyPublicColorCheckerGroundTruth(at sourceURL: URL) async throws {
+        guard let source = CIImage(
+            contentsOf: sourceURL,
+            options: [.applyOrientationProperty: true]
+        ) else {
+            throw DiagnosticFailure.failed("无法读取 CC0 ColorChecker 公开样片")
+        }
+        let base = RGBValue(red: 0.85, green: 0.55, blue: 0.35)
+        let dense = RGBValue(red: base.red / 10, green: base.green / 10, blue: base.blue / 10)
+        let kernelSource = """
+        kernel vec4 jnlSyntheticNegative(__sample pixel, vec4 base) {
+            vec3 positive = clamp(pixel.rgb, 0.0, 1.0);
+            return vec4(base.rgb / (vec3(1.0) + 9.0 * positive), 1.0);
+        }
+        """
+        guard let kernel = CIColorKernel(source: kernelSource),
+              let negative = kernel.apply(
+                extent: source.extent,
+                arguments: [source, CIVector(x: base.red, y: base.green, z: base.blue, w: 1)]
+              ),
+              let linearColorSpace = CGColorSpace(name: CGColorSpace.linearSRGB) else {
+            throw DiagnosticFailure.failed("无法建立 ColorChecker 合成负片")
+        }
+
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("JNLColorChecker-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let negativeURL = folder.appendingPathComponent("colorchecker-synthetic-negative.tif")
+        let context = CIContext(options: [
+            .workingColorSpace: linearColorSpace,
+            .outputColorSpace: linearColorSpace
+        ])
+        try context.writeTIFFRepresentation(
+            of: negative,
+            to: negativeURL,
+            format: .RGBA16,
+            colorSpace: linearColorSpace,
+            options: [:]
+        )
+
+        let statistics = DensityStatistics(
+            filmBaseLinear: base,
+            maximumDensityLinear: dense,
+            apertureSampleCount: Int(source.extent.width * source.extent.height),
+            filmBaseSampleCount: 1_000
+        )
+        let analysis = FilmAnalysis(
+            aperture: NormalizedRect(x: 0, y: 0, width: 1, height: 1),
+            low: RGBValue(red: 0.1, green: 0.1, blue: 0.1),
+            high: RGBValue(red: 0.9, green: 0.9, blue: 0.9),
+            channelGamma: RGBValue(red: 1, green: 1, blue: 1),
+            filmBase: .fallback,
+            confidence: 1,
+            apertureSampleCount: Int(source.extent.width * source.extent.height),
+            filmBaseSampleCount: 1_000,
+            densityStatistics: statistics
+        )
+        var originalAsset = FilmAsset(url: sourceURL)
+        originalAsset.adjustments = .neutral
+        var negativeAsset = FilmAsset(url: negativeURL)
+        negativeAsset.isConverted = true
+        negativeAsset.filmAnalysis = analysis
+        negativeAsset.adjustments = .neutral
+        negativeAsset.adjustments.negativeConversionMethod = .densityV1
+        negativeAsset.adjustments.preserveSprockets = false
+
+        let pipeline = ImagePipeline()
+        let originalFrame = try await pipeline.preview(for: originalAsset, maxDimension: 900)
+        let recoveredFrame = try await pipeline.preview(for: negativeAsset, maxDimension: 900)
+        try require(
+            originalFrame.image.width == recoveredFrame.image.width
+                && originalFrame.image.height == recoveredFrame.image.height,
+            "ColorChecker 合成负片恢复尺寸不一致"
+        )
+        let samplePoints = [
+            (0.18, 0.18), (0.34, 0.72), (0.50, 0.50), (0.68, 0.28), (0.82, 0.82)
+        ]
+        var totalDistance = 0
+        for point in samplePoints {
+            let expected = try sampleRGB(originalFrame.image, x: point.0, y: point.1)
+            let recovered = try sampleRGB(recoveredFrame.image, x: point.0, y: point.1)
+            let distance = colorDistance(expected, recovered)
+            totalDistance += distance
+            try require(distance <= 12, "ColorChecker 已知真值恢复偏差过大")
+        }
+        try require(totalDistance <= 35, "ColorChecker 已知真值平均恢复偏差过大")
+        print("✓ CC0 ColorChecker 合成负片的已知真值恢复通过")
+    }
+
+    private static func sRGBByte(_ linear: Double) -> UInt8 {
+        let encoded = linear <= 0.003_130_8
+            ? linear * 12.92
+            : 1.055 * pow(linear, 1 / 2.4) - 0.055
+        return UInt8((min(1, max(0, encoded)) * 255).rounded())
+    }
+
+    private static func writeRGBA8PNG(
+        _ pixels: [UInt8],
+        width: Int,
+        height: Int,
+        to url: URL
+    ) throws {
+        var mutable = pixels
+        let image: CGImage? = mutable.withUnsafeMutableBytes { bytes in
+            guard let context = CGContext(
+                data: bytes.baseAddress,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: width * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return nil }
+            return context.makeImage()
+        }
+        guard let image,
+              let destination = CGImageDestinationCreateWithURL(
+                url as CFURL,
+                UTType.png.identifier as CFString,
+                1,
+                nil
+              ) else {
+            throw DiagnosticFailure.failed("无法建立密度 GPU 诊断图像")
+        }
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination) else {
+            throw DiagnosticFailure.failed("无法写入密度 GPU 诊断图像")
+        }
+    }
+
+    private static func writeRGBA8TIFF(
+        _ pixels: [UInt8],
+        width: Int,
+        height: Int,
+        orientation: Int,
+        to url: URL
+    ) throws {
+        var mutable = pixels
+        let image: CGImage? = mutable.withUnsafeMutableBytes { bytes in
+            guard let context = CGContext(
+                data: bytes.baseAddress,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: width * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return nil }
+            return context.makeImage()
+        }
+        guard let image,
+              let destination = CGImageDestinationCreateWithURL(
+                url as CFURL,
+                UTType.tiff.identifier as CFString,
+                1,
+                nil
+              ) else {
+            throw DiagnosticFailure.failed("无法建立带 EXIF 方向的 TIFF 诊断图像")
+        }
+        let properties: [CFString: Any] = [
+            kCGImagePropertyOrientation: orientation
+        ]
+        CGImageDestinationAddImage(destination, image, properties as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else {
+            throw DiagnosticFailure.failed("无法写入带 EXIF 方向的 TIFF 诊断图像")
+        }
+    }
+
     private static func sampleRGB(_ image: CGImage, x: Double, y: Double) throws -> [UInt8] {
+        Array(try sampleRGBA(image, x: x, y: y).prefix(3))
+    }
+
+    private static func sampleRGBA(_ image: CGImage, x: Double, y: Double) throws -> [UInt8] {
         let width = image.width
         let height = image.height
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
@@ -450,7 +1596,7 @@ struct JNLCoreDiagnostics {
         let column = min(width - 1, max(0, Int((Double(width - 1) * x).rounded())))
         let row = min(height - 1, max(0, Int((Double(height - 1) * y).rounded())))
         let offset = (row * width + column) * 4
-        return Array(pixels[offset..<(offset + 3)])
+        return Array(pixels[offset..<(offset + 4)])
     }
 
     private static func colorDistance(_ lhs: [UInt8], _ rhs: [UInt8]) -> Int {

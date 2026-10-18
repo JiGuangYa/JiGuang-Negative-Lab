@@ -36,6 +36,17 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     public var localAdjustments: [RadialLocalAdjustment]?
     /// 0...1 automatic protection applied to local and creative color effects.
     public var skinProtection: Double?
+    /// Optional so v0.14 and earlier libraries retain their pixel-identical
+    /// adaptive render until the user explicitly reconverts the frame.
+    public var negativeConversionMethod: NegativeConversionMethod?
+    /// Per-frame/roll physical references for density-domain inversion.
+    public var densityCalibration: DensityCalibration?
+    /// Fine rotation in degrees, clockwise positive, applied after quarter
+    /// turns and flip. Optional so libraries before 0.17 decode unchanged.
+    public var straightenDegrees: Double?
+    /// Keystone correction (−1...1); optional so older libraries decode.
+    public var keystoneVertical: Double?
+    public var keystoneHorizontal: Double?
 
     public init(
         exposure: Double = 0.25,
@@ -56,7 +67,12 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         colorLookID: UUID? = nil,
         neutralWhiteBalance: NeutralWhiteBalance? = nil,
         localAdjustments: [RadialLocalAdjustment]? = nil,
-        skinProtection: Double? = nil
+        skinProtection: Double? = nil,
+        negativeConversionMethod: NegativeConversionMethod? = .densityV1,
+        densityCalibration: DensityCalibration? = nil,
+        straightenDegrees: Double? = nil,
+        keystoneVertical: Double? = nil,
+        keystoneHorizontal: Double? = nil
     ) {
         self.exposure = exposure
         self.contrast = contrast
@@ -77,6 +93,11 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         self.neutralWhiteBalance = neutralWhiteBalance
         self.localAdjustments = localAdjustments
         self.skinProtection = skinProtection
+        self.negativeConversionMethod = negativeConversionMethod
+        self.densityCalibration = densityCalibration
+        self.straightenDegrees = straightenDegrees
+        self.keystoneVertical = keystoneVertical
+        self.keystoneHorizontal = keystoneHorizontal
     }
 
     public static let neutral = FilmAdjustments(
@@ -99,9 +120,14 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         var applied = preset
         applied.rotationQuarterTurns = rotationQuarterTurns
         applied.isHorizontallyFlipped = isHorizontallyFlipped
+        applied.straightenDegrees = straightenDegrees
+        applied.keystoneVertical = keystoneVertical
+        applied.keystoneHorizontal = keystoneHorizontal
         applied.neutralWhiteBalance = neutralWhiteBalance
         applied.localAdjustments = localAdjustments
         applied.skinProtection = skinProtection
+        applied.negativeConversionMethod = negativeConversionMethod
+        applied.densityCalibration = densityCalibration
         return applied
     }
 
@@ -122,15 +148,26 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         min(1, max(0, skinProtection ?? 0))
     }
 
+    /// Missing means the asset predates v0.15, so its established rendering
+    /// must remain unchanged until the user asks JNL to reconvert it.
+    public var resolvedNegativeConversionMethod: NegativeConversionMethod {
+        negativeConversionMethod ?? .adaptiveLegacy
+    }
+
     /// Removes all fields whose coordinates or meaning belong to one frame.
     /// Development presets may safely retain global look settings only.
     public var reusablePresetAdjustments: FilmAdjustments {
         var reusable = self
         reusable.rotationQuarterTurns = nil
         reusable.isHorizontallyFlipped = nil
+        reusable.straightenDegrees = nil
+        reusable.keystoneVertical = nil
+        reusable.keystoneHorizontal = nil
         reusable.neutralWhiteBalance = nil
         reusable.localAdjustments = nil
         reusable.skinProtection = nil
+        reusable.negativeConversionMethod = nil
+        reusable.densityCalibration = nil
         return reusable
     }
 
@@ -141,6 +178,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         child.neutralWhiteBalance = nil
         child.localAdjustments = nil
         child.skinProtection = nil
+        child.densityCalibration = densityCalibration?.withoutSpatialMarkers
         return child
     }
 }

@@ -2,12 +2,67 @@
 set -euo pipefail
 
 project_dir="${0:A:h:h}"
+# A file called a Release package is never allowed to bypass the reproducible
+# public-fixture gate or the exact annotated-tag gate. The two legacy flags are
+# still accepted below as harmless no-ops so old release notes remain runnable.
+preflight_args=(--with-public-fixtures --require-tag)
+
+usage() {
+    cat <<'EOF'
+Usage: ./scripts/package-release.sh [options]
+
+Always runs the complete release preflight and rebuilds the app before creating
+an archive. Pinned public fixtures and the exact annotated v<VERSION> tag are
+mandatory. Only release-strength options are accepted:
+
+  --real-raw PATH         Require the private real camera-RAW integration gate.
+  --with-public-fixtures  Accepted for compatibility; already mandatory.
+  --require-tag           Accepted for compatibility; already mandatory.
+  --help                  Show this help without building or packaging.
+
+--metadata-only and --allow-dirty are intentionally rejected because they can
+weaken a release package gate.
+EOF
+}
+
+while (( $# > 0 )); do
+    case "$1" in
+        --with-public-fixtures|--require-tag)
+            shift
+            ;;
+        --real-raw)
+            if (( $# < 2 )); then
+                print -u2 -- "--real-raw 缺少文件路径"
+                exit 2
+            fi
+            preflight_args+=("$1" "$2")
+            shift 2
+            ;;
+        --metadata-only|--allow-dirty)
+            print -u2 "package-release 拒绝会弱化正式发布门禁的参数：$1"
+            exit 2
+            ;;
+        --help|-h)
+            usage
+            exit 0
+            ;;
+        *)
+            print -u2 "未知参数：$1"
+            usage >&2
+            exit 2
+            ;;
+    esac
+done
+
 version=$(tr -d '[:space:]' < "$project_dir/VERSION")
+build_number=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$project_dir/Support/Info.plist")
 app_path="$project_dir/Build/JiGuang Negative Lab.app"
 archive_path="$project_dir/Build/JiGuang-Negative-Lab-$version-macOS.zip"
+checksum_path="$archive_path.sha256"
 stage_dir=$(mktemp -d /tmp/jnl-release-stage.XXXXXX)
 verify_dir=$(mktemp -d /tmp/jnl-release-verify.XXXXXX)
 staged_app="$stage_dir/JiGuang Negative Lab.app"
+verified_app="$verify_dir/JiGuang Negative Lab.app"
 
 cleanup() {
     [[ ! -d "$stage_dir" ]] || find "$stage_dir" -depth -delete
@@ -15,7 +70,14 @@ cleanup() {
 }
 trap cleanup EXIT
 
-"$project_dir/scripts/build-app.sh" release >/dev/null
+# No existing Build app can be packaged: the full preflight always runs the
+# complete test suite and build-app.sh replaces the app bundle before returning.
+"$project_dir/scripts/release-preflight.sh" "${preflight_args[@]}"
+if [[ ! -d "$app_path" ]]; then
+    print -u2 "发布预检未生成 app：$app_path"
+    exit 1
+fi
+
 # The project may live in a File Provider-backed Documents folder, which can
 # immediately restore FinderInfo after xattr removal. Sign the release copy in
 # /tmp so the archive remains deterministic and codesign-safe.
@@ -24,8 +86,27 @@ xattr -cr "$staged_app"
 codesign --force --deep --sign - "$staged_app"
 codesign --verify --deep --strict "$staged_app"
 
+[[ ! -e "$archive_path" ]] || rm -f -- "$archive_path"
+[[ ! -e "$checksum_path" ]] || rm -f -- "$checksum_path"
 ditto -c -k --norsrc --keepParent "$staged_app" "$archive_path"
 ditto -x -k "$archive_path" "$verify_dir"
-codesign --verify --deep --strict "$verify_dir/JiGuang Negative Lab.app"
+codesign --verify --deep --strict "$verified_app"
 
-echo "$archive_path"
+verified_plist="$verified_app/Contents/Info.plist"
+verified_version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$verified_plist")
+verified_build=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$verified_plist")
+if [[ "$verified_version" != "$version" || "$verified_build" != "$build_number" ]]; then
+    print -u2 "解压产物版本不一致：$verified_version ($verified_build)"
+    exit 1
+fi
+
+archive_sha256=$(/usr/bin/shasum -a 256 "$archive_path" | awk '{print $1}')
+print -r -- "$archive_sha256 *${archive_path:t}" > "$checksum_path"
+(
+    cd "${archive_path:h}"
+    /usr/bin/shasum -a 256 -c "${checksum_path:t}"
+)
+print "✓ 发布包版本：$verified_version (build $verified_build)"
+print "SHA-256: $archive_sha256"
+print "$archive_path"
+print "$checksum_path"

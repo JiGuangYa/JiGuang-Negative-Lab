@@ -54,11 +54,24 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
     public var sourceViewport: NormalizedRect
     public var quarterTurns: Int
     public var horizontallyFlipped: Bool
+    /// Clockwise fine rotation applied after orientation, with auto-crop.
+    public var straightenDegrees: Double
+    /// Width / height of the oriented (and therefore displayed) image.
+    /// Rotation happens in pixel space, so normalized coordinates need it.
+    public var displayAspect: Double
+    /// Keystone correction applied before straightening (−1...1).
+    public var keystoneVertical: Double
+    public var keystoneHorizontal: Double
+    private var correction: GeometryCorrection
 
     public init(
         sourceViewport: NormalizedRect = NormalizedRect(x: 0, y: 0, width: 1, height: 1),
         quarterTurns: Int = 0,
-        horizontallyFlipped: Bool = false
+        horizontallyFlipped: Bool = false,
+        straightenDegrees: Double = 0,
+        displayAspect: Double = 1,
+        keystoneVertical: Double = 0,
+        keystoneHorizontal: Double = 0
     ) {
         let viewport = sourceViewport.clamped()
         self.sourceViewport = viewport.width > 0.000_001 && viewport.height > 0.000_001
@@ -66,9 +79,47 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
             : NormalizedRect(x: 0, y: 0, width: 1, height: 1)
         self.quarterTurns = ((quarterTurns % 4) + 4) % 4
         self.horizontallyFlipped = horizontallyFlipped
+        self.straightenDegrees = StraightenGeometry.clampedDegrees(straightenDegrees)
+        self.displayAspect = displayAspect.isFinite && displayAspect > 0 ? displayAspect : 1
+        self.keystoneVertical = GeometryCorrection.clampedKeystone(keystoneVertical)
+        self.keystoneHorizontal = GeometryCorrection.clampedKeystone(keystoneHorizontal)
+        correction = GeometryCorrection(
+            aspect: self.displayAspect,
+            straightenDegrees: self.straightenDegrees,
+            keystoneVertical: self.keystoneVertical,
+            keystoneHorizontal: self.keystoneHorizontal
+        )
+    }
+
+    /// Linear crop scale introduced by straightening and keystone (1 when
+    /// no geometry correction is applied).
+    public var straightenScale: Double {
+        correction.cropScale
+    }
+
+    public var hasKeystone: Bool {
+        correction.hasKeystone
+    }
+
+    /// Oriented → display scale per axis around `sourceCenter`.
+    private func localScale(at sourceCenter: NormalizedPoint?) -> (x: Double, y: Double) {
+        guard let sourceCenter, correction.hasKeystone else {
+            return (x: 1 / straightenScale, y: 1 / straightenScale)
+        }
+        let oriented = orientedPoint(forSourcePoint: sourceCenter)
+        return correction.localScale(atOrientedPoint: (x: oriented.x, y: oriented.y))
+    }
+
+    public var straightenRadians: Double {
+        straightenDegrees * .pi / 180
     }
 
     public func displayPoint(forSourcePoint sourcePoint: NormalizedPoint) -> NormalizedPoint {
+        displayPoint(forOrientedPoint: orientedPoint(forSourcePoint: sourcePoint))
+    }
+
+    /// Source (bottom-left) → oriented (top-left, pre-correction) point.
+    public func orientedPoint(forSourcePoint sourcePoint: NormalizedPoint) -> NormalizedPoint {
         let viewport = sourceViewport
         let source = sourcePoint.clamped()
         let local = NormalizedPoint(
@@ -84,7 +135,7 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
     }
 
     public func sourcePoint(forDisplayPoint displayPoint: NormalizedPoint) -> NormalizedPoint {
-        let local = displayPoint
+        let local = orientedPoint(forDisplayPoint: displayPoint)
             .clamped()
             .unoriented(
                 quarterTurns: quarterTurns,
@@ -98,18 +149,42 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
         ).clamped()
     }
 
-    /// Ellipse radii in top-left rendered-preview coordinates.
-    public func displayRadii(forSourceRadii sourceRadii: NormalizedPoint) -> NormalizedPoint {
+    /// Oriented (top-left, pre-correction) → displayed point. Points in the
+    /// cropped-away areas land outside 0...1.
+    public func displayPoint(forOrientedPoint oriented: NormalizedPoint) -> NormalizedPoint {
+        let display = correction.displayPoint(forOrientedPoint: (x: oriented.x, y: oriented.y))
+        return NormalizedPoint(x: display.x, y: display.y)
+    }
+
+    /// Displayed → oriented (top-left, pre-correction) point.
+    public func orientedPoint(forDisplayPoint display: NormalizedPoint) -> NormalizedPoint {
+        let oriented = correction.orientedPoint(forDisplayPoint: (x: display.x, y: display.y))
+        return NormalizedPoint(x: oriented.x, y: oriented.y)
+    }
+
+    /// Ellipse radii in top-left rendered-preview coordinates, measured along
+    /// the ellipse's own axes (which are rotated by `straightenDegrees`).
+    /// Keystone stretches the frame unevenly, so pass the mask's center to
+    /// size the ellipse for where it sits.
+    public func displayRadii(
+        forSourceRadii sourceRadii: NormalizedPoint,
+        at sourceCenter: NormalizedPoint? = nil
+    ) -> NormalizedPoint {
+        let scale = localScale(at: sourceCenter)
         let horizontal = max(0, sourceRadii.x) / sourceViewport.width
         let vertical = max(0, sourceRadii.y) / sourceViewport.height
         return quarterTurns % 2 == 0
-            ? NormalizedPoint(x: horizontal, y: vertical)
-            : NormalizedPoint(x: vertical, y: horizontal)
+            ? NormalizedPoint(x: horizontal * scale.x, y: vertical * scale.y)
+            : NormalizedPoint(x: vertical * scale.x, y: horizontal * scale.y)
     }
 
-    public func sourceRadii(forDisplayRadii displayRadii: NormalizedPoint) -> NormalizedPoint {
-        let horizontal = max(0, displayRadii.x)
-        let vertical = max(0, displayRadii.y)
+    public func sourceRadii(
+        forDisplayRadii displayRadii: NormalizedPoint,
+        at sourceCenter: NormalizedPoint? = nil
+    ) -> NormalizedPoint {
+        let scale = localScale(at: sourceCenter)
+        let horizontal = max(0, displayRadii.x) / scale.x
+        let vertical = max(0, displayRadii.y) / scale.y
         if quarterTurns % 2 == 0 {
             return NormalizedPoint(
                 x: horizontal * sourceViewport.width,
@@ -132,19 +207,22 @@ public struct NeutralWhiteBalance: Codable, Hashable, Sendable {
     public var gains: RGBValue
     public var strength: Double
     public var sampleRadius: Double
+    public var sourceFlatFieldRevision: UUID?
 
     public init(
         point: NormalizedPoint,
         sampledColor: RGBValue,
         gains: RGBValue,
         strength: Double = 1,
-        sampleRadius: Double = 0.012
+        sampleRadius: Double = 0.012,
+        sourceFlatFieldRevision: UUID? = nil
     ) {
         self.point = point.clamped()
         self.sampledColor = sampledColor.clamped
         self.gains = gains.clamped(to: 0.25...4)
         self.strength = clampUnit(strength)
         self.sampleRadius = min(0.08, max(0.002, finiteOr(sampleRadius, fallback: 0.012)))
+        self.sourceFlatFieldRevision = sourceFlatFieldRevision
     }
 
     public var effectiveGains: RGBValue {
@@ -164,7 +242,8 @@ public enum NeutralWhiteBalanceSampler {
         at point: NormalizedPoint,
         sampledColor: RGBValue,
         strength: Double = 1,
-        sampleRadius: Double = 0.012
+        sampleRadius: Double = 0.012,
+        sourceFlatFieldRevision: UUID? = nil
     ) -> NeutralWhiteBalance? {
         let color = sampledColor.clamped
         guard color.average > 0.025, max(color.red, color.green, color.blue) < 0.985 else {
@@ -187,7 +266,8 @@ public enum NeutralWhiteBalanceSampler {
             sampledColor: color,
             gains: gains,
             strength: strength,
-            sampleRadius: sampleRadius
+            sampleRadius: sampleRadius,
+            sourceFlatFieldRevision: sourceFlatFieldRevision
         )
     }
 }
