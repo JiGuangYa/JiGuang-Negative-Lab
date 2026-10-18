@@ -50,7 +50,7 @@ The target imports Foundation only. It does not import AppKit, SwiftUI, Core Ima
 | GitHub `xcode-27` public-preview image | macOS 27 SDK on a macOS 26 host | Compiles and ad-hoc-signs the app; the host cannot execute binaries whose minimum OS is macOS 27 |
 | GitHub Windows Server 2022 | `x86_64-unknown-windows-msvc`, Swift 6.3.2 | Workflow target: 117 tests (114 shared + 3 WIC), CLI analysis/development and GDI hidden-window smoke test |
 
-The macOS and Windows workflows are defined in `.github/workflows/jnl-macos.yml` and `.github/workflows/jnlcore-windows.yml`. Windows intentionally excludes the AppKit/SwiftUI application target and fails if it appears in the Windows package graph. A full macOS 27 runtime gate can be enabled with the repository variable `JNL_ENABLE_MACOS27_SELF_HOSTED=true` on a runner labelled `self-hosted`, `macOS`, `ARM64`, `jnl-macos27`.
+The macOS and Windows workflows are defined in `.github/workflows/jnl-macos.yml` and `.github/workflows/jnlcore-windows.yml`. Windows intentionally excludes the AppKit/SwiftUI application target and fails if it appears in the Windows package graph. A full macOS 27 runtime gate can be enabled with the repository variable `JNL_ENABLE_MACOS27_SELF_HOSTED=true` on a runner labelled `self-hosted`, `macOS`, `ARM64`, `jnl-macos27`. Both hosted workflows are currently disabled on GitHub to avoid paid Actions minutes on this private repository; the GitHub rows above describe what they verify once re-enabled (see [releasing.md](releasing.md)).
 
 ## Still macOS-specific
 

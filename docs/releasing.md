@@ -2,6 +2,16 @@
 
 JNL 0.17.0 uses separate gates for portable logic, SDK compatibility and macOS 27 runtime behavior. This is necessary because GitHub's stable `macos-26` image can run the shared Foundation-only core, while the current `xcode-27` public-preview image supplies the macOS 27 SDK on a macOS 26 host. The latter can compile JNL but cannot execute an app whose minimum system is macOS 27.
 
+> **Hosted CI is switched off (since 2026-10-18).** This repository is private,
+> so GitHub-hosted runs draw on paid Actions minutes (macOS minutes count ×10
+> and Windows ×2 against the free plan's 2,000 per month). Both workflows are
+> disabled on GitHub; their files are unchanged. Until they are re-enabled
+> (`gh workflow enable jnl-macos.yml` / `gh workflow enable jnlcore-windows.yml`,
+> free of charge if the repository becomes public), the gate is
+> `./scripts/release-preflight.sh --with-public-fixtures` on a macOS 27 Mac,
+> and the tagged-release steps below that wait for workflow runs or the
+> Windows archive cannot complete: publish a macOS-only release instead.
+
 ## CI layers
 
 | Gate | Environment | Required behavior |
