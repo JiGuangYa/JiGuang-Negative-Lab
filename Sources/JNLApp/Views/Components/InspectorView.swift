@@ -106,11 +106,15 @@ struct InspectorView: View {
         case .local:
             sourceBanner
             localCorrectionSection.disabled(editingDisabled)
+            Divider()
+            dustSection.disabled(editingDisabled)
         case .frame:
             sourceBanner
             filmAnalysisSection.disabled(editingDisabled)
             Divider()
             geometrySection.disabled(editingDisabled)
+            Divider()
+            cropSection.disabled(editingDisabled)
             Divider()
             sprocketSection.disabled(editingDisabled)
             Divider()
@@ -1505,7 +1509,7 @@ struct InspectorView: View {
                 Text("局部校正")
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
-                if store.isSpatialEditing {
+                if store.spatialEditingMode == .neutralWhiteBalance || store.spatialEditingMode == .radialMask {
                     Button("完成") { store.finishSpatialEditing() }
                         .buttonStyle(.glassProminent)
                         .controlSize(.small)
@@ -1770,6 +1774,326 @@ struct InspectorView: View {
             }
 
         }
+    }
+
+    // MARK: - Crop
+
+    private var cropSection: some View {
+        let crop = store.selectedAsset?.adjustments.crop
+        let isEditing = store.spatialEditingMode == .crop
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Text("裁剪")
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Text(cropSummary)
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(store.selectedCropIsEffective ? AppTheme.accent : AppTheme.tertiaryLabel)
+            }
+
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                ForEach(CropAspectPreset.allCases) { preset in
+                    let isSelected = crop?.aspect == preset
+                    Button {
+                        store.setCropAspect(preset)
+                    } label: {
+                        Text(preset.shortTitle)
+                            .font(.system(size: 11, weight: .semibold))
+                            .monospacedDigit()
+                            .frame(maxWidth: .infinity, minHeight: 22)
+                    }
+                    .buttonStyle(.glass)
+                    .tint(isSelected ? AppTheme.accent : nil)
+                    .controlSize(.small)
+                    .disabled(!store.canEditCrop)
+                    .help(preset == .original ? "保持画幅原有比例" : preset == .free ? "任意比例" : "裁剪为 \(preset.title)")
+                    .accessibilityLabel("裁剪比例 \(preset.title)")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+
+            HStack(spacing: 7) {
+                Button {
+                    store.toggleCropEditing()
+                } label: {
+                    Label(isEditing ? "完成裁剪" : "编辑裁剪", systemImage: isEditing ? "checkmark" : "crop")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+                .controlSize(.small)
+                .disabled(!store.canEditCrop && !isEditing)
+                .help("在预览上拖动裁剪框（R）")
+
+                Button {
+                    store.toggleCropOrientation()
+                } label: {
+                    Image(systemName: crop?.orientation == .portrait ? "rectangle.portrait" : "rectangle")
+                        .frame(width: 24, height: 22)
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .disabled(!store.canEditCrop || crop == nil || crop?.aspect == .free || crop?.aspect == .square)
+                .help("切换横向 / 竖向（X）")
+                .accessibilityLabel("切换裁剪方向")
+
+                Button {
+                    store.resetCrop()
+                } label: {
+                    Image(systemName: "arrow.counterclockwise")
+                        .frame(width: 24, height: 22)
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .disabled(crop == nil)
+                .help("清除裁剪")
+                .accessibilityLabel("清除裁剪")
+            }
+
+            Text(cropNote)
+                .font(.system(size: 10.5))
+                .foregroundStyle(AppTheme.tertiaryLabel)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var cropSummary: String {
+        guard let crop = store.selectedAsset?.adjustments.crop, store.selectedCropIsEffective else { return "未裁剪" }
+        guard let frame = store.cropFramePixelSize else { return crop.aspect.title }
+        let rect = crop.resolvedRect(frameAspect: store.cropFrameAspect)
+        return "\(crop.aspect.title) · \(Int((Double(frame.width) * rect.width).rounded())) × \(Int((Double(frame.height) * rect.height).rounded()))"
+    }
+
+    private var cropNote: String {
+        guard let asset = store.selectedAsset, asset.isConverted else {
+            return "一键去色罩后即可裁剪；裁剪框位于识别出的画幅内。"
+        }
+        if asset.adjustments.preserveSprockets {
+            return "保留齿孔时，裁去的画面以边框色遮挡、片边与齿孔保留；关闭“保留齿孔”即输出裁剪后的画面。裁剪在拉直与梯形校正之后，导出一致。"
+        }
+        return "裁剪在拉直与梯形校正之后生效，导出与缩略图一致。按 R 进入裁剪，⏎ 完成，X 切换横竖。"
+    }
+
+    // MARK: - Dust removal
+
+    private var dustSection: some View {
+        let spots = store.selectedAsset?.adjustments.resolvedHealSpots ?? []
+        let detectedCount = spots.filter { $0.origin.isDetected }.count
+        let isEditing = store.spatialEditingMode == .healSpots
+        let hasInfrared = store.metadata.mayHaveInfraredChannel
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Text("除尘")
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer()
+                if !spots.isEmpty {
+                    Label("\(spots.count) 处", systemImage: "bandage")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(AppTheme.accent)
+                }
+            }
+
+            HStack(spacing: 7) {
+                Button {
+                    store.toggleHealSpotEditing()
+                } label: {
+                    Label(isEditing ? "完成除尘" : "除尘画笔", systemImage: isEditing ? "checkmark" : "bandage")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+                .controlSize(.small)
+                .disabled(!store.canEditHealSpots && !isEditing)
+                .help("点按灰尘或拖动涂抹划痕（Q）")
+
+                Button {
+                    store.detectDust()
+                } label: {
+                    HStack(spacing: 5) {
+                        if store.isDetectingDust {
+                            ProgressView().controlSize(.mini)
+                        } else {
+                            Image(systemName: hasInfrared ? "rays" : "sparkle.magnifyingglass")
+                        }
+                        Text(hasInfrared ? "红外除尘" : "自动检测")
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .disabled(!store.canEditHealSpots || store.isDetectingDust)
+                .help(hasInfrared
+                    ? "用扫描文件的红外通道定位灰尘与划痕（类似 ICE），逐个修复为可编辑的除尘点"
+                    : "在负片上检测明显的灰尘斑点；没有红外通道时较保守，请检查结果")
+            }
+
+            AdjustmentSlider(
+                title: "画笔大小",
+                value: log(store.healBrushRadius),
+                range: log(0.001)...log(0.08),
+                display: brushSizeDisplay(store.healBrushRadius),
+                defaultValue: log(HealSpot.defaultRadius),
+                set: { store.healBrushRadius = HealSpot.clampedRadius(exp($0)) }
+            )
+            .help("新除尘点的大小；除尘时按 [ 或 ] 调整")
+
+            HStack {
+                Text("新除尘点")
+                    .font(.system(size: 12))
+                    .foregroundStyle(AppTheme.secondaryLabel)
+                Spacer()
+                Picker("新除尘点", selection: $store.healSpotMode) {
+                    Text("修复").tag(HealSpotMode.heal)
+                    Text("仿制").tag(HealSpotMode.clone)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.small)
+                .frame(width: 120)
+            }
+            .help("修复会匹配周围的明暗与颜色；仿制原样复制取样区域")
+
+            AdjustmentSlider(
+                title: "检测灵敏度",
+                value: store.dustDetectionSensitivity,
+                range: 0...1,
+                display: String(format: "%.0f", store.dustDetectionSensitivity * 100),
+                defaultValue: 0.5,
+                set: { store.dustDetectionSensitivity = $0 }
+            )
+
+            if store.healProposalCount > 0 {
+                VStack(alignment: .leading, spacing: 7) {
+                    Label("\(store.healProposalCount) 处候选尚未修复", systemImage: "sparkle.magnifyingglass")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.orange)
+                    Text("可见光检测分不清灰尘与细小高光，请在大图上检查橙色虚线圈：点选可单独应用或删除。")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(AppTheme.tertiaryLabel)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 7) {
+                        Button("应用候选") { store.acceptHealProposals() }
+                            .buttonStyle(.glassProminent)
+                            .controlSize(.small)
+                        Button("丢弃候选") { store.discardHealProposals() }
+                            .buttonStyle(.glass)
+                            .controlSize(.small)
+                    }
+                }
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .jnlPanel(cornerRadius: 9)
+            }
+
+            if let spot = store.selectedHealSpot {
+                selectedHealSpotPanel(spot)
+            }
+
+            if !spots.isEmpty {
+                HStack(spacing: 7) {
+                    Button("清除自动检测") {
+                        store.removeHealSpots(detectedOnly: true)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    .disabled(detectedCount == 0)
+                    Button("清除全部", role: .destructive) {
+                        store.removeHealSpots(detectedOnly: false)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                }
+            }
+
+            Text("点按灰尘自动寻找附近相似区域取样，拖动可涂抹划痕或发丝；拖动虚线圈手动选源。修复在负片线性数据上完成，随旋转、拉直、梯形与裁剪一起变换，预览、缩略图与导出一致。除尘点只属于当前画格，不进入预设和常规粘贴。")
+                .font(.system(size: 10.5))
+                .foregroundStyle(AppTheme.tertiaryLabel)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func selectedHealSpotPanel(_ spot: HealSpot) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Label(
+                    spot.isStroke ? "笔刷 · \(spot.points.count) 点" : "除尘点",
+                    systemImage: spot.origin == .infrared ? "rays" : (spot.isStroke ? "scribble" : "circle.dashed")
+                )
+                .font(.system(size: 11, weight: .semibold))
+                Spacer()
+                Text(!spot.isEnabled ? "候选" : spot.isSourceManual ? "手动取样" : spot.origin.isDetected ? "自动检测" : "自动取样")
+                    .font(.system(size: 10))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+                Button(role: .destructive) {
+                    store.removeSelectedHealSpot()
+                } label: {
+                    Image(systemName: "trash")
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .help("删除所选除尘点（⌫）")
+                .accessibilityLabel("删除所选除尘点")
+            }
+
+            Toggle("应用此除尘点", isOn: Binding(
+                get: { spot.isEnabled },
+                set: { store.setSelectedHealSpotEnabled($0) }
+            ))
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .font(.system(size: 11, weight: .medium))
+
+            Picker("方式", selection: Binding(
+                get: { spot.mode },
+                set: { store.setSelectedHealSpotMode($0) }
+            )) {
+                Text("修复").tag(HealSpotMode.heal)
+                Text("仿制").tag(HealSpotMode.clone)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.small)
+
+            AdjustmentSlider(
+                title: "半径",
+                value: log(spot.radius),
+                range: log(HealSpot.minimumRadius)...log(HealSpot.maximumRadius),
+                display: brushSizeDisplay(spot.radius),
+                set: { store.setSelectedHealSpotRadius(exp($0)) }
+            )
+            AdjustmentSlider(
+                title: "羽化",
+                value: spot.feather,
+                range: 0...1,
+                display: String(format: "%.0f", spot.feather * 100),
+                defaultValue: HealSpot.defaultFeather,
+                set: store.setSelectedHealSpotFeather
+            )
+            AdjustmentSlider(
+                title: "不透明度",
+                value: spot.opacity,
+                range: 0...1,
+                display: String(format: "%.0f", spot.opacity * 100),
+                defaultValue: 1,
+                set: store.setSelectedHealSpotOpacity
+            )
+            Button {
+                store.repickSelectedHealSource()
+            } label: {
+                Label("自动选源", systemImage: "wand.and.rays")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+            .help("重新自动寻找最相似的取样区域")
+        }
+        .padding(8)
+        .jnlPanel(cornerRadius: 9)
+    }
+
+    /// Brush radius as an approximate pixel size on the full-resolution scan.
+    private func brushSizeDisplay(_ radius: Double) -> String {
+        let shortSide = Double(min(store.metadata.pixelWidth, store.metadata.pixelHeight))
+        guard shortSide > 0 else { return String(format: "%.1f%%", radius * 100) }
+        return "≈ \(max(1, Int((radius * shortSide).rounded()))) px"
     }
 
     private var skinProtectionSection: some View {

@@ -1,3 +1,22 @@
+# JNL macOS 0.18.0 Dust Removal and Crop QA
+
+## Evidence
+
+- Heal brush, spot and hair stroke with the selected-spot panel: `qa/implementation-v0.18.0-heal-brush.png`
+- Infrared dust removal on the CC0 Ektar scan (180 cyan spots inside the aperture): `qa/implementation-v0.18.0-infrared-dust.png`
+- Crop editor (3:2 after a corner drag, thirds grid, size label): `qa/implementation-v0.18.0-crop-editor.png`
+- Crop with sprockets kept (border-tone mask, film edge intact): `qa/implementation-v0.18.0-crop-film-edge.png`
+- Crop with sprockets off (cut 3:2 output): `qa/implementation-v0.18.0-crop-output.png`
+- Selective paste with the opt-in 裁剪 and 除尘点 groups: `qa/implementation-v0.18.0-selective-paste-crop-dust.png`
+- State: isolated QA library (`JNL_*_PATH` + `JNL_DEFAULTS_SUITE=com.jiguang.negative-lab.qa-heal-crop`) with a synthetic 16-bit negative built from the CC0 ColorChecker scene with the diagnostics' density model (28 dust specks, a hair, a scratch, sprocket rebate) and the CC0 Ektar IR scan. Driven with synthetic clicks, drags and keys on macOS 27.2 at 1440 × 900 points.
+
+## Findings
+
+- Interaction: Q enters heal mode, a click heals the speck under it, a drag along the hair heals it as one stroke, 自动检测 / 红外除尘 add reviewable spots and keep the tool open, R opens the crop editor on the whole aperture-only picture, 3:2 and a corner drag keep the ratio, ⏎ finishes.
+- Issues found and fixed during QA: a processor-kernel patch composited source-over smeared across the whole frame (now blended through a rectangle mask, with a pixel diagnostic); Core Image hands the heal processor the whole frame, so only the cluster is now copied (301 spots add ~0.27 s to a 4000 px export); the visible-light detector marked text, texture and patch gaps (now only small, compact, isolated specks); the source handle's filled dot looked like dust (now a crosshair); stroke outlines showed join lines (now a layered union outline); the heal chip clipped its 完成 button; the crop matte left a one-pixel seam at a fractional aperture edge.
+- Review follow-up (headless, no foreground use): all spots now heal in one processor pass with one mask blend (300 spots on a 4000 px PNG: +0.20 s → +0.045 s per preview/thumbnail/export); reducing non-RAW previews before conversion was tried and rejected because it shifts preview tone in textured areas (the ColorChecker ground-truth diagnostic failed). Long infrared hairs are split into strokes instead of truncated and measured by their real width; infrared that shows the picture (silver black-and-white film) is refused; visible-light finds are proposals until applied; [ / ] size only the brush.
+- Known limits: visible-light detection on the synthetic scene found 17 of the 20 specks inside the detected aperture, plus five marks on small picture details, so its finds are proposals (orange, dashed) for review; with keystone, a crop drawn on the aperture-only picture appears as a slightly non-rectangular window when sprockets are kept, because the full scan is warped as a whole.
+
 # JNL macOS 0.17.0 Liquid Glass QA
 
 ## Evidence

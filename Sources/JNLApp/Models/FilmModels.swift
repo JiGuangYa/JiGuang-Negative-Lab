@@ -51,6 +51,24 @@ extension BorderTone {
     }
 }
 
+extension CropAspectPreset {
+    var title: String {
+        switch self {
+        case .original: "原始比例"
+        case .free: "自由"
+        default: ratioLabel ?? rawValue
+        }
+    }
+
+    var shortTitle: String {
+        switch self {
+        case .original: "原始"
+        case .free: "自由"
+        default: ratioLabel ?? rawValue
+        }
+    }
+}
+
 extension NegativeConversionMethod {
     var title: String {
         switch self {
@@ -126,6 +144,8 @@ enum SpatialEditingMode: String, Sendable {
     case densityMaximum
     case straightenLine
     case colorChecker
+    case healSpots
+    case crop
 }
 
 enum AssetSortOrder: String, CaseIterable, Identifiable, Sendable {
@@ -390,6 +410,13 @@ struct ImageMetadata: Sendable, Equatable {
     /// already normalized to the displayed orientation.
     var sourceOrientation = 1
     var capturedAt: Date?
+    /// A scanner TIFF/PNG with a fourth channel, which may hold infrared
+    /// dust data.
+    var mayHaveInfraredChannel = false
+    /// Size after the virtual-frame crop and quarter turns, before
+    /// straightening and keystone (0 when unknown).
+    var orientedPixelWidth = 0
+    var orientedPixelHeight = 0
 
     var megapixels: String {
         guard pixelWidth > 0, pixelHeight > 0 else { return "—" }

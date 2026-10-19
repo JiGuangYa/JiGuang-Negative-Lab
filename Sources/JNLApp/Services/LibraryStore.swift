@@ -65,12 +65,36 @@ struct PreviewRenderGeometry: Equatable {
     var straightenDegrees = 0.0
     var keystoneVertical = 0.0
     var keystoneHorizontal = 0.0
+    /// Only the picture aperture is shown (sprockets hidden).
+    var showsApertureOnly = false
+    /// Rendered for crop editing: the whole picture, without its crop.
+    var isCropFrame = false
+    /// The crop the preview was cut to (top-left, picture-normalized).
+    var crop: NormalizedRect?
 
-    init(isOriginal: Bool = false, adjustments: FilmAdjustments? = nil) {
+    init(
+        isOriginal: Bool = false,
+        adjustments: FilmAdjustments? = nil,
+        isCropFrame: Bool = false,
+        crop: NormalizedRect? = nil
+    ) {
         self.isOriginal = isOriginal
         straightenDegrees = adjustments?.resolvedStraightenDegrees ?? 0
         keystoneVertical = adjustments?.resolvedKeystoneVertical ?? 0
         keystoneHorizontal = adjustments?.resolvedKeystoneHorizontal ?? 0
+        showsApertureOnly = adjustments?.preserveSprockets == false
+        self.isCropFrame = isCropFrame
+        self.crop = crop
+    }
+
+    /// Same framing apart from the crop, which the pipeline resolves at
+    /// render time.
+    func hasSameLayout(as other: PreviewRenderGeometry) -> Bool {
+        var lhs = self
+        var rhs = other
+        lhs.crop = nil
+        rhs.crop = nil
+        return lhs == rhs
     }
 }
 
@@ -123,6 +147,8 @@ final class LibraryStore: ObservableObject {
             // Clear them immediately, before selection-driven thumbnail awaits.
             spatialEditingMode = .none
             selectedLocalAdjustmentID = nil
+            selectedHealSpotID = nil
+            cancelDustTasks()
             isEditingFilmAperture = false
         }
     }
@@ -193,9 +219,35 @@ final class LibraryStore: ObservableObject {
                 colorCheckerTask = nil
                 isCalibratingColorChecker = false
             }
+            if oldValue == .healSpots, spatialEditingMode != .healSpots {
+                selectedHealSpotID = nil
+            }
+            // Crop editing shows the whole picture; entering or leaving it
+            // re-renders.
+            if (oldValue == .crop) != (spatialEditingMode == .crop) {
+                refreshPreviewIfGeometryStale()
+            }
         }
     }
     @Published var selectedLocalAdjustmentID: UUID?
+    @Published var selectedHealSpotID: UUID?
+    /// Spots waiting for their automatic source, drawn as provisional.
+    @Published var pendingHealSpots: [HealSpot] = []
+    /// Brush radius for new heal spots (fraction of the short source side).
+    @Published var healBrushRadius: Double = LibraryStore.storedHealBrushRadius {
+        didSet {
+            let clamped = HealSpot.clampedRadius(healBrushRadius)
+            if clamped != healBrushRadius { healBrushRadius = clamped; return }
+            AppDefaults.store.set(healBrushRadius, forKey: Self.healBrushRadiusDefaultsKey)
+        }
+    }
+    @Published var healSpotMode: HealSpotMode = .heal
+    @Published var dustDetectionSensitivity: Double = LibraryStore.storedDustSensitivity {
+        didSet { AppDefaults.store.set(dustDetectionSensitivity, forKey: Self.dustSensitivityDefaultsKey) }
+    }
+    @Published var isDetectingDust = false
+    var dustDetectionTask: Task<Void, Never>?
+    var dustDetectionGeneration = 0
     @Published var isRendering = false
     @Published var statusMessage = "准备就绪"
     @Published var showingError: String?
@@ -462,23 +514,26 @@ final class LibraryStore: ObservableObject {
             return PreviewCoordinateMapper()
         }
         let adjustments = selectedAsset?.adjustments ?? .neutral
+        let geometry = renderedPreviewGeometry
         let viewport: NormalizedRect
-        if adjustments.preserveSprockets == false, let aperture = effectiveFilmAperture {
+        if geometry.showsApertureOnly, let aperture = effectiveFilmAperture {
             viewport = aperture
         } else {
             viewport = NormalizedRect(x: 0, y: 0, width: 1, height: 1)
         }
         let size = previewImage?.size ?? .zero
+        let renderedAspect = size.height > 0 ? Double(size.width / size.height) : 1
         return PreviewCoordinateMapper(
             sourceViewport: viewport,
             quarterTurns: adjustments.rotationQuarterTurns ?? 0,
             horizontallyFlipped: adjustments.isHorizontallyFlipped == true,
-            straightenDegrees: renderedPreviewGeometry.straightenDegrees,
-            // Geometry correction keeps the aspect ratio, so the rendered
-            // preview's aspect is the oriented image's aspect.
-            displayAspect: size.height > 0 ? Double(size.width / size.height) : 1,
-            keystoneVertical: renderedPreviewGeometry.keystoneVertical,
-            keystoneHorizontal: renderedPreviewGeometry.keystoneHorizontal
+            straightenDegrees: geometry.straightenDegrees,
+            // Geometry correction keeps the aspect ratio, so the picture's
+            // aspect is the rendered preview's before its crop.
+            displayAspect: PreviewCoordinateMapper.frameAspect(renderedAspect: renderedAspect, crop: geometry.crop),
+            keystoneVertical: geometry.keystoneVertical,
+            keystoneHorizontal: geometry.keystoneHorizontal,
+            crop: geometry.crop
         )
     }
 
@@ -1682,6 +1737,10 @@ final class LibraryStore: ObservableObject {
             case .densityFilmBase, .densityMaximum: statusMessage = "已取消密度取样"
             case .straightenLine: statusMessage = "已取消画线拉直"
             case .colorChecker: statusMessage = "已取消色卡校准"
+            case .healSpots: statusMessage = "除尘已保存"
+            case .crop: statusMessage = selectedAsset?.adjustments.crop.map { $0.isEffective(frameAspect: cropFrameAspect) } == true
+                ? "裁剪已保存"
+                : "未裁剪"
             default: statusMessage = "局部校正已保存"
             }
         }
@@ -2199,6 +2258,12 @@ final class LibraryStore: ObservableObject {
             let delta = clockwise != mirrored ? 1 : -1
             let current = asset.adjustments.rotationQuarterTurns ?? 0
             asset.adjustments.rotationQuarterTurns = ((current + delta) % 4 + 4) % 4
+            asset.adjustments.crop = asset.adjustments.crop?.reoriented(
+                fromQuarterTurns: current,
+                flipped: mirrored,
+                toQuarterTurns: current + delta,
+                flipped: mirrored
+            )
             // Keystone is defined on screen, so a quarter turn moves it with
             // the content: the former top becomes the right (clockwise) or
             // the left (counter-clockwise) edge.
@@ -2221,6 +2286,14 @@ final class LibraryStore: ObservableObject {
         guard !effectiveSelectionIDs.isEmpty else { return }
         guard registerUndo("水平翻转") else { return }
         updateSelectedAssets { asset in
+            let wasFlipped = asset.adjustments.isHorizontallyFlipped == true
+            let turns = asset.adjustments.rotationQuarterTurns ?? 0
+            asset.adjustments.crop = asset.adjustments.crop?.reoriented(
+                fromQuarterTurns: turns,
+                flipped: wasFlipped,
+                toQuarterTurns: turns,
+                flipped: !wasFlipped
+            )
             asset.adjustments.isHorizontallyFlipped = !(asset.adjustments.isHorizontallyFlipped ?? false)
             // Straightening runs after the flip, so mirror its direction too;
             // otherwise a levelled horizon would tilt by twice the angle.
@@ -2881,23 +2954,8 @@ final class LibraryStore: ObservableObject {
             return
         }
 
-        let renderAsset: FilmAsset = {
-            if isShowingOriginal {
-                var original = asset
-                original.isConverted = false
-                original.adjustments = .neutral
-                return original
-            }
-            if isEditingFilmAperture, asset.adjustments.hasGeometryCorrection {
-                // Aperture edges are edited on the unwarped, level frame.
-                var level = asset
-                level.adjustments.straightenDegrees = nil
-                level.adjustments.keystoneVertical = nil
-                level.adjustments.keystoneHorizontal = nil
-                return level
-            }
-            return asset
-        }()
+        let variant = previewRenderVariant(of: asset)
+        let renderAsset = variant.asset
 
         isRendering = true
         defer {
@@ -2923,7 +2981,9 @@ final class LibraryStore: ObservableObject {
             previewImage = NSImage(cgImage: frame.image, size: .zero)
             renderedPreviewGeometry = PreviewRenderGeometry(
                 isOriginal: isShowingOriginal,
-                adjustments: renderAsset.adjustments
+                adjustments: renderAsset.adjustments,
+                isCropFrame: variant.isCropFrame,
+                crop: frame.crop
             )
             histogram = frame.histogram
             filmBase = frame.filmBase
@@ -3278,6 +3338,7 @@ final class LibraryStore: ObservableObject {
         isEditingFilmAperture = false
         spatialEditingMode = .none
         selectedLocalAdjustmentID = nil
+        selectedHealSpotID = nil
         isShowingOriginal = false
         isRendering = false
         activeDevelopmentPresetID = nil
@@ -4397,6 +4458,8 @@ extension LibraryStore {
         invalidateDensityReferenceSampling()
         spatialEditingMode = .none
         selectedLocalAdjustmentID = nil
+        selectedHealSpotID = nil
+        cancelDustTasks()
         isEditingFilmAperture = false
         isShowingOriginal = false
 
@@ -4512,7 +4575,7 @@ extension LibraryStore {
         // Orientation and border-only pastes must not silently develop a
         // negative; any look group from a developed source does.
         let developsTarget = clipboard.sourceWasConverted
-            && !groups.isSubset(of: [.orientation, .sprocketBorder])
+            && !groups.isSubset(of: [.orientation, .sprocketBorder, .crop, .healSpots])
         // A LUT deleted since copying pastes as "no LUT" rather than a
         // dangling reference.
         var source = clipboard.adjustments
@@ -4793,7 +4856,7 @@ extension LibraryStore {
         guard let asset = selectedAsset,
               let preview = previewImage,
               !isSourceMissing(asset),
-              !isSpatialEditing,
+              !isSpatialEditing || spatialEditingMode == .healSpots,
               !isEditingFilmAperture
         else { return }
         let base = max(preview.size.width, preview.size.height)
@@ -4966,11 +5029,41 @@ extension LibraryStore {
     /// the current mode (original view, aperture editing or straightening).
     fileprivate func refreshPreviewIfGeometryStale() {
         guard previewImage != nil, let asset = selectedAsset else { return }
+        let variant = previewRenderVariant(of: asset)
         let expected = PreviewRenderGeometry(
             isOriginal: isShowingOriginal,
-            adjustments: isShowingOriginal || isEditingFilmAperture ? nil : asset.adjustments
+            adjustments: isShowingOriginal ? nil : variant.asset.adjustments,
+            isCropFrame: variant.isCropFrame
         )
-        if renderedPreviewGeometry != expected { schedulePreviewRender() }
+        if !renderedPreviewGeometry.hasSameLayout(as: expected) { schedulePreviewRender() }
+    }
+
+    /// What the preview renders for the current mode: the original, the
+    /// level frame while editing aperture edges, or the whole aperture-only
+    /// picture while editing the crop.
+    fileprivate func previewRenderVariant(of asset: FilmAsset) -> (asset: FilmAsset, isCropFrame: Bool) {
+        if isShowingOriginal {
+            var original = asset
+            original.isConverted = false
+            original.adjustments = .neutral
+            return (original, false)
+        }
+        if isEditingFilmAperture {
+            // Aperture edges are edited on the unwarped, level, unmasked frame.
+            var level = asset
+            level.adjustments.straightenDegrees = nil
+            level.adjustments.keystoneVertical = nil
+            level.adjustments.keystoneHorizontal = nil
+            level.adjustments.crop = nil
+            return (level, false)
+        }
+        if spatialEditingMode == .crop {
+            var frame = asset
+            frame.adjustments.crop = nil
+            if frame.isConverted { frame.adjustments.preserveSprockets = false }
+            return (frame, true)
+        }
+        return (asset, false)
     }
 }
 
@@ -5297,6 +5390,527 @@ extension LibraryStore {
             return "校准没有改善色彩：请检查四个角是否对准、色卡是否被遮挡或反光"
         case nil:
             return error.localizedDescription
+        }
+    }
+}
+
+// MARK: - Dust and scratch removal
+
+extension LibraryStore {
+    static let healBrushRadiusDefaultsKey = "JNLHealBrushRadius"
+    static let dustSensitivityDefaultsKey = "JNLDustSensitivity"
+
+    static var storedHealBrushRadius: Double {
+        let stored = AppDefaults.store.double(forKey: healBrushRadiusDefaultsKey)
+        return stored > 0 ? HealSpot.clampedRadius(stored) : HealSpot.defaultRadius
+    }
+
+    static var storedDustSensitivity: Double {
+        guard AppDefaults.store.object(forKey: dustSensitivityDefaultsKey) != nil else { return 0.5 }
+        return min(1, max(0, AppDefaults.store.double(forKey: dustSensitivityDefaultsKey)))
+    }
+
+    var selectedHealSpot: HealSpot? {
+        guard let selectedHealSpotID else { return nil }
+        return selectedAsset?.adjustments.resolvedHealSpots.first { $0.id == selectedHealSpotID }
+    }
+
+    var canEditHealSpots: Bool {
+        guard let asset = selectedAsset else { return false }
+        return selectedSection != .trash && !isSourceMissing(asset) && previewImage != nil
+    }
+
+    /// Spots that can be repaired inside: the picture aperture of a
+    /// converted frame, otherwise the whole scan.
+    private var healSourceArea: NormalizedRect? {
+        selectedAsset?.isConverted == true ? effectiveFilmAperture : nil
+    }
+
+    func beginHealSpotEditing() {
+        guard canEditHealSpots, !refuseDuringBatch("除尘") else { return }
+        invalidateWhiteBalanceSampling()
+        invalidateDensityReferenceSampling()
+        isShowingOriginal = false
+        isEditingFilmAperture = false
+        selectedLocalAdjustmentID = nil
+        spatialEditingMode = .healSpots
+        refreshPreviewIfGeometryStale()
+        statusMessage = "点按灰尘或拖动涂抹划痕；拖动取样圈可手动选源"
+    }
+
+    func toggleHealSpotEditing() {
+        if spatialEditingMode == .healSpots {
+            finishSpatialEditing()
+        } else {
+            beginHealSpotEditing()
+        }
+    }
+
+    /// Adds a spot (one point) or brush stroke (several points, source
+    /// coordinates) and picks its source from the surroundings.
+    func addHealSpot(points: [NormalizedPoint]) {
+        guard spatialEditingMode == .healSpots, let asset = selectedAsset, !points.isEmpty else { return }
+        guard asset.adjustments.resolvedHealSpots.count + pendingHealSpots.count < HealSpot.maximumCount else {
+            statusMessage = "每张最多 \(HealSpot.maximumCount) 处除尘"
+            return
+        }
+        var spot = HealSpot(
+            points: Self.thinnedStroke(points),
+            radius: healBrushRadius,
+            mode: healSpotMode
+        )
+        spot.source = fallbackHealSource(for: spot)
+        pendingHealSpots.append(spot)
+        let existing = asset.adjustments.resolvedHealSpots
+        let flatField = flatFieldProfile(for: asset)
+        let area = healSourceArea
+        statusMessage = "正在寻找取样区域…"
+        Task { [weak self] in
+            guard let self else { return }
+            let suggested = try? await pipeline.suggestHealSource(
+                for: asset,
+                spot: spot,
+                otherSpots: existing,
+                flatFieldProfile: flatField,
+                allowedArea: area
+            )
+            pendingHealSpots.removeAll { $0.id == spot.id }
+            // The photo or its source changed meanwhile. Leaving the tool
+            // right after a click still keeps that click's repair.
+            guard selectedAssetID == asset.id,
+                  let current = self.asset(withID: asset.id),
+                  current.url == asset.url,
+                  current.sourceCrop == asset.sourceCrop
+            else { return }
+            if let suggested { spot.source = suggested }
+            guard registerUndo(spot.isStroke ? "添加除尘笔刷" : "添加除尘点") else { return }
+            mutateAsset(asset.id) { stored in
+                var spots = stored.adjustments.resolvedHealSpots
+                guard spots.count < HealSpot.maximumCount else { return }
+                spots.append(spot)
+                stored.adjustments.healSpots = spots
+                stored.isEdited = true
+            }
+            selectedHealSpotID = spot.id
+            schedulePreviewRender()
+            statusMessage = suggested == nil
+                ? "附近没有理想的取样区域，已就近取样；可拖动取样圈调整"
+                : "已修复；拖动取样圈可手动更换来源"
+        }
+    }
+
+    func selectHealSpot(_ id: UUID?) {
+        guard let id else {
+            selectedHealSpotID = nil
+            return
+        }
+        guard selectedAsset?.adjustments.resolvedHealSpots.contains(where: { $0.id == id }) == true else { return }
+        selectedHealSpotID = id
+    }
+
+    /// Moves a spot's target; its source keeps the same offset.
+    func moveHealSpot(_ id: UUID, anchor: NormalizedPoint) {
+        updateHealSpot(id, actionName: "移动除尘点") { spot in
+            spot = spot.moved(dx: anchor.x - spot.anchor.x, dy: anchor.y - spot.anchor.y)
+        }
+    }
+
+    /// Chooses the source by hand.
+    func setHealSpotSource(_ id: UUID, source: NormalizedPoint) {
+        updateHealSpot(id, actionName: "更换除尘取样") { spot in
+            spot.source = source.clamped()
+            spot.isSourceManual = true
+        }
+    }
+
+    func setSelectedHealSpotRadius(_ value: Double) {
+        guard let id = selectedHealSpotID else { return }
+        updateHealSpot(id, actionName: "除尘半径") { $0.radius = HealSpot.clampedRadius(value) }
+    }
+
+    func setSelectedHealSpotFeather(_ value: Double) {
+        guard let id = selectedHealSpotID else { return }
+        updateHealSpot(id, actionName: "除尘羽化") { $0.feather = min(1, max(0, value)) }
+    }
+
+    func setSelectedHealSpotOpacity(_ value: Double) {
+        guard let id = selectedHealSpotID else { return }
+        updateHealSpot(id, actionName: "除尘不透明度") { $0.opacity = min(1, max(0, value)) }
+    }
+
+    func setSelectedHealSpotMode(_ mode: HealSpotMode) {
+        guard let id = selectedHealSpotID else { return }
+        updateHealSpot(id, actionName: mode == .heal ? "除尘：修复" : "除尘：仿制") { $0.mode = mode }
+    }
+
+    /// Picks the selected spot's source automatically again.
+    func repickSelectedHealSource() {
+        guard let asset = selectedAsset, let spot = selectedHealSpot else { return }
+        let others = asset.adjustments.resolvedHealSpots.filter { $0.id != spot.id }
+        let flatField = flatFieldProfile(for: asset)
+        let area = healSourceArea
+        statusMessage = "正在重新寻找取样区域…"
+        Task { [weak self] in
+            guard let self else { return }
+            let suggested = try? await pipeline.suggestHealSource(
+                for: asset,
+                spot: spot,
+                otherSpots: others,
+                flatFieldProfile: flatField,
+                allowedArea: area
+            )
+            guard selectedAssetID == asset.id, let suggested else {
+                if selectedAssetID == asset.id { statusMessage = "附近没有更合适的取样区域" }
+                return
+            }
+            updateHealSpot(spot.id, actionName: "自动选源") { stored in
+                stored.source = suggested
+                stored.isSourceManual = false
+            }
+            statusMessage = "已自动更换取样区域"
+        }
+    }
+
+    func removeSelectedHealSpot() {
+        guard let id = selectedHealSpotID, let asset = selectedAsset else { return }
+        let spots = asset.adjustments.resolvedHealSpots
+        guard let index = spots.firstIndex(where: { $0.id == id }) else { return }
+        guard registerUndo("删除除尘点") else { return }
+        mutateSelectedAsset { stored in
+            var remaining = stored.adjustments.resolvedHealSpots
+            remaining.removeAll { $0.id == id }
+            stored.adjustments.healSpots = remaining.isEmpty ? nil : remaining
+            stored.isEdited = true
+        }
+        let remaining = selectedAsset?.adjustments.resolvedHealSpots ?? []
+        selectedHealSpotID = remaining.isEmpty ? nil : remaining[min(index, remaining.count - 1)].id
+        schedulePreviewRender()
+        statusMessage = "已删除除尘点"
+    }
+
+    /// Removes all spots, or only the detected ones.
+    func removeHealSpots(detectedOnly: Bool) {
+        guard let asset = selectedAsset else { return }
+        let spots = asset.adjustments.resolvedHealSpots
+        let remaining = detectedOnly ? spots.filter { !$0.origin.isDetected } : []
+        guard remaining.count != spots.count else { return }
+        guard registerUndo(detectedOnly ? "清除自动检测的除尘点" : "清除全部除尘点") else { return }
+        mutateSelectedAsset { stored in
+            stored.adjustments.healSpots = remaining.isEmpty ? nil : remaining
+            stored.isEdited = true
+        }
+        if let selectedHealSpotID, !remaining.contains(where: { $0.id == selectedHealSpotID }) {
+            self.selectedHealSpotID = nil
+        }
+        schedulePreviewRender()
+        statusMessage = detectedOnly
+            ? "已清除 \(spots.count - remaining.count) 处自动检测的除尘点"
+            : "已清除全部除尘点"
+    }
+
+    /// Detects dust automatically. With a trustworthy infrared channel the
+    /// finds are repaired at once; visible-light finds are proposals to
+    /// review and apply.
+    func detectDust() {
+        guard canEditHealSpots, let asset = selectedAsset, !isDetectingDust else { return }
+        guard !refuseDuringBatch("自动除尘") else { return }
+        let existing = asset.adjustments.resolvedHealSpots
+        guard existing.count < HealSpot.maximumCount else {
+            statusMessage = "每张最多 \(HealSpot.maximumCount) 处除尘"
+            return
+        }
+        let flatField = flatFieldProfile(for: asset)
+        let area = healSourceArea
+        let sensitivity = dustDetectionSensitivity
+        let sourceAspect = previewCoordinateMapper.sourceAspect
+        isDetectingDust = true
+        statusMessage = metadata.mayHaveInfraredChannel ? "正在读取红外通道检测灰尘…" : "正在检测灰尘与划痕…"
+        dustDetectionTask?.cancel()
+        dustDetectionGeneration &+= 1
+        let generation = dustDetectionGeneration
+        dustDetectionTask = Task { [weak self] in
+            guard let self else { return }
+            defer { if generation == dustDetectionGeneration { isDetectingDust = false } }
+            do {
+                let result = try await pipeline.detectDust(
+                    for: asset,
+                    flatFieldProfile: flatField,
+                    sensitivity: sensitivity,
+                    searchArea: area,
+                    existing: existing
+                )
+                guard !Task.isCancelled, generation == dustDetectionGeneration else { return }
+                guard selectedAssetID == asset.id, let current = self.asset(withID: asset.id) else { return }
+                // Spots added or removed meanwhile stay; finds they already
+                // cover are skipped.
+                let currentSpots = current.adjustments.resolvedHealSpots
+                let fresh = result.spots.filter { find in
+                    !currentSpots.contains { Self.healSpot($0, covers: find, sourceAspect: sourceAspect) }
+                }
+                let added = Array(fresh.prefix(max(0, HealSpot.maximumCount - currentSpots.count)))
+                guard !added.isEmpty else {
+                    statusMessage = result.infraredShowsPicture
+                        ? "红外通道显示的是画面本身（黑白银盐胶片），可见光未发现明显灰尘"
+                        : result.channel == .infrared ? "红外通道未发现新的灰尘" : "未发现明显灰尘"
+                    return
+                }
+                let actionName = result.channel == .infrared ? "红外除尘" : "检测灰尘候选"
+                guard registerUndo(actionName) else { return }
+                mutateAsset(asset.id) { stored in
+                    stored.adjustments.healSpots = stored.adjustments.resolvedHealSpots + added
+                    stored.isEdited = true
+                }
+                if spatialEditingMode != .healSpots { beginHealSpotEditing() }
+                selectedHealSpotID = nil
+                schedulePreviewRender()
+                if result.channel == .infrared {
+                    statusMessage = "红外通道检测并修复了 \(added.count) 处；可逐个检查或删除"
+                } else if result.infraredShowsPicture {
+                    statusMessage = "红外通道显示的是画面本身（黑白银盐胶片不透红外），已改用可见光检测：\(added.count) 处候选待确认"
+                } else {
+                    statusMessage = "可见光检测到 \(added.count) 处候选（橙色虚线，尚未修复）；检查后点“应用候选”"
+                }
+            } catch {
+                if error is CancellationError || Task.isCancelled { return }
+                guard generation == dustDetectionGeneration, selectedAssetID == asset.id else { return }
+                showingError = error.localizedDescription
+                statusMessage = "自动除尘失败"
+            }
+        }
+    }
+
+    /// Proposed spots awaiting review on the selected photo.
+    var healProposalCount: Int {
+        selectedAsset?.adjustments.resolvedHealSpots.filter { !$0.isEnabled }.count ?? 0
+    }
+
+    /// Applies every proposed spot.
+    func acceptHealProposals() {
+        guard healProposalCount > 0, registerUndo("应用除尘候选") else { return }
+        let count = healProposalCount
+        mutateSelectedAsset { asset in
+            asset.adjustments.healSpots = asset.adjustments.resolvedHealSpots.map { spot in
+                var accepted = spot
+                accepted.isEnabled = true
+                return accepted
+            }
+            asset.isEdited = true
+        }
+        schedulePreviewRender()
+        statusMessage = "已应用 \(count) 处除尘候选"
+    }
+
+    /// Discards every proposed spot.
+    func discardHealProposals() {
+        guard healProposalCount > 0, registerUndo("丢弃除尘候选") else { return }
+        let count = healProposalCount
+        mutateSelectedAsset { asset in
+            let kept = asset.adjustments.resolvedHealSpots.filter(\.isEnabled)
+            asset.adjustments.healSpots = kept.isEmpty ? nil : kept
+            asset.isEdited = true
+        }
+        if let id = selectedHealSpotID, selectedAsset?.adjustments.resolvedHealSpots.contains(where: { $0.id == id }) != true {
+            selectedHealSpotID = nil
+        }
+        schedulePreviewRender()
+        statusMessage = "已丢弃 \(count) 处除尘候选"
+    }
+
+    /// Applies or withdraws the selected spot (proposals start withdrawn).
+    func setSelectedHealSpotEnabled(_ enabled: Bool) {
+        guard let id = selectedHealSpotID else { return }
+        updateHealSpot(id, actionName: enabled ? "应用除尘点" : "停用除尘点") { $0.isEnabled = enabled }
+    }
+
+    /// Whether `spot` already repairs where `find` is, measured in pixels of
+    /// a frame whose width / height is `sourceAspect`.
+    private static func healSpot(_ spot: HealSpot, covers find: HealSpot, sourceAspect: Double) -> Bool {
+        let width = 1_000 * max(1, sourceAspect)
+        let height = width / max(0.000_1, sourceAspect)
+        let repaired = spot.pixelSpot(imageWidth: Int(width), imageHeight: Int(height))
+        let candidate = find.pixelSpot(imageWidth: Int(width), imageHeight: Int(height))
+        return candidate.path.allSatisfy { repaired.distance(to: $0) <= repaired.radius }
+    }
+
+    func cancelDustTasks() {
+        dustDetectionTask?.cancel()
+        dustDetectionTask = nil
+        dustDetectionGeneration &+= 1
+        isDetectingDust = false
+        pendingHealSpots.removeAll()
+    }
+
+    /// The [ and ] keys size the brush for new spots (the selected spot
+    /// keeps its own radius slider).
+    func stepHealBrushRadius(larger: Bool) {
+        healBrushRadius = HealSpot.clampedRadius(healBrushRadius * (larger ? 1.25 : 0.8))
+    }
+
+    private func updateHealSpot(_ id: UUID, actionName: String, _ mutation: (inout HealSpot) -> Void) {
+        guard let selectedAssetID,
+              let current = selectedAsset?.adjustments.resolvedHealSpots.first(where: { $0.id == id })
+        else { return }
+        var proposed = current
+        mutation(&proposed)
+        proposed = proposed.clamped
+        guard proposed != current else { return }
+        guard registerUndo(actionName, coalescing: "heal|\(selectedAssetID)|\(id)|\(actionName)") else { return }
+        isShowingOriginal = false
+        mutateSelectedAsset { asset in
+            var spots = asset.adjustments.resolvedHealSpots
+            guard let index = spots.firstIndex(where: { $0.id == id }) else { return }
+            spots[index] = proposed
+            asset.adjustments.healSpots = spots
+            asset.isEdited = true
+        }
+        schedulePreviewRender()
+    }
+
+    /// A source beside the target, toward the frame's center, until the
+    /// automatic pick (or when none fits).
+    private func fallbackHealSource(for spot: HealSpot) -> NormalizedPoint {
+        let aspect = previewCoordinateMapper.sourceAspect
+        let distance = 2.8 * spot.radius
+        // Short side relative to width and height.
+        let dx = aspect >= 1 ? distance / aspect : distance
+        let dy = aspect >= 1 ? distance : distance * aspect
+        let anchor = spot.anchor
+        if abs(anchor.x - 0.5) >= abs(anchor.y - 0.5) {
+            return NormalizedPoint(x: anchor.x + (anchor.x > 0.5 ? -dx : dx), y: anchor.y).clamped()
+        }
+        return NormalizedPoint(x: anchor.x, y: anchor.y + (anchor.y > 0.5 ? -dy : dy)).clamped()
+    }
+
+    /// Caps a brush stroke at `HealSpot.maximumPathPoints`, keeping its ends.
+    static func thinnedStroke(_ points: [NormalizedPoint]) -> [NormalizedPoint] {
+        let limit = HealSpot.maximumPathPoints
+        guard points.count > limit, let last = points.last else { return points }
+        let stride = Double(points.count - 1) / Double(limit - 1)
+        return (0..<(limit - 1)).map { points[Int(Double($0) * stride)] } + [last]
+    }
+}
+
+// MARK: - Crop
+
+extension LibraryStore {
+    var canEditCrop: Bool {
+        guard let asset = selectedAsset else { return false }
+        return asset.isConverted
+            && selectedSection != .trash
+            && !isSourceMissing(asset)
+            && previewImage != nil
+            && !isShowingOriginal
+    }
+
+    /// Width / height of the picture the crop applies to: the corrected
+    /// aperture, as rendered while editing the crop.
+    var cropFrameAspect: Double {
+        if renderedPreviewGeometry.isCropFrame, let size = previewImage?.size, size.height > 0 {
+            return Double(size.width / size.height)
+        }
+        guard let frame = cropFramePixelSize, frame.height > 0 else { return 1.5 }
+        return Double(frame.width / frame.height)
+    }
+
+    /// Pixel size of that picture at full resolution, when known: the
+    /// aperture of the oriented scan, then the straighten/keystone crop
+    /// computed for the aperture's own aspect, as the export renders it.
+    var cropFramePixelSize: CGSize? {
+        let width = metadata.orientedPixelWidth > 0 ? metadata.orientedPixelWidth : metadata.pixelWidth
+        let height = metadata.orientedPixelHeight > 0 ? metadata.orientedPixelHeight : metadata.pixelHeight
+        guard width > 0, height > 0 else { return nil }
+        let aperture = (selectedAsset?.isConverted == true ? effectiveFilmAperture : nil)
+            ?? NormalizedRect(x: 0, y: 0, width: 1, height: 1)
+        let turns = ((selectedAsset?.adjustments.rotationQuarterTurns ?? 0) % 4 + 4) % 4
+        // `metadata` is already oriented; the aperture is in source axes.
+        let frameWidth = Double(width) * (turns % 2 == 0 ? aperture.width : aperture.height)
+        let frameHeight = Double(height) * (turns % 2 == 0 ? aperture.height : aperture.width)
+        guard frameWidth > 0, frameHeight > 0 else { return nil }
+        let scale = selectedAsset?.adjustments.geometryCorrection(aspect: frameWidth / frameHeight).cropScale ?? 1
+        return CGSize(
+            width: (frameWidth * scale).rounded(.down),
+            height: (frameHeight * scale).rounded(.down)
+        )
+    }
+
+    var selectedCropIsEffective: Bool {
+        selectedAsset?.adjustments.crop?.isEffective(frameAspect: cropFrameAspect) == true
+    }
+
+    func beginCropEditing() {
+        guard canEditCrop, !refuseDuringBatch("裁剪") else { return }
+        invalidateWhiteBalanceSampling()
+        invalidateDensityReferenceSampling()
+        isEditingFilmAperture = false
+        selectedLocalAdjustmentID = nil
+        spatialEditingMode = .crop
+        statusMessage = "拖动四角或四边调整，拖动框内移动；⏎ 完成，X 切换横竖"
+    }
+
+    func toggleCropEditing() {
+        if spatialEditingMode == .crop {
+            finishSpatialEditing()
+        } else {
+            beginCropEditing()
+        }
+    }
+
+    /// Chooses an aspect-ratio preset and shows the crop for editing.
+    func setCropAspect(_ preset: CropAspectPreset) {
+        guard canEditCrop else { return }
+        let frameAspect = cropFrameAspect
+        let updated: FrameCrop
+        if let current = selectedAsset?.adjustments.crop {
+            // From a free crop, keep the box's own landscape/portrait shape.
+            let shape = current.aspect == .free
+                ? CropOrientation.matching(aspect: current.rect.width * frameAspect / max(0.000_001, current.rect.height))
+                : current.orientation
+            updated = current.changing(aspect: preset, orientation: shape, frameAspect: frameAspect)
+        } else {
+            updated = FrameCrop.maximal(
+                aspect: preset,
+                orientation: .matching(aspect: frameAspect),
+                frameAspect: frameAspect
+            )
+        }
+        applyCrop(updated, actionName: "裁剪比例")
+        if spatialEditingMode != .crop { beginCropEditing() }
+    }
+
+    func toggleCropOrientation() {
+        guard canEditCrop, let crop = selectedAsset?.adjustments.crop,
+              crop.aspect != .free, crop.aspect != .square else { return }
+        applyCrop(
+            crop.changing(orientation: crop.orientation.toggled, frameAspect: cropFrameAspect),
+            actionName: "切换裁剪方向"
+        )
+    }
+
+    /// Live update while dragging the crop on the preview.
+    func setCrop(_ crop: FrameCrop) {
+        guard spatialEditingMode == .crop, let selectedAssetID else { return }
+        applyCrop(crop, actionName: "裁剪", coalescing: "crop|\(selectedAssetID)")
+    }
+
+    func resetCrop() {
+        guard selectedAsset?.adjustments.crop != nil else { return }
+        applyCrop(nil, actionName: "清除裁剪")
+        statusMessage = "已清除裁剪"
+    }
+
+    private func applyCrop(_ crop: FrameCrop?, actionName: String, coalescing: String? = nil) {
+        guard selectedAssetID != nil, selectedAsset?.adjustments.crop != crop else { return }
+        guard registerUndo(actionName, coalescing: coalescing) else { return }
+        mutateSelectedAsset { asset in
+            asset.adjustments.crop = crop
+            asset.isEdited = true
+        }
+        // The crop-editing preview shows the whole picture; only the
+        // overlay moves until editing ends.
+        if spatialEditingMode == .crop {
+            saveLibrary()
+        } else {
+            schedulePreviewRender()
         }
     }
 }

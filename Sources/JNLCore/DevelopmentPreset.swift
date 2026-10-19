@@ -47,6 +47,11 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     /// Keystone correction (−1...1); optional so older libraries decode.
     public var keystoneVertical: Double?
     public var keystoneHorizontal: Double?
+    /// Dust and scratch repairs in source coordinates. Per-frame only;
+    /// optional so libraries before 0.18 decode unchanged.
+    public var healSpots: [HealSpot]?
+    /// Aspect-ratio crop of the corrected picture. Per-frame only.
+    public var crop: FrameCrop?
 
     public init(
         exposure: Double = 0.25,
@@ -72,7 +77,9 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         densityCalibration: DensityCalibration? = nil,
         straightenDegrees: Double? = nil,
         keystoneVertical: Double? = nil,
-        keystoneHorizontal: Double? = nil
+        keystoneHorizontal: Double? = nil,
+        healSpots: [HealSpot]? = nil,
+        crop: FrameCrop? = nil
     ) {
         self.exposure = exposure
         self.contrast = contrast
@@ -98,6 +105,8 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         self.straightenDegrees = straightenDegrees
         self.keystoneVertical = keystoneVertical
         self.keystoneHorizontal = keystoneHorizontal
+        self.healSpots = healSpots
+        self.crop = crop
     }
 
     public static let neutral = FilmAdjustments(
@@ -123,6 +132,8 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         applied.straightenDegrees = straightenDegrees
         applied.keystoneVertical = keystoneVertical
         applied.keystoneHorizontal = keystoneHorizontal
+        applied.healSpots = healSpots
+        applied.crop = crop
         applied.neutralWhiteBalance = neutralWhiteBalance
         applied.localAdjustments = localAdjustments
         applied.skinProtection = skinProtection
@@ -163,6 +174,8 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         reusable.straightenDegrees = nil
         reusable.keystoneVertical = nil
         reusable.keystoneHorizontal = nil
+        reusable.healSpots = nil
+        reusable.crop = nil
         reusable.neutralWhiteBalance = nil
         reusable.localAdjustments = nil
         reusable.skinProtection = nil
@@ -177,6 +190,8 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         var child = self
         child.neutralWhiteBalance = nil
         child.localAdjustments = nil
+        child.healSpots = nil
+        child.crop = nil
         child.skinProtection = nil
         child.densityCalibration = densityCalibration?.withoutSpatialMarkers
         return child
