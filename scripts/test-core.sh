@@ -144,6 +144,8 @@ $swift_compiler \
   "$project_dir/Sources/JNLApp/Models/ExportQueueModels.swift" \
   "$project_dir/Sources/JNLApp/Services/ImagePipeline.swift" \
   "$kernel_resources" \
+  "$project_dir/Tests/JNLRenderFixtures.swift" \
+  "$project_dir/Tests/JNLKernelRenderDiagnostics.swift" \
   "$project_dir/Tests/JNLCoreDiagnostics.swift" \
   -I "$diagnostics_dir" \
   -L "$diagnostics_dir" \

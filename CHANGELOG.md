@@ -2,9 +2,10 @@
 
 ## 未发布
 
-- GPU 内核从 macOS 10.14 起弃用的 Core Image Kernel Language（`CIColorKernel(source:)`）迁移到预编译的 `[[stitchable]]` Metal Core Image 内核：负片显影（含色卡校准路径）、三向调色、片边、区域白平衡、局部蒙版、肤色保护与平场共 7 个内核逐行移植，构建不再有弃用警告，运行时不再编译着色器。编译好的 `JNLKernels.metallib` 随仓库提交并由 SwiftPM 嵌入二进制，仅有 Command Line Tools 也能构建；`test-core.sh` 与 `build-app.sh` 会拒绝与源码不一致的 metallib。
+- GPU 内核从 macOS 10.14 起弃用的 Core Image Kernel Language（`CIColorKernel(source:)`）迁移到预编译的 `[[stitchable]]` Metal Core Image 内核：负片显影（含色卡校准路径）、三向调色、片边、区域白平衡、局部蒙版、肤色保护与平场共 7 个内核逐行移植，构建不再有弃用警告，运行时也不再从 CIKL 源码编译内核（Core Image 仍会把预编译的 Metal 库编译为 GPU 指令）。编译好的 `JNLKernels.metallib` 随仓库提交并由 SwiftPM 嵌入二进制，仅有 Command Line Tools 也能构建；`test-core.sh` 与 `build-app.sh` 会拒绝与源码不一致的 metallib。
 - 迁移前后像素一致：按 Core Image 编译 CIKL 时的同一 fast-math 模式编译，逐内核 1M 随机样本完全一致；新增 `scripts/gpu-render-parity.sh` 对 32 个全管线预览/16-bit TIFF 输出逐像素比较，30 个逐位一致，其余 2 个仅 4 与 16 个像素差 1/65535。唯一的源码差别是肤色椭圆里的 `pow(x, 2.0)` 改写为 `x * x`：fast-math `pow` 对负底数未定义，旧内核依赖 GPU 编译器的未定义行为。
 - 诊断中合成 ColorChecker 负片改用 CPU 计算（与旧 GPU 内核在 16-bit 下最多差 1/65535），仓库内不再有运行时编译的内核。
+- 7 个内核逐个加载，某个函数加载失败时写入系统日志，只让对应环节回退。诊断新增合成齿孔条的逐项渲染：区域白平衡、局部蒙版、三向调色与肤色保护在密度与旧版路径下都必须改变主体画幅且不改变齿孔边框，内核参数一旦失配（`apply` 返回 nil 时管线会静默跳过该调整）即失败。
 
 ## 0.17.0 — 2026-10-16
 

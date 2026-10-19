@@ -62,6 +62,9 @@ baseline_commit=$(git rev-parse --verify --quiet "$baseline_ref^{commit}") || {
   exit 2
 }
 
+# Compare only a metallib that matches the working-tree kernel source.
+"$project_dir/scripts/build-metal-kernels.sh" --check
+
 if [[ "$with_public_fixtures" == true ]]; then
   "$project_dir/scripts/fetch-public-fixtures.sh"
 fi
@@ -70,11 +73,13 @@ work_dir=$(mktemp -d /tmp/jnl-gpu-parity.XXXXXX)
 cleanup() {
   [[ ! -d "$work_dir" ]] || find "$work_dir" -depth -delete
 }
-trap cleanup EXIT
+# zsh 5.9 skips the EXIT trap when `set -e` fires inside a function such as
+# build_renderer, so clean up on ZERR too.
+trap cleanup EXIT ZERR
 
-# Builds Tests/JNLRenderDigest.swift (always from the working tree) against
-# the JNLCore and app sources under $1, the way test-core.sh builds the
-# diagnostics.
+# Builds Tests/JNLRenderDigest.swift and its fixtures (always from the
+# working tree) against the JNLCore and app sources under $1, the way
+# test-core.sh builds the diagnostics.
 build_renderer() {
   local sources="$1"
   local out="$2"
@@ -104,6 +109,7 @@ build_renderer() {
     "$sources/JNLApp/Models/ExportQueueModels.swift" \
     "$sources/JNLApp/Services/ImagePipeline.swift" \
     "${kernel_sources[@]}" \
+    "$project_dir/Tests/JNLRenderFixtures.swift" \
     "$project_dir/Tests/JNLRenderDigest.swift" \
     -I "$out" \
     -L "$out" \

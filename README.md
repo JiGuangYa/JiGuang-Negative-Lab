@@ -97,7 +97,7 @@ open "Build/JiGuang Negative Lab.app"
 ./scripts/test-core.sh
 ```
 
-GPU 显影使用预编译的 Metal Core Image 内核（`Sources/JNLApp/Kernels/JNLKernels.ci.metal`，`[[stitchable]]`）。仓库提交了编译好的 `JNLKernels.metallib`，SwiftPM 把它直接嵌入二进制，因此只有 Command Line Tools 也能构建与测试，运行时也不再编译着色器。`test-core.sh` 与 `build-app.sh` 会先用 `JNLKernels.sha256` 确认 metallib 与源码一致。修改内核需要 Xcode 的 Metal Toolchain，重新编译后用全管线逐像素对比确认与基线一致：
+GPU 显影使用预编译的 Metal Core Image 内核（`Sources/JNLApp/Kernels/JNLKernels.ci.metal`，`[[stitchable]]`）。仓库提交了编译好的 `JNLKernels.metallib`，SwiftPM 把它直接嵌入二进制，因此只有 Command Line Tools 也能构建与测试；运行时不再从内核语言源码编译内核（Core Image 仍会把预编译的 Metal 库编译为 GPU 指令）。`test-core.sh` 与 `build-app.sh` 会先用 `JNLKernels.sha256` 确认 metallib 与源码一致。修改内核需要 Xcode 的 Metal Toolchain，重新编译后用全管线逐像素对比确认与基线一致：
 
 ```bash
 xcodebuild -downloadComponent MetalToolchain

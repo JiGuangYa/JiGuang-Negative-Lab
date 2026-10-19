@@ -170,13 +170,17 @@ struct JNLCoreDiagnostics {
         try require(batch.isRunning, "批处理状态未正确启动")
         try require(abs(batch.fractionCompleted - 0.375) < 0.000_1, "批处理进度计算错误")
 
-        do {
-            _ = try PipelineKernels()
-        } catch {
-            throw DiagnosticFailure.failed("预编译 Metal Core Image 内核加载失败：\(error.localizedDescription)")
-        }
-        try require(PipelineKernels.shared != nil, "图像管线未能共享预编译 Metal 内核")
-        print("✓ 7 个预编译 Metal Core Image 内核全部加载")
+        let unavailableKernels = PipelineKernels.shared.unavailableFunctions
+        try require(
+            unavailableKernels.isEmpty,
+            "预编译 Metal Core Image 内核加载失败：\(unavailableKernels.joined(separator: ", "))"
+        )
+        try require(
+            PipelineKernels(metalLibrary: Data([0x4d, 0x54, 0x4c, 0x42])).unavailableFunctions.count == 7,
+            "损坏的 Metal 库应让每个内核单独回退"
+        )
+        print("✓ 7 个预编译 Metal Core Image 内核全部加载，损坏的库逐个回退")
+        try await CreativeKernelDiagnostics.verify()
 
         try await verifySyntheticDensityGPUParity()
         try await verifyLongEdgeExport()

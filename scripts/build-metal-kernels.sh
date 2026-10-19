@@ -31,27 +31,36 @@ Toolchain:
 EOF
 }
 
+# zsh `always` blocks do not run after `exit` or a `set -e` failure, so
+# temporary files are removed by a trap instead. zsh 5.9 skips the EXIT trap
+# when `set -e` fires inside a function, hence ZERR as well.
+temporary_paths=()
+cleanup() {
+  local temporary
+  for temporary in "${temporary_paths[@]}"; do
+    [[ ! -e "$temporary" ]] || find "$temporary" -depth -delete
+  done
+}
+trap cleanup EXIT ZERR
+
 compile_library() {
   local output="$1"
   local scratch
   scratch=$(mktemp -d /tmp/jnl-metal-kernels.XXXXXX)
-  {
-    # Stitchable Core Image kernels with Metal's default fast maths, the
-    # same mode Core Image used for the CIKL sources (bit-identical output).
-    # Loading stitchable functions needs no -cikernel link step.
-    xcrun -sdk macosx metal \
-      -c \
-      -fcikernel \
-      -mmacosx-version-min=27.0 \
-      -Werror \
-      -o "$scratch/JNLKernels.air" \
-      "$kernels_dir/$source_file"
-    xcrun -sdk macosx metallib \
-      -o "$output" \
-      "$scratch/JNLKernels.air"
-  } always {
-    find "$scratch" -depth -delete
-  }
+  temporary_paths+=("$scratch")
+  # Stitchable Core Image kernels with Metal's default fast maths, the same
+  # mode Core Image used for the CIKL sources (bit-identical output).
+  # Loading stitchable functions needs no -cikernel link step.
+  xcrun -sdk macosx metal \
+    -c \
+    -fcikernel \
+    -mmacosx-version-min=27.0 \
+    -Werror \
+    -o "$scratch/JNLKernels.air" \
+    "$kernels_dir/$source_file"
+  xcrun -sdk macosx metallib \
+    -o "$output" \
+    "$scratch/JNLKernels.air"
 }
 
 has_metal_toolchain() {
@@ -100,17 +109,14 @@ case "${1:-}" in
       exit 1
     fi
     rebuilt=$(mktemp /tmp/jnl-metal-kernels-check.XXXXXX)
-    {
-      compile_library "$rebuilt"
-      if ! cmp -s "$rebuilt" "$kernels_dir/$library_file"; then
-        print -u2 "本机 Metal Toolchain 编译出的 $library_file 与提交版本不同；内核源码未改时，多半是工具链版本不同"
-        print -u2 "提交版本：$(grep '^# Compiled with:' "$kernels_dir/$checksum_file" | cut -d: -f2- | sed 's/^ //')"
-        print -u2 "本机版本：$(toolchain_version)"
-        exit 1
-      fi
-    } always {
-      rm -f "$rebuilt"
-    }
+    temporary_paths+=("$rebuilt")
+    compile_library "$rebuilt"
+    if ! cmp -s "$rebuilt" "$kernels_dir/$library_file"; then
+      print -u2 "本机 Metal Toolchain 编译出的 $library_file 与提交版本不同；内核源码未改时，多半是工具链版本不同"
+      print -u2 "提交版本：$(grep '^# Compiled with:' "$kernels_dir/$checksum_file" | cut -d: -f2- | sed 's/^ //')"
+      print -u2 "本机版本：$(toolchain_version)"
+      exit 1
+    fi
     print "✓ $library_file 与本机 Metal Toolchain 重新编译的结果逐字节一致"
     ;;
   --swift-shim)

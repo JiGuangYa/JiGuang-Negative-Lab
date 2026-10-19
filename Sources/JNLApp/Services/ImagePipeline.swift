@@ -4,6 +4,7 @@ import CoreImage.CIFilterBuiltins
 import ImageIO
 import JNLCore
 import Metal
+import OSLog
 import UniformTypeIdentifiers
 
 enum ImagePipelineError: LocalizedError {
@@ -132,13 +133,13 @@ actor ImagePipeline {
         }
 
         let kernels = PipelineKernels.shared
-        negativeKernel = kernels?.negative
-        gradingKernel = kernels?.grading
-        whiteBalanceKernel = kernels?.whiteBalance
-        localToneKernel = kernels?.localTone
-        skinProtectionKernel = kernels?.skinProtection
-        filmEdgeKernel = kernels?.filmEdge
-        flatFieldKernel = kernels?.flatField
+        negativeKernel = kernels.negative
+        gradingKernel = kernels.grading
+        whiteBalanceKernel = kernels.whiteBalance
+        localToneKernel = kernels.localTone
+        skinProtectionKernel = kernels.skinProtection
+        filmEdgeKernel = kernels.filmEdge
+        flatFieldKernel = kernels.flatField
     }
 
     func thumbnail(
@@ -1770,32 +1771,49 @@ actor ImagePipeline {
 ///
 /// `scripts/build-metal-kernels.sh` compiles that file ahead of time into
 /// `Kernels/JNLKernels.metallib`, and SwiftPM embeds the library in the binary
-/// (`.embedInCode`). The app therefore needs neither a runtime shader compiler
-/// nor a resource-bundle lookup, and builds with only the Command Line Tools.
+/// (`.embedInCode`). No kernel-language source is compiled at runtime (Core
+/// Image still compiles the Metal library for the GPU), no resource bundle is
+/// looked up, and the app builds with only the Command Line Tools.
 struct PipelineKernels: Sendable {
-    /// Loaded once per process. `nil` only when the embedded library cannot be
-    /// used, in which case each stage falls back exactly as it did when a
-    /// kernel failed to compile at runtime.
-    static let shared: PipelineKernels? = try? PipelineKernels()
+    /// Loaded once per process and shared by every pipeline.
+    static let shared = PipelineKernels()
 
-    let negative: CIColorKernel
-    let grading: CIColorKernel
-    let filmEdge: CIColorKernel
-    let whiteBalance: CIColorKernel
-    let localTone: CIColorKernel
-    let skinProtection: CIColorKernel
-    let flatField: CIColorKernel
+    private static let logger = Logger(subsystem: "com.jiguang.negative-lab", category: "ImagePipeline")
 
-    init(metalLibrary: Data = Data(PackageResources.JNLKernels_metallib)) throws {
-        func kernel(_ name: String) throws -> CIColorKernel {
-            try CIColorKernel(functionName: name, fromMetalLibraryData: metalLibrary)
+    // Each kernel loads on its own, so one unusable function only disables
+    // its stage, which then falls back exactly as a runtime compile failure
+    // of the old kernel-language source did.
+    let negative: CIColorKernel?
+    let grading: CIColorKernel?
+    let filmEdge: CIColorKernel?
+    let whiteBalance: CIColorKernel?
+    let localTone: CIColorKernel?
+    let skinProtection: CIColorKernel?
+    let flatField: CIColorKernel?
+
+    /// Functions that failed to load; empty in a healthy build.
+    let unavailableFunctions: [String]
+
+    init(metalLibrary: Data = Data(PackageResources.JNLKernels_metallib)) {
+        var unavailable: [String] = []
+        func kernel(_ name: String) -> CIColorKernel? {
+            do {
+                return try CIColorKernel(functionName: name, fromMetalLibraryData: metalLibrary)
+            } catch {
+                Self.logger.error(
+                    "Core Image kernel \(name, privacy: .public) failed to load: \(error.localizedDescription, privacy: .public)"
+                )
+                unavailable.append(name)
+                return nil
+            }
         }
-        negative = try kernel("jnlNegative")
-        grading = try kernel("jnlThreeWayGrade")
-        filmEdge = try kernel("jnlFilmEdge")
-        whiteBalance = try kernel("jnlNeutralWhiteBalance")
-        localTone = try kernel("jnlLocalTone")
-        skinProtection = try kernel("jnlSkinProtection")
-        flatField = try kernel("jnlFlatField")
+        negative = kernel("jnlNegative")
+        grading = kernel("jnlThreeWayGrade")
+        filmEdge = kernel("jnlFilmEdge")
+        whiteBalance = kernel("jnlNeutralWhiteBalance")
+        localTone = kernel("jnlLocalTone")
+        skinProtection = kernel("jnlSkinProtection")
+        flatField = kernel("jnlFlatField")
+        unavailableFunctions = unavailable
     }
 }
