@@ -105,7 +105,7 @@ open "Build/JiGuang Negative Lab.app"
 
 Windows 技术预览由 GitHub Actions 在 Windows Server 2022 上构建。解压后运行 `JiGuangNegativeLabWindows.exe`；当前已可验证原生文件输入、WIC 解码、JNLCore 分析和负片转正预览，但尚不等同于 macOS 完整图库/调整/导出界面。详见 [Windows 技术预览](docs/windows-preview.md)。
 
-macOS GitHub Actions 使用两层托管门禁：`macos-26` 运行可移植核心，`xcode-27` 使用 macOS 27 SDK 编译 app。由于 `xcode-27` 当前宿主仍是 macOS 26，完整 AppKit/Core Image 运行诊断只在本地 macOS 27，或开启仓库变量 `JNL_ENABLE_MACOS27_SELF_HOSTED=true` 后的自托管门禁中执行。
+macOS GitHub Actions 使用两层托管门禁：`macos-26` 运行可移植核心，`xcode-27` 使用 macOS 27 SDK 编译 app。由于 `xcode-27` 当前宿主仍是 macOS 26，完整 AppKit/Core Image 运行诊断只在本地 macOS 27，或开启仓库变量 `JNL_ENABLE_MACOS27_SELF_HOSTED=true` 后的自托管门禁中执行。本仓库为私有仓库，托管 macOS/Windows 工作流已停用以免消耗 Actions 分钟；目前自动运行的是免费的 JNLCore Linux 门禁（`ubuntu-latest` 上的官方 Swift 6.3.2 镜像，运行共享核心测试与 CLI 自检），自托管 Mac 的接入步骤见 [发布与 macOS CI](docs/releasing.md)。
 
 ## 开发缓存
 

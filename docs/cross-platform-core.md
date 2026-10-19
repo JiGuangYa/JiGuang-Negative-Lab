@@ -39,7 +39,7 @@ JNL 0.17.0 shares deterministic film analysis, Float32 linear density statistics
 - A Windows-only WIC adapter that converts built-in or installed-codec formats to straight RGBA8 pixels.
 - Windows CLI `analyze-image`/`develop-image` paths and a native Win32 technical-preview shell with developed-image display.
 
-The target imports Foundation only. It does not import AppKit, SwiftUI, Core Image or Metal.
+The target imports Foundation only. It does not import AppKit, SwiftUI, Core Image or Metal, and it builds unchanged on Linux with swift-corelibs-foundation: no `#if canImport` shims or Linux-only test skips are needed.
 
 ## Verified platforms
 
@@ -49,8 +49,10 @@ The target imports Foundation only. It does not import AppKit, SwiftUI, Core Ima
 | GitHub macOS 26 Arm64 | explicit `arm64-apple-macosx15.0`, Swift 6.3.2 | Stable hosted gate for the 114 Foundation-only shared tests and CLI self-test; it does not run the macOS 27 app |
 | GitHub `xcode-27` public-preview image | macOS 27 SDK on a macOS 26 host | Compiles and ad-hoc-signs the app; the host cannot execute binaries whose minimum OS is macOS 27 |
 | GitHub Windows Server 2022 | `x86_64-unknown-windows-msvc`, Swift 6.3.2 | Workflow target: 117 tests (114 shared + 3 WIC), CLI analysis/development and GDI hidden-window smoke test |
+| GitHub `ubuntu-latest`, official `swift:6.3.2-noble` container | `x86_64-unknown-linux-gnu`, Swift 6.3.2, swift-corelibs-foundation | Workflow target and the free hosted gate (`scripts/test-core-linux.sh`): the 114 shared tests, CLI self-test and a PPM `analyze`/`develop` smoke test through Foundation file I/O |
+| Ubuntu 24.04 VM on Apple silicon, same container | `aarch64-unknown-linux-gnu` natively and `x86_64-unknown-linux-gnu` under Rosetta, Swift 6.3.2 | The same script, run locally on 2026-10-19: 114 tests, self-test and PPM smoke test pass on both architectures with no compiler warnings |
 
-The macOS and Windows workflows are defined in `.github/workflows/jnl-macos.yml` and `.github/workflows/jnlcore-windows.yml`. Windows intentionally excludes the AppKit/SwiftUI application target and fails if it appears in the Windows package graph. A full macOS 27 runtime gate can be enabled with the repository variable `JNL_ENABLE_MACOS27_SELF_HOSTED=true` on a runner labelled `self-hosted`, `macOS`, `ARM64`, `jnl-macos27`. Both hosted workflows are currently disabled on GitHub to avoid paid Actions minutes on this private repository; the GitHub rows above describe what they verify once re-enabled (see [releasing.md](releasing.md)).
+The workflows are defined in `.github/workflows/jnlcore-linux.yml`, `.github/workflows/jnl-macos.yml` and `.github/workflows/jnlcore-windows.yml`. On Linux and Windows, `Package.swift` leaves out the AppKit/SwiftUI application target; the Windows workflow fails if it appears in the Windows package graph. A full macOS 27 runtime gate (`.github/workflows/jnl-macos27-self-hosted.yml`) can be enabled with the repository variable `JNL_ENABLE_MACOS27_SELF_HOSTED=true` on a runner labelled `self-hosted`, `macOS`, `ARM64`, `jnl-macos27`. This private repository draws on included Actions minutes, so only the Linux gate is on: Linux minutes count ×1, against ×10 for macOS and ×2 for Windows. The macOS and Windows hosted workflows are disabled on GitHub, and their rows above describe what they verify once re-enabled. The Linux gate keeps the shared core checked on a second Foundation implementation and a second CPU architecture between macOS releases. See [releasing.md](releasing.md) for the quota and the self-hosted runner.
 
 ## Still macOS-specific
 

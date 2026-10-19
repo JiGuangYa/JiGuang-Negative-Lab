@@ -1,0 +1,58 @@
+name: JNL macOS 27 self-hosted
+
+# The full macOS 27 runtime gate on the owner's own Apple-silicon Mac. Jobs on
+# self-hosted runners do not use the account's Actions minutes. The job is
+# skipped (and costs nothing) unless the repository variable
+# JNL_ENABLE_MACOS27_SELF_HOSTED is 'true' and a runner with the labels below
+# is registered; see docs/releasing.md.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - Package.swift
+      - Sources/JNLCore/**
+      - Sources/JNLCoreCLI/**
+      - Sources/JNLApp/**
+      - Tests/JNLCoreTests/**
+      - Tests/JNLCoreDiagnostics.swift
+      - Tests/JNLStoreDiagnostics.swift
+      - Tests/Fixtures/**
+      - Support/**
+      - scripts/**
+      - docs/**
+      - README.md
+      - CHANGELOG.md
+      - VERSION
+      - .github/workflows/jnl-macos27-self-hosted.yml
+
+concurrency:
+  group: jnl-macos27-self-hosted-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  macos27-runtime-gate:
+    name: Full diagnostics / self-hosted macOS 27
+    # Never execute pull-request code on a persistent machine, which is why
+    # this workflow has no pull_request trigger. Fork pull requests normally
+    # receive a restricted token, but that does not protect the host itself
+    # from an untrusted build script.
+    if: ${{ vars.JNL_ENABLE_MACOS27_SELF_HOSTED == 'true' }}
+    runs-on: [self-hosted, macOS, ARM64, jnl-macos27]
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out JNL
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Verify macOS 27 runtime
+        run: |
+          os_major=$(sw_vers -productVersion | cut -d. -f1)
+          test "$os_major" -ge 27
+          swift --version
+
+      - name: Run strict public-fixture preflight
+        run: ./scripts/release-preflight.sh --with-public-fixtures

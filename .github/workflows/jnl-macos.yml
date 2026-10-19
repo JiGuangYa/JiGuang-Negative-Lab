@@ -44,6 +44,9 @@ concurrency:
 permissions:
   contents: read
 
+# The full macOS 27 runtime gate lives in jnl-macos27-self-hosted.yml, so it
+# can run on the owner's own Mac without enabling the paid hosted jobs here.
+
 jobs:
   shared-core:
     name: Shared core / macOS 26
@@ -111,26 +114,3 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
-
-  macos27-runtime-gate:
-    name: Full diagnostics / self-hosted macOS 27
-    needs: shared-core
-    # Never execute pull-request code on a persistent machine. Fork pull
-    # requests normally receive a restricted token, but that does not protect
-    # the host itself from an untrusted build script.
-    if: ${{ vars.JNL_ENABLE_MACOS27_SELF_HOSTED == 'true' && github.event_name != 'pull_request' }}
-    runs-on: [self-hosted, macOS, ARM64, jnl-macos27]
-    timeout-minutes: 45
-
-    steps:
-      - name: Check out JNL
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-
-      - name: Verify macOS 27 runtime
-        run: |
-          os_major=$(sw_vers -productVersion | cut -d. -f1)
-          test "$os_major" -ge 27
-          swift --version
-
-      - name: Run strict public-fixture preflight
-        run: ./scripts/release-preflight.sh --with-public-fixtures
