@@ -1,5 +1,11 @@
 # Changelog
 
+## 未发布
+
+- GPU 内核从 macOS 10.14 起弃用的 Core Image Kernel Language（`CIColorKernel(source:)`）迁移到预编译的 `[[stitchable]]` Metal Core Image 内核：负片显影（含色卡校准路径）、三向调色、片边、区域白平衡、局部蒙版、肤色保护与平场共 7 个内核逐行移植，构建不再有弃用警告，运行时不再编译着色器。编译好的 `JNLKernels.metallib` 随仓库提交并由 SwiftPM 嵌入二进制，仅有 Command Line Tools 也能构建；`test-core.sh` 与 `build-app.sh` 会拒绝与源码不一致的 metallib。
+- 迁移前后像素一致：按 Core Image 编译 CIKL 时的同一 fast-math 模式编译，逐内核 1M 随机样本完全一致；新增 `scripts/gpu-render-parity.sh` 对 32 个全管线预览/16-bit TIFF 输出逐像素比较，30 个逐位一致，其余 2 个仅 4 与 16 个像素差 1/65535。唯一的源码差别是肤色椭圆里的 `pow(x, 2.0)` 改写为 `x * x`：fast-math `pow` 对负底数未定义，旧内核依赖 GPU 编译器的未定义行为。
+- 诊断中合成 ColorChecker 负片改用 CPU 计算（与旧 GPU 内核在 16-bit 下最多差 1/65535），仓库内不再有运行时编译的内核。
+
 ## 0.17.0 — 2026-10-16
 
 - macOS 界面以原生 Liquid Glass 重建：单窗口三栏 `NavigationSplitView`（来源列表、接触印样、大图预览）、原生检查器栏与统一 Liquid Glass 工具栏，工具栏内置搜索；新增设置窗口（⌘,）与快捷键窗口（⌘/）。

@@ -1,0 +1,144 @@
+#!/bin/zsh
+set -euo pipefail
+
+project_dir="${0:A:h:h}"
+baseline_ref="main"
+keep_dir=""
+with_public_fixtures=false
+
+usage() {
+  cat <<'EOF'
+Usage: ./scripts/gpu-render-parity.sh [--baseline REF] [--keep DIR] [--with-public-fixtures]
+
+Renders the same scenarios through the full GPU ImagePipeline twice, once
+built from the baseline Git revision and once from the working tree, then
+compares every preview and 16-bit TIFF export pixel by pixel. Fails when any
+output differs by more than 1/255. Run it after editing the Core Image kernels.
+
+  --baseline REF          Revision to compare against (default: main).
+  --keep DIR              Keep both render folders in DIR for inspection.
+  --with-public-fixtures  Fetch the pinned CC0 fixtures first; otherwise the
+                          Ektar and ColorChecker scenarios run only if cached.
+EOF
+}
+
+while (( $# > 0 )); do
+  case "$1" in
+    --baseline)
+      if (( $# < 2 )); then
+        print -u2 -- "--baseline 缺少 Git 修订"
+        exit 2
+      fi
+      baseline_ref="$2"
+      shift 2
+      ;;
+    --keep)
+      if (( $# < 2 )); then
+        print -u2 -- "--keep 缺少目录"
+        exit 2
+      fi
+      keep_dir="${2:A}"
+      shift 2
+      ;;
+    --with-public-fixtures)
+      with_public_fixtures=true
+      shift
+      ;;
+    --help|-h)
+      usage
+      exit 0
+      ;;
+    *)
+      print -u2 "未知参数：$1"
+      usage >&2
+      exit 2
+      ;;
+  esac
+done
+
+cd "$project_dir"
+baseline_commit=$(git rev-parse --verify --quiet "$baseline_ref^{commit}") || {
+  print -u2 "无法解析基线修订：$baseline_ref"
+  exit 2
+}
+
+if [[ "$with_public_fixtures" == true ]]; then
+  "$project_dir/scripts/fetch-public-fixtures.sh"
+fi
+
+work_dir=$(mktemp -d /tmp/jnl-gpu-parity.XXXXXX)
+cleanup() {
+  [[ ! -d "$work_dir" ]] || find "$work_dir" -depth -delete
+}
+trap cleanup EXIT
+
+# Builds Tests/JNLRenderDigest.swift (always from the working tree) against
+# the JNLCore and app sources under $1, the way test-core.sh builds the
+# diagnostics.
+build_renderer() {
+  local sources="$1"
+  local out="$2"
+  local -a warning_flags=("${@:3}")
+  mkdir -p "$out"
+  swiftc \
+    -parse-as-library \
+    -emit-module \
+    -emit-library \
+    -module-name JNLCore \
+    "${warning_flags[@]}" \
+    "$sources"/JNLCore/*.swift \
+    -emit-module-path "$out/JNLCore.swiftmodule" \
+    -o "$out/libJNLCore.dylib"
+
+  local -a kernel_sources=()
+  local metallib="$sources/JNLApp/Kernels/JNLKernels.metallib"
+  if [[ -f "$metallib" ]]; then
+    "$project_dir/scripts/build-metal-kernels.sh" --swift-shim "$metallib" "$out/PackageResources.swift"
+    kernel_sources+=("$out/PackageResources.swift")
+  fi
+
+  swiftc \
+    -parse-as-library \
+    "${warning_flags[@]}" \
+    "$sources/JNLApp/Models/FilmModels.swift" \
+    "$sources/JNLApp/Models/ExportQueueModels.swift" \
+    "$sources/JNLApp/Services/ImagePipeline.swift" \
+    "${kernel_sources[@]}" \
+    "$project_dir/Tests/JNLRenderDigest.swift" \
+    -I "$out" \
+    -L "$out" \
+    -lJNLCore \
+    -Xlinker -rpath \
+    -Xlinker "$out" \
+    -framework AppKit \
+    -framework CoreImage \
+    -framework ImageIO \
+    -framework Metal \
+    -framework UniformTypeIdentifiers \
+    -o "$out/jnl-render-digest"
+}
+
+baseline_sources="$work_dir/baseline-tree"
+mkdir -p "$baseline_sources"
+git archive "$baseline_commit" Sources | tar -x -C "$baseline_sources"
+
+print "· 基线 ${baseline_ref} (${baseline_commit[1,12]})"
+# Older revisions may still use APIs that are deprecated today; their
+# warnings are not actionable here.
+build_renderer "$baseline_sources/Sources" "$work_dir/baseline-build" -suppress-warnings
+print "· 工作树"
+build_renderer "$project_dir/Sources" "$work_dir/candidate-build"
+
+"$work_dir/baseline-build/jnl-render-digest" render "$work_dir/baseline"
+"$work_dir/candidate-build/jnl-render-digest" render "$work_dir/candidate"
+
+compare_status=0
+"$work_dir/candidate-build/jnl-render-digest" compare "$work_dir/baseline" "$work_dir/candidate" || compare_status=$?
+
+if [[ -n "$keep_dir" ]]; then
+  mkdir -p "$keep_dir"
+  rm -rf "$keep_dir/baseline" "$keep_dir/candidate"
+  cp -R "$work_dir/baseline" "$work_dir/candidate" "$keep_dir/"
+  print "· 渲染结果已保留在 $keep_dir"
+fi
+exit $compare_status

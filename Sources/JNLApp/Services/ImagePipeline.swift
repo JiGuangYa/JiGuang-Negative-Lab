@@ -131,13 +131,14 @@ actor ImagePipeline {
             ])
         }
 
-        negativeKernel = CIColorKernel(source: Self.negativeKernelSource)
-        gradingKernel = CIColorKernel(source: Self.gradingKernelSource)
-        whiteBalanceKernel = CIColorKernel(source: Self.whiteBalanceKernelSource)
-        localToneKernel = CIColorKernel(source: Self.localToneKernelSource)
-        skinProtectionKernel = CIColorKernel(source: Self.skinProtectionKernelSource)
-        filmEdgeKernel = CIColorKernel(source: Self.filmEdgeKernelSource)
-        flatFieldKernel = CIColorKernel(source: Self.flatFieldKernelSource)
+        let kernels = PipelineKernels.shared
+        negativeKernel = kernels?.negative
+        gradingKernel = kernels?.grading
+        whiteBalanceKernel = kernels?.whiteBalance
+        localToneKernel = kernels?.localTone
+        skinProtectionKernel = kernels?.skinProtection
+        filmEdgeKernel = kernels?.filmEdge
+        flatFieldKernel = kernels?.flatField
     }
 
     func thumbnail(
@@ -1763,387 +1764,38 @@ actor ImagePipeline {
         try Task.checkCancellation()
         return result
     }
+}
 
-    private static let negativeKernelSource = """
-    kernel vec4 jnlNegative(
-        __sample pixel,
-        vec4 low,
-        vec4 high,
-        vec4 curveGamma,
-        float saturation,
-        vec4 bounds,
-        vec4 aperture,
-        float preserveSprockets,
-        vec4 borderColor,
-        vec4 paperColor,
-        float useDensity,
-        vec4 densityBase,
-        vec4 densityRange,
-        vec4 densityRow0,
-        vec4 densityRow1,
-        vec4 densityRow2,
-        float densityCrosstalkStrength,
-        float densityGrade,
-        vec4 densityChannelSlope
-    ) {
-        vec3 linear = max(pixel.rgb, vec3(0.0));
-        vec3 perceptual = mix(
-            linear * 12.92,
-            1.055 * pow(linear, vec3(1.0 / 2.4)) - 0.055,
-            step(vec3(0.0031308), linear)
-        );
+/// Precompiled Core Image colour kernels from `Kernels/JNLKernels.ci.metal`.
+///
+/// `scripts/build-metal-kernels.sh` compiles that file ahead of time into
+/// `Kernels/JNLKernels.metallib`, and SwiftPM embeds the library in the binary
+/// (`.embedInCode`). The app therefore needs neither a runtime shader compiler
+/// nor a resource-bundle lookup, and builds with only the Command Line Tools.
+struct PipelineKernels: Sendable {
+    /// Loaded once per process. `nil` only when the embedded library cannot be
+    /// used, in which case each stage falls back exactly as it did when a
+    /// kernel failed to compile at runtime.
+    static let shared: PipelineKernels? = try? PipelineKernels()
 
-        vec3 positive = vec3(0.0);
-        vec3 densityPositiveLinear = vec3(0.0);
-        if (useDensity > 0.5) {
-            vec3 rawDensity = log(
-                max(densityBase.rgb, vec3(0.000001)) /
-                max(linear, vec3(0.000001))
-            ) / log(10.0);
-            vec3 normalizedDensity;
-            if (densityChannelSlope.a > 0.5) {
-                // ColorChecker calibration: unmix (Dmax - density) and fix
-                // each channel's contrast by its slope, anchored at Dmax.
-                vec3 plain = rawDensity / max(densityRange.rgb, vec3(0.025));
-                vec3 gap = densityRange.rgb - rawDensity;
-                vec3 unmixedGap = vec3(
-                    dot(densityRow0.rgb, gap),
-                    dot(densityRow1.rgb, gap),
-                    dot(densityRow2.rgb, gap)
-                );
-                float scale = max(dot(densityRow1.rgb, densityRange.rgb), 0.000001);
-                vec3 calibrated = vec3(1.0) - unmixedGap / (scale * max(densityChannelSlope.rgb, vec3(0.05)));
-                normalizedDensity = clamp(
-                    mix(plain, calibrated, clamp(densityCrosstalkStrength, 0.0, 1.0)),
-                    0.0,
-                    1.0
-                );
-            } else {
-                vec3 unmixedDensity = vec3(
-                    dot(densityRow0.rgb, rawDensity),
-                    dot(densityRow1.rgb, rawDensity),
-                    dot(densityRow2.rgb, rawDensity)
-                );
-                rawDensity = mix(rawDensity, unmixedDensity, clamp(densityCrosstalkStrength, 0.0, 1.0));
-                normalizedDensity = clamp(rawDensity / max(densityRange.rgb, vec3(0.025)), 0.0, 1.0);
-            }
-            float grade = clamp(densityGrade, 0.001, 8.0);
-            float denominator = max(pow(10.0, grade) - 1.0, 0.000001);
-            densityPositiveLinear = clamp(
-                (pow(vec3(10.0), normalizedDensity * grade) - 1.0) / denominator,
-                0.0,
-                1.0
-            );
-        } else {
-            vec3 span = max(high.rgb - low.rgb, vec3(0.001));
-            positive = clamp((high.rgb - perceptual) / span, 0.0, 1.0);
-            positive = pow(positive, curveGamma.rgb);
-            positive = positive * positive * (3.0 - 2.0 * positive);
+    let negative: CIColorKernel
+    let grading: CIColorKernel
+    let filmEdge: CIColorKernel
+    let whiteBalance: CIColorKernel
+    let localTone: CIColorKernel
+    let skinProtection: CIColorKernel
+    let flatField: CIColorKernel
+
+    init(metalLibrary: Data = Data(PackageResources.JNLKernels_metallib)) throws {
+        func kernel(_ name: String) throws -> CIColorKernel {
+            try CIColorKernel(functionName: name, fromMetalLibraryData: metalLibrary)
         }
-
-        vec2 uv = (destCoord() - bounds.xy) / bounds.zw;
-        if (preserveSprockets > 0.5 &&
-            (uv.x < aperture.x || uv.x > aperture.x + aperture.z ||
-             uv.y < aperture.y || uv.y > aperture.y + aperture.w)) {
-            float sourceLuma = dot(perceptual, vec3(0.2126, 0.7152, 0.0722));
-            float sourceChroma = max(perceptual.r, max(perceptual.g, perceptual.b))
-                - min(perceptual.r, min(perceptual.g, perceptual.b));
-            vec3 matte = borderColor.rgb;
-            if (sourceLuma > 0.90 && sourceChroma < 0.14) matte = paperColor.rgb;
-            return vec4(matte, pixel.a);
-        }
-
-        if (useDensity > 0.5) {
-            float linearLuma = dot(densityPositiveLinear, vec3(0.2126, 0.7152, 0.0722));
-            densityPositiveLinear = clamp(
-                vec3(linearLuma) + saturation * (densityPositiveLinear - vec3(linearLuma)),
-                0.0,
-                1.0
-            );
-            return vec4(densityPositiveLinear, pixel.a);
-        }
-
-        float luma = dot(positive, vec3(0.2126, 0.7152, 0.0722));
-        positive = clamp(vec3(luma) + saturation * (positive - vec3(luma)), 0.0, 1.0);
-
-        vec3 outputLinear = mix(
-            positive / 12.92,
-            pow((positive + 0.055) / 1.055, vec3(2.4)),
-            step(vec3(0.04045), positive)
-        );
-        return vec4(outputLinear, pixel.a);
+        negative = try kernel("jnlNegative")
+        grading = try kernel("jnlThreeWayGrade")
+        filmEdge = try kernel("jnlFilmEdge")
+        whiteBalance = try kernel("jnlNeutralWhiteBalance")
+        localTone = try kernel("jnlLocalTone")
+        skinProtection = try kernel("jnlSkinProtection")
+        flatField = try kernel("jnlFlatField")
     }
-    """
-
-    private static let gradingKernelSource = """
-    kernel vec4 jnlThreeWayGrade(
-        __sample pixel,
-        vec4 shadows,
-        vec4 midtones,
-        vec4 highlights,
-        vec4 bounds,
-        vec4 aperture,
-        float preserveSprockets
-    ) {
-        vec2 uv = (destCoord() - bounds.xy) / bounds.zw;
-        if (preserveSprockets > 0.5 &&
-            (uv.x < aperture.x || uv.x > aperture.x + aperture.z ||
-             uv.y < aperture.y || uv.y > aperture.y + aperture.w)) {
-            return pixel;
-        }
-
-        vec3 linear = max(pixel.rgb, vec3(0.0));
-        vec3 perceptual = mix(
-            linear * 12.92,
-            1.055 * pow(linear, vec3(1.0 / 2.4)) - 0.055,
-            step(vec3(0.0031308), linear)
-        );
-        float luma = clamp(dot(perceptual, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
-        float shadowWeight = (1.0 - luma) * (1.0 - luma);
-        float midtoneWeight = 4.0 * luma * (1.0 - luma);
-        float highlightWeight = luma * luma;
-        perceptual += shadows.rgb * shadows.a * shadowWeight * 0.18;
-        perceptual += midtones.rgb * midtones.a * midtoneWeight * 0.18;
-        perceptual += highlights.rgb * highlights.a * highlightWeight * 0.18;
-        perceptual = clamp(perceptual, 0.0, 1.0);
-
-        vec3 outputLinear = mix(
-            perceptual / 12.92,
-            pow((perceptual + 0.055) / 1.055, vec3(2.4)),
-            step(vec3(0.04045), perceptual)
-        );
-        return vec4(outputLinear, pixel.a);
-    }
-    """
-
-    private static let filmEdgeKernelSource = """
-    kernel vec4 jnlFilmEdge(
-        __sample developed,
-        __sample source,
-        vec4 bounds,
-        vec4 aperture,
-        vec4 borderColor,
-        vec4 paperColor
-    ) {
-        vec2 uv = (destCoord() - bounds.xy) / bounds.zw;
-        if (uv.x >= aperture.x && uv.x <= aperture.x + aperture.z &&
-            uv.y >= aperture.y && uv.y <= aperture.y + aperture.w) {
-            return developed;
-        }
-
-        vec3 linear = max(source.rgb, vec3(0.0));
-        vec3 perceptual = mix(
-            linear * 12.92,
-            1.055 * pow(linear, vec3(1.0 / 2.4)) - 0.055,
-            step(vec3(0.0031308), linear)
-        );
-        float luma = dot(perceptual, vec3(0.2126, 0.7152, 0.0722));
-        float chroma = max(perceptual.r, max(perceptual.g, perceptual.b))
-            - min(perceptual.r, min(perceptual.g, perceptual.b));
-        vec3 matte = luma > 0.90 && chroma < 0.14 ? paperColor.rgb : borderColor.rgb;
-        return vec4(matte, developed.a);
-    }
-    """
-
-    private static let whiteBalanceKernelSource = """
-    kernel vec4 jnlNeutralWhiteBalance(
-        __sample pixel,
-        vec4 gains,
-        vec4 bounds,
-        vec4 aperture,
-        float limitToAperture
-    ) {
-        vec2 uv = (destCoord() - bounds.xy) / bounds.zw;
-        if (limitToAperture > 0.5 &&
-            (uv.x < aperture.x || uv.x > aperture.x + aperture.z ||
-             uv.y < aperture.y || uv.y > aperture.y + aperture.w)) return pixel;
-
-        vec3 linear = max(pixel.rgb, vec3(0.0));
-        vec3 perceptual = mix(
-            linear * 12.92,
-            1.055 * pow(linear, vec3(1.0 / 2.4)) - 0.055,
-            step(vec3(0.0031308), linear)
-        );
-        perceptual = clamp(perceptual * gains.rgb, 0.0, 1.0);
-        vec3 outputLinear = mix(
-            perceptual / 12.92,
-            pow((perceptual + 0.055) / 1.055, vec3(2.4)),
-            step(vec3(0.04045), perceptual)
-        );
-        return vec4(outputLinear, pixel.a);
-    }
-    """
-
-    private static let localToneKernelSource = """
-    float jnlSmooth(float value) {
-        float t = clamp(value, 0.0, 1.0);
-        return t * t * (3.0 - 2.0 * t);
-    }
-
-    float jnlDescending(float value, float fullUntil, float zeroAt) {
-        return 1.0 - jnlSmooth((value - fullUntil) / max(0.000001, zeroAt - fullUntil));
-    }
-
-    float jnlBand(float value, float lowerZero, float lowerFull, float upperFull, float upperZero) {
-        float rising = jnlSmooth((value - lowerZero) / max(0.000001, lowerFull - lowerZero));
-        float falling = 1.0 - jnlSmooth((value - upperFull) / max(0.000001, upperZero - upperFull));
-        return clamp(min(rising, falling), 0.0, 1.0);
-    }
-
-    float jnlSkin(vec3 color) {
-        float maximum = max(color.r, max(color.g, color.b));
-        float minimum = min(color.r, min(color.g, color.b));
-        float chroma = maximum - minimum;
-        if (maximum <= 0.06 || maximum >= 0.985 || chroma <= 0.015) return 0.0;
-
-        float hue = 0.0;
-        if (maximum == color.r) hue = 60.0 * mod((color.g - color.b) / chroma, 6.0);
-        else if (maximum == color.g) hue = 60.0 * ((color.b - color.r) / chroma + 2.0);
-        else hue = 60.0 * ((color.r - color.g) / chroma + 4.0);
-        if (hue < 0.0) hue += 360.0;
-        float hueDistance = min(abs(hue - 24.0), 360.0 - abs(hue - 24.0));
-        float hueScore = jnlDescending(hueDistance, 12.0, 48.0);
-
-        float saturation = chroma / max(maximum, 0.000001);
-        float saturationScore = jnlBand(saturation, 0.025, 0.09, 0.68, 0.92);
-        float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
-        float lumaScore = jnlBand(luma, 0.035, 0.10, 0.88, 0.98);
-        float cb = 0.5 - 0.168736 * color.r - 0.331264 * color.g + 0.5 * color.b;
-        float cr = 0.5 + 0.5 * color.r - 0.418688 * color.g - 0.081312 * color.b;
-        float ellipse = sqrt(pow((cb - 0.42) / 0.16, 2.0) + pow((cr - 0.595) / 0.13, 2.0));
-        return clamp(hueScore * saturationScore * lumaScore * jnlDescending(ellipse, 0.42, 1.18), 0.0, 1.0);
-    }
-
-    kernel vec4 jnlLocalTone(
-        __sample pixel,
-        vec4 bounds,
-        vec4 aperture,
-        float limitToAperture,
-        vec4 ellipse,
-        float feather,
-        vec4 tone,
-        float tint,
-        float skinProtection
-    ) {
-        vec2 uv = (destCoord() - bounds.xy) / bounds.zw;
-        if (limitToAperture > 0.5 &&
-            (uv.x < aperture.x || uv.x > aperture.x + aperture.z ||
-             uv.y < aperture.y || uv.y > aperture.y + aperture.w)) return pixel;
-
-        vec2 delta = (uv - ellipse.xy) / max(ellipse.zw, vec2(0.015));
-        float distance = length(delta);
-        if (distance >= 1.0) return pixel;
-        float innerEdge = 1.0 - clamp(feather, 0.0, 1.0);
-        float weight = distance <= innerEdge || feather <= 0.000001
-            ? 1.0
-            : jnlSmooth((1.0 - distance) / feather);
-
-        vec3 linear = max(pixel.rgb, vec3(0.0));
-        vec3 color = mix(
-            linear * 12.92,
-            1.055 * pow(linear, vec3(1.0 / 2.4)) - 0.055,
-            step(vec3(0.0031308), linear)
-        );
-        float colorWeight = weight * (1.0 - clamp(skinProtection, 0.0, 1.0) * jnlSkin(color));
-
-        color *= pow(2.0, clamp(tone.x, -2.0, 2.0) * weight);
-        float contrast = 1.0 + clamp(tone.y, -1.0, 1.0) * weight;
-        color = (color - vec3(0.5)) * contrast + vec3(0.5);
-        float warmth = clamp(tone.w, -1.0, 1.0) * colorWeight * 0.12;
-        float magenta = clamp(tint, -1.0, 1.0) * colorWeight * 0.08;
-        color += vec3(warmth + magenta * 0.5, -magenta, -warmth + magenta * 0.5);
-        float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
-        color = vec3(luma) + (color - vec3(luma)) * (1.0 + clamp(tone.z, -1.0, 1.0) * colorWeight);
-        color = clamp(color, 0.0, 1.0);
-
-        vec3 outputLinear = mix(
-            color / 12.92,
-            pow((color + 0.055) / 1.055, vec3(2.4)),
-            step(vec3(0.04045), color)
-        );
-        return vec4(outputLinear, pixel.a);
-    }
-    """
-
-    private static let skinProtectionKernelSource = """
-    float jnlProtectSmooth(float value) {
-        float t = clamp(value, 0.0, 1.0);
-        return t * t * (3.0 - 2.0 * t);
-    }
-
-    float jnlProtectDescending(float value, float fullUntil, float zeroAt) {
-        return 1.0 - jnlProtectSmooth((value - fullUntil) / max(0.000001, zeroAt - fullUntil));
-    }
-
-    float jnlProtectBand(float value, float lowerZero, float lowerFull, float upperFull, float upperZero) {
-        float rising = jnlProtectSmooth((value - lowerZero) / max(0.000001, lowerFull - lowerZero));
-        float falling = 1.0 - jnlProtectSmooth((value - upperFull) / max(0.000001, upperZero - upperFull));
-        return clamp(min(rising, falling), 0.0, 1.0);
-    }
-
-    float jnlProtectSkin(vec3 color) {
-        float maximum = max(color.r, max(color.g, color.b));
-        float minimum = min(color.r, min(color.g, color.b));
-        float chroma = maximum - minimum;
-        if (maximum <= 0.06 || maximum >= 0.985 || chroma <= 0.015) return 0.0;
-        float hue = 0.0;
-        if (maximum == color.r) hue = 60.0 * mod((color.g - color.b) / chroma, 6.0);
-        else if (maximum == color.g) hue = 60.0 * ((color.b - color.r) / chroma + 2.0);
-        else hue = 60.0 * ((color.r - color.g) / chroma + 4.0);
-        if (hue < 0.0) hue += 360.0;
-        float hueDistance = min(abs(hue - 24.0), 360.0 - abs(hue - 24.0));
-        float hueScore = jnlProtectDescending(hueDistance, 12.0, 48.0);
-        float saturation = chroma / max(maximum, 0.000001);
-        float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
-        float cb = 0.5 - 0.168736 * color.r - 0.331264 * color.g + 0.5 * color.b;
-        float cr = 0.5 + 0.5 * color.r - 0.418688 * color.g - 0.081312 * color.b;
-        float ellipse = sqrt(pow((cb - 0.42) / 0.16, 2.0) + pow((cr - 0.595) / 0.13, 2.0));
-        return clamp(
-            hueScore *
-            jnlProtectBand(saturation, 0.025, 0.09, 0.68, 0.92) *
-            jnlProtectBand(luma, 0.035, 0.10, 0.88, 0.98) *
-            jnlProtectDescending(ellipse, 0.42, 1.18),
-            0.0,
-            1.0
-        );
-    }
-
-    kernel vec4 jnlSkinProtection(
-        __sample originalPixel,
-        __sample transformedPixel,
-        float strength,
-        vec4 bounds,
-        vec4 aperture,
-        float limitToAperture
-    ) {
-        vec2 uv = (destCoord() - bounds.xy) / bounds.zw;
-        if (limitToAperture > 0.5 &&
-            (uv.x < aperture.x || uv.x > aperture.x + aperture.z ||
-             uv.y < aperture.y || uv.y > aperture.y + aperture.w)) return transformedPixel;
-
-        // Classification uses a bounded perceptual copy, while the actual
-        // blend stays in the extended linear working space. This preserves
-        // LUT values below zero or above one for wide-gamut/16-bit output.
-        vec3 originalLinear = clamp(originalPixel.rgb, 0.0, 1.0);
-        vec3 original = mix(
-            originalLinear * 12.92,
-            1.055 * pow(originalLinear, vec3(1.0 / 2.4)) - 0.055,
-            step(vec3(0.0031308), originalLinear)
-        );
-        float restore = clamp(strength, 0.0, 1.0) * jnlProtectSkin(original);
-        vec3 outputLinear = mix(transformedPixel.rgb, originalPixel.rgb, restore);
-        return vec4(outputLinear, transformedPixel.a);
-    }
-    """
-
-    private static let flatFieldKernelSource = """
-    kernel vec4 jnlFlatField(
-        __sample source,
-        __sample gain
-    ) {
-        // Deliberately retain extended linear values. Density development and
-        // the selected output format decide later where clipping belongs.
-        return vec4(source.rgb * max(gain.rgb, vec3(0.0)), source.a);
-    }
-    """
 }

@@ -41,7 +41,7 @@ It verifies:
 1. `VERSION`, `CFBundleShortVersionString`, numeric `CFBundleVersion` and the macOS 27 minimum system metadata agree.
 2. The Git worktree is clean. `--allow-dirty` is an explicit diagnostic-only override.
 3. On GitHub tag builds, or when `--require-tag` is supplied, HEAD carries exactly `v<VERSION>`.
-4. Shared unit tests, CLI self-test, macOS integration diagnostics, release app build, output Info.plist and strict ad-hoc signature all complete.
+4. Shared unit tests, CLI self-test, macOS integration diagnostics, release app build, output Info.plist and strict ad-hoc signature all complete. Both the tests and the app build first check that the committed `JNLKernels.metallib` matches `JNLKernels.ci.metal` (`./scripts/build-metal-kernels.sh --check`); no Metal Toolchain is needed for that.
 5. A clean preflight does not modify tracked or untracked Git state. Ignored scratch/build outputs are allowed.
 
 An ordinary branch build does not require a tag. If HEAD also carries an older tag, it is reported but does not block development; the exact release tag becomes mandatory only with `--require-tag` or a GitHub tag event.

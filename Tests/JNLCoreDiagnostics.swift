@@ -170,6 +170,14 @@ struct JNLCoreDiagnostics {
         try require(batch.isRunning, "批处理状态未正确启动")
         try require(abs(batch.fractionCompleted - 0.375) < 0.000_1, "批处理进度计算错误")
 
+        do {
+            _ = try PipelineKernels()
+        } catch {
+            throw DiagnosticFailure.failed("预编译 Metal Core Image 内核加载失败：\(error.localizedDescription)")
+        }
+        try require(PipelineKernels.shared != nil, "图像管线未能共享预编译 Metal 内核")
+        print("✓ 7 个预编译 Metal Core Image 内核全部加载")
+
         try await verifySyntheticDensityGPUParity()
         try await verifyLongEdgeExport()
         try await verifyGeometryCorrectionAlignment()
@@ -1415,30 +1423,47 @@ struct JNLCoreDiagnostics {
         }
         let base = RGBValue(red: 0.85, green: 0.55, blue: 0.35)
         let dense = RGBValue(red: base.red / 10, green: base.green / 10, blue: base.blue / 10)
-        let kernelSource = """
-        kernel vec4 jnlSyntheticNegative(__sample pixel, vec4 base) {
-            vec3 positive = clamp(pixel.rgb, 0.0, 1.0);
-            return vec4(base.rgb / (vec3(1.0) + 9.0 * positive), 1.0);
-        }
-        """
-        guard let kernel = CIColorKernel(source: kernelSource),
-              let negative = kernel.apply(
-                extent: source.extent,
-                arguments: [source, CIVector(x: base.red, y: base.green, z: base.blue, w: 1)]
-              ),
-              let linearColorSpace = CGColorSpace(name: CGColorSpace.linearSRGB) else {
+        guard let linearColorSpace = CGColorSpace(name: CGColorSpace.linearSRGB) else {
             throw DiagnosticFailure.failed("无法建立 ColorChecker 合成负片")
         }
+        let context = CIContext(options: [
+            .workingColorSpace: linearColorSpace,
+            .outputColorSpace: linearColorSpace
+        ])
+        // base / (1 + 9 * positive) per channel in linear light, computed on
+        // the CPU so the diagnostic needs no runtime-compiled kernel.
+        let extent = source.extent.integral
+        let width = Int(extent.width), height = Int(extent.height)
+        var pixels = [Float](repeating: 0, count: width * height * 4)
+        context.render(
+            source,
+            toBitmap: &pixels,
+            rowBytes: width * MemoryLayout<Float>.size * 4,
+            bounds: extent,
+            format: .RGBAf,
+            colorSpace: linearColorSpace
+        )
+        let channelBase = [Float(base.red), Float(base.green), Float(base.blue)]
+        for offset in stride(from: 0, to: pixels.count, by: 4) {
+            for channel in 0..<3 {
+                let positive = min(1, max(0, pixels[offset + channel]))
+                pixels[offset + channel] = channelBase[channel] / (1 + 9 * positive)
+            }
+            pixels[offset + 3] = 1
+        }
+        let negative = CIImage(
+            bitmapData: pixels.withUnsafeBufferPointer { Data(buffer: $0) },
+            bytesPerRow: width * MemoryLayout<Float>.size * 4,
+            size: extent.size,
+            format: .RGBAf,
+            colorSpace: linearColorSpace
+        )
 
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("JNLColorChecker-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let negativeURL = folder.appendingPathComponent("colorchecker-synthetic-negative.tif")
-        let context = CIContext(options: [
-            .workingColorSpace: linearColorSpace,
-            .outputColorSpace: linearColorSpace
-        ])
         try context.writeTIFFRepresentation(
             of: negative,
             to: negativeURL,

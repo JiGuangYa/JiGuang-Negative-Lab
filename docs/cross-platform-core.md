@@ -56,7 +56,7 @@ The macOS and Windows workflows are defined in `.github/workflows/jnl-macos.yml`
 
 - RAW decoding through `CIRAWFilter`. The 0.17 release diagnostics use pinned public TIFF/PNG fixtures (verified by decoded-pixel digests); they do not claim a real camera-RAW regression run unless `JNL_REAL_RAW_SAMPLE` is explicitly supplied.
 - Blank-lightbox reference decoding, roll assignment and Core Image application of a flat-field profile. Windows shares the profile/calibrator contract but does not yet expose the capture/import UI or apply the grid in its preview shell.
-- GPU density/legacy negative development, final sprocket/matte compositing, masked three-way grading, Core Image color-cube rendering and post-adjustment rendering in Display P3. Their deterministic references come from JNLCore.
+- GPU density/legacy negative development, final sprocket/matte compositing, masked three-way grading, Core Image color-cube rendering and post-adjustment rendering in Display P3. The custom kernels are precompiled `[[stitchable]]` Metal Core Image functions (`Sources/JNLApp/Kernels/JNLKernels.ci.metal`); their deterministic references come from JNLCore.
 - Interactive Dmin/Dmax source sampling and roll synchronization. The physical reference model and CPU density development are shared, but the Windows preview does not yet expose the complete two-anchor UI.
 - Interactive neutral-region picking, radial-mask handles and GPU local-correction orchestration; their models, coordinate contracts and CPU references are shared.
 - JPEG/TIFF ICC encoding, persistent background-queue orchestration and the SwiftUI library interface; the queue's `ExportRecipe` payload is shared.

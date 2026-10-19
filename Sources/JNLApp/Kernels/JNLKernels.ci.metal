@@ -1,0 +1,351 @@
+// Core Image colour kernels for the macOS image pipeline.
+//
+// Each [[stitchable]] function is a line-for-line port of the Core Image
+// Kernel Language source that shipped up to 0.17.0, so a negative renders the
+// same pixels as before. Keep every clamp, floor and branch in step with the
+// portable CPU reference in JNLCore (DensityDevelopmentProfile and
+// NegativeDeveloper) and the GPU/CPU parity diagnostics.
+//
+// This file is compiled ahead of time by scripts/build-metal-kernels.sh into
+// JNLKernels.metallib, which SwiftPM embeds into the app binary. After editing
+// it, run that script and commit the regenerated metallib and checksum file,
+// then compare renders with scripts/gpu-render-parity.sh.
+//
+// Core Image compiled CIKL with Metal's default fast maths, and so is this
+// file. On 1M random samples per kernel the output is bit-identical to the
+// CIKL kernels, except the skin ellipse below (within 2.4e-7). Do not switch
+// to -fno-fast-math: that moves every kernel by a few ULP, enough to flip the
+// skin classifier's hard thresholds on isolated pixels.
+
+#include <metal_stdlib>
+#include <CoreImage/CoreImage.h>
+
+using namespace metal;
+
+namespace jnl {
+
+// GLSL/CIKL mod(): x - y * floor(x / y). Metal's fmod() truncates instead and
+// keeps the sign of x, which would move negative hues by a full turn.
+inline float glslMod(float x, float y) {
+    return x - y * floor(x / y);
+}
+
+inline bool outsideAperture(float2 uv, float4 aperture) {
+    return uv.x < aperture.x || uv.x > aperture.x + aperture.z ||
+           uv.y < aperture.y || uv.y > aperture.y + aperture.w;
+}
+
+/// sRGB transfer function applied to non-negative linear light.
+inline float3 encodeSRGB(float3 linear) {
+    return mix(
+        linear * 12.92,
+        1.055 * pow(linear, float3(1.0 / 2.4)) - 0.055,
+        step(float3(0.0031308), linear)
+    );
+}
+
+/// Inverse sRGB transfer function applied to values already in [0, 1].
+inline float3 decodeSRGB(float3 perceptual) {
+    return mix(
+        perceptual / 12.92,
+        pow((perceptual + 0.055) / 1.055, float3(2.4)),
+        step(float3(0.04045), perceptual)
+    );
+}
+
+inline float smooth(float value) {
+    float t = clamp(value, 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
+inline float descending(float value, float fullUntil, float zeroAt) {
+    return 1.0 - smooth((value - fullUntil) / max(0.000001, zeroAt - fullUntil));
+}
+
+inline float band(float value, float lowerZero, float lowerFull, float upperFull, float upperZero) {
+    float rising = smooth((value - lowerZero) / max(0.000001, lowerFull - lowerZero));
+    float falling = 1.0 - smooth((value - upperFull) / max(0.000001, upperZero - upperFull));
+    return clamp(min(rising, falling), 0.0, 1.0);
+}
+
+/// Skin-tone likelihood of an sRGB-encoded colour, shared by the local tone
+/// and skin protection kernels.
+inline float skin(float3 color) {
+    float maximum = max(color.r, max(color.g, color.b));
+    float minimum = min(color.r, min(color.g, color.b));
+    float chroma = maximum - minimum;
+    if (maximum <= 0.06 || maximum >= 0.985 || chroma <= 0.015) return 0.0;
+
+    float hue = 0.0;
+    if (maximum == color.r) hue = 60.0 * glslMod((color.g - color.b) / chroma, 6.0);
+    else if (maximum == color.g) hue = 60.0 * ((color.b - color.r) / chroma + 2.0);
+    else hue = 60.0 * ((color.r - color.g) / chroma + 4.0);
+    if (hue < 0.0) hue += 360.0;
+    float hueDistance = min(abs(hue - 24.0), 360.0 - abs(hue - 24.0));
+    float hueScore = descending(hueDistance, 12.0, 48.0);
+
+    float saturation = chroma / max(maximum, 0.000001);
+    float saturationScore = band(saturation, 0.025, 0.09, 0.68, 0.92);
+    float luma = dot(color, float3(0.2126, 0.7152, 0.0722));
+    float lumaScore = band(luma, 0.035, 0.10, 0.88, 0.98);
+    float cb = 0.5 - 0.168736 * color.r - 0.331264 * color.g + 0.5 * color.b;
+    float cr = 0.5 + 0.5 * color.r - 0.418688 * color.g - 0.081312 * color.b;
+    // CIKL wrote pow(x, 2.0). Fast-math pow() stays a call into the GPU
+    // compiler and is undefined for the negative bases that occur here, so
+    // spell the squares out (within a few ULP of the old GPU result).
+    float cbDistance = (cb - 0.42) / 0.16;
+    float crDistance = (cr - 0.595) / 0.13;
+    float ellipse = sqrt(cbDistance * cbDistance + crDistance * crDistance);
+    return clamp(hueScore * saturationScore * lumaScore * descending(ellipse, 0.42, 1.18), 0.0, 1.0);
+}
+
+} // namespace jnl
+
+/// Negative development: the density (densityV1) path with optional crosstalk
+/// unmixing or ColorChecker calibration, or the legacy perceptual inversion
+/// with its early sprocket matte.
+[[stitchable]] float4 jnlNegative(
+    coreimage::sample_t pixel,
+    float4 low,
+    float4 high,
+    float4 curveGamma,
+    float saturation,
+    float4 bounds,
+    float4 aperture,
+    float preserveSprockets,
+    float4 borderColor,
+    float4 paperColor,
+    float useDensity,
+    float4 densityBase,
+    float4 densityRange,
+    float4 densityRow0,
+    float4 densityRow1,
+    float4 densityRow2,
+    float densityCrosstalkStrength,
+    float densityGrade,
+    float4 densityChannelSlope,
+    coreimage::destination dest
+) {
+    float3 linear = max(pixel.rgb, float3(0.0));
+    float3 perceptual = jnl::encodeSRGB(linear);
+
+    float3 positive = float3(0.0);
+    float3 densityPositiveLinear = float3(0.0);
+    if (useDensity > 0.5) {
+        float3 rawDensity = log(
+            max(densityBase.rgb, float3(0.000001)) /
+            max(linear, float3(0.000001))
+        ) / log(10.0);
+        float3 normalizedDensity;
+        if (densityChannelSlope.a > 0.5) {
+            // ColorChecker calibration: unmix (Dmax - density) and fix each
+            // channel's contrast by its slope, anchored at Dmax. Mirrors
+            // DensityDevelopmentProfile.calibratedNormalizedDensity.
+            float3 plain = rawDensity / max(densityRange.rgb, float3(0.025));
+            float3 gap = densityRange.rgb - rawDensity;
+            float3 unmixedGap = float3(
+                dot(densityRow0.rgb, gap),
+                dot(densityRow1.rgb, gap),
+                dot(densityRow2.rgb, gap)
+            );
+            float scale = max(dot(densityRow1.rgb, densityRange.rgb), 0.000001);
+            float3 calibrated = float3(1.0) - unmixedGap / (scale * max(densityChannelSlope.rgb, float3(0.05)));
+            normalizedDensity = clamp(
+                mix(plain, calibrated, clamp(densityCrosstalkStrength, 0.0, 1.0)),
+                0.0,
+                1.0
+            );
+        } else {
+            float3 unmixedDensity = float3(
+                dot(densityRow0.rgb, rawDensity),
+                dot(densityRow1.rgb, rawDensity),
+                dot(densityRow2.rgb, rawDensity)
+            );
+            rawDensity = mix(rawDensity, unmixedDensity, clamp(densityCrosstalkStrength, 0.0, 1.0));
+            normalizedDensity = clamp(rawDensity / max(densityRange.rgb, float3(0.025)), 0.0, 1.0);
+        }
+        float grade = clamp(densityGrade, 0.001, 8.0);
+        float denominator = max(pow(10.0, grade) - 1.0, 0.000001);
+        densityPositiveLinear = clamp(
+            (pow(float3(10.0), normalizedDensity * grade) - 1.0) / denominator,
+            0.0,
+            1.0
+        );
+    } else {
+        float3 span = max(high.rgb - low.rgb, float3(0.001));
+        positive = clamp((high.rgb - perceptual) / span, 0.0, 1.0);
+        positive = pow(positive, curveGamma.rgb);
+        positive = positive * positive * (3.0 - 2.0 * positive);
+    }
+
+    float2 uv = (dest.coord() - bounds.xy) / bounds.zw;
+    if (preserveSprockets > 0.5 && jnl::outsideAperture(uv, aperture)) {
+        float sourceLuma = dot(perceptual, float3(0.2126, 0.7152, 0.0722));
+        float sourceChroma = max(perceptual.r, max(perceptual.g, perceptual.b))
+            - min(perceptual.r, min(perceptual.g, perceptual.b));
+        float3 matte = borderColor.rgb;
+        if (sourceLuma > 0.90 && sourceChroma < 0.14) matte = paperColor.rgb;
+        return float4(matte, pixel.a);
+    }
+
+    if (useDensity > 0.5) {
+        float linearLuma = dot(densityPositiveLinear, float3(0.2126, 0.7152, 0.0722));
+        densityPositiveLinear = clamp(
+            float3(linearLuma) + saturation * (densityPositiveLinear - float3(linearLuma)),
+            0.0,
+            1.0
+        );
+        return float4(densityPositiveLinear, pixel.a);
+    }
+
+    float luma = dot(positive, float3(0.2126, 0.7152, 0.0722));
+    positive = clamp(float3(luma) + saturation * (positive - float3(luma)), 0.0, 1.0);
+    return float4(jnl::decodeSRGB(positive), pixel.a);
+}
+
+/// Shadow/midtone/highlight tint wheels, weighted by perceptual luma.
+[[stitchable]] float4 jnlThreeWayGrade(
+    coreimage::sample_t pixel,
+    float4 shadows,
+    float4 midtones,
+    float4 highlights,
+    float4 bounds,
+    float4 aperture,
+    float preserveSprockets,
+    coreimage::destination dest
+) {
+    float2 uv = (dest.coord() - bounds.xy) / bounds.zw;
+    if (preserveSprockets > 0.5 && jnl::outsideAperture(uv, aperture)) {
+        return pixel;
+    }
+
+    float3 linear = max(pixel.rgb, float3(0.0));
+    float3 perceptual = jnl::encodeSRGB(linear);
+    float luma = clamp(dot(perceptual, float3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+    float shadowWeight = (1.0 - luma) * (1.0 - luma);
+    float midtoneWeight = 4.0 * luma * (1.0 - luma);
+    float highlightWeight = luma * luma;
+    perceptual += shadows.rgb * shadows.a * shadowWeight * 0.18;
+    perceptual += midtones.rgb * midtones.a * midtoneWeight * 0.18;
+    perceptual += highlights.rgb * highlights.a * highlightWeight * 0.18;
+    perceptual = clamp(perceptual, 0.0, 1.0);
+    return float4(jnl::decodeSRGB(perceptual), pixel.a);
+}
+
+/// Replaces everything outside the aperture with the border or paper matte,
+/// classified from the undeveloped source.
+[[stitchable]] float4 jnlFilmEdge(
+    coreimage::sample_t developed,
+    coreimage::sample_t source,
+    float4 bounds,
+    float4 aperture,
+    float4 borderColor,
+    float4 paperColor,
+    coreimage::destination dest
+) {
+    float2 uv = (dest.coord() - bounds.xy) / bounds.zw;
+    if (uv.x >= aperture.x && uv.x <= aperture.x + aperture.z &&
+        uv.y >= aperture.y && uv.y <= aperture.y + aperture.w) {
+        return developed;
+    }
+
+    float3 linear = max(source.rgb, float3(0.0));
+    float3 perceptual = jnl::encodeSRGB(linear);
+    float luma = dot(perceptual, float3(0.2126, 0.7152, 0.0722));
+    float chroma = max(perceptual.r, max(perceptual.g, perceptual.b))
+        - min(perceptual.r, min(perceptual.g, perceptual.b));
+    float3 matte = luma > 0.90 && chroma < 0.14 ? paperColor.rgb : borderColor.rgb;
+    return float4(matte, developed.a);
+}
+
+/// Per-channel gains from a sampled neutral, applied in sRGB-encoded space.
+[[stitchable]] float4 jnlNeutralWhiteBalance(
+    coreimage::sample_t pixel,
+    float4 gains,
+    float4 bounds,
+    float4 aperture,
+    float limitToAperture,
+    coreimage::destination dest
+) {
+    float2 uv = (dest.coord() - bounds.xy) / bounds.zw;
+    if (limitToAperture > 0.5 && jnl::outsideAperture(uv, aperture)) return pixel;
+
+    float3 linear = max(pixel.rgb, float3(0.0));
+    float3 perceptual = jnl::encodeSRGB(linear);
+    perceptual = clamp(perceptual * gains.rgb, 0.0, 1.0);
+    return float4(jnl::decodeSRGB(perceptual), pixel.a);
+}
+
+/// One feathered radial mask: exposure, contrast, saturation, temperature and
+/// tint, with colour edits optionally held back on skin.
+[[stitchable]] float4 jnlLocalTone(
+    coreimage::sample_t pixel,
+    float4 bounds,
+    float4 aperture,
+    float limitToAperture,
+    float4 ellipse,
+    float feather,
+    float4 tone,
+    float tint,
+    float skinProtection,
+    coreimage::destination dest
+) {
+    float2 uv = (dest.coord() - bounds.xy) / bounds.zw;
+    if (limitToAperture > 0.5 && jnl::outsideAperture(uv, aperture)) return pixel;
+
+    float2 delta = (uv - ellipse.xy) / max(ellipse.zw, float2(0.015));
+    float distance = length(delta);
+    if (distance >= 1.0) return pixel;
+    float innerEdge = 1.0 - clamp(feather, 0.0, 1.0);
+    float weight = distance <= innerEdge || feather <= 0.000001
+        ? 1.0
+        : jnl::smooth((1.0 - distance) / feather);
+
+    float3 linear = max(pixel.rgb, float3(0.0));
+    float3 color = jnl::encodeSRGB(linear);
+    float colorWeight = weight * (1.0 - clamp(skinProtection, 0.0, 1.0) * jnl::skin(color));
+
+    color *= pow(2.0, clamp(tone.x, -2.0, 2.0) * weight);
+    float contrast = 1.0 + clamp(tone.y, -1.0, 1.0) * weight;
+    color = (color - float3(0.5)) * contrast + float3(0.5);
+    float warmth = clamp(tone.w, -1.0, 1.0) * colorWeight * 0.12;
+    float magenta = clamp(tint, -1.0, 1.0) * colorWeight * 0.08;
+    color += float3(warmth + magenta * 0.5, -magenta, -warmth + magenta * 0.5);
+    float luma = dot(color, float3(0.2126, 0.7152, 0.0722));
+    color = float3(luma) + (color - float3(luma)) * (1.0 + clamp(tone.z, -1.0, 1.0) * colorWeight);
+    color = clamp(color, 0.0, 1.0);
+    return float4(jnl::decodeSRGB(color), pixel.a);
+}
+
+/// Restores the original colour on skin after a creative look.
+[[stitchable]] float4 jnlSkinProtection(
+    coreimage::sample_t originalPixel,
+    coreimage::sample_t transformedPixel,
+    float strength,
+    float4 bounds,
+    float4 aperture,
+    float limitToAperture,
+    coreimage::destination dest
+) {
+    float2 uv = (dest.coord() - bounds.xy) / bounds.zw;
+    if (limitToAperture > 0.5 && jnl::outsideAperture(uv, aperture)) return transformedPixel;
+
+    // Classification uses a bounded perceptual copy, while the actual blend
+    // stays in the extended linear working space. This preserves LUT values
+    // below zero or above one for wide-gamut/16-bit output.
+    float3 originalLinear = clamp(originalPixel.rgb, 0.0, 1.0);
+    float3 original = jnl::encodeSRGB(originalLinear);
+    float restore = clamp(strength, 0.0, 1.0) * jnl::skin(original);
+    float3 outputLinear = mix(transformedPixel.rgb, originalPixel.rgb, restore);
+    return float4(outputLinear, transformedPixel.a);
+}
+
+/// Multiplies the source by the interpolated flat-field gain grid.
+[[stitchable]] float4 jnlFlatField(
+    coreimage::sample_t source,
+    coreimage::sample_t gain
+) {
+    // Deliberately retain extended linear values. Density development and the
+    // selected output format decide later where clipping belongs.
+    return float4(source.rgb * max(gain.rgb, float3(0.0)), source.a);
+}
