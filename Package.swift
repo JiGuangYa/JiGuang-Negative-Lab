@@ -96,7 +96,17 @@ targets.append(
     .executableTarget(
         name: "JNLApp",
         dependencies: ["JNLCore"],
-        path: "Sources/JNLApp"
+        path: "Sources/JNLApp",
+        exclude: [
+            "Kernels/JNLKernels.ci.metal",
+            "Kernels/JNLKernels.sha256"
+        ],
+        resources: [
+            // Core Image kernels precompiled by scripts/build-metal-kernels.sh.
+            // Embedding them in the binary keeps Command Line Tools-only
+            // builds working, since those have no Metal compiler.
+            .embedInCode("Kernels/JNLKernels.metallib")
+        ]
     )
 )
 #endif

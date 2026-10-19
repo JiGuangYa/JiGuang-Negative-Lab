@@ -119,6 +119,16 @@ if [[ "$shared_only" == true ]]; then
   exit 0
 fi
 
+# The app's Core Image kernels ship as a prebuilt metallib. Refuse to test a
+# library that no longer matches its Metal source.
+"$project_dir/scripts/build-metal-kernels.sh" --check
+# SwiftPM embeds the metallib as PackageResources; these direct swiftc builds
+# get the same declaration from a generated file.
+kernel_resources="$diagnostics_dir/PackageResources.swift"
+"$project_dir/scripts/build-metal-kernels.sh" --swift-shim \
+  "$project_dir/Sources/JNLApp/Kernels/JNLKernels.metallib" \
+  "$kernel_resources"
+
 $swift_compiler \
   -parse-as-library \
   -emit-module \
@@ -133,6 +143,9 @@ $swift_compiler \
   "$project_dir/Sources/JNLApp/Models/FilmModels.swift" \
   "$project_dir/Sources/JNLApp/Models/ExportQueueModels.swift" \
   "$project_dir/Sources/JNLApp/Services/ImagePipeline.swift" \
+  "$kernel_resources" \
+  "$project_dir/Tests/JNLRenderFixtures.swift" \
+  "$project_dir/Tests/JNLKernelRenderDiagnostics.swift" \
   "$project_dir/Tests/JNLCoreDiagnostics.swift" \
   -I "$diagnostics_dir" \
   -L "$diagnostics_dir" \
@@ -152,6 +165,7 @@ $swift_compiler \
   "$project_dir/Sources/JNLApp/Models/ExportQueueModels.swift" \
   "$project_dir/Sources/JNLApp/Services/ImagePipeline.swift" \
   "$project_dir/Sources/JNLApp/Services/LibraryStore.swift" \
+  "$kernel_resources" \
   "$project_dir/Tests/JNLStoreDiagnostics.swift" \
   -I "$diagnostics_dir" \
   -L "$diagnostics_dir" \

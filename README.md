@@ -97,6 +97,16 @@ open "Build/JiGuang Negative Lab.app"
 ./scripts/test-core.sh
 ```
 
+GPU 显影使用预编译的 Metal Core Image 内核（`Sources/JNLApp/Kernels/JNLKernels.ci.metal`，`[[stitchable]]`）。仓库提交了编译好的 `JNLKernels.metallib`，SwiftPM 把它直接嵌入二进制，因此只有 Command Line Tools 也能构建与测试；运行时不再从内核语言源码编译内核（Core Image 仍会把预编译的 Metal 库编译为 GPU 指令）。`test-core.sh` 与 `build-app.sh` 会先用 `JNLKernels.sha256` 确认 metallib 与源码一致。修改内核需要 Xcode 的 Metal Toolchain，重新编译后用全管线逐像素对比确认与基线一致：
+
+```bash
+xcodebuild -downloadComponent MetalToolchain
+./scripts/build-metal-kernels.sh
+./scripts/gpu-render-parity.sh --baseline main --with-public-fixtures
+```
+
+`gpu-render-parity.sh` 分别从基线修订和工作树编译同一渲染工具，对合成齿孔条、ColorChecker 校准、平场、创意调整与 CC0 样片共 32 个预览/16-bit TIFF 输出逐像素比较，任一差异超过 1/255 即失败。
+
 `./scripts/fetch-public-fixtures.sh --full` 只用于手动或夜间内存验证；下载文件位于被 Git 忽略的 `Tests/.fixture-cache` 中。素材来源、许可与校验值见 [Tests/Fixtures/README.md](Tests/Fixtures/README.md) 和 [Tests/Fixtures/manifest.json](Tests/Fixtures/manifest.json)。
 
 公开 fixture 用于解码、通道、Float32 统计与已知数学变换回归；它们不是 JNL 对不同相机/RAW 组合的色度准确性认证。`--real-raw` 只能证明该文件在当前 Core Image/OS 解码栈上完成工程流程。
@@ -128,7 +138,7 @@ macOS GitHub Actions 使用两层托管门禁：`macos-26` 运行可移植核心
 
 1. 分帧模板导入/导出、按扫描机位自动推荐，以及批量中逐条自动识别模式。
 2. 为 Windows 技术预览接入原生图库、长条分帧 UI、非破坏调整与高质量导出。
-3. 迁移到预编译 Metal Core Image Kernel，并继续加强非 35mm 翻拍机位的自动画幅分析。
+3. 继续加强非 35mm 翻拍机位的自动画幅分析。
 4. 放大超过 4096 px 上限时改为按可见区域渲染全分辨率图块（当前放大会按屏幕像素重新渲染至最多 4096 px）。
 
 > Windows 当前已具备 WIC 图像/可选 RAW 输入、共享负片显影预览和原生窗口，但尚未达到可日常使用的完整图库与导出软件。

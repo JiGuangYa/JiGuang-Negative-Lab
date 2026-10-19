@@ -11,6 +11,8 @@ macos_dir="$contents_dir/MacOS"
 resources_dir="$contents_dir/Resources"
 
 cd "$project_dir"
+# Never package a metallib that is stale relative to its Metal source.
+"$script_dir/build-metal-kernels.sh" --check
 xcrun swift build -c "$configuration"
 bin_dir=$(xcrun swift build -c "$configuration" --show-bin-path)
 
