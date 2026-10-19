@@ -1,0 +1,52 @@
+name: JNLCore Linux
+
+# The free shared-core gate. This repository is private, so hosted runs draw on
+# the account's included Actions minutes: Linux counts ×1, against ×10 for
+# macOS and ×2 for Windows. A run takes a few minutes, and pushes that only
+# change docs or app code are filtered out. Branch pushes are covered through
+# their pull request; use workflow_dispatch for a branch without one.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - Package.swift
+      - Sources/JNLCore/**
+      - Sources/JNLCoreCLI/**
+      - Tests/JNLCoreTests/**
+      - scripts/test-core-linux.sh
+      - .github/workflows/jnlcore-linux.yml
+  pull_request:
+    paths:
+      - Package.swift
+      - Sources/JNLCore/**
+      - Sources/JNLCoreCLI/**
+      - Tests/JNLCoreTests/**
+      - scripts/test-core-linux.sh
+      - .github/workflows/jnlcore-linux.yml
+
+concurrency:
+  group: jnlcore-linux-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux-core:
+    name: Swift 6.3.2 / Ubuntu 24.04
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The official swift.org image, pinned by digest, matches the 6.3.2
+    # toolchain used by the macOS and Windows workflows.
+    container:
+      image: swift:6.3.2-noble@sha256:c4336909a71b2e69b884f4078cdf98c0cd081911632cb349ef72abc4cbed69fc
+
+    steps:
+      - name: Check out JNL
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Run shared core tests and CLI checks
+        run: ./scripts/test-core-linux.sh
