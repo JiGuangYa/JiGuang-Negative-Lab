@@ -316,6 +316,30 @@ struct JNLStoreDiagnostics {
         undo.undo()
         try require(store.selectedAsset?.adjustments.resolvedHealSpots.first?.anchor == firstSpot.anchor, "连续拖动除尘点应合并为一步撤销")
 
+        // [ and ] size the brush, never the spot just added.
+        store.selectHealSpot(firstSpot.id)
+        let brushBefore = store.healBrushRadius
+        store.stepHealBrushRadius(larger: true)
+        try require(store.healBrushRadius > brushBefore, "] 应放大画笔")
+        try require(
+            store.selectedAsset?.adjustments.resolvedHealSpots.first?.radius == firstSpot.radius,
+            "[ ] 不应改变所选除尘点"
+        )
+        store.stepHealBrushRadius(larger: false)
+
+        // A proposal (not applied) can be accepted or discarded as a group.
+        step(undo) { store.setSelectedHealSpotEnabled(false) }
+        try require(store.healProposalCount == 1, "停用的除尘点应成为候选")
+        step(undo) { store.acceptHealProposals() }
+        try require(store.healProposalCount == 0, "应用候选失败")
+        undo.undo()
+        try require(store.healProposalCount == 1, "撤销应用候选失败")
+        step(undo) { store.discardHealProposals() }
+        try require(store.selectedAsset?.adjustments.resolvedHealSpots.count == 1, "丢弃候选应只移除候选")
+        undo.undo()
+        undo.undo()
+        try require(store.healProposalCount == 0, "撤销停用除尘点失败")
+
         step(undo) { store.setHealSpotSource(firstSpot.id, source: NormalizedPoint(x: 0.7, y: 0.4)) }
         try require(store.selectedAsset?.adjustments.resolvedHealSpots.first?.isSourceManual == true, "手动选源应被记录")
         store.selectHealSpot(firstSpot.id)
@@ -336,7 +360,7 @@ struct JNLStoreDiagnostics {
         try require(store.selectedAsset?.isConverted == false, "仅粘贴除尘点不应显影负片")
         undo.undo()
         undo.undo()
-        print("✓ 除尘点：取样后一步撤销、拖动合并、手动选源、删除与选择性粘贴")
+        print("✓ 除尘点：取样后一步撤销、拖动合并、[ ] 只调画笔、候选应用/丢弃、手动选源、删除与选择性粘贴")
 
         // Crop: presets open the editor on the whole aperture-only picture,
         // drags coalesce, the crop follows rotation, and with sprockets kept

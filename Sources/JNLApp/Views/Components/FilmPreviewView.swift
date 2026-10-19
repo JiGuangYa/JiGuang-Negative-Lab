@@ -1289,6 +1289,8 @@ private struct HealSpotOverlay: View {
         var radius: CGFloat
         var origin: HealSpotOrigin
         var isManualSource: Bool
+        /// False for a proposal that is not rendered yet.
+        var isEnabled: Bool
     }
 
     var body: some View {
@@ -1302,7 +1304,14 @@ private struct HealSpotOverlay: View {
 
         Canvas { context, _ in
             for shape in shapes where shape.id != selectedID {
-                outline(shape.path, radius: shape.radius, in: &context, color: color(for: shape.origin), width: 1.2 * unit)
+                outline(
+                    shape.path,
+                    radius: shape.radius,
+                    in: &context,
+                    color: color(for: shape.origin),
+                    width: 1.2 * unit,
+                    dash: shape.isEnabled ? [] : [3 * unit, 2.5 * unit]
+                )
             }
             for shape in pending {
                 outline(shape.path, radius: shape.radius, in: &context, color: AppTheme.accent, width: 1.4 * unit, dash: [4 * unit, 3 * unit])
@@ -1316,7 +1325,14 @@ private struct HealSpotOverlay: View {
                     context.stroke(link, with: .color(.white.opacity(0.9)), lineWidth: 1 * unit)
                 }
                 outline(selected.source, radius: selected.radius, in: &context, color: .white, width: 1.3 * unit, dash: [5 * unit, 3 * unit])
-                outline(selected.path, radius: selected.radius, in: &context, color: AppTheme.accent, width: 2.2 * unit)
+                outline(
+                    selected.path,
+                    radius: selected.radius,
+                    in: &context,
+                    color: AppTheme.accent,
+                    width: 2.2 * unit,
+                    dash: selected.isEnabled ? [] : [5 * unit, 3 * unit]
+                )
                 if let handle = selected.source.first {
                     // A crosshair, not a dot: a white dot reads as dust.
                     let arm = min(selected.radius * 0.6, 5 * unit)
@@ -1443,7 +1459,8 @@ private struct HealSpotOverlay: View {
             },
             radius: CGFloat(radii.x) * canvas.width,
             origin: spot.origin,
-            isManualSource: spot.isSourceManual
+            isManualSource: spot.isSourceManual,
+            isEnabled: spot.isEnabled
         )
     }
 

@@ -51,6 +51,9 @@ public struct HealSpot: Codable, Hashable, Identifiable, Sendable {
     public var opacity: Double
     public var mode: HealSpotMode
     public var origin: HealSpotOrigin
+    /// False for a detected spot that is only proposed: it is drawn for
+    /// review but not rendered until accepted.
+    public var isEnabled: Bool
 
     public init(
         id: UUID = UUID(),
@@ -61,7 +64,8 @@ public struct HealSpot: Codable, Hashable, Identifiable, Sendable {
         feather: Double = HealSpot.defaultFeather,
         opacity: Double = 1,
         mode: HealSpotMode = .heal,
-        origin: HealSpotOrigin = .manual
+        origin: HealSpotOrigin = .manual,
+        isEnabled: Bool = true
     ) {
         let cleaned = points
             .filter { $0.x.isFinite && $0.y.isFinite }
@@ -80,10 +84,11 @@ public struct HealSpot: Codable, Hashable, Identifiable, Sendable {
         self.opacity = min(1, max(0, opacity.isFinite ? opacity : 1))
         self.mode = mode
         self.origin = origin
+        self.isEnabled = isEnabled
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, points, radius, source, isSourceManual, feather, opacity, mode, origin
+        case id, points, radius, source, isSourceManual, feather, opacity, mode, origin, isEnabled
     }
 
     public init(from decoder: Decoder) throws {
@@ -97,7 +102,8 @@ public struct HealSpot: Codable, Hashable, Identifiable, Sendable {
             feather: try values.decodeIfPresent(Double.self, forKey: .feather) ?? Self.defaultFeather,
             opacity: try values.decodeIfPresent(Double.self, forKey: .opacity) ?? 1,
             mode: try values.decodeIfPresent(HealSpotMode.self, forKey: .mode) ?? .heal,
-            origin: try values.decodeIfPresent(HealSpotOrigin.self, forKey: .origin) ?? .manual
+            origin: try values.decodeIfPresent(HealSpotOrigin.self, forKey: .origin) ?? .manual,
+            isEnabled: try values.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
         )
     }
 
@@ -115,7 +121,8 @@ public struct HealSpot: Codable, Hashable, Identifiable, Sendable {
             feather: feather,
             opacity: opacity,
             mode: mode,
-            origin: origin
+            origin: origin,
+            isEnabled: isEnabled
         )
     }
 
@@ -172,7 +179,7 @@ public struct PixelPoint: Codable, Hashable, Sendable {
 }
 
 /// Half-open integer pixel rectangle, bottom-left origin.
-public struct PixelRect: Hashable, Sendable {
+public struct PixelRect: Codable, Hashable, Sendable {
     public var minX: Int
     public var minY: Int
     public var maxX: Int
@@ -499,31 +506,31 @@ public enum HealSpotRenderer {
         }
     }
 
-    /// Heals `spots` in order; later spots see earlier repairs.
-    public static func apply(_ spots: [HealPixelSpot], to raster: inout HealRaster) {
+    /// Heals `spots` in order; later spots see earlier repairs. Stops
+    /// between spots once `isCancelled` returns true.
+    public static func apply(
+        _ spots: [HealPixelSpot],
+        to raster: inout HealRaster,
+        isCancelled: () -> Bool = { false }
+    ) {
         for spot in spots {
+            if isCancelled() { return }
             apply(spot, to: &raster)
         }
     }
 
     public static func apply(_ spot: HealPixelSpot, to raster: inout HealRaster) {
-        let xs = spot.path.map(\.x)
-        let ys = spot.path.map(\.y)
-        let area = PixelRect.covering(
-            minX: (xs.min() ?? 0) - spot.radius - 1,
-            minY: (ys.min() ?? 0) - spot.radius - 1,
-            maxX: (xs.max() ?? 0) + spot.radius + 1,
-            maxY: (ys.max() ?? 0) + spot.radius + 1
-        ).intersection(raster.bounds)
-        guard !area.isEmpty, spot.opacity > 0 else { return }
+        guard spot.opacity > 0 else { return }
+        let coverage = SpotCoverage(spot)
+        let spans = coverage.spans(within: raster.bounds)
+        guard !spans.isEmpty else { return }
 
         let correction = spot.mode == .heal ? boundaryCorrection(for: spot, in: raster) : nil
-        var updates: [(x: Int, y: Int, value: SIMD3<Double>)] = []
-        updates.reserveCapacity(area.width * area.height)
-        for y in area.minY..<area.maxY {
-            for x in area.minX..<area.maxX {
-                let center = PixelPoint(x: Double(x) + 0.5, y: Double(y) + 0.5)
-                let weight = spot.weight(atDistance: spot.distance(to: center)) * spot.opacity
+        var updates: [(x: Int, y: Int, value: SIMD3<Float>)] = []
+        for span in spans {
+            for x in span.minX..<span.maxX {
+                let center = PixelPoint(x: Double(x) + 0.5, y: Double(span.y) + 0.5)
+                let weight = spot.weight(atDistance: coverage.distance(to: center)) * spot.opacity
                 guard weight > 0 else { continue }
                 let sourcePoint = PixelPoint(x: center.x + spot.offsetX, y: center.y + spot.offsetY)
                 var replacement = raster.sample(sourcePoint)
@@ -535,14 +542,167 @@ public enum HealSpotRenderer {
                         max(0, replacement.z) * gain.z
                     )
                 }
-                let original = raster.pixel(x: x, y: y)
-                updates.append((x, y, original + (replacement - original) * weight))
+                let original = raster.pixel(x: x, y: span.y)
+                let value = original + (replacement - original) * weight
+                updates.append((x, span.y, SIMD3(Float(value.x), Float(value.y), Float(value.z))))
             }
         }
         // Writes happen after all reads so a source overlapping its own
         // target never copies already-healed pixels.
         for update in updates {
-            raster.setPixel(x: update.x, y: update.y, update.value)
+            raster.setPixel(
+                x: update.x,
+                y: update.y,
+                SIMD3(Double(update.value.x), Double(update.value.y), Double(update.value.z))
+            )
+        }
+    }
+
+    /// The pixels a spot covers, row by row, and fast distances to its
+    /// path: a long stroke only visits pixels near it and only measures
+    /// the segments around each pixel.
+    struct SpotCoverage {
+        let path: [PixelPoint]
+        let radius: Double
+        let cellSize: Double
+        let gridMinX: Double
+        let gridMinY: Double
+        let columns: Int
+        let rows: Int
+        let cells: [[Int]]
+
+        init(_ spot: HealPixelSpot) {
+            path = spot.path
+            radius = spot.radius
+            cellSize = max(4, spot.radius * 2 + 2)
+            let xs = spot.path.map(\.x)
+            let ys = spot.path.map(\.y)
+            gridMinX = (xs.min() ?? 0) - spot.radius - 1
+            gridMinY = (ys.min() ?? 0) - spot.radius - 1
+            columns = max(1, Int((((xs.max() ?? 0) + spot.radius + 1 - gridMinX) / cellSize).rounded(.up)))
+            rows = max(1, Int((((ys.max() ?? 0) + spot.radius + 1 - gridMinY) / cellSize).rounded(.up)))
+            var cells = Array(repeating: [Int](), count: path.count > 1 ? columns * rows : 0)
+            if path.count > 1 {
+                for index in 1..<path.count {
+                    let a = path[index - 1]
+                    let b = path[index]
+                    let minColumn = max(0, Int(((min(a.x, b.x) - spot.radius - 1 - gridMinX) / cellSize).rounded(.down)))
+                    let maxColumn = min(columns - 1, Int(((max(a.x, b.x) + spot.radius + 1 - gridMinX) / cellSize).rounded(.down)))
+                    let minRow = max(0, Int(((min(a.y, b.y) - spot.radius - 1 - gridMinY) / cellSize).rounded(.down)))
+                    let maxRow = min(rows - 1, Int(((max(a.y, b.y) + spot.radius + 1 - gridMinY) / cellSize).rounded(.down)))
+                    guard minColumn <= maxColumn, minRow <= maxRow else { continue }
+                    for row in minRow...maxRow {
+                        for column in minColumn...maxColumn {
+                            cells[row * columns + column].append(index)
+                        }
+                    }
+                }
+            }
+            self.cells = cells
+        }
+
+        /// Distance to the nearest part of the path, exact within the
+        /// radius (farther points may report infinity).
+        func distance(to point: PixelPoint) -> Double {
+            guard path.count > 1 else {
+                guard let first = path.first else { return .infinity }
+                return hypot(point.x - first.x, point.y - first.y)
+            }
+            let column = Int(((point.x - gridMinX) / cellSize).rounded(.down))
+            let row = Int(((point.y - gridMinY) / cellSize).rounded(.down))
+            guard column >= 0, column < columns, row >= 0, row < rows else { return .infinity }
+            var best = Double.infinity
+            for index in cells[row * columns + column] {
+                best = min(best, HealGeometry.distance(from: point, toSegment: path[index - 1], path[index]))
+            }
+            return best
+        }
+
+        /// Half-open pixel runs per row whose centres lie within the radius.
+        func spans(within bounds: PixelRect) -> [(y: Int, minX: Int, maxX: Int)] {
+            let xs = path.map(\.x)
+            let ys = path.map(\.y)
+            let minY = max(bounds.minY, Int(((ys.min() ?? 0) - radius - 1).rounded(.down)))
+            let maxY = min(bounds.maxY, Int(((ys.max() ?? 0) + radius + 1).rounded(.up)))
+            guard minY < maxY, !xs.isEmpty else { return [] }
+            var result: [(y: Int, minX: Int, maxX: Int)] = []
+            var pieces: [(Double, Double)] = []
+            for y in minY..<maxY {
+                let center = Double(y) + 0.5
+                pieces.removeAll(keepingCapacity: true)
+                if path.count == 1 {
+                    if let piece = Self.disc(path[0], radius: radius, row: center) { pieces.append(piece) }
+                } else {
+                    for index in 1..<path.count {
+                        if let piece = Self.capsule(path[index - 1], path[index], radius: radius, row: center) {
+                            pieces.append(piece)
+                        }
+                    }
+                }
+                guard !pieces.isEmpty else { continue }
+                pieces.sort { $0.0 < $1.0 }
+                var current = pieces[0]
+                func emit(_ piece: (Double, Double)) {
+                    // Pixel x is covered when its centre x + 0.5 is inside.
+                    let first = max(bounds.minX, Int((piece.0 - 0.5).rounded(.up)))
+                    let last = min(bounds.maxX - 1, Int((piece.1 - 0.5).rounded(.down)))
+                    if first <= last { result.append((y, first, last + 1)) }
+                }
+                for piece in pieces.dropFirst() {
+                    if piece.0 <= current.1 + 1 {
+                        current.1 = max(current.1, piece.1)
+                    } else {
+                        emit(current)
+                        current = piece
+                    }
+                }
+                emit(current)
+            }
+            return result
+        }
+
+        static func disc(_ center: PixelPoint, radius: Double, row: Double) -> (Double, Double)? {
+            let dy = row - center.y
+            guard abs(dy) <= radius else { return nil }
+            let half = (radius * radius - dy * dy).squareRoot()
+            return (center.x - half, center.x + half)
+        }
+
+        /// The row's run through a capsule (disc at each end plus the band
+        /// between); a capsule is convex, so the pieces form one run.
+        static func capsule(_ a: PixelPoint, _ b: PixelPoint, radius: Double, row: Double) -> (Double, Double)? {
+            var low = Double.infinity
+            var high = -Double.infinity
+            for piece in [disc(a, radius: radius, row: row), disc(b, radius: radius, row: row)].compactMap({ $0 }) {
+                low = min(low, piece.0)
+                high = max(high, piece.1)
+            }
+            let vx = b.x - a.x
+            let vy = b.y - a.y
+            let length = hypot(vx, vy)
+            if length > 1e-9 {
+                // t(x) = ((x - ax)vx + (row - ay)vy) / L² in [0, 1] and
+                // s(x) = (-(x - ax)vy + (row - ay)vx) / L in [-R, R].
+                func interval(slope: Double, intercept: Double, lower: Double, upper: Double) -> (Double, Double)? {
+                    if abs(slope) < 1e-12 {
+                        return intercept >= lower && intercept <= upper ? (-Double.infinity, Double.infinity) : nil
+                    }
+                    let x0 = (lower - intercept) / slope
+                    let x1 = (upper - intercept) / slope
+                    return (min(x0, x1), max(x0, x1))
+                }
+                let dy = row - a.y
+                if let along = interval(slope: vx / (length * length), intercept: (-a.x * vx + dy * vy) / (length * length), lower: 0, upper: 1),
+                   let across = interval(slope: -vy / length, intercept: (a.x * vy + dy * vx) / length, lower: -radius, upper: radius) {
+                    let bandLow = max(along.0, across.0)
+                    let bandHigh = min(along.1, across.1)
+                    if bandLow <= bandHigh {
+                        low = min(low, bandLow)
+                        high = max(high, bandHigh)
+                    }
+                }
+            }
+            return low <= high ? (low, high) : nil
         }
     }
 
@@ -554,19 +714,51 @@ public enum HealSpotRenderer {
         var fallback: SIMD3<Double>
         var smoothing: Double
         var reach: Double
+        /// Sample indices binned by `reach`, so a long stroke only weighs
+        /// the samples near each pixel. Empty when every sample counts.
+        private var bins: [Int: [Int]] = [:]
+
+        init(points: [PixelPoint], logGains: [SIMD3<Double>], fallback: SIMD3<Double>, smoothing: Double, reach: Double) {
+            self.points = points
+            self.logGains = logGains
+            self.fallback = fallback
+            self.smoothing = smoothing
+            self.reach = reach
+            if reach.isFinite, reach > 0 {
+                for (index, sample) in points.enumerated() {
+                    bins[Self.key(Int((sample.x / reach).rounded(.down)), Int((sample.y / reach).rounded(.down))), default: []].append(index)
+                }
+            }
+        }
+
+        private static func key(_ column: Int, _ row: Int) -> Int {
+            column &* 73_856_093 ^ row &* 19_349_663
+        }
 
         func gain(at point: PixelPoint) -> SIMD3<Double> {
             var sum = SIMD3<Double>(repeating: 0)
             var total = 0.0
             let reachSquared = reach * reach
-            for (index, sample) in points.enumerated() {
+            func add(_ index: Int) {
+                let sample = points[index]
                 let dx = sample.x - point.x
                 let dy = sample.y - point.y
                 let distanceSquared = dx * dx + dy * dy
-                guard distanceSquared <= reachSquared else { continue }
+                guard distanceSquared <= reachSquared else { return }
                 let weight = 1 / (distanceSquared + smoothing)
                 sum += logGains[index] * weight
                 total += weight
+            }
+            if bins.isEmpty {
+                for index in points.indices { add(index) }
+            } else {
+                let column = Int((point.x / reach).rounded(.down))
+                let row = Int((point.y / reach).rounded(.down))
+                for dy in -1...1 {
+                    for dx in -1...1 {
+                        for index in bins[Self.key(column + dx, row + dy)] ?? [] { add(index) }
+                    }
+                }
             }
             let logGain = total > 0 ? sum / total : fallback
             return SIMD3(exp(logGain.x), exp(logGain.y), exp(logGain.z))
@@ -770,6 +962,22 @@ public enum HealSourceFinder {
     }
 
     static func interiorSamples(for spot: HealPixelSpot) -> [PixelPoint] {
+        if spot.path.count > 1 {
+            // Along the stroke and across it, without scanning its bounds.
+            let along = HealGeometry.resampled(spot.path, spacing: max(0.75, spot.radius / 2))
+            var samples: [PixelPoint] = []
+            for (index, point) in along.enumerated() {
+                let previous = along[max(0, index - 1)]
+                let next = along[min(along.count - 1, index + 1)]
+                let length = max(1e-9, hypot(next.x - previous.x, next.y - previous.y))
+                let nx = -(next.y - previous.y) / length
+                let ny = (next.x - previous.x) / length
+                for offset in [-0.6, 0, 0.6] {
+                    samples.append(PixelPoint(x: point.x + nx * spot.radius * offset, y: point.y + ny * spot.radius * offset))
+                }
+            }
+            return thinned(samples, maximum: 160)
+        }
         let step = max(0.75, spot.radius / 3.5)
         let xs = spot.path.map(\.x)
         let ys = spot.path.map(\.y)

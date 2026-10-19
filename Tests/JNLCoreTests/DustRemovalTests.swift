@@ -427,4 +427,121 @@ struct DustRemovalTests {
         #expect(pasted[0].points == spot.points && pasted[0].source == spot.source)
         #expect(!AdjustmentSyncGroups.standard.contains(.healSpots))
     }
+
+    @Test("A stroke repairs exactly the pixels within its radius")
+    func strokeCoverageIsExact() {
+        var raster = scene(width: 220, height: 140, seed: 17, grain: 0.03)
+        let original = raster
+        let path = (0..<40).map { index -> PixelPoint in
+            let t = Double(index) / 39
+            return PixelPoint(x: 20 + 180 * t, y: 70 + 40 * sin(t * 2 * Double.pi))
+        }
+        let stroke = HealPixelSpot(path: path, radius: 4.5, offsetX: 0, offsetY: -60, feather: 0, mode: .clone)
+        HealSpotRenderer.apply([stroke], to: &raster)
+        for y in 0..<raster.height {
+            for x in 0..<raster.width {
+                let center = PixelPoint(x: Double(x) + 0.5, y: Double(y) + 0.5)
+                var distance = Double.infinity
+                for index in 1..<path.count {
+                    let a = path[index - 1]
+                    let b = path[index]
+                    let vx = b.x - a.x
+                    let vy = b.y - a.y
+                    let t = min(1, max(0, ((center.x - a.x) * vx + (center.y - a.y) * vy) / (vx * vx + vy * vy)))
+                    distance = min(distance, hypot(center.x - (a.x + t * vx), center.y - (a.y + t * vy)))
+                }
+                let changed = rgb(raster, x, y) != rgb(original, x, y)
+                if distance < stroke.radius - 0.01 {
+                    #expect(changed, "pixel (\(x), \(y)) inside the stroke was not repaired")
+                } else if distance >= stroke.radius {
+                    #expect(!changed, "pixel (\(x), \(y)) outside the stroke changed")
+                }
+            }
+        }
+    }
+
+    @Test("A long stroke heals quickly and stops when cancelled")
+    func longStrokeCost() {
+        var raster = scene(width: 1600, height: 160, seed: 23, grain: 0.01)
+        let path = (0..<HealSpot.maximumPathPoints).map { index -> PixelPoint in
+            let t = Double(index) / Double(HealSpot.maximumPathPoints - 1)
+            return PixelPoint(x: 20 + 1560 * t, y: 80 + 30 * sin(t * 12))
+        }
+        let stroke = HealPixelSpot(path: path, radius: 5, offsetX: 0, offsetY: 24)
+        let started = Date()
+        HealSpotRenderer.apply([stroke], to: &raster)
+        #expect(Date().timeIntervalSince(started) < 5)
+        var untouched = scene(width: 200, height: 100)
+        let before = untouched.pixels
+        HealSpotRenderer.apply([HealPixelSpot(path: [PixelPoint(x: 100, y: 50)], radius: 6, offsetX: 20)], to: &untouched, isCancelled: { true })
+        #expect(untouched.pixels == before)
+    }
+
+    @Test("A long infrared hair becomes consecutive strokes, none of it dropped")
+    func longHairIsNotTruncated() {
+        let width = 1400
+        let height = 240
+        var random = SplitMix64(state: 77)
+        var plane = (0..<(width * height)).map { _ in Float(0.86 * (1 + 0.006 * random.gaussian())) }
+        func hairY(_ x: Double) -> Double { 120 + 70 * sin(x / 90) }
+        for x in 30..<1370 {
+            let y = Int(hairY(Double(x)))
+            for dy in 0...1 { plane[(y + dy) * width + x] = 0.4 }
+        }
+        let defects = DustDetector.detect(
+            plane: plane,
+            width: width,
+            height: height,
+            options: DustDetectionOptions(channel: .infrared)
+        )
+        let strokes = defects.filter { $0.path.count > 1 }
+        #expect(strokes.count >= 2)
+        #expect(strokes.allSatisfy { $0.path.count <= HealSpot.maximumPathPoints })
+        var uncovered = 0
+        for x in stride(from: 40, to: 1360, by: 5) {
+            let point = PixelPoint(x: Double(x) + 0.5, y: hairY(Double(x)) + 1)
+            let covered = defects.contains { defect in
+                HealPixelSpot(path: defect.path, radius: defect.radius).distance(to: point) <= defect.radius + 0.5
+            }
+            if !covered { uncovered += 1 }
+        }
+        #expect(uncovered == 0)
+    }
+
+    @Test("Infrared that shows the picture (silver film) is not trusted as a dust map")
+    func silverInfraredIsRejected() {
+        let width = 240
+        let height = 180
+        var random = SplitMix64(state: 5)
+        var picture = [Float](repeating: 0, count: width * height)
+        var dyeInfrared = [Float](repeating: 0, count: width * height)
+        for y in 0..<height {
+            for x in 0..<width {
+                // A real scene: shapes and gradients, under shared banding.
+                let banding = 1 + 0.03 * sin(Double(y) / 11)
+                var density = 0.3 + 0.4 * Double(x) / Double(width)
+                if hypot(Double(x) - 70, Double(y) - 60) < 30 { density += 0.5 }
+                if x > 140, x < 210, y > 100, y < 160 { density -= 0.25 }
+                if (x / 12 + y / 12) % 2 == 0, y < 40 { density += 0.2 }
+                let transmission = pow(10, -density) * banding
+                picture[y * width + x] = Float(transmission * (1 + 0.01 * random.gaussian()))
+                dyeInfrared[y * width + x] = Float(0.86 * banding * (1 + 0.008 * random.gaussian()))
+            }
+        }
+        let silverInfrared = picture.map { $0 * 0.95 }
+        #expect(DustDetector.isInfraredChannel(silverInfrared, width: width, height: height))
+        #expect(DustDetector.infraredShowsPicture(infrared: silverInfrared, luminance: picture, width: width, height: height))
+        #expect(!DustDetector.infraredShowsPicture(infrared: dyeInfrared, luminance: picture, width: width, height: height))
+    }
+
+    @Test("Proposed spots decode as applied by default and keep their state")
+    func proposalsRoundTrip() throws {
+        var spot = HealSpot(points: [NormalizedPoint(x: 0.3, y: 0.3)], origin: .automatic, isEnabled: false)
+        #expect(!spot.clamped.isEnabled)
+        let restored = try JSONDecoder().decode(HealSpot.self, from: JSONEncoder().encode(spot))
+        #expect(!restored.isEnabled)
+        spot.isEnabled = true
+        let legacy = try JSONDecoder().decode(HealSpot.self, from: Data(#"{"points":[{"x":0.5,"y":0.5}]}"#.utf8))
+        #expect(legacy.isEnabled)
+    }
 }

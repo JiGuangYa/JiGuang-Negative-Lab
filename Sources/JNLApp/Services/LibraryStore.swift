@@ -5608,8 +5608,9 @@ extension LibraryStore {
             : "已清除全部除尘点"
     }
 
-    /// Detects dust automatically (infrared channel when the scan has one)
-    /// and repairs every find as an editable spot.
+    /// Detects dust automatically. With a trustworthy infrared channel the
+    /// finds are repaired at once; visible-light finds are proposals to
+    /// review and apply.
     func detectDust() {
         guard canEditHealSpots, let asset = selectedAsset, !isDetectingDust else { return }
         guard !refuseDuringBatch("自动除尘") else { return }
@@ -5621,6 +5622,7 @@ extension LibraryStore {
         let flatField = flatFieldProfile(for: asset)
         let area = healSourceArea
         let sensitivity = dustDetectionSensitivity
+        let sourceAspect = previewCoordinateMapper.sourceAspect
         isDetectingDust = true
         statusMessage = metadata.mayHaveInfraredChannel ? "正在读取红外通道检测灰尘…" : "正在检测灰尘与划痕…"
         dustDetectionTask?.cancel()
@@ -5637,33 +5639,97 @@ extension LibraryStore {
                     searchArea: area,
                     existing: existing
                 )
-                guard !Task.isCancelled,
-                      selectedAssetID == asset.id,
-                      let current = self.asset(withID: asset.id),
-                      current.adjustments.resolvedHealSpots == existing
-                else { return }
-                let channelName = result.channel == .infrared ? "红外通道" : "可见光"
-                guard !result.spots.isEmpty else {
-                    statusMessage = "\(channelName)未发现明显灰尘"
+                guard !Task.isCancelled, generation == dustDetectionGeneration else { return }
+                guard selectedAssetID == asset.id, let current = self.asset(withID: asset.id) else { return }
+                // Spots added or removed meanwhile stay; finds they already
+                // cover are skipped.
+                let currentSpots = current.adjustments.resolvedHealSpots
+                let fresh = result.spots.filter { find in
+                    !currentSpots.contains { Self.healSpot($0, covers: find, sourceAspect: sourceAspect) }
+                }
+                let added = Array(fresh.prefix(max(0, HealSpot.maximumCount - currentSpots.count)))
+                guard !added.isEmpty else {
+                    statusMessage = result.infraredShowsPicture
+                        ? "红外通道显示的是画面本身（黑白银盐胶片），可见光未发现明显灰尘"
+                        : result.channel == .infrared ? "红外通道未发现新的灰尘" : "未发现明显灰尘"
                     return
                 }
-                let added = Array(result.spots.prefix(HealSpot.maximumCount - existing.count))
-                guard registerUndo(result.channel == .infrared ? "红外除尘" : "自动除尘") else { return }
+                let actionName = result.channel == .infrared ? "红外除尘" : "检测灰尘候选"
+                guard registerUndo(actionName) else { return }
                 mutateAsset(asset.id) { stored in
-                    stored.adjustments.healSpots = existing + added
+                    stored.adjustments.healSpots = stored.adjustments.resolvedHealSpots + added
                     stored.isEdited = true
                 }
                 if spatialEditingMode != .healSpots { beginHealSpotEditing() }
                 selectedHealSpotID = nil
                 schedulePreviewRender()
-                statusMessage = "\(channelName)检测并修复了 \(added.count) 处；可逐个检查或删除"
+                if result.channel == .infrared {
+                    statusMessage = "红外通道检测并修复了 \(added.count) 处；可逐个检查或删除"
+                } else if result.infraredShowsPicture {
+                    statusMessage = "红外通道显示的是画面本身（黑白银盐胶片不透红外），已改用可见光检测：\(added.count) 处候选待确认"
+                } else {
+                    statusMessage = "可见光检测到 \(added.count) 处候选（橙色虚线，尚未修复）；检查后点“应用候选”"
+                }
             } catch {
                 if error is CancellationError || Task.isCancelled { return }
-                guard selectedAssetID == asset.id else { return }
+                guard generation == dustDetectionGeneration, selectedAssetID == asset.id else { return }
                 showingError = error.localizedDescription
                 statusMessage = "自动除尘失败"
             }
         }
+    }
+
+    /// Proposed spots awaiting review on the selected photo.
+    var healProposalCount: Int {
+        selectedAsset?.adjustments.resolvedHealSpots.filter { !$0.isEnabled }.count ?? 0
+    }
+
+    /// Applies every proposed spot.
+    func acceptHealProposals() {
+        guard healProposalCount > 0, registerUndo("应用除尘候选") else { return }
+        let count = healProposalCount
+        mutateSelectedAsset { asset in
+            asset.adjustments.healSpots = asset.adjustments.resolvedHealSpots.map { spot in
+                var accepted = spot
+                accepted.isEnabled = true
+                return accepted
+            }
+            asset.isEdited = true
+        }
+        schedulePreviewRender()
+        statusMessage = "已应用 \(count) 处除尘候选"
+    }
+
+    /// Discards every proposed spot.
+    func discardHealProposals() {
+        guard healProposalCount > 0, registerUndo("丢弃除尘候选") else { return }
+        let count = healProposalCount
+        mutateSelectedAsset { asset in
+            let kept = asset.adjustments.resolvedHealSpots.filter(\.isEnabled)
+            asset.adjustments.healSpots = kept.isEmpty ? nil : kept
+            asset.isEdited = true
+        }
+        if let id = selectedHealSpotID, selectedAsset?.adjustments.resolvedHealSpots.contains(where: { $0.id == id }) != true {
+            selectedHealSpotID = nil
+        }
+        schedulePreviewRender()
+        statusMessage = "已丢弃 \(count) 处除尘候选"
+    }
+
+    /// Applies or withdraws the selected spot (proposals start withdrawn).
+    func setSelectedHealSpotEnabled(_ enabled: Bool) {
+        guard let id = selectedHealSpotID else { return }
+        updateHealSpot(id, actionName: enabled ? "应用除尘点" : "停用除尘点") { $0.isEnabled = enabled }
+    }
+
+    /// Whether `spot` already repairs where `find` is, measured in pixels of
+    /// a frame whose width / height is `sourceAspect`.
+    private static func healSpot(_ spot: HealSpot, covers find: HealSpot, sourceAspect: Double) -> Bool {
+        let width = 1_000 * max(1, sourceAspect)
+        let height = width / max(0.000_1, sourceAspect)
+        let repaired = spot.pixelSpot(imageWidth: Int(width), imageHeight: Int(height))
+        let candidate = find.pixelSpot(imageWidth: Int(width), imageHeight: Int(height))
+        return candidate.path.allSatisfy { repaired.distance(to: $0) <= repaired.radius }
     }
 
     func cancelDustTasks() {
@@ -5674,14 +5740,10 @@ extension LibraryStore {
         pendingHealSpots.removeAll()
     }
 
-    /// Brush size steps for the [ and ] keys.
+    /// The [ and ] keys size the brush for new spots (the selected spot
+    /// keeps its own radius slider).
     func stepHealBrushRadius(larger: Bool) {
-        let factor = larger ? 1.25 : 0.8
-        if let spot = selectedHealSpot {
-            setSelectedHealSpotRadius(spot.radius * factor)
-        } else {
-            healBrushRadius = HealSpot.clampedRadius(healBrushRadius * factor)
-        }
+        healBrushRadius = HealSpot.clampedRadius(healBrushRadius * (larger ? 1.25 : 0.8))
     }
 
     private func updateHealSpot(_ id: UUID, actionName: String, _ mutation: (inout HealSpot) -> Void) {
@@ -5746,27 +5808,28 @@ extension LibraryStore {
         if renderedPreviewGeometry.isCropFrame, let size = previewImage?.size, size.height > 0 {
             return Double(size.width / size.height)
         }
-        guard metadata.pixelWidth > 0, metadata.pixelHeight > 0 else { return 1.5 }
+        guard let frame = cropFramePixelSize, frame.height > 0 else { return 1.5 }
+        return Double(frame.width / frame.height)
+    }
+
+    /// Pixel size of that picture at full resolution, when known: the
+    /// aperture of the oriented scan, then the straighten/keystone crop
+    /// computed for the aperture's own aspect, as the export renders it.
+    var cropFramePixelSize: CGSize? {
+        let width = metadata.orientedPixelWidth > 0 ? metadata.orientedPixelWidth : metadata.pixelWidth
+        let height = metadata.orientedPixelHeight > 0 ? metadata.orientedPixelHeight : metadata.pixelHeight
+        guard width > 0, height > 0 else { return nil }
         let aperture = (selectedAsset?.isConverted == true ? effectiveFilmAperture : nil)
             ?? NormalizedRect(x: 0, y: 0, width: 1, height: 1)
         let turns = ((selectedAsset?.adjustments.rotationQuarterTurns ?? 0) % 4 + 4) % 4
         // `metadata` is already oriented; the aperture is in source axes.
-        let widthFraction = turns % 2 == 0 ? aperture.width : aperture.height
-        let heightFraction = turns % 2 == 0 ? aperture.height : aperture.width
-        return Double(metadata.pixelWidth) * widthFraction / max(1, Double(metadata.pixelHeight) * heightFraction)
-    }
-
-    /// Pixel size of that picture at full resolution, when known.
-    var cropFramePixelSize: CGSize? {
-        guard metadata.pixelWidth > 0, metadata.pixelHeight > 0 else { return nil }
-        let aperture = (selectedAsset?.isConverted == true ? effectiveFilmAperture : nil)
-            ?? NormalizedRect(x: 0, y: 0, width: 1, height: 1)
-        let turns = ((selectedAsset?.adjustments.rotationQuarterTurns ?? 0) % 4 + 4) % 4
-        let widthFraction = turns % 2 == 0 ? aperture.width : aperture.height
-        let heightFraction = turns % 2 == 0 ? aperture.height : aperture.width
+        let frameWidth = Double(width) * (turns % 2 == 0 ? aperture.width : aperture.height)
+        let frameHeight = Double(height) * (turns % 2 == 0 ? aperture.height : aperture.width)
+        guard frameWidth > 0, frameHeight > 0 else { return nil }
+        let scale = selectedAsset?.adjustments.geometryCorrection(aspect: frameWidth / frameHeight).cropScale ?? 1
         return CGSize(
-            width: Double(metadata.pixelWidth) * widthFraction,
-            height: Double(metadata.pixelHeight) * heightFraction
+            width: (frameWidth * scale).rounded(.down),
+            height: (frameHeight * scale).rounded(.down)
         )
     }
 

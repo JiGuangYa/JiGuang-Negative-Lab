@@ -1960,6 +1960,29 @@ struct InspectorView: View {
                 set: { store.dustDetectionSensitivity = $0 }
             )
 
+            if store.healProposalCount > 0 {
+                VStack(alignment: .leading, spacing: 7) {
+                    Label("\(store.healProposalCount) 处候选尚未修复", systemImage: "sparkle.magnifyingglass")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.orange)
+                    Text("可见光检测分不清灰尘与细小高光，请在大图上检查橙色虚线圈：点选可单独应用或删除。")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(AppTheme.tertiaryLabel)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 7) {
+                        Button("应用候选") { store.acceptHealProposals() }
+                            .buttonStyle(.glassProminent)
+                            .controlSize(.small)
+                        Button("丢弃候选") { store.discardHealProposals() }
+                            .buttonStyle(.glass)
+                            .controlSize(.small)
+                    }
+                }
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .jnlPanel(cornerRadius: 9)
+            }
+
             if let spot = store.selectedHealSpot {
                 selectedHealSpotPanel(spot)
             }
@@ -1996,7 +2019,7 @@ struct InspectorView: View {
                 )
                 .font(.system(size: 11, weight: .semibold))
                 Spacer()
-                Text(spot.isSourceManual ? "手动取样" : spot.origin.isDetected ? "自动检测" : "自动取样")
+                Text(!spot.isEnabled ? "候选" : spot.isSourceManual ? "手动取样" : spot.origin.isDetected ? "自动检测" : "自动取样")
                     .font(.system(size: 10))
                     .foregroundStyle(AppTheme.tertiaryLabel)
                 Button(role: .destructive) {
@@ -2009,6 +2032,14 @@ struct InspectorView: View {
                 .help("删除所选除尘点（⌫）")
                 .accessibilityLabel("删除所选除尘点")
             }
+
+            Toggle("应用此除尘点", isOn: Binding(
+                get: { spot.isEnabled },
+                set: { store.setSelectedHealSpotEnabled($0) }
+            ))
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .font(.system(size: 11, weight: .medium))
 
             Picker("方式", selection: Binding(
                 get: { spot.mode },

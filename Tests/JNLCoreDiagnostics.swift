@@ -187,6 +187,7 @@ struct JNLCoreDiagnostics {
         try await verifyGeometryCorrectionAlignment()
         try await verifyDustRemovalAndCrop()
         try await verifyCropWithFilmEdge()
+        try await verifyHealParityAcrossSizes()
         try await verifyColorChartCalibrationParity()
         try verifyFlatFieldRowOrderContract()
         try await verifyFlatFieldEXIFOrientationContract()
@@ -1988,6 +1989,144 @@ struct JNLCoreDiagnostics {
         print(String(
             format: "✓ Ektar 红外除尘：%d 处，可见光灰尘对比 %.3f → %.3f，用时 %.2f s",
             result.spots.count, dipBefore, dipAfter, seconds
+        ))
+    }
+
+    /// Spots are resolution independent: a preview, a full-size export and
+    /// a render of a smaller decode of the same scan (as RAW previews
+    /// decode) heal the same content, and a proposed spot never renders.
+    private static func verifyHealParityAcrossSizes() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("JNLHealParity-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let width = 2_400
+        let height = 1_600
+        let dust = (x: 0.41, y: 0.37)
+        var pixels = [UInt8](repeating: 255, count: width * height * 4)
+        for row in 0..<height {
+            for column in 0..<width {
+                let offset = (row * width + column) * 4
+                let shade = UInt8(120 + 90 * column / width)
+                pixels[offset] = shade
+                pixels[offset + 1] = UInt8(Int(shade) * 9 / 10)
+                pixels[offset + 2] = UInt8(Int(shade) * 8 / 10)
+                if hypot(Double(column) + 0.5 - dust.x * Double(width), Double(row) + 0.5 - dust.y * Double(height)) < 14 {
+                    pixels[offset] = 10
+                    pixels[offset + 1] = 10
+                    pixels[offset + 2] = 10
+                }
+            }
+        }
+        let sourceURL = folder.appendingPathComponent("large.png")
+        try writeRGBA8PNG(pixels, width: width, height: height, to: sourceURL)
+
+        var asset = FilmAsset(url: sourceURL)
+        asset.adjustments = .neutral
+        let spotCenter = NormalizedPoint(x: dust.x, y: 1 - dust.y)
+        asset.adjustments.healSpots = [HealSpot(
+            points: [spotCenter],
+            radius: 20.0 / Double(height),
+            source: NormalizedPoint(x: dust.x, y: 1 - dust.y - 0.05)
+        )]
+        let pipeline = ImagePipeline()
+        let preview = try await pipeline.preview(for: asset, maxDimension: 600)
+        try require(preview.image.width == 600, "预览尺寸异常：\(preview.image.width)")
+        let exportURL = folder.appendingPathComponent("full.tif")
+        try await pipeline.export(asset: asset, to: exportURL, recipe: ExportRecipe(format: .tiff))
+        let exported = try readImage(exportURL)
+        try require(exported.width == width, "全尺寸导出尺寸异常")
+        func isDust(_ r: UInt8, _ g: UInt8, _ b: UInt8) -> Bool { r < 60 && g < 60 && b < 60 }
+        let previewDust = try centroid(of: preview.image, where: isDust).count
+        let exportDust = try centroid(of: exported, where: isDust).count
+        try require(previewDust == 0, "预览仍有灰尘")
+        try require(exportDust == 0, "全尺寸导出仍有灰尘")
+
+        // The export scaled down to the preview size matches the preview.
+        let previewPixels = try rgbaPixels(preview.image)
+        var scaled = [UInt8](repeating: 0, count: preview.image.width * preview.image.height * 4)
+        guard let context = CGContext(
+            data: &scaled,
+            width: preview.image.width,
+            height: preview.image.height,
+            bitsPerComponent: 8,
+            bytesPerRow: preview.image.width * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { throw DiagnosticFailure.failed("无法缩放导出图") }
+        context.interpolationQuality = .high
+        context.draw(exported, in: CGRect(x: 0, y: 0, width: preview.image.width, height: preview.image.height))
+        var total = 0
+        var worstNearSpot = 0
+        let spotX = dust.x * Double(preview.image.width)
+        let spotY = dust.y * Double(preview.image.height)
+        for row in 0..<preview.image.height {
+            for column in 0..<preview.image.width {
+                let index = (row * preview.image.width + column) * 4
+                let difference = (0..<3).map { abs(Int(previewPixels[index + $0]) - Int(scaled[index + $0])) }.max() ?? 0
+                total += difference
+                if hypot(Double(column) + 0.5 - spotX, Double(row) + 0.5 - spotY) < 8 {
+                    worstNearSpot = max(worstNearSpot, difference)
+                }
+            }
+        }
+        let mean = Double(total) / Double(preview.image.width * preview.image.height)
+        try require(mean < 1.5, "预览与全尺寸导出平均差 \(mean)")
+        try require(worstNearSpot <= 12, "除尘处预览与导出相差 \(worstNearSpot)")
+
+        // The same scan decoded at a quarter of the size heals the same
+        // content with the same normalized spot.
+        let smallWidth = width / 4
+        let smallHeight = height / 4
+        var smallPixels = [UInt8](repeating: 0, count: smallWidth * smallHeight * 4)
+        guard let smallContext = CGContext(
+            data: &smallPixels,
+            width: smallWidth,
+            height: smallHeight,
+            bitsPerComponent: 8,
+            bytesPerRow: smallWidth * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { throw DiagnosticFailure.failed("无法缩小测试图") }
+        smallContext.interpolationQuality = .high
+        smallContext.draw(try readImage(sourceURL), in: CGRect(x: 0, y: 0, width: smallWidth, height: smallHeight))
+        let smallURL = folder.appendingPathComponent("small.png")
+        try writeRGBA8PNG(smallPixels, width: smallWidth, height: smallHeight, to: smallURL)
+        var smallAsset = asset
+        smallAsset.url = smallURL
+        smallAsset.filename = smallURL.lastPathComponent
+        let smallPreview = try await pipeline.preview(for: smallAsset, maxDimension: 600)
+        try require(smallPreview.image.width == preview.image.width, "小尺寸解码预览尺寸异常")
+        let smallDust = try centroid(of: smallPreview.image, where: isDust).count
+        try require(smallDust == 0, "小尺寸解码仍有灰尘")
+        let smallRender = try rgbaPixels(smallPreview.image)
+        var worstSmall = 0
+        for row in 0..<preview.image.height {
+            for column in 0..<preview.image.width
+            where hypot(Double(column) + 0.5 - spotX, Double(row) + 0.5 - spotY) < 8 {
+                let index = (row * preview.image.width + column) * 4
+                let difference = (0..<3).map { abs(Int(smallRender[index + $0]) - Int(scaled[index + $0])) }.max() ?? 0
+                worstSmall = max(worstSmall, difference)
+            }
+        }
+        try require(worstSmall <= 14, "小尺寸解码的除尘结果与全尺寸导出相差 \(worstSmall)")
+
+        // A proposal is drawn for review but never rendered.
+        var proposed = asset
+        proposed.adjustments.healSpots = proposed.adjustments.healSpots?.map { spot in
+            var proposal = spot
+            proposal.isEnabled = false
+            return proposal
+        }
+        var plain = asset
+        plain.adjustments.healSpots = nil
+        let proposalRender = try rgbaPixels(try await pipeline.preview(for: proposed, maxDimension: 600).image)
+        let plainRender = try rgbaPixels(try await pipeline.preview(for: plain, maxDimension: 600).image)
+        try require(proposalRender == plainRender, "候选除尘点不应参与渲染")
+        print(String(
+            format: "✓ 除尘与分辨率无关：预览、全尺寸导出与 1/4 尺寸解码一致（平均差 %.2f，除尘处 ≤ %d / %d）；候选点不渲染",
+            mean, worstNearSpot, worstSmall
         ))
     }
 }

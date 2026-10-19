@@ -53,9 +53,13 @@ struct RenderedFrame: @unchecked Sendable {
 }
 
 /// Dust found by `ImagePipeline.detectDust`, with sources already chosen.
+/// Infrared finds are applied; visible-light finds are proposals.
 struct DustDetectionResult: Sendable {
     var spots: [HealSpot]
     var channel: DustDetectionChannel
+    /// The file has an infrared channel, but it shows the picture (silver
+    /// black-and-white film), so the visible-light search was used.
+    var infraredShowsPicture = false
 }
 
 struct RenderedThumbnail: @unchecked Sendable {
@@ -694,6 +698,8 @@ actor ImagePipeline {
         if turns % 2 == 1 {
             swap(&value.pixelWidth, &value.pixelHeight)
         }
+        value.orientedPixelWidth = value.pixelWidth
+        value.orientedPixelHeight = value.pixelHeight
         if asset.adjustments.hasGeometryCorrection, value.pixelWidth > 0, value.pixelHeight > 0 {
             let scale = asset.adjustments.geometryCorrection(
                 aspect: Double(value.pixelWidth) / Double(value.pixelHeight)
@@ -1435,10 +1441,13 @@ actor ImagePipeline {
         ).cropped(to: extent)
     }
 
-    /// Repairs dust on the linear scan. Each independent cluster of spots
-    /// runs JNLCore's deterministic CPU heal inside the Core Image graph,
-    /// so preview, thumbnails and export share one implementation.
-    private func healed(_ image: CIImage, spots: [HealSpot]) -> CIImage {
+    /// Repairs dust on the linear scan. JNLCore's deterministic CPU heal
+    /// runs inside the Core Image graph — one processor over the bounds of
+    /// all spots, blended in once — so preview, thumbnails and export share
+    /// one implementation.
+    private func healed(_ image: CIImage, spots allSpots: [HealSpot]) -> CIImage {
+        // Proposed (not yet accepted) spots are reviewed, not rendered.
+        let spots = allSpots.filter(\.isEnabled)
         guard !spots.isEmpty else { return image }
         let extent = image.extent
         guard extent.width >= 2, extent.height >= 2, extent.width.isFinite, extent.height.isFinite else {
@@ -1451,38 +1460,36 @@ actor ImagePipeline {
             pixelSpots,
             imageBounds: PixelRect(minX: 0, minY: 0, maxX: width, maxY: height)
         )
-        var output = image
-        let encoder = JSONEncoder()
-        for cluster in clusters {
-            let rect = CGRect(
-                x: extent.minX + CGFloat(cluster.bounds.minX),
-                y: extent.minY + CGFloat(cluster.bounds.minY),
-                width: CGFloat(cluster.bounds.width),
-                height: CGFloat(cluster.bounds.height)
-            )
-            guard let data = try? encoder.encode(cluster.spots),
-                  let patch = try? HealProcessorKernel.apply(
-                    withExtent: rect,
-                    inputs: [image],
-                    arguments: [
-                        HealProcessorKernel.spotsKey: data,
-                        HealProcessorKernel.originKey: CIVector(x: extent.minX, y: extent.minY),
-                        HealProcessorKernel.boundsKey: CIVector(cgRect: rect)
-                    ]
-                  ) else { continue }
-            // Blend through a rectangle mask: a processor kernel's output
-            // composited source-over is sampled clamped beyond its extent
-            // and would smear the patch across the whole frame.
-            let mask = CIImage(color: .white).cropped(to: rect)
-            output = patch.applyingFilter(
-                "CIBlendWithMask",
-                parameters: [
-                    kCIInputBackgroundImageKey: output,
-                    kCIInputMaskImageKey: mask
+        guard let first = clusters.first else { return image }
+        let union = clusters.dropFirst().reduce(first.bounds) { $0.union($1.bounds) }
+        let rect = CGRect(
+            x: extent.minX + CGFloat(union.minX),
+            y: extent.minY + CGFloat(union.minY),
+            width: CGFloat(union.width),
+            height: CGFloat(union.height)
+        )
+        let payload = clusters.map { HealProcessorKernel.Cluster(bounds: $0.bounds, spots: $0.spots) }
+        guard let data = try? JSONEncoder().encode(payload),
+              let patch = try? HealProcessorKernel.apply(
+                withExtent: rect,
+                inputs: [image],
+                arguments: [
+                    HealProcessorKernel.clustersKey: data,
+                    HealProcessorKernel.originKey: CIVector(x: extent.minX, y: extent.minY)
                 ]
-            )
-        }
-        return output.cropped(to: extent)
+              ) else { return image }
+        // Blend through a rectangle mask: a processor kernel's output
+        // composited source-over is sampled clamped beyond its extent and
+        // would smear across the whole frame. Outside the spots the patch
+        // is an exact copy of the scan, so the rectangle's edge is invisible.
+        let mask = CIImage(color: .white).cropped(to: rect)
+        return patch.applyingFilter(
+            "CIBlendWithMask",
+            parameters: [
+                kCIInputBackgroundImageKey: image,
+                kCIInputMaskImageKey: mask
+            ]
+        ).cropped(to: extent)
     }
 
     /// Keystone, then straightening, on the finished oriented frame, cropped
@@ -2072,17 +2079,21 @@ extension ImagePipeline {
         let raster = healRaster(of: visible, region: PixelRect(minX: 0, minY: 0, maxX: width, maxY: height))
         try Task.checkCancellation()
 
+        var luminance = [Float](repeating: 0, count: width * height)
+        for index in luminance.indices {
+            let offset = index * 4
+            luminance[index] = (raster.pixels[offset] + raster.pixels[offset + 1] + raster.pixels[offset + 2]) / 3
+        }
         var channel = DustDetectionChannel.visible
-        var plane: [Float]
+        var plane = luminance
+        var infraredShowsPicture = false
         if let infrared = infraredPlane(for: asset, width: width, height: height),
            DustDetector.isInfraredChannel(infrared, width: width, height: height) {
-            channel = .infrared
-            plane = infrared
-        } else {
-            plane = [Float](repeating: 0, count: width * height)
-            for index in plane.indices {
-                let offset = index * 4
-                plane[index] = (raster.pixels[offset] + raster.pixels[offset + 1] + raster.pixels[offset + 2]) / 3
+            if DustDetector.infraredShowsPicture(infrared: infrared, luminance: luminance, width: width, height: height) {
+                infraredShowsPicture = true
+            } else {
+                channel = .infrared
+                plane = infrared
             }
         }
         try Task.checkCancellation()
@@ -2134,9 +2145,11 @@ extension ImagePipeline {
                 x: candidate.anchor.x + offset.dx / Double(width),
                 y: candidate.anchor.y + offset.dy / Double(height)
             ).clamped()
+            // Without trustworthy infrared, finds are only proposals.
+            spot.isEnabled = channel == .infrared
             spots.append(spot)
         }
-        return DustDetectionResult(spots: spots, channel: channel)
+        return DustDetectionResult(spots: spots, channel: channel, infraredShowsPicture: infraredShowsPicture)
     }
 
     /// Whether the source file has a fourth channel that may hold infrared
@@ -2253,22 +2266,48 @@ extension ImagePipeline {
     }
 }
 
-/// Runs `HealSpotRenderer` for one cluster of spots on the CPU inside the
-/// Core Image graph. Core Image buffers are top row first while
-/// `HealRaster` is bottom-up like Core Image coordinates, so rows are
-/// flipped on the way in and out. The whole cluster is always read, so a
-/// tiled render heals each tile exactly as an untiled one.
+/// Runs `HealSpotRenderer` on the CPU inside the Core Image graph. The
+/// output covers the bounds of all clusters: it is a copy of the scan with
+/// every cluster that touches the requested region healed. Core Image
+/// buffers are top row first while `HealRaster` is bottom-up like Core
+/// Image coordinates, so rows are flipped on the way in and out. Each
+/// cluster is always read whole, so a tiled render heals exactly as an
+/// untiled one.
 private final class HealProcessorKernel: CIImageProcessorKernel {
-    static let spotsKey = "spots"
+    static let clustersKey = "clusters"
     static let originKey = "origin"
-    static let boundsKey = "bounds"
+
+    struct Cluster: Codable {
+        var bounds: PixelRect
+        var spots: [HealPixelSpot]
+    }
 
     override class var outputFormat: CIFormat { .RGBAf }
 
     override class func formatForInput(at input: Int32) -> CIFormat { .RGBAf }
 
+    private static func decode(_ arguments: [String: Any]?) -> (clusters: [Cluster], origin: CGPoint) {
+        let origin = (arguments?[originKey] as? CIVector).map { CGPoint(x: $0.x, y: $0.y) } ?? .zero
+        let clusters = (arguments?[clustersKey] as? Data)
+            .flatMap { try? JSONDecoder().decode([Cluster].self, from: $0) } ?? []
+        return (clusters, origin)
+    }
+
+    private static func rect(_ bounds: PixelRect, origin: CGPoint) -> CGRect {
+        CGRect(
+            x: origin.x + CGFloat(bounds.minX),
+            y: origin.y + CGFloat(bounds.minY),
+            width: CGFloat(bounds.width),
+            height: CGFloat(bounds.height)
+        )
+    }
+
     override class func roi(forInput input: Int32, arguments: [String: Any]?, outputRect: CGRect) -> CGRect {
-        (arguments?[boundsKey] as? CIVector)?.cgRectValue ?? outputRect
+        let (clusters, origin) = decode(arguments)
+        return clusters.reduce(outputRect) { region, cluster in
+            let bounds = rect(cluster.bounds, origin: origin)
+            return bounds.intersects(outputRect) ? region.union(bounds) : region
+        }
     }
 
     override class func process(
@@ -2277,58 +2316,66 @@ private final class HealProcessorKernel: CIImageProcessorKernel {
         output: CIImageProcessorOutput
     ) throws {
         guard let input = inputs?.first else { return }
-        let origin = (arguments?[originKey] as? CIVector).map { CGPoint(x: $0.x, y: $0.y) } ?? .zero
-        let spots = (arguments?[spotsKey] as? Data)
-            .flatMap { try? JSONDecoder().decode([HealPixelSpot].self, from: $0) } ?? []
-
-        // Core Image may hand over much more than the region of interest
-        // (often the whole frame); copy only the cluster.
+        let (clusters, origin) = decode(arguments)
         let inputRegion = input.region
         let inputHeight = max(1, Int(inputRegion.height.rounded()))
         let inputStride = input.bytesPerRow / MemoryLayout<Float>.size
         let inputBase = input.baseAddress.assumingMemoryBound(to: Float.self)
-        let wanted = ((arguments?[boundsKey] as? CIVector)?.cgRectValue ?? output.region)
-            .union(output.region)
-            .intersection(inputRegion)
-        guard !wanted.isNull, wanted.width >= 1, wanted.height >= 1 else { return }
-        let width = max(1, Int(wanted.width.rounded()))
-        let height = max(1, Int(wanted.height.rounded()))
-        let columnOffset = Int((wanted.minX - inputRegion.minX).rounded())
-        // Top-first input rows: the cluster's bottom row sits lowest.
-        let bottomMemoryRow = inputHeight - 1 - Int((wanted.minY - inputRegion.minY).rounded())
-        let rowLength = width * 4
-        var pixels = [Float](repeating: 0, count: width * height * 4)
-        for row in 0..<height {
-            let memoryRow = min(inputHeight - 1, max(0, bottomMemoryRow - row))
-            let from = memoryRow * inputStride + columnOffset * 4
-            for column in 0..<rowLength {
-                pixels[row * rowLength + column] = inputBase[from + column]
-            }
-        }
-        var raster = HealRaster(
-            width: width,
-            height: height,
-            originX: Int((wanted.minX - origin.x).rounded()),
-            originY: Int((wanted.minY - origin.y).rounded()),
-            pixels: pixels
-        )
-        HealSpotRenderer.apply(spots, to: &raster)
-
         let outputRegion = output.region
         let outputWidth = max(1, Int(outputRegion.width.rounded()))
         let outputHeight = max(1, Int(outputRegion.height.rounded()))
         let outputStride = output.bytesPerRow / MemoryLayout<Float>.size
         let outputBase = output.baseAddress.assumingMemoryBound(to: Float.self)
-        let offsetX = Int((outputRegion.minX - wanted.minX).rounded())
-        let offsetY = Int((outputRegion.minY - wanted.minY).rounded())
+
+        // Top-first memory row of an input pixel row given in CI coordinates.
+        func inputRow(_ y: Int) -> Int {
+            min(inputHeight - 1, max(0, inputHeight - 1 - (y - Int(inputRegion.minY.rounded()))))
+        }
+        let inputMinX = Int(inputRegion.minX.rounded())
+        let outputMinX = Int(outputRegion.minX.rounded())
+        let outputMinY = Int(outputRegion.minY.rounded())
+
+        // The scan itself, then each touching cluster healed on top.
+        let outputRowBytes = outputWidth * 4 * MemoryLayout<Float>.size
         for row in 0..<outputHeight {
-            let rasterRow = min(height - 1, max(0, offsetY + outputHeight - 1 - row))
-            for column in 0..<outputWidth {
-                let rasterColumn = min(width - 1, max(0, offsetX + column))
-                let from = (rasterRow * width + rasterColumn) * 4
-                let to = row * outputStride + column * 4
-                for channel in 0..<4 {
-                    outputBase[to + channel] = raster.pixels[from + channel]
+            let y = outputMinY + outputHeight - 1 - row
+            let from = inputRow(y) * inputStride + (outputMinX - inputMinX) * 4
+            (outputBase + row * outputStride).update(from: inputBase + from, count: outputRowBytes / MemoryLayout<Float>.size)
+        }
+        for cluster in clusters {
+            let bounds = rect(cluster.bounds, origin: origin).intersection(inputRegion)
+            guard !bounds.isNull, bounds.intersects(outputRegion) else { continue }
+            let minX = Int(bounds.minX.rounded())
+            let minY = Int(bounds.minY.rounded())
+            let width = max(1, Int(bounds.width.rounded()))
+            let height = max(1, Int(bounds.height.rounded()))
+            var pixels = [Float](repeating: 0, count: width * height * 4)
+            pixels.withUnsafeMutableBufferPointer { buffer in
+                guard let base = buffer.baseAddress else { return }
+                for row in 0..<height {
+                    let from = inputRow(minY + row) * inputStride + (minX - inputMinX) * 4
+                    (base + row * width * 4).update(from: inputBase + from, count: width * 4)
+                }
+            }
+            var raster = HealRaster(
+                width: width,
+                height: height,
+                originX: minX - Int(origin.x.rounded()),
+                originY: minY - Int(origin.y.rounded()),
+                pixels: pixels
+            )
+            HealSpotRenderer.apply(cluster.spots, to: &raster)
+            let overlap = bounds.intersection(outputRegion)
+            let overlapMinX = Int(overlap.minX.rounded())
+            let overlapMinY = Int(overlap.minY.rounded())
+            let overlapWidth = Int(overlap.width.rounded())
+            raster.pixels.withUnsafeBufferPointer { buffer in
+                guard let base = buffer.baseAddress else { return }
+                for y in overlapMinY..<(overlapMinY + Int(overlap.height.rounded())) {
+                    let row = outputMinY + outputHeight - 1 - y
+                    let from = ((y - minY) * width + (overlapMinX - minX)) * 4
+                    (outputBase + row * outputStride + (overlapMinX - outputMinX) * 4)
+                        .update(from: base + from, count: overlapWidth * 4)
                 }
             }
         }

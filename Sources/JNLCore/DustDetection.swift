@@ -71,6 +71,81 @@ public enum DustDetector {
         return median > 0.05 && spread > 0.000_5
     }
 
+    /// Whether a channel that looks like infrared actually shows the
+    /// picture. Silver black-and-white film blocks infrared like visible
+    /// light, so its "infrared" image is the photograph itself and every
+    /// small highlight would look like dust. Compares the local detail of
+    /// both planes (block means minus their smooth trend), so shared
+    /// illumination falloff or scanner banding does not count.
+    public static func infraredShowsPicture(
+        infrared: [Float],
+        luminance: [Float],
+        width: Int,
+        height: Int
+    ) -> Bool {
+        guard width >= 16, height >= 16,
+              infrared.count == width * height, luminance.count == width * height else { return false }
+        let block = max(2, min(width, height) / 48)
+        let columns = width / block
+        let rows = height / block
+        guard columns >= 8, rows >= 8 else { return false }
+        func means(_ plane: [Float]) -> [Double] {
+            var result = [Double](repeating: 0, count: columns * rows)
+            for row in 0..<rows {
+                for column in 0..<columns {
+                    var sum = 0.0
+                    for y in (row * block)..<((row + 1) * block) {
+                        for x in (column * block)..<((column + 1) * block) {
+                            let value = plane[y * width + x]
+                            sum += value.isFinite ? Double(max(0, value)) : 0
+                        }
+                    }
+                    result[row * columns + column] = log(max(1e-5, sum / Double(block * block)))
+                }
+            }
+            return result
+        }
+        func detail(_ values: [Double]) -> [Double] {
+            var result = values
+            for row in 0..<rows {
+                for column in 0..<columns {
+                    var sum = 0.0
+                    var count = 0.0
+                    for dy in -2...2 {
+                        for dx in -2...2 {
+                            let r = row + dy
+                            let c = column + dx
+                            guard r >= 0, r < rows, c >= 0, c < columns else { continue }
+                            sum += values[r * columns + c]
+                            count += 1
+                        }
+                    }
+                    result[row * columns + column] = values[row * columns + column] - sum / count
+                }
+            }
+            return result
+        }
+        let ir = detail(means(infrared))
+        let visible = detail(means(luminance))
+        let meanIR = ir.reduce(0, +) / Double(ir.count)
+        let meanVisible = visible.reduce(0, +) / Double(visible.count)
+        var covariance = 0.0
+        var varianceIR = 0.0
+        var varianceVisible = 0.0
+        for index in ir.indices {
+            let a = ir[index] - meanIR
+            let b = visible[index] - meanVisible
+            covariance += a * b
+            varianceIR += a * a
+            varianceVisible += b * b
+        }
+        guard varianceIR > 0, varianceVisible > 0 else { return false }
+        let correlation = covariance / (varianceIR * varianceVisible).squareRoot()
+        // The infrared detail must also be substantial, not just noise.
+        let spreadIR = (varianceIR / Double(ir.count)).squareRoot()
+        return correlation > 0.5 && spreadIR > 0.02
+    }
+
     /// Closing radius in pixels for a plane of this size: larger than any
     /// dust speck, smaller than picture detail that should never be touched.
     public static func backgroundRadius(width: Int, height: Int) -> Int {
@@ -156,7 +231,13 @@ public enum DustDetector {
                         }
                     }
                 }
-                guard members.count <= maximumArea else { continue }
+                // Large blobs are picture detail, but a hair or scratch may
+                // be long: thin lines are exempt (infrared only).
+                if members.count > maximumArea {
+                    guard options.channel == .infrared,
+                          isThinLine(members, width: width, maximumThickness: Double(2 * radius + 1))
+                    else { continue }
+                }
                 let depth = median - members.reduce(0.0) { $0 + Double(ratio[$1]) } / Double(members.count)
                 // A lone pixel must be well clear of the noise to count.
                 if members.count == 1, median - Double(strongest) < strongDepth * 1.6 { continue }
@@ -220,28 +301,15 @@ public enum DustDetector {
         }
         meanX /= count
         meanY /= count
-        var xx = 0.0
-        var yy = 0.0
-        var xy = 0.0
         var farthest = 0.0
         for index in members {
             let dx = Double(index % width) + 0.5 - meanX
             let dy = Double(index / width) + 0.5 - meanY
-            xx += dx * dx
-            yy += dy * dy
-            xy += dx * dy
             farthest = max(farthest, dx * dx + dy * dy)
         }
-        xx /= count
-        yy /= count
-        xy /= count
-        let trace = xx + yy
-        let root = ((xx - yy) * (xx - yy) / 4 + xy * xy).squareRoot()
-        let major = max(0, trace / 2 + root)
-        let minor = max(0, trace / 2 - root)
-        let length = (12 * major).squareRoot()
-        let thickness = max(1, (12 * minor).squareRoot())
         let spread = farthest.squareRoot() + 0.5
+        let thickness = Double(lineThickness(members, width: width))
+        let length = count / thickness
 
         guard allowStrokes, length >= 8, length >= 3.5 * thickness else {
             return [DustDefect(
@@ -286,15 +354,82 @@ public enum DustDetector {
             if chain.count == 1 {
                 results.append(DustDefect(path: chain, radius: Double(cell) / 2 + strokeRadius, depth: depth, area: share))
             } else {
-                results.append(DustDefect(
-                    path: Array(chain.prefix(HealSpot.maximumPathPoints)),
-                    radius: strokeRadius,
-                    depth: depth,
-                    area: share
-                ))
+                // A very long fibre becomes consecutive strokes that share
+                // their joints, so none of it is dropped.
+                let limit = HealSpot.maximumPathPoints
+                var start = 0
+                while start < chain.count - 1 {
+                    let end = min(chain.count, start + limit)
+                    results.append(DustDefect(
+                        path: Array(chain[start..<end]),
+                        radius: strokeRadius,
+                        depth: depth,
+                        area: max(1, share * (end - start) / chain.count)
+                    ))
+                    start = end - 1
+                }
             }
         }
         return results
+    }
+
+    /// Whether a component is a thin line (a hair or scratch) rather than
+    /// a blob: long against its true width and no wider than the window.
+    static func isThinLine(_ members: [Int], width: Int, maximumThickness: Double) -> Bool {
+        let thickness = Double(lineThickness(members, width: width))
+        let length = Double(members.count) / thickness
+        return length >= 8 && length >= 3.5 * thickness && thickness <= maximumThickness
+    }
+
+    /// The component's width in pixels from its inscribed distance (a
+    /// chessboard distance transform), so a curved fibre measures as thin
+    /// as it is rather than as wide as its curve.
+    static func lineThickness(_ members: [Int], width: Int) -> Int {
+        guard !members.isEmpty else { return 1 }
+        var minX = Int.max
+        var minY = Int.max
+        var maxX = Int.min
+        var maxY = Int.min
+        for index in members {
+            minX = min(minX, index % width)
+            maxX = max(maxX, index % width)
+            minY = min(minY, index / width)
+            maxY = max(maxY, index / width)
+        }
+        // One empty pixel of margin so the boundary is background.
+        let gridWidth = maxX - minX + 3
+        let gridHeight = maxY - minY + 3
+        var distance = [Int](repeating: 0, count: gridWidth * gridHeight)
+        for index in members {
+            distance[(index / width - minY + 1) * gridWidth + (index % width - minX + 1)] = Int.max / 2
+        }
+        for y in 1..<(gridHeight - 1) {
+            for x in 1..<(gridWidth - 1) where distance[y * gridWidth + x] > 0 {
+                let i = y * gridWidth + x
+                distance[i] = min(
+                    distance[i],
+                    distance[i - 1] + 1,
+                    distance[i - gridWidth - 1] + 1,
+                    distance[i - gridWidth] + 1,
+                    distance[i - gridWidth + 1] + 1
+                )
+            }
+        }
+        var deepest = 1
+        for y in stride(from: gridHeight - 2, through: 1, by: -1) {
+            for x in stride(from: gridWidth - 2, through: 1, by: -1) where distance[y * gridWidth + x] > 0 {
+                let i = y * gridWidth + x
+                distance[i] = min(
+                    distance[i],
+                    distance[i + 1] + 1,
+                    distance[i + gridWidth + 1] + 1,
+                    distance[i + gridWidth] + 1,
+                    distance[i + gridWidth - 1] + 1
+                )
+                deepest = max(deepest, distance[i])
+            }
+        }
+        return max(1, 2 * deepest - 1)
     }
 
     /// A small, round, isolated dark speck: compact (not a line or a text

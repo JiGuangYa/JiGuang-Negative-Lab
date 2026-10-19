@@ -413,6 +413,10 @@ struct ImageMetadata: Sendable, Equatable {
     /// A scanner TIFF/PNG with a fourth channel, which may hold infrared
     /// dust data.
     var mayHaveInfraredChannel = false
+    /// Size after the virtual-frame crop and quarter turns, before
+    /// straightening and keystone (0 when unknown).
+    var orientedPixelWidth = 0
+    var orientedPixelHeight = 0
 
     var megapixels: String {
         guard pixelWidth > 0, pixelHeight > 0 else { return "—" }
