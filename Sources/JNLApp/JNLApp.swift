@@ -301,6 +301,19 @@ private struct LibraryCommands: Commands {
                         >= RadialLocalAdjustment.maximumCount
             )
 
+            Button(store.spatialEditingMode == .healSpots ? "完成除尘" : "除尘画笔") {
+                store.toggleHealSpotEditing()
+            }
+            .disabled(
+                (!store.canEditHealSpots && store.spatialEditingMode != .healSpots)
+                    || store.isBatchRunning
+            )
+
+            Button(store.metadata.mayHaveInfraredChannel ? "红外除尘" : "自动检测灰尘") {
+                store.detectDust()
+            }
+            .disabled(!store.canEditHealSpots || store.isDetectingDust || store.isBatchRunning)
+
             if store.isSpatialEditing {
                 Button("完成局部编辑") {
                     store.finishSpatialEditing()
@@ -431,6 +444,25 @@ private struct LibraryCommands: Commands {
                 store.resetGeometryCorrection()
             }
             .disabled(store.selectedAsset?.adjustments.hasGeometryCorrection != true || store.isBatchRunning)
+
+            Button(store.spatialEditingMode == .crop ? "完成裁剪" : "裁剪…") {
+                store.toggleCropEditing()
+            }
+            .disabled((!store.canEditCrop && store.spatialEditingMode != .crop) || store.isBatchRunning)
+
+            Menu("裁剪比例") {
+                ForEach(CropAspectPreset.allCases) { preset in
+                    Button(preset.title) {
+                        store.setCropAspect(preset)
+                    }
+                }
+            }
+            .disabled(!store.canEditCrop || store.isBatchRunning)
+
+            Button("清除裁剪") {
+                store.resetCrop()
+            }
+            .disabled(store.selectedAsset?.adjustments.crop == nil || store.isBatchRunning)
 
             Divider()
 

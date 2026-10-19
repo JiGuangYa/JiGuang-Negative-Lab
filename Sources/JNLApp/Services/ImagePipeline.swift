@@ -47,6 +47,15 @@ struct RenderedFrame: @unchecked Sendable {
     var histogram: HistogramData
     var filmBase: FilmBaseColor
     var analysis: FilmAnalysis?
+    /// The picture crop the output was cut to (top-left, normalized to the
+    /// corrected picture), so overlays can map through it.
+    var crop: NormalizedRect? = nil
+}
+
+/// Dust found by `ImagePipeline.detectDust`, with sources already chosen.
+struct DustDetectionResult: Sendable {
+    var spots: [HealSpot]
+    var channel: DustDetectionChannel
 }
 
 struct RenderedThumbnail: @unchecked Sendable {
@@ -225,7 +234,8 @@ actor ImagePipeline {
             thumbnail: thumbnail,
             histogram: histogram,
             filmBase: rendered.analysis?.filmBase ?? .fallback,
-            analysis: rendered.analysis
+            analysis: rendered.analysis,
+            crop: rendered.crop
         )
     }
 
@@ -668,7 +678,9 @@ actor ImagePipeline {
             exposureTimeSeconds: exposureTime,
             isoSpeed: iso,
             sourceOrientation: orientation,
-            capturedAt: nil
+            capturedAt: nil,
+            mayHaveInfraredChannel: !Self.rawExtensions.contains(url.pathExtension.lowercased())
+                && (properties[kCGImagePropertyHasAlpha] as? Bool) == true
         )
     }
 
@@ -1128,8 +1140,12 @@ actor ImagePipeline {
         forceAnalysis: Bool = false,
         sourceFlatFieldRevision: UUID? = nil,
         rollDensityReference: RollDensityReference? = nil
-    ) -> (image: CIImage, analysis: FilmAnalysis?) {
-        var image = source
+    ) -> (image: CIImage, analysis: FilmAnalysis?, crop: NormalizedRect?) {
+        // Dust is repaired on the linear scan, so the repair follows every
+        // later step. Analysis keeps reading the untouched scan: spot edits
+        // never change the film base or white point.
+        let healedSource = healed(source, spots: asset.adjustments.resolvedHealSpots)
+        var image = healedSource
         var analysis: FilmAnalysis?
 
         if asset.isConverted {
@@ -1153,7 +1169,7 @@ actor ImagePipeline {
                 resolvedAnalysis = stored
             } else {
                 var refreshed = analyzeNegative(
-                    image,
+                    source,
                     densityApertureOverride: stored?.manualAperture,
                     sourceFlatFieldRevision: sourceFlatFieldRevision,
                     rollDensityReference: rollDensityReference,
@@ -1263,8 +1279,23 @@ actor ImagePipeline {
            adjustments.resolvedNegativeConversionMethod == .densityV1 {
             image = compositeFilmEdge(
                 developed: image,
-                source: source,
+                source: healedSource,
                 aperture: aperture,
+                borderTone: NegativeBorderTone(rawValue: adjustments.borderTone.rawValue) ?? .warmWhite
+            )
+        }
+
+        let quarterTurns = ((adjustments.rotationQuarterTurns ?? 0) % 4 + 4) % 4
+        // With the film edge kept, a crop masks the picture with the border
+        // tone (like a print through a smaller mask) instead of cutting
+        // the film away.
+        let showsFilmEdge = adjustments.preserveSprockets && analysis != nil
+        if showsFilmEdge, adjustments.crop != nil {
+            image = maskedToCrop(
+                image,
+                adjustments: adjustments,
+                aperture: aperture,
+                quarterTurns: quarterTurns,
                 borderTone: NegativeBorderTone(rawValue: adjustments.borderTone.rawValue) ?? .warmWhite
             )
         }
@@ -1280,7 +1311,6 @@ actor ImagePipeline {
             image = image.cropped(to: crop)
         }
 
-        let quarterTurns = ((adjustments.rotationQuarterTurns ?? 0) % 4 + 4) % 4
         switch quarterTurns {
         case 1:
             image = image.oriented(.right)
@@ -1298,7 +1328,161 @@ actor ImagePipeline {
 
         image = geometryCorrected(image, adjustments: adjustments)
 
-        return (image, analysis)
+        var appliedCrop: NormalizedRect?
+        if !showsFilmEdge, image.extent.width > 1, image.extent.height > 1,
+           let crop = adjustments.effectiveCrop(frameAspect: image.extent.width / image.extent.height) {
+            image = croppedOutput(image, to: crop)
+            appliedCrop = crop
+        }
+
+        return (image, analysis, appliedCrop)
+    }
+
+    /// Cuts the finished picture to a top-left normalized crop, rounded to
+    /// whole pixels, with the origin moved to zero.
+    private func croppedOutput(_ image: CIImage, to crop: NormalizedRect) -> CIImage {
+        let extent = image.extent
+        let minX = (extent.minX + extent.width * crop.x).rounded()
+        let maxX = (extent.minX + extent.width * crop.maxX).rounded()
+        let top = (extent.maxY - extent.height * crop.y).rounded()
+        let bottom = (extent.maxY - extent.height * crop.maxY).rounded()
+        let rect = CGRect(
+            x: minX,
+            y: bottom,
+            width: max(1, maxX - minX),
+            height: max(1, top - bottom)
+        ).intersection(extent)
+        guard rect.width >= 1, rect.height >= 1 else { return image }
+        return image
+            .cropped(to: rect)
+            .transformed(by: CGAffineTransform(translationX: -rect.minX, y: -rect.minY))
+    }
+
+    /// Covers the picture outside the crop with the border tone, in source
+    /// space. The crop is defined on the aperture-only picture, so its
+    /// corners are mapped back through that picture's geometry.
+    private func maskedToCrop(
+        _ image: CIImage,
+        adjustments: FilmAdjustments,
+        aperture: NormalizedRect,
+        quarterTurns: Int,
+        borderTone: NegativeBorderTone
+    ) -> CIImage {
+        let extent = image.extent
+        let apertureWidth = extent.width * aperture.width
+        let apertureHeight = extent.height * aperture.height
+        guard apertureWidth > 1, apertureHeight > 1 else { return image }
+        let frameAspect = quarterTurns % 2 == 0
+            ? apertureWidth / apertureHeight
+            : apertureHeight / apertureWidth
+        guard let crop = adjustments.effectiveCrop(frameAspect: frameAspect) else { return image }
+        let mapper = PreviewCoordinateMapper(
+            sourceViewport: aperture,
+            quarterTurns: quarterTurns,
+            horizontallyFlipped: adjustments.isHorizontallyFlipped == true,
+            straightenDegrees: adjustments.resolvedStraightenDegrees,
+            displayAspect: frameAspect,
+            keystoneVertical: adjustments.resolvedKeystoneVertical,
+            keystoneHorizontal: adjustments.resolvedKeystoneHorizontal
+        )
+        let corners = [
+            NormalizedPoint(x: crop.x, y: crop.y),
+            NormalizedPoint(x: crop.maxX, y: crop.y),
+            NormalizedPoint(x: crop.maxX, y: crop.maxY),
+            NormalizedPoint(x: crop.x, y: crop.maxY)
+        ].map { display -> CIVector in
+            let source = mapper.unclampedSourcePoint(forDisplayPoint: display)
+            return CIVector(x: extent.minX + extent.width * source.x, y: extent.minY + extent.height * source.y)
+        }
+        // A large white square keeps the warped window's edge crisp.
+        let side: CGFloat = 4_096
+        let window = CIImage(color: .white)
+            .cropped(to: CGRect(x: 0, y: 0, width: side, height: side))
+            .applyingFilter(
+                "CIPerspectiveTransform",
+                parameters: [
+                    "inputTopLeft": corners[0],
+                    "inputTopRight": corners[1],
+                    "inputBottomRight": corners[2],
+                    "inputBottomLeft": corners[3]
+                ]
+            )
+        let border = borderTone.linearBorderColor
+        guard let linear = CGColorSpace(name: CGColorSpace.linearSRGB),
+              let matteColor = CIColor(
+                red: CGFloat(border.red),
+                green: CGFloat(border.green),
+                blue: CGFloat(border.blue),
+                colorSpace: linear
+              ) else { return image }
+        let apertureRect = CGRect(
+            x: extent.minX + extent.width * aperture.x,
+            y: extent.minY + extent.height * aperture.y,
+            width: apertureWidth,
+            height: apertureHeight
+        )
+        // Overlap the border by two pixels: a soft matte edge on a
+        // fractional aperture would otherwise leave a seam of picture.
+        let matted = CIImage(color: matteColor)
+            .cropped(to: apertureRect.insetBy(dx: -2, dy: -2).intersection(extent))
+            .composited(over: image)
+        return image.applyingFilter(
+            "CIBlendWithMask",
+            parameters: [
+                kCIInputBackgroundImageKey: matted,
+                kCIInputMaskImageKey: window
+            ]
+        ).cropped(to: extent)
+    }
+
+    /// Repairs dust on the linear scan. Each independent cluster of spots
+    /// runs JNLCore's deterministic CPU heal inside the Core Image graph,
+    /// so preview, thumbnails and export share one implementation.
+    private func healed(_ image: CIImage, spots: [HealSpot]) -> CIImage {
+        guard !spots.isEmpty else { return image }
+        let extent = image.extent
+        guard extent.width >= 2, extent.height >= 2, extent.width.isFinite, extent.height.isFinite else {
+            return image
+        }
+        let width = Int(extent.width.rounded())
+        let height = Int(extent.height.rounded())
+        let pixelSpots = spots.map { $0.pixelSpot(imageWidth: width, imageHeight: height) }
+        let clusters = HealSpotRenderer.clusters(
+            pixelSpots,
+            imageBounds: PixelRect(minX: 0, minY: 0, maxX: width, maxY: height)
+        )
+        var output = image
+        let encoder = JSONEncoder()
+        for cluster in clusters {
+            let rect = CGRect(
+                x: extent.minX + CGFloat(cluster.bounds.minX),
+                y: extent.minY + CGFloat(cluster.bounds.minY),
+                width: CGFloat(cluster.bounds.width),
+                height: CGFloat(cluster.bounds.height)
+            )
+            guard let data = try? encoder.encode(cluster.spots),
+                  let patch = try? HealProcessorKernel.apply(
+                    withExtent: rect,
+                    inputs: [image],
+                    arguments: [
+                        HealProcessorKernel.spotsKey: data,
+                        HealProcessorKernel.originKey: CIVector(x: extent.minX, y: extent.minY),
+                        HealProcessorKernel.boundsKey: CIVector(cgRect: rect)
+                    ]
+                  ) else { continue }
+            // Blend through a rectangle mask: a processor kernel's output
+            // composited source-over is sampled clamped beyond its extent
+            // and would smear the patch across the whole frame.
+            let mask = CIImage(color: .white).cropped(to: rect)
+            output = patch.applyingFilter(
+                "CIBlendWithMask",
+                parameters: [
+                    kCIInputBackgroundImageKey: output,
+                    kCIInputMaskImageKey: mask
+                ]
+            )
+        }
+        return output.cropped(to: extent)
     }
 
     /// Keystone, then straightening, on the finished oriented frame, cropped
@@ -1815,5 +1999,338 @@ struct PipelineKernels: Sendable {
         skinProtection = kernel("jnlSkinProtection")
         flatField = kernel("jnlFlatField")
         unavailableFunctions = unavailable
+    }
+}
+
+// MARK: - Dust removal
+
+extension ImagePipeline {
+    /// Picks a source for a heal spot from the scan around it, with the
+    /// frame's other repairs applied first. Nil when no nearby patch fits
+    /// inside `allowedArea` (normalized source coordinates).
+    func suggestHealSource(
+        for asset: FilmAsset,
+        spot: HealSpot,
+        otherSpots: [HealSpot] = [],
+        flatFieldProfile: FlatFieldProfile? = nil,
+        allowedArea: NormalizedRect? = nil
+    ) throws -> NormalizedPoint? {
+        defer { context.clearCaches() }
+        try Task.checkCancellation()
+        // Enough resolution that the brush spans a few pixels.
+        let maxDimension = CGFloat(min(3_600, max(1_800, 4 / max(spot.radius, HealSpot.minimumRadius))))
+        let source = try preparedSource(
+            for: asset,
+            flatFieldProfile: flatFieldProfile,
+            maxDimension: maxDimension
+        )
+        let image = healed(source.image, spots: otherSpots)
+        let extent = image.extent
+        let width = max(1, Int(extent.width.rounded()))
+        let height = max(1, Int(extent.height.rounded()))
+        let pixelSpot = spot.pixelSpot(imageWidth: width, imageHeight: height)
+        let region = HealSourceFinder.searchBounds(for: pixelSpot)
+            .intersection(PixelRect(minX: 0, minY: 0, maxX: width, maxY: height))
+        guard !region.isEmpty else { return nil }
+        let raster = healRaster(of: image, region: region)
+        try Task.checkCancellation()
+        let allowed = allowedArea.map { Self.pixelRect(for: $0, width: width, height: height) }
+        guard let offset = HealSourceFinder.bestOffset(for: pixelSpot, in: raster, allowed: allowed) else {
+            return nil
+        }
+        return NormalizedPoint(
+            x: spot.anchor.x + offset.dx / Double(width),
+            y: spot.anchor.y + offset.dy / Double(height)
+        ).clamped()
+    }
+
+    /// Finds dust, hairs and scratches automatically. Scans with an
+    /// infrared fourth channel use it as the defect map (ICE-style);
+    /// others fall back to a conservative visible-light search. Existing
+    /// repairs are applied first and never detected twice.
+    func detectDust(
+        for asset: FilmAsset,
+        flatFieldProfile: FlatFieldProfile? = nil,
+        sensitivity: Double = 0.5,
+        searchArea: NormalizedRect? = nil,
+        existing: [HealSpot] = [],
+        maxDimension: CGFloat = 3_000
+    ) throws -> DustDetectionResult {
+        defer { context.clearCaches() }
+        try Task.checkCancellation()
+        let source = try preparedSource(
+            for: asset,
+            flatFieldProfile: flatFieldProfile,
+            maxDimension: maxDimension
+        )
+        let base = healed(source.image, spots: existing)
+        let extent = base.extent
+        let scale = min(1, maxDimension / max(1, max(extent.width, extent.height)))
+        let width = max(8, Int((extent.width * scale).rounded()))
+        let height = max(8, Int((extent.height * scale).rounded()))
+        let visible = Self.resampled(base, width: width, height: height)
+        let raster = healRaster(of: visible, region: PixelRect(minX: 0, minY: 0, maxX: width, maxY: height))
+        try Task.checkCancellation()
+
+        var channel = DustDetectionChannel.visible
+        var plane: [Float]
+        if let infrared = infraredPlane(for: asset, width: width, height: height),
+           DustDetector.isInfraredChannel(infrared, width: width, height: height) {
+            channel = .infrared
+            plane = infrared
+        } else {
+            plane = [Float](repeating: 0, count: width * height)
+            for index in plane.indices {
+                let offset = index * 4
+                plane[index] = (raster.pixels[offset] + raster.pixels[offset + 1] + raster.pixels[offset + 2]) / 3
+            }
+        }
+        try Task.checkCancellation()
+
+        let allowed = searchArea.map { Self.pixelRect(for: $0, width: width, height: height) }
+        // Stay a little inside the aperture: its edge is a strong feature.
+        let inset = max(2, min(width, height) / 100)
+        let searchBounds = allowed.map {
+            PixelRect(minX: $0.minX + inset, minY: $0.minY + inset, maxX: $0.maxX - inset, maxY: $0.maxY - inset)
+        }
+        let capacity = max(0, min(400, HealSpot.maximumCount - existing.count))
+        let defects = DustDetector.detect(
+            plane: plane,
+            width: width,
+            height: height,
+            options: DustDetectionOptions(
+                channel: channel,
+                sensitivity: sensitivity,
+                maximumDefects: capacity,
+                searchBounds: searchBounds
+            ),
+            rgb: channel == .visible ? raster : nil
+        )
+        let origin: HealSpotOrigin = channel == .infrared ? .infrared : .automatic
+        // The infrared plane is never healed, so drop finds that existing
+        // repairs already cover.
+        let repaired = existing.map { $0.pixelSpot(imageWidth: width, imageHeight: height) }
+        let fresh = defects.filter { defect in
+            !repaired.contains { spot in
+                defect.path.allSatisfy { spot.distance(to: $0) <= spot.radius }
+            }
+        }
+        let candidates = DustDetector.healSpots(for: fresh, imageWidth: width, imageHeight: height, origin: origin)
+        let pixelSpots = candidates.map { $0.pixelSpot(imageWidth: width, imageHeight: height) }
+        var spots: [HealSpot] = []
+        spots.reserveCapacity(candidates.count)
+        for (index, candidate) in candidates.enumerated() {
+            if index % 16 == 0 { try Task.checkCancellation() }
+            var others = pixelSpots
+            others.remove(at: index)
+            guard let offset = HealSourceFinder.bestOffset(
+                for: pixelSpots[index],
+                in: raster,
+                allowed: allowed,
+                avoiding: others
+            ) else { continue }
+            var spot = candidate
+            spot.source = NormalizedPoint(
+                x: candidate.anchor.x + offset.dx / Double(width),
+                y: candidate.anchor.y + offset.dy / Double(height)
+            ).clamped()
+            spots.append(spot)
+        }
+        return DustDetectionResult(spots: spots, channel: channel)
+    }
+
+    /// Whether the source file has a fourth channel that may hold infrared
+    /// dust data (scanner TIFF/PNG). RAW files never do.
+    func mayHaveInfraredChannel(_ asset: FilmAsset) -> Bool {
+        guard !Self.rawExtensions.contains(asset.url.pathExtension.lowercased()),
+              let source = CGImageSourceCreateWithURL(asset.url as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        else { return false }
+        return (properties[kCGImagePropertyHasAlpha] as? Bool) == true
+    }
+
+    /// The fourth channel of a scanner file at the prepared source's
+    /// geometry (EXIF orientation, virtual-frame crop) and `width` × `height`.
+    /// Rows bottom to top.
+    private func infraredPlane(for asset: FilmAsset, width: Int, height: Int) -> [Float]? {
+        guard mayHaveInfraredChannel(asset),
+              let image = CIImage(
+                contentsOf: asset.url,
+                options: [.applyOrientationProperty: true, .cacheImmediately: false]
+              ) else { return nil }
+        // Core Image exposes the fourth sample as alpha, which is never
+        // colour-managed; it is read straight from the float render.
+        var plane = image
+        let extent = plane.extent
+        if let crop = asset.sourceCrop?.clamped(), crop.width > 0, crop.height > 0 {
+            let cropRect = CGRect(
+                x: extent.minX + extent.width * crop.x,
+                y: extent.minY + extent.height * crop.y,
+                width: extent.width * crop.width,
+                height: extent.height * crop.height
+            ).integral.intersection(extent)
+            guard cropRect.width >= 1, cropRect.height >= 1 else { return nil }
+            plane = plane.cropped(to: cropRect)
+        }
+        let resampled = Self.resampled(plane, width: width, height: height)
+        var pixels = [Float](repeating: 0, count: width * height * 4)
+        // No colour matching: the values are infrared transmission, not colour.
+        context.render(
+            resampled,
+            toBitmap: &pixels,
+            rowBytes: width * 4 * MemoryLayout<Float>.size,
+            bounds: CGRect(x: 0, y: 0, width: width, height: height),
+            format: .RGBAf,
+            colorSpace: nil
+        )
+        var values = [Float](repeating: 0, count: width * height)
+        for row in 0..<height {
+            let memoryRow = height - 1 - row
+            for column in 0..<width {
+                values[row * width + column] = pixels[(memoryRow * width + column) * 4 + 3]
+            }
+        }
+        return values
+    }
+
+    /// `image` scaled (Lanczos, so small specks survive) to exactly
+    /// `width` × `height` at the origin.
+    private static func resampled(_ image: CIImage, width: Int, height: Int) -> CIImage {
+        let extent = image.extent
+        let normalized = image.transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
+        let target = CGRect(x: 0, y: 0, width: width, height: height)
+        guard abs(extent.width - CGFloat(width)) > 0.5 || abs(extent.height - CGFloat(height)) > 0.5 else {
+            return normalized.cropped(to: target)
+        }
+        let scale = CGFloat(height) / max(1, extent.height)
+        let aspect = (CGFloat(width) / max(1, extent.width)) / scale
+        return normalized
+            .clampedToExtent()
+            .applyingFilter(
+                "CILanczosScaleTransform",
+                parameters: [kCIInputScaleKey: scale, kCIInputAspectRatioKey: aspect]
+            )
+            .cropped(to: target)
+    }
+
+    /// Renders `region` (pixels from `image`'s origin) as a bottom-up
+    /// linear float raster.
+    private func healRaster(of image: CIImage, region: PixelRect) -> HealRaster {
+        let extent = image.extent
+        let width = max(1, region.width)
+        let height = max(1, region.height)
+        var pixels = [Float](repeating: 0, count: width * height * 4)
+        context.render(
+            image,
+            toBitmap: &pixels,
+            rowBytes: width * 4 * MemoryLayout<Float>.size,
+            bounds: CGRect(
+                x: extent.minX + CGFloat(region.minX),
+                y: extent.minY + CGFloat(region.minY),
+                width: CGFloat(width),
+                height: CGFloat(height)
+            ),
+            format: .RGBAf,
+            colorSpace: analysisColorSpace
+        )
+        var bottomUp = [Float](repeating: 0, count: pixels.count)
+        let rowLength = width * 4
+        for row in 0..<height {
+            let from = (height - 1 - row) * rowLength
+            bottomUp.replaceSubrange(row * rowLength..<(row + 1) * rowLength, with: pixels[from..<(from + rowLength)])
+        }
+        return HealRaster(width: width, height: height, originX: region.minX, originY: region.minY, pixels: bottomUp)
+    }
+
+    private static func pixelRect(for rect: NormalizedRect, width: Int, height: Int) -> PixelRect {
+        let safe = rect.clamped()
+        return PixelRect(
+            minX: Int((safe.x * Double(width)).rounded(.up)),
+            minY: Int((safe.y * Double(height)).rounded(.up)),
+            maxX: Int((safe.maxX * Double(width)).rounded(.down)),
+            maxY: Int((safe.maxY * Double(height)).rounded(.down))
+        )
+    }
+}
+
+/// Runs `HealSpotRenderer` for one cluster of spots on the CPU inside the
+/// Core Image graph. Core Image buffers are top row first while
+/// `HealRaster` is bottom-up like Core Image coordinates, so rows are
+/// flipped on the way in and out. The whole cluster is always read, so a
+/// tiled render heals each tile exactly as an untiled one.
+private final class HealProcessorKernel: CIImageProcessorKernel {
+    static let spotsKey = "spots"
+    static let originKey = "origin"
+    static let boundsKey = "bounds"
+
+    override class var outputFormat: CIFormat { .RGBAf }
+
+    override class func formatForInput(at input: Int32) -> CIFormat { .RGBAf }
+
+    override class func roi(forInput input: Int32, arguments: [String: Any]?, outputRect: CGRect) -> CGRect {
+        (arguments?[boundsKey] as? CIVector)?.cgRectValue ?? outputRect
+    }
+
+    override class func process(
+        with inputs: [CIImageProcessorInput]?,
+        arguments: [String: Any]?,
+        output: CIImageProcessorOutput
+    ) throws {
+        guard let input = inputs?.first else { return }
+        let origin = (arguments?[originKey] as? CIVector).map { CGPoint(x: $0.x, y: $0.y) } ?? .zero
+        let spots = (arguments?[spotsKey] as? Data)
+            .flatMap { try? JSONDecoder().decode([HealPixelSpot].self, from: $0) } ?? []
+
+        // Core Image may hand over much more than the region of interest
+        // (often the whole frame); copy only the cluster.
+        let inputRegion = input.region
+        let inputHeight = max(1, Int(inputRegion.height.rounded()))
+        let inputStride = input.bytesPerRow / MemoryLayout<Float>.size
+        let inputBase = input.baseAddress.assumingMemoryBound(to: Float.self)
+        let wanted = ((arguments?[boundsKey] as? CIVector)?.cgRectValue ?? output.region)
+            .union(output.region)
+            .intersection(inputRegion)
+        guard !wanted.isNull, wanted.width >= 1, wanted.height >= 1 else { return }
+        let width = max(1, Int(wanted.width.rounded()))
+        let height = max(1, Int(wanted.height.rounded()))
+        let columnOffset = Int((wanted.minX - inputRegion.minX).rounded())
+        // Top-first input rows: the cluster's bottom row sits lowest.
+        let bottomMemoryRow = inputHeight - 1 - Int((wanted.minY - inputRegion.minY).rounded())
+        let rowLength = width * 4
+        var pixels = [Float](repeating: 0, count: width * height * 4)
+        for row in 0..<height {
+            let memoryRow = min(inputHeight - 1, max(0, bottomMemoryRow - row))
+            let from = memoryRow * inputStride + columnOffset * 4
+            for column in 0..<rowLength {
+                pixels[row * rowLength + column] = inputBase[from + column]
+            }
+        }
+        var raster = HealRaster(
+            width: width,
+            height: height,
+            originX: Int((wanted.minX - origin.x).rounded()),
+            originY: Int((wanted.minY - origin.y).rounded()),
+            pixels: pixels
+        )
+        HealSpotRenderer.apply(spots, to: &raster)
+
+        let outputRegion = output.region
+        let outputWidth = max(1, Int(outputRegion.width.rounded()))
+        let outputHeight = max(1, Int(outputRegion.height.rounded()))
+        let outputStride = output.bytesPerRow / MemoryLayout<Float>.size
+        let outputBase = output.baseAddress.assumingMemoryBound(to: Float.self)
+        let offsetX = Int((outputRegion.minX - wanted.minX).rounded())
+        let offsetY = Int((outputRegion.minY - wanted.minY).rounded())
+        for row in 0..<outputHeight {
+            let rasterRow = min(height - 1, max(0, offsetY + outputHeight - 1 - row))
+            for column in 0..<outputWidth {
+                let rasterColumn = min(width - 1, max(0, offsetX + column))
+                let from = (rasterRow * width + rasterColumn) * 4
+                let to = row * outputStride + column * 4
+                for channel in 0..<4 {
+                    outputBase[to + channel] = raster.pixels[from + channel]
+                }
+            }
+        }
     }
 }

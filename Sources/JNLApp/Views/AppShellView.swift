@@ -258,7 +258,7 @@ private struct WindowReader: NSViewRepresentable {
     }
 }
 
-/// Lightroom-style bare-key shortcuts (arrows, 0–5, 6–9, ., P, \, Z). They are
+/// Lightroom-style bare-key shortcuts (arrows, 0–5, 6–9, ., P, \, Z, R, Q). They are
 /// handled by a window-scoped event monitor instead of menu key equivalents so
 /// typing in the search field, rename fields or numeric controls is never
 /// intercepted.
@@ -332,6 +332,13 @@ private struct LibraryKeyboardShortcuts: ViewModifier {
             Task { await store.selectBoundaryAsset(last: true) }
             return true
         case 51, 117: // ⌫ / ⌦ — soft delete; undoable and never touches the original
+            // While removing dust it deletes the selected spot instead.
+            if store.spatialEditingMode == .healSpots {
+                if !event.isARepeat, !extending, store.selectedHealSpotID != nil {
+                    store.removeSelectedHealSpot()
+                }
+                return true
+            }
             // Holding the key must not walk through the roll trashing photos.
             if event.isARepeat { return true }
             guard !extending, store.selectedSection != .trash, store.selectedAssetCount > 0,
@@ -376,6 +383,24 @@ private struct LibraryKeyboardShortcuts: ViewModifier {
         case "z":
             guard store.previewImage != nil else { return false }
             store.zoomToggleRequest &+= 1
+            return true
+        case "r":
+            // Lightroom's crop key.
+            guard store.canEditCrop || store.spatialEditingMode == .crop, !store.isBatchRunning else { return false }
+            store.toggleCropEditing()
+            return true
+        case "q":
+            // Lightroom's spot-removal key.
+            guard store.canEditHealSpots || store.spatialEditingMode == .healSpots, !store.isBatchRunning else { return false }
+            store.toggleHealSpotEditing()
+            return true
+        case "x":
+            guard store.spatialEditingMode == .crop else { return false }
+            store.toggleCropOrientation()
+            return true
+        case "[", "]":
+            guard store.spatialEditingMode == .healSpots else { return false }
+            store.stepHealBrushRadius(larger: key == "]")
             return true
         default:
             return false

@@ -281,6 +281,123 @@ struct JNLStoreDiagnostics {
         )
         print("✓ 撤销/重做、拖动合并、拷贝粘贴、色标筛选、导航与回收站检查通过")
 
+        // Dust spots: one undo step per spot (registered once its source is
+        // picked), drags coalesce, the source can be chosen by hand, and spots
+        // stay per-frame unless a paste explicitly asks for them.
+        await store.selectAsset(ids[2])
+        try await waitUntil("除尘预览") { store.previewImage != nil && !store.isRendering }
+        store.beginHealSpotEditing()
+        try require(store.spatialEditingMode == .healSpots, "未进入除尘模式")
+        undo.beginUndoGrouping()
+        store.addHealSpot(points: [NormalizedPoint(x: 0.42, y: 0.55)])
+        try await waitUntil("添加除尘点") { store.selectedAsset?.adjustments.resolvedHealSpots.count == 1 }
+        undo.endUndoGrouping()
+        let firstSpot = try requireValue(store.selectedAsset?.adjustments.resolvedHealSpots.first, "除尘点未写入")
+        try require(store.selectedHealSpotID == firstSpot.id, "新除尘点应被选中")
+        try require(firstSpot.source != firstSpot.anchor, "除尘点应取样自附近区域")
+        try require(firstSpot.origin == .manual && !firstSpot.isSourceManual, "手动除尘点来源标记错误")
+        try require(undo.undoActionName == "添加除尘点", "添加除尘点应为一步撤销")
+        undo.beginUndoGrouping()
+        store.addHealSpot(points: [NormalizedPoint(x: 0.2, y: 0.3), NormalizedPoint(x: 0.35, y: 0.32), NormalizedPoint(x: 0.5, y: 0.36)])
+        try await waitUntil("添加除尘笔刷") { store.selectedAsset?.adjustments.resolvedHealSpots.count == 2 }
+        undo.endUndoGrouping()
+        try require(store.selectedAsset?.adjustments.resolvedHealSpots.last?.isStroke == true, "拖动应生成笔刷除尘")
+
+        step(undo) {
+            store.moveHealSpot(firstSpot.id, anchor: NormalizedPoint(x: 0.45, y: 0.55))
+            store.moveHealSpot(firstSpot.id, anchor: NormalizedPoint(x: 0.5, y: 0.6))
+        }
+        let movedSpot = try requireValue(store.selectedAsset?.adjustments.resolvedHealSpots.first, "移动后缺少除尘点")
+        try require(abs(movedSpot.anchor.x - 0.5) < 1e-9 && abs(movedSpot.anchor.y - 0.6) < 1e-9, "移动除尘点失败")
+        try require(
+            abs(movedSpot.sourceOffset.x - firstSpot.sourceOffset.x) < 1e-9,
+            "移动除尘点应保持取样偏移"
+        )
+        undo.undo()
+        try require(store.selectedAsset?.adjustments.resolvedHealSpots.first?.anchor == firstSpot.anchor, "连续拖动除尘点应合并为一步撤销")
+
+        step(undo) { store.setHealSpotSource(firstSpot.id, source: NormalizedPoint(x: 0.7, y: 0.4)) }
+        try require(store.selectedAsset?.adjustments.resolvedHealSpots.first?.isSourceManual == true, "手动选源应被记录")
+        store.selectHealSpot(firstSpot.id)
+        step(undo) { store.removeSelectedHealSpot() }
+        try require(store.selectedAsset?.adjustments.resolvedHealSpots.count == 1, "删除除尘点失败")
+        undo.undo()
+        try require(store.selectedAsset?.adjustments.resolvedHealSpots.count == 2, "撤销删除除尘点失败")
+
+        store.copyAdjustments()
+        await store.selectAsset(ids[3])
+        try require(store.spatialEditingMode == .none, "切换照片应结束除尘模式")
+        step(undo) { store.pasteAdjustments(groups: .standard) }
+        try require(store.selectedAsset?.adjustments.healSpots == nil, "常规粘贴不应复制除尘点")
+        step(undo) { store.pasteAdjustments(groups: [.healSpots]) }
+        let pastedSpots = store.selectedAsset?.adjustments.resolvedHealSpots ?? []
+        try require(pastedSpots.count == 2, "选择性粘贴除尘点失败")
+        try require(Set(pastedSpots.map(\.id)).isDisjoint(with: [firstSpot.id]), "粘贴的除尘点应使用新标识")
+        try require(store.selectedAsset?.isConverted == false, "仅粘贴除尘点不应显影负片")
+        undo.undo()
+        undo.undo()
+        print("✓ 除尘点：取样后一步撤销、拖动合并、手动选源、删除与选择性粘贴")
+
+        // Crop: presets open the editor on the whole aperture-only picture,
+        // drags coalesce, the crop follows rotation, and with sprockets kept
+        // the output is masked rather than cut.
+        await store.selectAsset(ids[2])
+        step(undo) { store.convertSelected() }
+        try await waitUntil("裁剪前显影") { store.filmAnalysis != nil && !store.isRendering && store.previewImage != nil }
+        step(undo) { store.setCropAspect(.square) }
+        try require(store.spatialEditingMode == .crop, "选择比例应进入裁剪")
+        try await waitUntil("裁剪编辑预览") { store.renderedPreviewGeometry.isCropFrame && !store.isRendering }
+        try require(store.renderedPreviewGeometry.showsApertureOnly, "裁剪编辑应只显示画幅")
+        let frameAspect = store.cropFrameAspect
+        let square = try requireValue(store.selectedAsset?.adjustments.crop, "未写入裁剪")
+        let squareRect = square.resolvedRect(frameAspect: frameAspect)
+        try require(
+            abs(squareRect.width * frameAspect - squareRect.height) < 1e-6,
+            "1:1 裁剪比例错误：\(square.rect) / \(frameAspect) / 预览 \(String(describing: store.previewImage?.size))"
+        )
+        step(undo) {
+            store.setCrop(square.moved(dx: 0.05, dy: 0))
+            store.setCrop(square.moved(dx: 0.1, dy: 0))
+        }
+        undo.undo()
+        try require(store.selectedAsset?.adjustments.crop == square, "连续拖动裁剪应合并为一步撤销")
+        let undoNameBeforeToggle = undo.undoActionName
+        store.toggleCropOrientation() // square: no change, no undo step
+        try require(undo.undoActionName == undoNameBeforeToggle, "1:1 切换方向不应产生撤销步骤")
+        step(undo) { store.setCropAspect(.ratio3x2) }
+        step(undo) { store.toggleCropOrientation() }
+        let portrait = try requireValue(store.selectedAsset?.adjustments.crop, "缺少 3:2 裁剪")
+        try require(portrait.orientation == .portrait, "切换裁剪方向失败")
+        let portraitRect = portrait.resolvedRect(frameAspect: frameAspect)
+        try require(abs(portraitRect.width * frameAspect / portraitRect.height - 2.0 / 3.0) < 1e-6, "竖向 3:2 比例错误")
+
+        store.finishSpatialEditing()
+        try await waitUntil("保留齿孔裁剪预览") { !store.renderedPreviewGeometry.isCropFrame && !store.isRendering }
+        try require(store.renderedPreviewGeometry.crop == nil, "保留齿孔时应遮挡而非裁切")
+        step(undo) { store.setPreserveSprockets(false) }
+        try await waitUntil("裁切预览") { store.renderedPreviewGeometry.crop != nil && !store.isRendering }
+        let previewSize = try requireValue(store.previewImage?.size, "缺少裁切预览")
+        try require(abs(previewSize.width / previewSize.height - 2.0 / 3.0) < 0.05, "裁切预览比例错误：\(previewSize)")
+        try require(store.previewCoordinateMapper.crop != nil, "坐标映射应包含裁剪")
+
+        step(undo) { store.rotateSelection(clockwise: true) }
+        let rotated = try requireValue(store.selectedAsset?.adjustments.crop, "旋转后缺少裁剪")
+        try require(rotated.orientation == .landscape, "旋转 90° 后裁剪应变为横向")
+        try require(abs(rotated.rect.width - portrait.rect.height) < 1e-9, "旋转后裁剪框应随画面转动")
+        undo.undo()
+        step(undo) { store.resetCrop() }
+        try require(store.selectedAsset?.adjustments.crop == nil, "清除裁剪失败")
+        undo.undo()
+        try require(store.selectedAsset?.adjustments.crop == portrait, "撤销清除裁剪失败")
+        undo.undo() // sprockets
+        undo.undo() // orientation
+        undo.undo() // 3:2
+        undo.undo() // 1:1
+        try require(store.selectedAsset?.adjustments.crop == nil, "撤销裁剪比例失败")
+        undo.undo() // conversion
+        try require(store.selectedAsset?.isConverted == false, "撤销去色罩失败")
+        print("✓ 裁剪：比例预设、拖动合并、方向切换、随旋转变换，保留齿孔时遮挡、关闭时裁切")
+
         // A borderless frame reuses the verified borders of two agreeing
         // siblings on the same roll; trashed frames and frame estimates never
         // contribute, and the cached roll base follows trash and undo.

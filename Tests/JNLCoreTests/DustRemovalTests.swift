@@ -1,0 +1,430 @@
+import Foundation
+import JNLCore
+import Testing
+
+/// Deterministic noise so every run sees the same "grain".
+private struct SplitMix64 {
+    var state: UInt64
+
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+
+    /// Roughly normal, mean 0, standard deviation 1.
+    mutating func gaussian() -> Double {
+        var sum = 0.0
+        for _ in 0..<6 { sum += Double(next() >> 11) / Double(1 << 53) }
+        return (sum - 3) * (2.0).squareRoot()
+    }
+}
+
+/// A linear "negative": smooth density gradient with fine grain, in RGBA.
+private func scene(
+    width: Int,
+    height: Int,
+    seed: UInt64 = 7,
+    grain: Double = 0.01,
+    base: SIMD3<Double> = SIMD3(0.62, 0.38, 0.26)
+) -> HealRaster {
+    var random = SplitMix64(state: seed)
+    var pixels = [Float](repeating: 1, count: width * height * 4)
+    for y in 0..<height {
+        for x in 0..<width {
+            let shade = 0.75 + 0.35 * Double(x) / Double(width) + 0.1 * sin(Double(y) / 9)
+            let noise = 1 + grain * random.gaussian()
+            let offset = (y * width + x) * 4
+            pixels[offset] = Float(base.x * shade * noise)
+            pixels[offset + 1] = Float(base.y * shade * noise)
+            pixels[offset + 2] = Float(base.z * shade * noise)
+        }
+    }
+    return HealRaster(width: width, height: height, pixels: pixels)
+}
+
+/// Opaque dust: multiplies a disc (or a line) by `transmission`.
+private func addDust(
+    _ raster: inout HealRaster,
+    at center: PixelPoint,
+    radius: Double,
+    transmission: Double = 0.35
+) {
+    for y in 0..<raster.height {
+        for x in 0..<raster.width {
+            let d = hypot(Double(x) + 0.5 - center.x, Double(y) + 0.5 - center.y)
+            guard d < radius else { continue }
+            let factor = Float(transmission)
+            let offset = (y * raster.width + x) * 4
+            raster.pixels[offset] *= factor
+            raster.pixels[offset + 1] *= factor
+            raster.pixels[offset + 2] *= factor
+        }
+    }
+}
+
+private func rgb(_ raster: HealRaster, _ x: Int, _ y: Int) -> SIMD3<Double> {
+    raster.pixel(x: x, y: y)
+}
+
+private func meanRatio(
+    _ result: HealRaster,
+    _ reference: HealRaster,
+    center: PixelPoint,
+    radius: Double
+) -> SIMD3<Double> {
+    var sum = SIMD3<Double>(repeating: 0)
+    var count = 0.0
+    for y in 0..<result.height {
+        for x in 0..<result.width where hypot(Double(x) + 0.5 - center.x, Double(y) + 0.5 - center.y) < radius {
+            sum += rgb(result, x, y) / rgb(reference, x, y)
+            count += 1
+        }
+    }
+    return sum / max(1, count)
+}
+
+@Suite("JNLCore dust and scratch removal")
+struct DustRemovalTests {
+    @Test("Heal spots clamp their geometry and decode partial JSON")
+    func spotValidation() throws {
+        let spot = HealSpot(
+            points: [NormalizedPoint(x: 1.4, y: -0.2), NormalizedPoint(x: .nan, y: 0.3), NormalizedPoint(x: 0.5, y: 0.5)],
+            radius: 9,
+            source: NormalizedPoint(x: .infinity, y: 0.2),
+            feather: -1,
+            opacity: 3
+        )
+        #expect(spot.points == [NormalizedPoint(x: 1, y: 0), NormalizedPoint(x: 0.5, y: 0.5)])
+        #expect(spot.radius == HealSpot.maximumRadius)
+        #expect(spot.source == spot.anchor)
+        #expect(spot.feather == 0 && spot.opacity == 1)
+        #expect(HealSpot(points: []).points == [.center])
+        #expect(HealSpot(points: [.center], radius: 0).radius == HealSpot.minimumRadius)
+
+        let json = #"{"points":[{"x":0.25,"y":0.75}]}"#
+        let decoded = try JSONDecoder().decode(HealSpot.self, from: Data(json.utf8))
+        #expect(decoded.anchor == NormalizedPoint(x: 0.25, y: 0.75))
+        #expect(decoded.radius == HealSpot.defaultRadius)
+        #expect(decoded.mode == .heal && decoded.origin == .manual && !decoded.isSourceManual)
+        #expect(decoded.source == decoded.anchor)
+    }
+
+    @Test("Pixel geometry is round on the short side and moves with its source")
+    func pixelGeometry() {
+        let spot = HealSpot(
+            points: [NormalizedPoint(x: 0.5, y: 0.25)],
+            radius: 0.01,
+            source: NormalizedPoint(x: 0.55, y: 0.30)
+        )
+        let pixels = spot.pixelSpot(imageWidth: 3000, imageHeight: 2000)
+        #expect(abs(pixels.radius - 20) < 1e-9)
+        #expect(abs(pixels.path[0].x - 1500) < 1e-9 && abs(pixels.path[0].y - 500) < 1e-9)
+        #expect(abs(pixels.offsetX - 150) < 1e-9 && abs(pixels.offsetY - 100) < 1e-9)
+
+        let moved = spot.moved(dx: 0.6, dy: 0)
+        // The source is the rightmost point and stops at the edge.
+        #expect(abs(moved.source.x - 1) < 1e-12)
+        #expect(abs(moved.anchor.x - 0.95) < 1e-12)
+        #expect(abs(moved.sourceOffset.x - spot.sourceOffset.x) < 1e-12)
+    }
+
+    @Test("Healing removes opaque dust and leaves every other pixel untouched")
+    func healsDust() {
+        let clean = scene(width: 120, height: 90)
+        var dusty = clean
+        let center = PixelPoint(x: 60.3, y: 44.7)
+        addDust(&dusty, at: center, radius: 4.5)
+        var healed = dusty
+        let spot = HealPixelSpot(path: [center], radius: 7, offsetX: 20, offsetY: -3, feather: 0.3)
+        HealSpotRenderer.apply([spot], to: &healed)
+
+        let before = meanRatio(dusty, clean, center: center, radius: 4.5)
+        let after = meanRatio(healed, clean, center: center, radius: 4.5)
+        #expect(before.y < 0.5)
+        for channel in [after.x, after.y, after.z] {
+            #expect(abs(channel - 1) < 0.04)
+        }
+        // Nothing outside the brush changes.
+        for y in 0..<clean.height {
+            for x in 0..<clean.width where hypot(Double(x) + 0.5 - center.x, Double(y) + 0.5 - center.y) >= 7 {
+                #expect(rgb(healed, x, y) == rgb(dusty, x, y))
+            }
+        }
+    }
+
+    @Test("Heal matches tone and colour to the surroundings; clone copies as is")
+    func toneMatching() {
+        // Strong left-to-right density gradient: a source 25 px away is
+        // ~20% brighter than the target's surroundings.
+        var clean = scene(width: 120, height: 60, grain: 0.004)
+        for y in 0..<clean.height {
+            for x in 0..<clean.width {
+                let gain = Float(exp(Double(x) / 120 * 1.0))
+                for channel in 0..<3 { clean.pixels[(y * clean.width + x) * 4 + channel] *= gain }
+            }
+        }
+        var dusty = clean
+        let center = PixelPoint(x: 40, y: 30)
+        addDust(&dusty, at: center, radius: 4)
+        var healed = dusty
+        var cloned = dusty
+        let spot = HealPixelSpot(path: [center], radius: 6, offsetX: 25, offsetY: 0)
+        HealSpotRenderer.apply([spot], to: &healed)
+        var cloneSpot = spot
+        cloneSpot.mode = .clone
+        HealSpotRenderer.apply([cloneSpot], to: &cloned)
+
+        let healedRatio = meanRatio(healed, clean, center: center, radius: 4)
+        let clonedRatio = meanRatio(cloned, clean, center: center, radius: 4)
+        #expect(abs(healedRatio.y - 1) < 0.03)
+        #expect(clonedRatio.y > 1.15)
+    }
+
+    @Test("A brush stroke heals a scratch along its whole length")
+    func healsScratch() {
+        let clean = scene(width: 160, height: 80, seed: 11)
+        var scratched = clean
+        // A diagonal scratch 2 px wide.
+        let a = PixelPoint(x: 20, y: 20)
+        let b = PixelPoint(x: 140, y: 58)
+        for y in 0..<scratched.height {
+            for x in 0..<scratched.width {
+                let p = PixelPoint(x: Double(x) + 0.5, y: Double(y) + 0.5)
+                let vx = b.x - a.x
+                let vy = b.y - a.y
+                let t = min(1, max(0, ((p.x - a.x) * vx + (p.y - a.y) * vy) / (vx * vx + vy * vy)))
+                let d = hypot(p.x - (a.x + t * vx), p.y - (a.y + t * vy))
+                guard d < 1.2 else { continue }
+                for channel in 0..<3 { scratched.pixels[(y * scratched.width + x) * 4 + channel] *= 0.4 }
+            }
+        }
+        // Source picked automatically: the stroke must not copy itself.
+        let stroke = HealPixelSpot(path: [a, PixelPoint(x: 80, y: 39), b], radius: 3.2)
+        let offset = HealSourceFinder.bestOffset(for: stroke, in: scratched)
+        #expect(offset != nil)
+        var spot = stroke
+        spot.offsetX = offset?.dx ?? 0
+        spot.offsetY = offset?.dy ?? 0
+        #expect(hypot(spot.offsetX, spot.offsetY) > 2 * stroke.radius)
+        var healed = scratched
+        HealSpotRenderer.apply([spot], to: &healed)
+
+        var worst = 0.0
+        for step in 0...20 {
+            let t = Double(step) / 20
+            let x = Int(a.x + (b.x - a.x) * t)
+            let y = Int(a.y + (b.y - a.y) * t)
+            let ratio = rgb(healed, x, y).y / rgb(clean, x, y).y
+            worst = max(worst, abs(ratio - 1))
+        }
+        #expect(worst < 0.08)
+    }
+
+    @Test("Overlapping spots form one cluster; distant spots stay independent")
+    func clusters() {
+        let bounds = PixelRect(minX: 0, minY: 0, maxX: 400, maxY: 300)
+        let a = HealPixelSpot(path: [PixelPoint(x: 50, y: 50)], radius: 5, offsetX: 15)
+        let b = HealPixelSpot(path: [PixelPoint(x: 72, y: 50)], radius: 5, offsetX: 15)
+        let c = HealPixelSpot(path: [PixelPoint(x: 300, y: 220)], radius: 5, offsetX: -15)
+        let groups = HealSpotRenderer.clusters([a, b, c], imageBounds: bounds)
+        #expect(groups.count == 2)
+        #expect(groups[0].spots == [a, b])
+        #expect(groups[1].spots == [c])
+        #expect(groups.allSatisfy { bounds.contains($0.bounds) })
+        // Applying a cluster on a raster of only its bounds equals applying
+        // it on the whole image.
+        var full = scene(width: 400, height: 300, seed: 3)
+        addDust(&full, at: PixelPoint(x: 50, y: 50), radius: 3)
+        var region = HealRaster(
+            width: groups[0].bounds.width,
+            height: groups[0].bounds.height,
+            originX: groups[0].bounds.minX,
+            originY: groups[0].bounds.minY,
+            pixels: []
+        )
+        for y in groups[0].bounds.minY..<groups[0].bounds.maxY {
+            for x in groups[0].bounds.minX..<groups[0].bounds.maxX {
+                let from = (y * full.width + x) * 4
+                let to = ((y - region.originY) * region.width + (x - region.originX)) * 4
+                for channel in 0..<4 { region.pixels[to + channel] = full.pixels[from + channel] }
+            }
+        }
+        HealSpotRenderer.apply(groups[0].spots, to: &region)
+        HealSpotRenderer.apply([a, b, c], to: &full)
+        for y in groups[0].bounds.minY..<groups[0].bounds.maxY {
+            for x in groups[0].bounds.minX..<groups[0].bounds.maxX {
+                #expect(region.pixel(x: x, y: y) == full.pixel(x: x, y: y))
+            }
+        }
+    }
+
+    @Test("The source finder prefers matching texture and avoids other dust")
+    func sourceFinder() {
+        // Left half: strong vertical stripes; right half: flat. A target in
+        // the stripes near the boundary must take its source from stripes.
+        var raster = scene(width: 200, height: 120, grain: 0.004)
+        for y in 0..<raster.height {
+            for x in 0..<100 where (x / 3) % 2 == 0 {
+                for channel in 0..<3 { raster.pixels[(y * raster.width + x) * 4 + channel] *= 0.6 }
+            }
+        }
+        let target = HealPixelSpot(path: [PixelPoint(x: 84.5, y: 60)], radius: 5)
+        let offset = HealSourceFinder.bestOffset(for: target, in: raster)
+        #expect(offset != nil)
+        let sourceX = 84.5 + (offset?.dx ?? 999)
+        #expect(sourceX + target.boundaryRadius < 100)
+
+        // Dust next to the target in every "good" direction is avoided.
+        let flat = scene(width: 200, height: 120, seed: 5, grain: 0.004)
+        let other = HealPixelSpot(path: [PixelPoint(x: 120, y: 60)], radius: 5)
+        let center = HealPixelSpot(path: [PixelPoint(x: 100, y: 60)], radius: 5)
+        let chosen = HealSourceFinder.bestOffset(for: center, in: flat, avoiding: [other])
+        #expect(chosen != nil)
+        let source = PixelPoint(x: 100 + (chosen?.dx ?? 0), y: 60 + (chosen?.dy ?? 0))
+        #expect(hypot(source.x - 120, source.y - 60) >= 10)
+
+        // Nothing fits in a raster barely larger than the target.
+        let tiny = scene(width: 16, height: 16)
+        #expect(HealSourceFinder.bestOffset(for: HealPixelSpot(path: [PixelPoint(x: 8, y: 8)], radius: 5), in: tiny) == nil)
+    }
+
+    @Test("Infrared detection finds specks and follows a hair")
+    func infraredDetection() {
+        let width = 320
+        let height = 220
+        var random = SplitMix64(state: 42)
+        var plane = [Float](repeating: 0, count: width * height)
+        for y in 0..<height {
+            for x in 0..<width {
+                // Banded illumination like a real scanner, plus noise.
+                let level = 0.86 + 0.03 * sin(Double(y) / 17)
+                plane[y * width + x] = Float(level * (1 + 0.008 * random.gaussian()))
+            }
+        }
+        let specks = [PixelPoint(x: 40.5, y: 40.5), PixelPoint(x: 200.5, y: 60.5), PixelPoint(x: 150.5, y: 170.5), PixelPoint(x: 280.5, y: 120.5)]
+        for (index, speck) in specks.enumerated() {
+            let radius = 1.0 + Double(index) * 0.8
+            for y in 0..<height {
+                for x in 0..<width where hypot(Double(x) + 0.5 - speck.x, Double(y) + 0.5 - speck.y) <= radius {
+                    plane[y * width + x] *= 0.45
+                }
+            }
+        }
+        // A curved hair from (60, 150) to (130, 185).
+        for step in 0...400 {
+            let t = Double(step) / 400
+            let x = 60 + 70 * t
+            let y = 150 + 35 * t + 10 * sin(t * Double.pi)
+            plane[Int(y) * width + Int(x)] = min(plane[Int(y) * width + Int(x)], 0.45)
+        }
+
+        let defects = DustDetector.detect(
+            plane: plane,
+            width: width,
+            height: height,
+            options: DustDetectionOptions(channel: .infrared)
+        )
+        for speck in specks {
+            #expect(defects.contains { defect in
+                defect.path.count == 1 && hypot(defect.path[0].x - speck.x, defect.path[0].y - speck.y) < 2
+                    && defect.radius >= 1.5
+            })
+        }
+        let strokes = defects.filter { $0.path.count > 1 }
+        #expect(!strokes.isEmpty)
+        let hairCoverage = (0...20).allSatisfy { step -> Bool in
+            let t = Double(step) / 20
+            let point = PixelPoint(x: 60 + 70 * t + 0.5, y: 150 + 35 * t + 10 * sin(t * Double.pi) + 0.5)
+            return defects.contains { defect in
+                defect.path.indices.contains { index in
+                    let a = defect.path[index]
+                    let b = defect.path[min(defect.path.count - 1, index + 1)]
+                    let vx = b.x - a.x
+                    let vy = b.y - a.y
+                    let length = vx * vx + vy * vy
+                    let t = length > 0 ? min(1, max(0, ((point.x - a.x) * vx + (point.y - a.y) * vy) / length)) : 0
+                    return hypot(point.x - (a.x + t * vx), point.y - (a.y + t * vy)) <= defect.radius + 0.5
+                }
+            }
+        }
+        #expect(hairCoverage)
+        #expect(defects.count <= 12)
+
+        // Pure noise yields nothing, and the search bounds are honoured.
+        var quiet = [Float](repeating: 0, count: width * height)
+        for index in quiet.indices { quiet[index] = Float(0.86 * (1 + 0.008 * random.gaussian())) }
+        #expect(DustDetector.detect(plane: quiet, width: width, height: height, options: DustDetectionOptions(channel: .infrared)).isEmpty)
+        let bounded = DustDetector.detect(
+            plane: plane,
+            width: width,
+            height: height,
+            options: DustDetectionOptions(channel: .infrared, searchBounds: PixelRect(minX: 0, minY: 0, maxX: 100, maxY: 100))
+        )
+        #expect(bounded.count == 1)
+
+        let spots = DustDetector.healSpots(for: defects, imageWidth: width, imageHeight: height, origin: .infrared)
+        #expect(spots.count == defects.count)
+        #expect(spots.allSatisfy { $0.origin == .infrared && $0.radius >= HealSpot.minimumRadius })
+    }
+
+    @Test("Only a real infrared plane counts as an infrared channel")
+    func infraredChannelRecognition() {
+        let width = 64
+        let height = 64
+        var random = SplitMix64(state: 9)
+        let opaque = [Float](repeating: 1, count: width * height)
+        let matte = (0..<(width * height)).map { $0 % width < 32 ? Float(0) : Float(1) }
+        let infrared = (0..<(width * height)).map { _ in Float(0.87 + 0.01 * random.gaussian()) }
+        #expect(!DustDetector.isInfraredChannel(opaque, width: width, height: height))
+        #expect(!DustDetector.isInfraredChannel(matte, width: width, height: height))
+        #expect(DustDetector.isInfraredChannel(infrared, width: width, height: height))
+    }
+
+    @Test("Visible detection keeps neutral specks and rejects coloured detail")
+    func visibleDetection() {
+        var raster = scene(width: 200, height: 160, seed: 21, grain: 0.006)
+        addDust(&raster, at: PixelPoint(x: 60.5, y: 60.5), radius: 2.5, transmission: 0.3)
+        // A small saturated dot: dense in one dye layer only.
+        for y in 0..<raster.height {
+            for x in 0..<raster.width where hypot(Double(x) + 0.5 - 140.5, Double(y) + 0.5 - 100.5) <= 2.5 {
+                raster.pixels[(y * raster.width + x) * 4] *= 0.25
+            }
+        }
+        var luma = [Float](repeating: 0, count: raster.width * raster.height)
+        for index in luma.indices {
+            luma[index] = (raster.pixels[index * 4] + raster.pixels[index * 4 + 1] + raster.pixels[index * 4 + 2]) / 3
+        }
+        let defects = DustDetector.detect(
+            plane: luma,
+            width: raster.width,
+            height: raster.height,
+            options: DustDetectionOptions(channel: .visible, sensitivity: 0.7),
+            rgb: raster
+        )
+        #expect(defects.contains { hypot($0.path[0].x - 60.5, $0.path[0].y - 60.5) < 2 })
+        #expect(!defects.contains { hypot($0.path[0].x - 140.5, $0.path[0].y - 100.5) < 4 })
+    }
+
+    @Test("Heal spots are per-frame: presets drop them, paste is opt-in")
+    func healSpotsArePerFrame() {
+        var adjustments = FilmAdjustments()
+        let spot = HealSpot(points: [NormalizedPoint(x: 0.4, y: 0.6)], source: NormalizedPoint(x: 0.45, y: 0.6))
+        adjustments.healSpots = [spot]
+        #expect(adjustments.reusablePresetAdjustments.healSpots == nil)
+        #expect(adjustments.adjustmentsForVirtualFrame.healSpots == nil)
+        #expect(FilmAdjustments().applyingPreset(adjustments).healSpots == nil)
+        #expect(adjustments.applyingPreset(.neutral).healSpots == [spot])
+
+        let target = FilmAdjustments()
+        #expect(target.pasting(adjustments, groups: .standard).healSpots == nil)
+        #expect(target.pasting(adjustments, groups: .all.subtracting(.healSpots)).healSpots == nil)
+        let pasted = target.pasting(adjustments, groups: .healSpots).resolvedHealSpots
+        #expect(pasted.count == 1)
+        #expect(pasted[0].id != spot.id)
+        #expect(pasted[0].points == spot.points && pasted[0].source == spot.source)
+        #expect(!AdjustmentSyncGroups.standard.contains(.healSpots))
+    }
+}

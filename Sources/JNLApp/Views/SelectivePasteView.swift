@@ -13,6 +13,8 @@ extension AdjustmentSyncGroups {
         case .sprocketBorder: "齿孔与边框"
         case .localAdjustments: "径向蒙版"
         case .orientation: "方向、拉直与梯形"
+        case .crop: "裁剪"
+        case .healSpots: "除尘点"
         default: "显影设置"
         }
     }
@@ -28,6 +30,8 @@ extension AdjustmentSyncGroups {
         case .sprocketBorder: "是否保留齿孔及边框底色"
         case .localAdjustments: "按相对位置复制；仅适合构图一致的画格"
         case .orientation: "90° 旋转、水平翻转、拉直角度与梯形校正"
+        case .crop: "裁剪比例与裁剪框；按相同画面内容对应方向"
+        case .healSpots: "同一位置的除尘点；只适合传感器或灯箱上固定不动的灰尘"
         default: ""
         }
     }
@@ -43,6 +47,8 @@ extension AdjustmentSyncGroups {
         case .sprocketBorder: "film"
         case .localAdjustments: "circle.dotted"
         case .orientation: "rotate.right"
+        case .crop: "crop"
+        case .healSpots: "bandage"
         default: "slider.horizontal.3"
         }
     }

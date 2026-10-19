@@ -31,6 +31,12 @@ public struct AdjustmentSyncGroups: OptionSet, Codable, Hashable, Sendable {
     /// Quarter-turn rotation, horizontal flip, straightening and keystone.
     /// Opt-in for the same reason.
     public static let orientation = AdjustmentSyncGroups(rawValue: 1 << 8)
+    /// The aspect-ratio crop. Opt-in: framing is a per-picture decision.
+    public static let crop = AdjustmentSyncGroups(rawValue: 1 << 9)
+    /// Dust and scratch repairs at the same source positions. Opt-in and
+    /// only useful for dust that sits still across frames (sensor or
+    /// light-table dust); dust on the film never repeats.
+    public static let healSpots = AdjustmentSyncGroups(rawValue: 1 << 10)
 
     /// Global look settings that are always safe to share across a roll.
     public static let standard: AdjustmentSyncGroups = [
@@ -39,13 +45,14 @@ public struct AdjustmentSyncGroups: OptionSet, Codable, Hashable, Sendable {
     ]
 
     public static let all: AdjustmentSyncGroups = [
-        .standard, .localAdjustments, .orientation
+        .standard, .localAdjustments, .orientation, .crop, .healSpots
     ]
 
     /// Stable display order for selective-paste UIs.
     public static let orderedGroups: [AdjustmentSyncGroups] = [
         .negativeConversion, .tone, .whiteBalance, .colorGrading,
-        .colorLook, .skinProtection, .sprocketBorder, .localAdjustments, .orientation
+        .colorLook, .skinProtection, .sprocketBorder, .localAdjustments, .orientation,
+        .crop, .healSpots
     ]
 }
 
@@ -104,11 +111,42 @@ extension FilmAdjustments {
             result.localAdjustments = masks.isEmpty ? nil : masks
         }
         if groups.contains(.orientation) {
+            // A crop that is not pasted keeps covering the same content.
+            if !groups.contains(.crop), let crop = result.crop {
+                result.crop = crop.reoriented(
+                    fromQuarterTurns: rotationQuarterTurns ?? 0,
+                    flipped: isHorizontallyFlipped == true,
+                    toQuarterTurns: source.rotationQuarterTurns ?? 0,
+                    flipped: source.isHorizontallyFlipped == true
+                )
+            }
             result.rotationQuarterTurns = source.rotationQuarterTurns
             result.isHorizontallyFlipped = source.isHorizontallyFlipped
             result.straightenDegrees = source.straightenDegrees
             result.keystoneVertical = source.keystoneVertical
             result.keystoneHorizontal = source.keystoneHorizontal
+        }
+        if groups.contains(.crop) {
+            // The crop is defined on the source's orientation; follow the
+            // destination's when orientation itself is not pasted.
+            if groups.contains(.orientation) {
+                result.crop = source.crop
+            } else {
+                result.crop = source.crop?.reoriented(
+                    fromQuarterTurns: source.rotationQuarterTurns ?? 0,
+                    flipped: source.isHorizontallyFlipped == true,
+                    toQuarterTurns: rotationQuarterTurns ?? 0,
+                    flipped: isHorizontallyFlipped == true
+                )
+            }
+        }
+        if groups.contains(.healSpots) {
+            let spots = source.resolvedHealSpots.map { spot -> HealSpot in
+                var copy = spot
+                copy.id = UUID()
+                return copy.clamped
+            }
+            result.healSpots = spots.isEmpty ? nil : spots
         }
         return result
     }

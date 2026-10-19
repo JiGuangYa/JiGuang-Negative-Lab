@@ -53,7 +53,8 @@ struct FilmPreviewView: View {
             if isEditing { resetViewport() }
         }
         .onChange(of: store.spatialEditingMode) { _, mode in
-            if mode != .none { resetViewport() }
+            // Dust is usually hunted zoomed in; keep the zoom for it.
+            if mode != .none && mode != .healSpots { resetViewport() }
         }
         // Sharper zoom: once the zoom settles, ask for a render whose pixels
         // match what is on screen (bounded in the store); drop it at fit.
@@ -133,18 +134,30 @@ struct FilmPreviewView: View {
                             }
                         }
 
+                        if store.spatialEditingMode == .healSpots {
+                            HealSpotOverlay(canvas: fittedSize, zoom: viewport.zoomScale)
+                        }
+
+                        if store.spatialEditingMode == .crop, store.renderedPreviewGeometry.isCropFrame {
+                            CropOverlay(canvas: fittedSize)
+                        }
+
                         if let adjustment = store.selectedLocalAdjustment,
                            store.spatialEditingMode == .radialMask {
                             radialMaskGuide(adjustment, canvas: fittedSize)
                         }
 
                         if let correction = store.selectedAsset?.adjustments.neutralWhiteBalance,
-                           store.spatialEditingMode != .radialMask {
+                           store.spatialEditingMode != .radialMask,
+                           store.spatialEditingMode != .healSpots,
+                           store.spatialEditingMode != .crop {
                             whiteBalanceMarker(correction.point, canvas: fittedSize)
                         }
 
                         if let asset = store.selectedAsset,
                            store.spatialEditingMode != .radialMask,
+                           store.spatialEditingMode != .healSpots,
+                           store.spatialEditingMode != .crop,
                            let calibration = asset.adjustments.densityCalibration {
                             if let reference = calibration.filmBase,
                                reference.sourceAssetID == asset.id,
@@ -616,8 +629,15 @@ struct FilmPreviewView: View {
                                 .fixedSize()
                             if store.spatialEditingMode == .colorChecker {
                                 colorCheckerControls
+                            } else if store.spatialEditingMode == .crop {
+                                cropControls
                             } else {
-                                Button(store.isEditingFilmAperture || store.spatialEditingMode == .radialMask ? "完成" : "取消") {
+                                Button(
+                                    store.isEditingFilmAperture
+                                        || store.spatialEditingMode == .radialMask
+                                        || store.spatialEditingMode == .healSpots
+                                        ? "完成" : "取消"
+                                ) {
                                     if store.isEditingFilmAperture {
                                         store.finishManualApertureEditing()
                                     } else {
@@ -711,8 +731,55 @@ struct FilmPreviewView: View {
         case .radialMask: return "拖动蒙版中心与右下控制点"
         case .straightenLine: return "沿地平线或垂直边缘拖一条线"
         case .colorChecker: return "四个角对准色卡 1·6·24·19 号色块"
+        case .healSpots: return "点按灰尘 · 拖动涂抹划痕"
+        case .crop: return "裁剪"
         case .none: return ""
         }
+    }
+
+    @ViewBuilder
+    private var cropControls: some View {
+        Menu {
+            ForEach(CropAspectPreset.allCases) { preset in
+                Button {
+                    store.setCropAspect(preset)
+                } label: {
+                    if store.selectedAsset?.adjustments.crop?.aspect == preset {
+                        Label(preset.title, systemImage: "checkmark")
+                    } else {
+                        Text(preset.title)
+                    }
+                }
+            }
+        } label: {
+            Text(store.selectedAsset?.adjustments.crop?.aspect.title ?? CropAspectPreset.free.title)
+                .font(.system(size: 11, weight: .semibold))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.glass)
+        .controlSize(.small)
+        .fixedSize()
+        .help("裁剪比例")
+        Button {
+            store.toggleCropOrientation()
+        } label: {
+            Image(systemName: store.selectedAsset?.adjustments.crop?.orientation == .portrait
+                ? "rectangle.portrait"
+                : "rectangle")
+        }
+        .buttonStyle(.glass)
+        .controlSize(.small)
+        .disabled(!(store.selectedAsset?.adjustments.crop.map { $0.aspect != .free && $0.aspect != .square } ?? false))
+        .help("切换横向 / 竖向（X）")
+        .accessibilityLabel("切换裁剪方向")
+        Button("复位") { store.resetCrop() }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+            .disabled(store.selectedAsset?.adjustments.crop == nil)
+        Button("完成") { store.finishSpatialEditing() }
+            .buttonStyle(.glassProminent)
+            .controlSize(.small)
+            .keyboardShortcut(.defaultAction)
     }
 
     private var statusChip: some View {
@@ -793,6 +860,21 @@ struct FilmPreviewView: View {
                     .frame(height: 34)
                     .glassEffect(.regular.interactive(), in: .capsule)
                     .disabled(editingLocked)
+
+                    HStack(spacing: 2) {
+                        controlButton("crop", help: "裁剪（R）") {
+                            store.toggleCropEditing()
+                        }
+                        .disabled(!store.canEditCrop && store.spatialEditingMode != .crop)
+                        controlButton("bandage", help: "除尘（Q）") {
+                            store.toggleHealSpotEditing()
+                        }
+                        .disabled(!store.canEditHealSpots && store.spatialEditingMode != .healSpots)
+                    }
+                    .padding(.horizontal, 4)
+                    .frame(height: 34)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .disabled(store.isBatchRunning || store.isEditingFilmAperture || store.selectedSection == .trash)
                 }
 
                 HStack(spacing: 2) {
@@ -1178,5 +1260,426 @@ private struct ColorCheckerOverlay: View {
         )
         .help("拖到色卡第 \(number) 号色块（\(name)）的中心")
         .accessibilityLabel("色卡角点 \(number) 号 \(name)")
+    }
+}
+
+/// Dust repairs on the preview. Clicking a speck heals it with an
+/// automatically chosen source, dragging across empty picture brushes a
+/// scratch, dragging a spot moves it (with its source), and dragging the
+/// selected spot's source circle chooses the source by hand.
+private struct HealSpotOverlay: View {
+    @EnvironmentObject private var store: LibraryStore
+    let canvas: CGSize
+    /// The preview's zoom, so strokes and hit areas stay constant on screen.
+    let zoom: CGFloat
+    @State private var hover: CGPoint?
+    @State private var stroke: [CGPoint] = []
+    @State private var drag: DragKind?
+
+    private enum DragKind: Equatable {
+        case brush
+        case target(id: UUID, startAnchor: CGPoint)
+        case source(id: UUID, startSource: CGPoint)
+    }
+
+    private struct SpotShape {
+        var id: UUID
+        var path: [CGPoint]
+        var source: [CGPoint]
+        var radius: CGFloat
+        var origin: HealSpotOrigin
+        var isManualSource: Bool
+    }
+
+    var body: some View {
+        let mapper = store.previewCoordinateMapper
+        let spots = store.selectedAsset?.adjustments.resolvedHealSpots ?? []
+        let shapes = spots.map { shape(for: $0, mapper: mapper) }
+        let pending = store.pendingHealSpots.map { shape(for: $0, mapper: mapper) }
+        let selectedID = store.selectedHealSpotID
+        let brush = brushRadius(mapper: mapper)
+        let unit = 1 / max(zoom, 0.01)
+
+        Canvas { context, _ in
+            for shape in shapes where shape.id != selectedID {
+                outline(shape.path, radius: shape.radius, in: &context, color: color(for: shape.origin), width: 1.2 * unit)
+            }
+            for shape in pending {
+                outline(shape.path, radius: shape.radius, in: &context, color: AppTheme.accent, width: 1.4 * unit, dash: [4 * unit, 3 * unit])
+            }
+            if let selected = shapes.first(where: { $0.id == selectedID }) {
+                if let from = selected.source.first, let to = selected.path.first {
+                    var link = Path()
+                    link.move(to: from)
+                    link.addLine(to: to)
+                    context.stroke(link, with: .color(.black.opacity(0.5)), lineWidth: 2.6 * unit)
+                    context.stroke(link, with: .color(.white.opacity(0.9)), lineWidth: 1 * unit)
+                }
+                outline(selected.source, radius: selected.radius, in: &context, color: .white, width: 1.3 * unit, dash: [5 * unit, 3 * unit])
+                outline(selected.path, radius: selected.radius, in: &context, color: AppTheme.accent, width: 2.2 * unit)
+                if let handle = selected.source.first {
+                    // A crosshair, not a dot: a white dot reads as dust.
+                    let arm = min(selected.radius * 0.6, 5 * unit)
+                    var cross = Path()
+                    cross.move(to: CGPoint(x: handle.x - arm, y: handle.y))
+                    cross.addLine(to: CGPoint(x: handle.x + arm, y: handle.y))
+                    cross.move(to: CGPoint(x: handle.x, y: handle.y - arm))
+                    cross.addLine(to: CGPoint(x: handle.x, y: handle.y + arm))
+                    context.stroke(cross, with: .color(.black.opacity(0.55)), lineWidth: 2.4 * unit)
+                    context.stroke(cross, with: .color(.white), lineWidth: 1 * unit)
+                }
+            }
+            if stroke.count > 0 {
+                var path = Path()
+                path.addLines(stroke)
+                if stroke.count == 1, let point = stroke.first {
+                    path = Path(ellipseIn: CGRect(x: point.x - brush, y: point.y - brush, width: brush * 2, height: brush * 2))
+                    context.fill(path, with: .color(AppTheme.accent.opacity(0.28)))
+                } else {
+                    context.stroke(
+                        path,
+                        with: .color(AppTheme.accent.opacity(0.32)),
+                        style: StrokeStyle(lineWidth: brush * 2, lineCap: .round, lineJoin: .round)
+                    )
+                }
+            }
+            if let hover, drag == nil {
+                let ring = Path(ellipseIn: CGRect(x: hover.x - brush, y: hover.y - brush, width: brush * 2, height: brush * 2))
+                context.stroke(ring, with: .color(.black.opacity(0.55)), lineWidth: 2.4 * unit)
+                context.stroke(ring, with: .color(.white), lineWidth: 1 * unit)
+            }
+        }
+        .frame(width: canvas.width, height: canvas.height)
+        .contentShape(Rectangle())
+        .onContinuousHover { phase in
+            switch phase {
+            case .active(let location): hover = location
+            case .ended: hover = nil
+            }
+        }
+        .gesture(dragGesture(shapes: shapes, selectedID: selectedID, brush: brush, mapper: mapper))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("除尘画布")
+        .accessibilityValue("\(spots.count) 处除尘点")
+        .accessibilityHint("点按灰尘修复，拖动涂抹划痕；拖动取样圈可手动选源")
+        .help("点按灰尘修复，拖动涂抹划痕；拖动修复圈移动，拖动虚线取样圈手动选源；⌫ 删除所选")
+    }
+
+    private func dragGesture(
+        shapes: [SpotShape],
+        selectedID: UUID?,
+        brush: CGFloat,
+        mapper: PreviewCoordinateMapper
+    ) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                let unit = 1 / max(zoom, 0.01)
+                if drag == nil {
+                    let start = value.startLocation
+                    if let selected = shapes.first(where: { $0.id == selectedID }),
+                       let handle = selected.source.first,
+                       hypot(start.x - handle.x, start.y - handle.y) <= max(selected.radius, 9 * unit) {
+                        drag = .source(id: selected.id, startSource: handle)
+                    } else if let hit = shapes.last(where: { distance(start, to: $0.path) <= max($0.radius, 7 * unit) }),
+                              let anchor = hit.path.first {
+                        store.selectHealSpot(hit.id)
+                        drag = .target(id: hit.id, startAnchor: anchor)
+                    } else {
+                        drag = .brush
+                        stroke = [start]
+                    }
+                }
+                switch drag {
+                case .brush:
+                    if let last = stroke.last,
+                       hypot(value.location.x - last.x, value.location.y - last.y) >= max(2 * unit, brush * 0.35) {
+                        stroke.append(value.location)
+                    }
+                case .target(let id, let startAnchor):
+                    guard hypot(value.translation.width, value.translation.height) > 2 * unit else { return }
+                    store.moveHealSpot(id, anchor: sourcePoint(
+                        CGPoint(x: startAnchor.x + value.translation.width, y: startAnchor.y + value.translation.height),
+                        mapper: mapper
+                    ))
+                case .source(let id, let startSource):
+                    guard hypot(value.translation.width, value.translation.height) > 1 * unit else { return }
+                    store.setHealSpotSource(id, source: sourcePoint(
+                        CGPoint(x: startSource.x + value.translation.width, y: startSource.y + value.translation.height),
+                        mapper: mapper
+                    ))
+                case nil:
+                    break
+                }
+            }
+            .onEnded { _ in
+                defer {
+                    stroke = []
+                    drag = nil
+                }
+                guard drag == .brush, let first = stroke.first else { return }
+                var length: CGFloat = 0
+                for index in stroke.indices.dropFirst() {
+                    length += hypot(stroke[index].x - stroke[index - 1].x, stroke[index].y - stroke[index - 1].y)
+                }
+                if length < max(3 / max(zoom, 0.01), brush * 0.6) {
+                    store.addHealSpot(points: [sourcePoint(first, mapper: mapper)])
+                } else {
+                    store.addHealSpot(points: stroke.map { sourcePoint($0, mapper: mapper) })
+                }
+            }
+    }
+
+    private func shape(for spot: HealSpot, mapper: PreviewCoordinateMapper) -> SpotShape {
+        let offset = spot.sourceOffset
+        let radii = mapper.displayRadii(
+            forSourceRadii: mapper.sourceRadii(forShortSideFraction: spot.radius),
+            at: spot.anchor
+        )
+        return SpotShape(
+            id: spot.id,
+            path: spot.points.map { displayPoint($0, mapper: mapper) },
+            source: spot.points.map {
+                displayPoint(NormalizedPoint(x: $0.x + offset.x, y: $0.y + offset.y), mapper: mapper)
+            },
+            radius: CGFloat(radii.x) * canvas.width,
+            origin: spot.origin,
+            isManualSource: spot.isSourceManual
+        )
+    }
+
+    private func brushRadius(mapper: PreviewCoordinateMapper) -> CGFloat {
+        let radii = mapper.displayRadii(forSourceRadii: mapper.sourceRadii(forShortSideFraction: store.healBrushRadius))
+        return max(2, CGFloat(radii.x) * canvas.width)
+    }
+
+    private func displayPoint(_ source: NormalizedPoint, mapper: PreviewCoordinateMapper) -> CGPoint {
+        let display = mapper.displayPoint(forSourcePoint: source)
+        return CGPoint(x: display.x * canvas.width, y: display.y * canvas.height)
+    }
+
+    private func sourcePoint(_ point: CGPoint, mapper: PreviewCoordinateMapper) -> NormalizedPoint {
+        mapper.sourcePoint(forDisplayPoint: NormalizedPoint(
+            x: Double(point.x / max(canvas.width, 1)),
+            y: Double(point.y / max(canvas.height, 1))
+        ))
+    }
+
+    private func distance(_ point: CGPoint, to path: [CGPoint]) -> CGFloat {
+        guard let first = path.first else { return .infinity }
+        guard path.count > 1 else { return hypot(point.x - first.x, point.y - first.y) }
+        var best = CGFloat.infinity
+        for index in 1..<path.count {
+            let a = path[index - 1]
+            let b = path[index]
+            let vx = b.x - a.x
+            let vy = b.y - a.y
+            let lengthSquared = vx * vx + vy * vy
+            let t = lengthSquared > 0 ? min(1, max(0, ((point.x - a.x) * vx + (point.y - a.y) * vy) / lengthSquared)) : 0
+            best = min(best, hypot(point.x - (a.x + t * vx), point.y - (a.y + t * vy)))
+        }
+        return best
+    }
+
+    private func color(for origin: HealSpotOrigin) -> Color {
+        switch origin {
+        case .manual: .white
+        case .infrared: .cyan
+        case .automatic: .orange
+        }
+    }
+
+    private func outline(
+        _ path: [CGPoint],
+        radius: CGFloat,
+        in context: inout GraphicsContext,
+        color: Color,
+        width: CGFloat,
+        dash: [CGFloat] = []
+    ) {
+        guard let first = path.first else { return }
+        if path.count == 1 {
+            let shape = Path(ellipseIn: CGRect(x: first.x - radius, y: first.y - radius, width: radius * 2, height: radius * 2))
+            context.stroke(shape, with: .color(.black.opacity(0.5)), style: StrokeStyle(lineWidth: width * 2.2, dash: dash))
+            context.stroke(shape, with: .color(color), style: StrokeStyle(lineWidth: width, dash: dash))
+            return
+        }
+        // A brush stroke's outline: a wide stroke with a slightly narrower
+        // one cut out, which traces the union of the round brush without
+        // the joins a stroked path shows.
+        var line = Path()
+        line.addLines(path)
+        let opacity = dash.isEmpty ? 1.0 : 0.7
+        context.drawLayer { layer in
+            layer.stroke(line, with: .color(.black.opacity(0.5)), style: StrokeStyle(lineWidth: radius * 2 + width * 2.2, lineCap: .round, lineJoin: .round))
+            layer.blendMode = .destinationOut
+            layer.stroke(line, with: .color(.black), style: StrokeStyle(lineWidth: max(0, radius * 2 - width * 2.2), lineCap: .round, lineJoin: .round))
+        }
+        context.drawLayer { layer in
+            layer.stroke(line, with: .color(color.opacity(opacity)), style: StrokeStyle(lineWidth: radius * 2 + width, lineCap: .round, lineJoin: .round))
+            layer.blendMode = .destinationOut
+            layer.stroke(line, with: .color(.black), style: StrokeStyle(lineWidth: max(0, radius * 2 - width), lineCap: .round, lineJoin: .round))
+        }
+    }
+}
+
+/// The crop rectangle on the whole picture: darkened outside, rule of
+/// thirds inside, corner and edge handles. Dragging inside moves it;
+/// double-clicking finishes.
+private struct CropOverlay: View {
+    @EnvironmentObject private var store: LibraryStore
+    let canvas: CGSize
+    @State private var dragStart: FrameCrop?
+    @State private var dragHandle: CropHandle?
+    @State private var isMoving = false
+
+    var body: some View {
+        let crop = currentCrop
+        let rect = CGRect(
+            x: crop.rect.x * canvas.width,
+            y: crop.rect.y * canvas.height,
+            width: crop.rect.width * canvas.width,
+            height: crop.rect.height * canvas.height
+        )
+        ZStack(alignment: .topLeading) {
+            Canvas { context, size in
+                var shade = Path(CGRect(origin: .zero, size: size))
+                shade.addRect(rect)
+                context.fill(shade, with: .color(.black.opacity(0.58)), style: FillStyle(eoFill: true))
+
+                var thirds = Path()
+                for index in 1...2 {
+                    let x = rect.minX + rect.width * CGFloat(index) / 3
+                    let y = rect.minY + rect.height * CGFloat(index) / 3
+                    thirds.move(to: CGPoint(x: x, y: rect.minY))
+                    thirds.addLine(to: CGPoint(x: x, y: rect.maxY))
+                    thirds.move(to: CGPoint(x: rect.minX, y: y))
+                    thirds.addLine(to: CGPoint(x: rect.maxX, y: y))
+                }
+                context.stroke(thirds, with: .color(.black.opacity(0.35)), lineWidth: 1.6)
+                context.stroke(thirds, with: .color(.white.opacity(0.75)), lineWidth: 0.6)
+                context.stroke(Path(rect), with: .color(.black.opacity(0.4)), lineWidth: 2.4)
+                context.stroke(Path(rect), with: .color(.white), lineWidth: 1)
+
+                let arm = min(20, rect.width / 4, rect.height / 4)
+                var corners = Path()
+                for (x, y, dx, dy) in [
+                    (rect.minX, rect.minY, 1.0, 1.0), (rect.maxX, rect.minY, -1.0, 1.0),
+                    (rect.maxX, rect.maxY, -1.0, -1.0), (rect.minX, rect.maxY, 1.0, -1.0)
+                ] {
+                    corners.move(to: CGPoint(x: x + arm * dx, y: y))
+                    corners.addLine(to: CGPoint(x: x, y: y))
+                    corners.addLine(to: CGPoint(x: x, y: y + arm * dy))
+                }
+                let bar = min(18, rect.width / 5, rect.height / 5)
+                for (x, y, horizontal) in [
+                    (rect.midX, rect.minY, true), (rect.midX, rect.maxY, true),
+                    (rect.minX, rect.midY, false), (rect.maxX, rect.midY, false)
+                ] {
+                    corners.move(to: CGPoint(x: x - (horizontal ? bar / 2 : 0), y: y - (horizontal ? 0 : bar / 2)))
+                    corners.addLine(to: CGPoint(x: x + (horizontal ? bar / 2 : 0), y: y + (horizontal ? 0 : bar / 2)))
+                }
+                context.stroke(corners, with: .color(.black.opacity(0.45)), style: StrokeStyle(lineWidth: 5.5, lineCap: .round))
+                context.stroke(corners, with: .color(.white), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+            }
+            .allowsHitTesting(false)
+
+            Text(sizeLabel(for: crop))
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .padding(.horizontal, 7)
+                .frame(height: 20)
+                .background(.black.opacity(0.55), in: Capsule())
+                .position(
+                    x: min(max(rect.midX, 70), canvas.width - 70),
+                    y: rect.maxY + 16 < canvas.height ? rect.maxY + 16 : max(rect.minY + 16, 12)
+                )
+                .allowsHitTesting(false)
+        }
+        .frame(width: canvas.width, height: canvas.height)
+        .contentShape(Rectangle())
+        .gesture(dragGesture(rect: rect))
+        .simultaneousGesture(TapGesture(count: 2).onEnded { store.finishSpatialEditing() })
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("裁剪框")
+        .accessibilityValue(sizeLabel(for: crop))
+        .accessibilityHint("拖动四角或四边调整，拖动框内移动")
+        .help("拖动四角或四边调整，拖动框内移动；双击或 ⏎ 完成")
+    }
+
+    /// The crop as it will render: fitted to this picture's exact aspect.
+    private var currentCrop: FrameCrop {
+        let frameAspect = store.cropFrameAspect
+        var crop = store.selectedAsset?.adjustments.crop
+            ?? FrameCrop(aspect: .free, orientation: .matching(aspect: frameAspect))
+        crop.rect = crop.resolvedRect(frameAspect: frameAspect)
+        return crop
+    }
+
+    private func sizeLabel(for crop: FrameCrop) -> String {
+        guard let frame = store.cropFramePixelSize else { return crop.aspect.title }
+        let rect = crop.resolvedRect(frameAspect: store.cropFrameAspect)
+        let width = Int((Double(frame.width) * rect.width).rounded())
+        let height = Int((Double(frame.height) * rect.height).rounded())
+        return "\(crop.aspect.title) · \(width) × \(height)"
+    }
+
+    private func handle(at point: CGPoint, rect: CGRect) -> CropHandle? {
+        let reach: CGFloat = 16
+        var best: (handle: CropHandle, distance: CGFloat)?
+        for handle in CropHandle.allCases {
+            let unit = handle.unitPosition
+            let position = CGPoint(x: rect.minX + rect.width * unit.x, y: rect.minY + rect.height * unit.y)
+            let distance = hypot(point.x - position.x, point.y - position.y)
+            // Corners win ties so small crops stay resizable.
+            let adjusted = handle.isCorner ? distance - 4 : distance
+            if adjusted <= reach, adjusted < (best?.distance ?? .infinity) {
+                best = (handle, adjusted)
+            }
+        }
+        if let best { return best.handle }
+        let edgeReach: CGFloat = 8
+        if point.y >= rect.minY, point.y <= rect.maxY {
+            if abs(point.x - rect.minX) <= edgeReach { return .left }
+            if abs(point.x - rect.maxX) <= edgeReach { return .right }
+        }
+        if point.x >= rect.minX, point.x <= rect.maxX {
+            if abs(point.y - rect.minY) <= edgeReach { return .top }
+            if abs(point.y - rect.maxY) <= edgeReach { return .bottom }
+        }
+        return nil
+    }
+
+    private func dragGesture(rect: CGRect) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                if dragStart == nil {
+                    dragStart = currentCrop
+                    dragHandle = handle(at: value.startLocation, rect: rect)
+                    isMoving = dragHandle == nil && rect.contains(value.startLocation)
+                }
+                guard let start = dragStart else { return }
+                let width = max(canvas.width, 1)
+                let height = max(canvas.height, 1)
+                if let handle = dragHandle {
+                    let unit = handle.unitPosition
+                    let origin = start.rect
+                    let point = NormalizedPoint(
+                        x: origin.x + origin.width * unit.x + Double(value.translation.width / width),
+                        y: origin.y + origin.height * unit.y + Double(value.translation.height / height)
+                    )
+                    store.setCrop(start.resizing(from: origin, handle: handle, to: point, frameAspect: store.cropFrameAspect))
+                } else if isMoving {
+                    store.setCrop(start.moved(
+                        dx: Double(value.translation.width / width),
+                        dy: Double(value.translation.height / height)
+                    ))
+                }
+            }
+            .onEnded { _ in
+                dragStart = nil
+                dragHandle = nil
+                isMoving = false
+            }
     }
 }

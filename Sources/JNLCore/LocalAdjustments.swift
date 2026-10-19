@@ -45,23 +45,40 @@ public struct NormalizedPoint: Codable, Hashable, Sendable {
         if horizontallyFlipped { point.x = 1 - point.x }
         return point.oriented(quarterTurns: -quarterTurns, horizontallyFlipped: false)
     }
+
+    /// `unoriented` without clamping, for points slightly outside the frame.
+    func unclampedUnoriented(quarterTurns: Int, horizontallyFlipped: Bool) -> NormalizedPoint {
+        var point = self
+        if horizontallyFlipped { point.x = 1 - point.x }
+        switch ((-quarterTurns % 4) + 4) % 4 {
+        case 1: return NormalizedPoint(x: 1 - point.y, y: point.x)
+        case 2: return NormalizedPoint(x: 1 - point.x, y: 1 - point.y)
+        case 3: return NormalizedPoint(x: point.y, y: 1 - point.x)
+        default: return point
+        }
+    }
 }
 
 /// Maps the rendered macOS/Windows preview back to JNL's persisted source
 /// coordinates. A preview cropped to the aperture uses a different viewport
 /// from a full film scan, so that distinction lives here instead of in UI code.
+/// Display coordinates have a top-left origin and cover the rendered preview:
+/// after orientation, keystone, straightening and, when given, `crop`.
 public struct PreviewCoordinateMapper: Hashable, Sendable {
     public var sourceViewport: NormalizedRect
     public var quarterTurns: Int
     public var horizontallyFlipped: Bool
     /// Clockwise fine rotation applied after orientation, with auto-crop.
     public var straightenDegrees: Double
-    /// Width / height of the oriented (and therefore displayed) image.
+    /// Width / height of the oriented and corrected picture before `crop`.
     /// Rotation happens in pixel space, so normalized coordinates need it.
     public var displayAspect: Double
     /// Keystone correction applied before straightening (−1...1).
     public var keystoneVertical: Double
     public var keystoneHorizontal: Double
+    /// The picture crop applied last (top-left, normalized to the corrected
+    /// picture), or nil when the preview shows the whole picture.
+    public var crop: NormalizedRect?
     private var correction: GeometryCorrection
 
     public init(
@@ -71,7 +88,8 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
         straightenDegrees: Double = 0,
         displayAspect: Double = 1,
         keystoneVertical: Double = 0,
-        keystoneHorizontal: Double = 0
+        keystoneHorizontal: Double = 0,
+        crop: NormalizedRect? = nil
     ) {
         let viewport = sourceViewport.clamped()
         self.sourceViewport = viewport.width > 0.000_001 && viewport.height > 0.000_001
@@ -83,6 +101,14 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
         self.displayAspect = displayAspect.isFinite && displayAspect > 0 ? displayAspect : 1
         self.keystoneVertical = GeometryCorrection.clampedKeystone(keystoneVertical)
         self.keystoneHorizontal = GeometryCorrection.clampedKeystone(keystoneHorizontal)
+        if let crop,
+           crop.width.isFinite, crop.height.isFinite, crop.x.isFinite, crop.y.isFinite,
+           crop.width > 0.000_001, crop.height > 0.000_001,
+           crop.width < 0.999_999 || crop.height < 0.999_999 || crop.x != 0 || crop.y != 0 {
+            self.crop = crop
+        } else {
+            self.crop = nil
+        }
         correction = GeometryCorrection(
             aspect: self.displayAspect,
             straightenDegrees: self.straightenDegrees,
@@ -95,6 +121,52 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
     /// no geometry correction is applied).
     public var straightenScale: Double {
         correction.cropScale
+    }
+
+    /// Picture aspect before `crop` for a rendered preview of
+    /// `renderedAspect` (width / height) that was cut to `crop`.
+    public static func frameAspect(renderedAspect: Double, crop: NormalizedRect?) -> Double {
+        let aspect = renderedAspect.isFinite && renderedAspect > 0 ? renderedAspect : 1
+        guard let crop, crop.width > 0.000_001, crop.height > 0.000_001 else { return aspect }
+        return aspect * crop.height / crop.width
+    }
+
+    /// Width / height of the source image in pixels, derived from the
+    /// displayed aspect, the viewport and the quarter turns.
+    public var sourceAspect: Double {
+        let oriented = quarterTurns % 2 == 0 ? displayAspect : 1 / displayAspect
+        return oriented * sourceViewport.height / sourceViewport.width
+    }
+
+    /// Normalized source radii (x of the width, y of the height) of a circle
+    /// whose radius is `fraction` of the source's shorter side, as heal
+    /// spots store it.
+    public func sourceRadii(forShortSideFraction fraction: Double) -> NormalizedPoint {
+        let aspect = sourceAspect
+        let value = max(0, fraction.isFinite ? fraction : 0)
+        // Short side / width and short side / height.
+        return aspect >= 1
+            ? NormalizedPoint(x: value / aspect, y: value)
+            : NormalizedPoint(x: value, y: value * aspect)
+    }
+
+    /// Inverse of `sourceRadii(forShortSideFraction:)`: `displayRadius` is
+    /// horizontal, as a fraction of the rendered preview's width.
+    public func shortSideFraction(
+        forDisplayRadius displayRadius: Double,
+        at sourceCenter: NormalizedPoint? = nil
+    ) -> Double {
+        let unit = displayRadii(forSourceRadii: sourceRadii(forShortSideFraction: 1), at: sourceCenter)
+        // Both radii expressed as fractions of the preview width; keystone
+        // can make them differ slightly, so average.
+        let reference = max(0.000_001, (unit.x + unit.y / displayAspectAfterCrop) / 2)
+        return max(0, displayRadius) / reference
+    }
+
+    /// Width / height of the rendered preview (after `crop`).
+    public var displayAspectAfterCrop: Double {
+        guard let crop else { return displayAspect }
+        return displayAspect * crop.width / crop.height
     }
 
     public var hasKeystone: Bool {
@@ -153,13 +225,38 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
     /// cropped-away areas land outside 0...1.
     public func displayPoint(forOrientedPoint oriented: NormalizedPoint) -> NormalizedPoint {
         let display = correction.displayPoint(forOrientedPoint: (x: oriented.x, y: oriented.y))
-        return NormalizedPoint(x: display.x, y: display.y)
+        return croppedPoint(forFramePoint: NormalizedPoint(x: display.x, y: display.y))
     }
 
     /// Displayed → oriented (top-left, pre-correction) point.
     public func orientedPoint(forDisplayPoint display: NormalizedPoint) -> NormalizedPoint {
-        let oriented = correction.orientedPoint(forDisplayPoint: (x: display.x, y: display.y))
+        let frame = framePoint(forCroppedPoint: display)
+        let oriented = correction.orientedPoint(forDisplayPoint: (x: frame.x, y: frame.y))
         return NormalizedPoint(x: oriented.x, y: oriented.y)
+    }
+
+    /// Corrected-picture point → rendered point after `crop`.
+    public func croppedPoint(forFramePoint point: NormalizedPoint) -> NormalizedPoint {
+        guard let crop else { return point }
+        return NormalizedPoint(x: (point.x - crop.x) / crop.width, y: (point.y - crop.y) / crop.height)
+    }
+
+    /// Rendered point after `crop` → corrected-picture point.
+    public func framePoint(forCroppedPoint point: NormalizedPoint) -> NormalizedPoint {
+        guard let crop else { return point }
+        return NormalizedPoint(x: crop.x + point.x * crop.width, y: crop.y + point.y * crop.height)
+    }
+
+    /// Source point of a display point without clamping to the viewport, for
+    /// geometry such as crop corners that can reach the frame edge.
+    public func unclampedSourcePoint(forDisplayPoint displayPoint: NormalizedPoint) -> NormalizedPoint {
+        let local = orientedPoint(forDisplayPoint: displayPoint)
+            .unclampedUnoriented(quarterTurns: quarterTurns, horizontallyFlipped: horizontallyFlipped)
+        let viewport = sourceViewport
+        return NormalizedPoint(
+            x: viewport.x + local.x * viewport.width,
+            y: viewport.y + (1 - local.y) * viewport.height
+        )
     }
 
     /// Ellipse radii in top-left rendered-preview coordinates, measured along
@@ -173,9 +270,11 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
         let scale = localScale(at: sourceCenter)
         let horizontal = max(0, sourceRadii.x) / sourceViewport.width
         let vertical = max(0, sourceRadii.y) / sourceViewport.height
+        let cropWidth = crop?.width ?? 1
+        let cropHeight = crop?.height ?? 1
         return quarterTurns % 2 == 0
-            ? NormalizedPoint(x: horizontal * scale.x, y: vertical * scale.y)
-            : NormalizedPoint(x: vertical * scale.x, y: horizontal * scale.y)
+            ? NormalizedPoint(x: horizontal * scale.x / cropWidth, y: vertical * scale.y / cropHeight)
+            : NormalizedPoint(x: vertical * scale.x / cropWidth, y: horizontal * scale.y / cropHeight)
     }
 
     public func sourceRadii(
@@ -183,8 +282,8 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
         at sourceCenter: NormalizedPoint? = nil
     ) -> NormalizedPoint {
         let scale = localScale(at: sourceCenter)
-        let horizontal = max(0, displayRadii.x) / scale.x
-        let vertical = max(0, displayRadii.y) / scale.y
+        let horizontal = max(0, displayRadii.x) * (crop?.width ?? 1) / scale.x
+        let vertical = max(0, displayRadii.y) * (crop?.height ?? 1) / scale.y
         if quarterTurns % 2 == 0 {
             return NormalizedPoint(
                 x: horizontal * sourceViewport.width,
