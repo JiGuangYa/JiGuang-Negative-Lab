@@ -53,6 +53,9 @@ jobs:
     steps:
       - name: Check out JNL
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          # build-app.sh numbers builds by commit count, which needs history.
+          fetch-depth: 0
 
       - name: Install Swift 6.3.2
         uses: compnerd/gha-setup-swift@eeda069c5bc95ac8a9ac5cea7d4f588ae5420ca5
@@ -81,6 +84,9 @@ jobs:
     steps:
       - name: Check out JNL
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          # build-app.sh numbers builds by commit count, which needs history.
+          fetch-depth: 0
 
       - name: Verify Xcode 27 SDK and metadata
         run: |
@@ -125,6 +131,9 @@ jobs:
     steps:
       - name: Check out JNL
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          # build-app.sh numbers builds by commit count, which needs history.
+          fetch-depth: 0
 
       - name: Verify macOS 27 runtime
         run: |

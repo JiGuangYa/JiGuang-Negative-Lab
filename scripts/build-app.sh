@@ -24,24 +24,32 @@ mkdir -p "$macos_dir" "$resources_dir"
 cp "$bin_dir/JiGuangNegativeLab" "$macos_dir/JiGuangNegativeLab"
 cp "$project_dir/Support/Info.plist" "$contents_dir/Info.plist"
 
-version=$(tr -d '[:space:]' < "$project_dir/VERSION")
-plist_version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$project_dir/Support/Info.plist")
-build_number=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$project_dir/Support/Info.plist")
-if [[ "$version" != "$plist_version" ]]; then
-    print -u2 "VERSION ($version) 与 Support/Info.plist ($plist_version) 不一致"
-    exit 1
-fi
-if [[ "$build_number" != <-> ]]; then
-    print -u2 "CFBundleVersion 必须是正整数，当前为 $build_number"
-    exit 1
-fi
-/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$contents_dir/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build_number" "$contents_dir/Info.plist"
-
 set_plist_string() {
     /usr/libexec/PlistBuddy -c "Add :$1 string $2" "$contents_dir/Info.plist" 2>/dev/null || \
         /usr/libexec/PlistBuddy -c "Set :$1 $2" "$contents_dir/Info.plist"
 }
+
+version=$(tr -d '[:space:]' < "$project_dir/VERSION")
+plist_version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$project_dir/Support/Info.plist")
+if [[ "$version" != "$plist_version" ]]; then
+    print -u2 "VERSION ($version) 与 Support/Info.plist ($plist_version) 不一致"
+    exit 1
+fi
+# The updater only installs a higher CFBundleVersion, so the build number is
+# the commit count and only ever grows. APP_VERSION / APP_BUILD override both
+# for update tests; release-preflight.sh refuses them.
+app_version=${APP_VERSION:-$version}
+build_number=${APP_BUILD:-$(git -C "$project_dir" rev-list --count HEAD 2>/dev/null || true)}
+if [[ "$app_version" != <->.<->.<-> ]]; then
+    print -u2 "版本号必须是 x.y.z，当前为 $app_version"
+    exit 1
+fi
+if [[ "$build_number" != <-> || "$build_number" == 0 ]]; then
+    print -u2 "无法确定 build 号（git rev-list --count HEAD）；不在 Git 仓库中构建时请设置 APP_BUILD"
+    exit 1
+fi
+set_plist_string CFBundleShortVersionString "$app_version"
+set_plist_string CFBundleVersion "$build_number"
 
 # Prefer the layered Liquid Glass icon compiled by actool (full Xcode). It
 # provides the light, dark, tinted and clear variants macOS 26+ renders.
@@ -66,6 +74,9 @@ fi
 rm -rf "$icon_work_dir"
 
 cp "$project_dir/Support/ThirdPartyNotices.md" "$resources_dir/ThirdPartyNotices.md"
+for localization_dir in "$project_dir"/Support/Localization/*.lproj(N); do
+    cp -R "$localization_dir" "$resources_dir/"
+done
 
 signed_app=false
 for attempt in 1 2 3; do

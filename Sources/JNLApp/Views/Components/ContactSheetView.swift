@@ -4,6 +4,7 @@ import SwiftUI
 
 struct ContactSheetView: View {
     @EnvironmentObject private var store: LibraryStore
+    @EnvironmentObject private var updater: UpdateController
     @AppStorage("JNLThumbnailSize") private var thumbnailSize: Double = 104
 
     var body: some View {
@@ -17,8 +18,20 @@ struct ContactSheetView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(AppTheme.panel)
         .safeAreaInset(edge: .top, spacing: 0) {
-            if store.isLibraryWriteProtected {
-                readOnlyBanner
+            VStack(spacing: 0) {
+                if store.isLibraryWriteProtected {
+                    readOnlyBanner
+                }
+                if let update = updater.readyUpdate, !updater.isBannerDismissed {
+                    UpdateBanner(
+                        update: update,
+                        currentVersion: updater.currentVersion,
+                        needsPassword: updater.needsPassword,
+                        canRestart: !store.blocksUpdateRestart,
+                        restart: updater.restartToUpdate,
+                        dismiss: { updater.isBannerDismissed = true }
+                    )
+                }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {

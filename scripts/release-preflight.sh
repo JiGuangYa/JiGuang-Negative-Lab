@@ -78,9 +78,17 @@ if [[ ! -f VERSION || ! -f "$plist_path" ]]; then
   exit 1
 fi
 
+# Test overrides would let a package carry a version or build that no tag
+# or commit vouches for.
+if [[ -n "${APP_VERSION:-}" || -n "${APP_BUILD:-}" ]]; then
+  print -u2 "发布预检不接受 APP_VERSION / APP_BUILD 覆盖；它们只用于更新测试"
+  exit 1
+fi
+
 version=$(tr -d '[:space:]' < VERSION)
 plist_version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$plist_path")
-build_number=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$plist_path")
+# build-app.sh numbers each build by its commit count.
+build_number=$(git rev-list --count HEAD 2>/dev/null || true)
 minimum_system=$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$plist_path")
 
 if [[ "$version" != <->.<->.<-> ]]; then
@@ -92,7 +100,11 @@ if [[ "$plist_version" != "$version" ]]; then
   exit 1
 fi
 if [[ "$build_number" != <-> || "$build_number" == 0 ]]; then
-  print -u2 "CFBundleVersion 必须是正整数，当前为 $build_number"
+  print -u2 "无法从 git rev-list --count HEAD 得到 build 号"
+  exit 1
+fi
+if /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$plist_path" >/dev/null 2>&1; then
+  print -u2 "Support/Info.plist 不应手写 CFBundleVersion；build-app.sh 会按提交数写入"
   exit 1
 fi
 if [[ "$minimum_system" != "27.0" ]]; then
@@ -100,8 +112,8 @@ if [[ "$minimum_system" != "27.0" ]]; then
   exit 1
 fi
 /usr/bin/plutil -lint "$plist_path" >/dev/null
-if ! grep -Fq "\`$version\` (build $build_number)" README.md; then
-  print -u2 "README.md 缺少当前版本/build：$version ($build_number)"
+if ! grep -Fq "当前版本为 \`$version\`" README.md; then
+  print -u2 "README.md 缺少当前版本：$version"
   exit 1
 fi
 if ! grep -Eq "^## ${version//./\\.}([[:space:]]|—|$)" CHANGELOG.md; then

@@ -1,6 +1,6 @@
 # JiGuang Negative Lab (JNL)
 
-JNL 是一款面向数码相机胶片翻拍的跨平台图库与负片显影工具。当前版本为 `0.18.0` (build 19)：在原生 Liquid Glass 界面、全图库撤销/重做、拷贝粘贴显影设置、色标与筛选、单键快捷键和分享尺寸导出之上，新增除尘（手动画笔、自动选源与红外通道自动除尘）和按比例裁剪；Windows 继续共享密度显影、平场、设置同步与导出配方的数据模型和持久化契约。
+JNL 是一款面向数码相机胶片翻拍的跨平台图库与负片显影工具。当前版本为 `0.19.0`：各台 Mac 上安装的副本会从 apps.jiguang.fun 自动下载、验证签名并在退出时安装新版本，不必再手动覆盖安装包；此前已有原生 Liquid Glass 界面、全图库撤销/重做、拷贝粘贴显影设置、色标与筛选、单键快捷键、分享尺寸导出、除尘与按比例裁剪；Windows 继续共享密度显影、平场、设置同步与导出配方的数据模型和持久化契约。
 
 ## 已实现
 
@@ -14,6 +14,7 @@ JNL 是一款面向数码相机胶片翻拍的跨平台图库与负片显影工�
 - 真实色标（六色）、评分/色标/收藏/显影状态筛选、六种排序。
 - 单键快捷键：← → 浏览、0–5 评分、6–9 色标、. 或 P 收藏、`\` 对比原片、Z 缩放、R 裁剪、Q 除尘，输入文字时不拦截；完整列表见“帮助 › 快捷键”（⌘/）。
 - 访达“打开方式”、拖到程序坞图标导入；程序坞图标显示导出队列待处理/失败数。
+- 自动更新：启动 5 秒后和每 4 小时检查 apps.jiguang.fun，下载并核对 Ed25519 签名、bundle ID、build 与代码签名后，在接触印样上方提示“已下载 · 退出时自动安装”，退出时原子替换，也可“重新启动以更新”；菜单“JNL › 检查更新…”可手动检查。详见 [自动更新](docs/auto-update.md)。
 
 ### 显影与图库
 
@@ -89,9 +90,12 @@ open "Build/JiGuang Negative Lab.app"
 ./scripts/release-preflight.sh --with-public-fixtures
 ./scripts/release-preflight.sh --with-public-fixtures --real-raw /path/to/private-sample.NEF --require-tag
 ./scripts/package-release.sh
+./scripts/publish-update.sh [release-notes.txt]
 ```
 
 `package-release.sh` 自动强制公开样片、annotated tag、完整预检与独立 SHA-256 文件。`--allow-dirty` 只是本地诊断的显式逃生口，不应用于正式发布。完整策略见 [发布与 macOS CI](docs/releasing.md)。
+
+`CFBundleVersion` 由 `build-app.sh` 按 `git rev-list --count HEAD` 写入，只增不减，自动更新据此判断新旧；版本号仍以 `VERSION` 为准。`publish-update.sh` 把打好的包签名并上传到更新服务器，已安装的副本随后自动更新；步骤、签名密钥与备份见 [自动更新](docs/auto-update.md)。
 
 发布诊断不依赖私人底片。下载固定版本与哈希的 CC0 紧凑样片后，`test-core.sh` 会默认使用真实 Kodak Ektar 100 负片扫描：
 

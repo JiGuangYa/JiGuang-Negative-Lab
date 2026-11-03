@@ -1,0 +1,21 @@
+/* Automatic updates */
+"update.check" = "Check for Updates…";
+"update.ready" = "JiGuang Negative Lab %@ is ready";
+"update.readyDetail" = "Installs when you quit · current version %@";
+"update.passwordDetail" = "Installing asks for an administrator password · current version %@";
+"update.restart" = "Restart to Update";
+"update.restartBusy" = "Restart after the batch conversion or export finishes. The update still installs when you quit.";
+"update.dismiss" = "Hide (the update still installs when you quit)";
+"update.later" = "Later";
+"update.ok" = "OK";
+"update.readyMessage" = "Restart now to finish updating? Otherwise the update installs when you quit JiGuang Negative Lab.";
+"update.readyPasswordMessage" = "Restart now to finish updating? Installing asks for an administrator password.";
+"update.readyBusyMessage" = "A batch conversion or export is running. Restart from the notice above the contact sheet when it finishes, or quit later to install.";
+"update.upToDateTitle" = "JiGuang Negative Lab is up to date";
+"update.upToDateMessage" = "Version %@ is the latest.";
+"update.failedTitle" = "Couldn't Update JiGuang Negative Lab";
+"update.moveToApplications" = "Move JiGuang Negative Lab to the Applications folder, then check again.";
+"update.invalidManifest" = "The update information on the server couldn't be read.";
+"update.invalidSignature" = "The update isn't signed with JiGuang Negative Lab's key, so it wasn't installed.";
+"update.invalidArchive" = "The update package is damaged or isn't a newer JiGuang Negative Lab.";
+"update.installFailed" = "Couldn't replace the app: %@";

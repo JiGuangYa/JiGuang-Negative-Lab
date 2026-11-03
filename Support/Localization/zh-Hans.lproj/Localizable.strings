@@ -1,0 +1,21 @@
+/* Automatic updates */
+"update.check" = "检查更新…";
+"update.ready" = "JiGuang Negative Lab %@ 已下载";
+"update.readyDetail" = "退出时自动安装 · 当前版本 %@";
+"update.passwordDetail" = "安装时需要管理员密码 · 当前版本 %@";
+"update.restart" = "重新启动以更新";
+"update.restartBusy" = "正在批量去色罩或导出，完成后才能重新启动；退出时仍会自动安装。";
+"update.dismiss" = "隐藏提示（退出时仍会安装）";
+"update.later" = "稍后";
+"update.ok" = "好";
+"update.readyMessage" = "现在重新启动以完成更新吗？否则会在退出 JiGuang Negative Lab 时自动安装。";
+"update.readyPasswordMessage" = "现在重新启动以完成更新吗？安装时需要输入管理员密码。";
+"update.readyBusyMessage" = "正在批量去色罩或导出，完成后可从接触印样上方的提示重新启动；退出时也会自动安装。";
+"update.upToDateTitle" = "JiGuang Negative Lab 已是最新版本";
+"update.upToDateMessage" = "%@ 是目前的最新版本。";
+"update.failedTitle" = "更新失败";
+"update.moveToApplications" = "请先把 JiGuang Negative Lab 移到「应用程序」文件夹，再检查更新。";
+"update.invalidManifest" = "无法识别服务器上的更新信息。";
+"update.invalidSignature" = "更新包的签名与 JiGuang Negative Lab 的密钥不符，已拒绝安装。";
+"update.invalidArchive" = "更新包已损坏，或不是更新版本的 JiGuang Negative Lab。";
+"update.installFailed" = "无法替换应用：%@";
