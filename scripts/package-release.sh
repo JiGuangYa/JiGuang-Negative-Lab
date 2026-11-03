@@ -55,7 +55,8 @@ while (( $# > 0 )); do
 done
 
 version=$(tr -d '[:space:]' < "$project_dir/VERSION")
-build_number=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$project_dir/Support/Info.plist")
+# build-app.sh numbers each build by its commit count.
+build_number=$(git -C "$project_dir" rev-list --count HEAD)
 app_path="$project_dir/Build/JiGuang Negative Lab.app"
 archive_path="$project_dir/Build/JiGuang-Negative-Lab-$version-macOS.zip"
 checksum_path="$archive_path.sha256"

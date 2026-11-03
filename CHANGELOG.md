@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.19.0 — 2026-11-03
+
+- 新增自动更新：各台 Mac 上安装的副本在启动 5 秒后和每 4 小时检查 `https://apps.jiguang.fun/updates/negative-lab/update.json`，build 更高且满足最低系统版本时在后台下载。只有 zip 长度一致、Ed25519 签名能用应用内置公钥验证、解压后正好一个 bundle ID 相同的 `.app`、其 build 恰好等于 manifest 且高于当前版本，并通过 `SecStaticCodeCheckValidity`（Developer ID 版本另需同一 Team ID）时才接受。
+- 验证通过后在接触印样上方显示玻璃提示“JiGuang Negative Lab x.y.z 已下载 · 退出时自动安装 · 当前版本 a.b.c”，窄时自动换行；关闭只是隐藏。退出时用 `renamex_np(RENAME_SWAP)` 原子替换应用；“重新启动以更新”立即替换并重新打开，批量去色罩、导出或只读图库有未保存修改时不可用。属于 root 的副本只在点按钮时要一次管理员密码；从磁盘映像运行或被 Gatekeeper 转移的副本不更新，手动检查时提示先移到「应用程序」。
+- 菜单“JNL › 检查更新…”：已是最新、出错原因或询问是否立即重新启动；自动检查失败一律静默。更新文案提供简体中文与英文（`Support/Localization/*.lproj`）。
+- `CFBundleVersion` 改为 `git rev-list --count HEAD`，由 `build-app.sh` 写入，只增不减；`APP_VERSION` / `APP_BUILD` 仅供更新测试覆盖，发布预检拒绝它们；README 不再记录 build 号，CI 检出完整历史。
+- 新增 `scripts/update-signing.swift`（登录钥匙串里的 Ed25519 签名密钥：create-key / public-key / sign，找不到密钥时报错而不新建）与 `scripts/publish-update.sh`（核对 zip、版本标签、公钥与已发布 build 后签名上传，先传 zip 再原子换上 `update.json`，最后核对服务器内容）。
+- 测试：新增无界面的更新诊断（manifest 解码与 archive 校验、最低系统版本、签名、staging 的正常/篡改/长度/别的密钥/旧或相同 build/build 不符/bundle ID 不同/无签名/多个 app/Team ID、原子替换、Translocation、磁盘映像与系统卷、中英文文案一致），由 `test-core.sh` 运行。读取解压后应用的 Info.plist 改为直接读磁盘：`Bundle(url:)` 按路径缓存，会把同一目录里先前解压的应用信息当成新包的。
+
 ## 0.18.0 — 2026-10-19
 
 - 新增除尘（Q）：在“局部”页或悬浮条打开除尘画笔，点按灰尘即自动在附近寻找纹理最相似、自身干净的区域取样修复，拖动可沿划痕或发丝涂抹；拖动修复圈移动除尘点，拖动虚线取样圈手动选源，“自动选源”可重新挑选。每个除尘点可单独调整半径、羽化、不透明度，并在“修复”（匹配周围明暗与颜色）与“仿制”（原样复制）之间切换；[ / ] 调整画笔，⌫ 删除所选。修复在线性负片数据上、转正之前完成，以与灰尘遮光一致的乘性模型匹配色调，因此自动跟随旋转、翻转、拉直、梯形与裁剪，预览、缩略图、细节放大与导出完全一致；修复不影响片基/白点分析。所有除尘点在一次 Core Image 处理中完成，笔刷只计算覆盖到的像素：4000 px 的非 RAW 画面带 300 处除尘点，每次预览、缩略图或导出约多 0.045 s。

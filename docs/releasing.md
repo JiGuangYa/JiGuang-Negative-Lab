@@ -1,6 +1,6 @@
 # JNL release and macOS CI
 
-JNL 0.18.0 uses separate gates for portable logic, SDK compatibility and macOS 27 runtime behavior. This is necessary because GitHub's stable `macos-26` image can run the shared Foundation-only core, while the current `xcode-27` public-preview image supplies the macOS 27 SDK on a macOS 26 host. The latter can compile JNL but cannot execute an app whose minimum system is macOS 27.
+JNL 0.19.0 uses separate gates for portable logic, SDK compatibility and macOS 27 runtime behavior. This is necessary because GitHub's stable `macos-26` image can run the shared Foundation-only core, while the current `xcode-27` public-preview image supplies the macOS 27 SDK on a macOS 26 host. The latter can compile JNL but cannot execute an app whose minimum system is macOS 27.
 
 > **Hosted CI is switched off (since 2026-10-18).** This repository is private,
 > so GitHub-hosted runs draw on paid Actions minutes (macOS minutes count ×10
@@ -38,7 +38,7 @@ The default command is intentionally strict:
 
 It verifies:
 
-1. `VERSION`, `CFBundleShortVersionString`, numeric `CFBundleVersion` and the macOS 27 minimum system metadata agree.
+1. `VERSION`, `CFBundleShortVersionString` and the macOS 27 minimum system metadata agree. The build number is `git rev-list --count HEAD`, which `build-app.sh` writes into `CFBundleVersion` so automatic updates always see a higher build; `Support/Info.plist` must not carry a hand-written `CFBundleVersion`, and the `APP_VERSION` / `APP_BUILD` test overrides are refused.
 2. The Git worktree is clean. `--allow-dirty` is an explicit diagnostic-only override.
 3. On GitHub tag builds, or when `--require-tag` is supplied, HEAD carries exactly `v<VERSION>`.
 4. Shared unit tests, CLI self-test, macOS integration diagnostics, release app build, output Info.plist and strict ad-hoc signature all complete. Both the tests and the app build first check that the committed `JNLKernels.metallib` matches `JNLKernels.ci.metal` (`./scripts/build-metal-kernels.sh --check`); no Metal Toolchain is needed for that.
@@ -76,6 +76,25 @@ separate `.sha256` file:
 ```
 
 The resulting archive is still ad-hoc signed. A future public distribution process must separately add Apple Developer ID signing, hardened-runtime/entitlement review, notarization submission and stapling, with independent verification.
+
+## Publishing an update
+
+Installed copies (0.19.0 and later) update themselves from
+`https://apps.jiguang.fun/updates/negative-lab/update.json`. After packaging:
+
+```bash
+./scripts/publish-update.sh [release-notes.txt]
+```
+
+It checks that the zip holds the build just packaged with an intact signature,
+that the `v<VERSION>` tag exists, that the login keychain's Ed25519 key matches
+`UpdateConfiguration.publicKey`, and that the build is higher than the published
+one. It then signs the zip, uploads it as
+`JiGuang-Negative-Lab-<version>-<build>.zip` to
+`root@64.81.112.34:/var/www/updates/negative-lab/`, renames `update.json` into
+place and checks what the server serves. Publishing there is independent of the
+GitHub Release. How updates install, testing against another feed and backing
+up the signing key are in [Automatic updates](auto-update.md).
 
 ## Strict tagged-release order
 

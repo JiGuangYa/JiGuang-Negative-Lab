@@ -179,6 +179,20 @@ $swift_compiler \
   -framework UniformTypeIdentifiers \
   -o "$diagnostics_dir/jnl-store-diagnostics"
 
+# Automatic updates: manifest, signatures, staging, the atomic swap and the
+# localized strings. Needs no network and no installed app.
+$swift_compiler \
+  -parse-as-library \
+  "$project_dir/Sources/JNLApp/Localization.swift" \
+  "$project_dir/Sources/JNLApp/Models/UpdateManifest.swift" \
+  "$project_dir/Sources/JNLApp/Services/UpdateInstaller.swift" \
+  "$project_dir/Tests/JNLUpdateDiagnostics.swift" \
+  -framework AppKit \
+  -framework Security \
+  -o "$diagnostics_dir/jnl-update-diagnostics"
+
+"$diagnostics_dir/jnl-update-diagnostics" "$project_dir"
+
 "$diagnostics_dir/jnl-store-diagnostics"
 
 "$diagnostics_dir/jnl-core-diagnostics"

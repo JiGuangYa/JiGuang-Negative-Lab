@@ -6,6 +6,7 @@ import SwiftUI
 final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
     /// Set by the app once the shared store exists.
     weak var store: LibraryStore?
+    weak var updater: UpdateController?
     /// Files opened from Finder before the store finished bootstrapping.
     private var pendingOpenURLs: [URL] = []
 
@@ -52,6 +53,10 @@ final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
         return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        updater?.installReadyUpdateOnQuit()
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         true
     }
@@ -61,20 +66,28 @@ final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
 struct JiGuangNegativeLabApp: App {
     @NSApplicationDelegateAdaptor(JNLApplicationDelegate.self) private var appDelegate
     @StateObject private var store = LibraryStore()
+    @StateObject private var updater = UpdateController()
 
     var body: some Scene {
         Window("JiGuang Negative Lab", id: "library") {
             AppShellView()
                 .environmentObject(store)
                 .environmentObject(store.thumbnailCache)
+                .environmentObject(updater)
                 .defaultAppStorage(AppDefaults.store)
                 .frame(minWidth: 1_080, minHeight: 680)
-                .onAppear { appDelegate.attach(store) }
+                .onAppear {
+                    appDelegate.attach(store)
+                    appDelegate.updater = updater
+                    updater.isBusy = { [weak store = store] in store?.blocksUpdateRestart ?? false }
+                    updater.start()
+                }
         }
         .defaultSize(width: 1_440, height: 900)
         .defaultLaunchBehavior(.presented)
         .windowToolbarStyle(.unified)
         .commands {
+            UpdateCommands(updater: updater)
             LibraryCommands(store: store)
         }
 
@@ -91,6 +104,20 @@ struct JiGuangNegativeLabApp: App {
             SettingsView()
                 .environmentObject(store)
                 .defaultAppStorage(AppDefaults.store)
+        }
+    }
+}
+
+/// 检查更新… right after About in the app menu.
+private struct UpdateCommands: Commands {
+    @ObservedObject var updater: UpdateController
+
+    var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            Button(L10n.string(.updateCheck)) {
+                updater.checkForUpdates()
+            }
+            .disabled(!updater.isEnabled || updater.isChecking)
         }
     }
 }
