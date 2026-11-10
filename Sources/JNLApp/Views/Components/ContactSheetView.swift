@@ -3,8 +3,8 @@ import JNLCore
 import SwiftUI
 
 struct ContactSheetView: View {
-    @EnvironmentObject private var store: LibraryStore
-    @EnvironmentObject private var updater: UpdateController
+    @Environment(LibraryStore.self) private var store
+    @Environment(UpdateController.self) private var updater
     @AppStorage("JNLThumbnailSize") private var thumbnailSize: Double = 104
 
     var body: some View {
@@ -223,7 +223,8 @@ struct ContactSheetView: View {
     // MARK: Toolbar menus
 
     private var filterMenu: some View {
-        Menu {
+        @Bindable var store = store
+        return Menu {
             Picker("最低评分", selection: $store.libraryFilter.minimumRating) {
                 Text("不限评分").tag(0)
                 ForEach(1...5, id: \.self) { value in
@@ -258,7 +259,8 @@ struct ContactSheetView: View {
     }
 
     private var sortMenu: some View {
-        Menu {
+        @Bindable var store = store
+        return Menu {
             Picker("排序", selection: $store.sortOrder) {
                 ForEach(AssetSortOrder.allCases) { order in
                     Text(order.title).tag(order)

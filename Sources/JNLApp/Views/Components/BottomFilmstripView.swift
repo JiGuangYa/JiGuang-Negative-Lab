@@ -4,7 +4,7 @@ import SwiftUI
 /// Horizontal strip of the visible photos below the preview. It mirrors the
 /// contact-sheet selection, so it is most useful when that column is hidden.
 struct BottomFilmstripView: View {
-    @EnvironmentObject private var store: LibraryStore
+    @Environment(LibraryStore.self) private var store
 
     var body: some View {
         ScrollViewReader { proxy in

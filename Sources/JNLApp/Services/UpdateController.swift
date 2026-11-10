@@ -1,16 +1,18 @@
 import AppKit
 import Foundation
+import Observation
 
 /// Checks the update server 5 s after launch and every 4 hours, downloads and
 /// verifies a newer build in the background, and swaps it in when the app
 /// quits or the user restarts from the banner.
 @MainActor
-final class UpdateController: ObservableObject {
-    @Published private(set) var isChecking = false
-    @Published private(set) var readyUpdate: StagedUpdate?
-    @Published var isBannerDismissed = false
+@Observable
+final class UpdateController {
+    private(set) var isChecking = false
+    private(set) var readyUpdate: StagedUpdate?
+    var isBannerDismissed = false
     /// Work a restart would cut short; set by the app once the store exists.
-    var isBusy: () -> Bool = { false }
+    @ObservationIgnored var isBusy: () -> Bool = { false }
 
     let appURL: URL
     let currentVersion: String
@@ -20,7 +22,7 @@ final class UpdateController: ObservableObject {
     private let feedURL: URL
     private let updatesDirectory: URL
     private let session = URLSession(configuration: .ephemeral)
-    private var periodicCheck: Task<Void, Never>?
+    @ObservationIgnored private var periodicCheck: Task<Void, Never>?
 
     init(bundle: Bundle = .main) {
         appURL = bundle.bundleURL

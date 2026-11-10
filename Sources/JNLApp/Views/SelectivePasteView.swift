@@ -56,7 +56,7 @@ extension AdjustmentSyncGroups {
 
 /// Lets the user choose which parts of the copied development to paste.
 struct SelectivePasteView: View {
-    @EnvironmentObject private var store: LibraryStore
+    @Environment(LibraryStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var groups: AdjustmentSyncGroups = .standard
 
@@ -73,8 +73,8 @@ struct SelectivePasteView: View {
             }
 
             VStack(spacing: 0) {
-                ForEach(Array(AdjustmentSyncGroups.orderedGroups.enumerated()), id: \.offset) { index, group in
-                    if index > 0 { Divider().padding(.leading, 40) }
+                ForEach(AdjustmentSyncGroups.orderedGroups, id: \.rawValue) { group in
+                    if group != AdjustmentSyncGroups.orderedGroups.first { Divider().padding(.leading, 40) }
                     Toggle(isOn: binding(for: group)) {
                         HStack(spacing: 10) {
                             Image(systemName: group.symbol)

@@ -3,11 +3,13 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import JNLCore
+import Observation
 import UniformTypeIdentifiers
 
 /// Headless regression checks for the macOS library store: undo/redo,
 /// slider coalescing, copy/paste settings, labels and filters, keyboard
-/// navigation, trash, debounced persistence and unreadable-library recovery.
+/// navigation, trash, debounced persistence, unreadable-library recovery and
+/// which store changes invalidate which views (Observation).
 /// Runs against an isolated temporary library; never touches user data.
 private enum StoreDiagnosticFailure: LocalizedError {
     case failed(String)
@@ -49,6 +51,7 @@ struct JNLStoreDiagnostics {
 
         let ids = assets.map(\.id)
         try require(store.filteredAssets.map(\.id) == ids, "可见照片顺序应按文件名")
+        try checkObservationGranularity(store, ids: ids, undo: undo)
 
         // Rating, undo and redo.
         await store.selectAsset(ids[0])
@@ -606,6 +609,20 @@ struct JNLStoreDiagnostics {
         try brokenBytes.write(to: brokenLibrary)
         try JSONEncoder().encode([roll]).write(to: brokenRoot.appendingPathComponent("library.backup.json"))
         configureEnvironment(root: brokenRoot, library: brokenLibrary)
+        // A store keeps saving the catalog it opened after the overrides
+        // point elsewhere; a late save must never reach another library.
+        let lateEditID = rollStore.filteredAssets[0].id
+        await rollStore.selectAsset(lateEditID)
+        rollStore.undoManager = nil
+        rollStore.setRating(3)
+        rollStore.flushPendingSave()
+        let brokenAfterLateSave = try Data(contentsOf: brokenLibrary)
+        try require(brokenAfterLateSave == brokenBytes, "先前打开的图库不应写入后来指定的图库路径")
+        let rollSaved = try JSONDecoder().decode([FilmRoll].self, from: Data(contentsOf: rollLibrary))
+        try require(
+            rollSaved.first?.assets.first(where: { $0.id == lateEditID })?.rating == 3,
+            "图库应继续保存到自己打开的文件"
+        )
         let recovering = LibraryStore()
         let recoveringUndo = UndoManager()
         recovering.undoManager = recoveringUndo
@@ -636,6 +653,96 @@ struct JNLStoreDiagnostics {
         try require(!recoveringUndo.canUndo, "从备份恢复后不应保留旧图库的撤销记录")
         print("✓ 损坏图库写保护、保留原文件并可从备份恢复")
         print("✓ JNL Store Diagnostics 全部通过")
+    }
+
+    /// Views observe only the store properties they read. Preview, status
+    /// and thumbnail updates must leave the contact sheet and sidebar alone,
+    /// while the cached visible list, sidebar counts and offline badges must
+    /// still invalidate when their inputs change, even after a cache hit.
+    /// Everything runs synchronously on the main actor, so no background
+    /// render or thumbnail can interleave with a check.
+    @MainActor
+    private static func checkObservationGranularity(_ store: LibraryStore, ids: [UUID], undo: UndoManager) throws {
+        let contactSheetAndSidebar = {
+            _ = store.filteredAssets
+            _ = store.allAssetCount
+            _ = store.favoriteCount
+            _ = store.missingOriginalCount
+        }
+        // Warm the caches so every tracked read below is a cache hit.
+        contactSheetAndSidebar()
+        try require(
+            !invalidates(contactSheetAndSidebar) { store.statusMessage = "诊断 \(UUID().uuidString)" },
+            "状态文字不应让接触印样与侧栏重绘"
+        )
+        try require(
+            !invalidates(contactSheetAndSidebar) { store.showHistogram.toggle() },
+            "直方图开关不应让接触印样与侧栏重绘"
+        )
+        store.showHistogram.toggle()
+        try require(
+            !invalidates(contactSheetAndSidebar) { store.zoomToggleRequest += 1 },
+            "预览缩放不应让接触印样与侧栏重绘"
+        )
+        try require(
+            !invalidates(contactSheetAndSidebar) { store.colorCheckerCorners = [NormalizedPoint(x: 0.5, y: 0.5)] },
+            "预览叠加层不应让接触印样与侧栏重绘"
+        )
+        store.colorCheckerCorners = []
+
+        let thumbnailID = ids[0]
+        let previousThumbnail = store.thumbnails[thumbnailID]
+        try require(
+            !invalidates(contactSheetAndSidebar) {
+                store.thumbnails[thumbnailID] = NSImage(size: NSSize(width: 1, height: 1))
+            },
+            "缩略图完成不应让接触印样与侧栏重绘"
+        )
+        try require(
+            invalidates({ _ = store.thumbnailCache.images[thumbnailID] }) { store.thumbnails[thumbnailID] = previousThumbnail },
+            "缩略图视图应随缩略图更新"
+        )
+
+        _ = store.filteredAssets
+        try require(invalidates({ _ = store.filteredAssets }) { store.searchText = "frame-02" }, "搜索应刷新已缓存的可见照片")
+        store.searchText = ""
+        _ = store.filteredAssets
+        try require(invalidates({ _ = store.filteredAssets }) { store.sortOrder = .filenameDescending }, "排序应刷新已缓存的可见照片")
+        store.sortOrder = .filenameAscending
+        _ = store.filteredAssets
+        try require(
+            invalidates({ _ = store.filteredAssets }) { store.libraryFilter.minimumRating = 3 },
+            "筛选应刷新已缓存的可见照片"
+        )
+        store.clearLibraryFilter()
+
+        _ = store.favoriteCount
+        try require(
+            invalidates({ _ = store.favoriteCount }) { step(undo) { store.toggleFavoriteForSelection() } },
+            "收藏应刷新已缓存的侧栏计数"
+        )
+        undo.undo()
+
+        let asset = try requireValue(store.asset(id: ids[0]), "缺少测试照片")
+        _ = store.isSourceMissing(asset)
+        try require(
+            invalidates({ _ = store.isSourceMissing(asset) }) { store.refreshSourceAvailability() },
+            "原片在线状态刷新应重绘离线标记"
+        )
+        print("✓ Observation 只刷新读取了变化属性的视图，缓存命中仍跟踪输入")
+    }
+
+    private final class ChangeFlag: @unchecked Sendable {
+        var fired = false
+    }
+
+    /// Whether `mutate` invalidates a view whose body ran `read`.
+    @MainActor
+    private static func invalidates(_ read: () -> Void, _ mutate: () -> Void) -> Bool {
+        let flag = ChangeFlag()
+        withObservationTracking(read) { flag.fired = true }
+        mutate()
+        return flag.fired
     }
 
     @MainActor

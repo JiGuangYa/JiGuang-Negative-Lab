@@ -22,7 +22,7 @@ struct SettingsView: View {
 }
 
 private struct GeneralSettingsView: View {
-    @EnvironmentObject private var store: LibraryStore
+    @Environment(LibraryStore.self) private var store
     @AppStorage(AppAppearance.defaultsKey) private var appearance = AppAppearance.dark.rawValue
     @AppStorage(PreviewQuality.defaultsKey) private var previewQuality = PreviewQuality.standard.rawValue
     @AppStorage("JNLShowsFilmstrip") private var showsFilmstrip = false
@@ -86,9 +86,10 @@ private struct GeneralSettingsView: View {
 }
 
 private struct ExportSettingsView: View {
-    @EnvironmentObject private var store: LibraryStore
+    @Environment(LibraryStore.self) private var store
 
     var body: some View {
+        @Bindable var store = store
         Form {
             Section("默认导出配方") {
                 Picker("格式", selection: Binding(

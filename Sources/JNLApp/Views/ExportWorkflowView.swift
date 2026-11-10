@@ -2,9 +2,10 @@ import JNLCore
 import SwiftUI
 
 struct ExportSetupView: View {
-    @EnvironmentObject private var store: LibraryStore
+    @Environment(LibraryStore.self) private var store
 
     var body: some View {
+        @Bindable var store = store
         VStack(spacing: 0) {
             header
             Divider()
@@ -171,7 +172,7 @@ struct ExportSetupView: View {
 }
 
 struct ExportQueueView: View {
-    @EnvironmentObject private var store: LibraryStore
+    @Environment(LibraryStore.self) private var store
 
     var body: some View {
         VStack(spacing: 0) {
@@ -190,7 +191,7 @@ struct ExportQueueView: View {
                     LazyVStack(spacing: 8) {
                         ForEach(store.exportJobs) { job in
                             ExportJobRow(job: job)
-                                .environmentObject(store)
+                                .environment(store)
                         }
                     }
                     .padding(14)
@@ -256,7 +257,7 @@ struct ExportQueueView: View {
 }
 
 private struct ExportJobRow: View {
-    @EnvironmentObject private var store: LibraryStore
+    @Environment(LibraryStore.self) private var store
     let job: ExportJob
 
     var body: some View {
