@@ -7,8 +7,9 @@ final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
     /// Set by the app once the shared store exists.
     weak var store: LibraryStore?
     weak var updater: UpdateController?
-    /// Files opened from Finder before the store finished bootstrapping.
+    /// Opened files waiting to be imported together as one roll.
     private var pendingOpenURLs: [URL] = []
+    private var isOpenedURLImportScheduled = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         AppAppearance.apply(
@@ -22,22 +23,37 @@ final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Finder "Open With", Dock drops and `open -a` import the files as a roll.
+    /// SwiftUI delivers part of an open event to the library window's
+    /// `onOpenURL` and forwards the remaining files here.
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard let store else {
-            pendingOpenURLs.append(contentsOf: urls)
-            return
-        }
-        Task { await store.importURLs(urls) }
+        receiveOpenedURLs(urls)
+    }
+
+    /// Both halves of an open event arrive back to back on the main actor;
+    /// importing on the next turn keeps them in a single roll.
+    func receiveOpenedURLs(_ urls: [URL]) {
+        pendingOpenURLs.append(contentsOf: urls)
+        scheduleOpenedURLImport()
     }
 
     func attach(_ store: LibraryStore) {
         guard self.store !== store else { return }
         self.store = store
+        scheduleOpenedURLImport()
+    }
+
+    private func scheduleOpenedURLImport() {
+        guard store != nil, !pendingOpenURLs.isEmpty, !isOpenedURLImportScheduled else { return }
+        isOpenedURLImportScheduled = true
+        Task { [weak self] in await self?.importPendingOpenedURLs() }
+    }
+
+    private func importPendingOpenedURLs() async {
+        isOpenedURLImportScheduled = false
+        guard let store, !pendingOpenURLs.isEmpty else { return }
         let urls = pendingOpenURLs
         pendingOpenURLs.removeAll()
-        if !urls.isEmpty {
-            Task { await store.importURLs(urls) }
-        }
+        await store.importURLs(urls)
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -76,6 +92,12 @@ struct JiGuangNegativeLabApp: App {
                 .environment(updater)
                 .defaultAppStorage(AppDefaults.store)
                 .frame(minWidth: 1_080, minHeight: 680)
+                // SwiftUI routes opened files to this scene. Without a handler it
+                // re-presents the single window for every file, closing and
+                // ordering it front once per file before it settles.
+                .onOpenURL { url in
+                    appDelegate.receiveOpenedURLs([url])
+                }
                 .onAppear {
                     appDelegate.attach(store)
                     appDelegate.updater = updater
