@@ -4,7 +4,7 @@ import SwiftUI
 /// A photo's thumbnail on its mat. It requests rendering whenever it is shown
 /// without an image, including after the cache evicts or invalidates it.
 struct ThumbnailImageView: View {
-    @EnvironmentObject private var cache: ThumbnailCache
+    @Environment(ThumbnailCache.self) private var cache
     let assetID: UUID
     let sourceMissing: Bool
     var inset: CGFloat = 3

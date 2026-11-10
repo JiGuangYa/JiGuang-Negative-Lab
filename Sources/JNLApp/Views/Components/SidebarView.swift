@@ -7,7 +7,7 @@ enum SidebarItem: Hashable {
 }
 
 struct SidebarView: View {
-    @EnvironmentObject private var store: LibraryStore
+    @Environment(LibraryStore.self) private var store
 
     private var selection: Binding<SidebarItem?> {
         Binding(
@@ -77,10 +77,8 @@ struct SidebarView: View {
                 .disabled(store.isBatchRunning)
             }
         }
-        .dropDestination(for: URL.self) { urls, _ in
-            guard !store.isBatchRunning else { return false }
+        .dropDestination(for: URL.self, isEnabled: !store.isBatchRunning) { urls, _ in
             Task { await store.importURLs(urls) }
-            return true
         }
     }
 

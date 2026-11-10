@@ -65,15 +65,15 @@ final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
 @main
 struct JiGuangNegativeLabApp: App {
     @NSApplicationDelegateAdaptor(JNLApplicationDelegate.self) private var appDelegate
-    @StateObject private var store = LibraryStore()
-    @StateObject private var updater = UpdateController()
+    @State private var store = LibraryStore()
+    @State private var updater = UpdateController()
 
     var body: some Scene {
         Window("JiGuang Negative Lab", id: "library") {
             AppShellView()
-                .environmentObject(store)
-                .environmentObject(store.thumbnailCache)
-                .environmentObject(updater)
+                .environment(store)
+                .environment(store.thumbnailCache)
+                .environment(updater)
                 .defaultAppStorage(AppDefaults.store)
                 .frame(minWidth: 1_080, minHeight: 680)
                 .onAppear {
@@ -102,7 +102,7 @@ struct JiGuangNegativeLabApp: App {
 
         Settings {
             SettingsView()
-                .environmentObject(store)
+                .environment(store)
                 .defaultAppStorage(AppDefaults.store)
         }
     }
@@ -110,7 +110,7 @@ struct JiGuangNegativeLabApp: App {
 
 /// 检查更新… right after About in the app menu.
 private struct UpdateCommands: Commands {
-    @ObservedObject var updater: UpdateController
+    var updater: UpdateController
 
     var body: some Commands {
         CommandGroup(after: .appInfo) {
@@ -125,7 +125,7 @@ private struct UpdateCommands: Commands {
 /// Every menu command. Single-key shortcuts (ratings, labels, arrows) are
 /// listed in Settings › 快捷键 and handled by the window's key monitor.
 private struct LibraryCommands: Commands {
-    @ObservedObject var store: LibraryStore
+    @Bindable var store: LibraryStore
     @FocusedValue(\.workspaceLayout) private var layout
     @Environment(\.openWindow) private var openWindow
 

@@ -32,7 +32,7 @@ enum InspectorTab: String, CaseIterable, Identifiable {
 }
 
 struct InspectorView: View {
-    @EnvironmentObject private var store: LibraryStore
+    @Environment(LibraryStore.self) private var store
     @AppStorage("JNLInspectorTab") private var tab: InspectorTab = .develop
 
     var body: some View {
@@ -1876,6 +1876,7 @@ struct InspectorView: View {
     // MARK: - Dust removal
 
     private var dustSection: some View {
+        @Bindable var store = store
         let spots = store.selectedAsset?.adjustments.resolvedHealSpots ?? []
         let detectedCount = spots.filter { $0.origin.isDetected }.count
         let isEditing = store.spatialEditingMode == .healSpots

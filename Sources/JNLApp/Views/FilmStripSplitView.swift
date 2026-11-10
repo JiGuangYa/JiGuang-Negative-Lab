@@ -26,17 +26,19 @@ private extension FilmStripFrameEdge {
     }
 }
 
-private final class FilmStripSplitState: ObservableObject {
-    @Published var mode: FilmStripSplitMode
-    @Published var axis: FilmStripAxis
-    @Published var frameCount: Int
-    @Published var leadingInset = 0.02
-    @Published var trailingInset = 0.02
-    @Published var crossInset = 0.0
-    @Published var gap = 0.012
-    @Published var frames: [FilmStripFrame]
-    @Published var selectedFrameNumber = 1
-    @Published var activeTemplateID: UUID?
+@MainActor
+@Observable
+private final class FilmStripSplitState {
+    var mode: FilmStripSplitMode
+    var axis: FilmStripAxis
+    var frameCount: Int
+    var leadingInset = 0.02
+    var trailingInset = 0.02
+    var crossInset = 0.0
+    var gap = 0.012
+    var frames: [FilmStripFrame]
+    var selectedFrameNumber = 1
+    var activeTemplateID: UUID?
 
     init(draft: FilmStripSplitDraft) {
         let segmentation = draft.automaticSegmentation
@@ -139,13 +141,13 @@ private final class FilmStripSplitState: ObservableObject {
 }
 
 struct FilmStripSplitView: View {
-    @EnvironmentObject private var store: LibraryStore
+    @Environment(LibraryStore.self) private var store
     let draft: FilmStripSplitDraft
-    @StateObject private var state: FilmStripSplitState
+    @State private var state: FilmStripSplitState
 
     init(draft: FilmStripSplitDraft) {
         self.draft = draft
-        _state = StateObject(wrappedValue: FilmStripSplitState(draft: draft))
+        state = FilmStripSplitState(draft: draft)
     }
 
     private var canCommit: Bool {
@@ -593,28 +595,31 @@ private struct FilmStripOverlayPreview: View {
 
                 ForEach(frames) { frame in
                     let rect = displayRect(frame.crop, imageSize: imageSize, origin: origin)
-                    ZStack(alignment: .topLeading) {
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(AppTheme.accent.opacity(frame.index == selectedFrameNumber ? 0.12 : 0.055))
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .strokeBorder(
-                                frame.index == selectedFrameNumber ? Color.white : AppTheme.accent,
-                                lineWidth: frame.index == selectedFrameNumber ? 2.5 : 1.5
-                            )
-                        if rect.width >= 30, rect.height >= 30 {
-                            Text("\(frame.index)")
-                                .font(.system(size: 11.5, weight: .bold, design: .rounded))
-                                .foregroundStyle(.white)
-                                .frame(minWidth: 22, minHeight: 22)
-                                .background(AppTheme.accent, in: Circle())
-                                .padding(6)
+                    Button {
+                        selectedFrameNumber = frame.index
+                    } label: {
+                        ZStack(alignment: .topLeading) {
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(AppTheme.accent.opacity(frame.index == selectedFrameNumber ? 0.12 : 0.055))
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .strokeBorder(
+                                    frame.index == selectedFrameNumber ? Color.white : AppTheme.accent,
+                                    lineWidth: frame.index == selectedFrameNumber ? 2.5 : 1.5
+                                )
+                            if rect.width >= 30, rect.height >= 30 {
+                                Text("\(frame.index)")
+                                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.white)
+                                    .frame(minWidth: 22, minHeight: 22)
+                                    .background(AppTheme.accent, in: Circle())
+                                    .padding(6)
+                            }
                         }
+                        .frame(width: rect.width, height: rect.height)
+                        .contentShape(Rectangle())
                     }
-                    .frame(width: rect.width, height: rect.height)
+                    .buttonStyle(.plain)
                     .offset(x: rect.minX, y: rect.minY)
-                    .contentShape(Rectangle())
-                    .onTapGesture { selectedFrameNumber = frame.index }
-                    .accessibilityElement(children: .ignore)
                     .accessibilityLabel("第 \(frame.index) 个画格")
                     .accessibilityAddTraits(frame.index == selectedFrameNumber ? .isSelected : [])
                 }
@@ -637,7 +642,7 @@ private struct FilmStripOverlayPreview: View {
                     .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
             }
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .coordinateSpace(name: Self.coordinateSpaceName)
+            .coordinateSpace(.named(Self.coordinateSpaceName))
         }
     }
 

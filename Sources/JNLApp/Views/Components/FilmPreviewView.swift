@@ -3,15 +3,18 @@ import JNLCore
 import SwiftUI
 
 @MainActor
-private final class PreviewViewportState: ObservableObject {
-    @Published var zoomScale: CGFloat = 1
-    @Published var committedZoomScale: CGFloat = 1
-    @Published var panOffset: CGSize = .zero
-    @Published var committedPanOffset: CGSize = .zero
-    @Published var guideDragStart: NormalizedRect?
-    @Published var maskDragStart: RadialMask?
+@Observable
+private final class PreviewViewportState {
+    var zoomScale: CGFloat = 1
+    var committedZoomScale: CGFloat = 1
+    var panOffset: CGSize = .zero
+    var committedPanOffset: CGSize = .zero
+    var guideDragStart: NormalizedRect?
+    var maskDragStart: RadialMask?
     /// Fitted (zoom 1) size of the photo; bounds panning at higher zooms.
-    var fittedSize: CGSize = .zero
+    /// Read only by pan clamping and the zoom-detail task, never by a view
+    /// body, so it is not observed.
+    @ObservationIgnored var fittedSize: CGSize = .zero
 
     /// Keeps the zoomed photo covering its fitted frame so it can never be
     /// dragged or scrolled out of view.
@@ -28,9 +31,9 @@ private final class PreviewViewportState: ObservableObject {
 }
 
 struct FilmPreviewView: View {
-    @EnvironmentObject private var store: LibraryStore
+    @Environment(LibraryStore.self) private var store
     @Environment(\.displayScale) private var displayScale
-    @StateObject private var viewport = PreviewViewportState()
+    @State private var viewport = PreviewViewportState()
 
     var body: some View {
         ZStack {
@@ -89,6 +92,7 @@ struct FilmPreviewView: View {
 
     @ViewBuilder
     private var previewContent: some View {
+        @Bindable var store = store
         if let image = store.previewImage {
             GeometryReader { proxy in
                 let horizontalPadding = max(14, proxy.size.width * 0.035)
@@ -1225,8 +1229,9 @@ private struct ColorCheckerOverlay: View {
             }
             .allowsHitTesting(false)
 
-            ForEach(Array(points.enumerated()), id: \.offset) { index, point in
-                handle(index, at: point)
+            // Each handle is identified by the chart patch it sits on.
+            ForEach(Array(zip(Self.handles, points).enumerated()), id: \.element.0.0) { index, pair in
+                handle(index, at: pair.1)
             }
         }
         .frame(width: canvas.width, height: canvas.height)
@@ -1268,7 +1273,7 @@ private struct ColorCheckerOverlay: View {
 /// scratch, dragging a spot moves it (with its source), and dragging the
 /// selected spot's source circle chooses the source by hand.
 private struct HealSpotOverlay: View {
-    @EnvironmentObject private var store: LibraryStore
+    @Environment(LibraryStore.self) private var store
     let canvas: CGSize
     /// The preview's zoom, so strokes and hit areas stay constant on screen.
     let zoom: CGFloat
@@ -1543,7 +1548,7 @@ private struct HealSpotOverlay: View {
 /// thirds inside, corner and edge handles. Dragging inside moves it;
 /// double-clicking finishes.
 private struct CropOverlay: View {
-    @EnvironmentObject private var store: LibraryStore
+    @Environment(LibraryStore.self) private var store
     let canvas: CGSize
     @State private var dragStart: FrameCrop?
     @State private var dragHandle: CropHandle?

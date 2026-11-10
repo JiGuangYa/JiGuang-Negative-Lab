@@ -5,7 +5,7 @@ import SwiftUI
 /// The main window: a native three-column split view (source list, contact
 /// sheet, preview) with a trailing inspector and a unified Liquid Glass toolbar.
 struct AppShellView: View {
-    @EnvironmentObject private var store: LibraryStore
+    @Environment(LibraryStore.self) private var store
     @Environment(\.undoManager) private var undoManager
     @AppStorage("JNLShowsInspector") private var showsInspector = true
     @AppStorage("JNLShowsFilmstrip") private var showsFilmstrip = false
@@ -13,6 +13,7 @@ struct AppShellView: View {
     @State private var hostWindow: NSWindow?
 
     var body: some View {
+        @Bindable var store = store
         NavigationSplitView(columnVisibility: $columnVisibility) {
             SidebarView()
         } content: {
@@ -61,19 +62,19 @@ struct AppShellView: View {
         ))
         .sheet(item: $store.filmStripSplitDraft) { draft in
             FilmStripSplitView(draft: draft)
-                .environmentObject(store)
+                .environment(store)
         }
         .sheet(isPresented: $store.isShowingExportSetup) {
             ExportSetupView()
-                .environmentObject(store)
+                .environment(store)
         }
         .sheet(isPresented: $store.isShowingExportQueue) {
             ExportQueueView()
-                .environmentObject(store)
+                .environment(store)
         }
         .sheet(isPresented: $store.isShowingSelectivePaste) {
             SelectivePasteView()
-                .environmentObject(store)
+                .environment(store)
         }
         .alert(
             "JiGuang Negative Lab",
@@ -86,10 +87,8 @@ struct AppShellView: View {
         } message: {
             Text(store.showingError ?? "")
         }
-        .dropDestination(for: URL.self) { urls, _ in
-            guard !store.isBatchRunning else { return false }
+        .dropDestination(for: URL.self, isEnabled: !store.isBatchRunning) { urls, _ in
             Task { await store.importURLs(urls) }
-            return true
         }
     }
 
@@ -267,7 +266,7 @@ private final class WindowBox {
 }
 
 private struct LibraryKeyboardShortcuts: ViewModifier {
-    @EnvironmentObject private var store: LibraryStore
+    @Environment(LibraryStore.self) private var store
     let window: NSWindow?
     @State private var monitor: Any?
     @State private var box = WindowBox()

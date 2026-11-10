@@ -1,5 +1,5 @@
 import AppKit
-import Combine
+import Observation
 import Foundation
 import JNLCore
 import UniformTypeIdentifiers
@@ -55,8 +55,9 @@ private struct ThumbnailRenderFingerprint: Hashable {
 /// each finished thumbnail refreshes only the thumbnail views instead of the
 /// whole window (sidebar, inspector, toolbar and menus).
 @MainActor
-final class ThumbnailCache: ObservableObject {
-    @Published var images: [UUID: NSImage] = [:]
+@Observable
+final class ThumbnailCache {
+    var images: [UUID: NSImage] = [:]
 }
 
 /// How the on-screen preview was rendered.
@@ -98,6 +99,35 @@ struct PreviewRenderGeometry: Equatable {
     }
 }
 
+/// Where a library store keeps its catalog and side files. Each path can be
+/// overridden through the environment (QA and diagnostics); side files
+/// otherwise sit next to the catalog in Application Support.
+private struct LibraryStorageLocations {
+    let library: URL
+    let developmentPresets: URL
+    let filmStripTemplates: URL
+    let colorLooks: URL
+    let exportQueue: URL
+
+    init(environment: [String: String] = ProcessInfo.processInfo.environment) {
+        func override(_ key: String) -> URL? {
+            guard let value = environment[key],
+                  !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            return URL(fileURLWithPath: value).standardizedFileURL
+        }
+        library = override("JNL_LIBRARY_PATH")
+            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("JiGuang Negative Lab", isDirectory: true)
+                .appendingPathComponent("library.json")
+        let folder = library.deletingLastPathComponent()
+        developmentPresets = override("JNL_PRESETS_PATH") ?? folder.appendingPathComponent("presets.json")
+        filmStripTemplates = override("JNL_FILM_STRIP_TEMPLATES_PATH")
+            ?? folder.appendingPathComponent("film-strip-templates.json")
+        colorLooks = override("JNL_COLOR_LOOKS_PATH") ?? folder.appendingPathComponent("color-looks.json")
+        exportQueue = override("JNL_EXPORT_QUEUE_PATH") ?? folder.appendingPathComponent("export-queue.json")
+    }
+}
+
 /// Copied development settings waiting to be pasted onto other frames.
 /// Why the catalog could not be opened, and whether a backup can restore it.
 struct LibraryLoadFailure: Equatable {
@@ -126,18 +156,19 @@ private struct LibraryUndoSnapshot: Sendable {
 }
 
 @MainActor
-final class LibraryStore: ObservableObject {
-    @Published var rolls: [FilmRoll] = [] {
+@Observable
+final class LibraryStore {
+    var rolls: [FilmRoll] = [] {
         didSet { libraryContentDidChange() }
     }
-    @Published var selectedRollID: UUID? {
+    var selectedRollID: UUID? {
         didSet {
             guard oldValue != selectedRollID else { return }
             invalidateVisibleAssets()
             AppDefaults.store.set(selectedRollID?.uuidString, forKey: Self.selectedRollDefaultsKey)
         }
     }
-    @Published var selectedAssetID: UUID? {
+    var selectedAssetID: UUID? {
         didSet {
             guard oldValue != selectedAssetID else { return }
             invalidateWhiteBalanceSampling()
@@ -152,65 +183,65 @@ final class LibraryStore: ObservableObject {
             isEditingFilmAperture = false
         }
     }
-    @Published var selectedAssetIDs: Set<UUID> = []
-    @Published var selectedSection: LibrarySection = .roll {
+    var selectedAssetIDs: Set<UUID> = []
+    var selectedSection: LibrarySection = .roll {
         didSet { if oldValue != selectedSection { invalidateVisibleAssets() } }
     }
-    @Published var searchText = "" {
+    var searchText = "" {
         didSet {
             guard oldValue != searchText else { return }
             invalidateVisibleAssets()
             trimSelectionToVisible()
         }
     }
-    @Published var sortOrder: AssetSortOrder = .filenameAscending {
+    var sortOrder: AssetSortOrder = .filenameAscending {
         didSet {
             guard oldValue != sortOrder else { return }
             invalidateVisibleAssets()
             AppDefaults.store.set(sortOrder.rawValue, forKey: Self.sortOrderDefaultsKey)
         }
     }
-    @Published var libraryFilter = LibraryFilter() {
+    var libraryFilter = LibraryFilter() {
         didSet {
             guard oldValue != libraryFilter else { return }
             invalidateVisibleAssets()
             trimSelectionToVisible()
         }
     }
-    @Published private(set) var adjustmentClipboard: AdjustmentClipboard?
-    @Published var pasteGroups: AdjustmentSyncGroups = .standard {
+    private(set) var adjustmentClipboard: AdjustmentClipboard?
+    var pasteGroups: AdjustmentSyncGroups = .standard {
         didSet { AppDefaults.store.set(pasteGroups.rawValue, forKey: Self.pasteGroupsDefaultsKey) }
     }
-    @Published var isShowingSelectivePaste = false
-    @Published var libraryLoadFailure: LibraryLoadFailure?
+    var isShowingSelectivePaste = false
+    var libraryLoadFailure: LibraryLoadFailure?
     /// Incremented by the Z shortcut; the preview toggles fit / 2× zoom.
-    @Published var zoomToggleRequest = 0
+    var zoomToggleRequest = 0
     /// Observed only by thumbnail views; see `ThumbnailCache`.
     let thumbnailCache = ThumbnailCache()
     var thumbnails: [UUID: NSImage] {
         get { thumbnailCache.images }
         set { thumbnailCache.images = newValue }
     }
-    @Published var previewImage: NSImage? {
+    var previewImage: NSImage? {
         // Any new or cleared preview supersedes a sharper zoom render.
         didSet { if previewImage !== oldValue { clearDetailPreview() } }
     }
     /// Higher-resolution render of `previewImage` for zoomed inspection.
-    @Published private(set) var detailPreviewImage: NSImage?
-    @Published var histogram: HistogramData = .empty
-    @Published var metadata = ImageMetadata()
-    @Published var filmBase = FilmBaseColor.fallback
-    @Published var filmAnalysis: FilmAnalysis?
-    @Published var showFilmAnalysisOverlay = false
-    @Published var isEditingFilmAperture = false {
+    private(set) var detailPreviewImage: NSImage?
+    var histogram: HistogramData = .empty
+    var metadata = ImageMetadata()
+    var filmBase = FilmBaseColor.fallback
+    var filmAnalysis: FilmAnalysis?
+    var showFilmAnalysisOverlay = false
+    var isEditingFilmAperture = false {
         // Aperture editing shows the level frame; entering or leaving it
         // must re-render whenever the photo is straightened.
         didSet { if oldValue != isEditingFilmAperture { refreshPreviewIfGeometryStale() } }
     }
     /// Geometry of the preview currently on screen. Overlays and tools map
     /// against what the user actually sees, even while a re-render is pending.
-    @Published private(set) var renderedPreviewGeometry = PreviewRenderGeometry()
-    @Published var spatialEditingMode: SpatialEditingMode = .none {
+    private(set) var renderedPreviewGeometry = PreviewRenderGeometry()
+    var spatialEditingMode: SpatialEditingMode = .none {
         didSet {
             // Switching photos, undo or another tool can end chart mode
             // directly; an in-flight sample must not outlive it.
@@ -229,36 +260,36 @@ final class LibraryStore: ObservableObject {
             }
         }
     }
-    @Published var selectedLocalAdjustmentID: UUID?
-    @Published var selectedHealSpotID: UUID?
+    var selectedLocalAdjustmentID: UUID?
+    var selectedHealSpotID: UUID?
     /// Spots waiting for their automatic source, drawn as provisional.
-    @Published var pendingHealSpots: [HealSpot] = []
+    var pendingHealSpots: [HealSpot] = []
     /// Brush radius for new heal spots (fraction of the short source side).
-    @Published var healBrushRadius: Double = LibraryStore.storedHealBrushRadius {
+    var healBrushRadius: Double = LibraryStore.storedHealBrushRadius {
         didSet {
             let clamped = HealSpot.clampedRadius(healBrushRadius)
             if clamped != healBrushRadius { healBrushRadius = clamped; return }
             AppDefaults.store.set(healBrushRadius, forKey: Self.healBrushRadiusDefaultsKey)
         }
     }
-    @Published var healSpotMode: HealSpotMode = .heal
-    @Published var dustDetectionSensitivity: Double = LibraryStore.storedDustSensitivity {
+    var healSpotMode: HealSpotMode = .heal
+    var dustDetectionSensitivity: Double = LibraryStore.storedDustSensitivity {
         didSet { AppDefaults.store.set(dustDetectionSensitivity, forKey: Self.dustSensitivityDefaultsKey) }
     }
-    @Published var isDetectingDust = false
-    var dustDetectionTask: Task<Void, Never>?
-    var dustDetectionGeneration = 0
-    @Published var isRendering = false
-    @Published var statusMessage = "准备就绪"
-    @Published var showingError: String?
-    @Published var showHistogram = false
-    @Published var isShowingOriginal = false
-    @Published var activeColorGradeRange: TonalRange = .midtones
-    @Published private(set) var batchState = BatchOperationState.idle
-    @Published private(set) var exportJobs: [ExportJob] = [] {
+    var isDetectingDust = false
+    @ObservationIgnored var dustDetectionTask: Task<Void, Never>?
+    @ObservationIgnored var dustDetectionGeneration = 0
+    var isRendering = false
+    var statusMessage = "准备就绪"
+    var showingError: String?
+    var showHistogram = false
+    var isShowingOriginal = false
+    var activeColorGradeRange: TonalRange = .midtones
+    private(set) var batchState = BatchOperationState.idle
+    private(set) var exportJobs: [ExportJob] = [] {
         didSet { updateDockBadge() }
     }
-    @Published var exportRecipe = ExportRecipe.standardJPEG {
+    var exportRecipe = ExportRecipe.standardJPEG {
         didSet {
             // Settings › 导出 edits must survive a quit without exporting.
             guard oldValue != exportRecipe, !isLoadingExportQueue else { return }
@@ -271,90 +302,105 @@ final class LibraryStore: ObservableObject {
             }
         }
     }
-    @Published var exportDestinationFolder: URL? {
+    var exportDestinationFolder: URL? {
         didSet {
             // QA/diagnostic overrides must never leak into saved preferences.
             guard ProcessInfo.processInfo.environment["JNL_EXPORT_DESTINATION_PATH"] == nil else { return }
             AppDefaults.store.set(exportDestinationFolder?.path, forKey: Self.exportFolderDefaultsKey)
         }
     }
-    @Published var isShowingExportSetup = false
-    @Published var isShowingExportQueue = false
-    @Published private(set) var customDevelopmentPresets: [DevelopmentPreset] = []
-    @Published private(set) var customFilmStripTemplates: [FilmStripTemplate] = []
-    @Published private(set) var customColorLooks: [ColorLook] = []
-    @Published var activeDevelopmentPresetID: UUID?
-    @Published var filmStripSplitDraft: FilmStripSplitDraft?
-    @Published private(set) var isAnalyzingFilmStrip = false
-    @Published private(set) var isImportingFlatField = false
+    var isShowingExportSetup = false
+    var isShowingExportQueue = false
+    private(set) var customDevelopmentPresets: [DevelopmentPreset] = []
+    private(set) var customFilmStripTemplates: [FilmStripTemplate] = []
+    private(set) var customColorLooks: [ColorLook] = []
+    var activeDevelopmentPresetID: UUID?
+    var filmStripSplitDraft: FilmStripSplitDraft?
+    private(set) var isAnalyzingFilmStrip = false
+    private(set) var isImportingFlatField = false
 
     let pipeline = ImagePipeline()
     private let exportPipeline = ImagePipeline()
     /// Separate actor so a slow full-quality zoom render never delays the
     /// interactive preview behind it.
     private let detailPipeline = ImagePipeline()
-    private var detailPreviewTask: Task<Void, Never>?
-    private var detailPreviewGeneration = 0
-    private var detailPreviewLongEdge: CGFloat = 0
+    @ObservationIgnored private var detailPreviewTask: Task<Void, Never>?
+    @ObservationIgnored private var detailPreviewGeneration = 0
+    @ObservationIgnored private var detailPreviewLongEdge: CGFloat = 0
 
-    private var previewTask: Task<Void, Never>?
-    private var whiteBalanceTask: Task<Void, Never>?
-    private var densityReferenceTask: Task<Void, Never>?
+    @ObservationIgnored private var previewTask: Task<Void, Never>?
+    @ObservationIgnored private var whiteBalanceTask: Task<Void, Never>?
+    @ObservationIgnored private var densityReferenceTask: Task<Void, Never>?
     /// ColorChecker corner handles in displayed-preview coordinates, in
     /// handle order (dark skin, bluish green, black, white).
-    @Published var colorCheckerCorners: [NormalizedPoint] = []
-    @Published private(set) var isCalibratingColorChecker = false
-    private var colorCheckerTask: Task<Void, Never>?
-    private var thumbnailTask: Task<Void, Never>?
-    private var batchTask: Task<Void, Never>?
-    private var exportQueueTask: Task<Void, Never>?
+    var colorCheckerCorners: [NormalizedPoint] = []
+    private(set) var isCalibratingColorChecker = false
+    @ObservationIgnored private var colorCheckerTask: Task<Void, Never>?
+    @ObservationIgnored private var thumbnailTask: Task<Void, Never>?
+    @ObservationIgnored private var batchTask: Task<Void, Never>?
+    @ObservationIgnored private var exportQueueTask: Task<Void, Never>?
     private var exportDraftAssets: [FilmAsset] = []
-    private var selectionAnchorID: UUID?
-    private var previewGeneration = 0
-    private var whiteBalanceSampleGeneration = 0
-    private var densityReferenceSampleGeneration = 0
+    @ObservationIgnored private var selectionAnchorID: UUID?
+    @ObservationIgnored private var previewGeneration = 0
+    @ObservationIgnored private var whiteBalanceSampleGeneration = 0
+    @ObservationIgnored private var densityReferenceSampleGeneration = 0
     private var isDensityReferencePreviewReady = false
-    private var thumbnailRequestsInFlight = Set<UUID>()
-    private var thumbnailRecency: [UUID] = []
-    private var thumbnailFingerprints: [UUID: ThumbnailRenderFingerprint] = [:]
+    @ObservationIgnored private var thumbnailRequestsInFlight = Set<UUID>()
+    @ObservationIgnored private var thumbnailRecency: [UUID] = []
+    @ObservationIgnored private var thumbnailFingerprints: [UUID: ThumbnailRenderFingerprint] = [:]
     /// Roll bases per roll and scan session, including nil results.
-    private var rollDensityReferenceCache: [RollDensityKey: RollDensityReference?] = [:]
+    @ObservationIgnored private var rollDensityReferenceCache: [RollDensityKey: RollDensityReference?] = [:]
     /// Film base the selected preview was last rendered with.
     private var previewDensityBase: RGBValue?
     /// One visible report per roll/profile revision prevents a broken flat
     /// field from failing every thumbnail silently without producing an alert
     /// storm for the rest of the contact sheet.
-    private var reportedFlatFieldThumbnailErrors: [UUID: UUID] = [:]
+    @ObservationIgnored private var reportedFlatFieldThumbnailErrors: [UUID: UUID] = [:]
     /// Must stay above the number of cells a dense contact sheet plus the
     /// filmstrip can show at once, otherwise visible cells evict each other.
     private let thumbnailCacheLimit = 384
     /// Edits are coalesced into one atomic library write shortly after the
     /// last change. `flushPendingSave()` runs before the app terminates.
-    private var pendingSaveTask: Task<Void, Never>?
-    private var exportRecipeSaveTask: Task<Void, Never>?
+    @ObservationIgnored private var pendingSaveTask: Task<Void, Never>?
+    @ObservationIgnored private var exportRecipeSaveTask: Task<Void, Never>?
     /// Set when library.json could not be read; no save may overwrite it.
-    @Published private(set) var isLibraryWriteProtected = false
+    private(set) var isLibraryWriteProtected = false
     /// Edits were made while write-protected and will be lost on quit.
     private(set) var hasUnsavedReadOnlyChanges = false
     /// Kept while write-protected so the recovery alert can be reopened.
     private var libraryRecoveryInfo: LibraryLoadFailure?
-    private var isLoadingExportQueue = false
-    private var assetLocations: [UUID: AssetLocation] = [:]
-    private var assetLocationsAreValid = false
-    private var isMutatingAssetInPlace = false
-    private var cachedVisibleAssets: [FilmAsset]?
-    private var cachedCounts: LibraryCounts?
+    @ObservationIgnored private var isLoadingExportQueue = false
+    @ObservationIgnored private var assetLocations: [UUID: AssetLocation] = [:]
+    @ObservationIgnored private var assetLocationsAreValid = false
+    @ObservationIgnored private var isMutatingAssetInPlace = false
+    /// Lazily filled while views read `filteredAssets` and the sidebar counts,
+    /// so the caches themselves are not observed (writing observed state
+    /// during a view update would invalidate it again). Reading
+    /// `visibleAssetsRevision` registers the dependency instead, even when
+    /// the cached value is returned.
+    @ObservationIgnored private var cachedVisibleAssets: [FilmAsset]?
+    @ObservationIgnored private var cachedCounts: LibraryCounts?
+    private var visibleAssetsRevision = 0
     /// `fileExists` is a syscall that can stall on sleeping or disconnected
     /// volumes; views ask for it per cell, so answers are cached until the
     /// app reactivates, a volume mounts/unmounts or a roll is relinked.
-    private var sourceAvailability: [URL: Bool] = [:]
-    private var notificationObservers: [NSObjectProtocol] = []
+    /// Filled during view updates like the caches above; views depend on
+    /// `sourceAvailabilityRevision` instead.
+    @ObservationIgnored private var sourceAvailability: [URL: Bool] = [:]
+    private var sourceAvailabilityRevision = 0
+    @ObservationIgnored private var notificationObservers: [NSObjectProtocol] = []
+
+    /// The catalog and side files this store reads and writes, resolved once
+    /// from the JNL_* overrides when the store is created. A store therefore
+    /// keeps saving the files it loaded even if the overrides change later
+    /// (the diagnostics run several isolated stores in one process).
+    private let storage = LibraryStorageLocations()
 
     /// The key window's undo manager, provided by the root view.
-    weak var undoManager: UndoManager?
-    private var isApplyingUndoSnapshot = false
-    private var lastUndoCoalescingKey: String?
-    private var lastUndoRegistration = Date.distantPast
+    @ObservationIgnored weak var undoManager: UndoManager?
+    @ObservationIgnored private var isApplyingUndoSnapshot = false
+    @ObservationIgnored private var lastUndoCoalescingKey: String?
+    @ObservationIgnored private var lastUndoRegistration = Date.distantPast
 
     static let sortOrderDefaultsKey = "JNLSortOrder"
     static let selectedRollDefaultsKey = "JNLSelectedRoll"
@@ -607,6 +653,7 @@ final class LibraryStore: ObservableObject {
     /// this many times per update, so the result is cached until the library,
     /// collection, search, filter or sort order changes.
     var filteredAssets: [FilmAsset] {
+        _ = visibleAssetsRevision
         if let cachedVisibleAssets { return cachedVisibleAssets }
         let assets = computeVisibleAssets()
         cachedVisibleAssets = assets
@@ -704,6 +751,7 @@ final class LibraryStore: ObservableObject {
 
     /// Sidebar badges, computed in one pass and cached with the visible list.
     private var libraryCounts: LibraryCounts {
+        _ = visibleAssetsRevision
         if let cachedCounts { return cachedCounts }
         var counts = LibraryCounts()
         let recentCutoff = Date.now.addingTimeInterval(-7 * 24 * 60 * 60)
@@ -2496,6 +2544,7 @@ final class LibraryStore: ObservableObject {
     }
 
     func isSourceMissing(_ asset: FilmAsset) -> Bool {
+        _ = sourceAvailabilityRevision
         if let available = sourceAvailability[asset.url] { return !available }
         let available = FileManager.default.fileExists(atPath: asset.url.path)
         sourceAvailability[asset.url] = available
@@ -2506,8 +2555,8 @@ final class LibraryStore: ObservableObject {
     func refreshSourceAvailability() {
         guard !sourceAvailability.isEmpty else { return }
         sourceAvailability.removeAll(keepingCapacity: true)
+        sourceAvailabilityRevision &+= 1
         invalidateVisibleAssets()
-        objectWillChange.send()
     }
 
     private func observeEnvironmentChanges() {
@@ -3489,6 +3538,7 @@ final class LibraryStore: ObservableObject {
     private func invalidateVisibleAssets() {
         cachedVisibleAssets = nil
         cachedCounts = nil
+        visibleAssetsRevision &+= 1
     }
 
     private func filenameSortsBefore(_ left: FilmAsset, _ right: FilmAsset) -> Bool {
@@ -3955,81 +4005,21 @@ final class LibraryStore: ObservableObject {
         ImagePipeline.supportedExtensions.contains(url.pathExtension.lowercased())
     }
 
-    private var libraryURL: URL {
-        if let override = ProcessInfo.processInfo.environment["JNL_LIBRARY_PATH"],
-           !override.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            let url = URL(fileURLWithPath: override).standardizedFileURL
-            try? FileManager.default.createDirectory(
-                at: url.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            return url
-        }
-
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("JiGuang Negative Lab", isDirectory: true)
-        try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
-        return support.appendingPathComponent("library.json")
+    /// Each access recreates the parent folder, so a folder removed while
+    /// the app runs comes back on the next save.
+    private func prepared(_ url: URL) -> URL {
+        try? FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        return url
     }
 
-    private var developmentPresetsURL: URL {
-        if let override = ProcessInfo.processInfo.environment["JNL_PRESETS_PATH"],
-           !override.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            let url = URL(fileURLWithPath: override).standardizedFileURL
-            try? FileManager.default.createDirectory(
-                at: url.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            return url
-        }
-
-        return libraryURL.deletingLastPathComponent().appendingPathComponent("presets.json")
-    }
-
-    private var filmStripTemplatesURL: URL {
-        if let override = ProcessInfo.processInfo.environment["JNL_FILM_STRIP_TEMPLATES_PATH"],
-           !override.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            let url = URL(fileURLWithPath: override).standardizedFileURL
-            try? FileManager.default.createDirectory(
-                at: url.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            return url
-        }
-
-        return libraryURL.deletingLastPathComponent()
-            .appendingPathComponent("film-strip-templates.json")
-    }
-
-    private var colorLooksURL: URL {
-        if let override = ProcessInfo.processInfo.environment["JNL_COLOR_LOOKS_PATH"],
-           !override.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            let url = URL(fileURLWithPath: override).standardizedFileURL
-            try? FileManager.default.createDirectory(
-                at: url.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            return url
-        }
-
-        return libraryURL.deletingLastPathComponent()
-            .appendingPathComponent("color-looks.json")
-    }
-
-    private var exportQueueURL: URL {
-        if let override = ProcessInfo.processInfo.environment["JNL_EXPORT_QUEUE_PATH"],
-           !override.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            let url = URL(fileURLWithPath: override).standardizedFileURL
-            try? FileManager.default.createDirectory(
-                at: url.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            return url
-        }
-
-        return libraryURL.deletingLastPathComponent()
-            .appendingPathComponent("export-queue.json")
-    }
+    private var libraryURL: URL { prepared(storage.library) }
+    private var developmentPresetsURL: URL { prepared(storage.developmentPresets) }
+    private var filmStripTemplatesURL: URL { prepared(storage.filmStripTemplates) }
+    private var colorLooksURL: URL { prepared(storage.colorLooks) }
+    private var exportQueueURL: URL { prepared(storage.exportQueue) }
 
     private var presetEncoder: JSONEncoder {
         let encoder = JSONEncoder()
