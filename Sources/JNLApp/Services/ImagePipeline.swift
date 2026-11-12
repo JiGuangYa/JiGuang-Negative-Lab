@@ -322,10 +322,12 @@ actor ImagePipeline {
             maxDimension: maxDimension
         )
         try Task.checkCancellation()
-        let analysis: FilmAnalysis
-        if let stored = asset.filmAnalysis,
+        var analysis: FilmAnalysis
+        if let stored = asset.filmAnalysis?.upgradedFromMirroredCoreImageRows(),
            stored.version == FilmAnalysis.currentVersion,
-           stored.sourceFlatFieldRevision == source.flatFieldRevision {
+           stored.sourceFlatFieldRevision == source.flatFieldRevision,
+           stored.densityStatistics != nil
+            || asset.adjustments.resolvedNegativeConversionMethod != .densityV1 {
             analysis = stored
         } else {
             analysis = analyzeNegative(
@@ -335,6 +337,10 @@ actor ImagePipeline {
                 rollDensityReference: rollDensityReference,
                 scanSession: metadata(for: asset.url).densityScanSession
             )
+            // As in `process`: the sample must stay inside the user's aperture.
+            if let manualAperture = asset.filmAnalysis?.manualAperture {
+                analysis.setManualAperture(manualAperture)
+            }
         }
 
         let samplePoint = point.clamped()
@@ -584,7 +590,8 @@ actor ImagePipeline {
             sourcePixelHeight: decoded.nativePixelHeight,
             decodeClass: decoded.decodeClass,
             captureSignature: metadata.flatFieldCaptureSignature,
-            rowOrder: .bottomToTop
+            // `render(toBitmap:)` writes the top row first.
+            rowOrder: .topToBottom
         )
     }
 
@@ -766,7 +773,8 @@ actor ImagePipeline {
             width: width,
             height: height,
             transferFunction: .linearSRGB,
-            rowOrder: .bottomToTop
+            // `render(toBitmap:)` writes the top row first.
+            rowOrder: .topToBottom
         )
         return FilmStripAnalysisPreview(image: preview, segmentation: segmentation)
     }
@@ -1156,7 +1164,7 @@ actor ImagePipeline {
 
         if asset.isConverted {
             let resolvedAnalysis: FilmAnalysis
-            let stored = asset.filmAnalysis
+            let stored = asset.filmAnalysis?.upgradedFromMirroredCoreImageRows()
             let needsDensityAnalysis = asset.adjustments.resolvedNegativeConversionMethod == .densityV1
                 && stored?.densityStatistics == nil
             let needsFlatFieldAnalysis = stored?.sourceFlatFieldRevision != sourceFlatFieldRevision
@@ -1848,7 +1856,15 @@ actor ImagePipeline {
             colorSpace: analysisColorSpace
         )
 
-        var analysis = FilmFrameAnalyzer.analyze(rgba8: pixels, width: width, height: height)
+        // `render(toBitmap:)` writes the top row first; both analyzers return
+        // and take apertures in bottom-left image coordinates.
+        var analysis = FilmFrameAnalyzer.analyze(
+            rgba8: pixels,
+            width: width,
+            height: height,
+            transferFunction: .linearSRGB,
+            rowOrder: .topToBottom
+        )
 
         // Density inversion receives a separate Float32 analysis raster. The
         // legacy analyzer above remains unchanged for aperture and old renders.
@@ -1883,7 +1899,7 @@ actor ImagePipeline {
             width: densityWidth,
             height: densityHeight,
             aperture: densityApertureOverride ?? analysis.aperture,
-            rowOrder: .bottomToTop,
+            rowOrder: .topToBottom,
             searchesFilmBorder: densityApertureOverride != nil || analysis.hasDetectedAperture,
             externalFilmBase: externalBase
         )

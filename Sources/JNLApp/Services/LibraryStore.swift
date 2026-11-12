@@ -4202,11 +4202,17 @@ final class LibraryStore {
         }
         do {
             let data = try Data(contentsOf: url)
-            let loaded = try JSONDecoder().decode([FilmRoll].self, from: data)
+            var loaded = try JSONDecoder().decode([FilmRoll].self, from: data)
+            // Analyses saved before the Core Image row-order fix have a
+            // mirrored automatic aperture; the backup keeps the file as read.
+            let upgradedAnalyses = loaded.indices.reduce(false) { changed, index in
+                loaded[index].upgradeStoredAnalyses() || changed
+            }
             // Keep offline originals in the catalog so users can relink a moved drive/folder
             // without losing ratings, conversion state or non-destructive adjustments.
             rolls = loaded.filter { !$0.assets.isEmpty }
             backUpLibraryIfNeeded(data)
+            if upgradedAnalyses { saveLibrary() }
         } catch {
             rolls = []
             isLibraryWriteProtected = true
@@ -4237,7 +4243,8 @@ final class LibraryStore {
     private func decodableBackup() -> (rolls: [FilmRoll], date: Date)? {
         let backup = libraryBackupURL
         guard let data = try? Data(contentsOf: backup),
-              let rolls = try? JSONDecoder().decode([FilmRoll].self, from: data) else { return nil }
+              var rolls = try? JSONDecoder().decode([FilmRoll].self, from: data) else { return nil }
+        for index in rolls.indices { _ = rolls[index].upgradeStoredAnalyses() }
         let date = (try? FileManager.default.attributesOfItem(atPath: backup.path))?[.modificationDate] as? Date
         return (rolls, date ?? .distantPast)
     }

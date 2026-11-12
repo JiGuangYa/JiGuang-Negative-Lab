@@ -393,6 +393,43 @@ struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
         self.flatFieldProfile = flatFieldProfile
         self.assets = assets
     }
+
+    /// Brings analyses saved before `FilmAnalysis` version 2 up to date; see
+    /// `FilmAnalysis.upgradedFromMirroredCoreImageRows()`. Returns whether
+    /// anything changed.
+    mutating func upgradeStoredAnalyses() -> Bool {
+        var changed = false
+        for index in assets.indices {
+            guard let analysis = assets[index].filmAnalysis else { continue }
+            let upgraded = analysis.upgradedFromMirroredCoreImageRows()
+            if upgraded != analysis {
+                assets[index].filmAnalysis = upgraded
+                changed = true
+            }
+        }
+        return changed
+    }
+}
+
+extension FilmAnalysis {
+    /// Version 1 analyses were measured from Core Image rasters read as if
+    /// they were bottom row first, while `render(toBitmap:)` writes the top
+    /// row first. Their automatic aperture is therefore vertically mirrored.
+    /// Tones were sampled on the same mirrored rows as that aperture and stay
+    /// valid, so frames on the 0.14 legacy renderer keep their look. Manual
+    /// apertures were always set in image coordinates and are kept, but
+    /// density statistics measured inside one sampled mirrored rows, so they
+    /// are dropped and measured again on the next render.
+    func upgradedFromMirroredCoreImageRows() -> FilmAnalysis {
+        guard version < 2 else { return self }
+        var upgraded = self
+        upgraded.aperture = aperture.verticallyFlipped()
+        if manualAperture != nil {
+            upgraded.densityStatistics = nil
+        }
+        upgraded.version = 2
+        return upgraded
+    }
 }
 
 struct ImageMetadata: Sendable, Equatable {
