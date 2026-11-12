@@ -193,6 +193,7 @@ struct JNLCoreDiagnostics {
         try await verifyFlatFieldEXIFOrientationContract()
         try await verifyFlatFieldPipelineContracts()
         try await verifyCoreImageReadbackRowOrder()
+        try await verifyColorLookDomainUsesEncodedValues()
 
         let queuedDestination = URL(fileURLWithPath: "/tmp/JNL-export-JNL.tif")
         let runningJob = ExportJob(
@@ -1035,6 +1036,64 @@ struct JNLCoreDiagnostics {
             String(format: "平场应抵消上亮下暗的灯箱（校正后上/下 %+.2f EV）", log2(top / bottom))
         )
         print("✓ Core Image 栅格行序：画幅、Dmin 片边、竖向长条与平场均不上下镜像")
+    }
+
+    /// A `.cube` domain describes the values the grid is looked up with,
+    /// which on the GPU are sRGB-encoded (`CIColorCubeWithColorSpace`). An
+    /// identity grid over 0...2 must therefore halve encoded values exactly
+    /// like a 0...1 grid holding u / 2, as `CubeLUT.sample` does.
+    private static func verifyColorLookDomainUsesEncodedValues() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("JNLLUTDomain-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let width = 64
+        let height = 48
+        var gray = [UInt8](repeating: 255, count: width * height * 4)
+        for offset in stride(from: 0, to: gray.count, by: 4) {
+            gray[offset] = 128
+            gray[offset + 1] = 160
+            gray[offset + 2] = 96
+        }
+        let url = folder.appendingPathComponent("uniform.png")
+        try writeRGBA8PNG(gray, width: width, height: height, to: url)
+
+        func grid(_ transform: (Double) -> Double) -> [RGBValue] {
+            (0..<8).map { index in
+                RGBValue(
+                    red: transform(Double(index & 1)),
+                    green: transform(Double(index >> 1 & 1)),
+                    blue: transform(Double(index >> 2 & 1))
+                )
+            }
+        }
+        let wideIdentity = try CubeLUT(
+            title: "Identity over 0...2",
+            size: 2,
+            domainMin: RGBValue(red: 0, green: 0, blue: 0),
+            domainMax: RGBValue(red: 2, green: 2, blue: 2),
+            values: grid { $0 }
+        )
+        let halving = try CubeLUT(title: "Half", size: 2, values: grid { $0 / 2 })
+        let pipeline = ImagePipeline()
+        let asset = FilmAsset(url: url)
+        let wide = try await pipeline.preview(
+            for: asset,
+            colorLook: ColorLook(name: "Wide", sourceFilename: "wide.cube", cube: wideIdentity),
+            maxDimension: 64
+        )
+        let half = try await pipeline.preview(
+            for: asset,
+            colorLook: ColorLook(name: "Half", sourceFilename: "half.cube", cube: halving),
+            maxDimension: 64
+        )
+        let wideColor = try sampleRGB(wide.image, x: 0.5, y: 0.5)
+        let halfColor = try sampleRGB(half.image, x: 0.5, y: 0.5)
+        try require(
+            colorDistance(wideColor, halfColor) <= 3,
+            "LUT 的 DOMAIN 应作用于 LUT 查表时的 sRGB 编码值（0…2 恒等 \(wideColor)，0…1 减半 \(halfColor)）"
+        )
+        print("✓ LUT DOMAIN_MIN/MAX 按 sRGB 编码值换算，与 CPU 采样一致")
     }
 
     private static func verifyFlatFieldRowOrderContract() throws {

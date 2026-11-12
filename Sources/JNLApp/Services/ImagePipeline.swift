@@ -1681,7 +1681,14 @@ actor ImagePipeline {
             green: 1 / (cube.domainMax.green - cube.domainMin.green),
             blue: 1 / (cube.domainMax.blue - cube.domainMin.blue)
         )
-        let normalized = image.applyingFilter(
+        // The grid is looked up with sRGB-encoded values (the cube's colour
+        // space below), so DOMAIN_MIN/MAX rescales encoded values, as
+        // `CubeLUT.sample` does. The default 0...1 domain keeps the original
+        // filter chain bit for bit.
+        let hasCustomDomain = cube.domainMin != RGBValue(red: 0, green: 0, blue: 0)
+            || cube.domainMax != RGBValue(red: 1, green: 1, blue: 1)
+        let lookupInput = hasCustomDomain ? image.applyingFilter("CILinearToSRGBToneCurve") : image
+        let rescaled = lookupInput.applyingFilter(
             "CIColorMatrix",
             parameters: [
                 "inputRVector": CIVector(x: domainScale.red, y: 0, z: 0, w: 0),
@@ -1695,6 +1702,8 @@ actor ImagePipeline {
                 )
             ]
         )
+        // Back to working-space numbers; the cube filter re-encodes them.
+        let normalized = hasCustomDomain ? rescaled.applyingFilter("CISRGBToneCurveToLinear") : rescaled
         let values = cube.values.flatMap { color in
             [Float(color.red), Float(color.green), Float(color.blue), Float(1)]
         }
