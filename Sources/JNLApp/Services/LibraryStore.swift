@@ -3005,6 +3005,7 @@ final class LibraryStore {
 
         let variant = previewRenderVariant(of: asset)
         let renderAsset = variant.asset
+        let renderedAsOriginal = isShowingOriginal
 
         isRendering = true
         defer {
@@ -3027,6 +3028,25 @@ final class LibraryStore {
             async let loadedMetadata = pipeline.metadata(for: asset)
             let (frame, metadataValue) = try await (rendered, loadedMetadata)
             guard asset.id == selectedAssetID, generation == previewGeneration else { return }
+            // A mode left while rendering (original comparison, aperture or
+            // crop editing) needs the other variant. Mode switches compare
+            // only against the preview on screen, so render again here.
+            if let current = selectedAsset {
+                let now = previewRenderVariant(of: current)
+                let expected = PreviewRenderGeometry(
+                    isOriginal: isShowingOriginal,
+                    adjustments: isShowingOriginal ? nil : now.asset.adjustments,
+                    isCropFrame: now.isCropFrame
+                )
+                if PreviewRenderGeometry(
+                    isOriginal: renderedAsOriginal,
+                    adjustments: renderedAsOriginal ? nil : renderAsset.adjustments,
+                    isCropFrame: variant.isCropFrame
+                ).hasSameLayout(as: expected) == false {
+                    schedulePreviewRender()
+                    return
+                }
+            }
             previewImage = NSImage(cgImage: frame.image, size: .zero)
             renderedPreviewGeometry = PreviewRenderGeometry(
                 isOriginal: isShowingOriginal,

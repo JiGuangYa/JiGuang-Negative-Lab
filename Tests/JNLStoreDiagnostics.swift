@@ -425,6 +425,32 @@ struct JNLStoreDiagnostics {
         try require(store.selectedAsset?.isConverted == false, "撤销去色罩失败")
         print("✓ 裁剪：比例预设、拖动合并、方向切换、随旋转变换，保留齿孔时遮挡、关闭时裁切")
 
+        // A preview rendered for a mode the user has already left must not
+        // land: \ starts the original, white-balance picking ends it while
+        // that render is in flight, and the developed picture must follow.
+        await store.selectAsset(ids[2])
+        step(undo) { store.convertSelected() }
+        try await waitUntil("对比原片前显影") {
+            store.filmAnalysis != nil && !store.isRendering && store.previewImage != nil
+        }
+        store.toggleOriginalPreview()
+        var yields = 0
+        while !store.isRendering {
+            yields += 1
+            try require(yields < 100_000, "对比原片的渲染未开始")
+            await Task.yield()
+        }
+        // Same main-actor turn: the original render is still in flight.
+        store.beginNeutralWhiteBalanceSampling()
+        try require(!store.isShowingOriginal && store.spatialEditingMode == .neutralWhiteBalance, "区域白平衡应结束原片对比")
+        try await waitUntil("离开对比后的显影预览", timeout: .seconds(5)) {
+            !store.isRendering && store.filmAnalysis != nil && !store.renderedPreviewGeometry.isOriginal
+        }
+        store.finishSpatialEditing()
+        undo.undo() // conversion
+        try require(store.selectedAsset?.isConverted == false, "撤销去色罩失败")
+        print("✓ 渲染途中切换预览模式：只显示当前模式的渲染结果")
+
         // A borderless frame reuses the verified borders of two agreeing
         // siblings on the same roll; trashed frames and frame estimates never
         // contribute, and the cached roll base follows trash and undo.
