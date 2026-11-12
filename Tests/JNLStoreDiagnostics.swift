@@ -652,6 +652,35 @@ struct JNLStoreDiagnostics {
         try require(restored.first?.assets.count == ids.count, "恢复的图库未写回")
         try require(!recoveringUndo.canUndo, "从备份恢复后不应保留旧图库的撤销记录")
         print("✓ 损坏图库写保护、保留原文件并可从备份恢复")
+
+        // One damaged LUT keeps the others usable, is reported, and the
+        // original catalog is copied aside before a save drops it.
+        let looksRoot = root.appendingPathComponent("looks", isDirectory: true)
+        try FileManager.default.createDirectory(at: looksRoot, withIntermediateDirectories: true)
+        configureEnvironment(root: looksRoot, library: looksRoot.appendingPathComponent("library.json"))
+        let identity = try CubeLUT(
+            title: "Identity",
+            size: 2,
+            values: (0..<8).map { RGBValue(red: Double($0 & 1), green: Double($0 >> 1 & 1), blue: Double($0 >> 2 & 1)) }
+        )
+        let goodLook = ColorLook(name: "Good", sourceFilename: "good.cube", cube: identity)
+        var catalog = try JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(ColorLookDocument(looks: [goodLook, ColorLook(name: "Bad", sourceFilename: "bad.cube", cube: identity)]))
+        ) as! [String: Any]
+        var catalogLooks = catalog["looks"] as! [[String: Any]]
+        var damagedCube = catalogLooks[1]["cube"] as! [String: Any]
+        damagedCube["values"] = []
+        catalogLooks[1]["cube"] = damagedCube
+        catalog["looks"] = catalogLooks
+        try JSONSerialization.data(withJSONObject: catalog).write(to: looksRoot.appendingPathComponent("looks.json"))
+        let looksStore = LibraryStore()
+        try await waitUntil("LUT 目录载入") { looksStore.showingError != nil }
+        try require(looksStore.customColorLooks.map(\.id) == [goodLook.id], "损坏的 LUT 应跳过，其余 LUT 保留")
+        try require(looksStore.showingError?.contains("1 个") == true, "应提示有 LUT 已损坏")
+        let damagedCopies = try FileManager.default.contentsOfDirectory(atPath: looksRoot.path)
+            .filter { $0.hasPrefix("looks.damaged-") }
+        try require(damagedCopies.count == 1, "覆盖前应另存原 LUT 目录")
+        print("✓ 损坏的 LUT 被跳过并提示，其余 LUT 可用，原目录另存")
         print("✓ JNL Store Diagnostics 全部通过")
     }
 

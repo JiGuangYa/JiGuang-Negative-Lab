@@ -64,6 +64,95 @@ struct ColorGradingTests {
         }
     }
 
+    @Test("Cube LUT reads Resolve's LUT_3D_INPUT_RANGE as its domain")
+    func cubeInputRangeIsTheDomain() throws {
+        let cube = try CubeLUT.parse(text: """
+        TITLE "Resolve range"
+        LUT_3D_SIZE 2
+        LUT_3D_INPUT_RANGE 0.0 2.0
+        0 0 0
+        1 0 0
+        0 1 0
+        1 1 0
+        0 0 1
+        1 0 1
+        0 1 1
+        1 1 1
+        """)
+        #expect(cube.domainMin == RGBValue(red: 0, green: 0, blue: 0))
+        #expect(cube.domainMax == RGBValue(red: 2, green: 2, blue: 2))
+        let sampled = cube.sample(RGBValue(red: 1, green: 0.5, blue: 2))
+        #expect(abs(sampled.red - 0.5) < 0.000_001)
+        #expect(abs(sampled.green - 0.25) < 0.000_001)
+        #expect(abs(sampled.blue - 1) < 0.000_001)
+
+        #expect(throws: CubeLUT.ParseError.self) {
+            try CubeLUT.parse(text: "LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 1 1\n" + String(repeating: "0 0 0\n", count: 8))
+        }
+    }
+
+    @Test("Cube LUT rejects non-finite samples")
+    func cubeRejectsNonFiniteSamples() {
+        #expect(throws: CubeLUT.ParseError.self) {
+            try CubeLUT.parse(text: "LUT_3D_SIZE 2\nnan nan nan\n" + String(repeating: "0 0 0\n", count: 7))
+        }
+        #expect(throws: CubeLUT.ParseError.self) {
+            try CubeLUT(
+                title: "Infinite",
+                size: 2,
+                values: Array(repeating: RGBValue(red: .infinity, green: 0, blue: 0), count: 8)
+            )
+        }
+    }
+
+    @Test("Decoding a cube checks its size, samples and domain again")
+    func cubeDecodingValidates() throws {
+        let decoder = JSONDecoder()
+        let empty = Data(#"{"title":"x","size":2,"domainMin":{"red":0,"green":0,"blue":0},"domainMax":{"red":1,"green":1,"blue":1},"values":[]}"#.utf8)
+        #expect(throws: DecodingError.self) { try decoder.decode(CubeLUT.self, from: empty) }
+
+        var flat = try JSONSerialization.jsonObject(with: JSONEncoder().encode(identityCube())) as! [String: Any]
+        flat["domainMax"] = ["red": 0, "green": 0, "blue": 0]
+        #expect(throws: DecodingError.self) {
+            try decoder.decode(CubeLUT.self, from: JSONSerialization.data(withJSONObject: flat))
+        }
+
+        let cube = try identityCube()
+        #expect(try decoder.decode(CubeLUT.self, from: JSONEncoder().encode(cube)) == cube)
+    }
+
+    @Test("A colour-look catalog keeps its readable looks when one is damaged")
+    func colorLookCatalogSkipsDamagedLooks() throws {
+        let good = ColorLook(
+            id: UUID(uuidString: "C0120000-0000-0000-0000-000000000002")!,
+            name: "Good",
+            sourceFilename: "good.cube",
+            cube: try identityCube(),
+            importedAt: Date(timeIntervalSince1970: 1_700_000_000)
+        )
+        var json = try JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(ColorLookDocument(looks: [good, good]))
+        ) as! [String: Any]
+        var looks = json["looks"] as! [[String: Any]]
+        var damagedCube = looks[0]["cube"] as! [String: Any]
+        damagedCube["values"] = []
+        looks[0]["cube"] = damagedCube
+        looks[0]["id"] = UUID().uuidString
+        json["looks"] = looks
+
+        let decoded = try JSONDecoder().decode(
+            ColorLookDocument.self,
+            from: JSONSerialization.data(withJSONObject: json)
+        )
+        #expect(decoded.looks == [good])
+        #expect(decoded.damagedLookCount == 1)
+        let clean = try JSONDecoder().decode(
+            ColorLookDocument.self,
+            from: JSONEncoder().encode(ColorLookDocument(looks: [good]))
+        )
+        #expect(clean.damagedLookCount == 0)
+    }
+
     @Test("Color look documents preserve the parsed grid")
     func colorLookDocumentRoundTrip() throws {
         let cube = try identityCube()

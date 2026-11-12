@@ -4136,6 +4136,13 @@ final class LibraryStore {
                 return source
             }
             sortColorLooks()
+            if document.damagedLookCount > 0 {
+                // The next catalog save drops the unreadable entries; keep
+                // the file as it was.
+                let copy = preserveDamagedSideFile(url)
+                showingError = "LUT 目录中有 \(document.damagedLookCount) 个 LUT 已损坏，已跳过，其余 LUT 可正常使用。"
+                    + (copy.map { "原目录已另存为“\($0.lastPathComponent)”。" } ?? "")
+            }
         } catch {
             customColorLooks = []
             showingError = "LUT 目录读取失败：\(error.localizedDescription)"
@@ -4247,6 +4254,22 @@ final class LibraryStore {
         for index in rolls.indices { _ = rolls[index].upgradeStoredAnalyses() }
         let date = (try? FileManager.default.attributesOfItem(atPath: backup.path))?[.modificationDate] as? Date
         return (rolls, date ?? .distantPast)
+    }
+
+    /// Copies a partly readable side file (e.g. the LUT catalog) beside
+    /// itself before a save rewrites it without the damaged entries.
+    private func preserveDamagedSideFile(_ url: URL) -> URL? {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        let destination = url.deletingLastPathComponent().appendingPathComponent(
+            "\(url.deletingPathExtension().lastPathComponent).damaged-\(formatter.string(from: .now)).\(url.pathExtension)"
+        )
+        do {
+            try FileManager.default.copyItem(at: url, to: destination)
+            return destination
+        } catch {
+            return nil
+        }
     }
 
     /// Copies (never moves) the unreadable catalog beside itself.
