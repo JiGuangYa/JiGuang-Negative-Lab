@@ -194,6 +194,7 @@ struct JNLCoreDiagnostics {
         try await verifyFlatFieldPipelineContracts()
         try await verifyCoreImageReadbackRowOrder()
         try await verifyColorLookDomainUsesEncodedValues()
+        try await verifyApertureCropUsesWholePixels()
 
         let queuedDestination = URL(fileURLWithPath: "/tmp/JNL-export-JNL.tif")
         let runningJob = ExportJob(
@@ -1094,6 +1095,73 @@ struct JNLCoreDiagnostics {
             "LUT 的 DOMAIN 应作用于 LUT 查表时的 sRGB 编码值（0…2 恒等 \(wideColor)，0…1 减半 \(halfColor)）"
         )
         print("✓ LUT DOMAIN_MIN/MAX 按 sRGB 编码值换算，与 CPU 采样一致")
+    }
+
+    /// Without sprockets the output is cut to the aperture, whose edges fall
+    /// between pixels. A fractional crop leaves a partly transparent edge
+    /// column: transparent in a TIFF, a dark line in a JPEG.
+    private static func verifyApertureCropUsesWholePixels() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("JNLApertureEdge-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let width = 600
+        let height = 400
+        let picture = NormalizedRect(x: 0.0717, y: 0.081, width: 0.8716, height: 0.832)
+        var pixels = [UInt8](repeating: 255, count: width * height * 4)
+        for row in 0..<height {
+            for column in 0..<width {
+                let offset = (row * width + column) * 4
+                let x = Double(column) / Double(width)
+                let y = Double(row) / Double(height)
+                if x >= picture.x, x < picture.maxX, y >= picture.y, y < picture.maxY {
+                    pixels[offset] = UInt8(70 + (column * 3 + row) % 70)
+                    pixels[offset + 1] = UInt8(35 + (column + row * 2) % 55)
+                    pixels[offset + 2] = UInt8(20 + (column * 2 + row * 3) % 50)
+                } else {
+                    pixels[offset] = 205
+                    pixels[offset + 1] = 112
+                    pixels[offset + 2] = 82
+                }
+            }
+        }
+        let url = folder.appendingPathComponent("edge.png")
+        try writeRGBA8PNG(pixels, width: width, height: height, to: url)
+        var asset = FilmAsset(url: url)
+        asset.isConverted = true
+        asset.adjustments.preserveSprockets = false
+        let pipeline = ImagePipeline()
+
+        let tiffURL = folder.appendingPathComponent("edge.tif")
+        try await pipeline.export(asset: asset, to: tiffURL, recipe: .archivalTIFF)
+        let tiff = try rgbaPixels(readImage(tiffURL))
+        let tiffImage = try readImage(tiffURL)
+        var edgeAlpha = UInt8.max
+        for row in 0..<tiffImage.height {
+            for column in 0..<tiffImage.width
+            where row == 0 || column == 0 || row == tiffImage.height - 1 || column == tiffImage.width - 1 {
+                edgeAlpha = min(edgeAlpha, tiff[(row * tiffImage.width + column) * 4 + 3])
+            }
+        }
+        try require(edgeAlpha == .max, "关闭齿孔导出的 TIFF 边缘不应半透明（最低 alpha \(edgeAlpha)）")
+
+        let jpegURL = folder.appendingPathComponent("edge.jpg")
+        try await pipeline.export(asset: asset, to: jpegURL, recipe: .standardJPEG)
+        let jpegImage = try readImage(jpegURL)
+        let jpeg = try rgbaPixels(jpegImage)
+        func columnLevel(_ column: Int) -> Double {
+            var sum = 0.0
+            for row in 0..<jpegImage.height {
+                let offset = (row * jpegImage.width + column) * 4
+                sum += Double(jpeg[offset]) + Double(jpeg[offset + 1]) + Double(jpeg[offset + 2])
+            }
+            return sum / Double(3 * jpegImage.height)
+        }
+        try require(
+            columnLevel(0) > columnLevel(1) * 0.9,
+            String(format: "关闭齿孔导出的 JPEG 左边缘不应有暗线（%.0f / %.0f）", columnLevel(0), columnLevel(1))
+        )
+        print("✓ 关闭齿孔时按整像素裁到画幅，导出边缘不透明、无暗线")
     }
 
     private static func verifyFlatFieldRowOrderContract() throws {

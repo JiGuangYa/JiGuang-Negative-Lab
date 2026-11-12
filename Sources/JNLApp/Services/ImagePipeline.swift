@@ -1322,7 +1322,11 @@ actor ImagePipeline {
                 width: extent.width * aperture.width,
                 height: extent.height * aperture.height
             )
-            image = image.cropped(to: crop)
+            // Core Image renders a crop edge that falls between pixels as a
+            // partly transparent column: transparent in a TIFF, a dark line
+            // in a JPEG, and Lanczos rings on it. Round inward so no film
+            // edge is pulled in either.
+            image = image.cropped(to: Self.wholePixels(inside: crop))
         }
 
         switch quarterTurns {
@@ -1350,6 +1354,18 @@ actor ImagePipeline {
         }
 
         return (image, analysis, appliedCrop)
+    }
+
+    /// The largest whole-pixel rectangle inside `rect` (with a hair of
+    /// tolerance for values that are whole up to rounding error).
+    static func wholePixels(inside rect: CGRect) -> CGRect {
+        let tolerance: CGFloat = 0.001
+        let minX = (rect.minX - tolerance).rounded(.up)
+        let minY = (rect.minY - tolerance).rounded(.up)
+        let maxX = (rect.maxX + tolerance).rounded(.down)
+        let maxY = (rect.maxY + tolerance).rounded(.down)
+        guard maxX - minX >= 1, maxY - minY >= 1 else { return rect.integral }
+        return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
     }
 
     /// Cuts the finished picture to a top-left normalized crop, rounded to
