@@ -306,6 +306,29 @@ struct JNLStoreDiagnostics {
         undo.endUndoGrouping()
         try require(store.selectedAsset?.adjustments.resolvedHealSpots.last?.isStroke == true, "拖动应生成笔刷除尘")
 
+        // Undo while a click still waits for its source drops that click:
+        // it must not reappear afterwards (and its late undo registration
+        // would clear Redo).
+        store.addHealSpot(points: [NormalizedPoint(x: 0.6, y: 0.4)])
+        try require(store.pendingHealSpots.count == 1, "新点击应先显示为待取样")
+        undo.undo() // the stroke
+        try require(store.selectedAsset?.adjustments.resolvedHealSpots.count == 1, "撤销笔刷失败")
+        // Detached so a late commit shows up as a spot instead of raising
+        // for a registration outside an undo group.
+        store.undoManager = nil
+        _ = try? await waitUntil("迟到的除尘点", timeout: .seconds(2)) {
+            (store.selectedAsset?.adjustments.resolvedHealSpots.count ?? 0) > 1
+        }
+        try require(
+            store.selectedAsset?.adjustments.resolvedHealSpots.count == 1 && store.pendingHealSpots.isEmpty,
+            "撤销后不应再提交仍在取样的除尘点"
+        )
+        store.undoManager = undo
+        try require(undo.canRedo, "撤销后应能重做")
+        undo.redo()
+        try require(store.selectedAsset?.adjustments.resolvedHealSpots.count == 2, "重做笔刷失败")
+        try await waitUntil("重做后预览") { !store.isRendering }
+
         step(undo) {
             store.moveHealSpot(firstSpot.id, anchor: NormalizedPoint(x: 0.45, y: 0.55))
             store.moveHealSpot(firstSpot.id, anchor: NormalizedPoint(x: 0.5, y: 0.6))

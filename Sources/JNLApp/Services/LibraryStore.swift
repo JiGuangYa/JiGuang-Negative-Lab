@@ -5527,6 +5527,10 @@ extension LibraryStore {
                 flatFieldProfile: flatField,
                 allowedArea: area
             )
+            // Undo/redo and switching photos clear pending clicks
+            // (`cancelDustTasks`); such a click is gone and must not come
+            // back, nor register an undo step that would clear Redo.
+            guard pendingHealSpots.contains(where: { $0.id == spot.id }) else { return }
             pendingHealSpots.removeAll { $0.id == spot.id }
             // The photo or its source changed meanwhile. Leaving the tool
             // right after a click still keeps that click's repair.
