@@ -4778,8 +4778,15 @@ extension LibraryStore {
         guard !isBatchRunning else { return }
         clearLibraryFilter()
         await selectRoll(id)
+        // The user may have opened another roll while this one loaded; the
+        // action then no longer applies to what is on screen.
+        guard isShowingRoll(id) else { return }
         selectAllVisible()
         startBatchConversion()
+    }
+
+    private func isShowingRoll(_ id: UUID) -> Bool {
+        selectedSection == .roll && selectedRollID == id
     }
 
     /// Opens the roll, selects its developed, online photos and shows export
@@ -4787,6 +4794,7 @@ extension LibraryStore {
     func exportRoll(_ id: UUID) async {
         clearLibraryFilter()
         await selectRoll(id)
+        guard isShowingRoll(id) else { return }
         let visible = filteredAssets
         let exportable = visible.filter { $0.isConverted && !isSourceMissing($0) }
         guard let first = exportable.first else {
@@ -4794,6 +4802,7 @@ extension LibraryStore {
             return
         }
         await selectAsset(first.id)
+        guard isShowingRoll(id) else { return }
         selectedAssetIDs = Set(exportable.map(\.id))
         let skipped = visible.count - exportable.count
         exportSelection()

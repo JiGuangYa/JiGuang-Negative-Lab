@@ -707,7 +707,65 @@ struct JNLStoreDiagnostics {
             .filter { $0.hasPrefix("looks.damaged-") }
         try require(damagedCopies.count == 1, "覆盖前应另存原 LUT 目录")
         print("✓ 损坏的 LUT 被跳过并提示，其余 LUT 可用，原目录另存")
+
+        try await checkRollActionsFollowTheirRoll(root: root)
         print("✓ JNL Store Diagnostics 全部通过")
+    }
+
+    /// 批量去色罩本卷 / 导出整卷 open their roll and then act on what is
+    /// selected. Clicking another roll while the first one loads must not
+    /// convert or export that other roll.
+    @MainActor
+    private static func checkRollActionsFollowTheirRoll(root: URL) async throws {
+        let raceRoot = root.appendingPathComponent("roll-actions", isDirectory: true)
+        try FileManager.default.createDirectory(at: raceRoot, withIntermediateDirectories: true)
+        func roll(_ name: String, count: Int, converted: Bool) throws -> FilmRoll {
+            let assets = try (1...count).map { index -> FilmAsset in
+                var asset = FilmAsset(url: try writeSampleNegative(
+                    to: raceRoot.appendingPathComponent("\(name)-\(index).png")
+                ))
+                asset.isConverted = converted
+                return asset
+            }
+            return FilmRoll(name: name, sourceFolder: raceRoot, assets: assets)
+        }
+        let target = try roll("target", count: 2, converted: false)
+        let other = try roll("other", count: 2, converted: false)
+        let exportTarget = try roll("export-target", count: 2, converted: true)
+        let exportOther = try roll("export-other", count: 3, converted: true)
+        let library = raceRoot.appendingPathComponent("library.json")
+        try JSONEncoder().encode([target, other, exportTarget, exportOther]).write(to: library)
+        configureEnvironment(root: raceRoot, library: library)
+        let store = LibraryStore()
+        try await waitUntil("胶卷操作图库载入") { store.rolls.count == 4 && store.selectedAssetID != nil }
+
+        func yieldUntil(_ label: String, _ condition: () -> Bool) async throws {
+            var yields = 0
+            while !condition() {
+                yields += 1
+                try require(yields < 100_000, "等待超时：\(label)")
+                await Task.yield()
+            }
+        }
+
+        // Start from another roll so the action's own selectRoll is what
+        // the loops below observe.
+        await store.selectRoll(exportOther.id)
+        let conversion = Task { await store.convertRoll(target.id) }
+        try await yieldUntil("开始打开批量去色罩的胶卷") { store.selectedRollID == target.id }
+        await store.selectRoll(other.id)
+        await conversion.value
+        try await waitUntil("批量去色罩结束") { !store.isBatchRunning }
+        let otherAssets = store.rolls.first { $0.id == other.id }?.assets ?? []
+        try require(otherAssets.allSatisfy { !$0.isConverted }, "批量去色罩本卷途中切换胶卷，不应转换另一卷")
+
+        await store.selectRoll(target.id)
+        let export = Task { await store.exportRoll(exportTarget.id) }
+        try await yieldUntil("开始打开导出的胶卷") { store.selectedRollID == exportTarget.id }
+        await store.selectRoll(exportOther.id)
+        await export.value
+        try require(!store.isShowingExportSetup, "导出整卷途中切换胶卷，不应为另一卷打开导出设置")
+        print("✓ 批量去色罩本卷与导出整卷只作用于自己的胶卷")
     }
 
     /// Views observe only the store properties they read. Preview, status
