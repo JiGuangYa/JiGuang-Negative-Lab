@@ -407,6 +407,9 @@ final class LibraryStore {
     /// The key window's undo manager, provided by the root view.
     @ObservationIgnored weak var undoManager: UndoManager?
     @ObservationIgnored private var isApplyingUndoSnapshot = false
+    /// Set when loading turned an upside-down flat-field map upright, so the
+    /// launch explains the changed renders once.
+    @ObservationIgnored private var didUpgradeFlatFieldRows = false
     @ObservationIgnored private var lastUndoCoalescingKey: String?
     @ObservationIgnored private var lastUndoRegistration = Date.distantPast
 
@@ -828,6 +831,9 @@ final class LibraryStore {
             await selectAsset(firstID)
         }
         await loadThumbnails()
+        // Before queued exports run: they adopt the re-measured samples.
+        let rowFix = await remeasureSamplesAfterFlatFieldRowFix()
+        if didUpgradeFlatFieldRows { announceFlatFieldRowFix(rowFix) }
         startExportQueueIfNeeded()
     }
 
@@ -1040,6 +1046,8 @@ final class LibraryStore {
             guard let self else { return }
             await refreshFlatFieldRendering(for: rollID)
             statusMessage = enabled ? "已启用本卷平场校正" : "已暂停本卷平场校正"
+            // Samples a paused, since-upgraded map could not re-measure.
+            if enabled { await remeasureSamplesAfterFlatFieldRowFix() }
         }
     }
 
@@ -2915,6 +2923,9 @@ final class LibraryStore {
                 }
                 exportJobs[index].rollDensityReference = renderedRollDensityReference(for: probe)
             }
+            // Queued before its flat-field map was turned upright: take the
+            // library's re-measured samples where there are any.
+            let needsNewSamples = adoptRemeasuredSamples(forJobAt: index)
             var job = exportJobs[index]
             let availableDestination = availableDestinationForProcessing(job)
             job.destinationURL = availableDestination
@@ -2947,8 +2958,15 @@ final class LibraryStore {
                     exportJobs[current].status = .cancelled
                 } else {
                     exportJobs[current].status = .completed
+                    var warnings: [String] = []
                     if !metadataWritten {
-                        exportJobs[current].failureMessage = ImagePipelineError.metadataWriteFailed.localizedDescription
+                        warnings.append(ImagePipelineError.metadataWriteFailed.localizedDescription)
+                    }
+                    if needsNewSamples {
+                        warnings.append("平场方向已更正，部分 Dmin/Dmax 或区域白平衡取样需要重新取样，本次导出未使用它们")
+                    }
+                    if !warnings.isEmpty {
+                        exportJobs[current].failureMessage = warnings.joined(separator: "；")
                     }
                 }
                 exportJobs[current].finishedAt = .now
@@ -4207,6 +4225,16 @@ final class LibraryStore {
             }
             removePartialExports(of: document.jobs)
             document.recoverInterruptedJobs()
+            for index in document.jobs.indices {
+                guard let profile = document.jobs[index].flatFieldProfile else { continue }
+                let upgraded = profile.upgradedFromMirroredRows()
+                guard upgraded != profile else { continue }
+                document.jobs[index].flatFieldProfile = upgraded
+                // Measured through the old map; recomputed before export.
+                if document.jobs[index].rollDensityReference?.sourceFlatFieldRevision == profile.renderRevision {
+                    document.jobs[index].rollDensityReference = nil
+                }
+            }
             exportJobs = document.jobs
             exportRecipe = document.lastRecipe.normalized
             saveExportQueue()
@@ -4265,16 +4293,19 @@ final class LibraryStore {
         do {
             let data = try Data(contentsOf: url)
             var loaded = try JSONDecoder().decode([FilmRoll].self, from: data)
-            // Analyses saved before the Core Image row-order fix have a
-            // mirrored automatic aperture; the backup keeps the file as read.
-            let upgradedAnalyses = loaded.indices.reduce(false) { changed, index in
-                loaded[index].upgradeStoredAnalyses() || changed
+            // Analyses and flat-field maps saved before the Core Image
+            // row-order fix are mirrored; the backup keeps the file as read.
+            var upgradedAnything = false
+            for index in loaded.indices {
+                let upgraded = loaded[index].upgradeSavedData()
+                upgradedAnything = upgradedAnything || upgraded.analyses || upgraded.flatField
+                didUpgradeFlatFieldRows = didUpgradeFlatFieldRows || upgraded.flatField
             }
             // Keep offline originals in the catalog so users can relink a moved drive/folder
             // without losing ratings, conversion state or non-destructive adjustments.
             rolls = loaded.filter { !$0.assets.isEmpty }
             backUpLibraryIfNeeded(data)
-            if upgradedAnalyses { saveLibrary() }
+            if upgradedAnything { saveLibrary() }
         } catch {
             rolls = []
             isLibraryWriteProtected = true
@@ -4302,13 +4333,17 @@ final class LibraryStore {
         try? data.write(to: backup, options: .atomic)
     }
 
-    private func decodableBackup() -> (rolls: [FilmRoll], date: Date)? {
+    private func decodableBackup() -> (rolls: [FilmRoll], date: Date, upgradedFlatFieldRows: Bool)? {
         let backup = libraryBackupURL
         guard let data = try? Data(contentsOf: backup),
               var rolls = try? JSONDecoder().decode([FilmRoll].self, from: data) else { return nil }
-        for index in rolls.indices { _ = rolls[index].upgradeStoredAnalyses() }
+        // The same upgrade as loading the library.
+        var upgradedFlatFieldRows = false
+        for index in rolls.indices {
+            upgradedFlatFieldRows = rolls[index].upgradeSavedData().flatField || upgradedFlatFieldRows
+        }
         let date = (try? FileManager.default.attributesOfItem(atPath: backup.path))?[.modificationDate] as? Date
-        return (rolls, date ?? .distantPast)
+        return (rolls, date ?? .distantPast, upgradedFlatFieldRows)
     }
 
     /// Copies a partly readable side file (e.g. the LUT catalog) beside
@@ -4868,6 +4903,8 @@ extension LibraryStore {
             guard let self, let first = rolls.first?.id else { return }
             await selectRoll(first)
             statusMessage = "已从 \(backup.date.formatted(date: .abbreviated, time: .shortened)) 的备份恢复图库"
+            let rowFix = await remeasureSamplesAfterFlatFieldRowFix()
+            if backup.upgradedFlatFieldRows { announceFlatFieldRowFix(rowFix) }
         }
     }
 
@@ -6004,5 +6041,206 @@ extension LibraryStore {
         } else {
             schedulePreviewRender()
         }
+    }
+}
+
+// MARK: - Flat-field maps turned upright
+
+/// What re-measuring after a flat-field map was turned upright achieved.
+struct FlatFieldRowFixSummary: Equatable {
+    var remeasuredPhotoCount = 0
+    var photosNeedingNewSamples = 0
+}
+
+extension LibraryStore {
+    private enum DensityReferenceKind: CaseIterable {
+        case filmBase
+        case maximumDensity
+    }
+
+    /// The selected photo has a Dmin/Dmax or white-balance sample measured
+    /// through its roll's flat-field map before that map was turned upright,
+    /// which could not be re-measured. Renders ignore it.
+    var flatFieldRowFixNeedsResampling: Bool {
+        guard let asset = selectedAsset, let revision = activeFlatFieldRevision else { return false }
+        return Self.hasSample(keyedTo: FlatFieldProfile.renderRevision(beforeRowFixOf: revision), in: asset)
+    }
+
+    /// Dmin/Dmax and white-balance samples measured through a flat-field map
+    /// that loading turned upright (`FlatFieldProfile.upgradedFromMirroredRows`)
+    /// are keyed to the map's old revision, so renders ignore them. A sample
+    /// that remembers where it was taken is measured again through the
+    /// upright map, keeping its point (and the white balance its strength);
+    /// Dmin/Dmax copies synced from that frame follow it. Anything else keeps
+    /// its old value and the inspector asks for a new sample. Cheap when
+    /// there is nothing to do, so it runs on every launch.
+    @discardableResult
+    func remeasureSamplesAfterFlatFieldRowFix() async -> FlatFieldRowFixSummary {
+        var summary = FlatFieldRowFixSummary()
+        var changedIDs = Set<UUID>()
+        for rollID in rolls.map(\.id) {
+            guard let roll = rolls.first(where: { $0.id == rollID }),
+                  let profile = roll.flatFieldProfile,
+                  let revision = profile.effectiveRenderRevision else { continue }
+            let oldRevision = FlatFieldProfile.renderRevision(beforeRowFixOf: revision)
+            let assetIDs = roll.assets.filter { Self.hasSample(keyedTo: oldRevision, in: $0) }.map(\.id)
+            guard !assetIDs.isEmpty else { continue }
+
+            // Dmin/Dmax taken on the frame itself.
+            var remeasured: [String: (old: DensityReference, new: DensityReference)] = [:]
+            for assetID in assetIDs {
+                for kind in DensityReferenceKind.allCases {
+                    guard let asset = asset(withID: assetID), !isSourceMissing(asset),
+                          let reference = Self.densityReference(kind, of: asset),
+                          reference.sourceFlatFieldRevision == oldRevision,
+                          let point = reference.point,
+                          reference.sourceAssetID.map({ $0 == assetID }) ?? true,
+                          let measured = try? await exportPipeline.sampleDensityReference(
+                            for: asset,
+                            at: point,
+                            flatFieldProfile: profile
+                          ),
+                          measured.sourceFlatFieldRevision == revision
+                    else { continue }
+                    let updated = DensityReference(
+                        linearRGB: measured.linearRGB,
+                        point: point,
+                        sourceAssetID: assetID,
+                        sourceFlatFieldRevision: revision,
+                        sampledAt: reference.sampledAt
+                    )
+                    guard replaceDensityReference(kind, of: assetID, ifStill: reference, with: updated) else { continue }
+                    remeasured["\(assetID)|\(kind)"] = (reference, updated)
+                    changedIDs.insert(assetID)
+                }
+            }
+            // Copies synced to the roll (no point) follow their source frame.
+            for assetID in assetIDs {
+                for kind in DensityReferenceKind.allCases {
+                    guard let asset = asset(withID: assetID),
+                          let reference = Self.densityReference(kind, of: asset),
+                          reference.sourceFlatFieldRevision == oldRevision,
+                          reference.point == nil,
+                          let source = reference.sourceAssetID,
+                          let entry = remeasured["\(source)|\(kind)"],
+                          entry.old.linearRGB == reference.linearRGB,
+                          replaceDensityReference(kind, of: assetID, ifStill: reference, with: entry.new.withoutSpatialMarker())
+                    else { continue }
+                    changedIDs.insert(assetID)
+                }
+            }
+            // White balance is read from the developed picture, so after Dmin/Dmax.
+            for assetID in assetIDs {
+                guard let asset = asset(withID: assetID), asset.isConverted, !isSourceMissing(asset),
+                      let balance = asset.adjustments.neutralWhiteBalance,
+                      balance.sourceFlatFieldRevision == oldRevision,
+                      var measured = try? await exportPipeline.sampleNeutralWhiteBalance(
+                        for: asset,
+                        at: balance.point,
+                        flatFieldProfile: profile,
+                        rollDensityReference: renderedRollDensityReference(for: asset),
+                        sampleRadius: balance.sampleRadius
+                      ),
+                      measured.sourceFlatFieldRevision == revision,
+                      self.asset(withID: assetID)?.adjustments.neutralWhiteBalance == balance
+                else { continue }
+                measured.strength = balance.strength
+                mutateAsset(assetID) { $0.adjustments.neutralWhiteBalance = measured }
+                changedIDs.insert(assetID)
+            }
+            summary.photosNeedingNewSamples += (rolls.first { $0.id == rollID }?.assets ?? [])
+                .filter { Self.hasSample(keyedTo: oldRevision, in: $0) }
+                .count
+        }
+        summary.remeasuredPhotoCount = changedIDs.count
+        guard !changedIDs.isEmpty else { return summary }
+        for id in changedIDs { thumbnails.removeValue(forKey: id) }
+        saveLibrary()
+        if let selectedAssetID, changedIDs.contains(selectedAssetID) { schedulePreviewRender() }
+        return summary
+    }
+
+    /// Shown once, when loading turned a flat-field map upright.
+    private func announceFlatFieldRowFix(_ summary: FlatFieldRowFixSummary) {
+        var message = "旧版本生成的平场图上下颠倒，已自动更正。使用这些平场的照片渲染会有变化（更正后才是正确的校正）。"
+        if summary.remeasuredPhotoCount > 0 {
+            message += "已按更正后的平场重新测量 \(summary.remeasuredPhotoCount) 张照片的 Dmin/Dmax 或区域白平衡取样。"
+        }
+        if summary.photosNeedingNewSamples > 0 {
+            message += "另有 \(summary.photosNeedingNewSamples) 张照片的取样无法自动重测（没有取样位置或原片离线），渲染暂不使用它们，请在检查器中重新取样。"
+        }
+        showingError = message
+    }
+
+    /// Before a queued job renders: samples in its snapshot that were keyed
+    /// to its flat-field map's old revision take the library's re-measured
+    /// value when it is the same sample. Returns whether any stale sample is
+    /// left (it is ignored by the render; the job then warns).
+    private func adoptRemeasuredSamples(forJobAt index: Int) -> Bool {
+        guard let revision = exportJobs[index].flatFieldProfile?.effectiveRenderRevision else { return false }
+        let oldRevision = FlatFieldProfile.renderRevision(beforeRowFixOf: revision)
+        var snapshot = exportJobs[index].asset
+        guard Self.hasSample(keyedTo: oldRevision, in: snapshot) else { return false }
+        let library = asset(withID: snapshot.id)
+        for kind in DensityReferenceKind.allCases {
+            guard let reference = Self.densityReference(kind, of: snapshot),
+                  reference.sourceFlatFieldRevision == oldRevision,
+                  let current = library.flatMap({ Self.densityReference(kind, of: $0) }),
+                  current.sourceFlatFieldRevision == revision,
+                  current.point == reference.point,
+                  current.sourceAssetID == reference.sourceAssetID
+            else { continue }
+            snapshot.adjustments.densityCalibration = Self.setting(kind, to: current, in: snapshot.adjustments.densityCalibration)
+        }
+        if let balance = snapshot.adjustments.neutralWhiteBalance,
+           balance.sourceFlatFieldRevision == oldRevision,
+           let current = library?.adjustments.neutralWhiteBalance,
+           current.sourceFlatFieldRevision == revision,
+           current.point == balance.point {
+            snapshot.adjustments.neutralWhiteBalance = current
+        }
+        exportJobs[index].asset = snapshot
+        return Self.hasSample(keyedTo: oldRevision, in: snapshot)
+    }
+
+    private static func hasSample(keyedTo revision: UUID, in asset: FilmAsset) -> Bool {
+        let calibration = asset.adjustments.densityCalibration
+        return calibration?.filmBase?.sourceFlatFieldRevision == revision
+            || calibration?.maximumDensity?.sourceFlatFieldRevision == revision
+            || asset.adjustments.neutralWhiteBalance?.sourceFlatFieldRevision == revision
+    }
+
+    private static func densityReference(_ kind: DensityReferenceKind, of asset: FilmAsset) -> DensityReference? {
+        switch kind {
+        case .filmBase: asset.adjustments.densityCalibration?.filmBase
+        case .maximumDensity: asset.adjustments.densityCalibration?.maximumDensity
+        }
+    }
+
+    private static func setting(
+        _ kind: DensityReferenceKind,
+        to reference: DensityReference,
+        in calibration: DensityCalibration?
+    ) -> DensityCalibration {
+        var updated = calibration ?? DensityCalibration()
+        switch kind {
+        case .filmBase: updated.filmBase = reference
+        case .maximumDensity: updated.maximumDensity = reference
+        }
+        return updated
+    }
+
+    /// Writes only if the user did not change that sample meanwhile.
+    private func replaceDensityReference(
+        _ kind: DensityReferenceKind,
+        of assetID: UUID,
+        ifStill expected: DensityReference,
+        with replacement: DensityReference
+    ) -> Bool {
+        guard let asset = asset(withID: assetID), Self.densityReference(kind, of: asset) == expected else { return false }
+        mutateAsset(assetID) { stored in
+            stored.adjustments.densityCalibration = Self.setting(kind, to: replacement, in: stored.adjustments.densityCalibration)
+        }
+        return true
     }
 }

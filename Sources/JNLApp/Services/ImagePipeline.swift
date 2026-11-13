@@ -1076,6 +1076,9 @@ actor ImagePipeline {
         decodeClass: FlatFieldDecodeClass,
         captureSignature: FlatFieldCaptureSignature?
     ) throws -> PreparedSource {
+        // An upside-down version 2 map (e.g. a queued export's snapshot) is
+        // turned upright with the same derived revision the library uses.
+        let profile = profile?.upgradedFromMirroredRows()
         guard let profile, profile.isEnabled else {
             return PreparedSource(image: source, flatFieldRevision: nil)
         }

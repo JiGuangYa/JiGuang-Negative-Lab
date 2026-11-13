@@ -394,6 +394,19 @@ struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
         self.assets = assets
     }
 
+    /// Brings everything saved before the Core Image row-order fix up to
+    /// date: analyses (see `upgradeStoredAnalyses()`) and an upside-down
+    /// flat-field map (`FlatFieldProfile.upgradedFromMirroredRows()`).
+    /// Idempotent. Returns which of the two changed.
+    mutating func upgradeSavedData() -> (analyses: Bool, flatField: Bool) {
+        let analyses = upgradeStoredAnalyses()
+        guard let profile = flatFieldProfile else { return (analyses, false) }
+        let upgraded = profile.upgradedFromMirroredRows()
+        guard upgraded != profile else { return (analyses, false) }
+        flatFieldProfile = upgraded
+        return (analyses, true)
+    }
+
     /// Brings analyses saved before `FilmAnalysis` version 2 up to date; see
     /// `FilmAnalysis.upgradedFromMirroredCoreImageRows()`. Returns whether
     /// anything changed.

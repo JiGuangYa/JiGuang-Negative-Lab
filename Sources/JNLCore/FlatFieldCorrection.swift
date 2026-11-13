@@ -138,7 +138,11 @@ public struct FlatFieldDiagnostics: Codable, Hashable, Sendable {
 /// Storing the map rather than an external file keeps queued exports and moved
 /// libraries reproducible.
 public struct FlatFieldProfile: Codable, Hashable, Identifiable, Sendable {
-    public static let currentVersion = 2
+    /// 3: rows measured from correctly ordered rasters. Every version 2 map
+    /// was written by a macOS build that read Core Image rasters (top row
+    /// first) as bottom row first, so its rows are upside down; see
+    /// `upgradedFromMirroredRows()`.
+    public static let currentVersion = 3
     public static let quantizationScale = 8_192.0
     public static let maximumCompensationEV = 2.0
 
@@ -296,8 +300,13 @@ public struct FlatFieldProfile: Codable, Hashable, Identifiable, Sendable {
     }
 
     public var isValid: Bool {
-        guard version == Self.currentVersion
-            && domain == .linearSRGBPostDecodeV1
+        version == Self.currentVersion && hasValidPayload
+    }
+
+    /// Everything `isValid` checks except the version, so an older map can
+    /// be verified (checksum included) before it is migrated.
+    private var hasValidPayload: Bool {
+        guard domain == .linearSRGBPostDecodeV1
             && decodeClass.isCurrent
             && sourcePixelWidth > 0
             && sourcePixelHeight > 0
@@ -328,6 +337,66 @@ public struct FlatFieldProfile: Codable, Hashable, Identifiable, Sendable {
         else { return false }
         return true
     }
+
+    /// Version 2 maps are upside down (see `currentVersion`). An intact one
+    /// is flipped once and becomes version 3 with a revision derived from
+    /// the old one: everything measured through the old map (Dmin/Dmax and
+    /// white-balance samples, analyses) is then stale, and the derivation
+    /// lets the library, its backup and queued exports agree on the new
+    /// revision and find samples taken with the old one. Any other map,
+    /// including a damaged version 2 map, is returned unchanged so that a
+    /// checksum is never recomputed over bytes that failed it.
+    public func upgradedFromMirroredRows() -> FlatFieldProfile {
+        guard version == 2, hasValidPayload else { return self }
+        let rowLength = gridWidth * 3 * MemoryLayout<Int16>.size
+        let bytes = [UInt8](log2GainData)
+        var flipped: [UInt8] = []
+        flipped.reserveCapacity(bytes.count)
+        for row in (0..<gridHeight).reversed() {
+            flipped.append(contentsOf: bytes[(row * rowLength)..<((row + 1) * rowLength)])
+        }
+        return FlatFieldProfile(
+            version: 3,
+            id: id,
+            renderRevision: Self.renderRevision(afterRowFixOf: renderRevision),
+            domain: domain,
+            decodeClass: decodeClass,
+            sourceFilename: sourceFilename,
+            sourcePixelWidth: sourcePixelWidth,
+            sourcePixelHeight: sourcePixelHeight,
+            gridWidth: gridWidth,
+            gridHeight: gridHeight,
+            log2GainData: Data(flipped),
+            captureSignature: captureSignature,
+            diagnostics: diagnostics,
+            isEnabled: isEnabled,
+            createdAt: createdAt
+        )
+    }
+
+    /// The render revision a version 2 map gets when its rows are fixed. The
+    /// mapping is its own inverse, so `renderRevision(beforeRowFixOf:)`
+    /// recovers the revision older samples were keyed to.
+    public static func renderRevision(afterRowFixOf revision: UUID) -> UUID {
+        var bytes = revision.uuid
+        withUnsafeMutableBytes(of: &bytes) { raw in
+            for index in raw.indices {
+                raw[index] ^= rowFixRevisionMask[index]
+            }
+        }
+        return UUID(uuid: bytes)
+    }
+
+    public static func renderRevision(beforeRowFixOf revision: UUID) -> UUID {
+        renderRevision(afterRowFixOf: revision)
+    }
+
+    /// Leaves the UUID version nibble (byte 6) and variant bits (byte 8)
+    /// untouched.
+    private static let rowFixRevisionMask: [UInt8] = [
+        0x5a, 0x17, 0xc3, 0x2e, 0x91, 0x6b, 0x0d, 0xa4,
+        0x2c, 0x77, 0xe8, 0x39, 0x46, 0xb2, 0x1f, 0xd5
+    ]
 
     public func isCompatible(
         pixelWidth: Int,
