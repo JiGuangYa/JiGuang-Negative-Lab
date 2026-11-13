@@ -758,7 +758,65 @@ struct JNLStoreDiagnostics {
 
         try await checkRollActionsFollowTheirRoll(root: root)
         try await checkInterruptedExportRecovery(root: root)
+        try await checkDustDetectionKeepsOtherModes(root: root)
         print("✓ JNL Store Diagnostics 全部通过")
+    }
+
+    /// Dust detection runs in the background. Its finds open the heal tool
+    /// only if no other tool was picked meanwhile; a white-balance pick
+    /// started during detection keeps its mode.
+    @MainActor
+    private static func checkDustDetectionKeepsOtherModes(root: URL) async throws {
+        let dustRoot = root.appendingPathComponent("dust-modes", isDirectory: true)
+        try FileManager.default.createDirectory(at: dustRoot, withIntermediateDirectories: true)
+        let width = 320
+        let height = 240
+        let specks = [(60, 70), (150, 50), (250, 90), (90, 170), (200, 180), (270, 200)]
+        var pixels = [UInt8](repeating: 255, count: width * height * 4)
+        for row in 0..<height {
+            for column in 0..<width {
+                var level = 0.62 + 0.10 * Double(column) / Double(width)
+                for (x, y) in specks where (column - x) * (column - x) + (row - y) * (row - y) <= 4 {
+                    level *= 0.45
+                }
+                let offset = (row * width + column) * 4
+                pixels[offset] = UInt8(level * 230)
+                pixels[offset + 1] = UInt8(level * 150)
+                pixels[offset + 2] = UInt8(level * 105)
+            }
+        }
+        let url = dustRoot.appendingPathComponent("dusty.png")
+        let provider = CGDataProvider(data: Data(pixels) as CFData)!
+        let image = CGImage(
+            width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+        )!
+        let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(destination, image, nil)
+        try require(CGImageDestinationFinalize(destination), "无法写入灰尘测试图")
+        var asset = FilmAsset(url: url)
+        asset.isConverted = true
+        let library = dustRoot.appendingPathComponent("library.json")
+        try JSONEncoder().encode([FilmRoll(name: "灰尘", sourceFolder: dustRoot, assets: [asset])]).write(to: library)
+        configureEnvironment(root: dustRoot, library: library)
+        let store = LibraryStore()
+        try await waitUntil("灰尘图载入") {
+            store.selectedAssetID == asset.id && store.previewImage != nil && !store.isRendering
+        }
+
+        store.detectDust()
+        try require(store.isDetectingDust, "自动除尘应开始")
+        store.beginNeutralWhiteBalanceSampling()
+        try await waitUntil("自动除尘结束", timeout: .seconds(60)) { !store.isDetectingDust }
+        let found = store.selectedAsset?.adjustments.resolvedHealSpots.count ?? 0
+        try require(found > 0, "测试图应检测到灰尘")
+        try require(
+            store.spatialEditingMode == .neutralWhiteBalance,
+            "检测期间选择的区域白平衡不应被除尘结果切走（现为 \(store.spatialEditingMode)）"
+        )
+        print("✓ 自动除尘结果不切走检测期间选择的工具")
     }
 
     /// A quit during an export leaves the job marked running and whatever it

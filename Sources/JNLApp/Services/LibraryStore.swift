@@ -5750,7 +5750,9 @@ extension LibraryStore {
                     stored.adjustments.healSpots = stored.adjustments.resolvedHealSpots + added
                     stored.isEdited = true
                 }
-                if spatialEditingMode != .healSpots { beginHealSpotEditing() }
+                // Show the finds in the heal tool, unless the user picked
+                // another tool meanwhile (its sample would be dropped).
+                if spatialEditingMode == .none { beginHealSpotEditing() }
                 selectedHealSpotID = nil
                 schedulePreviewRender()
                 if result.channel == .infrared {
