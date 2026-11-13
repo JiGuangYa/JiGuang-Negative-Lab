@@ -1036,7 +1036,57 @@ struct JNLCoreDiagnostics {
             abs(log2(top / bottom)) < 0.15,
             String(format: "平场应抵消上亮下暗的灯箱（校正后上/下 %+.2f EV）", log2(top / bottom))
         )
-        print("✓ Core Image 栅格行序：画幅、Dmin 片边、竖向长条与平场均不上下镜像")
+
+        // The same light box as a pre-fix build stored it: version 2, rows
+        // upside down. Rendering turns it upright (with the derived revision
+        // the library uses), so it corrects in the right direction too.
+        try require(profile.version == FlatFieldProfile.currentVersion, "新平场应写为当前版本")
+        let rowLength = profile.gridWidth * 3 * MemoryLayout<Int16>.size
+        let gainBytes = [UInt8](profile.log2GainData)
+        var upsideDown: [UInt8] = []
+        for row in (0..<profile.gridHeight).reversed() {
+            upsideDown.append(contentsOf: gainBytes[(row * rowLength)..<((row + 1) * rowLength)])
+        }
+        let savedRevision = UUID()
+        let savedLightBox = FlatFieldProfile(
+            version: 2,
+            id: profile.id,
+            renderRevision: savedRevision,
+            domain: profile.domain,
+            decodeClass: profile.decodeClass,
+            sourceFilename: profile.sourceFilename,
+            sourcePixelWidth: profile.sourcePixelWidth,
+            sourcePixelHeight: profile.sourcePixelHeight,
+            gridWidth: profile.gridWidth,
+            gridHeight: profile.gridHeight,
+            log2GainData: Data(upsideDown),
+            captureSignature: profile.captureSignature,
+            diagnostics: profile.diagnostics,
+            isEnabled: profile.isEnabled,
+            createdAt: profile.createdAt
+        )
+        let upgradedTop = try await pipeline.sampleDensityReference(
+            for: referenceAsset, at: NormalizedPoint(x: 0.5, y: 0.85), flatFieldProfile: savedLightBox
+        )
+        let upgradedBottom = try await pipeline.sampleDensityReference(
+            for: referenceAsset, at: NormalizedPoint(x: 0.5, y: 0.15), flatFieldProfile: savedLightBox
+        )
+        try require(
+            abs(log2(upgradedTop.linearRGB.green / upgradedBottom.linearRGB.green)) < 0.15,
+            String(
+                format: "旧版（上下颠倒的）平场渲染前应翻正（校正后上/下 %+.2f EV）",
+                log2(upgradedTop.linearRGB.green / upgradedBottom.linearRGB.green)
+            )
+        )
+        try require(
+            upgradedTop.sourceFlatFieldRevision == FlatFieldProfile.renderRevision(afterRowFixOf: savedRevision),
+            "翻正后的平场应使用由旧修订号派生的新修订号"
+        )
+        try require(
+            savedLightBox.upgradedFromMirroredRows().log2GainData == profile.log2GainData,
+            "旧版平场应恰好翻正一次"
+        )
+        print("✓ Core Image 栅格行序：画幅、Dmin 片边、竖向长条与平场均不上下镜像；旧版平场渲染前翻正")
     }
 
     /// A `.cube` domain describes the values the grid is looked up with,

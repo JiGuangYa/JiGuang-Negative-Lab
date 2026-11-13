@@ -759,7 +759,178 @@ struct JNLStoreDiagnostics {
         try await checkRollActionsFollowTheirRoll(root: root)
         try await checkInterruptedExportRecovery(root: root)
         try await checkDustDetectionKeepsOtherModes(root: root)
+        try await checkFlatFieldRowFixMigration(root: root)
         print("✓ JNL Store Diagnostics 全部通过")
+    }
+
+    /// Libraries from before the row-order fix hold version 2 flat-field
+    /// maps stored upside down, and samples keyed to their revision. Loading
+    /// (and restoring a backup) turns the map upright once; samples with a
+    /// point are measured again, synced copies follow their source, and the
+    /// rest are left for a new sample with a visible notice.
+    @MainActor
+    private static func checkFlatFieldRowFixMigration(root: URL) async throws {
+        let migrationRoot = root.appendingPathComponent("flat-field-row-fix", isDirectory: true)
+        try FileManager.default.createDirectory(at: migrationRoot, withIntermediateDirectories: true)
+        // A vertical shading map as a pre-fix build stored it (96×64 like the
+        // sample negatives, version 2).
+        let gridWidth = 8
+        let gridHeight = 6
+        var gains = Data()
+        for row in 0..<gridHeight {
+            let value = Int16((0.4 * (Double(row) / Double(gridHeight - 1) - 0.5) * FlatFieldProfile.quantizationScale).rounded())
+            for _ in 0..<(gridWidth * 3) {
+                withUnsafeBytes(of: value.littleEndian) { gains.append(contentsOf: $0) }
+            }
+        }
+        let oldRevision = UUID()
+        let saved = FlatFieldProfile(
+            version: 2,
+            renderRevision: oldRevision,
+            sourceFilename: "light-box.png",
+            sourcePixelWidth: 96,
+            sourcePixelHeight: 64,
+            gridWidth: gridWidth,
+            gridHeight: gridHeight,
+            log2GainData: gains,
+            diagnostics: FlatFieldDiagnostics(
+                centerReference: RGBValue(red: 0.25, green: 0.25, blue: 0.25),
+                maximumCompensationEV: 0.2,
+                residualTextureEV: 0,
+                validPixelFraction: 1,
+                clippedPixelFraction: 0
+            )
+        )
+        let upright = saved.upgradedFromMirroredRows()
+        try require(upright.version == FlatFieldProfile.currentVersion && upright.isValid, "测试用旧平场应可迁移")
+        let newRevision = FlatFieldProfile.renderRevision(afterRowFixOf: oldRevision)
+
+        func frame(_ name: String) throws -> FilmAsset {
+            var asset = FilmAsset(url: try writeSampleNegative(to: migrationRoot.appendingPathComponent("\(name).png")))
+            asset.isConverted = true
+            return asset
+        }
+        var measured = try frame("measured")
+        let ownBase = DensityReference(
+            linearRGB: RGBValue(red: 0.5, green: 0.4, blue: 0.3),
+            // On the clear film border, as a real Dmin sample would be.
+            point: NormalizedPoint(x: 0.04, y: 0.5),
+            sourceAssetID: measured.id,
+            sourceFlatFieldRevision: oldRevision
+        )
+        measured.adjustments.densityCalibration = DensityCalibration(filmBase: ownBase)
+        measured.adjustments.neutralWhiteBalance = NeutralWhiteBalance(
+            // A spot the synthetic frame develops to an unclipped grey.
+            point: NormalizedPoint(x: 0.4, y: 0.6),
+            sampledColor: RGBValue(red: 0.5, green: 0.45, blue: 0.4),
+            gains: RGBValue(red: 0.9, green: 1, blue: 1.1),
+            strength: 0.6,
+            sourceFlatFieldRevision: oldRevision
+        )
+        var synced = try frame("synced")
+        synced.adjustments.densityCalibration = DensityCalibration(filmBase: ownBase.withoutSpatialMarker())
+        var orphan = try frame("orphan")
+        orphan.adjustments.densityCalibration = DensityCalibration(filmBase: DensityReference(
+            linearRGB: RGBValue(red: 0.45, green: 0.35, blue: 0.25),
+            sourceAssetID: UUID(),
+            sourceFlatFieldRevision: oldRevision
+        ))
+        let roll = FilmRoll(
+            name: "旧平场",
+            sourceFolder: migrationRoot,
+            flatFieldProfile: saved,
+            assets: [measured, synced, orphan]
+        )
+        let library = migrationRoot.appendingPathComponent("library.json")
+        try JSONEncoder().encode([roll]).write(to: library)
+        // An export queued before the upgrade, with the old map and samples.
+        let exports = migrationRoot.appendingPathComponent("exports", isDirectory: true)
+        try FileManager.default.createDirectory(at: exports, withIntermediateDirectories: true)
+        try JSONEncoder().encode(ExportQueueDocument(jobs: [
+            ExportJob(
+                asset: measured,
+                flatFieldProfile: saved,
+                destinationURL: exports.appendingPathComponent("measured-JNL.jpg"),
+                recipe: .standardJPEG
+            )
+        ])).write(to: migrationRoot.appendingPathComponent("queue.json"))
+        configureEnvironment(root: migrationRoot, library: library)
+
+        let store = LibraryStore()
+        try await waitUntil("旧平场迁移", timeout: .seconds(60)) { store.showingError != nil }
+        try require(store.rolls.first?.flatFieldProfile == upright, "载入时应把旧平场翻正并升到新版本")
+        let measuredNow = try requireValue(store.asset(id: measured.id), "缺少照片")
+        let base = try requireValue(measuredNow.adjustments.densityCalibration?.filmBase, "Dmin 取样丢失")
+        try require(
+            base.sourceFlatFieldRevision == newRevision && base.point == ownBase.point && base.linearRGB != ownBase.linearRGB,
+            "有位置的 Dmin 取样应按翻正后的平场重测"
+        )
+        let balance = try requireValue(measuredNow.adjustments.neutralWhiteBalance, "白平衡取样丢失")
+        try require(
+            balance.sourceFlatFieldRevision == newRevision && balance.strength == 0.6,
+            "白平衡取样应按翻正后的平场重测并保留强度"
+        )
+        let syncedBase = store.asset(id: synced.id)?.adjustments.densityCalibration?.filmBase
+        try require(
+            syncedBase?.sourceFlatFieldRevision == newRevision && syncedBase?.point == nil
+                && syncedBase?.linearRGB == base.linearRGB,
+            "同步到整卷的 Dmin 应跟随来源照片的重测结果"
+        )
+        try require(
+            store.asset(id: orphan.id)?.adjustments.densityCalibration?.filmBase?.sourceFlatFieldRevision == oldRevision,
+            "无法重测的取样应保留原值"
+        )
+        try await waitUntil("升级前排队的导出", timeout: .seconds(60)) {
+            store.exportJobs.first?.status.isFinished == true
+        }
+        let job = store.exportJobs[0]
+        try require(
+            job.status == .completed && job.failureMessage == nil && job.flatFieldProfile == upright
+                && job.asset.adjustments.densityCalibration?.filmBase?.sourceFlatFieldRevision == newRevision
+                && job.asset.adjustments.neutralWhiteBalance?.sourceFlatFieldRevision == newRevision,
+            "升级前排队的导出应使用翻正的平场和重测后的取样（\(job.status)，\(job.failureMessage ?? "无提示")）"
+        )
+        let notice = store.showingError ?? ""
+        try require(notice.contains("重新测量 2 张") && notice.contains("1 张照片的取样无法自动重测"), "应说明重测与需重新取样的照片：\(notice)")
+        store.showingError = nil
+        await store.selectAsset(orphan.id)
+        try require(
+            store.flatFieldRowFixNeedsResampling && store.densityReferencesNeedFlatFieldResampling,
+            "无法重测的取样应在检查器中标为需要重新取样"
+        )
+        store.flushPendingSave()
+        let written = try JSONDecoder().decode([FilmRoll].self, from: Data(contentsOf: library))
+        try require(written.first?.flatFieldProfile == upright, "迁移后的平场应写回图库")
+
+        // Loading the migrated library again changes nothing and says nothing.
+        let reloaded = LibraryStore()
+        try await waitUntil("再次载入", timeout: .seconds(60)) {
+            reloaded.rolls.count == 1 && reloaded.previewImage != nil && !reloaded.isRendering
+        }
+        try await Task.sleep(for: .milliseconds(500))
+        try require(reloaded.rolls.first?.flatFieldProfile == upright, "再次载入不应再翻转平场")
+        try require(reloaded.asset(id: measured.id)?.adjustments.densityCalibration?.filmBase == base, "再次载入不应改变已重测的取样")
+        try require(reloaded.showingError == nil, "再次载入不应重复提示")
+
+        // Restoring a backup takes the same migration path.
+        let backupRoot = migrationRoot.appendingPathComponent("backup", isDirectory: true)
+        try FileManager.default.createDirectory(at: backupRoot, withIntermediateDirectories: true)
+        let brokenLibrary = backupRoot.appendingPathComponent("library.json")
+        try Data("{ not json".utf8).write(to: brokenLibrary)
+        try JSONEncoder().encode([roll]).write(to: backupRoot.appendingPathComponent("library.backup.json"))
+        configureEnvironment(root: backupRoot, library: brokenLibrary)
+        let recovering = LibraryStore()
+        try await waitUntil("损坏图库") { recovering.libraryLoadFailure != nil }
+        recovering.restoreLibraryFromBackup()
+        try await waitUntil("从备份恢复并迁移", timeout: .seconds(60)) {
+            recovering.rolls.count == 1 && recovering.showingError != nil
+        }
+        try require(recovering.rolls.first?.flatFieldProfile == upright, "从备份恢复时应同样翻正旧平场")
+        try require(
+            recovering.asset(id: measured.id)?.adjustments.densityCalibration?.filmBase?.sourceFlatFieldRevision == newRevision,
+            "从备份恢复时应同样重测取样"
+        )
+        print("✓ 旧平场载入与备份恢复时翻正一次，有位置的取样重测、同步取样跟随、其余标为需重新取样；排队的导出使用重测结果")
     }
 
     /// Dust detection runs in the background. Its finds open the heal tool

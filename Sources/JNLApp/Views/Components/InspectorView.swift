@@ -341,7 +341,12 @@ struct InspectorView: View {
 
                 if store.densityReferencesNeedFlatFieldResampling
                     || store.neutralWhiteBalanceNeedsFlatFieldResampling {
-                    Label("旧取样已保留，但在当前平场下暂停使用；请重新取样", systemImage: "exclamationmark.triangle.fill")
+                    Label(
+                        store.flatFieldRowFixNeedsResampling
+                            ? "旧版本的平场图上下颠倒，已自动更正；这张照片的旧取样无法自动重测，已暂停使用，请重新取样"
+                            : "旧取样已保留，但在当前平场下暂停使用；请重新取样",
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
@@ -584,7 +589,12 @@ struct InspectorView: View {
             colorChartSection(calibration)
 
             if store.densityReferencesNeedFlatFieldResampling {
-                Label("旧 Dmin/Dmax 属于其他平场状态，当前使用自动参考", systemImage: "arrow.clockwise.circle")
+                Label(
+                    store.flatFieldRowFixNeedsResampling
+                        ? "平场方向已更正，旧 Dmin/Dmax 需要重新取样，当前使用自动参考"
+                        : "旧 Dmin/Dmax 属于其他平场状态，当前使用自动参考",
+                    systemImage: "arrow.clockwise.circle"
+                )
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.orange)
             }
@@ -1546,6 +1556,17 @@ struct InspectorView: View {
 
             if let correction = store.selectedAsset?.adjustments.neutralWhiteBalance {
                 VStack(alignment: .leading, spacing: 6) {
+                    if store.neutralWhiteBalanceNeedsFlatFieldResampling {
+                        Label(
+                            store.flatFieldRowFixNeedsResampling
+                                ? "平场方向已更正，这个白平衡取样需要重新取样，当前暂停使用"
+                                : "这个白平衡取样属于其他平场状态，当前暂停使用；请重新取样",
+                            systemImage: "exclamationmark.triangle.fill"
+                        )
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
                     HStack {
                         Label("中性点已取样", systemImage: "checkmark.circle.fill")
                             .foregroundStyle(AppTheme.success)
