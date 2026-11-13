@@ -192,6 +192,9 @@ struct JNLCoreDiagnostics {
         try verifyFlatFieldRowOrderContract()
         try await verifyFlatFieldEXIFOrientationContract()
         try await verifyFlatFieldPipelineContracts()
+        try await verifyCoreImageReadbackRowOrder()
+        try await verifyColorLookDomainUsesEncodedValues()
+        try await verifyApertureCropUsesWholePixels()
 
         let queuedDestination = URL(fileURLWithPath: "/tmp/JNL-export-JNL.tif")
         let runningJob = ExportJob(
@@ -820,6 +823,345 @@ struct JNLCoreDiagnostics {
         }
         print("✓ GPU/CPU 平场代表点、启停与兼容性检查通过")
         print("✓ 整幅平场后再虚拟裁切的管线契约通过")
+    }
+
+    /// `CIContext.render(_:toBitmap:...)` writes the top row first. The
+    /// checks above hand the analyzers bottom-first buffers built in memory,
+    /// so only a real file through the real pipeline shows whether picture
+    /// apertures, Dmin sampling, film-strip frames and flat-field maps read
+    /// from Core Image rasters come out vertically mirrored.
+    private static func verifyCoreImageReadbackRowOrder() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("JNLRowOrder-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let pipeline = ImagePipeline()
+
+        // A frame with a narrow border above the picture and a wide one
+        // below it: bottom-left y 0.26 ... 0.92.
+        let width = 240
+        let height = 160
+        let picture = NormalizedRect(x: 0.18, y: 0.26, width: 0.76, height: 0.66)
+        // Top-first pixels; every picture channel stays denser (darker) than
+        // the orange base so the border qualifies as clear film.
+        let memoryPicture = picture.verticallyFlipped()
+        var negativePixels = [UInt8](repeating: 255, count: width * height * 4)
+        for row in 0..<height {
+            for column in 0..<width {
+                let offset = (row * width + column) * 4
+                let x = Double(column) / Double(width)
+                let y = Double(row) / Double(height)
+                if x >= memoryPicture.x, x < memoryPicture.maxX, y >= memoryPicture.y, y < memoryPicture.maxY {
+                    negativePixels[offset] = UInt8(70 + (column * 3 + row) % 70)
+                    negativePixels[offset + 1] = UInt8(35 + (column + row * 2) % 55)
+                    negativePixels[offset + 2] = UInt8(20 + (column * 2 + row * 3) % 50)
+                } else {
+                    negativePixels[offset] = 205
+                    negativePixels[offset + 1] = 112
+                    negativePixels[offset + 2] = 82
+                }
+            }
+        }
+        let negativeURL = folder.appendingPathComponent("asymmetric-frame.png")
+        try writeRGBA8PNG(negativePixels, width: width, height: height, to: negativeURL)
+        var asset = FilmAsset(url: negativeURL)
+        asset.isConverted = true
+        asset.adjustments.preserveSprockets = false
+        let frame = try await pipeline.preview(for: asset, maxDimension: 900)
+        guard let analysis = frame.analysis else {
+            throw DiagnosticFailure.failed("非对称画幅诊断没有分析结果")
+        }
+        let aperture = analysis.aperture
+        try require(
+            abs(aperture.y - picture.y) < 0.05 && abs(aperture.maxY - picture.maxY) < 0.05,
+            String(
+                format: "Core Image 栅格按顶行优先读取，自动画幅不应上下镜像（y %.3f–%.3f，应为 %.3f–%.3f）",
+                aperture.y, aperture.maxY, picture.y, picture.maxY
+            )
+        )
+        // Density rows: the border is the base, and the picture (denser
+        // than the base in every channel) must not include border rows.
+        func densityRowsMatch(_ statistics: DensityStatistics?) -> Bool {
+            guard let statistics, statistics.filmBaseSource == .filmBorder,
+                  let highlight = statistics.apertureHighlightLinear else { return false }
+            return highlight.red < statistics.filmBaseLinear.red * 0.8
+        }
+        try require(
+            densityRowsMatch(analysis.densityStatistics),
+            "自动画幅的 Dmin 应取自真实片边，画面高光不应混入片基行（\(String(describing: analysis.densityStatistics))）"
+        )
+        // Without sprockets the output is the picture only: no developed
+        // film base (near black) along either edge.
+        let pixels = try rgbaPixels(frame.image)
+        func meanLevel(rows: Range<Int>) -> Double {
+            var sum = 0.0
+            var count = 0.0
+            for row in rows {
+                for column in 0..<frame.image.width {
+                    let offset = (row * frame.image.width + column) * 4
+                    sum += Double(pixels[offset]) + Double(pixels[offset + 1]) + Double(pixels[offset + 2])
+                    count += 3
+                }
+            }
+            return sum / max(1, count)
+        }
+        let band = max(1, frame.image.height * 6 / 100)
+        let middle = meanLevel(rows: (frame.image.height - band) / 2..<(frame.image.height + band) / 2)
+        let topEdge = meanLevel(rows: 0..<band)
+        let bottomEdge = meanLevel(rows: frame.image.height - band..<frame.image.height)
+        try require(
+            min(topEdge, bottomEdge) > middle * 0.6,
+            String(format: "关闭齿孔时应只输出画面（上沿 %.0f、中部 %.0f、下沿 %.0f）", topEdge, middle, bottomEdge)
+        )
+
+        // A manual aperture is in true image coordinates; Dmin must still
+        // come from the border around it, not from mirrored rows.
+        var manual = analysis
+        manual.setManualAperture(picture)
+        asset.filmAnalysis = manual
+        let manualFrame = try await pipeline.preview(for: asset, maxDimension: 900, forceAnalysis: true)
+        try require(
+            densityRowsMatch(manualFrame.analysis?.densityStatistics),
+            "手动画幅的 Dmin 应取自真实片边，画面高光不应混入片基行（\(String(describing: manualFrame.analysis?.densityStatistics))）"
+        )
+
+        // Libraries saved before the fix hold version 1 analyses whose
+        // automatic aperture is mirrored. Loading and rendering repair the
+        // geometry without re-measuring tones; a manual aperture is kept and
+        // only its density statistics are measured again.
+        func isClose(_ lhs: NormalizedRect, _ rhs: NormalizedRect) -> Bool {
+            abs(lhs.x - rhs.x) < 1e-9 && abs(lhs.y - rhs.y) < 1e-9
+                && abs(lhs.width - rhs.width) < 1e-9 && abs(lhs.height - rhs.height) < 1e-9
+        }
+        var saved = analysis
+        saved.version = 1
+        saved.aperture = analysis.aperture.verticallyFlipped()
+        let upgraded = saved.upgradedFromMirroredCoreImageRows()
+        try require(
+            upgraded.version == FilmAnalysis.currentVersion
+                && isClose(upgraded.aperture, analysis.aperture)
+                && upgraded.densityStatistics == analysis.densityStatistics
+                && upgraded.low == analysis.low && upgraded.high == analysis.high,
+            "旧版分析的镜像画幅应翻转回图像坐标，色调统计保持不变"
+        )
+        var savedManual = saved
+        savedManual.setManualAperture(picture)
+        let upgradedManual = savedManual.upgradedFromMirroredCoreImageRows()
+        try require(
+            upgradedManual.manualAperture == savedManual.manualAperture
+                && upgradedManual.densityStatistics == nil,
+            "旧版手动画幅应保留，并在下次渲染时重新测量密度"
+        )
+        var legacyRoll = FilmRoll(name: "旧图库", assets: [FilmAsset(url: negativeURL)])
+        legacyRoll.assets[0].filmAnalysis = saved
+        try require(
+            legacyRoll.upgradeStoredAnalyses()
+                && legacyRoll.assets[0].filmAnalysis?.version == FilmAnalysis.currentVersion
+                && !legacyRoll.upgradeStoredAnalyses(),
+            "载入旧图库时应一次性升级画幅分析"
+        )
+        var savedAsset = FilmAsset(url: negativeURL)
+        savedAsset.isConverted = true
+        savedAsset.adjustments.preserveSprockets = false
+        savedAsset.filmAnalysis = saved
+        let savedFrame = try await pipeline.preview(for: savedAsset, maxDimension: 900)
+        try require(
+            savedFrame.analysis.map { isClose($0.aperture, analysis.aperture) } == true,
+            "带旧版分析的照片渲染时应使用翻转后的画幅"
+        )
+
+        // Vertical strip, frames from the top with a wide empty tail: the
+        // first frame in reading order is the top one.
+        let stripFrames = [
+            NormalizedRect(x: 0, y: 0.70, width: 1, height: 0.27),
+            NormalizedRect(x: 0, y: 0.42, width: 1, height: 0.24),
+            NormalizedRect(x: 0, y: 0.15, width: 1, height: 0.23)
+        ]
+        let stripWidth = 230
+        let stripHeight = 720
+        var stripPixels = [UInt8](repeating: 198, count: stripWidth * stripHeight * 4)
+        for offset in stride(from: 3, to: stripPixels.count, by: 4) { stripPixels[offset] = 255 }
+        for (frameIndex, imageRect) in stripFrames.enumerated() {
+            let memoryRect = imageRect.verticallyFlipped()
+            for y in Int(memoryRect.y * Double(stripHeight))..<Int(memoryRect.maxY * Double(stripHeight)) {
+                for x in Int(memoryRect.x * Double(stripWidth))..<Int(memoryRect.maxX * Double(stripWidth)) {
+                    let offset = (y * stripWidth + x) * 4
+                    let texture = (x * 7 + y * 11 + frameIndex * 29) % 91
+                    stripPixels[offset] = UInt8(45 + texture)
+                    stripPixels[offset + 1] = UInt8(32 + (texture * 3) % 103)
+                    stripPixels[offset + 2] = UInt8(52 + (texture * 5) % 87)
+                }
+            }
+        }
+        let stripURL = folder.appendingPathComponent("vertical-strip.png")
+        try writeRGBA8PNG(stripPixels, width: stripWidth, height: stripHeight, to: stripURL)
+        let strip = try await pipeline.analyzeFilmStrip(for: FilmAsset(url: stripURL)).segmentation
+        try require(strip.frames.count == stripFrames.count, "竖向长条应识别 \(stripFrames.count) 个画格（\(strip.frames.count)）")
+        for (found, expected) in zip(strip.frames.map(\.crop), stripFrames) {
+            try require(
+                abs(found.y - expected.y) < 0.045 && abs(found.maxY - expected.maxY) < 0.045,
+                String(
+                    format: "竖向长条画格不应上下镜像（y %.3f–%.3f，应为 %.3f–%.3f）",
+                    found.y, found.maxY, expected.y, expected.maxY
+                )
+            )
+        }
+
+        // A light box 0.8 EV brighter at the top: the flat field must darken
+        // the top, so the corrected reference reads the same at both ends.
+        let referenceWidth = 192
+        let referenceHeight = 128
+        var reference = [UInt8](repeating: 255, count: referenceWidth * referenceHeight * 4)
+        for row in 0..<referenceHeight {
+            let topness = 1 - Double(row) / Double(referenceHeight - 1)
+            let level = sRGBByte(0.25 * pow(2, 0.8 * topness))
+            for column in 0..<referenceWidth {
+                let offset = (row * referenceWidth + column) * 4
+                reference[offset] = level
+                reference[offset + 1] = level
+                reference[offset + 2] = level
+            }
+        }
+        let referenceURL = folder.appendingPathComponent("light-box-hot-top.png")
+        try writeRGBA8PNG(reference, width: referenceWidth, height: referenceHeight, to: referenceURL)
+        let profile = try await pipeline.makeFlatFieldProfile(from: referenceURL)
+        let referenceAsset = FilmAsset(url: referenceURL)
+        let top = try await pipeline.sampleDensityReference(
+            for: referenceAsset, at: NormalizedPoint(x: 0.5, y: 0.85), flatFieldProfile: profile
+        ).linearRGB.green
+        let bottom = try await pipeline.sampleDensityReference(
+            for: referenceAsset, at: NormalizedPoint(x: 0.5, y: 0.15), flatFieldProfile: profile
+        ).linearRGB.green
+        try require(
+            abs(log2(top / bottom)) < 0.15,
+            String(format: "平场应抵消上亮下暗的灯箱（校正后上/下 %+.2f EV）", log2(top / bottom))
+        )
+        print("✓ Core Image 栅格行序：画幅、Dmin 片边、竖向长条与平场均不上下镜像")
+    }
+
+    /// A `.cube` domain describes the values the grid is looked up with,
+    /// which on the GPU are sRGB-encoded (`CIColorCubeWithColorSpace`). An
+    /// identity grid over 0...2 must therefore halve encoded values exactly
+    /// like a 0...1 grid holding u / 2, as `CubeLUT.sample` does.
+    private static func verifyColorLookDomainUsesEncodedValues() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("JNLLUTDomain-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let width = 64
+        let height = 48
+        var gray = [UInt8](repeating: 255, count: width * height * 4)
+        for offset in stride(from: 0, to: gray.count, by: 4) {
+            gray[offset] = 128
+            gray[offset + 1] = 160
+            gray[offset + 2] = 96
+        }
+        let url = folder.appendingPathComponent("uniform.png")
+        try writeRGBA8PNG(gray, width: width, height: height, to: url)
+
+        func grid(_ transform: (Double) -> Double) -> [RGBValue] {
+            (0..<8).map { index in
+                RGBValue(
+                    red: transform(Double(index & 1)),
+                    green: transform(Double(index >> 1 & 1)),
+                    blue: transform(Double(index >> 2 & 1))
+                )
+            }
+        }
+        let wideIdentity = try CubeLUT(
+            title: "Identity over 0...2",
+            size: 2,
+            domainMin: RGBValue(red: 0, green: 0, blue: 0),
+            domainMax: RGBValue(red: 2, green: 2, blue: 2),
+            values: grid { $0 }
+        )
+        let halving = try CubeLUT(title: "Half", size: 2, values: grid { $0 / 2 })
+        let pipeline = ImagePipeline()
+        let asset = FilmAsset(url: url)
+        let wide = try await pipeline.preview(
+            for: asset,
+            colorLook: ColorLook(name: "Wide", sourceFilename: "wide.cube", cube: wideIdentity),
+            maxDimension: 64
+        )
+        let half = try await pipeline.preview(
+            for: asset,
+            colorLook: ColorLook(name: "Half", sourceFilename: "half.cube", cube: halving),
+            maxDimension: 64
+        )
+        let wideColor = try sampleRGB(wide.image, x: 0.5, y: 0.5)
+        let halfColor = try sampleRGB(half.image, x: 0.5, y: 0.5)
+        try require(
+            colorDistance(wideColor, halfColor) <= 3,
+            "LUT 的 DOMAIN 应作用于 LUT 查表时的 sRGB 编码值（0…2 恒等 \(wideColor)，0…1 减半 \(halfColor)）"
+        )
+        print("✓ LUT DOMAIN_MIN/MAX 按 sRGB 编码值换算，与 CPU 采样一致")
+    }
+
+    /// Without sprockets the output is cut to the aperture, whose edges fall
+    /// between pixels. A fractional crop leaves a partly transparent edge
+    /// column: transparent in a TIFF, a dark line in a JPEG.
+    private static func verifyApertureCropUsesWholePixels() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("JNLApertureEdge-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let width = 600
+        let height = 400
+        let picture = NormalizedRect(x: 0.0717, y: 0.081, width: 0.8716, height: 0.832)
+        var pixels = [UInt8](repeating: 255, count: width * height * 4)
+        for row in 0..<height {
+            for column in 0..<width {
+                let offset = (row * width + column) * 4
+                let x = Double(column) / Double(width)
+                let y = Double(row) / Double(height)
+                if x >= picture.x, x < picture.maxX, y >= picture.y, y < picture.maxY {
+                    pixels[offset] = UInt8(70 + (column * 3 + row) % 70)
+                    pixels[offset + 1] = UInt8(35 + (column + row * 2) % 55)
+                    pixels[offset + 2] = UInt8(20 + (column * 2 + row * 3) % 50)
+                } else {
+                    pixels[offset] = 205
+                    pixels[offset + 1] = 112
+                    pixels[offset + 2] = 82
+                }
+            }
+        }
+        let url = folder.appendingPathComponent("edge.png")
+        try writeRGBA8PNG(pixels, width: width, height: height, to: url)
+        var asset = FilmAsset(url: url)
+        asset.isConverted = true
+        asset.adjustments.preserveSprockets = false
+        let pipeline = ImagePipeline()
+
+        let tiffURL = folder.appendingPathComponent("edge.tif")
+        try await pipeline.export(asset: asset, to: tiffURL, recipe: .archivalTIFF)
+        let tiff = try rgbaPixels(readImage(tiffURL))
+        let tiffImage = try readImage(tiffURL)
+        var edgeAlpha = UInt8.max
+        for row in 0..<tiffImage.height {
+            for column in 0..<tiffImage.width
+            where row == 0 || column == 0 || row == tiffImage.height - 1 || column == tiffImage.width - 1 {
+                edgeAlpha = min(edgeAlpha, tiff[(row * tiffImage.width + column) * 4 + 3])
+            }
+        }
+        try require(edgeAlpha == .max, "关闭齿孔导出的 TIFF 边缘不应半透明（最低 alpha \(edgeAlpha)）")
+
+        let jpegURL = folder.appendingPathComponent("edge.jpg")
+        try await pipeline.export(asset: asset, to: jpegURL, recipe: .standardJPEG)
+        let jpegImage = try readImage(jpegURL)
+        let jpeg = try rgbaPixels(jpegImage)
+        func columnLevel(_ column: Int) -> Double {
+            var sum = 0.0
+            for row in 0..<jpegImage.height {
+                let offset = (row * jpegImage.width + column) * 4
+                sum += Double(jpeg[offset]) + Double(jpeg[offset + 1]) + Double(jpeg[offset + 2])
+            }
+            return sum / Double(3 * jpegImage.height)
+        }
+        try require(
+            columnLevel(0) > columnLevel(1) * 0.9,
+            String(format: "关闭齿孔导出的 JPEG 左边缘不应有暗线（%.0f / %.0f）", columnLevel(0), columnLevel(1))
+        )
+        print("✓ 关闭齿孔时按整像素裁到画幅，导出边缘不透明、无暗线")
     }
 
     private static func verifyFlatFieldRowOrderContract() throws {

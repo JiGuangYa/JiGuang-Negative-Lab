@@ -184,7 +184,10 @@ public struct FilmBaseColor: Codable, Hashable, Sendable {
 }
 
 public struct FilmAnalysis: Codable, Hashable, Sendable {
-    public static let currentVersion = 1
+    /// 2: the macOS pipeline reads Core Image rasters top row first, so the
+    /// automatic aperture is in bottom-left image coordinates. Version 1
+    /// analyses written by macOS have it vertically mirrored.
+    public static let currentVersion = 2
 
     public var version: Int
     public var aperture: NormalizedRect
@@ -270,9 +273,11 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
 }
 
 /// Pure pixel analysis shared by the macOS and Windows image pipelines.
-/// The legacy byte-array overload matches Core Image's linear, bottom-first
-/// analysis bitmap. `RGBA8Image` uses top-first storage with an explicit
-/// transfer function; all returned apertures use bottom-left image coordinates.
+/// The legacy byte-array overload reads a linear, bottom-first buffer. Core
+/// Image's `render(toBitmap:)` writes the top row first, like WIC/PPM, so the
+/// macOS pipeline passes `.topToBottom` explicitly. `RGBA8Image` uses
+/// top-first storage with an explicit transfer function; all returned
+/// apertures use bottom-left image coordinates.
 public enum FilmFrameAnalyzer {
     /// Below this confidence the detected rectangle is replaced by
     /// `NormalizedRect.nearlyFullFrame`.

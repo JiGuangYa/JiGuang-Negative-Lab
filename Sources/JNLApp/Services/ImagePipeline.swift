@@ -322,10 +322,12 @@ actor ImagePipeline {
             maxDimension: maxDimension
         )
         try Task.checkCancellation()
-        let analysis: FilmAnalysis
-        if let stored = asset.filmAnalysis,
+        var analysis: FilmAnalysis
+        if let stored = asset.filmAnalysis?.upgradedFromMirroredCoreImageRows(),
            stored.version == FilmAnalysis.currentVersion,
-           stored.sourceFlatFieldRevision == source.flatFieldRevision {
+           stored.sourceFlatFieldRevision == source.flatFieldRevision,
+           stored.densityStatistics != nil
+            || asset.adjustments.resolvedNegativeConversionMethod != .densityV1 {
             analysis = stored
         } else {
             analysis = analyzeNegative(
@@ -335,6 +337,10 @@ actor ImagePipeline {
                 rollDensityReference: rollDensityReference,
                 scanSession: metadata(for: asset.url).densityScanSession
             )
+            // As in `process`: the sample must stay inside the user's aperture.
+            if let manualAperture = asset.filmAnalysis?.manualAperture {
+                analysis.setManualAperture(manualAperture)
+            }
         }
 
         let samplePoint = point.clamped()
@@ -584,7 +590,8 @@ actor ImagePipeline {
             sourcePixelHeight: decoded.nativePixelHeight,
             decodeClass: decoded.decodeClass,
             captureSignature: metadata.flatFieldCaptureSignature,
-            rowOrder: .bottomToTop
+            // `render(toBitmap:)` writes the top row first.
+            rowOrder: .topToBottom
         )
     }
 
@@ -766,7 +773,8 @@ actor ImagePipeline {
             width: width,
             height: height,
             transferFunction: .linearSRGB,
-            rowOrder: .bottomToTop
+            // `render(toBitmap:)` writes the top row first.
+            rowOrder: .topToBottom
         )
         return FilmStripAnalysisPreview(image: preview, segmentation: segmentation)
     }
@@ -1156,7 +1164,7 @@ actor ImagePipeline {
 
         if asset.isConverted {
             let resolvedAnalysis: FilmAnalysis
-            let stored = asset.filmAnalysis
+            let stored = asset.filmAnalysis?.upgradedFromMirroredCoreImageRows()
             let needsDensityAnalysis = asset.adjustments.resolvedNegativeConversionMethod == .densityV1
                 && stored?.densityStatistics == nil
             let needsFlatFieldAnalysis = stored?.sourceFlatFieldRevision != sourceFlatFieldRevision
@@ -1314,7 +1322,11 @@ actor ImagePipeline {
                 width: extent.width * aperture.width,
                 height: extent.height * aperture.height
             )
-            image = image.cropped(to: crop)
+            // Core Image renders a crop edge that falls between pixels as a
+            // partly transparent column: transparent in a TIFF, a dark line
+            // in a JPEG, and Lanczos rings on it. Round inward so no film
+            // edge is pulled in either.
+            image = image.cropped(to: Self.wholePixels(inside: crop))
         }
 
         switch quarterTurns {
@@ -1342,6 +1354,18 @@ actor ImagePipeline {
         }
 
         return (image, analysis, appliedCrop)
+    }
+
+    /// The largest whole-pixel rectangle inside `rect` (with a hair of
+    /// tolerance for values that are whole up to rounding error).
+    static func wholePixels(inside rect: CGRect) -> CGRect {
+        let tolerance: CGFloat = 0.001
+        let minX = (rect.minX - tolerance).rounded(.up)
+        let minY = (rect.minY - tolerance).rounded(.up)
+        let maxX = (rect.maxX + tolerance).rounded(.down)
+        let maxY = (rect.maxY + tolerance).rounded(.down)
+        guard maxX - minX >= 1, maxY - minY >= 1 else { return rect.integral }
+        return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
     }
 
     /// Cuts the finished picture to a top-left normalized crop, rounded to
@@ -1673,7 +1697,14 @@ actor ImagePipeline {
             green: 1 / (cube.domainMax.green - cube.domainMin.green),
             blue: 1 / (cube.domainMax.blue - cube.domainMin.blue)
         )
-        let normalized = image.applyingFilter(
+        // The grid is looked up with sRGB-encoded values (the cube's colour
+        // space below), so DOMAIN_MIN/MAX rescales encoded values, as
+        // `CubeLUT.sample` does. The default 0...1 domain keeps the original
+        // filter chain bit for bit.
+        let hasCustomDomain = cube.domainMin != RGBValue(red: 0, green: 0, blue: 0)
+            || cube.domainMax != RGBValue(red: 1, green: 1, blue: 1)
+        let lookupInput = hasCustomDomain ? image.applyingFilter("CILinearToSRGBToneCurve") : image
+        let rescaled = lookupInput.applyingFilter(
             "CIColorMatrix",
             parameters: [
                 "inputRVector": CIVector(x: domainScale.red, y: 0, z: 0, w: 0),
@@ -1687,6 +1718,8 @@ actor ImagePipeline {
                 )
             ]
         )
+        // Back to working-space numbers; the cube filter re-encodes them.
+        let normalized = hasCustomDomain ? rescaled.applyingFilter("CISRGBToneCurveToLinear") : rescaled
         let values = cube.values.flatMap { color in
             [Float(color.red), Float(color.green), Float(color.blue), Float(1)]
         }
@@ -1848,7 +1881,15 @@ actor ImagePipeline {
             colorSpace: analysisColorSpace
         )
 
-        var analysis = FilmFrameAnalyzer.analyze(rgba8: pixels, width: width, height: height)
+        // `render(toBitmap:)` writes the top row first; both analyzers return
+        // and take apertures in bottom-left image coordinates.
+        var analysis = FilmFrameAnalyzer.analyze(
+            rgba8: pixels,
+            width: width,
+            height: height,
+            transferFunction: .linearSRGB,
+            rowOrder: .topToBottom
+        )
 
         // Density inversion receives a separate Float32 analysis raster. The
         // legacy analyzer above remains unchanged for aperture and old renders.
@@ -1883,7 +1924,7 @@ actor ImagePipeline {
             width: densityWidth,
             height: densityHeight,
             aperture: densityApertureOverride ?? analysis.aperture,
-            rowOrder: .bottomToTop,
+            rowOrder: .topToBottom,
             searchesFilmBorder: densityApertureOverride != nil || analysis.hasDetectedAperture,
             externalFilmBase: externalBase
         )

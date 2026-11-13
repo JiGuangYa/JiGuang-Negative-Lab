@@ -45,11 +45,46 @@ public struct CubeLUT: Codable, Hashable, Sendable {
         guard Self.hasValidDomain(minimum: domainMin, maximum: domainMax) else {
             throw ParseError.invalidDomain
         }
+        if let invalid = values.first(where: { !($0.red.isFinite && $0.green.isFinite && $0.blue.isFinite) }) {
+            throw ParseError.invalidSample("\(invalid.red) \(invalid.green) \(invalid.blue)")
+        }
         self.title = title
         self.size = size
         self.domainMin = domainMin
         self.domainMax = domainMax
         self.values = values
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case title
+        case size
+        case domainMin
+        case domainMax
+        case values
+    }
+
+    /// Catalogs and export queues store the parsed grid. A damaged or
+    /// hand-edited file must not bypass the checks `init` makes, or sampling
+    /// indexes past `values` and the GPU divides by a zero-width domain.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        do {
+            try self.init(
+                title: container.decode(String.self, forKey: .title),
+                size: container.decode(Int.self, forKey: .size),
+                domainMin: container.decode(RGBValue.self, forKey: .domainMin),
+                domainMax: container.decode(RGBValue.self, forKey: .domainMax),
+                values: container.decode([RGBValue].self, forKey: .values)
+            )
+        } catch let error as ParseError {
+            throw DecodingError.dataCorrupted(
+                DecodingError.Context(
+                    codingPath: decoder.codingPath,
+                    debugDescription: error.localizedDescription,
+                    underlyingError: error
+                )
+            )
+        }
     }
 
     public static func parse(data: Data, fallbackTitle: String = "Imported LUT") throws -> CubeLUT {
@@ -85,6 +120,18 @@ public struct CubeLUT: Codable, Hashable, Sendable {
                 }
                 guard (2...65).contains(parsed) else { throw ParseError.invalidSize(parsed) }
                 size = parsed
+                continue
+            }
+            // DaVinci Resolve writes one input range for all channels.
+            if upper.hasPrefix("LUT_3D_INPUT_RANGE") {
+                let fields = line.split(whereSeparator: \.isWhitespace)
+                guard fields.count == 3,
+                      let minimum = Double(fields[1]),
+                      let maximum = Double(fields[2]) else {
+                    throw ParseError.invalidDomain
+                }
+                domainMin = RGBValue(red: minimum, green: minimum, blue: minimum)
+                domainMax = RGBValue(red: maximum, green: maximum, blue: maximum)
                 continue
             }
             if upper.hasPrefix("DOMAIN_MIN") {
@@ -208,9 +255,41 @@ public struct ColorLookDocument: Codable, Hashable, Sendable {
 
     public var schemaVersion: Int
     public var looks: [ColorLook]
+    /// Looks in the decoded file that could not be read.
+    public private(set) var damagedLookCount = 0
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion
+        case looks
+    }
 
     public init(schemaVersion: Int = currentSchemaVersion, looks: [ColorLook]) {
         self.schemaVersion = schemaVersion
         self.looks = looks
+    }
+
+    /// One damaged look does not cost the user every other LUT: unreadable
+    /// entries are skipped and counted so the app can say so.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
+        var entries = try container.nestedUnkeyedContainer(forKey: .looks)
+        var looks: [ColorLook] = []
+        var damaged = 0
+        while !entries.isAtEnd {
+            if let look = try? entries.decode(ColorLook.self) {
+                looks.append(look)
+            } else {
+                damaged += 1
+                // A failed decode does not advance the container.
+                _ = try entries.decode(SkippedEntry.self)
+            }
+        }
+        self.looks = looks
+        damagedLookCount = damaged
+    }
+
+    private struct SkippedEntry: Decodable {
+        init(from decoder: Decoder) throws {}
     }
 }

@@ -306,6 +306,29 @@ struct JNLStoreDiagnostics {
         undo.endUndoGrouping()
         try require(store.selectedAsset?.adjustments.resolvedHealSpots.last?.isStroke == true, "拖动应生成笔刷除尘")
 
+        // Undo while a click still waits for its source drops that click:
+        // it must not reappear afterwards (and its late undo registration
+        // would clear Redo).
+        store.addHealSpot(points: [NormalizedPoint(x: 0.6, y: 0.4)])
+        try require(store.pendingHealSpots.count == 1, "新点击应先显示为待取样")
+        undo.undo() // the stroke
+        try require(store.selectedAsset?.adjustments.resolvedHealSpots.count == 1, "撤销笔刷失败")
+        // Detached so a late commit shows up as a spot instead of raising
+        // for a registration outside an undo group.
+        store.undoManager = nil
+        _ = try? await waitUntil("迟到的除尘点", timeout: .seconds(2)) {
+            (store.selectedAsset?.adjustments.resolvedHealSpots.count ?? 0) > 1
+        }
+        try require(
+            store.selectedAsset?.adjustments.resolvedHealSpots.count == 1 && store.pendingHealSpots.isEmpty,
+            "撤销后不应再提交仍在取样的除尘点"
+        )
+        store.undoManager = undo
+        try require(undo.canRedo, "撤销后应能重做")
+        undo.redo()
+        try require(store.selectedAsset?.adjustments.resolvedHealSpots.count == 2, "重做笔刷失败")
+        try await waitUntil("重做后预览") { !store.isRendering }
+
         step(undo) {
             store.moveHealSpot(firstSpot.id, anchor: NormalizedPoint(x: 0.45, y: 0.55))
             store.moveHealSpot(firstSpot.id, anchor: NormalizedPoint(x: 0.5, y: 0.6))
@@ -424,6 +447,32 @@ struct JNLStoreDiagnostics {
         undo.undo() // conversion
         try require(store.selectedAsset?.isConverted == false, "撤销去色罩失败")
         print("✓ 裁剪：比例预设、拖动合并、方向切换、随旋转变换，保留齿孔时遮挡、关闭时裁切")
+
+        // A preview rendered for a mode the user has already left must not
+        // land: \ starts the original, white-balance picking ends it while
+        // that render is in flight, and the developed picture must follow.
+        await store.selectAsset(ids[2])
+        step(undo) { store.convertSelected() }
+        try await waitUntil("对比原片前显影") {
+            store.filmAnalysis != nil && !store.isRendering && store.previewImage != nil
+        }
+        store.toggleOriginalPreview()
+        var yields = 0
+        while !store.isRendering {
+            yields += 1
+            try require(yields < 100_000, "对比原片的渲染未开始")
+            await Task.yield()
+        }
+        // Same main-actor turn: the original render is still in flight.
+        store.beginNeutralWhiteBalanceSampling()
+        try require(!store.isShowingOriginal && store.spatialEditingMode == .neutralWhiteBalance, "区域白平衡应结束原片对比")
+        try await waitUntil("离开对比后的显影预览", timeout: .seconds(5)) {
+            !store.isRendering && store.filmAnalysis != nil && !store.renderedPreviewGeometry.isOriginal
+        }
+        store.finishSpatialEditing()
+        undo.undo() // conversion
+        try require(store.selectedAsset?.isConverted == false, "撤销去色罩失败")
+        print("✓ 渲染途中切换预览模式：只显示当前模式的渲染结果")
 
         // A borderless frame reuses the verified borders of two agreeing
         // siblings on the same roll; trashed frames and frame estimates never
@@ -562,6 +611,31 @@ struct JNLStoreDiagnostics {
         try require(rollStore.selectedAsset?.adjustments.densityCalibration?.crosstalkStrength == 0.4, "校准强度未写入")
         rollUndo.undo()
         try require(rollStore.selectedAsset?.adjustments.densityCalibration?.crosstalkStrength == 1, "连续拖动校准强度应合并为一步撤销")
+
+        // A Dmin sample builds on the calibration as it is when the sample
+        // lands: a chart-strength change made while it was read survives.
+        rollStore.beginDensityFilmBaseSampling()
+        try await waitUntil("Dmin 取样预览") {
+            rollStore.spatialEditingMode == .densityFilmBase
+                && rollStore.renderedPreviewGeometry.isOriginal && !rollStore.isRendering
+        }
+        rollUndo.beginUndoGrouping()
+        rollStore.requestDensityReferenceSample(at: NormalizedPoint(x: 0.5, y: 0.5))
+        rollStore.setColorChartStrength(0.5)
+        try await waitUntil("Dmin 取样写入") {
+            rollStore.selectedAsset?.adjustments.densityCalibration?.filmBase != nil && !rollStore.isRendering
+        }
+        rollUndo.endUndoGrouping()
+        try require(
+            rollStore.selectedAsset?.adjustments.densityCalibration?.crosstalkStrength == 0.5,
+            "Dmin 取样不应覆盖取样期间修改的色卡强度"
+        )
+        rollUndo.undo()
+        try require(
+            rollStore.selectedAsset?.adjustments.densityCalibration?.crosstalkStrength == 1
+                && rollStore.selectedAsset?.adjustments.densityCalibration?.filmBase == nil,
+            "撤销 Dmin 取样与色卡强度失败"
+        )
         step(rollUndo) { rollStore.synchronizeColorChartToCurrentRoll() }
         let synced = rollStore.rolls[0].assets.first { $0.id == borderless.id }?.adjustments.densityCalibration
         try require(synced?.hasColorChartCalibration == true && synced?.filmBase == nil, "同步色卡校准不应带上 Dmin/Dmax")
@@ -652,7 +726,256 @@ struct JNLStoreDiagnostics {
         try require(restored.first?.assets.count == ids.count, "恢复的图库未写回")
         try require(!recoveringUndo.canUndo, "从备份恢复后不应保留旧图库的撤销记录")
         print("✓ 损坏图库写保护、保留原文件并可从备份恢复")
+
+        // One damaged LUT keeps the others usable, is reported, and the
+        // original catalog is copied aside before a save drops it.
+        let looksRoot = root.appendingPathComponent("looks", isDirectory: true)
+        try FileManager.default.createDirectory(at: looksRoot, withIntermediateDirectories: true)
+        configureEnvironment(root: looksRoot, library: looksRoot.appendingPathComponent("library.json"))
+        let identity = try CubeLUT(
+            title: "Identity",
+            size: 2,
+            values: (0..<8).map { RGBValue(red: Double($0 & 1), green: Double($0 >> 1 & 1), blue: Double($0 >> 2 & 1)) }
+        )
+        let goodLook = ColorLook(name: "Good", sourceFilename: "good.cube", cube: identity)
+        var catalog = try JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(ColorLookDocument(looks: [goodLook, ColorLook(name: "Bad", sourceFilename: "bad.cube", cube: identity)]))
+        ) as! [String: Any]
+        var catalogLooks = catalog["looks"] as! [[String: Any]]
+        var damagedCube = catalogLooks[1]["cube"] as! [String: Any]
+        damagedCube["values"] = []
+        catalogLooks[1]["cube"] = damagedCube
+        catalog["looks"] = catalogLooks
+        try JSONSerialization.data(withJSONObject: catalog).write(to: looksRoot.appendingPathComponent("looks.json"))
+        let looksStore = LibraryStore()
+        try await waitUntil("LUT 目录载入") { looksStore.showingError != nil }
+        try require(looksStore.customColorLooks.map(\.id) == [goodLook.id], "损坏的 LUT 应跳过，其余 LUT 保留")
+        try require(looksStore.showingError?.contains("1 个") == true, "应提示有 LUT 已损坏")
+        let damagedCopies = try FileManager.default.contentsOfDirectory(atPath: looksRoot.path)
+            .filter { $0.hasPrefix("looks.damaged-") }
+        try require(damagedCopies.count == 1, "覆盖前应另存原 LUT 目录")
+        print("✓ 损坏的 LUT 被跳过并提示，其余 LUT 可用，原目录另存")
+
+        try await checkRollActionsFollowTheirRoll(root: root)
+        try await checkInterruptedExportRecovery(root: root)
+        try await checkDustDetectionKeepsOtherModes(root: root)
         print("✓ JNL Store Diagnostics 全部通过")
+    }
+
+    /// Dust detection runs in the background. Its finds open the heal tool
+    /// only if no other tool was picked meanwhile; a white-balance pick
+    /// started during detection keeps its mode.
+    @MainActor
+    private static func checkDustDetectionKeepsOtherModes(root: URL) async throws {
+        let dustRoot = root.appendingPathComponent("dust-modes", isDirectory: true)
+        try FileManager.default.createDirectory(at: dustRoot, withIntermediateDirectories: true)
+        let width = 320
+        let height = 240
+        let specks = [(60, 70), (150, 50), (250, 90), (90, 170), (200, 180), (270, 200)]
+        var pixels = [UInt8](repeating: 255, count: width * height * 4)
+        for row in 0..<height {
+            for column in 0..<width {
+                var level = 0.62 + 0.10 * Double(column) / Double(width)
+                for (x, y) in specks where (column - x) * (column - x) + (row - y) * (row - y) <= 4 {
+                    level *= 0.45
+                }
+                let offset = (row * width + column) * 4
+                pixels[offset] = UInt8(level * 230)
+                pixels[offset + 1] = UInt8(level * 150)
+                pixels[offset + 2] = UInt8(level * 105)
+            }
+        }
+        let url = dustRoot.appendingPathComponent("dusty.png")
+        let provider = CGDataProvider(data: Data(pixels) as CFData)!
+        let image = CGImage(
+            width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+        )!
+        let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(destination, image, nil)
+        try require(CGImageDestinationFinalize(destination), "无法写入灰尘测试图")
+        var asset = FilmAsset(url: url)
+        asset.isConverted = true
+        let library = dustRoot.appendingPathComponent("library.json")
+        try JSONEncoder().encode([FilmRoll(name: "灰尘", sourceFolder: dustRoot, assets: [asset])]).write(to: library)
+        configureEnvironment(root: dustRoot, library: library)
+        let store = LibraryStore()
+        try await waitUntil("灰尘图载入") {
+            store.selectedAssetID == asset.id && store.previewImage != nil && !store.isRendering
+        }
+
+        store.detectDust()
+        try require(store.isDetectingDust, "自动除尘应开始")
+        store.beginNeutralWhiteBalanceSampling()
+        try await waitUntil("自动除尘结束", timeout: .seconds(60)) { !store.isDetectingDust }
+        let found = store.selectedAsset?.adjustments.resolvedHealSpots.count ?? 0
+        try require(found > 0, "测试图应检测到灰尘")
+        try require(
+            store.spatialEditingMode == .neutralWhiteBalance,
+            "检测期间选择的区域白平衡不应被除尘结果切走（现为 \(store.spatialEditingMode)）"
+        )
+        print("✓ 自动除尘结果不切走检测期间选择的工具")
+    }
+
+    /// A quit during an export leaves the job marked running and whatever it
+    /// had written at its destination. Recovery replaces that partial file
+    /// (and its temporary XMP copy) instead of exporting "-2" beside it, but
+    /// never touches a file that was there before the job started.
+    @MainActor
+    private static func checkInterruptedExportRecovery(root: URL) async throws {
+        let recoveryRoot = root.appendingPathComponent("export-recovery", isDirectory: true)
+        let exports = recoveryRoot.appendingPathComponent("exports", isDirectory: true)
+        try FileManager.default.createDirectory(at: exports, withIntermediateDirectories: true)
+        let image = try writeSampleNegative(to: recoveryRoot.appendingPathComponent("frame.png"))
+        let partial = exports.appendingPathComponent("partial-JNL.jpg")
+        try Data("truncated".utf8).write(to: partial)
+        let leftover = exports.appendingPathComponent(".jnl-metadata-\(UUID().uuidString)-partial-JNL.jpg")
+        try Data("temporary".utf8).write(to: leftover)
+        let existing = exports.appendingPathComponent("existing-JNL.jpg")
+        try Data("someone else's file".utf8).write(to: existing)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date.now.addingTimeInterval(-3_600)],
+            ofItemAtPath: existing.path
+        )
+        let startedAt = Date.now.addingTimeInterval(-60)
+        let document = ExportQueueDocument(jobs: [
+            ExportJob(asset: FilmAsset(url: image), destinationURL: partial, recipe: .standardJPEG, status: .running, startedAt: startedAt),
+            ExportJob(asset: FilmAsset(url: image), destinationURL: existing, recipe: .standardJPEG, status: .running, startedAt: startedAt)
+        ])
+        try JSONEncoder().encode(document).write(to: recoveryRoot.appendingPathComponent("queue.json"))
+        configureEnvironment(root: recoveryRoot, library: recoveryRoot.appendingPathComponent("library.json"))
+        let store = LibraryStore()
+        try await waitUntil("恢复的导出完成", timeout: .seconds(60)) {
+            store.exportJobs.count == 2 && store.exportJobs.allSatisfy { $0.status.isFinished }
+        }
+        try require(store.exportJobs.allSatisfy { $0.status == .completed }, "恢复的导出应完成")
+        let files = Set(try FileManager.default.contentsOfDirectory(atPath: exports.path))
+        func isImage(_ url: URL) -> Bool {
+            CGImageSourceCreateWithURL(url as CFURL, nil).map { CGImageSourceGetCount($0) > 0 } ?? false
+        }
+        try require(isImage(partial), "中断的导出应重新写回原文件名")
+        try require(!files.contains("partial-JNL-2.jpg"), "不应在半个文件旁另存为 -2")
+        try require(!files.contains(leftover.lastPathComponent), "应清理中断导出留下的 XMP 临时文件")
+        try require(
+            (try? Data(contentsOf: existing)) == Data("someone else's file".utf8) && files.contains("existing-JNL-2.jpg"),
+            "任务开始前已存在的文件不应被替换"
+        )
+        print("✓ 中断的导出恢复时替换自己写了一半的文件，不动原有文件")
+    }
+
+    /// 批量去色罩本卷 / 导出整卷 open their roll and then act on what is
+    /// selected. Clicking another roll while the first one loads must not
+    /// convert or export that other roll.
+    @MainActor
+    private static func checkRollActionsFollowTheirRoll(root: URL) async throws {
+        let raceRoot = root.appendingPathComponent("roll-actions", isDirectory: true)
+        try FileManager.default.createDirectory(at: raceRoot, withIntermediateDirectories: true)
+        func roll(_ name: String, count: Int, converted: Bool) throws -> FilmRoll {
+            let assets = try (1...count).map { index -> FilmAsset in
+                var asset = FilmAsset(url: try writeSampleNegative(
+                    to: raceRoot.appendingPathComponent("\(name)-\(index).png")
+                ))
+                asset.isConverted = converted
+                return asset
+            }
+            return FilmRoll(name: name, sourceFolder: raceRoot, assets: assets)
+        }
+        let target = try roll("target", count: 2, converted: false)
+        let other = try roll("other", count: 2, converted: false)
+        let exportTarget = try roll("export-target", count: 2, converted: true)
+        let exportOther = try roll("export-other", count: 3, converted: true)
+        let library = raceRoot.appendingPathComponent("library.json")
+        try JSONEncoder().encode([target, other, exportTarget, exportOther]).write(to: library)
+        configureEnvironment(root: raceRoot, library: library)
+        let store = LibraryStore()
+        try await waitUntil("胶卷操作图库载入") { store.rolls.count == 4 && store.selectedAssetID != nil }
+
+        func yieldUntil(_ label: String, _ condition: () -> Bool) async throws {
+            var yields = 0
+            while !condition() {
+                yields += 1
+                try require(yields < 100_000, "等待超时：\(label)")
+                await Task.yield()
+            }
+        }
+
+        // Start from another roll so the action's own selectRoll is what
+        // the loops below observe.
+        await store.selectRoll(exportOther.id)
+        let conversion = Task { await store.convertRoll(target.id) }
+        try await yieldUntil("开始打开批量去色罩的胶卷") { store.selectedRollID == target.id }
+        await store.selectRoll(other.id)
+        await conversion.value
+        try await waitUntil("批量去色罩结束") { !store.isBatchRunning }
+        let otherAssets = store.rolls.first { $0.id == other.id }?.assets ?? []
+        try require(otherAssets.allSatisfy { !$0.isConverted }, "批量去色罩本卷途中切换胶卷，不应转换另一卷")
+
+        await store.selectRoll(target.id)
+        let export = Task { await store.exportRoll(exportTarget.id) }
+        try await yieldUntil("开始打开导出的胶卷") { store.selectedRollID == exportTarget.id }
+        await store.selectRoll(exportOther.id)
+        await export.value
+        try require(!store.isShowingExportSetup, "导出整卷途中切换胶卷，不应为另一卷打开导出设置")
+        print("✓ 批量去色罩本卷与导出整卷只作用于自己的胶卷")
+
+        // Switching photos keeps the previous preview until the new one
+        // renders. Aperture actions in that window must use the new photo's
+        // own analysis, never copy the previous photo's onto it.
+        await store.selectRoll(exportTarget.id)
+        let frameIDs = exportTarget.assets.map(\.id)
+        await store.selectAsset(frameIDs[0])
+        try await waitUntil("画幅分析") { store.filmAnalysis != nil && !store.isRendering }
+        let automatic = try requireValue(store.effectiveFilmAperture, "缺少自动画幅")
+        store.setManualAperture(NormalizedRect(
+            x: automatic.x + 0.03,
+            y: automatic.y + 0.03,
+            width: automatic.width - 0.06,
+            height: automatic.height - 0.06
+        ))
+        try await waitUntil("手动画幅") { store.filmAnalysis?.isManuallyAdjusted == true && !store.isRendering }
+        let switching = Task { await store.selectAsset(frameIDs[1]) }
+        try await yieldUntil("切换照片") { store.selectedAssetID == frameIDs[1] }
+        store.restoreAutomaticAperture()
+        await switching.value
+        let second = try requireValue(store.asset(id: frameIDs[1]), "缺少第二张照片")
+        try require(
+            !second.isEdited && second.filmAnalysis?.isManuallyAdjusted != true,
+            "切换照片后点“恢复自动”，不应把上一张的画幅分析写到这一张"
+        )
+        try require(
+            store.asset(id: frameIDs[0])?.filmAnalysis?.isManuallyAdjusted == true,
+            "上一张的手动画幅应保留"
+        )
+        print("✓ 切换照片后画幅操作只作用于当前照片自己的分析")
+
+        // Leaving chart mode cancels a calibration; when that task winds
+        // down it must not end the "calibrating" state of the next one.
+        try await waitUntil("色卡前预览") {
+            store.previewImage != nil && !store.isRendering && store.filmAnalysis != nil
+        }
+        store.showingError = nil
+        store.beginColorCheckerCalibration()
+        try require(store.spatialEditingMode == .colorChecker, "未进入色卡校准")
+        store.applyColorCheckerCalibration()
+        try require(store.isCalibratingColorChecker, "色卡校准应开始")
+        store.finishSpatialEditing()
+        try require(!store.isCalibratingColorChecker, "退出色卡模式应结束校准")
+        store.beginColorCheckerCalibration()
+        store.applyColorCheckerCalibration()
+        try require(store.isCalibratingColorChecker, "第二次色卡校准应开始")
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(60)
+        while store.isCalibratingColorChecker {
+            try require(clock.now < deadline, "等待超时：第二次色卡校准")
+            await Task.yield()
+        }
+        try require(
+            store.spatialEditingMode != .colorChecker || store.showingError != nil,
+            "被取消的旧校准不应结束新校准的进行状态"
+        )
+        print("✓ 被取消的色卡校准不影响之后开始的校准")
     }
 
     /// Views observe only the store properties they read. Preview, status

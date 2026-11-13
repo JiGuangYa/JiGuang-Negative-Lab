@@ -181,6 +181,10 @@ final class LibraryStore {
             selectedHealSpotID = nil
             cancelDustTasks()
             isEditingFilmAperture = false
+            // The previous preview stays until the new one renders, but
+            // aperture tools copy `filmAnalysis` onto the selected photo:
+            // it must already be this photo's own.
+            filmAnalysis = selectedAsset?.filmAnalysis?.upgradedFromMirroredCoreImageRows()
         }
     }
     var selectedAssetIDs: Set<UUID> = []
@@ -248,6 +252,7 @@ final class LibraryStore {
             if oldValue == .colorChecker, spatialEditingMode != .colorChecker {
                 colorCheckerTask?.cancel()
                 colorCheckerTask = nil
+                colorCheckerGeneration &+= 1
                 isCalibratingColorChecker = false
             }
             if oldValue == .healSpots, spatialEditingMode != .healSpots {
@@ -336,6 +341,9 @@ final class LibraryStore {
     var colorCheckerCorners: [NormalizedPoint] = []
     private(set) var isCalibratingColorChecker = false
     @ObservationIgnored private var colorCheckerTask: Task<Void, Never>?
+    /// Bumped whenever a calibration starts or is abandoned; only the
+    /// current one may end `isCalibratingColorChecker`.
+    @ObservationIgnored private var colorCheckerGeneration = 0
     @ObservationIgnored private var thumbnailTask: Task<Void, Never>?
     @ObservationIgnored private var batchTask: Task<Void, Never>?
     @ObservationIgnored private var exportQueueTask: Task<Void, Never>?
@@ -1476,8 +1484,11 @@ final class LibraryStore {
                     mode: mode,
                     snapshot: asset,
                     expectedFlatFieldRevision: expectedFlatFieldRevision
-                  ) else { return }
-            var calibration = asset.adjustments.densityCalibration ?? DensityCalibration()
+                  ),
+                  let current = self.asset(withID: asset.id) else { return }
+            // Start from the calibration as it is now: chart edits made while
+            // the sample was read (strength, clearing) must not be undone.
+            var calibration = current.adjustments.densityCalibration ?? DensityCalibration()
             if mode == .densityFilmBase {
                 calibration.filmBase = reference
             } else {
@@ -3005,6 +3016,7 @@ final class LibraryStore {
 
         let variant = previewRenderVariant(of: asset)
         let renderAsset = variant.asset
+        let renderedAsOriginal = isShowingOriginal
 
         isRendering = true
         defer {
@@ -3027,6 +3039,25 @@ final class LibraryStore {
             async let loadedMetadata = pipeline.metadata(for: asset)
             let (frame, metadataValue) = try await (rendered, loadedMetadata)
             guard asset.id == selectedAssetID, generation == previewGeneration else { return }
+            // A mode left while rendering (original comparison, aperture or
+            // crop editing) needs the other variant. Mode switches compare
+            // only against the preview on screen, so render again here.
+            if let current = selectedAsset {
+                let now = previewRenderVariant(of: current)
+                let expected = PreviewRenderGeometry(
+                    isOriginal: isShowingOriginal,
+                    adjustments: isShowingOriginal ? nil : now.asset.adjustments,
+                    isCropFrame: now.isCropFrame
+                )
+                if PreviewRenderGeometry(
+                    isOriginal: renderedAsOriginal,
+                    adjustments: renderedAsOriginal ? nil : renderAsset.adjustments,
+                    isCropFrame: variant.isCropFrame
+                ).hasSameLayout(as: expected) == false {
+                    schedulePreviewRender()
+                    return
+                }
+            }
             previewImage = NSImage(cgImage: frame.image, size: .zero)
             renderedPreviewGeometry = PreviewRenderGeometry(
                 isOriginal: isShowingOriginal,
@@ -4136,6 +4167,13 @@ final class LibraryStore {
                 return source
             }
             sortColorLooks()
+            if document.damagedLookCount > 0 {
+                // The next catalog save drops the unreadable entries; keep
+                // the file as it was.
+                let copy = preserveDamagedSideFile(url)
+                showingError = "LUT 目录中有 \(document.damagedLookCount) 个 LUT 已损坏，已跳过，其余 LUT 可正常使用。"
+                    + (copy.map { "原目录已另存为“\($0.lastPathComponent)”。" } ?? "")
+            }
         } catch {
             customColorLooks = []
             showingError = "LUT 目录读取失败：\(error.localizedDescription)"
@@ -4167,6 +4205,7 @@ final class LibraryStore {
             guard document.schemaVersion <= ExportQueueDocument.currentSchemaVersion else {
                 throw ExportQueueStoreError.unsupportedSchema(document.schemaVersion)
             }
+            removePartialExports(of: document.jobs)
             document.recoverInterruptedJobs()
             exportJobs = document.jobs
             exportRecipe = document.lastRecipe.normalized
@@ -4175,6 +4214,29 @@ final class LibraryStore {
             exportJobs = []
             exportRecipe = .standardJPEG
             showingError = "导出队列读取失败：\(error.localizedDescription)"
+        }
+    }
+
+    /// A job still marked running was cut off by a quit or crash. What it
+    /// wrote at its destination after it started (a truncated image, or one
+    /// still without its XMP) and its temporary XMP copy are its own, so they
+    /// go and the retry writes the same name again instead of "-2" beside a
+    /// broken file. A file that was already there is never touched.
+    private func removePartialExports(of jobs: [ExportJob]) {
+        let fileManager = FileManager.default
+        for job in jobs where job.status == .running {
+            let destination = job.destinationURL
+            if let startedAt = job.startedAt,
+               let modified = (try? fileManager.attributesOfItem(atPath: destination.path))?[.modificationDate] as? Date,
+               modified >= startedAt.addingTimeInterval(-1) {
+                try? fileManager.removeItem(at: destination)
+            }
+            let folder = destination.deletingLastPathComponent()
+            let suffix = "-" + destination.lastPathComponent
+            for name in (try? fileManager.contentsOfDirectory(atPath: folder.path)) ?? []
+            where name.hasPrefix(".jnl-metadata-") && name.hasSuffix(suffix) {
+                try? fileManager.removeItem(at: folder.appendingPathComponent(name))
+            }
         }
     }
 
@@ -4202,11 +4264,17 @@ final class LibraryStore {
         }
         do {
             let data = try Data(contentsOf: url)
-            let loaded = try JSONDecoder().decode([FilmRoll].self, from: data)
+            var loaded = try JSONDecoder().decode([FilmRoll].self, from: data)
+            // Analyses saved before the Core Image row-order fix have a
+            // mirrored automatic aperture; the backup keeps the file as read.
+            let upgradedAnalyses = loaded.indices.reduce(false) { changed, index in
+                loaded[index].upgradeStoredAnalyses() || changed
+            }
             // Keep offline originals in the catalog so users can relink a moved drive/folder
             // without losing ratings, conversion state or non-destructive adjustments.
             rolls = loaded.filter { !$0.assets.isEmpty }
             backUpLibraryIfNeeded(data)
+            if upgradedAnalyses { saveLibrary() }
         } catch {
             rolls = []
             isLibraryWriteProtected = true
@@ -4237,9 +4305,26 @@ final class LibraryStore {
     private func decodableBackup() -> (rolls: [FilmRoll], date: Date)? {
         let backup = libraryBackupURL
         guard let data = try? Data(contentsOf: backup),
-              let rolls = try? JSONDecoder().decode([FilmRoll].self, from: data) else { return nil }
+              var rolls = try? JSONDecoder().decode([FilmRoll].self, from: data) else { return nil }
+        for index in rolls.indices { _ = rolls[index].upgradeStoredAnalyses() }
         let date = (try? FileManager.default.attributesOfItem(atPath: backup.path))?[.modificationDate] as? Date
         return (rolls, date ?? .distantPast)
+    }
+
+    /// Copies a partly readable side file (e.g. the LUT catalog) beside
+    /// itself before a save rewrites it without the damaged entries.
+    private func preserveDamagedSideFile(_ url: URL) -> URL? {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        let destination = url.deletingLastPathComponent().appendingPathComponent(
+            "\(url.deletingPathExtension().lastPathComponent).damaged-\(formatter.string(from: .now)).\(url.pathExtension)"
+        )
+        do {
+            try FileManager.default.copyItem(at: url, to: destination)
+            return destination
+        } catch {
+            return nil
+        }
     }
 
     /// Copies (never moves) the unreadable catalog beside itself.
@@ -4728,8 +4813,15 @@ extension LibraryStore {
         guard !isBatchRunning else { return }
         clearLibraryFilter()
         await selectRoll(id)
+        // The user may have opened another roll while this one loaded; the
+        // action then no longer applies to what is on screen.
+        guard isShowingRoll(id) else { return }
         selectAllVisible()
         startBatchConversion()
+    }
+
+    private func isShowingRoll(_ id: UUID) -> Bool {
+        selectedSection == .roll && selectedRollID == id
     }
 
     /// Opens the roll, selects its developed, online photos and shows export
@@ -4737,6 +4829,7 @@ extension LibraryStore {
     func exportRoll(_ id: UUID) async {
         clearLibraryFilter()
         await selectRoll(id)
+        guard isShowingRoll(id) else { return }
         let visible = filteredAssets
         let exportable = visible.filter { $0.isConverted && !isSourceMissing($0) }
         guard let first = exportable.first else {
@@ -4744,6 +4837,7 @@ extension LibraryStore {
             return
         }
         await selectAsset(first.id)
+        guard isShowingRoll(id) else { return }
         selectedAssetIDs = Set(exportable.map(\.id))
         let skipped = visible.count - exportable.count
         exportSelection()
@@ -5207,6 +5301,8 @@ extension LibraryStore {
         }
         let grade = asset.adjustments.gamma
         colorCheckerTask?.cancel()
+        colorCheckerGeneration &+= 1
+        let generation = colorCheckerGeneration
         isCalibratingColorChecker = true
         statusMessage = "正在读取色卡 24 个色块…"
         let pipeline = pipeline
@@ -5231,7 +5327,7 @@ extension LibraryStore {
                         sourceAssetID: asset.id
                     )
                 }.value
-                guard let self else { return }
+                guard let self, generation == colorCheckerGeneration else { return }
                 isCalibratingColorChecker = false
                 guard !Task.isCancelled,
                       spatialEditingMode == .colorChecker,
@@ -5241,7 +5337,7 @@ extension LibraryStore {
                 storeColorChart(result, for: asset.id)
                 spatialEditingMode = .none
             } catch {
-                guard let self else { return }
+                guard let self, generation == colorCheckerGeneration else { return }
                 isCalibratingColorChecker = false
                 guard !(error is CancellationError), !Task.isCancelled, selectedAssetID == asset.id else { return }
                 showingError = Self.colorCheckerMessage(for: error)
@@ -5464,6 +5560,10 @@ extension LibraryStore {
                 flatFieldProfile: flatField,
                 allowedArea: area
             )
+            // Undo/redo and switching photos clear pending clicks
+            // (`cancelDustTasks`); such a click is gone and must not come
+            // back, nor register an undo step that would clear Redo.
+            guard pendingHealSpots.contains(where: { $0.id == spot.id }) else { return }
             pendingHealSpots.removeAll { $0.id == spot.id }
             // The photo or its source changed meanwhile. Leaving the tool
             // right after a click still keeps that click's repair.
@@ -5650,7 +5750,9 @@ extension LibraryStore {
                     stored.adjustments.healSpots = stored.adjustments.resolvedHealSpots + added
                     stored.isEdited = true
                 }
-                if spatialEditingMode != .healSpots { beginHealSpotEditing() }
+                // Show the finds in the heal tool, unless the user picked
+                // another tool meanwhile (its sample would be dropped).
+                if spatialEditingMode == .none { beginHealSpotEditing() }
                 selectedHealSpotID = nil
                 schedulePreviewRender()
                 if result.channel == .infrared {
