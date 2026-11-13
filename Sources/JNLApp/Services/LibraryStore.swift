@@ -252,6 +252,7 @@ final class LibraryStore {
             if oldValue == .colorChecker, spatialEditingMode != .colorChecker {
                 colorCheckerTask?.cancel()
                 colorCheckerTask = nil
+                colorCheckerGeneration &+= 1
                 isCalibratingColorChecker = false
             }
             if oldValue == .healSpots, spatialEditingMode != .healSpots {
@@ -340,6 +341,9 @@ final class LibraryStore {
     var colorCheckerCorners: [NormalizedPoint] = []
     private(set) var isCalibratingColorChecker = false
     @ObservationIgnored private var colorCheckerTask: Task<Void, Never>?
+    /// Bumped whenever a calibration starts or is abandoned; only the
+    /// current one may end `isCalibratingColorChecker`.
+    @ObservationIgnored private var colorCheckerGeneration = 0
     @ObservationIgnored private var thumbnailTask: Task<Void, Never>?
     @ObservationIgnored private var batchTask: Task<Void, Never>?
     @ObservationIgnored private var exportQueueTask: Task<Void, Never>?
@@ -5270,6 +5274,8 @@ extension LibraryStore {
         }
         let grade = asset.adjustments.gamma
         colorCheckerTask?.cancel()
+        colorCheckerGeneration &+= 1
+        let generation = colorCheckerGeneration
         isCalibratingColorChecker = true
         statusMessage = "正在读取色卡 24 个色块…"
         let pipeline = pipeline
@@ -5294,7 +5300,7 @@ extension LibraryStore {
                         sourceAssetID: asset.id
                     )
                 }.value
-                guard let self else { return }
+                guard let self, generation == colorCheckerGeneration else { return }
                 isCalibratingColorChecker = false
                 guard !Task.isCancelled,
                       spatialEditingMode == .colorChecker,
@@ -5304,7 +5310,7 @@ extension LibraryStore {
                 storeColorChart(result, for: asset.id)
                 spatialEditingMode = .none
             } catch {
-                guard let self else { return }
+                guard let self, generation == colorCheckerGeneration else { return }
                 isCalibratingColorChecker = false
                 guard !(error is CancellationError), !Task.isCancelled, selectedAssetID == asset.id else { return }
                 showingError = Self.colorCheckerMessage(for: error)

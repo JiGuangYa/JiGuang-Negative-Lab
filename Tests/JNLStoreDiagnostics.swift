@@ -819,6 +819,33 @@ struct JNLStoreDiagnostics {
             "上一张的手动画幅应保留"
         )
         print("✓ 切换照片后画幅操作只作用于当前照片自己的分析")
+
+        // Leaving chart mode cancels a calibration; when that task winds
+        // down it must not end the "calibrating" state of the next one.
+        try await waitUntil("色卡前预览") {
+            store.previewImage != nil && !store.isRendering && store.filmAnalysis != nil
+        }
+        store.showingError = nil
+        store.beginColorCheckerCalibration()
+        try require(store.spatialEditingMode == .colorChecker, "未进入色卡校准")
+        store.applyColorCheckerCalibration()
+        try require(store.isCalibratingColorChecker, "色卡校准应开始")
+        store.finishSpatialEditing()
+        try require(!store.isCalibratingColorChecker, "退出色卡模式应结束校准")
+        store.beginColorCheckerCalibration()
+        store.applyColorCheckerCalibration()
+        try require(store.isCalibratingColorChecker, "第二次色卡校准应开始")
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(60)
+        while store.isCalibratingColorChecker {
+            try require(clock.now < deadline, "等待超时：第二次色卡校准")
+            await Task.yield()
+        }
+        try require(
+            store.spatialEditingMode != .colorChecker || store.showingError != nil,
+            "被取消的旧校准不应结束新校准的进行状态"
+        )
+        print("✓ 被取消的色卡校准不影响之后开始的校准")
     }
 
     /// Views observe only the store properties they read. Preview, status
