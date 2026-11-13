@@ -611,6 +611,31 @@ struct JNLStoreDiagnostics {
         try require(rollStore.selectedAsset?.adjustments.densityCalibration?.crosstalkStrength == 0.4, "校准强度未写入")
         rollUndo.undo()
         try require(rollStore.selectedAsset?.adjustments.densityCalibration?.crosstalkStrength == 1, "连续拖动校准强度应合并为一步撤销")
+
+        // A Dmin sample builds on the calibration as it is when the sample
+        // lands: a chart-strength change made while it was read survives.
+        rollStore.beginDensityFilmBaseSampling()
+        try await waitUntil("Dmin 取样预览") {
+            rollStore.spatialEditingMode == .densityFilmBase
+                && rollStore.renderedPreviewGeometry.isOriginal && !rollStore.isRendering
+        }
+        rollUndo.beginUndoGrouping()
+        rollStore.requestDensityReferenceSample(at: NormalizedPoint(x: 0.5, y: 0.5))
+        rollStore.setColorChartStrength(0.5)
+        try await waitUntil("Dmin 取样写入") {
+            rollStore.selectedAsset?.adjustments.densityCalibration?.filmBase != nil && !rollStore.isRendering
+        }
+        rollUndo.endUndoGrouping()
+        try require(
+            rollStore.selectedAsset?.adjustments.densityCalibration?.crosstalkStrength == 0.5,
+            "Dmin 取样不应覆盖取样期间修改的色卡强度"
+        )
+        rollUndo.undo()
+        try require(
+            rollStore.selectedAsset?.adjustments.densityCalibration?.crosstalkStrength == 1
+                && rollStore.selectedAsset?.adjustments.densityCalibration?.filmBase == nil,
+            "撤销 Dmin 取样与色卡强度失败"
+        )
         step(rollUndo) { rollStore.synchronizeColorChartToCurrentRoll() }
         let synced = rollStore.rolls[0].assets.first { $0.id == borderless.id }?.adjustments.densityCalibration
         try require(synced?.hasColorChartCalibration == true && synced?.filmBase == nil, "同步色卡校准不应带上 Dmin/Dmax")

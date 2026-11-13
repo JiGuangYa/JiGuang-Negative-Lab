@@ -1484,8 +1484,11 @@ final class LibraryStore {
                     mode: mode,
                     snapshot: asset,
                     expectedFlatFieldRevision: expectedFlatFieldRevision
-                  ) else { return }
-            var calibration = asset.adjustments.densityCalibration ?? DensityCalibration()
+                  ),
+                  let current = self.asset(withID: asset.id) else { return }
+            // Start from the calibration as it is now: chart edits made while
+            // the sample was read (strength, clearing) must not be undone.
+            var calibration = current.adjustments.densityCalibration ?? DensityCalibration()
             if mode == .densityFilmBase {
                 calibration.filmBase = reference
             } else {
