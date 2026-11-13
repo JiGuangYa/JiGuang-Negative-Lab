@@ -766,6 +766,36 @@ struct JNLStoreDiagnostics {
         await export.value
         try require(!store.isShowingExportSetup, "导出整卷途中切换胶卷，不应为另一卷打开导出设置")
         print("✓ 批量去色罩本卷与导出整卷只作用于自己的胶卷")
+
+        // Switching photos keeps the previous preview until the new one
+        // renders. Aperture actions in that window must use the new photo's
+        // own analysis, never copy the previous photo's onto it.
+        await store.selectRoll(exportTarget.id)
+        let frameIDs = exportTarget.assets.map(\.id)
+        await store.selectAsset(frameIDs[0])
+        try await waitUntil("画幅分析") { store.filmAnalysis != nil && !store.isRendering }
+        let automatic = try requireValue(store.effectiveFilmAperture, "缺少自动画幅")
+        store.setManualAperture(NormalizedRect(
+            x: automatic.x + 0.03,
+            y: automatic.y + 0.03,
+            width: automatic.width - 0.06,
+            height: automatic.height - 0.06
+        ))
+        try await waitUntil("手动画幅") { store.filmAnalysis?.isManuallyAdjusted == true && !store.isRendering }
+        let switching = Task { await store.selectAsset(frameIDs[1]) }
+        try await yieldUntil("切换照片") { store.selectedAssetID == frameIDs[1] }
+        store.restoreAutomaticAperture()
+        await switching.value
+        let second = try requireValue(store.asset(id: frameIDs[1]), "缺少第二张照片")
+        try require(
+            !second.isEdited && second.filmAnalysis?.isManuallyAdjusted != true,
+            "切换照片后点“恢复自动”，不应把上一张的画幅分析写到这一张"
+        )
+        try require(
+            store.asset(id: frameIDs[0])?.filmAnalysis?.isManuallyAdjusted == true,
+            "上一张的手动画幅应保留"
+        )
+        print("✓ 切换照片后画幅操作只作用于当前照片自己的分析")
     }
 
     /// Views observe only the store properties they read. Preview, status

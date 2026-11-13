@@ -181,6 +181,10 @@ final class LibraryStore {
             selectedHealSpotID = nil
             cancelDustTasks()
             isEditingFilmAperture = false
+            // The previous preview stays until the new one renders, but
+            // aperture tools copy `filmAnalysis` onto the selected photo:
+            // it must already be this photo's own.
+            filmAnalysis = selectedAsset?.filmAnalysis?.upgradedFromMirroredCoreImageRows()
         }
     }
     var selectedAssetIDs: Set<UUID> = []
