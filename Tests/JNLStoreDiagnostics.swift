@@ -732,7 +732,54 @@ struct JNLStoreDiagnostics {
         print("✓ 损坏的 LUT 被跳过并提示，其余 LUT 可用，原目录另存")
 
         try await checkRollActionsFollowTheirRoll(root: root)
+        try await checkInterruptedExportRecovery(root: root)
         print("✓ JNL Store Diagnostics 全部通过")
+    }
+
+    /// A quit during an export leaves the job marked running and whatever it
+    /// had written at its destination. Recovery replaces that partial file
+    /// (and its temporary XMP copy) instead of exporting "-2" beside it, but
+    /// never touches a file that was there before the job started.
+    @MainActor
+    private static func checkInterruptedExportRecovery(root: URL) async throws {
+        let recoveryRoot = root.appendingPathComponent("export-recovery", isDirectory: true)
+        let exports = recoveryRoot.appendingPathComponent("exports", isDirectory: true)
+        try FileManager.default.createDirectory(at: exports, withIntermediateDirectories: true)
+        let image = try writeSampleNegative(to: recoveryRoot.appendingPathComponent("frame.png"))
+        let partial = exports.appendingPathComponent("partial-JNL.jpg")
+        try Data("truncated".utf8).write(to: partial)
+        let leftover = exports.appendingPathComponent(".jnl-metadata-\(UUID().uuidString)-partial-JNL.jpg")
+        try Data("temporary".utf8).write(to: leftover)
+        let existing = exports.appendingPathComponent("existing-JNL.jpg")
+        try Data("someone else's file".utf8).write(to: existing)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date.now.addingTimeInterval(-3_600)],
+            ofItemAtPath: existing.path
+        )
+        let startedAt = Date.now.addingTimeInterval(-60)
+        let document = ExportQueueDocument(jobs: [
+            ExportJob(asset: FilmAsset(url: image), destinationURL: partial, recipe: .standardJPEG, status: .running, startedAt: startedAt),
+            ExportJob(asset: FilmAsset(url: image), destinationURL: existing, recipe: .standardJPEG, status: .running, startedAt: startedAt)
+        ])
+        try JSONEncoder().encode(document).write(to: recoveryRoot.appendingPathComponent("queue.json"))
+        configureEnvironment(root: recoveryRoot, library: recoveryRoot.appendingPathComponent("library.json"))
+        let store = LibraryStore()
+        try await waitUntil("恢复的导出完成", timeout: .seconds(60)) {
+            store.exportJobs.count == 2 && store.exportJobs.allSatisfy { $0.status.isFinished }
+        }
+        try require(store.exportJobs.allSatisfy { $0.status == .completed }, "恢复的导出应完成")
+        let files = Set(try FileManager.default.contentsOfDirectory(atPath: exports.path))
+        func isImage(_ url: URL) -> Bool {
+            CGImageSourceCreateWithURL(url as CFURL, nil).map { CGImageSourceGetCount($0) > 0 } ?? false
+        }
+        try require(isImage(partial), "中断的导出应重新写回原文件名")
+        try require(!files.contains("partial-JNL-2.jpg"), "不应在半个文件旁另存为 -2")
+        try require(!files.contains(leftover.lastPathComponent), "应清理中断导出留下的 XMP 临时文件")
+        try require(
+            (try? Data(contentsOf: existing)) == Data("someone else's file".utf8) && files.contains("existing-JNL-2.jpg"),
+            "任务开始前已存在的文件不应被替换"
+        )
+        print("✓ 中断的导出恢复时替换自己写了一半的文件，不动原有文件")
     }
 
     /// 批量去色罩本卷 / 导出整卷 open their roll and then act on what is

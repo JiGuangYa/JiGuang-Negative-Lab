@@ -4202,6 +4202,7 @@ final class LibraryStore {
             guard document.schemaVersion <= ExportQueueDocument.currentSchemaVersion else {
                 throw ExportQueueStoreError.unsupportedSchema(document.schemaVersion)
             }
+            removePartialExports(of: document.jobs)
             document.recoverInterruptedJobs()
             exportJobs = document.jobs
             exportRecipe = document.lastRecipe.normalized
@@ -4210,6 +4211,29 @@ final class LibraryStore {
             exportJobs = []
             exportRecipe = .standardJPEG
             showingError = "导出队列读取失败：\(error.localizedDescription)"
+        }
+    }
+
+    /// A job still marked running was cut off by a quit or crash. What it
+    /// wrote at its destination after it started (a truncated image, or one
+    /// still without its XMP) and its temporary XMP copy are its own, so they
+    /// go and the retry writes the same name again instead of "-2" beside a
+    /// broken file. A file that was already there is never touched.
+    private func removePartialExports(of jobs: [ExportJob]) {
+        let fileManager = FileManager.default
+        for job in jobs where job.status == .running {
+            let destination = job.destinationURL
+            if let startedAt = job.startedAt,
+               let modified = (try? fileManager.attributesOfItem(atPath: destination.path))?[.modificationDate] as? Date,
+               modified >= startedAt.addingTimeInterval(-1) {
+                try? fileManager.removeItem(at: destination)
+            }
+            let folder = destination.deletingLastPathComponent()
+            let suffix = "-" + destination.lastPathComponent
+            for name in (try? fileManager.contentsOfDirectory(atPath: folder.path)) ?? []
+            where name.hasPrefix(".jnl-metadata-") && name.hasSuffix(suffix) {
+                try? fileManager.removeItem(at: folder.appendingPathComponent(name))
+            }
         }
     }
 
