@@ -45,11 +45,42 @@ public enum ColorChecker {
     /// top-right, bottom-right and bottom-left).
     public static let cornerPatchIndices = [0, 5, 23, 18]
 
-    /// Patch centers from the four corner patch centers (handle order),
-    /// interpolated bilinearly. Works for any rotation of the chart, since
-    /// the handles say which corner is which.
+    /// Patch centers from the four corner patch centers (handle order).
+    /// Works for any rotation of the chart, since the handles say which
+    /// corner is which, and for a chart seen at an angle: the grid is
+    /// projected through the four corners. Interpolating evenly between
+    /// them instead puts the inner rows of a foreshortened chart towards
+    /// the neighbouring row.
     public static func patchCenters(corners: [NormalizedPoint]) -> [NormalizedPoint] {
         guard corners.count == 4 else { return [] }
+        let projected = projectedCenters(corners: corners)
+        if projected.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) {
+            return projected
+        }
+        // Corners that span no quadrilateral (three in a line).
+        return evenlySpacedCenters(corners: corners)
+    }
+
+    private static func projectedCenters(corners: [NormalizedPoint]) -> [NormalizedPoint] {
+        let projection = Homography.unitSquare(to: corners.map { (x: $0.x, y: $0.y) })
+        var centers: [NormalizedPoint] = []
+        centers.reserveCapacity(patchCount)
+        for row in 0..<rows {
+            let v = Double(row) / Double(rows - 1)
+            for column in 0..<columns {
+                let u = Double(column) / Double(columns - 1)
+                let point = projection.apply((x: u, y: v))
+                centers.append(NormalizedPoint(x: point.x, y: point.y))
+            }
+        }
+        // The handles themselves, exactly.
+        for (corner, index) in zip(corners, cornerPatchIndices) {
+            centers[index] = corner
+        }
+        return centers
+    }
+
+    private static func evenlySpacedCenters(corners: [NormalizedPoint]) -> [NormalizedPoint] {
         let (topLeft, topRight, bottomRight, bottomLeft) = (corners[0], corners[1], corners[2], corners[3])
         var centers: [NormalizedPoint] = []
         centers.reserveCapacity(patchCount)

@@ -242,9 +242,13 @@ public enum NegativeDeveloper {
                             blue: clamp(luma + saturation * (positive.blue - luma))
                         )
                     }
+                    // As on macOS: a sample taken under another flat field
+                    // (or none) is not applied.
                     let whiteBalanced = LocalAdjustmentProcessor.applyNeutralWhiteBalance(
                         to: saturated,
-                        correction: settings.neutralWhiteBalance
+                        correction: settings.neutralWhiteBalance.flatMap {
+                            $0.sourceFlatFieldRevision == settings.sourceFlatFieldRevision ? $0 : nil
+                        }
                     )
                     let locallyAdjusted = LocalAdjustmentProcessor.apply(
                         to: whiteBalanced,

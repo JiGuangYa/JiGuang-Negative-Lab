@@ -65,6 +65,15 @@ struct FrameCropTests {
         #expect(inside(freeRect))
         let nonFinite = FrameCrop(rect: NormalizedRect(x: .nan, y: .infinity, width: .nan, height: 0.5))
         #expect(inside(nonFinite.rect))
+
+        // A square on an uncut 30:1 strip is narrower than the handle-size
+        // floor; it must still be a square inside the picture.
+        let square = FrameCrop(aspect: .square, rect: NormalizedRect(x: 0.4, y: 0, width: 0.2, height: 1))
+        for frameAspect in [30.0, 1.0 / 30.0] {
+            let rect = square.resolvedRect(frameAspect: frameAspect)
+            #expect(inside(rect))
+            #expect(close(rect.width * frameAspect / rect.height, 1, 1e-9))
+        }
     }
 
     @Test("Locked corner drags keep the ratio and the opposite corner")

@@ -471,17 +471,20 @@ actor ImagePipeline {
         let points = centers.map {
             CGPoint(x: extent.minX + extent.width * $0.x, y: extent.minY + extent.height * $0.y)
         }
+        // Each square follows the distance to its own nearest neighbour:
+        // on a chart seen at an angle the far patches are smaller, and a
+        // square sized for the typical patch would reach into the next one.
         let spacings = points.indices.map { index in
             points.indices
                 .filter { $0 != index }
                 .map { hypot(points[$0].x - points[index].x, points[$0].y - points[index].y) }
                 .min() ?? 0
-        }.sorted()
-        let half = max(1.5, spacings[spacings.count / 2] * spacingFraction)
+        }
         var samples: [RGBValue] = []
         samples.reserveCapacity(points.count)
-        for point in points {
+        for (point, spacing) in zip(points, spacings) {
             try Task.checkCancellation()
+            let half = max(1.5, spacing * spacingFraction)
             let rect = CGRect(x: point.x - half, y: point.y - half, width: half * 2, height: half * 2)
             guard extent.contains(rect),
                   let linear = try trimmedLinearMean(of: source.image, in: rect) else {

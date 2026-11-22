@@ -199,6 +199,12 @@ struct FilmFrameAnalyzerTests {
         var commented = Data("P6\n# JNL cross-platform fixture\n2 1\n255\n".utf8)
         commented.append(contentsOf: [0, 32, 255, 128, 64, 16])
         #expect(try PortablePixmap.decode(commented) == image)
+
+        // A sample above the declared maximum is clipped, not a crash.
+        var overRange = Data("P6\n1 1\n100\n".utf8)
+        overRange.append(contentsOf: [101, 50, 0])
+        let decoded = try PortablePixmap.decode(overRange)
+        #expect(Array(decoded.pixels.prefix(3)) == [255, 128, 0])
     }
 
     @Test("PPM adapter rejects malformed payloads")
