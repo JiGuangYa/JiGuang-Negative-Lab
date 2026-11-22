@@ -19,6 +19,7 @@ enum ImagePipelineError: LocalizedError {
     case flatFieldRendererUnavailable
     case flatFieldRenderFailed
     case flatFieldSourceSetChanged
+    case developmentRendererUnavailable
     case metadataWriteFailed
     case colorCheckerSampleInvalid
 
@@ -35,6 +36,7 @@ enum ImagePipelineError: LocalizedError {
         case .flatFieldRendererUnavailable: "当前设备无法初始化平场渲染器，请重新启动软件或关闭平场校正"
         case .flatFieldRenderFailed: "平场校正渲染失败，未输出未经校正的替代图像"
         case .flatFieldSourceSetChanged: "验证平场时胶卷内容发生变化，请重新导入参考图"
+        case .developmentRendererUnavailable: "当前设备无法初始化显影渲染器，未导出未经显影的替代图像；请重新启动软件"
         case .metadataWriteFailed: "图像已导出，但无法写入评分与胶片元数据"
         case .colorCheckerSampleInvalid: "色卡色块超出画面或信号无效，请把四个角对准色卡角上的色块中心"
         }
@@ -322,26 +324,13 @@ actor ImagePipeline {
             maxDimension: maxDimension
         )
         try Task.checkCancellation()
-        var analysis: FilmAnalysis
-        if let stored = asset.filmAnalysis?.upgradedFromMirroredCoreImageRows(),
-           stored.version == FilmAnalysis.currentVersion,
-           stored.sourceFlatFieldRevision == source.flatFieldRevision,
-           stored.densityStatistics != nil
-            || asset.adjustments.resolvedNegativeConversionMethod != .densityV1 {
-            analysis = stored
-        } else {
-            analysis = analyzeNegative(
-                source.image,
-                densityApertureOverride: asset.filmAnalysis?.manualAperture,
-                sourceFlatFieldRevision: source.flatFieldRevision,
-                rollDensityReference: rollDensityReference,
-                scanSession: metadata(for: asset.url).densityScanSession
-            )
-            // As in `process`: the sample must stay inside the user's aperture.
-            if let manualAperture = asset.filmAnalysis?.manualAperture {
-                analysis.setManualAperture(manualAperture)
-            }
-        }
+        // The same analysis and the same dust repairs as the render.
+        let analysis = resolvedAnalysis(
+            for: asset,
+            source: source.image,
+            sourceFlatFieldRevision: source.flatFieldRevision,
+            rollDensityReference: rollDensityReference
+        )
 
         let samplePoint = point.clamped()
         let aperture = analysis.effectiveAperture.clamped()
@@ -351,7 +340,7 @@ actor ImagePipeline {
         }
 
         let developed = developNegative(
-            source.image,
+            healed(source.image, spots: asset.adjustments.resolvedHealSpots),
             analysis: analysis,
             aperture: aperture,
             adjustments: asset.adjustments,
@@ -482,17 +471,20 @@ actor ImagePipeline {
         let points = centers.map {
             CGPoint(x: extent.minX + extent.width * $0.x, y: extent.minY + extent.height * $0.y)
         }
+        // Each square follows the distance to its own nearest neighbour:
+        // on a chart seen at an angle the far patches are smaller, and a
+        // square sized for the typical patch would reach into the next one.
         let spacings = points.indices.map { index in
             points.indices
                 .filter { $0 != index }
                 .map { hypot(points[$0].x - points[index].x, points[$0].y - points[index].y) }
                 .min() ?? 0
-        }.sorted()
-        let half = max(1.5, spacings[spacings.count / 2] * spacingFraction)
+        }
         var samples: [RGBValue] = []
         samples.reserveCapacity(points.count)
-        for point in points {
+        for (point, spacing) in zip(points, spacings) {
             try Task.checkCancellation()
+            let half = max(1.5, spacing * spacingFraction)
             let rect = CGRect(x: point.x - half, y: point.y - half, width: half * 2, height: half * 2)
             guard extent.contains(rect),
                   let linear = try trimmedLinearMean(of: source.image, in: rect) else {
@@ -664,7 +656,10 @@ actor ImagePipeline {
         var width = properties[kCGImagePropertyPixelWidth] as? Int ?? 0
         var height = properties[kCGImagePropertyPixelHeight] as? Int ?? 0
         let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
-        if (5...8).contains(orientation) {
+        // The size of the frame the pipeline renders. A camera RAW renders
+        // in the sensor's own proportions whatever its orientation flag (see
+        // `sourceImage`); other files are turned upright.
+        if (5...8).contains(orientation), !Self.rawExtensions.contains(url.pathExtension.lowercased()) {
             swap(&width, &height)
         }
         let make = tiff?[kCGImagePropertyTIFFMake] as? String ?? ""
@@ -746,7 +741,14 @@ actor ImagePipeline {
         try Task.checkCancellation()
         let extent = source.extent
         let longest = max(extent.width, extent.height)
-        let scale = CGFloat(analysisMaxDimension) / max(longest, 1)
+        let shortest = min(extent.width, extent.height)
+        // The analyzer needs at least 64 samples across the film. A strip
+        // longer than about 15:1 shrinks below that at the usual size, so
+        // keep 96 across it (within a bounded raster).
+        let scale = min(
+            8_192 / max(longest, 1),
+            max(CGFloat(analysisMaxDimension) / max(longest, 1), 96 / max(shortest, 1))
+        )
         let width = max(1, Int((extent.width * scale).rounded()))
         let height = max(1, Int((extent.height * scale).rounded()))
         let normalized = source.transformed(
@@ -793,6 +795,11 @@ actor ImagePipeline {
     ) throws -> Bool {
         defer { context.clearCaches() }
         try Task.checkCancellation()
+        // The preview falls back to a plain inversion without the kernel;
+        // an export must not write that as the developed picture.
+        guard !asset.isConverted || negativeKernel != nil else {
+            throw ImagePipelineError.developmentRendererUnavailable
+        }
         let recipe = recipe.normalized
         let source = try preparedSource(
             for: asset,
@@ -934,10 +941,15 @@ actor ImagePipeline {
         return CGColorSpace(name: name) ?? displayColorSpace
     }
 
+    /// `frame` is the part of the source a virtual frame keeps. A RAW is
+    /// decoded at a reduced size chosen for what will be shown, so a frame
+    /// cut from a strip needs the strip decoded larger: sized for the whole
+    /// strip, one of six frames had a sixth of the requested pixels.
     private func sourceImage(
         at url: URL,
         maxDimension: CGFloat?,
-        disableAutomaticLensCorrection: Bool = false
+        disableAutomaticLensCorrection: Bool = false,
+        frame: NormalizedRect? = nil
     ) throws -> DecodedSource {
         let ext = url.pathExtension.lowercased()
 
@@ -946,7 +958,12 @@ actor ImagePipeline {
                 throw ImagePipelineError.unsupportedImage(url)
             }
             if let maxDimension {
-                let longest = max(raw.nativeSize.width, raw.nativeSize.height)
+                // The rendered frame keeps the sensor's proportions (see
+                // below), so the fractions apply to the native size as is.
+                let longest = max(
+                    raw.nativeSize.width * CGFloat(frame?.width ?? 1),
+                    raw.nativeSize.height * CGFloat(frame?.height ?? 1)
+                )
                 raw.scaleFactor = Float(min(1, maxDimension / max(longest, 1)))
                 raw.isDraftModeEnabled = maxDimension <= 2_000
             } else {
@@ -970,9 +987,20 @@ actor ImagePipeline {
             let orientation = Int(raw.orientation.rawValue)
             var nativeWidth = max(1, Int(raw.nativeSize.width.rounded()))
             var nativeHeight = max(1, Int(raw.nativeSize.height.rounded()))
+            // The flat-field compatibility key. It has always been swapped
+            // for a turned RAW and saved profiles carry it that way, so it
+            // stays, although the rendered frame below is not turned.
             if (5...8).contains(orientation) {
                 swap(&nativeWidth, &nativeHeight)
             }
+            // `outputImage` already follows `raw.orientation`; orienting it
+            // again applies the flag twice. A frame flagged 6 or 8 (a camera
+            // on a copy stand reports these at random) therefore renders as
+            // the sensor frame turned 180°, flags 1 and 3 as the sensor
+            // frame, always in the sensor's proportions. Every saved
+            // aperture, virtual frame, sample point, mask, dust spot and
+            // flat-field map is in these coordinates, so this must not
+            // change without migrating them.
             return DecodedSource(
                 image: image.oriented(forExifOrientation: Int32(orientation)),
                 decodeClass: .rawLinearWithLensCorrectionDisabledV1,
@@ -1030,10 +1058,12 @@ actor ImagePipeline {
         let sourceMetadata = flatFieldProfile?.isEnabled == true
             ? metadata(for: asset.url)
             : ImageMetadata()
+        let frame = asset.sourceCrop?.clamped()
         let decoded = try sourceImage(
             at: asset.url,
             maxDimension: maxDimension,
-            disableAutomaticLensCorrection: flatFieldProfile?.isEnabled == true
+            disableAutomaticLensCorrection: flatFieldProfile?.isEnabled == true,
+            frame: frame.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }
         )
         var prepared = try applyingFlatFieldIfCompatible(
             to: decoded.image,
@@ -1100,19 +1130,61 @@ actor ImagePipeline {
             throw ImagePipelineError.incompatibleFlatFieldReference
         }
 
+        // One extra cell on every side, extended in a straight line (in EV)
+        // from the outer pair, as `FlatFieldProfile.log2Gain(at:)` does. A
+        // grid value sits at its cell's centre, so without the padding the
+        // outermost half cell had nothing to interpolate towards and kept
+        // the edge cell's gain: the frame edge, where falloff is steepest,
+        // was under-corrected by a few percent.
+        let gridWidth = profile.gridWidth
+        let gridHeight = profile.gridHeight
+        let paddedWidth = gridWidth + 2
+        let paddedHeight = gridHeight + 2
+        let limit = FlatFieldProfile.maximumCompensationEV
+        func value(_ x: Int, _ y: Int) -> RGBValue { log2Gains[y * gridWidth + x] }
+        func extended(_ edge: RGBValue, _ inner: RGBValue) -> RGBValue {
+            RGBValue(
+                red: min(limit, max(-limit, 2 * edge.red - inner.red)),
+                green: min(limit, max(-limit, 2 * edge.green - inner.green)),
+                blue: min(limit, max(-limit, 2 * edge.blue - inner.blue))
+            )
+        }
+        /// The grid value at a padded column/row; -1 and count are the pad.
+        func padded(_ x: Int, _ y: Int) -> RGBValue {
+            if x < 0 {
+                return gridWidth > 1 ? extended(padded(0, y), padded(1, y)) : padded(0, y)
+            }
+            if x >= gridWidth {
+                return gridWidth > 1
+                    ? extended(padded(gridWidth - 1, y), padded(gridWidth - 2, y))
+                    : padded(gridWidth - 1, y)
+            }
+            if y < 0 {
+                return gridHeight > 1 ? extended(value(x, 0), value(x, 1)) : value(x, 0)
+            }
+            if y >= gridHeight {
+                return gridHeight > 1
+                    ? extended(value(x, gridHeight - 1), value(x, gridHeight - 2))
+                    : value(x, gridHeight - 1)
+            }
+            return value(x, y)
+        }
         var gainPixels: [Float] = []
-        gainPixels.reserveCapacity(profile.gridWidth * profile.gridHeight * 4)
-        for value in log2Gains {
-            gainPixels.append(Float(exp2(value.red)))
-            gainPixels.append(Float(exp2(value.green)))
-            gainPixels.append(Float(exp2(value.blue)))
-            gainPixels.append(1)
+        gainPixels.reserveCapacity(paddedWidth * paddedHeight * 4)
+        for y in -1...gridHeight {
+            for x in -1...gridWidth {
+                let cell = padded(x, y)
+                gainPixels.append(Float(exp2(cell.red)))
+                gainPixels.append(Float(exp2(cell.green)))
+                gainPixels.append(Float(exp2(cell.blue)))
+                gainPixels.append(1)
+            }
         }
         let gainData = gainPixels.withUnsafeBytes { Data($0) }
         let grid = CIImage(
             bitmapData: gainData,
-            bytesPerRow: profile.gridWidth * MemoryLayout<Float>.size * 4,
-            size: CGSize(width: profile.gridWidth, height: profile.gridHeight),
+            bytesPerRow: paddedWidth * MemoryLayout<Float>.size * 4,
+            size: CGSize(width: paddedWidth, height: paddedHeight),
             format: .RGBAf,
             colorSpace: nil
         )
@@ -1127,18 +1199,16 @@ actor ImagePipeline {
                 c: 0,
                 d: -1,
                 tx: 0,
-                ty: CGFloat(profile.gridHeight)
+                ty: CGFloat(paddedHeight)
             )
         )
+        let cellWidth = extent.width / CGFloat(gridWidth)
+        let cellHeight = extent.height / CGFloat(gridHeight)
         let scaled = bottomToTopGrid
+            .transformed(by: CGAffineTransform(scaleX: cellWidth, y: cellHeight))
+            // The pad cell lies just outside the frame.
             .transformed(
-                by: CGAffineTransform(
-                    scaleX: extent.width / CGFloat(profile.gridWidth),
-                    y: extent.height / CGFloat(profile.gridHeight)
-                )
-            )
-            .transformed(
-                by: CGAffineTransform(translationX: extent.minX, y: extent.minY)
+                by: CGAffineTransform(translationX: extent.minX - cellWidth, y: extent.minY - cellHeight)
             )
             .cropped(to: extent)
         guard let corrected = flatFieldKernel.apply(
@@ -1166,39 +1236,13 @@ actor ImagePipeline {
         var analysis: FilmAnalysis?
 
         if asset.isConverted {
-            let resolvedAnalysis: FilmAnalysis
-            let stored = asset.filmAnalysis?.upgradedFromMirroredCoreImageRows()
-            let needsDensityAnalysis = asset.adjustments.resolvedNegativeConversionMethod == .densityV1
-                && stored?.densityStatistics == nil
-            let needsFlatFieldAnalysis = stored?.sourceFlatFieldRevision != sourceFlatFieldRevision
-            // A borderless frame's Dmax chroma check is measured against the
-            // roll base it renders with; a new roll base needs a new check.
-            let needsRollMaximumDensity = stored?.densityStatistics.map { statistics in
-                rollDensityReference?.applies(to: statistics, flatFieldRevision: sourceFlatFieldRevision) == true
-                    && statistics.maximumDensityBaseLinear != rollDensityReference?.filmBaseLinear
-            } ?? false
-            if !forceAnalysis,
-               let stored,
-               stored.version == FilmAnalysis.currentVersion,
-               !needsDensityAnalysis,
-               !needsFlatFieldAnalysis,
-               !needsRollMaximumDensity {
-                resolvedAnalysis = stored
-            } else {
-                var refreshed = analyzeNegative(
-                    source,
-                    densityApertureOverride: stored?.manualAperture,
-                    sourceFlatFieldRevision: sourceFlatFieldRevision,
-                    rollDensityReference: rollDensityReference,
-                    scanSession: metadata(for: asset.url).densityScanSession
-                )
-                // A density upgrade or explicit reanalysis must not discard a
-                // user's carefully corrected picture aperture.
-                if let manualAperture = stored?.manualAperture {
-                    refreshed.setManualAperture(manualAperture)
-                }
-                resolvedAnalysis = refreshed
-            }
+            let resolvedAnalysis = resolvedAnalysis(
+                for: asset,
+                source: source,
+                forceAnalysis: forceAnalysis,
+                sourceFlatFieldRevision: sourceFlatFieldRevision,
+                rollDensityReference: rollDensityReference
+            )
             analysis = resolvedAnalysis
             image = developNegative(
                 image,
@@ -1222,11 +1266,15 @@ actor ImagePipeline {
                 limitToAperture: analysis != nil
             )
         }
+        // Photos edited before 0.22 keep their tone rendering: whites and
+        // blacks as one brightness offset, positive highlights ignored.
+        let usesToneLevels = adjustments.resolvedToneModel == .levelsV1
         image = image
             .applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: adjustments.exposure])
             .applyingFilter(
                 "CIHighlightShadowAdjust",
                 parameters: [
+                    // Recovery only; the levels curve brightens highlights.
                     "inputHighlightAmount": max(0, min(1, 1 + adjustments.highlights)),
                     "inputShadowAmount": max(-1, min(1, adjustments.shadows))
                 ]
@@ -1236,9 +1284,14 @@ actor ImagePipeline {
                 parameters: [
                     kCIInputContrastKey: 1 + adjustments.contrast,
                     kCIInputSaturationKey: 1 + adjustments.saturation,
-                    kCIInputBrightnessKey: (adjustments.whites + adjustments.blacks) * 0.035
+                    kCIInputBrightnessKey: usesToneLevels
+                        ? 0
+                        : (adjustments.whites + adjustments.blacks) * 0.035
                 ]
             )
+        if let levels = adjustments.toneLevels {
+            image = applyToneLevels(levels, to: image)
+        }
 
         if adjustments.temperature != 0 || adjustments.tint != 0 {
             image = image.applyingFilter(
@@ -1357,6 +1410,58 @@ actor ImagePipeline {
         }
 
         return (image, analysis, appliedCrop)
+    }
+
+    /// The analysis a converted frame renders with: the stored one while
+    /// what it was measured from still holds, otherwise a fresh one (which
+    /// keeps a manual aperture). Renders and the white-balance sampler share
+    /// it, so a sample is always taken from the picture that is shown.
+    private func resolvedAnalysis(
+        for asset: FilmAsset,
+        source: CIImage,
+        forceAnalysis: Bool = false,
+        sourceFlatFieldRevision: UUID?,
+        rollDensityReference: RollDensityReference?
+    ) -> FilmAnalysis {
+        let stored = asset.filmAnalysis?.upgradedFromMirroredCoreImageRows()
+        let needsDensityAnalysis = asset.adjustments.resolvedNegativeConversionMethod == .densityV1
+            && stored?.densityStatistics == nil
+        let needsFlatFieldAnalysis = stored?.sourceFlatFieldRevision != sourceFlatFieldRevision
+        // A borderless frame's Dmax chroma check is measured against the
+        // roll base it renders with. A new roll base needs a new check, and
+        // so does a roll base that is gone (its contributing frames were
+        // trashed or re-analysed): Dmin then returns to the frame's own
+        // estimate and Dmax must not stay chosen for the old base.
+        let needsRollMaximumDensity = stored?.densityStatistics.map { statistics -> Bool in
+            guard statistics.filmBaseSource == .frameHighlight else { return false }
+            let applicableBase = rollDensityReference.flatMap { reference in
+                reference.applies(to: statistics, flatFieldRevision: sourceFlatFieldRevision)
+                    ? reference.filmBaseLinear
+                    : nil
+            }
+            return statistics.maximumDensityBaseLinear != applicableBase
+        } ?? false
+        if !forceAnalysis,
+           let stored,
+           stored.version == FilmAnalysis.currentVersion,
+           !needsDensityAnalysis,
+           !needsFlatFieldAnalysis,
+           !needsRollMaximumDensity {
+            return stored
+        }
+        var refreshed = analyzeNegative(
+            source,
+            densityApertureOverride: stored?.manualAperture,
+            sourceFlatFieldRevision: sourceFlatFieldRevision,
+            rollDensityReference: rollDensityReference,
+            scanSession: metadata(for: asset.url).densityScanSession
+        )
+        // A density upgrade or explicit reanalysis must not discard a
+        // user's carefully corrected picture aperture.
+        if let manualAperture = stored?.manualAperture {
+            refreshed.setManualAperture(manualAperture)
+        }
+        return refreshed
     }
 
     /// The largest whole-pixel rectangle inside `rect` (with a hair of
@@ -1577,6 +1682,24 @@ actor ImagePipeline {
         return output
             .cropped(to: crop)
             .transformed(by: CGAffineTransform(translationX: -crop.minX, y: -crop.minY))
+    }
+
+    /// White point, black point and highlight lift as one curve on
+    /// sRGB-encoded values (`ToneLevels`), the same for the three channels.
+    /// The table spans values well outside 0...1 and the curve does not
+    /// clip, so super-whites and colours outside sRGB survive for the later
+    /// steps and for wide-gamut output, as they do without the curve.
+    private func applyToneLevels(_ levels: ToneLevels, to image: CIImage) -> CIImage {
+        let table = levels.lookupTable()
+        let domain = ToneLevels.lookupDomain
+        return image.applyingFilter(
+            "CIColorCurves",
+            parameters: [
+                "inputCurvesData": table.withUnsafeBytes { Data($0) },
+                "inputCurvesDomain": CIVector(x: domain.lowerBound, y: domain.upperBound),
+                "inputColorSpace": samplingColorSpace
+            ]
+        )
     }
 
     private func applyNeutralWhiteBalance(
@@ -1950,6 +2073,9 @@ actor ImagePipeline {
             )
         )
 
+        // Count the encoded values the preview shows. In linear light middle
+        // grey sits a fifth of the way along and every normal exposure reads
+        // as underexposed.
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
         context.render(
             scaled,
@@ -1957,7 +2083,7 @@ actor ImagePipeline {
             rowBytes: width * 4,
             bounds: CGRect(x: 0, y: 0, width: width, height: height),
             format: .RGBA8,
-            colorSpace: analysisColorSpace
+            colorSpace: displayColorSpace
         )
 
         var red = [Double](repeating: 0, count: 64)
@@ -2409,17 +2535,32 @@ private final class HealProcessorKernel: CIImageProcessorKernel {
                 pixels: pixels
             )
             HealSpotRenderer.apply(cluster.spots, to: &raster)
-            let overlap = bounds.intersection(outputRegion)
-            let overlapMinX = Int(overlap.minX.rounded())
-            let overlapMinY = Int(overlap.minY.rounded())
-            let overlapWidth = Int(overlap.width.rounded())
+            // Write back only what this cluster's spots repaired. Its
+            // bounds also span the way to each source and, for several
+            // spots, their bounding box: copying all of it would put the
+            // unhealed scan back over another cluster's repair inside it.
+            // Clusters never share a target, so these writes cannot clash.
+            let writable = bounds.intersection(outputRegion)
+            guard !writable.isNull, writable.width >= 1, writable.height >= 1 else { continue }
+            let originX = Int(origin.x.rounded())
+            let originY = Int(origin.y.rounded())
+            let limit = PixelRect(
+                minX: Int(writable.minX.rounded()) - originX,
+                minY: Int(writable.minY.rounded()) - originY,
+                maxX: Int(writable.maxX.rounded()) - originX,
+                maxY: Int(writable.maxY.rounded()) - originY
+            )
             raster.pixels.withUnsafeBufferPointer { buffer in
                 guard let base = buffer.baseAddress else { return }
-                for y in overlapMinY..<(overlapMinY + Int(overlap.height.rounded())) {
-                    let row = outputMinY + outputHeight - 1 - y
-                    let from = ((y - minY) * width + (overlapMinX - minX)) * 4
-                    (outputBase + row * outputStride + (overlapMinX - outputMinX) * 4)
-                        .update(from: base + from, count: overlapWidth * 4)
+                for spot in cluster.spots {
+                    for span in HealSpotRenderer.repairedSpans(of: spot, within: limit) {
+                        let x = span.minX + originX
+                        let y = span.y + originY
+                        let row = outputMinY + outputHeight - 1 - y
+                        let from = ((y - minY) * width + (x - minX)) * 4
+                        (outputBase + row * outputStride + (x - outputMinX) * 4)
+                            .update(from: base + from, count: (span.maxX - span.minX) * 4)
+                    }
                 }
             }
         }

@@ -137,6 +137,53 @@ struct ColorCheckerCalibrationTests {
         #expect(ColorChecker.patchCenters(corners: []).isEmpty)
     }
 
+    @Test("Patch centers of a chart seen at an angle are projected, not evenly spaced")
+    func patchGridInPerspective() {
+        // The chart plane seen by a camera above its near edge: a point at
+        // (u, v) on the chart lands at depth 1 + 2v, so the far edge is a
+        // third as wide as the near one.
+        func project(_ u: Double, _ v: Double) -> NormalizedPoint {
+            let depth = 1 + 2 * v
+            return NormalizedPoint(x: 0.5 + (u - 0.5) * 0.6 / depth, y: 0.2 + 0.9 * v / depth)
+        }
+        let corners = [project(0, 0), project(1, 0), project(1, 1), project(0, 1)]
+        let centers = ColorChecker.patchCenters(corners: corners)
+        for row in 0..<ColorChecker.rows {
+            for column in 0..<ColorChecker.columns {
+                let expected = project(Double(column) / 5, Double(row) / 3)
+                let center = centers[row * ColorChecker.columns + column]
+                #expect(abs(center.x - expected.x) < 1e-9 && abs(center.y - expected.y) < 1e-9)
+            }
+        }
+        // Even spacing would put the second row a third of the way down the
+        // image of the chart; the near rows take more room and it sits at
+        // three fifths, nearer where even spacing puts the third row.
+        let secondRow = (centers[6].y - corners[0].y) / (corners[3].y - corners[0].y)
+        #expect(abs(secondRow - 0.6) < 1e-9)
+
+        // Corners in a line span no quadrilateral: still 24 finite points.
+        let degenerate = [
+            NormalizedPoint(x: 0.1, y: 0.1), NormalizedPoint(x: 0.5, y: 0.5),
+            NormalizedPoint(x: 0.9, y: 0.9), NormalizedPoint(x: 0.3, y: 0.3)
+        ]
+        let fallback = ColorChecker.patchCenters(corners: degenerate)
+        #expect(fallback.count == 24 && fallback.allSatisfy { $0.x.isFinite && $0.y.isFinite })
+
+        // Three corners in a line with the fourth below: the projection is
+        // finite but folds the grid; the corners are spaced evenly instead,
+        // so the bottom row still runs between the two bottom handles.
+        let folded = [
+            NormalizedPoint(x: 0.2, y: 0.3), NormalizedPoint(x: 0.5, y: 0.3),
+            NormalizedPoint(x: 0.8, y: 0.3), NormalizedPoint(x: 0.5, y: 0.7)
+        ]
+        let spaced = ColorChecker.patchCenters(corners: folded)
+        #expect(abs(spaced[20].x - (0.5 + 0.3 * 0.4)) < 1e-12 && abs(spaced[20].y - (0.7 - 0.4 * 0.4)) < 1e-12)
+        // Crossed-over corners are not a chart either.
+        let crossed = [corners[0], corners[2], corners[1], corners[3]]
+        let crossedCenters = ColorChecker.patchCenters(corners: crossed)
+        #expect(crossedCenters.count == 24 && crossedCenters.allSatisfy { $0.x.isFinite && $0.y.isFinite })
+    }
+
     @Test("Calibration fixes crosstalk on the chart and on colours it never saw")
     func calibrationImprovesColour() throws {
         let film = SimulatedFilm()

@@ -506,6 +506,17 @@ public enum HealSpotRenderer {
         }
     }
 
+    /// The pixel runs `spot` can change inside `bounds`, row by row
+    /// (half-open, in image pixels). A tiled renderer copies exactly these
+    /// back, however large the area between a spot and its source is.
+    public static func repairedSpans(
+        of spot: HealPixelSpot,
+        within bounds: PixelRect
+    ) -> [(y: Int, minX: Int, maxX: Int)] {
+        guard spot.opacity > 0 else { return [] }
+        return SpotCoverage(spot).spans(within: bounds)
+    }
+
     /// Heals `spots` in order; later spots see earlier repairs. Stops
     /// between spots once `isCancelled` returns true.
     public static func apply(

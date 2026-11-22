@@ -285,7 +285,12 @@ public struct FrameCrop: Codable, Hashable, Sendable {
         } else {
             height = width / ratio
         }
-        let floor = minimumSize(ratio: ratio)
+        // The handle-size floor must itself fit: on a very long strip a
+        // square narrower than the floor would otherwise come out taller
+        // than the picture and be cut to a rectangle.
+        let largest = (width: ratio >= 1 ? 1 : ratio, height: ratio >= 1 ? 1 / ratio : 1)
+        let smallest = minimumSize(ratio: ratio)
+        let floor = (width: min(smallest.width, largest.width), height: min(smallest.height, largest.height))
         if width < floor.width || height < floor.height {
             width = floor.width
             height = floor.height

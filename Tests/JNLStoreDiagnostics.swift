@@ -667,8 +667,17 @@ struct JNLStoreDiagnostics {
         step(rollUndo) { rollStore.moveSelectionToTrash() }
         try require(rollStore.rollDensityReference(for: borderless) == nil, "删除片边画格后同卷片基应失效")
         await rollStore.selectAsset(borderless.id)
-        try await waitUntil("回收后重新选择") { rollStore.filmAnalysis?.densityStatistics?.filmBaseSource == .frameHighlight }
-        try require(rollStore.activeDensityProfile?.filmBaseOrigin == .frameHighlight, "同卷片基失效后应回到画面估计")
+        // With the roll base gone the frame is measured again: its Dmax was
+        // chosen against that base and must not outlive it. (The synthetic
+        // file shows a border of its own, which the fresh analysis finds.)
+        try await waitUntil("回收后重新分析") {
+            guard let statistics = rollStore.filmAnalysis?.densityStatistics else { return false }
+            return statistics.maximumDensityBaseLinear != expectedRoll.filmBaseLinear
+        }
+        try require(
+            rollStore.activeDensityProfile?.filmBaseOrigin != .roll,
+            "同卷片基失效后不应再按同卷片基显影"
+        )
         rollUndo.undo()
         try require(rollStore.rollDensityReference(for: borderless)?.contributingFrameCount == 2, "撤销回收后同卷片基应恢复")
         rollStore.flushPendingSave()
@@ -760,6 +769,11 @@ struct JNLStoreDiagnostics {
         try await checkInterruptedExportRecovery(root: root)
         try await checkDustDetectionKeepsOtherModes(root: root)
         try await checkFlatFieldRowFixMigration(root: root)
+        try await checkToneModelAdoption(root: root)
+        try await checkSelectionFollowsTheGrid(root: root)
+        try await checkSavingSurvivesFailures(root: root)
+        try checkRelinkKeepsOriginalsApart(root: root)
+        try await checkSpatialToolsUseTheirOwnPreview(root: root)
         print("✓ JNL Store Diagnostics 全部通过")
     }
 
@@ -988,6 +1002,463 @@ struct JNLStoreDiagnostics {
             "检测期间选择的区域白平衡不应被除尘结果切走（现为 \(store.spatialEditingMode)）"
         )
         print("✓ 自动除尘结果不切走检测期间选择的工具")
+    }
+
+    /// Right after a selection change the previous photo's preview is still
+    /// up: a dust click on it must not edit the newly selected photo. An
+    /// automatic source that arrives after the spot was given one by hand is
+    /// dropped. Two mask controls changed in quick succession are two undo
+    /// steps.
+    @MainActor
+    private static func checkSpatialToolsUseTheirOwnPreview(root: URL) async throws {
+        let toolRoot = root.appendingPathComponent("spatial-tools", isDirectory: true)
+        try FileManager.default.createDirectory(at: toolRoot, withIntermediateDirectories: true)
+        let assets = try (1...2).map { index -> FilmAsset in
+            var asset = FilmAsset(url: try writeSampleNegative(to: toolRoot.appendingPathComponent("tool-\(index).png")))
+            asset.isConverted = true
+            return asset
+        }
+        let library = toolRoot.appendingPathComponent("library.json")
+        try JSONEncoder().encode([FilmRoll(name: "工具", sourceFolder: toolRoot, assets: assets)]).write(to: library)
+        configureEnvironment(root: toolRoot, library: library)
+        let store = LibraryStore()
+        try await waitUntil("工具图库载入") {
+            store.selectedAssetID == assets[0].id && store.previewShowsSelectedPhoto && !store.isRendering
+        }
+
+        // The click lands while the first photo is still on screen.
+        store.selectAssetWithoutWaiting(assets[1].id)
+        try require(
+            store.previewImage != nil && !store.previewShowsSelectedPhoto,
+            "切换照片后、新预览完成前，画面仍是上一张"
+        )
+        store.beginHealSpotEditing()
+        store.addHealSpot(points: [NormalizedPoint(x: 0.5, y: 0.5)])
+        try require(store.pendingHealSpots.isEmpty, "对着上一张照片的预览点按，不应给新选中的照片添加除尘点")
+        try await waitUntil("第二张预览完成") { store.previewShowsSelectedPhoto && !store.isRendering }
+        try require(
+            store.asset(id: assets[1].id)?.adjustments.resolvedHealSpots.isEmpty == true,
+            "上一张预览上的点按不应写入新照片"
+        )
+
+        // The same photo turned, before the turned preview is up: the
+        // picture on screen no longer matches the coordinates.
+        store.rotateSelection(clockwise: true)
+        try require(!store.previewShowsSelectedPhoto, "旋转后、新预览完成前不应接受空间输入")
+        try await waitUntil("旋转后的预览") { store.previewShowsSelectedPhoto && !store.isRendering }
+
+        // On its own preview the tool works, and a manual source wins over
+        // an automatic one that is still being searched for.
+        if store.spatialEditingMode != .healSpots { store.beginHealSpotEditing() }
+        store.addHealSpot(points: [NormalizedPoint(x: 0.5, y: 0.5)])
+        try await waitUntil("添加除尘点") { store.selectedAsset?.adjustments.resolvedHealSpots.count == 1 }
+        let spotID = try requireValue(store.selectedHealSpotID, "新除尘点应被选中")
+        store.repickSelectedHealSource()
+        let manual = NormalizedPoint(x: 0.3, y: 0.7)
+        store.setHealSpotSource(spotID, source: manual)
+        _ = try? await waitUntil("迟到的自动选源", timeout: .seconds(2)) {
+            store.selectedHealSpot?.isSourceManual == false
+        }
+        try require(
+            store.selectedHealSpot?.isSourceManual == true && store.selectedHealSpot?.source == manual,
+            "自动选源返回时不应覆盖其间手动选择的来源"
+        )
+        store.finishSpatialEditing()
+
+        // Each mask control is its own undo step.
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store.undoManager = undo
+        step(undo) { store.addRadialLocalAdjustment() }
+        let initialMask = try requireValue(store.selectedLocalAdjustment, "缺少径向蒙版")
+        try require(
+            initialMask.tone.exposure != 0.6 && initialMask.tone.contrast != 0.3,
+            "诊断取值应不同于蒙版默认值"
+        )
+        step(undo) {
+            store.setLocalExposure(0.4)
+            store.setLocalExposure(0.6)
+        }
+        step(undo) { store.setLocalContrast(0.3) }
+        let mask = try requireValue(store.selectedLocalAdjustment, "缺少径向蒙版")
+        try require(mask.tone.exposure == 0.6 && mask.tone.contrast == 0.3, "蒙版曝光与对比度未写入")
+        // Undo may deselect the mask; read it from the photo.
+        func storedMask() -> RadialLocalAdjustment? {
+            store.selectedAsset?.adjustments.resolvedLocalAdjustments.first
+        }
+        undo.undo()
+        try require(
+            storedMask()?.tone.exposure == 0.6 && storedMask()?.tone.contrast == initialMask.tone.contrast,
+            "紧接着调整的另一个蒙版控件应是独立的一步撤销（曝光 \(storedMask()?.tone.exposure ?? -1)，对比度 \(storedMask()?.tone.contrast ?? -1)）"
+        )
+        undo.undo()
+        try require(
+            storedMask()?.tone.exposure == initialMask.tone.exposure,
+            "同一控件的连续拖动应合并为一步"
+        )
+        try await waitUntil("工具诊断渲染结束") { !store.isRendering }
+        print("✓ 空间工具只接受当前照片自己的预览；手动选源不被迟到的自动选源覆盖；蒙版各控件分别撤销")
+    }
+
+    /// Edits whose write failed are written when quitting; a batch saves as
+    /// it goes; a long session refreshes the backup; unreadable side files
+    /// are kept before a save can replace them; a job cancelled before a
+    /// quit stays cancelled; a job queued before a relink exports from the
+    /// new location; new rolls name no film.
+    @MainActor
+    private static func checkSavingSurvivesFailures(root: URL) async throws {
+        let fileManager = FileManager.default
+        let saveRoot = root.appendingPathComponent("saving", isDirectory: true)
+        let libraryFolder = saveRoot.appendingPathComponent("library", isDirectory: true)
+        let exports = saveRoot.appendingPathComponent("exports", isDirectory: true)
+        try fileManager.createDirectory(at: libraryFolder, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: exports, withIntermediateDirectories: true)
+        let assets = try (1...6).map { index in
+            FilmAsset(url: try writeSampleNegative(to: saveRoot.appendingPathComponent("frame-\(index).png")))
+        }
+        try require(FilmRoll(name: "新胶卷").filmStock.isEmpty, "新胶卷不应默认标记为某种胶片")
+        try require(
+            !ExportMetadata(title: "t", rating: 0, colorLabel: 0, filmStock: "", rollName: "卷").keywords
+                .contains(where: { $0.contains("Kodak") }),
+            "未指定型号时不应写入胶片关键词"
+        )
+        let library = libraryFolder.appendingPathComponent("library.json")
+        try JSONEncoder().encode([FilmRoll(name: "保存", sourceFolder: saveRoot, assets: assets)]).write(to: library)
+
+        // Side files that cannot be read, and a job cancelled before a quit.
+        configureEnvironment(root: saveRoot, library: library)
+        let sideFiles = ["presets.json", "templates.json", "looks.json"]
+        for name in sideFiles {
+            try Data("{ not json".utf8).write(to: saveRoot.appendingPathComponent(name))
+        }
+        let cancelledDestination = exports.appendingPathComponent("cancelled-JNL.jpg")
+        let moved = saveRoot.appendingPathComponent("moved", isDirectory: true)
+        try fileManager.createDirectory(at: moved, withIntermediateDirectories: true)
+        var relinked = assets[5]
+        relinked.url = moved.appendingPathComponent("frame-6.png")
+        let relinkedDestination = exports.appendingPathComponent("relinked-JNL.jpg")
+        try JSONEncoder().encode(ExportQueueDocument(jobs: [
+            ExportJob(
+                asset: assets[0], destinationURL: cancelledDestination, recipe: .standardJPEG,
+                status: .running, startedAt: .now.addingTimeInterval(-30), cancellationRequested: true
+            ),
+            // Queued while the original was at a folder that is gone now.
+            ExportJob(asset: relinked, destinationURL: relinkedDestination, recipe: .standardJPEG, status: .failed)
+        ])).write(to: saveRoot.appendingPathComponent("queue.json"))
+
+        func damagedCopies(of name: String) throws -> [String] {
+            let stem = (name as NSString).deletingPathExtension + ".damaged-"
+            return try fileManager.contentsOfDirectory(atPath: saveRoot.path).filter { $0.hasPrefix(stem) }
+        }
+        var store = LibraryStore()
+        try await waitUntil("保存图库载入") {
+            store.rolls.count == 1 && store.selectedAssetID != nil && store.previewImage != nil && !store.isRendering
+        }
+        for name in sideFiles {
+            let copies = try damagedCopies(of: name)
+            try require(copies.count == 1, "读不出的 \(name) 应先另存一份")
+        }
+        try require(
+            store.exportJobs.first?.status == .cancelled,
+            "退出前已取消的导出不应在重启后重新导出（现为 \(String(describing: store.exportJobs.first?.status))）"
+        )
+        try require(!fileManager.fileExists(atPath: cancelledDestination.path), "已取消的导出不应留下文件")
+
+        // A failed job retried after the photo was relinked uses the new location.
+        let retryID = try requireValue(store.exportJobs.last?.id, "缺少待重试的导出")
+        store.retryExportJob(retryID)
+        try await waitUntil("重新定位后的重试导出完成", timeout: .seconds(60)) {
+            store.exportJobs.last?.status.isFinished == true
+        }
+        try require(
+            store.exportJobs.last?.status == .completed,
+            "原片重新定位后重试导出应使用图库里的新位置（\(store.exportJobs.last?.failureMessage ?? "")）"
+        )
+
+        // A write that fails is retried when quitting.
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store.undoManager = undo
+        func savedRating() throws -> Int {
+            try JSONDecoder().decode([FilmRoll].self, from: Data(contentsOf: library))[0].assets[0].rating
+        }
+        await store.selectAsset(assets[0].id)
+        try require(store.flushPendingSave(), "没有待保存的修改时应视为已保存")
+        try fileManager.setAttributes([.posixPermissions: 0o555], ofItemAtPath: libraryFolder.path)
+        step(undo) { store.setRating(5) }
+        let failed = !store.flushPendingSave()
+        try fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: libraryFolder.path)
+        try require(failed, "图库文件夹不可写时保存应报告失败")
+        let ratingAfterFailure = try savedRating()
+        try require(ratingAfterFailure == 0, "失败的保存不应改动磁盘上的图库")
+        store.showingError = nil
+        try require(store.flushPendingSave(), "文件夹恢复可写后，退出前应补写之前失败的修改")
+        let ratingAfterRetry = try savedRating()
+        try require(ratingAfterRetry == 5, "补写后磁盘上的图库应包含失败期间的修改")
+
+        // The daily backup is refreshed by a save, not only at launch.
+        let backup = libraryFolder.appendingPathComponent("library.backup.json")
+        try? fileManager.removeItem(at: backup)
+        step(undo) { store.setRating(4) }
+        try require(store.flushPendingSave(), "保存应成功")
+        try require(fileManager.fileExists(atPath: backup.path), "保存时应补上缺失的每日备份")
+
+        // A batch marks the library unsaved as soon as a frame is converted.
+        store.selectAllVisible()
+        step(undo) { store.startBatchConversion() }
+        var sawUnsavedMidBatch = false
+        for _ in 0..<200_000 where store.batchState.isRunning {
+            if store.batchState.completed >= 1, store.batchState.completed < store.batchState.total {
+                sawUnsavedMidBatch = store.hasUnwrittenLibraryChanges
+                break
+            }
+            await Task.yield()
+        }
+        try require(sawUnsavedMidBatch, "批量去色罩进行中，已完成的画格应已进入待保存状态")
+        try await waitUntil("批量去色罩结束", timeout: .seconds(60)) { !store.batchState.isRunning }
+        try require(store.flushPendingSave(), "批量结果应保存")
+
+        // The unreadable files are still there (nothing saved those lists),
+        // and a second launch does not pile up more copies.
+        store = LibraryStore()
+        try await waitUntil("保存图库再次载入") { store.rolls.count == 1 && store.selectedAssetID != nil }
+        for name in sideFiles {
+            let copies = try damagedCopies(of: name)
+            try require(copies.count == 1, "同一份读不出的 \(name) 只需另存一次")
+        }
+        try await waitUntil("保存诊断渲染结束") { !store.isRendering }
+        print("✓ 保存失败的修改在退出前补写，批量边做边存，保存时补每日备份；读不出的预设/模板/LUT 目录先另存；已取消的导出不复活，重新定位后重试用新位置；新胶卷不默认型号")
+    }
+
+    /// Relinking pairs each original with one file, by name and then by the
+    /// folders it sat in; it never points two different photos at one file.
+    @MainActor
+    private static func checkRelinkKeepsOriginalsApart(root: URL) throws {
+        let old = root.appendingPathComponent("relink-old", isDirectory: true)
+        let new = root.appendingPathComponent("relink-new", isDirectory: true)
+        let first = FilmAsset(url: old.appendingPathComponent("a/DSC_0001.NEF"))
+        let second = FilmAsset(url: old.appendingPathComponent("b/DSC_0001.NEF"))
+        let duplicate = FilmAsset(url: old.appendingPathComponent("b/DSC_0001.NEF"))
+        var frame = FilmAsset(url: second.url)
+        frame.sourceCrop = NormalizedRect(x: 0, y: 0, width: 0.5, height: 1)
+        frame.sourceAssetID = second.id
+        frame.sourceFrameIndex = 1
+        let assets = [first, second, duplicate, frame]
+
+        let onlyB = [new.appendingPathComponent("b/DSC_0001.NEF")]
+        var result = LibraryStore.relinkedSources(for: assets, among: onlyB)
+        try require(result[second.id] == onlyB[0], "同名原片应优先匹配原来所在的子文件夹")
+        try require(result[first.id] == nil, "文件不够时，另一张同名原片应保持离线，而不是指向别人的文件")
+        try require(result[duplicate.id] == onlyB[0], "原本指向同一文件的记录应继续共用")
+        try require(result[frame.id] == onlyB[0], "虚拟画格应跟随它的长条原片")
+
+        let both = [new.appendingPathComponent("b/DSC_0001.NEF"), new.appendingPathComponent("a/DSC_0001.NEF")]
+        result = LibraryStore.relinkedSources(for: assets, among: both)
+        try require(
+            result[first.id] == both[1] && result[second.id] == both[0],
+            "两个子文件夹的同名原片应各自匹配到自己的文件夹"
+        )
+
+        // Frames whose strip record is gone stand for a file of their own:
+        // the file from b goes to them, not to the original from a.
+        var orphan = FilmAsset(url: old.appendingPathComponent("b/DSC_0001.NEF"))
+        orphan.sourceCrop = NormalizedRect(x: 0.5, y: 0, width: 0.5, height: 1)
+        orphan.sourceAssetID = UUID()
+        orphan.sourceFrameIndex = 2
+        result = LibraryStore.relinkedSources(for: [first, orphan], among: onlyB)
+        try require(
+            result[orphan.id] == onlyB[0] && result[first.id] == nil,
+            "长条记录已不在本卷的虚拟画格应按自己的原片参与配对"
+        )
+
+        // No folder to tell them apart: each still gets its own file.
+        let flat = [new.appendingPathComponent("x/DSC_0001.NEF"), new.appendingPathComponent("y/DSC_0001.NEF")]
+        result = LibraryStore.relinkedSources(for: assets, among: flat)
+        try require(
+            result[first.id] != nil && result[second.id] != nil && result[first.id] != result[second.id],
+            "不同的原片不应指向同一个文件"
+        )
+        print("✓ 重新定位按文件名与原子文件夹配对，不同原片不会指向同一个文件")
+    }
+
+    /// Opening a roll selects the first photo the grid shows; a selection
+    /// made while its thumbnails load stands; deselecting the last photo
+    /// leaves nothing to act on; a context-menu action reaches the photo
+    /// that was clicked.
+    @MainActor
+    private static func checkSelectionFollowsTheGrid(root: URL) async throws {
+        let selectionRoot = root.appendingPathComponent("selection", isDirectory: true)
+        try FileManager.default.createDirectory(at: selectionRoot, withIntermediateDirectories: true)
+        func roll(_ name: String, ratings: [Int]) throws -> FilmRoll {
+            let assets = try ratings.enumerated().map { index, rating in
+                let url = selectionRoot.appendingPathComponent("\(name)-\(index + 1).png")
+                var asset = FilmAsset(url: try writeSampleNegative(to: url))
+                asset.rating = rating
+                return asset
+            }
+            return FilmRoll(name: name, sourceFolder: selectionRoot, assets: assets)
+        }
+        let first = try roll("A", ratings: [0, 0, 0])
+        let second = try roll("B", ratings: [1, 5, 4])
+        let library = selectionRoot.appendingPathComponent("library.json")
+        try JSONEncoder().encode([first, second]).write(to: library)
+        configureEnvironment(root: selectionRoot, library: library)
+        let store = LibraryStore()
+        try await waitUntil("选择图库载入") {
+            store.rolls.count == 2 && store.selectedAssetID != nil && store.previewImage != nil && !store.isRendering
+        }
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store.undoManager = undo
+        func yieldUntil(_ label: String, _ condition: () -> Bool) async throws {
+            for _ in 0..<10_000 where !condition() { await Task.yield() }
+            try require(condition(), "等待超时：\(label)")
+        }
+
+        // A filter that hides the roll's first photo, and a sort order
+        // that puts its last photo first.
+        store.sortOrder = .filenameDescending
+        await store.selectRoll(first.id)
+        try require(store.selectedAssetID == first.assets[2].id, "切换胶卷应选中当前排序下的第一张")
+        store.libraryFilter.minimumRating = 4
+        await store.selectRoll(second.id)
+        try require(
+            store.selectedAssetID == second.assets[2].id,
+            "切换胶卷应选中网格里的第一张，而不是被筛选隐藏的照片"
+        )
+        try require(store.selectedAssets.map(\.id) == [second.assets[2].id], "操作对象应是可见的那一张")
+        store.sortOrder = .filenameAscending
+        await store.selectRoll(first.id)
+        try require(
+            store.selectedAssetID == nil && store.selectedAssets.isEmpty,
+            "筛选隐藏了整卷时不应选中看不见的照片"
+        )
+        store.libraryFilter.minimumRating = 0
+
+        // A photo picked while the album's thumbnails load is kept.
+        let opening = Task { await store.selectSection(.allPhotos) }
+        try await yieldUntil("相簿切换开始") { store.selectedSection == .allPhotos }
+        await store.selectAsset(second.assets[2].id)
+        await opening.value
+        try require(
+            store.selectedAssetID == second.assets[2].id,
+            "相簿载入缩略图期间选中的照片不应被换回第一张"
+        )
+
+        // So is a multiple selection made while a roll's thumbnails load.
+        let switching = Task { await store.selectRoll(first.id) }
+        try await yieldUntil("胶卷切换开始") { store.selectedRollID == first.id && store.selectedSection == .roll }
+        await store.selectAsset(first.assets[2].id, mode: .toggle)
+        await switching.value
+        try require(
+            store.selectedAssetIDs == [first.assets[0].id, first.assets[2].id],
+            "胶卷载入缩略图期间建立的多选不应被压成单选（现为 \(store.selectedAssetIDs.count) 张）"
+        )
+
+        // Select All while a roll's thumbnails load keeps every photo and
+        // still gets the first one's preview.
+        let reopening = Task { await store.selectRoll(second.id) }
+        try await yieldUntil("再次切换胶卷") { store.selectedRollID == second.id && store.selectedSection == .roll }
+        store.selectAllVisible()
+        await reopening.value
+        try require(store.selectedAssetIDs.count == 3, "载入期间的全选不应被压成单选")
+        try await waitUntil("载入期间全选后的预览") { store.previewShowsSelectedPhoto && !store.isRendering }
+        await store.selectRoll(first.id)
+
+        // Deselecting the only selected photo leaves nothing to act on.
+        await store.selectAsset(first.assets[0].id)
+        await store.selectAsset(first.assets[0].id, mode: .toggle)
+        try require(
+            store.selectedAssetID == nil && store.selectedAssetIDs.isEmpty && store.selectedAssets.isEmpty,
+            "⌘ 点按取消唯一选中的照片后不应再有操作对象"
+        )
+        step(undo) { store.moveSelectionToTrash() }
+        try require(
+            store.asset(id: first.assets[0].id)?.trashedAt == nil,
+            "取消选择后按删除不应把刚取消的照片移入回收站"
+        )
+
+        // Select All after Deselect All previews the new primary photo.
+        store.selectAllVisible()
+        try require(store.selectedAssetIDs.count == 3, "全选应选中本卷三张")
+        try await waitUntil("全选后重新显示预览") { store.previewImage != nil && !store.isRendering }
+
+        // A context-menu action selects and acts in one turn.
+        await store.selectAsset(first.assets[0].id)
+        store.selectAssetWithoutWaiting(first.assets[1].id)
+        try require(
+            store.selectedAssetIDs == [first.assets[1].id],
+            "右键操作应立即以被点按的照片为对象"
+        )
+        step(undo) { store.setRating(3) }
+        await store.selectAsset(first.assets[2].id)
+        try require(
+            store.asset(id: first.assets[1].id)?.rating == 3
+                && store.asset(id: first.assets[2].id)?.rating == 0,
+            "右键评分应落在被点按的照片上"
+        )
+        try await waitUntil("选择诊断渲染结束") { !store.isRendering }
+        print("✓ 选择跟随网格：切卷选中第一张可见照片，载入期间的选择保留，取消选择后无操作对象，右键操作作用于被点按的照片")
+    }
+
+    /// A photo edited before 0.22 keeps its tone rendering until whites,
+    /// blacks or a positive highlights value is set; that edit and the move
+    /// to the levels curve are one undo step.
+    @MainActor
+    private static func checkToneModelAdoption(root: URL) async throws {
+        let toneRoot = root.appendingPathComponent("tone-model", isDirectory: true)
+        try FileManager.default.createDirectory(at: toneRoot, withIntermediateDirectories: true)
+        var legacy = FilmAsset(url: try writeSampleNegative(to: toneRoot.appendingPathComponent("legacy.png")))
+        legacy.adjustments.toneModel = nil
+        let current = FilmAsset(url: try writeSampleNegative(to: toneRoot.appendingPathComponent("current.png")))
+        let library = toneRoot.appendingPathComponent("library.json")
+        try JSONEncoder().encode([FilmRoll(name: "色阶", sourceFolder: toneRoot, assets: [legacy, current])])
+            .write(to: library)
+        configureEnvironment(root: toneRoot, library: library)
+        let store = LibraryStore()
+        try await waitUntil("色阶图库载入") { store.rolls.count == 1 && store.selectedAssetID != nil }
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store.undoManager = undo
+
+        await store.selectAsset(legacy.id)
+        try require(store.selectedAsset?.adjustments.toneModel == nil, "旧照片载入后应保持旧色阶模型")
+        step(undo) { store.setExposure(0.6) }
+        step(undo) { store.setHighlights(-0.5) }
+        try require(
+            store.selectedAsset?.adjustments.toneModel == nil,
+            "曝光与高光恢复不应改变旧照片的色阶模型"
+        )
+        step(undo) {
+            store.setWhites(0.3)
+            store.setWhites(0.5)
+        }
+        try require(
+            store.selectedAsset?.adjustments.toneModel == .levelsV1
+                && store.selectedAsset?.adjustments.whites == 0.5,
+            "调整白色色阶应让旧照片改用色阶曲线"
+        )
+        undo.undo()
+        try require(
+            store.selectedAsset?.adjustments.toneModel == nil
+                && store.selectedAsset?.adjustments.whites == FilmAdjustments().whites,
+            "撤销白色色阶应一步还原数值与色阶模型"
+        )
+        step(undo) { store.setHighlights(0.4) }
+        try require(store.selectedAsset?.adjustments.toneModel == .levelsV1, "正的高光应让旧照片改用色阶曲线")
+        undo.undo()
+        step(undo) { store.setBlacks(-0.4) }
+        try require(store.selectedAsset?.adjustments.toneModel == .levelsV1, "调整黑色色阶应让旧照片改用色阶曲线")
+        undo.undo()
+        try require(store.selectedAsset?.adjustments.toneModel == nil, "撤销黑色色阶应还原色阶模型")
+
+        // Pasting the tone group brings the model with it; other groups do not.
+        await store.selectAsset(current.id)
+        store.copyAdjustments()
+        await store.selectAsset(legacy.id)
+        step(undo) { store.pasteAdjustments() }
+        try require(store.selectedAsset?.adjustments.toneModel == .levelsV1, "粘贴影调应带上来源照片的色阶模型")
+        print("✓ 旧照片保持旧色阶模型，调整白/黑色阶或正向高光时一步改用色阶曲线并可撤销")
     }
 
     /// A quit during an export leaves the job marked running and whatever it

@@ -456,6 +456,24 @@ struct FlatFieldCorrectionTests {
                 targetLongEdge: 32
             )
         }
+        // Texture in one channel only: pooled with two smooth channels it
+        // used to pass and went into the map as an inverse gain.
+        #expect(throws: FlatFieldCalibrationError.sceneTexture) {
+            try FlatFieldCalibrator.build(
+                linearRGBA: raster(width: 128, height: 96) { x, y in
+                    let gridX = min(31, Int(x * 32))
+                    let gridY = min(23, Int(y * 24))
+                    let red = (gridX + gridY).isMultiple(of: 2) ? 0.2 : 0.6
+                    return RGBValue(red: red, green: 0.34, blue: 0.3)
+                },
+                width: 128,
+                height: 96,
+                sourceFilename: "red-checkerboard-not-flat.tif",
+                sourcePixelWidth: 128,
+                sourcePixelHeight: 96,
+                targetLongEdge: 32
+            )
+        }
     }
 
     @Test("Extended linear values survive while sparse non-finite pixels are ignored")

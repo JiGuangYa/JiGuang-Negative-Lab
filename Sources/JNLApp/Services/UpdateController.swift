@@ -73,10 +73,19 @@ final class UpdateController {
     func restartToUpdate() {
         guard let update = readyUpdate, !isBusy() else { return }
         do {
-            if needsPassword {
-                try UpdateInstaller.installWithAdministratorPrivileges(update, replacing: appURL)
-            } else {
-                try UpdateInstaller.install(update, replacing: appURL)
+            switch readiness(of: update) {
+            case .installable:
+                if needsPassword {
+                    try UpdateInstaller.installWithAdministratorPrivileges(update, replacing: appURL)
+                } else {
+                    try UpdateInstaller.install(update, replacing: appURL)
+                }
+            case .superseded:
+                // A newer build is already in place; just reopen it.
+                discardStagedUpdate(update)
+            case .damaged:
+                discardStagedUpdate(update)
+                throw UpdateInstaller.UpdateError.invalidArchive
             }
             readyUpdate = nil
             let relauncher = try UpdateInstaller.relaunch(appURL)
@@ -96,7 +105,38 @@ final class UpdateController {
     func installReadyUpdateOnQuit() {
         guard let update = readyUpdate, !needsPassword else { return }
         readyUpdate = nil
+        guard readiness(of: update) == .installable else {
+            // The next launch starts over from the server.
+            discardStagedUpdate(update)
+            return
+        }
         try? UpdateInstaller.install(update, replacing: appURL)
+    }
+
+    private enum StagedUpdateReadiness {
+        case installable
+        /// The app on disk is already this build or newer.
+        case superseded
+        /// The staged bundle no longer verifies.
+        case damaged
+    }
+
+    /// The staged bundle and the installed app as they are now, not as they
+    /// were when the update was verified.
+    private func readiness(of update: StagedUpdate) -> StagedUpdateReadiness {
+        if UpdateInstaller.isSuperseded(update, byAppAt: appURL) { return .superseded }
+        guard let bundleIdentifier,
+              UpdateInstaller.isStillInstallable(
+                  update,
+                  bundleIdentifier: bundleIdentifier,
+                  teamIdentifier: teamIdentifier
+              ) else { return .damaged }
+        return .installable
+    }
+
+    private func discardStagedUpdate(_ update: StagedUpdate) {
+        readyUpdate = nil
+        try? FileManager.default.removeItem(at: update.bundleURL.deletingLastPathComponent())
     }
 
     /// Automatic checks fail silently; only 检查更新… reports anything.

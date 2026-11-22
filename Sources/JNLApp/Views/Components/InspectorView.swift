@@ -228,7 +228,7 @@ struct InspectorView: View {
 
                 VStack(alignment: .leading, spacing: 7) {
                     metadataLine("胶卷", store.selectedAssetRoll?.name ?? "—")
-                    metadataLine("型号", store.selectedAssetRoll?.filmStock ?? "—")
+                    metadataLine("型号", store.selectedAssetRoll.map { $0.filmStock.isEmpty ? "未指定" : $0.filmStock } ?? "—")
                     metadataLine("格式", asset.url.pathExtension.uppercased())
                     metadataLine("尺寸", sizeDescription)
                     metadataLine("相机", store.metadata.camera.isEmpty ? "未知相机" : store.metadata.camera)
@@ -777,11 +777,25 @@ struct InspectorView: View {
                         filmStockButton(profile)
                     }
                 }
+                Divider()
+                Button {
+                    store.clearSelectedFilmStock()
+                } label: {
+                    Label(
+                        "未指定",
+                        systemImage: store.selectedAssetRoll?.filmStock.isEmpty == true ? "checkmark.circle.fill" : "circle"
+                    )
+                }
+                .help("不在文件名模板和导出的 XMP 中写入胶片型号")
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "film.stack")
                         .foregroundStyle(AppTheme.accent)
-                    Text(store.selectedFilmStockProfile?.name ?? store.selectedAssetRoll?.filmStock ?? "选择胶片型号")
+                    Text(
+                        store.selectedFilmStockProfile?.name
+                            ?? store.selectedAssetRoll.flatMap { $0.filmStock.isEmpty ? nil : $0.filmStock }
+                            ?? "选择胶片型号"
+                    )
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(AppTheme.label)
                         .lineLimit(1)
@@ -796,7 +810,7 @@ struct InspectorView: View {
             }
             .menuStyle(.borderlessButton)
             .disabled(store.selectedAssetRoll == nil)
-            .accessibilityLabel("当前胶片型号：\(store.selectedFilmStockProfile?.name ?? "未识别")")
+            .accessibilityLabel("当前胶片型号：\(store.selectedFilmStockProfile?.name ?? "未指定")")
 
             if let profile = store.selectedFilmStockProfile {
                 Text(profile.summary)

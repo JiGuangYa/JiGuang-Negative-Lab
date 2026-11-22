@@ -81,6 +81,8 @@ extension FilmAdjustments {
             result.shadows = source.shadows
             result.whites = source.whites
             result.blacks = source.blacks
+            // The sliders mean what they meant on the source photo.
+            result.toneModel = source.toneModel
         }
         if groups.contains(.whiteBalance) {
             result.temperature = source.temperature

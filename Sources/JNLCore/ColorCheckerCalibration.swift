@@ -45,11 +45,59 @@ public enum ColorChecker {
     /// top-right, bottom-right and bottom-left).
     public static let cornerPatchIndices = [0, 5, 23, 18]
 
-    /// Patch centers from the four corner patch centers (handle order),
-    /// interpolated bilinearly. Works for any rotation of the chart, since
-    /// the handles say which corner is which.
+    /// Patch centers from the four corner patch centers (handle order).
+    /// Works for any rotation of the chart, since the handles say which
+    /// corner is which, and for a chart seen at an angle: the grid is
+    /// projected through the four corners. Interpolating evenly between
+    /// them instead puts the inner rows of a foreshortened chart towards
+    /// the neighbouring row.
     public static func patchCenters(corners: [NormalizedPoint]) -> [NormalizedPoint] {
         guard corners.count == 4 else { return [] }
+        // A chart is seen as a convex quadrilateral. Corners that are
+        // crossed over or have three in a line give a projection that folds
+        // the grid onto a line; space those evenly instead.
+        guard isConvexQuadrilateral(corners) else { return evenlySpacedCenters(corners: corners) }
+        let projected = projectedCenters(corners: corners)
+        return projected.allSatisfy { $0.x.isFinite && $0.y.isFinite }
+            ? projected
+            : evenlySpacedCenters(corners: corners)
+    }
+
+    /// All four turns go the same way and none is (nearly) straight.
+    static func isConvexQuadrilateral(_ corners: [NormalizedPoint]) -> Bool {
+        guard corners.count == 4 else { return false }
+        var sign = 0.0
+        for index in 0..<4 {
+            let a = corners[index]
+            let b = corners[(index + 1) % 4]
+            let c = corners[(index + 2) % 4]
+            let cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)
+            guard cross.isFinite, abs(cross) > 1e-9 else { return false }
+            if sign == 0 { sign = cross } else if (cross > 0) != (sign > 0) { return false }
+        }
+        return true
+    }
+
+    private static func projectedCenters(corners: [NormalizedPoint]) -> [NormalizedPoint] {
+        let projection = Homography.unitSquare(to: corners.map { (x: $0.x, y: $0.y) })
+        var centers: [NormalizedPoint] = []
+        centers.reserveCapacity(patchCount)
+        for row in 0..<rows {
+            let v = Double(row) / Double(rows - 1)
+            for column in 0..<columns {
+                let u = Double(column) / Double(columns - 1)
+                let point = projection.apply((x: u, y: v))
+                centers.append(NormalizedPoint(x: point.x, y: point.y))
+            }
+        }
+        // The handles themselves, exactly.
+        for (corner, index) in zip(corners, cornerPatchIndices) {
+            centers[index] = corner
+        }
+        return centers
+    }
+
+    private static func evenlySpacedCenters(corners: [NormalizedPoint]) -> [NormalizedPoint] {
         let (topLeft, topRight, bottomRight, bottomLeft) = (corners[0], corners[1], corners[2], corners[3])
         var centers: [NormalizedPoint] = []
         centers.reserveCapacity(patchCount)

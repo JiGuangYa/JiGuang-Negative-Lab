@@ -186,6 +186,7 @@ struct JNLCoreDiagnostics {
         try await verifyLongEdgeExport()
         try await verifyGeometryCorrectionAlignment()
         try await verifyDustRemovalAndCrop()
+        try await verifyHealGroupsKeepEachOthersRepairs()
         try await verifyCropWithFilmEdge()
         try await verifyHealParityAcrossSizes()
         try await verifyColorChartCalibrationParity()
@@ -195,6 +196,7 @@ struct JNLCoreDiagnostics {
         try await verifyCoreImageReadbackRowOrder()
         try await verifyColorLookDomainUsesEncodedValues()
         try await verifyApertureCropUsesWholePixels()
+        try await verifyToneLevelsAndHistogram()
 
         let queuedDestination = URL(fileURLWithPath: "/tmp/JNL-export-JNL.tif")
         let runningJob = ExportJob(
@@ -342,6 +344,14 @@ struct JNLCoreDiagnostics {
             try require(frame.histogram.blue.contains { $0 > 0 }, "蓝通道直方图为空")
 
             let sourceMetadata = await pipeline.metadata(for: asset)
+            // A RAW flagged as turned (orientation 5–8) renders in the
+            // sensor's proportions; the reported size has to say the same.
+            let renderedAspect = Double(frame.image.width) / Double(frame.image.height)
+            let reportedAspect = Double(sourceMetadata.pixelWidth) / Double(max(1, sourceMetadata.pixelHeight))
+            try require(
+                abs(renderedAspect / reportedAspect - 1) < 0.01,
+                String(format: "报告的尺寸比例 %.3f 与渲染画面 %.3f 不一致", reportedAspect, renderedAspect)
+            )
             var virtualFrameAsset = FilmAsset(
                 url: sample,
                 filename: "胶卷001-0001-帧01.NEF",
@@ -351,6 +361,12 @@ struct JNLCoreDiagnostics {
                 sourceFrameIndex: 1
             )
             let virtualFrame = try await pipeline.preview(for: virtualFrameAsset, maxDimension: 900)
+            // Decoded for the frame, not for the whole original: the long
+            // edge reaches the requested size.
+            try require(
+                max(virtualFrame.image.width, virtualFrame.image.height) >= 880,
+                "虚拟画格预览长边仅 \(max(virtualFrame.image.width, virtualFrame.image.height)) px，应接近请求的 900 px"
+            )
             let virtualMetadata = await pipeline.metadata(for: virtualFrameAsset)
             let expectedVirtualAspect = (
                 Double(sourceMetadata.pixelWidth) * 0.42
@@ -733,6 +749,40 @@ struct JNLCoreDiagnostics {
                     expectedGain.red,
                     expectedGain.green,
                     expectedGain.blue
+                )
+            )
+        }
+
+        // The outermost half cell (1.6% of a 32-cell grid): the GPU map
+        // continues the falloff to the frame edge like the CPU reference,
+        // instead of holding the edge cell's gain.
+        // Two by two pixels of the 160 × 96 frame, inside the 2.5-pixel half cell.
+        let edgeRadius = 0.0104
+        for point in [
+            NormalizedPoint(x: 1.0 / 160, y: 1.0 / 96),
+            NormalizedPoint(x: 159.0 / 160, y: 0.5),
+            NormalizedPoint(x: 0.5, y: 95.0 / 96)
+        ] {
+            let uncorrected = try await pipeline.sampleDensityReference(for: asset, at: point, sampleRadius: edgeRadius)
+            let corrected = try await pipeline.sampleDensityReference(
+                for: asset,
+                at: point,
+                flatFieldProfile: profile,
+                sampleRadius: edgeRadius
+            )
+            let expectedGain = profile.correcting(RGBValue(red: 1, green: 1, blue: 1), at: point)
+            let errors = [
+                relativeError(corrected.linearRGB.red / uncorrected.linearRGB.red, expectedGain.red),
+                relativeError(corrected.linearRGB.green / uncorrected.linearRGB.green, expectedGain.green),
+                relativeError(corrected.linearRGB.blue / uncorrected.linearRGB.blue, expectedGain.blue)
+            ]
+            try require(
+                (errors.max() ?? 1) <= 0.004,
+                String(
+                    format: "GPU 平场在画面最外半格 (%.3f, %.3f) 与 CPU 外推不一致：相对误差 %.4f",
+                    point.x,
+                    point.y,
+                    errors.max() ?? 1
                 )
             )
         }
@@ -1145,6 +1195,116 @@ struct JNLCoreDiagnostics {
             "LUT 的 DOMAIN 应作用于 LUT 查表时的 sRGB 编码值（0…2 恒等 \(wideColor)，0…1 减半 \(halfColor)）"
         )
         print("✓ LUT DOMAIN_MIN/MAX 按 sRGB 编码值换算，与 CPU 采样一致")
+    }
+
+    /// Whites, blacks and positive highlights render as the `ToneLevels`
+    /// curve; adjustments from before 0.22 keep the old brightness offset
+    /// (whites and blacks interchangeable, positive highlights ignored). The
+    /// histogram counts the encoded values on screen, not linear light.
+    private static func verifyToneLevelsAndHistogram() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("JNLToneLevels-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        // Three grey bands, left to right.
+        let bands: [UInt8] = [40, 128, 220]
+        let width = 96
+        let height = 48
+        var pixels = [UInt8](repeating: 255, count: width * height * 4)
+        for row in 0..<height {
+            for column in 0..<width {
+                let value = bands[min(2, column * 3 / width)]
+                let offset = (row * width + column) * 4
+                pixels[offset] = value
+                pixels[offset + 1] = value
+                pixels[offset + 2] = value
+            }
+        }
+        let url = folder.appendingPathComponent("bands.png")
+        try writeRGBA8PNG(pixels, width: width, height: height, to: url)
+        let pipeline = ImagePipeline()
+
+        func render(_ edit: (inout FilmAdjustments) -> Void) async throws -> (grey: [Int], frame: RenderedFrame) {
+            var adjustments = FilmAdjustments.neutral
+            edit(&adjustments)
+            let frame = try await pipeline.preview(
+                for: FilmAsset(url: url, adjustments: adjustments),
+                maxDimension: 96
+            )
+            let grey = try [1.0 / 6, 0.5, 5.0 / 6].map { Int(try sampleRGB(frame.image, x: $0, y: 0.5)[1]) }
+            return (grey, frame)
+        }
+        func expected(_ levels: ToneLevels) -> [Int] {
+            bands.map { Int((min(1, max(0, levels.apply(Double($0) / 255))) * 255).rounded()) }
+        }
+        func close(_ lhs: [Int], _ rhs: [Int], tolerance: Int = 2) -> Bool {
+            zip(lhs, rhs).allSatisfy { abs($0 - $1) <= tolerance }
+        }
+
+        let neutral = try await render { _ in }
+        try require(close(neutral.grey, bands.map(Int.init)), "中性调整不应改变灰阶：\(neutral.grey)")
+
+        let whites = try await render { $0.whites = 1 }
+        try require(
+            close(whites.grey, expected(ToneLevels(highlights: 0, whites: 1, blacks: 0))),
+            "白色色阶 +100 应按色阶曲线提亮高光：\(whites.grey)"
+        )
+        try require(
+            whites.grey[2] - neutral.grey[2] >= 25 && whites.grey[0] - neutral.grey[0] <= 3,
+            "白色色阶应主要作用于高光、几乎不动暗部：\(neutral.grey) → \(whites.grey)"
+        )
+
+        let blacks = try await render { $0.blacks = -1 }
+        try require(
+            close(blacks.grey, expected(ToneLevels(highlights: 0, whites: 0, blacks: -1))),
+            "黑色色阶 −100 应按色阶曲线压暗暗部：\(blacks.grey)"
+        )
+        try require(
+            neutral.grey[0] - blacks.grey[0] >= 15 && neutral.grey[2] - blacks.grey[2] <= 2,
+            "黑色色阶应主要作用于暗部、几乎不动高光：\(neutral.grey) → \(blacks.grey)"
+        )
+
+        let highlights = try await render { $0.highlights = 1 }
+        try require(
+            close(highlights.grey, expected(ToneLevels(highlights: 1, whites: 0, blacks: 0))),
+            "高光 +100 应提亮中高调：\(highlights.grey)"
+        )
+        try require(highlights.grey[1] - neutral.grey[1] >= 12, "高光 +100 没有提亮中间调：\(highlights.grey)")
+
+        // The curve does not clip: a highlight two stops over white stays
+        // over white when whites are lowered (it keeps its distance from the
+        // white point) instead of being cut to white first and then greyed.
+        let overexposed = try await render { $0.exposure = 2; $0.whites = -1 }
+        try require(
+            overexposed.grey[2] == 255,
+            "色阶曲线不应把超出白点的高光先截到白再压暗（\(overexposed.grey)）"
+        )
+        try require(
+            overexposed.grey[1] < 230 && overexposed.grey[1] > 150,
+            "白色色阶 −100 应压低范围内的高光（\(overexposed.grey)）"
+        )
+
+        // Photos edited before 0.22: one brightness offset, as before.
+        let legacyWhites = try await render { $0.toneModel = nil; $0.whites = 1 }
+        let legacyBlacks = try await render { $0.toneModel = nil; $0.blacks = 1 }
+        let legacyHighlights = try await render { $0.toneModel = nil; $0.highlights = 1 }
+        try require(legacyWhites.grey == legacyBlacks.grey, "旧色阶模型下白/黑色阶应保持原有的相同渲染")
+        try require(
+            legacyWhites.grey[0] - neutral.grey[0] >= 20,
+            "旧色阶模型应保持原有的整体亮度偏移：\(legacyWhites.grey)"
+        )
+        try require(!close(legacyWhites.grey, whites.grey), "旧色阶模型不应使用新的色阶曲线")
+        try require(close(legacyHighlights.grey, neutral.grey, tolerance: 0), "旧色阶模型下正的高光不应改变渲染")
+
+        // Three equal bands: the histogram peaks sit at the encoded values.
+        let red = neutral.frame.histogram.red
+        let peaks = red.indices.sorted { red[$0] > red[$1] }.prefix(3).sorted()
+        let expectedBins = bands.map { Int($0) / 4 }
+        try require(
+            zip(peaks, expectedBins).allSatisfy { abs($0 - $1) <= 1 },
+            "直方图应按显示编码值统计（峰值 \(Array(peaks))，应在 \(expectedBins) 附近）"
+        )
+        print("✓ 白/黑色阶与正向高光按色阶曲线渲染，旧照片保持原渲染；直方图按显示编码值统计")
     }
 
     /// Without sprockets the output is cut to the aperture, whose edges fall
@@ -2117,6 +2277,54 @@ struct JNLCoreDiagnostics {
         }
         guard count > 0 else { return (0, 0, 0) }
         return (sumX / Double(count) / Double(image.width), sumY / Double(count) / Double(image.height), count)
+    }
+
+    /// Spots are healed in groups whose working areas (target plus source)
+    /// overlap. Two clone spots whose sources lie far along the top and the
+    /// left edge form one group with an L-shaped working area; its bounding
+    /// box covers the whole frame. A repair elsewhere inside that box
+    /// belongs to another group and must survive.
+    private static func verifyHealGroupsKeepEachOthersRepairs() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("JNLHealGroups-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let side = 600
+        var pixels = [UInt8](repeating: 255, count: side * side * 4)
+        for row in 0..<side {
+            for column in 0..<side {
+                let offset = (row * side + column) * 4
+                let isDust = hypot(Double(column) + 0.5 - 300, Double(row) + 0.5 - 300) < 7
+                let shade: UInt8 = isDust ? 12 : 160
+                pixels[offset] = shade
+                pixels[offset + 1] = shade
+                pixels[offset + 2] = shade
+            }
+        }
+        let url = folder.appendingPathComponent("speck.png")
+        try writeRGBA8PNG(pixels, width: side, height: side, to: url)
+
+        let speck = HealSpot(
+            points: [NormalizedPoint(x: 0.5, y: 0.5)],
+            radius: 11.0 / 600,
+            source: NormalizedPoint(x: 0.56, y: 0.5)
+        )
+        let corner = NormalizedPoint(x: 0.08, y: 0.92)
+        let alongTop = HealSpot(points: [corner], radius: 0.01, source: NormalizedPoint(x: 0.92, y: 0.92), mode: .clone)
+        let alongLeft = HealSpot(points: [corner], radius: 0.01, source: NormalizedPoint(x: 0.08, y: 0.08), mode: .clone)
+        let pipeline = ImagePipeline()
+        for (label, spots) in [("先", [speck, alongTop, alongLeft]), ("后", [alongTop, alongLeft, speck])] {
+            var asset = FilmAsset(url: url)
+            asset.adjustments = .neutral
+            asset.adjustments.healSpots = spots
+            let frame = try await pipeline.preview(for: asset, maxDimension: 600)
+            let center = try sampleRGB(frame.image, x: 0.5, y: 0.5)
+            try require(
+                center[1] > 140,
+                "除尘点排在远距离仿制点之\(label)时，其修复被另一组的外接矩形覆盖回原样（中心 \(center)）"
+            )
+        }
+        print("✓ 除尘分组互不覆盖：一组的外接矩形内，其他组的修复保留")
     }
 
     /// A heal spot placed in source coordinates removes the dust in every

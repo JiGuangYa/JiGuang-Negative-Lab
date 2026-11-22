@@ -370,6 +370,8 @@ struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
     var name: String
     var createdAt: Date
     var sourceFolder: URL?
+    /// The film this roll was shot on; empty until the user picks one.
+    /// Rolls imported before 0.22 all start as "Kodak Gold 200".
     var filmStock: String
     /// One self-contained calibration for the fixed camera/light setup used by
     /// this roll. Optional keeps all pre-0.16 libraries source-compatible.
@@ -381,7 +383,7 @@ struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
         name: String,
         createdAt: Date = .now,
         sourceFolder: URL? = nil,
-        filmStock: String = "Kodak Gold 200",
+        filmStock: String = "",
         flatFieldProfile: FlatFieldProfile? = nil,
         assets: [FilmAsset] = []
     ) {

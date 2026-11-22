@@ -769,10 +769,14 @@ public enum FlatFieldCalibrator {
             height: gridHeight
         )
 
-        let residuals = zip(rawLog, lowPass).flatMap { raw, smooth in
-            [abs(raw.red - smooth.red), abs(raw.green - smooth.green), abs(raw.blue - smooth.blue)]
-        }
-        let residualTextureEV = median(residuals)
+        // Per channel, then the worst one: pooled into one median, texture
+        // in a single channel (two thirds of the values are then zero) was
+        // invisible and went into the map as an inverse gain.
+        let residualTextureEV = max(
+            median(zip(rawLog, lowPass).map { abs($0.red - $1.red) }),
+            median(zip(rawLog, lowPass).map { abs($0.green - $1.green) }),
+            median(zip(rawLog, lowPass).map { abs($0.blue - $1.blue) })
+        )
         guard residualTextureEV <= 0.35 else { throw FlatFieldCalibrationError.sceneTexture }
 
         var bytes = Data(capacity: gridWidth * gridHeight * 6)

@@ -221,7 +221,25 @@ struct JNLRenderDigest {
         } else {
             print("– 未缓存 CC0 ColorChecker 样片，跳过 colorchecker-* 场景")
         }
+        // `--legacy-tone`: render every scenario as a library saved before
+        // 0.22 holds it, to show such photos still render as they did.
+        if ProcessInfo.processInfo.environment["JNL_RENDER_PRE_022_TONE"] == "1" {
+            for index in scenarios.indices {
+                scenarios[index].asset.adjustments = try withoutToneModel(scenarios[index].asset.adjustments)
+            }
+        }
         return scenarios
+    }
+
+    /// Adjustments without a tone model, as saved before 0.22. Done through
+    /// JSON so this tool still builds against revisions without that field.
+    private static func withoutToneModel(_ adjustments: FilmAdjustments) throws -> FilmAdjustments {
+        var object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(adjustments)) as? [String: Any] ?? [:]
+        object.removeValue(forKey: "toneModel")
+        return try JSONDecoder().decode(
+            FilmAdjustments.self,
+            from: JSONSerialization.data(withJSONObject: object)
+        )
     }
 
     private static func fixedAnalysis(base: RGBValue, dense: RGBValue, sampleCount: Int) -> FilmAnalysis {
