@@ -1686,14 +1686,17 @@ actor ImagePipeline {
 
     /// White point, black point and highlight lift as one curve on
     /// sRGB-encoded values (`ToneLevels`), the same for the three channels.
-    /// The filter clips to 0...1, as the curve does.
+    /// The table spans values well outside 0...1 and the curve does not
+    /// clip, so super-whites and colours outside sRGB survive for the later
+    /// steps and for wide-gamut output, as they do without the curve.
     private func applyToneLevels(_ levels: ToneLevels, to image: CIImage) -> CIImage {
         let table = levels.lookupTable()
+        let domain = ToneLevels.lookupDomain
         return image.applyingFilter(
             "CIColorCurves",
             parameters: [
                 "inputCurvesData": table.withUnsafeBytes { Data($0) },
-                "inputCurvesDomain": CIVector(x: 0, y: 1),
+                "inputCurvesDomain": CIVector(x: domain.lowerBound, y: domain.upperBound),
                 "inputColorSpace": samplingColorSpace
             ]
         )

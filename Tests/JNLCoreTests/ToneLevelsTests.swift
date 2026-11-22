@@ -22,7 +22,8 @@ struct ToneLevelsTests {
     func whitesReachHighlightsOnly() {
         let raised = ToneLevels(highlights: 0, whites: 1, blacks: 0)
         #expect(raised.apply(0) == 0)
-        #expect(raised.apply(0.9) == 1)
+        // Past white: clips when the picture is written.
+        #expect(raised.apply(0.9) > 1)
         #expect(raised.apply(0.5) > 0.5)
         // The lift grows towards white.
         #expect(raised.apply(0.8) - 0.8 > raised.apply(0.3) - 0.3)
@@ -36,7 +37,8 @@ struct ToneLevelsTests {
     func blacksReachShadowsOnly() {
         let deepened = ToneLevels(highlights: 0, whites: 0, blacks: -1)
         #expect(deepened.apply(1) == 1)
-        #expect(deepened.apply(0.05) == 0)
+        // Below black: clips when the picture is written.
+        #expect(deepened.apply(0.05) < 0)
         #expect(deepened.apply(0.5) < 0.5)
         #expect(0.2 - deepened.apply(0.2) > 0.7 - deepened.apply(0.7))
 
@@ -76,41 +78,51 @@ struct ToneLevelsTests {
             for whites in Self.positions {
                 for blacks in Self.positions {
                     let levels = ToneLevels(highlights: highlights, whites: whites, blacks: blacks)
-                    var previous = levels.apply(0)
-                    var increased = false
-                    for step in 1...1_000 {
-                        let value = levels.apply(Double(step) / 1_000)
-                        #expect(value >= previous)
-                        #expect((0...1).contains(value))
-                        increased = increased || value > previous
+                    // Across the lookup domain, including values outside 0...1.
+                    let domain = ToneLevels.lookupDomain
+                    var previous = levels.apply(domain.lowerBound)
+                    for step in 1...4_000 {
+                        let input = domain.lowerBound
+                            + (domain.upperBound - domain.lowerBound) * Double(step) / 4_000
+                        let value = levels.apply(input)
+                        #expect(value > previous)
                         previous = value
                     }
-                    #expect(increased)
                 }
             }
         }
     }
 
-    @Test("Out-of-range and non-finite input is clipped")
+    @Test("Slider values are sanitized; out-of-range pixels keep their distance from the range")
     func inputIsSanitized() {
-        let levels = ToneLevels(highlights: 4, whites: -.infinity, blacks: .nan)
-        #expect(levels.highlights == 1)
-        #expect(levels.whites == 0)
-        #expect(levels.blacks == 0)
-        #expect(levels.apply(-0.5) == levels.apply(0))
-        #expect(levels.apply(1.5) == levels.apply(1))
-        #expect(levels.apply(.nan) == 0)
+        let sanitized = ToneLevels(highlights: 4, whites: -.infinity, blacks: .nan)
+        #expect(sanitized.highlights == 1)
+        #expect(sanitized.whites == 0)
+        #expect(sanitized.blacks == 0)
+        #expect(sanitized.apply(.nan) == 0)
+
+        // A super-white or an out-of-gamut (negative) channel is shifted
+        // with the nearest end instead of being clipped to it: wide-gamut
+        // output and later steps still see it.
+        let levels = ToneLevels(highlights: 0.5, whites: 0.4, blacks: -0.3)
+        #expect(abs(levels.apply(-0.5) - (levels.apply(0) - 0.5)) < 1e-12)
+        #expect(abs(levels.apply(1.5) - (levels.apply(1) + 0.5)) < 1e-12)
+        let neutral = ToneLevels(highlights: 0, whites: 0, blacks: 0)
+        #expect(neutral.apply(-0.25) == -0.25 && neutral.apply(1.75) == 1.75)
     }
 
-    @Test("The lookup table samples the curve at both ends")
+    @Test("The lookup table samples the curve across its extended domain")
     func lookupTableMatchesCurve() {
         let levels = ToneLevels(highlights: 0.4, whites: 0.3, blacks: -0.6)
-        let table = levels.lookupTable(count: 256)
-        #expect(table.count == 256 * 3)
-        #expect(table[0] == Float(levels.apply(0)))
-        #expect(table[255 * 3 + 2] == Float(levels.apply(1)))
-        #expect(table[128 * 3] == Float(levels.apply(128.0 / 255.0)))
-        #expect(table[128 * 3] == table[128 * 3 + 1])
+        // 4 097 samples over −1...3: every 1 024th falls on an integer.
+        let table = levels.lookupTable()
+        #expect(table.count == 4_097 * 3)
+        #expect(table[0] == Float(levels.apply(-1)))
+        #expect(table[1_024 * 3] == Float(levels.apply(0)))
+        #expect(table[1_536 * 3] == Float(levels.apply(0.5)))
+        #expect(table[2_048 * 3 + 2] == Float(levels.apply(1)))
+        #expect(table[4_096 * 3] == Float(levels.apply(3)))
+        #expect(table[1_536 * 3] == table[1_536 * 3 + 1])
     }
 
     @Test("Adjustments written before 0.22 keep the legacy tone model")

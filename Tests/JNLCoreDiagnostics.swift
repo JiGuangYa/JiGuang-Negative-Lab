@@ -1235,7 +1235,7 @@ struct JNLCoreDiagnostics {
             return (grey, frame)
         }
         func expected(_ levels: ToneLevels) -> [Int] {
-            bands.map { Int((levels.apply(Double($0) / 255) * 255).rounded()) }
+            bands.map { Int((min(1, max(0, levels.apply(Double($0) / 255))) * 255).rounded()) }
         }
         func close(_ lhs: [Int], _ rhs: [Int], tolerance: Int = 2) -> Bool {
             zip(lhs, rhs).allSatisfy { abs($0 - $1) <= tolerance }
@@ -1270,6 +1270,19 @@ struct JNLCoreDiagnostics {
             "高光 +100 应提亮中高调：\(highlights.grey)"
         )
         try require(highlights.grey[1] - neutral.grey[1] >= 12, "高光 +100 没有提亮中间调：\(highlights.grey)")
+
+        // The curve does not clip: a highlight two stops over white stays
+        // over white when whites are lowered (it keeps its distance from the
+        // white point) instead of being cut to white first and then greyed.
+        let overexposed = try await render { $0.exposure = 2; $0.whites = -1 }
+        try require(
+            overexposed.grey[2] == 255,
+            "色阶曲线不应把超出白点的高光先截到白再压暗（\(overexposed.grey)）"
+        )
+        try require(
+            overexposed.grey[1] < 230 && overexposed.grey[1] > 150,
+            "白色色阶 −100 应压低范围内的高光（\(overexposed.grey)）"
+        )
 
         // Photos edited before 0.22: one brightness offset, as before.
         let legacyWhites = try await render { $0.toneModel = nil; $0.whites = 1 }
