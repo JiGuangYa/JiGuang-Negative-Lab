@@ -667,8 +667,17 @@ struct JNLStoreDiagnostics {
         step(rollUndo) { rollStore.moveSelectionToTrash() }
         try require(rollStore.rollDensityReference(for: borderless) == nil, "删除片边画格后同卷片基应失效")
         await rollStore.selectAsset(borderless.id)
-        try await waitUntil("回收后重新选择") { rollStore.filmAnalysis?.densityStatistics?.filmBaseSource == .frameHighlight }
-        try require(rollStore.activeDensityProfile?.filmBaseOrigin == .frameHighlight, "同卷片基失效后应回到画面估计")
+        // With the roll base gone the frame is measured again: its Dmax was
+        // chosen against that base and must not outlive it. (The synthetic
+        // file shows a border of its own, which the fresh analysis finds.)
+        try await waitUntil("回收后重新分析") {
+            guard let statistics = rollStore.filmAnalysis?.densityStatistics else { return false }
+            return statistics.maximumDensityBaseLinear != expectedRoll.filmBaseLinear
+        }
+        try require(
+            rollStore.activeDensityProfile?.filmBaseOrigin != .roll,
+            "同卷片基失效后不应再按同卷片基显影"
+        )
         rollUndo.undo()
         try require(rollStore.rollDensityReference(for: borderless)?.contributingFrameCount == 2, "撤销回收后同卷片基应恢复")
         rollStore.flushPendingSave()
@@ -764,6 +773,7 @@ struct JNLStoreDiagnostics {
         try await checkSelectionFollowsTheGrid(root: root)
         try await checkSavingSurvivesFailures(root: root)
         try checkRelinkKeepsOriginalsApart(root: root)
+        try await checkSpatialToolsUseTheirOwnPreview(root: root)
         print("✓ JNL Store Diagnostics 全部通过")
     }
 
@@ -992,6 +1002,96 @@ struct JNLStoreDiagnostics {
             "检测期间选择的区域白平衡不应被除尘结果切走（现为 \(store.spatialEditingMode)）"
         )
         print("✓ 自动除尘结果不切走检测期间选择的工具")
+    }
+
+    /// Right after a selection change the previous photo's preview is still
+    /// up: a dust click on it must not edit the newly selected photo. An
+    /// automatic source that arrives after the spot was given one by hand is
+    /// dropped. Two mask controls changed in quick succession are two undo
+    /// steps.
+    @MainActor
+    private static func checkSpatialToolsUseTheirOwnPreview(root: URL) async throws {
+        let toolRoot = root.appendingPathComponent("spatial-tools", isDirectory: true)
+        try FileManager.default.createDirectory(at: toolRoot, withIntermediateDirectories: true)
+        let assets = try (1...2).map { index -> FilmAsset in
+            var asset = FilmAsset(url: try writeSampleNegative(to: toolRoot.appendingPathComponent("tool-\(index).png")))
+            asset.isConverted = true
+            return asset
+        }
+        let library = toolRoot.appendingPathComponent("library.json")
+        try JSONEncoder().encode([FilmRoll(name: "工具", sourceFolder: toolRoot, assets: assets)]).write(to: library)
+        configureEnvironment(root: toolRoot, library: library)
+        let store = LibraryStore()
+        try await waitUntil("工具图库载入") {
+            store.selectedAssetID == assets[0].id && store.previewShowsSelectedPhoto && !store.isRendering
+        }
+
+        // The click lands while the first photo is still on screen.
+        store.selectAssetWithoutWaiting(assets[1].id)
+        try require(
+            store.previewImage != nil && !store.previewShowsSelectedPhoto,
+            "切换照片后、新预览完成前，画面仍是上一张"
+        )
+        store.beginHealSpotEditing()
+        store.addHealSpot(points: [NormalizedPoint(x: 0.5, y: 0.5)])
+        try require(store.pendingHealSpots.isEmpty, "对着上一张照片的预览点按，不应给新选中的照片添加除尘点")
+        try await waitUntil("第二张预览完成") { store.previewShowsSelectedPhoto && !store.isRendering }
+        try require(
+            store.asset(id: assets[1].id)?.adjustments.resolvedHealSpots.isEmpty == true,
+            "上一张预览上的点按不应写入新照片"
+        )
+
+        // On its own preview the tool works, and a manual source wins over
+        // an automatic one that is still being searched for.
+        if store.spatialEditingMode != .healSpots { store.beginHealSpotEditing() }
+        store.addHealSpot(points: [NormalizedPoint(x: 0.5, y: 0.5)])
+        try await waitUntil("添加除尘点") { store.selectedAsset?.adjustments.resolvedHealSpots.count == 1 }
+        let spotID = try requireValue(store.selectedHealSpotID, "新除尘点应被选中")
+        store.repickSelectedHealSource()
+        let manual = NormalizedPoint(x: 0.3, y: 0.7)
+        store.setHealSpotSource(spotID, source: manual)
+        _ = try? await waitUntil("迟到的自动选源", timeout: .seconds(2)) {
+            store.selectedHealSpot?.isSourceManual == false
+        }
+        try require(
+            store.selectedHealSpot?.isSourceManual == true && store.selectedHealSpot?.source == manual,
+            "自动选源返回时不应覆盖其间手动选择的来源"
+        )
+        store.finishSpatialEditing()
+
+        // Each mask control is its own undo step.
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store.undoManager = undo
+        step(undo) { store.addRadialLocalAdjustment() }
+        let initialMask = try requireValue(store.selectedLocalAdjustment, "缺少径向蒙版")
+        try require(
+            initialMask.tone.exposure != 0.6 && initialMask.tone.contrast != 0.3,
+            "诊断取值应不同于蒙版默认值"
+        )
+        step(undo) {
+            store.setLocalExposure(0.4)
+            store.setLocalExposure(0.6)
+        }
+        step(undo) { store.setLocalContrast(0.3) }
+        let mask = try requireValue(store.selectedLocalAdjustment, "缺少径向蒙版")
+        try require(mask.tone.exposure == 0.6 && mask.tone.contrast == 0.3, "蒙版曝光与对比度未写入")
+        // Undo may deselect the mask; read it from the photo.
+        func storedMask() -> RadialLocalAdjustment? {
+            store.selectedAsset?.adjustments.resolvedLocalAdjustments.first
+        }
+        undo.undo()
+        try require(
+            storedMask()?.tone.exposure == 0.6 && storedMask()?.tone.contrast == initialMask.tone.contrast,
+            "紧接着调整的另一个蒙版控件应是独立的一步撤销（曝光 \(storedMask()?.tone.exposure ?? -1)，对比度 \(storedMask()?.tone.contrast ?? -1)）"
+        )
+        undo.undo()
+        try require(
+            storedMask()?.tone.exposure == initialMask.tone.exposure,
+            "同一控件的连续拖动应合并为一步"
+        )
+        try await waitUntil("工具诊断渲染结束") { !store.isRendering }
+        print("✓ 空间工具只接受当前照片自己的预览；手动选源不被迟到的自动选源覆盖；蒙版各控件分别撤销")
     }
 
     /// Edits whose write failed are written when quitting; a batch saves as

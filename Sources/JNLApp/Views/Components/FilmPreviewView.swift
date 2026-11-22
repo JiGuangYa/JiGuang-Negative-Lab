@@ -15,6 +15,9 @@ private final class PreviewViewportState {
     /// Read only by pan clamping and the zoom-detail task, never by a view
     /// body, so it is not observed.
     @ObservationIgnored var fittedSize: CGSize = .zero
+    /// The fitted long edge in 64 pt steps. Observed, unlike `fittedSize`:
+    /// a window that grows while zoomed in needs a larger detail render.
+    var fittedLongEdgeStep = 0
 
     /// Keeps the zoomed photo covering its fitted frame so it can never be
     /// dragged or scrolled out of view.
@@ -61,7 +64,11 @@ struct FilmPreviewView: View {
         }
         // Sharper zoom: once the zoom settles, ask for a render whose pixels
         // match what is on screen (bounded in the store); drop it at fit.
-        .task(id: DetailRequest(zoom: viewport.zoomScale, preview: store.previewImage.map(ObjectIdentifier.init))) {
+        .task(id: DetailRequest(
+            zoom: viewport.zoomScale,
+            preview: store.previewImage.map(ObjectIdentifier.init),
+            fittedLongEdgeStep: viewport.fittedLongEdgeStep
+        )) {
             let zoom = viewport.zoomScale
             guard zoom > 1.25 else {
                 store.clearDetailPreview()
@@ -128,27 +135,32 @@ struct FilmPreviewView: View {
                             }
                         }
 
-                        if store.spatialEditingMode == .colorChecker {
-                            ColorCheckerOverlay(canvas: fittedSize, corners: $store.colorCheckerCorners)
-                        }
-
-                        if store.spatialEditingMode == .straightenLine {
-                            StraightenLineOverlay(canvas: fittedSize) { dx, dy in
-                                store.applyStraightenLine(dx: dx, dy: dy)
+                        // Tools draw on, and take their coordinates from, the
+                        // selected photo's own preview; right after a
+                        // selection change the previous photo is still shown.
+                        if store.previewShowsSelectedPhoto {
+                            if store.spatialEditingMode == .colorChecker {
+                                ColorCheckerOverlay(canvas: fittedSize, corners: $store.colorCheckerCorners)
                             }
-                        }
 
-                        if store.spatialEditingMode == .healSpots {
-                            HealSpotOverlay(canvas: fittedSize, zoom: viewport.zoomScale)
-                        }
+                            if store.spatialEditingMode == .straightenLine {
+                                StraightenLineOverlay(canvas: fittedSize) { dx, dy in
+                                    store.applyStraightenLine(dx: dx, dy: dy)
+                                }
+                            }
 
-                        if store.spatialEditingMode == .crop, store.renderedPreviewGeometry.isCropFrame {
-                            CropOverlay(canvas: fittedSize)
-                        }
+                            if store.spatialEditingMode == .healSpots {
+                                HealSpotOverlay(canvas: fittedSize, zoom: viewport.zoomScale)
+                            }
 
-                        if let adjustment = store.selectedLocalAdjustment,
-                           store.spatialEditingMode == .radialMask {
-                            radialMaskGuide(adjustment, canvas: fittedSize)
+                            if store.spatialEditingMode == .crop, store.renderedPreviewGeometry.isCropFrame {
+                                CropOverlay(canvas: fittedSize)
+                            }
+
+                            if let adjustment = store.selectedLocalAdjustment,
+                               store.spatialEditingMode == .radialMask {
+                                radialMaskGuide(adjustment, canvas: fittedSize)
+                            }
                         }
 
                         if let correction = store.selectedAsset?.adjustments.neutralWhiteBalance,
@@ -199,6 +211,8 @@ struct FilmPreviewView: View {
                 .shadow(color: .black.opacity(0.48), radius: 18, y: 7)
                 .onChange(of: fittedSize, initial: true) { _, size in
                     viewport.fittedSize = size
+                    let step = Int((max(size.width, size.height) / 64).rounded(.up))
+                    if viewport.fittedLongEdgeStep != step { viewport.fittedLongEdgeStep = step }
                     viewport.panOffset = viewport.clampedPan(viewport.panOffset)
                     viewport.committedPanOffset = viewport.panOffset
                 }
@@ -240,6 +254,9 @@ struct FilmPreviewView: View {
     }
 
     private func handlePreviewTap(_ location: CGPoint, canvas: CGSize) {
+        // Until the selected photo's own preview is up, the picture on
+        // screen is the previous photo's.
+        guard store.previewShowsSelectedPhoto else { return }
         guard store.spatialEditingMode == .neutralWhiteBalance
                 || store.spatialEditingMode == .densityFilmBase
                 || store.spatialEditingMode == .densityMaximum else { return }
@@ -1071,6 +1088,7 @@ struct FilmPreviewView: View {
 private struct DetailRequest: Equatable {
     var zoom: CGFloat
     var preview: ObjectIdentifier?
+    var fittedLongEdgeStep: Int
 }
 
 /// Delivers scroll-wheel and trackpad scroll events that land on the preview.

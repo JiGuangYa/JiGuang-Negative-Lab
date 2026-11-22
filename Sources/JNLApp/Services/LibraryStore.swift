@@ -230,6 +230,15 @@ final class LibraryStore {
         // Any new or cleared preview supersedes a sharper zoom render.
         didSet { if previewImage !== oldValue { clearDetailPreview() } }
     }
+    /// The photo `previewImage` shows. After a selection change the previous
+    /// photo's preview stays up until the new one has rendered.
+    private(set) var previewAssetID: UUID?
+    /// False while the preview still shows the previously selected photo.
+    /// Clicks and drags on the picture then point at that photo and must
+    /// not edit the newly selected one.
+    var previewShowsSelectedPhoto: Bool {
+        previewImage != nil && previewAssetID == selectedAssetID
+    }
     /// Higher-resolution render of `previewImage` for zoomed inspection.
     private(set) var detailPreviewImage: NSImage?
     var histogram: HistogramData = .empty
@@ -1680,7 +1689,8 @@ final class LibraryStore {
             let asset = selectedAsset,
             asset.isConverted,
             selectedSection != .trash,
-            spatialEditingMode == .neutralWhiteBalance
+            spatialEditingMode == .neutralWhiteBalance,
+            previewShowsSelectedPhoto
         else { return }
         whiteBalanceTask?.cancel()
         whiteBalanceSampleGeneration &+= 1
@@ -3213,6 +3223,7 @@ final class LibraryStore {
                 }
             }
             previewImage = NSImage(cgImage: frame.image, size: .zero)
+            previewAssetID = asset.id
             renderedPreviewGeometry = PreviewRenderGeometry(
                 isOriginal: isShowingOriginal,
                 adjustments: renderAsset.adjustments,
@@ -3271,6 +3282,7 @@ final class LibraryStore {
             guard generation == previewGeneration, asset.id == selectedAssetID else { return }
             showingError = error.localizedDescription
             previewImage = nil
+            previewAssetID = nil
         }
     }
 
@@ -3445,7 +3457,10 @@ final class LibraryStore {
         schedulePreviewRender()
     }
 
+    /// `control` names the calling setter, so a drag of one control is one
+    /// undo step and the next control starts its own, even right after.
     private func updateSelectedLocalAdjustment(
+        control: String = #function,
         _ mutation: (inout RadialLocalAdjustment) -> Void
     ) {
         guard let selectedLocalAdjustmentID, let selectedAssetID,
@@ -3456,7 +3471,10 @@ final class LibraryStore {
         mutation(&proposed)
         // A click on a mask handle without movement is not an edit.
         guard !proposed.clamped.isApproximatelyEqual(to: current.clamped) else { return }
-        guard registerUndo("调整径向蒙版", coalescing: "local|\(selectedAssetID)|\(selectedLocalAdjustmentID)") else { return }
+        guard registerUndo(
+            "调整径向蒙版",
+            coalescing: "local|\(selectedAssetID)|\(selectedLocalAdjustmentID)|\(control)"
+        ) else { return }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             var entries = asset.adjustments.resolvedLocalAdjustments
@@ -3572,6 +3590,7 @@ final class LibraryStore {
         invalidateDensityReferenceSampling()
         invalidatePreviewRendering()
         previewImage = nil
+        previewAssetID = nil
         histogram = .empty
         metadata = ImageMetadata()
         filmAnalysis = nil
@@ -5747,7 +5766,8 @@ extension LibraryStore {
     /// Adds a spot (one point) or brush stroke (several points, source
     /// coordinates) and picks its source from the surroundings.
     func addHealSpot(points: [NormalizedPoint]) {
-        guard spatialEditingMode == .healSpots, let asset = selectedAsset, !points.isEmpty else { return }
+        guard spatialEditingMode == .healSpots, previewShowsSelectedPhoto,
+              let asset = selectedAsset, !points.isEmpty else { return }
         guard asset.adjustments.resolvedHealSpots.count + pendingHealSpots.count < HealSpot.maximumCount else {
             statusMessage = "每张最多 \(HealSpot.maximumCount) 处除尘"
             return
@@ -5865,6 +5885,11 @@ extension LibraryStore {
                 if selectedAssetID == asset.id { statusMessage = "附近没有更合适的取样区域" }
                 return
             }
+            // The spot was moved, resized, given a source by hand, undone or
+            // deleted while the search ran: the answer is for a spot that
+            // no longer exists as asked.
+            guard self.asset(withID: asset.id)?.adjustments.resolvedHealSpots
+                .first(where: { $0.id == spot.id }) == spot else { return }
             updateHealSpot(spot.id, actionName: "自动选源") { stored in
                 stored.source = suggested
                 stored.isSourceManual = false
