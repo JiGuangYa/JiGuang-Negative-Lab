@@ -2436,17 +2436,27 @@ private final class HealProcessorKernel: CIImageProcessorKernel {
                 pixels: pixels
             )
             HealSpotRenderer.apply(cluster.spots, to: &raster)
-            let overlap = bounds.intersection(outputRegion)
-            let overlapMinX = Int(overlap.minX.rounded())
-            let overlapMinY = Int(overlap.minY.rounded())
-            let overlapWidth = Int(overlap.width.rounded())
+            // Write back only what this cluster's spots repaired. Its
+            // bounds also span the way to each source and, for several
+            // spots, their bounding box: copying all of it would put the
+            // unhealed scan back over another cluster's repair inside it.
+            // Clusters never share a target, so these writes cannot clash.
             raster.pixels.withUnsafeBufferPointer { buffer in
                 guard let base = buffer.baseAddress else { return }
-                for y in overlapMinY..<(overlapMinY + Int(overlap.height.rounded())) {
-                    let row = outputMinY + outputHeight - 1 - y
-                    let from = ((y - minY) * width + (overlapMinX - minX)) * 4
-                    (outputBase + row * outputStride + (overlapMinX - outputMinX) * 4)
-                        .update(from: base + from, count: overlapWidth * 4)
+                for spot in cluster.spots {
+                    let overlap = rect(spot.targetBounds, origin: origin)
+                        .intersection(bounds)
+                        .intersection(outputRegion)
+                    guard !overlap.isNull, overlap.width >= 1, overlap.height >= 1 else { continue }
+                    let overlapMinX = Int(overlap.minX.rounded())
+                    let overlapMinY = Int(overlap.minY.rounded())
+                    let overlapWidth = Int(overlap.width.rounded())
+                    for y in overlapMinY..<(overlapMinY + Int(overlap.height.rounded())) {
+                        let row = outputMinY + outputHeight - 1 - y
+                        let from = ((y - minY) * width + (overlapMinX - minX)) * 4
+                        (outputBase + row * outputStride + (overlapMinX - outputMinX) * 4)
+                            .update(from: base + from, count: overlapWidth * 4)
+                    }
                 }
             }
         }

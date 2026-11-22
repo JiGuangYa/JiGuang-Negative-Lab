@@ -186,6 +186,7 @@ struct JNLCoreDiagnostics {
         try await verifyLongEdgeExport()
         try await verifyGeometryCorrectionAlignment()
         try await verifyDustRemovalAndCrop()
+        try await verifyHealGroupsKeepEachOthersRepairs()
         try await verifyCropWithFilmEdge()
         try await verifyHealParityAcrossSizes()
         try await verifyColorChartCalibrationParity()
@@ -2215,6 +2216,54 @@ struct JNLCoreDiagnostics {
         }
         guard count > 0 else { return (0, 0, 0) }
         return (sumX / Double(count) / Double(image.width), sumY / Double(count) / Double(image.height), count)
+    }
+
+    /// Spots are healed in groups whose working areas (target plus source)
+    /// overlap. Two clone spots whose sources lie far along the top and the
+    /// left edge form one group with an L-shaped working area; its bounding
+    /// box covers the whole frame. A repair elsewhere inside that box
+    /// belongs to another group and must survive.
+    private static func verifyHealGroupsKeepEachOthersRepairs() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("JNLHealGroups-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let side = 600
+        var pixels = [UInt8](repeating: 255, count: side * side * 4)
+        for row in 0..<side {
+            for column in 0..<side {
+                let offset = (row * side + column) * 4
+                let isDust = hypot(Double(column) + 0.5 - 300, Double(row) + 0.5 - 300) < 7
+                let shade: UInt8 = isDust ? 12 : 160
+                pixels[offset] = shade
+                pixels[offset + 1] = shade
+                pixels[offset + 2] = shade
+            }
+        }
+        let url = folder.appendingPathComponent("speck.png")
+        try writeRGBA8PNG(pixels, width: side, height: side, to: url)
+
+        let speck = HealSpot(
+            points: [NormalizedPoint(x: 0.5, y: 0.5)],
+            radius: 11.0 / 600,
+            source: NormalizedPoint(x: 0.56, y: 0.5)
+        )
+        let corner = NormalizedPoint(x: 0.08, y: 0.92)
+        let alongTop = HealSpot(points: [corner], radius: 0.01, source: NormalizedPoint(x: 0.92, y: 0.92), mode: .clone)
+        let alongLeft = HealSpot(points: [corner], radius: 0.01, source: NormalizedPoint(x: 0.08, y: 0.08), mode: .clone)
+        let pipeline = ImagePipeline()
+        for (label, spots) in [("先", [speck, alongTop, alongLeft]), ("后", [alongTop, alongLeft, speck])] {
+            var asset = FilmAsset(url: url)
+            asset.adjustments = .neutral
+            asset.adjustments.healSpots = spots
+            let frame = try await pipeline.preview(for: asset, maxDimension: 600)
+            let center = try sampleRGB(frame.image, x: 0.5, y: 0.5)
+            try require(
+                center[1] > 140,
+                "除尘点排在远距离仿制点之\(label)时，其修复被另一组的外接矩形覆盖回原样（中心 \(center)）"
+            )
+        }
+        print("✓ 除尘分组互不覆盖：一组的外接矩形内，其他组的修复保留")
     }
 
     /// A heal spot placed in source coordinates removes the dust in every
