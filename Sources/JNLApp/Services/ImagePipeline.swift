@@ -1950,6 +1950,9 @@ actor ImagePipeline {
             )
         )
 
+        // Count the encoded values the preview shows. In linear light middle
+        // grey sits a fifth of the way along and every normal exposure reads
+        // as underexposed.
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
         context.render(
             scaled,
