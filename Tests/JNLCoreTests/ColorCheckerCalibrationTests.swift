@@ -168,6 +168,20 @@ struct ColorCheckerCalibrationTests {
         ]
         let fallback = ColorChecker.patchCenters(corners: degenerate)
         #expect(fallback.count == 24 && fallback.allSatisfy { $0.x.isFinite && $0.y.isFinite })
+
+        // Three corners in a line with the fourth below: the projection is
+        // finite but folds the grid; the corners are spaced evenly instead,
+        // so the bottom row still runs between the two bottom handles.
+        let folded = [
+            NormalizedPoint(x: 0.2, y: 0.3), NormalizedPoint(x: 0.5, y: 0.3),
+            NormalizedPoint(x: 0.8, y: 0.3), NormalizedPoint(x: 0.5, y: 0.7)
+        ]
+        let spaced = ColorChecker.patchCenters(corners: folded)
+        #expect(abs(spaced[20].x - (0.5 + 0.3 * 0.4)) < 1e-12 && abs(spaced[20].y - (0.7 - 0.4 * 0.4)) < 1e-12)
+        // Crossed-over corners are not a chart either.
+        let crossed = [corners[0], corners[2], corners[1], corners[3]]
+        let crossedCenters = ColorChecker.patchCenters(corners: crossed)
+        #expect(crossedCenters.count == 24 && crossedCenters.allSatisfy { $0.x.isFinite && $0.y.isFinite })
     }
 
     @Test("Calibration fixes crosstalk on the chart and on colours it never saw")

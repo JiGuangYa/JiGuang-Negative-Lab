@@ -53,12 +53,29 @@ public enum ColorChecker {
     /// the neighbouring row.
     public static func patchCenters(corners: [NormalizedPoint]) -> [NormalizedPoint] {
         guard corners.count == 4 else { return [] }
+        // A chart is seen as a convex quadrilateral. Corners that are
+        // crossed over or have three in a line give a projection that folds
+        // the grid onto a line; space those evenly instead.
+        guard isConvexQuadrilateral(corners) else { return evenlySpacedCenters(corners: corners) }
         let projected = projectedCenters(corners: corners)
-        if projected.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) {
-            return projected
+        return projected.allSatisfy { $0.x.isFinite && $0.y.isFinite }
+            ? projected
+            : evenlySpacedCenters(corners: corners)
+    }
+
+    /// All four turns go the same way and none is (nearly) straight.
+    static func isConvexQuadrilateral(_ corners: [NormalizedPoint]) -> Bool {
+        guard corners.count == 4 else { return false }
+        var sign = 0.0
+        for index in 0..<4 {
+            let a = corners[index]
+            let b = corners[(index + 1) % 4]
+            let c = corners[(index + 2) % 4]
+            let cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)
+            guard cross.isFinite, abs(cross) > 1e-9 else { return false }
+            if sign == 0 { sign = cross } else if (cross > 0) != (sign > 0) { return false }
         }
-        // Corners that span no quadrilateral (three in a line).
-        return evenlySpacedCenters(corners: corners)
+        return true
     }
 
     private static func projectedCenters(corners: [NormalizedPoint]) -> [NormalizedPoint] {

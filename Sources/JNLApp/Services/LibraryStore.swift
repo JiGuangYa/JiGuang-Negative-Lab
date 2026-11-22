@@ -99,6 +99,19 @@ struct PreviewRenderGeometry: Equatable {
     }
 }
 
+/// How a rendered preview is turned, for `previewShowsSelectedPhoto`.
+private struct PreviewOrientation: Equatable {
+    var quarterTurns = 0
+    var isFlipped = false
+
+    init() {}
+
+    init(_ adjustments: FilmAdjustments) {
+        quarterTurns = ((adjustments.rotationQuarterTurns ?? 0) % 4 + 4) % 4
+        isFlipped = adjustments.isHorizontallyFlipped == true
+    }
+}
+
 /// Where a library store keeps its catalog and side files. Each path can be
 /// overridden through the environment (QA and diagnostics); side files
 /// otherwise sit next to the catalog in Application Support.
@@ -233,11 +246,17 @@ final class LibraryStore {
     /// The photo `previewImage` shows. After a selection change the previous
     /// photo's preview stays up until the new one has rendered.
     private(set) var previewAssetID: UUID?
-    /// False while the preview still shows the previously selected photo.
-    /// Clicks and drags on the picture then point at that photo and must
-    /// not edit the newly selected one.
+    /// Quarter turns and flip the preview on screen was rendered with.
+    @ObservationIgnored private var previewOrientation = PreviewOrientation()
+    /// False while the preview still shows the previously selected photo,
+    /// or this photo before a rotation or flip that has not rendered yet.
+    /// Clicks and drags on the picture then point at something else than
+    /// the coordinates say and must not edit the photo.
     var previewShowsSelectedPhoto: Bool {
-        previewImage != nil && previewAssetID == selectedAssetID
+        guard previewImage != nil, previewAssetID == selectedAssetID, let asset = selectedAsset else {
+            return false
+        }
+        return previewOrientation == PreviewOrientation(previewRenderVariant(of: asset).asset.adjustments)
     }
     /// Higher-resolution render of `previewImage` for zoomed inspection.
     private(set) var detailPreviewImage: NSImage?
@@ -389,6 +408,9 @@ final class LibraryStore {
     /// Edits not yet written to `library.json`: a save is pending, or the
     /// last write failed. Cleared only by a successful write.
     @ObservationIgnored private(set) var hasUnwrittenLibraryChanges = false
+    /// The catalog on disk was read (or there was none yet) when this
+    /// session started. False for the whole session after a load failure.
+    @ObservationIgnored private var didReadLibraryIntact = false
     /// Kept while write-protected so the recovery alert can be reopened.
     private var libraryRecoveryInfo: LibraryLoadFailure?
     @ObservationIgnored private var isLoadingExportQueue = false
@@ -889,8 +911,21 @@ final class LibraryStore {
             if selectedAssetID == nil { clearPreview(message: emptyMessage) }
             return
         }
-        guard selectedAssetID == firstID, selectedAssetIDs == [firstID] else { return }
-        await selectAsset(firstID)
+        await previewAfterLoading(firstID)
+    }
+
+    /// The first photo is previewed once thumbnails are in. Another photo
+    /// picked meanwhile has rendered its own preview; a multiple selection
+    /// that still leads with the first photo (Select All) is kept and only
+    /// needs the preview.
+    private func previewAfterLoading(_ firstID: UUID) async {
+        guard selectedAssetID == firstID else { return }
+        if selectedAssetIDs == [firstID] {
+            await selectAsset(firstID)
+        } else {
+            syncActiveDevelopmentPreset()
+            await renderSelectedPreview()
+        }
     }
 
     func selectSection(_ section: LibrarySection) async {
@@ -2598,7 +2633,12 @@ final class LibraryStore {
         // Originals first, so a strip's frames find their strip below. Each
         // distinct old location is one original, in roll order.
         var originals: [URL] = []
-        for asset in assets where !asset.isVirtualFrame {
+        let ids = Set(assets.map(\.id))
+        for asset in assets {
+            // Frames whose strip record is no longer in the roll still stand
+            // for a file of their own and compete for it like an original.
+            let hasParentInRoll = asset.sourceAssetID.map(ids.contains) == true
+            guard !asset.isVirtualFrame || !hasParentInRoll else { continue }
             let oldURL = asset.url.standardizedFileURL
             if !originals.contains(oldURL) { originals.append(oldURL) }
         }
@@ -2630,12 +2670,6 @@ final class LibraryStore {
                 replacementByAssetID[asset.id] = parent
             } else if let known = replacementByOldURL[asset.url.standardizedFileURL] {
                 replacementByAssetID[asset.id] = known
-            } else if let free = (candidatesByName[asset.sourceFilename.lowercased()] ?? [])
-                .first(where: { !used.contains($0) }) {
-                // Frames whose strip is no longer in the roll share one file.
-                used.insert(free)
-                replacementByOldURL[asset.url.standardizedFileURL] = free
-                replacementByAssetID[asset.id] = free
             }
         }
         return replacementByAssetID
@@ -3224,6 +3258,7 @@ final class LibraryStore {
             }
             previewImage = NSImage(cgImage: frame.image, size: .zero)
             previewAssetID = asset.id
+            previewOrientation = PreviewOrientation(renderAsset.adjustments)
             renderedPreviewGeometry = PreviewRenderGeometry(
                 isOriginal: isShowingOriginal,
                 adjustments: renderAsset.adjustments,
@@ -3577,7 +3612,7 @@ final class LibraryStore {
             await loadThumbnails()
             guard selectedAssetID == firstID else { return }
             if let firstID {
-                await selectAsset(firstID)
+                await previewAfterLoading(firstID)
             } else {
                 clearPreview(message: selectedSection == .trash ? "回收站为空" : "这个相簿暂时没有照片")
             }
@@ -4454,11 +4489,13 @@ final class LibraryStore {
         let url = libraryURL
         guard FileManager.default.fileExists(atPath: url.path) else {
             rolls = []
+            didReadLibraryIntact = true
             return
         }
         do {
             let data = try Data(contentsOf: url)
             var loaded = try JSONDecoder().decode([FilmRoll].self, from: data)
+            didReadLibraryIntact = true
             // Analyses and flat-field maps saved before the Core Image
             // row-order fix are mirrored; the backup keeps the file as read.
             var upgradedAnything = false
@@ -4592,6 +4629,9 @@ final class LibraryStore {
 
     private func writeLibrary() {
         pendingSaveTask = nil
+        // Also for callers that write directly (restoring a backup, starting
+        // a new library): a failed write is tried again when quitting.
+        hasUnwrittenLibraryChanges = true
         guard !isLibraryWriteProtected else {
             hasUnsavedReadOnlyChanges = true
             return
@@ -4602,8 +4642,11 @@ final class LibraryStore {
             let data = try encoder.encode(rolls)
             try data.write(to: libraryURL, options: .atomic)
             hasUnwrittenLibraryChanges = false
-            // A session left open for days still gets its daily backup.
-            backUpLibraryIfNeeded(data)
+            // A session left open for days still gets its daily backup. Not
+            // after a library that could not be read: the backup may be the
+            // only readable copy, and "start a new library" must not replace
+            // it with an empty one.
+            if didReadLibraryIntact { backUpLibraryIfNeeded(data) }
         } catch {
             showingError = "图库保存失败：\(error.localizedDescription)"
         }
@@ -5514,6 +5557,7 @@ extension LibraryStore {
     /// stores the fitted calibration on the selected frame.
     func applyColorCheckerCalibration() {
         guard spatialEditingMode == .colorChecker,
+              previewShowsSelectedPhoto,
               let asset = selectedAsset,
               colorCheckerCorners.count == 4,
               !isCalibratingColorChecker else { return }

@@ -1041,6 +1041,12 @@ struct JNLStoreDiagnostics {
             "上一张预览上的点按不应写入新照片"
         )
 
+        // The same photo turned, before the turned preview is up: the
+        // picture on screen no longer matches the coordinates.
+        store.rotateSelection(clockwise: true)
+        try require(!store.previewShowsSelectedPhoto, "旋转后、新预览完成前不应接受空间输入")
+        try await waitUntil("旋转后的预览") { store.previewShowsSelectedPhoto && !store.isRendering }
+
         // On its own preview the tool works, and a manual source wins over
         // an automatic one that is still being searched for.
         if store.spatialEditingMode != .healSpots { store.beginHealSpotEditing() }
@@ -1253,6 +1259,18 @@ struct JNLStoreDiagnostics {
             "两个子文件夹的同名原片应各自匹配到自己的文件夹"
         )
 
+        // Frames whose strip record is gone stand for a file of their own:
+        // the file from b goes to them, not to the original from a.
+        var orphan = FilmAsset(url: old.appendingPathComponent("b/DSC_0001.NEF"))
+        orphan.sourceCrop = NormalizedRect(x: 0.5, y: 0, width: 0.5, height: 1)
+        orphan.sourceAssetID = UUID()
+        orphan.sourceFrameIndex = 2
+        result = LibraryStore.relinkedSources(for: [first, orphan], among: onlyB)
+        try require(
+            result[orphan.id] == onlyB[0] && result[first.id] == nil,
+            "长条记录已不在本卷的虚拟画格应按自己的原片参与配对"
+        )
+
         // No folder to tell them apart: each still gets its own file.
         let flat = [new.appendingPathComponent("x/DSC_0001.NEF"), new.appendingPathComponent("y/DSC_0001.NEF")]
         result = LibraryStore.relinkedSources(for: assets, among: flat)
@@ -1336,6 +1354,16 @@ struct JNLStoreDiagnostics {
             store.selectedAssetIDs == [first.assets[0].id, first.assets[2].id],
             "胶卷载入缩略图期间建立的多选不应被压成单选（现为 \(store.selectedAssetIDs.count) 张）"
         )
+
+        // Select All while a roll's thumbnails load keeps every photo and
+        // still gets the first one's preview.
+        let reopening = Task { await store.selectRoll(second.id) }
+        try await yieldUntil("再次切换胶卷") { store.selectedRollID == second.id && store.selectedSection == .roll }
+        store.selectAllVisible()
+        await reopening.value
+        try require(store.selectedAssetIDs.count == 3, "载入期间的全选不应被压成单选")
+        try await waitUntil("载入期间全选后的预览") { store.previewShowsSelectedPhoto && !store.isRendering }
+        await store.selectRoll(first.id)
 
         // Deselecting the only selected photo leaves nothing to act on.
         await store.selectAsset(first.assets[0].id)

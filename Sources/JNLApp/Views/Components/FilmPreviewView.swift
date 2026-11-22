@@ -164,6 +164,7 @@ struct FilmPreviewView: View {
                         }
 
                         if let correction = store.selectedAsset?.adjustments.neutralWhiteBalance,
+                           store.previewShowsSelectedPhoto,
                            store.spatialEditingMode != .radialMask,
                            store.spatialEditingMode != .healSpots,
                            store.spatialEditingMode != .crop {
@@ -171,6 +172,7 @@ struct FilmPreviewView: View {
                         }
 
                         if let asset = store.selectedAsset,
+                           store.previewShowsSelectedPhoto,
                            store.spatialEditingMode != .radialMask,
                            store.spatialEditingMode != .healSpots,
                            store.spatialEditingMode != .crop,
@@ -427,6 +429,8 @@ struct FilmPreviewView: View {
     private var analysisGuideRect: NormalizedRect? {
         guard
             store.showFilmAnalysisOverlay,
+            // Drawn on, and dragged against, this photo's own picture.
+            store.previewShowsSelectedPhoto,
             store.selectedAsset?.adjustments.preserveSprockets == true,
             let analysis = store.filmAnalysis,
             let adjustments = store.selectedAsset?.adjustments
