@@ -81,6 +81,33 @@ enum UpdateInstaller {
         return StagedUpdate(manifest: manifest, bundleURL: bundleURL)
     }
 
+    /// Checked again right before the swap. The staged bundle has sat in the
+    /// caches folder since it was verified, possibly for days, and macOS or
+    /// a cleaning tool may purge that folder piecemeal: a bundle that lost
+    /// files would replace a working app with one that cannot launch.
+    static func isStillInstallable(
+        _ update: StagedUpdate,
+        bundleIdentifier: String,
+        teamIdentifier: String?
+    ) -> Bool {
+        guard let info = infoDictionary(of: update.bundleURL),
+              info["CFBundleIdentifier"] as? String == bundleIdentifier,
+              (info["CFBundleVersion"] as? String).flatMap(Int.init) == update.manifest.build else {
+            return false
+        }
+        return hasValidCodeSignature(update.bundleURL, teamIdentifier: teamIdentifier)
+    }
+
+    /// The app at `appURL` was replaced while this copy ran (a manual
+    /// install, a management tool) by a build at least as new as `update`.
+    /// Installing the staged one then would be a downgrade.
+    static func isSuperseded(_ update: StagedUpdate, byAppAt appURL: URL) -> Bool {
+        guard let installed = (infoDictionary(of: appURL)?["CFBundleVersion"] as? String).flatMap(Int.init) else {
+            return false
+        }
+        return installed >= update.manifest.build
+    }
+
     /// Reads Info.plist from disk. `Bundle(url:)` caches by path and would
     /// answer for whichever app was unpacked into the same folder before.
     static func infoDictionary(of bundleURL: URL) -> [String: Any]? {
