@@ -132,9 +132,17 @@ struct ExportQueueDocument: Codable, Hashable, Sendable {
 
     /// A render interrupted by an app quit is safe to resume from its immutable
     /// asset/look snapshot. A partially written destination is replaced first.
-    mutating func recoverInterruptedJobs() {
+    /// A job the user had already cancelled when the app quit stays
+    /// cancelled instead of exporting after all.
+    mutating func recoverInterruptedJobs(now: Date = .now) {
         for index in jobs.indices where jobs[index].status == .running {
-            jobs[index].prepareForRetry()
+            if jobs[index].cancellationRequested {
+                jobs[index].status = .cancelled
+                jobs[index].finishedAt = now
+                jobs[index].cancellationRequested = false
+            } else {
+                jobs[index].prepareForRetry()
+            }
         }
     }
 }

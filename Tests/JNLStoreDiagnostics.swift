@@ -762,6 +762,8 @@ struct JNLStoreDiagnostics {
         try await checkFlatFieldRowFixMigration(root: root)
         try await checkToneModelAdoption(root: root)
         try await checkSelectionFollowsTheGrid(root: root)
+        try await checkSavingSurvivesFailures(root: root)
+        try checkRelinkKeepsOriginalsApart(root: root)
         print("✓ JNL Store Diagnostics 全部通过")
     }
 
@@ -990,6 +992,175 @@ struct JNLStoreDiagnostics {
             "检测期间选择的区域白平衡不应被除尘结果切走（现为 \(store.spatialEditingMode)）"
         )
         print("✓ 自动除尘结果不切走检测期间选择的工具")
+    }
+
+    /// Edits whose write failed are written when quitting; a batch saves as
+    /// it goes; a long session refreshes the backup; unreadable side files
+    /// are kept before a save can replace them; a job cancelled before a
+    /// quit stays cancelled; a job queued before a relink exports from the
+    /// new location; new rolls name no film.
+    @MainActor
+    private static func checkSavingSurvivesFailures(root: URL) async throws {
+        let fileManager = FileManager.default
+        let saveRoot = root.appendingPathComponent("saving", isDirectory: true)
+        let libraryFolder = saveRoot.appendingPathComponent("library", isDirectory: true)
+        let exports = saveRoot.appendingPathComponent("exports", isDirectory: true)
+        try fileManager.createDirectory(at: libraryFolder, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: exports, withIntermediateDirectories: true)
+        let assets = try (1...6).map { index in
+            FilmAsset(url: try writeSampleNegative(to: saveRoot.appendingPathComponent("frame-\(index).png")))
+        }
+        try require(FilmRoll(name: "新胶卷").filmStock.isEmpty, "新胶卷不应默认标记为某种胶片")
+        try require(
+            !ExportMetadata(title: "t", rating: 0, colorLabel: 0, filmStock: "", rollName: "卷").keywords
+                .contains(where: { $0.contains("Kodak") }),
+            "未指定型号时不应写入胶片关键词"
+        )
+        let library = libraryFolder.appendingPathComponent("library.json")
+        try JSONEncoder().encode([FilmRoll(name: "保存", sourceFolder: saveRoot, assets: assets)]).write(to: library)
+
+        // Side files that cannot be read, and a job cancelled before a quit.
+        configureEnvironment(root: saveRoot, library: library)
+        let sideFiles = ["presets.json", "templates.json", "looks.json"]
+        for name in sideFiles {
+            try Data("{ not json".utf8).write(to: saveRoot.appendingPathComponent(name))
+        }
+        let cancelledDestination = exports.appendingPathComponent("cancelled-JNL.jpg")
+        let moved = saveRoot.appendingPathComponent("moved", isDirectory: true)
+        try fileManager.createDirectory(at: moved, withIntermediateDirectories: true)
+        var relinked = assets[5]
+        relinked.url = moved.appendingPathComponent("frame-6.png")
+        let relinkedDestination = exports.appendingPathComponent("relinked-JNL.jpg")
+        try JSONEncoder().encode(ExportQueueDocument(jobs: [
+            ExportJob(
+                asset: assets[0], destinationURL: cancelledDestination, recipe: .standardJPEG,
+                status: .running, startedAt: .now.addingTimeInterval(-30), cancellationRequested: true
+            ),
+            // Queued while the original was at a folder that is gone now.
+            ExportJob(asset: relinked, destinationURL: relinkedDestination, recipe: .standardJPEG, status: .failed)
+        ])).write(to: saveRoot.appendingPathComponent("queue.json"))
+
+        func damagedCopies(of name: String) throws -> [String] {
+            let stem = (name as NSString).deletingPathExtension + ".damaged-"
+            return try fileManager.contentsOfDirectory(atPath: saveRoot.path).filter { $0.hasPrefix(stem) }
+        }
+        var store = LibraryStore()
+        try await waitUntil("保存图库载入") {
+            store.rolls.count == 1 && store.selectedAssetID != nil && store.previewImage != nil && !store.isRendering
+        }
+        for name in sideFiles {
+            let copies = try damagedCopies(of: name)
+            try require(copies.count == 1, "读不出的 \(name) 应先另存一份")
+        }
+        try require(
+            store.exportJobs.first?.status == .cancelled,
+            "退出前已取消的导出不应在重启后重新导出（现为 \(String(describing: store.exportJobs.first?.status))）"
+        )
+        try require(!fileManager.fileExists(atPath: cancelledDestination.path), "已取消的导出不应留下文件")
+
+        // A failed job retried after the photo was relinked uses the new location.
+        let retryID = try requireValue(store.exportJobs.last?.id, "缺少待重试的导出")
+        store.retryExportJob(retryID)
+        try await waitUntil("重新定位后的重试导出完成", timeout: .seconds(60)) {
+            store.exportJobs.last?.status.isFinished == true
+        }
+        try require(
+            store.exportJobs.last?.status == .completed,
+            "原片重新定位后重试导出应使用图库里的新位置（\(store.exportJobs.last?.failureMessage ?? "")）"
+        )
+
+        // A write that fails is retried when quitting.
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store.undoManager = undo
+        func savedRating() throws -> Int {
+            try JSONDecoder().decode([FilmRoll].self, from: Data(contentsOf: library))[0].assets[0].rating
+        }
+        await store.selectAsset(assets[0].id)
+        try require(store.flushPendingSave(), "没有待保存的修改时应视为已保存")
+        try fileManager.setAttributes([.posixPermissions: 0o555], ofItemAtPath: libraryFolder.path)
+        step(undo) { store.setRating(5) }
+        let failed = !store.flushPendingSave()
+        try fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: libraryFolder.path)
+        try require(failed, "图库文件夹不可写时保存应报告失败")
+        let ratingAfterFailure = try savedRating()
+        try require(ratingAfterFailure == 0, "失败的保存不应改动磁盘上的图库")
+        store.showingError = nil
+        try require(store.flushPendingSave(), "文件夹恢复可写后，退出前应补写之前失败的修改")
+        let ratingAfterRetry = try savedRating()
+        try require(ratingAfterRetry == 5, "补写后磁盘上的图库应包含失败期间的修改")
+
+        // The daily backup is refreshed by a save, not only at launch.
+        let backup = libraryFolder.appendingPathComponent("library.backup.json")
+        try? fileManager.removeItem(at: backup)
+        step(undo) { store.setRating(4) }
+        try require(store.flushPendingSave(), "保存应成功")
+        try require(fileManager.fileExists(atPath: backup.path), "保存时应补上缺失的每日备份")
+
+        // A batch marks the library unsaved as soon as a frame is converted.
+        store.selectAllVisible()
+        step(undo) { store.startBatchConversion() }
+        var sawUnsavedMidBatch = false
+        for _ in 0..<200_000 where store.batchState.isRunning {
+            if store.batchState.completed >= 1, store.batchState.completed < store.batchState.total {
+                sawUnsavedMidBatch = store.hasUnwrittenLibraryChanges
+                break
+            }
+            await Task.yield()
+        }
+        try require(sawUnsavedMidBatch, "批量去色罩进行中，已完成的画格应已进入待保存状态")
+        try await waitUntil("批量去色罩结束", timeout: .seconds(60)) { !store.batchState.isRunning }
+        try require(store.flushPendingSave(), "批量结果应保存")
+
+        // The unreadable files are still there (nothing saved those lists),
+        // and a second launch does not pile up more copies.
+        store = LibraryStore()
+        try await waitUntil("保存图库再次载入") { store.rolls.count == 1 && store.selectedAssetID != nil }
+        for name in sideFiles {
+            let copies = try damagedCopies(of: name)
+            try require(copies.count == 1, "同一份读不出的 \(name) 只需另存一次")
+        }
+        try await waitUntil("保存诊断渲染结束") { !store.isRendering }
+        print("✓ 保存失败的修改在退出前补写，批量边做边存，保存时补每日备份；读不出的预设/模板/LUT 目录先另存；已取消的导出不复活，重新定位后重试用新位置；新胶卷不默认型号")
+    }
+
+    /// Relinking pairs each original with one file, by name and then by the
+    /// folders it sat in; it never points two different photos at one file.
+    @MainActor
+    private static func checkRelinkKeepsOriginalsApart(root: URL) throws {
+        let old = root.appendingPathComponent("relink-old", isDirectory: true)
+        let new = root.appendingPathComponent("relink-new", isDirectory: true)
+        let first = FilmAsset(url: old.appendingPathComponent("a/DSC_0001.NEF"))
+        let second = FilmAsset(url: old.appendingPathComponent("b/DSC_0001.NEF"))
+        let duplicate = FilmAsset(url: old.appendingPathComponent("b/DSC_0001.NEF"))
+        var frame = FilmAsset(url: second.url)
+        frame.sourceCrop = NormalizedRect(x: 0, y: 0, width: 0.5, height: 1)
+        frame.sourceAssetID = second.id
+        frame.sourceFrameIndex = 1
+        let assets = [first, second, duplicate, frame]
+
+        let onlyB = [new.appendingPathComponent("b/DSC_0001.NEF")]
+        var result = LibraryStore.relinkedSources(for: assets, among: onlyB)
+        try require(result[second.id] == onlyB[0], "同名原片应优先匹配原来所在的子文件夹")
+        try require(result[first.id] == nil, "文件不够时，另一张同名原片应保持离线，而不是指向别人的文件")
+        try require(result[duplicate.id] == onlyB[0], "原本指向同一文件的记录应继续共用")
+        try require(result[frame.id] == onlyB[0], "虚拟画格应跟随它的长条原片")
+
+        let both = [new.appendingPathComponent("b/DSC_0001.NEF"), new.appendingPathComponent("a/DSC_0001.NEF")]
+        result = LibraryStore.relinkedSources(for: assets, among: both)
+        try require(
+            result[first.id] == both[1] && result[second.id] == both[0],
+            "两个子文件夹的同名原片应各自匹配到自己的文件夹"
+        )
+
+        // No folder to tell them apart: each still gets its own file.
+        let flat = [new.appendingPathComponent("x/DSC_0001.NEF"), new.appendingPathComponent("y/DSC_0001.NEF")]
+        result = LibraryStore.relinkedSources(for: assets, among: flat)
+        try require(
+            result[first.id] != nil && result[second.id] != nil && result[first.id] != result[second.id],
+            "不同的原片不应指向同一个文件"
+        )
+        print("✓ 重新定位按文件名与原子文件夹配对，不同原片不会指向同一个文件")
     }
 
     /// Opening a roll selects the first photo the grid shows; a selection

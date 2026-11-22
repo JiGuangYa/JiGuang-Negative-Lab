@@ -58,7 +58,17 @@ final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let store else { return .terminateNow }
-        store.flushPendingSave()
+        guard store.flushPendingSave() else {
+            // The library could not be written (disk full, folder not
+            // writable). Quitting now would drop this session's edits.
+            let alert = NSAlert()
+            alert.messageText = "图库未能保存"
+            alert.informativeText = "最近的修改还没有写入磁盘（磁盘已满或图库文件夹不可写）。可以先取消退出，解决后再试；仍要退出会丢失这些修改。原片不受影响。"
+            alert.alertStyle = .warning
+            alert.addButton(withTitle: "取消")
+            alert.addButton(withTitle: "仍要退出")
+            return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
+        }
         guard store.isLibraryWriteProtected, store.hasUnsavedReadOnlyChanges else { return .terminateNow }
         let alert = NSAlert()
         alert.messageText = "图库处于只读状态"

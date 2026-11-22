@@ -377,6 +377,9 @@ final class LibraryStore {
     private(set) var isLibraryWriteProtected = false
     /// Edits were made while write-protected and will be lost on quit.
     private(set) var hasUnsavedReadOnlyChanges = false
+    /// Edits not yet written to `library.json`: a save is pending, or the
+    /// last write failed. Cleared only by a successful write.
+    @ObservationIgnored private(set) var hasUnwrittenLibraryChanges = false
     /// Kept while write-protected so the recovery alert can be reopened.
     private var libraryRecoveryInfo: LibraryLoadFailure?
     @ObservationIgnored private var isLoadingExportQueue = false
@@ -1990,6 +1993,19 @@ final class LibraryStore {
         statusMessage = "“\(rolls[index].name)”已标记为 \(profile.name)"
     }
 
+    /// Marks the roll's film as not specified, so exports stop naming one.
+    func clearSelectedFilmStock() {
+        guard
+            let rollID = selectedAssetRoll?.id,
+            let index = rolls.firstIndex(where: { $0.id == rollID }),
+            !rolls[index].filmStock.isEmpty
+        else { return }
+        guard registerUndo("清除胶片型号") else { return }
+        rolls[index].filmStock = ""
+        saveLibrary()
+        statusMessage = "胶片型号已设为未指定"
+    }
+
     func applySelectedFilmStockRecommendation() {
         guard selectedSection != .trash, let profile = selectedFilmStockProfile else { return }
         let ids = effectiveSelectionIDs
@@ -2514,32 +2530,13 @@ final class LibraryStore {
         guard panel.runModal() == .OK, let folder = panel.url else { return }
 
         let files = expandURL(folder).filter(isSupported)
-        let filesByName = Dictionary(grouping: files, by: { $0.lastPathComponent.lowercased() })
-        var nextCandidateByName: [String: Int] = [:]
-        var replacementByAssetID: [UUID: URL] = [:]
         var matched = 0
         let assetIDs = rolls[rollIndex].assets.map(\.id)
         let rollsBeforeRelink = rolls
-
+        let replacements = Self.relinkedSources(for: rolls[rollIndex].assets, among: files)
         for assetIndex in rolls[rollIndex].assets.indices {
-            let asset = rolls[rollIndex].assets[assetIndex]
-            let key = asset.sourceFilename.lowercased()
-            let replacement: URL?
-            if let sourceAssetID = asset.sourceAssetID,
-               let sourceReplacement = replacementByAssetID[sourceAssetID] {
-                replacement = sourceReplacement
-            } else if let candidates = filesByName[key], !candidates.isEmpty {
-                let candidateIndex = min(nextCandidateByName[key, default: 0], candidates.count - 1)
-                replacement = candidates[candidateIndex]
-                if !asset.isVirtualFrame {
-                    nextCandidateByName[key] = candidateIndex + 1
-                }
-            } else {
-                replacement = nil
-            }
-            guard let replacement else { continue }
+            guard let replacement = replacements[rolls[rollIndex].assets[assetIndex].id] else { continue }
             rolls[rollIndex].assets[assetIndex].url = replacement
-            replacementByAssetID[asset.id] = replacement
             matched += 1
         }
 
@@ -2566,6 +2563,72 @@ final class LibraryStore {
             }
             statusMessage = "已重新定位 \(matched)/\(assetIDs.count) 张原片"
         }
+    }
+
+    /// Pairs a roll's photos with the files of a new folder by file name.
+    /// A roll imported from several subfolders can hold different originals
+    /// with one name (cameras restart their numbering): each file is given
+    /// to one original only, preferring the file whose folders match the old
+    /// location, and an original left without a file stays offline rather
+    /// than adopting another photo's file. Frames cut from one strip, and
+    /// photos that already shared one file, keep sharing it.
+    static func relinkedSources(for assets: [FilmAsset], among files: [URL]) -> [UUID: URL] {
+        let candidatesByName = Dictionary(
+            grouping: files.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending },
+            by: { $0.lastPathComponent.lowercased() }
+        )
+        func sharedTrailingFolders(_ lhs: URL, _ rhs: URL) -> Int {
+            let left = lhs.deletingLastPathComponent().pathComponents.reversed()
+            let right = rhs.deletingLastPathComponent().pathComponents.reversed()
+            return zip(left, right).prefix { $0.lowercased() == $1.lowercased() }.count
+        }
+        var used = Set<URL>()
+        var replacementByOldURL: [URL: URL] = [:]
+        var replacementByAssetID: [UUID: URL] = [:]
+        // Originals first, so a strip's frames find their strip below. Each
+        // distinct old location is one original, in roll order.
+        var originals: [URL] = []
+        for asset in assets where !asset.isVirtualFrame {
+            let oldURL = asset.url.standardizedFileURL
+            if !originals.contains(oldURL) { originals.append(oldURL) }
+        }
+        // Best folder match first across the whole roll, so the file from
+        // subfolder b goes to the original that was in b even when an
+        // original from a comes earlier; ties keep roll and file order.
+        var pairs: [(original: Int, candidate: URL, order: Int, score: Int)] = []
+        for (index, oldURL) in originals.enumerated() {
+            for (order, candidate) in (candidatesByName[oldURL.lastPathComponent.lowercased()] ?? []).enumerated() {
+                pairs.append((index, candidate, order, sharedTrailingFolders(candidate, oldURL)))
+            }
+        }
+        pairs.sort { lhs, rhs in
+            if lhs.score != rhs.score { return lhs.score > rhs.score }
+            if lhs.original != rhs.original { return lhs.original < rhs.original }
+            return lhs.order < rhs.order
+        }
+        for pair in pairs {
+            let oldURL = originals[pair.original]
+            guard replacementByOldURL[oldURL] == nil, !used.contains(pair.candidate) else { continue }
+            used.insert(pair.candidate)
+            replacementByOldURL[oldURL] = pair.candidate
+        }
+        for asset in assets where !asset.isVirtualFrame {
+            replacementByAssetID[asset.id] = replacementByOldURL[asset.url.standardizedFileURL]
+        }
+        for asset in assets where asset.isVirtualFrame {
+            if let sourceAssetID = asset.sourceAssetID, let parent = replacementByAssetID[sourceAssetID] {
+                replacementByAssetID[asset.id] = parent
+            } else if let known = replacementByOldURL[asset.url.standardizedFileURL] {
+                replacementByAssetID[asset.id] = known
+            } else if let free = (candidatesByName[asset.sourceFilename.lowercased()] ?? [])
+                .first(where: { !used.contains($0) }) {
+                // Frames whose strip is no longer in the roll share one file.
+                used.insert(free)
+                replacementByOldURL[asset.url.standardizedFileURL] = free
+                replacementByAssetID[asset.id] = free
+            }
+        }
+        return replacementByAssetID
     }
 
     func removeRollWithConfirmation(_ id: UUID) {
@@ -2836,6 +2899,9 @@ final class LibraryStore {
                     storedAsset.adjustments.negativeConversionMethod = .densityV1
                     storedAsset.filmAnalysis = frame.analysis
                 }
+                // Debounced, so a long batch still writes rarely, but
+                // quitting mid-batch keeps the frames already converted.
+                saveLibrary()
                 if let storedAsset = self.asset(withID: id) {
                     var renderedAsset = asset
                     renderedAsset.isConverted = true
@@ -2929,8 +2995,21 @@ final class LibraryStore {
             reserved: &reserved
         )
         exportJobs[index].prepareForRetry(destinationURL: destination)
+        adoptRelinkedSource(forJobAt: index)
         saveExportQueue()
         startExportQueueIfNeeded()
+    }
+
+    /// A job renders the snapshot taken when it was queued, including the
+    /// original's location. When that file is gone and the photo has since
+    /// been relinked, export from where the library now finds it.
+    private func adoptRelinkedSource(forJobAt index: Int) {
+        let job = exportJobs[index]
+        guard let current = asset(withID: job.asset.id),
+              current.url != job.asset.url,
+              !FileManager.default.fileExists(atPath: job.asset.url.path),
+              FileManager.default.fileExists(atPath: current.url.path) else { return }
+        exportJobs[index].asset.url = current.url
     }
 
     func clearFinishedExports() {
@@ -2982,6 +3061,7 @@ final class LibraryStore {
             // Queued before its flat-field map was turned upright: take the
             // library's re-measured samples where there are any.
             let needsNewSamples = adoptRemeasuredSamples(forJobAt: index)
+            adoptRelinkedSource(forJobAt: index)
             var job = exportJobs[index]
             let availableDestination = availableDestinationForProcessing(job)
             job.destinationURL = availableDestination
@@ -4171,6 +4251,7 @@ final class LibraryStore {
         } catch {
             customDevelopmentPresets = []
             showingError = "显影预设读取失败：\(error.localizedDescription)"
+                + unreadableSideFileNote(url)
         }
     }
 
@@ -4215,6 +4296,7 @@ final class LibraryStore {
         } catch {
             customFilmStripTemplates = []
             showingError = "分帧模板读取失败：\(error.localizedDescription)"
+                + unreadableSideFileNote(url)
         }
     }
 
@@ -4258,6 +4340,7 @@ final class LibraryStore {
         } catch {
             customColorLooks = []
             showingError = "LUT 目录读取失败：\(error.localizedDescription)"
+                + unreadableSideFileNote(url)
         }
     }
 
@@ -4305,6 +4388,7 @@ final class LibraryStore {
             exportJobs = []
             exportRecipe = .standardJPEG
             showingError = "导出队列读取失败：\(error.localizedDescription)"
+                + unreadableSideFileNote(url)
         }
     }
 
@@ -4425,6 +4509,25 @@ final class LibraryStore {
         }
     }
 
+    /// A side file (presets, strip templates, LUT catalog, export queue)
+    /// that cannot be read starts out empty in memory, and the next save of
+    /// that list would replace it. Keep what is on disk beside it first.
+    private func unreadableSideFileNote(_ url: URL) -> String {
+        // One copy is enough while the same unreadable file stays in place.
+        let folder = url.deletingLastPathComponent()
+        let prefix = url.deletingPathExtension().lastPathComponent + ".damaged-"
+        let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber
+        let existing = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+            .filter { $0.hasPrefix(prefix) }
+            .first { name in
+                let path = folder.appendingPathComponent(name).path
+                return ((try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber) == size
+                    && FileManager.default.contentsEqual(atPath: path, andPath: url.path)
+            }
+        guard let name = existing ?? preserveDamagedSideFile(url)?.lastPathComponent else { return "" }
+        return "\n原文件已另存为“\(name)”，之后的保存不会覆盖它。"
+    }
+
     /// Copies (never moves) the unreadable catalog beside itself.
     private func preserveUnreadableLibrary() -> URL? {
         let url = libraryURL
@@ -4443,6 +4546,7 @@ final class LibraryStore {
     /// Coalesces bursts of edits (slider drags, batch updates) into a single
     /// atomic write instead of re-encoding the whole catalog on every tick.
     private func saveLibrary() {
+        hasUnwrittenLibraryChanges = true
         pendingSaveTask?.cancel()
         pendingSaveTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(450))
@@ -4451,16 +4555,20 @@ final class LibraryStore {
         }
     }
 
-    /// Writes any pending library change immediately. Called before quitting.
-    func flushPendingSave() {
+    /// Writes any pending library change immediately; called before quitting.
+    /// A change whose earlier write failed (disk full, folder not writable)
+    /// is tried again. Returns false when changes are still not on disk.
+    @discardableResult
+    func flushPendingSave() -> Bool {
         if exportRecipeSaveTask != nil {
             exportRecipeSaveTask?.cancel()
             exportRecipeSaveTask = nil
             saveExportQueue()
         }
-        guard pendingSaveTask != nil else { return }
+        guard pendingSaveTask != nil || hasUnwrittenLibraryChanges else { return true }
         pendingSaveTask?.cancel()
         writeLibrary()
+        return !hasUnwrittenLibraryChanges || isLibraryWriteProtected
     }
 
     private func writeLibrary() {
@@ -4472,7 +4580,11 @@ final class LibraryStore {
         do {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            try encoder.encode(rolls).write(to: libraryURL, options: .atomic)
+            let data = try encoder.encode(rolls)
+            try data.write(to: libraryURL, options: .atomic)
+            hasUnwrittenLibraryChanges = false
+            // A session left open for days still gets its daily backup.
+            backUpLibraryIfNeeded(data)
         } catch {
             showingError = "图库保存失败：\(error.localizedDescription)"
         }
