@@ -1130,19 +1130,61 @@ actor ImagePipeline {
             throw ImagePipelineError.incompatibleFlatFieldReference
         }
 
+        // One extra cell on every side, extended in a straight line (in EV)
+        // from the outer pair, as `FlatFieldProfile.log2Gain(at:)` does. A
+        // grid value sits at its cell's centre, so without the padding the
+        // outermost half cell had nothing to interpolate towards and kept
+        // the edge cell's gain: the frame edge, where falloff is steepest,
+        // was under-corrected by a few percent.
+        let gridWidth = profile.gridWidth
+        let gridHeight = profile.gridHeight
+        let paddedWidth = gridWidth + 2
+        let paddedHeight = gridHeight + 2
+        let limit = FlatFieldProfile.maximumCompensationEV
+        func value(_ x: Int, _ y: Int) -> RGBValue { log2Gains[y * gridWidth + x] }
+        func extended(_ edge: RGBValue, _ inner: RGBValue) -> RGBValue {
+            RGBValue(
+                red: min(limit, max(-limit, 2 * edge.red - inner.red)),
+                green: min(limit, max(-limit, 2 * edge.green - inner.green)),
+                blue: min(limit, max(-limit, 2 * edge.blue - inner.blue))
+            )
+        }
+        /// The grid value at a padded column/row; -1 and count are the pad.
+        func padded(_ x: Int, _ y: Int) -> RGBValue {
+            if x < 0 {
+                return gridWidth > 1 ? extended(padded(0, y), padded(1, y)) : padded(0, y)
+            }
+            if x >= gridWidth {
+                return gridWidth > 1
+                    ? extended(padded(gridWidth - 1, y), padded(gridWidth - 2, y))
+                    : padded(gridWidth - 1, y)
+            }
+            if y < 0 {
+                return gridHeight > 1 ? extended(value(x, 0), value(x, 1)) : value(x, 0)
+            }
+            if y >= gridHeight {
+                return gridHeight > 1
+                    ? extended(value(x, gridHeight - 1), value(x, gridHeight - 2))
+                    : value(x, gridHeight - 1)
+            }
+            return value(x, y)
+        }
         var gainPixels: [Float] = []
-        gainPixels.reserveCapacity(profile.gridWidth * profile.gridHeight * 4)
-        for value in log2Gains {
-            gainPixels.append(Float(exp2(value.red)))
-            gainPixels.append(Float(exp2(value.green)))
-            gainPixels.append(Float(exp2(value.blue)))
-            gainPixels.append(1)
+        gainPixels.reserveCapacity(paddedWidth * paddedHeight * 4)
+        for y in -1...gridHeight {
+            for x in -1...gridWidth {
+                let cell = padded(x, y)
+                gainPixels.append(Float(exp2(cell.red)))
+                gainPixels.append(Float(exp2(cell.green)))
+                gainPixels.append(Float(exp2(cell.blue)))
+                gainPixels.append(1)
+            }
         }
         let gainData = gainPixels.withUnsafeBytes { Data($0) }
         let grid = CIImage(
             bitmapData: gainData,
-            bytesPerRow: profile.gridWidth * MemoryLayout<Float>.size * 4,
-            size: CGSize(width: profile.gridWidth, height: profile.gridHeight),
+            bytesPerRow: paddedWidth * MemoryLayout<Float>.size * 4,
+            size: CGSize(width: paddedWidth, height: paddedHeight),
             format: .RGBAf,
             colorSpace: nil
         )
@@ -1157,18 +1199,16 @@ actor ImagePipeline {
                 c: 0,
                 d: -1,
                 tx: 0,
-                ty: CGFloat(profile.gridHeight)
+                ty: CGFloat(paddedHeight)
             )
         )
+        let cellWidth = extent.width / CGFloat(gridWidth)
+        let cellHeight = extent.height / CGFloat(gridHeight)
         let scaled = bottomToTopGrid
+            .transformed(by: CGAffineTransform(scaleX: cellWidth, y: cellHeight))
+            // The pad cell lies just outside the frame.
             .transformed(
-                by: CGAffineTransform(
-                    scaleX: extent.width / CGFloat(profile.gridWidth),
-                    y: extent.height / CGFloat(profile.gridHeight)
-                )
-            )
-            .transformed(
-                by: CGAffineTransform(translationX: extent.minX, y: extent.minY)
+                by: CGAffineTransform(translationX: extent.minX - cellWidth, y: extent.minY - cellHeight)
             )
             .cropped(to: extent)
         guard let corrected = flatFieldKernel.apply(

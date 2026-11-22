@@ -753,6 +753,40 @@ struct JNLCoreDiagnostics {
             )
         }
 
+        // The outermost half cell (1.6% of a 32-cell grid): the GPU map
+        // continues the falloff to the frame edge like the CPU reference,
+        // instead of holding the edge cell's gain.
+        // Two by two pixels of the 160 × 96 frame, inside the 2.5-pixel half cell.
+        let edgeRadius = 0.0104
+        for point in [
+            NormalizedPoint(x: 1.0 / 160, y: 1.0 / 96),
+            NormalizedPoint(x: 159.0 / 160, y: 0.5),
+            NormalizedPoint(x: 0.5, y: 95.0 / 96)
+        ] {
+            let uncorrected = try await pipeline.sampleDensityReference(for: asset, at: point, sampleRadius: edgeRadius)
+            let corrected = try await pipeline.sampleDensityReference(
+                for: asset,
+                at: point,
+                flatFieldProfile: profile,
+                sampleRadius: edgeRadius
+            )
+            let expectedGain = profile.correcting(RGBValue(red: 1, green: 1, blue: 1), at: point)
+            let errors = [
+                relativeError(corrected.linearRGB.red / uncorrected.linearRGB.red, expectedGain.red),
+                relativeError(corrected.linearRGB.green / uncorrected.linearRGB.green, expectedGain.green),
+                relativeError(corrected.linearRGB.blue / uncorrected.linearRGB.blue, expectedGain.blue)
+            ]
+            try require(
+                (errors.max() ?? 1) <= 0.004,
+                String(
+                    format: "GPU 平场在画面最外半格 (%.3f, %.3f) 与 CPU 外推不一致：相对误差 %.4f",
+                    point.x,
+                    point.y,
+                    errors.max() ?? 1
+                )
+            )
+        }
+
         let crop = NormalizedRect(x: 0.25, y: 0.25, width: 0.50, height: 0.50)
         let childPoint = NormalizedPoint(x: 0.20, y: 0.75)
         let parentPoint = NormalizedPoint(
