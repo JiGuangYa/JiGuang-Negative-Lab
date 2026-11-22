@@ -350,6 +350,8 @@ final class LibraryStore {
     private var exportDraftAssets: [FilmAsset] = []
     @ObservationIgnored private var selectionAnchorID: UUID?
     @ObservationIgnored private var previewGeneration = 0
+    /// Bumped whenever a roll or album is opened; see `showOpenedCollection`.
+    @ObservationIgnored private var collectionNavigation = 0
     @ObservationIgnored private var whiteBalanceSampleGeneration = 0
     @ObservationIgnored private var densityReferenceSampleGeneration = 0
     private var isDensityReferencePreviewReady = false
@@ -814,8 +816,9 @@ final class LibraryStore {
             selectedRollID = selectedRollID
                 ?? remembered.flatMap { id in rolls.contains(where: { $0.id == id }) ? id : nil }
                 ?? rolls.first?.id
-            selectedAssetID = selectedAssetID
-                ?? selectedRoll?.assets.first(where: { $0.trashedAt == nil })?.id
+            selectedSection = .roll
+            // The first photo in the remembered sort order, as the grid shows it.
+            selectedAssetID = selectedAssetID ?? filteredAssets.first?.id
         } else {
             selectedRollID = nil
             selectedAssetID = nil
@@ -845,17 +848,37 @@ final class LibraryStore {
         searchText = ""
         // Resetting the search may have scheduled a debounced render.
         invalidatePreviewRendering()
-        selectedAssetID = selectedRoll?.assets.first(where: { $0.trashedAt == nil })?.id
-        selectedAssetIDs = Set(selectedAssetID.map { [$0] } ?? [])
-        selectionAnchorID = selectedAssetID
+        // The first photo the grid shows. The roll's own first photo may be
+        // hidden by the attribute filter or sorted elsewhere; selecting it
+        // previewed, and let Delete trash, a photo that is not in the grid.
+        let firstID = filteredAssets.first?.id
+        selectedAssetID = firstID
+        selectedAssetIDs = Set(firstID.map { [$0] } ?? [])
+        selectionAnchorID = firstID
         isShowingOriginal = false
         thumbnails.removeAll(keepingCapacity: true)
+        let hasPhotos = selectedRoll?.assets.contains { $0.trashedAt == nil } == true
+        await showOpenedCollection(
+            firstID: firstID,
+            emptyMessage: hasPhotos ? "没有符合条件的照片" : "这个胶卷暂时没有照片"
+        )
+    }
+
+    /// Loads the thumbnails of the collection just opened, then previews its
+    /// first photo unless the user moved on meanwhile: another collection,
+    /// another photo or a multiple selection made while thumbnails loaded
+    /// stands, and has already rendered its own preview.
+    private func showOpenedCollection(firstID: UUID?, emptyMessage: String) async {
+        collectionNavigation &+= 1
+        let navigation = collectionNavigation
         await loadThumbnails()
-        if let selectedAssetID {
-            await selectAsset(selectedAssetID)
-        } else {
-            clearPreview(message: "这个胶卷暂时没有照片")
+        guard navigation == collectionNavigation else { return }
+        guard let firstID else {
+            if selectedAssetID == nil { clearPreview(message: emptyMessage) }
+            return
         }
+        guard selectedAssetID == firstID, selectedAssetIDs == [firstID] else { return }
+        await selectAsset(firstID)
     }
 
     func selectSection(_ section: LibrarySection) async {
@@ -871,16 +894,28 @@ final class LibraryStore {
         selectedAssetIDs = Set(firstID.map { [$0] } ?? [])
         selectionAnchorID = firstID
 
-        await loadThumbnails()
-        if let firstID {
-            await selectAsset(firstID)
-        } else {
-            clearPreview(message: section == .trash ? "回收站为空" : "这个相簿暂时没有照片")
-        }
+        await showOpenedCollection(
+            firstID: firstID,
+            emptyMessage: section == .trash ? "回收站为空" : "这个相簿暂时没有照片"
+        )
     }
 
     func selectAsset(_ id: UUID, mode: AssetSelectionMode = .single) async {
-        guard asset(withID: id) != nil else { return }
+        guard applySelection(id, mode: mode) else { return }
+        await renderSelectedPreview()
+    }
+
+    /// Selects now and renders the preview in the background, for callers
+    /// that act on the selection in the same turn (context menus).
+    func selectAssetWithoutWaiting(_ id: UUID, mode: AssetSelectionMode = .single) {
+        guard applySelection(id, mode: mode) else { return }
+        Task { [weak self] in await self?.renderSelectedPreview() }
+    }
+
+    /// The synchronous part of a selection change. Returns false when there
+    /// is no photo left to preview.
+    private func applySelection(_ id: UUID, mode: AssetSelectionMode) -> Bool {
+        guard asset(withID: id) != nil else { return false }
         // Invalidate even when the primary ID ultimately stays the same. This
         // prevents an A → B → A selection race from accepting A's old sample.
         invalidateWhiteBalanceSampling()
@@ -895,7 +930,11 @@ final class LibraryStore {
             if selectedAssetIDs.contains(id) {
                 selectedAssetIDs.remove(id)
                 if selectedAssetID == id {
-                    selectedAssetID = selectedAssets.first?.id
+                    // From what is left only: `selectedAssets` falls back to
+                    // the previewed photo, which kept the photo just
+                    // deselected as the target of the next action.
+                    selectedAssetID = filteredAssets.first { selectedAssetIDs.contains($0.id) }?.id
+                        ?? selectedAssetIDs.first
                 }
                 if selectionAnchorID == id {
                     selectionAnchorID = selectedAssetID
@@ -927,10 +966,10 @@ final class LibraryStore {
 
         guard selectedAssetID != nil else {
             clearPreview(message: "未选择照片")
-            return
+            return false
         }
         syncActiveDevelopmentPreset()
-        await renderSelectedPreview()
+        return true
     }
 
     /// Refuses whole-library edits up front while a batch runs, so no panel
@@ -1093,15 +1132,19 @@ final class LibraryStore {
         rolls.append(roll)
         selectedRollID = roll.id
         selectedSection = .roll
-        selectedAssetID = roll.assets.first?.id
-        selectedAssetIDs = Set(selectedAssetID.map { [$0] } ?? [])
-        selectionAnchorID = selectedAssetID
+        // As in `selectRoll`: the first photo the grid shows.
+        let firstID = filteredAssets.first?.id
+        selectedAssetID = firstID
+        selectedAssetIDs = Set(firstID.map { [$0] } ?? [])
+        selectionAnchorID = firstID
         isShowingOriginal = false
         thumbnails.removeAll(keepingCapacity: true)
         saveLibrary()
         statusMessage = "已导入 \(assets.count) 张"
-        await loadThumbnails()
-        if let selectedAssetID { await selectAsset(selectedAssetID) }
+        await showOpenedCollection(
+            firstID: firstID,
+            emptyMessage: "已导入 \(assets.count) 张，当前筛选条件下没有可显示的照片"
+        )
     }
 
     func beginFilmStripSplit() {
@@ -2628,10 +2671,16 @@ final class LibraryStore {
             clearPreview(message: "没有可选择的照片")
             return
         }
+        let previousPrimaryID = selectedAssetID
         selectedAssetIDs = Set(ids)
         selectedAssetID = selectedAssetID.flatMap { ids.contains($0) ? $0 : nil } ?? ids.first
         selectionAnchorID = ids.first
         statusMessage = "已选择 \(ids.count) 张"
+        // After Deselect All there is no preview; a new primary photo needs one.
+        if selectedAssetID != previousPrimaryID {
+            syncActiveDevelopmentPreset()
+            Task { [weak self] in await self?.renderSelectedPreview() }
+        }
     }
 
     func clearSelection() {

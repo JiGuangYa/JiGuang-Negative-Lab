@@ -761,6 +761,7 @@ struct JNLStoreDiagnostics {
         try await checkDustDetectionKeepsOtherModes(root: root)
         try await checkFlatFieldRowFixMigration(root: root)
         try await checkToneModelAdoption(root: root)
+        try await checkSelectionFollowsTheGrid(root: root)
         print("✓ JNL Store Diagnostics 全部通过")
     }
 
@@ -989,6 +990,116 @@ struct JNLStoreDiagnostics {
             "检测期间选择的区域白平衡不应被除尘结果切走（现为 \(store.spatialEditingMode)）"
         )
         print("✓ 自动除尘结果不切走检测期间选择的工具")
+    }
+
+    /// Opening a roll selects the first photo the grid shows; a selection
+    /// made while its thumbnails load stands; deselecting the last photo
+    /// leaves nothing to act on; a context-menu action reaches the photo
+    /// that was clicked.
+    @MainActor
+    private static func checkSelectionFollowsTheGrid(root: URL) async throws {
+        let selectionRoot = root.appendingPathComponent("selection", isDirectory: true)
+        try FileManager.default.createDirectory(at: selectionRoot, withIntermediateDirectories: true)
+        func roll(_ name: String, ratings: [Int]) throws -> FilmRoll {
+            let assets = try ratings.enumerated().map { index, rating in
+                let url = selectionRoot.appendingPathComponent("\(name)-\(index + 1).png")
+                var asset = FilmAsset(url: try writeSampleNegative(to: url))
+                asset.rating = rating
+                return asset
+            }
+            return FilmRoll(name: name, sourceFolder: selectionRoot, assets: assets)
+        }
+        let first = try roll("A", ratings: [0, 0, 0])
+        let second = try roll("B", ratings: [1, 5, 4])
+        let library = selectionRoot.appendingPathComponent("library.json")
+        try JSONEncoder().encode([first, second]).write(to: library)
+        configureEnvironment(root: selectionRoot, library: library)
+        let store = LibraryStore()
+        try await waitUntil("选择图库载入") {
+            store.rolls.count == 2 && store.selectedAssetID != nil && store.previewImage != nil && !store.isRendering
+        }
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store.undoManager = undo
+        func yieldUntil(_ label: String, _ condition: () -> Bool) async throws {
+            for _ in 0..<10_000 where !condition() { await Task.yield() }
+            try require(condition(), "等待超时：\(label)")
+        }
+
+        // A filter that hides the roll's first photo, and a sort order
+        // that puts its last photo first.
+        store.sortOrder = .filenameDescending
+        await store.selectRoll(first.id)
+        try require(store.selectedAssetID == first.assets[2].id, "切换胶卷应选中当前排序下的第一张")
+        store.libraryFilter.minimumRating = 4
+        await store.selectRoll(second.id)
+        try require(
+            store.selectedAssetID == second.assets[2].id,
+            "切换胶卷应选中网格里的第一张，而不是被筛选隐藏的照片"
+        )
+        try require(store.selectedAssets.map(\.id) == [second.assets[2].id], "操作对象应是可见的那一张")
+        store.sortOrder = .filenameAscending
+        await store.selectRoll(first.id)
+        try require(
+            store.selectedAssetID == nil && store.selectedAssets.isEmpty,
+            "筛选隐藏了整卷时不应选中看不见的照片"
+        )
+        store.libraryFilter.minimumRating = 0
+
+        // A photo picked while the album's thumbnails load is kept.
+        let opening = Task { await store.selectSection(.allPhotos) }
+        try await yieldUntil("相簿切换开始") { store.selectedSection == .allPhotos }
+        await store.selectAsset(second.assets[2].id)
+        await opening.value
+        try require(
+            store.selectedAssetID == second.assets[2].id,
+            "相簿载入缩略图期间选中的照片不应被换回第一张"
+        )
+
+        // So is a multiple selection made while a roll's thumbnails load.
+        let switching = Task { await store.selectRoll(first.id) }
+        try await yieldUntil("胶卷切换开始") { store.selectedRollID == first.id && store.selectedSection == .roll }
+        await store.selectAsset(first.assets[2].id, mode: .toggle)
+        await switching.value
+        try require(
+            store.selectedAssetIDs == [first.assets[0].id, first.assets[2].id],
+            "胶卷载入缩略图期间建立的多选不应被压成单选（现为 \(store.selectedAssetIDs.count) 张）"
+        )
+
+        // Deselecting the only selected photo leaves nothing to act on.
+        await store.selectAsset(first.assets[0].id)
+        await store.selectAsset(first.assets[0].id, mode: .toggle)
+        try require(
+            store.selectedAssetID == nil && store.selectedAssetIDs.isEmpty && store.selectedAssets.isEmpty,
+            "⌘ 点按取消唯一选中的照片后不应再有操作对象"
+        )
+        step(undo) { store.moveSelectionToTrash() }
+        try require(
+            store.asset(id: first.assets[0].id)?.trashedAt == nil,
+            "取消选择后按删除不应把刚取消的照片移入回收站"
+        )
+
+        // Select All after Deselect All previews the new primary photo.
+        store.selectAllVisible()
+        try require(store.selectedAssetIDs.count == 3, "全选应选中本卷三张")
+        try await waitUntil("全选后重新显示预览") { store.previewImage != nil && !store.isRendering }
+
+        // A context-menu action selects and acts in one turn.
+        await store.selectAsset(first.assets[0].id)
+        store.selectAssetWithoutWaiting(first.assets[1].id)
+        try require(
+            store.selectedAssetIDs == [first.assets[1].id],
+            "右键操作应立即以被点按的照片为对象"
+        )
+        step(undo) { store.setRating(3) }
+        await store.selectAsset(first.assets[2].id)
+        try require(
+            store.asset(id: first.assets[1].id)?.rating == 3
+                && store.asset(id: first.assets[2].id)?.rating == 0,
+            "右键评分应落在被点按的照片上"
+        )
+        try await waitUntil("选择诊断渲染结束") { !store.isRendering }
+        print("✓ 选择跟随网格：切卷选中第一张可见照片，载入期间的选择保留，取消选择后无操作对象，右键操作作用于被点按的照片")
     }
 
     /// A photo edited before 0.22 keeps its tone rendering until whites,
