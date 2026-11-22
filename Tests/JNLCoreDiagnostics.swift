@@ -195,6 +195,7 @@ struct JNLCoreDiagnostics {
         try await verifyCoreImageReadbackRowOrder()
         try await verifyColorLookDomainUsesEncodedValues()
         try await verifyApertureCropUsesWholePixels()
+        try await verifyToneLevelsAndHistogram()
 
         let queuedDestination = URL(fileURLWithPath: "/tmp/JNL-export-JNL.tif")
         let runningJob = ExportJob(
@@ -1145,6 +1146,103 @@ struct JNLCoreDiagnostics {
             "LUT 的 DOMAIN 应作用于 LUT 查表时的 sRGB 编码值（0…2 恒等 \(wideColor)，0…1 减半 \(halfColor)）"
         )
         print("✓ LUT DOMAIN_MIN/MAX 按 sRGB 编码值换算，与 CPU 采样一致")
+    }
+
+    /// Whites, blacks and positive highlights render as the `ToneLevels`
+    /// curve; adjustments from before 0.22 keep the old brightness offset
+    /// (whites and blacks interchangeable, positive highlights ignored). The
+    /// histogram counts the encoded values on screen, not linear light.
+    private static func verifyToneLevelsAndHistogram() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("JNLToneLevels-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        // Three grey bands, left to right.
+        let bands: [UInt8] = [40, 128, 220]
+        let width = 96
+        let height = 48
+        var pixels = [UInt8](repeating: 255, count: width * height * 4)
+        for row in 0..<height {
+            for column in 0..<width {
+                let value = bands[min(2, column * 3 / width)]
+                let offset = (row * width + column) * 4
+                pixels[offset] = value
+                pixels[offset + 1] = value
+                pixels[offset + 2] = value
+            }
+        }
+        let url = folder.appendingPathComponent("bands.png")
+        try writeRGBA8PNG(pixels, width: width, height: height, to: url)
+        let pipeline = ImagePipeline()
+
+        func render(_ edit: (inout FilmAdjustments) -> Void) async throws -> (grey: [Int], frame: RenderedFrame) {
+            var adjustments = FilmAdjustments.neutral
+            edit(&adjustments)
+            let frame = try await pipeline.preview(
+                for: FilmAsset(url: url, adjustments: adjustments),
+                maxDimension: 96
+            )
+            let grey = try [1.0 / 6, 0.5, 5.0 / 6].map { Int(try sampleRGB(frame.image, x: $0, y: 0.5)[1]) }
+            return (grey, frame)
+        }
+        func expected(_ levels: ToneLevels) -> [Int] {
+            bands.map { Int((levels.apply(Double($0) / 255) * 255).rounded()) }
+        }
+        func close(_ lhs: [Int], _ rhs: [Int], tolerance: Int = 2) -> Bool {
+            zip(lhs, rhs).allSatisfy { abs($0 - $1) <= tolerance }
+        }
+
+        let neutral = try await render { _ in }
+        try require(close(neutral.grey, bands.map(Int.init)), "中性调整不应改变灰阶：\(neutral.grey)")
+
+        let whites = try await render { $0.whites = 1 }
+        try require(
+            close(whites.grey, expected(ToneLevels(highlights: 0, whites: 1, blacks: 0))),
+            "白色色阶 +100 应按色阶曲线提亮高光：\(whites.grey)"
+        )
+        try require(
+            whites.grey[2] - neutral.grey[2] >= 25 && whites.grey[0] - neutral.grey[0] <= 3,
+            "白色色阶应主要作用于高光、几乎不动暗部：\(neutral.grey) → \(whites.grey)"
+        )
+
+        let blacks = try await render { $0.blacks = -1 }
+        try require(
+            close(blacks.grey, expected(ToneLevels(highlights: 0, whites: 0, blacks: -1))),
+            "黑色色阶 −100 应按色阶曲线压暗暗部：\(blacks.grey)"
+        )
+        try require(
+            neutral.grey[0] - blacks.grey[0] >= 15 && neutral.grey[2] - blacks.grey[2] <= 2,
+            "黑色色阶应主要作用于暗部、几乎不动高光：\(neutral.grey) → \(blacks.grey)"
+        )
+
+        let highlights = try await render { $0.highlights = 1 }
+        try require(
+            close(highlights.grey, expected(ToneLevels(highlights: 1, whites: 0, blacks: 0))),
+            "高光 +100 应提亮中高调：\(highlights.grey)"
+        )
+        try require(highlights.grey[1] - neutral.grey[1] >= 12, "高光 +100 没有提亮中间调：\(highlights.grey)")
+
+        // Photos edited before 0.22: one brightness offset, as before.
+        let legacyWhites = try await render { $0.toneModel = nil; $0.whites = 1 }
+        let legacyBlacks = try await render { $0.toneModel = nil; $0.blacks = 1 }
+        let legacyHighlights = try await render { $0.toneModel = nil; $0.highlights = 1 }
+        try require(legacyWhites.grey == legacyBlacks.grey, "旧色阶模型下白/黑色阶应保持原有的相同渲染")
+        try require(
+            legacyWhites.grey[0] - neutral.grey[0] >= 20,
+            "旧色阶模型应保持原有的整体亮度偏移：\(legacyWhites.grey)"
+        )
+        try require(!close(legacyWhites.grey, whites.grey), "旧色阶模型不应使用新的色阶曲线")
+        try require(close(legacyHighlights.grey, neutral.grey, tolerance: 0), "旧色阶模型下正的高光不应改变渲染")
+
+        // Three equal bands: the histogram peaks sit at the encoded values.
+        let red = neutral.frame.histogram.red
+        let peaks = red.indices.sorted { red[$0] > red[$1] }.prefix(3).sorted()
+        let expectedBins = bands.map { Int($0) / 4 }
+        try require(
+            zip(peaks, expectedBins).allSatisfy { abs($0 - $1) <= 1 },
+            "直方图应按显示编码值统计（峰值 \(Array(peaks))，应在 \(expectedBins) 附近）"
+        )
+        print("✓ 白/黑色阶与正向高光按色阶曲线渲染，旧照片保持原渲染；直方图按显示编码值统计")
     }
 
     /// Without sprockets the output is cut to the aperture, whose edges fall

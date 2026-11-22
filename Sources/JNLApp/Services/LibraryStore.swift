@@ -1373,10 +1373,17 @@ final class LibraryStore {
 
     func setExposure(_ value: Double) { updateAdjustment(\.exposure, value, actionName: "曝光") }
     func setContrast(_ value: Double) { updateAdjustment(\.contrast, value, actionName: "对比度") }
-    func setHighlights(_ value: Double) { updateAdjustment(\.highlights, value, actionName: "高光") }
+    func setHighlights(_ value: Double) {
+        // The legacy tone model cannot brighten highlights.
+        updateAdjustment(\.highlights, value, actionName: "高光", adoptingToneLevels: value > 0)
+    }
     func setShadows(_ value: Double) { updateAdjustment(\.shadows, value, actionName: "阴影") }
-    func setWhites(_ value: Double) { updateAdjustment(\.whites, value, actionName: "白色色阶") }
-    func setBlacks(_ value: Double) { updateAdjustment(\.blacks, value, actionName: "黑色色阶") }
+    func setWhites(_ value: Double) {
+        updateAdjustment(\.whites, value, actionName: "白色色阶", adoptingToneLevels: true)
+    }
+    func setBlacks(_ value: Double) {
+        updateAdjustment(\.blacks, value, actionName: "黑色色阶", adoptingToneLevels: true)
+    }
     func setTemperature(_ value: Double) { updateAdjustment(\.temperature, value, actionName: "色温") }
     func setTint(_ value: Double) { updateAdjustment(\.tint, value, actionName: "色调") }
 
@@ -3266,10 +3273,14 @@ final class LibraryStore {
         )
     }
 
+    /// `adoptingToneLevels` moves a photo edited before 0.22 to the current
+    /// tone model in the same undo step, so the slider being dragged does
+    /// what its name says.
     private func updateAdjustment<Value: Equatable>(
         _ keyPath: WritableKeyPath<FilmAdjustments, Value>,
         _ value: Value,
-        actionName: String
+        actionName: String,
+        adoptingToneLevels: Bool = false
     ) {
         guard let selectedAssetID,
               selectedAsset?.adjustments[keyPath: keyPath] != value else { return }
@@ -3277,6 +3288,9 @@ final class LibraryStore {
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             asset.adjustments[keyPath: keyPath] = value
+            if adoptingToneLevels {
+                asset.adjustments.toneModel = .levelsV1
+            }
             asset.isEdited = true
         }
         syncActiveDevelopmentPreset()

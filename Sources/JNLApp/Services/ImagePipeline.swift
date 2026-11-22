@@ -1222,11 +1222,15 @@ actor ImagePipeline {
                 limitToAperture: analysis != nil
             )
         }
+        // Photos edited before 0.22 keep their tone rendering: whites and
+        // blacks as one brightness offset, positive highlights ignored.
+        let usesToneLevels = adjustments.resolvedToneModel == .levelsV1
         image = image
             .applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: adjustments.exposure])
             .applyingFilter(
                 "CIHighlightShadowAdjust",
                 parameters: [
+                    // Recovery only; the levels curve brightens highlights.
                     "inputHighlightAmount": max(0, min(1, 1 + adjustments.highlights)),
                     "inputShadowAmount": max(-1, min(1, adjustments.shadows))
                 ]
@@ -1236,9 +1240,14 @@ actor ImagePipeline {
                 parameters: [
                     kCIInputContrastKey: 1 + adjustments.contrast,
                     kCIInputSaturationKey: 1 + adjustments.saturation,
-                    kCIInputBrightnessKey: (adjustments.whites + adjustments.blacks) * 0.035
+                    kCIInputBrightnessKey: usesToneLevels
+                        ? 0
+                        : (adjustments.whites + adjustments.blacks) * 0.035
                 ]
             )
+        if let levels = adjustments.toneLevels {
+            image = applyToneLevels(levels, to: image)
+        }
 
         if adjustments.temperature != 0 || adjustments.tint != 0 {
             image = image.applyingFilter(
@@ -1577,6 +1586,21 @@ actor ImagePipeline {
         return output
             .cropped(to: crop)
             .transformed(by: CGAffineTransform(translationX: -crop.minX, y: -crop.minY))
+    }
+
+    /// White point, black point and highlight lift as one curve on
+    /// sRGB-encoded values (`ToneLevels`), the same for the three channels.
+    /// The filter clips to 0...1, as the curve does.
+    private func applyToneLevels(_ levels: ToneLevels, to image: CIImage) -> CIImage {
+        let table = levels.lookupTable()
+        return image.applyingFilter(
+            "CIColorCurves",
+            parameters: [
+                "inputCurvesData": table.withUnsafeBytes { Data($0) },
+                "inputCurvesDomain": CIVector(x: 0, y: 1),
+                "inputColorSpace": samplingColorSpace
+            ]
+        )
     }
 
     private func applyNeutralWhiteBalance(
@@ -1960,7 +1984,7 @@ actor ImagePipeline {
             rowBytes: width * 4,
             bounds: CGRect(x: 0, y: 0, width: width, height: height),
             format: .RGBA8,
-            colorSpace: analysisColorSpace
+            colorSpace: displayColorSpace
         )
 
         var red = [Double](repeating: 0, count: 64)

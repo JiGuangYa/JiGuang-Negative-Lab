@@ -52,6 +52,10 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     public var healSpots: [HealSpot]?
     /// Aspect-ratio crop of the corrected picture. Per-frame only.
     public var crop: FrameCrop?
+    /// Missing in libraries and presets written before 0.22, whose whites,
+    /// blacks and highlights keep their established rendering until one of
+    /// those sliders is edited or a current preset is applied.
+    public var toneModel: ToneModel?
 
     public init(
         exposure: Double = 0.25,
@@ -79,7 +83,8 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         keystoneVertical: Double? = nil,
         keystoneHorizontal: Double? = nil,
         healSpots: [HealSpot]? = nil,
-        crop: FrameCrop? = nil
+        crop: FrameCrop? = nil,
+        toneModel: ToneModel? = .levelsV1
     ) {
         self.exposure = exposure
         self.contrast = contrast
@@ -107,6 +112,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         self.keystoneHorizontal = keystoneHorizontal
         self.healSpots = healSpots
         self.crop = crop
+        self.toneModel = toneModel
     }
 
     public static let neutral = FilmAdjustments(
@@ -142,9 +148,13 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         return applied
     }
 
-    /// Preset matching deliberately ignores per-frame orientation.
+    /// Preset matching deliberately ignores per-frame orientation, and the
+    /// tone model: a photo edited before 0.22 still shows the preset whose
+    /// slider values it carries.
     public func matchesPreset(_ preset: FilmAdjustments) -> Bool {
-        applyingPreset(preset) == self
+        var applied = applyingPreset(preset)
+        applied.toneModel = toneModel
+        return applied == self
     }
 
     public var resolvedColorGrading: ThreeWayColorGrading {
@@ -163,6 +173,19 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     /// must remain unchanged until the user asks JNL to reconvert it.
     public var resolvedNegativeConversionMethod: NegativeConversionMethod {
         negativeConversionMethod ?? .adaptiveLegacy
+    }
+
+    /// Missing means the adjustments predate 0.22.
+    public var resolvedToneModel: ToneModel {
+        toneModel ?? .offsetLegacy
+    }
+
+    /// The levels curve to render, or nil when the legacy model applies or
+    /// the curve changes nothing.
+    public var toneLevels: ToneLevels? {
+        guard resolvedToneModel == .levelsV1 else { return nil }
+        let levels = ToneLevels(self)
+        return levels.isIdentity ? nil : levels
     }
 
     /// Removes all fields whose coordinates or meaning belong to one frame.

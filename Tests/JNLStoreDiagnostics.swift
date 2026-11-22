@@ -760,6 +760,7 @@ struct JNLStoreDiagnostics {
         try await checkInterruptedExportRecovery(root: root)
         try await checkDustDetectionKeepsOtherModes(root: root)
         try await checkFlatFieldRowFixMigration(root: root)
+        try await checkToneModelAdoption(root: root)
         print("✓ JNL Store Diagnostics 全部通过")
     }
 
@@ -988,6 +989,66 @@ struct JNLStoreDiagnostics {
             "检测期间选择的区域白平衡不应被除尘结果切走（现为 \(store.spatialEditingMode)）"
         )
         print("✓ 自动除尘结果不切走检测期间选择的工具")
+    }
+
+    /// A photo edited before 0.22 keeps its tone rendering until whites,
+    /// blacks or a positive highlights value is set; that edit and the move
+    /// to the levels curve are one undo step.
+    @MainActor
+    private static func checkToneModelAdoption(root: URL) async throws {
+        let toneRoot = root.appendingPathComponent("tone-model", isDirectory: true)
+        try FileManager.default.createDirectory(at: toneRoot, withIntermediateDirectories: true)
+        var legacy = FilmAsset(url: try writeSampleNegative(to: toneRoot.appendingPathComponent("legacy.png")))
+        legacy.adjustments.toneModel = nil
+        let current = FilmAsset(url: try writeSampleNegative(to: toneRoot.appendingPathComponent("current.png")))
+        let library = toneRoot.appendingPathComponent("library.json")
+        try JSONEncoder().encode([FilmRoll(name: "色阶", sourceFolder: toneRoot, assets: [legacy, current])])
+            .write(to: library)
+        configureEnvironment(root: toneRoot, library: library)
+        let store = LibraryStore()
+        try await waitUntil("色阶图库载入") { store.rolls.count == 1 && store.selectedAssetID != nil }
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store.undoManager = undo
+
+        await store.selectAsset(legacy.id)
+        try require(store.selectedAsset?.adjustments.toneModel == nil, "旧照片载入后应保持旧色阶模型")
+        step(undo) { store.setExposure(0.6) }
+        step(undo) { store.setHighlights(-0.5) }
+        try require(
+            store.selectedAsset?.adjustments.toneModel == nil,
+            "曝光与高光恢复不应改变旧照片的色阶模型"
+        )
+        step(undo) {
+            store.setWhites(0.3)
+            store.setWhites(0.5)
+        }
+        try require(
+            store.selectedAsset?.adjustments.toneModel == .levelsV1
+                && store.selectedAsset?.adjustments.whites == 0.5,
+            "调整白色色阶应让旧照片改用色阶曲线"
+        )
+        undo.undo()
+        try require(
+            store.selectedAsset?.adjustments.toneModel == nil
+                && store.selectedAsset?.adjustments.whites == FilmAdjustments().whites,
+            "撤销白色色阶应一步还原数值与色阶模型"
+        )
+        step(undo) { store.setHighlights(0.4) }
+        try require(store.selectedAsset?.adjustments.toneModel == .levelsV1, "正的高光应让旧照片改用色阶曲线")
+        undo.undo()
+        step(undo) { store.setBlacks(-0.4) }
+        try require(store.selectedAsset?.adjustments.toneModel == .levelsV1, "调整黑色色阶应让旧照片改用色阶曲线")
+        undo.undo()
+        try require(store.selectedAsset?.adjustments.toneModel == nil, "撤销黑色色阶应还原色阶模型")
+
+        // Pasting the tone group brings the model with it; other groups do not.
+        await store.selectAsset(current.id)
+        store.copyAdjustments()
+        await store.selectAsset(legacy.id)
+        step(undo) { store.pasteAdjustments() }
+        try require(store.selectedAsset?.adjustments.toneModel == .levelsV1, "粘贴影调应带上来源照片的色阶模型")
+        print("✓ 旧照片保持旧色阶模型，调整白/黑色阶或正向高光时一步改用色阶曲线并可撤销")
     }
 
     /// A quit during an export leaves the job marked running and whatever it
