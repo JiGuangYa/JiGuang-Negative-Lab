@@ -19,6 +19,7 @@ enum ImagePipelineError: LocalizedError {
     case flatFieldRendererUnavailable
     case flatFieldRenderFailed
     case flatFieldSourceSetChanged
+    case developmentRendererUnavailable
     case metadataWriteFailed
     case colorCheckerSampleInvalid
 
@@ -35,6 +36,7 @@ enum ImagePipelineError: LocalizedError {
         case .flatFieldRendererUnavailable: "当前设备无法初始化平场渲染器，请重新启动软件或关闭平场校正"
         case .flatFieldRenderFailed: "平场校正渲染失败，未输出未经校正的替代图像"
         case .flatFieldSourceSetChanged: "验证平场时胶卷内容发生变化，请重新导入参考图"
+        case .developmentRendererUnavailable: "当前设备无法初始化显影渲染器，未导出未经显影的替代图像；请重新启动软件"
         case .metadataWriteFailed: "图像已导出，但无法写入评分与胶片元数据"
         case .colorCheckerSampleInvalid: "色卡色块超出画面或信号无效，请把四个角对准色卡角上的色块中心"
         }
@@ -322,26 +324,13 @@ actor ImagePipeline {
             maxDimension: maxDimension
         )
         try Task.checkCancellation()
-        var analysis: FilmAnalysis
-        if let stored = asset.filmAnalysis?.upgradedFromMirroredCoreImageRows(),
-           stored.version == FilmAnalysis.currentVersion,
-           stored.sourceFlatFieldRevision == source.flatFieldRevision,
-           stored.densityStatistics != nil
-            || asset.adjustments.resolvedNegativeConversionMethod != .densityV1 {
-            analysis = stored
-        } else {
-            analysis = analyzeNegative(
-                source.image,
-                densityApertureOverride: asset.filmAnalysis?.manualAperture,
-                sourceFlatFieldRevision: source.flatFieldRevision,
-                rollDensityReference: rollDensityReference,
-                scanSession: metadata(for: asset.url).densityScanSession
-            )
-            // As in `process`: the sample must stay inside the user's aperture.
-            if let manualAperture = asset.filmAnalysis?.manualAperture {
-                analysis.setManualAperture(manualAperture)
-            }
-        }
+        // The same analysis and the same dust repairs as the render.
+        let analysis = resolvedAnalysis(
+            for: asset,
+            source: source.image,
+            sourceFlatFieldRevision: source.flatFieldRevision,
+            rollDensityReference: rollDensityReference
+        )
 
         let samplePoint = point.clamped()
         let aperture = analysis.effectiveAperture.clamped()
@@ -351,7 +340,7 @@ actor ImagePipeline {
         }
 
         let developed = developNegative(
-            source.image,
+            healed(source.image, spots: asset.adjustments.resolvedHealSpots),
             analysis: analysis,
             aperture: aperture,
             adjustments: asset.adjustments,
@@ -664,7 +653,10 @@ actor ImagePipeline {
         var width = properties[kCGImagePropertyPixelWidth] as? Int ?? 0
         var height = properties[kCGImagePropertyPixelHeight] as? Int ?? 0
         let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
-        if (5...8).contains(orientation) {
+        // The size of the frame the pipeline renders. A camera RAW renders
+        // in the sensor's own proportions whatever its orientation flag (see
+        // `sourceImage`); other files are turned upright.
+        if (5...8).contains(orientation), !Self.rawExtensions.contains(url.pathExtension.lowercased()) {
             swap(&width, &height)
         }
         let make = tiff?[kCGImagePropertyTIFFMake] as? String ?? ""
@@ -746,7 +738,14 @@ actor ImagePipeline {
         try Task.checkCancellation()
         let extent = source.extent
         let longest = max(extent.width, extent.height)
-        let scale = CGFloat(analysisMaxDimension) / max(longest, 1)
+        let shortest = min(extent.width, extent.height)
+        // The analyzer needs at least 64 samples across the film. A strip
+        // longer than about 15:1 shrinks below that at the usual size, so
+        // keep 96 across it (within a bounded raster).
+        let scale = min(
+            8_192 / max(longest, 1),
+            max(CGFloat(analysisMaxDimension) / max(longest, 1), 96 / max(shortest, 1))
+        )
         let width = max(1, Int((extent.width * scale).rounded()))
         let height = max(1, Int((extent.height * scale).rounded()))
         let normalized = source.transformed(
@@ -793,6 +792,11 @@ actor ImagePipeline {
     ) throws -> Bool {
         defer { context.clearCaches() }
         try Task.checkCancellation()
+        // The preview falls back to a plain inversion without the kernel;
+        // an export must not write that as the developed picture.
+        guard !asset.isConverted || negativeKernel != nil else {
+            throw ImagePipelineError.developmentRendererUnavailable
+        }
         let recipe = recipe.normalized
         let source = try preparedSource(
             for: asset,
@@ -934,10 +938,15 @@ actor ImagePipeline {
         return CGColorSpace(name: name) ?? displayColorSpace
     }
 
+    /// `frame` is the part of the source a virtual frame keeps. A RAW is
+    /// decoded at a reduced size chosen for what will be shown, so a frame
+    /// cut from a strip needs the strip decoded larger: sized for the whole
+    /// strip, one of six frames had a sixth of the requested pixels.
     private func sourceImage(
         at url: URL,
         maxDimension: CGFloat?,
-        disableAutomaticLensCorrection: Bool = false
+        disableAutomaticLensCorrection: Bool = false,
+        frame: NormalizedRect? = nil
     ) throws -> DecodedSource {
         let ext = url.pathExtension.lowercased()
 
@@ -946,7 +955,12 @@ actor ImagePipeline {
                 throw ImagePipelineError.unsupportedImage(url)
             }
             if let maxDimension {
-                let longest = max(raw.nativeSize.width, raw.nativeSize.height)
+                // The rendered frame keeps the sensor's proportions (see
+                // below), so the fractions apply to the native size as is.
+                let longest = max(
+                    raw.nativeSize.width * CGFloat(frame?.width ?? 1),
+                    raw.nativeSize.height * CGFloat(frame?.height ?? 1)
+                )
                 raw.scaleFactor = Float(min(1, maxDimension / max(longest, 1)))
                 raw.isDraftModeEnabled = maxDimension <= 2_000
             } else {
@@ -970,9 +984,20 @@ actor ImagePipeline {
             let orientation = Int(raw.orientation.rawValue)
             var nativeWidth = max(1, Int(raw.nativeSize.width.rounded()))
             var nativeHeight = max(1, Int(raw.nativeSize.height.rounded()))
+            // The flat-field compatibility key. It has always been swapped
+            // for a turned RAW and saved profiles carry it that way, so it
+            // stays, although the rendered frame below is not turned.
             if (5...8).contains(orientation) {
                 swap(&nativeWidth, &nativeHeight)
             }
+            // `outputImage` already follows `raw.orientation`; orienting it
+            // again applies the flag twice. A frame flagged 6 or 8 (a camera
+            // on a copy stand reports these at random) therefore renders as
+            // the sensor frame turned 180°, flags 1 and 3 as the sensor
+            // frame, always in the sensor's proportions. Every saved
+            // aperture, virtual frame, sample point, mask, dust spot and
+            // flat-field map is in these coordinates, so this must not
+            // change without migrating them.
             return DecodedSource(
                 image: image.oriented(forExifOrientation: Int32(orientation)),
                 decodeClass: .rawLinearWithLensCorrectionDisabledV1,
@@ -1030,10 +1055,12 @@ actor ImagePipeline {
         let sourceMetadata = flatFieldProfile?.isEnabled == true
             ? metadata(for: asset.url)
             : ImageMetadata()
+        let frame = asset.sourceCrop?.clamped()
         let decoded = try sourceImage(
             at: asset.url,
             maxDimension: maxDimension,
-            disableAutomaticLensCorrection: flatFieldProfile?.isEnabled == true
+            disableAutomaticLensCorrection: flatFieldProfile?.isEnabled == true,
+            frame: frame.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }
         )
         var prepared = try applyingFlatFieldIfCompatible(
             to: decoded.image,
@@ -1166,39 +1193,13 @@ actor ImagePipeline {
         var analysis: FilmAnalysis?
 
         if asset.isConverted {
-            let resolvedAnalysis: FilmAnalysis
-            let stored = asset.filmAnalysis?.upgradedFromMirroredCoreImageRows()
-            let needsDensityAnalysis = asset.adjustments.resolvedNegativeConversionMethod == .densityV1
-                && stored?.densityStatistics == nil
-            let needsFlatFieldAnalysis = stored?.sourceFlatFieldRevision != sourceFlatFieldRevision
-            // A borderless frame's Dmax chroma check is measured against the
-            // roll base it renders with; a new roll base needs a new check.
-            let needsRollMaximumDensity = stored?.densityStatistics.map { statistics in
-                rollDensityReference?.applies(to: statistics, flatFieldRevision: sourceFlatFieldRevision) == true
-                    && statistics.maximumDensityBaseLinear != rollDensityReference?.filmBaseLinear
-            } ?? false
-            if !forceAnalysis,
-               let stored,
-               stored.version == FilmAnalysis.currentVersion,
-               !needsDensityAnalysis,
-               !needsFlatFieldAnalysis,
-               !needsRollMaximumDensity {
-                resolvedAnalysis = stored
-            } else {
-                var refreshed = analyzeNegative(
-                    source,
-                    densityApertureOverride: stored?.manualAperture,
-                    sourceFlatFieldRevision: sourceFlatFieldRevision,
-                    rollDensityReference: rollDensityReference,
-                    scanSession: metadata(for: asset.url).densityScanSession
-                )
-                // A density upgrade or explicit reanalysis must not discard a
-                // user's carefully corrected picture aperture.
-                if let manualAperture = stored?.manualAperture {
-                    refreshed.setManualAperture(manualAperture)
-                }
-                resolvedAnalysis = refreshed
-            }
+            let resolvedAnalysis = resolvedAnalysis(
+                for: asset,
+                source: source,
+                forceAnalysis: forceAnalysis,
+                sourceFlatFieldRevision: sourceFlatFieldRevision,
+                rollDensityReference: rollDensityReference
+            )
             analysis = resolvedAnalysis
             image = developNegative(
                 image,
@@ -1366,6 +1367,58 @@ actor ImagePipeline {
         }
 
         return (image, analysis, appliedCrop)
+    }
+
+    /// The analysis a converted frame renders with: the stored one while
+    /// what it was measured from still holds, otherwise a fresh one (which
+    /// keeps a manual aperture). Renders and the white-balance sampler share
+    /// it, so a sample is always taken from the picture that is shown.
+    private func resolvedAnalysis(
+        for asset: FilmAsset,
+        source: CIImage,
+        forceAnalysis: Bool = false,
+        sourceFlatFieldRevision: UUID?,
+        rollDensityReference: RollDensityReference?
+    ) -> FilmAnalysis {
+        let stored = asset.filmAnalysis?.upgradedFromMirroredCoreImageRows()
+        let needsDensityAnalysis = asset.adjustments.resolvedNegativeConversionMethod == .densityV1
+            && stored?.densityStatistics == nil
+        let needsFlatFieldAnalysis = stored?.sourceFlatFieldRevision != sourceFlatFieldRevision
+        // A borderless frame's Dmax chroma check is measured against the
+        // roll base it renders with. A new roll base needs a new check, and
+        // so does a roll base that is gone (its contributing frames were
+        // trashed or re-analysed): Dmin then returns to the frame's own
+        // estimate and Dmax must not stay chosen for the old base.
+        let needsRollMaximumDensity = stored?.densityStatistics.map { statistics -> Bool in
+            guard statistics.filmBaseSource == .frameHighlight else { return false }
+            let applicableBase = rollDensityReference.flatMap { reference in
+                reference.applies(to: statistics, flatFieldRevision: sourceFlatFieldRevision)
+                    ? reference.filmBaseLinear
+                    : nil
+            }
+            return statistics.maximumDensityBaseLinear != applicableBase
+        } ?? false
+        if !forceAnalysis,
+           let stored,
+           stored.version == FilmAnalysis.currentVersion,
+           !needsDensityAnalysis,
+           !needsFlatFieldAnalysis,
+           !needsRollMaximumDensity {
+            return stored
+        }
+        var refreshed = analyzeNegative(
+            source,
+            densityApertureOverride: stored?.manualAperture,
+            sourceFlatFieldRevision: sourceFlatFieldRevision,
+            rollDensityReference: rollDensityReference,
+            scanSession: metadata(for: asset.url).densityScanSession
+        )
+        // A density upgrade or explicit reanalysis must not discard a
+        // user's carefully corrected picture aperture.
+        if let manualAperture = stored?.manualAperture {
+            refreshed.setManualAperture(manualAperture)
+        }
+        return refreshed
     }
 
     /// The largest whole-pixel rectangle inside `rect` (with a hair of

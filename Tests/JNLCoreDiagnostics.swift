@@ -344,6 +344,14 @@ struct JNLCoreDiagnostics {
             try require(frame.histogram.blue.contains { $0 > 0 }, "蓝通道直方图为空")
 
             let sourceMetadata = await pipeline.metadata(for: asset)
+            // A RAW flagged as turned (orientation 5–8) renders in the
+            // sensor's proportions; the reported size has to say the same.
+            let renderedAspect = Double(frame.image.width) / Double(frame.image.height)
+            let reportedAspect = Double(sourceMetadata.pixelWidth) / Double(max(1, sourceMetadata.pixelHeight))
+            try require(
+                abs(renderedAspect / reportedAspect - 1) < 0.01,
+                String(format: "报告的尺寸比例 %.3f 与渲染画面 %.3f 不一致", reportedAspect, renderedAspect)
+            )
             var virtualFrameAsset = FilmAsset(
                 url: sample,
                 filename: "胶卷001-0001-帧01.NEF",
@@ -353,6 +361,12 @@ struct JNLCoreDiagnostics {
                 sourceFrameIndex: 1
             )
             let virtualFrame = try await pipeline.preview(for: virtualFrameAsset, maxDimension: 900)
+            // Decoded for the frame, not for the whole original: the long
+            // edge reaches the requested size.
+            try require(
+                max(virtualFrame.image.width, virtualFrame.image.height) >= 880,
+                "虚拟画格预览长边仅 \(max(virtualFrame.image.width, virtualFrame.image.height)) px，应接近请求的 900 px"
+            )
             let virtualMetadata = await pipeline.metadata(for: virtualFrameAsset)
             let expectedVirtualAspect = (
                 Double(sourceMetadata.pixelWidth) * 0.42
