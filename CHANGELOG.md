@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.0 — 未发布
+
+大图与高分辨率：可见区域按原分辨率渲染、性能基准、更完整的色彩准确性测试与图库存储拆分。
+
 ## 0.23.0 — 2026-12-19
 
 评审报告见 [docs/reviews/2026-12-19-dust-memory-library-safety-review.md](docs/reviews/2026-12-19-dust-memory-library-safety-review.md)。
