@@ -407,6 +407,11 @@ public struct RadialMask: Codable, Hashable, Sendable {
     }
 }
 
+public enum LocalExposureModel: String, CaseIterable, Codable, Hashable, Sendable {
+    case encodedLegacy
+    case linearV1
+}
+
 public struct LocalToneAdjustment: Codable, Hashable, Sendable {
     public var exposure: Double
     public var contrast: Double
@@ -415,30 +420,44 @@ public struct LocalToneAdjustment: Codable, Hashable, Sendable {
     public var temperature: Double
     /// Normalized green/magenta correction in -1...1.
     public var tint: Double
+    /// Missing on masks saved before 0.22, including masks on otherwise current photos.
+    public var exposureModel: LocalExposureModel?
 
     public init(
-        exposure: Double = 0.35,
+        exposure: Double = 0.5,
         contrast: Double = 0,
         saturation: Double = 0,
         temperature: Double = 0,
-        tint: Double = 0
+        tint: Double = 0,
+        exposureModel: LocalExposureModel? = .linearV1
     ) {
         self.exposure = exposure
         self.contrast = contrast
         self.saturation = saturation
         self.temperature = temperature
         self.tint = tint
+        self.exposureModel = exposureModel
     }
 
     public static let neutral = LocalToneAdjustment(exposure: 0)
 
+    public var resolvedExposureModel: LocalExposureModel {
+        exposureModel ?? .encodedLegacy
+    }
+
+    public var exposureRange: ClosedRange<Double> {
+        resolvedExposureModel == .linearV1 ? -4...4 : -2...2
+    }
+
     public var clamped: LocalToneAdjustment {
-        LocalToneAdjustment(
-            exposure: min(2, max(-2, finiteOr(exposure))),
+        let range = exposureRange
+        return LocalToneAdjustment(
+            exposure: min(range.upperBound, max(range.lowerBound, finiteOr(exposure))),
             contrast: min(1, max(-1, finiteOr(contrast))),
             saturation: min(1, max(-1, finiteOr(saturation))),
             temperature: min(1, max(-1, finiteOr(temperature))),
-            tint: min(1, max(-1, finiteOr(tint)))
+            tint: min(1, max(-1, finiteOr(tint))),
+            exposureModel: exposureModel
         )
     }
 
@@ -536,25 +555,34 @@ public enum LocalAdjustmentProcessor {
         adjustments: [RadialLocalAdjustment],
         skinProtection: Double = 0
     ) -> RGBValue {
-        var result = input.clamped
+        let masks = adjustments.prefix(RadialLocalAdjustment.maximumCount)
+        // A legacy-only stack historically clips even outside the masks.
+        let extended = masks.contains { $0.tone.resolvedExposureModel == .linearV1 }
+        var result = extended ? input : input.clamped
         let protection = clampUnit(skinProtection)
 
-        for entry in adjustments.prefix(RadialLocalAdjustment.maximumCount)
-        where entry.isEnabled && !entry.tone.isNeutral {
+        for entry in masks where entry.isEnabled && !entry.tone.isNeutral {
             let safe = entry.clamped
             let weight = safe.mask.weight(at: point)
             guard weight > 0 else { continue }
             let colorWeight = weight * (
                 1 - protection * SkinToneProtection.confidence(for: result)
             )
-            result = apply(
-                safe.tone,
-                to: result,
-                toneWeight: weight,
-                colorWeight: colorWeight
-            )
+            switch safe.tone.resolvedExposureModel {
+            case .linearV1:
+                result = applyLinear(safe.tone, to: result, toneWeight: weight, colorWeight: colorWeight)
+            case .encodedLegacy:
+                // Match the legacy kernel's input floor after a linear mask.
+                let original = extended ? result.clamped(to: 0...Double.greatestFiniteMagnitude) : result
+                result = apply(
+                    safe.tone,
+                    to: original,
+                    toneWeight: weight,
+                    colorWeight: colorWeight
+                )
+            }
         }
-        return result.clamped
+        return result
     }
 
     public static func blendCreativeEffect(
@@ -602,6 +630,33 @@ public enum LocalAdjustmentProcessor {
         guard magnitude > 0.003_130_8 else { return value * 12.92 }
         let encoded = 1.055 * pow(magnitude, 1 / 2.4) - 0.055
         return value < 0 ? -encoded : encoded
+    }
+
+    /// Inputs and outputs of the portable processor are extended sRGB.
+    private static func applyLinear(
+        _ tone: LocalToneAdjustment,
+        to input: RGBValue,
+        toneWeight: Double,
+        colorWeight: Double
+    ) -> RGBValue {
+        let scale = pow(2, tone.exposure * toneWeight)
+        let contrast = 1 + tone.contrast * toneWeight
+        func exposed(_ channel: Double) -> Double {
+            let encoded = extendedSRGBEncode(extendedSRGBDecode(channel) * scale)
+            return (encoded - 0.5) * contrast + 0.5
+        }
+        let warmth = tone.temperature * colorWeight * 0.12
+        let magenta = tone.tint * colorWeight * 0.08
+        let red = exposed(input.red) + (warmth + magenta * 0.5)
+        let green = exposed(input.green) - magenta
+        let blue = exposed(input.blue) - (warmth - magenta * 0.5)
+        let luma = red * 0.2126 + green * 0.7152 + blue * 0.0722
+        let saturation = 1 + tone.saturation * colorWeight
+        return RGBValue(
+            red: luma + (red - luma) * saturation,
+            green: luma + (green - luma) * saturation,
+            blue: luma + (blue - luma) * saturation
+        )
     }
 
     private static func apply(

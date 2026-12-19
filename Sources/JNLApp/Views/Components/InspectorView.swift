@@ -1680,7 +1680,10 @@ struct InspectorView: View {
                                 Text(entry.name)
                                     .lineLimit(1)
                                 Spacer()
-                                Text(String(format: "%+.2f EV", entry.tone.exposure))
+                                Text(String(
+                                    format: entry.tone.resolvedExposureModel == .linearV1 ? "%+.2f EV" : "旧版 %+.2f",
+                                    entry.tone.exposure
+                                ))
                                     .fontDesign(.monospaced)
                                     .foregroundStyle(AppTheme.tertiaryLabel)
                             }
@@ -1759,14 +1762,23 @@ struct InspectorView: View {
                         set: store.setLocalMaskFeather
                     )
 
-                    Text("蒙版内调整")
-                        .font(.system(size: 12, weight: .semibold))
+                    HStack {
+                        Text("蒙版内调整")
+                            .font(.system(size: 12, weight: .semibold))
+                        Spacer()
+                        Button("重置", action: store.resetLocalTone)
+                            .controlSize(.small)
+                            .disabled(entry.tone == LocalToneAdjustment())
+                            .help("恢复默认影调并使用线性曝光，保留蒙版形状和位置")
+                    }
+                    let linear = entry.tone.resolvedExposureModel == .linearV1
                     AdjustmentSlider(
-                        title: "曝光",
+                        title: linear ? "曝光" : "曝光（旧版）",
                         value: entry.tone.exposure,
-                        range: -2...2,
-                        display: String(format: "%+.2f", entry.tone.exposure),
+                        range: entry.tone.exposureRange,
+                        display: String(format: linear ? "%+.2f EV" : "%+.2f", entry.tone.exposure),
                         defaultValue: LocalToneAdjustment().exposure,
+                        onReset: store.resetLocalExposure,
                         set: store.setLocalExposure
                     )
                     AdjustmentSlider(
@@ -2429,6 +2441,7 @@ private struct AdjustmentSlider<S: ShapeStyle>: View {
     var tint: S
     /// Double-clicking the title restores this value, as in other photo apps.
     var defaultValue: Double?
+    let onReset: (@MainActor @Sendable () -> Void)?
     let set: @MainActor @Sendable (Double) -> Void
 
     init(
@@ -2438,6 +2451,7 @@ private struct AdjustmentSlider<S: ShapeStyle>: View {
         display: String,
         tint: S,
         defaultValue: Double? = nil,
+        onReset: (@MainActor @Sendable () -> Void)? = nil,
         set: @escaping @MainActor @Sendable (Double) -> Void
     ) {
         self.title = title
@@ -2446,12 +2460,18 @@ private struct AdjustmentSlider<S: ShapeStyle>: View {
         self.display = display
         self.tint = tint
         self.defaultValue = defaultValue
+        self.onReset = onReset
         self.set = set
     }
 
     private var isModified: Bool {
         guard let defaultValue else { return false }
         return abs(value - defaultValue) > 0.0001
+    }
+
+    private func reset() {
+        if let onReset { onReset() }
+        else if let defaultValue { set(defaultValue) }
     }
 
     var body: some View {
@@ -2461,9 +2481,7 @@ private struct AdjustmentSlider<S: ShapeStyle>: View {
                     .foregroundStyle(isModified ? AppTheme.label : AppTheme.secondaryLabel)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
-                    .onTapGesture(count: 2) {
-                        if let defaultValue { set(defaultValue) }
-                    }
+                    .onTapGesture(count: 2, perform: reset)
                     .help(defaultValue == nil ? title : "双击“\(title)”恢复默认值")
                 Text(display)
                     .monospacedDigit()
@@ -2471,9 +2489,7 @@ private struct AdjustmentSlider<S: ShapeStyle>: View {
                     .padding(.horizontal, 6)
                     .frame(minWidth: 54, minHeight: 18, alignment: .trailing)
                     .background(AppTheme.subtleFill, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                    .onTapGesture(count: 2) {
-                        if let defaultValue { set(defaultValue) }
-                    }
+                    .onTapGesture(count: 2, perform: reset)
             }
             .font(.system(size: 12))
             .frame(maxWidth: .infinity)
@@ -2497,6 +2513,7 @@ private extension AdjustmentSlider where S == Color {
         range: ClosedRange<Double>,
         display: String,
         defaultValue: Double? = nil,
+        onReset: (@MainActor @Sendable () -> Void)? = nil,
         set: @escaping @MainActor @Sendable (Double) -> Void
     ) {
         self.init(
@@ -2506,6 +2523,7 @@ private extension AdjustmentSlider where S == Color {
             display: display,
             tint: Color.accentColor,
             defaultValue: defaultValue,
+            onReset: onReset,
             set: set
         )
     }

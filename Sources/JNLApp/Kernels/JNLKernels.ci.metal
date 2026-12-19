@@ -288,6 +288,7 @@ inline float skin(float3 color) {
     float4 tone,
     float tint,
     float skinProtection,
+    float linearExposure,
     coreimage::destination dest
 ) {
     float2 uv = (dest.coord() - bounds.xy) / bounds.zw;
@@ -301,6 +302,26 @@ inline float skin(float3 color) {
         ? 1.0
         : jnl::smooth((1.0 - distance) / feather);
 
+    if (linearExposure > 0.5) {
+        // Only the skin classifier needs a bounded copy of the unedited pixel.
+        float colorWeight = weight;
+        if (skinProtection > 0.0) {
+            float3 original = jnl::encodeSRGB(clamp(pixel.rgb, 0.0, 1.0));
+            colorWeight *= 1.0 - clamp(skinProtection, 0.0, 1.0) * jnl::skin(original);
+        }
+        float3 exposed = pixel.rgb * pow(2.0, clamp(tone.x, -4.0, 4.0) * weight);
+        float3 color = copysign(jnl::encodeSRGB(abs(exposed)), exposed);
+        float contrast = 1.0 + clamp(tone.y, -1.0, 1.0) * weight;
+        color = (color - float3(0.5)) * contrast + float3(0.5);
+        float warmth = clamp(tone.w, -1.0, 1.0) * colorWeight * 0.12;
+        float magenta = clamp(tint, -1.0, 1.0) * colorWeight * 0.08;
+        color += float3(warmth + magenta * 0.5, -magenta, -warmth + magenta * 0.5);
+        float luma = dot(color, float3(0.2126, 0.7152, 0.0722));
+        color = float3(luma) + (color - float3(luma)) * (1.0 + clamp(tone.z, -1.0, 1.0) * colorWeight);
+        return float4(copysign(jnl::decodeSRGB(abs(color)), color), pixel.a);
+    }
+
+    // Keep the pre-0.22 arithmetic and clipping intact for saved masks.
     float3 linear = max(pixel.rgb, float3(0.0));
     float3 color = jnl::encodeSRGB(linear);
     float colorWeight = weight * (1.0 - clamp(skinProtection, 0.0, 1.0) * jnl::skin(color));

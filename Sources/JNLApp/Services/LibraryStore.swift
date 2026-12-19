@@ -1966,6 +1966,18 @@ final class LibraryStore {
         updateSelectedLocalAdjustment { $0.tone.exposure = value }
     }
 
+    func resetLocalExposure() {
+        let defaults = LocalToneAdjustment()
+        updateSelectedLocalAdjustment {
+            $0.tone.exposure = defaults.exposure
+            $0.tone.exposureModel = defaults.exposureModel
+        }
+    }
+
+    func resetLocalTone() {
+        updateSelectedLocalAdjustment { $0.tone = LocalToneAdjustment() }
+    }
+
     func setLocalContrast(_ value: Double) {
         updateSelectedLocalAdjustment { $0.tone.contrast = value }
     }

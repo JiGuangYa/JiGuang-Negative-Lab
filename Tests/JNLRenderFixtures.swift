@@ -26,13 +26,18 @@ enum RenderFixtures {
 
     /// Exercises the white balance, local tone, skin protection and grading
     /// kernels together, including feathered and hard-edged masks.
-    static func applyCreativeEdits(to asset: inout FilmAsset) {
+    static func applyCreativeEdits(to asset: inout FilmAsset) throws {
         asset.adjustments.neutralWhiteBalance = NeutralWhiteBalance(
             point: NormalizedPoint(x: 0.5, y: 0.5),
             sampledColor: RGBValue(red: 0.52, green: 0.46, blue: 0.40),
             gains: RGBValue(red: 0.88, green: 1.0, blue: 1.17),
             strength: 0.8
         )
+        // The digest also compiles against revisions without exposureModel.
+        // Decode the original unversioned settings on both sides.
+        func legacyTone(_ json: String) throws -> LocalToneAdjustment {
+            try JSONDecoder().decode(LocalToneAdjustment.self, from: Data(json.utf8))
+        }
         asset.adjustments.localAdjustments = [
             RadialLocalAdjustment(
                 id: UUID(uuidString: "D1600000-0000-0000-0000-000000000001")!,
@@ -42,12 +47,8 @@ enum RenderFixtures {
                     radiusY: 0.36,
                     feather: 0.6
                 ),
-                tone: LocalToneAdjustment(
-                    exposure: 0.45,
-                    contrast: 0.2,
-                    saturation: 0.3,
-                    temperature: 0.4,
-                    tint: -0.25
+                tone: try legacyTone(
+                    #"{"exposure":0.45,"contrast":0.2,"saturation":0.3,"temperature":0.4,"tint":-0.25}"#
                 )
             ),
             RadialLocalAdjustment(
@@ -58,12 +59,8 @@ enum RenderFixtures {
                     radiusY: 0.18,
                     feather: 0
                 ),
-                tone: LocalToneAdjustment(
-                    exposure: -0.6,
-                    contrast: -0.3,
-                    saturation: -0.5,
-                    temperature: -0.3,
-                    tint: 0.4
+                tone: try legacyTone(
+                    #"{"exposure":-0.6,"contrast":-0.3,"saturation":-0.5,"temperature":-0.3,"tint":0.4}"#
                 )
             )
         ]
@@ -72,6 +69,19 @@ enum RenderFixtures {
             shadows: TonalColorAdjustment(hueDegrees: 215, amount: 0.35),
             midtones: TonalColorAdjustment(hueDegrees: 28, amount: 0.45),
             highlights: TonalColorAdjustment(hueDegrees: 48, amount: 0.30)
+        )
+    }
+
+    /// Older baselines cannot render this scenario. The digest compares
+    /// every baseline output, leaving candidate-only renders for inspection.
+    static func linearLocalMask() throws -> RadialLocalAdjustment? {
+        let tone = LocalToneAdjustment(exposure: 1, contrast: 0.1, saturation: 0.2, temperature: -0.15)
+        let object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(tone)) as? [String: Any]
+        guard object?["exposureModel"] as? String == "linearV1" else { return nil }
+        return RadialLocalAdjustment(
+            id: UUID(uuidString: "D1600000-0000-0000-0000-000000000003")!,
+            mask: RadialMask(radiusX: 0.38, radiusY: 0.35, feather: 0.75),
+            tone: tone
         )
     }
 
