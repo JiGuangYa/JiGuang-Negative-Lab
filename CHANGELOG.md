@@ -4,6 +4,8 @@
 
 大图与高分辨率：可见区域按原分辨率渲染、性能基准、更完整的色彩准确性测试与图库存储拆分。
 
+- 开发：新增 4 类模拟彩负、6 档曝光和 3 种光源的[色彩准确性测试](docs/colour-accuracy.md)，对比自动显影、整卷和逐张色卡校准。显影算法和旧照片外观不变。
+
 ## 0.23.0 — 2026-12-19
 
 评审报告见 [docs/reviews/2026-12-19-dust-memory-library-safety-review.md](docs/reviews/2026-12-19-dust-memory-library-safety-review.md)。

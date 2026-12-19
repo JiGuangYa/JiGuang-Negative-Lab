@@ -117,8 +117,7 @@ struct DensityAnchorRobustnessTests {
         #expect(alone.maximumDensitySource == .densestRegion)
         #expect(alone.maximumDensityBaseLinear == nil)
 
-        let truth = film.unexposed
-        let rollBase = RGBValue(red: truth.x, green: truth.y, blue: truth.z)
+        let rollBase = film.unexposed
         let analysis = film.analysis(of: scene, rollBase: rollBase)
         let statistics = try #require(analysis.densityStatistics)
         #expect(statistics.filmBaseSource == .frameHighlight)
@@ -517,50 +516,23 @@ struct DensityAnchorRobustnessTests {
         )
     }
 
-    private func expectBase(_ value: RGBValue, near truth: Vector, tolerance: Double) {
-        #expect(abs(value.red / truth.x - 1) < tolerance)
-        #expect(abs(value.green / truth.y - 1) < tolerance)
-        #expect(abs(value.blue / truth.z - 1) < tolerance)
+    private func expectBase(_ value: RGBValue, near truth: RGBValue, tolerance: Double) {
+        #expect(abs(value.red / truth.red - 1) < tolerance)
+        #expect(abs(value.green / truth.green - 1) < tolerance)
+        #expect(abs(value.blue / truth.blue - 1) < tolerance)
     }
 }
 
 // MARK: - Simulation
 
-private struct Vector {
-    var x: Double
-    var y: Double
-    var z: Double
-
-    init(_ x: Double, _ y: Double, _ z: Double) {
-        self.x = x
-        self.y = y
-        self.z = z
+private extension RGBValue {
+    init(_ red: Double, _ green: Double, _ blue: Double) {
+        self.init(red: red, green: green, blue: blue)
     }
 
-    static func * (lhs: Vector, rhs: Double) -> Vector { Vector(lhs.x * rhs, lhs.y * rhs, lhs.z * rhs) }
-    var mean: Double { (x + y + z) / 3 }
-
-    func transformed(_ m: [[Double]]) -> Vector {
-        Vector(
-            m[0][0] * x + m[0][1] * y + m[0][2] * z,
-            m[1][0] * x + m[1][1] * y + m[1][2] * z,
-            m[2][0] * x + m[2][1] * y + m[2][2] * z
-        )
+    static func * (lhs: RGBValue, rhs: Double) -> RGBValue {
+        RGBValue(lhs.red * rhs, lhs.green * rhs, lhs.blue * rhs)
     }
-}
-
-/// X-Rite ColorChecker Classic, published sRGB 8-bit values (D65).
-private let colorChecker: [Vector] = [
-    Vector(115, 82, 68), Vector(194, 150, 130), Vector(98, 122, 157), Vector(87, 108, 67),
-    Vector(133, 128, 177), Vector(103, 189, 170), Vector(214, 126, 44), Vector(80, 91, 166),
-    Vector(193, 90, 99), Vector(94, 60, 108), Vector(157, 188, 64), Vector(224, 163, 46),
-    Vector(56, 61, 150), Vector(70, 148, 73), Vector(175, 54, 60), Vector(231, 199, 31),
-    Vector(187, 86, 149), Vector(8, 133, 161), Vector(243, 243, 242), Vector(200, 200, 200),
-    Vector(160, 160, 160), Vector(122, 122, 121), Vector(85, 85, 85), Vector(52, 52, 52)
-].map { Vector(decodeSRGB($0.x / 255), decodeSRGB($0.y / 255), decodeSRGB($0.z / 255)) }
-
-private func decodeSRGB(_ value: Double) -> Double {
-    value <= 0.040_45 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
 }
 
 private struct SimulatedScene {
@@ -579,20 +551,24 @@ private struct SimulatedScene {
     var ramp: Ramp?
 
     /// Scene-linear RGB at (u, v) inside the picture, v pointing up.
-    func color(u: Double, v: Double) -> Vector {
+    func color(u: Double, v: Double) -> RGBValue {
         if let ramp {
             let cloud = hypot(u - 0.7, (v - 0.75) * 0.75) < 0.07
-            func mix(_ low: Vector, _ high: Vector, _ t: Double) -> Vector {
-                Vector(low.x + (high.x - low.x) * t, low.y + (high.y - low.y) * t, low.z + (high.z - low.z) * t)
+            func mix(_ low: RGBValue, _ high: RGBValue, _ t: Double) -> RGBValue {
+                RGBValue(
+                    low.red + (high.red - low.red) * t,
+                    low.green + (high.green - low.green) * t,
+                    low.blue + (high.blue - low.blue) * t
+                )
             }
             switch ramp {
-            case .sky: return cloud ? Vector(0.92, 0.92, 0.92) : mix(Vector(0.10, 0.15, 0.30), Vector(0.45, 0.62, 0.95), v)
-            case .darkSky: return cloud ? Vector(0.92, 0.92, 0.92) : mix(Vector(0.02, 0.03, 0.07), Vector(0.45, 0.62, 0.95), v)
-            case .skin: return cloud ? Vector(0.92, 0.92, 0.92) : Vector(0.80, 0.55, 0.42) * pow(u, 2.2)
-            case .overcastFace: return v > 0.6 ? Vector(0.90, 0.90, 0.90) : Vector(0.72, 0.50, 0.38) * pow(max(0.02, u), 1.8)
+            case .sky: return cloud ? RGBValue(0.92, 0.92, 0.92) : mix(RGBValue(0.10, 0.15, 0.30), RGBValue(0.45, 0.62, 0.95), v)
+            case .darkSky: return cloud ? RGBValue(0.92, 0.92, 0.92) : mix(RGBValue(0.02, 0.03, 0.07), RGBValue(0.45, 0.62, 0.95), v)
+            case .skin: return cloud ? RGBValue(0.92, 0.92, 0.92) : RGBValue(0.80, 0.55, 0.42) * pow(u, 2.2)
+            case .overcastFace: return v > 0.6 ? RGBValue(0.90, 0.90, 0.90) : RGBValue(0.72, 0.50, 0.38) * pow(max(0.02, u), 1.8)
             }
         }
-        if warmSky, v > 0.76 { return Vector(1.45, 0.95, 0.48) * skyBoost }
+        if warmSky, v > 0.76 { return RGBValue(1.45, 0.95, 0.48) * skyBoost }
         if u > 0.15, u < 0.85, v > 0.10, v < 0.70 {
             let cu = (u - 0.15) / 0.70 * 6
             let cv = (0.70 - v) / 0.60 * 4
@@ -600,54 +576,24 @@ private struct SimulatedScene {
             let row = min(3, Int(cv))
             let fu = cu - Double(column)
             let fv = cv - Double(row)
-            if fu > 0.12, fu < 0.88, fv > 0.12, fv < 0.88 { return colorChecker[row * 6 + column] }
-            return Vector(0.03, 0.03, 0.03)
+            if fu > 0.12, fu < 0.88, fv > 0.12, fv < 0.88 { return ColorChecker.referenceLinear[row * 6 + column] }
+            return RGBValue(0.03, 0.03, 0.03)
         }
-        if landscape { return v > 0.5 ? Vector(0.30, 0.42, 0.62) : Vector(0.05, 0.09, 0.03) }
+        if landscape { return v > 0.5 ? RGBValue(0.30, 0.42, 0.62) : RGBValue(0.05, 0.09, 0.03) }
         if foliage {
-            return (Int(u * 23) + Int(v * 17)) % 3 == 0 ? Vector(0.16, 0.30, 0.07) : Vector(0.06, 0.13, 0.03)
+            return (Int(u * 23) + Int(v * 17)) % 3 == 0 ? RGBValue(0.16, 0.30, 0.07) : RGBValue(0.06, 0.13, 0.03)
         }
-        if blueSky { return Vector(0.32, 0.48, 0.78) }
-        return Vector(0.18, 0.18, 0.18)
+        if blueSky { return RGBValue(0.32, 0.48, 0.78) }
+        return RGBValue(0.18, 0.18, 0.18)
     }
 }
 
-private struct SimulatedFilm {
-    let base = Vector(0.85, 0.55, 0.35)
-    let layerGamma = Vector(0.58, 0.64, 0.70)
-    let speedOffset = Vector(0, 0.06, -0.05)
-    let toeWidth = 0.22
-    let shoulder = 2.4
-    let sensitivity: [[Double]] = [[0.86, 0.12, 0.02], [0.08, 0.84, 0.08], [0.02, 0.10, 0.88]]
-    let dyes: [[Double]] = [[1.0, 0.10, 0.03], [0.08, 1.0, 0.14], [0.02, 0.12, 1.0]]
-    let camera: [[Double]] = [[0.90, 0.09, 0.01], [0.05, 0.89, 0.06], [0.01, 0.10, 0.89]]
-    let frame = NormalizedRect(x: 0.08, y: 0.10, width: 0.84, height: 0.80)
-
-    var unexposed: Vector { base.transformed(camera) }
-
-    /// Linear camera signal of the backlit negative for one scene colour.
-    func scan(_ scene: Vector) -> Vector {
-        let exposure = scene.transformed(sensitivity)
-        func layer(_ value: Double, gamma: Double, offset: Double) -> Double {
-            let logE = log10(max(value, 1e-7) / 0.18) + 1.5 - offset
-            let linear = toeWidth * log(1 + exp(logE / toeWidth))
-            return shoulder * tanh(gamma * linear / shoulder)
-        }
-        let dye = Vector(
-            layer(exposure.x, gamma: layerGamma.x, offset: speedOffset.x),
-            layer(exposure.y, gamma: layerGamma.y, offset: speedOffset.y),
-            layer(exposure.z, gamma: layerGamma.z, offset: speedOffset.z)
-        ).transformed(dyes)
-        return Vector(
-            base.x * pow(10, -dye.x),
-            base.y * pow(10, -dye.y),
-            base.z * pow(10, -dye.z)
-        ).transformed(camera)
-    }
-
-    /// Bottom-first raster, as Core Image hands analysis bitmaps to JNL.
-    func raster(_ scene: SimulatedScene, width: Int, height: Int) -> [Vector] {
-        var pixels: [Vector] = []
+private extension SimulatedFilm {
+    /// Bottom-first for the legacy frame analyzer overload.
+    func raster(_ scene: SimulatedScene, width: Int, height: Int) -> [RGBValue] {
+        let frame = NormalizedRect(x: 0.08, y: 0.10, width: 0.84, height: 0.80)
+        let rebate = unexposed
+        var pixels: [RGBValue] = []
         pixels.reserveCapacity(width * height)
         for row in 0..<height {
             let y = (Double(row) + 0.5) / Double(height)
@@ -659,7 +605,7 @@ private struct SimulatedFilm {
                 }
                 let u = (x - frame.x) / frame.width
                 let v = (y - frame.y) / frame.height
-                pixels.append(u < 0 || u > 1 || v < 0 || v > 1 ? unexposed : scan(scene.color(u: u, v: v)))
+                pixels.append(u < 0 || u > 1 || v < 0 || v > 1 ? rebate : scan(scene.color(u: u, v: v)))
             }
         }
         return pixels
@@ -669,7 +615,7 @@ private struct SimulatedFilm {
     /// detection on 128×96 and Float32 density statistics on 256×192.
     func analysis(of scene: SimulatedScene, rollBase: RGBValue? = nil) -> FilmAnalysis {
         let bytes = raster(scene, width: 128, height: 96).flatMap { pixel -> [UInt8] in
-            [pixel.x, pixel.y, pixel.z].map { UInt8(min(255, max(0, ($0 * 255).rounded()))) } + [255]
+            [pixel.red, pixel.green, pixel.blue].map { UInt8(min(255, max(0, ($0 * 255).rounded()))) } + [255]
         }
         var analysis = FilmFrameAnalyzer.analyze(rgba8: bytes, width: 128, height: 96)
         analysis.densityStatistics = LinearDensityAnalyzer.analyze(
@@ -685,7 +631,7 @@ private struct SimulatedFilm {
     }
 
     private func floats(_ scene: SimulatedScene) -> [Float] {
-        raster(scene, width: 256, height: 192).flatMap { [Float($0.x), Float($0.y), Float($0.z), 1] }
+        raster(scene, width: 256, height: 192).flatMap { [Float($0.red), Float($0.green), Float($0.blue), 1] }
     }
 
     /// The pre-0.17 Dmax: the plain densest 1% of the picture, for comparison.
@@ -694,7 +640,7 @@ private struct SimulatedFilm {
         let base = statistics.filmBaseLinear
         let aperture = analysis.aperture
         let pixels = raster(scene, width: 256, height: 192)
-        var samples: [Vector] = []
+        var samples: [RGBValue] = []
         for row in 0..<192 {
             for column in 0..<256 {
                 let x = Double(column) / 256
@@ -705,17 +651,17 @@ private struct SimulatedFilm {
             }
         }
         let ranked = samples.sorted {
-            $0.x / base.red + $0.y / base.green + $0.z / base.blue
-                < $1.x / base.red + $1.y / base.green + $1.z / base.blue
+            $0.red / base.red + $0.green / base.green + $0.blue / base.blue
+                < $1.red / base.red + $1.green / base.green + $1.blue / base.blue
         }.prefix(max(8, samples.count / 100))
         func median(_ values: [Double]) -> Double { values.sorted()[values.count / 2] }
         var naive = analysis
         naive.densityStatistics = DensityStatistics(
             filmBaseLinear: base,
             maximumDensityLinear: RGBValue(
-                red: median(ranked.map(\.x)),
-                green: median(ranked.map(\.y)),
-                blue: median(ranked.map(\.z))
+                red: median(ranked.map(\.red)),
+                green: median(ranked.map(\.green)),
+                blue: median(ranked.map(\.blue))
             ),
             apertureSampleCount: statistics.apertureSampleCount,
             filmBaseSampleCount: statistics.filmBaseSampleCount,
@@ -729,33 +675,11 @@ private struct SimulatedFilm {
     /// contrast can fix), so only the colour cast remains.
     func grayCast(_ profile: DensityDevelopmentProfile) -> (mean: Double, maximum: Double) {
         let casts = (18..<24).map { index -> Double in
-            let truth = colorChecker[index]
+            let truth = ColorChecker.referenceLinear[index]
             let signal = scan(truth)
-            let density = profile.normalizedDensity(
-                forLinearRGB: RGBValue(red: signal.x, green: signal.y, blue: signal.z)
-            )
-            let developed = Vector(
-                DensityDevelopmentProfile.paperCurve(density.red, grade: 0.88),
-                DensityDevelopmentProfile.paperCurve(density.green, grade: 0.88),
-                DensityDevelopmentProfile.paperCurve(density.blue, grade: 0.88)
-            )
-            let luminance = 0.2126 * developed.x + 0.7152 * developed.y + 0.0722 * developed.z
-            let scaled = developed * (truth.y / max(luminance, 1e-6))
-            return chroma(scaled)
+            let density = profile.normalizedDensity(forLinearRGB: signal)
+            return ChartDevelopment.grayChroma(ChartDevelopment.paper(density), index: index)
         }
         return (casts.reduce(0, +) / Double(casts.count), casts.max() ?? 0)
-    }
-
-    private func chroma(_ rgb: Vector) -> Double {
-        let xyz = rgb.transformed([
-            [0.412_456_4, 0.357_576_1, 0.180_437_5],
-            [0.212_672_9, 0.715_152_2, 0.072_175_0],
-            [0.019_333_9, 0.119_192_0, 0.950_304_1]
-        ])
-        func f(_ t: Double) -> Double { t > 216.0 / 24_389 ? cbrt(t) : (24_389.0 / 27 * t + 16) / 116 }
-        let fx = f(max(0, xyz.x) / 0.950_47)
-        let fy = f(max(0, xyz.y))
-        let fz = f(max(0, xyz.z) / 1.088_83)
-        return hypot(500 * (fx - fy), 200 * (fy - fz))
     }
 }
