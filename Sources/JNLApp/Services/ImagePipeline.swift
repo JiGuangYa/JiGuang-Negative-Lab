@@ -433,6 +433,25 @@ actor ImagePipeline {
         allowFallback: Bool = false
     ) throws -> RenderedDetailRegion {
         defer { context.clearCaches() }
+        // Drop the decoder graph before clearing the context, even on cancellation.
+        return try autoreleasepool {
+            try renderDetailRegion(
+                for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
+                rollDensityReference: rollDensityReference, maxDimension: maxDimension,
+                rect: rect, allowFallback: allowFallback
+            )
+        }
+    }
+
+    private func renderDetailRegion(
+        for asset: FilmAsset,
+        colorLook: ColorLook?,
+        flatFieldProfile: FlatFieldProfile?,
+        rollDensityReference: RollDensityReference?,
+        maxDimension: CGFloat,
+        rect: CGRect?,
+        allowFallback: Bool
+    ) throws -> RenderedDetailRegion {
         try Task.checkCancellation()
         // RAW scaling happens before the aperture, geometry and picture crop.
         // A native-size request for the finished crop still needs the full RAW.
@@ -1116,8 +1135,34 @@ actor ImagePipeline {
         metadata: ExportMetadata? = nil
     ) throws -> Bool {
         defer { context.clearCaches() }
-        try Task.checkCancellation()
         let recipe = recipe.normalized
+        let metadata = recipe.resolvedEmbedsMetadata ? metadata : nil
+        let written = try autoreleasepool {
+            try writeExport(
+                asset: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
+                rollDensityReference: rollDensityReference, to: destination, recipe: recipe, metadata: metadata
+            )
+        }
+        try Task.checkCancellation()
+        guard recipe.format == .jpeg, let metadata else { return written }
+        do {
+            try autoreleasepool { try Self.embed(metadata, in: destination) }
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private func writeExport(
+        asset: FilmAsset,
+        colorLook: ColorLook?,
+        flatFieldProfile: FlatFieldProfile?,
+        rollDensityReference: RollDensityReference?,
+        to destination: URL,
+        recipe: ExportRecipe,
+        metadata: ExportMetadata?
+    ) throws -> Bool {
+        try Task.checkCancellation()
         let source = try preparedSource(
             for: asset,
             flatFieldProfile: flatFieldProfile,
@@ -1147,23 +1192,33 @@ actor ImagePipeline {
                 colorSpace: colorSpace,
                 options: [qualityKey: recipe.jpegQuality]
             )
-        case .tiff:
-            try context.writeTIFFRepresentation(
-                of: output,
-                to: destination,
-                format: recipe.bitDepth == .sixteen ? .RGBA16 : .RGBA8,
-                colorSpace: colorSpace,
-                options: [:]
-            )
-        }
-        try Task.checkCancellation()
-        guard let metadata, recipe.resolvedEmbedsMetadata else { return true }
-        do {
-            try Self.embed(metadata, in: destination)
             return true
-        } catch {
-            return false
+        case .tiff:
+            // Write straight to the file. The representation writer leaves a frame's
+            // worth of freed malloc pages per job. Deferred drawing preserves its
+            // tile origins (an eager draw can change resampled pixels).
+            guard let image = context.createCGImage(
+                output, from: output.extent,
+                format: recipe.bitDepth == .sixteen ? .RGBA16 : .RGBA8,
+                colorSpace: colorSpace, deferred: true
+            ) else { throw ImagePipelineError.renderFailed }
+            // Include XMP in the same pass to avoid a second full-size TIFF on disk.
+            func write(_ xmp: CGImageMetadata?) throws -> Bool {
+                guard let writer = CGImageDestinationCreateWithURL(
+                    destination as CFURL, UTType.tiff.identifier as CFString, 1, nil
+                ) else { throw ImagePipelineError.renderFailed }
+                CGImageDestinationAddImageAndMetadata(writer, image, xmp, nil)
+                return CGImageDestinationFinalize(writer)
+            }
+            if let metadata, let xmp = Self.xmpMetadata(for: metadata), try write(xmp) { return true }
+            try Task.checkCancellation()
+            guard try write(nil) else { throw ImagePipelineError.renderFailed }
+            return metadata == nil
         }
+    }
+
+    private nonisolated static func xmpMetadata(for metadata: ExportMetadata) -> CGImageMetadata? {
+        CGImageMetadataCreateFromXMPData(Data(xmpPacket(for: metadata).utf8) as CFData)
     }
 
     /// A standard XMP packet: language-alternative title and description and
@@ -1208,7 +1263,7 @@ actor ImagePipeline {
               let type = CGImageSourceGetType(source) else {
             throw ImagePipelineError.metadataWriteFailed
         }
-        guard let xmp = CGImageMetadataCreateFromXMPData(Data(xmpPacket(for: metadata).utf8) as CFData) else {
+        guard let xmp = xmpMetadata(for: metadata) else {
             throw ImagePipelineError.metadataWriteFailed
         }
 
@@ -1258,6 +1313,22 @@ actor ImagePipeline {
         case .adobeRGB1998: name = CGColorSpace.adobeRGB1998
         }
         return CGColorSpace(name: name) ?? displayColorSpace
+    }
+
+    /// A cold mapped scan can fault in one page at a time as earlier frames
+    /// leave the file cache. Hint only for the current file, without a copy.
+    private func adviseTIFFRead(_ url: URL) {
+        guard url.isFileURL, ["tif", "tiff"].contains(url.pathExtension.lowercased()) else { return }
+        let fd = open(url.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { return }
+        defer { close(fd) }
+        var volume = statfs()
+        var file = stat()
+        guard fstatfs(fd, &volume) == 0, volume.f_flags & UInt32(MNT_LOCAL) != 0,
+              fstat(fd, &file) == 0, file.st_mode & S_IFMT == S_IFREG, file.st_size > 0 else { return }
+        // Bound speculative I/O for very large strips and tiled TIFFs.
+        var hint = radvisory(ra_offset: 0, ra_count: Int32(min(file.st_size, 256 * 1_024 * 1_024)))
+        _ = fcntl(fd, F_RDADVISE, &hint)
     }
 
     /// `frame` is the part of the source a virtual frame keeps. A RAW is
@@ -1325,6 +1396,7 @@ actor ImagePipeline {
             )
         }
 
+        adviseTIFFRead(url)
         guard let image = CIImage(
             contentsOf: url,
             options: [
@@ -2924,7 +2996,7 @@ struct HealPatch {
 
 /// One copy of each tile, shared by targets and sources. A later spot
 /// sees earlier edits even if their sources are on opposite edges.
-private struct HealTiles: HealSurface {
+private final class HealTiles: HealSurface {
     typealias Tile = SIMD2<Int>
     typealias Pixel = SIMD4<Float>
     static let side = 32
@@ -2935,7 +3007,7 @@ private struct HealTiles: HealSurface {
     let bounds: PixelRect
     private let offsets: [Tile: Int]
     private let targets: [Tile]
-    private var pixels: [Pixel]
+    private let pixels: UnsafeMutableBufferPointer<Pixel>
     private(set) var usage = HealBufferUsage()
 
     init(spots: [HealPixelSpot], width: Int, height: Int) throws {
@@ -2972,8 +3044,23 @@ private struct HealTiles: HealSurface {
         let keys = targets + reads.subtracting(writes)
         offsets = Dictionary(uniqueKeysWithValues: keys.enumerated().map { ($1, $0 * Self.area) })
         try Task.checkCancellation()
-        pixels = Array(repeating: .zero, count: keys.count * Self.area)
-        usage.working = pixels.count
+        // Dense strokes can need a gigabyte of scratch. Unmap it as soon as
+        // the patches own their copies, including on cancellation and errors.
+        let count = keys.count * Self.area
+        guard count > 0 else {
+            pixels = UnsafeMutableBufferPointer(start: nil, count: 0)
+            return
+        }
+        let bytes = count * Self.pixelBytes
+        guard let memory = mmap(nil, bytes, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0),
+              memory != MAP_FAILED else { throw ImagePipelineError.renderFailed }
+        pixels = UnsafeMutableBufferPointer(start: memory.bindMemory(to: Pixel.self, capacity: count), count: count)
+        pixels.initialize(repeating: .zero)
+        usage.working = count
+    }
+
+    deinit {
+        if let start = pixels.baseAddress { munmap(start, pixels.count * Self.pixelBytes) }
     }
 
     private func index(x: Int, y: Int) -> Int {
@@ -2987,7 +3074,7 @@ private struct HealTiles: HealSurface {
         return SIMD3(Double(value.x), Double(value.y), Double(value.z))
     }
 
-    mutating func setPixel(x: Int, y: Int, _ value: SIMD3<Double>) {
+    func setPixel(x: Int, y: Int, _ value: SIMD3<Double>) {
         let i = index(x: x, y: y)
         pixels[i] = Pixel(Float(value.x), Float(value.y), Float(value.z), pixels[i].w)
     }
@@ -3028,54 +3115,51 @@ private struct HealTiles: HealSurface {
         }
     }
 
-    mutating func read(_ image: CIImage, context: CIContext, colorSpace: CGColorSpace, rawPreview: Bool) throws {
-        let offsets = offsets, bounds = bounds
+    func read(_ image: CIImage, context: CIContext, colorSpace: CGColorSpace, rawPreview: Bool) throws {
         // RAW decoding can vary with the requested region. Coalesce a dense
         // preview only if the read fits both the page budget and 48 MiB.
         let coalesce = rawPreview && max(bounds.width, bounds.height) <= 2_000
             && bounds.width * bounds.height <= min(5 * pixels.count, 3 * 1_024 * 1_024)
-        try pixels.withUnsafeMutableBufferPointer { pages in
-            func readBatch(_ keys: [Tile], _ rect: PixelRect) throws {
-                try Task.checkCancellation()
-                let region = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height)
-                    .offsetBy(dx: image.extent.minX, dy: image.extent.minY)
-                var buffer = [Pixel](repeating: .zero, count: rect.width * rect.height)
-                usage.largestRead = max(usage.largestRead, buffer.count)
-                usage.readbacks += 1
-                // Release temporary decoder resources before the next batch.
-                try autoreleasepool {
-                    try buffer.withUnsafeMutableBytes { bytes in
-                        let destination = CIRenderDestination(
-                            bitmapData: bytes.baseAddress!, width: rect.width, height: rect.height,
-                            bytesPerRow: rect.width * Self.pixelBytes, format: .RGBAf
-                        )
-                        destination.colorSpace = colorSpace
-                        destination.isFlipped = true
-                        #if JNL_STORE_DIAGNOSTICS
-                        if ImagePipeline.failedHealRead == usage.readbacks { throw ImagePipelineError.renderFailed }
-                        #endif
-                        let task = try context.startTask(toRender: image, from: region, to: destination, at: .zero)
-                        _ = try task.waitUntilCompleted()
-                    }
-                }
-                buffer.withUnsafeBufferPointer { input in
-                    Self.rows(keys, rect: rect, offsets: offsets) { page, bitmap, count in
-                        (pages.baseAddress! + page).update(from: input.baseAddress! + bitmap, count: count)
-                    }
+        func readBatch(_ keys: [Tile], _ rect: PixelRect) throws {
+            try Task.checkCancellation()
+            let region = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height)
+                .offsetBy(dx: image.extent.minX, dy: image.extent.minY)
+            var buffer = [Pixel](repeating: .zero, count: rect.width * rect.height)
+            usage.largestRead = max(usage.largestRead, buffer.count)
+            usage.readbacks += 1
+            // Release temporary decoder resources before the next batch.
+            try autoreleasepool {
+                try buffer.withUnsafeMutableBytes { bytes in
+                    let destination = CIRenderDestination(
+                        bitmapData: bytes.baseAddress!, width: rect.width, height: rect.height,
+                        bytesPerRow: rect.width * Self.pixelBytes, format: .RGBAf
+                    )
+                    destination.colorSpace = colorSpace
+                    destination.isFlipped = true
+                    #if JNL_STORE_DIAGNOSTICS
+                    if ImagePipeline.failedHealRead == usage.readbacks { throw ImagePipelineError.renderFailed }
+                    #endif
+                    let task = try context.startTask(toRender: image, from: region, to: destination, at: .zero)
+                    _ = try task.waitUntilCompleted()
                 }
             }
-            let keys = Array(offsets.keys)
-            if coalesce {
-                try readBatch(keys, bounds)
-            } else {
-                try Self.batches(keys, bounds: bounds, visit: readBatch)
+            buffer.withUnsafeBufferPointer { input in
+                Self.rows(keys, rect: rect, offsets: offsets) { page, bitmap, count in
+                    (pixels.baseAddress! + page).update(from: input.baseAddress! + bitmap, count: count)
+                }
             }
+        }
+        let keys = Array(offsets.keys)
+        if coalesce {
+            try readBatch(keys, bounds)
+        } else {
+            try Self.batches(keys, bounds: bounds, visit: readBatch)
         }
     }
 
     /// One overlay regardless of spot count. Only mapped pages have
     /// backing storage. Unmapped pages sample as transparent black.
-    private mutating func overlay() throws -> CIImage? {
+    private func overlay() throws -> CIImage? {
         #if JNL_STORE_DIAGNOSTICS
         if ImagePipeline.forceBitmapPatches { return nil }
         #endif
@@ -3098,7 +3182,7 @@ private struct HealTiles: HealSurface {
         texture.usage = .shaderRead
         guard let heap = device.makeHeap(descriptor: descriptor),
               let output = heap.makeTexture(descriptor: texture),
-              let staging = device.makeBuffer(bytes: pixels, length: descriptor.size, options: .storageModeShared),
+              let staging = device.makeBuffer(bytes: pixels.baseAddress!, length: descriptor.size, options: .storageModeShared),
               let command = queue.makeCommandBuffer(),
               let encoder = command.makeResourceStateCommandEncoder(),
               let map = encoder.updateTextureMapping(_:mode:region:mipLevel:slice:) else { return nil }
@@ -3161,7 +3245,7 @@ private struct HealTiles: HealSurface {
         return HealPatch(image: image, coverage: coverage)
     }
 
-    mutating func patches(in extent: CGRect) throws -> [HealPatch] {
+    func patches(in extent: CGRect) throws -> [HealPatch] {
         // A few pages cost less as ordinary bitmaps. This also works beyond
         // the device's maximum texture dimensions or without sparse support.
         if targets.count > 8, let patch = try overlay() {
@@ -3194,12 +3278,10 @@ private struct HealTiles: HealSurface {
             var buffer = Data(count: rowBytes * rect.height)
             try buffer.withUnsafeMutableBytes { bytes in
                 let output = bytes.bindMemory(to: Pixel.self)
-                try pixels.withUnsafeBufferPointer { input in
-                    for part in group {
-                        try Task.checkCancellation()
-                        Self.rows(part.keys, rect: rect, offsets: offsets) { page, bitmap, count in
-                            (output.baseAddress! + bitmap).update(from: input.baseAddress! + page, count: count)
-                        }
+                for part in group {
+                    try Task.checkCancellation()
+                    Self.rows(part.keys, rect: rect, offsets: offsets) { page, bitmap, count in
+                        (output.baseAddress! + bitmap).update(from: pixels.baseAddress! + page, count: count)
                     }
                 }
             }

@@ -261,22 +261,31 @@ struct JNLPerfBenchmark {
     private static func runRender(_ plan: BenchmarkPlan, _ render: BenchmarkPlan.Render) async throws -> Measurement {
         var asset = try plan.renderAsset(render.size)
         let pipeline = ImagePipeline()
+        // Observe delayed surface reclamation separately from the original
+        // end sample. Keep the pipeline (and returned preview) alive throughout.
+        func idleMemory() async throws -> Memory? {
+            guard !plan.quick else { return nil }
+            try await Task.sleep(for: .seconds(2))
+            return try withExtendedLifetime(pipeline) { try Memory.read() }
+        }
         if let dust = render.dust {
             asset.adjustments.healSpots = dust.spots
             let destination = plan.root.appendingPathComponent("\(render.id).tif")
-            let measurement = try await Measurement.measure(render.id, "\(render.size) \(dust.name)") {
+            var measurement = try await Measurement.measure(render.id, "\(render.size) \(dust.name)") {
                 _ = try await pipeline.export(asset: asset, to: destination, recipe: .archivalTIFF)
             }
+            measurement.idle = try await idleMemory()
             try checkTIFF(destination, size: render.size)
             return measurement
         }
         var result: CGImage?
-        let measurement = try await Measurement.measure(render.id, "细节 \(render.size) → \(plan.detailEdge)") {
+        var measurement = try await Measurement.measure(render.id, "细节 \(render.size) → \(plan.detailEdge)") {
             result = try await pipeline.detailPreview(for: asset, maxDimension: CGFloat(plan.detailEdge), allowFallback: false)
         }
         guard let image = result, max(image.width, image.height) == plan.detailEdge else {
             throw BenchmarkError("细节预览尺寸有误")
         }
+        measurement.idle = try await idleMemory()
         try checkPixels(image)
         return measurement
     }

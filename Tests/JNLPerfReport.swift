@@ -80,6 +80,7 @@ struct Measurement: Codable {
     var peak: Memory
     let after: Memory
     let timerSamples: Int
+    var idle: Memory?
     var jobs: [Job]?
     var previewSamples: [Sample]?
     var libraryBytes: Int?
@@ -147,6 +148,7 @@ struct Measurement: Codable {
             result["slowestMS"] = times.last
         }
         result["slopeMBPer100"] = slope
+        result["idleFootprintMB"] = idle?.footprintMB
         result["libraryMB"] = libraryBytes.map { Double($0) / 1e6 }
         result["longestIntervalMS"] = longestIntervalMS
         if let region {
@@ -237,6 +239,7 @@ struct BenchmarkReport: Codable {
             ("layersFootprintMB", "三层 footprint MB"), ("overlapFootprintMB", "新旧区域共存 footprint MB"),
             ("beforeFootprintMB", "起始 footprint MB"), ("peakFootprintMB", "峰值 footprint MB"),
             ("afterFootprintMB", "结束 footprint MB"), ("changeFootprintMB", "footprint 增量 MB"),
+            ("idleFootprintMB", "空闲 2 秒后 footprint MB"),
             ("slopeMBPer100", "footprint 斜率 MB/100 次"), ("beforeRSSMB", "起始 RSS MB"),
             ("peakRSSMB", "峰值 RSS MB"), ("afterRSSMB", "结束 RSS MB")
         ]
