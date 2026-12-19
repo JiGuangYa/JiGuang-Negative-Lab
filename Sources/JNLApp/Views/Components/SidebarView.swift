@@ -125,6 +125,28 @@ struct SidebarView: View {
         .accessibilityLabel("胶卷 \(roll.name)，\(activeCount) 张\(hasMissing ? "，部分原片离线" : "")")
         .accessibilityHint("打开胶卷；更多操作请使用快捷菜单")
         .contextMenu {
+            Button("导入照片到本卷…") { store.importWithPanel(into: roll.id) }
+                .disabled(store.isBatchRunning)
+            Menu("RAW 方向") {
+                ForEach(RAWOrientationPolicy.allCases, id: \.self) { policy in
+                    Button {
+                        store.setRAWOrientationPolicy(policy, for: roll.id)
+                    } label: {
+                        if roll.resolvedRAWOrientationPolicy == policy {
+                            Label(policy.title, systemImage: "checkmark")
+                        } else {
+                            Text(policy.title)
+                        }
+                    }
+                }
+                Divider()
+                Text("翻拍台模式按传感器方向显示，保留手动调整。")
+                Text("新胶卷沿用上次选择。")
+                if roll.containsLegacyRAW {
+                    Text("此前导入的照片保持原方向，可手动旋转。")
+                }
+            }
+            .disabled(store.isBatchRunning)
             Button("批量去色罩本卷") {
                 Task { await store.convertRoll(roll.id) }
             }

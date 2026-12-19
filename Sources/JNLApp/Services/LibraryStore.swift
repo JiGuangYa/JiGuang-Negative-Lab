@@ -46,6 +46,7 @@ struct ThumbnailRenderFingerprint: Equatable {
     var adjustments: FilmAdjustments
     var analysis: FilmAnalysis?
     var sourceCrop: NormalizedRect?
+    var rawSourceOrientation: RAWSourceOrientation?
     var colorLookImportedAt: Date?
     var flatFieldRenderRevision: UUID?
     var rollDensityReference: RollDensityReference?
@@ -99,19 +100,6 @@ struct PreviewRenderGeometry: Equatable {
     }
 }
 
-/// How a rendered preview is turned, for `previewShowsSelectedPhoto`.
-private struct PreviewOrientation: Equatable {
-    var quarterTurns = 0
-    var isFlipped = false
-
-    init() {}
-
-    init(_ adjustments: FilmAdjustments) {
-        quarterTurns = ((adjustments.rotationQuarterTurns ?? 0) % 4 + 4) % 4
-        isFlipped = adjustments.isHorizontallyFlipped == true
-    }
-}
-
 /// Where a library store keeps its catalog and side files. Each path can be
 /// overridden through the environment (QA and diagnostics); side files
 /// otherwise sit next to the catalog in Application Support.
@@ -158,6 +146,7 @@ struct AdjustmentClipboard: Equatable {
 /// unchanged rolls and assets share storage with the live library.
 private struct LibraryUndoSnapshot: Sendable {
     var takenAt: Date
+    var lastRAWPolicy: RAWOrientationPolicy?
     var rolls: [FilmRoll]
     /// Merge catalog changes so undo preserves later imports and preset edits.
     var colorLooks: [ColorLook]
@@ -252,7 +241,7 @@ final class LibraryStore {
     /// photo's preview stays up until the new one has rendered.
     private(set) var previewAssetID: UUID?
     /// Quarter turns and flip the preview on screen was rendered with.
-    @ObservationIgnored private var previewOrientation = PreviewOrientation()
+    @ObservationIgnored private var previewOrientation = FrameOrientation()
     /// False while the preview still shows the previously selected photo,
     /// or this photo before a rotation or flip that has not rendered yet.
     /// Clicks and drags on the picture then point at something else than
@@ -261,7 +250,7 @@ final class LibraryStore {
         guard previewImage != nil, previewAssetID == selectedAssetID, let asset = selectedAsset else {
             return false
         }
-        return previewOrientation == PreviewOrientation(previewRenderVariant(of: asset).asset.adjustments)
+        return previewOrientation == FrameOrientation(previewRenderVariant(of: asset).asset.adjustments)
     }
     /// Higher-resolution render of `previewImage` for zoomed inspection.
     private(set) var detailPreviewImage: NSImage?
@@ -619,7 +608,9 @@ final class LibraryStore {
 
     var previewCoordinateMapper: PreviewCoordinateMapper {
         if renderedPreviewGeometry.isOriginal {
-            return PreviewCoordinateMapper()
+            return PreviewCoordinateMapper(
+                quarterTurns: previewOrientation.quarterTurns, horizontallyFlipped: previewOrientation.isFlipped
+            )
         }
         let adjustments = selectedAsset?.adjustments ?? .neutral
         let geometry = renderedPreviewGeometry
@@ -1042,7 +1033,7 @@ final class LibraryStore {
         return true
     }
 
-    func importWithPanel() {
+    func importWithPanel(into rollID: UUID? = nil) {
         guard !refuseDuringBatch("导入") else { return }
         let panel = NSOpenPanel()
         panel.title = "导入胶片翻拍文件"
@@ -1053,7 +1044,7 @@ final class LibraryStore {
         panel.resolvesAliases = true
 
         guard panel.runModal() == .OK else { return }
-        Task { await importURLs(panel.urls) }
+        Task { await importURLs(panel.urls, into: rollID) }
     }
 
     func importFlatFieldWithPanel() {
@@ -1078,8 +1069,7 @@ final class LibraryStore {
         }
 
         let targetRollID = rolls[rollIndex].id
-        let sourceURLs = Array(Set(rolls[rollIndex].assets.map(\.url)))
-            .sorted { $0.path < $1.path }
+        let sources = Set(rolls[rollIndex].assets.map(FlatFieldSource.init))
         isImportingFlatField = true
         statusMessage = "正在分析线性平场…"
         Task { [weak self] in
@@ -1087,25 +1077,24 @@ final class LibraryStore {
             defer { isImportingFlatField = false }
             do {
                 let profile = try await pipeline.makeFlatFieldProfile(from: referenceURL)
-                var urlsToValidate = sourceURLs
+                var sourcesToValidate = sources
                 var didCommit = false
                 for attempt in 0..<2 {
                     // This call forces decoder + flat kernel evaluation for
                     // every original. Nothing is persisted before it succeeds.
                     try await pipeline.validateFlatFieldProfile(
                         profile,
-                        for: urlsToValidate
+                        for: sourcesToValidate
                     )
                     guard let currentIndex = rolls.firstIndex(where: { $0.id == targetRollID }) else {
                         throw ImagePipelineError.flatFieldSourceSetChanged
                     }
-                    let currentURLs = Array(Set(rolls[currentIndex].assets.map(\.url)))
-                        .sorted { $0.path < $1.path }
-                    if currentURLs != urlsToValidate {
+                    let currentSources = Set(rolls[currentIndex].assets.map(FlatFieldSource.init))
+                    if currentSources != sourcesToValidate {
                         guard attempt == 0 else {
                             throw ImagePipelineError.flatFieldSourceSetChanged
                         }
-                        urlsToValidate = currentURLs
+                        sourcesToValidate = currentSources
                         continue
                     }
                     invalidateDensityReferenceSampling()
@@ -1177,7 +1166,7 @@ final class LibraryStore {
         }
     }
 
-    func importURLs(_ urls: [URL]) async {
+    func importURLs(_ urls: [URL], into targetRollID: UUID? = nil) async {
         guard !refuseDuringBatch("导入") else { return }
         let files = urls.flatMap(expandURL).filter(isSupported)
         guard !files.isEmpty else {
@@ -1187,12 +1176,33 @@ final class LibraryStore {
 
         let sourceFolder = urls.first.flatMap { $0.hasDirectoryPath ? $0 : $0.deletingLastPathComponent() }
         let rollName = sourceFolder?.deletingPathExtension().lastPathComponent ?? "新胶卷"
-        let assets = files.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-            .map { FilmAsset(url: $0) }
-        let roll = FilmRoll(name: rollName, sourceFolder: sourceFolder, assets: assets)
-        guard registerUndo("导入胶片") else { return }
-        rolls.append(roll)
-        selectedRollID = roll.id
+        let sorted = files.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        let assets = await pipeline.importSources(sorted)
+        if let targetRollID {
+            let profile = rolls.first { $0.id == targetRollID }?.flatFieldProfile
+            if let profile, profile.isEnabled {
+                do {
+                    try await pipeline.validateFlatFieldProfile(profile, for: Set(assets.map(FlatFieldSource.init)))
+                } catch {
+                    showingError = error.localizedDescription
+                    return
+                }
+            }
+            guard let index = rolls.firstIndex(where: { $0.id == targetRollID }),
+                  rolls[index].flatFieldProfile == profile else {
+                showingError = "导入期间胶卷或平场已更改，请重新导入。"
+                return
+            }
+            guard registerUndo("导入胶片到本卷") else { return }
+            rolls[index].appendImportedSources(assets)
+            selectedRollID = targetRollID
+        } else {
+            var roll = FilmRoll(name: rollName, sourceFolder: sourceFolder, rawOrientationPolicy: .lastSelection)
+            roll.appendImportedSources(assets)
+            guard registerUndo("导入胶片") else { return }
+            rolls.append(roll)
+            selectedRollID = roll.id
+        }
         selectedSection = .roll
         // As in `selectRoll`: the first photo the grid shows.
         let firstID = filteredAssets.first?.id
@@ -1332,7 +1342,9 @@ final class LibraryStore {
                     filmAnalysis: nil,
                     sourceCrop: frame.crop,
                     sourceAssetID: source.id,
-                    sourceFrameIndex: frameNumber
+                    sourceFrameIndex: frameNumber,
+                    rawSourceOrientation: source.rawSourceOrientation,
+                    rawEXIFOrientation: source.rawEXIFOrientation
                 )
             }
             rolls[rollIndex].assets.insert(contentsOf: children, at: sourceIndex + 1)
@@ -1470,8 +1482,11 @@ final class LibraryStore {
         guard registerUndo(ids.count > 1 ? "重置 \(ids.count) 张" : "重置调整") else { return }
 
         for id in ids {
+            guard let index = location(of: id)?.roll else { continue }
+            let policy = rolls[index].resolvedRAWOrientationPolicy
             mutateAsset(id) { asset in
                 asset.adjustments = FilmAdjustments()
+                asset.resetOrientation(for: policy)
                 asset.filmAnalysis = nil
                 asset.isConverted = false
                 asset.isEdited = false
@@ -2061,6 +2076,35 @@ final class LibraryStore {
         schedulePreviewRender()
     }
 
+    func setRAWOrientationPolicy(_ policy: RAWOrientationPolicy, for rollID: UUID) {
+        guard let index = rolls.firstIndex(where: { $0.id == rollID }) else { return }
+        guard rolls[index].resolvedRAWOrientationPolicy != policy else {
+            RAWOrientationPolicy.lastSelection = policy
+            return
+        }
+        guard registerUndo("更改本卷 RAW 方向", remembersRAWPolicy: true) else { return }
+        let active = selectedAssetRoll?.id == rollID && selectedAsset?.rawSourceOrientation == .sensor
+            && selectedAsset?.rawEXIFOrientation != 1
+        rolls[index].setRAWOrientationPolicy(policy)
+        RAWOrientationPolicy.lastSelection = policy
+        if active {
+            invalidatePreviewRendering()
+            invalidateDensityReferenceSampling()
+            invalidateWhiteBalanceSampling()
+            isShowingOriginal = false
+            isEditingFilmAperture = false
+            finishSpatialEditing(silent: true)
+            syncActiveDevelopmentPreset()
+        }
+        saveLibrary()
+        statusMessage = "“\(rolls[index].name)”的 RAW 已设为\(policy.title)"
+        Task { [weak self] in
+            guard let self else { return }
+            if active, selectedAssetRoll?.id == rollID { await renderSelectedPreview() }
+            await loadThumbnails()
+        }
+    }
+
     func setSelectedFilmStock(_ profileID: String) {
         guard
             let profile = FilmStockProfileCatalog.profile(id: profileID),
@@ -2495,30 +2539,7 @@ final class LibraryStore {
         guard !effectiveSelectionIDs.isEmpty else { return }
         guard registerUndo(clockwise ? "顺时针旋转" : "逆时针旋转") else { return }
         updateSelectedAssets { asset in
-            // The quarter turn renders before the mirror, so a mirrored frame
-            // needs the opposite turn to rotate the way the button says.
-            let mirrored = asset.adjustments.isHorizontallyFlipped == true
-            let delta = clockwise != mirrored ? 1 : -1
-            let current = asset.adjustments.rotationQuarterTurns ?? 0
-            asset.adjustments.rotationQuarterTurns = ((current + delta) % 4 + 4) % 4
-            asset.adjustments.crop = asset.adjustments.crop?.reoriented(
-                fromQuarterTurns: current,
-                flipped: mirrored,
-                toQuarterTurns: current + delta,
-                flipped: mirrored
-            )
-            // Keystone is defined on screen, so a quarter turn moves it with
-            // the content: the former top becomes the right (clockwise) or
-            // the left (counter-clockwise) edge.
-            let vertical = asset.adjustments.keystoneVertical
-            let horizontal = asset.adjustments.keystoneHorizontal
-            if clockwise {
-                asset.adjustments.keystoneVertical = horizontal
-                asset.adjustments.keystoneHorizontal = vertical.map { -$0 }
-            } else {
-                asset.adjustments.keystoneVertical = horizontal.map { -$0 }
-                asset.adjustments.keystoneHorizontal = vertical
-            }
+            asset.adjustments.applyOrientation(FrameOrientation(turns: clockwise ? 1 : -1))
             asset.isEdited = true
         }
         syncActiveDevelopmentPreset()
@@ -2529,19 +2550,7 @@ final class LibraryStore {
         guard !effectiveSelectionIDs.isEmpty else { return }
         guard registerUndo("水平翻转") else { return }
         updateSelectedAssets { asset in
-            let wasFlipped = asset.adjustments.isHorizontallyFlipped == true
-            let turns = asset.adjustments.rotationQuarterTurns ?? 0
-            asset.adjustments.crop = asset.adjustments.crop?.reoriented(
-                fromQuarterTurns: turns,
-                flipped: wasFlipped,
-                toQuarterTurns: turns,
-                flipped: !wasFlipped
-            )
-            asset.adjustments.isHorizontallyFlipped = !(asset.adjustments.isHorizontallyFlipped ?? false)
-            // Straightening runs after the flip, so mirror its direction too;
-            // otherwise a levelled horizon would tilt by twice the angle.
-            asset.adjustments.straightenDegrees = asset.adjustments.straightenDegrees.map { -$0 }
-            asset.adjustments.keystoneHorizontal = asset.adjustments.keystoneHorizontal.map { -$0 }
+            asset.adjustments.applyOrientation(FrameOrientation(flipped: true))
             asset.isEdited = true
         }
         syncActiveDevelopmentPreset()
@@ -3345,7 +3354,7 @@ final class LibraryStore {
             }
             previewImage = NSImage(cgImage: frame.image, size: .zero)
             previewAssetID = asset.id
-            previewOrientation = PreviewOrientation(renderAsset.adjustments)
+            previewOrientation = FrameOrientation(renderAsset.adjustments)
             renderedPreviewGeometry = PreviewRenderGeometry(
                 isOriginal: isShowingOriginal,
                 adjustments: renderAsset.adjustments,
@@ -3561,6 +3570,7 @@ final class LibraryStore {
             adjustments: asset.adjustments.thumbnailAdjustments,
             analysis: asset.filmAnalysis,
             sourceCrop: asset.sourceCrop,
+            rawSourceOrientation: asset.rawSourceOrientation,
             colorLookImportedAt: colorLook(for: asset)?.importedAt,
             flatFieldRenderRevision: flatFieldProfile(for: asset)?.effectiveRenderRevision,
             rollDensityReference: renderedRollDensityReference(for: asset)
@@ -4842,7 +4852,8 @@ extension LibraryStore {
     func registerUndo(
         _ actionName: String,
         coalescing key: String? = nil,
-        snapshotRolls: [FilmRoll]? = nil
+        snapshotRolls: [FilmRoll]? = nil,
+        remembersRAWPolicy: Bool = false
     ) -> Bool {
         if isBatchRunning {
             let message = "批量去色罩进行中，请在完成或取消后再修改。评分、色标和收藏不受影响。"
@@ -4862,6 +4873,7 @@ extension LibraryStore {
         lastUndoRegistration = now
         var snapshot = makeUndoSnapshot()
         if let snapshotRolls { snapshot.rolls = snapshotRolls }
+        if remembersRAWPolicy { snapshot.lastRAWPolicy = .lastSelection }
         undoManager.registerUndo(withTarget: self) { store in
             MainActor.assumeIsolated {
                 store.applyUndoSnapshot(snapshot, actionName: actionName)
@@ -4885,7 +4897,11 @@ extension LibraryStore {
     }
 
     private func applyUndoSnapshot(_ snapshot: LibraryUndoSnapshot, actionName: String) {
-        let current = makeUndoSnapshot()
+        var current = makeUndoSnapshot()
+        if let policy = snapshot.lastRAWPolicy {
+            current.lastRAWPolicy = .lastSelection
+            RAWOrientationPolicy.lastSelection = policy
+        }
         let isUndoing = undoManager?.isUndoing == true
         undoManager?.registerUndo(withTarget: self) { store in
             MainActor.assumeIsolated {
@@ -5317,11 +5333,7 @@ extension LibraryStore {
         detailPreviewGeneration &+= 1
         let generation = detailPreviewGeneration
         let showingOriginal = isShowingOriginal
-        var renderAsset = asset
-        if showingOriginal {
-            renderAsset.isConverted = false
-            renderAsset.adjustments = .neutral
-        }
+        let renderAsset = previewRenderVariant(of: asset).asset
         let look = colorLook(for: renderAsset)
         let flatField = showingOriginal ? nil : flatFieldProfile(for: asset)
         let rollReference = showingOriginal ? nil : renderedRollDensityReference(for: asset)
@@ -5491,6 +5503,9 @@ extension LibraryStore {
             var original = asset
             original.isConverted = false
             original.adjustments = .neutral
+            if let index = location(of: asset.id)?.roll {
+                original.resetOrientation(for: rolls[index].resolvedRAWOrientationPolicy)
+            }
             return (original, false)
         }
         if isEditingFilmAperture {

@@ -181,6 +181,8 @@ struct JNLCoreDiagnostics {
             "损坏的 Metal 库应让每个内核单独回退"
         )
         print("✓ 7 个预编译 Metal Core Image 内核全部加载，损坏的库逐个回退")
+        try await verifyRAWOrientationGeometry()
+        try await verifyRAWSource()
         try verifyLocalExposure()
         try await CreativeKernelDiagnostics.verify()
 
@@ -600,6 +602,180 @@ struct JNLCoreDiagnostics {
         }
 
         print("✓ JNL Core Diagnostics 全部通过")
+    }
+
+    private static func verifyRAWOrientationGeometry() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("sensor.png")
+        let w = 384, h = 256
+        var pixels = syntheticNegative(width: w, height: h, aperture: .nearlyFullFrame)
+        // A dark speck at (1/4, 3/8) in bottom-left source coordinates.
+        for y in 157...162 {
+            for x in 93...98 {
+                let i = (y * w + x) * 4
+                pixels[i] = 2
+                pixels[i + 1] = 2
+                pixels[i + 2] = 2
+            }
+        }
+        try writeRGBA8PNG(pixels, width: w, height: h, to: url)
+        let pipeline = ImagePipeline()
+        let context = CIContext(options: [.workingColorSpace: NSNull()])
+        let sensor = try await pipeline.preview(for: FilmAsset(url: url)).image
+        for flag in 1...8 {
+            var asset = FilmAsset(url: url, rawSourceOrientation: .sensor, rawEXIFOrientation: flag)
+            asset.resetOrientation(for: .camera)
+            let result = try await pipeline.preview(for: asset).image
+            try comparePixels(result, with: CIImage(cgImage: sensor).oriented(forExifOrientation: Int32(flag)),
+                              context: context, message: "EXIF \(flag) 的照片几何不符")
+            guard flag == 6 || flag == 8 else { continue }
+            let mapper = PreviewCoordinateMapper(
+                quarterTurns: asset.adjustments.rotationQuarterTurns ?? 0,
+                horizontallyFlipped: asset.adjustments.isHorizontallyFlipped == true
+            )
+            let spot = flag == 6 ? NormalizedPoint(x: 0.375, y: 0.25) : NormalizedPoint(x: 0.625, y: 0.75)
+            asset.adjustments.healSpots = [HealSpot(
+                points: [mapper.sourcePoint(forDisplayPoint: spot)], radius: 0.04,
+                source: .center, mode: .clone
+            )]
+            let healed = try await pipeline.preview(for: asset).image
+            let before = try sampleRGB(result, x: spot.x, y: spot.y)
+            let after = try sampleRGB(healed, x: spot.x, y: spot.y)
+            try require(Int(after[0]) > Int(before[0]) + 40, "EXIF \(flag) 屏幕点选未修复目标灰尘")
+
+            asset.isConverted = true
+            let plain = try await pipeline.preview(for: asset)
+            asset.filmAnalysis = plain.analysis
+            let mask = NormalizedPoint(x: 0.35, y: 0.62)
+            asset.adjustments.localAdjustments = [RadialLocalAdjustment(
+                mask: RadialMask(center: mapper.sourcePoint(forDisplayPoint: mask), radiusX: 0.1, radiusY: 0.08),
+                tone: LocalToneAdjustment(exposure: 1.5)
+            )]
+            let masked = try await pipeline.preview(for: asset).image
+            let center = try colorDistance(sampleRGB(plain.image, x: mask.x, y: mask.y),
+                                           sampleRGB(masked, x: mask.x, y: mask.y))
+            let opposite = try colorDistance(sampleRGB(plain.image, x: 1 - mask.x, y: 1 - mask.y),
+                                             sampleRGB(masked, x: 1 - mask.x, y: 1 - mask.y))
+            try require(center > 8 && opposite == 0, "EXIF \(flag) 局部蒙版与屏幕点选不符")
+        }
+        print("✓ EXIF 1–8 照片几何逐像素一致，6/8 的除尘点与径向蒙版对准屏幕位置")
+    }
+
+    private static func verifyRAWSource() async throws {
+        let pipeline = ImagePipeline()
+        for key in ["JNL_REAL_RAW_SAMPLE", "JNL_REAL_RAW_SAMPLE_SECOND"] {
+            guard let path = ProcessInfo.processInfo.environment[key] else {
+                print("– 未设置 \(key)，跳过该 RAW 的方向检查")
+                continue
+            }
+            let url = URL(fileURLWithPath: path)
+            guard let raw = CIRAWFilter(imageURL: url) else { throw DiagnosticFailure.failed("无法打开 RAW") }
+            let flag = Int(raw.orientation.rawValue)
+            let w = Int(raw.nativeSize.width), h = Int(raw.nativeSize.height)
+            raw.orientation = .up
+            raw.scaleFactor = Float(900.0 / Double(max(w, h)))
+            raw.isDraftModeEnabled = true
+            raw.boostAmount = 0
+            raw.localToneMapAmount = 0
+            raw.extendedDynamicRangeAmount = 0
+            let context = CIContext(options: [.workingColorSpace: CGColorSpace(name: CGColorSpace.linearSRGB)!])
+            guard let sensor = raw.outputImage else { throw DiagnosticFailure.failed("无法按传感器方向解码 RAW") }
+            var roll = FilmRoll(name: "RAW")
+            roll.appendImportedSources(await pipeline.importSources([url]))
+            var asset = roll.assets[0]
+            let strip = try await pipeline.analyzeFilmStrip(for: asset, previewMaxDimension: 900).image
+            try comparePixels(strip, with: sensor, context: context, message: "EXIF \(flag) 长条分帧未使用传感器坐标")
+            let turned = (5...8).contains(flag)
+            let metadata = await pipeline.metadata(for: asset)
+            try require(metadata.pixelWidth == (turned ? h : w) && metadata.pixelHeight == (turned ? w : h),
+                        "EXIF \(flag) 的检查器尺寸错误")
+            let nativeEdge = CGFloat(max(w, h))
+            let full = try await pipeline.detailPreview(for: asset, maxDimension: nativeEdge)
+            try require(full.width == metadata.pixelWidth && full.height == metadata.pixelHeight,
+                        "RAW 全尺寸渲染与相机方向尺寸不符")
+            let portrait = try await pipeline.preview(for: asset, maxDimension: 900).image
+            roll.setRAWOrientationPolicy(.ignore)
+            let ignored = try await pipeline.preview(for: roll.assets[0], maxDimension: 900).image
+            let pixels = CIContext(options: [.workingColorSpace: NSNull()])
+            try comparePixels(portrait, with: CIImage(cgImage: ignored).oriented(forExifOrientation: Int32(flag)),
+                              context: pixels, message: "EXIF \(flag) 未恰好转正一次")
+            var legacy = FilmAsset(url: url)
+            if flag == 6 || flag == 8 { legacy.adjustments.rotationQuarterTurns = 2 }
+            let restoredSensor = try await pipeline.preview(for: legacy, maxDimension: 900).image
+            try comparePixels(ignored, with: CIImage(cgImage: restoredSensor), context: pixels,
+                              message: "EXIF \(flag) 忽略标记后与传感器画面不符")
+
+            try await verifyRAWFlatFields(pipeline, asset: asset, flag: flag,
+                                          width: turned ? h : w, height: turned ? w : h)
+            asset.sourceCrop = NormalizedRect(x: 0.2501, y: 0.1251, width: 0.25, height: 0.625)
+            let frame = try await pipeline.preview(for: asset, maxDimension: 900).image
+            let frameMetadata = await pipeline.metadata(for: asset)
+            let fullFrame = try await pipeline.detailPreview(for: asset, maxDimension: nativeEdge)
+            try require(fullFrame.width == frameMetadata.pixelWidth && fullFrame.height == frameMetadata.pixelHeight,
+                        "虚拟画格的亚像素边界未按实际解码取整")
+            let frameAspect = Double(frame.width) / Double(frame.height)
+            let expected = Double(frameMetadata.pixelWidth) / Double(frameMetadata.pixelHeight)
+            try require(max(frame.width, frame.height) >= 880 && abs(frameAspect / expected - 1) < 0.01,
+                        "EXIF \(flag) 新模型虚拟画格尺寸或解码缩放错误")
+            print("✓ RAW EXIF \(flag) 转正一次 \(metadata.pixelWidth)×\(metadata.pixelHeight)，忽略时与传感器画面逐像素一致，分帧比例与解码缩放正确")
+        }
+    }
+
+    private static func verifyRAWFlatFields(
+        _ pipeline: ImagePipeline, asset: FilmAsset, flag: Int, width: Int, height: Int
+    ) async throws {
+        // The same asymmetric light box, measured in each decoder's axes.
+        func profile(_ model: RAWSourceOrientation?, orientation: Int?) throws -> FlatFieldProfile {
+            let rotate = model == nil && (flag == 6 || flag == 8)
+            var pixels: [Float] = []
+            for y in 0..<64 {
+                for x in 0..<96 {
+                    let u = Float(rotate ? 95 - x : x) / 512
+                    let v = Float(rotate ? 63 - y : y) / 512
+                    pixels.append(contentsOf: [0.25 + u, 0.375 + v, 0.25 + u + v, 1])
+                }
+            }
+            return try FlatFieldCalibrator.build(
+                linearRGBA: pixels, width: 96, height: 64, sourceFilename: "reference.arw",
+                sourcePixelWidth: width, sourcePixelHeight: height,
+                decodeClass: .rawLinearWithLensCorrectionDisabledV1, rawSourceOrientation: model,
+                captureSignature: FlatFieldCaptureSignature(sourceOrientation: orientation), targetLongEdge: 24
+            )
+        }
+        let oldMap = try profile(nil, orientation: flag)
+        let sensorMap = try profile(.sensor, orientation: flag)
+        let context = CIContext(options: [.workingColorSpace: NSNull()])
+        for target in [FilmAsset(url: asset.url), asset] {
+            let old = try await pipeline.preview(for: target, flatFieldProfile: oldMap, maxDimension: 600)
+            let new = try await pipeline.preview(for: target, flatFieldProfile: sensorMap, maxDimension: 600)
+            try comparePixels(new.image, with: CIImage(cgImage: old.image), context: context,
+                              message: "EXIF \(flag) 两种平场的增益网格位置不同")
+        }
+        for invalid in [try profile(nil, orientation: nil), try profile(.sensor, orientation: 9 - flag)] {
+            do {
+                _ = try await pipeline.preview(for: asset, flatFieldProfile: invalid, maxDimension: 600)
+                throw DiagnosticFailure.failed("RAW 平场方向缺失或不符时不应猜测坐标")
+            } catch ImagePipelineError.incompatibleFlatFieldReference {}
+        }
+        print("✓ EXIF \(flag) 新旧平场 × 新旧照片四种组合像素一致，缺失或冲突的方向被拒绝")
+    }
+
+    private static func comparePixels(
+        _ actual: CGImage, with expected: CIImage, context: CIContext, message: String
+    ) throws {
+        guard let reference = context.createCGImage(
+            expected, from: expected.extent, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.displayP3)!
+        ), actual.width == reference.width, actual.height == reference.height,
+            actual.bitsPerPixel == 32, reference.bitsPerPixel == 32,
+            let lhs = actual.dataProvider?.data, let rhs = reference.dataProvider?.data,
+            let a = CFDataGetBytePtr(lhs), let b = CFDataGetBytePtr(rhs)
+        else { throw DiagnosticFailure.failed("\(message)（尺寸或像素格式）") }
+        for y in 0..<actual.height {
+            try require(memcmp(a + y * actual.bytesPerRow, b + y * reference.bytesPerRow, actual.width * 4) == 0,
+                        "\(message)（第 \(y) 行像素不同）")
+        }
     }
 
     private static func require(_ condition: @autoclosure () -> Bool, _ message: String) throws {

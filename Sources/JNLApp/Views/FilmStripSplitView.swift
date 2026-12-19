@@ -356,6 +356,16 @@ struct FilmStripSplitView: View {
                 .accessibilityLabel("存储当前分帧布局为模板")
                 .disabled(!canCommit)
             }
+
+            if state.activeTemplateID != nil,
+               draft.targetSourceAssetIDs.contains(where: { id in
+                   store.asset(id: id).map { ImagePipeline.isRAW($0.url) } == true
+               }) {
+                Text("新导入的 RAW 按传感器方向分帧。旧模板的首尾可能相反，请核对预览中的画格边界。")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.secondaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
