@@ -1209,11 +1209,16 @@ actor ImagePipeline {
                 colorSpace: colorSpace, deferred: true
             ) else { throw ImagePipelineError.renderFailed }
             // Include XMP in the same pass to avoid a second full-size TIFF on disk.
+            // Same files as writeTIFFRepresentation: LZW for 8-bit, uncompressed 16-bit.
+            // ImageIO's own default would leave 8-bit exports uncompressed.
+            let properties = [kCGImagePropertyTIFFDictionary: [
+                kCGImagePropertyTIFFCompression: recipe.bitDepth == .sixteen ? 1 : 5
+            ]] as CFDictionary
             func write(_ xmp: CGImageMetadata?) throws -> Bool {
                 guard let writer = CGImageDestinationCreateWithURL(
                     destination as CFURL, UTType.tiff.identifier as CFString, 1, nil
                 ) else { throw ImagePipelineError.renderFailed }
-                CGImageDestinationAddImageAndMetadata(writer, image, xmp, nil)
+                CGImageDestinationAddImageAndMetadata(writer, image, xmp, properties)
                 return CGImageDestinationFinalize(writer)
             }
             if let metadata, let xmp = Self.xmpMetadata(for: metadata), try write(xmp) { return true }
@@ -1402,7 +1407,9 @@ actor ImagePipeline {
             )
         }
 
-        adviseTIFFRead(url)
+        // Only a full-size decode of a whole file reads it front to back.
+        // Thumbnails, previews, zoom regions and strip frames need far less.
+        if maxDimension == nil, frame == nil { adviseTIFFRead(url) }
         guard let image = CIImage(
             contentsOf: url,
             options: [

@@ -2576,6 +2576,7 @@ struct JNLStoreDiagnostics {
                       let source = CGImageSourceCreateWithURL(job.destinationURL as CFURL, nil),
                       let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
                       image.width == 3_000, image.height == 2_000, image.bitsPerComponent == 16,
+                      tiffCompression(source) == 1,
                       let xmp = CGImageSourceCopyMetadataAtIndex(source, 0, nil),
                       CGImageMetadataCopyStringValueWithPath(xmp, nil, "dc:title" as CFString) as String? == job.metadata?.title
                 else { throw StoreDiagnosticFailure.failed("整卷 TIFF 成品异常：\(job.filename)") }
@@ -2609,6 +2610,8 @@ struct JNLStoreDiagnostics {
                   let image = CGImageSourceCreateImageAtIndex(file, 0, nil),
                   image.bitsPerComponent == 8, image.colorSpace?.name == CGColorSpace.adobeRGB1998
             else { throw StoreDiagnosticFailure.failed("8 位 TIFF 位深或色彩空间异常") }
+            // 0.23 wrote 8-bit TIFF with LZW; uncompressed files are several times larger.
+            try require(tiffCompression(file) == 5, "8 位 TIFF 未使用 LZW 压缩：\(tiffCompression(file) ?? 0)")
             let title = CGImageSourceCopyMetadataAtIndex(file, 0, nil).flatMap {
                 CGImageMetadataCopyStringValueWithPath($0, nil, "dc:title" as CFString) as String?
             }
@@ -2616,7 +2619,13 @@ struct JNLStoreDiagnostics {
             digests.append(try exportDigest(url))
         }
         try require(digests[0] == digests[1], "写入 XMP 改变了 TIFF 像素")
-        print("✓ 8 位 Adobe RGB TIFF 保留元数据开关，写入 XMP 前后像素一致")
+        print("✓ 8 位 Adobe RGB TIFF 保留元数据开关与 LZW 压缩，写入 XMP 前后像素一致")
+    }
+
+    private static func tiffCompression(_ source: CGImageSource) -> Int? {
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let tiff = properties?[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
+        return (tiff?[kCGImagePropertyTIFFCompression] as? NSNumber)?.intValue
     }
 
     @MainActor
