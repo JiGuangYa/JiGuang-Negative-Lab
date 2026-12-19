@@ -1,6 +1,7 @@
 import AppKit
 import CoreGraphics
 import CoreImage
+import CryptoKit
 import Synchronization
 import Foundation
 import ImageIO
@@ -55,11 +56,18 @@ struct JNLStoreDiagnostics {
             try await checkEXIFWallClock(root: root, image: images[0])
             return
         }
+        if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--paused-export" {
+            try await pauseExport(in: URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true))
+            return
+        }
         try await checkLostWriter(root: root, image: images[0], moveFolder: false)
         try await checkLostWriter(root: root, image: images[0], moveFolder: true)
         try await checkQueueLockLoss(root: root, image: images[0])
+        try await checkExportTakeover(root: root, image: images[0])
+        try await checkFallbackLockLoss(root: root)
         try await checkRestoredWriterPath(root: root, image: images[0])
         try await checkCatalogCommit(root: root, image: images[0])
+        try await checkCatalogUndoRollback(root: root, image: images[0])
         try checkBackupIdentity(root: root, custom: false)
         try checkBackupIdentity(root: root, custom: true)
         try await checkReaderQueue(root: root, image: images[0])
@@ -67,9 +75,12 @@ struct JNLStoreDiagnostics {
         try await checkCatalogRejection(root: root, image: images[0], mode: "reader")
         try await checkCatalogRejection(root: root, image: images[0], mode: "io")
         try await checkRelinkRanking(root: root, image: images[0])
+        try await checkRelinkCompetition(root: root, image: images[0])
         try checkShanghaiTimeZone()
         try await checkFlatFieldRelink(root: root, image: images[0])
         try await checkQueuedDensityRelink(root: root, image: images[0])
+        try await checkQueueSourceIdentity(root: root, legacy: false)
+        try await checkQueueSourceIdentity(root: root, legacy: true)
         try await checkPendingAnalysis(root: root, legacy: false)
         try await checkPendingAnalysis(root: root, legacy: true)
         try checkMacTestPaths()
@@ -3368,7 +3379,8 @@ struct JNLStoreDiagnostics {
         )
         let external = Data("external".utf8)
         let rendered = Data("rendered".utf8)
-        var output = try ExportFile(for: job)
+        let attempt = UUID()
+        var output = try ExportFile(for: job, attemptID: attempt)
         defer { output.discardIfNeeded() }
         try rendered.write(to: output.temporaryURL)
         do {
@@ -3402,9 +3414,17 @@ struct JNLStoreDiagnostics {
         try require(Set(files) == ["frame.jpg", "frame-2.jpg"], "取消只应删除任务临时文件")
         let manager = FileManager.default
         let staging = output.temporaryURL
+        // Force a collision with the exact attempt, including a regular file.
+        try external.write(to: staging)
+        do {
+            _ = try ExportFile(for: job, attemptID: attempt)
+            throw StoreDiagnosticFailure.failed("不得接管已存在的尝试文件")
+        } catch let error as POSIXError where error.code == .EEXIST {}
+        try require((try? Data(contentsOf: staging)) == external, "尝试文件冲突时不得删除原文件")
+        try manager.removeItem(at: staging)
         try manager.createSymbolicLink(at: staging, withDestinationURL: destination)
         do {
-            _ = try ExportFile(for: job)
+            _ = try ExportFile(for: job, attemptID: attempt)
             throw StoreDiagnosticFailure.failed("临时路径为符号链接时不能接管")
         } catch let error as POSIXError where error.code == .EEXIST {}
         try require((try? manager.destinationOfSymbolicLink(atPath: staging.path)) == destination.path
@@ -3412,7 +3432,7 @@ struct JNLStoreDiagnostics {
         try manager.removeItem(at: staging)
         try manager.createDirectory(at: staging, withIntermediateDirectories: false)
         do {
-            _ = try ExportFile(for: job)
+            _ = try ExportFile(for: job, attemptID: attempt)
             throw StoreDiagnosticFailure.failed("临时路径为目录时不能接管")
         } catch let error as POSIXError where error.code == .EEXIST {}
         try require(manager.fileExists(atPath: staging.path), "临时路径为目录时应保留")
@@ -3585,13 +3605,17 @@ struct JNLStoreDiagnostics {
         try mark(retry.destinationURL, owner: UUID())
         let temporary = ".jnl-export-\(cancelled.id.uuidString)-cancelled.jpg"
         let orphan = ".jnl-export-\(UUID().uuidString)-orphan.tif"
-        let expired = [orphan, ".jnl-metadata-\(UUID().uuidString)-\(orphan)"]
+        let abandoned = ".jnl-export-\(retry.id.uuidString)-\(UUID().uuidString)-image.jpg"
+        let expired = [orphan, ".jnl-metadata-\(UUID().uuidString)-\(orphan)",
+                       abandoned, ".jnl-metadata-\(UUID().uuidString)-\(abandoned)"]
         let fragments = [
             temporary, ".jnl-metadata-\(UUID().uuidString)-\(temporary)",
             ".jnl-metadata-\(UUID().uuidString)-retry.jpg"
         ] + expired
         let foreign = ".jnl-export-\(UUID().uuidString)-image.jpg"
-        let preserved = [foreign, ".jnl-metadata-\(cancelled.id.uuidString)-\(foreign)", ".jnl-export-not-a-uuid-photo.jpg"]
+        let live = ".jnl-export-\(retry.id.uuidString)-\(UUID().uuidString)-image.jpg"
+        let preserved = [foreign, ".jnl-metadata-\(cancelled.id.uuidString)-\(foreign)", ".jnl-export-not-a-uuid-photo.jpg",
+                         live, ".jnl-metadata-\(UUID().uuidString)-\(live)"]
         for name in fragments + preserved { try external.write(to: exports.appendingPathComponent(name)) }
         let old = timeval(tv_sec: time(nil) - 25 * 3600, tv_usec: 0)
         for name in expired {
@@ -4386,31 +4410,50 @@ struct JNLStoreDiagnostics {
     private static func checkQueueLockLoss(root: URL, image: URL) async throws {
         let folder = root.appendingPathComponent("lost-export-lock")
         let manager = FileManager.default
-        let asset = FilmAsset(url: image, isConverted: true)
+        var asset = FilmAsset(url: image, isConverted: true)
+        asset.adjustments.healSpots = [
+            HealSpot(points: [.init(x: 0.3, y: 0.3)], radius: 0.06, source: .center, mode: .clone)
+        ]
         let store = try await openLibrary(at: folder, assets: [asset])
         try await waitUntil("导出前载入") { store.previewImage != nil }
         let queue = folder.appendingPathComponent("queue.json")
         let lock = folder.appendingPathComponent("library.json.lock")
-        var snapshot: Data?
-        store.beforeExportRender = {
-            guard snapshot == nil else { return }
-            snapshot = try? Data(contentsOf: queue)
-            try? manager.removeItem(at: lock)
-        }
+        let gate = DispatchSemaphore(value: 0)
+        defer { gate.signal() }
+        let paused = Mutex(false)
+        let cancelled = Mutex(false)
         store.exportDestinationFolder = folder
         store.exportSelection()
-        store.enqueueExportDraft()
+        ImagePipeline.$beforeHealSpot.withValue({
+            let first = paused.withLock { value in
+                defer { value = true }
+                return !value
+            }
+            guard first else { return }
+            _ = gate.wait(timeout: .now() + 20)
+            cancelled.withLock { $0 = Task.isCancelled }
+        }) {
+            store.enqueueExportDraft()
+        }
         // Queue a second job before the worker gets a turn.
         store.exportSelection()
         store.enqueueExportDraft()
-        try await waitUntil("锁失效前已启动的文件导出完成") { store.exportJobs.first?.status.isFinished == true }
+        try await waitUntil("导出渲染中暂停") { paused.withLock { $0 } }
+        let snapshot = try Data(contentsOf: queue)
+        let staging = try manager.contentsOfDirectory(atPath: folder.path).filter { $0.hasPrefix(".jnl-export-") }
+        try require(staging.count == 1, "未观察到导出临时文件")
+        try manager.removeItem(at: lock)
+        try await waitUntil("渲染期间发现丢锁") { store.libraryLockMessage != nil }
+        gate.signal()
+        try await waitUntil("丢锁后停止导出") { store.exportJobs.first?.status.isFinished == true }
         let after = try Data(contentsOf: queue)
-        try require(store.exportJobs.count == 2 && snapshot == after && store.libraryLockMessage != nil
-                    && store.exportJobs[0].status == .completed && store.exportJobs[1].status == .queued
-                    && manager.fileExists(atPath: store.exportJobs[0].destinationURL.path)
+        try require(store.exportJobs.count == 2 && snapshot == after && cancelled.withLock { $0 }
+                    && store.exportJobs[0].status == .cancelled && store.exportJobs[1].status == .queued
+                    && !manager.fileExists(atPath: store.exportJobs[0].destinationURL.path)
                     && !manager.fileExists(atPath: store.exportJobs[1].destinationURL.path),
-                    "丢锁后应完成当前文件、不改写队列或启动后续任务")
-        print("✓ 运行中丢锁只完成当前文件，队列磁盘快照不变")
+                    "丢锁后应取消当前文件、清理临时文件，不改写队列或启动后续任务")
+        try checkNoExportFragments(folder)
+        print("✓ 运行中丢锁取消当前文件，队列磁盘快照不变")
     }
 
     @MainActor
@@ -4829,5 +4872,299 @@ struct JNLStoreDiagnostics {
                     && photos.first?.adjustments.colorLookID == look.id && preserved == overwritten,
                     "预设不可写时删除 LUT 必须恢复原目录和照片引用")
         print("✓ 批量 LUT 导入和预设覆盖写入正确，关联预设保存失败时撤回目录删除")
+    }
+}
+
+extension JNLStoreDiagnostics {
+    @MainActor
+    private static func pauseExport(in folder: URL) async throws {
+        configureEnvironment(root: folder, library: folder.appendingPathComponent("library.json"))
+        let store = LibraryStore()
+        store.beforeExportCommit = { url in
+            try Data(url.lastPathComponent.utf8).write(to: folder.appendingPathComponent("ready"), options: .atomic)
+            // Block the main actor so the lock watcher cannot run before commit.
+            _ = try FileHandle.standardInput.read(upToCount: 1)
+        }
+        try await waitUntil("子进程丢锁停止") { store.libraryLockMessage != nil && store.activeExportJob == nil }
+        try require(store.exportJobs.first?.status == .cancelled, "旧写者没有取消本次尝试")
+    }
+
+    private static func exportDigest(_ url: URL) throws -> SHA256.Digest {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let frame = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              frame.width == 96, frame.height == 64, let pixels = frame.dataProvider?.data,
+              CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete else {
+            throw StoreDiagnosticFailure.failed("导出文件不完整或尺寸错误：\(url.lastPathComponent)")
+        }
+        return SHA256.hash(data: pixels as Data)
+    }
+
+    @MainActor
+    private static func checkExportTakeover(root: URL, image: URL) async throws {
+        let manager = FileManager.default
+        let folder = root.appendingPathComponent("export-takeover")
+        let exports = folder.appendingPathComponent("exports", isDirectory: true)
+        let library = folder.appendingPathComponent("library.json")
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        let asset = FilmAsset(url: image, isConverted: true)
+        let job = ExportJob(asset: asset, destinationURL: exports.appendingPathComponent("frame.tif"), recipe: .archivalTIFF)
+        try JSONEncoder().encode([FilmRoll(name: "接管", assets: [asset])]).write(to: library)
+        try JSONEncoder().encode(ExportQueueDocument(jobs: [job])).write(to: folder.appendingPathComponent("queue.json"))
+        let child = Process()
+        let gate = Pipe()
+        child.standardInput = gate
+        child.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
+        child.arguments = ["--paused-export", folder.path]
+        try child.run()
+        defer {
+            try? gate.fileHandleForWriting.close()
+            if child.isRunning { child.terminate() }
+        }
+        let ready = folder.appendingPathComponent("ready")
+        try await waitUntil("子进程编码完成") { manager.fileExists(atPath: ready.path) || !child.isRunning }
+        try requireLibraryLocked(library)
+        let first = exports.appendingPathComponent(try String(contentsOf: ready, encoding: .utf8))
+        let expected = try exportDigest(first)
+        let running = try queueOnDisk(folder)
+        try require(running.jobs.first?.status == .running, "子进程未保存运行中的任务")
+        try manager.removeItem(at: library.appendingPathExtension("lock"))
+        configureEnvironment(root: folder, library: library)
+        let owner = LibraryStore()
+        var separate = false
+        owner.beforeExportCommit = { second in
+            separate = second != first && (try? exportDigest(first)) == expected
+        }
+        try await waitUntil("新进程接管中断的导出") { owner.exportJobs.first?.status.isFinished == true }
+        let queue = folder.appendingPathComponent("queue.json")
+        let committed = try Data(contentsOf: queue)
+        try gate.fileHandleForWriting.close()
+        try await waitUntil("原进程停止") { !child.isRunning }
+        let disk = try queueOnDisk(folder)
+        let files = try manager.contentsOfDirectory(atPath: exports.path)
+        let actual = try exportDigest(job.destinationURL)
+        try require(separate && child.terminationStatus == 0 && files == [job.filename] && actual == expected
+                    && disk.jobs.count == 1 && disk.jobs[0].id == job.id && disk.jobs[0].status == .completed
+                    && disk.jobs[0].destinationURL == job.destinationURL && ExportFile.wasCommitted(job)
+                    && (try? Data(contentsOf: queue)) == committed,
+                    "两进程应独立暂存，只有新写者能提交完整成品和队列")
+        try checkNoExportFragments(exports)
+        print("✓ 双进程丢锁接管仅提交一份 96×64 TIFF，解码像素 SHA-256 一致，队列完成且无残留")
+    }
+
+    @MainActor
+    private static func checkFallbackLockLoss(root: URL) async throws {
+        let folder = root.appendingPathComponent("lost-placeholder")
+        let store = try await exportStore(in: folder)
+        let queue = folder.appendingPathComponent("queue.json")
+        let snapshot = Mutex<Data?>(nil)
+        ExportFile.$exclusiveRenameError.withValue(ENOTSUP) {
+            ExportFile.$hardLinkError.withValue(ENOTSUP) {
+                ExportFile.$beforeFallbackRename.withValue({ _ in
+                    let bytes = try Data(contentsOf: queue)
+                    snapshot.withLock { $0 = bytes }
+                    try FileManager.default.removeItem(at: folder.appendingPathComponent("library.json.lock"))
+                }) {
+                    store.exportSelection()
+                    store.enqueueExportDraft()
+                }
+            }
+        }
+        try await waitUntil("占位后丢锁") { store.exportJobs.first?.status.isFinished == true }
+        let saved = try Data(contentsOf: queue)
+        let exports = folder.appendingPathComponent("exports")
+        let files = try FileManager.default.contentsOfDirectory(atPath: exports.path)
+        try require(files.isEmpty && snapshot.withLock { $0 } == saved && store.libraryLockMessage != nil,
+                    "占位后丢锁应放弃提交并清理自己的占位和临时文件")
+        print("✓ 占位后丢锁不提交成品，清理本次占位，队列字节不变")
+    }
+
+    @MainActor
+    private static func checkCatalogUndoRollback(root: URL, image: URL) async throws {
+        let folder = root.appendingPathComponent("catalog-undo-rollback")
+        let presets = folder.appendingPathComponent("custom")
+        let looks = folder.appendingPathComponent("looks.json")
+        let previous = folder.appendingPathComponent("previous.json")
+        let manager = FileManager.default
+        try manager.createDirectory(at: presets, withIntermediateDirectories: true)
+        let look = try sampleLook()
+        let settings = FilmAdjustments(colorLookID: look.id)
+        let photo = FilmAsset(url: image, isConverted: true, adjustments: settings)
+        let preset = DevelopmentPreset(name: "关联", adjustments: settings.reusablePresetAdjustments)
+        var store: LibraryStore? = try await openLibrary(
+            at: folder, assets: [photo], looks: [look], presets: [preset], presetFolder: presets
+        )
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store?.undoManager = undo
+        step(undo) { store?.deleteColorLook(look) }
+        try require(store?.flushPendingSave() == true, "首次删除 LUT 保存失败")
+        let empty = try JSONDecoder().decode(ColorLookDocument.self, from: Data(contentsOf: looks))
+        try require(empty.looks.isEmpty, "首次删除未生效")
+        try manager.moveItem(at: looks, to: previous)
+        try manager.createDirectory(at: looks, withIntermediateDirectories: false)
+        undo.undo()
+        try require(store?.flushPendingSave() == false && store?.customColorLooks == [look], "未触发撤销补写")
+        try manager.removeItem(at: looks)
+        try manager.moveItem(at: previous, to: looks)
+        try manager.setAttributes([.posixPermissions: 0o555], ofItemAtPath: presets.path)
+        defer { try? manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: presets.path) }
+        store?.showingError = nil
+        step(undo) { store?.deleteColorLook(look) }
+        try require(store?.showingError?.contains("预设保存失败") == true && store?.flushPendingSave() == true,
+                    "预设写入应失败，LUT 应恢复")
+        try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: presets.path)
+        try await closeForRestart(&store)
+        let reopened = LibraryStore()
+        try await waitUntil("回滚后重新打开图库") { reopened.selectedAssetID == photo.id }
+        let saved = try JSONDecoder().decode(ColorLookDocument.self, from: Data(contentsOf: looks))
+        let assets = try savedAssets(in: folder)
+        let references = try savedPresets(in: presets)
+        try require(saved.looks == [look] && reopened.customColorLooks == [look]
+                    && assets.first?.adjustments.colorLookID == look.id && references.first?.adjustments.colorLookID == look.id
+                    && reopened.selectedAsset?.adjustments.colorLookID == look.id
+                    && reopened.customDevelopmentPresets.first?.adjustments.colorLookID == look.id,
+                    "撤销补写失败后再次删除回滚，重开图库不能丢失 LUT 或留下悬空引用")
+        print("✓ 撤销写不回 LUT 后再次删除遇到预设只读，重开时目录、照片和预设仍一致")
+    }
+
+    @MainActor
+    private static func checkRelinkCompetition(root: URL, image: URL) async throws {
+        let folder = root.appendingPathComponent("competition")
+        let old = folder.appendingPathComponent("old")
+        let scans = folder.appendingPathComponent("new", isDirectory: true)
+        let pipeline = ImagePipeline()
+        var assets: [FilmAsset] = []
+        var expected: [URL] = []
+        for name in ["one-camera", "both-cameras", "tie", "one-time", "one-size"] {
+            let filename = "\(name).tiff"
+            let tied = name == "tie" || name == "one-size"
+            let stamp = name == "one-time" ? "2026:12:19 20:15:00" : nil
+            let a = try taggedScan(image, to: old.appendingPathComponent("a/\(filename)"),
+                                   timestamp: stamp, aperture: tied ? nil : 8, camera: "JNL")
+            let b = try taggedScan(image, to: old.appendingPathComponent("b/\(filename)"),
+                                   camera: name == "both-cameras" ? "ABC" : "JNL")
+            let candidate = try taggedScan(image, to: scans.appendingPathComponent((tied ? "c/" : "b/") + filename),
+                                           timestamp: stamp, camera: "JNL")
+            let tags = await pipeline.metadata(for: candidate)
+            let info = try requireValue(OriginalFileInfo(url: candidate, metadata: tags), "未读取候选文件")
+            var pair = await pipeline.importSources([a, b])
+            try require(pair.count == 2 && pair[0].url == a && pair[1].url == b, "导入同名原片失败")
+            if name == "one-camera" {
+                try require(pair[0].originalFileInfo?.byteCount != info.byteCount
+                            && pair[1].originalFileInfo?.byteCount == info.byteCount, "未构造长度差异")
+            }
+            if name == "one-size" { pair[0].originalFileInfo = nil }
+            if name == "one-camera" || name == "both-cameras" || name == "tie" {
+                for index in (name == "both-cameras" ? [0, 1] : [0]) {
+                    let analysis = try await pipeline.densityAnalysis(for: pair[index])
+                    try require(analysis.densityStatistics?.scanSession?.camera != nil, "缺少相机分析记录")
+                    pair[index].filmAnalysis = analysis
+                }
+            }
+            assets += pair
+            if tied {
+                expected += [a, b]
+            } else if name == "both-cameras" {
+                expected += [candidate, b]
+            } else {
+                expected += [a, candidate]
+            }
+        }
+        try FileManager.default.removeItem(at: old)
+        let store = try await openLibrary(at: folder, assets: assets)
+        await store.relinkRoll(store.rolls[0].id, to: scans)
+        try require(store.flushPendingSave(), "争用结果未保存")
+        let saved = try savedAssets(in: folder)
+        let mismatches = zip(saved.map(\.url), expected).filter { $0 != $1 }.map { $0.0.lastPathComponent }
+        try require(saved.count == assets.count && mismatches.isEmpty, "同名竞争归属错误：\(mismatches)")
+        print("✓ 同名原片争用只比较共有证据，相机冲突排除，目录和长度无法区分时都离线")
+    }
+
+    @MainActor
+    private static func checkQueueSourceIdentity(root: URL, legacy: Bool) async throws {
+        let folder = root.appendingPathComponent(legacy ? "queue-022" : "queue-degraded")
+        let library = folder.appendingPathComponent("library.json")
+        let old = folder.appendingPathComponent("old/frame.png")
+        let moved = folder.appendingPathComponent("frame.png")
+        let manager = FileManager.default
+        try manager.createDirectory(at: old.deletingLastPathComponent(), withIntermediateDirectories: true)
+        _ = try writeSampleNegative(to: old)
+        let pipeline = ImagePipeline()
+        let profile = try FlatFieldCalibrator.build(
+            linearRGBA: Array(repeating: 0.5, count: 96 * 64 * 4), width: 96, height: 64,
+            sourceFilename: "box.png", sourcePixelWidth: 96, sourcePixelHeight: 64
+        )
+        let cube = try CubeLUT(title: "Swap", size: 2, values: (0..<8).map {
+            RGBValue(red: Double($0 >> 2 & 1), green: Double($0 >> 1 & 1), blue: Double($0 & 1))
+        })
+        let look = ColorLook(name: "Swap", sourceFilename: "swap.cube", cube: cube)
+        var snapshot = await pipeline.importSources([old])[0]
+        snapshot.isConverted = true
+        snapshot.adjustments = FilmAdjustments(exposure: 0.3, colorLookID: look.id, negativeConversionMethod: .densityV1)
+        snapshot.filmAnalysis = .fallback
+        snapshot.filmAnalysis?.setManualAperture(.init(x: 0.12, y: 0.15, width: 0.76, height: 0.7))
+        snapshot.filmAnalysis = try await pipeline.densityAnalysis(for: snapshot, flatFieldProfile: profile)
+        let base = RGBValue(red: 0.8, green: 0.5, blue: 0.3)
+        let reference = RollDensityReference(filmBaseLinear: base, contributingFrameCount: 2,
+                                             sourceFlatFieldRevision: profile.renderRevision)
+        snapshot.filmAnalysis?.densityStatistics?.filmBaseSource = .frameHighlight
+        snapshot.filmAnalysis?.densityStatistics?.maximumDensityBaseLinear = base
+        if legacy {
+            snapshot.originalFileInfo = nil
+            _ = try writeSampleNegative(to: moved, shadeOffset: 45)
+            try manager.removeItem(at: old)
+        } else {
+            try manager.moveItem(at: old, to: moved)
+        }
+        let job = ExportJob(
+            asset: snapshot, colorLook: look, flatFieldProfile: profile, rollDensityReference: reference,
+            destinationURL: folder.appendingPathComponent("result.tif"), recipe: .archivalTIFF, status: .failed
+        )
+        let queue = try JSONEncoder().encode(ExportQueueDocument(jobs: [job]))
+        try require((queue.range(of: Data("originalFileInfo".utf8)) == nil) == legacy, "队列身份字段设置错误")
+        try queue.write(to: folder.appendingPathComponent("queue.json"))
+        let info = try requireValue(await pipeline.importSources([moved])[0].originalFileInfo, "缺少新原片信息")
+        var current = FilmAsset(id: snapshot.id, url: moved, isConverted: true, originalFileInfo: info)
+        current.adjustments.negativeConversionMethod = .densityV1
+        let roll = FilmRoll(name: "换源", flatFieldProfile: profile, assets: [current])
+        try JSONEncoder().encode([roll]).write(to: library)
+        configureEnvironment(root: folder, library: library)
+        let store = try await PipelineKernels.$unavailableFunction.withValue(legacy ? nil : "jnlFlatField") {
+            let store = LibraryStore()
+            try await waitUntil("换源预览") { store.previewAssetID == current.id && !store.isRendering }
+            if !legacy {
+                store.setManualAperture(.init(x: 0.2, y: 0.2, width: 0.6, height: 0.6))
+                try require(store.flushPendingSave(), "降级画幅无法保存")
+                let saved = try savedAssets(in: folder)[0]
+                try require(saved.filmAnalysis?.version == FilmAnalysis.pendingSourceVersion
+                            && saved.originalFileInfo == snapshot.originalFileInfo, "未构造同一原片的待分析状态")
+            }
+            return store
+        }
+        store.retryExportJob(job.id)
+        try await waitUntil("换源重试完成") { store.exportJobs.first?.status.isFinished == true }
+        let saved = try requireValue(try queueOnDisk(folder).jobs.first, "找不到重试任务")
+        try require(saved.status == .completed && saved.asset.url == moved && saved.asset.adjustments == snapshot.adjustments
+                    && saved.colorLook == look && saved.flatFieldProfile == profile, "未按入队参数导出：\(saved.failureMessage ?? "")")
+        if legacy {
+            var fresh = snapshot
+            fresh.url = moved
+            fresh.filmAnalysis = try await pipeline.densityAnalysis(for: fresh, flatFieldProfile: profile)
+            let expected = folder.appendingPathComponent("fresh.tif")
+            try await pipeline.export(asset: fresh, colorLook: look, flatFieldProfile: profile, to: expected, recipe: job.recipe)
+            let actual = try exportDigest(saved.destinationURL)
+            let measured = try exportDigest(expected)
+            let placeholder = try requireValue(saved.asset.filmAnalysis, "旧任务丢失手动画幅")
+            try require(placeholder.manualAperture == snapshot.filmAnalysis?.manualAperture
+                        && placeholder.version == FilmAnalysis.pendingSourceVersion && placeholder.densityStatistics == nil
+                        && placeholder.aperture == FilmAnalysis.fallback.aperture && placeholder.filmBase == FilmAnalysis.fallback.filmBase
+                        && saved.rollDensityReference == nil && actual == measured,
+                        "0.22 任务换源未清除旧测量或保留手动画幅，像素与重新测量一致：\(actual == measured)")
+            print("✓ 无原片记录的 0.22 任务换源后保留手动画幅、显影、LUT 和平场，像素与重新测量一致")
+        } else {
+            try require(saved.asset.filmAnalysis == snapshot.filmAnalysis && saved.rollDensityReference == reference,
+                        "同一原片移动后，降级待分析状态不应清除入队分析或同卷参考")
+            print("✓ 同一原片移动后平场降级，重试仍保留入队分析和同卷参考")
+        }
     }
 }
