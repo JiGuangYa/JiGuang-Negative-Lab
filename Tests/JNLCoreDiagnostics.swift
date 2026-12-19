@@ -3,6 +3,7 @@ import CoreImage
 import ImageIO
 import JNLCore
 import Metal
+import Synchronization
 import UniformTypeIdentifiers
 
 private enum DiagnosticFailure: LocalizedError {
@@ -193,6 +194,7 @@ struct JNLCoreDiagnostics {
         try await verifyHealGroupsKeepEachOthersRepairs()
         try verifySparseHealPixels()
         try verifyHealBuffers()
+        try await verifyHealPreviewReuse()
         try await verifyCropWithFilmEdge()
         try await verifyHealParityAcrossSizes()
         try await verifyColorChartCalibrationParity()
@@ -2676,7 +2678,7 @@ struct JNLCoreDiagnostics {
         }
         var usage = HealBufferUsage()
         let start = Date()
-        let healed = pipeline.healed(image, spots: spots) { usage = $0 }
+        let healed = pipeline.healed(image, spots: spots, observeBuffers: { usage = $0 })
         let result = healed.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
         let w = Int(result.extent.width), h = Int(result.extent.height)
         var pixels = [UInt8](repeating: 0, count: w * h * 4)
@@ -2722,6 +2724,74 @@ struct JNLCoreDiagnostics {
             }
         }
         try require(passed, "除尘缓冲区随目标和取样之间的距离增长")
+    }
+
+    private static func verifyHealPreviewReuse() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("scan.tif")
+        try RenderFixtures.writeSweepNegative(to: url)
+        var asset = FilmAsset(url: url)
+        asset.adjustments = .neutral
+        asset.adjustments.healSpots = RenderFixtures.scatteredSpots()
+        let work = Mutex([HealBufferUsage]())
+        let pipeline = ImagePipeline { usage in work.withLock { $0.append(usage) } }
+
+        // Compare against a fresh pipeline so stale patches cannot pass just
+        // because the cache key or the number of reads happened to look right.
+        func check(_ label: String, size: CGFloat = 480, flat: FlatFieldProfile? = nil, reuse: Bool = false) async throws {
+            let count = work.withLock { $0.count }
+            let actual = try await pipeline.preview(for: asset, flatFieldProfile: flat, maxDimension: size)
+            let fresh = try await ImagePipeline().preview(for: asset, flatFieldProfile: flat, maxDimension: size)
+            let a = try rgbaPixels(actual.image), b = try rgbaPixels(fresh.image)
+            try require(a == b, "\(label)后缓存除尘与重新渲染的像素不同")
+            try require(work.withLock { $0.count } == count + (reuse ? 0 : 1), "\(label)后除尘读回次数不符")
+        }
+        try await check("首次预览")
+        asset.adjustments.exposure = 0.4
+        try await check("调整曝光", reuse: true)
+        let output = folder.appendingPathComponent("export.tif")
+        let reference = folder.appendingPathComponent("fresh.tif")
+        _ = try await pipeline.export(asset: asset, to: output, recipe: .archivalTIFF)
+        _ = try await ImagePipeline().export(asset: asset, to: reference, recipe: .archivalTIFF)
+        let exported = try readImage(output), fresh = try readImage(reference)
+        let bytes = try requireValue(exported.dataProvider?.data, "无法读取除尘导出像素")
+        try require(work.withLock { $0.count } == 2 && bytes == fresh.dataProvider?.data, "导出应独立重新计算除尘")
+        try await check("导出后继续调整曝光", reuse: true)
+        let before = work.withLock { $0.count }
+        let thumb = try await pipeline.thumbnail(for: asset)
+        let again = try await pipeline.thumbnail(for: asset)
+        let first = try rgbaPixels(thumb), second = try rgbaPixels(again)
+        try require(first == second && work.withLock { $0.count } == before + 1, "缩略图尺寸或复用错误")
+        asset.adjustments.healSpots?[0].source = .center
+        try await check("移动取样源", size: 240)
+        try await check("改变预览尺寸")
+        let flat = diagnosticFlatFieldProfile(sourcePixelWidth: 480, sourcePixelHeight: 320)
+        try await check("应用平场", flat: flat)
+        try await check("重复平场", flat: flat, reuse: true)
+        asset.sourceCrop = NormalizedRect(x: 0, y: 0, width: 0.5, height: 1)
+        try await check("裁切", flat: flat)
+        asset.sourceCrop?.x = 0.5
+        try await check("同尺寸移动裁切", flat: flat)
+        let replacement = folder.appendingPathComponent("replacement.tif")
+        try RenderFixtures.writeLinearTIFF([Float](repeating: 1, count: 480 * 320 * 4),
+                                           width: 480, height: 320, to: replacement)
+        _ = try FileManager.default.replaceItemAt(url, withItemAt: replacement)
+        try await check("原路径替换扫描文件", flat: flat)
+
+        for name in ["JNL_REAL_RAW_SAMPLE", "JNL_REAL_RAW_SAMPLE_SECOND"] {
+            guard let path = ProcessInfo.processInfo.environment[name] else { continue }
+            asset = await pipeline.importSources([URL(fileURLWithPath: path)])[0]
+            asset.adjustments.healSpots = RenderFixtures.scatteredSpots()
+            try await check("RAW 标准预览", size: 1_800)
+            let initial = work.withLock { $0.last! }
+            try require(initial.readbacks > 0 && initial.retainedBytes <= 16 * 1_024 * 1_024, "RAW 除尘缓存超限")
+            asset.adjustments.exposure = 0.3
+            try await check("RAW 调整曝光", size: 1_800, reuse: true)
+            print("· RAW 40 点首次读回 \(initial.readbacks) 次，调整曝光 0 次，缓存 \(initial.retainedBytes) 字节")
+        }
+        print("✓ 除尘预览复用、尺寸/取样/平场/裁切/原片失效均与重新渲染像素一致")
     }
 
     /// Spots are healed in groups whose working areas (target plus source)

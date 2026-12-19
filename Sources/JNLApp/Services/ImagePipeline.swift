@@ -96,6 +96,42 @@ private struct NegativeProfile: Sendable {
 private struct PreparedSource {
     var image: CIImage
     var flatFieldRevision: UUID?
+    var healKey: HealPreviewKey?
+}
+
+/// Only upstream changes invalidate linear repairs. A file can be replaced
+/// in place or by rename without changing the library asset or its URL.
+private struct HealPreviewKey: Equatable {
+    let id: UUID
+    let url: URL
+    let device: dev_t
+    let inode: ino_t
+    let size: off_t
+    let modified: SIMD2<Int>
+    let changed: SIMD2<Int>
+    let orientation: RAWSourceOrientation?
+    let crop: NormalizedRect?
+    let dimension: CGFloat
+    let spots: [HealSpot]
+    var flatFieldRevision: UUID?
+    var extent = CGRect.zero
+
+    init?(asset: FilmAsset, dimension: CGFloat?) {
+        guard let dimension, let repairs = asset.adjustments.healSpots, !repairs.isEmpty else { return nil }
+        spots = asset.adjustments.resolvedHealSpots.filter(\.isEnabled)
+        var info = stat()
+        guard !spots.isEmpty, stat(asset.url.path, &info) == 0 else { return nil }
+        id = asset.id
+        url = asset.url
+        device = info.st_dev
+        inode = info.st_ino
+        size = info.st_size
+        modified = SIMD2(info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec)
+        changed = SIMD2(info.st_ctimespec.tv_sec, info.st_ctimespec.tv_nsec)
+        orientation = asset.rawSourceOrientation
+        crop = asset.sourceCrop
+        self.dimension = dimension
+    }
 }
 
 /// The same original may back both old and sensor-coordinate frames in a roll.
@@ -156,8 +192,11 @@ actor ImagePipeline {
     private let skinProtectionKernel: CIColorKernel?
     private let filmEdgeKernel: CIColorKernel?
     private let flatFieldKernel: CIColorKernel?
+    private let observeHealBuffers: (@Sendable (HealBufferUsage) -> Void)?
+    private var previewRepairs: (key: HealPreviewKey, patches: [CIImage])?
 
-    init() {
+    init(observeHealBuffers: (@Sendable (HealBufferUsage) -> Void)? = nil) {
+        self.observeHealBuffers = observeHealBuffers
         if let device = MTLCreateSystemDefaultDevice() {
             context = CIContext(
                 mtlDevice: device,
@@ -221,6 +260,7 @@ actor ImagePipeline {
         let rendered = process(
             source.image,
             asset: asset,
+            healKey: source.healKey,
             colorLook: colorLook,
             sourceFlatFieldRevision: source.flatFieldRevision,
             rollDensityReference: rollDensityReference
@@ -252,6 +292,7 @@ actor ImagePipeline {
         let rendered = process(
             source.image,
             asset: asset,
+            healKey: source.healKey,
             colorLook: colorLook,
             forceAnalysis: forceAnalysis,
             sourceFlatFieldRevision: source.flatFieldRevision,
@@ -296,6 +337,7 @@ actor ImagePipeline {
         let rendered = process(
             source.image,
             asset: asset,
+            healKey: source.healKey,
             colorLook: colorLook,
             sourceFlatFieldRevision: source.flatFieldRevision,
             rollDensityReference: rollDensityReference
@@ -1105,6 +1147,7 @@ actor ImagePipeline {
         flatFieldProfile: FlatFieldProfile?,
         maxDimension: CGFloat?
     ) throws -> PreparedSource {
+        let healKey = HealPreviewKey(asset: asset, dimension: maxDimension)
         let sourceMetadata = flatFieldProfile?.isEnabled == true
             ? metadata(for: asset.url)
             : ImageMetadata()
@@ -1123,6 +1166,7 @@ actor ImagePipeline {
                 ? nil
                 : sourceMetadata.flatFieldCaptureSignature
         )
+        prepared.healKey = healKey
         guard let frame, let cropRect = Self.frameRect(frame, in: prepared.image.extent) else { return prepared }
         prepared.image = prepared.image
             .cropped(to: cropRect)
@@ -1277,6 +1321,7 @@ actor ImagePipeline {
     private func process(
         _ source: CIImage,
         asset: FilmAsset,
+        healKey: HealPreviewKey? = nil,
         colorLook: ColorLook? = nil,
         forceAnalysis: Bool = false,
         sourceFlatFieldRevision: UUID? = nil,
@@ -1285,7 +1330,18 @@ actor ImagePipeline {
         // Dust is repaired on the linear scan, so the repair follows every
         // later step. Analysis keeps reading the untouched scan: spot edits
         // never change the film base or white point.
-        let healedSource = healed(source, spots: asset.adjustments.resolvedHealSpots)
+        var key = healKey
+        key?.extent = source.extent
+        key?.flatFieldRevision = sourceFlatFieldRevision
+        let healedSource = healed(
+            source, spots: asset.adjustments.resolvedHealSpots,
+            cached: key == previewRepairs?.key ? previewRepairs?.patches : nil,
+            store: { patches, usage in
+                // Keep just the detached output pages, never a decoder graph.
+                guard let key, usage.retainedBytes <= 16 * 1_024 * 1_024 else { return }
+                previewRepairs = (key, patches)
+            }
+        )
         var image = healedSource
         var analysis: FilmAnalysis?
 
@@ -1630,6 +1686,8 @@ actor ImagePipeline {
     /// Evaluate each repair once, even when Core Image tiles the downstream render.
     nonisolated func healed(
         _ image: CIImage, spots allSpots: [HealSpot],
+        cached: [CIImage]? = nil,
+        store: ([CIImage], HealBufferUsage) -> Void = { _, _ in },
         observeBuffers: ((HealBufferUsage) -> Void)? = nil
     ) -> CIImage {
         let spots = allSpots.filter(\.isEnabled)
@@ -1637,21 +1695,24 @@ actor ImagePipeline {
         guard !spots.isEmpty, extent.width >= 2, extent.height >= 2, extent.width.isFinite, extent.height.isFinite else {
             return image
         }
+        // The old processor shared an intermediate with its background.
+        // Preserve that precision without allocating a full scan just to round it.
+        let scan = image.insertingIntermediate()
+        let background = context.workingFormat == .RGBAh
+            ? PipelineKernels.shared.healBackground?.apply(extent: extent, arguments: [image]) ?? scan
+            : image
+        if let cached { return cached.reduce(background) { $1.composited(over: $0) } }
         let width = Int(extent.width.rounded())
         let height = Int(extent.height.rounded())
         let pixelSpots = spots.map { $0.pixelSpot(imageWidth: width, imageHeight: height) }
         var tiles = HealTiles(spots: pixelSpots, width: width, height: height)
-        // The old processor shared an intermediate with its background.
-        // Preserve that precision without allocating a full scan just to round it.
-        let scan = image.insertingIntermediate()
         tiles.read(scan, context: context, colorSpace: analysisColorSpace)
         HealSpotRenderer.apply(pixelSpots, to: &tiles)
-        let background = context.workingFormat == .RGBAh
-            ? PipelineKernels.shared.healBackground?.apply(extent: extent, arguments: [image]) ?? scan
-            : image
-        let result = tiles.applying(to: background)
+        let patches = tiles.patches(in: extent)
+        store(patches, tiles.usage)
         observeBuffers?(tiles.usage)
-        return result
+        observeHealBuffers?(tiles.usage)
+        return patches.reduce(background) { $1.composited(over: $0) }
     }
 
     /// Keystone, then straightening, on the finished oriented frame, cropped
@@ -2474,8 +2535,10 @@ extension ImagePipeline {
 /// scratch is gone by the time the output pages are uploaded.
 struct HealBufferUsage {
     var working = 0
+    var readbacks = 0
     var largestRead = 0
     var output = 0
+    var retainedBytes = 0
     var patches = 0
     var peak: Int { working + max(largestRead, output) }
 }
@@ -2488,6 +2551,7 @@ private struct HealTiles: HealSurface {
     static let side = 32
     static let area = side * side
     static let pixelBytes = MemoryLayout<Pixel>.stride
+    private static let commandQueue = MTLCreateSystemDefaultDevice()?.makeCommandQueue()
 
     let bounds: PixelRect
     private let offsets: [Tile: Int]
@@ -2587,8 +2651,12 @@ private struct HealTiles: HealSurface {
                     .offsetBy(dx: image.extent.minX, dy: image.extent.minY)
                 var buffer = [Pixel](repeating: .zero, count: rect.width * rect.height)
                 usage.largestRead = max(usage.largestRead, buffer.count)
-                context.render(image, toBitmap: &buffer, rowBytes: rect.width * Self.pixelBytes,
-                               bounds: region, format: .RGBAf, colorSpace: colorSpace)
+                usage.readbacks += 1
+                // Release temporary decoder resources before the next batch.
+                autoreleasepool {
+                    context.render(image, toBitmap: &buffer, rowBytes: rect.width * Self.pixelBytes,
+                                   bounds: region, format: .RGBAf, colorSpace: colorSpace)
+                }
                 buffer.withUnsafeBufferPointer { input in
                     Self.rows(keys, rect: rect, offsets: offsets) { page, bitmap, count in
                         (pages.baseAddress! + page).update(from: input.baseAddress! + bitmap, count: count)
@@ -2602,7 +2670,8 @@ private struct HealTiles: HealSurface {
     /// backing storage. Unmapped pages sample as transparent black.
     private mutating func overlay() -> CIImage? {
         guard bounds.maxX <= 16_384, bounds.maxY <= 16_384,
-              let device = MTLCreateSystemDefaultDevice(), device.supportsFamily(.apple6) else { return nil }
+              let queue = Self.commandQueue, queue.device.supportsFamily(.apple6) else { return nil }
+        let device = queue.device
         let side = Self.side
         let tile = device.sparseTileSize(with: .type2D, pixelFormat: .rgba32Float, sampleCount: 1)
         let bytes = Self.area * Self.pixelBytes
@@ -2620,7 +2689,7 @@ private struct HealTiles: HealSurface {
         guard let heap = device.makeHeap(descriptor: descriptor),
               let output = heap.makeTexture(descriptor: texture),
               let staging = device.makeBuffer(bytes: pixels, length: descriptor.size, options: .storageModeShared),
-              let command = device.makeCommandQueue()?.makeCommandBuffer(),
+              let command = queue.makeCommandBuffer(),
               let encoder = command.makeResourceStateCommandEncoder(),
               let map = encoder.updateTextureMapping(_:mode:region:mipLevel:slice:) else { return nil }
         for key in targets {
@@ -2647,19 +2716,18 @@ private struct HealTiles: HealSurface {
         let key = Unmanaged.passUnretained(output as AnyObject).toOpaque()
         objc_setAssociatedObject(output, key, heap, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         usage.output = (staging.length + heap.usedSize) / Self.pixelBytes
+        usage.retainedBytes = heap.size
         usage.patches = 1
         return image
     }
 
-    mutating func applying(to image: CIImage) -> CIImage {
-        let extent = image.extent
+    mutating func patches(in extent: CGRect) -> [CIImage] {
         // A few pages cost less as ordinary bitmaps. This also works beyond
         // the device's maximum texture dimensions or without sparse support.
         if targets.count > 8, let patch = overlay() {
-            return patch.transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))
-                .composited(over: image)
+            return [patch.transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))]
         }
-        var result = image
+        var result = [CIImage]()
         Self.batches(targets, bounds: bounds) { keys, rect in
             let rowBytes = rect.width * Self.pixelBytes
             var buffer = Data(count: rowBytes * rect.height)
@@ -2672,6 +2740,7 @@ private struct HealTiles: HealSurface {
                 }
             }
             usage.output += buffer.count / Self.pixelBytes
+            usage.retainedBytes += buffer.count
             usage.patches += 1
             let patch = CIImage(
                 bitmapData: buffer, bytesPerRow: rowBytes, size: CGSize(width: rect.width, height: rect.height),
@@ -2679,7 +2748,7 @@ private struct HealTiles: HealSurface {
             ).transformed(by: CGAffineTransform(
                 translationX: extent.minX + CGFloat(rect.minX), y: extent.minY + CGFloat(rect.minY)
             ))
-            result = patch.composited(over: result)
+            result.append(patch)
         }
         return result
     }
