@@ -2323,6 +2323,8 @@ private extension TonalRange {
 }
 
 private struct TonalColorWheel: View {
+    @Environment(LibraryStore.self) private var store
+    @GestureState private var drag: DragSession<Void>?
     let title: String
     let adjustment: TonalColorAdjustment
     let isSelected: Bool
@@ -2376,7 +2378,7 @@ private struct TonalColorWheel: View {
                 .contentShape(Circle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
-                        .onChanged { value in
+                        .editing($drag, in: store, startingAt: { _ in () }) { value, _ in
                             select()
                             let dx = value.location.x - radius
                             let dy = value.location.y - radius
