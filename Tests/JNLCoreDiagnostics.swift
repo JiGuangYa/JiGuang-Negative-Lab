@@ -2,6 +2,7 @@ import Foundation
 import CoreImage
 import ImageIO
 import JNLCore
+import Metal
 import UniformTypeIdentifiers
 
 private enum DiagnosticFailure: LocalizedError {
@@ -92,7 +93,7 @@ struct JNLCoreDiagnostics {
                     radiusY: 0.31,
                     feather: 0.61
                 ),
-                tone: LocalToneAdjustment(exposure: 0.4, tint: -0.1)
+                tone: LocalToneAdjustment(exposure: 0.4, tint: -0.1, exposureModel: nil)
             )
         ]
         managedAsset.adjustments.skinProtection = 0.72
@@ -180,6 +181,7 @@ struct JNLCoreDiagnostics {
             "损坏的 Metal 库应让每个内核单独回退"
         )
         print("✓ 7 个预编译 Metal Core Image 内核全部加载，损坏的库逐个回退")
+        try verifyLocalExposure()
         try await CreativeKernelDiagnostics.verify()
 
         try await verifySyntheticDensityGPUParity()
@@ -490,7 +492,8 @@ struct JNLCoreDiagnostics {
                     tone: LocalToneAdjustment(
                         exposure: 0.35,
                         saturation: 0.18,
-                        temperature: 0.15
+                        temperature: 0.15,
+                        exposureModel: nil
                     )
                 )
             ]
@@ -1261,6 +1264,73 @@ struct JNLCoreDiagnostics {
             "LUT 的 DOMAIN 应作用于 LUT 查表时的 sRGB 编码值（0…2 恒等 \(wideColor)，0…1 减半 \(halfColor)）"
         )
         print("✓ LUT DOMAIN_MIN/MAX 按 sRGB 编码值换算，与 CPU 采样一致")
+    }
+
+    /// Read the kernel directly so output encoding cannot hide clipping.
+    private static func verifyLocalExposure() throws {
+        let device = try requireValue(MTLCreateSystemDefaultDevice(), "局部曝光诊断需要 Metal 设备")
+        let linear = try requireValue(CGColorSpace(name: CGColorSpace.extendedLinearSRGB), "缺少扩展线性 sRGB")
+        let context = CIContext(mtlDevice: device, options: [
+            .workingColorSpace: linear, .workingFormat: CIFormat.RGBAf.rawValue
+        ])
+        let kernel = try requireValue(PipelineKernels.shared.localTone, "缺少局部影调内核")
+        let bounds = CIVector(x: 0, y: 0, z: 1, w: 1)
+
+        func encode(_ value: Double) -> Double {
+            abs(value) <= 0.0031308 ? value * 12.92 : copysign(1.055 * pow(abs(value), 1 / 2.4) - 0.055, value)
+        }
+        func decode(_ value: Double) -> Double {
+            abs(value) <= 0.04045 ? value / 12.92 : copysign(pow((abs(value) + 0.055) / 1.055, 2.4), value)
+        }
+        func check(
+            _ tone: LocalToneAdjustment, centerX: Double = 0.5,
+            input: [Double] = [0.18, 0.18, 0.18], expected: [Double]? = nil
+        ) throws {
+            let mask = RadialMask(center: .init(x: centerX, y: 0.5), radiusX: 0.5, radiusY: 0.5, feather: 0.5)
+            let cpu = LocalAdjustmentProcessor.apply(
+                to: RGBValue(red: encode(input[0]), green: encode(input[1]), blue: encode(input[2])),
+                at: .center, adjustments: [RadialLocalAdjustment(mask: mask, tone: tone)], skinProtection: 0.7
+            )
+            let reference = [cpu.red, cpu.green, cpu.blue].map(decode)
+            let rgba = input.map(Float.init) + [1]
+            let pixel = CIImage(
+                bitmapData: rgba.withUnsafeBytes { Data($0) }, bytesPerRow: 16,
+                size: CGSize(width: 1, height: 1), format: .RGBAf, colorSpace: linear
+            )
+            let result = try requireValue(kernel.apply(extent: pixel.extent, arguments: [
+                pixel, bounds, bounds, 0.0,
+                CIVector(x: centerX, y: 0.5, z: 0.5, w: 0.5), mask.feather,
+                CIVector(x: tone.exposure, y: tone.contrast, z: tone.saturation, w: tone.temperature),
+                tone.tint, 0.7, tone.resolvedExposureModel == .linearV1 ? 1.0 : 0.0
+            ]), "局部影调内核参数失配")
+            var gpu = [Float](repeating: 0, count: 4)
+            context.render(result, toBitmap: &gpu, rowBytes: 16, bounds: pixel.extent, format: .RGBAf, colorSpace: linear)
+            // Compare in linear light before output clipping or quantization.
+            for channel in 0..<3 {
+                let target = expected?[channel] ?? reference[channel]
+                try require(
+                    abs(reference[channel] - target) < 1e-12 && abs(Double(gpu[channel]) - target) < 0.000_02,
+                    "局部曝光 \(tone) 中心 \(centerX) 通道 \(channel) 应为 \(target)，GPU \(gpu)，CPU \(reference)"
+                )
+            }
+        }
+        try check(.init(exposure: 0), expected: [0.18, 0.18, 0.18])
+        try check(.init(exposure: 1), expected: [0.36, 0.36, 0.36])
+        try check(.init(exposure: -1), expected: [0.09, 0.09, 0.09])
+        try check(.init(exposure: 4), expected: [2.88, 2.88, 2.88])
+        try check(.init(exposure: -4), expected: [0.01125, 0.01125, 0.01125])
+        try check(.init(exposure: 1, exposureModel: nil), expected: Array(repeating: 0.833_106_729_079_802, count: 3))
+        try check(.init(exposure: 1), centerX: 0.125, expected: Array(repeating: 0.18 * sqrt(2), count: 3))
+        try check(.init(exposure: 1), input: [1.5, -0.12, -0.001], expected: [3, -0.24, -0.002])
+        try check(
+            .init(exposure: 0.6, contrast: 0.3, saturation: 0.4, temperature: 0.2, tint: -0.3),
+            input: [1.5, 0.2, -0.12]
+        )
+        try check(
+            .init(exposure: 1, contrast: 0.2, temperature: -0.5, tint: 0.4),
+            input: [0.72, 0.45, 0.32].map(decode)
+        )
+        print("✓ 局部曝光、羽化与扩展范围的 GPU 像素和 CPU 参考一致")
     }
 
     /// Whites, blacks and positive highlights render as the `ToneLevels`

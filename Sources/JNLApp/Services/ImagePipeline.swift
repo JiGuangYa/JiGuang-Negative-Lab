@@ -1757,7 +1757,8 @@ actor ImagePipeline {
                         w: safe.tone.temperature
                     ),
                     safe.tone.tint,
-                    skinProtection
+                    skinProtection,
+                    safe.tone.resolvedExposureModel == .linearV1 ? 1.0 : 0.0
                 ]
             ) ?? output
         }

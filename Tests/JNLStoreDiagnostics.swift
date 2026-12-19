@@ -40,8 +40,9 @@ struct JNLStoreDiagnostics {
         let defaultsSuite = "com.jiguang.negative-lab.diagnostics.\(UUID().uuidString)"
         setenv("JNL_DEFAULTS_SUITE", defaultsSuite, 1)
         defer { UserDefaults.standard.removePersistentDomain(forName: defaultsSuite) }
-        configureEnvironment(root: root, library: library)
         try require(AppDefaults.store !== UserDefaults.standard, "诊断必须使用隔离的偏好设置域")
+        try await checkLocalExposureModels(root: root)
+        configureEnvironment(root: root, library: library)
 
         let store = LibraryStore()
         try await waitUntil("图库载入") { store.rolls.count == 1 && store.selectedAssetID != nil }
@@ -1852,6 +1853,93 @@ struct JNLStoreDiagnostics {
         let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
         try require(Set(files) == ["frame.jpg", "frame-2.jpg"], "取消只应删除任务临时文件")
         print("✓ 临时文件独占创建，提交时不替换，取消后只清理临时文件")
+    }
+
+    @MainActor
+    private static func checkLocalExposureModels(root: URL) async throws {
+        let folder = root.appendingPathComponent("local-exposure", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let library = folder.appendingPathComponent("library.json")
+        let oldJSON = #"{"exposure":1,"contrast":0.3,"saturation":0,"temperature":0,"tint":0}"#
+        let oldTone = try JSONDecoder().decode(LocalToneAdjustment.self, from: Data(oldJSON.utf8))
+        let oldMask = RadialLocalAdjustment(mask: RadialMask(radiusX: 0.4), tone: oldTone)
+        var source = FilmAsset(url: try writeSampleNegative(to: folder.appendingPathComponent("a.png")))
+        source.isConverted = true
+        source.adjustments.localAdjustments = [oldMask]
+        let target = FilmAsset(url: try writeSampleNegative(to: folder.appendingPathComponent("b.png")))
+        try JSONEncoder().encode([FilmRoll(name: "局部曝光", sourceFolder: folder, assets: [source, target])])
+            .write(to: library)
+        configureEnvironment(root: folder, library: library)
+        let store = LibraryStore()
+        try await waitUntil("局部曝光图库载入") { store.selectedAssetID == source.id }
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store.undoManager = undo
+
+        func savedMasks(_ id: UUID) throws -> [RadialLocalAdjustment] {
+            try require(store.flushPendingSave(), "局部曝光图库未保存")
+            let rolls = try JSONDecoder().decode([FilmRoll].self, from: Data(contentsOf: library))
+            let asset = try requireValue(rolls.first?.assets.first { $0.id == id }, "缺少蒙版照片")
+            return asset.adjustments.resolvedLocalAdjustments
+        }
+        step(undo) { store.addRadialLocalAdjustment() }
+        let masks = try savedMasks(source.id)
+        try require(
+            masks.count == 2 && masks[0] == oldMask && masks[0].tone.exposureModel == nil
+                && masks[1].tone.exposureModel == .linearV1 && masks[1].tone.exposure == 0.5,
+            "新蒙版应使用 +0.5 EV，已有蒙版应保持不变"
+        )
+        step(undo) { store.setLocalExposure(3.5) }
+        store.copyAdjustments()
+        await store.selectAsset(target.id)
+        step(undo) { store.pasteAdjustments(groups: .localAdjustments) }
+        let pasted = try savedMasks(target.id)
+        try require(
+            pasted.count == 2 && pasted[0].id != oldMask.id && pasted[0].tone == oldTone
+                && pasted[1].tone == LocalToneAdjustment(exposure: 3.5),
+            "选择性粘贴应保留两种蒙版的曝光"
+        )
+        let snapshot = ExportJob(
+            asset: try requireValue(store.selectedAsset, "缺少粘贴后的照片"),
+            destinationURL: folder.appendingPathComponent("snapshot.tif"),
+            recipe: .archivalTIFF
+        )
+
+        store.selectLocalAdjustment(pasted[0].id)
+        step(undo) { store.setLocalExposure(3.5) }
+        let edited = try savedMasks(target.id)
+        try require(edited[0].tone.exposure == 2 && edited[0].tone.exposureModel == nil, "旧蒙版应保留原范围")
+        step(undo) { store.resetLocalExposure() }
+        let exposureReset = try savedMasks(target.id)
+        try require(
+            exposureReset[0].tone == LocalToneAdjustment(contrast: 0.3) && exposureReset[1] == pasted[1],
+            "双击曝光应改用线性曝光并保留其他参数"
+        )
+        undo.undo()
+        let restored = try savedMasks(target.id)
+        try require(restored == edited, "撤销重置曝光应一步还原数值和旧模型")
+
+        store.selectLocalAdjustment(pasted[0].id)
+        step(undo) { store.resetLocalTone() }
+        var expected = edited
+        expected[0].tone = LocalToneAdjustment()
+        let reset = try savedMasks(target.id)
+        try require(reset == expected, "重置应只改变选中蒙版的影调和曝光模型")
+        undo.undo()
+        let undone = try savedMasks(target.id)
+        try require(undone == edited, "撤销重置蒙版应一步恢复旧参数和模型")
+        undo.redo()
+        let redone = try savedMasks(target.id)
+        let original = try savedMasks(source.id)
+        try require(redone == expected && original[0] == oldMask, "重做重置不应改变来源照片")
+        let queue = folder.appendingPathComponent("snapshot.json")
+        try JSONEncoder().encode(ExportQueueDocument(jobs: [snapshot])).write(to: queue)
+        let saved = try JSONDecoder().decode(ExportQueueDocument.self, from: Data(contentsOf: queue))
+        try require(
+            saved.jobs.first?.asset.adjustments.localAdjustments == pasted,
+            "照片副本应保留复制时各蒙版的曝光模型"
+        )
+        print("✓ 新旧蒙版的曝光范围、选择性粘贴、重置和一步撤销重做均已写回图库")
     }
 
     @MainActor

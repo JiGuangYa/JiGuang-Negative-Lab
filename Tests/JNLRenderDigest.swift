@@ -123,12 +123,18 @@ struct JNLRenderDigest {
         scenarios.append(Scenario(name: "sweep-legacy-edge", asset: sweepLegacy))
 
         var sweepCreative = sweep
-        RenderFixtures.applyCreativeEdits(to: &sweepCreative)
+        try RenderFixtures.applyCreativeEdits(to: &sweepCreative)
         scenarios.append(Scenario(name: "sweep-creative", asset: sweepCreative, colorLook: look))
 
         var sweepLegacyCreative = sweepLegacy
-        RenderFixtures.applyCreativeEdits(to: &sweepLegacyCreative)
+        try RenderFixtures.applyCreativeEdits(to: &sweepLegacyCreative)
         scenarios.append(Scenario(name: "sweep-legacy-creative", asset: sweepLegacyCreative, colorLook: look))
+
+        if let mask = try RenderFixtures.linearLocalMask() {
+            var local = sweep
+            local.adjustments.localAdjustments = [mask]
+            scenarios.append(Scenario(name: "sweep-linear-local", asset: local))
+        }
 
         let flatField = digestFlatFieldProfile(
             sourcePixelWidth: sweepSize.width,
@@ -192,7 +198,7 @@ struct JNLRenderDigest {
             ektarLegacy.adjustments.negativeConversionMethod = .adaptiveLegacy
             scenarios.append(Scenario(name: "ektar-legacy", asset: ektarLegacy))
             var ektarCreative = ektar
-            RenderFixtures.applyCreativeEdits(to: &ektarCreative)
+            try RenderFixtures.applyCreativeEdits(to: &ektarCreative)
             scenarios.append(Scenario(name: "ektar-creative", asset: ektarCreative, colorLook: look))
         } else {
             print("– 未缓存 CC0 Ektar 样片，跳过 ektar-* 场景")
@@ -215,7 +221,7 @@ struct JNLRenderDigest {
             checker.adjustments.preserveSprockets = false
             scenarios.append(Scenario(name: "colorchecker-density", asset: checker))
             var checkerCreative = checker
-            RenderFixtures.applyCreativeEdits(to: &checkerCreative)
+            try RenderFixtures.applyCreativeEdits(to: &checkerCreative)
             checkerCreative.adjustments.skinProtection = 1
             scenarios.append(Scenario(name: "colorchecker-creative", asset: checkerCreative, colorLook: look))
         } else {
