@@ -178,10 +178,10 @@ struct JNLCoreDiagnostics {
             "预编译 Metal Core Image 内核加载失败：\(unavailableKernels.joined(separator: ", "))"
         )
         try require(
-            PipelineKernels(metalLibrary: Data([0x4d, 0x54, 0x4c, 0x42])).unavailableFunctions.count == 8,
+            PipelineKernels(metalLibrary: Data([0x4d, 0x54, 0x4c, 0x42])).unavailableFunctions.count == 9,
             "损坏的 Metal 库应让每个内核单独回退"
         )
-        print("✓ 8 个预编译 Metal Core Image 内核全部加载，损坏的库逐个回退")
+        print("✓ 9 个预编译 Metal Core Image 内核全部加载，损坏的库逐个回退")
         try await verifyRAWOrientationGeometry()
         try await verifyRAWSource()
         try verifyLocalExposure()
@@ -193,6 +193,8 @@ struct JNLCoreDiagnostics {
         try await verifyDustRemovalAndCrop()
         try await verifyHealGroupsKeepEachOthersRepairs()
         try verifySparseHealPixels()
+        try verifyHealPageReplacement()
+        try verifyRawHealPrecision()
         try verifyHealBuffers()
         try await verifyHealPreviewReuse()
         try await verifyCropWithFilmEdge()
@@ -2663,6 +2665,98 @@ struct JNLCoreDiagnostics {
         print("✓ 远源、重叠取样、越界笔刷与反向顺序的除尘像素和旧调度逐位一致")
     }
 
+    /// Fractional alpha must survive a repair, including on untouched pixels
+    /// in a written page and where two page groups leave a hole.
+    private static func verifyHealPageReplacement() throws {
+        let w = 265, h = 183
+        let space = CGColorSpace(name: CGColorSpace.linearSRGB)!
+        let context = CIContext(options: [.workingColorSpace: space, .cacheIntermediates: false])
+        let pipeline = ImagePipeline()
+        var input = HealRaster(width: w, height: h, pixels: [Float](repeating: 0.5, count: w * h * 4))
+        for y in 0..<h {
+            for x in 0..<w {
+                let i = (y * w + x) * 4
+                input.pixels[i] = Float((x * 7 + y * 11) % 121) / 256
+                input.pixels[i + 1] = Float(y % 64) / 128
+                input.pixels[i + 2] = 0.125
+            }
+        }
+        let image = CIImage(
+            bitmapData: input.pixels.withUnsafeBytes { Data($0) }, bytesPerRow: w * 16,
+            size: CGSize(width: w, height: h), format: .RGBAf, colorSpace: space
+        ).transformed(by: CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 11, ty: CGFloat(h - 9)))
+        let spots = [
+            HealSpot(points: [.init(x: 0.98, y: 0.98)], source: .center, mode: .clone),
+            HealSpot(points: [.init(x: 0.74, y: 0.98)], source: .center, mode: .clone)
+        ]
+        // A self-clone must also be invisible under a subpixel transform.
+        // Nearest sampling the repair itself would lose detail within pages.
+        func shifted(_ input: CIImage) -> [UInt8] {
+            let shifted = input.transformed(by: CGAffineTransform(translationX: 0.375, y: 0.375))
+            var bytes = [UInt8](repeating: 0, count: w * h * 4)
+            context.render(shifted, toBitmap: &bytes, rowBytes: w * 4, bounds: image.extent,
+                           format: .RGBA8, colorSpace: space)
+            return bytes
+        }
+        let original = shifted(image)
+        for repairs in [spots, RenderFixtures.scatteredSpots()] {
+            var reference = input
+            HealSpotRenderer.apply(repairs.map { $0.pixelSpot(imageWidth: w, imageHeight: h) }, to: &reference)
+            try require(reference.pixels != input.pixels, "半透明除尘对照未改变像素")
+            let output = pipeline.healed(image, spots: repairs, resampling: false)
+            var pixels = [Float](repeating: 0, count: w * h * 4)
+            context.render(output, toBitmap: &pixels, rowBytes: w * 16, bounds: image.extent, format: .RGBAf, colorSpace: space)
+            for y in 0..<h {
+                let top = (h - y - 1) * w * 4, bottom = y * w * 4
+                for x in 0..<(w * 4) where pixels[top + x].bitPattern != reference.pixels[bottom + x].bitPattern {
+                    throw DiagnosticFailure.failed("除尘补丁未直接替换像素 (\(x / 4), \(y)) 通道 \(x % 4)")
+                }
+            }
+            let identity = repairs.map { HealSpot(points: [$0.anchor], source: $0.anchor, mode: .clone) }
+            let moved = shifted(pipeline.healed(image, spots: identity))
+            let error = zip(original, moved).map { abs(Int($0) - Int($1)) }.max() ?? 0
+            try require(error <= 1, "亚像素变换后除尘页边缘或细节异常（最大差 \(error)）")
+        }
+        print("✓ 逐页替换除尘像素，半透明通道和页间空隙逐位一致，亚像素变换保留页内细节")
+    }
+
+    private static func verifyRawHealPrecision() throws {
+        let w = 1_800, h = 1_200
+        let extent = CGRect(x: 0, y: 0, width: w, height: h)
+        let space = CGColorSpace(name: CGColorSpace.linearSRGB)!
+        let context = CIContext(options: [.workingColorSpace: space, .cacheIntermediates: false])
+        let pipeline = ImagePipeline()
+        // A direct Float32 sample that cannot survive a half-float round trip.
+        let source = CIImage(color: CIColor(red: 0.314159, green: 0.25, blue: 0.5, colorSpace: space)!)
+            .cropped(to: CGRect(x: w / 2, y: 0, width: w / 2, height: h))
+            .composited(over: CIImage(color: .black).cropped(to: extent))
+        func red(_ image: CIImage, x: Int) -> Float {
+            var pixel = [Float](repeating: 0, count: 4)
+            context.render(image, toBitmap: &pixel, rowBytes: 16, bounds: CGRect(x: x, y: h / 2, width: 1, height: 1),
+                           format: .RGBAf, colorSpace: space)
+            return pixel[0]
+        }
+        let direct = red(source, x: w * 3 / 4)
+        try require(direct != red(source.insertingIntermediate(), x: w * 3 / 4), "精度样本未区分 Float32 与半精度")
+        let spot = HealSpot(points: [.init(x: 0.25, y: 0.5)], source: .init(x: 0.75, y: 0.5), mode: .clone)
+        for dense in [false, true] {
+            let spots = (dense ? RenderFixtures.scatteredSpots() : []) + [spot]
+            var usage = HealBufferUsage()
+            let result = pipeline.healed(
+                source, spots: spots, input: .raw(lensCorrection: false, preview: true),
+                observeBuffers: { usage = $0 }
+            )
+            try require(red(result, x: w / 4).bitPattern == direct.bitPattern, "RAW 除尘取样提前舍入到半精度")
+            if dense {
+                try require(usage.readbacks == 1 && usage.largestRead <= min(5 * usage.working, 3 * 1_024 * 1_024),
+                            "密集 RAW 预览未在页数和 48 MiB 上限内合批")
+            } else {
+                try require(usage.readbacks == 2 && usage.largestRead <= 512 * 512, "稀疏 RAW 预览不应读取中间区域")
+            }
+        }
+        print("✓ RAW 除尘保留 Float32 取样精度，远源分块，密集标准预览限额内一次读回")
+    }
+
     /// Count the actual Float32 allocations, including page padding,
     /// upload staging and all output patches retained by the graph.
     private static func measureHeal(
@@ -2789,7 +2883,9 @@ struct JNLCoreDiagnostics {
             try require(initial.readbacks > 0 && initial.retainedBytes <= 16 * 1_024 * 1_024, "RAW 除尘缓存超限")
             asset.adjustments.exposure = 0.3
             try await check("RAW 调整曝光", size: 1_800, reuse: true)
-            print("· RAW 40 点首次读回 \(initial.readbacks) 次，调整曝光 0 次，缓存 \(initial.retainedBytes) 字节")
+            asset.adjustments.crop = FrameCrop(rect: NormalizedRect(x: 0.13, y: 0.28, width: 0.64, height: 0.5))
+            try await check("RAW 调整输出裁剪", size: 1_800, reuse: true)
+            print("· RAW 40 点首次读回 \(initial.readbacks) 次，调整曝光和输出裁剪 0 次，缓存 \(initial.retainedBytes) 字节")
         }
         print("✓ 除尘预览复用、尺寸/取样/平场/裁切/原片失效均与重新渲染像素一致")
     }
