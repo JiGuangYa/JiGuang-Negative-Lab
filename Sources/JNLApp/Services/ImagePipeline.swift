@@ -153,6 +153,16 @@ private struct PreparedSource {
     var healKey: HealPreviewKey?
     var healInput: HealInput = .scan
     var flatFieldFailure: String?
+    var request: SourceRequest?
+}
+
+/// What `preparedSource` decoded, so a measurement can decode it again.
+private struct SourceRequest {
+    let asset: FilmAsset
+    let flatFieldProfile: FlatFieldProfile?
+    let maxDimension: CGFloat?
+    let forPreview: Bool
+    let previewSource: PreviewSourceIdentity?
 }
 
 /// A file can be replaced without changing the library asset or its URL.
@@ -599,8 +609,8 @@ actor ImagePipeline {
             maxDimension: maxDimension
         )
         try Task.checkCancellation()
-        var analysis = analyzeNegative(
-            source.image,
+        var analysis = try analyzeNegative(
+            { try measurementSource(for: source) },
             densityApertureOverride: asset.filmAnalysis?.manualAperture,
             sourceFlatFieldRevision: source.flatFieldRevision,
             scanSession: metadata(for: asset.url).densityScanSession
@@ -632,9 +642,9 @@ actor ImagePipeline {
         )
         try Task.checkCancellation()
         // The same analysis and the same dust repairs as the render.
-        let analysis = resolvedAnalysis(
+        let analysis = try resolvedAnalysis(
             for: asset,
-            source: source.image,
+            source: { try measurementSource(for: source) },
             sourceFlatFieldRevision: source.flatFieldRevision,
             rollDensityReference: rollDensityReference
         )
@@ -1516,6 +1526,10 @@ actor ImagePipeline {
         if Self.isRAW(asset.url) {
             prepared.healInput = .raw(lensCorrection: decoded.hasLensCorrection, preview: maxDimension != nil)
         }
+        prepared.request = SourceRequest(
+            asset: asset, flatFieldProfile: flatFieldProfile, maxDimension: maxDimension,
+            forPreview: forPreview, previewSource: previewSource
+        )
         guard let frame, let cropRect = Self.frameRect(frame, in: prepared.image.extent) else { return prepared }
         prepared.image = prepared.image
             .cropped(to: cropRect)
@@ -1701,9 +1715,9 @@ actor ImagePipeline {
         var analysis: FilmAnalysis?
 
         if asset.isConverted {
-            let resolvedAnalysis = resolvedAnalysis(
+            let resolvedAnalysis = try resolvedAnalysis(
                 for: asset,
-                source: source,
+                source: { try measurementSource(for: prepared) },
                 forceAnalysis: forceAnalysis,
                 sourceFlatFieldRevision: sourceFlatFieldRevision,
                 rollDensityReference: rollDensityReference
@@ -1888,13 +1902,31 @@ actor ImagePipeline {
     /// what it was measured from still holds, otherwise a fresh one (which
     /// keeps a manual aperture). Renders and the white-balance sampler share
     /// it, so a sample is always taken from the picture that is shown.
+    /// Core Image can draw an ImageIO source wrongly the second time it
+    /// renders it: rows shift in part of a large 16-bit TIFF, about one first
+    /// preview in four and one density raster in seven (0.23 too), whatever
+    /// the caching. Each measurement raster renders its own decode, so neither
+    /// the measurement nor the picture drawn after it renders a source twice.
+    /// Camera RAW did not show it (two ARWs, 40 first measurements) and a
+    /// second RAW decode costs about a quarter second, so RAW keeps one source.
+    private func measurementSource(for prepared: PreparedSource) throws -> CIImage {
+        guard let request = prepared.request, !Self.isRAW(request.asset.url) else { return prepared.image }
+        return try preparedSource(
+            for: request.asset,
+            flatFieldProfile: request.flatFieldProfile,
+            maxDimension: request.maxDimension,
+            forPreview: request.forPreview,
+            previewSource: request.previewSource
+        ).image
+    }
+
     private func resolvedAnalysis(
         for asset: FilmAsset,
-        source: CIImage,
+        source: () throws -> CIImage,
         forceAnalysis: Bool = false,
         sourceFlatFieldRevision: UUID?,
         rollDensityReference: RollDensityReference?
-    ) -> FilmAnalysis {
+    ) rethrows -> FilmAnalysis {
         let stored = asset.filmAnalysis?.upgradedFromMirroredCoreImageRows()
         let needsDensityAnalysis = asset.adjustments.resolvedNegativeConversionMethod == .densityV1
             && stored?.densityStatistics == nil
@@ -1921,7 +1953,7 @@ actor ImagePipeline {
            !needsRollMaximumDensity {
             return stored
         }
-        var refreshed = analyzeNegative(
+        var refreshed = try analyzeNegative(
             source,
             densityApertureOverride: stored?.manualAperture,
             sourceFlatFieldRevision: sourceFlatFieldRevision,
@@ -2480,25 +2512,24 @@ actor ImagePipeline {
         ) ?? status.fallback("片边合成", to: developed)
     }
 
+    /// Each of the two rasters renders its own decode: see `measurementSource`.
     private func analyzeNegative(
-        _ image: CIImage,
+        _ source: () throws -> CIImage,
         densityApertureOverride: NormalizedRect? = nil,
         sourceFlatFieldRevision: UUID? = nil,
         rollDensityReference: RollDensityReference? = nil,
         scanSession: DensityScanSession? = nil
-    ) -> FilmAnalysis {
+    ) rethrows -> FilmAnalysis {
         // Keep the established 4:3 analysis raster so tonal percentiles remain
         // stable across upgrades while the new core detects its aperture.
         let width = 128
         let height = 96
+        func normalized(_ image: CIImage) -> CIImage {
+            image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
+        }
+        let image = try source()
         let extent = image.extent
-        let normalized = image.transformed(
-            by: CGAffineTransform(
-                translationX: -extent.minX,
-                y: -extent.minY
-            )
-        )
-        let scaled = normalized.transformed(
+        let scaled = normalized(image).transformed(
             by: CGAffineTransform(
                 scaleX: CGFloat(width) / max(extent.width, 1),
                 y: CGFloat(height) / max(extent.height, 1)
@@ -2529,7 +2560,7 @@ actor ImagePipeline {
         // legacy analyzer above remains unchanged for aperture and old renders.
         let densityWidth = 256
         let densityHeight = 192
-        let densityScaled = normalized.transformed(
+        let densityScaled = normalized(try source()).transformed(
             by: CGAffineTransform(
                 scaleX: CGFloat(densityWidth) / max(extent.width, 1),
                 y: CGFloat(densityHeight) / max(extent.height, 1)
