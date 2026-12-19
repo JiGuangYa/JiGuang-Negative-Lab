@@ -48,6 +48,54 @@ struct FlatFieldCorrectionTests {
         ))
     }
 
+    @Test("Changing RAW grid coordinates invalidates the saved checksum")
+    func rawGridChecksum() throws {
+        let legacy = try FlatFieldCalibrator.build(
+            linearRGBA: raster(width: 96, height: 64) { _, _ in RGBValue(red: 0.6, green: 0.5, blue: 0.4) },
+            width: 96, height: 64, sourceFilename: "legacy.arw",
+            sourcePixelWidth: 4_000, sourcePixelHeight: 6_000,
+            decodeClass: .rawLinearWithLensCorrectionDisabledV1,
+            captureSignature: FlatFieldCaptureSignature(sourceOrientation: 8)
+        )
+        let data = try JSONEncoder().encode(legacy)
+        var json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(json["rawSourceOrientation"] == nil)
+        json["rawSourceOrientation"] = "sensor"
+        let edited = try JSONDecoder().decode(
+            FlatFieldProfile.self, from: JSONSerialization.data(withJSONObject: json)
+        )
+        #expect(!edited.isValid)
+    }
+
+    @Test("RAW flat fields cross coordinate models only with matching orientation", arguments: 1...8)
+    func rawGridMapping(flag: Int) throws {
+        let pixels = raster(width: 96, height: 64) { x, y in
+            RGBValue(red: 0.45 + x * 0.2, green: 0.33 + y * 0.2, blue: 0.31)
+        }
+        let models: [RAWSourceOrientation?] = [nil, .sensor]
+        for model in models {
+            let profile = try FlatFieldCalibrator.build(
+                linearRGBA: pixels, width: 96, height: 64, sourceFilename: "light.arw",
+                sourcePixelWidth: flag >= 5 ? 4_000 : 6_000, sourcePixelHeight: flag >= 5 ? 6_000 : 4_000,
+                decodeClass: .rawLinearWithLensCorrectionDisabledV1, rawSourceOrientation: model,
+                captureSignature: FlatFieldCaptureSignature(sourceOrientation: flag)
+            )
+            let saved = try JSONDecoder().decode(FlatFieldProfile.self, from: JSONEncoder().encode(profile))
+            #expect(saved == profile)
+            let original = try #require(saved.decodedLog2Gains())
+            #expect(original.first != original.last)
+            for target in models {
+                let rotate = model != target && (flag == 6 || flag == 8)
+                let cells = try #require(saved.decodedLog2Gains(for: target, sourceOrientation: flag))
+                #expect(cells == (rotate ? Array(original.reversed()) : original))
+                if model != target {
+                    #expect(saved.decodedLog2Gains(for: target, sourceOrientation: nil) == nil)
+                    #expect(saved.decodedLog2Gains(for: target, sourceOrientation: 9 - flag) == nil)
+                }
+            }
+        }
+    }
+
     @Test("Capture signatures are tolerant of missing metadata but reject rig changes")
     func captureSignatureCompatibility() throws {
         let reference = FlatFieldCaptureSignature(

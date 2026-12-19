@@ -41,6 +41,8 @@ struct JNLStoreDiagnostics {
         setenv("JNL_DEFAULTS_SUITE", defaultsSuite, 1)
         defer { UserDefaults.standard.removePersistentDomain(forName: defaultsSuite) }
         try require(AppDefaults.store !== UserDefaults.standard, "诊断必须使用隔离的偏好设置域")
+        try await checkRAWOrientationPolicy(root: root, image: images[0])
+        try await checkRAWImport(root: root)
         try await checkLocalExposureModels(root: root)
         configureEnvironment(root: root, library: library)
 
@@ -784,6 +786,212 @@ struct JNLStoreDiagnostics {
         try checkRelinkKeepsOriginalsApart(root: root)
         try await checkSpatialToolsUseTheirOwnPreview(root: root)
         print("✓ JNL Store Diagnostics 全部通过")
+    }
+
+    @MainActor
+    private static func checkRAWOrientationPolicy(root: URL, image: URL) async throws {
+        let folder = root.appendingPathComponent("raw-policy")
+        let missing = folder.appendingPathComponent("offline.ARW")
+        let legacy = FilmAsset(url: missing, adjustments: FilmAdjustments(rotationQuarterTurns: 1))
+        let png = FilmAsset(url: image)
+        var photos = [png, legacy]
+        for flag in 1...8 {
+            var photo = FilmAsset(
+                url: folder.appendingPathComponent("frame-\(flag).ARW"),
+                rawSourceOrientation: .sensor, rawEXIFOrientation: flag
+            )
+            photo.resetOrientation(for: .camera)
+            if flag == 7 { photo.trashedAt = .now }
+            photo.adjustments.applyOrientation(FrameOrientation(turns: 1, flipped: true))
+            photo.adjustments.crop = FrameCrop(rect: NormalizedRect(x: 0.11, y: 0.23, width: 0.51, height: 0.64))
+            photo.adjustments.keystoneVertical = 0.4
+            photo.adjustments.keystoneHorizontal = -0.2
+            photo.adjustments.straightenDegrees = 2.5
+            photo.adjustments.healSpots = [HealSpot(points: [.center], radius: 0.04)]
+            photos.append(photo)
+        }
+        let store = try await openLibrary(at: folder, assets: photos)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store.undoManager = undo
+        func disk() throws -> FilmRoll {
+            try require(store.flushPendingSave(), "胶卷方向保存失败")
+            let data = try Data(contentsOf: folder.appendingPathComponent("library.json"))
+            return try requireValue(JSONDecoder().decode([FilmRoll].self, from: data).first, "胶卷丢失")
+        }
+        let initial = try disk()
+        try require(initial.rawOrientationPolicy == nil && initial.resolvedRAWOrientationPolicy == .camera
+                    && initial.containsLegacyRAW, "旧胶卷应按相机标记处理新照片并保留旧记录")
+        let id = initial.id
+        step(undo) { store.setRAWOrientationPolicy(.ignore, for: id) }
+        let ignored = try disk()
+        try require(ignored.rawOrientationPolicy == .ignore && RAWOrientationPolicy.lastSelection == .ignore,
+                    "翻拍台选项未保存到图库和偏好设置")
+        try require(ignored.assets.prefix(2) == initial.assets.prefix(2), "旧 RAW 或普通图像被修改")
+        var reloaded = ignored
+        reloaded.setRAWOrientationPolicy(.camera)
+        try require(reloaded.assets == initial.assets, "重新读取图库后裁剪未精确恢复")
+        var recropped = ignored
+        let index = recropped.assets.count - 1
+        let revised = FrameCrop(rect: NormalizedRect(x: 0.125, y: 0.25, width: 0.5, height: 0.625))
+        recropped.assets[index].adjustments.crop = revised
+        recropped.setRAWOrientationPolicy(.camera)
+        recropped.setRAWOrientationPolicy(.ignore)
+        try require(recropped.assets[index].adjustments.crop == revised, "切换期间新做的裁剪被旧值覆盖")
+        for (old, changed) in zip(initial.assets.dropFirst(2), ignored.assets.dropFirst(2)) {
+            let a = old.adjustments, b = changed.adjustments
+            let camera = old.defaultOrientation(for: .camera)
+            if old.rawEXIFOrientation == 1 {
+                try require(changed == old, "EXIF 1 不应发生任何变化")
+                continue
+            }
+            let expected = FrameOrientation(turns: 1, flipped: true)
+            try require(FrameOrientation(b) == expected && b.crop == a.crop?.reoriented(
+                fromQuarterTurns: a.rotationQuarterTurns ?? 0, flipped: a.isHorizontallyFlipped == true,
+                toQuarterTurns: expected.quarterTurns, flipped: expected.isFlipped
+            ), "EXIF \(old.rawEXIFOrientation!) 切换方向未保留手动旋转、镜像和裁剪")
+            try require(old.sourceCrop == changed.sourceCrop && a.healSpots == b.healSpots,
+                        "虚拟画格或除尘点离开原坐标")
+            try require(b.straightenDegrees == (camera.isFlipped ? -2.5 : 2.5), "镜像后的拉直方向错误")
+            if old.rawEXIFOrientation == 8 {
+                try require(b.keystoneVertical == 0.2 && b.keystoneHorizontal == 0.4, "梯形未随画面转动")
+            }
+        }
+        undo.undo()
+        let restored = try disk()
+        try require(restored == initial && !undo.canUndo && RAWOrientationPolicy.lastSelection == .camera,
+                    "一步撤销没有复原整卷及默认选项")
+        undo.redo()
+        let redone = try disk()
+        try require(redone == ignored, "重做方向切换错误")
+        step(undo) { store.setRAWOrientationPolicy(.camera, for: id) }
+        let roundTrip = try disk()
+        try require(roundTrip.assets == initial.assets, "方向切换往返后几何或源坐标发生变化")
+        let last = photos.last!
+        await store.selectAsset(last.id)
+        step(undo) { store.resetSelected() }
+        let reset = try disk().assets.last!
+        try require(FrameOrientation(reset.adjustments) == FrameOrientation(exif: 8)
+                    && reset.adjustments.crop == nil && reset.sourceCrop == last.sourceCrop, "重置未恢复相机方向")
+        step(undo) { store.setRAWOrientationPolicy(.ignore, for: id) }
+        step(undo) { store.rotateSelection(clockwise: true) }
+        step(undo) { store.resetSelected() }
+        let neutral = try disk().assets.last!
+        try require(FrameOrientation(neutral.adjustments) == FrameOrientation(), "翻拍台重置没有恢复传感器方向")
+        store.undoManager = nil
+        await store.importURLs([image])
+        try require(store.flushPendingSave(), "新胶卷未保存")
+        let data = try Data(contentsOf: folder.appendingPathComponent("library.json"))
+        let roll = try requireValue(JSONDecoder().decode([FilmRoll].self, from: data).last, "缺少新胶卷")
+        try require(roll.id != id && roll.rawOrientationPolicy == .ignore && !roll.containsLegacyRAW
+                    && roll.assets.first?.rawSourceOrientation == nil && roll.assets.first?.rawEXIFOrientation == nil,
+                    "新胶卷未沿用偏好设置，或非 RAW 资产被写入方向模型")
+        RAWOrientationPolicy.lastSelection = .camera
+        print("✓ 离线混合胶卷 EXIF 1–8 的方向、裁剪、梯形、拉直往返和一步撤销，重置与新卷偏好已核对磁盘")
+    }
+
+    @MainActor
+    private static func checkRAWImport(root: URL) async throws {
+        guard let path = ProcessInfo.processInfo.environment["JNL_REAL_RAW_SAMPLE"] else {
+            print("– 未设置 JNL_REAL_RAW_SAMPLE，跳过 RAW 导入检查")
+            return
+        }
+        let url = URL(fileURLWithPath: path)
+        let folder = root.appendingPathComponent("raw-import")
+        let store = try await openLibrary(at: folder, assets: [FilmAsset(url: url)])
+        await store.importURLs([url])
+        try require(store.flushPendingSave(), "RAW 导入后未保存")
+        let library = folder.appendingPathComponent("library.json")
+        let saved = try JSONDecoder().decode([FilmRoll].self, from: Data(contentsOf: library))
+        let old = try requireValue(saved.first?.assets.first, "原胶卷丢失")
+        let fresh = try requireValue(saved.last?.assets.first, "新胶卷丢失")
+        let pipeline = ImagePipeline()
+        let source = await pipeline.metadata(for: url)
+        let turned = (5...8).contains(source.sourceOrientation)
+        let preview = try await pipeline.preview(for: fresh, maxDimension: 900).image
+        let aspect = Double(source.pixelWidth) / Double(source.pixelHeight)
+        let expected = turned ? 1 / aspect : aspect
+        let rendered = Double(preview.width) / Double(preview.height)
+        try require(abs(rendered / expected - 1) < 0.01,
+                    "新导入 RAW 的 EXIF \(source.sourceOrientation) 方向错误，渲染 \(preview.width)×\(preview.height)")
+        let fields = try JSONSerialization.jsonObject(with: JSONEncoder().encode(fresh)) as? [String: Any]
+        try require(fields?["rawSourceOrientation"] as? String == "sensor"
+                    && fields?["rawEXIFOrientation"] as? Int == source.sourceOrientation,
+                    "新导入 RAW 未保存传感器坐标和相机方向")
+        try require(old.id != fresh.id, "重复导入不应覆盖旧记录")
+        try require(abs(store.cropFrameAspect / expected - 1) < 0.01, "裁剪工具比例未随相机方向转正")
+        store.toggleOriginalPreview()
+        try await waitUntil("RAW 原片对照") { store.renderedPreviewGeometry.isOriginal && store.previewShowsSelectedPhoto }
+        let point = NormalizedPoint(x: 0.23, y: 0.32)
+        let original = store.previewCoordinateMapper.sourcePoint(forDisplayPoint: point)
+        let expectedPoint = point.unoriented(
+            quarterTurns: fresh.adjustments.rotationQuarterTurns ?? 0,
+            horizontallyFlipped: fresh.adjustments.isHorizontallyFlipped == true
+        ).verticallyFlipped()
+        try require(original == expectedPoint, "原片密度取样未反变换相机方向")
+        let rollID = saved[0].id
+        await store.selectRoll(rollID)
+        store.toggleOriginalPreview()
+        try await waitUntil("旧 RAW 原片对照") { store.renderedPreviewGeometry.isOriginal && store.previewShowsSelectedPhoto }
+        store.setRAWOrientationPolicy(.ignore, for: rollID)
+        try require(store.isShowingOriginal, "切换方向不应中断旧 RAW 的原片对照")
+        await store.importURLs([url], into: rollID)
+        let appended = try requireValue(store.rolls.first?.assets.last, "追加到旧卷失败")
+        try require(appended.id != old.id && FrameOrientation(appended.adjustments) == FrameOrientation()
+                    && appended.rawSourceOrientation == .sensor, "追加 RAW 未采用本卷翻拍台设置")
+        let layout = FilmStripTemplate(name: "旧模板", axis: .horizontal,
+                                       frames: FilmStripLayout.equalFrames(axis: .horizontal, count: 2))
+        store.commitFilmStripFrames(sourceAssetIDs: [old.id, appended.id], axis: layout.axis, frames: layout.frames)
+        try require(store.flushPendingSave(), "混合分帧未保存")
+        let split = try savedAssets(in: folder).filter(\.isVirtualFrame)
+        try require(split.count == 4, "旧卷混合分帧的数量错误")
+        let oldFrame = try requireValue(split.first { $0.sourceAssetID == old.id }, "缺少旧画格")
+        let newFrame = try requireValue(split.first { $0.sourceAssetID == appended.id }, "缺少新画格")
+        for child in [oldFrame, newFrame] {
+            store.selectAssetWithoutWaiting(child.id)
+            store.convertSelected()
+        }
+        store.selectAssetWithoutWaiting(oldFrame.id, mode: .toggle)
+        store.exportRecipe.maxLongEdge = 720
+        store.exportSelection()
+        store.enqueueExportDraft()
+        let queue = folder.appendingPathComponent("queue.json")
+        let queued = try JSONDecoder().decode(ExportQueueDocument.self, from: Data(contentsOf: queue))
+        try require(Set(queued.jobs.map(\.asset.id)) == [oldFrame.id, newFrame.id], "新旧虚拟画格未入队")
+        store.setRAWOrientationPolicy(.camera, for: rollID)
+        try require(store.flushPendingSave(), "切回相机方向失败")
+        let changed = try savedAssets(in: folder)
+        try await waitUntil("RAW 画格快照导出", timeout: .seconds(90)) {
+            store.exportJobs.allSatisfy { $0.status.isFinished }
+        }
+        let completed = try JSONDecoder().decode(ExportQueueDocument.self, from: Data(contentsOf: queue))
+        try require(completed.jobs.map(\.asset) == queued.jobs.map(\.asset), "方向切换影响已排队的快照")
+        for job in completed.jobs {
+            guard job.status == .completed,
+                  let file = CGImageSourceCreateWithURL(job.destinationURL as CFURL, nil),
+                  let properties = CGImageSourceCopyPropertiesAtIndex(file, 0, nil) as? [CFString: Any],
+                  let width = properties[kCGImagePropertyPixelWidth] as? Int,
+                  let height = properties[kCGImagePropertyPixelHeight] as? Int
+            else { throw StoreDiagnosticFailure.failed("RAW 虚拟画格导出失败") }
+            let child = job.asset.id == oldFrame.id ? oldFrame : newFrame
+            let size = await pipeline.metadata(for: child)
+            let aspect = Double(size.pixelWidth) / Double(size.pixelHeight)
+            try require(job.asset.rawSourceOrientation == child.rawSourceOrientation
+                        && job.asset.rawEXIFOrientation == child.rawEXIFOrientation
+                        && abs(Double(width) / Double(height) / aspect - 1) < 0.01, "成品未按入队方向导出")
+        }
+        for child in split {
+            let parent = child.sourceAssetID == old.id ? old : appended
+            let current = try requireValue(changed.first { $0.id == child.id }, "缺少虚拟画格")
+            try require(child.rawSourceOrientation == parent.rawSourceOrientation
+                        && child.rawEXIFOrientation == parent.rawEXIFOrientation
+                        && child.sourceCrop == layout.frames[child.sourceFrameIndex! - 1].crop
+                        && child.sourceCrop == current.sourceCrop, "模板轴或画格源坐标被改变")
+            let orientation = parent.id == old.id ? FrameOrientation() : FrameOrientation(fresh.adjustments)
+            try require(FrameOrientation(current.adjustments) == orientation, "旧卷中虚拟画格的方向模型错误")
+        }
+        try require(changed.contains(old) && changed.contains(fresh), "切换影响旧照片或其他胶卷")
+        print("✓ 新 RAW 导入、旧卷追加、模板轴与新旧虚拟画格、队列快照和裁剪比例检查通过")
     }
 
     @MainActor

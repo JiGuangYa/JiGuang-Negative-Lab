@@ -97,9 +97,22 @@ private struct PreparedSource {
     var flatFieldRevision: UUID?
 }
 
+/// The same original may back both old and sensor-coordinate frames in a roll.
+struct FlatFieldSource: Hashable, Sendable {
+    var url: URL
+    var rawSourceOrientation: RAWSourceOrientation?
+
+    init(_ asset: FilmAsset) {
+        url = asset.url
+        rawSourceOrientation = asset.rawSourceOrientation
+    }
+}
+
 private struct DecodedSource {
     var image: CIImage
     var decodeClass: FlatFieldDecodeClass
+    var rawSourceOrientation: RAWSourceOrientation?
+    var rawOrientationFlag: Int?
     /// Full-resolution dimensions after the decoder's EXIF orientation.
     var nativePixelWidth: Int
     var nativePixelHeight: Int
@@ -114,6 +127,22 @@ actor ImagePipeline {
     private static let rawExtensions: Set<String> = [
         "nef", "nrw", "cr2", "cr3", "arw", "dng", "raf", "rw2", "orf", "pef"
     ]
+
+    static func isRAW(_ url: URL) -> Bool {
+        rawExtensions.contains(url.pathExtension.lowercased())
+    }
+
+    /// Read tags off the main actor, only for newly linked originals.
+    func importSources(_ urls: [URL]) -> [FilmAsset] {
+        urls.map { url in
+            guard Self.isRAW(url) else { return FilmAsset(url: url) }
+            let flag = metadata(for: url).sourceOrientation
+            return FilmAsset(
+                url: url, rawSourceOrientation: .sensor,
+                rawEXIFOrientation: (1...8).contains(flag) ? flag : 1
+            )
+        }
+    }
 
     private let context: CIContext
     private let displayColorSpace = CGColorSpace(name: CGColorSpace.displayP3)!
@@ -542,9 +571,13 @@ actor ImagePipeline {
         let metadata = metadata(for: url)
         let decoded = try sourceImage(
             at: url,
+            rawSourceOrientation: .sensor,
             maxDimension: 1_024,
             disableAutomaticLensCorrection: true
         )
+        if let flag = decoded.rawOrientationFlag, metadata.flatFieldCaptureSignature.sourceOrientation != flag {
+            throw ImagePipelineError.incompatibleFlatFieldReference
+        }
         let source = decoded.image
         let extent = source.extent.integral
         let longest = max(extent.width, extent.height)
@@ -581,6 +614,7 @@ actor ImagePipeline {
             sourcePixelWidth: decoded.nativePixelWidth,
             sourcePixelHeight: decoded.nativePixelHeight,
             decodeClass: decoded.decodeClass,
+            rawSourceOrientation: decoded.rawSourceOrientation,
             captureSignature: metadata.flatFieldCaptureSignature,
             // `render(toBitmap:)` writes the top row first.
             rowOrder: .topToBottom
@@ -598,7 +632,7 @@ actor ImagePipeline {
     ) throws {
         try validateFlatFieldProfile(
             profile,
-            for: [sourceURL],
+            for: [FlatFieldSource(FilmAsset(url: sourceURL))],
             materializationDimension: materializationDimension
         )
     }
@@ -608,33 +642,31 @@ actor ImagePipeline {
     /// the desired validation scope; the import path deliberately passes all.
     func validateFlatFieldProfile(
         _ profile: FlatFieldProfile,
-        for sourceURLs: [URL],
+        for sources: Set<FlatFieldSource>,
         materializationDimension: CGFloat = 96
     ) throws {
         defer { context.clearCaches() }
         guard profile.isEnabled, profile.isValid else {
             throw ImagePipelineError.invalidFlatFieldProfile
         }
-        let uniqueURLs = Array(Set(sourceURLs)).sorted { $0.path < $1.path }
-        guard !uniqueURLs.isEmpty else {
+        guard !sources.isEmpty else {
             throw ImagePipelineError.incompatibleFlatFieldReference
         }
         let materializationDimension = min(256, max(32, materializationDimension))
 
-        for sourceURL in uniqueURLs {
+        for source in sources.sorted(by: { $0.url.path < $1.url.path }) {
+            let sourceURL = source.url
             try Task.checkCancellation()
             let metadata = metadata(for: sourceURL)
             let decoded = try sourceImage(
                 at: sourceURL,
+                rawSourceOrientation: source.rawSourceOrientation,
                 maxDimension: max(256, materializationDimension),
                 disableAutomaticLensCorrection: true
             )
             let corrected = try applyingFlatFieldIfCompatible(
-                to: decoded.image,
+                to: decoded,
                 profile: profile,
-                sourcePixelWidth: decoded.nativePixelWidth,
-                sourcePixelHeight: decoded.nativePixelHeight,
-                decodeClass: decoded.decodeClass,
                 captureSignature: profile.captureSignature == nil
                     ? nil
                     : metadata.flatFieldCaptureSignature
@@ -656,10 +688,9 @@ actor ImagePipeline {
         var width = properties[kCGImagePropertyPixelWidth] as? Int ?? 0
         var height = properties[kCGImagePropertyPixelHeight] as? Int ?? 0
         let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
-        // The size of the frame the pipeline renders. A camera RAW renders
-        // in the sensor's own proportions whatever its orientation flag (see
-        // `sourceImage`); other files are turned upright.
-        if (5...8).contains(orientation), !Self.rawExtensions.contains(url.pathExtension.lowercased()) {
+        // Both RAW source models keep sensor axes. Photo orientation comes
+        // after the virtual-frame crop in metadata(for: asset).
+        if (5...8).contains(orientation), !Self.isRAW(url) {
             swap(&width, &height)
         }
         let make = tiff?[kCGImagePropertyTIFFMake] as? String ?? ""
@@ -685,7 +716,7 @@ actor ImagePipeline {
             isoSpeed: iso,
             sourceOrientation: orientation,
             capturedAt: nil,
-            mayHaveInfraredChannel: !Self.rawExtensions.contains(url.pathExtension.lowercased())
+            mayHaveInfraredChannel: !Self.isRAW(url)
                 && (properties[kCGImagePropertyHasAlpha] as? Bool) == true
         )
     }
@@ -693,10 +724,18 @@ actor ImagePipeline {
     func metadata(for asset: FilmAsset) -> ImageMetadata {
         var value = metadata(for: asset.url)
         if let crop = asset.sourceCrop?.clamped() {
-            value.pixelWidth = Int((Double(value.pixelWidth) * crop.width).rounded())
-            value.pixelHeight = Int((Double(value.pixelHeight) * crop.height).rounded())
+            if asset.rawSourceOrientation == .sensor, Self.isRAW(asset.url) {
+                let extent = CGRect(x: 0, y: 0, width: value.pixelWidth, height: value.pixelHeight)
+                if let frame = Self.frameRect(crop, in: extent) {
+                    value.pixelWidth = Int(frame.width)
+                    value.pixelHeight = Int(frame.height)
+                }
+            } else {
+                value.pixelWidth = Int((Double(value.pixelWidth) * crop.width).rounded())
+                value.pixelHeight = Int((Double(value.pixelHeight) * crop.height).rounded())
+            }
         }
-        let turns = ((asset.adjustments.rotationQuarterTurns ?? 0) % 4 + 4) % 4
+        let turns = FrameOrientation(asset.adjustments).quarterTurns
         if turns % 2 == 1 {
             swap(&value.pixelWidth, &value.pixelHeight)
         }
@@ -724,15 +763,13 @@ actor ImagePipeline {
         let sourceMetadata = metadata(for: asset.url)
         let decoded = try sourceImage(
             at: asset.url,
+            rawSourceOrientation: asset.rawSourceOrientation,
             maxDimension: previewMaxDimension,
             disableAutomaticLensCorrection: flatFieldProfile?.isEnabled == true
         )
         let source = try applyingFlatFieldIfCompatible(
-            to: decoded.image,
+            to: decoded,
             profile: flatFieldProfile,
-            sourcePixelWidth: decoded.nativePixelWidth,
-            sourcePixelHeight: decoded.nativePixelHeight,
-            decodeClass: decoded.decodeClass,
             captureSignature: flatFieldProfile?.captureSignature == nil
                 ? nil
                 : sourceMetadata.flatFieldCaptureSignature
@@ -947,19 +984,20 @@ actor ImagePipeline {
     /// strip, one of six frames had a sixth of the requested pixels.
     private func sourceImage(
         at url: URL,
+        rawSourceOrientation: RAWSourceOrientation?,
         maxDimension: CGFloat?,
         disableAutomaticLensCorrection: Bool = false,
         frame: NormalizedRect? = nil
     ) throws -> DecodedSource {
-        let ext = url.pathExtension.lowercased()
-
-        if Self.rawExtensions.contains(ext) {
+        if Self.isRAW(url) {
             guard let raw = CIRAWFilter(imageURL: url) else {
                 throw ImagePipelineError.unsupportedImage(url)
             }
+            let cameraOrientation = rawSourceOrientation == .sensor ? raw.orientation : nil
+            if cameraOrientation != nil { raw.orientation = .up }
             if let maxDimension {
-                // The rendered frame keeps the sensor's proportions (see
-                // below), so the fractions apply to the native size as is.
+                // Both source models keep sensor axes. Frame crops precede
+                // the photo's quarter turns, including the camera default.
                 let longest = max(
                     raw.nativeSize.width * CGFloat(frame?.width ?? 1),
                     raw.nativeSize.height * CGFloat(frame?.height ?? 1)
@@ -984,7 +1022,7 @@ actor ImagePipeline {
             guard let image = raw.outputImage else {
                 throw ImagePipelineError.unsupportedImage(url)
             }
-            let orientation = Int(raw.orientation.rawValue)
+            let orientation = Int((cameraOrientation ?? raw.orientation).rawValue)
             var nativeWidth = max(1, Int(raw.nativeSize.width.rounded()))
             var nativeHeight = max(1, Int(raw.nativeSize.height.rounded()))
             // The flat-field compatibility key. It has always been swapped
@@ -993,17 +1031,12 @@ actor ImagePipeline {
             if (5...8).contains(orientation) {
                 swap(&nativeWidth, &nativeHeight)
             }
-            // `outputImage` already follows `raw.orientation`; orienting it
-            // again applies the flag twice. A frame flagged 6 or 8 (a camera
-            // on a copy stand reports these at random) therefore renders as
-            // the sensor frame turned 180°, flags 1 and 3 as the sensor
-            // frame, always in the sensor's proportions. Every saved
-            // aperture, virtual frame, sample point, mask, dust spot and
-            // flat-field map is in these coordinates, so this must not
-            // change without migrating them.
+            // Preserve the double application for saved source coordinates.
             return DecodedSource(
-                image: image.oriented(forExifOrientation: Int32(orientation)),
+                image: rawSourceOrientation == .sensor ? image : image.oriented(forExifOrientation: Int32(orientation)),
                 decodeClass: .rawLinearWithLensCorrectionDisabledV1,
+                rawSourceOrientation: rawSourceOrientation,
+                rawOrientationFlag: orientation,
                 nativePixelWidth: nativeWidth,
                 nativePixelHeight: nativeHeight
             )
@@ -1061,32 +1094,19 @@ actor ImagePipeline {
         let frame = asset.sourceCrop?.clamped()
         let decoded = try sourceImage(
             at: asset.url,
+            rawSourceOrientation: asset.rawSourceOrientation,
             maxDimension: maxDimension,
             disableAutomaticLensCorrection: flatFieldProfile?.isEnabled == true,
             frame: frame.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }
         )
         var prepared = try applyingFlatFieldIfCompatible(
-            to: decoded.image,
+            to: decoded,
             profile: flatFieldProfile,
-            sourcePixelWidth: decoded.nativePixelWidth,
-            sourcePixelHeight: decoded.nativePixelHeight,
-            decodeClass: decoded.decodeClass,
             captureSignature: flatFieldProfile?.captureSignature == nil
                 ? nil
                 : sourceMetadata.flatFieldCaptureSignature
         )
-        guard let crop = asset.sourceCrop?.clamped(), crop.width > 0, crop.height > 0 else {
-            return prepared
-        }
-
-        let extent = prepared.image.extent
-        let cropRect = CGRect(
-            x: extent.minX + extent.width * crop.x,
-            y: extent.minY + extent.height * crop.y,
-            width: extent.width * crop.width,
-            height: extent.height * crop.height
-        ).integral.intersection(extent)
-        guard cropRect.width >= 1, cropRect.height >= 1 else { return prepared }
+        guard let frame, let cropRect = Self.frameRect(frame, in: prepared.image.extent) else { return prepared }
         prepared.image = prepared.image
             .cropped(to: cropRect)
             .transformed(
@@ -1098,14 +1118,24 @@ actor ImagePipeline {
         return prepared
     }
 
+    /// Cover both fractional edges, including when reporting full-size dimensions.
+    private static func frameRect(_ crop: NormalizedRect, in extent: CGRect) -> CGRect? {
+        guard crop.width > 0, crop.height > 0 else { return nil }
+        let rect = CGRect(
+            x: extent.minX + extent.width * crop.x,
+            y: extent.minY + extent.height * crop.y,
+            width: extent.width * crop.width,
+            height: extent.height * crop.height
+        ).integral.intersection(extent)
+        return rect.width >= 1 && rect.height >= 1 ? rect : nil
+    }
+
     private func applyingFlatFieldIfCompatible(
-        to source: CIImage,
+        to decoded: DecodedSource,
         profile: FlatFieldProfile?,
-        sourcePixelWidth: Int,
-        sourcePixelHeight: Int,
-        decodeClass: FlatFieldDecodeClass,
         captureSignature: FlatFieldCaptureSignature?
     ) throws -> PreparedSource {
+        let source = decoded.image
         // An upside-down version 2 map (e.g. a queued export's snapshot) is
         // turned upright with the same derived revision the library uses.
         let profile = profile?.upgradedFromMirroredRows()
@@ -1113,8 +1143,7 @@ actor ImagePipeline {
             return PreparedSource(image: source, flatFieldRevision: nil)
         }
         guard profile.isValid,
-              let revision = profile.effectiveRenderRevision,
-              let log2Gains = profile.decodedLog2Gains() else {
+              let revision = profile.effectiveRenderRevision else {
             throw ImagePipelineError.invalidFlatFieldProfile
         }
         guard let flatFieldKernel else {
@@ -1122,10 +1151,12 @@ actor ImagePipeline {
         }
         let extent = source.extent
         guard profile.isCompatible(
-            pixelWidth: sourcePixelWidth,
-            pixelHeight: sourcePixelHeight,
-            decodeClass: decodeClass,
+            pixelWidth: decoded.nativePixelWidth,
+            pixelHeight: decoded.nativePixelHeight,
+            decodeClass: decoded.decodeClass,
             captureSignature: captureSignature
+        ), let log2Gains = profile.decodedLog2Gains(
+            for: decoded.rawSourceOrientation, sourceOrientation: decoded.rawOrientationFlag
         ) else {
             throw ImagePipelineError.incompatibleFlatFieldReference
         }
@@ -2327,7 +2358,7 @@ extension ImagePipeline {
     /// Whether the source file has a fourth channel that may hold infrared
     /// dust data (scanner TIFF/PNG). RAW files never do.
     func mayHaveInfraredChannel(_ asset: FilmAsset) -> Bool {
-        guard !Self.rawExtensions.contains(asset.url.pathExtension.lowercased()),
+        guard !Self.isRAW(asset.url),
               let source = CGImageSourceCreateWithURL(asset.url as CFURL, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         else { return false }

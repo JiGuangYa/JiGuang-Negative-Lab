@@ -185,6 +185,32 @@ struct JNLRenderDigest {
         chartGrade.adjustments.gamma = 1.6
         scenarios.append(Scenario(name: "chart-grade-1.6", asset: chartGrade))
 
+        // The ordinary initializer models saved RAW assets with no coordinate
+        // marker. Compare those bytes even against pre-sensor revisions.
+        for (index, key) in ["JNL_REAL_RAW_SAMPLE", "JNL_REAL_RAW_SAMPLE_SECOND"].enumerated() {
+            guard let path = ProcessInfo.processInfo.environment[key] else {
+                print("– 未设置 \(key)，跳过该 RAW 的旧版渲染对比")
+                continue
+            }
+            let url = URL(fileURLWithPath: path)
+            guard let raw = CIRAWFilter(imageURL: url) else { throw DigestFailure.failed("无法打开 RAW") }
+            let asset = FilmAsset(url: url, isConverted: true)
+            let name = "legacy-raw-\(index + 1)"
+            scenarios.append(Scenario(name: name, asset: asset))
+            let flag = Int(raw.orientation.rawValue)
+            let turned = (5...8).contains(flag)
+            let profile = digestFlatFieldProfile(
+                sourcePixelWidth: Int(turned ? raw.nativeSize.height : raw.nativeSize.width),
+                sourcePixelHeight: Int(turned ? raw.nativeSize.width : raw.nativeSize.height),
+                rawOrientation: flag
+            )
+            let frame = FilmAsset(
+                url: url, isConverted: true, sourceCrop: NormalizedRect(x: 0.1, y: 0.2, width: 0.4, height: 0.65),
+                sourceAssetID: asset.id, sourceFrameIndex: 1
+            )
+            scenarios.append(Scenario(name: "\(name)-frame-flat", asset: frame, flatFieldProfile: profile))
+        }
+
         // Public CC0 fixtures, when cached by ./scripts/fetch-public-fixtures.sh.
         let cache = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
             .appendingPathComponent("Tests/.fixture-cache", isDirectory: true)
@@ -333,7 +359,9 @@ struct JNLRenderDigest {
         return (width, height)
     }
 
-    private static func digestFlatFieldProfile(sourcePixelWidth: Int, sourcePixelHeight: Int) -> FlatFieldProfile {
+    private static func digestFlatFieldProfile(
+        sourcePixelWidth: Int, sourcePixelHeight: Int, rawOrientation: Int? = nil
+    ) -> FlatFieldProfile {
         let gridWidth = 24
         let gridHeight = 16
         var data = Data(capacity: gridWidth * gridHeight * 6)
@@ -364,12 +392,14 @@ struct JNLRenderDigest {
         return FlatFieldProfile(
             id: UUID(uuidString: "D1600000-0000-0000-0000-0000000000F0")!,
             renderRevision: UUID(uuidString: "D1600000-0000-0000-0000-0000000000F1")!,
+            decodeClass: rawOrientation == nil ? .renderedImageLinearV1 : .rawLinearWithLensCorrectionDisabledV1,
             sourceFilename: "digest-flat-field.tif",
             sourcePixelWidth: sourcePixelWidth,
             sourcePixelHeight: sourcePixelHeight,
             gridWidth: gridWidth,
             gridHeight: gridHeight,
             log2GainData: data,
+            captureSignature: rawOrientation.map { FlatFieldCaptureSignature(sourceOrientation: $0) },
             diagnostics: FlatFieldDiagnostics(
                 centerReference: RGBValue(red: 0.25, green: 0.25, blue: 0.25),
                 maximumCompensationEV: maximumEV,
