@@ -203,6 +203,9 @@ struct ExportQueueView: View {
                 Button("清除已结束项目") { store.clearFinishedExports() }
                     .disabled(store.finishedExportCount == 0)
                 if store.pendingExportCount > 0 {
+                    if store.isExportQueuePausedForSave {
+                        Button("继续导出") { store.resumeExportQueue() }
+                    }
                     Button("全部取消", role: .destructive) { store.cancelPendingExports() }
                 }
                 Spacer()
@@ -231,6 +234,10 @@ struct ExportQueueView: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                } else if store.isExportQueuePausedForSave {
+                    Text("队列保存失败，已暂停。恢复可写后可继续导出。")
+                        .font(.callout)
+                        .foregroundStyle(.orange)
                 } else {
                     Text(queueSummary)
                         .font(.callout)
@@ -304,6 +311,7 @@ private struct ExportJobRow: View {
                 } label: {
                     Label("重试", systemImage: "arrow.clockwise")
                 }
+                .disabled(!job.canRetry)
                 .buttonStyle(.glass)
                 .controlSize(.small)
                 Button {

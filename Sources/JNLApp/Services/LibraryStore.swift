@@ -322,10 +322,12 @@ final class LibraryStore {
     private(set) var exportJobs: [ExportJob] = [] {
         didSet { updateDockBadge() }
     }
+    private(set) var isExportQueuePausedForSave = false
     var exportRecipe = ExportRecipe.standardJPEG {
         didSet {
             // Settings › 导出 edits must survive a quit without exporting.
             guard oldValue != exportRecipe, !isLoadingExportQueue else { return }
+            hasUnwrittenExportChanges = true
             exportRecipeSaveTask?.cancel()
             exportRecipeSaveTask = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(400))
@@ -401,6 +403,7 @@ final class LibraryStore {
     /// last change. `flushPendingSave()` runs before the app terminates.
     @ObservationIgnored private var pendingSaveTask: Task<Void, Never>?
     @ObservationIgnored private var exportRecipeSaveTask: Task<Void, Never>?
+    @ObservationIgnored private var hasUnwrittenExportChanges = false
     /// Set when library.json could not be read; no save may overwrite it.
     private(set) var isLibraryWriteProtected = false
     /// Edits were made while write-protected and will be lost on quit.
@@ -3024,7 +3027,7 @@ final class LibraryStore {
     func retryExportJob(_ id: UUID) {
         guard
             let index = exportJobs.firstIndex(where: { $0.id == id }),
-            exportJobs[index].status == .failed || exportJobs[index].status == .cancelled
+            exportJobs[index].canRetry
         else { return }
         let original = exportJobs[index].destinationURL
         var reserved = Set(
@@ -3070,11 +3073,29 @@ final class LibraryStore {
         }
     }
 
+    func resumeExportQueue() {
+        guard isExportQueuePausedForSave else { return }
+        isExportQueuePausedForSave = false
+        startExportQueueIfNeeded()
+    }
+
     private func startExportQueueIfNeeded() {
+        guard !isExportQueuePausedForSave else { return }
         guard exportQueueTask == nil, exportJobs.contains(where: { $0.status == .queued }) else { return }
         exportQueueTask = Task { [weak self] in
             await self?.runExportQueue()
         }
+    }
+
+    /// The running job and the exact path it can commit to must be on disk
+    /// before rendering or renaming, including after a name collision.
+    private func persistRunningJob(at index: Int) -> Bool {
+        if saveExportQueue() { return true }
+        exportJobs[index].prepareForRetry()
+        exportQueueTask = nil
+        isExportQueuePausedForSave = true
+        statusMessage = "导出队列保存失败，已暂停。恢复可写后请点按“继续导出”。"
+        return false
     }
 
     private func runExportQueue() async {
@@ -3107,57 +3128,54 @@ final class LibraryStore {
             let needsNewSamples = adoptRemeasuredSamples(forJobAt: index)
             adoptRelinkedSource(forJobAt: index)
             var job = exportJobs[index]
-            let availableDestination = availableDestinationForProcessing(job)
-            job.destinationURL = availableDestination
+            job.destinationURL = availableDestinationForProcessing(job)
             job.status = .running
             job.startedAt = .now
             job.finishedAt = nil
             job.failureMessage = nil
             job.cancellationRequested = false
             exportJobs[index] = job
-            saveExportQueue()
+            guard persistRunningJob(at: index) else { return }
             statusMessage = "正在导出 \(job.asset.filename)…"
 
             do {
-                try FileManager.default.createDirectory(
-                    at: job.destinationURL.deletingLastPathComponent(),
-                    withIntermediateDirectories: true
-                )
+                var output = try ExportFile(for: job)
+                defer { output.discardIfNeeded() }
                 let metadataWritten = try await exportPipeline.export(
                     asset: job.asset,
                     colorLook: job.colorLook,
                     flatFieldProfile: job.flatFieldProfile,
                     rollDensityReference: job.rollDensityReference,
-                    to: job.destinationURL,
+                    to: output.temporaryURL,
                     recipe: job.recipe,
                     metadata: job.metadata
                 )
                 guard let current = exportJobs.firstIndex(where: { $0.id == job.id }) else { continue }
-                if exportJobs[current].cancellationRequested || Task.isCancelled {
-                    try? FileManager.default.removeItem(at: job.destinationURL)
-                    exportJobs[current].status = .cancelled
-                } else {
-                    exportJobs[current].status = .completed
-                    var warnings: [String] = []
-                    if !metadataWritten {
-                        warnings.append(ImagePipelineError.metadataWriteFailed.localizedDescription)
-                    }
-                    if needsNewSamples {
-                        warnings.append("平场方向已更正，部分 Dmin/Dmax 或区域白平衡取样需要重新取样，本次导出未使用它们")
-                    }
-                    if !warnings.isEmpty {
-                        exportJobs[current].failureMessage = warnings.joined(separator: "；")
-                    }
+                var collisions = Set<URL>()
+                while try !output.commit(to: exportJobs[current].destinationURL) {
+                    // fileExists misses dangling symlinks, but the rename sees them.
+                    collisions.insert(exportJobs[current].destinationURL.standardizedFileURL)
+                    exportJobs[current].destinationURL = availableDestinationForProcessing(pending, excluding: collisions)
+                    guard persistRunningJob(at: current) else { return }
+                }
+                exportJobs[current].status = .completed
+                var warnings: [String] = []
+                if !metadataWritten {
+                    warnings.append(ImagePipelineError.metadataWriteFailed.localizedDescription)
+                }
+                if needsNewSamples {
+                    warnings.append("平场方向已更正，部分 Dmin/Dmax 或区域白平衡取样需要重新取样，本次导出未使用它们")
+                }
+                if !warnings.isEmpty {
+                    exportJobs[current].failureMessage = warnings.joined(separator: "；")
                 }
                 exportJobs[current].finishedAt = .now
                 exportJobs[current].cancellationRequested = false
             } catch {
                 guard let current = exportJobs.firstIndex(where: { $0.id == job.id }) else { continue }
                 if exportJobs[current].cancellationRequested || Task.isCancelled {
-                    try? FileManager.default.removeItem(at: job.destinationURL)
                     exportJobs[current].status = .cancelled
                 } else {
-                    try? FileManager.default.removeItem(at: job.destinationURL)
                     exportJobs[current].status = .failed
                     exportJobs[current].failureMessage = error.localizedDescription
                 }
@@ -4220,8 +4238,8 @@ final class LibraryStore {
         return candidate
     }
 
-    private func availableDestinationForProcessing(_ job: ExportJob) -> URL {
-        guard FileManager.default.fileExists(atPath: job.destinationURL.path) else {
+    private func availableDestinationForProcessing(_ job: ExportJob, excluding collisions: Set<URL> = []) -> URL {
+        guard !collisions.isEmpty || FileManager.default.fileExists(atPath: job.destinationURL.path) else {
             return job.destinationURL
         }
         var reserved = Set(
@@ -4229,6 +4247,7 @@ final class LibraryStore {
                 candidate.id == job.id ? nil : candidate.destinationURL.standardizedFileURL
             }
         )
+        reserved.formUnion(collisions)
         return uniqueExportDestinationURL(
             folder: job.destinationURL.deletingLastPathComponent(),
             baseName: job.destinationURL.deletingPathExtension().lastPathComponent,
@@ -4423,8 +4442,8 @@ final class LibraryStore {
             guard document.schemaVersion <= ExportQueueDocument.currentSchemaVersion else {
                 throw ExportQueueStoreError.unsupportedSchema(document.schemaVersion)
             }
-            removePartialExports(of: document.jobs)
-            document.recoverInterruptedJobs()
+            ExportFile.removeStaleFiles(for: document.jobs)
+            document.recoverInterruptedJobs(wasCommitted: ExportFile.wasCommitted)
             for index in document.jobs.indices {
                 guard let profile = document.jobs[index].flatFieldProfile else { continue }
                 let upgraded = profile.upgradedFromMirroredRows()
@@ -4446,38 +4465,22 @@ final class LibraryStore {
         }
     }
 
-    /// A job still marked running was cut off by a quit or crash. What it
-    /// wrote at its destination after it started (a truncated image, or one
-    /// still without its XMP) and its temporary XMP copy are its own, so they
-    /// go and the retry writes the same name again instead of "-2" beside a
-    /// broken file. A file that was already there is never touched.
-    private func removePartialExports(of jobs: [ExportJob]) {
-        let fileManager = FileManager.default
-        for job in jobs where job.status == .running {
-            let destination = job.destinationURL
-            if let startedAt = job.startedAt,
-               let modified = (try? fileManager.attributesOfItem(atPath: destination.path))?[.modificationDate] as? Date,
-               modified >= startedAt.addingTimeInterval(-1) {
-                try? fileManager.removeItem(at: destination)
-            }
-            let folder = destination.deletingLastPathComponent()
-            let suffix = "-" + destination.lastPathComponent
-            for name in (try? fileManager.contentsOfDirectory(atPath: folder.path)) ?? []
-            where name.hasPrefix(".jnl-metadata-") && name.hasSuffix(suffix) {
-                try? fileManager.removeItem(at: folder.appendingPathComponent(name))
-            }
+    @discardableResult
+    private func saveExportQueue() -> Bool {
+        exportRecipeSaveTask?.cancel()
+        exportRecipeSaveTask = nil
+        if isExportQueuePausedForSave && !exportJobs.contains(where: { $0.status == .queued }) {
+            isExportQueuePausedForSave = false
         }
-    }
-
-    private func saveExportQueue() {
         do {
-            let document = ExportQueueDocument(
-                lastRecipe: exportRecipe,
-                jobs: exportJobs
-            )
-            try presetEncoder.encode(document).write(to: exportQueueURL, options: .atomic)
+            let document = ExportQueueDocument(lastRecipe: exportRecipe, jobs: exportJobs)
+            try JSONEncoder().encode(document).write(to: exportQueueURL, options: .atomic)
+            hasUnwrittenExportChanges = false
+            return true
         } catch {
+            hasUnwrittenExportChanges = true
             showingError = "导出队列保存失败：\(error.localizedDescription)"
+            return false
         }
     }
 
@@ -4611,20 +4614,17 @@ final class LibraryStore {
         }
     }
 
-    /// Writes any pending library change immediately; called before quitting.
+    /// Flush both stores even if one of them cannot be written.
     /// A change whose earlier write failed (disk full, folder not writable)
     /// is tried again. Returns false when changes are still not on disk.
     @discardableResult
     func flushPendingSave() -> Bool {
-        if exportRecipeSaveTask != nil {
-            exportRecipeSaveTask?.cancel()
-            exportRecipeSaveTask = nil
-            saveExportQueue()
+        if hasUnwrittenExportChanges { saveExportQueue() }
+        if pendingSaveTask != nil || hasUnwrittenLibraryChanges {
+            pendingSaveTask?.cancel()
+            writeLibrary()
         }
-        guard pendingSaveTask != nil || hasUnwrittenLibraryChanges else { return true }
-        pendingSaveTask?.cancel()
-        writeLibrary()
-        return !hasUnwrittenLibraryChanges || isLibraryWriteProtected
+        return !hasUnwrittenExportChanges && (!hasUnwrittenLibraryChanges || isLibraryWriteProtected)
     }
 
     private func writeLibrary() {

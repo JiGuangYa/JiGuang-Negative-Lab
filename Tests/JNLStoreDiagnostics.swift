@@ -767,6 +767,10 @@ struct JNLStoreDiagnostics {
 
         try await checkRollActionsFollowTheirRoll(root: root)
         try await checkInterruptedExportRecovery(root: root)
+        try await checkExportFileCommit(root: root)
+        try await checkExportOwnership(root: root)
+        try await checkExportPersistence(root: root)
+        try await checkQueuedSnapshots(root: root)
         try await checkDustDetectionKeepsOtherModes(root: root)
         try await checkFlatFieldRowFixMigration(root: root)
         try await checkToneModelAdoption(root: root)
@@ -1461,50 +1465,329 @@ struct JNLStoreDiagnostics {
         print("✓ 旧照片保持旧色阶模型，调整白/黑色阶或正向高光时一步改用色阶曲线并可撤销")
     }
 
-    /// A quit during an export leaves the job marked running and whatever it
-    /// had written at its destination. Recovery replaces that partial file
-    /// (and its temporary XMP copy) instead of exporting "-2" beside it, but
-    /// never touches a file that was there before the job started.
+    private static let ownerAttribute = "com.jiguang.negative-lab.export-job"
+
+    private static func queueOnDisk(_ root: URL) throws -> ExportQueueDocument {
+        try JSONDecoder().decode(ExportQueueDocument.self, from: Data(contentsOf: root.appendingPathComponent("queue.json")))
+    }
+
+    private static func checkExportFileCommit(root: URL) async throws {
+        let folder = root.appendingPathComponent("export-commit", isDirectory: true)
+        let destination = folder.appendingPathComponent("frame.jpg")
+        let job = ExportJob(
+            asset: FilmAsset(url: root.appendingPathComponent("input.png")), destinationURL: destination, recipe: .standardJPEG
+        )
+        let external = Data("external".utf8)
+        let rendered = Data("rendered".utf8)
+        var output = try ExportFile(for: job)
+        defer { output.discardIfNeeded() }
+        try rendered.write(to: output.temporaryURL)
+        do {
+            _ = try ExportFile(for: job)
+            throw StoreDiagnosticFailure.failed("不应覆盖已存在的任务临时文件")
+        } catch let error as POSIXError where error.code == .EEXIST {}
+        try external.write(to: destination)
+        let committed = try output.commit(to: destination)
+        try require(!committed && (try? Data(contentsOf: destination)) == external, "提交不能替换已有文件")
+        let alternative = folder.appendingPathComponent("frame-2.jpg")
+        let retried = try output.commit(to: alternative)
+        try require(retried && (try? Data(contentsOf: alternative)) == rendered, "另取名应提交原来写好的文件")
+        let cancelled = Task {
+            var pending = try ExportFile(for: job)
+            defer { pending.discardIfNeeded() }
+            try rendered.write(to: pending.temporaryURL)
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try pending.commit(to: folder.appendingPathComponent("cancelled.jpg"))
+        }
+        do {
+            _ = try await cancelled.value
+            throw StoreDiagnosticFailure.failed("提交前应检查取消")
+        } catch is CancellationError {}
+        let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        try require(Set(files) == ["frame.jpg", "frame-2.jpg"], "取消只应删除任务临时文件")
+        print("✓ 临时文件独占创建，提交时不替换，取消后只清理临时文件")
+    }
+
     @MainActor
     private static func checkInterruptedExportRecovery(root: URL) async throws {
-        let recoveryRoot = root.appendingPathComponent("export-recovery", isDirectory: true)
-        let exports = recoveryRoot.appendingPathComponent("exports", isDirectory: true)
-        try FileManager.default.createDirectory(at: exports, withIntermediateDirectories: true)
-        let image = try writeSampleNegative(to: recoveryRoot.appendingPathComponent("frame.png"))
-        let partial = exports.appendingPathComponent("partial-JNL.jpg")
-        try Data("truncated".utf8).write(to: partial)
-        let leftover = exports.appendingPathComponent(".jnl-metadata-\(UUID().uuidString)-partial-JNL.jpg")
-        try Data("temporary".utf8).write(to: leftover)
-        let existing = exports.appendingPathComponent("existing-JNL.jpg")
-        try Data("someone else's file".utf8).write(to: existing)
-        try FileManager.default.setAttributes(
-            [.modificationDate: Date.now.addingTimeInterval(-3_600)],
-            ofItemAtPath: existing.path
-        )
-        let startedAt = Date.now.addingTimeInterval(-60)
-        let document = ExportQueueDocument(jobs: [
-            ExportJob(asset: FilmAsset(url: image), destinationURL: partial, recipe: .standardJPEG, status: .running, startedAt: startedAt),
-            ExportJob(asset: FilmAsset(url: image), destinationURL: existing, recipe: .standardJPEG, status: .running, startedAt: startedAt)
-        ])
-        try JSONEncoder().encode(document).write(to: recoveryRoot.appendingPathComponent("queue.json"))
-        configureEnvironment(root: recoveryRoot, library: recoveryRoot.appendingPathComponent("library.json"))
+        let folder = root.appendingPathComponent("export-recovery", isDirectory: true)
+        let exports = folder.appendingPathComponent("exports", isDirectory: true)
+        let manager = FileManager.default
+        try manager.createDirectory(at: exports, withIntermediateDirectories: true)
+        let image = try writeSampleNegative(to: folder.appendingPathComponent("frame.png"))
+        let external = Data("someone else's file".utf8)
+        let started = Date.now.addingTimeInterval(-86_400)
+        func interrupted(_ name: String, cancelled: Bool) throws -> ExportJob {
+            let url = exports.appendingPathComponent(name)
+            try external.write(to: url)
+            return ExportJob(
+                asset: FilmAsset(url: image), destinationURL: url, recipe: .standardJPEG,
+                status: .running, startedAt: started, cancellationRequested: cancelled
+            )
+        }
+        let cancelled = try interrupted("cancelled.jpg", cancelled: true)
+        let retry = try interrupted("retry.jpg", cancelled: false)
+        let committed = try interrupted("committed.jpg", cancelled: false)
+        let lateCancel = try interrupted("late.jpg", cancelled: true)
+        let output = try Data(contentsOf: image)
+        try output.write(to: committed.destinationURL)
+        func mark(_ url: URL, owner: UUID) throws {
+            let result = owner.uuidString.withCString {
+                setxattr(url.path, ownerAttribute, $0, 36, 0, 0)
+            }
+            try require(result == 0, "无法写入测试用导出归属")
+        }
+        try mark(committed.destinationURL, owner: committed.id)
+        try mark(lateCancel.destinationURL, owner: lateCancel.id)
+        try mark(retry.destinationURL, owner: UUID())
+        let temporary = ".jnl-export-\(cancelled.id.uuidString)-cancelled.jpg"
+        let fragments = [
+            temporary, ".jnl-metadata-\(UUID().uuidString)-\(temporary)",
+            ".jnl-metadata-\(UUID().uuidString)-retry.jpg", ".jnl-export-\(UUID().uuidString)-orphan.tif"
+        ]
+        let unrelated = ".jnl-export-not-a-uuid-photo.jpg"
+        for name in fragments + [unrelated] { try external.write(to: exports.appendingPathComponent(name)) }
+        let document = ExportQueueDocument(schemaVersion: 2, jobs: [cancelled, retry, committed, lateCancel])
+        try JSONEncoder().encode(document).write(to: folder.appendingPathComponent("queue.json"))
+        configureEnvironment(root: folder, library: folder.appendingPathComponent("library.json"))
         let store = LibraryStore()
         try await waitUntil("恢复的导出完成", timeout: .seconds(60)) {
-            store.exportJobs.count == 2 && store.exportJobs.allSatisfy { $0.status.isFinished }
+            store.exportJobs.count == 4 && store.exportJobs.allSatisfy { $0.status.isFinished }
         }
-        try require(store.exportJobs.allSatisfy { $0.status == .completed }, "恢复的导出应完成")
-        let files = Set(try FileManager.default.contentsOfDirectory(atPath: exports.path))
-        func isImage(_ url: URL) -> Bool {
-            CGImageSourceCreateWithURL(url as CFURL, nil).map { CGImageSourceGetCount($0) > 0 } ?? false
-        }
-        try require(isImage(partial), "中断的导出应重新写回原文件名")
-        try require(!files.contains("partial-JNL-2.jpg"), "不应在半个文件旁另存为 -2")
-        try require(!files.contains(leftover.lastPathComponent), "应清理中断导出留下的 XMP 临时文件")
+        let files = Set(try manager.contentsOfDirectory(atPath: exports.path))
+        let disk = try queueOnDisk(folder)
+        try require(disk.schemaVersion == 3 && disk.jobs.count == 4, "旧队列应保留全部任务并升级到 schema 3")
         try require(
-            (try? Data(contentsOf: existing)) == Data("someone else's file".utf8) && files.contains("existing-JNL-2.jpg"),
-            "任务开始前已存在的文件不应被替换"
+            (try? Data(contentsOf: cancelled.destinationURL)) == external && disk.jobs[0].status == .cancelled,
+            "重启时不应删除取消后才出现的外部文件"
         )
-        print("✓ 中断的导出恢复时替换自己写了一半的文件，不动原有文件")
+        try require(
+            (try? Data(contentsOf: retry.destinationURL)) == external && disk.jobs[1].filename == "retry-2.jpg"
+                && disk.jobs[1].status == .completed && files.contains("retry-2.jpg"),
+            "其他任务的成品应保留，中断的导出应另取名"
+        )
+        try require(
+            (try? Data(contentsOf: committed.destinationURL)) == output && disk.jobs[2].status == .completed
+                && !files.contains("committed-2.jpg") && (try? Data(contentsOf: lateCancel.destinationURL)) == external
+                && disk.jobs[3].status == .completed && !disk.jobs[3].cancellationRequested,
+            "已提交成品应保留并记为完成，即使取消请求较晚"
+        )
+        try require(files.isDisjoint(with: fragments) && files.contains(unrelated), "应只清理导出和 XMP 临时文件")
+        print("✓ 中断导出保留外部文件，认领已提交成品，清理本任务和孤儿临时文件")
+    }
+
+    @MainActor
+    private static func exportStore(
+        in folder: URL, look: ColorLook? = nil, profile: FlatFieldProfile? = nil
+    ) async throws -> LibraryStore {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = try writeSampleNegative(to: folder.appendingPathComponent("photo.png"))
+        var asset = FilmAsset(url: url, rating: 4, isConverted: true)
+        if let look {
+            asset.adjustments.colorLookID = look.id
+            try JSONEncoder().encode(ColorLookDocument(looks: [look])).write(to: folder.appendingPathComponent("looks.json"))
+        }
+        let library = folder.appendingPathComponent("library.json")
+        try JSONEncoder().encode([FilmRoll(name: "导出", flatFieldProfile: profile, assets: [asset])]).write(to: library)
+        configureEnvironment(root: folder, library: library)
+        let store = LibraryStore()
+        try await waitUntil("导出图库载入") {
+            store.selectedAssetID == asset.id && store.previewImage != nil && !store.isRendering
+        }
+        return store
+    }
+
+    @MainActor
+    private static func runningExport(_ store: LibraryStore) async throws -> ExportJob {
+        for _ in 0..<100_000 {
+            if let job = store.activeExportJob { return job }
+            if store.exportJobs.last?.status.isFinished == true { break }
+            await Task.yield()
+        }
+        throw StoreDiagnosticFailure.failed("没有观察到正在导出的任务")
+    }
+
+    @MainActor
+    private static func checkExportOwnership(root: URL) async throws {
+        let folder = root.appendingPathComponent("export-ownership", isDirectory: true)
+        let store = try await exportStore(in: folder)
+        let exports = folder.appendingPathComponent("exports", isDirectory: true)
+        let external = Data("external".utf8)
+        for recipe in [ExportRecipe.standardJPEG, .archivalTIFF] {
+            store.exportRecipe = recipe
+            store.exportSelection()
+            store.enqueueExportDraft()
+            let queued = try requireValue(store.exportJobs.last, "缺少待导出任务")
+            if recipe.format == .tiff {
+                let running = try await runningExport(store)
+                try require(running.destinationURL == queued.destinationURL, "应在确定输出位置后制造冲突")
+            }
+            try external.write(to: queued.destinationURL, options: .withoutOverwriting)
+            try await waitUntil("同名导出完成") { store.exportJobs.last?.status.isFinished == true }
+            let disk = try queueOnDisk(folder)
+            let job = try requireValue(disk.jobs.last, "队列没有记录成品")
+            try require((try? Data(contentsOf: queued.destinationURL)) == external, "导出覆盖了同名外部文件")
+            try require(
+                job.status == .completed && job.filename == "photo-JNL-2.\(recipe.fileExtension)"
+                    && store.exportJobs.last?.destinationURL == job.destinationURL,
+                "同名应另取名并记录实际成品位置 \(job.failureMessage ?? job.filename)"
+            )
+            var owner = [UInt8](repeating: 0, count: 36)
+            let count = getxattr(job.destinationURL.path, ownerAttribute, &owner, 36, 0, 0)
+            try require(count == 36 && String(decoding: owner, as: UTF8.self) == job.id.uuidString, "成品缺少任务归属")
+            guard let source = CGImageSourceCreateWithURL(job.destinationURL as CFURL, nil),
+                  let metadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil),
+                  let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+            else { throw StoreDiagnosticFailure.failed("无法读取导出文件的 XMP") }
+            try require(CGImageMetadataCopyStringValueWithPath(metadata, nil, "xmp:Rating" as CFString) as String? == "4", "评分丢失")
+            try require(properties[kCGImagePropertyDepth] as? Int == recipe.bitDepth.rawValue, "导出位深改变")
+        }
+        let files = try FileManager.default.contentsOfDirectory(atPath: exports.path)
+        try require(!files.contains { $0.hasPrefix(".jnl-") }, "正常导出不应留下临时文件")
+        store.exportSelection()
+        store.enqueueExportDraft()
+        let cancelled = try await runningExport(store)
+        try external.write(to: cancelled.destinationURL, options: .withoutOverwriting)
+        store.cancelExportJob(cancelled.id)
+        try await waitUntil("运行中取消") { store.exportJobs.last?.status == .cancelled }
+        let remaining = try FileManager.default.contentsOfDirectory(atPath: exports.path)
+        try require(
+            (try? Data(contentsOf: cancelled.destinationURL)) == external && !remaining.contains { $0.hasPrefix(".jnl-") },
+            "运行中取消只能移除本任务的临时文件"
+        )
+        // An exclusive-create failure must not delete the file that caused it.
+        store.exportSelection()
+        store.enqueueExportDraft()
+        let conflict = try ExportFile(for: requireValue(store.exportJobs.last, "缺少临时文件冲突任务"))
+        defer { conflict.discardIfNeeded() }
+        try external.write(to: conflict.temporaryURL)
+        try await waitUntil("临时文件冲突") { store.exportJobs.last?.status.isFinished == true }
+        try require(
+            store.exportJobs.last?.status == .failed && (try? Data(contentsOf: conflict.temporaryURL)) == external,
+            "临时文件已存在时应失败且不得修改它"
+        )
+        print("✓ 入队后和写入期间的同名文件均保留，JPEG / 16 位 TIFF 成品含 XMP 和归属")
+    }
+
+    @MainActor
+    private static func checkExportPersistence(root: URL) async throws {
+        let folder = root.appendingPathComponent("export-save", isDirectory: true)
+        let store = try await exportStore(in: folder)
+        let queue = folder.appendingPathComponent("queue.json")
+        let backup = folder.appendingPathComponent("previous.json")
+        let manager = FileManager.default
+        func blockWrites() throws {
+            store.showingError = nil
+            if manager.fileExists(atPath: queue.path) { try manager.moveItem(at: queue, to: backup) }
+            try manager.createDirectory(at: queue, withIntermediateDirectories: false)
+        }
+        func checkAndRestore(_ action: String) throws {
+            try require(store.showingError != nil && !store.flushPendingSave(), "\(action)失败后退出应重试并报告失败")
+            try manager.removeItem(at: queue)
+            if manager.fileExists(atPath: backup.path) { try manager.moveItem(at: backup, to: queue) }
+            try require(store.flushPendingSave(), "\(action)恢复可写后应补写")
+            let disk = try queueOnDisk(folder)
+            try require(disk.jobs == store.exportJobs && disk.lastRecipe == store.exportRecipe, "\(action)补写后队列与磁盘不一致")
+        }
+
+        try blockWrites()
+        store.exportSelection()
+        store.enqueueExportDraft()
+        try checkAndRestore("入队")
+        let queued = try requireValue(store.exportJobs.first, "没有待导出任务")
+        try blockWrites()
+        store.cancelExportJob(queued.id)
+        try checkAndRestore("取消")
+        try blockWrites()
+        store.clearFinishedExports()
+        try checkAndRestore("清除已结束项目")
+
+        store.exportSelection()
+        store.enqueueExportDraft()
+        try blockWrites()
+        try await waitUntil("开始前保存失败") { store.isExportQueuePausedForSave }
+        try require(store.exportJobs.first?.status == .queued, "未能写入正在导出状态时应保持排队")
+        let files = try manager.contentsOfDirectory(atPath: folder.appendingPathComponent("exports").path)
+        try require(files.isEmpty, "未能写入正在导出状态时不应开始写文件")
+        store.resumeExportQueue()
+        try await waitUntil("继续时仍然不可写") { store.isExportQueuePausedForSave }
+        try checkAndRestore("开始任务")
+        store.resumeExportQueue()
+        let running = try await runningExport(store)
+        let disk = try queueOnDisk(folder)
+        try require(disk.jobs == [running], "继续后应先保存正在导出的任务")
+        try blockWrites()
+        try await waitUntil("任务结束时写入失败") { store.exportJobs.first?.status.isFinished == true }
+        try require(
+            store.exportJobs.first?.status == .completed && ExportFile.wasCommitted(running),
+            "继续导出后应生成成品，记录写入失败不应删除它"
+        )
+        try checkAndRestore("任务结束")
+        let data = try Data(contentsOf: queue)
+        try require(!data.contains(0x0A), "队列应使用紧凑 JSON")
+        print("✓ 入队、取消、清除、开始、结束写入失败时退出补写，未记入运行状态前暂停")
+    }
+
+    @MainActor
+    private static func checkQueuedSnapshots(root: URL) async throws {
+        let folder = root.appendingPathComponent("export-snapshots", isDirectory: true)
+        let cube = try CubeLUT(title: "Swap", size: 2, values: (0..<8).map {
+            RGBValue(red: Double($0 >> 2 & 1), green: Double($0 >> 1 & 1), blue: Double($0 & 1))
+        })
+        let look = ColorLook(name: "Swap", sourceFilename: "swap.cube", cube: cube)
+        func profile(slope: Float) throws -> FlatFieldProfile {
+            var pixels = [Float](repeating: 1, count: 96 * 64 * 4)
+            for index in 0..<(96 * 64) {
+                let value = 0.25 + slope * (Float(index % 96) / 95 - 0.5)
+                for channel in 0..<3 { pixels[index * 4 + channel] = value }
+            }
+            return try FlatFieldCalibrator.build(
+                linearRGBA: pixels, width: 96, height: 64, sourceFilename: "box.png",
+                sourcePixelWidth: 96, sourcePixelHeight: 64
+            )
+        }
+        let original = try profile(slope: 0.1)
+        let store = try await exportStore(in: folder, look: look, profile: original)
+        store.exportRecipe = .archivalTIFF
+        store.exportSelection()
+        store.enqueueExportDraft()
+
+        // Reopen the queued document against a catalog with the LUT removed
+        // and an opposite flat field. Stop the first worker before it starts.
+        let reopened = folder.appendingPathComponent("reopened", isDirectory: true)
+        try FileManager.default.createDirectory(at: reopened, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: folder.appendingPathComponent("queue.json"), to: reopened.appendingPathComponent("queue.json"))
+        store.cancelPendingExports()
+        store.flushPendingSave()
+        var roll = try requireValue(store.rolls.first, "缺少待替换平场的胶卷")
+        roll.flatFieldProfile = try profile(slope: -0.1)
+        roll.assets[0].adjustments.colorLookID = nil
+        let library = reopened.appendingPathComponent("library.json")
+        try JSONEncoder().encode([roll]).write(to: library)
+        configureEnvironment(root: reopened, library: library)
+        let restored = LibraryStore()
+        try await waitUntil("快照导出", timeout: .seconds(60)) { restored.exportJobs.first?.status.isFinished == true }
+        let job = try requireValue(try queueOnDisk(reopened).jobs.first, "缺少恢复的导出快照")
+        try require(
+            job.status == .completed && job.colorLook == look && job.flatFieldProfile == original
+                && restored.customColorLooks.isEmpty && restored.rolls.first?.flatFieldProfile == roll.flatFieldProfile,
+            "已入队的导出应保留原 LUT 和平场快照"
+        )
+        let reference = reopened.appendingPathComponent("expected.tif")
+        try await ImagePipeline().export(
+            asset: job.asset, colorLook: look, flatFieldProfile: original,
+            rollDensityReference: job.rollDensityReference, to: reference, recipe: job.recipe, metadata: job.metadata
+        )
+        func pixels(_ url: URL) throws -> Data {
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+                  let data = image.dataProvider?.data else { throw StoreDiagnosticFailure.failed("无法读取导出像素") }
+            return data as Data
+        }
+        let actual = try pixels(job.destinationURL)
+        let expected = try pixels(reference)
+        try require(actual == expected && !actual.isEmpty, "导出像素应与入队时的 LUT 和平场一致")
+        print("✓ 删除图库 LUT 并替换平场后，重启导出与入队快照渲染的 TIFF 像素一致")
     }
 
     /// 批量去色罩本卷 / 导出整卷 open their roll and then act on what is
