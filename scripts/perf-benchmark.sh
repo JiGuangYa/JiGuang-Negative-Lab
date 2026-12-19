@@ -4,14 +4,14 @@ set -euo pipefail
 project_dir="${0:A:h:h}"
 quick=0
 keep=0
-only=export,preview,library,dust,detail
+only=export,preview,library,dust,detail,region
 output=""
 compare=""
 count=""
 
 usage() {
   cat <<'EOF'
-Usage: ./scripts/perf-benchmark.sh [--quick] [--only export,preview,library,dust,detail]
+Usage: ./scripts/perf-benchmark.sh [--quick] [--only export,preview,library,dust,detail,region]
                                   [--count N] [--output DIR] [--compare results.json] [--keep]
 
   --quick     缩小输入，检查全部路径
@@ -51,7 +51,7 @@ if [[ "$only" == ,* || "$only" == *, || "$only" == *,,* ]]; then
 fi
 for item in "${(@s:,:)only}"; do
   case "$item" in
-    export|preview|library|dust|detail) ;;
+    export|preview|library|dust|detail|region) ;;
     *) print -u2 -- "未知项目：$item"; usage >&2; exit 2 ;;
   esac
 done

@@ -102,8 +102,27 @@ struct BenchmarkPlan {
         return result
     }
 
+    struct Region {
+        let size: FrameSize
+        let dense: Bool
+        let zoom: Int
+        var id: String { "region-\(size.width)-\(dense ? "dense" : "plain")-\(zoom)x" }
+        var name: String { "区域 \(size)\(dense ? " 密集笔迹" : "") \(zoom == 1 ? "1:1" : "200%")" }
+    }
+
+    var regions: [Region] {
+        guard items.contains("region") else { return [] }
+        // Even the smoke test must exceed the store's 4096 px base.
+        let small = quick ? FrameSize(4608, 768) : rollSize
+        let large = quick ? FrameSize(5120, 960) : largeSize
+        return [(small, false), (large, false), (large, true)].flatMap { size, dense in
+            [1, 2].map { Region(size: size, dense: dense, zoom: $0) }
+        }
+    }
+
     var scenarios: [String] {
-        (needsRoll ? ["roll"] : []) + (items.contains("library") ? ["library"] : []) + renders.map(\.id)
+        (needsRoll ? ["roll"] : []) + (items.contains("library") ? ["library"] : [])
+            + renders.map(\.id) + regions.map(\.id)
     }
 
     func prepare() async throws {
@@ -153,9 +172,17 @@ struct BenchmarkPlan {
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             try encoder.encode(rolls).write(to: folder.appendingPathComponent("library.json"))
         }
-        for size in Set(renders.map(\.size)).sorted(by: { $0.width < $1.width }) {
+        for size in Set(renders.map(\.size) + regions.map(\.size)).sorted(by: { $0.width < $1.width }) {
             if needsRoll && size == rollSize { continue }
             _ = try await negative(size, index: 0, pipeline: pipeline)
+        }
+        for region in regions {
+            var asset = try renderAsset(region.size)
+            if region.dense { asset.adjustments.healSpots = DustCase.dense.spots }
+            let folder = root.appendingPathComponent(region.id)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try JSONEncoder().encode([FilmRoll(name: "区域细节", sourceFolder: root, assets: [asset])])
+                .write(to: folder.appendingPathComponent("library.json"))
         }
         try (scenarios.joined(separator: "\n") + "\n")
             .write(to: root.appendingPathComponent("scenarios"), atomically: true, encoding: .utf8)

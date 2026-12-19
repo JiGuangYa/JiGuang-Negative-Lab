@@ -1139,13 +1139,22 @@ struct JNLStoreDiagnostics {
         return url
     }
 
+    private static func pixelData(_ image: CGImage) -> CFData? {
+        let stride = image.bitsPerPixel / 8
+        guard image.width > 0, image.height > 0, stride > 0, image.bitsPerPixel % 8 == 0,
+              image.bytesPerRow / stride >= image.width, let data = image.dataProvider?.data,
+              CFDataGetLength(data) / image.bytesPerRow >= image.height else { return nil }
+        return data
+    }
+
     private static func samePixels(_ lhs: CGImage, _ rhs: CGImage) -> Bool {
         guard lhs.width == rhs.width, lhs.height == rhs.height,
               lhs.bitsPerPixel == rhs.bitsPerPixel,
-              let left = lhs.dataProvider?.data, let right = rhs.dataProvider?.data,
+              let left = pixelData(lhs), let right = pixelData(rhs),
               let a = CFDataGetBytePtr(left), let b = CFDataGetBytePtr(right) else { return false }
+        defer { withExtendedLifetime((left, right)) {} }
         return (0..<lhs.height).allSatisfy { y in
-            memcmp(a + y * lhs.bytesPerRow, b + y * rhs.bytesPerRow, lhs.width * lhs.bitsPerPixel / 8) == 0
+            memcmp(a + y * lhs.bytesPerRow, b + y * rhs.bytesPerRow, lhs.width * (lhs.bitsPerPixel / 8)) == 0
         }
     }
 
@@ -2316,8 +2325,9 @@ struct JNLStoreDiagnostics {
                 let thumb = try await pipeline.thumbnail(for: edited, flatFieldProfile: flat)
                 let detail = try await pipeline.detailPreview(for: edited, flatFieldProfile: flat, maxDimension: 256)
                 for preview in [frame.image, thumb, detail] {
-                    let data = try requireValue(preview.dataProvider?.data, "缺少预览像素")
+                    let data = try requireValue(pixelData(preview), "缺少预览像素")
                     let bytes = try requireValue(CFDataGetBytePtr(data), "无法读取预览")
+                    defer { withExtendedLifetime(data) {} }
                     let stride = preview.bitsPerPixel / 8
                     let middle = bytes + (preview.height / 2) * preview.bytesPerRow
                     try require((1..<preview.width).contains { memcmp(middle, middle + $0 * stride, stride) != 0 },
@@ -5464,7 +5474,8 @@ extension JNLStoreDiagnostics {
                     && image.width == Int(expected.width) && image.height == Int(expected.height),
                     "区域像素或定位不符：整图 \(size)，区域 \(region.fullSize) \(rect)，期望 \(expected)")
         guard full.bitsPerPixel == 32, image.bitsPerPixel == 32,
-              let a = full.dataProvider?.data, let b = image.dataProvider?.data,
+              CGRect(origin: .zero, size: size).contains(expected),
+              let a = pixelData(full), let b = pixelData(image),
               let original = CFDataGetBytePtr(a), let detail = CFDataGetBytePtr(b)
         else { throw StoreDiagnosticFailure.failed("无法读取区域像素") }
         defer { withExtendedLifetime((a, b)) {} }

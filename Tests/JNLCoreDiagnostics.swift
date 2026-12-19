@@ -791,8 +791,12 @@ struct JNLCoreDiagnostics {
         ), actual.width == reference.width, actual.height == reference.height,
             actual.bitsPerPixel == 32, reference.bitsPerPixel == 32,
             let lhs = actual.dataProvider?.data, let rhs = reference.dataProvider?.data,
+            actual.bytesPerRow / 4 >= actual.width, reference.bytesPerRow / 4 >= reference.width,
+            CFDataGetLength(lhs) / actual.bytesPerRow >= actual.height,
+            CFDataGetLength(rhs) / reference.bytesPerRow >= reference.height,
             let a = CFDataGetBytePtr(lhs), let b = CFDataGetBytePtr(rhs)
         else { throw DiagnosticFailure.failed("\(message)（尺寸或像素格式）") }
+        defer { withExtendedLifetime((lhs, rhs)) {} }
         for y in 0..<actual.height {
             try require(memcmp(a + y * actual.bytesPerRow, b + y * reference.bytesPerRow, actual.width * 4) == 0,
                         "\(message)（第 \(y) 行像素不同）")

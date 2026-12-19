@@ -119,8 +119,16 @@ typealias ChartMetrics = (
     darkHue: Double, lightHue: Double, highlights: Int, shadows: Int
 )
 
+enum ChartPath: String, CaseIterable {
+    case automatic = "自动"
+    case roll = "整卷"
+    case frame = "逐张"
+}
+
+typealias ChartExcursion = (amount: Double, patch: Int?)
+
 private extension ChartFrame {
-    func measure(calibration: DensityCalibration?, label: String) throws -> ChartMetrics {
+    func measure(calibration: DensityCalibration?, label: String) throws -> (ChartMetrics, ChartExcursion) {
         let profile = DensityDevelopmentProfile(analysis: analysis, calibration: calibration)
         try #require(profile.isValid, "\(label)")
         #expect(profile.filmBaseOrigin == .filmBorder, "\(label)")
@@ -131,6 +139,13 @@ private extension ChartFrame {
         // An exact Dmax maps to 1 by design. Count only information lost to clamping.
         let highlights = densities.filter { max($0.red, $0.green, $0.blue) > 1 + 1e-6 }.count
         let shadows = densities.filter { min($0.red, $0.green, $0.blue) < -1e-6 }.count
+        // Record even sub-threshold excursions. Patch numbers follow the published chart (1–24).
+        var peak: ChartExcursion = (0, nil)
+        for (index, density) in densities.enumerated() {
+            let high = max(density.red, density.green, density.blue) - 1
+            let low = -min(density.red, density.green, density.blue)
+            if max(high, low) > peak.amount { peak = (max(high, low), index + 1) }
+        }
         let rendered = patches.map { ChartDevelopment.paper(profile.normalizedDensity(forLinearRGB: $0)) }
         let ramp = ColorChecker.grayPatchIndices.map { rendered[$0].average }
         #expect(zip(ramp, ramp.dropFirst()).allSatisfy { $0 > $1 }, "\(label) gray order")
@@ -148,11 +163,12 @@ private extension ChartFrame {
             let radians = atan2(actual.b, actual.a) - atan2(target.b, target.a)
             return abs(radians.remainder(dividingBy: 2 * .pi)) * 180 / .pi
         }
-        return (
+        let metrics: ChartMetrics = (
             chroma.reduce(0, +) / Double(chroma.count), chroma.max()!,
             errors.reduce(0, +) / Double(errors.count), errors.max()!,
             hueError(0), hueError(1), highlights, shadows
         )
+        return (metrics, peak)
     }
 }
 
@@ -179,6 +195,15 @@ struct ColourAccuracyTests {
         #expect(result.highlights == 0 && result.shadows == 0, "\(label)")
     }
 
+    private func checkExcursion(_ actual: ChartExcursion, against baseline: ChartExcursion, label: String) {
+        let limit = baseline.amount < 1e-4 ? baseline.amount + 1e-4 : baseline.amount * 1.05
+        #expect(actual.amount <= limit, "\(label) peak excursion, patch \(actual.patch ?? 0)")
+        // A disappearing clip is fine. Moving a counted clip to another patch is not.
+        if actual.amount > 1e-6 {
+            #expect(actual.patch == baseline.patch, "\(label) peak patch")
+        }
+    }
+
     @Test("Automatic, one chart per roll, and one per frame across film, light and exposure")
     func matrix() throws {
         #expect(ChartCondition.baselines.count == 72)
@@ -186,8 +211,17 @@ struct ColourAccuracyTests {
             "| 胶片 | 光源 | EV | 路径 | 灰 C* 均 | 灰 C* 最高 | ΔE 均 | ΔE 最高 | 深肤° | 浅肤° | 高光 | 暗部 |",
             "|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|"
         ]
+        var excursions = [
+            "| 胶片 | 光源 | EV | 路径 | 最大超界量 | 色块编号 |",
+            "|---|---|---:|---|---:|---:|"
+        ]
+        var aggregates = [
+            "| 胶片 | 路径 | 18 个条件平均 ΔE₀₀ | < 2.5 的条件数 |",
+            "|---|---|---:|---:|"
+        ]
         for stock in ChartStock.allCases {
             let roll = try ChartFrame(film: stock.film).calibrate()
+            var deltas: [ChartPath: [Double]] = [:]
             for light in ChartLight.allCases {
                 for ev in -2...3 {
                     var film = stock.film
@@ -197,16 +231,20 @@ struct ColourAccuracyTests {
                     let label = "\(stock.rawValue) / \(light.rawValue) / \(ev) EV"
                     try #require(frame.analysis.densityStatistics?.filmBaseSource == .filmBorder, "\(label)")
                     #expect(frame.analysis.densityStatistics?.maximumDensitySource == .densestRegion, "\(label)")
-                    let baseline = try #require(ChartCondition.baselines[.init(stock, light, ev)], "\(label)")
-                    let paths: [(String, DensityCalibration?, ChartMetrics)] = [
-                        ("自动", nil, baseline.automatic),
-                        ("整卷", roll, baseline.roll),
-                        ("逐张", try frame.calibrate(), baseline.frame)
+                    let condition = ChartCondition(stock, light, ev)
+                    let baseline = try #require(ChartCondition.baselines[condition], "\(label)")
+                    let paths: [(ChartPath, DensityCalibration?, ChartMetrics)] = [
+                        (.automatic, nil, baseline.automatic),
+                        (.roll, roll, baseline.roll),
+                        (.frame, try frame.calibrate(), baseline.frame)
                     ]
-                    for (name, calibration, reference) in paths {
-                        let pathLabel = "\(label) / \(name)"
-                        let result = try frame.measure(calibration: calibration, label: pathLabel)
+                    for (path, calibration, reference) in paths {
+                        let pathLabel = "\(label) / \(path.rawValue)"
+                        let (result, peak) = try frame.measure(calibration: calibration, label: pathLabel)
                         check(result, against: reference, label: pathLabel)
+                        let expected = ChartCondition.excursions[condition]?[path] ?? (0, nil)
+                        checkExcursion(peak, against: expected, label: pathLabel)
+                        deltas[path, default: []].append(result.deltaMean)
                         if light == .white, ev == 0, calibration != nil {
                             checkReferenceExposure(result, label: pathLabel)
                         }
@@ -214,14 +252,31 @@ struct ColourAccuracyTests {
                             result.grayMean, result.grayMax, result.deltaMean, result.deltaMax,
                             result.darkHue, result.lightHue
                         ].map { String(format: "%.3f", $0) }.joined(separator: " | ")
-                        let key = "\(stock.rawValue) | \(light.rawValue) | \(ev) | \(name)"
+                        let key = "\(stock.rawValue) | \(light.rawValue) | \(ev) | \(path.rawValue)"
                         rows.append("| \(key) | \(values) | \(result.highlights) | \(result.shadows) |")
+                        if let patch = peak.patch {
+                            excursions.append("| \(key) | \(String(format: "%.10g", peak.amount)) | \(patch) |")
+                        }
                     }
                 }
+            }
+            for path in ChartPath.allCases {
+                let label = "\(stock.rawValue) / \(path.rawValue)"
+                let values = try #require(deltas[path], "\(label)")
+                try #require(values.count == 18, "\(label)")
+                let mean = values.reduce(0, +) / Double(values.count)
+                let below = values.filter { $0 < 2.5 }.count
+                let baseline = try #require(ChartCondition.aggregates[stock]?[path], "\(label)")
+                #expect(mean <= baseline.mean * 1.05, "\(label) overall mean ΔE00")
+                if path != .automatic {
+                    #expect(below >= baseline.below, "\(label) conditions below 2.5")
+                }
+                aggregates.append("| \(stock.rawValue) | \(path.rawValue) | \(String(format: "%.9f", mean)) | \(below) |")
             }
         }
         #expect(rows.count == 216 + 2)
         if let path = ProcessInfo.processInfo.environment["JNL_COLOUR_REPORT"] {
+            rows += ["", "### 非零超界量", ""] + excursions + ["", "### 分组结果", ""] + aggregates
             try (rows.joined(separator: "\n") + "\n").write(to: URL(fileURLWithPath: path), atomically: true, encoding: .utf8)
         }
     }

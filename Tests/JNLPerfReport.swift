@@ -84,6 +84,16 @@ struct Measurement: Codable {
     var previewSamples: [Sample]?
     var libraryBytes: Int?
     var longestIntervalMS: Double?
+    var region: Region?
+
+    struct Region: Codable {
+        let firstMS: Double
+        let reuseUS: Double
+        let crossMS: Double
+        let cancelMS: Double
+        let layers: Memory
+        let overlap: Memory
+    }
 
     struct Job: Codable {
         let filename: String
@@ -139,6 +149,14 @@ struct Measurement: Codable {
         result["slopeMBPer100"] = slope
         result["libraryMB"] = libraryBytes.map { Double($0) / 1e6 }
         result["longestIntervalMS"] = longestIntervalMS
+        if let region {
+            result["firstRegionMS"] = region.firstMS
+            result["reuseUS"] = region.reuseUS
+            result["crossRegionMS"] = region.crossMS
+            result["cancelMS"] = region.cancelMS
+            result["layersFootprintMB"] = region.layers.footprintMB
+            result["overlapFootprintMB"] = region.overlap.footprintMB
+        }
         return result
     }
 }
@@ -214,6 +232,9 @@ struct BenchmarkReport: Codable {
         let fields = [
             ("milliseconds", "耗时 ms"), ("medianMS", "单张中位 ms"), ("slowestMS", "最慢单张 ms"),
             ("longestIntervalMS", "主线程最大间隔 ms"), ("libraryMB", "library.json MB"),
+            ("firstRegionMS", "首次区域 ms"), ("reuseUS", "区内复用 μs/次"),
+            ("crossRegionMS", "跨区 ms"), ("cancelMS", "反向取消至退出 ms"),
+            ("layersFootprintMB", "三层 footprint MB"), ("overlapFootprintMB", "新旧区域共存 footprint MB"),
             ("beforeFootprintMB", "起始 footprint MB"), ("peakFootprintMB", "峰值 footprint MB"),
             ("afterFootprintMB", "结束 footprint MB"), ("changeFootprintMB", "footprint 增量 MB"),
             ("slopeMBPer100", "footprint 斜率 MB/100 次"), ("beforeRSSMB", "起始 RSS MB"),
