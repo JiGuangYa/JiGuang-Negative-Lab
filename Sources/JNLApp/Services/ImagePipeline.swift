@@ -2317,6 +2317,7 @@ extension ImagePipeline {
             ).clamped()
             // Without trustworthy infrared, finds are only proposals.
             spot.isEnabled = channel == .infrared
+            if channel == .visible { spot.isPendingReview = true }
             spots.append(spot)
         }
         return DustDetectionResult(spots: spots, channel: channel, infraredShowsPicture: infraredShowsPicture)

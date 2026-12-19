@@ -74,6 +74,11 @@ struct DevelopmentPresetTests {
         )
 
         #expect(decoded == document)
+        #expect(decoded.presets[0].colorLookSourceFilename == nil)
+        var portable = custom
+        portable.colorLookSourceFilename = "warm.cube"
+        let imported = try JSONDecoder().decode(DevelopmentPreset.self, from: JSONEncoder().encode(portable))
+        #expect(imported == portable)
         #expect(decoded.presets[0].adjustments.borderTone == .charcoal)
         #expect(decoded.presets[0].adjustments.gamma == 0.91)
         #expect(decoded.presets[0].adjustments.colorGrading?.shadows.amount == 0.2)

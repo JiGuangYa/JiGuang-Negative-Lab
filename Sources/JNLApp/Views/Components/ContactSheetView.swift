@@ -92,8 +92,7 @@ struct ContactSheetView: View {
                 index: index + 1,
                 selected: selected,
                 isPrimary: store.selectedAssetID == asset.id,
-                sourceMissing: store.isSourceMissing(asset),
-                load: { [store] in await store.loadThumbnail(for: asset) }
+                sourceMissing: store.isSourceMissing(asset)
             )
         }
         .buttonStyle(.plain)
@@ -378,15 +377,13 @@ private struct ContactSheetCell: View {
     let selected: Bool
     let isPrimary: Bool
     let sourceMissing: Bool
-    let load: @MainActor () async -> Void
 
     var body: some View {
         VStack(spacing: 5) {
             ThumbnailImageView(
-                assetID: asset.id,
+                asset: asset,
                 sourceMissing: sourceMissing,
-                badgeNegative: !asset.isConverted,
-                load: load
+                badgeNegative: !asset.isConverted
             )
             .aspectRatio(1.34, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
