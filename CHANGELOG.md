@@ -4,6 +4,8 @@
 
 大图与高分辨率：可见区域按原分辨率渲染、性能基准、更完整的色彩准确性测试与图库存储拆分。
 
+- 开发：按导出队列、图库读写、编辑工具等职责拆分 `LibraryStore.swift`。旧图库、队列和预设无需迁移，照片外观不变。
+
 ## 0.23.0 — 2026-12-19
 
 评审报告见 [docs/reviews/2026-12-19-dust-memory-library-safety-review.md](docs/reviews/2026-12-19-dust-memory-library-safety-review.md)。
