@@ -55,6 +55,12 @@ extension ImagePipeline {
                 if previous == nil, FileManager.default.fileExists(atPath: original.path) {
                     previous = OriginalFileInfo(url: original, metadata: metadata(for: original))
                 }
+                let byteCount = group.lazy.compactMap { $0.originalFileInfo?.byteCount }.first ?? previous?.byteCount
+                let available = (
+                    time: group.contains { $0.capturedAt != nil },
+                    camera: group.contains { $0.filmAnalysis?.densityStatistics?.scanSession?.camera != nil },
+                    length: byteCount != nil
+                )
                 let count = pairs.count
                 for candidate in candidates {
                     guard let evidence = candidate.evidence(for: group, previous: previous) else { continue }
@@ -62,9 +68,9 @@ extension ImagePipeline {
                     let right = candidate.url.deletingLastPathComponent().pathComponents.reversed()
                     let folders = zip(left, right).prefix { $0.lowercased() == $1.lowercased() }.count
                     // Rewriting metadata can change file length without changing the scan.
-                    let sameLength = previous?.byteCount != nil && previous?.byteCount == candidate.info.byteCount
+                    let sameLength = byteCount != nil && byteCount == candidate.info.byteCount
                     pairs.append(RelinkPair(
-                        original: original, candidate: candidate,
+                        original: original, candidate: candidate, available: available,
                         score: (evidence.time, evidence.camera, folders, sameLength ? 1 : 0),
                         changed: candidate.info.differs(from: previous)
                     ))
@@ -124,12 +130,22 @@ extension ImagePipeline {
 private struct RelinkPair {
     let original: URL
     let candidate: RelinkCandidate
+    let available: (time: Bool, camera: Bool, length: Bool)
     let score: (Int, Int, Int, Int)
     let changed: Bool
 
     static func uniqueBest(_ pairs: [Self]) -> Self? {
-        guard let score = pairs.map(\.score).max(by: <) else { return nil }
-        let best = pairs.filter { $0.score == score }
+        // One original has the same evidence for every candidate. In reverse,
+        // missing analysis or older imports must not count against a photo.
+        let time = pairs.allSatisfy { $0.available.time }
+        let camera = pairs.allSatisfy { $0.available.camera }
+        let length = pairs.allSatisfy { $0.available.length }
+        func comparable(_ pair: Self) -> (Int, Int, Int, Int) {
+            let score = pair.score
+            return (time ? score.0 : 0, camera ? score.1 : 0, score.2, length ? score.3 : 0)
+        }
+        guard let score = pairs.map(comparable).max(by: <) else { return nil }
+        let best = pairs.filter { comparable($0) == score }
         return best.count == 1 ? best[0] : nil
     }
 }

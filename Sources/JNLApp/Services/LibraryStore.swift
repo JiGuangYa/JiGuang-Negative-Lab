@@ -408,7 +408,7 @@ final class LibraryStore {
     @ObservationIgnored private var flatFieldRevisions: [Int: (profile: FlatFieldProfile, revision: UUID?)] = [:]
     #if JNL_STORE_DIAGNOSTICS
     @ObservationIgnored private(set) var thumbnailFlatFieldChecks = 0
-    @ObservationIgnored var beforeExportRender: (() -> Void)?
+    @ObservationIgnored var beforeExportCommit: ((URL) throws -> Void)?
     @ObservationIgnored var beforeDustCommit: ((Int) async -> Void)?
     @ObservationIgnored var beforeRelinkPreview: (() -> Void)?
     #endif
@@ -513,7 +513,10 @@ final class LibraryStore {
            let path = defaults.string(forKey: Self.exportFolderDefaultsKey) {
             exportDestinationFolder = URL(fileURLWithPath: path, isDirectory: true)
         }
-        libraryWriter.observeLockLoss { [weak self] in self?.updateDockBadge() }
+        libraryWriter.observeLockLoss { [weak self] in
+            self?.exportQueueTask?.cancel()
+            self?.updateDockBadge()
+        }
         observeEnvironmentChanges()
         Task { await bootstrap() }
     }
@@ -738,7 +741,7 @@ final class LibraryStore {
     }
 
     var pendingExportCount: Int {
-        // A worker that lost its lock may still be finishing one file.
+        // A cancelled encoder can still be unwinding after lock loss.
         if libraryLockMessage != nil { return activeExportJob == nil ? 0 : 1 }
         return exportJobs.filter { $0.status == .queued || $0.status == .running }.count
     }
@@ -2320,14 +2323,10 @@ final class LibraryStore {
         let affectsPresets = presets.reconcileColorLooks(deleting: [look.id])
         guard !affectsPresets || canEditSideFile(.presets) else { return }
         let staged = customColorLooks.filter { $0.id != look.id }
-        // Keep the exact catalog for rollback if the preset write fails.
-        let original = affectsPresets ? try? Data(contentsOf: storage.colorLooks) : nil
         guard saveSideFile(ColorLookDocument(looks: staged), as: .looks) else { return }
         if affectsPresets && !saveSideFile(DevelopmentPresetDocument(presets: presets), as: .presets) {
-            do {
-                let bytes = try original ?? presetEncoder.encode(ColorLookDocument(looks: customColorLooks))
-                try libraryWriter.writeSideFile(bytes, to: storage.colorLooks)
-            } catch {
+            // An earlier undo may have restored a look only in memory.
+            if !saveSideFile(ColorLookDocument(looks: customColorLooks), as: .looks) {
                 unwrittenSideFiles.insert(.looks)
                 reportSideFileFailure("预设保存失败，LUT 目录恢复失败，将在下次保存时重试。")
             }
@@ -3256,8 +3255,10 @@ final class LibraryStore {
               current.url != job.asset.url,
               !FileManager.default.fileExists(atPath: job.asset.url.path),
               FileManager.default.fileExists(atPath: current.url.path) else { return }
-        let changed = current.originalFileInfo?.differs(from: job.asset.originalFileInfo) == true
-            || current.filmAnalysis?.version == FilmAnalysis.pendingSourceVersion
+        // A pending analysis can also mean a degraded preview. Only a
+        // complete identity match justifies reusing measurements at a new URL.
+        let previous = job.asset.originalFileInfo
+        let changed = previous?.byteCount == nil || previous?.modifiedAt == nil || previous != current.originalFileInfo
         exportJobs[index].asset.relink(to: current.url, info: current.originalFileInfo, changed: changed)
         if changed { exportJobs[index].rollDensityReference = nil }
     }
@@ -3355,11 +3356,9 @@ final class LibraryStore {
             statusMessage = "正在导出 \(job.asset.filename)…"
 
             do {
-                #if JNL_STORE_DIAGNOSTICS
-                beforeExportRender?()
-                #endif
                 var output = try ExportFile(for: job)
                 defer { output.discardIfNeeded() }
+                guard libraryWriter.canWrite() else { throw CancellationError() }
                 let metadataWritten = try await exportPipeline.export(
                     asset: job.asset,
                     colorLook: job.colorLook,
@@ -3369,9 +3368,12 @@ final class LibraryStore {
                     recipe: job.recipe,
                     metadata: job.metadata
                 )
+                #if JNL_STORE_DIAGNOSTICS
+                try beforeExportCommit?(output.temporaryURL)
+                #endif
                 guard let current = exportJobs.firstIndex(where: { $0.id == job.id }) else { continue }
                 var collisions = Set<URL>()
-                while try !output.commit(to: exportJobs[current].destinationURL) {
+                while try !output.commit(to: exportJobs[current].destinationURL, canPublish: libraryWriter.canWrite) {
                     // fileExists misses dangling symlinks, but the rename sees them.
                     collisions.insert(exportJobs[current].destinationURL.standardizedFileURL)
                     exportJobs[current].destinationURL = availableDestinationForProcessing(pending, excluding: collisions)
@@ -3393,7 +3395,7 @@ final class LibraryStore {
                 exportJobs[current].cancellationRequested = false
             } catch {
                 guard let current = exportJobs.firstIndex(where: { $0.id == job.id }) else { continue }
-                if exportJobs[current].cancellationRequested || Task.isCancelled {
+                if !libraryWriter.canWrite() || exportJobs[current].cancellationRequested || Task.isCancelled {
                     exportJobs[current].status = .cancelled
                 } else {
                     exportJobs[current].status = .failed
@@ -3402,6 +3404,8 @@ final class LibraryStore {
                 exportJobs[current].finishedAt = .now
                 exportJobs[current].cancellationRequested = false
             }
+            // The next writer owns recovery of the on-disk running job.
+            if libraryLockMessage != nil { break }
             saveExportQueue()
             if Task.isCancelled { break }
         }

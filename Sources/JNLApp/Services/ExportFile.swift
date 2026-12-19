@@ -32,23 +32,22 @@ struct ExportFile {
         }
     }
 
-    init(for job: ExportJob) throws {
+    init(for job: ExportJob, attemptID: UUID = UUID()) throws {
         let folder = job.destinationURL.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         jobID = job.id
-        // Leave room for ImageIO's XMP copy even with a long export template.
-        temporaryURL = folder.appendingPathComponent("\(Self.prefix)\(job.id.uuidString)-image.\(job.recipe.fileExtension)")
+        // A new writer may recover this job while the old encoder is still running.
+        let stem = "\(Self.prefix)\(job.id.uuidString)-"
+        let image = "image.\(job.recipe.fileExtension)"
+        temporaryURL = folder.appendingPathComponent("\(stem)\(attemptID.uuidString)-\(image)")
         claim = try StagingClaim(jobID)
-        let path = temporaryURL.path
-        let flags = O_WRONLY | O_CREAT | O_EXCL
-        var descriptor = open(path, flags, 0o666)
-        if descriptor < 0, errno == EEXIST {
-            // Startup cleanup may have missed this job on an offline volume.
-            var info = stat()
-            guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { throw Self.error(EEXIST) }
-            guard unlink(path) == 0 else { throw Self.error(errno) }
-            descriptor = open(path, flags, 0o666)
+        // Startup may have missed the pre-attempt layout on an offline volume.
+        let legacy = folder.appendingPathComponent(stem + image).path
+        var info = stat()
+        if lstat(legacy, &info) == 0, info.st_mode & S_IFMT == S_IFREG {
+            unlink(legacy)
         }
+        let descriptor = open(temporaryURL.path, O_WRONLY | O_CREAT | O_EXCL, 0o666)
         guard descriptor >= 0 else { throw Self.error(errno) }
         close(descriptor)
     }
@@ -58,21 +57,28 @@ struct ExportFile {
     }
 
     /// False means the caller must reserve and persist another destination.
-    mutating func commit(to destination: URL) throws -> Bool {
+    mutating func commit(to destination: URL, canPublish: () -> Bool = { true }) throws -> Bool {
+        try Self.checkPublication(canPublish)
         // Embedding XMP may replace the staging inode, so mark it afterwards.
         // A missing marker only costs crash recovery. Storage errors still
         // put the integrity of the image itself in doubt.
         if let code = writeOwnerMarker(), [ENOSPC, EDQUOT, EIO, EROFS, ENXIO, ENODEV, ESTALE].contains(code) {
             throw Self.error(code)
         }
-        try Task.checkCancellation()
+        try Self.checkPublication(canPublish)
         if let code = renameExclusively(to: destination) {
             if code == EEXIST { return false }
             guard Self.unsupported(code) else { throw Self.error(code) }
-            guard try publishWithoutExclusiveRename(to: destination) else { return false }
+            guard try publishWithoutExclusiveRename(to: destination, canPublish: canPublish) else { return false }
         }
         claim = nil
         return true
+    }
+
+    // File-system notifications can be queued behind this synchronous commit.
+    private static func checkPublication(_ canPublish: () -> Bool) throws {
+        try Task.checkCancellation()
+        guard canPublish() else { throw CancellationError() }
     }
 
     private func writeOwnerMarker() -> Int32? {
@@ -107,8 +113,8 @@ struct ExportFile {
         return link(temporaryURL.path, destination.path) == 0 ? nil : errno
     }
 
-    private func publishWithoutExclusiveRename(to destination: URL) throws -> Bool {
-        try Task.checkCancellation()
+    private func publishWithoutExclusiveRename(to destination: URL, canPublish: () -> Bool) throws -> Bool {
+        try Self.checkPublication(canPublish)
         guard let code = linkError(to: destination) else {
             // The destination is complete even if orphan cleanup has to wait.
             unlink(temporaryURL.path)
@@ -120,7 +126,7 @@ struct ExportFile {
         // Reserve the name against exclusive creators without copying the image
         // over the network again. A non-exclusive writer can still overwrite
         // the placeholder or replace it between the identity check and rename.
-        try Task.checkCancellation()
+        try Self.checkPublication(canPublish)
         let path = destination.path
         let descriptor = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
         guard descriptor >= 0 else {
@@ -138,7 +144,7 @@ struct ExportFile {
         #if JNL_STORE_DIAGNOSTICS
         try Self.beforeFallbackRename?(destination)
         #endif
-        try Task.checkCancellation()
+        try Self.checkPublication(canPublish)
         guard try Self.matches(descriptor, at: path) else { return false }
         guard rename(temporaryURL.path, path) == 0 else {
             if errno == EEXIST { return false }
@@ -209,12 +215,16 @@ struct ExportFile {
                 // The outer XMP UUID is random. Older queues embedded XMP
                 // directly into the destination, before staging was added.
                 let target = parts(of: name, after: ".jnl-metadata-")?.suffix
-                let owner = parts(of: target ?? name, after: prefix)?.id
+                let owner = parts(of: target ?? name, after: prefix)
                 let path = folder.appendingPathComponent(name).path
                 var info = stat()
                 guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { continue }
                 if let owner {
-                    guard !active.contains(owner), known.contains(owner) || info.st_mtimespec.tv_sec < cutoff else { continue }
+                    // Only a legacy name belongs to the job alone. Another
+                    // process may still be writing its own attempt or XMP.
+                    let legacy = parts(of: owner.suffix, after: "") == nil
+                    guard !active.contains(owner.id),
+                          (legacy && known.contains(owner.id)) || info.st_mtimespec.tv_sec < cutoff else { continue }
                 } else {
                     guard let target, legacyTargets.contains(target) else { continue }
                 }
