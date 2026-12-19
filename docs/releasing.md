@@ -38,9 +38,9 @@ The default command is intentionally strict:
 
 It verifies:
 
-1. `VERSION`, `CFBundleShortVersionString` and the macOS 27 minimum system metadata agree. The build number is `git rev-list --count HEAD`, which `build-app.sh` writes into `CFBundleVersion` so automatic updates always see a higher build; `Support/Info.plist` must not carry a hand-written `CFBundleVersion`, and the `APP_VERSION` / `APP_BUILD` test overrides are refused.
-2. The Git worktree is clean. `--allow-dirty` is an explicit diagnostic-only override.
-3. On GitHub tag builds, or when `--require-tag` is supplied, HEAD carries exactly `v<VERSION>`.
+1. `VERSION`, `CFBundleShortVersionString` and the macOS 27 minimum system metadata agree. The updater orders builds by `CFBundleVersion`, which `build-app.sh` sets from `git rev-list --count HEAD`. Preflight rejects a hand-written `CFBundleVersion` in `Support/Info.plist` and the `APP_VERSION` / `APP_BUILD` test overrides.
+2. Git has full history and the worktree is clean. Both preflight (including `--metadata-only`) and update publishing refuse shallow clones because the history boundary changes the count. Use a full clone or fetch the missing history before retrying. `--allow-dirty` only relaxes the worktree check for local diagnostics.
+3. On GitHub tag builds, or when `--require-tag` is supplied, HEAD carries the annotated tag `v<VERSION>`. A lightweight tag with this name on HEAD fails even during a local metadata check.
 4. Shared unit tests, CLI self-test, macOS integration diagnostics, release app build, output Info.plist and strict ad-hoc signature all complete. Both the tests and the app build first check that the committed `JNLKernels.metallib` matches `JNLKernels.ci.metal` (`./scripts/build-metal-kernels.sh --check`); no Metal Toolchain is needed for that.
 5. A clean preflight does not modify tracked or untracked Git state. Ignored scratch/build outputs are allowed.
 
@@ -75,6 +75,12 @@ separate `.sha256` file:
 ./scripts/package-release.sh
 ```
 
+Before signing, `build-app.sh` writes the full Git commit SHA into
+`JNLSourceCommit` in the generated app's Info.plist. A local build also gets
+`JNLSourceDirty = true` if Git reports staged, unstaged or untracked changes
+at either end of the build, or if HEAD moves during it. These fields are for
+release checks only. A Git-free test build using `APP_BUILD` has no commit SHA.
+
 The resulting archive is still ad-hoc signed. A future public distribution process must separately add Apple Developer ID signing, hardened-runtime/entitlement review, notarization submission and stapling, with independent verification.
 
 ## Publishing an update
@@ -87,17 +93,25 @@ keep the generated `.sha256` beside the zip and run the local checks first.
 ./scripts/publish-update.sh --check-only [release-notes.txt]
 ```
 
-This requires a matching SHA-256 for that exact zip, verifies the unpacked app's
-code signature and checks that the app in `Build/` and the archived copy agree
-on `VERSION` and `CFBundleVersion`. The local `v<VERSION>` tag must resolve to a
-commit. Its build, computed with `git rev-list --count "refs/tags/v${version}^{commit}"`
-using the version from `VERSION`, must equal the packaged build. If they differ,
-check that HEAD was at the tag during packaging and rebuild from that commit.
-Commit counts can coincide on different branches, so keep verifying the full
-commit SHA in the tagged-release steps below.
+Local checks require a matching SHA-256 for that exact zip and exactly one
+top-level `.app`, including hidden entries in the count. The archived app must
+pass strict code signature verification across all architectures and nested
+code. If the app in `Build/` has a Team ID, its team must also sign the archived
+app with an Apple-issued certificate. The bundle ID must match
+`CFBundleIdentifier` in `Support/Info.plist`. The version, string build number
+and minimum system version must agree with the app in `Build/`. The manifest
+takes `minimumSystemVersion` from the archived app's `LSMinimumSystemVersion`.
+
+The local annotated `v<VERSION>` tag must resolve to the exact commit recorded
+in the archived app's `JNLSourceCommit`. Its full-history commit count must
+match the build as well, since two commits can have the same count. HEAD can
+move after packaging. If the SHA is missing or different, or `JNLSourceDirty`
+is present, repackage from a clean checkout of the tagged commit with the
+updated build script.
 
 The last local check compares the login keychain's Ed25519 public key with
-`UpdateConfiguration.publicKey`. Check-only mode stops here without contacting
+`UpdateConfiguration.publicKey` and looks for that exact literal in the
+archived app's main executable. Check-only mode stops here without contacting
 the server, signing an archive, uploading files or changing the website repository.
 To publish the reviewed update, run the command without the flag.
 

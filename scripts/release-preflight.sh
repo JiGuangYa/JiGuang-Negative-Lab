@@ -24,7 +24,7 @@ runs the complete macOS core/diagnostic suite and builds the release app.
 
   --with-public-fixtures  Download pinned CC0 fixtures and require both checks.
   --real-raw PATH         Require the optional real camera-RAW integration gate.
-  --require-tag           Require HEAD to carry the exact v<VERSION> tag.
+  --require-tag           Require the annotated v<VERSION> tag on HEAD.
   --allow-dirty           Explicitly allow a dirty tree (local/CI diagnostics).
   --metadata-only         Only validate metadata, Git state and tag policy.
   --help                  Show this help.
@@ -72,6 +72,15 @@ while (( $# > 0 )); do
 done
 
 cd "$project_dir"
+
+if [[ "$(git rev-parse --is-inside-work-tree 2>/dev/null)" != true ]]; then
+  print -u2 "发布检查必须在 Git 工作树中运行"
+  exit 1
+fi
+if [[ "$(git rev-parse --is-shallow-repository)" != false ]]; then
+  print -u2 "发布预检需要完整历史，不能使用浅克隆计算 build 号"
+  exit 1
+fi
 
 if [[ ! -f VERSION || ! -f "$plist_path" ]]; then
   print -u2 "缺少 VERSION 或 Support/Info.plist"
@@ -122,11 +131,6 @@ if ! grep -Eq "^## ${version//./\\.}([[:space:]]|—|$)" CHANGELOG.md; then
 fi
 print "✓ 版本元数据一致：$version (build $build_number)"
 
-if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  print -u2 "发布检查必须在 Git 工作树中运行"
-  exit 1
-fi
-
 dirty_status=$(git status --porcelain --untracked-files=all)
 if [[ -n "$dirty_status" && "$allow_dirty" != true ]]; then
   print -u2 "Git 工作树不干净；正式发布前请提交或处理以下变更："
@@ -150,17 +154,16 @@ if [[ "${GITHUB_REF_TYPE:-}" == "tag" ]]; then
 fi
 
 head_tags=$(git tag --points-at HEAD)
-if [[ "$require_tag" == true ]]; then
-  if ! print -r -- "$head_tags" | grep -Fxq "$expected_tag"; then
-    print -u2 "HEAD 必须带有标签 $expected_tag"
-    exit 1
-  fi
+if print -r -- "$head_tags" | grep -Fxq "$expected_tag"; then
   tag_object_type=$(git cat-file -t "refs/tags/$expected_tag" 2>/dev/null || true)
   if [[ "$tag_object_type" != "tag" ]]; then
     print -u2 "$expected_tag 必须是 annotated tag，不接受 lightweight tag"
     exit 1
   fi
   print "✓ 发布标签：$expected_tag"
+elif [[ "$require_tag" == true ]]; then
+  print -u2 "HEAD 必须带有标签 $expected_tag"
+  exit 1
 elif [[ -n "$head_tags" ]]; then
   print "· HEAD 现有标签（本次未要求标签）：${head_tags//$'\n'/, }"
 else

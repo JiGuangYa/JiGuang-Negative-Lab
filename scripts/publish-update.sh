@@ -12,6 +12,7 @@ set -euo pipefail
 project_dir="${0:A:h:h}"
 app_name="JiGuang Negative Lab"
 app_path="$project_dir/Build/$app_name.app"
+app_plist="$app_path/Contents/Info.plist"
 notes_file=""
 check_only=false
 ssh_target="${UPDATE_SSH_TARGET:-root@64.81.112.34}"
@@ -25,8 +26,13 @@ fail() {
   exit 1
 }
 
-info_value() {
-  /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist"
+plist_string() {
+  # Keep the client's String type check. A sentinel exposes trailing newlines
+  # that command substitution would silently strip from a different ID or SHA.
+  local value
+  value=$(plutil -extract "$2" raw -expect string -n -o - "$1" && print -n .) || return 1
+  [[ "$value" != *[[:cntrl:]]* ]] || return 1
+  print -rn -- "${value%.}"
 }
 
 for argument in "$@"; do
@@ -40,16 +46,20 @@ for argument in "$@"; do
   esac
 done
 
+# Local checks must neither fetch missing objects nor count a truncated history.
+export GIT_NO_LAZY_FETCH=1
+[[ "$(git -C "$project_dir" rev-parse --is-shallow-repository)" == false ]] \
+  || fail "发布核对需要完整历史，不能使用浅克隆计算 build 号"
+
 [[ -d "$app_path" ]] || fail "缺少 $app_path；请先运行 ./scripts/package-release.sh"
 [[ -z "$notes_file" || -f "$notes_file" ]] || fail "找不到更新说明文件：$notes_file"
 [[ "$remote_dir" == /var/www/updates/?* && "$remote_dir" != *[[:space:]\'\"]* ]] \
   || fail "远端目录必须位于 /var/www/updates/ 下且不含空格或引号：$remote_dir"
 
 version="$(tr -d '[:space:]' < "$project_dir/VERSION")"
-[[ -n "$version" && "$(info_value "$app_path" CFBundleShortVersionString)" == "$version" ]] \
+[[ "$version" == <->.<->.<-> && "$(plist_string "$app_plist" CFBundleShortVersionString)" == "$version" ]] \
   || fail "成品版本与 VERSION（$version）不一致；请核对打包时的提交"
-build="$(info_value "$app_path" CFBundleVersion)"
-minimum_system="$(info_value "$app_path" LSMinimumSystemVersion)"
+build="$(plist_string "$app_plist" CFBundleVersion)" || fail "成品 CFBundleVersion 应为字符串"
 [[ "$build" == <-> ]] || fail "build 号不是整数：$build"
 zip_path="$project_dir/Build/JiGuang-Negative-Lab-$version-macOS.zip"
 archive_name="JiGuang-Negative-Lab-$version-$build.zip"
@@ -69,24 +79,50 @@ digest=$(/usr/bin/shasum -a 256 "$zip_path" | awk '{print $1}')
 [[ "$checksum" == "$digest *${zip_path:t}" || "$checksum" == "$digest  ${zip_path:t}" ]] \
   || fail "${zip_path:t} 与它的 .sha256 不符"
 ditto -x -k "$zip_path" "$work_dir/unpacked"
-unpacked_apps=("$work_dir"/unpacked/*.app(N))
+unpacked_apps=("$work_dir"/unpacked/*.app(DN))
 (( ${#unpacked_apps} == 1 )) || fail "${zip_path:t} 里应当正好有一个 .app"
 unpacked_app="${unpacked_apps[1]}"
-[[ "$(info_value "$unpacked_app" CFBundleVersion)" == "$build" \
-  && "$(info_value "$unpacked_app" CFBundleShortVersionString)" == "$version" ]] \
-  || fail "${zip_path:t} 不是刚打包的 $version (build $build)；请重新打包"
-codesign --verify --deep --strict "$unpacked_app" || fail "${zip_path:t} 里的应用签名不完整"
+unpacked_plist="$unpacked_app/Contents/Info.plist"
+[[ "$(plist_string "$unpacked_plist" CFBundleVersion)" == "$build" \
+  && "$(plist_string "$unpacked_plist" CFBundleShortVersionString)" == "$version" ]] \
+  || fail "${zip_path:t} 中的版本或 CFBundleVersion 与 $version (build $build) 不符，请重新打包"
+bundle_id="$(plist_string "$project_dir/Support/Info.plist" CFBundleIdentifier)"
+[[ -n "$bundle_id" && "$(plist_string "$unpacked_plist" CFBundleIdentifier)" == "$bundle_id" ]] \
+  || fail "${zip_path:t} 中的 CFBundleIdentifier 与 Support/Info.plist（$bundle_id）不一致"
+minimum_system="$(plist_string "$unpacked_plist" LSMinimumSystemVersion)" \
+  || fail "${zip_path:t} 缺少有效的 LSMinimumSystemVersion"
+[[ "$minimum_system" == <->(|.<->)(|.<->) && "$minimum_system" == "$(plist_string "$app_plist" LSMinimumSystemVersion)" ]] \
+  || fail "${zip_path:t} 中的 LSMinimumSystemVersion 无效或与 Build 中的应用不一致"
 
-# 2. Match build-app.sh's commit count at the tag, even if HEAD has moved.
-# A partial clone must not fetch missing objects during local checks.
-export GIT_NO_LAZY_FETCH=1
-tag_commit="refs/tags/v${version}^{commit}"
-git -C "$project_dir" rev-parse -q --verify "$tag_commit" >/dev/null \
+# Use the packaged app as the local reference for UpdateInstaller's optional team requirement.
+team=$(codesign -dv "$app_path" 2>&1 | sed -n 's/^TeamIdentifier=//p') \
+  || fail "无法读取 Build 中应用的签名身份"
+requirement=()
+if [[ "$team" != "not set" ]]; then
+  [[ "$team" =~ '^[A-Z0-9]{10}$' ]] || fail "Build 中应用的签名团队标识无效"
+  requirement=("-R=anchor apple generic and certificate leaf[subject.OU] = \"$team\"")
+fi
+codesign --verify --deep --strict --all-architectures "${requirement[@]}" "$unpacked_app" \
+  || fail "${zip_path:t} 里的应用签名不完整或签名团队不符"
+
+# 2. Counts order updates but can coincide on different branches. HEAD may have moved.
+tag_ref="refs/tags/v$version"
+tag_type=$(git -C "$project_dir" cat-file -t "$tag_ref" 2>/dev/null) \
   || fail "没有标签 v$version；请先给这个版本打标签"
+[[ "$tag_type" == tag ]] || fail "v$version 必须是 annotated tag，不接受 lightweight tag"
+tag_commit=$(git -C "$project_dir" rev-parse -q --verify "${tag_ref}^{commit}") \
+  || fail "标签 v$version 无法解析到提交"
 tag_build=$(git -C "$project_dir" rev-list --count "$tag_commit") \
   || fail "无法计算标签 v$version 对应的 build"
 [[ "$build" == "$tag_build" ]] \
   || fail "标签 v$version 对应 build $tag_build，成品为 build $build；打包时 HEAD 可能不在标签上，请在该标签对应的提交重新打包"
+source_commit=$(plist_string "$unpacked_plist" JNLSourceCommit 2>/dev/null) \
+  || fail "${zip_path:t} 缺少 JNLSourceCommit，请使用新版构建脚本重新打包"
+[[ "$source_commit" == "$tag_commit" ]] \
+  || fail "${zip_path:t} 中的 JNLSourceCommit 与标签 v$version 指向的提交 $tag_commit 不一致，请重新打包"
+if plutil -type JNLSourceDirty "$unpacked_plist" >/dev/null 2>&1; then
+  fail "${zip_path:t} 带有 JNLSourceDirty，请在干净的工作树中重新打包"
+fi
 
 # 3. A key other than the one compiled into the app would make every
 # installed copy refuse the update.
@@ -94,6 +130,12 @@ embedded_key="$(sed -n 's/.*static let publicKey = "\([^"]*\)".*/\1/p' "$config_
 signing_key="$(xcrun swift "$signing_script" public-key)"
 [[ -n "$embedded_key" && "$signing_key" == "$embedded_key" ]] \
   || fail "钥匙串里的签名密钥与 UpdateConfiguration.publicKey 不一致"
+executable=$(plist_string "$unpacked_plist" CFBundleExecutable) || fail "缺少 CFBundleExecutable"
+binary="$unpacked_app/Contents/MacOS/$executable"
+[[ "$executable" != */* && -f "$binary" && -x "$binary" && ! -L "$binary" ]] \
+  || fail "${zip_path:t} 的主可执行文件无效"
+LC_ALL=C grep -aFq -- "$embedded_key" "$binary" \
+  || fail "${zip_path:t} 的主可执行文件中找不到更新公钥，请核对构建来源并重新打包"
 
 if [[ "$check_only" == true ]]; then
   print "✓ 本地核对通过：$app_name $version (build $build)，未连接服务器或上传"

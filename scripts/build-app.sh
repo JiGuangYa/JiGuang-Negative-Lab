@@ -11,6 +11,11 @@ macos_dir="$contents_dir/MacOS"
 resources_dir="$contents_dir/Resources"
 
 cd "$project_dir"
+# Pin both identifiers before compilation. APP_BUILD still supports Git-free test builds.
+source_commit=$(git rev-parse --verify 'HEAD^{commit}' 2>/dev/null || true)
+if [[ -n "$source_commit" ]]; then
+    initial_status=$(git status --porcelain --untracked-files=all)
+fi
 # Never package a metallib that is stale relative to its Metal source.
 "$script_dir/build-metal-kernels.sh" --check
 xcrun swift build -c "$configuration"
@@ -35,11 +40,10 @@ if [[ "$version" != "$plist_version" ]]; then
     print -u2 "VERSION ($version) 与 Support/Info.plist ($plist_version) 不一致"
     exit 1
 fi
-# The updater only installs a higher CFBundleVersion, so the build number is
-# the commit count and only ever grows. APP_VERSION / APP_BUILD override both
-# for update tests; release-preflight.sh refuses them.
+# The updater orders builds by commit count. Only the SHA identifies the source.
+# APP_VERSION / APP_BUILD are for update tests; release-preflight.sh refuses them.
 app_version=${APP_VERSION:-$version}
-build_number=${APP_BUILD:-$(git -C "$project_dir" rev-list --count HEAD 2>/dev/null || true)}
+build_number=${APP_BUILD:-$(git rev-list --count "$source_commit" 2>/dev/null || true)}
 if [[ "$app_version" != <->.<->.<-> ]]; then
     print -u2 "版本号必须是 x.y.z，当前为 $app_version"
     exit 1
@@ -77,6 +81,16 @@ cp "$project_dir/Support/ThirdPartyNotices.md" "$resources_dir/ThirdPartyNotices
 for localization_dir in "$project_dir"/Support/Localization/*.lproj(N); do
     cp -R "$localization_dir" "$resources_dir/"
 done
+
+if [[ -n "$source_commit" ]]; then
+    # A change during the build also makes the recorded commit insufficient.
+    final_commit=$(git rev-parse --verify HEAD)
+    final_status=$(git status --porcelain --untracked-files=all)
+    plutil -insert JNLSourceCommit -string "$source_commit" "$contents_dir/Info.plist"
+    if [[ -n "$initial_status" || -n "$final_status" || "$final_commit" != "$source_commit" ]]; then
+        plutil -insert JNLSourceDirty -bool true "$contents_dir/Info.plist"
+    fi
+fi
 
 signed_app=false
 for attempt in 1 2 3; do
