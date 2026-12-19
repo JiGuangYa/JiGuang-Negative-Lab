@@ -261,6 +261,53 @@ struct DustRemovalTests {
         }
     }
 
+    @Test("Separate source and target regions cover every tap, including clamped stroke samples")
+    func sparseReadRegions() {
+        struct Window: HealSurface {
+            var raster: HealRaster
+            let regions: [PixelRect]
+            var bounds: PixelRect { raster.bounds }
+
+            func pixel(x: Int, y: Int) -> SIMD3<Double> {
+                let x = min(bounds.maxX - 1, max(0, x))
+                let y = min(bounds.maxY - 1, max(0, y))
+                let pixel = PixelRect(minX: x, minY: y, maxX: x + 1, maxY: y + 1)
+                guard regions.contains(where: { $0.contains(pixel) }) else { return SIMD3(repeating: .nan) }
+                return raster.pixel(x: x, y: y)
+            }
+
+            mutating func setPixel(x: Int, y: Int, _ value: SIMD3<Double>) {
+                raster.setPixel(x: x, y: y, value)
+            }
+        }
+        let a = PixelPoint(x: 19.2, y: 13.6)
+        let b = PixelPoint(x: 389.7, y: 271.8)
+        let spots = [
+            HealPixelSpot(path: [a], radius: 6, offsetX: b.x - a.x, offsetY: b.y - a.y, mode: .clone),
+            HealPixelSpot(path: [b], radius: 7, offsetX: a.x - b.x, offsetY: a.y - b.y, opacity: 0.7),
+            HealPixelSpot(path: [a, b], radius: 2, offsetX: 309.7, offsetY: -12.5)
+        ]
+        var full = scene(width: 400, height: 280)
+        var regions: [PixelRect] = []
+        for spot in spots {
+            spot.forEachRegion { target, source in
+                for rect in [target, source] {
+                    #expect(rect.width <= 36 && rect.height <= 36)
+                    // Clamp each end, including rectangles entirely off-frame.
+                    regions.append(PixelRect(
+                        minX: min(399, max(0, rect.minX)), minY: min(279, max(0, rect.minY)),
+                        maxX: min(400, max(1, rect.maxX)), maxY: min(280, max(1, rect.maxY))
+                    ))
+                }
+            }
+        }
+        var sparse = Window(raster: full, regions: regions)
+        HealSpotRenderer.apply(spots, to: &full)
+        HealSpotRenderer.apply(spots, to: &sparse)
+        #expect(sparse.raster.pixels.map(\.bitPattern) == full.pixels.map(\.bitPattern))
+        #expect(sparse.pixel(x: 19, y: 13) == full.pixel(x: 19, y: 13))
+    }
+
     @Test("The source finder prefers matching texture and avoids other dust")
     func sourceFinder() {
         // Left half: strong vertical stripes; right half: flat. A target in

@@ -1627,55 +1627,31 @@ actor ImagePipeline {
         ).cropped(to: extent)
     }
 
-    /// Repairs dust on the linear scan. JNLCore's deterministic CPU heal
-    /// runs inside the Core Image graph — one processor over the bounds of
-    /// all spots, blended in once — so preview, thumbnails and export share
-    /// one implementation.
-    private func healed(_ image: CIImage, spots allSpots: [HealSpot]) -> CIImage {
-        // Proposed (not yet accepted) spots are reviewed, not rendered.
+    /// Evaluate each repair once, even when Core Image tiles the downstream render.
+    nonisolated func healed(
+        _ image: CIImage, spots allSpots: [HealSpot],
+        observeBuffers: ((HealBufferUsage) -> Void)? = nil
+    ) -> CIImage {
         let spots = allSpots.filter(\.isEnabled)
-        guard !spots.isEmpty else { return image }
         let extent = image.extent
-        guard extent.width >= 2, extent.height >= 2, extent.width.isFinite, extent.height.isFinite else {
+        guard !spots.isEmpty, extent.width >= 2, extent.height >= 2, extent.width.isFinite, extent.height.isFinite else {
             return image
         }
         let width = Int(extent.width.rounded())
         let height = Int(extent.height.rounded())
         let pixelSpots = spots.map { $0.pixelSpot(imageWidth: width, imageHeight: height) }
-        let clusters = HealSpotRenderer.clusters(
-            pixelSpots,
-            imageBounds: PixelRect(minX: 0, minY: 0, maxX: width, maxY: height)
-        )
-        guard let first = clusters.first else { return image }
-        let union = clusters.dropFirst().reduce(first.bounds) { $0.union($1.bounds) }
-        let rect = CGRect(
-            x: extent.minX + CGFloat(union.minX),
-            y: extent.minY + CGFloat(union.minY),
-            width: CGFloat(union.width),
-            height: CGFloat(union.height)
-        )
-        let payload = clusters.map { HealProcessorKernel.Cluster(bounds: $0.bounds, spots: $0.spots) }
-        guard let data = try? JSONEncoder().encode(payload),
-              let patch = try? HealProcessorKernel.apply(
-                withExtent: rect,
-                inputs: [image],
-                arguments: [
-                    HealProcessorKernel.clustersKey: data,
-                    HealProcessorKernel.originKey: CIVector(x: extent.minX, y: extent.minY)
-                ]
-              ) else { return image }
-        // Blend through a rectangle mask: a processor kernel's output
-        // composited source-over is sampled clamped beyond its extent and
-        // would smear across the whole frame. Outside the spots the patch
-        // is an exact copy of the scan, so the rectangle's edge is invisible.
-        let mask = CIImage(color: .white).cropped(to: rect)
-        return patch.applyingFilter(
-            "CIBlendWithMask",
-            parameters: [
-                kCIInputBackgroundImageKey: image,
-                kCIInputMaskImageKey: mask
-            ]
-        ).cropped(to: extent)
+        var tiles = HealTiles(spots: pixelSpots, width: width, height: height)
+        // The old processor shared an intermediate with its background.
+        // Preserve that precision without allocating a full scan just to round it.
+        let scan = image.insertingIntermediate()
+        tiles.read(scan, context: context, colorSpace: analysisColorSpace)
+        HealSpotRenderer.apply(pixelSpots, to: &tiles)
+        let background = context.workingFormat == .RGBAh
+            ? PipelineKernels.shared.healBackground?.apply(extent: extent, arguments: [image]) ?? scan
+            : image
+        let result = tiles.applying(to: background)
+        observeBuffers?(tiles.usage)
+        return result
     }
 
     /// Keystone, then straightening, on the finished oriented frame, cropped
@@ -2206,6 +2182,7 @@ struct PipelineKernels: Sendable {
     let localTone: CIColorKernel?
     let skinProtection: CIColorKernel?
     let flatField: CIColorKernel?
+    let healBackground: CIColorKernel?
 
     /// Functions that failed to load; empty in a healthy build.
     let unavailableFunctions: [String]
@@ -2230,6 +2207,7 @@ struct PipelineKernels: Sendable {
         localTone = kernel("jnlLocalTone")
         skinProtection = kernel("jnlSkinProtection")
         flatField = kernel("jnlFlatField")
+        healBackground = kernel("jnlHealBackground")
         unavailableFunctions = unavailable
     }
 }
@@ -2492,133 +2470,217 @@ extension ImagePipeline {
     }
 }
 
-/// Runs `HealSpotRenderer` on the CPU inside the Core Image graph. The
-/// output covers the bounds of all clusters: it is a copy of the scan with
-/// every cluster that touches the requested region healed. Core Image
-/// buffers are top row first while `HealRaster` is bottom-up like Core
-/// Image coordinates, so rows are flipped on the way in and out. Each
-/// cluster is always read whole, so a tiled render heals exactly as an
-/// untiled one.
-private final class HealProcessorKernel: CIImageProcessorKernel {
-    static let clustersKey = "clusters"
-    static let originKey = "origin"
+/// Counts RGBA float pixels actually allocated for repairs. The readback
+/// scratch is gone by the time the output pages are uploaded.
+struct HealBufferUsage {
+    var working = 0
+    var largestRead = 0
+    var output = 0
+    var patches = 0
+    var peak: Int { working + max(largestRead, output) }
+}
 
-    struct Cluster: Codable {
-        var bounds: PixelRect
-        var spots: [HealPixelSpot]
-    }
+/// One copy of each tile, shared by targets and sources. A later spot
+/// sees earlier edits even if their sources are on opposite edges.
+private struct HealTiles: HealSurface {
+    typealias Tile = SIMD2<Int>
+    typealias Pixel = SIMD4<Float>
+    static let side = 32
+    static let area = side * side
+    static let pixelBytes = MemoryLayout<Pixel>.stride
 
-    override class var outputFormat: CIFormat { .RGBAf }
+    let bounds: PixelRect
+    private let offsets: [Tile: Int]
+    private let targets: [Tile]
+    private var pixels: [Pixel]
+    private(set) var usage = HealBufferUsage()
 
-    override class func formatForInput(at input: Int32) -> CIFormat { .RGBAf }
-
-    private static func decode(_ arguments: [String: Any]?) -> (clusters: [Cluster], origin: CGPoint) {
-        let origin = (arguments?[originKey] as? CIVector).map { CGPoint(x: $0.x, y: $0.y) } ?? .zero
-        let clusters = (arguments?[clustersKey] as? Data)
-            .flatMap { try? JSONDecoder().decode([Cluster].self, from: $0) } ?? []
-        return (clusters, origin)
-    }
-
-    private static func rect(_ bounds: PixelRect, origin: CGPoint) -> CGRect {
-        CGRect(
-            x: origin.x + CGFloat(bounds.minX),
-            y: origin.y + CGFloat(bounds.minY),
-            width: CGFloat(bounds.width),
-            height: CGFloat(bounds.height)
-        )
-    }
-
-    override class func roi(forInput input: Int32, arguments: [String: Any]?, outputRect: CGRect) -> CGRect {
-        let (clusters, origin) = decode(arguments)
-        return clusters.reduce(outputRect) { region, cluster in
-            let bounds = rect(cluster.bounds, origin: origin)
-            return bounds.intersects(outputRect) ? region.union(bounds) : region
+    init(spots: [HealPixelSpot], width: Int, height: Int) {
+        bounds = PixelRect(minX: 0, minY: 0, maxX: width, maxY: height)
+        var reads = Set<Tile>()
+        var writes = Set<Tile>()
+        func include(_ region: PixelRect) {
+            // An off-frame span of a translated stroke samples the edge.
+            let x0 = min(width - 1, max(0, region.minX)) / Self.side
+            let x1 = min(width - 1, max(0, region.maxX - 1)) / Self.side
+            let y0 = min(height - 1, max(0, region.minY)) / Self.side
+            let y1 = min(height - 1, max(0, region.maxY - 1)) / Self.side
+            for y in y0...y1 {
+                for x in x0...x1 { reads.insert(Tile(x, y)) }
+            }
         }
-    }
-
-    override class func process(
-        with inputs: [CIImageProcessorInput]?,
-        arguments: [String: Any]?,
-        output: CIImageProcessorOutput
-    ) throws {
-        guard let input = inputs?.first else { return }
-        let (clusters, origin) = decode(arguments)
-        let inputRegion = input.region
-        let inputHeight = max(1, Int(inputRegion.height.rounded()))
-        let inputStride = input.bytesPerRow / MemoryLayout<Float>.size
-        let inputBase = input.baseAddress.assumingMemoryBound(to: Float.self)
-        let outputRegion = output.region
-        let outputWidth = max(1, Int(outputRegion.width.rounded()))
-        let outputHeight = max(1, Int(outputRegion.height.rounded()))
-        let outputStride = output.bytesPerRow / MemoryLayout<Float>.size
-        let outputBase = output.baseAddress.assumingMemoryBound(to: Float.self)
-
-        // Top-first memory row of an input pixel row given in CI coordinates.
-        func inputRow(_ y: Int) -> Int {
-            min(inputHeight - 1, max(0, inputHeight - 1 - (y - Int(inputRegion.minY.rounded()))))
-        }
-        let inputMinX = Int(inputRegion.minX.rounded())
-        let outputMinX = Int(outputRegion.minX.rounded())
-        let outputMinY = Int(outputRegion.minY.rounded())
-
-        // The scan itself, then each touching cluster healed on top.
-        let outputRowBytes = outputWidth * 4 * MemoryLayout<Float>.size
-        for row in 0..<outputHeight {
-            let y = outputMinY + outputHeight - 1 - row
-            let from = inputRow(y) * inputStride + (outputMinX - inputMinX) * 4
-            (outputBase + row * outputStride).update(from: inputBase + from, count: outputRowBytes / MemoryLayout<Float>.size)
-        }
-        for cluster in clusters {
-            let bounds = rect(cluster.bounds, origin: origin).intersection(inputRegion)
-            guard !bounds.isNull, bounds.intersects(outputRegion) else { continue }
-            let minX = Int(bounds.minX.rounded())
-            let minY = Int(bounds.minY.rounded())
-            let width = max(1, Int(bounds.width.rounded()))
-            let height = max(1, Int(bounds.height.rounded()))
-            var pixels = [Float](repeating: 0, count: width * height * 4)
-            pixels.withUnsafeMutableBufferPointer { buffer in
-                guard let base = buffer.baseAddress else { return }
-                for row in 0..<height {
-                    let from = inputRow(minY + row) * inputStride + (minX - inputMinX) * 4
-                    (base + row * width * 4).update(from: inputBase + from, count: width * 4)
+        for spot in spots where spot.opacity > 0 {
+            spot.forEachRegion { target, source in
+                include(target)
+                include(source)
+            }
+            for span in HealSpotRenderer.repairedSpans(of: spot, within: bounds) {
+                for x in (span.minX / Self.side)...((span.maxX - 1) / Self.side) {
+                    writes.insert(Tile(x, span.y / Self.side))
                 }
             }
-            var raster = HealRaster(
-                width: width,
-                height: height,
-                originX: minX - Int(origin.x.rounded()),
-                originY: minY - Int(origin.y.rounded()),
-                pixels: pixels
-            )
-            HealSpotRenderer.apply(cluster.spots, to: &raster)
-            // Write back only what this cluster's spots repaired. Its
-            // bounds also span the way to each source and, for several
-            // spots, their bounding box: copying all of it would put the
-            // unhealed scan back over another cluster's repair inside it.
-            // Clusters never share a target, so these writes cannot clash.
-            let writable = bounds.intersection(outputRegion)
-            guard !writable.isNull, writable.width >= 1, writable.height >= 1 else { continue }
-            let originX = Int(origin.x.rounded())
-            let originY = Int(origin.y.rounded())
-            let limit = PixelRect(
-                minX: Int(writable.minX.rounded()) - originX,
-                minY: Int(writable.minY.rounded()) - originY,
-                maxX: Int(writable.maxX.rounded()) - originX,
-                maxY: Int(writable.maxY.rounded()) - originY
-            )
-            raster.pixels.withUnsafeBufferPointer { buffer in
-                guard let base = buffer.baseAddress else { return }
-                for spot in cluster.spots {
-                    for span in HealSpotRenderer.repairedSpans(of: spot, within: limit) {
-                        let x = span.minX + originX
-                        let y = span.y + originY
-                        let row = outputMinY + outputHeight - 1 - y
-                        let from = ((y - minY) * width + (x - minX)) * 4
-                        (outputBase + row * outputStride + (x - outputMinX) * 4)
-                            .update(from: base + from, count: (span.maxX - span.minX) * 4)
+        }
+        // Only the prefix containing writable pages is uploaded to Metal.
+        targets = Array(writes)
+        let keys = targets + reads.subtracting(writes)
+        offsets = Dictionary(uniqueKeysWithValues: keys.enumerated().map { ($1, $0 * Self.area) })
+        pixels = Array(repeating: .zero, count: keys.count * Self.area)
+        usage.working = pixels.count
+    }
+
+    private func index(x: Int, y: Int) -> Int {
+        let tile = Tile(x / Self.side, y / Self.side)
+        return offsets[tile]! + (y % Self.side) * Self.side + x % Self.side
+    }
+
+    func pixel(x: Int, y: Int) -> SIMD3<Double> {
+        let i = index(x: min(bounds.maxX - 1, max(0, x)), y: min(bounds.maxY - 1, max(0, y)))
+        let value = pixels[i]
+        return SIMD3(Double(value.x), Double(value.y), Double(value.z))
+    }
+
+    mutating func setPixel(x: Int, y: Int, _ value: SIMD3<Double>) {
+        let i = index(x: x, y: y)
+        pixels[i] = Pixel(Float(value.x), Float(value.y), Float(value.z), pixels[i].w)
+    }
+
+    /// Nearby tiles share one GPU readback. Bisect sparse regions until
+    /// each batch is at most 512² and at most three times its occupied area.
+    private static func batches(_ keys: [Tile], bounds: PixelRect, visit: ([Tile], PixelRect) -> Void) {
+        guard var low = keys.first else { return }
+        var high = low
+        for key in keys {
+            low = pointwiseMin(low, key)
+            high = pointwiseMax(high, key)
+        }
+        let w = high.x - low.x + 1, h = high.y - low.y + 1
+        if w * h > 3 * keys.count || max(w, h) * side > 512 {
+            let axis = w >= h ? 0 : 1
+            let middle = (low[axis] + high[axis]) / 2
+            batches(keys.filter { $0[axis] <= middle }, bounds: bounds, visit: visit)
+            batches(keys.filter { $0[axis] > middle }, bounds: bounds, visit: visit)
+            return
+        }
+        let rect = PixelRect(minX: low.x * side, minY: low.y * side,
+                             maxX: (high.x + 1) * side, maxY: (high.y + 1) * side)
+        visit(keys, rect.intersection(bounds))
+    }
+
+    /// CI bitmaps start at the top, the CPU and Metal pages at the bottom.
+    private static func rows(
+        _ keys: [Tile], rect: PixelRect, offsets: [Tile: Int], copy: (Int, Int, Int) -> Void
+    ) {
+        for key in keys {
+            let x = key.x * side - rect.minX, y = key.y * side - rect.minY
+            let start = offsets[key]!
+            for row in 0..<min(side, rect.height - y) {
+                copy(start + row * side, (rect.height - 1 - y - row) * rect.width + x, min(side, rect.width - x))
+            }
+        }
+    }
+
+    mutating func read(_ image: CIImage, context: CIContext, colorSpace: CGColorSpace) {
+        let offsets = offsets, bounds = bounds
+        pixels.withUnsafeMutableBufferPointer { pages in
+            Self.batches(Array(offsets.keys), bounds: bounds) { keys, rect in
+                let region = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height)
+                    .offsetBy(dx: image.extent.minX, dy: image.extent.minY)
+                var buffer = [Pixel](repeating: .zero, count: rect.width * rect.height)
+                usage.largestRead = max(usage.largestRead, buffer.count)
+                context.render(image, toBitmap: &buffer, rowBytes: rect.width * Self.pixelBytes,
+                               bounds: region, format: .RGBAf, colorSpace: colorSpace)
+                buffer.withUnsafeBufferPointer { input in
+                    Self.rows(keys, rect: rect, offsets: offsets) { page, bitmap, count in
+                        (pages.baseAddress! + page).update(from: input.baseAddress! + bitmap, count: count)
                     }
                 }
             }
         }
+    }
+
+    /// One overlay regardless of spot count. Only mapped pages have
+    /// backing storage. Unmapped pages sample as transparent black.
+    private mutating func overlay() -> CIImage? {
+        guard bounds.maxX <= 16_384, bounds.maxY <= 16_384,
+              let device = MTLCreateSystemDefaultDevice(), device.supportsFamily(.apple6) else { return nil }
+        let side = Self.side
+        let tile = device.sparseTileSize(with: .type2D, pixelFormat: .rgba32Float, sampleCount: 1)
+        let bytes = Self.area * Self.pixelBytes
+        guard tile.width == side, tile.height == side, device.sparseTileSizeInBytes == bytes,
+              targets.count * bytes <= device.maxBufferLength else { return nil }
+        let descriptor = MTLHeapDescriptor()
+        descriptor.type = .sparse
+        descriptor.storageMode = .private
+        descriptor.size = targets.count * bytes
+        let texture = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba32Float, width: bounds.maxX, height: bounds.maxY, mipmapped: false
+        )
+        texture.storageMode = .private
+        texture.usage = .shaderRead
+        guard let heap = device.makeHeap(descriptor: descriptor),
+              let output = heap.makeTexture(descriptor: texture),
+              let staging = device.makeBuffer(bytes: pixels, length: descriptor.size, options: .storageModeShared),
+              let command = device.makeCommandQueue()?.makeCommandBuffer(),
+              let encoder = command.makeResourceStateCommandEncoder(),
+              let map = encoder.updateTextureMapping(_:mode:region:mipLevel:slice:) else { return nil }
+        for key in targets {
+            map(output, .map, MTLRegionMake2D(key.x, key.y, 1, 1), 0, 0)
+        }
+        encoder.endEncoding()
+        guard let blit = command.makeBlitCommandEncoder() else { return nil }
+        for (index, key) in targets.enumerated() {
+            let x = key.x * side, y = key.y * side
+            let size = MTLSize(width: min(side, output.width - x), height: min(side, output.height - y), depth: 1)
+            blit.copy(
+                from: staging, sourceOffset: index * bytes, sourceBytesPerRow: side * Self.pixelBytes,
+                sourceBytesPerImage: bytes, sourceSize: size, to: output, destinationSlice: 0, destinationLevel: 0,
+                destinationOrigin: MTLOrigin(x: x, y: y, z: 0)
+            )
+        }
+        blit.endEncoding()
+        command.commit()
+        command.waitUntilCompleted()
+        guard command.status == .completed,
+              let image = CIImage(mtlTexture: output, options: [.colorSpace: NSNull()]) else { return nil }
+        // Sparse mappings disappear when the heap dies. CI retains the
+        // texture for deferred draws, but the texture doesn't retain its heap.
+        let key = Unmanaged.passUnretained(output as AnyObject).toOpaque()
+        objc_setAssociatedObject(output, key, heap, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        usage.output = (staging.length + heap.usedSize) / Self.pixelBytes
+        usage.patches = 1
+        return image
+    }
+
+    mutating func applying(to image: CIImage) -> CIImage {
+        let extent = image.extent
+        // A few pages cost less as ordinary bitmaps. This also works beyond
+        // the device's maximum texture dimensions or without sparse support.
+        if targets.count > 8, let patch = overlay() {
+            return patch.transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))
+                .composited(over: image)
+        }
+        var result = image
+        Self.batches(targets, bounds: bounds) { keys, rect in
+            let rowBytes = rect.width * Self.pixelBytes
+            var buffer = Data(count: rowBytes * rect.height)
+            buffer.withUnsafeMutableBytes { bytes in
+                let output = bytes.bindMemory(to: Pixel.self)
+                pixels.withUnsafeBufferPointer { input in
+                    Self.rows(keys, rect: rect, offsets: offsets) { page, bitmap, count in
+                        (output.baseAddress! + bitmap).update(from: input.baseAddress! + page, count: count)
+                    }
+                }
+            }
+            usage.output += buffer.count / Self.pixelBytes
+            usage.patches += 1
+            let patch = CIImage(
+                bitmapData: buffer, bytesPerRow: rowBytes, size: CGSize(width: rect.width, height: rect.height),
+                format: .RGBAf, colorSpace: nil
+            ).transformed(by: CGAffineTransform(
+                translationX: extent.minX + CGFloat(rect.minX), y: extent.minY + CGFloat(rect.minY)
+            ))
+            result = patch.composited(over: result)
+        }
+        return result
     }
 }

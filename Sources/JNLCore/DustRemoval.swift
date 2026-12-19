@@ -295,15 +295,47 @@ public struct HealPixelSpot: Codable, Hashable, Sendable {
     /// Everything the repair reads or writes: the target and its source.
     public var requiredBounds: PixelRect {
         let target = targetBounds
+        return target.union(sourceBounds(for: target))
+    }
+
+    public var sourceBounds: PixelRect {
+        sourceBounds(for: targetBounds)
+    }
+
+    private func sourceBounds(for target: PixelRect) -> PixelRect {
         let dx = Int(offsetX.rounded(.down))
         let dy = Int(offsetY.rounded(.down))
-        let source = PixelRect(
+        return PixelRect(
             minX: target.minX + dx - 1,
             minY: target.minY + dy - 1,
             maxX: target.maxX + dx + 2,
             maxY: target.maxY + dy + 2
         )
-        return target.union(source)
+    }
+
+    /// Keep a long diagonal brush stroke narrow, including the taps on
+    /// both sides of its path. The source can cross the image boundary.
+    public func forEachRegion(_ visit: (PixelRect, PixelRect) -> Void) {
+        let margin = ringOuterRadius + 2
+        guard path.count > 1 else {
+            let target = targetBounds
+            visit(target, sourceBounds(for: target))
+            return
+        }
+        for (a, b) in zip(path, path.dropFirst()) {
+            let steps = max(1, Int(ceil(max(abs(b.x - a.x), abs(b.y - a.y)) / (2 * margin))))
+            var previous = a
+            for i in 1...steps {
+                let t = Double(i) / Double(steps)
+                let next = PixelPoint(x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y))
+                let target = PixelRect.covering(
+                    minX: min(previous.x, next.x) - margin, minY: min(previous.y, next.y) - margin,
+                    maxX: max(previous.x, next.x) + margin, maxY: max(previous.y, next.y) + margin
+                )
+                visit(target, sourceBounds(for: target))
+                previous = next
+            }
+        }
     }
 
     /// Distance from `point` to the spot's centre or stroke path.
@@ -321,10 +353,17 @@ public struct HealPixelSpot: Codable, Hashable, Sendable {
     }
 }
 
+/// Pixel access in full image coordinates, independent of storage layout.
+public protocol HealSurface {
+    var bounds: PixelRect { get }
+    func pixel(x: Int, y: Int) -> SIMD3<Double>
+    mutating func setPixel(x: Int, y: Int, _ value: SIMD3<Double>)
+}
+
 /// A float RGBA region of an image. Rows run bottom to top, matching
 /// `NormalizedPoint` and Core Image; `originX`/`originY` place the region's
 /// bottom-left pixel in the full image.
-public struct HealRaster: Sendable {
+public struct HealRaster: Sendable, HealSurface {
     public var width: Int
     public var height: Int
     public var originX: Int
@@ -359,7 +398,9 @@ public struct HealRaster: Sendable {
         let offset = (row * width + column) * 4
         return SIMD3(Double(pixels[offset]), Double(pixels[offset + 1]), Double(pixels[offset + 2]))
     }
+}
 
+extension HealSurface {
     /// Bilinear RGB at a continuous full-image position (pixel centres at
     /// i + 0.5), clamped at the raster edge.
     public func sample(_ point: PixelPoint) -> SIMD3<Double> {
@@ -377,8 +418,10 @@ public struct HealRaster: Sendable {
         let top = c + (d - c) * tx
         return bottom + (top - bottom) * ty
     }
+}
 
-    mutating func setPixel(x: Int, y: Int, _ value: SIMD3<Double>) {
+extension HealRaster {
+    public mutating func setPixel(x: Int, y: Int, _ value: SIMD3<Double>) {
         let column = x - originX
         let row = y - originY
         guard column >= 0, column < width, row >= 0, row < height else { return }
@@ -529,7 +572,7 @@ public enum HealSpotRenderer {
     /// between spots once `isCancelled` returns true.
     public static func apply(
         _ spots: [HealPixelSpot],
-        to raster: inout HealRaster,
+        to raster: inout some HealSurface,
         isCancelled: () -> Bool = { false }
     ) {
         for spot in spots {
@@ -538,7 +581,7 @@ public enum HealSpotRenderer {
         }
     }
 
-    public static func apply(_ spot: HealPixelSpot, to raster: inout HealRaster) {
+    public static func apply(_ spot: HealPixelSpot, to raster: inout some HealSurface) {
         guard spot.opacity > 0 else { return }
         let coverage = SpotCoverage(spot)
         let spans = coverage.spans(within: raster.bounds)
@@ -784,7 +827,7 @@ public enum HealSpotRenderer {
         }
     }
 
-    static func boundaryCorrection(for spot: HealPixelSpot, in raster: HealRaster) -> BoundaryCorrection? {
+    static func boundaryCorrection(for spot: HealPixelSpot, in raster: some HealSurface) -> BoundaryCorrection? {
         let distance = spot.boundaryRadius
         let spacing = max(1, spot.radius / 3)
         let outline = HealGeometry.outline(of: spot.path, at: distance, spacing: spacing)
@@ -844,7 +887,7 @@ public enum HealSpotRenderer {
         )
     }
 
-    static func smallAverage(_ raster: HealRaster, at point: PixelPoint, tap: Double) -> SIMD3<Double> {
+    static func smallAverage(_ raster: some HealSurface, at point: PixelPoint, tap: Double) -> SIMD3<Double> {
         let offsets = [(0.0, 0.0), (tap, 0.0), (-tap, 0.0), (0.0, tap), (0.0, -tap)]
         var sum = SIMD3<Double>(repeating: 0)
         for (dx, dy) in offsets {

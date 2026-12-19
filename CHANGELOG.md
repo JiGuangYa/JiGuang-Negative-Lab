@@ -4,6 +4,8 @@
 
 评审报告见 [docs/reviews/2026-12-19-export-editing-raw-orientation-review.md](docs/reviews/2026-12-19-export-editing-raw-orientation-review.md) 的“未修复”与 Codex 审查的后续建议。
 
+- 修复：大图上的除尘点分布很散，或把取样源拖得很远时，预览和导出会占用大量内存，甚至渲染失败。现在只为每处修复和取样所需的区域分配缓冲，不再把中间的整片画面也读进来。旧照片的除尘点照常读取，画面不变。
+
 ## 0.22.0 — 2026-11-22
 
 评审报告见 [docs/reviews/2026-11-22-tone-and-robustness-review.md](docs/reviews/2026-11-22-tone-and-robustness-review.md) 与 [docs/reviews/2026-12-19-export-editing-raw-orientation-review.md](docs/reviews/2026-12-19-export-editing-raw-orientation-review.md)。
