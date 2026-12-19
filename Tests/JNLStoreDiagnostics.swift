@@ -1,5 +1,7 @@
 import AppKit
 import CoreGraphics
+import CoreImage
+import Synchronization
 import Foundation
 import ImageIO
 import JNLCore
@@ -71,6 +73,11 @@ struct JNLStoreDiagnostics {
         try await checkPendingAnalysis(root: root, legacy: false)
         try await checkPendingAnalysis(root: root, legacy: true)
         try checkMacTestPaths()
+        try checkBitmapSeams()
+        try await checkHealInterruption(root: root)
+        try await checkFailedHealRead(root: root)
+        try await checkDegradedPreview(root: root, image: images[0])
+        try await checkLensCorrection(root: root)
         try await checkRequiredRenderSteps(root: root, image: images[0])
         try await checkLibraryLock(root: root, image: images[0])
         try await checkBackupWarning(root: root, image: images[0])
@@ -1065,7 +1072,7 @@ struct JNLStoreDiagnostics {
 
     // A single uncompressed RGGB strip with an asymmetric light gradient.
     // Only the orientation tag changes between files.
-    private static func writeDNG(in folder: URL, flag: Int) throws -> URL {
+    private static func writeDNG(in folder: URL, flag: Int, lensCorrection: Bool = false) throws -> URL {
         let url = folder.appendingPathComponent("strip-\(flag).dng")
         let width = 768, height = 512
         func bytes<T: FixedWidthInteger>(_ value: T) -> Data {
@@ -1099,6 +1106,17 @@ struct JNLStoreDiagnostics {
         entries.append((50721, 10, 9, matrix))
         entries.append((50728, 5, 3, (0..<6).reduce(into: Data()) { data, _ in data += bytes(UInt32(1)) }))
         short(50778, 21)
+        if lensCorrection {
+            // OpcodeList3 carries a big-endian WarpRectilinear even in a little-endian DNG.
+            var warp = Data()
+            for word: UInt32 in [1, 1, 0x01030000, 0, 68, 1] {
+                withUnsafeBytes(of: word.bigEndian) { warp.append(contentsOf: $0) }
+            }
+            for value in [1.0, -0.08, 0, 0, 0, 0, 0.5, 0.5] {
+                withUnsafeBytes(of: value.bitPattern.bigEndian) { warp.append(contentsOf: $0) }
+            }
+            entries.append((51022, 7, warp.count, warp))
+        }
 
         var data = Data([73, 73, 42, 0, 8, 0, 0, 0]) + bytes(UInt16(entries.count))
         let start = data.count + entries.count * 12 + 4
@@ -1735,6 +1753,259 @@ struct JNLStoreDiagnostics {
     }
 
     @MainActor
+    private static func checkHealInterruption(root: URL) async throws {
+        let folder = root.appendingPathComponent("heal-interruption")
+        let exports = folder.appendingPathComponent("exports")
+        try FileManager.default.createDirectory(at: exports, withIntermediateDirectories: true)
+        let image = try writeSampleNegative(to: folder.appendingPathComponent("dense.png"), width: 1_536, height: 1_024)
+        var photo = FilmAsset(url: image)
+        photo.adjustments.healSpots = (0..<96).map { i in
+            let point = NormalizedPoint(x: (Double(i % 12) + 0.5) / 12, y: (Double(i / 12) + 0.5) / 8)
+            return HealSpot(points: [point], radius: 0.02, source: .center, mode: .clone)
+        }
+        let pipeline = ImagePipeline()
+        let output = exports.appendingPathComponent("cancelled.jpg")
+        for exporting in [false, true] {
+            let visited = Mutex(0)
+            let task = Task {
+                try await ImagePipeline.$beforeHealSpot.withValue({
+                    if visited.withLock({ $0 += 1; return $0 == 3 }) {
+                        withUnsafeCurrentTask { $0?.cancel() }
+                    }
+                }) {
+                    if exporting {
+                        try await pipeline.export(asset: photo, to: output)
+                    } else {
+                        _ = try await pipeline.preview(for: photo)
+                    }
+                }
+            }
+            do {
+                try await task.value
+                throw StoreDiagnosticFailure.failed("密集除尘未取消")
+            } catch is CancellationError {}
+            let cached = await pipeline.hasPreviewRepairs
+            let files = try FileManager.default.contentsOfDirectory(atPath: exports.path)
+            try require(visited.withLock { $0 } == 3 && !cached && files.isEmpty,
+                        "取消后仍处理了 \(visited.withLock { $0 }) 个点，缓存 \(cached)，文件 \(files)")
+            try checkNoExportFragments(exports)
+        }
+        let complete = try await pipeline.preview(for: photo)
+        let fresh = try await ImagePipeline().preview(for: photo)
+        let cached = await pipeline.hasPreviewRepairs
+        try require(cached && samePixels(complete.image, fresh.image), "取消后重试的除尘像素或缓存不正确")
+        photo.isConverted = true
+        let store = try await openLibrary(at: folder, assets: [photo])
+        store.exportSelection()
+        ImagePipeline.$beforeHealSpot.withValue({ withUnsafeCurrentTask { $0?.cancel() } }) {
+            store.enqueueExportDraft()
+        }
+        try await waitUntil("取消队列除尘") { store.exportJobs.first?.status.isFinished == true }
+        let job = try requireValue(queueOnDisk(folder).jobs.first, "取消后队列缺失")
+        let files = try FileManager.default.contentsOfDirectory(atPath: exports.path)
+        try require(job.status == .cancelled && files.isEmpty, "取消后队列状态错误或遗留导出文件")
+        try checkNoExportFragments(exports)
+        print("✓ 密集除尘预览和导出在第 3/96 个修复点取消，无缓存和残留，重试像素一致")
+    }
+
+    @MainActor
+    private static func checkFailedHealRead(root: URL) async throws {
+        let folder = root.appendingPathComponent("failed-heal-read")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let image = try writeSampleNegative(to: folder.appendingPathComponent("read.png"), width: 1_024, height: 256)
+        let original = FilmAsset(url: image, isConverted: true)
+        var edited = original
+        edited.adjustments.healSpots = [HealSpot(points: [.init(x: 0.1, y: 0.5)], radius: 0.08,
+                                                 source: .init(x: 0.9, y: 0.5), mode: .clone)]
+        let pipeline = ImagePipeline()
+        let unhealed = try await pipeline.preview(for: original)
+        try await ImagePipeline.$failedHealRead.withValue(2) {
+            let degraded = try await pipeline.preview(for: edited)
+            let cached = await pipeline.hasPreviewRepairs
+            try require(!cached && samePixels(degraded.image, unhealed.image), "读取失败应整张退回未修复预览且不缓存")
+            let output = folder.appendingPathComponent("failed.tif")
+            let reason: String
+            do {
+                try await pipeline.export(asset: edited, to: output, recipe: .archivalTIFF)
+                throw StoreDiagnosticFailure.failed("读取失败仍导出")
+            } catch let error as ImagePipelineError {
+                reason = error.localizedDescription
+            }
+            try require(reason.contains("除尘读取") && !FileManager.default.fileExists(atPath: output.path),
+                        "除尘读取失败后未点名或写出了文件")
+            let store = try await openLibrary(at: folder, assets: [edited])
+            store.exportSelection()
+            store.enqueueExportDraft()
+            try await waitUntil("除尘读取失败入队") { store.exportJobs.first?.status.isFinished == true }
+            let job = try requireValue(queueOnDisk(folder).jobs.first, "读取失败后队列缺失")
+            try require(job.status == .failed && job.failureMessage == reason
+                        && !FileManager.default.fileExists(atPath: job.destinationURL.path), "未保存除尘读取失败原因")
+            try checkNoExportFragments(job.destinationURL.deletingLastPathComponent())
+        }
+        let retried = try await pipeline.preview(for: edited)
+        let fresh = try await ImagePipeline().preview(for: edited)
+        try require(!samePixels(retried.image, unhealed.image) && samePixels(retried.image, fresh.image),
+                    "除尘读取恢复后没有重新计算修复")
+        print("✓ 第 2 批除尘读取失败不缓存、不写成品，队列保留原因，恢复后逐位一致")
+    }
+
+    @MainActor
+    private static func checkBitmapSeams() throws {
+        let w = 1_536, h = 256
+        let space = CGColorSpace(name: CGColorSpace.linearSRGB)!
+        let context = CIContext(options: [.workingColorSpace: space, .cacheIntermediates: false])
+        var input = HealRaster(width: w, height: h, pixels: [Float](repeating: 1, count: w * h * 4))
+        for i in 0..<(w * h / 2) {
+            for channel in 0..<3 { input.pixels[i * 4 + channel] = 0 }
+        }
+        func image(_ raster: HealRaster) -> CIImage {
+            CIImage(bitmapData: raster.pixels.withUnsafeBytes { Data($0) }, bytesPerRow: w * 16,
+                    size: CGSize(width: w, height: h), format: .RGBAf, colorSpace: space)
+                .transformed(by: CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: CGFloat(h)))
+        }
+        let spot = HealSpot(
+            points: [.init(x: 0.0625, y: 0.3125), .init(x: 0.9375, y: 0.3125)],
+            radius: 0.046875, source: .init(x: 0.0625, y: 0.8125), feather: 0, mode: .clone
+        )
+        var reference = input
+        HealSpotRenderer.apply(spot.pixelSpot(imageWidth: w, imageHeight: h), to: &reference)
+        var usage = HealBufferUsage()
+        let healed = try ImagePipeline.$forceBitmapPatches.withValue(true) {
+            try ImagePipeline().healed(image(input), spots: [spot], observeBuffers: { usage = $0 })
+        }
+        try require(usage.patches > 1, "笔迹须跨过多个位图补丁")
+        func pixels(_ image: CIImage, _ transform: CGAffineTransform) -> [UInt8] {
+            var data = [UInt8](repeating: 0, count: w * h * 4)
+            context.render(image.transformed(by: transform), toBitmap: &data, rowBytes: w * 4,
+                           bounds: image.extent, format: .RGBA8, colorSpace: space)
+            return data
+        }
+        let translation = CGAffineTransform(translationX: 0.375, y: 0.375)
+        for transform in [CGAffineTransform.identity, translation, translation.rotated(by: 0.013)] {
+            let actual = pixels(healed, transform), expected = pixels(image(reference), transform)
+            var missing = 0, maximum = 0
+            for i in actual.indices {
+                if i.isMultiple(of: 4), expected[i] == 255 && actual[i] < 128 { missing += 1 }
+                maximum = max(maximum, abs(Int(actual[i]) - Int(expected[i])))
+            }
+            let tolerance = transform.b == 0 ? 0 : 1
+            try require(missing == 0 && maximum <= tolerance, "位图除尘接缝：漏 \(missing) px，最大差 \(maximum)")
+        }
+        print("✓ 跨 \(usage.patches) 个位图补丁的白色笔迹在平移和旋转后没有接缝")
+    }
+
+    @MainActor
+    private static func checkDegradedPreview(root: URL, image: URL) async throws {
+        let folder = root.appendingPathComponent("degraded-flat")
+        var pixels = [Float](repeating: 0.5, count: 96 * 64 * 4)
+        for i in 0..<(96 * 64) {
+            for channel in 0..<3 { pixels[i * 4 + channel] += Float(i % 96) / 500 }
+        }
+        let profile = try FlatFieldCalibrator.build(
+            linearRGBA: pixels, width: 96, height: 64, sourceFilename: "gradient.png",
+            sourcePixelWidth: 96, sourcePixelHeight: 64
+        )
+        var old = FilmAnalysis.fallback
+        old.sourceFlatFieldRevision = profile.renderRevision
+        old.aperture = .init(x: 0.25, y: 0.25, width: 0.5, height: 0.5)
+        var photo = FilmAsset(url: image, isConverted: true, filmAnalysis: old)
+        photo.adjustments.preserveSprockets = false
+        let pending = FilmAsset(url: image, filename: "pending.png")
+        let reference = try await ImagePipeline().preview(for: photo, forceAnalysis: true)
+        let aperture = try requireValue(reference.analysis?.effectiveAperture, "缺少未校正的画幅")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let library = folder.appendingPathComponent("library.json")
+        configureEnvironment(root: folder, library: library)
+        let roll = FilmRoll(name: "降级", flatFieldProfile: profile, assets: [photo, pending])
+        try JSONEncoder().encode([roll]).write(to: library)
+        let store = try await PipelineKernels.$unavailableFunction.withValue("jnlFlatField") {
+            let store = LibraryStore()
+            try await waitUntil("初始预览") { store.previewAssetID == photo.id && !store.isRendering }
+            await store.renderSelectedPreview(forceAnalysis: true)
+            let mapper = store.previewCoordinateMapper
+            let size = store.previewImage?.size
+            try require(mapper.sourceViewport == aperture && aperture != old.aperture
+                        && size == CGSize(width: reference.image.width, height: reference.image.height),
+                        "降级预览映射未使用实际裁剪的画幅")
+            let point = NormalizedPoint(x: aperture.x + 0.2 * aperture.width, y: aperture.y + 0.7 * aperture.height)
+            let display = mapper.displayPoint(forSourcePoint: point)
+            let back = mapper.sourcePoint(forDisplayPoint: display)
+            try require(abs(display.x - 0.2) < 1e-8 && abs(display.y - 0.3) < 1e-8
+                        && abs(point.x - back.x) < 1e-8 && abs(point.y - back.y) < 1e-8, "降级坐标往返错误")
+            await store.loadThumbnail(for: photo)
+            let thumb = try requireValue(
+                store.thumbnails[photo.id]?.cgImage(forProposedRect: nil, context: nil, hints: nil), "缺少降级缩略图"
+            )
+            try require(!store.thumbnailIsCurrent(for: photo) && samePixels(thumb, reference.image),
+                        "降级缩略图应按实际画幅显示且不作为正常平场命中")
+            store.startBatchConversion()
+            try await waitUntil("降级批处理") { !store.isBatchRunning }
+            try require(store.flushPendingSave(), "降级图库未保存")
+            let saved = try savedAssets(in: folder)
+            try require(saved[0].filmAnalysis == old, "降级分析覆盖了已保存的平场分析")
+            try require(!saved[1].isConverted && store.statusMessage.contains("平场"), "降级去色罩未报告失败")
+            return store
+        }
+        await store.loadThumbnail(for: photo)
+        let actual = try requireValue(store.thumbnails[photo.id]?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                                      "恢复平场后缺少缩略图")
+        let fresh = try await ImagePipeline().thumbnail(for: photo, flatFieldProfile: profile)
+        try require(store.thumbnailIsCurrent(for: photo) && samePixels(actual, fresh)
+                    && !samePixels(reference.image, fresh), "恢复平场后仍显示降级缩略图")
+        try await PipelineKernels.$unavailableFunction.withValue("jnlFlatField") {
+            let manual = NormalizedRect(x: 0.2, y: 0.2, width: 0.6, height: 0.6)
+            store.setManualAperture(manual)
+            try require(store.flushPendingSave(), "降级手动画幅未保存")
+            let edited = try savedAssets(in: folder)[0]
+            var expected = old
+            expected.setManualAperture(manual)
+            try require(edited.filmAnalysis == expected, "手动画幅不应把临时分析写入图库")
+            await store.renderSelectedPreview()
+        }
+        print("✓ 平场降级预览按实际画幅映射，原分析保留，批处理报告失败，恢复后重建缩略图")
+    }
+
+    @MainActor
+    private static func checkLensCorrection(root: URL) async throws {
+        let url = try writeDNG(in: root, flag: 1, lensCorrection: true)
+        let raw = try requireValue(CIRAWFilter(imageURL: url), "无法读取镜头校正 DNG")
+        try require(raw.isLensCorrectionSupported && raw.isLensCorrectionEnabled, "合成 DNG 的镜头校正未默认开启")
+        let reads = Mutex(0)
+        let pipeline = ImagePipeline { _ in reads.withLock { $0 += 1 } }
+        var photo = await pipeline.importSources([url])[0]
+        photo.adjustments.healSpots = [
+            HealSpot(points: [.init(x: 0.12, y: 0.2)], radius: 0.09,
+                     source: .init(x: 0.8, y: 0.7), mode: .clone)
+        ]
+        let profile = try await pipeline.makeFlatFieldProfile(from: url)
+        let output = root.appendingPathComponent("lens.tif")
+        try await PipelineKernels.$unavailableFunction.withValue("jnlHealBackground") {
+            try await pipeline.export(asset: photo, to: output, recipe: .archivalTIFF)
+        }
+        let file = try requireValue(CGImageSourceCreateWithURL(output as CFURL, nil), "缺少镜头校正导出")
+        try require(CGImageSourceCreateImageAtIndex(file, 0, nil) != nil, "镜头校正 RAW 不需要除尘背景内核")
+        for size: CGFloat in [1_800, 4_096] {
+            for (flat, failed, reuse) in [(false, false, false), (true, true, false), (false, false, true),
+                                           (true, false, false), (true, true, false), (true, false, true)] {
+                let count = reads.withLock { $0 }
+                try await PipelineKernels.$unavailableFunction.withValue(failed ? "jnlFlatField" : nil) {
+                    func render(_ renderer: ImagePipeline) async throws -> CGImage {
+                        let field = flat ? profile : nil
+                        if size > 2_000 {
+                            return try await renderer.detailPreview(for: photo, flatFieldProfile: field, maxDimension: size)
+                        }
+                        return try await renderer.preview(for: photo, flatFieldProfile: field, maxDimension: size).image
+                    }
+                    let actual = try await render(pipeline), fresh = try await render(ImagePipeline())
+                    try require(samePixels(actual, fresh), "镜头校正、平场降级切换后除尘像素与冷渲染不同")
+                    try require(reads.withLock { $0 } == count + (reuse ? 0 : 1), "降级修复不应读写缓存")
+                }
+            }
+        }
+        print("✓ 镜头校正 DNG 无需除尘背景，交替平场降级的预览和高清预览均与冷渲染逐位一致")
+    }
+
+    @MainActor
     private static func checkRequiredRenderSteps(root: URL, image: URL) async throws {
         let profile = try FlatFieldCalibrator.build(
             linearRGBA: Array(repeating: 0.5, count: 96 * 64 * 4), width: 96, height: 64,
@@ -1760,9 +2031,12 @@ struct JNLStoreDiagnostics {
         let cases = [
             ("jnlNeutralWhiteBalance", "白平衡"), ("jnlThreeWayGrade", "调色"),
             ("jnlNegative", "显影"), ("jnlFilmEdge", "片边"), ("jnlLocalTone", "局部调整"),
-            ("jnlSkinProtection", "肤色保护"), ("jnlFlatField", "平场"), ("jnlHealBackground", "除尘")
+            ("jnlSkinProtection", "肤色保护"), ("jnlFlatField", "平场"), ("jnlHealBackground", "除尘背景"),
+            ("jnlHealReplace", "除尘合成")
         ]
         for (name, label) in cases {
+            var edited = edited
+            if name == "jnlHealReplace" { edited.adjustments.straightenDegrees = 1.5 }
             try await PipelineKernels.$unavailableFunction.withValue(name) {
                 let pipeline = ImagePipeline()
                 let flat = name == "jnlFlatField" ? profile : nil
@@ -1787,6 +2061,13 @@ struct JNLStoreDiagnostics {
                     try require((1..<preview.width).contains { memcmp(middle, middle + $0 * stride, stride) != 0 },
                                 "\(label)失败后预览不应空白")
                 }
+                if name == "jnlHealReplace" {
+                    var native = edited
+                    native.adjustments.straightenDegrees = nil
+                    let file = root.appendingPathComponent("native.tif")
+                    try await pipeline.export(asset: native, to: file, recipe: .archivalTIFF)
+                    try require(CGImageSourceCreateWithURL(file as CFURL, nil) != nil, "原尺寸除尘不依赖重采样合成")
+                }
                 let unused = name == "jnlNegative" ? FilmAsset(url: image) : neutral
                 _ = try await pipeline.export(asset: unused, to: output)
                 let source = try requireValue(CGImageSourceCreateWithURL(output as CFURL, nil), "未写出\(label)对照图")
@@ -1809,7 +2090,7 @@ struct JNLStoreDiagnostics {
                 try checkNoExportFragments(job.destinationURL.deletingLastPathComponent())
             }
         }
-        print("✓ 必需的 8 个渲染步骤失败时导出和队列均拒绝写出，预览可用，未使用的步骤不阻止导出")
+        print("✓ 必需的 9 个渲染步骤失败时导出和队列均拒绝写出，预览可用，未使用的步骤不阻止导出")
     }
 
     @MainActor

@@ -270,6 +270,8 @@ final class LibraryStore {
     var metadata = ImageMetadata()
     var filmBase = FilmBaseColor.fallback
     var filmAnalysis: FilmAnalysis?
+    private var previewAnalysisIsTemporary = false
+    private var renderedAperture: NormalizedRect?
     var showFilmAnalysisOverlay = false
     var isEditingFilmAperture = false {
         // Aperture editing shows the level frame; entering or leaving it
@@ -658,7 +660,7 @@ final class LibraryStore {
         let adjustments = selectedAsset?.adjustments ?? .neutral
         let geometry = renderedPreviewGeometry
         let viewport: NormalizedRect
-        if geometry.showsApertureOnly, let aperture = effectiveFilmAperture {
+        if geometry.showsApertureOnly, let aperture = renderedAperture {
             viewport = aperture
         } else {
             viewport = NormalizedRect(x: 0, y: 0, width: 1, height: 1)
@@ -2579,6 +2581,19 @@ final class LibraryStore {
         statusMessage = filmAnalysis?.isManuallyAdjusted == true ? "手动画幅已保存" : "保持自动画幅"
     }
 
+    // Keep user edits, never the measurements of a fallback preview.
+    private func apertureAnalysisToSave(_ analysis: FilmAnalysis, for asset: FilmAsset) -> FilmAnalysis? {
+        guard previewAnalysisIsTemporary, previewAssetID == asset.id else { return analysis }
+        var saved = asset.filmAnalysis
+        if saved == nil, analysis.manualAperture != nil {
+            saved = .fallback
+            saved?.version = FilmAnalysis.pendingSourceVersion
+        }
+        saved?.manualAperture = analysis.manualAperture
+        if asset.adjustments.resolvedNegativeConversionMethod == .densityV1 { saved?.densityStatistics = nil }
+        return saved
+    }
+
     func setManualAperture(_ aperture: NormalizedRect) {
         guard previewShowsSelectedPhoto else { return }
         guard
@@ -2603,8 +2618,9 @@ final class LibraryStore {
         isShowingOriginal = false
         showFilmAnalysisOverlay = true
         isEditingFilmAperture = true
+        let saved = apertureAnalysisToSave(analysis, for: asset)
         mutateAsset(asset.id) { storedAsset in
-            storedAsset.filmAnalysis = analysis
+            storedAsset.filmAnalysis = saved
             storedAsset.isEdited = true
         }
         statusMessage = "正在应用手动画幅…"
@@ -2651,8 +2667,9 @@ final class LibraryStore {
         filmAnalysis = analysis
         isEditingFilmAperture = false
         showFilmAnalysisOverlay = true
+        let saved = apertureAnalysisToSave(analysis, for: asset)
         mutateAsset(asset.id) { storedAsset in
-            storedAsset.filmAnalysis = analysis
+            storedAsset.filmAnalysis = saved
             storedAsset.isEdited = true
         }
         statusMessage = "正在恢复自动画幅…"
@@ -3094,6 +3111,7 @@ final class LibraryStore {
 
     private func runBatchConversion(ids: [UUID]) async {
         var failures = 0
+        var missingStep: String?
 
         for (index, id) in ids.enumerated() {
             if Task.isCancelled { break }
@@ -3112,11 +3130,15 @@ final class LibraryStore {
                     rollDensityReference: renderedRollDensityReference(for: asset)
                 )
                 if Task.isCancelled { break }
+                if let step = frame.missingStep {
+                    missingStep = missingStep ?? step
+                    throw ImagePipelineError.missingRenderStep(step)
+                }
                 mutateAsset(id) { storedAsset in
                     storedAsset.isConverted = true
                     storedAsset.isEdited = true
                     storedAsset.adjustments.negativeConversionMethod = .densityV1
-                    storedAsset.filmAnalysis = frame.analysis
+                    storedAsset.filmAnalysis = frame.analysisToSave
                 }
                 // Debounced, so a long batch still writes rarely, but
                 // quitting mid-batch keeps the frames already converted.
@@ -3125,7 +3147,7 @@ final class LibraryStore {
                     var renderedAsset = asset
                     renderedAsset.isConverted = true
                     renderedAsset.isEdited = true
-                    renderedAsset.filmAnalysis = frame.analysis
+                    renderedAsset.filmAnalysis = frame.analysisToSave
                     if thumbnailFingerprint(for: renderedAsset) == thumbnailFingerprint(for: storedAsset) {
                         cacheThumbnail(frame.image, for: storedAsset)
                     } else {
@@ -3151,7 +3173,8 @@ final class LibraryStore {
         if wasCancelled {
             completionMessage = "已取消，已处理 \(completed) 张"
         } else if failures > 0 {
-            completionMessage = "批量处理完成，\(failures) 张失败"
+            let reason = missingStep.map { "，无法应用\($0)，请恢复后重试" } ?? ""
+            completionMessage = "批量处理完成，\(failures) 张失败" + reason
         } else {
             completionMessage = "已批量去色罩 \(completed) 张"
         }
@@ -3486,23 +3509,25 @@ final class LibraryStore {
                 isCropFrame: variant.isCropFrame,
                 crop: frame.crop
             )
+            renderedAperture = frame.analysis?.effectiveAperture
             histogram = frame.histogram
             filmBase = frame.filmBase
             metadata = metadataValue
             if !isShowingOriginal {
+                previewAnalysisIsTemporary = frame.missingStep != nil
                 filmAnalysis = frame.analysis
                 previewDensityBase = frame.analysis.map {
                     DensityDevelopmentProfile(
                         analysis: $0,
                         calibration: asset.adjustments.densityCalibration,
-                        sourceFlatFieldRevision: flatField?.effectiveRenderRevision,
+                        sourceFlatFieldRevision: $0.sourceFlatFieldRevision,
                         rollReference: rollReference
                     ).baseLinear
                 }
                 // Persist the analysis only while the inputs it was derived
                 // from are unchanged; an undo, re-analysis or aperture edit
                 // made during the render wins. Tone edits do not matter.
-                if let analysis = frame.analysis,
+                if let analysis = frame.analysisToSave,
                    asset.filmAnalysis != analysis,
                    let current = self.asset(withID: asset.id),
                    current.filmAnalysis == asset.filmAnalysis,
@@ -3516,7 +3541,11 @@ final class LibraryStore {
                 }
                 // A temporary editing variant or a changed input must never
                 // label the wrong pixels with the current fingerprint.
-                if let analysis = frame.analysis { renderedFingerprint.analysis = analysis }
+                if let step = frame.missingStep {
+                    statusMessage = "预览未应用\(step)，请恢复后重试"
+                    return
+                }
+                if let analysis = frame.analysisToSave { renderedFingerprint.analysis = analysis }
                 if renderAsset == asset, let current = self.asset(withID: asset.id),
                    renderedFingerprint == thumbnailFingerprint(for: current) {
                     cacheThumbnail(frame.thumbnail, for: current)
@@ -3631,7 +3660,7 @@ final class LibraryStore {
                 // conversion does, so roll-level anchors do not depend on
                 // which photos were opened. The selected photo's preview owns
                 // its own, higher-resolution analysis.
-                if let analysis = frame.analysis,
+                if let analysis = frame.analysisToSave,
                    analysis != currentAsset.filmAnalysis,
                    assetID != selectedAssetID,
                    latestAsset.filmAnalysis == currentAsset.filmAnalysis,
@@ -3650,7 +3679,7 @@ final class LibraryStore {
                         return
                     }
                 } else if thumbnailFingerprint(for: latestAsset) == fingerprint {
-                    cacheThumbnail(frame.image, for: latestAsset)
+                    cacheThumbnail(frame.image, for: latestAsset, fallback: frame.missingStep != nil)
                     return
                 }
                 // The photo changed while rendering. Drop this materialized
@@ -3678,11 +3707,13 @@ final class LibraryStore {
         }
     }
 
-    private func cacheThumbnail(_ image: CGImage, for asset: FilmAsset) {
+    private func cacheThumbnail(_ image: CGImage, for asset: FilmAsset, fallback: Bool = false) {
+        // Display a fallback until the next request, but never displace a complete render.
+        if fallback && thumbnailIsCurrent(for: asset) { return }
         assert(max(image.width, image.height) <= 240)
         if pendingThumbnailID == asset.id { pendingThumbnailID = nil }
         thumbnails[asset.id] = NSImage(cgImage: image, size: .zero)
-        thumbnailFingerprints[asset.id] = thumbnailFingerprint(for: asset)
+        thumbnailFingerprints[asset.id] = fallback ? nil : thumbnailFingerprint(for: asset)
         touchThumbnail(asset.id)
         while thumbnailRecency.count > thumbnailCacheLimit {
             let evicted = thumbnailRecency.removeFirst()
@@ -5512,7 +5543,7 @@ extension LibraryStore {
     /// zoomed preview shows real detail instead of an upscaled preview.
     func requestDetailPreview(targetLongEdge: CGFloat) {
         guard let asset = selectedAsset,
-              let preview = previewImage,
+              let preview = previewImage, isShowingOriginal || !previewAnalysisIsTemporary,
               !isSourceMissing(asset),
               !isSpatialEditing || spatialEditingMode == .healSpots,
               !isEditingFilmAperture
@@ -5543,7 +5574,7 @@ extension LibraryStore {
                     colorLook: look,
                     flatFieldProfile: flatField,
                     rollDensityReference: rollReference,
-                    maxDimension: target
+                    maxDimension: target, allowFallback: false
                 )
                 guard !Task.isCancelled,
                       generation == detailPreviewGeneration,

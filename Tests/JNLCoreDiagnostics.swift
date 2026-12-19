@@ -2651,7 +2651,7 @@ struct JNLCoreDiagnostics {
                 HealSpotRenderer.apply(cluster.spots, to: &legacy)
             }
             try require(legacy.pixels != input.pixels, "除尘对照组未改变像素")
-            let result = autoreleasepool { pipeline.healed(image, spots: spots) }
+            let result = try autoreleasepool { try pipeline.healed(image, spots: spots) }
             var actual = [Float](repeating: 0, count: w * h * 4)
             context.render(result, toBitmap: &actual, rowBytes: w * 16, bounds: image.extent, format: .RGBAf, colorSpace: space)
             for y in 0..<h {
@@ -2703,7 +2703,7 @@ struct JNLCoreDiagnostics {
             var reference = input
             HealSpotRenderer.apply(repairs.map { $0.pixelSpot(imageWidth: w, imageHeight: h) }, to: &reference)
             try require(reference.pixels != input.pixels, "半透明除尘对照未改变像素")
-            let output = pipeline.healed(image, spots: repairs, resampling: false)
+            let output = try pipeline.healed(image, spots: repairs, resampling: false)
             var pixels = [Float](repeating: 0, count: w * h * 4)
             context.render(output, toBitmap: &pixels, rowBytes: w * 16, bounds: image.extent, format: .RGBAf, colorSpace: space)
             for y in 0..<h {
@@ -2713,7 +2713,7 @@ struct JNLCoreDiagnostics {
                 }
             }
             let identity = repairs.map { HealSpot(points: [$0.anchor], source: $0.anchor, mode: .clone) }
-            let moved = shifted(pipeline.healed(image, spots: identity))
+            let moved = shifted(try pipeline.healed(image, spots: identity))
             let error = zip(original, moved).map { abs(Int($0) - Int($1)) }.max() ?? 0
             try require(error <= 1, "亚像素变换后除尘页边缘或细节异常（最大差 \(error)）")
         }
@@ -2742,7 +2742,7 @@ struct JNLCoreDiagnostics {
         for dense in [false, true] {
             let spots = (dense ? RenderFixtures.scatteredSpots() : []) + [spot]
             var usage = HealBufferUsage()
-            let result = pipeline.healed(
+            let result = try pipeline.healed(
                 source, spots: spots, input: .raw(lensCorrection: false, preview: true),
                 observeBuffers: { usage = $0 }
             )
@@ -2772,7 +2772,7 @@ struct JNLCoreDiagnostics {
         }
         var usage = HealBufferUsage()
         let start = Date()
-        let healed = pipeline.healed(image, spots: spots, observeBuffers: { usage = $0 })
+        let healed = try pipeline.healed(image, spots: spots, observeBuffers: { usage = $0 })
         let result = healed.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
         let w = Int(result.extent.width), h = Int(result.extent.height)
         var pixels = [UInt8](repeating: 0, count: w * h * 4)
