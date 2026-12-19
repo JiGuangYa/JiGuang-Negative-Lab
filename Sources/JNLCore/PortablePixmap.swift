@@ -174,6 +174,7 @@ public enum PortablePixmap {
     }
 
     private static func scaled(_ value: UInt8, maximum: Int) -> UInt8 {
-        UInt8((Int(value) * 255 + maximum / 2) / maximum)
+        // A sample above the declared maximum is invalid input, not a trap.
+        UInt8(min(255, (Int(value) * 255 + maximum / 2) / maximum))
     }
 }

@@ -95,7 +95,7 @@ struct LocalAdjustmentTests {
     func maskedToneAndSkinProtection() {
         let adjustment = RadialLocalAdjustment(
             mask: RadialMask(center: .center, radiusX: 0.3, radiusY: 0.3, feather: 0.5),
-            tone: LocalToneAdjustment(exposure: 1, temperature: -0.5)
+            tone: LocalToneAdjustment(exposure: 1, temperature: -0.5, exposureModel: nil)
         )
         let skin = RGBValue(red: 0.72, green: 0.45, blue: 0.32)
         let outside = LocalAdjustmentProcessor.apply(
@@ -122,6 +122,103 @@ struct LocalAdjustmentTests {
         #expect(SkinToneProtection.confidence(
             for: RGBValue(red: 0.18, green: 0.32, blue: 0.82)
         ) < 0.05)
+    }
+
+    @Test("Skin protection attenuates encoded color edits after linear exposure")
+    func linearLocalSkinProtection() {
+        let skin = RGBValue(red: 0.72, green: 0.45, blue: 0.32)
+        let tone = LocalToneAdjustment(exposure: 1, contrast: 0.2, temperature: -0.5, tint: 0.4)
+        let output = LocalAdjustmentProcessor.apply(
+            to: skin, at: .center, adjustments: [RadialLocalAdjustment(tone: tone)], skinProtection: 0.7
+        )
+        let weight = 1 - 0.7 * SkinToneProtection.confidence(for: skin)
+        let warmth = -0.5 * weight * 0.12
+        let magenta = 0.4 * weight * 0.08
+        func expected(_ channel: Double) -> Double {
+            (encodeExtendedSRGB(decodeExtendedSRGB(channel) * 2) - 0.5) * 1.2 + 0.5
+        }
+        #expect(abs(output.red - (expected(skin.red) + warmth + magenta / 2)) < 1e-12)
+        #expect(abs(output.green - (expected(skin.green) - magenta)) < 1e-12)
+        #expect(abs(output.blue - (expected(skin.blue) - warmth + magenta / 2)) < 1e-12)
+    }
+
+    @Test("Local EV scales linear light, including halfway through the feather")
+    func localExposure() throws {
+        let grey = encodeExtendedSRGB(0.18)
+        let input = RGBValue(red: grey, green: grey, blue: grey)
+        let mask = RadialMask(radiusX: 0.5, feather: 0.5)
+        func render(_ tone: LocalToneAdjustment, at point: NormalizedPoint = .center) -> Double {
+            let output = LocalAdjustmentProcessor.apply(
+                to: input, at: point, adjustments: [RadialLocalAdjustment(mask: mask, tone: tone)]
+            )
+            return decodeExtendedSRGB(output.red)
+        }
+        let legacyJSON = #"{"exposure":1,"contrast":0,"saturation":0,"temperature":0,"tint":0}"#
+        let legacy = try JSONDecoder().decode(LocalToneAdjustment.self, from: Data(legacyJSON.utf8))
+        #expect(legacy.exposureModel == nil)
+        #expect(legacy.resolvedExposureModel == .encodedLegacy)
+        #expect(legacy.exposureRange == -2...2)
+        #expect(legacy.clamped.exposureModel == nil)
+        #expect(LocalToneAdjustment(exposure: -3, exposureModel: nil).clamped.exposure == -2)
+        #expect(abs(render(legacy) - 0.833_106_729_079_802) < 1e-12)
+        #expect(abs(render(LocalToneAdjustment(exposure: 0)) - 0.18) < 1e-12)
+        #expect(abs(render(LocalToneAdjustment(exposure: 1)) - 0.36) < 1e-12)
+        #expect(abs(render(LocalToneAdjustment(exposure: -1)) - 0.09) < 1e-12)
+        #expect(abs(render(LocalToneAdjustment(exposure: 4)) - 2.88) < 1e-12)
+        #expect(abs(render(LocalToneAdjustment(exposure: -4)) - 0.01125) < 1e-12)
+        let halfway = NormalizedPoint(x: 0.875, y: 0.5)
+        #expect(abs(render(LocalToneAdjustment(exposure: 1), at: halfway) - 0.18 * sqrt(2)) < 1e-12)
+    }
+
+    @Test("Local exposure preserves signed extended sRGB between masks")
+    func extendedLocalExposure() {
+        let input = RGBValue(red: encodeExtendedSRGB(1.5), green: encodeExtendedSRGB(-0.12), blue: -0.01)
+        let boost = RadialLocalAdjustment(tone: LocalToneAdjustment(exposure: 1))
+        let undo = RadialLocalAdjustment(tone: LocalToneAdjustment(exposure: -1))
+        let output = LocalAdjustmentProcessor.apply(to: input, at: .center, adjustments: [boost])
+        #expect(abs(decodeExtendedSRGB(output.red) - 3) < 1e-12)
+        #expect(abs(decodeExtendedSRGB(output.green) + 0.24) < 1e-12)
+        #expect(abs(output.blue + 0.02) < 1e-12)
+        let restored = LocalAdjustmentProcessor.apply(to: input, at: .center, adjustments: [boost, undo])
+        #expect(colorDistance(restored, input) < 1e-12)
+        let outside = LocalAdjustmentProcessor.apply(to: input, at: .init(x: 0, y: 0), adjustments: [boost])
+        #expect(outside == input)
+
+        // A later legacy mask floors negative inputs but can pull super-whites back down.
+        let legacy = RadialLocalAdjustment(
+            tone: LocalToneAdjustment(exposure: -1, contrast: -0.5, exposureModel: nil)
+        )
+        let mixed = LocalAdjustmentProcessor.apply(to: input, at: .center, adjustments: [boost, legacy])
+        #expect(abs(mixed.red - (0.25 * encodeExtendedSRGB(3) + 0.25)) < 1e-12)
+        #expect(abs(mixed.green - 0.25) < 1e-12)
+    }
+
+    @Test("Inactive linear masks leave legacy clipping unchanged")
+    func inactiveLinearMasks() {
+        let input = RGBValue(red: 1.2, green: -0.1, blue: 0.5)
+        let legacy = RadialLocalAdjustment(tone: LocalToneAdjustment(exposure: -1, exposureModel: nil))
+        let disabled = RadialLocalAdjustment(isEnabled: false)
+        let neutral = RadialLocalAdjustment(tone: LocalToneAdjustment(exposure: 0))
+        let expected = LocalAdjustmentProcessor.apply(to: input, at: .center, adjustments: [legacy])
+        #expect(expected.red == 0.5)
+        for extra in [disabled, neutral] {
+            let output = LocalAdjustmentProcessor.apply(to: input, at: .center, adjustments: [legacy, extra])
+            #expect(output == expected)
+        }
+    }
+
+    @Test("New mask defaults, exposure bounds and model survive JSON")
+    func localExposurePersistence() throws {
+        let created = RadialLocalAdjustment()
+        #expect(created.tone.exposure == 0.5)
+        #expect(created.tone.exposureRange == -4...4)
+        #expect(created.tone.exposureModel == .linearV1)
+        #expect(LocalToneAdjustment(exposure: 5).clamped.exposure == 4)
+        #expect(LocalToneAdjustment(exposure: -5).clamped.exposure == -4)
+        let data = try JSONEncoder().encode(created)
+        let decoded = try JSONDecoder().decode(RadialLocalAdjustment.self, from: data)
+        #expect(decoded.tone.exposureModel == .linearV1)
+        #expect(decoded == created)
     }
 
     @Test("Skin protection preserves extended creative values")

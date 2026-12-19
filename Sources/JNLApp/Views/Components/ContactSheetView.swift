@@ -92,8 +92,7 @@ struct ContactSheetView: View {
                 index: index + 1,
                 selected: selected,
                 isPrimary: store.selectedAssetID == asset.id,
-                sourceMissing: store.isSourceMissing(asset),
-                load: { [store] in await store.loadThumbnail(for: asset) }
+                sourceMissing: store.isSourceMissing(asset)
             )
         }
         .buttonStyle(.plain)
@@ -119,35 +118,27 @@ struct ContactSheetView: View {
     private func contextMenu(for asset: FilmAsset) -> some View {
         if store.selectedSection == .trash {
             Button("恢复到图库") {
-                Task {
-                    await ensureSelected(asset)
-                    store.restoreSelectionFromTrash()
-                }
+                ensureSelected(asset)
+                store.restoreSelectionFromTrash()
             }
         } else {
             Button(asset.isFavorite ? "取消收藏" : "收藏") {
-                Task {
-                    await ensureSelected(asset)
-                    store.toggleFavoriteForSelection()
-                }
+                ensureSelected(asset)
+                store.toggleFavoriteForSelection()
             }
             Menu("评分") {
                 ForEach(0...5, id: \.self) { value in
                     Button(value == 0 ? "无评分" : String(repeating: "★", count: value)) {
-                        Task {
-                            await ensureSelected(asset)
-                            store.setRating(value)
-                        }
+                        ensureSelected(asset)
+                        store.setRating(value)
                     }
                 }
             }
             Menu("色标") {
                 ForEach(FilmColorLabel.allCases) { label in
                     Button {
-                        Task {
-                            await ensureSelected(asset)
-                            store.setColorLabel(label)
-                        }
+                        ensureSelected(asset)
+                        store.setColorLabel(label)
                     } label: {
                         Label(label.title, systemImage: label == .none ? "circle.dashed" : "circle.fill")
                     }
@@ -156,16 +147,12 @@ struct ContactSheetView: View {
             }
             Divider()
             Button("拷贝显影设置") {
-                Task {
-                    await store.selectAsset(asset.id)
-                    store.copyAdjustments()
-                }
+                store.selectAssetWithoutWaiting(asset.id)
+                store.copyAdjustments()
             }
             Button("粘贴显影设置") {
-                Task {
-                    await ensureSelected(asset)
-                    store.pasteAdjustments()
-                }
+                ensureSelected(asset)
+                store.pasteAdjustments()
             }
             .disabled(store.adjustmentClipboard == nil)
             Divider()
@@ -176,40 +163,35 @@ struct ContactSheetView: View {
             } else {
                 if !asset.isVirtualFrame {
                     Button("分割长条底片…") {
-                        Task {
-                            await ensureSelected(asset)
-                            store.beginFilmStripSplit()
-                        }
+                        ensureSelected(asset)
+                        store.beginFilmStripSplit()
                     }
                 }
                 Button("在访达中显示") {
-                    Task {
-                        await store.selectAsset(asset.id)
-                        store.revealSelectedOriginal()
-                    }
+                    store.selectAssetWithoutWaiting(asset.id)
+                    store.revealSelectedOriginal()
                 }
                 Button("导出…") {
-                    Task {
-                        await ensureSelected(asset)
-                        store.exportSelection()
-                    }
+                    ensureSelected(asset)
+                    store.exportSelection()
                 }
             }
             Divider()
             Button("移到回收站", role: .destructive) {
-                Task {
-                    await ensureSelected(asset)
-                    store.moveSelectionToTrash()
-                }
+                ensureSelected(asset)
+                store.moveSelectionToTrash()
             }
         }
     }
 
     /// Context-menu actions apply to the whole selection when the clicked
-    /// photo is part of it, otherwise to the clicked photo alone.
-    private func ensureSelected(_ asset: FilmAsset) async {
+    /// photo is part of it, otherwise to the clicked photo alone. The
+    /// selection changes at once and the action follows in the same turn:
+    /// waiting for the clicked photo's preview first let a click on another
+    /// photo meanwhile redirect the action to that one.
+    private func ensureSelected(_ asset: FilmAsset) {
         if !store.selectedAssetIDs.contains(asset.id) {
-            await store.selectAsset(asset.id)
+            store.selectAssetWithoutWaiting(asset.id)
         }
     }
 
@@ -395,15 +377,13 @@ private struct ContactSheetCell: View {
     let selected: Bool
     let isPrimary: Bool
     let sourceMissing: Bool
-    let load: @MainActor () async -> Void
 
     var body: some View {
         VStack(spacing: 5) {
             ThumbnailImageView(
-                assetID: asset.id,
+                asset: asset,
                 sourceMissing: sourceMissing,
-                badgeNegative: !asset.isConverted,
-                load: load
+                badgeNegative: !asset.isConverted
             )
             .aspectRatio(1.34, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))

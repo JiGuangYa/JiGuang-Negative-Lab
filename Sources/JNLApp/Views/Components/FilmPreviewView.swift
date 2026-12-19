@@ -15,6 +15,9 @@ private final class PreviewViewportState {
     /// Read only by pan clamping and the zoom-detail task, never by a view
     /// body, so it is not observed.
     @ObservationIgnored var fittedSize: CGSize = .zero
+    /// The fitted long edge in 64 pt steps. Observed, unlike `fittedSize`:
+    /// a window that grows while zoomed in needs a larger detail render.
+    var fittedLongEdgeStep = 0
 
     /// Keeps the zoomed photo covering its fitted frame so it can never be
     /// dragged or scrolled out of view.
@@ -61,7 +64,11 @@ struct FilmPreviewView: View {
         }
         // Sharper zoom: once the zoom settles, ask for a render whose pixels
         // match what is on screen (bounded in the store); drop it at fit.
-        .task(id: DetailRequest(zoom: viewport.zoomScale, preview: store.previewImage.map(ObjectIdentifier.init))) {
+        .task(id: DetailRequest(
+            zoom: viewport.zoomScale,
+            preview: store.previewImage.map(ObjectIdentifier.init),
+            fittedLongEdgeStep: viewport.fittedLongEdgeStep
+        )) {
             let zoom = viewport.zoomScale
             guard zoom > 1.25 else {
                 store.clearDetailPreview()
@@ -128,30 +135,36 @@ struct FilmPreviewView: View {
                             }
                         }
 
-                        if store.spatialEditingMode == .colorChecker {
-                            ColorCheckerOverlay(canvas: fittedSize, corners: $store.colorCheckerCorners)
-                        }
+                        // Tools draw on, and take their coordinates from, the
+                        // selected photo's own preview; right after a
+                        // selection change the previous photo is still shown.
+                        if store.previewShowsSelectedPhoto {
+                            if store.spatialEditingMode == .colorChecker {
+                                ColorCheckerOverlay(canvas: fittedSize, corners: $store.colorCheckerCorners)
+                            }
 
-                        if store.spatialEditingMode == .straightenLine {
-                            StraightenLineOverlay(canvas: fittedSize) { dx, dy in
-                                store.applyStraightenLine(dx: dx, dy: dy)
+                            if store.spatialEditingMode == .straightenLine {
+                                StraightenLineOverlay(canvas: fittedSize) { dx, dy in
+                                    store.applyStraightenLine(dx: dx, dy: dy)
+                                }
+                            }
+
+                            if store.spatialEditingMode == .healSpots {
+                                HealSpotOverlay(canvas: fittedSize, zoom: viewport.zoomScale)
+                            }
+
+                            if store.spatialEditingMode == .crop, store.renderedPreviewGeometry.isCropFrame {
+                                CropOverlay(canvas: fittedSize)
+                            }
+
+                            if let adjustment = store.selectedLocalAdjustment,
+                               store.spatialEditingMode == .radialMask {
+                                radialMaskGuide(adjustment, canvas: fittedSize)
                             }
                         }
 
-                        if store.spatialEditingMode == .healSpots {
-                            HealSpotOverlay(canvas: fittedSize, zoom: viewport.zoomScale)
-                        }
-
-                        if store.spatialEditingMode == .crop, store.renderedPreviewGeometry.isCropFrame {
-                            CropOverlay(canvas: fittedSize)
-                        }
-
-                        if let adjustment = store.selectedLocalAdjustment,
-                           store.spatialEditingMode == .radialMask {
-                            radialMaskGuide(adjustment, canvas: fittedSize)
-                        }
-
                         if let correction = store.selectedAsset?.adjustments.neutralWhiteBalance,
+                           store.previewShowsSelectedPhoto,
                            store.spatialEditingMode != .radialMask,
                            store.spatialEditingMode != .healSpots,
                            store.spatialEditingMode != .crop {
@@ -159,6 +172,7 @@ struct FilmPreviewView: View {
                         }
 
                         if let asset = store.selectedAsset,
+                           store.previewShowsSelectedPhoto,
                            store.spatialEditingMode != .radialMask,
                            store.spatialEditingMode != .healSpots,
                            store.spatialEditingMode != .crop,
@@ -199,6 +213,8 @@ struct FilmPreviewView: View {
                 .shadow(color: .black.opacity(0.48), radius: 18, y: 7)
                 .onChange(of: fittedSize, initial: true) { _, size in
                     viewport.fittedSize = size
+                    let step = Int((max(size.width, size.height) / 64).rounded(.up))
+                    if viewport.fittedLongEdgeStep != step { viewport.fittedLongEdgeStep = step }
                     viewport.panOffset = viewport.clampedPan(viewport.panOffset)
                     viewport.committedPanOffset = viewport.panOffset
                 }
@@ -240,6 +256,9 @@ struct FilmPreviewView: View {
     }
 
     private func handlePreviewTap(_ location: CGPoint, canvas: CGSize) {
+        // Until the selected photo's own preview is up, the picture on
+        // screen is the previous photo's.
+        guard store.previewShowsSelectedPhoto else { return }
         guard store.spatialEditingMode == .neutralWhiteBalance
                 || store.spatialEditingMode == .densityFilmBase
                 || store.spatialEditingMode == .densityMaximum else { return }
@@ -410,6 +429,8 @@ struct FilmPreviewView: View {
     private var analysisGuideRect: NormalizedRect? {
         guard
             store.showFilmAnalysisOverlay,
+            // Drawn on, and dragged against, this photo's own picture.
+            store.previewShowsSelectedPhoto,
             store.selectedAsset?.adjustments.preserveSprockets == true,
             let analysis = store.filmAnalysis,
             let adjustments = store.selectedAsset?.adjustments
@@ -1071,6 +1092,7 @@ struct FilmPreviewView: View {
 private struct DetailRequest: Equatable {
     var zoom: CGFloat
     var preview: ObjectIdentifier?
+    var fittedLongEdgeStep: Int
 }
 
 /// Delivers scroll-wheel and trackpad scroll events that land on the preview.
@@ -1292,10 +1314,7 @@ private struct HealSpotOverlay: View {
         var path: [CGPoint]
         var source: [CGPoint]
         var radius: CGFloat
-        var origin: HealSpotOrigin
-        var isManualSource: Bool
-        /// False for a proposal that is not rendered yet.
-        var isEnabled: Bool
+        var outline: HealSpotOutline
     }
 
     var body: some View {
@@ -1313,9 +1332,9 @@ private struct HealSpotOverlay: View {
                     shape.path,
                     radius: shape.radius,
                     in: &context,
-                    color: color(for: shape.origin),
+                    color: shape.outline.color,
                     width: 1.2 * unit,
-                    dash: shape.isEnabled ? [] : [3 * unit, 2.5 * unit]
+                    dash: shape.outline.isDashed ? [3 * unit, 2.5 * unit] : []
                 )
             }
             for shape in pending {
@@ -1334,9 +1353,9 @@ private struct HealSpotOverlay: View {
                     selected.path,
                     radius: selected.radius,
                     in: &context,
-                    color: AppTheme.accent,
+                    color: selected.outline.isDashed ? selected.outline.color : AppTheme.accent,
                     width: 2.2 * unit,
-                    dash: selected.isEnabled ? [] : [5 * unit, 3 * unit]
+                    dash: selected.outline.isDashed ? [5 * unit, 3 * unit] : []
                 )
                 if let handle = selected.source.first {
                     // A crosshair, not a dot: a white dot reads as dust.
@@ -1463,9 +1482,7 @@ private struct HealSpotOverlay: View {
                 displayPoint(NormalizedPoint(x: $0.x + offset.x, y: $0.y + offset.y), mapper: mapper)
             },
             radius: CGFloat(radii.x) * canvas.width,
-            origin: spot.origin,
-            isManualSource: spot.isSourceManual,
-            isEnabled: spot.isEnabled
+            outline: HealSpotOutline(spot)
         )
     }
 
@@ -1500,14 +1517,6 @@ private struct HealSpotOverlay: View {
             best = min(best, hypot(point.x - (a.x + t * vx), point.y - (a.y + t * vy)))
         }
         return best
-    }
-
-    private func color(for origin: HealSpotOrigin) -> Color {
-        switch origin {
-        case .manual: .white
-        case .infrared: .cyan
-        case .automatic: .orange
-        }
     }
 
     private func outline(

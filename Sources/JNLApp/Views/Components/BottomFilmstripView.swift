@@ -20,8 +20,7 @@ struct BottomFilmstripView: View {
                                 selected: store.selectedAssetIDs.contains(asset.id),
                                 isPrimary: store.selectedAssetID == asset.id,
                                 asset: asset,
-                                sourceMissing: store.isSourceMissing(asset),
-                                load: { [store] in await store.loadThumbnail(for: asset) }
+                                sourceMissing: store.isSourceMissing(asset)
                             )
                         }
                         .buttonStyle(.plain)
@@ -66,15 +65,13 @@ private struct FilmstripCell: View {
     let isPrimary: Bool
     let asset: FilmAsset
     let sourceMissing: Bool
-    let load: @MainActor () async -> Void
 
     var body: some View {
         VStack(spacing: 3) {
             ThumbnailImageView(
-                assetID: asset.id,
+                asset: asset,
                 sourceMissing: sourceMissing,
-                inset: 2,
-                load: load
+                inset: 2
             )
             .frame(width: 92, height: 66)
             .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))

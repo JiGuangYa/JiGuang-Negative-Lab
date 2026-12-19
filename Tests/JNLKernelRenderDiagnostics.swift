@@ -24,7 +24,10 @@ enum CreativeKernelDiagnostics {
         try RenderFixtures.writeSweepNegative(to: sourceURL)
 
         var creative = FilmAsset(url: sourceURL)
-        RenderFixtures.applyCreativeEdits(to: &creative)
+        try RenderFixtures.applyCreativeEdits(to: &creative)
+        guard let linearMask = try RenderFixtures.linearLocalMask() else {
+            throw Failure(message: "新建蒙版未使用线性曝光")
+        }
         let edits = creative.adjustments
         let look = ColorLook(
             name: "Creative LUT",
@@ -60,6 +63,15 @@ enum CreativeKernelDiagnostics {
                 let edited = try Raster(try await pipeline.preview(for: stage.asset, maxDimension: 900).image)
                 try requireVisibleEdit(stage.name, method: method, from: reference, to: edited)
             }
+
+            // Exercise the model flag through ImagePipeline, not just the kernel.
+            var local = plain
+            local.adjustments.localAdjustments = [linearMask]
+            let linear = try Raster(try await pipeline.preview(for: local, maxDimension: 900).image)
+            try requireVisibleEdit("线性曝光蒙版", method: method, from: reference, to: linear)
+            local.adjustments.localAdjustments?[0].tone.exposureModel = nil
+            let legacy = try Raster(try await pipeline.preview(for: local, maxDimension: 900).image)
+            try requireVisibleEdit("切换局部曝光模型", method: method, from: legacy, to: linear)
 
             // Skin protection only runs after a creative look, and restores
             // the original colour on skin. Compare the look with and without it.

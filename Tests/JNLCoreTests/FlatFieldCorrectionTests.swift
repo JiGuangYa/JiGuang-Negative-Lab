@@ -48,6 +48,103 @@ struct FlatFieldCorrectionTests {
         ))
     }
 
+    @Test("Changing RAW grid coordinates invalidates the saved checksum")
+    func rawGridChecksum() throws {
+        let legacy = try FlatFieldCalibrator.build(
+            linearRGBA: raster(width: 96, height: 64) { _, _ in RGBValue(red: 0.6, green: 0.5, blue: 0.4) },
+            width: 96, height: 64, sourceFilename: "legacy.arw",
+            sourcePixelWidth: 4_000, sourcePixelHeight: 6_000,
+            decodeClass: .rawLinearWithLensCorrectionDisabledV1,
+            captureSignature: FlatFieldCaptureSignature(sourceOrientation: 8)
+        )
+        let data = try JSONEncoder().encode(legacy)
+        var json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(json["rawSourceOrientation"] == nil)
+        json["rawSourceOrientation"] = "sensor"
+        let edited = try JSONDecoder().decode(
+            FlatFieldProfile.self, from: JSONSerialization.data(withJSONObject: json)
+        )
+        #expect(!edited.isValid)
+    }
+
+    @Test("RAW flat fields cross coordinate models only with matching orientation", arguments: 1...8)
+    func rawGridMapping(flag: Int) throws {
+        let pixels = raster(width: 96, height: 64) { x, y in
+            RGBValue(red: 0.45 + x * 0.2, green: 0.33 + y * 0.2, blue: 0.31)
+        }
+        let models: [RAWSourceOrientation?] = [nil, .sensor]
+        for model in models {
+            let profile = try FlatFieldCalibrator.build(
+                linearRGBA: pixels, width: 96, height: 64, sourceFilename: "light.arw",
+                sourcePixelWidth: flag >= 5 ? 4_000 : 6_000, sourcePixelHeight: flag >= 5 ? 6_000 : 4_000,
+                decodeClass: .rawLinearWithLensCorrectionDisabledV1, rawSourceOrientation: model,
+                captureSignature: FlatFieldCaptureSignature(sourceOrientation: flag)
+            )
+            let saved = try JSONDecoder().decode(FlatFieldProfile.self, from: JSONEncoder().encode(profile))
+            #expect(saved == profile)
+            let original = try #require(saved.decodedLog2Gains())
+            #expect(original.first != original.last)
+            for target in models {
+                let rotate = model != target && (flag == 6 || flag == 8)
+                let cells = try #require(saved.decodedLog2Gains(for: target, sourceOrientation: flag))
+                #expect(cells == (rotate ? Array(original.reversed()) : original))
+                if model != target {
+                    #expect(saved.decodedLog2Gains(for: target, sourceOrientation: nil) == nil)
+                    #expect(saved.decodedLog2Gains(for: target, sourceOrientation: 9 - flag) == nil)
+                }
+            }
+        }
+    }
+
+    @Test("Sensor maps compare native sensor axes and the rig, independent of EXIF", arguments: 1...8)
+    func sensorCompatibility(flag: Int) throws {
+        let reference = FlatFieldCaptureSignature(
+            camera: "Camera", cameraSerial: "Body", lens: "Macro", lensSerial: "Lens",
+            focalLengthMM: 90, apertureFNumber: 8, sourceOrientation: flag
+        )
+        let profile = try FlatFieldCalibrator.build(
+            linearRGBA: raster(width: 96, height: 64) { x, y in
+                RGBValue(red: 0.45 + x * 0.2, green: 0.33 + y * 0.2, blue: 0.31)
+            },
+            width: 96, height: 64, sourceFilename: "light.dng",
+            sourcePixelWidth: flag >= 5 ? 4_000 : 6_000, sourcePixelHeight: flag >= 5 ? 6_000 : 4_000,
+            decodeClass: .rawLinearWithLensCorrectionDisabledV1, rawSourceOrientation: .sensor,
+            captureSignature: reference, targetLongEdge: 16
+        )
+        let original = try #require(profile.decodedLog2Gains())
+        func matches(_ candidate: FlatFieldCaptureSignature, width: Int = 6_000, height: Int = 4_000) -> Bool {
+            let swap = (candidate.sourceOrientation ?? 1) >= 5
+            return profile.isCompatible(
+                pixelWidth: swap ? height : width, pixelHeight: swap ? width : height,
+                decodeClass: .rawLinearWithLensCorrectionDisabledV1,
+                rawSourceOrientation: .sensor, captureSignature: candidate
+            )
+        }
+        var candidate = reference
+        for target in 1...8 {
+            candidate.sourceOrientation = target
+            #expect(matches(candidate))
+            #expect(!matches(candidate, width: 4_000, height: 6_000))
+            #expect(!matches(candidate, width: 6_192, height: 4_128))
+            #expect(profile.decodedLog2Gains(for: .sensor, sourceOrientation: target) == original)
+            #expect(profile.isCompatible(
+                pixelWidth: profile.sourcePixelWidth, pixelHeight: profile.sourcePixelHeight,
+                decodeClass: profile.decodeClass, captureSignature: candidate
+            ) == (target == flag))
+        }
+        candidate.sourceOrientation = 9 - flag
+        for key in [\FlatFieldCaptureSignature.camera, \.cameraSerial, \.lens, \.lensSerial] {
+            var changed = candidate
+            changed[keyPath: key] = "different"
+            #expect(!matches(changed))
+        }
+        candidate.focalLengthMM = 110
+        #expect(!matches(candidate))
+        candidate.focalLengthMM = 90
+        candidate.apertureFNumber = 5.6
+        #expect(!matches(candidate))
+    }
+
     @Test("Capture signatures are tolerant of missing metadata but reject rig changes")
     func captureSignatureCompatibility() throws {
         let reference = FlatFieldCaptureSignature(
@@ -451,6 +548,24 @@ struct FlatFieldCorrectionTests {
                 width: 128,
                 height: 96,
                 sourceFilename: "checkerboard-not-flat.tif",
+                sourcePixelWidth: 128,
+                sourcePixelHeight: 96,
+                targetLongEdge: 32
+            )
+        }
+        // Texture in one channel only: pooled with two smooth channels it
+        // used to pass and went into the map as an inverse gain.
+        #expect(throws: FlatFieldCalibrationError.sceneTexture) {
+            try FlatFieldCalibrator.build(
+                linearRGBA: raster(width: 128, height: 96) { x, y in
+                    let gridX = min(31, Int(x * 32))
+                    let gridY = min(23, Int(y * 24))
+                    let red = (gridX + gridY).isMultiple(of: 2) ? 0.2 : 0.6
+                    return RGBValue(red: red, green: 0.34, blue: 0.3)
+                },
+                width: 128,
+                height: 96,
+                sourceFilename: "red-checkerboard-not-flat.tif",
                 sourcePixelWidth: 128,
                 sourcePixelHeight: 96,
                 targetLongEdge: 32

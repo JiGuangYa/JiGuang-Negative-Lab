@@ -228,7 +228,7 @@ struct InspectorView: View {
 
                 VStack(alignment: .leading, spacing: 7) {
                     metadataLine("胶卷", store.selectedAssetRoll?.name ?? "—")
-                    metadataLine("型号", store.selectedAssetRoll?.filmStock ?? "—")
+                    metadataLine("型号", store.selectedAssetRoll.map { $0.filmStock.isEmpty ? "未指定" : $0.filmStock } ?? "—")
                     metadataLine("格式", asset.url.pathExtension.uppercased())
                     metadataLine("尺寸", sizeDescription)
                     metadataLine("相机", store.metadata.camera.isEmpty ? "未知相机" : store.metadata.camera)
@@ -389,7 +389,7 @@ struct InspectorView: View {
                 .disabled(store.selectedAsset == nil || store.isImportingFlatField)
             }
 
-            Text("要求同一相机、镜头、光圈、焦距、方向、灯箱与片夹；参考图不能带胶片。")
+            Text("请保持相机位置、镜头、光圈、焦距、灯箱和片夹不变，拍摄参考图时取下胶片。")
                 .font(.system(size: 10))
                 .foregroundStyle(AppTheme.tertiaryLabel)
                 .fixedSize(horizontal: false, vertical: true)
@@ -407,7 +407,7 @@ struct InspectorView: View {
             components.append(String(format: "f/%.1f", aperture))
         }
         if let orientation = signature.sourceOrientation {
-            components.append("方向 \(orientation)")
+            components.append("参考图 EXIF 方向 \(orientation)")
         }
         return components.isEmpty ? "未读取到拍摄装置元数据" : components.joined(separator: " · ")
     }
@@ -777,11 +777,25 @@ struct InspectorView: View {
                         filmStockButton(profile)
                     }
                 }
+                Divider()
+                Button {
+                    store.clearSelectedFilmStock()
+                } label: {
+                    Label(
+                        "未指定",
+                        systemImage: store.selectedAssetRoll?.filmStock.isEmpty == true ? "checkmark.circle.fill" : "circle"
+                    )
+                }
+                .help("不在文件名模板和导出的 XMP 中写入胶片型号")
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "film.stack")
                         .foregroundStyle(AppTheme.accent)
-                    Text(store.selectedFilmStockProfile?.name ?? store.selectedAssetRoll?.filmStock ?? "选择胶片型号")
+                    Text(
+                        store.selectedFilmStockProfile?.name
+                            ?? store.selectedAssetRoll.flatMap { $0.filmStock.isEmpty ? nil : $0.filmStock }
+                            ?? "选择胶片型号"
+                    )
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(AppTheme.label)
                         .lineLimit(1)
@@ -796,7 +810,7 @@ struct InspectorView: View {
             }
             .menuStyle(.borderlessButton)
             .disabled(store.selectedAssetRoll == nil)
-            .accessibilityLabel("当前胶片型号：\(store.selectedFilmStockProfile?.name ?? "未识别")")
+            .accessibilityLabel("当前胶片型号：\(store.selectedFilmStockProfile?.name ?? "未指定")")
 
             if let profile = store.selectedFilmStockProfile {
                 Text(profile.summary)
@@ -994,6 +1008,12 @@ struct InspectorView: View {
                         }
                     }
                 }
+                if store.canDeleteActiveDevelopmentPreset {
+                    Divider()
+                    Button("重命名当前自定义预设…", systemImage: "pencil") {
+                        store.renameActiveDevelopmentPresetWithPrompt()
+                    }
+                }
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "camera.filters")
@@ -1004,7 +1024,9 @@ struct InspectorView: View {
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(AppTheme.label)
                             .lineLimit(1)
-                        Text(store.activeDevelopmentPreset?.summary ?? "调整后可存为个人预设")
+                        Text(store.partiallyAppliedPresetID != nil
+                             ? "LUT 不可用，已按无 LUT 套用"
+                             : store.activeDevelopmentPreset?.summary ?? "调整后可存为个人预设")
                             .font(.system(size: 10))
                             .foregroundStyle(AppTheme.tertiaryLabel)
                             .lineLimit(1)
@@ -1080,7 +1102,7 @@ struct InspectorView: View {
                 preset.name,
                 systemImage: store.activeDevelopmentPresetID == preset.id
                     ? "checkmark.circle.fill"
-                    : "circle"
+                    : store.partiallyAppliedPresetID == preset.id ? "exclamationmark.triangle" : "circle"
             )
         }
         .help(preset.summary)
@@ -1422,11 +1444,14 @@ struct InspectorView: View {
 
             Divider().overlay(AppTheme.divider)
 
+            let look = store.activeColorLook
+            let unavailable = store.selectedColorLookUnavailable
+            let lookName = look?.name ?? (unavailable ? "LUT 不可用" : "无 LUT")
             HStack {
                 Text("3D LUT")
                     .font(.system(size: 12, weight: .semibold))
                 Spacer()
-                Text(store.activeColorLook.map { "\($0.cube.size)³" } ?? "关闭")
+                Text(look.map { "\($0.cube.size)³" } ?? (unavailable ? "不可用" : "关闭"))
                     .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                     .foregroundStyle(AppTheme.tertiaryLabel)
             }
@@ -1437,7 +1462,7 @@ struct InspectorView: View {
                 } label: {
                     Label(
                         "无 LUT",
-                        systemImage: store.activeColorLook == nil ? "checkmark.circle.fill" : "circle"
+                        systemImage: store.selectedAsset?.adjustments.colorLookID == nil ? "checkmark.circle.fill" : "circle"
                     )
                 }
                 Divider()
@@ -1462,11 +1487,11 @@ struct InspectorView: View {
                     Image(systemName: "cube.transparent")
                         .foregroundStyle(AppTheme.accent)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(store.activeColorLook?.name ?? "无 LUT")
+                        Text(lookName)
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(AppTheme.label)
                             .lineLimit(1)
-                        Text(store.activeColorLook?.sourceFilename ?? "导入标准 .cube 文件")
+                        Text(look?.sourceFilename ?? (unavailable ? "此图库中找不到所需的 LUT" : "导入标准 .cube 文件"))
                             .font(.system(size: 10))
                             .foregroundStyle(AppTheme.tertiaryLabel)
                             .lineLimit(1)
@@ -1482,7 +1507,13 @@ struct InspectorView: View {
             }
             .menuStyle(.borderlessButton)
             .disabled(store.selectedAsset == nil)
-            .accessibilityLabel("3D LUT：\(store.activeColorLook?.name ?? "无")")
+            .accessibilityLabel("3D LUT：\(lookName)")
+
+            if unavailable {
+                Button("移除当前照片的失效引用") { store.removeUnavailableColorLook() }
+                    .controlSize(.small)
+                    .disabled(store.selectedSection == .trash)
+            }
 
             HStack(spacing: 7) {
                 Button {
@@ -1666,7 +1697,10 @@ struct InspectorView: View {
                                 Text(entry.name)
                                     .lineLimit(1)
                                 Spacer()
-                                Text(String(format: "%+.2f EV", entry.tone.exposure))
+                                Text(String(
+                                    format: entry.tone.resolvedExposureModel == .linearV1 ? "%+.2f EV" : "旧版 %+.2f",
+                                    entry.tone.exposure
+                                ))
                                     .fontDesign(.monospaced)
                                     .foregroundStyle(AppTheme.tertiaryLabel)
                             }
@@ -1745,14 +1779,23 @@ struct InspectorView: View {
                         set: store.setLocalMaskFeather
                     )
 
-                    Text("蒙版内调整")
-                        .font(.system(size: 12, weight: .semibold))
+                    HStack {
+                        Text("蒙版内调整")
+                            .font(.system(size: 12, weight: .semibold))
+                        Spacer()
+                        Button("重置", action: store.resetLocalTone)
+                            .controlSize(.small)
+                            .disabled(entry.tone == LocalToneAdjustment())
+                            .help("恢复默认影调并使用线性曝光，保留蒙版形状和位置")
+                    }
+                    let linear = entry.tone.resolvedExposureModel == .linearV1
                     AdjustmentSlider(
-                        title: "曝光",
+                        title: linear ? "曝光" : "曝光（旧版）",
                         value: entry.tone.exposure,
-                        range: -2...2,
-                        display: String(format: "%+.2f", entry.tone.exposure),
+                        range: entry.tone.exposureRange,
+                        display: String(format: linear ? "%+.2f EV" : "%+.2f", entry.tone.exposure),
                         defaultValue: LocalToneAdjustment().exposure,
+                        onReset: store.resetLocalExposure,
                         set: store.setLocalExposure
                     )
                     AdjustmentSlider(
@@ -1987,7 +2030,7 @@ struct InspectorView: View {
                     Label("\(store.healProposalCount) 处候选尚未修复", systemImage: "sparkle.magnifyingglass")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.orange)
-                    Text("可见光检测分不清灰尘与细小高光，请在大图上检查橙色虚线圈：点选可单独应用或删除。")
+                    Text("可见光检测分不清灰尘与细小高光。大图中橙色虚线圈是待审候选，点选可单独应用或删除。白色虚线圈标记已停用的修复点。")
                         .font(.system(size: 10.5))
                         .foregroundStyle(AppTheme.tertiaryLabel)
                         .fixedSize(horizontal: false, vertical: true)
@@ -2041,7 +2084,8 @@ struct InspectorView: View {
                 )
                 .font(.system(size: 11, weight: .semibold))
                 Spacer()
-                Text(!spot.isEnabled ? "候选" : spot.isSourceManual ? "手动取样" : spot.origin.isDetected ? "自动检测" : "自动取样")
+                Text(spot.needsReview ? "候选" : !spot.isEnabled ? "已停用"
+                     : spot.isSourceManual ? "手动取样" : spot.origin.isDetected ? "自动检测" : "自动取样")
                     .font(.system(size: 10))
                     .foregroundStyle(AppTheme.tertiaryLabel)
                 Button(role: .destructive) {
@@ -2415,6 +2459,7 @@ private struct AdjustmentSlider<S: ShapeStyle>: View {
     var tint: S
     /// Double-clicking the title restores this value, as in other photo apps.
     var defaultValue: Double?
+    let onReset: (@MainActor @Sendable () -> Void)?
     let set: @MainActor @Sendable (Double) -> Void
 
     init(
@@ -2424,6 +2469,7 @@ private struct AdjustmentSlider<S: ShapeStyle>: View {
         display: String,
         tint: S,
         defaultValue: Double? = nil,
+        onReset: (@MainActor @Sendable () -> Void)? = nil,
         set: @escaping @MainActor @Sendable (Double) -> Void
     ) {
         self.title = title
@@ -2432,12 +2478,18 @@ private struct AdjustmentSlider<S: ShapeStyle>: View {
         self.display = display
         self.tint = tint
         self.defaultValue = defaultValue
+        self.onReset = onReset
         self.set = set
     }
 
     private var isModified: Bool {
         guard let defaultValue else { return false }
         return abs(value - defaultValue) > 0.0001
+    }
+
+    private func reset() {
+        if let onReset { onReset() }
+        else if let defaultValue { set(defaultValue) }
     }
 
     var body: some View {
@@ -2447,9 +2499,7 @@ private struct AdjustmentSlider<S: ShapeStyle>: View {
                     .foregroundStyle(isModified ? AppTheme.label : AppTheme.secondaryLabel)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
-                    .onTapGesture(count: 2) {
-                        if let defaultValue { set(defaultValue) }
-                    }
+                    .onTapGesture(count: 2, perform: reset)
                     .help(defaultValue == nil ? title : "双击“\(title)”恢复默认值")
                 Text(display)
                     .monospacedDigit()
@@ -2457,9 +2507,7 @@ private struct AdjustmentSlider<S: ShapeStyle>: View {
                     .padding(.horizontal, 6)
                     .frame(minWidth: 54, minHeight: 18, alignment: .trailing)
                     .background(AppTheme.subtleFill, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                    .onTapGesture(count: 2) {
-                        if let defaultValue { set(defaultValue) }
-                    }
+                    .onTapGesture(count: 2, perform: reset)
             }
             .font(.system(size: 12))
             .frame(maxWidth: .infinity)
@@ -2483,6 +2531,7 @@ private extension AdjustmentSlider where S == Color {
         range: ClosedRange<Double>,
         display: String,
         defaultValue: Double? = nil,
+        onReset: (@MainActor @Sendable () -> Void)? = nil,
         set: @escaping @MainActor @Sendable (Double) -> Void
     ) {
         self.init(
@@ -2492,6 +2541,7 @@ private extension AdjustmentSlider where S == Color {
             display: display,
             tint: Color.accentColor,
             defaultValue: defaultValue,
+            onReset: onReset,
             set: set
         )
     }

@@ -8,7 +8,7 @@ with_public_fixtures=false
 
 usage() {
   cat <<'EOF'
-Usage: ./scripts/gpu-render-parity.sh [--baseline REF] [--keep DIR] [--with-public-fixtures]
+Usage: ./scripts/gpu-render-parity.sh [--baseline REF] [--keep DIR] [--with-public-fixtures] [--legacy-tone]
 
 Renders the same scenarios through the full GPU ImagePipeline twice, once
 built from the baseline Git revision and once from the working tree, then
@@ -16,7 +16,11 @@ compares every preview and 16-bit TIFF export pixel by pixel. Fails when any
 output differs by more than 1/255. Run it after editing the Core Image kernels.
 
   --baseline REF          Revision to compare against (default: main).
-  --keep DIR              Keep both render folders in DIR for inspection.
+  --keep DIR              Keep both render folders in DIR for inspection. DIR
+                          must not already hold a baseline or candidate folder.
+  --legacy-tone           Render every scenario without a tone model, as
+                          photos saved before 0.22 are stored, to compare
+                          their rendering with a baseline older than 0.22.
   --with-public-fixtures  Fetch the pinned CC0 fixtures first; otherwise the
                           Ektar and ColorChecker scenarios run only if cached.
 EOF
@@ -44,6 +48,10 @@ while (( $# > 0 )); do
       with_public_fixtures=true
       shift
       ;;
+    --legacy-tone)
+      export JNL_RENDER_PRE_022_TONE=1
+      shift
+      ;;
     --help|-h)
       usage
       exit 0
@@ -55,6 +63,12 @@ while (( $# > 0 )); do
       ;;
   esac
 done
+
+# Never delete what is already in the caller's folder.
+if [[ -n "$keep_dir" && ( -e "$keep_dir/baseline" || -e "$keep_dir/candidate" ) ]]; then
+  print -u2 "$keep_dir 中已有 baseline 或 candidate，请换一个目录或先自行移走。"
+  exit 2
+fi
 
 cd "$project_dir"
 baseline_commit=$(git rev-parse --verify --quiet "$baseline_ref^{commit}") || {
@@ -143,7 +157,6 @@ compare_status=0
 
 if [[ -n "$keep_dir" ]]; then
   mkdir -p "$keep_dir"
-  rm -rf "$keep_dir/baseline" "$keep_dir/candidate"
   cp -R "$work_dir/baseline" "$work_dir/candidate" "$keep_dir/"
   print "· 渲染结果已保留在 $keep_dir"
 fi

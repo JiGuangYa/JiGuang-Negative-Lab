@@ -123,12 +123,18 @@ struct JNLRenderDigest {
         scenarios.append(Scenario(name: "sweep-legacy-edge", asset: sweepLegacy))
 
         var sweepCreative = sweep
-        RenderFixtures.applyCreativeEdits(to: &sweepCreative)
+        try RenderFixtures.applyCreativeEdits(to: &sweepCreative)
         scenarios.append(Scenario(name: "sweep-creative", asset: sweepCreative, colorLook: look))
 
         var sweepLegacyCreative = sweepLegacy
-        RenderFixtures.applyCreativeEdits(to: &sweepLegacyCreative)
+        try RenderFixtures.applyCreativeEdits(to: &sweepLegacyCreative)
         scenarios.append(Scenario(name: "sweep-legacy-creative", asset: sweepLegacyCreative, colorLook: look))
+
+        if let mask = try RenderFixtures.linearLocalMask() {
+            var local = sweep
+            local.adjustments.localAdjustments = [mask]
+            scenarios.append(Scenario(name: "sweep-linear-local", asset: local))
+        }
 
         let flatField = digestFlatFieldProfile(
             sourcePixelWidth: sweepSize.width,
@@ -179,6 +185,32 @@ struct JNLRenderDigest {
         chartGrade.adjustments.gamma = 1.6
         scenarios.append(Scenario(name: "chart-grade-1.6", asset: chartGrade))
 
+        // The ordinary initializer models saved RAW assets with no coordinate
+        // marker. Compare those bytes even against pre-sensor revisions.
+        for (index, key) in ["JNL_REAL_RAW_SAMPLE", "JNL_REAL_RAW_SAMPLE_SECOND"].enumerated() {
+            guard let path = ProcessInfo.processInfo.environment[key] else {
+                print("– 未设置 \(key)，跳过该 RAW 的旧版渲染对比")
+                continue
+            }
+            let url = URL(fileURLWithPath: path)
+            guard let raw = CIRAWFilter(imageURL: url) else { throw DigestFailure.failed("无法打开 RAW") }
+            let asset = FilmAsset(url: url, isConverted: true)
+            let name = "legacy-raw-\(index + 1)"
+            scenarios.append(Scenario(name: name, asset: asset))
+            let flag = Int(raw.orientation.rawValue)
+            let turned = (5...8).contains(flag)
+            let profile = digestFlatFieldProfile(
+                sourcePixelWidth: Int(turned ? raw.nativeSize.height : raw.nativeSize.width),
+                sourcePixelHeight: Int(turned ? raw.nativeSize.width : raw.nativeSize.height),
+                rawOrientation: flag
+            )
+            let frame = FilmAsset(
+                url: url, isConverted: true, sourceCrop: NormalizedRect(x: 0.1, y: 0.2, width: 0.4, height: 0.65),
+                sourceAssetID: asset.id, sourceFrameIndex: 1
+            )
+            scenarios.append(Scenario(name: "\(name)-frame-flat", asset: frame, flatFieldProfile: profile))
+        }
+
         // Public CC0 fixtures, when cached by ./scripts/fetch-public-fixtures.sh.
         let cache = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
             .appendingPathComponent("Tests/.fixture-cache", isDirectory: true)
@@ -192,7 +224,7 @@ struct JNLRenderDigest {
             ektarLegacy.adjustments.negativeConversionMethod = .adaptiveLegacy
             scenarios.append(Scenario(name: "ektar-legacy", asset: ektarLegacy))
             var ektarCreative = ektar
-            RenderFixtures.applyCreativeEdits(to: &ektarCreative)
+            try RenderFixtures.applyCreativeEdits(to: &ektarCreative)
             scenarios.append(Scenario(name: "ektar-creative", asset: ektarCreative, colorLook: look))
         } else {
             print("– 未缓存 CC0 Ektar 样片，跳过 ektar-* 场景")
@@ -215,13 +247,31 @@ struct JNLRenderDigest {
             checker.adjustments.preserveSprockets = false
             scenarios.append(Scenario(name: "colorchecker-density", asset: checker))
             var checkerCreative = checker
-            RenderFixtures.applyCreativeEdits(to: &checkerCreative)
+            try RenderFixtures.applyCreativeEdits(to: &checkerCreative)
             checkerCreative.adjustments.skinProtection = 1
             scenarios.append(Scenario(name: "colorchecker-creative", asset: checkerCreative, colorLook: look))
         } else {
             print("– 未缓存 CC0 ColorChecker 样片，跳过 colorchecker-* 场景")
         }
+        // `--legacy-tone`: render every scenario as a library saved before
+        // 0.22 holds it, to show such photos still render as they did.
+        if ProcessInfo.processInfo.environment["JNL_RENDER_PRE_022_TONE"] == "1" {
+            for index in scenarios.indices {
+                scenarios[index].asset.adjustments = try withoutToneModel(scenarios[index].asset.adjustments)
+            }
+        }
         return scenarios
+    }
+
+    /// Adjustments without a tone model, as saved before 0.22. Done through
+    /// JSON so this tool still builds against revisions without that field.
+    private static func withoutToneModel(_ adjustments: FilmAdjustments) throws -> FilmAdjustments {
+        var object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(adjustments)) as? [String: Any] ?? [:]
+        object.removeValue(forKey: "toneModel")
+        return try JSONDecoder().decode(
+            FilmAdjustments.self,
+            from: JSONSerialization.data(withJSONObject: object)
+        )
     }
 
     private static func fixedAnalysis(base: RGBValue, dense: RGBValue, sampleCount: Int) -> FilmAnalysis {
@@ -309,7 +359,9 @@ struct JNLRenderDigest {
         return (width, height)
     }
 
-    private static func digestFlatFieldProfile(sourcePixelWidth: Int, sourcePixelHeight: Int) -> FlatFieldProfile {
+    private static func digestFlatFieldProfile(
+        sourcePixelWidth: Int, sourcePixelHeight: Int, rawOrientation: Int? = nil
+    ) -> FlatFieldProfile {
         let gridWidth = 24
         let gridHeight = 16
         var data = Data(capacity: gridWidth * gridHeight * 6)
@@ -340,12 +392,14 @@ struct JNLRenderDigest {
         return FlatFieldProfile(
             id: UUID(uuidString: "D1600000-0000-0000-0000-0000000000F0")!,
             renderRevision: UUID(uuidString: "D1600000-0000-0000-0000-0000000000F1")!,
+            decodeClass: rawOrientation == nil ? .renderedImageLinearV1 : .rawLinearWithLensCorrectionDisabledV1,
             sourceFilename: "digest-flat-field.tif",
             sourcePixelWidth: sourcePixelWidth,
             sourcePixelHeight: sourcePixelHeight,
             gridWidth: gridWidth,
             gridHeight: gridHeight,
             log2GainData: data,
+            captureSignature: rawOrientation.map { FlatFieldCaptureSignature(sourceOrientation: $0) },
             diagnostics: FlatFieldDiagnostics(
                 centerReference: RGBValue(red: 0.25, green: 0.25, blue: 0.25),
                 maximumCompensationEV: maximumEV,

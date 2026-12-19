@@ -7,6 +7,11 @@ public enum FlatFieldDomain: String, Codable, Hashable, Sendable {
     case linearSRGBPostDecodeV1
 }
 
+/// An absent model preserves the coordinates of the original double-orientation decoder.
+public enum RAWSourceOrientation: String, Codable, Hashable, Sendable {
+    case sensor
+}
+
 /// The decoder contract that produced (and must later consume) a flat-field
 /// map. RAW and already-rendered files are deliberately separate: a JPEG/TIFF
 /// may contain baked lens shading while JNL RAW decoding explicitly disables
@@ -61,7 +66,9 @@ public struct FlatFieldCaptureSignature: Codable, Hashable, Sendable {
             && sourceOrientation.map { (1...8).contains($0) } != false
     }
 
-    public func isCompatible(with candidate: FlatFieldCaptureSignature) -> Bool {
+    public func isCompatible(
+        with candidate: FlatFieldCaptureSignature, ignoringOrientation: Bool = false
+    ) -> Bool {
         guard isValid, candidate.isValid else { return false }
         guard Self.match(camera, candidate.camera),
               Self.match(cameraSerial, candidate.cameraSerial),
@@ -79,7 +86,7 @@ public struct FlatFieldCaptureSignature: Codable, Hashable, Sendable {
             let stopDistance = abs(2 * log2(reference / value))
             guard stopDistance <= 0.15 else { return false }
         }
-        if let reference = sourceOrientation, let value = candidate.sourceOrientation,
+        if !ignoringOrientation, let reference = sourceOrientation, let value = candidate.sourceOrientation,
            reference != value {
             return false
         }
@@ -151,6 +158,7 @@ public struct FlatFieldProfile: Codable, Hashable, Identifiable, Sendable {
     public var renderRevision: UUID
     public var domain: FlatFieldDomain
     public var decodeClass: FlatFieldDecodeClass
+    public var rawSourceOrientation: RAWSourceOrientation?
     public var sourceFilename: String
     /// Full-resolution source dimensions after EXIF orientation is applied.
     /// These are not the downsampled dimensions used to estimate the grid.
@@ -174,6 +182,7 @@ public struct FlatFieldProfile: Codable, Hashable, Identifiable, Sendable {
         renderRevision: UUID = UUID(),
         domain: FlatFieldDomain = .linearSRGBPostDecodeV1,
         decodeClass: FlatFieldDecodeClass = .renderedImageLinearV1,
+        rawSourceOrientation: RAWSourceOrientation? = nil,
         sourceFilename: String,
         sourcePixelWidth: Int,
         sourcePixelHeight: Int,
@@ -191,6 +200,7 @@ public struct FlatFieldProfile: Codable, Hashable, Identifiable, Sendable {
         self.renderRevision = renderRevision
         self.domain = domain
         self.decodeClass = decodeClass
+        self.rawSourceOrientation = rawSourceOrientation
         self.sourceFilename = sourceFilename
         self.sourcePixelWidth = sourcePixelWidth
         self.sourcePixelHeight = sourcePixelHeight
@@ -211,6 +221,7 @@ public struct FlatFieldProfile: Codable, Hashable, Identifiable, Sendable {
         case renderRevision
         case domain
         case decodeClass
+        case rawSourceOrientation
         case sourceFilename
         case sourcePixelWidth
         case sourcePixelHeight
@@ -234,6 +245,11 @@ public struct FlatFieldProfile: Codable, Hashable, Identifiable, Sendable {
         // library unreadable, but the profile itself fails closed in isValid.
         decodeClass = (try? values.decodeIfPresent(FlatFieldDecodeClass.self, forKey: .decodeClass))
             ?? .legacyUnspecifiedV0
+        do {
+            rawSourceOrientation = try values.decodeIfPresent(RAWSourceOrientation.self, forKey: .rawSourceOrientation)
+        } catch {
+            decodeClass = .legacyUnspecifiedV0
+        }
         sourceFilename = try values.decode(String.self, forKey: .sourceFilename)
         sourcePixelWidth = try values.decode(Int.self, forKey: .sourcePixelWidth)
         sourcePixelHeight = try values.decode(Int.self, forKey: .sourcePixelHeight)
@@ -259,6 +275,7 @@ public struct FlatFieldProfile: Codable, Hashable, Identifiable, Sendable {
         try values.encode(renderRevision, forKey: .renderRevision)
         try values.encode(domain, forKey: .domain)
         try values.encode(decodeClass, forKey: .decodeClass)
+        try values.encodeIfPresent(rawSourceOrientation, forKey: .rawSourceOrientation)
         try values.encode(sourceFilename, forKey: .sourceFilename)
         try values.encode(sourcePixelWidth, forKey: .sourcePixelWidth)
         try values.encode(sourcePixelHeight, forKey: .sourcePixelHeight)
@@ -308,6 +325,7 @@ public struct FlatFieldProfile: Codable, Hashable, Identifiable, Sendable {
     private var hasValidPayload: Bool {
         guard domain == .linearSRGBPostDecodeV1
             && decodeClass.isCurrent
+            && (rawSourceOrientation == nil || decodeClass == .rawLinearWithLensCorrectionDisabledV1)
             && sourcePixelWidth > 0
             && sourcePixelHeight > 0
             && gridWidth >= 2
@@ -361,6 +379,7 @@ public struct FlatFieldProfile: Codable, Hashable, Identifiable, Sendable {
             renderRevision: Self.renderRevision(afterRowFixOf: renderRevision),
             domain: domain,
             decodeClass: decodeClass,
+            rawSourceOrientation: rawSourceOrientation,
             sourceFilename: sourceFilename,
             sourcePixelWidth: sourcePixelWidth,
             sourcePixelHeight: sourcePixelHeight,
@@ -402,19 +421,41 @@ public struct FlatFieldProfile: Codable, Hashable, Identifiable, Sendable {
         pixelWidth: Int,
         pixelHeight: Int,
         decodeClass candidateDecodeClass: FlatFieldDecodeClass,
+        rawSourceOrientation target: RAWSourceOrientation? = nil,
         captureSignature candidateSignature: FlatFieldCaptureSignature? = nil
     ) -> Bool {
-        guard isValid, pixelWidth > 0, pixelHeight > 0 else { return false }
+        guard isValid, pixelWidth > 0, pixelHeight > 0,
+              decodeClass == candidateDecodeClass, candidateDecodeClass.isCurrent else { return false }
+        let sensorPair = rawSourceOrientation == .sensor && target == .sensor
+        // Saved sizes include the EXIF swap even when the grid stays on sensor axes.
+        func axes(_ width: Int, _ height: Int, _ flag: Int?) -> (Int, Int)? {
+            guard sensorPair else { return (width, height) }
+            guard let flag else { return nil }
+            return (5...8).contains(flag) ? (height, width) : (width, height)
+        }
         // Same-aspect full-frame and crop modes are not geometrically
         // interchangeable: grid coordinates refer to the full native raster.
-        guard sourcePixelWidth == pixelWidth,
-              sourcePixelHeight == pixelHeight,
-              decodeClass == candidateDecodeClass,
-              candidateDecodeClass.isCurrent else { return false }
+        guard let reference = axes(sourcePixelWidth, sourcePixelHeight, captureSignature?.sourceOrientation),
+              let candidate = axes(pixelWidth, pixelHeight, candidateSignature?.sourceOrientation),
+              reference == candidate else { return false }
         if let referenceSignature = captureSignature, let candidateSignature {
-            return referenceSignature.isCompatible(with: candidateSignature)
+            return referenceSignature.isCompatible(with: candidateSignature, ignoringOrientation: sensorPair)
         }
         return true
+    }
+
+    /// Returns nil when a RAW grid cannot be placed in the target coordinates.
+    public func decodedLog2Gains(
+        for target: RAWSourceOrientation?, sourceOrientation: Int?
+    ) -> [RGBValue]? {
+        if rawSourceOrientation == target { return decodedLog2Gains() }
+        guard decodeClass == .rawLinearWithLensCorrectionDisabledV1,
+              let flag = captureSignature?.sourceOrientation, flag == sourceOrientation,
+              var values = decodedLog2Gains() else { return nil }
+        // Only 6 and 8 yield a half-turn when applied twice. Reversing the
+        // row-major cells flips both axes before edge extension.
+        if flag == 6 || flag == 8 { values.reverse() }
+        return values
     }
 
     public func decodedLog2Gains() -> [RGBValue]? {
@@ -495,6 +536,8 @@ public struct FlatFieldProfile: Codable, Hashable, Identifiable, Sendable {
         Self.append(renderRevision.uuidString.lowercased(), to: &payload)
         Self.append(domain.rawValue, to: &payload)
         Self.append(decodeClass.rawValue, to: &payload)
+        // Keep the exact checksum payload of every pre-sensor map.
+        if let rawSourceOrientation { Self.append(rawSourceOrientation.rawValue, to: &payload) }
         Self.append(sourceFilename, to: &payload)
         Self.append(sourcePixelWidth, to: &payload)
         Self.append(sourcePixelHeight, to: &payload)
@@ -644,6 +687,7 @@ public enum FlatFieldCalibrator {
         sourcePixelWidth: Int,
         sourcePixelHeight: Int,
         decodeClass: FlatFieldDecodeClass = .renderedImageLinearV1,
+        rawSourceOrientation: RAWSourceOrientation? = nil,
         captureSignature: FlatFieldCaptureSignature? = nil,
         rowOrder: RGBA8RowOrder = .bottomToTop,
         targetLongEdge: Int = 64
@@ -655,6 +699,7 @@ public enum FlatFieldCalibrator {
               linearRGBA.count == componentCount,
               sourcePixelWidth > 0, sourcePixelHeight > 0,
               decodeClass.isCurrent,
+              rawSourceOrientation == nil || decodeClass == .rawLinearWithLensCorrectionDisabledV1,
               captureSignature?.isValid != false else {
             throw FlatFieldCalibrationError.invalidRaster
         }
@@ -769,10 +814,14 @@ public enum FlatFieldCalibrator {
             height: gridHeight
         )
 
-        let residuals = zip(rawLog, lowPass).flatMap { raw, smooth in
-            [abs(raw.red - smooth.red), abs(raw.green - smooth.green), abs(raw.blue - smooth.blue)]
-        }
-        let residualTextureEV = median(residuals)
+        // Per channel, then the worst one: pooled into one median, texture
+        // in a single channel (two thirds of the values are then zero) was
+        // invisible and went into the map as an inverse gain.
+        let residualTextureEV = max(
+            median(zip(rawLog, lowPass).map { abs($0.red - $1.red) }),
+            median(zip(rawLog, lowPass).map { abs($0.green - $1.green) }),
+            median(zip(rawLog, lowPass).map { abs($0.blue - $1.blue) })
+        )
         guard residualTextureEV <= 0.35 else { throw FlatFieldCalibrationError.sceneTexture }
 
         var bytes = Data(capacity: gridWidth * gridHeight * 6)
@@ -784,6 +833,7 @@ public enum FlatFieldCalibrator {
 
         return FlatFieldProfile(
             decodeClass: decodeClass,
+            rawSourceOrientation: rawSourceOrientation,
             sourceFilename: sourceFilename,
             sourcePixelWidth: max(1, sourcePixelWidth),
             sourcePixelHeight: max(1, sourcePixelHeight),

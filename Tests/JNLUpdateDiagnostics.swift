@@ -192,6 +192,41 @@ struct JNLUpdateDiagnostics {
         try FileManager.default.createDirectory(at: oldOnly.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("old".utf8).write(to: oldOnly)
 
+        // Checked again right before the swap.
+        try require(
+            UpdateInstaller.isStillInstallable(update, bundleIdentifier: bundleIdentifier, teamIdentifier: nil),
+            "完好的暂存更新应可安装"
+        )
+        try require(!UpdateInstaller.isSuperseded(update, byAppAt: installed), "build 44 的安装不应挡住 build 45")
+
+        // A staged bundle that lost a file in the caches folder is refused.
+        let purgedRoot = root.appendingPathComponent("purged", isDirectory: true)
+        try FileManager.default.createDirectory(at: purgedRoot, withIntermediateDirectories: true)
+        let (purgedArchive, purgedManifest) = try makeUpdate(root: purgedRoot, build: 46)
+        let purged = try stage(purgedArchive, purgedManifest, root: purgedRoot, currentBuild: 44)
+        let executables = try FileManager.default.contentsOfDirectory(
+            at: purged.bundleURL.appendingPathComponent("Contents/MacOS"),
+            includingPropertiesForKeys: nil
+        )
+        try require(!executables.isEmpty, "诊断用的更新包应含可执行文件")
+        try FileManager.default.removeItem(at: executables[0])
+        try require(
+            !UpdateInstaller.isStillInstallable(purged, bundleIdentifier: bundleIdentifier, teamIdentifier: nil),
+            "暂存后丢失文件的更新不应被安装"
+        )
+        try require(
+            !UpdateInstaller.isStillInstallable(update, bundleIdentifier: "com.example.Other", teamIdentifier: nil),
+            "bundle ID 不符的暂存更新不应被安装"
+        )
+
+        // An app replaced by a newer build while this copy ran is not downgraded.
+        let newer = root.appendingPathComponent("Newer/JiGuang Negative Lab.app")
+        try makeApp(at: newer, build: 47)
+        try require(UpdateInstaller.isSuperseded(update, byAppAt: newer), "磁盘上已有更新的 build 时不应降级")
+        let same = root.appendingPathComponent("Same/JiGuang Negative Lab.app")
+        try makeApp(at: same, build: 45)
+        try require(UpdateInstaller.isSuperseded(update, byAppAt: same), "磁盘上已是同一 build 时无需再装")
+
         try UpdateInstaller.install(update, replacing: installed)
 
         try require(UpdateInstaller.infoDictionary(of: installed)?["CFBundleVersion"] as? String == "45", "替换后应为新 build")

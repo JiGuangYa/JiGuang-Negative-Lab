@@ -245,6 +245,20 @@ struct LibraryFilter: Equatable, Sendable {
             .filter { $0 }.count
     }
 
+    /// A split can finish under different filters than it started with.
+    func revealing(_ frames: [FilmAsset]) -> Self {
+        var result = self
+        for frame in frames where !result.matches(frame) {
+            if frame.rating < result.minimumRating { result.minimumRating = 0 }
+            if let label = result.colorLabel, label != FilmColorLabel(storedValue: frame.colorLabel) {
+                result.colorLabel = nil
+            }
+            if !frame.isFavorite { result.favoritesOnly = false }
+            if !result.matches(frame) { result.developmentState = .any }
+        }
+        return result
+    }
+
     func matches(_ asset: FilmAsset) -> Bool {
         if asset.rating < minimumRating { return false }
         if let colorLabel, FilmColorLabel(storedValue: asset.colorLabel) != colorLabel { return false }
@@ -292,6 +306,143 @@ struct BatchOperationState: Equatable, Sendable {
     }
 }
 
+extension FilmAdjustments {
+    /// Review metadata and disabled repairs never affect rendered pixels.
+    var thumbnailAdjustments: Self {
+        guard let spots = healSpots, spots.contains(where: { !$0.isEnabled || $0.isPendingReview != nil })
+        else { return self }
+        var copy = self
+        let enabled = spots.filter(\.isEnabled).map { spot in
+            var rendered = spot
+            rendered.isPendingReview = nil
+            return rendered
+        }
+        copy.healSpots = enabled.isEmpty ? nil : enabled
+        return copy
+    }
+
+    @discardableResult
+    mutating func removeUnavailableColorLook(in looks: [ColorLook]) -> Bool {
+        guard let id = colorLookID, !looks.contains(where: { $0.id == id }) else { return false }
+        colorLookID = nil
+        return true
+    }
+}
+
+extension Array where Element == DevelopmentPreset {
+    /// Preset edits have their own lifetime. Only restore a reference if
+    /// the preset has not been replaced since the LUT was deleted.
+    mutating func reconcileColorLooks(
+        deleting removed: Set<UUID>, restoring restored: Set<UUID> = [], from previous: [DevelopmentPreset] = []
+    ) -> Bool {
+        let originals = Dictionary(uniqueKeysWithValues: previous.map { ($0.id, $0) })
+        var changed = false
+        for index in indices {
+            if let id = self[index].adjustments.colorLookID {
+                guard removed.contains(id) else { continue }
+                self[index].adjustments.colorLookID = nil
+                self[index].colorLookSourceFilename = nil
+            } else {
+                guard let original = originals[self[index].id],
+                      original.updatedAt == self[index].updatedAt,
+                      let id = original.adjustments.colorLookID, restored.contains(id) else { continue }
+                self[index].adjustments.colorLookID = id
+                self[index].colorLookSourceFilename = original.colorLookSourceFilename
+            }
+            changed = true
+        }
+        return changed
+    }
+}
+
+extension ExportJob {
+    /// A queued job renders its own snapshot even if the catalog later changes.
+    var missingColorLookWarning: String? {
+        asset.adjustments.colorLookID != nil && colorLook == nil ? "LUT 不可用，本次按无 LUT 导出" : nil
+    }
+}
+
+enum RAWOrientationPolicy: String, Codable, CaseIterable, Sendable {
+    case camera
+    case ignore
+
+    var title: String {
+        switch self {
+        case .camera: "按相机方向标记"
+        case .ignore: "忽略方向标记（翻拍台）"
+        }
+    }
+
+    static let defaultsKey = "JNLRAWOrientationPolicy"
+    static var lastSelection: Self {
+        get { AppDefaults.store.string(forKey: defaultsKey).flatMap(Self.init(rawValue:)) ?? .camera }
+        set { AppDefaults.store.set(newValue.rawValue, forKey: defaultsKey) }
+    }
+}
+
+/// JNL renders clockwise quarter turns followed by a horizontal mirror.
+struct FrameOrientation: Equatable, Sendable {
+    let quarterTurns: Int
+    let isFlipped: Bool
+
+    init(turns: Int = 0, flipped: Bool = false) {
+        quarterTurns = ((turns % 4) + 4) % 4
+        isFlipped = flipped
+    }
+
+    init(_ adjustments: FilmAdjustments) {
+        self.init(turns: adjustments.rotationQuarterTurns ?? 0, flipped: adjustments.isHorizontallyFlipped == true)
+    }
+
+    init(exif: Int) {
+        switch exif {
+        case 2: self.init(flipped: true)
+        case 3: self.init(turns: 2)
+        case 4: self.init(turns: 2, flipped: true)
+        case 5: self.init(turns: 1, flipped: true)
+        case 6: self.init(turns: 1)
+        case 7: self.init(turns: 3, flipped: true)
+        case 8: self.init(turns: 3)
+        default: self.init()
+        }
+    }
+
+    var inverse: Self {
+        isFlipped ? self : Self(turns: -quarterTurns)
+    }
+
+    func followed(by next: Self) -> Self {
+        // A screen turn goes the other way before a mirror.
+        Self(turns: quarterTurns + (isFlipped ? -next.quarterTurns : next.quarterTurns),
+             flipped: isFlipped != next.isFlipped)
+    }
+}
+
+extension FilmAdjustments {
+    mutating func applyOrientation(_ change: FrameOrientation) {
+        guard change != FrameOrientation() else { return }
+        let old = FrameOrientation(self)
+        let new = old.followed(by: change)
+        rotationQuarterTurns = new.quarterTurns == 0 ? nil : new.quarterTurns
+        isHorizontallyFlipped = new.isFlipped ? true : nil
+        crop = crop?.reoriented(
+            fromQuarterTurns: old.quarterTurns, flipped: old.isFlipped,
+            toQuarterTurns: new.quarterTurns, flipped: new.isFlipped
+        )
+        // Keystone follows the content in screen axes. Mirroring also
+        // reverses the direction of a later straightening rotation.
+        for _ in 0..<change.quarterTurns {
+            let vertical = keystoneVertical
+            keystoneVertical = keystoneHorizontal
+            keystoneHorizontal = vertical.map { -$0 }
+        }
+        if change.isFlipped {
+            straightenDegrees = straightenDegrees.map { -$0 }
+            keystoneHorizontal = keystoneHorizontal.map { -$0 }
+        }
+    }
+}
+
 struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     let id: UUID
     var url: URL
@@ -315,6 +466,11 @@ struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     var sourceAssetID: UUID?
     /// One-based reading-order index within the source strip.
     var sourceFrameIndex: Int?
+    /// Never infer a saved asset's coordinate system from its file.
+    var rawSourceOrientation: RAWSourceOrientation?
+    var rawEXIFOrientation: Int?
+    /// Present only when reorienting a fractional crop would lose precision.
+    private var cropBeforeRAWPolicyChange: FrameCrop?
 
     init(
         id: UUID = UUID(),
@@ -332,7 +488,9 @@ struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         trashedAt: Date? = nil,
         sourceCrop: NormalizedRect? = nil,
         sourceAssetID: UUID? = nil,
-        sourceFrameIndex: Int? = nil
+        sourceFrameIndex: Int? = nil,
+        rawSourceOrientation: RAWSourceOrientation? = nil,
+        rawEXIFOrientation: Int? = nil
     ) {
         self.id = id
         self.url = url
@@ -350,6 +508,51 @@ struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         self.sourceCrop = sourceCrop?.clamped()
         self.sourceAssetID = sourceAssetID
         self.sourceFrameIndex = sourceFrameIndex
+        self.rawSourceOrientation = rawSourceOrientation
+        self.rawEXIFOrientation = rawEXIFOrientation
+    }
+
+    func defaultOrientation(for policy: RAWOrientationPolicy) -> FrameOrientation {
+        guard policy == .camera, rawSourceOrientation == .sensor, let rawEXIFOrientation else {
+            return FrameOrientation()
+        }
+        return FrameOrientation(exif: rawEXIFOrientation)
+    }
+
+    mutating func resetOrientation(for policy: RAWOrientationPolicy) {
+        cropBeforeRAWPolicyChange = nil
+        let orientation = defaultOrientation(for: policy)
+        adjustments.rotationQuarterTurns = nil
+        adjustments.isHorizontallyFlipped = nil
+        adjustments.applyOrientation(orientation)
+    }
+
+    mutating func changeRAWOrientation(from previous: RAWOrientationPolicy, to policy: RAWOrientationPolicy) {
+        let old = defaultOrientation(for: previous)
+        let new = defaultOrientation(for: policy)
+        guard old != new else { return }
+        let current = FrameOrientation(adjustments)
+        // Replace the default underneath the user's turns and mirrors.
+        // A horizontal flip after a camera turn must stay horizontal.
+        let edits = old.inverse.followed(by: current)
+        let target = new.followed(by: edits)
+        let before = adjustments.crop
+        adjustments.applyOrientation(current.inverse.followed(by: target))
+
+        // A double reflection can round 0.23 to 0.22999999999999998. Restore
+        // the exact original only if it still maps to the current crop.
+        func reverse(_ crop: FrameCrop) -> FrameCrop {
+            crop.reoriented(
+                fromQuarterTurns: target.quarterTurns, flipped: target.isFlipped,
+                toQuarterTurns: current.quarterTurns, flipped: current.isFlipped
+            )
+        }
+        if let saved = cropBeforeRAWPolicyChange, reverse(saved) == before {
+            adjustments.crop = saved
+            cropBeforeRAWPolicyChange = nil
+        } else {
+            cropBeforeRAWPolicyChange = adjustments.crop.map(reverse) == before ? nil : before
+        }
     }
 
     var isVirtualFrame: Bool {
@@ -370,7 +573,11 @@ struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
     var name: String
     var createdAt: Date
     var sourceFolder: URL?
+    /// The film this roll was shot on; empty until the user picks one.
+    /// Rolls imported before 0.22 all start as "Kodak Gold 200".
     var filmStock: String
+    var rawOrientationPolicy: RAWOrientationPolicy?
+
     /// One self-contained calibration for the fixed camera/light setup used by
     /// this roll. Optional keeps all pre-0.16 libraries source-compatible.
     var flatFieldProfile: FlatFieldProfile?
@@ -381,7 +588,8 @@ struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
         name: String,
         createdAt: Date = .now,
         sourceFolder: URL? = nil,
-        filmStock: String = "Kodak Gold 200",
+        filmStock: String = "",
+        rawOrientationPolicy: RAWOrientationPolicy? = nil,
         flatFieldProfile: FlatFieldProfile? = nil,
         assets: [FilmAsset] = []
     ) {
@@ -390,8 +598,32 @@ struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
         self.createdAt = createdAt
         self.sourceFolder = sourceFolder
         self.filmStock = filmStock
+        self.rawOrientationPolicy = rawOrientationPolicy
         self.flatFieldProfile = flatFieldProfile
         self.assets = assets
+    }
+
+    var resolvedRAWOrientationPolicy: RAWOrientationPolicy { rawOrientationPolicy ?? .camera }
+
+    var containsLegacyRAW: Bool {
+        assets.contains { $0.rawSourceOrientation == nil && ImagePipeline.isRAW($0.url) }
+    }
+
+    mutating func appendImportedSources(_ sources: [FilmAsset]) {
+        let policy = resolvedRAWOrientationPolicy
+        for var source in sources {
+            source.adjustments.applyOrientation(source.defaultOrientation(for: policy))
+            assets.append(source)
+        }
+    }
+
+    mutating func setRAWOrientationPolicy(_ policy: RAWOrientationPolicy) {
+        let previous = resolvedRAWOrientationPolicy
+        guard policy != previous else { return }
+        for index in assets.indices where assets[index].rawSourceOrientation == .sensor {
+            assets[index].changeRAWOrientation(from: previous, to: policy)
+        }
+        rawOrientationPolicy = policy
     }
 
     /// Brings everything saved before the Core Image row-order fix up to

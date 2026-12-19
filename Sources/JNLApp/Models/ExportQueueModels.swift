@@ -68,6 +68,13 @@ struct ExportJob: Identifiable, Codable, Hashable, Sendable {
     var finishedAt: Date?
     var failureMessage: String?
     var cancellationRequested: Bool
+    /// Persist the block across saves. Retrying without this snapshot would
+    /// silently change the render.
+    var hasMissingSnapshot: Bool?
+
+    var canRetry: Bool {
+        (status == .failed || status == .cancelled) && hasMissingSnapshot != true
+    }
 
     init(
         id: UUID = UUID(),
@@ -108,13 +115,13 @@ struct ExportJob: Identifiable, Codable, Hashable, Sendable {
         status = .queued
         startedAt = nil
         finishedAt = nil
-        failureMessage = nil
+        failureMessage = missingColorLookWarning
         cancellationRequested = false
     }
 }
 
 struct ExportQueueDocument: Codable, Hashable, Sendable {
-    static let currentSchemaVersion = 2
+    static let currentSchemaVersion = 3
 
     var schemaVersion: Int
     var lastRecipe: ExportRecipe
@@ -130,11 +137,174 @@ struct ExportQueueDocument: Codable, Hashable, Sendable {
         self.jobs = jobs
     }
 
-    /// A render interrupted by an app quit is safe to resume from its immutable
-    /// asset/look snapshot. A partially written destination is replaced first.
-    mutating func recoverInterruptedJobs() {
-        for index in jobs.indices where jobs[index].status == .running {
-            jobs[index].prepareForRetry()
+    private enum CodingKeys: CodingKey {
+        case schemaVersion, lastRecipe, jobs, colorLooks, flatFieldProfiles
+    }
+
+    private enum ReferenceKeys: CodingKey {
+        case colorLookKey, flatFieldKey
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(schemaVersion, forKey: .schemaVersion)
+        try container.encode(lastRecipe, forKey: .lastRecipe)
+        guard schemaVersion >= 3 else {
+            try container.encode(jobs, forKey: .jobs)
+            return
         }
+
+        var looks = SnapshotTable<ColorLook>()
+        var profiles = SnapshotTable<FlatFieldProfile>()
+        var entries = container.nestedUnkeyedContainer(forKey: .jobs)
+        for var job in jobs {
+            let entry = entries.superEncoder()
+            var references = entry.container(keyedBy: ReferenceKeys.self)
+            if let look = job.colorLook {
+                try references.encode(looks.key(for: look), forKey: .colorLookKey)
+                job.colorLook = nil
+            }
+            if let profile = job.flatFieldProfile {
+                try references.encode(profiles.key(for: profile), forKey: .flatFieldKey)
+                job.flatFieldProfile = nil
+            }
+            try job.encode(to: entry)
+        }
+        try container.encode(looks.values.mapValues(StoredLook.init), forKey: .colorLooks)
+        try container.encode(profiles.values, forKey: .flatFieldProfiles)
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
+        lastRecipe = try container.decode(ExportRecipe.self, forKey: .lastRecipe)
+        guard schemaVersion >= 3 else {
+            jobs = try container.decode([ExportJob].self, forKey: .jobs)
+            return
+        }
+
+        let looks = try container.decodeIfPresent([String: StoredLook].self, forKey: .colorLooks)?
+            .compactMapValues { try? $0.unpacked() } ?? [:]
+        let profiles = try container.decodeIfPresent([String: FlatFieldProfile].self, forKey: .flatFieldProfiles) ?? [:]
+        var entries = try container.nestedUnkeyedContainer(forKey: .jobs)
+        jobs = []
+        while !entries.isAtEnd {
+            let entry = try entries.superDecoder()
+            let references = try entry.container(keyedBy: ReferenceKeys.self)
+            var job = try ExportJob(from: entry)
+            var missing: [String] = []
+            if references.contains(.colorLookKey) {
+                let key = try? references.decode(String.self, forKey: .colorLookKey)
+                job.colorLook = key.flatMap { looks[$0] }
+                if job.colorLook == nil { missing.append("LUT") }
+            }
+            if references.contains(.flatFieldKey) {
+                let key = try? references.decode(String.self, forKey: .flatFieldKey)
+                job.flatFieldProfile = key.flatMap { profiles[$0] }
+                if job.flatFieldProfile == nil { missing.append("平场") }
+            }
+            if !missing.isEmpty {
+                job.status = .failed
+                job.finishedAt = .now
+                job.cancellationRequested = false
+                job.hasMissingSnapshot = true
+                job.failureMessage = "找不到入队时的\(missing.joined(separator: "和"))快照，请重新加入导出队列。"
+            }
+            jobs.append(job)
+        }
+    }
+
+    /// The exclusive rename may have succeeded just before the app quit,
+    /// even if the last queue write only recorded a cancellation request.
+    mutating func recoverInterruptedJobs(now: Date = .now, wasCommitted: (ExportJob) -> Bool = { _ in false }) {
+        // A previous pause may have been saved without its snapshot warning.
+        for index in jobs.indices where jobs[index].status == .queued && jobs[index].failureMessage == nil {
+            jobs[index].failureMessage = jobs[index].missingColorLookWarning
+        }
+        for index in jobs.indices where jobs[index].status == .running {
+            let completed = wasCommitted(jobs[index])
+            if completed || jobs[index].cancellationRequested {
+                jobs[index].status = completed ? .completed : .cancelled
+                jobs[index].finishedAt = now
+                jobs[index].cancellationRequested = false
+            } else {
+                jobs[index].prepareForRetry()
+            }
+        }
+    }
+}
+
+/// Use the ID to avoid hashing the entire grid for every job. The same ID
+/// can have several versions, so only a full value match shares a key.
+private struct SnapshotTable<Value: Identifiable & Equatable> where Value.ID == UUID {
+    private(set) var values: [String: Value] = [:]
+
+    mutating func key(for value: Value) -> String {
+        let base = value.id.uuidString
+        var key = base
+        var version = 1
+        while let stored = values[key] {
+            if stored == value { return key }
+            version += 1
+            key = "\(base)-\(version)"
+        }
+        values[key] = value
+        return key
+    }
+}
+
+/// Per-sample JSON objects make even a single 65³ LUT expensive to save.
+/// Keep the original precision in explicit little-endian RGB triples.
+private struct StoredLook: Codable {
+    let id: UUID
+    let name: String
+    let sourceFilename: String
+    let importedAt: Date
+    let title: String
+    let size: Int
+    let domainMin: RGBValue
+    let domainMax: RGBValue
+    let rgb64LE: Data
+
+    init(_ look: ColorLook) {
+        id = look.id
+        name = look.name
+        sourceFilename = look.sourceFilename
+        importedAt = look.importedAt
+        title = look.cube.title
+        size = look.cube.size
+        domainMin = look.cube.domainMin
+        domainMax = look.cube.domainMax
+        var samples = [UInt64]()
+        samples.reserveCapacity(look.cube.values.count * 3)
+        for value in look.cube.values {
+            samples.append(value.red.bitPattern.littleEndian)
+            samples.append(value.green.bitPattern.littleEndian)
+            samples.append(value.blue.bitPattern.littleEndian)
+        }
+        rgb64LE = samples.withUnsafeBytes { Data($0) }
+    }
+
+    func unpacked() throws -> ColorLook {
+        guard (2...65).contains(size) else { throw CubeLUT.ParseError.invalidSize(size) }
+        let count = size * size * size
+        let stride = MemoryLayout<UInt64>.size
+        guard rgb64LE.count == count * 3 * stride else {
+            throw CubeLUT.ParseError.sampleCount(expected: count, actual: rgb64LE.count / (3 * stride))
+        }
+        let values = rgb64LE.withUnsafeBytes { bytes in
+            func channel(_ index: Int) -> Double {
+                let bits = bytes.loadUnaligned(fromByteOffset: index * stride, as: UInt64.self)
+                return Double(bitPattern: UInt64(littleEndian: bits))
+            }
+            return (0..<count).map { index in
+                RGBValue(red: channel(3 * index), green: channel(3 * index + 1), blue: channel(3 * index + 2))
+            }
+        }
+        return ColorLook(
+            id: id, name: name, sourceFilename: sourceFilename,
+            cube: try CubeLUT(title: title, size: size, domainMin: domainMin, domainMax: domainMax, values: values),
+            importedAt: importedAt
+        )
     }
 }
