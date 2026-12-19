@@ -227,6 +227,12 @@ private struct LibraryCommands: Commands {
             .keyboardShortcut("f", modifiers: [.command, .option])
             .disabled(layout == nil)
 
+            Button("实际像素（100%）") {
+                store.actualPixelsRequest &+= 1
+            }
+            .keyboardShortcut("0", modifiers: [.option, .command])
+            .disabled(layout == nil || !store.canRequestDetail || !store.previewShowsSelectedPhoto)
+
             Toggle("显示直方图", isOn: $store.showHistogram)
                 .keyboardShortcut("h", modifiers: [.command, .shift])
 

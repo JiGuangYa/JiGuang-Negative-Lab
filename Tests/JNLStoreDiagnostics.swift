@@ -60,6 +60,9 @@ struct JNLStoreDiagnostics {
             try await pauseExport(in: URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true))
             return
         }
+        try await checkDetailRegions(root: root)
+        if CommandLine.arguments.contains("--detail-regions") { return }
+        configureEnvironment(root: root, library: library)
         try await checkLostWriter(root: root, image: images[0], moveFolder: false)
         try await checkLostWriter(root: root, image: images[0], moveFolder: true)
         try await checkQueueLockLoss(root: root, image: images[0])
@@ -5414,5 +5417,306 @@ extension JNLStoreDiagnostics {
                         "同一原片移动后，降级待分析状态不应清除入队分析或同卷参考")
             print("✓ 同一原片移动后平场降级，重试仍保留入队分析和同卷参考")
         }
+    }
+}
+
+extension JNLStoreDiagnostics {
+    private static func writeDetailNegative(to url: URL, width: Int, height: Int) throws {
+        // Shift a textured row on every scan line so a one-pixel offset in
+        // either direction is visible even at the corners after rotation.
+        var row = [UInt16]()
+        for x in 0..<(width * 2) {
+            let level = UInt16(18_000 + (x * 181 + x % 7 * 415) % 28_000)
+            row.append(contentsOf: [level, level / 2 + 3_000, level / 3 + 1_000])
+        }
+        var data = Data(capacity: width * height * 6)
+        row.withUnsafeBytes { bytes in
+            for y in 0..<height {
+                let offset = ((y * 3 + y / 39) % width) * 6
+                data.append(contentsOf: bytes[offset..<(offset + width * 6)])
+            }
+        }
+        guard let provider = CGDataProvider(data: data as CFData),
+              let image = CGImage(
+                width: width, height: height, bitsPerComponent: 16, bitsPerPixel: 48, bytesPerRow: width * 6,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: .byteOrder16Little,
+                provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+              ),
+              let writer = CGImageDestinationCreateWithURL(url as CFURL, UTType.tiff.identifier as CFString, 1, nil)
+        else { throw StoreDiagnosticFailure.failed("无法创建 16 位负片") }
+        CGImageDestinationAddImage(writer, image, nil)
+        try require(CGImageDestinationFinalize(writer), "无法写入 16 位负片")
+        let source = try requireValue(CGImageSourceCreateWithURL(url as CFURL, nil), "无法重读负片")
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        try require(properties?[kCGImagePropertyDepth] as? Int == 16, "测试负片应为 16 位 TIFF")
+    }
+
+    private static func compareDetail(
+        _ region: RenderedDetailRegion, full: CGImage, requested: CGRect
+    ) throws -> (different: Int, maximum: Int) {
+        let size = CGSize(width: full.width, height: full.height)
+        let expected = requested.applying(CGAffineTransform(scaleX: size.width, y: size.height)).integral
+        let rect = region.rect.applying(CGAffineTransform(scaleX: size.width, y: size.height))
+        let image = region.image
+        try require(region.fullSize == size && abs(rect.minX - expected.minX) < 0.00001
+                    && abs(rect.minY - expected.minY) < 0.00001 && abs(rect.width - expected.width) < 0.00001
+                    && abs(rect.height - expected.height) < 0.00001
+                    && image.width == Int(expected.width) && image.height == Int(expected.height),
+                    "区域像素或定位不符：整图 \(size)，区域 \(region.fullSize) \(rect)，期望 \(expected)")
+        guard full.bitsPerPixel == 32, image.bitsPerPixel == 32,
+              let a = full.dataProvider?.data, let b = image.dataProvider?.data,
+              let original = CFDataGetBytePtr(a), let detail = CFDataGetBytePtr(b)
+        else { throw StoreDiagnosticFailure.failed("无法读取区域像素") }
+        defer { withExtendedLifetime((a, b)) {} }
+        var different = 0
+        var maximum = 0
+        for y in 0..<image.height {
+            let left = original + (Int(expected.minY) + y) * full.bytesPerRow + Int(expected.minX) * 4
+            let right = detail + y * image.bytesPerRow
+            if memcmp(left, right, image.width * 4) == 0 { continue }
+            for x in stride(from: 0, to: image.width * 4, by: 4) {
+                var delta = 0
+                for i in x..<(x + 4) { delta = max(delta, abs(Int(left[i]) - Int(right[i]))) }
+                if delta > 0 { different += 1 }
+                maximum = max(maximum, delta)
+            }
+        }
+        return (different, maximum)
+    }
+
+    private static func checkDetailPixels(
+        pipeline: ImagePipeline, asset: FilmAsset, flat: FlatFieldProfile, look: ColorLook, target: CGFloat
+    ) async throws {
+        let full = try await pipeline.detailPreview(
+            for: asset, colorLook: look, flatFieldProfile: flat, maxDimension: target, allowFallback: false
+        )
+        let native = ImagePipeline.detailPixelSize(metadata: await pipeline.metadata(for: asset), asset: asset)
+        if target >= max(native.width, native.height) {
+            try require(native == CGSize(width: full.width, height: full.height), "实际像素尺寸与整图不符")
+        }
+        let regions = [
+            CGRect(x: 0.4091, y: 0.3737, width: 0.1965, height: 0.2477),
+            CGRect(x: 0, y: 0, width: 0.1137, height: 0.1543),
+            CGRect(x: 0.8863, y: 0, width: 0.1137, height: 0.1543),
+            CGRect(x: 0, y: 0.8457, width: 0.1137, height: 0.1543),
+            CGRect(x: 0.8863, y: 0.8457, width: 0.1137, height: 0.1543),
+            CGRect(x: 0.4889, y: 0.4801, width: 0.0293, height: 0.0415)
+        ]
+        var different = 0, maximum = 0, total = 0
+        for rect in regions {
+            let region = try await pipeline.detailRegion(
+                for: asset, colorLook: look, flatFieldProfile: flat, maxDimension: target, rect: rect
+            )
+            let diff = try compareDetail(region, full: full, requested: rect)
+            different += diff.different
+            maximum = max(maximum, diff.maximum)
+            total += region.image.width * region.image.height
+        }
+        let result = "区域与整图 \(full.width)×\(full.height) 的 6 个裁块：\(different)/\(total) 像素不同，最大 \(maximum)/255"
+        try require(maximum <= 1, result)
+        print("✓ \(result)")
+    }
+
+    @MainActor
+    private static func checkDetailRegions(root: URL) async throws {
+        try checkDetailViewport()
+        let folder = root.appendingPathComponent("zoom")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("detail.tiff")
+        try writeDetailNegative(to: url, width: 6_000, height: 4_000)
+        var pixels = [Float](repeating: 1, count: 96 * 64 * 4)
+        for index in 0..<(96 * 64) {
+            let gain = 0.2 + Float(index % 96) / 1_024 + Float(index / 96) / 2_048
+            for c in 0..<3 { pixels[index * 4 + c] = gain }
+        }
+        let flat = try FlatFieldCalibrator.build(
+            linearRGBA: pixels, width: 96, height: 64, sourceFilename: "box.tiff",
+            sourcePixelWidth: 6_000, sourcePixelHeight: 4_000
+        )
+        let values = (0..<8).map {
+            RGBValue(red: Double($0 >> 2 & 1), green: Double($0 >> 1 & 1), blue: Double($0 & 1))
+        }
+        let look = ColorLook(name: "Swap", sourceFilename: "swap.cube", cube: try CubeLUT(title: "Swap", size: 2, values: values))
+        let pipeline = ImagePipeline()
+        var asset = FilmAsset(url: url, isConverted: true)
+        asset.adjustments.preserveSprockets = false
+        asset.adjustments.colorLookID = look.id
+        asset.adjustments.straightenDegrees = 2.3
+        asset.adjustments.keystoneHorizontal = 0.04
+        asset.adjustments.crop = FrameCrop(rect: NormalizedRect(x: 0.04, y: 0.06, width: 0.92, height: 0.88))
+        asset.adjustments.healSpots = [HealSpot(
+            points: [NormalizedPoint(x: 0.46, y: 0.49), .center, NormalizedPoint(x: 0.54, y: 0.51)],
+            source: NormalizedPoint(x: 0.39, y: 0.4)
+        )]
+        asset.adjustments.localAdjustments = [RadialLocalAdjustment(tone: LocalToneAdjustment(exposure: -0.4))]
+        asset.filmAnalysis = try await pipeline.preview(for: asset, flatFieldProfile: flat).analysisToSave
+        asset.filmAnalysis?.manualAperture = NormalizedRect(x: 0.03, y: 0.035, width: 0.94, height: 0.93)
+        try require(asset.filmAnalysis?.sourceFlatFieldRevision == flat.renderRevision, "区域测试未应用平场")
+        try await checkDetailPixels(pipeline: pipeline, asset: asset, flat: flat, look: look, target: 6_000)
+        var turned = asset
+        turned.adjustments.rotationQuarterTurns = 1
+        try await checkDetailPixels(pipeline: pipeline, asset: turned, flat: flat, look: look, target: 6_000)
+        var offset = asset
+        offset.adjustments.straightenDegrees = nil
+        offset.adjustments.keystoneHorizontal = nil
+        offset.adjustments.crop = nil
+        try await checkDetailPixels(pipeline: pipeline, asset: offset, flat: flat, look: look, target: 4_397.25)
+        let limited = try await pipeline.detailRegion(
+            for: FilmAsset(url: url), maxDimension: 6_000, rect: CGRect(x: 0, y: 0, width: 1, height: 1)
+        )
+        try require(limited.image.width > 4_096 && limited.image.width < 6_000
+                    && limited.image.width * limited.image.height <= Int(RenderedDetailRegion.pixelBudget),
+                    "超大视口应在生成位图前降比例")
+        try await checkDetailRAW(pipeline: pipeline, folder: folder)
+        try await checkDetailStore(folder: folder, asset: asset, flat: flat, look: look)
+    }
+
+    private static func checkDetailRAW(pipeline: ImagePipeline, folder: URL) async throws {
+        let url = try writeDNG(in: folder, flag: 6)
+        var roll = FilmRoll(name: "RAW", rawOrientationPolicy: .camera)
+        roll.appendImportedSources(await pipeline.importSources([url]))
+        var asset = try requireValue(roll.assets.first, "未导入合成 DNG")
+        asset.adjustments.preserveSprockets = false
+        asset.adjustments.crop = FrameCrop(rect: NormalizedRect(x: 0.04, y: 0.1, width: 0.82, height: 0.78))
+        let size = ImagePipeline.detailPixelSize(metadata: await pipeline.metadata(for: asset), asset: asset)
+        let full = try await pipeline.detailPreview(for: asset, maxDimension: 768, allowFallback: false)
+        let rect = CGRect(x: 0.215, y: 0.472, width: 0.26, height: 0.326)
+        let detail = try await pipeline.detailRegion(for: asset, maxDimension: size.height, rect: rect)
+        let diff = try compareDetail(detail, full: full, requested: rect)
+        try require(size.height > size.width && detail.fullSize == size && diff.maximum <= 4,
+                    "EXIF 6 DNG 裁剪后实际像素或区域解码错误")
+        print("✓ 合成 DNG EXIF 6 裁剪后 1:1 区域：\(diff.different) 像素不同，最大 \(diff.maximum)/255")
+    }
+
+    private static func checkDetailViewport() throws {
+        let fitted = CGSize(width: 800, height: 500)
+        let native = CGSize(width: 12_000, height: 7_500)
+        var viewport = PreviewViewport(fittedSize: fitted, containerSize: CGSize(width: 1_000, height: 600))
+        let unit = CGRect(x: 0, y: 0, width: 1, height: 1)
+        try require(viewport.visibleRect == unit, "适合窗口时应看到完整画面")
+        let zoom = PreviewZoom(fittedSize: fitted, displayScale: 2, nativeSize: native)
+        try require(zoom.actualPixels == 7.5 && zoom.range == 1...15 && zoom.label(at: 1) == "适合"
+                    && zoom.label(at: 5) == "67%" && zoom.label(at: 7.5) == "100%"
+                    && zoom.label(at: 15) == "200%", "Retina 实际像素、最大缩放或缩放标签错误")
+        let small = PreviewZoom(fittedSize: fitted, displayScale: 2, nativeSize: CGSize(width: 500, height: 800))
+        try require(small.range == 0.5...6 && small.label(at: 0.5) == "100%", "小照片也应能按原尺寸查看")
+        viewport.zoom(to: 4, within: zoom.range)
+        let centre = viewport.visibleRect
+        try require(abs(centre.midX - 0.5) < 1e-10 && abs(centre.midY - 0.5) < 1e-10 && centre.width == 0.3125
+                    && abs(centre.height - 0.3) < 1e-10, "居中放大可见范围错误")
+        viewport.panOffset = CGSize(width: 200, height: -130)
+        let panned = viewport.visibleRect
+        viewport.zoom(to: zoom.actualPixels, within: zoom.range)
+        try require(abs(viewport.visibleRect.midX - panned.midX) < 1e-10
+                    && abs(viewport.visibleRect.midY - panned.midY) < 1e-10, "实际像素缩放丢失当前视图中心")
+        viewport.panOffset = CGSize(width: 99_999, height: -99_999)
+        try require(viewport.clampedPan(viewport.panOffset) == CGSize(width: 2_600, height: -1_625)
+                    && viewport.visibleRect.minX == 0 && viewport.visibleRect.maxY == 1, "贴边平移未夹紧")
+        let edge = DetailRegionPlan(visible: viewport.visibleRect, nativeSize: native, target: 24_000)
+        try require(edge.rect.minX == 0 && edge.rect.maxY == 1 && edge.longEdge == 12_000, "边距越界或超过原片尺寸")
+        let plan = DetailRegionPlan(visible: centre, nativeSize: native, target: 4_500)
+        try require(plan.rect.width == centre.width * 1.5 && plan.covers(centre.offsetBy(dx: 0.02, dy: 0), required: 5_000)
+                    && !plan.covers(centre, required: 5_001) && !plan.covers(centre.offsetBy(dx: -0.2, dy: 0), required: 4_500),
+                    "区域的 25% 边距或 90% 复用门槛错误")
+        let limited = DetailRegionPlan(visible: unit, nativeSize: native, target: 14_000)
+        let pixels = limited.longEdge * (limited.longEdge * native.height / native.width).rounded(.up)
+        try require(pixels <= RenderedDetailRegion.pixelBudget && pixels > 16_000_000, "超大视口应降低比例到 16 MP 左右")
+        print("✓ 实际像素、缩放中心、贴边平移、区域覆盖与像素预算")
+    }
+
+    @MainActor
+    private static func checkDetailStore(
+        folder: URL, asset: FilmAsset, flat: FlatFieldProfile, look: ColorLook
+    ) async throws {
+        let second = FilmAsset(url: folder.appendingPathComponent("other.tiff"))
+        try FileManager.default.copyItem(at: asset.url, to: second.url)
+        let library = folder.appendingPathComponent("library.json")
+        let roll = FilmRoll(name: "放大", sourceFolder: folder, flatFieldProfile: flat, assets: [asset, second])
+        try JSONEncoder().encode([roll]).write(to: library)
+        try JSONEncoder().encode(ColorLookDocument(looks: [look])).write(to: folder.appendingPathComponent("looks.json"))
+        configureEnvironment(root: folder, library: library)
+        let store = LibraryStore()
+        try await waitUntil("大图预览") { store.previewAssetID == asset.id && !store.isRendering }
+        let visible = CGRect(x: 0.42, y: 0.41, width: 0.15, height: 0.19)
+        let far = CGRect(x: 0.03, y: 0.77, width: 0.15, height: 0.19)
+        func request(_ rect: CGRect) {
+            store.requestDetailPreview(targetLongEdge: 7_000, visibleRect: rect)
+        }
+        store.spatialEditingMode = .radialMask
+        request(visible)
+        try require(store.detailRegionTask == nil, "编辑蒙版时不应请求区域图")
+        store.spatialEditingMode = .healSpots
+        request(visible)
+        try await waitUntil("除尘时的区域图") { store.detailRegion != nil && store.detailPreviewImage != nil }
+        store.spatialEditingMode = .none
+        let first = try requireValue(store.detailRegion, "无区域图")
+        let base = try requireValue(store.detailPreviewImage, "无底图")
+        let size = store.detailPixelSize
+        let plan = DetailRegionPlan(visible: visible, nativeSize: size, target: 7_000)
+        try require(first.fullSize == size && max(base.size.width, base.size.height) == 4_096,
+                    "底图应保留 4096，区域图应按最终裁剪的原生分辨率渲染")
+        let full = try await ImagePipeline().detailPreview(
+            for: asset, colorLook: look, flatFieldProfile: flat, maxDimension: 6_000, allowFallback: false
+        )
+        let diff = try compareDetail(first, full: full, requested: plan.rect)
+        try require(diff.maximum <= 1, "图库区域图与带平场和 LUT 的整图不一致")
+        let count = store.detailRegionGeneration
+        request(visible.offsetBy(dx: 0.02, dy: 0.01))
+        try require(count == store.detailRegionGeneration && store.detailRegionTask == nil
+                    && store.detailRegion?.image === first.image, "区域内轻微平移触发重复渲染")
+        request(far)
+        try require(store.detailRegion?.image === first.image && store.detailPreviewImage === base,
+                    "新区域未到达前不应清除上一次的区域和底图")
+        request(visible)
+        try require(store.detailRegionTask == nil && store.detailRegion?.image === first.image,
+                    "平移返回已覆盖区域时未取消远处的请求")
+
+        // Hold a completed render just before publication. Release it only
+        // after the edit, mode switch or selection has invalidated both layers.
+        for change in ["曝光", "原片", "换片"] {
+            var gate: CheckedContinuation<Void, Never>?
+            store.beforeDetailRegionCommit = { await withCheckedContinuation { gate = $0 } }
+            request(far)
+            let late = try requireValue(store.detailRegionTask, "没有启动远处的区域渲染")
+            try await waitUntil("等待区域图提交") { gate != nil }
+            let oldPreview = store.previewImage
+            switch change {
+            case "曝光": store.setExposure(0.8)
+            case "原片": store.toggleOriginalPreview()
+            default: store.selectAssetWithoutWaiting(second.id)
+            }
+            store.beforeDetailRegionCommit = nil
+            gate?.resume()
+            try require(store.detailRegion == nil && store.detailPreviewImage == nil, "\(change)未立即清空旧细节")
+            await late.value
+            try await waitUntil("更新\(change)预览") {
+                store.previewImage != nil && store.previewImage !== oldPreview && !store.isRendering
+            }
+            try require(store.detailRegion == nil && store.detailPreviewImage == nil, "\(change)后接受了旧区域")
+            request(visible)
+            try await waitUntil("更新\(change)细节") { store.detailRegion != nil && store.detailPreviewImage != nil }
+            let current = try requireValue(store.detailRegion, "更新后无区域图")
+            if change == "曝光" {
+                try require(!samePixels(first.image, current.image), "曝光调整后区域图仍是旧像素")
+            } else {
+                try require(current.fullSize == CGSize(width: 6_000, height: 4_000), "原片或新照片沿用了前一张的裁剪")
+            }
+        }
+        let beforeLook = store.previewImage
+        store.applyColorLook(look.id)
+        try require(store.detailRegion == nil && store.detailPreviewImage == nil, "套用 LUT 未丢弃细节")
+        try await waitUntil("套用 LUT") { store.previewImage !== beforeLook && !store.isRendering }
+        request(visible)
+        try await waitUntil("LUT 细节") { store.detailRegion != nil && store.detailPreviewImage != nil }
+        let beforeFlat = store.previewImage
+        store.setFlatFieldEnabled(false)
+        try require(store.detailRegion == nil && store.detailPreviewImage == nil, "平场变化未丢弃细节")
+        try await waitUntil("平场停用") { store.previewImage !== beforeFlat && !store.isRendering }
+        try require(store.flushPendingSave(), "未能保存区域测试图库")
+        let saved = try JSONDecoder().decode([FilmRoll].self, from: Data(contentsOf: library))
+        try require(saved.first?.flatFieldProfile?.isEnabled == false
+                    && saved.first?.assets.first?.adjustments.exposure == 0.8
+                    && saved.first?.assets.last?.adjustments.colorLookID == look.id, "放大操作干扰编辑保存")
+        print("✓ 4096 底图、1:1 区域像素、平移复用与取消，拒绝曝光、显示原片、换片前的晚到结果，LUT、平场失效")
     }
 }
