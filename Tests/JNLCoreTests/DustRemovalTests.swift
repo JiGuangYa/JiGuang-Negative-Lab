@@ -524,6 +524,60 @@ struct DustRemovalTests {
         #expect(untouched.pixels == before)
     }
 
+    @Test("Cancellation during a single large stroke discards all pending pixels")
+    func cancelSingleStroke() {
+        final class Probe: HealSurface {
+            var raster: HealRaster
+            var lastRow = -1
+            var writes = 0
+            var bounds: PixelRect { raster.bounds }
+
+            init(_ raster: HealRaster) { self.raster = raster }
+
+            func pixel(x: Int, y: Int) -> SIMD3<Double> {
+                lastRow = y
+                return raster.pixel(x: x, y: y)
+            }
+
+            func setPixel(x: Int, y: Int, _ value: SIMD3<Double>) {
+                writes += 1
+                raster.setPixel(x: x, y: y, value)
+            }
+        }
+
+        let input = scene(width: 192, height: 1_024)
+        let stroke = HealPixelSpot(
+            path: [PixelPoint(x: 48, y: 48), PixelPoint(x: 48, y: 976)],
+            radius: 36, offsetX: 96, feather: 0, mode: .clone
+        )
+        for duringCoverage in [true, false] {
+            let probe = Probe(input)
+            var surface = probe
+            var checks = 0
+            HealSpotRenderer.apply([stroke], to: &surface) {
+                checks += 1
+                return duringCoverage ? checks == 3 : probe.lastRow >= 256
+            }
+            #expect(duringCoverage ? checks == 3 && probe.lastRow == -1 : (256...272).contains(probe.lastRow))
+            #expect(probe.writes == 0)
+            let unchanged = probe.raster.pixels.elementsEqual(input.pixels) { $0.bitPattern == $1.bitPattern }
+            #expect(unchanged)
+        }
+
+        // A hard-edged vertical clone is exactly a shifted copy inside the capsule.
+        var expected = input
+        for y in 0..<input.height {
+            let dy = max(0, abs(Double(y) + 0.5 - 512) - 464)
+            for x in 12..<84 where hypot(Double(x) + 0.5 - 48, dy) < 36 {
+                expected.setPixel(x: x, y: y, input.pixel(x: x + 96, y: y))
+            }
+        }
+        var complete = input
+        HealSpotRenderer.apply([stroke], to: &complete)
+        let matches = complete.pixels.elementsEqual(expected.pixels) { $0.bitPattern == $1.bitPattern }
+        #expect(matches)
+    }
+
     @Test("A long infrared hair becomes consecutive strokes, none of it dropped")
     func longHairIsNotTruncated() {
         let width = 1400

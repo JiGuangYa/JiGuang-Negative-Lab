@@ -74,6 +74,10 @@ struct JNLStoreDiagnostics {
         try await checkPendingAnalysis(root: root, legacy: true)
         try checkMacTestPaths()
         try checkBitmapSeams()
+        try checkFloatBitmapSeams()
+        try await checkHealSourceRead(root: root)
+        try await checkPreviewWarning(root: root, image: images[0])
+        try await checkChartPreview(root: root)
         try await checkHealInterruption(root: root)
         try await checkFailedHealRead(root: root)
         try await checkDegradedPreview(root: root, image: images[0])
@@ -611,28 +615,7 @@ struct JNLStoreDiagnostics {
         // A ColorChecker calibration is stored, coalesces its strength,
         // syncs to the roll without touching Dmin/Dmax, and undoes cleanly.
         let anchors = try requireValue(rollStore.activeDensityProfile, "色卡校准需要密度参数")
-        let rawRange = [
-            log10(anchors.baseLinear.red / anchors.denseLinear.red),
-            log10(anchors.baseLinear.green / anchors.denseLinear.green),
-            log10(anchors.baseLinear.blue / anchors.denseLinear.blue)
-        ]
-        let dyes = [[1.0, 0.1, 0.03], [0.08, 1.0, 0.14], [0.02, 0.12, 1.0]]
-        let layerGamma = [0.58, 0.64, 0.70]
-        let chartDensities = ColorChecker.referenceLinear.map { reference -> [Double] in
-            let logs = [reference.red, reference.green, reference.blue].enumerated().map { channel, value in
-                layerGamma[channel] * max(0, log10(value / 0.18) + 1.5)
-            }
-            return dyes.map { $0[0] * logs[0] + $0[1] * logs[1] + $0[2] * logs[2] }
-        }
-        let densest = chartDensities[18].max() ?? 1
-        let scale = 0.9 * (rawRange.min() ?? 1) / densest
-        let chartSamples = chartDensities.map { density in
-            RGBValue(
-                red: anchors.baseLinear.red * pow(10, -scale * density[0]),
-                green: anchors.baseLinear.green * pow(10, -scale * density[1]),
-                blue: anchors.baseLinear.blue * pow(10, -scale * density[2])
-            )
-        }
+        let chartSamples = syntheticChartSamples(base: anchors.baseLinear, dense: anchors.denseLinear)
         var chartError: Error?
         step(rollUndo) {
             do { try rollStore.applyColorCheckerSamples(chartSamples, to: bordered.id) } catch { chartError = error }
@@ -1850,6 +1833,50 @@ struct JNLStoreDiagnostics {
     }
 
     @MainActor
+    private static func checkHealSourceRead(root: URL) async throws {
+        let folder = root.appendingPathComponent("heal-source-read")
+        let image = try writeSampleNegative(to: root.appendingPathComponent("sources.png"), width: 384, height: 256)
+        let existing = HealSpot(points: [.init(x: 0.2, y: 0.5)], radius: 0.025, source: .center)
+        let asset = FilmAsset(url: image, adjustments: FilmAdjustments(healSpots: [existing]))
+        let store = try await openLibrary(at: folder, assets: [asset])
+        try await waitUntil("选源前预览") { store.previewShowsSelectedPhoto && !store.isRendering }
+        store.beginHealSpotEditing()
+        let point = NormalizedPoint(x: 0.6, y: 0.5)
+        func saved() throws -> [HealSpot] {
+            try require(store.flushPendingSave(), "选源后图库未保存")
+            return try savedAssets(in: folder)[0].adjustments.resolvedHealSpots
+        }
+        ImagePipeline.$failedHealRead.withValue(1) { store.addHealSpot(points: [point]) }
+        try await waitUntil("选源读取失败") { store.pendingHealSpots.isEmpty }
+        let afterFailure = try saved()
+        try require(afterFailure == [existing] && store.statusMessage == "除尘读取失败，请重试",
+                    "读取失败后保存了 \(afterFailure.count) 个点，提示为 \(store.statusMessage)")
+
+        store.addHealSpot(points: [point])
+        let pending = try requireValue(store.pendingHealSpots.first, "缺少待选源点")
+        let candidate = try await ImagePipeline().suggestHealSource(for: asset, spot: pending, otherSpots: [existing])
+        let expected = try requireValue(candidate, "测试图应有候选取样源")
+        try await waitUntil("恢复选源") { store.pendingHealSpots.isEmpty }
+        let retried = try saved()
+        try require(retried.count == 2 && retried[1].source == expected && expected != pending.source,
+                    "读取恢复后应保存实际搜索到的来源")
+        await store.renderSelectedPreview()
+        ImagePipeline.$failedHealRead.withValue(1) { store.repickSelectedHealSource() }
+        try await waitUntil("重新选源读取失败") { store.statusMessage != "正在重新寻找取样区域…" }
+        let repicked = try saved()
+        try require(repicked == retried && store.statusMessage == "除尘读取失败，请重试",
+                    "重新选源读取失败应保留原取样源，提示为 \(store.statusMessage)")
+
+        // No translation can place this entire stroke inside the scan.
+        store.addHealSpot(points: [.init(x: 0, y: 0.5), .init(x: 1, y: 0.5)])
+        let fallback = try requireValue(store.pendingHealSpots.first, "缺少待选源笔迹")
+        try await waitUntil("无候选笔迹") { store.pendingHealSpots.isEmpty }
+        let noCandidate = try saved()
+        try require(noCandidate == retried + [fallback], "正常搜索无候选应保留就近取样")
+        print("✓ 除尘添加和重新选源读取失败不改磁盘，重试保存搜索结果，无候选仍就近取样")
+    }
+
+    @MainActor
     private static func checkBitmapSeams() throws {
         let w = 1_536, h = 256
         let space = CGColorSpace(name: CGColorSpace.linearSRGB)!
@@ -1892,6 +1919,227 @@ struct JNLStoreDiagnostics {
             try require(missing == 0 && maximum <= tolerance, "位图除尘接缝：漏 \(missing) px，最大差 \(maximum)")
         }
         print("✓ 跨 \(usage.patches) 个位图补丁的白色笔迹在平移和旋转后没有接缝")
+    }
+
+    @MainActor
+    private static func checkFloatBitmapSeams() throws {
+        let w = 1_536, h = 256
+        let space = CGColorSpace(name: CGColorSpace.linearSRGB)!
+        let context = CIContext(options: [.workingColorSpace: space, .workingFormat: CIFormat.RGBAh.rawValue,
+                                          .cacheIntermediates: false])
+        let transform = CGAffineTransform(translationX: 12.375, y: 1.375).rotated(by: 0.013)
+            .scaledBy(x: 0.913, y: 0.913)
+        let spot = HealSpot(
+            points: [.init(x: 0.0625, y: 0.3125), .init(x: 0.9375, y: 0.3125)],
+            radius: 0.046875, source: .init(x: 0.0625, y: 0.8125), feather: 0, mode: .clone
+        )
+        func image(_ raster: HealRaster) -> CIImage {
+            CIImage(bitmapData: raster.pixels.withUnsafeBytes { Data($0) }, bytesPerRow: w * 16,
+                    size: CGSize(width: w, height: h), format: .RGBAf, colorSpace: space)
+                .transformed(by: CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: CGFloat(h)))
+        }
+        func pixels(_ image: CIImage) -> [Float] {
+            var data = [Float](repeating: 0, count: w * h * 4)
+            context.render(image.transformed(by: transform), toBitmap: &data, rowBytes: w * 16,
+                           bounds: image.extent, format: .RGBAf, colorSpace: space)
+            return data
+        }
+        // Three full-width scans put each class on both sides of every seam.
+        for (name, alpha, gain) in [("alpha 0.5", Float(0.5), Float(0.5)),
+                                    ("alpha > 1", 1.001953125, 1), ("超白 RGB", 1, 2)] {
+            var input = HealRaster(width: w, height: h, pixels: [Float](repeating: alpha, count: w * h * 4))
+            for y in 0..<h {
+                for x in 0..<w {
+                    let i = (y * w + x) * 4
+                    input.pixels[i] = gain * (y < h / 2 ? 0.125 : 0.875)
+                    input.pixels[i + 1] = gain * Float(x % 2)
+                    input.pixels[i + 2] = gain * Float(y % 2)
+                }
+            }
+            var reference = input
+            HealSpotRenderer.apply(spot.pixelSpot(imageWidth: w, imageHeight: h), to: &reference)
+            var usage = HealBufferUsage()
+            let healed = try ImagePipeline.$forceBitmapPatches.withValue(true) {
+                try ImagePipeline().healed(image(input), spots: [spot], observeBuffers: { usage = $0 })
+            }
+            try require(usage.bitmapBatches > 1 && reference.pixels != input.pixels, "笔迹未跨位图补丁")
+            // Upload the CPU result in one top-down bitmap. Keep the same mask,
+            // background and orientation so only the patch split can affect sampling.
+            let strip = (64..<96).reversed().flatMap { y in
+                reference.pixels[((y * w + 64) * 4)..<((y * w + w - 64) * 4)]
+            }
+            let width = w - 128
+            let single = CIImage(
+                bitmapData: strip.withUnsafeBytes { Data($0) }, bytesPerRow: width * 16,
+                size: CGSize(width: width, height: 32), format: .RGBAf, colorSpace: nil
+            ).transformed(by: CGAffineTransform(translationX: 64, y: 64))
+            let coverage = CIImage(color: .white).cropped(to: single.extent).samplingNearest()
+            let unsplit = try ImagePipeline().healed(
+                image(input), spots: [spot], cached: [HealPatch(image: single, coverage: coverage)]
+            )
+            let actual = pixels(healed), expected = pixels(unsplit)
+            let seam = CGPoint(x: w / 2, y: 80).applying(transform)
+            let center = ((h - 1 - Int(seam.y)) * w + Int(seam.x)) * 4
+            try require(actual[center] == gain * 0.875 && actual[center + 3] == alpha,
+                        "接缝处未保留仿制颜色或透明度")
+            var maximum: Float = 0, different = 0
+            for i in stride(from: 0, to: actual.count, by: 4) {
+                var delta: Float = 0
+                for channel in 0..<4 {
+                    let error = abs(actual[i + channel] - expected[i + channel])
+                    delta = error.isFinite ? max(delta, error) : .infinity
+                }
+                if delta != 0 { different += 1 }
+                maximum = max(maximum, delta)
+            }
+            print("· RGBAh → RGBAf \(name)，\(usage.bitmapBatches) 块 → \(usage.patches) 张位图，最大差 \(maximum)，差异 \(different) px")
+            try require(maximum <= 1.0 / 255, "\(name) 跨补丁缩放旋转后超出容差")
+        }
+    }
+
+    private static func syntheticChartSamples(base: RGBValue, dense: RGBValue) -> [RGBValue] {
+        let rawRange = [
+            log10(base.red / dense.red),
+            log10(base.green / dense.green),
+            log10(base.blue / dense.blue)
+        ]
+        let dyes = [[1.0, 0.1, 0.03], [0.08, 1.0, 0.14], [0.02, 0.12, 1.0]]
+        let layerGamma = [0.58, 0.64, 0.70]
+        let chartDensities = ColorChecker.referenceLinear.map { reference -> [Double] in
+            let logs = [reference.red, reference.green, reference.blue].enumerated().map { channel, value in
+                layerGamma[channel] * max(0, log10(value / 0.18) + 1.5)
+            }
+            return dyes.map { $0[0] * logs[0] + $0[1] * logs[1] + $0[2] * logs[2] }
+        }
+        let densest = chartDensities[18].max() ?? 1
+        let scale = 0.9 * (rawRange.min() ?? 1) / densest
+        return chartDensities.map { density in
+            RGBValue(
+                red: base.red * pow(10, -scale * density[0]),
+                green: base.green * pow(10, -scale * density[1]),
+                blue: base.blue * pow(10, -scale * density[2])
+            )
+        }
+    }
+
+    @MainActor
+    private static func checkPreviewWarning(root: URL, image: URL) async throws {
+        let folder = root.appendingPathComponent("preview-warning")
+        var field = try FlatFieldCalibrator.build(
+            linearRGBA: [Float](repeating: 0.5, count: 96 * 64 * 4), width: 96, height: 64,
+            sourceFilename: "field.png", sourcePixelWidth: 96, sourcePixelHeight: 64
+        )
+        field.setEnabled(false)
+        let asset = FilmAsset(url: image, isConverted: true)
+        let store = try await openLibrary(at: folder, assets: [asset])
+        try await waitUntil("平场启用前预览") { store.previewShowsSelectedPhoto && !store.isRendering }
+        store.rolls[0].flatFieldProfile = field
+        PipelineKernels.$unavailableFunction.withValue("jnlFlatField") { store.setFlatFieldEnabled(true) }
+        try await waitUntil("启用平场后的状态覆盖") { store.statusMessage == "已启用本卷平场校正" }
+        try require(store.flushPendingSave(), "启用平场后未保存")
+        let bytes = try Data(contentsOf: folder.appendingPathComponent("library.json"))
+        let disk = try JSONDecoder().decode([FilmRoll].self, from: bytes)
+        try require(disk.first?.flatFieldProfile?.effectiveRenderRevision == field.renderRevision
+                    && store.filmAnalysis?.sourceFlatFieldRevision == nil && store.previewImage != nil
+                    && store.previewMissingStep?.contains("平场校正") == true, "启用平场的成功消息盖掉了降级提示")
+        await store.renderSelectedPreview(forceAnalysis: true)
+        try require(store.filmAnalysis?.sourceFlatFieldRevision == field.renderRevision && store.previewMissingStep == nil,
+                    "恢复完整预览后仍有降级提示")
+        await PipelineKernels.$unavailableFunction.withValue("jnlFlatField") {
+            await store.renderSelectedPreview(forceAnalysis: true)
+        }
+        try require(store.previewMissingStep != nil, "再次降级未提示")
+        store.clearSelection()
+        try require(store.previewImage == nil && store.previewMissingStep == nil, "清除预览后仍有降级提示")
+        print("✓ 启用成功消息不覆盖平场降级提示，完整预览或清除画面后提示消失")
+    }
+
+    @MainActor
+    private static func checkChartPreview(root: URL) async throws {
+        let w = 192, h = 128
+        let base = RGBValue(red: 0.8, green: 0.6, blue: 0.4)
+        let dense = RGBValue(red: 0.032, green: 0.024, blue: 0.016)
+        let patches = syntheticChartSamples(base: base, dense: dense)
+        var pixels = [Float](), field = [Float]()
+        for y in 0..<h {
+            for x in 0..<w {
+                let patch = patches[(y / 32) * 6 + x / 32]
+                pixels += [Float(patch.red), Float(patch.green), Float(patch.blue), 1]
+                let value = 0.5 + Float(x) / 8_000
+                field += [value, value, value, 1]
+            }
+        }
+        let image = CIImage(bitmapData: pixels.withUnsafeBytes { Data($0) }, bytesPerRow: w * 16,
+                            size: CGSize(width: w, height: h), format: .RGBAf,
+                            colorSpace: CGColorSpace(name: CGColorSpace.linearSRGB))
+        let url = root.appendingPathComponent("chart.png")
+        try CIContext().writePNGRepresentation(of: image, to: url, format: .RGBA8,
+                                               colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)
+        let profile = try FlatFieldCalibrator.build(
+            linearRGBA: field, width: w, height: h, sourceFilename: "field.png", sourcePixelWidth: w, sourcePixelHeight: h
+        )
+        let revision = profile.renderRevision
+        let calibration = DensityCalibration(
+            filmBase: DensityReference(linearRGB: base, sourceFlatFieldRevision: revision),
+            maximumDensity: DensityReference(linearRGB: dense, sourceFlatFieldRevision: revision)
+        )
+        var photo = FilmAsset(url: url, isConverted: true)
+        photo.adjustments.densityCalibration = calibration
+        func open(_ folder: URL) async throws -> LibraryStore {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let library = folder.appendingPathComponent("library.json")
+            configureEnvironment(root: folder, library: library)
+            let roll = FilmRoll(name: "色卡", flatFieldProfile: profile, assets: [photo])
+            try JSONEncoder().encode([roll]).write(to: library)
+            let store = LibraryStore()
+            try await waitUntil("色卡预览") { store.previewShowsSelectedPhoto && !store.isRendering }
+            return store
+        }
+        func fit(_ store: LibraryStore, in folder: URL) async throws -> DensityCalibration {
+            store.showingError = nil
+            store.beginColorCheckerCalibration()
+            store.colorCheckerCorners = [
+                .init(x: 1.0 / 12, y: 0.125), .init(x: 11.0 / 12, y: 0.125),
+                .init(x: 11.0 / 12, y: 0.875), .init(x: 1.0 / 12, y: 0.875)
+            ]
+            store.applyColorCheckerCalibration()
+            try await waitUntil("色卡拟合") { !store.isCalibratingColorChecker }
+            try require(store.flushPendingSave(), "色卡图库保存失败")
+            return try requireValue(savedAssets(in: folder)[0].adjustments.densityCalibration, "丢失原有锚点")
+        }
+
+        let cleanFolder = root.appendingPathComponent("chart-clean")
+        let clean = try await open(cleanFolder)
+        let control = try await fit(clean, in: cleanFolder)
+        try require(control.hasColorChartCalibration && control.colorChart != nil,
+                    "完整参考预览校准失败，\(clean.showingError ?? clean.statusMessage)")
+        let folder = root.appendingPathComponent("chart-retry")
+        let store = try await open(folder)
+        await PipelineKernels.$unavailableFunction.withValue("jnlFlatField") {
+            await store.renderSelectedPreview(forceAnalysis: true)
+        }
+        let analysis = try requireValue(store.filmAnalysis, "缺少降级分析")
+        let actual = try requireValue(store.activeDensityProfile, "缺少检查器密度说明")
+        let expected = DensityDevelopmentProfile(analysis: analysis, sourceFlatFieldRevision: nil)
+        let refused = try await fit(store, in: folder)
+        try require(analysis.sourceFlatFieldRevision == nil && actual == expected
+                    && !actual.usesManualBase && !actual.usesManualMaximumDensity
+                    && refused == calibration && store.showingError == "请等待完整预览后再校准",
+                    "降级时检查器手动锚点 \(actual.usesManualBase)/\(actual.usesManualMaximumDensity)，落盘拟合 \(refused.hasColorChartCalibration)，\(store.showingError ?? store.statusMessage)")
+        await store.renderSelectedPreview(forceAnalysis: true)
+        try require(store.activeDensityProfile?.usesManualBase == true
+                    && store.activeDensityProfile?.usesManualMaximumDensity == true, "恢复后应使用手动锚点")
+        var retried = try await fit(store, in: folder)
+        retried.colorChart?.fittedAt = control.colorChart!.fittedAt
+        try require(retried == control, "恢复完整预览后的色卡校准与未降级对照不一致")
+        let swappedFolder = root.appendingPathComponent("chart-swapped")
+        let swapped = try await open(swappedFolder)
+        // Same ID, path, dimensions and valid chart, different file identity.
+        try Data(contentsOf: url).write(to: url, options: .atomic)
+        let stale = try await fit(swapped, in: swappedFolder)
+        try require(stale == calibration && swapped.showingError == "请等待完整预览后再校准",
+                    "原片在预览后被替换，仍用旧分析校准")
+        print("✓ 降级检查器使用实际锚点，拒绝平场版本或原片不符的拟合，恢复校准与未降级对照一致")
     }
 
     @MainActor
