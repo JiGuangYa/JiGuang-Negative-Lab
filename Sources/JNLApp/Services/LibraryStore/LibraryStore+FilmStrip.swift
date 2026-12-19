@@ -1,0 +1,368 @@
+import AppKit
+import JNLCore
+
+// MARK: - Film strip splitting and templates
+
+extension LibraryStore {
+    var builtInFilmStripTemplates: [FilmStripTemplate] {
+        FilmStripTemplateCatalog.builtIn
+    }
+
+    var allFilmStripTemplates: [FilmStripTemplate] {
+        builtInFilmStripTemplates + customFilmStripTemplates
+    }
+
+    var canSplitSelectedFilmStrip: Bool {
+        let candidates = filmStripSplitCandidates
+        return selectedSection != .trash
+            && !candidates.isEmpty
+            && candidates.count == selectedAssets.count
+            && !isBatchRunning
+            && !isAnalyzingFilmStrip
+    }
+
+    var filmStripSplitCandidates: [FilmAsset] {
+        guard selectedSection != .trash else { return [] }
+        return selectedAssets.filter {
+            !$0.isVirtualFrame && !isSourceMissing($0)
+        }
+    }
+
+    func beginFilmStripSplit() {
+        let sources = filmStripSplitCandidates
+        guard
+            canSplitSelectedFilmStrip,
+            let asset = selectedAsset.flatMap({ selected in
+                sources.first(where: { $0.id == selected.id })
+            }) ?? sources.first
+        else { return }
+        let sourceIDs = sources.map(\.id)
+        let sourceIDSet = Set(sourceIDs)
+        let existingCount = allAssets.filter {
+            $0.sourceAssetID.map(sourceIDSet.contains) == true
+        }.count
+        if existingCount > 0 {
+            let alert = NSAlert()
+            alert.messageText = sources.count > 1
+                ? "重新分割所选 \(sources.count) 张长条？"
+                : "重新分割“\(asset.filename)”？"
+            alert.informativeText = "现有 \(existingCount) 个虚拟画格会在确认新结果时被替换，链接的原片文件不会修改。"
+            alert.alertStyle = .warning
+            alert.addButton(withTitle: "继续分割")
+            alert.addButton(withTitle: "取消")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+
+        isAnalyzingFilmStrip = true
+        statusMessage = "正在识别长条底片画格…"
+        Task { [weak self] in
+            guard let self else { return }
+            defer { isAnalyzingFilmStrip = false }
+            do {
+                let analyzed = try await pipeline.analyzeFilmStrip(
+                    for: asset,
+                    batchSources: sources.filter { $0.id != asset.id },
+                    flatFieldProfile: flatFieldProfile(for: asset)
+                )
+                guard sources.allSatisfy({ self.asset(withID: $0.id)?.url == $0.url }) else { return }
+                filmStripSplitDraft = FilmStripSplitDraft(
+                    sourceAssetID: asset.id,
+                    targetSourceAssetIDs: sourceIDs,
+                    sourceFilename: asset.filename,
+                    previewImage: NSImage(cgImage: analyzed.image, size: .zero),
+                    previewPixelSize: CGSize(width: analyzed.image.width, height: analyzed.image.height),
+                    automaticSegmentation: analyzed.segmentation,
+                    rawCoordinates: analyzed.rawCoordinates,
+                    replacingFrameCount: existingCount
+                )
+                let scope = sources.count > 1 ? "，将应用到 \(sources.count) 张长条" : ""
+                statusMessage = analyzed.segmentation.hasUsableFrames
+                    ? "自动识别到 \(analyzed.segmentation.frames.count) 个画格\(scope)"
+                    : "未找到稳定间隔，请手动设置画格\(scope)"
+            } catch {
+                showingError = error.localizedDescription
+                statusMessage = "长条底片识别失败"
+            }
+        }
+    }
+
+    func cancelFilmStripSplit() {
+        filmStripSplitDraft = nil
+        statusMessage = "已取消分割"
+    }
+
+    func commitFilmStripFrames(
+        sourceAssetIDs: [UUID],
+        axis: FilmStripAxis,
+        frames: [FilmStripFrame],
+        rawCoordinates: FilmStripRAWCoordinates? = nil
+    ) {
+        let safeFrames = FilmStripLayout.reindexed(frames, axis: axis, preservingNumbers: rawCoordinates != nil)
+        let uniqueSourceIDs = sourceAssetIDs.reduce(into: [UUID]()) { result, id in
+            if !result.contains(id) { result.append(id) }
+        }
+        let sources = uniqueSourceIDs.compactMap { asset(withID: $0) }
+        guard
+            FilmStripLayout.isUsable(safeFrames, axis: axis),
+            !sources.isEmpty,
+            sources.count == uniqueSourceIDs.count,
+            sources.allSatisfy({ !$0.isVirtualFrame && !isSourceMissing($0) })
+        else {
+            showingError = "分割结果无效，请检查画格数量与边界。"
+            return
+        }
+
+        var removedIDs = Set<UUID>()
+        var createdChildren: [FilmAsset] = []
+        var affectedRollIDs = Set<UUID>()
+        guard registerUndo("分割长条底片") else { return }
+
+        for sourceID in uniqueSourceIDs {
+            guard
+                let rollIndex = rolls.firstIndex(where: { roll in
+                    roll.assets.contains(where: { $0.id == sourceID })
+                }),
+                let source = rolls[rollIndex].assets.first(where: { $0.id == sourceID })
+            else { continue }
+
+            removedIDs.formUnion(
+                rolls[rollIndex].assets
+                    .filter { $0.sourceAssetID == sourceID }
+                    .map(\.id)
+            )
+            rolls[rollIndex].assets.removeAll { $0.sourceAssetID == sourceID }
+            guard let sourceIndex = rolls[rollIndex].assets.firstIndex(where: { $0.id == sourceID }) else {
+                continue
+            }
+
+            let sourceExtension = source.url.pathExtension
+            let targetFrames = FilmStripLayout.mapped(
+                safeFrames, from: rawCoordinates, to: filmStripSplitDraft?.rawCoordinates[sourceID]
+            )
+            let children = targetFrames.enumerated().map { offset, frame in
+                let frameNumber = offset + 1
+                let displayName = "\(source.filenameStem)-帧\(String(format: "%02d", frameNumber))"
+                    + (sourceExtension.isEmpty ? "" : ".\(sourceExtension)")
+                return FilmAsset(
+                    url: source.url,
+                    filename: displayName,
+                    importedAt: source.importedAt,
+                    capturedAt: source.capturedAt,
+                    isFavorite: source.isFavorite,
+                    rating: source.rating,
+                    colorLabel: source.colorLabel,
+                    isConverted: source.isConverted,
+                    isEdited: source.isEdited,
+                    adjustments: source.adjustments.adjustmentsForVirtualFrame,
+                    filmAnalysis: nil,
+                    sourceCrop: frame.crop,
+                    sourceAssetID: source.id,
+                    sourceFrameIndex: frameNumber,
+                    rawSourceOrientation: source.rawSourceOrientation,
+                    rawEXIFOrientation: source.rawEXIFOrientation,
+                    originalFileInfo: source.originalFileInfo
+                )
+            }
+            rolls[rollIndex].assets.insert(contentsOf: children, at: sourceIndex + 1)
+            createdChildren.append(contentsOf: children)
+            affectedRollIDs.insert(rolls[rollIndex].id)
+        }
+
+        thumbnails = thumbnails.filter { !removedIDs.contains($0.key) }
+        let childIDs = Set(createdChildren.map(\.id))
+        selectedRollID = affectedRollIDs.count == 1 ? affectedRollIDs.first : selectedRollID
+        selectedSection = affectedRollIDs.count == 1 ? .roll : .allPhotos
+        let hidden = (libraryFilter.isActive || !searchText.isEmpty)
+            && !childIDs.isSubset(of: Set(filteredAssets.map(\.id)))
+        var notice = ""
+        if hidden {
+            let filter = libraryFilter.revealing(createdChildren)
+            let cleared = searchText.isEmpty ? "筛选" : filter == libraryFilter ? "搜索" : "搜索和筛选"
+            searchText = ""
+            libraryFilter = filter
+            notice = "已清除\(cleared)以显示新画格。"
+        }
+        selectedAssetID = createdChildren.first?.id
+        selectedAssetIDs = childIDs
+        selectionAnchorID = createdChildren.first?.id
+        syncActiveDevelopmentPreset()
+        filmStripSplitDraft = nil
+        isShowingOriginal = false
+        saveLibrary()
+        let summary = uniqueSourceIDs.count > 1
+            ? "已将 \(uniqueSourceIDs.count) 张长条创建为 \(createdChildren.count) 个无损画格"
+            : "已创建 \(createdChildren.count) 个无损虚拟画格"
+        let completion = notice + summary
+        statusMessage = completion
+
+        let primaryID = selectedAssetID
+        Task { [weak self] in
+            guard let self else { return }
+            await loadThumbnails()
+            guard selectedAssetID == primaryID else { return }
+            await renderSelectedPreview()
+            if selectedAssetID == primaryID && selectedAssetIDs == childIDs { statusMessage = completion }
+        }
+    }
+
+    @discardableResult
+    func saveFilmStripTemplateWithPrompt(
+        axis: FilmStripAxis,
+        frames: [FilmStripFrame]
+    ) -> FilmStripTemplate? {
+        guard canEditSideFile(.templates) else { return nil }
+        guard FilmStripLayout.isUsable(frames, axis: axis) else {
+            showingError = "当前分帧边界无效，无法存储为模板。"
+            return nil
+        }
+
+        let field = NSTextField(string: suggestedFilmStripTemplateName(frameCount: frames.count))
+        field.frame = NSRect(x: 0, y: 0, width: 300, height: 24)
+        let alert = NSAlert()
+        alert.messageText = "存储当前分帧模板"
+        alert.informativeText = "模板保存所有已微调边界，可快速应用到同一翻拍机位的其他长条。"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "存储")
+        alert.addButton(withTitle: "取消")
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+
+        do {
+            guard case .saved(let template) = try saveFilmStripTemplate(
+                named: field.stringValue,
+                axis: axis,
+                frames: frames
+            ) else { return nil }
+            statusMessage = "已存储分帧模板“\(template.name)”"
+            return template
+        } catch {
+            showingError = error.localizedDescription
+            return nil
+        }
+    }
+
+    func deleteFilmStripTemplateWithConfirmation(_ id: UUID) {
+        guard canEditSideFile(.templates) else { return }
+        guard let template = customFilmStripTemplates.first(where: { $0.id == id }) else { return }
+        let alert = NSAlert()
+        alert.messageText = "删除分帧模板“\(template.name)”？"
+        alert.informativeText = "已使用该模板创建的虚拟画格不会改变。"
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "删除模板")
+        alert.addButton(withTitle: "取消")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        deleteFilmStripTemplate(id)
+    }
+
+    func deleteFilmStripTemplate(_ id: UUID) {
+        guard canEditSideFile(.templates),
+              let template = customFilmStripTemplates.first(where: { $0.id == id }) else { return }
+        let staged = (pendingTemplates ?? customFilmStripTemplates).filter { $0.id != id }
+        guard saveFilmStripTemplates(staged) else { return }
+        statusMessage = "已删除分帧模板“\(template.name)”"
+    }
+
+    @discardableResult
+    func saveFilmStripTemplate(
+        named rawName: String,
+        axis: FilmStripAxis,
+        frames: [FilmStripFrame],
+        now: Date = .now
+    ) throws -> FilmStripTemplateSaveResult {
+        guard canEditSideFile(.templates) else { return .rejected }
+        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { throw FilmStripTemplateStoreError.emptyName }
+        guard !builtInFilmStripTemplates.contains(where: {
+            $0.name.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+        }) else {
+            throw FilmStripTemplateStoreError.reservedName(name)
+        }
+
+        let coordinates = filmStripSplitDraft?.previewRAWCoordinates
+        let reusableFrames = FilmStripLayout.reindexed(frames, axis: axis, preservingNumbers: coordinates != nil).map {
+            FilmStripFrame(index: $0.index, crop: $0.crop, confidence: 1)
+        }
+        guard FilmStripLayout.isUsable(reusableFrames, axis: axis) else {
+            throw FilmStripTemplateStoreError.invalidLayout
+        }
+
+        var staged = pendingTemplates ?? customFilmStripTemplates
+        let index = staged.firstIndex {
+            $0.name.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+        }
+        let existing = index.map { staged[$0] }
+        let template = FilmStripTemplate(
+            version: existing?.version ?? FilmStripTemplate.currentVersion,
+            id: existing?.id ?? UUID(),
+            name: name,
+            summary: "用户自定义 \(reusableFrames.count) 格分帧边界",
+            axis: axis,
+            frames: reusableFrames,
+            rawCoordinates: coordinates,
+            createdAt: existing?.createdAt ?? now,
+            updatedAt: now
+        )
+        if let index { staged[index] = template } else { staged.append(template) }
+        if saveFilmStripTemplates(staged) { return .saved(template) }
+        guard libraryLockMessage == nil else { return .rejected }
+        // Preserve quit-time retry without advertising a template that is not on disk.
+        pendingTemplates = staged
+        if let showingError { reportSideFileFailure(showingError + " 下次保存或退出时会重试。") }
+        unwrittenSideFiles.insert(.templates)
+        return .pending(template.id)
+    }
+
+    private func suggestedFilmStripTemplateName(frameCount: Int) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd HHmm"
+        return "我的 \(frameCount) 格布局 \(formatter.string(from: .now))"
+    }
+}
+
+enum FilmStripTemplateStoreError: LocalizedError {
+    case emptyName
+    case reservedName(String)
+    case invalidLayout
+    case unsupportedSchema(Int)
+
+    var errorDescription: String? {
+        switch self {
+        case .emptyName:
+            "分帧模板名称不能为空。"
+        case let .reservedName(name):
+            "“\(name)”是内置分帧模板名称，请换一个名称。"
+        case .invalidLayout:
+            "分帧边界重叠或过小，无法存储为模板。"
+        case let .unsupportedSchema(version):
+            "分帧模板文件版本 \(version) 新于当前 JNL，请先升级软件。"
+        }
+    }
+}
+
+struct FilmStripSplitDraft: Identifiable {
+    var sourceAssetID: UUID
+    var targetSourceAssetIDs: [UUID]
+    var sourceFilename: String
+    var previewImage: NSImage
+    var previewPixelSize: CGSize
+    var automaticSegmentation: FilmStripSegmentation
+    var rawCoordinates: [UUID: FilmStripRAWCoordinates]
+    var replacingFrameCount: Int
+
+    var id: UUID { sourceAssetID }
+
+    var targetCount: Int { targetSourceAssetIDs.count }
+
+    var isBatch: Bool { targetCount > 1 }
+
+    var previewRAWCoordinates: FilmStripRAWCoordinates? { rawCoordinates[sourceAssetID] }
+
+    var suggestedFrameCount: Int {
+        if automaticSegmentation.hasUsableFrames {
+            return automaticSegmentation.frames.count
+        }
+        let long = max(previewPixelSize.width, previewPixelSize.height)
+        let short = max(1, min(previewPixelSize.width, previewPixelSize.height))
+        return min(24, max(2, Int((long / short / 1.45).rounded())))
+    }
+}
