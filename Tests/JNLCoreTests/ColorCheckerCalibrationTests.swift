@@ -2,49 +2,9 @@ import Foundation
 import JNLCore
 import Testing
 
-/// A C-41 negative of a ColorChecker that is not the converter's own inverse:
-/// layers differ in contrast and speed, have a soft toe and shoulder, the
-/// dyes absorb in neighbouring channels and the camera filters overlap.
-private struct SimulatedFilm {
-    var light = (red: 1.0, green: 1.0, blue: 1.0)
-    var exposureStops = 0.0
-    let base = RGBValue(red: 0.85, green: 0.55, blue: 0.35)
-    private let gamma = [0.58, 0.64, 0.70]
-    private let speedOffset = [0.0, 0.06, -0.05]
-    private let sensitivity = [[0.86, 0.12, 0.02], [0.08, 0.84, 0.08], [0.02, 0.10, 0.88]]
-    private let dyes = [[1.0, 0.10, 0.03], [0.08, 1.0, 0.14], [0.02, 0.12, 1.0]]
-    private let camera = [[0.90, 0.09, 0.01], [0.05, 0.89, 0.06], [0.01, 0.10, 0.89]]
-
-    private func mix(_ m: [[Double]], _ v: [Double]) -> [Double] {
-        m.map { $0[0] * v[0] + $0[1] * v[1] + $0[2] * v[2] }
-    }
-
-    /// Linear camera signal of the backlit negative for a scene colour.
-    func scan(_ scene: RGBValue) -> RGBValue {
-        let lit = [scene.red * light.red, scene.green * light.green, scene.blue * light.blue]
-        let exposure = mix(sensitivity, lit).map { $0 * pow(2, exposureStops) }
-        let dye = exposure.indices.map { channel -> Double in
-            let logE = log10(max(exposure[channel], 1e-7) / 0.18) + 1.5 - speedOffset[channel]
-            let toe = 0.22 * log(1 + exp(logE / 0.22))
-            return 2.4 * tanh(gamma[channel] * toe / 2.4)
-        }
-        let density = mix(dyes, dye)
-        let transmitted = [base.red, base.green, base.blue].enumerated().map { $0.element * pow(10, -density[$0.offset]) }
-        let signal = mix(camera, transmitted)
-        return RGBValue(red: signal[0], green: signal[1], blue: signal[2])
-    }
-
-    var unexposed: RGBValue {
-        let signal = mix(camera, [base.red, base.green, base.blue])
-        return RGBValue(red: signal[0], green: signal[1], blue: signal[2])
-    }
-
-    var chart: [RGBValue] { ColorChecker.referenceLinear.map(scan) }
-}
-
 @Suite("JNLCore ColorChecker calibration")
 struct ColorCheckerCalibrationTests {
-    private let grade = 0.88
+    private let grade = ChartDevelopment.grade
 
     private func profile(_ film: SimulatedFilm, calibration: DensityCalibration? = nil) -> DensityDevelopmentProfile {
         let statistics = DensityStatistics(
@@ -69,36 +29,18 @@ struct ColorCheckerCalibrationTests {
         return DensityDevelopmentProfile(analysis: analysis, calibration: calibration)
     }
 
-    private func render(_ profile: DensityDevelopmentProfile, _ signal: RGBValue) -> RGBValue {
-        let x = profile.normalizedDensity(forLinearRGB: signal)
-        return RGBValue(
-            red: DensityDevelopmentProfile.paperCurve(x.red, grade: grade),
-            green: DensityDevelopmentProfile.paperCurve(x.green, grade: grade),
-            blue: DensityDevelopmentProfile.paperCurve(x.blue, grade: grade)
-        )
-    }
-
     /// Mean CIEDE2000 of `colours` after the tone curve fitted on the chart's
     /// grays: what remains is colour error, not exposure or contrast.
     private func meanDeltaE(_ film: SimulatedFilm, _ profile: DensityDevelopmentProfile, colours: [RGBValue]? = nil) -> Double {
         let chart = ColorChecker.referenceLinear
         let truth = chart + (colours ?? [])
-        let rendered = truth.map { render(profile, film.scan($0)) }
+        let rendered = truth.map { ChartDevelopment.paper(profile.normalizedDensity(forLinearRGB: film.scan($0))) }
         let toned = ColorScience.toneMatched(rendered, toGrays: truth)
         let indices = colours == nil ? Array(chart.indices) : Array(chart.count..<truth.count)
         let errors = indices.map {
             ColorScience.deltaE2000(ColorScience.lab(fromLinearSRGB: truth[$0]), ColorScience.lab(fromLinearSRGB: toned[$0]))
         }
         return errors.reduce(0, +) / Double(errors.count)
-    }
-
-    private func calibrated(_ result: ColorCheckerCalibrator.Result) -> DensityCalibration {
-        DensityCalibration().settingColorChart(
-            matrix: result.matrix,
-            channelSlope: result.channelSlope,
-            strength: 1,
-            fit: result.fit
-        )
     }
 
     private var naturalColours: [RGBValue] {
@@ -203,7 +145,7 @@ struct ColorCheckerCalibrationTests {
         }
         #expect(abs(result.channelSlope.green - 1) < 1e-12)
 
-        let corrected = profile(film, calibration: calibrated(result))
+        let corrected = profile(film, calibration: ChartDevelopment.calibration(result))
         #expect(corrected.channelSlope != nil)
         let chartError = meanDeltaE(film, corrected)
         #expect(abs(chartError - result.fit.meanDeltaE) < 0.05)
@@ -230,7 +172,7 @@ struct ColorCheckerCalibrationTests {
         tungsten.light = (red: 1.22, green: 0.98, blue: 0.62)
         for frame in [under, over, tungsten] {
             let before = meanDeltaE(frame, profile(frame))
-            let after = meanDeltaE(frame, profile(frame, calibration: calibrated(result)))
+            let after = meanDeltaE(frame, profile(frame, calibration: ChartDevelopment.calibration(result)))
             #expect(after < 3)
             #expect(after < before / 2)
         }
@@ -243,7 +185,7 @@ struct ColorCheckerCalibrationTests {
         let result = try ColorCheckerCalibrator.solve(
             patchSignals: film.chart, base: plain.baseLinear, dense: plain.denseLinear, grade: grade
         )
-        var off = calibrated(result)
+        var off = ChartDevelopment.calibration(result)
         off.crosstalkStrength = 0
         let sample = film.scan(ColorChecker.referenceLinear[13])
         #expect(profile(film, calibration: off).normalizedDensity(forLinearRGB: sample) == plain.normalizedDensity(forLinearRGB: sample))
@@ -255,7 +197,7 @@ struct ColorCheckerCalibrationTests {
 
         let roundTrip = try JSONDecoder().decode(
             DensityCalibration.self,
-            from: JSONEncoder().encode(calibrated(result))
+            from: JSONEncoder().encode(ChartDevelopment.calibration(result))
         )
         #expect(roundTrip.hasColorChartCalibration && roundTrip.colorChart?.meanDeltaE == result.fit.meanDeltaE)
 
