@@ -5680,6 +5680,7 @@ extension JNLStoreDiagnostics {
                     "隐藏片边后缩放多出一行或一列：\(base.fullSize)")
         try await checkDetailRepairs(asset: offset, flat: flat, look: look)
         try await checkDetailFrame(pipeline: pipeline, url: url, expected: CGSize(width: 3_001, height: 2_001))
+        try await checkMeasuringPreview(url: url)
         try await checkOversizedDetail(pipeline: pipeline, folder: folder)
         let limited = try await pipeline.detailRegion(
             for: FilmAsset(url: url), maxDimension: 6_000, rect: CGRect(x: 0, y: 0, width: 1, height: 1)
@@ -5983,6 +5984,32 @@ extension JNLStoreDiagnostics {
         try await checkMetadataOnlySourceChange(store: store, folder: folder, far: far)
         try await checkReplacedDetailSource(store: store, folder: folder, visible: visible, far: far)
         try await checkOfflineDetailSource(store: store, folder: folder, visible: visible)
+    }
+
+    /// Core Image can draw a large 16-bit TIFF wrongly the second time it
+    /// renders the same source (rows shift in part of the frame). A preview
+    /// that measures first must still equal a render from the saved result.
+    private static func checkMeasuringPreview(url: URL) async throws {
+        let unmeasured = FilmAsset(url: url, isConverted: true)
+        var differing = 0, remeasured = 0
+        var reference: FilmAnalysis?
+        for _ in 0..<8 {
+            let pipeline = ImagePipeline()
+            _ = try await pipeline.thumbnailFrame(for: unmeasured)
+            let first = try await pipeline.preview(for: unmeasured)
+            var measured = unmeasured
+            measured.filmAnalysis = try requireValue(first.analysisToSave, "首次预览没有测量")
+            let again = try await ImagePipeline().preview(for: measured)
+            if !samePixels(first.image, again.image) { differing += 1 }
+            // The density raster is the measurement's own second render.
+            var analysis = measured.filmAnalysis
+            analysis?.analyzedAt = .distantPast
+            if let reference, analysis != reference { remeasured += 1 }
+            reference = reference ?? analysis
+        }
+        try require(differing == 0, "首次测量的预览有 \(differing)/8 次与按保存测量的重绘不同")
+        try require(remeasured == 0, "同一原片重复测量有 \(remeasured)/7 次结果不同")
+        print("✓ 大幅 16 位 TIFF 首次测量 8 次结果相同，预览均等于按保存测量的重绘")
     }
 
     @MainActor
