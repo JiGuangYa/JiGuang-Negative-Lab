@@ -86,7 +86,7 @@ extension LibraryStore {
         saveLibrary()
         Task { [weak self] in
             guard let self else { return }
-            await loadThumbnails()
+            await loadThumbnails(beforePreview: true)
             await renderSelectedPreview()
             statusMessage = ids.count > 1
                 ? "已对 \(ids.count) 张应用 \(profile.name) 建议"
@@ -217,7 +217,7 @@ extension LibraryStore {
         statusMessage = completionMessage
         Task { [weak self] in
             guard let self else { return }
-            await loadThumbnails()
+            await loadThumbnails(beforePreview: true)
             guard selectedAssetID == firstID else { return }
             if let firstID {
                 await previewAfterLoading(firstID)

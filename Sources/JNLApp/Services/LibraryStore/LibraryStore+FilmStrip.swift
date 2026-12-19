@@ -198,7 +198,7 @@ extension LibraryStore {
         let primaryID = selectedAssetID
         Task { [weak self] in
             guard let self else { return }
-            await loadThumbnails()
+            await loadThumbnails(beforePreview: true)
             guard selectedAssetID == primaryID else { return }
             await renderSelectedPreview()
             if selectedAssetID == primaryID && selectedAssetIDs == childIDs { statusMessage = completion }

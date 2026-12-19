@@ -106,7 +106,7 @@ swiftc "${flags[@]}" -emit-module -emit-library -module-name JNLCore \
   -o "$work/libJNLCore.dylib"
 
 bin="$work/jnl-perf"
-swiftc "${flags[@]}" "${app_sources[@]}" "$work/PackageResources.swift" \
+swiftc "${flags[@]}" -D JNL_PERF_BENCHMARK "${app_sources[@]}" "$work/PackageResources.swift" \
   Tests/JNLPerf*.swift -I "$work" -L "$work" -lJNLCore \
   -Xlinker -rpath -Xlinker "$work" \
   -framework AppKit -framework CoreImage -framework ImageIO -framework Metal \

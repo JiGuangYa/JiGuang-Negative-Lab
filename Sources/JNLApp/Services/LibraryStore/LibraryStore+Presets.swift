@@ -61,7 +61,7 @@ extension LibraryStore {
         } ?? "无 LUT"
         Task { [weak self] in
             guard let self else { return }
-            await loadThumbnails()
+            await loadThumbnails(beforePreview: true)
             await renderSelectedPreview()
             statusMessage = ids.count > 1
                 ? "已对 \(ids.count) 张应用 \(lookName)"
@@ -148,7 +148,7 @@ extension LibraryStore {
         saveLibrary()
         Task { [weak self] in
             guard let self else { return }
-            await loadThumbnails()
+            await loadThumbnails(beforePreview: true)
             await renderSelectedPreview()
             statusMessage = "已删除 LUT“\(look.name)”"
         }
@@ -187,7 +187,7 @@ extension LibraryStore {
 
         Task { [weak self] in
             guard let self else { return }
-            await loadThumbnails()
+            await loadThumbnails(beforePreview: true)
             await renderSelectedPreview()
             statusMessage = message
         }

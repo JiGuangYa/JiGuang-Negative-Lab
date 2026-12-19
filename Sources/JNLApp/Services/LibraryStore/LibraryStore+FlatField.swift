@@ -170,7 +170,7 @@ extension LibraryStore {
         if let selectedAssetID, ids.contains(selectedAssetID) {
             filmAnalysis = nil
         }
-        await loadThumbnails()
+        await loadThumbnails(beforePreview: selectedAssetID.map(ids.contains) == true)
         if let selectedAssetID, ids.contains(selectedAssetID) {
             await renderSelectedPreview(forceAnalysis: true)
         }

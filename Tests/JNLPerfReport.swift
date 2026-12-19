@@ -92,6 +92,7 @@ struct Measurement: Codable {
         let reuseUS: Double
         let crossMS: Double
         let cancelMS: Double
+        let cancelRetries: Int?
         let layers: Memory
         let overlap: Memory
     }
@@ -156,6 +157,7 @@ struct Measurement: Codable {
             result["reuseUS"] = region.reuseUS
             result["crossRegionMS"] = region.crossMS
             result["cancelMS"] = region.cancelMS
+            if let retries = region.cancelRetries { result["cancelRetries"] = Double(retries) }
             result["layersFootprintMB"] = region.layers.footprintMB
             result["overlapFootprintMB"] = region.overlap.footprintMB
         }
@@ -236,6 +238,7 @@ struct BenchmarkReport: Codable {
             ("longestIntervalMS", "主线程最大间隔 ms"), ("libraryMB", "library.json MB"),
             ("firstRegionMS", "首次区域 ms"), ("reuseUS", "区内复用 μs/次"),
             ("crossRegionMS", "跨区 ms"), ("cancelMS", "反向取消至退出 ms"),
+            ("cancelRetries", "取消重采次数"),
             ("layersFootprintMB", "三层 footprint MB"), ("overlapFootprintMB", "新旧区域共存 footprint MB"),
             ("beforeFootprintMB", "起始 footprint MB"), ("peakFootprintMB", "峰值 footprint MB"),
             ("afterFootprintMB", "结束 footprint MB"), ("changeFootprintMB", "footprint 增量 MB"),

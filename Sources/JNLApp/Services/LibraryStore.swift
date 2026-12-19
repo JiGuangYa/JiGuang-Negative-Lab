@@ -91,6 +91,8 @@ final class LibraryStore {
         didSet {
             guard oldValue != selectedAssetID else { return }
             isAwaitingRelinkPreview = false
+            refreshedDetailSource = nil
+            refreshedDetailInput = nil
             partiallyAppliedPresetID = nil
             // Leaving before the preview debounce fires cancels its thumbnail too.
             if let oldValue, pendingThumbnailID == oldValue || thumbnails[oldValue] != nil {
@@ -304,12 +306,17 @@ final class LibraryStore {
     @ObservationIgnored var detailRegionGeneration = 0
     @ObservationIgnored var pendingRegion: DetailRegionPlan?
     #if JNL_STORE_DIAGNOSTICS
+    @ObservationIgnored var beforePreviewCommit: (() async -> Void)?
     @ObservationIgnored var beforeDetailRegionCommit: (() async -> Void)?
     @ObservationIgnored var beforeThumbnailLoad: (() async -> Void)?
     @ObservationIgnored private(set) var assetLocationRebuilds = 0
     @ObservationIgnored var hasPendingDetailBase: Bool { detailPreviewTask != nil }
+    @ObservationIgnored var hasPendingPreview: Bool { previewTask != nil }
     #endif
     @ObservationIgnored private var previewFingerprint: PreviewRenderFingerprint?
+    @ObservationIgnored private var refreshedDetailSource: PreviewSourceIdentity?
+    @ObservationIgnored private var refreshedDetailInput: PreviewRenderFingerprint?
+    @ObservationIgnored private var previewAfterThumbnailsID: UUID?
     @ObservationIgnored private var detailPreviewTask: Task<Void, Never>?
     @ObservationIgnored private var detailPreviewGeneration = 0
     @ObservationIgnored private var detailPreviewLongEdge: CGFloat = 0
@@ -738,7 +745,7 @@ final class LibraryStore {
     private func showOpenedCollection(firstID: UUID?, emptyMessage: String) async {
         collectionNavigation &+= 1
         let navigation = collectionNavigation
-        await loadThumbnails()
+        await loadThumbnails(beforePreview: true)
         guard navigation == collectionNavigation else { return }
         guard let firstID else {
             if selectedAssetID == nil { clearPreview(message: emptyMessage) }
@@ -988,7 +995,7 @@ final class LibraryStore {
 
         Task { [weak self] in
             guard let self else { return }
-            await loadThumbnails()
+            await loadThumbnails(beforePreview: true)
             await renderSelectedPreview()
         }
     }
@@ -1224,7 +1231,7 @@ final class LibraryStore {
         saveLibrary()
         Task { [weak self] in
             guard let self else { return }
-            await loadThumbnails()
+            await loadThumbnails(beforePreview: true)
             await renderSelectedPreview()
             statusMessage = "已将密度参考同步到当前胶卷 \(ids.count) 张（同一灯源与相机曝光）"
         }
@@ -1495,7 +1502,12 @@ final class LibraryStore {
         rolls[index] = updated
         refreshSourceAvailability()
         if let selectedAssetID, result.matches[selectedAssetID] != nil {
-            clearRelinkedPreview(message: result.message)
+            // The ID and orientation can survive a change of pixels.
+            cancelDustTasks()
+            clearPreview(message: result.message)
+            isAwaitingRelinkPreview = true
+            colorCheckerCorners = []
+            syncActiveDevelopmentPreset()
         } else if let previewAssetID, result.matches[previewAssetID] != nil {
             // The previous photo may still be visible during a selection change.
             previewImage = nil
@@ -1511,15 +1523,6 @@ final class LibraryStore {
             await renderSelectedPreview()
         }
         statusMessage = result.message
-    }
-
-    private func clearRelinkedPreview(message: String) {
-        // The ID and orientation can survive a change of pixels.
-        cancelDustTasks()
-        clearPreview(message: message)
-        isAwaitingRelinkPreview = true
-        colorCheckerCorners = []
-        syncActiveDevelopmentPreset()
     }
 
     func revealSelectedOriginal() {
@@ -1593,23 +1596,32 @@ final class LibraryStore {
     }
 
     func renderSelectedPreview(forceAnalysis: Bool = false) async {
+        await enqueuePreview(forceAnalysis: forceAnalysis).value
+    }
+
+    /// Reserve the slot synchronously, including during an edit debounce.
+    @discardableResult
+    private func enqueuePreview(
+        forceAnalysis: Bool = false, delay: Duration? = nil, refreshingDetail: Bool = false
+    ) -> Task<Void, Never> {
         previewTask?.cancel()
         previewGeneration &+= 1
         let generation = previewGeneration
         let task = Task { [weak self] in
-            guard let self, !Task.isCancelled else { return }
-            await self.performSelectedPreview(
-                forceAnalysis: forceAnalysis,
-                generation: generation
-            )
+            if let delay { try? await Task.sleep(for: delay) }
+            guard let self, generation == previewGeneration else { return }
+            defer {
+                if generation == previewGeneration { previewTask = nil }
+            }
+            await performSelectedPreview(forceAnalysis: forceAnalysis, generation: generation,
+                                         refreshingDetail: refreshingDetail)
         }
         previewTask = task
-        await task.value
+        return task
     }
 
     private func performSelectedPreview(
-        forceAnalysis: Bool = false,
-        generation: Int
+        forceAnalysis: Bool, generation: Int, refreshingDetail: Bool
     ) async {
         guard !Task.isCancelled, generation == previewGeneration else { return }
         guard let asset = selectedAsset else {
@@ -1617,7 +1629,9 @@ final class LibraryStore {
             return
         }
 
-        guard !isSourceMissing(asset) else {
+        // A zoom refresh can rely on the pipeline to open the file. Keep
+        // the displayed frame if the volume disappears during the refresh.
+        guard refreshingDetail || !isSourceMissing(asset) else {
             clearPreview(message: "原片已离线，请重新定位胶卷")
             return
         }
@@ -1647,6 +1661,9 @@ final class LibraryStore {
             )
             async let loadedMetadata = pipeline.metadata(for: asset)
             let (frame, metadataValue) = try await (rendered, loadedMetadata)
+            #if JNL_STORE_DIAGNOSTICS
+            await beforePreviewCommit?()
+            #endif
             guard asset.id == selectedAssetID, generation == previewGeneration else { return }
             // A mode left while rendering (original comparison, aperture or
             // crop editing) needs the other variant. Mode switches compare
@@ -1667,9 +1684,6 @@ final class LibraryStore {
                     return
                 }
             }
-            // A regular render may itself have reused measurements from a
-            // file replaced since the previous preview.
-            if let source = frame.sourceIdentity, !sourceIsCurrent(source, for: asset) { return }
             if let analysis = frame.analysisToSave { renderedFingerprint.analysis = analysis }
             previewImage = NSImage(cgImage: frame.image, size: .zero)
             previewFingerprint = frame.sourceIdentity.map {
@@ -1739,7 +1753,7 @@ final class LibraryStore {
                 ? "正在对比未调整原片"
                 : (asset.isConverted ? analysisStatusMessage : "显示原始负片")
         } catch {
-            if error is CancellationError { return }
+            if refreshingDetail || error is CancellationError { return }
             guard generation == previewGeneration, asset.id == selectedAssetID else { return }
             showingError = error.localizedDescription
             previewImage = nil
@@ -1756,8 +1770,9 @@ final class LibraryStore {
         Task { [weak self] in await self?.loadThumbnail(for: asset) }
     }
 
-    func loadThumbnails() async {
+    func loadThumbnails(beforePreview: Bool = false) async {
         thumbnailTask?.cancel()
+        previewAfterThumbnailsID = beforePreview ? selectedAssetID : nil
         cachedThumbnailTask?.cancel()
         let first = Array(filteredAssets.prefix(36))
         let task = Task { [weak self] in
@@ -1773,6 +1788,7 @@ final class LibraryStore {
         thumbnailTask = task
         await task.value
         if !task.isCancelled {
+            previewAfterThumbnailsID = nil
             refreshCachedThumbnails(excluding: Set(first.map(\.id)))
         }
     }
@@ -1879,14 +1895,7 @@ final class LibraryStore {
     func schedulePreviewRender() {
         pendingThumbnailID = selectedAssetID
         saveLibrary()
-        previewTask?.cancel()
-        previewGeneration &+= 1
-        let generation = previewGeneration
-        previewTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(110))
-            guard !Task.isCancelled else { return }
-            await self?.performSelectedPreview(generation: generation)
-        }
+        enqueuePreview(delay: .milliseconds(110))
     }
 
     func cacheThumbnail(_ image: CGImage, for asset: FilmAsset, fallback: Bool = false) {
@@ -2009,14 +2018,7 @@ final class LibraryStore {
         isShowingOriginal = false
         syncActiveDevelopmentPreset()
         // Debounced: typing in the search field must not decode a RAW per key.
-        previewTask?.cancel()
-        previewGeneration &+= 1
-        let generation = previewGeneration
-        previewTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(220))
-            guard !Task.isCancelled else { return }
-            await self?.performSelectedPreview(generation: generation)
-        }
+        enqueuePreview(delay: .milliseconds(220))
     }
 
     func refreshEditedSelection(message: String) {
@@ -2027,7 +2029,7 @@ final class LibraryStore {
 
         Task { [weak self] in
             guard let self else { return }
-            await loadThumbnails()
+            await loadThumbnails(beforePreview: true)
             await renderSelectedPreview()
             statusMessage = ids.count > 1 ? "\(message)（\(ids.count) 张）" : message
         }
@@ -2359,19 +2361,6 @@ struct AssetLocation: Hashable {
 
 // MARK: - Sharper zoom
 
-private extension PreviewSourceIdentity {
-    func describes(_ asset: FilmAsset) -> Bool {
-        id == asset.id && url == asset.url && crop == asset.sourceCrop && orientation == asset.rawSourceOrientation
-    }
-
-    /// Size and content date mean the bytes changed. Device and inode move
-    /// when a volume is remounted (exFAT especially) and the status time moves
-    /// with tags or extended attributes; none of those may discard analyses.
-    func hasSameContent(as other: PreviewSourceIdentity) -> Bool {
-        size == other.size && modified == other.modified
-    }
-}
-
 extension LibraryStore {
     static let detailPreviewLimit = RenderedDetailRegion.baseLimit
 
@@ -2390,52 +2379,30 @@ extension LibraryStore {
         (!isSpatialEditing || spatialEditingMode == .healSpots) && !isEditingFilmAperture
     }
 
-    /// A library edit is allowed to finish rendering while its old preview
-    /// stays visible. File replacement invalidates even that preview.
-    private func sourceIsCurrent(_ source: PreviewSourceIdentity, for asset: FilmAsset) -> Bool {
-        guard source.describes(asset) else { return false }
-        let current = PreviewSourceIdentity(asset)
-        let previous = previewFingerprint?.source
-        let replaced = previous.map { $0.describes(asset) && !$0.hasSameContent(as: source) } ?? false
-        if let current, current.hasSameContent(as: source), !replaced { return true }
-
-        refreshSourceAvailability()
-        clearRelinkedPreview(message: "原片已变化，正在更新预览…")
-        guard current != nil else {
-            statusMessage = "原片已离线，请重新定位胶卷"
-            return false
-        }
-        Task { [weak self] in await self?.reloadChangedSource(at: asset.url) }
-        return false
-    }
-
-    private func reloadChangedSource(at url: URL) async {
-        let info = await pipeline.importSources([url]).first?.originalFileInfo
-        // All virtual frames backed by this file lost their measurements.
-        var updated = rolls
-        for roll in updated.indices {
-            for index in updated[roll].assets.indices where updated[roll].assets[index].url == url {
-                updated[roll].assets[index].relink(to: url, info: info, changed: true)
-                thumbnails.removeValue(forKey: updated[roll].assets[index].id)
-            }
-        }
-        rolls = updated
-        saveLibrary()
-        if selectedAsset?.url == url {
-            await renderSelectedPreview(forceAnalysis: true)
-        }
+    private var canRefreshForDetail: Bool {
+        previewTask == nil && !isRendering && previewAfterThumbnailsID != selectedAssetID
     }
 
     private func currentDetailInput() -> DetailRenderInput? {
         guard canRequestDetail, let asset = selectedAsset, previewAssetID == asset.id,
               let preview = previewImage, let previewFingerprint,
               renderedPreviewGeometry.isOriginal == isShowingOriginal,
-              isShowingOriginal || !previewAnalysisIsTemporary,
-              sourceIsCurrent(previewFingerprint.source, for: asset) else { return nil }
+              isShowingOriginal || !previewAnalysisIsTemporary else { return nil }
         let variant = previewRenderVariant(of: asset).asset
         let render = thumbnailFingerprint(for: variant, original: isShowingOriginal)
-        guard PreviewRenderFingerprint(source: previewFingerprint.source, render: render) == previewFingerprint
-        else { return nil }
+        let source = previewFingerprint.source
+        guard source.url == render.url, source.crop == render.sourceCrop,
+              source.orientation == render.rawSourceOrientation else { return nil }
+        let current = PreviewRenderFingerprint(source: source, render: render)
+        guard current == previewFingerprint else {
+            // The first analysis can reveal a scan session, or an export
+            // can have saved its own analysis while the preview was in flight.
+            if canRefreshForDetail, refreshedDetailInput != current {
+                refreshedDetailInput = current
+                enqueuePreview(refreshingDetail: true)
+            }
+            return nil
+        }
         return DetailRenderInput(
             preview: preview, original: isShowingOriginal,
             asset: variant, look: colorLook(for: variant),
@@ -2444,9 +2411,20 @@ extension LibraryStore {
         )
     }
 
-    func acceptsDetail(_ input: DetailRenderInput) -> Bool {
-        previewImage === input.preview && selectedAssetID == input.asset.id
-            && isShowingOriginal == input.original && currentDetailInput() != nil
+    func acceptsDetail(_ input: DetailRenderInput, source: PreviewSourceIdentity?) -> Bool {
+        guard previewImage === input.preview, selectedAssetID == input.asset.id,
+              isShowingOriginal == input.original, let committed = previewFingerprint?.source else { return false }
+        guard source == committed else {
+            clearDetailPreview()
+            // A different file identity invalidates the overlay only. Never
+            // relink or invalidate the measurements of other virtual frames.
+            if canRefreshForDetail, refreshedDetailSource != committed {
+                refreshedDetailSource = committed
+                enqueuePreview(refreshingDetail: true)
+            }
+            return false
+        }
+        return currentDetailInput() != nil
     }
 
     /// Pan requests can share an in-flight base even when they need different regions.
@@ -2489,12 +2467,13 @@ extension LibraryStore {
                 }
             }
             do {
-                let image = try await detailPipeline.detailPreview(
+                let base = try await detailPipeline.detailRegion(
                     for: input.asset, colorLook: input.look, flatFieldProfile: input.flat,
-                    rollDensityReference: input.reference, maxDimension: target, allowFallback: false
+                    rollDensityReference: input.reference, maxDimension: target, rect: nil
                 )
-                guard !Task.isCancelled, generation == detailPreviewGeneration, acceptsDetail(input) else { return }
-                detailPreviewImage = NSImage(cgImage: image, size: .zero)
+                guard !Task.isCancelled, generation == detailPreviewGeneration,
+                      acceptsDetail(input, source: base.sourceIdentity) else { return }
+                detailPreviewImage = NSImage(cgImage: base.image, size: .zero)
             } catch {
                 // The regular preview stays visible; nothing to report.
             }
