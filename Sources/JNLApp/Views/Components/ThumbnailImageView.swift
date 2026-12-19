@@ -1,18 +1,17 @@
 import AppKit
 import SwiftUI
 
-/// A photo's thumbnail on its mat. It requests rendering whenever it is shown
-/// without an image, including after the cache evicts or invalidates it.
+/// Keep the last image on the mat until the new render is ready.
 struct ThumbnailImageView: View {
     @Environment(ThumbnailCache.self) private var cache
-    let assetID: UUID
+    @Environment(LibraryStore.self) private var store
+    let asset: FilmAsset
     let sourceMissing: Bool
     var inset: CGFloat = 3
     var badgeNegative = false
-    let load: @MainActor () async -> Void
 
     var body: some View {
-        let image = cache.images[assetID]
+        let image = cache.images[asset.id]
         ZStack {
             AppTheme.mat
             if let image {
@@ -43,15 +42,24 @@ struct ThumbnailImageView: View {
                     .accessibilityHidden(true)
             }
         }
-        .task(id: ThumbnailTaskID(assetID: assetID, isMissing: image == nil, sourceMissing: sourceMissing)) {
-            guard image == nil, !sourceMissing else { return }
-            await load()
+        .task(id: ThumbnailTaskID(
+            assetID: asset.id, fingerprint: store.thumbnailFingerprint(for: asset),
+            isMissing: image == nil, sourceMissing: sourceMissing
+        )) {
+            guard !sourceMissing, !store.thumbnailIsCurrent(for: asset) else { return }
+            if image != nil || store.selectedAssetID == asset.id {
+                // Let the preview supply the thumbnail during a slider drag.
+                try? await Task.sleep(for: .milliseconds(180))
+                guard !Task.isCancelled else { return }
+            }
+            await store.loadThumbnail(for: asset)
         }
     }
 }
 
-private struct ThumbnailTaskID: Hashable {
+private struct ThumbnailTaskID: Equatable {
     var assetID: UUID
+    var fingerprint: ThumbnailRenderFingerprint
     var isMissing: Bool
     /// Reconnecting a drive must retry cells first shown while offline.
     var sourceMissing: Bool

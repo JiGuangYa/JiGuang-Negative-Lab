@@ -280,9 +280,8 @@ private struct ExportJobRow: View {
                     Text("·")
                     Text(job.recipe.summary)
                     if let failure = job.failureMessage, !failure.isEmpty {
-                        // A completed job's note is a metadata warning.
                         Text("· \(failure)")
-                            .foregroundStyle(job.status == .completed ? .orange : .red)
+                            .foregroundStyle(job.status == .failed ? .red : .orange)
                             .lineLimit(1)
                     }
                 }

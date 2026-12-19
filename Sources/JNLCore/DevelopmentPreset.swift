@@ -232,6 +232,8 @@ public struct DevelopmentPreset: Codable, Hashable, Identifiable, Sendable {
     public var createdAt: Date
     public var updatedAt: Date
     public var isBuiltIn: Bool
+    /// A hint for portable presets. Only the local ID can identify a LUT.
+    public var colorLookSourceFilename: String?
 
     public init(
         version: Int = DevelopmentPreset.currentVersion,

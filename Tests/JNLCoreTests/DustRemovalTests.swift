@@ -534,13 +534,34 @@ struct DustRemovalTests {
         #expect(!DustDetector.infraredShowsPicture(infrared: dyeInfrared, luminance: picture, width: width, height: height))
     }
 
+    @Test("A reviewed automatic repair stays reviewed when disabled")
+    func disabledRepairRoundTrip() throws {
+        let data = Data(#"{"origin":"automatic","isEnabled":false,"isPendingReview":false}"#.utf8)
+        let spot = try JSONDecoder().decode(HealSpot.self, from: data)
+        #expect(!spot.needsReview)
+        let encoded = try JSONEncoder().encode(spot.clamped)
+        let fields = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        #expect(fields["isPendingReview"] as? Bool == false)
+    }
+
     @Test("Proposed spots decode as applied by default and keep their state")
     func proposalsRoundTrip() throws {
         var spot = HealSpot(points: [NormalizedPoint(x: 0.3, y: 0.3)], origin: .automatic, isEnabled: false)
         #expect(!spot.clamped.isEnabled)
         let restored = try JSONDecoder().decode(HealSpot.self, from: JSONEncoder().encode(spot))
         #expect(!restored.isEnabled)
+        #expect(restored.needsReview)
+        #expect(restored == spot)
+        #expect(restored.isPendingReview == nil)
+        let data = try JSONEncoder().encode(restored)
+        #expect(!String(decoding: data, as: UTF8.self).contains("isPendingReview"))
+        #expect(!HealSpot(points: [.center], origin: .manual, isEnabled: false).needsReview)
+        #expect(!HealSpot(points: [.center], origin: .infrared, isEnabled: false).needsReview)
+        spot.isPendingReview = true
+        let pending = try JSONDecoder().decode(HealSpot.self, from: JSONEncoder().encode(spot.clamped))
+        #expect(pending.isPendingReview == true && pending.needsReview)
         spot.isEnabled = true
+        #expect(!spot.needsReview)
         let legacy = try JSONDecoder().decode(HealSpot.self, from: Data(#"{"points":[{"x":0.5,"y":0.5}]}"#.utf8))
         #expect(legacy.isEnabled)
     }

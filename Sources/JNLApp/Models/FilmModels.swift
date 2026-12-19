@@ -245,6 +245,20 @@ struct LibraryFilter: Equatable, Sendable {
             .filter { $0 }.count
     }
 
+    /// A split can finish under different filters than it started with.
+    func revealing(_ frames: [FilmAsset]) -> Self {
+        var result = self
+        for frame in frames where !result.matches(frame) {
+            if frame.rating < result.minimumRating { result.minimumRating = 0 }
+            if let label = result.colorLabel, label != FilmColorLabel(storedValue: frame.colorLabel) {
+                result.colorLabel = nil
+            }
+            if !frame.isFavorite { result.favoritesOnly = false }
+            if !result.matches(frame) { result.developmentState = .any }
+        }
+        return result
+    }
+
     func matches(_ asset: FilmAsset) -> Bool {
         if asset.rating < minimumRating { return false }
         if let colorLabel, FilmColorLabel(storedValue: asset.colorLabel) != colorLabel { return false }
@@ -289,6 +303,62 @@ struct BatchOperationState: Equatable, Sendable {
         if isCancelling { return "正在取消…" }
         let current = min(total, completed + 1)
         return "\(kind.title) \(current)/\(total)"
+    }
+}
+
+extension FilmAdjustments {
+    /// Review metadata and disabled repairs never affect rendered pixels.
+    var thumbnailAdjustments: Self {
+        guard let spots = healSpots, spots.contains(where: { !$0.isEnabled || $0.isPendingReview != nil })
+        else { return self }
+        var copy = self
+        let enabled = spots.filter(\.isEnabled).map { spot in
+            var rendered = spot
+            rendered.isPendingReview = nil
+            return rendered
+        }
+        copy.healSpots = enabled.isEmpty ? nil : enabled
+        return copy
+    }
+
+    @discardableResult
+    mutating func removeUnavailableColorLook(in looks: [ColorLook]) -> Bool {
+        guard let id = colorLookID, !looks.contains(where: { $0.id == id }) else { return false }
+        colorLookID = nil
+        return true
+    }
+}
+
+extension Array where Element == DevelopmentPreset {
+    /// Preset edits have their own lifetime. Only restore a reference if
+    /// the preset has not been replaced since the LUT was deleted.
+    mutating func reconcileColorLooks(
+        deleting removed: Set<UUID>, restoring restored: Set<UUID> = [], from previous: [DevelopmentPreset] = []
+    ) -> Bool {
+        let originals = Dictionary(uniqueKeysWithValues: previous.map { ($0.id, $0) })
+        var changed = false
+        for index in indices {
+            if let id = self[index].adjustments.colorLookID {
+                guard removed.contains(id) else { continue }
+                self[index].adjustments.colorLookID = nil
+                self[index].colorLookSourceFilename = nil
+            } else {
+                guard let original = originals[self[index].id],
+                      original.updatedAt == self[index].updatedAt,
+                      let id = original.adjustments.colorLookID, restored.contains(id) else { continue }
+                self[index].adjustments.colorLookID = id
+                self[index].colorLookSourceFilename = original.colorLookSourceFilename
+            }
+            changed = true
+        }
+        return changed
+    }
+}
+
+extension ExportJob {
+    /// A queued job renders its own snapshot even if the catalog later changes.
+    var missingColorLookWarning: String? {
+        asset.adjustments.colorLookID != nil && colorLook == nil ? "LUT 不可用，本次按无 LUT 导出" : nil
     }
 }
 

@@ -353,18 +353,13 @@ struct JNLStoreDiagnostics {
         )
         store.stepHealBrushRadius(larger: false)
 
-        // A proposal (not applied) can be accepted or discarded as a group.
+        // Disabling a manual repair does not submit it for review.
         step(undo) { store.setSelectedHealSpotEnabled(false) }
-        try require(store.healProposalCount == 1, "停用的除尘点应成为候选")
-        step(undo) { store.acceptHealProposals() }
-        try require(store.healProposalCount == 0, "应用候选失败")
+        try require(store.healProposalCount == 0, "停用的手工除尘点不应成为候选")
+        store.discardHealProposals()
+        try require(store.selectedHealSpot?.isEnabled == false, "丢弃候选应保留停用的手工点")
         undo.undo()
-        try require(store.healProposalCount == 1, "撤销应用候选失败")
-        step(undo) { store.discardHealProposals() }
-        try require(store.selectedAsset?.adjustments.resolvedHealSpots.count == 1, "丢弃候选应只移除候选")
-        undo.undo()
-        undo.undo()
-        try require(store.healProposalCount == 0, "撤销停用除尘点失败")
+        try require(store.selectedAsset?.adjustments.resolvedHealSpots.first?.isEnabled == true, "撤销停用除尘点失败")
 
         step(undo) { store.setHealSpotSource(firstSpot.id, source: NormalizedPoint(x: 0.7, y: 0.4)) }
         try require(store.selectedAsset?.adjustments.resolvedHealSpots.first?.isSourceManual == true, "手动选源应被记录")
@@ -765,6 +760,15 @@ struct JNLStoreDiagnostics {
         try require(damagedCopies.count == 1, "覆盖前应另存原 LUT 目录")
         print("✓ 损坏的 LUT 被跳过并提示，其余 LUT 可用，原目录另存")
 
+        try await checkPresetImport(root: root)
+        try await checkLookDeletion(root: root)
+        try await checkUnavailableLook(root: root)
+        try await checkLookExportWarning(root: root)
+        try await checkSplitSelection(root: root)
+        try await checkMixedHealSpots(root: root)
+        try await checkContinuousSaving(root: root)
+        try await checkBatchCheckpoint(root: root)
+        try await checkThumbnailAfterSwitch(root: root)
         try await checkRollActionsFollowTheirRoll(root: root)
         try await checkInterruptedExportRecovery(root: root)
         try await checkDustDetectionKeepsOtherModes(root: root)
@@ -775,6 +779,359 @@ struct JNLStoreDiagnostics {
         try checkRelinkKeepsOriginalsApart(root: root)
         try await checkSpatialToolsUseTheirOwnPreview(root: root)
         print("✓ JNL Store Diagnostics 全部通过")
+    }
+
+    @MainActor
+    private static func openLibrary(
+        at folder: URL, assets: [FilmAsset], looks: [ColorLook] = [], presets: [DevelopmentPreset] = []
+    ) async throws -> LibraryStore {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let library = folder.appendingPathComponent("library.json")
+        configureEnvironment(root: folder, library: library)
+        let encoder = JSONEncoder()
+        try encoder.encode([FilmRoll(name: "测试", sourceFolder: folder, assets: assets)]).write(to: library)
+        try encoder.encode(ColorLookDocument(looks: looks)).write(to: folder.appendingPathComponent("looks.json"))
+        try encoder.encode(DevelopmentPresetDocument(presets: presets)).write(to: folder.appendingPathComponent("presets.json"))
+        let store = LibraryStore()
+        try await waitUntil("载入 \(folder.lastPathComponent)") { store.selectedAssetID != nil }
+        return store
+    }
+
+    private static func savedAssets(in folder: URL) throws -> [FilmAsset] {
+        let data = try Data(contentsOf: folder.appendingPathComponent("library.json"))
+        return try JSONDecoder().decode([FilmRoll].self, from: data).flatMap(\.assets)
+    }
+
+    private static func savedPresets(in folder: URL) throws -> [DevelopmentPreset] {
+        let data = try Data(contentsOf: folder.appendingPathComponent("presets.json"))
+        return try JSONDecoder().decode(DevelopmentPresetDocument.self, from: data).presets
+    }
+
+    private static func sampleLook() throws -> ColorLook {
+        let cube = try CubeLUT(
+            title: "A", size: 2, values: Array(repeating: RGBValue(red: 0.5, green: 0.4, blue: 0.2), count: 8)
+        )
+        return ColorLook(name: "暖调", sourceFilename: "warm.cube", cube: cube)
+    }
+
+    @MainActor
+    private static func checkPresetImport(root: URL) async throws {
+        let input = try writeSampleNegative(to: root.appendingPathComponent("look.png"))
+        let look = try sampleLook()
+        let adjustments = FilmAdjustments(exposure: 1.23, colorLookID: look.id)
+        let preset = DevelopmentPreset(name: "暖色", adjustments: adjustments.reusablePresetAdjustments)
+        let photo = FilmAsset(url: input, isConverted: true, adjustments: adjustments)
+        let folder = root.appendingPathComponent("source")
+        let store = try await openLibrary(at: folder, assets: [photo], looks: [look], presets: [preset])
+        let portable = root.appendingPathComponent("warm.jnlpreset.json")
+        store.exportDevelopmentPreset(preset, to: portable)
+        let other = root.appendingPathComponent("other")
+        let target = try await openLibrary(at: other, assets: [FilmAsset(url: input)])
+        let legacy = root.appendingPathComponent("legacy.jnlpreset.json")
+        var older = preset
+        older.name = "旧格式"
+        try JSONEncoder().encode(DevelopmentPresetDocument(presets: [older])).write(to: legacy)
+        target.importDevelopmentPresets(from: [portable, legacy])
+        let presets = try savedPresets(in: other)
+        let imported = try requireValue(presets.first { $0.name == preset.name }, "没有保存导入的预设")
+        try require(presets.count == 2 && presets.allSatisfy { $0.adjustments.colorLookID == nil }
+                    && target.statusMessage.contains(older.name), "没有文件名的旧预设也应移除失效引用并点名")
+        try require(imported.adjustments.colorLookID == nil && imported.adjustments.exposure == 1.23,
+                    "跨图库导入时应仅去掉缺失的 LUT")
+        try require(target.statusMessage.contains("暖色") && target.statusMessage.contains("warm.cube"),
+                    "导入提示应点名预设与缺失的 LUT 文件")
+        store.importDevelopmentPresets(from: [portable])
+        let local = try savedPresets(in: folder)
+        try require(local.first?.adjustments.colorLookID == look.id, "导回原图库时应保留可用的 LUT")
+        print("✓ 预设跨库导入只清理缺失的 LUT，提示预设名和原文件名")
+    }
+
+    @MainActor
+    private static func checkLookDeletion(root: URL) async throws {
+        let folder = root.appendingPathComponent("delete-look")
+        let input = try writeSampleNegative(to: root.appendingPathComponent("delete-look.png"))
+        let look = try sampleLook()
+        let settings = FilmAdjustments(exposure: 1.23, colorLookID: look.id)
+        let preset = DevelopmentPreset(name: "旧预设", adjustments: settings.reusablePresetAdjustments)
+        let photo = FilmAsset(url: input, isConverted: true, adjustments: settings)
+        let store = try await openLibrary(at: folder, assets: [photo], looks: [look], presets: [preset])
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store.undoManager = undo
+        func checkFiles(_ expected: UUID?) throws {
+            try require(store.flushPendingSave(), "删除或恢复 LUT 后图库保存失败")
+            let photos = try savedAssets(in: folder)
+            let presets = try savedPresets(in: folder)
+            let catalog = try JSONDecoder().decode(
+                ColorLookDocument.self, from: Data(contentsOf: folder.appendingPathComponent("looks.json"))
+            )
+            try require(photos.count == 1 && photos.first?.adjustments.colorLookID == expected, "照片 LUT 引用错误")
+            try require(presets.count == 1 && presets.first?.adjustments.colorLookID == expected, "预设 LUT 引用错误")
+            try require(catalog.looks.first?.id == expected, "LUT 目录未同步")
+        }
+        store.copyAdjustments()
+        step(undo) { store.deleteColorLook(look) }
+        try checkFiles(nil)
+        undo.undo()
+        try checkFiles(look.id)
+        undo.redo()
+        try checkFiles(nil)
+        step(undo) { store.resetSelected() }
+        step(undo) { store.applyDevelopmentPreset(preset.id) }
+        try checkFiles(nil)
+        try require(store.selectedAsset?.adjustments.exposure == 1.23 && store.activeDevelopmentPresetID == preset.id,
+                    "删除后套用旧预设应保留其他设置并正确匹配")
+        step(undo) { store.pasteAdjustments(groups: [.tone]) }
+        try require(store.showingError == nil, "未粘贴 LUT 时不应提示缺失")
+        step(undo) { store.pasteAdjustments(groups: [.colorLook]) }
+        try checkFiles(nil)
+        try require(store.showingError?.contains("无 LUT") == true, "粘贴已删除的 LUT 应提示")
+        print("✓ 删除 LUT、撤销、重做及再套用预设同步照片和预设引用")
+    }
+
+    @MainActor
+    private static func checkUnavailableLook(root: URL) async throws {
+        let folder = root.appendingPathComponent("missing-look")
+        let input = try writeSampleNegative(to: root.appendingPathComponent("missing.png"))
+        let settings = FilmAdjustments(exposure: 1.37, colorLookID: UUID())
+        let preset = DevelopmentPreset(name: "旧预设", adjustments: settings.reusablePresetAdjustments)
+        let photos = [FilmAsset(url: input), FilmAsset(url: input, filename: "second.png")]
+        let store = try await openLibrary(at: folder, assets: photos, presets: [preset])
+        store.selectAllVisible()
+        store.applyDevelopmentPreset(preset.id)
+        try require(store.flushPendingSave(), "套用预设后保存失败")
+        let applied = try savedAssets(in: folder)
+        try require(applied.count == 2 && applied.allSatisfy {
+            $0.isConverted && $0.adjustments.colorLookID == nil && $0.adjustments.exposure == 1.37
+        }, "多选套用旧预设不应写入失效的 LUT")
+        try require(store.activeDevelopmentPresetID != preset.id, "无 LUT 时不应仍显示带 LUT 的预设")
+        try require(store.showingError == "预设“旧预设”引用的 LUT 不在此图库中，已按无 LUT 套用", "缺少套用提示")
+        print("✓ 多选套用引用失效的旧预设保留其他参数并显示提示")
+    }
+
+    @MainActor
+    private static func checkLookExportWarning(root: URL) async throws {
+        let folder = root.appendingPathComponent("export-look")
+        let input = try writeSampleNegative(to: root.appendingPathComponent("unavailable.png"))
+        let photo = FilmAsset(url: input, isConverted: true, adjustments: FilmAdjustments(colorLookID: UUID()))
+        let store = try await openLibrary(at: folder, assets: [photo])
+        func jobOnDisk() throws -> ExportJob {
+            let data = try Data(contentsOf: folder.appendingPathComponent("queue.json"))
+            return try requireValue(JSONDecoder().decode(ExportQueueDocument.self, from: data).jobs.first, "没有导出任务")
+        }
+        store.exportSelection()
+        store.enqueueExportDraft()
+        let queued = try jobOnDisk()
+        try require(store.selectedColorLookUnavailable, "已有悬空引用时检查器应显示 LUT 不可用")
+        try require(queued.failureMessage?.contains("LUT 不可用") == true, "入队时应保存 LUT 缺失警告")
+        store.removeUnavailableColorLook()
+        try require(!store.selectedColorLookUnavailable, "移除引用后应显示关闭")
+        try require(store.flushPendingSave(), "移除缺失引用后应保存")
+        let saved = try savedAssets(in: folder)
+        try require(saved[0].adjustments.colorLookID == nil, "一键移除缺失引用失败")
+        print("✓ 已在磁盘队列中读到 LUT 警告，检查器能识别并移除缺失引用")
+        try await waitUntil("带警告的导出", timeout: .seconds(60)) { store.exportJobs.first?.status.isFinished == true }
+        let completed = try jobOnDisk()
+        try require(completed.status == .completed && completed.failureMessage?.contains("LUT 不可用") == true,
+                    "导出完成后应保留入队快照的警告（\(completed.status.rawValue)，\(completed.failureMessage ?? "")）")
+        try require(CGImageSourceCreateWithURL(completed.destinationURL as CFURL, nil) != nil, "缺失 LUT 时仍应导出图像")
+        print("✓ 旧照片的失效 LUT 可移除，导出任务入队、完成均带警告")
+    }
+
+    @MainActor
+    private static func checkSplitSelection(root: URL) async throws {
+        let folder = root.appendingPathComponent("split")
+        let input = try writeSampleNegative(to: root.appendingPathComponent("input.png"))
+        let source = FilmAsset(url: input, rating: 4, isConverted: true)
+        let store = try await openLibrary(at: folder, assets: [source])
+        let frames = FilmStripLayout.equalFrames(axis: .horizontal, count: 3)
+        store.libraryFilter.minimumRating = 3
+        store.searchText = "input.png"
+        store.commitFilmStripFrames(sourceAssetIDs: [source.id], axis: .horizontal, frames: frames)
+        let ids = store.selectedAssetIDs
+        let visible = Set(store.filteredAssets.filter(\.isVirtualFrame).map(\.id))
+        let targets = Set(store.selectedAssets.map(\.id))
+        let primary = store.selectedAssetID
+        let notice = store.statusMessage
+        store.exportSelection()
+        let count = store.exportDraftAssetCount
+        store.cancelExportSetup()
+        store.setRating(5)
+        store.moveSelectionToTrash()
+        try require(store.flushPendingSave(), "分帧操作未保存")
+        let saved = try savedAssets(in: folder)
+        let trashed = Set(saved.filter { $0.trashedAt != nil }.map(\.id))
+        try require(trashed.count == 3 && trashed == ids && trashed == visible && trashed == targets && count == 3,
+                    "分帧后可见、选中、导出与移到回收站的画格应一致（可见 \(visible.count)，回收站 \(trashed.count)）")
+        try require(primary.map(visible.contains) == true && notice.contains("已清除搜索"), "应显示主选画格，提示清除搜索")
+        try require(Set(saved.filter { $0.rating == 5 }.map(\.id)) == ids, "评分只应作用于全部新画格")
+        try require(store.searchText.isEmpty && store.libraryFilter.minimumRating == 3, "只应清除不匹配的搜索")
+
+        // The filter may change between opening the split sheet and committing.
+        store.libraryFilter.minimumRating = 5
+        store.libraryFilter.developmentState = .converted
+        store.commitFilmStripFrames(sourceAssetIDs: [source.id], axis: .horizontal, frames: frames)
+        let current = try requireValue(store.selectedAssetID, "清除筛选后应有主选画格")
+        try require(store.selectedAssetIDs.contains(current) && store.selectedAssets.count == 3
+                    && store.selectedAssetIDs.isSubset(of: Set(store.filteredAssets.map(\.id))), "筛选后不应选中隐藏画格")
+        try require(store.statusMessage.contains("已清除") && store.libraryFilter.developmentState == .converted,
+                    "应提示已清除不匹配的筛选并保留匹配项")
+        print("✓ 含扩展名的搜索和评分筛选下分帧，可见画格与操作对象一致")
+    }
+
+    @MainActor
+    private static func checkMixedHealSpots(root: URL) async throws {
+        let folder = root.appendingPathComponent("mixed-spots")
+        let input = try writeSampleNegative(to: root.appendingPathComponent("spots.png"))
+        let manual = HealSpot(points: [.center])
+        let disabled = HealSpot(points: [.center], isEnabled: false)
+        let infrared = HealSpot(points: [.center], origin: .infrared)
+        let reviewed = HealSpot(points: [.center], origin: .automatic, isEnabled: false)
+        let proposal = HealSpot(points: [.center], origin: .automatic, isEnabled: false, isPendingReview: true)
+        let spots = [manual, disabled, infrared, reviewed, proposal]
+        let photo = FilmAsset(url: input, adjustments: FilmAdjustments(healSpots: spots))
+        let store = try await openLibrary(at: folder, assets: [photo])
+        let original = try requireValue(store.selectedAsset, "除尘照片未载入")
+        try require(!original.isEdited && original.adjustments == photo.adjustments && store.healProposalCount == 2,
+                    "载入不应改写旧除尘点，旧的待审候选应保留")
+        let fingerprint = store.thumbnailFingerprint(for: original)
+        store.selectHealSpot(reviewed.id)
+        store.setSelectedHealSpotEnabled(true)
+        store.setSelectedHealSpotEnabled(false)
+        let count = store.healProposalCount
+        let updated = try requireValue(store.selectedAsset, "停用后照片未找到")
+        try require(store.thumbnailFingerprint(for: updated) == fingerprint, "仅改变审阅状态不应改变缩略图指纹")
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store.undoManager = undo
+        step(undo) { store.acceptHealProposals() }
+        try require(store.flushPendingSave(), "应用候选后保存失败")
+        let accepted = try savedAssets(in: folder)[0].adjustments.resolvedHealSpots
+        undo.undo()
+        step(undo) { store.discardHealProposals() }
+        try require(store.flushPendingSave(), "丢弃候选后保存失败")
+        let kept = try savedAssets(in: folder)[0].adjustments.resolvedHealSpots
+        try require(kept.map(\.id) == spots.dropLast().map(\.id) && kept.map(\.isEnabled) == [true, false, true, false],
+                    "丢弃候选误删了已停用的点，剩余 \(kept.count) 个")
+        try require(kept.last?.isPendingReview == false && accepted.last?.isPendingReview == false,
+                    "手动停用或应用后应保存已审阅状态")
+        try require(count == 1 && accepted.dropLast() == kept[...] && accepted.last?.isEnabled == true,
+                    "应用候选只能启用待审点")
+        print("✓ 应用、丢弃候选都保留手工点、红外点及已审后停用的自动点")
+    }
+
+    @MainActor
+    private static func checkContinuousSaving(root: URL) async throws {
+        let folder = root.appendingPathComponent("continuous-save")
+        let input = try writeSampleNegative(to: root.appendingPathComponent("continuous.png"))
+        let store = try await openLibrary(at: folder, assets: [FilmAsset(url: input)])
+        try require(store.flushPendingSave(), "开始连续编辑前应能保存")
+        let clock = ContinuousClock()
+        let start = clock.now
+        var edits = 0
+        repeat {
+            edits += 1
+            store.setRating(edits % 5 + 1)
+            if edits == 2 {
+                let early = try savedAssets(in: folder)
+                try require(early[0].rating == 0, "短时间内的编辑仍应合并写入")
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        } while start.duration(to: clock.now) < .milliseconds(2_500)
+        let saved = try savedAssets(in: folder)
+        try require(saved[0].rating > 0, "连续编辑超过 2 秒仍未写入磁盘")
+        store.setRating(0)
+        try await Task.sleep(for: .milliseconds(750))
+        let final = try savedAssets(in: folder)
+        try require(final[0].rating == 0, "停止编辑后应合并保存最后的修改")
+        print("✓ 连续编辑超过 2 秒时磁盘已有修改，短时编辑合并保存")
+    }
+
+    @MainActor
+    private static func checkBatchCheckpoint(root: URL) async throws {
+        let folder = root.appendingPathComponent("checkpoints")
+        let input = try writeSampleNegative(to: root.appendingPathComponent("batch.png"), width: 960, height: 640)
+        let assets = (1...144).map { FilmAsset(url: input, filename: "frame-\($0).png") }
+        let store = try await openLibrary(at: folder, assets: assets)
+        await store.loadThumbnails()
+        store.selectAllVisible()
+        let clock = ContinuousClock()
+        let start = clock.now
+        store.startBatchConversion()
+        try await waitUntil("批量保存检查点", timeout: .seconds(90)) {
+            !store.isBatchRunning || store.batchState.completed >= assets.count * 3 / 4
+        }
+        let completed = store.batchState.completed
+        let failed = store.batchState.failed
+        let elapsed = start.duration(to: clock.now)
+        let persisted = try savedAssets(in: folder).filter(\.isConverted).count
+        try await waitUntil("批量去色罩结束", timeout: .seconds(90)) { !store.isBatchRunning }
+        try require(failed == 0, "批量渲染失败 \(failed)/\(completed) 张：\(store.showingError ?? "")")
+        try require(completed > 0 && persisted > 0 && persisted <= completed,
+                    "批量进行中应有磁盘检查点（\(elapsed)，完成 \(completed)，已保存 \(persisted)）")
+        try require(store.flushPendingSave(), "批量结果应保存")
+        let final = try savedAssets(in: folder)
+        try require(final.filter(\.isConverted).count == assets.count, "批量最终结果不完整")
+        print("✓ 批量处理中 \(elapsed) 已保存 \(persisted)/\(completed) 张，结束后保存全部 \(assets.count) 张")
+    }
+
+    @MainActor
+    private static func checkThumbnailAfterSwitch(root: URL) async throws {
+        let folder = root.appendingPathComponent("thumbnail")
+        let input = try writeSampleNegative(to: root.appendingPathComponent("thumb.png"))
+        let first = FilmAsset(url: input, filename: "a.png", isConverted: true)
+        let second = FilmAsset(url: input, filename: "b.png", isConverted: true)
+        let store = try await openLibrary(at: folder, assets: [first, second])
+        try await waitUntil("初次预览") { store.previewImage != nil || store.showingError != nil }
+        try require(store.previewImage != nil, "初次预览失败：\(store.showingError ?? "")")
+        await store.selectAsset(first.id)
+        await store.loadThumbnails()
+        func pixels() throws -> Data {
+            let image = try requireValue(store.thumbnails[first.id], "缺少 A 的缩略图")
+            let cg = try requireValue(image.cgImage(forProposedRect: nil, context: nil, hints: nil), "缩略图无法解码")
+            var bytes = [UInt8](repeating: 0, count: 32 * 24 * 4)
+            try bytes.withUnsafeMutableBytes { buffer in
+                let context = try requireValue(CGContext(
+                    data: buffer.baseAddress, width: 32, height: 24, bitsPerComponent: 8, bytesPerRow: 32 * 4,
+                    space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                ), "无法读取缩略图像素")
+                context.draw(cg, in: CGRect(x: 0, y: 0, width: 32, height: 24))
+            }
+            return Data(bytes)
+        }
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store.undoManager = undo
+        let initial = try pixels()
+        func isCurrent() -> Bool {
+            guard let latest = store.asset(id: first.id) else { return false }
+            return store.thumbnailIsCurrent(for: latest)
+        }
+        try require(isCurrent(), "初始缩略图指纹不匹配")
+        step(undo) { store.setExposure(2) }
+        try require(!isCurrent() && store.thumbnails[first.id] != nil, "曝光改变应暂留旧图但指纹过期")
+        await store.selectAsset(second.id)
+        try await waitUntil("快速切图后 A 的缩略图应更新", timeout: .seconds(5)) {
+            isCurrent() && (try? pixels()).map { $0 != initial } == true
+        }
+        try require(store.selectedAssetID == second.id, "更新缩略图不应重新选择 A")
+        undo.undo()
+        try require(store.thumbnails[first.id] != nil, "撤销刷新时不应清空旧图")
+        try await waitUntil("撤销后 A 的缩略图恢复") { isCurrent() && (try? pixels()) == initial }
+        undo.redo()
+        try await waitUntil("重做后 A 的缩略图更新") { isCurrent() && (try? pixels()).map { $0 != initial } == true }
+        // Paste B's tone onto both photos. A is no longer the preview, so
+        // only the thumbnail loader can refresh its cached image.
+        let redone = try pixels()
+        try require(store.selectedAssetID == second.id, "重做后应回到 B")
+        store.copyAdjustments()
+        store.selectAllVisible()
+        step(undo) { store.pasteAdjustments(groups: [.tone]) }
+        try require(!isCurrent() && store.thumbnails[first.id] != nil, "批量粘贴应保留过期的缩略图")
+        try await waitUntil("批量粘贴后 A 的缩略图更新") {
+            isCurrent() && (try? pixels()).map { $0 != redone } == true
+        }
+        print("✓ 快速切图后缩略图指纹和像素跟随编辑、撤销、重做与批量粘贴")
     }
 
     /// Libraries from before the row-order fix hold version 2 flat-field
@@ -997,6 +1354,10 @@ struct JNLStoreDiagnostics {
         try await waitUntil("自动除尘结束", timeout: .seconds(60)) { !store.isDetectingDust }
         let found = store.selectedAsset?.adjustments.resolvedHealSpots.count ?? 0
         try require(found > 0, "测试图应检测到灰尘")
+        try require(store.flushPendingSave(), "检测候选后保存失败")
+        let saved = try savedAssets(in: dustRoot)[0].adjustments.resolvedHealSpots
+        try require(saved.count == found && saved.allSatisfy { $0.isPendingReview == true && $0.needsReview },
+                    "可见光检测应明确记录待审状态")
         try require(
             store.spatialEditingMode == .neutralWhiteBalance,
             "检测期间选择的区域白平衡不应被除尘结果切走（现为 \(store.spatialEditingMode)）"
@@ -1100,8 +1461,8 @@ struct JNLStoreDiagnostics {
         print("✓ 空间工具只接受当前照片自己的预览；手动选源不被迟到的自动选源覆盖；蒙版各控件分别撤销")
     }
 
-    /// Edits whose write failed are written when quitting; a batch saves as
-    /// it goes; a long session refreshes the backup; unreadable side files
+    /// Edits whose write failed are written when quitting; a long
+    /// session refreshes the backup; unreadable side files
     /// are kept before a save can replace them; a job cancelled before a
     /// quit stays cancelled; a job queued before a relink exports from the
     /// new location; new rolls name no film.
@@ -1202,21 +1563,6 @@ struct JNLStoreDiagnostics {
         step(undo) { store.setRating(4) }
         try require(store.flushPendingSave(), "保存应成功")
         try require(fileManager.fileExists(atPath: backup.path), "保存时应补上缺失的每日备份")
-
-        // A batch marks the library unsaved as soon as a frame is converted.
-        store.selectAllVisible()
-        step(undo) { store.startBatchConversion() }
-        var sawUnsavedMidBatch = false
-        for _ in 0..<200_000 where store.batchState.isRunning {
-            if store.batchState.completed >= 1, store.batchState.completed < store.batchState.total {
-                sawUnsavedMidBatch = store.hasUnwrittenLibraryChanges
-                break
-            }
-            await Task.yield()
-        }
-        try require(sawUnsavedMidBatch, "批量去色罩进行中，已完成的画格应已进入待保存状态")
-        try await waitUntil("批量去色罩结束", timeout: .seconds(60)) { !store.batchState.isRunning }
-        try require(store.flushPendingSave(), "批量结果应保存")
 
         // The unreadable files are still there (nothing saved those lists),
         // and a second launch does not pile up more copies.
@@ -1750,8 +2096,7 @@ struct JNLStoreDiagnostics {
     }
 
     /// A small orange-masked synthetic negative with a darker image area.
-    private static func writeSampleNegative(to url: URL) throws -> URL {
-        let width = 96, height = 64
+    private static func writeSampleNegative(to url: URL, width: Int = 96, height: Int = 64) throws -> URL {
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
         for y in 0..<height {
             for x in 0..<width {

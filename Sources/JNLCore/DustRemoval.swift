@@ -51,9 +51,13 @@ public struct HealSpot: Codable, Hashable, Identifiable, Sendable {
     public var opacity: Double
     public var mode: HealSpotMode
     public var origin: HealSpotOrigin
-    /// False for a detected spot that is only proposed: it is drawn for
-    /// review but not rendered until accepted.
     public var isEnabled: Bool
+    /// Older libraries only distinguished proposals by origin and visibility.
+    public var isPendingReview: Bool?
+
+    public var needsReview: Bool {
+        origin == .automatic && !isEnabled && (isPendingReview ?? true)
+    }
 
     public init(
         id: UUID = UUID(),
@@ -65,7 +69,8 @@ public struct HealSpot: Codable, Hashable, Identifiable, Sendable {
         opacity: Double = 1,
         mode: HealSpotMode = .heal,
         origin: HealSpotOrigin = .manual,
-        isEnabled: Bool = true
+        isEnabled: Bool = true,
+        isPendingReview: Bool? = nil
     ) {
         let cleaned = points
             .filter { $0.x.isFinite && $0.y.isFinite }
@@ -85,10 +90,11 @@ public struct HealSpot: Codable, Hashable, Identifiable, Sendable {
         self.mode = mode
         self.origin = origin
         self.isEnabled = isEnabled
+        self.isPendingReview = isPendingReview
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, points, radius, source, isSourceManual, feather, opacity, mode, origin, isEnabled
+        case id, points, radius, source, isSourceManual, feather, opacity, mode, origin, isEnabled, isPendingReview
     }
 
     public init(from decoder: Decoder) throws {
@@ -103,7 +109,8 @@ public struct HealSpot: Codable, Hashable, Identifiable, Sendable {
             opacity: try values.decodeIfPresent(Double.self, forKey: .opacity) ?? 1,
             mode: try values.decodeIfPresent(HealSpotMode.self, forKey: .mode) ?? .heal,
             origin: try values.decodeIfPresent(HealSpotOrigin.self, forKey: .origin) ?? .manual,
-            isEnabled: try values.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
+            isEnabled: try values.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true,
+            isPendingReview: try values.decodeIfPresent(Bool.self, forKey: .isPendingReview)
         )
     }
 
@@ -122,7 +129,8 @@ public struct HealSpot: Codable, Hashable, Identifiable, Sendable {
             opacity: opacity,
             mode: mode,
             origin: origin,
-            isEnabled: isEnabled
+            isEnabled: isEnabled,
+            isPendingReview: isPendingReview
         )
     }
 

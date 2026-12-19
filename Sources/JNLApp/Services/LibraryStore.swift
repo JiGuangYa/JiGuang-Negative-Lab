@@ -40,7 +40,7 @@ private struct RollDensityContribution: Equatable {
     var flatFieldRevision: UUID?
 }
 
-private struct ThumbnailRenderFingerprint: Hashable {
+struct ThumbnailRenderFingerprint: Equatable {
     var url: URL
     var isConverted: Bool
     var adjustments: FilmAdjustments
@@ -159,9 +159,9 @@ struct AdjustmentClipboard: Equatable {
 private struct LibraryUndoSnapshot: Sendable {
     var takenAt: Date
     var rolls: [FilmRoll]
-    /// Undo only ever re-adds LUTs (e.g. after 删除 LUT); it never removes a
-    /// LUT imported later, so the catalog is merged rather than replaced.
+    /// Merge catalog changes so undo preserves later imports and preset edits.
     var colorLooks: [ColorLook]
+    var presets: [DevelopmentPreset]
     var selectedRollID: UUID?
     var selectedSection: LibrarySection
     var selectedAssetID: UUID?
@@ -184,6 +184,11 @@ final class LibraryStore {
     var selectedAssetID: UUID? {
         didSet {
             guard oldValue != selectedAssetID else { return }
+            // Leaving before the preview debounce fires cancels its thumbnail too.
+            if let oldValue, pendingThumbnailID == oldValue || thumbnails[oldValue] != nil {
+                refreshThumbnailIfNeeded(oldValue)
+            }
+            pendingThumbnailID = nil
             invalidateWhiteBalanceSampling()
             invalidateDensityReferenceSampling()
             invalidatePreviewRendering()
@@ -373,6 +378,8 @@ final class LibraryStore {
     /// current one may end `isCalibratingColorChecker`.
     @ObservationIgnored private var colorCheckerGeneration = 0
     @ObservationIgnored private var thumbnailTask: Task<Void, Never>?
+    @ObservationIgnored private var cachedThumbnailTask: Task<Void, Never>?
+    @ObservationIgnored private var pendingThumbnailID: UUID?
     @ObservationIgnored private var batchTask: Task<Void, Never>?
     @ObservationIgnored private var exportQueueTask: Task<Void, Never>?
     private var exportDraftAssets: [FilmAsset] = []
@@ -400,6 +407,7 @@ final class LibraryStore {
     /// Edits are coalesced into one atomic library write shortly after the
     /// last change. `flushPendingSave()` runs before the app terminates.
     @ObservationIgnored private var pendingSaveTask: Task<Void, Never>?
+    @ObservationIgnored private var lastLibraryChange = ContinuousClock.now
     @ObservationIgnored private var exportRecipeSaveTask: Task<Void, Never>?
     /// Set when library.json could not be read; no save may overwrite it.
     private(set) var isLibraryWriteProtected = false
@@ -522,6 +530,10 @@ final class LibraryStore {
     var activeColorLook: ColorLook? {
         guard let id = selectedAsset?.adjustments.colorLookID else { return nil }
         return customColorLooks.first { $0.id == id }
+    }
+
+    var selectedColorLookUnavailable: Bool {
+        selectedAsset?.adjustments.colorLookID != nil && activeColorLook == nil
     }
 
     /// The roll that owns the selected photo. In cross-roll collections such
@@ -1329,22 +1341,35 @@ final class LibraryStore {
         let childIDs = Set(createdChildren.map(\.id))
         selectedRollID = affectedRollIDs.count == 1 ? affectedRollIDs.first : selectedRollID
         selectedSection = affectedRollIDs.count == 1 ? .roll : .allPhotos
+        let hidden = (libraryFilter.isActive || !searchText.isEmpty)
+            && !childIDs.isSubset(of: Set(filteredAssets.map(\.id)))
+        var notice = ""
+        if hidden {
+            let filter = libraryFilter.revealing(createdChildren)
+            let cleared = searchText.isEmpty ? "筛选" : filter == libraryFilter ? "搜索" : "搜索和筛选"
+            searchText = ""
+            libraryFilter = filter
+            notice = "已清除\(cleared)以显示新画格。"
+        }
         selectedAssetID = createdChildren.first?.id
         selectedAssetIDs = childIDs
         selectionAnchorID = createdChildren.first?.id
+        syncActiveDevelopmentPreset()
         filmStripSplitDraft = nil
         isShowingOriginal = false
         saveLibrary()
-        let completion = uniqueSourceIDs.count > 1
+        let summary = uniqueSourceIDs.count > 1
             ? "已将 \(uniqueSourceIDs.count) 张长条创建为 \(createdChildren.count) 个无损画格"
             : "已创建 \(createdChildren.count) 个无损虚拟画格"
+        let completion = notice + summary
         statusMessage = completion
 
         Task { [weak self] in
             guard let self else { return }
             await loadThumbnails()
+            guard selectedAssetIDs == childIDs else { return }
             await renderSelectedPreview()
-            statusMessage = completion
+            if selectedAssetIDs == childIDs { statusMessage = completion }
         }
     }
 
@@ -1448,7 +1473,6 @@ final class LibraryStore {
                 asset.isConverted = false
                 asset.isEdited = false
             }
-            thumbnails.removeValue(forKey: id)
         }
         syncActiveDevelopmentPreset()
         saveLibrary()
@@ -1489,7 +1513,6 @@ final class LibraryStore {
             asset.isEdited = true
         }
         filmAnalysis = selectedAsset.filmAnalysis
-        thumbnails.removeValue(forKey: selectedAsset.id)
         saveLibrary()
         schedulePreviewRender()
         statusMessage = method == .densityV1 ? "已切换为 JNL 密度显影" : "已切换为 0.14 兼容显影"
@@ -1616,7 +1639,6 @@ final class LibraryStore {
                 storedAsset.adjustments.densityCalibration = calibration
                 storedAsset.isEdited = true
             }
-            thumbnails.removeValue(forKey: asset.id)
             isDensityReferencePreviewReady = false
             isShowingOriginal = false
             spatialEditingMode = .none
@@ -1690,7 +1712,6 @@ final class LibraryStore {
                 }
                 asset.isEdited = true
             }
-            thumbnails.removeValue(forKey: id)
         }
         saveLibrary()
         Task { [weak self] in
@@ -1784,7 +1805,6 @@ final class LibraryStore {
                 storedAsset.adjustments.neutralWhiteBalance = correction
                 storedAsset.isEdited = true
             }
-            thumbnails.removeValue(forKey: asset.id)
             spatialEditingMode = .none
             saveLibrary()
             await renderSelectedPreview()
@@ -2065,7 +2085,6 @@ final class LibraryStore {
                 asset.isConverted = true
                 asset.isEdited = true
             }
-            thumbnails.removeValue(forKey: id)
         }
         syncActiveDevelopmentPreset()
         saveLibrary()
@@ -2079,6 +2098,13 @@ final class LibraryStore {
         }
     }
 
+    /// The inspector describes the primary photo. Other selected photos may
+    /// have perfectly good LUTs.
+    func removeUnavailableColorLook() {
+        guard selectedSection != .trash, selectedColorLookUnavailable else { return }
+        updateAdjustment(\.colorLookID, nil, actionName: "移除不可用的 LUT")
+    }
+
     func applyColorLook(_ id: UUID?) {
         guard selectedSection != .trash else { return }
         if let id, !customColorLooks.contains(where: { $0.id == id }) { return }
@@ -2090,7 +2116,6 @@ final class LibraryStore {
                 asset.adjustments.colorLookID = id
                 asset.isEdited = true
             }
-            thumbnails.removeValue(forKey: assetID)
         }
         syncActiveDevelopmentPreset()
         saveLibrary()
@@ -2146,15 +2171,18 @@ final class LibraryStore {
     func deleteActiveColorLookWithConfirmation() {
         guard let look = activeColorLook else { return }
         let affectedCount = allAssets.filter { $0.adjustments.colorLookID == look.id }.count
+        let presetCount = customDevelopmentPresets.filter { $0.adjustments.colorLookID == look.id }.count
         let alert = NSAlert()
         alert.messageText = "删除 LUT“\(look.name)”？"
-        alert.informativeText = affectedCount > 0
-            ? "该 LUT 正用于 \(affectedCount) 张照片；删除后这些照片会恢复为无 LUT，其他显影参数保持不变。"
-            : "这不会修改任何原片文件。"
+        alert.informativeText = "删除后，\(affectedCount) 张照片和 \(presetCount) 个自定义预设将改用无 LUT，其他显影参数保持不变。"
         alert.alertStyle = .warning
         alert.addButton(withTitle: "删除 LUT")
         alert.addButton(withTitle: "取消")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
+        deleteColorLook(look)
+    }
+
+    func deleteColorLook(_ look: ColorLook) {
         guard registerUndo("删除 LUT") else { return }
 
         customColorLooks.removeAll { $0.id == look.id }
@@ -2164,7 +2192,10 @@ final class LibraryStore {
                 rolls[rollIndex].assets[assetIndex].adjustments.colorLookID = nil
             }
         }
-        thumbnails.removeAll(keepingCapacity: true)
+        if customDevelopmentPresets.reconcileColorLooks(deleting: [look.id]) {
+            saveDevelopmentPresets()
+        }
+        syncActiveDevelopmentPreset()
         saveColorLooks()
         saveLibrary()
         Task { [weak self] in
@@ -2195,24 +2226,28 @@ final class LibraryStore {
         isShowingOriginal = false
         isEditingFilmAperture = false
         guard registerUndo("应用显影预设") else { return }
+        var adjustments = preset.adjustments
+        let missingLook = adjustments.removeUnavailableColorLook(in: customColorLooks)
         for assetID in ids {
             mutateAsset(assetID) { asset in
-                asset.adjustments = asset.adjustments.applyingPreset(preset.adjustments)
+                asset.adjustments = asset.adjustments.applyingPreset(adjustments)
                 asset.isConverted = true
                 asset.isEdited = true
             }
-            thumbnails.removeValue(forKey: assetID)
         }
-        activeDevelopmentPresetID = id
+        if !missingLook { activeDevelopmentPresetID = id }
+        syncActiveDevelopmentPreset()
         saveLibrary()
+        let message = missingLook
+            ? "预设“\(preset.name)”引用的 LUT 不在此图库中，已按无 LUT 套用"
+            : ids.count > 1 ? "已对 \(ids.count) 张应用“\(preset.name)”" : "已应用“\(preset.name)”"
+        if missingLook { showingError = message }
 
         Task { [weak self] in
             guard let self else { return }
             await loadThumbnails()
             await renderSelectedPreview()
-            statusMessage = ids.count > 1
-                ? "已对 \(ids.count) 张应用“\(preset.name)”"
-                : "已应用“\(preset.name)”"
+            statusMessage = message
         }
     }
 
@@ -2253,17 +2288,27 @@ final class LibraryStore {
 
         guard panel.runModal() == .OK else { return }
 
+        importDevelopmentPresets(from: panel.urls)
+    }
+
+    func importDevelopmentPresets(from urls: [URL]) {
         do {
             var importedCount = 0
-            for url in panel.urls {
+            var missingLooks: [String] = []
+            for url in urls {
                 let data = try Data(contentsOf: url)
-                importedCount += try importDevelopmentPresetData(data)
+                importedCount += try importDevelopmentPresetData(data, missingLooks: &missingLooks)
             }
             guard importedCount > 0 else {
                 throw DevelopmentPresetStoreError.noImportablePresets
             }
             saveDevelopmentPresets()
+            syncActiveDevelopmentPreset()
             statusMessage = "已导入 \(importedCount) 个显影预设"
+            if !missingLooks.isEmpty {
+                statusMessage += "，已移除以下预设中不可用的 LUT 引用：" + missingLooks.joined(separator: "、")
+                if showingError == nil { showingError = statusMessage }
+            }
         } catch {
             showingError = "显影预设导入失败：\(error.localizedDescription)"
         }
@@ -2280,10 +2325,17 @@ final class LibraryStore {
         panel.nameFieldStringValue = safePresetFilename(preset.name) + ".jnlpreset.json"
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
+        exportDevelopmentPreset(preset, to: url)
+    }
+
+    func exportDevelopmentPreset(_ preset: DevelopmentPreset, to url: URL) {
         do {
             var portable = preset
             portable.isBuiltIn = false
             portable.adjustments = reusableAdjustments(from: portable.adjustments)
+            if let look = customColorLooks.first(where: { $0.id == portable.adjustments.colorLookID }) {
+                portable.colorLookSourceFilename = look.sourceFilename
+            }
             let document = DevelopmentPresetDocument(presets: [portable])
             try presetEncoder.encode(document).write(to: url, options: .atomic)
             statusMessage = "已导出显影预设“\(preset.name)”"
@@ -2359,7 +2411,6 @@ final class LibraryStore {
             storedAsset.filmAnalysis = analysis
             storedAsset.isEdited = true
         }
-        thumbnails.removeValue(forKey: asset.id)
         statusMessage = "正在应用手动画幅…"
         schedulePreviewRender()
     }
@@ -2408,7 +2459,6 @@ final class LibraryStore {
             storedAsset.filmAnalysis = analysis
             storedAsset.isEdited = true
         }
-        thumbnails.removeValue(forKey: asset.id)
         statusMessage = "正在恢复自动画幅…"
         schedulePreviewRender()
     }
@@ -2873,7 +2923,7 @@ final class LibraryStore {
                 pathExtension: recipe.fileExtension,
                 reserved: &reserved
             )
-            return ExportJob(
+            var job = ExportJob(
                 asset: asset,
                 colorLook: colorLook(for: asset),
                 flatFieldProfile: flatFieldProfile(for: asset),
@@ -2882,6 +2932,8 @@ final class LibraryStore {
                 recipe: recipe,
                 metadata: exportMetadata(for: asset)
             )
+            job.failureMessage = job.missingColorLookWarning
+            return job
         }
         exportJobs.append(contentsOf: jobs)
         exportDraftAssets = []
@@ -2984,6 +3036,8 @@ final class LibraryStore {
         if let selectedAssetID, ids.contains(selectedAssetID) {
             await renderSelectedPreview()
         }
+        // Later frames can change the roll base used by earlier thumbnails.
+        if !isBatchRunning { refreshCachedThumbnails() }
         statusMessage = completionMessage
     }
 
@@ -3039,6 +3093,7 @@ final class LibraryStore {
             reserved: &reserved
         )
         exportJobs[index].prepareForRetry(destinationURL: destination)
+        exportJobs[index].failureMessage = exportJobs[index].missingColorLookWarning
         adoptRelinkedSource(forJobAt: index)
         saveExportQueue()
         startExportQueueIfNeeded()
@@ -3112,7 +3167,7 @@ final class LibraryStore {
             job.status = .running
             job.startedAt = .now
             job.finishedAt = nil
-            job.failureMessage = nil
+            job.failureMessage = job.missingColorLookWarning
             job.cancellationRequested = false
             exportJobs[index] = job
             saveExportQueue()
@@ -3138,7 +3193,7 @@ final class LibraryStore {
                     exportJobs[current].status = .cancelled
                 } else {
                     exportJobs[current].status = .completed
-                    var warnings: [String] = []
+                    var warnings = [job.failureMessage].compactMap { $0 }
                     if !metadataWritten {
                         warnings.append(ImagePipelineError.metadataWriteFailed.localizedDescription)
                     }
@@ -3215,6 +3270,7 @@ final class LibraryStore {
         let variant = previewRenderVariant(of: asset)
         let renderAsset = variant.asset
         let renderedAsOriginal = isShowingOriginal
+        var renderedFingerprint = thumbnailFingerprint(for: asset)
 
         isRendering = true
         defer {
@@ -3293,17 +3349,14 @@ final class LibraryStore {
                     mutateAsset(asset.id) { $0.filmAnalysis = analysis }
                     saveLibrary()
                 }
-                // A temporary level render (aperture editing) is not the
-                // photo's look and must not become its thumbnail.
-                if renderAsset == asset, let currentAsset = self.asset(withID: asset.id) {
-                    cacheThumbnail(frame.thumbnail, for: currentAsset)
-                } else if let currentAsset = self.asset(withID: asset.id),
-                          let cached = thumbnailFingerprints[asset.id],
-                          cached != thumbnailFingerprint(for: currentAsset) {
-                    // Edits made during a level render still invalidate the
-                    // old thumbnail; the cell then renders the real look.
-                    thumbnails.removeValue(forKey: asset.id)
-                    thumbnailFingerprints.removeValue(forKey: asset.id)
+                // A temporary editing variant or a changed input must never
+                // label the wrong pixels with the current fingerprint.
+                if let analysis = frame.analysis { renderedFingerprint.analysis = analysis }
+                if renderAsset == asset, let current = self.asset(withID: asset.id),
+                   renderedFingerprint == thumbnailFingerprint(for: current) {
+                    cacheThumbnail(frame.thumbnail, for: current)
+                } else {
+                    refreshThumbnailIfNeeded(asset.id)
                 }
             } else if spatialEditingMode == .densityFilmBase
                         || spatialEditingMode == .densityMaximum {
@@ -3321,17 +3374,49 @@ final class LibraryStore {
         }
     }
 
+    func thumbnailIsCurrent(for asset: FilmAsset) -> Bool {
+        thumbnails[asset.id] != nil && thumbnailFingerprints[asset.id] == thumbnailFingerprint(for: asset)
+    }
+
+    private func refreshThumbnailIfNeeded(_ id: UUID) {
+        guard let asset = asset(withID: id), asset.trashedAt == nil, !thumbnailIsCurrent(for: asset) else { return }
+        Task { [weak self] in await self?.loadThumbnail(for: asset) }
+    }
+
     func loadThumbnails() async {
         thumbnailTask?.cancel()
-        let assets = Array(filteredAssets.prefix(36))
-        thumbnailTask = Task { [weak self] in
+        cachedThumbnailTask?.cancel()
+        let first = Array(filteredAssets.prefix(36))
+        let task = Task { [weak self] in
             guard let self else { return }
-            for asset in assets where self.thumbnails[asset.id] == nil {
+            for asset in first {
                 if Task.isCancelled { return }
-                await self.loadThumbnail(for: asset)
+                await loadThumbnail(for: asset)
             }
         }
-        await thumbnailTask?.value
+        thumbnailTask = task
+        await task.value
+        if !task.isCancelled {
+            refreshCachedThumbnails(excluding: Set(first.map(\.id)))
+        }
+    }
+
+    /// Undo and multi-photo edits can reach beyond the first screen. Don't
+    /// hold up the selected preview or bring evicted entries back.
+    private func refreshCachedThumbnails(excluding prefetched: Set<UUID> = []) {
+        cachedThumbnailTask?.cancel()
+        let ids = thumbnails.keys.filter { !prefetched.contains($0) }
+        guard !ids.isEmpty else { return }
+        cachedThumbnailTask = Task { [weak self] in
+            guard let self else { return }
+            for id in ids {
+                if Task.isCancelled { return }
+                guard thumbnails[id] != nil, let asset = asset(withID: id), !thumbnailIsCurrent(for: asset) else {
+                    continue
+                }
+                await loadThumbnail(for: asset)
+            }
+        }
     }
 
     func loadThumbnail(for asset: FilmAsset) async {
@@ -3384,10 +3469,10 @@ final class LibraryStore {
                     == currentAsset.adjustments.resolvedNegativeConversionMethod {
                     mutateAsset(assetID) { $0.filmAnalysis = analysis }
                     saveLibrary()
-                    var rendered = currentAsset
-                    rendered.filmAnalysis = analysis
+                    var rendered = fingerprint
+                    rendered.analysis = analysis
                     if let storedAsset = self.asset(withID: assetID),
-                       thumbnailFingerprint(for: rendered) == thumbnailFingerprint(for: storedAsset) {
+                       rendered == thumbnailFingerprint(for: storedAsset) {
                         cacheThumbnail(frame.image, for: storedAsset)
                         return
                     }
@@ -3408,6 +3493,7 @@ final class LibraryStore {
     }
 
     private func schedulePreviewRender() {
+        pendingThumbnailID = selectedAssetID
         saveLibrary()
         previewTask?.cancel()
         previewGeneration &+= 1
@@ -3421,6 +3507,7 @@ final class LibraryStore {
 
     private func cacheThumbnail(_ image: CGImage, for asset: FilmAsset) {
         assert(max(image.width, image.height) <= 240)
+        if pendingThumbnailID == asset.id { pendingThumbnailID = nil }
         thumbnails[asset.id] = NSImage(cgImage: image, size: .zero)
         thumbnailFingerprints[asset.id] = thumbnailFingerprint(for: asset)
         touchThumbnail(asset.id)
@@ -3436,11 +3523,11 @@ final class LibraryStore {
         thumbnailRecency.append(assetID)
     }
 
-    private func thumbnailFingerprint(for asset: FilmAsset) -> ThumbnailRenderFingerprint {
+    func thumbnailFingerprint(for asset: FilmAsset) -> ThumbnailRenderFingerprint {
         ThumbnailRenderFingerprint(
             url: asset.url,
             isConverted: asset.isConverted,
-            adjustments: asset.adjustments,
+            adjustments: asset.adjustments.thumbnailAdjustments,
             analysis: asset.filmAnalysis,
             sourceCrop: asset.sourceCrop,
             colorLookImportedAt: colorLook(for: asset)?.importedAt,
@@ -3587,7 +3674,6 @@ final class LibraryStore {
         let ids = effectiveSelectionIDs
         guard !ids.isEmpty else { return }
         isShowingOriginal = false
-        for id in ids { thumbnails.removeValue(forKey: id) }
         saveLibrary()
 
         Task { [weak self] in
@@ -3881,10 +3967,8 @@ final class LibraryStore {
         )
     }
 
-    /// Recomputes cached roll bases (all rolls when `rollIDs` is nil) and
-    /// refreshes whatever rendered with a value that changed: thumbnails whose
-    /// fingerprint no longer matches, and the selected preview. Every key a
-    /// fingerprint used stays cached, so changes are never missed.
+    /// Recompute roll bases before cells compare fingerprints. A changed
+    /// base can also require a fresh preview of the selected photo.
     private func refreshRollDensityReferences(in rollIDs: Set<UUID>?) {
         let previous = rollDensityReferenceCache.filter { rollIDs?.contains($0.key.rollID) ?? true }
         guard !previous.isEmpty else { return }
@@ -3895,14 +3979,6 @@ final class LibraryStore {
             if rollDensityReference(in: roll, session: key.session) != value { changed.insert(key.rollID) }
         }
         guard !changed.isEmpty else { return }
-        for roll in rolls where changed.contains(roll.id) {
-            for asset in roll.assets where thumbnailFingerprints[asset.id] != nil {
-                if thumbnailFingerprints[asset.id] != thumbnailFingerprint(for: asset) {
-                    thumbnails.removeValue(forKey: asset.id)
-                    thumbnailFingerprints.removeValue(forKey: asset.id)
-                }
-            }
-        }
         if let selectedAsset, let location = location(of: selectedAsset.id),
            changed.contains(rolls[location.roll].id),
            !isShowingOriginal,
@@ -3958,8 +4034,8 @@ final class LibraryStore {
         let roll = rolls[index]
         guard reportedFlatFieldThumbnailErrors[roll.id] != profile.renderRevision else { return }
         statusMessage = "“\(roll.name)”的平场缩略图生成失败"
-        // Do not overwrite an unrelated alert. Because the thumbnail remains
-        // absent, a later load will retry and surface this once the alert clears.
+        // A later load retries a missing or stale thumbnail, so leave
+        // unrelated alerts alone.
         guard showingError == nil else { return }
         reportedFlatFieldThumbnailErrors[roll.id] = profile.renderRevision
         showingError = "“\(roll.name)”平场校正失败：\(error.localizedDescription)"
@@ -3970,11 +4046,6 @@ final class LibraryStore {
         invalidateWhiteBalanceSampling()
         guard let roll = rolls.first(where: { $0.id == rollID }) else { return }
         let ids = Set(roll.assets.map(\.id))
-        for id in ids {
-            thumbnails.removeValue(forKey: id)
-            thumbnailFingerprints.removeValue(forKey: id)
-            thumbnailRecency.removeAll { $0 == id }
-        }
         if let selectedAssetID, ids.contains(selectedAssetID) {
             filmAnalysis = nil
         }
@@ -4097,6 +4168,7 @@ final class LibraryStore {
         }) {
             customDevelopmentPresets[index].name = name
             customDevelopmentPresets[index].adjustments = reusable
+            customDevelopmentPresets[index].colorLookSourceFilename = nil
             customDevelopmentPresets[index].updatedAt = now
             customDevelopmentPresets[index].summary = "用户自定义显影参数"
             let updated = customDevelopmentPresets[index]
@@ -4118,7 +4190,9 @@ final class LibraryStore {
     }
 
     @discardableResult
-    private func importDevelopmentPresetData(_ data: Data, now: Date = .now) throws -> Int {
+    private func importDevelopmentPresetData(
+        _ data: Data, missingLooks: inout [String], now: Date = .now
+    ) throws -> Int {
         let document = try JSONDecoder().decode(DevelopmentPresetDocument.self, from: data)
         guard document.schemaVersion <= DevelopmentPresetDocument.currentSchemaVersion else {
             throw DevelopmentPresetStoreError.unsupportedSchema(document.schemaVersion)
@@ -4135,16 +4209,20 @@ final class LibraryStore {
                 name = uniqueCustomPresetName(base: "\(name)（自定义）")
             }
 
-            let reusable = reusableAdjustments(from: source.adjustments)
+            var reusable = reusableAdjustments(from: source.adjustments)
+            if reusable.removeUnavailableColorLook(in: customColorLooks) {
+                let filename = source.colorLookSourceFilename.map { "（\($0)）" } ?? ""
+                missingLooks.append("“\(name)”\(filename)")
+            }
             if let index = customDevelopmentPresets.firstIndex(where: {
                 $0.name.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
             }) {
                 customDevelopmentPresets[index].adjustments = reusable
+                customDevelopmentPresets[index].colorLookSourceFilename = nil
                 customDevelopmentPresets[index].summary = source.summary.isEmpty
                     ? "导入的显影预设"
                     : source.summary
                 customDevelopmentPresets[index].updatedAt = now
-                activeDevelopmentPresetID = customDevelopmentPresets[index].id
             } else {
                 let preset = DevelopmentPreset(
                     name: name,
@@ -4154,7 +4232,6 @@ final class LibraryStore {
                     updatedAt: now
                 )
                 customDevelopmentPresets.append(preset)
-                activeDevelopmentPresetID = preset.id
             }
             importedCount += 1
         }
@@ -4603,11 +4680,19 @@ final class LibraryStore {
     /// atomic write instead of re-encoding the whole catalog on every tick.
     private func saveLibrary() {
         hasUnwrittenLibraryChanges = true
-        pendingSaveTask?.cancel()
+        lastLibraryChange = .now
+        guard pendingSaveTask == nil else { return }
+        // Continuous edits move the idle deadline, never the checkpoint.
+        let checkpoint = lastLibraryChange + .seconds(2)
         pendingSaveTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(450))
-            guard !Task.isCancelled else { return }
-            self?.writeLibrary()
+            while !Task.isCancelled, let lastChange = self?.lastLibraryChange {
+                let deadline = min(lastChange + .milliseconds(450), checkpoint)
+                if ContinuousClock.now >= deadline {
+                    self?.writeLibrary()
+                    return
+                }
+                try? await Task.sleep(until: deadline, clock: .continuous)
+            }
         }
     }
 
@@ -4628,6 +4713,7 @@ final class LibraryStore {
     }
 
     private func writeLibrary() {
+        pendingSaveTask?.cancel()
         pendingSaveTask = nil
         // Also for callers that write directly (restoring a backup, starting
         // a new library): a failed write is tried again when quitting.
@@ -4777,6 +4863,7 @@ extension LibraryStore {
             takenAt: .now,
             rolls: rolls,
             colorLooks: customColorLooks,
+            presets: customDevelopmentPresets,
             selectedRollID: selectedRollID,
             selectedSection: selectedSection,
             selectedAssetID: selectedAssetID,
@@ -4810,16 +4897,6 @@ extension LibraryStore {
         isEditingFilmAperture = false
         isShowingOriginal = false
 
-        // Drop cached thumbnails for every asset whose state differs, and for
-        // whole rolls whose flat field changed.
-        let previousAssets = Dictionary(
-            current.rolls.flatMap(\.assets).map { ($0.id, $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        let previousFlatFields = Dictionary(
-            current.rolls.map { ($0.id, $0.flatFieldProfile?.effectiveRenderRevision) },
-            uniquingKeysWith: { first, _ in first }
-        )
         // LUT catalog: re-add looks the snapshot had (undo of 删除 LUT) and
         // drop looks that existed when the snapshot was taken but were absent
         // from it (redo of 删除 LUT). Looks imported later are never removed.
@@ -4834,14 +4911,13 @@ extension LibraryStore {
             customColorLooks.append(contentsOf: restoredLooks)
             sortColorLooks()
             saveColorLooks()
-        }
-        rolls = snapshot.rolls
-        for roll in rolls {
-            let flatFieldChanged = previousFlatFields[roll.id] != roll.flatFieldProfile?.effectiveRenderRevision
-            for asset in roll.assets where flatFieldChanged || previousAssets[asset.id] != asset {
-                thumbnails.removeValue(forKey: asset.id)
+            if customDevelopmentPresets.reconcileColorLooks(
+                deleting: deletedLookIDs, restoring: Set(restoredLooks.map(\.id)), from: snapshot.presets
+            ) {
+                saveDevelopmentPresets()
             }
         }
+        rolls = snapshot.rolls
         let liveIDs = Set(allAssets.map(\.id))
         thumbnails = thumbnails.filter { liveIDs.contains($0.key) }
 
@@ -4923,11 +4999,9 @@ extension LibraryStore {
         // negative; any look group from a developed source does.
         let developsTarget = clipboard.sourceWasConverted
             && !groups.isSubset(of: [.orientation, .sprocketBorder, .crop, .healSpots])
-        // A LUT deleted since copying pastes as "no LUT" rather than a
-        // dangling reference.
         var source = clipboard.adjustments
-        if let lookID = source.colorLookID, !customColorLooks.contains(where: { $0.id == lookID }) {
-            source.colorLookID = nil
+        if groups.contains(.colorLook), source.removeUnavailableColorLook(in: customColorLooks) {
+            showingError = "“\(clipboard.sourceFilename)”的显影设置引用的 LUT 不在此图库中，已按无 LUT 套用"
         }
         for id in ids {
             mutateAsset(id) { asset in
@@ -5665,7 +5739,6 @@ extension LibraryStore {
                 )
             stored.isEdited = true
         }
-        thumbnails.removeValue(forKey: id)
         syncActiveDevelopmentPreset()
         saveLibrary()
         schedulePreviewRender()
@@ -5702,7 +5775,6 @@ extension LibraryStore {
             stored.adjustments.densityCalibration = cleared.isEmpty ? nil : cleared
             stored.isEdited = true
         }
-        thumbnails.removeValue(forKey: asset.id)
         syncActiveDevelopmentPreset()
         schedulePreviewRender()
         statusMessage = "已清除色卡校准"
@@ -5730,7 +5802,6 @@ extension LibraryStore {
                     )
                 asset.isEdited = true
             }
-            thumbnails.removeValue(forKey: id)
         }
         saveLibrary()
         Task { [weak self] in await self?.loadThumbnails() }
@@ -6054,7 +6125,7 @@ extension LibraryStore {
 
     /// Proposed spots awaiting review on the selected photo.
     var healProposalCount: Int {
-        selectedAsset?.adjustments.resolvedHealSpots.filter { !$0.isEnabled }.count ?? 0
+        selectedAsset?.adjustments.resolvedHealSpots.filter(\.needsReview).count ?? 0
     }
 
     /// Applies every proposed spot.
@@ -6063,8 +6134,10 @@ extension LibraryStore {
         let count = healProposalCount
         mutateSelectedAsset { asset in
             asset.adjustments.healSpots = asset.adjustments.resolvedHealSpots.map { spot in
+                guard spot.needsReview else { return spot }
                 var accepted = spot
                 accepted.isEnabled = true
+                accepted.isPendingReview = false
                 return accepted
             }
             asset.isEdited = true
@@ -6078,7 +6151,7 @@ extension LibraryStore {
         guard healProposalCount > 0, registerUndo("丢弃除尘候选") else { return }
         let count = healProposalCount
         mutateSelectedAsset { asset in
-            let kept = asset.adjustments.resolvedHealSpots.filter(\.isEnabled)
+            let kept = asset.adjustments.resolvedHealSpots.filter { !$0.needsReview }
             asset.adjustments.healSpots = kept.isEmpty ? nil : kept
             asset.isEdited = true
         }
@@ -6092,7 +6165,11 @@ extension LibraryStore {
     /// Applies or withdraws the selected spot (proposals start withdrawn).
     func setSelectedHealSpotEnabled(_ enabled: Bool) {
         guard let id = selectedHealSpotID else { return }
-        updateHealSpot(id, actionName: enabled ? "应用除尘点" : "停用除尘点") { $0.isEnabled = enabled }
+        updateHealSpot(id, actionName: enabled ? "应用除尘点" : "停用除尘点") { spot in
+            guard spot.isEnabled != enabled || spot.needsReview else { return }
+            spot.isEnabled = enabled
+            spot.isPendingReview = false
+        }
     }
 
     /// Whether `spot` already repairs where `find` is, measured in pixels of
@@ -6398,7 +6475,6 @@ extension LibraryStore {
         }
         summary.remeasuredPhotoCount = changedIDs.count
         guard !changedIDs.isEmpty else { return summary }
-        for id in changedIDs { thumbnails.removeValue(forKey: id) }
         saveLibrary()
         if let selectedAssetID, changedIDs.contains(selectedAssetID) { schedulePreviewRender() }
         return summary

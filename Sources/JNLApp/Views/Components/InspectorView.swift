@@ -1436,11 +1436,14 @@ struct InspectorView: View {
 
             Divider().overlay(AppTheme.divider)
 
+            let look = store.activeColorLook
+            let unavailable = store.selectedColorLookUnavailable
+            let lookName = look?.name ?? (unavailable ? "LUT 不可用" : "无 LUT")
             HStack {
                 Text("3D LUT")
                     .font(.system(size: 12, weight: .semibold))
                 Spacer()
-                Text(store.activeColorLook.map { "\($0.cube.size)³" } ?? "关闭")
+                Text(look.map { "\($0.cube.size)³" } ?? (unavailable ? "不可用" : "关闭"))
                     .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                     .foregroundStyle(AppTheme.tertiaryLabel)
             }
@@ -1451,7 +1454,7 @@ struct InspectorView: View {
                 } label: {
                     Label(
                         "无 LUT",
-                        systemImage: store.activeColorLook == nil ? "checkmark.circle.fill" : "circle"
+                        systemImage: store.selectedAsset?.adjustments.colorLookID == nil ? "checkmark.circle.fill" : "circle"
                     )
                 }
                 Divider()
@@ -1476,11 +1479,11 @@ struct InspectorView: View {
                     Image(systemName: "cube.transparent")
                         .foregroundStyle(AppTheme.accent)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(store.activeColorLook?.name ?? "无 LUT")
+                        Text(lookName)
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(AppTheme.label)
                             .lineLimit(1)
-                        Text(store.activeColorLook?.sourceFilename ?? "导入标准 .cube 文件")
+                        Text(look?.sourceFilename ?? (unavailable ? "此图库中找不到所需的 LUT" : "导入标准 .cube 文件"))
                             .font(.system(size: 10))
                             .foregroundStyle(AppTheme.tertiaryLabel)
                             .lineLimit(1)
@@ -1496,7 +1499,13 @@ struct InspectorView: View {
             }
             .menuStyle(.borderlessButton)
             .disabled(store.selectedAsset == nil)
-            .accessibilityLabel("3D LUT：\(store.activeColorLook?.name ?? "无")")
+            .accessibilityLabel("3D LUT：\(lookName)")
+
+            if unavailable {
+                Button("移除当前照片的失效引用") { store.removeUnavailableColorLook() }
+                    .controlSize(.small)
+                    .disabled(store.selectedSection == .trash)
+            }
 
             HStack(spacing: 7) {
                 Button {
@@ -2055,7 +2064,8 @@ struct InspectorView: View {
                 )
                 .font(.system(size: 11, weight: .semibold))
                 Spacer()
-                Text(!spot.isEnabled ? "候选" : spot.isSourceManual ? "手动取样" : spot.origin.isDetected ? "自动检测" : "自动取样")
+                Text(spot.needsReview ? "候选" : !spot.isEnabled ? "已停用"
+                     : spot.isSourceManual ? "手动取样" : spot.origin.isDetected ? "自动检测" : "自动取样")
                     .font(.system(size: 10))
                     .foregroundStyle(AppTheme.tertiaryLabel)
                 Button(role: .destructive) {
