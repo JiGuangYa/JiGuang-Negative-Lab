@@ -160,6 +160,11 @@ private struct LibraryUndoSnapshot: Sendable {
     var selectedAssetIDs: Set<UUID>
 }
 
+struct DragSession<Origin> {
+    let start: Origin
+    let id = UUID()
+}
+
 @MainActor
 @Observable
 final class LibraryStore {
@@ -473,6 +478,7 @@ final class LibraryStore {
     /// Set when loading turned an upside-down flat-field map upright, so the
     /// launch explains the changed renders once.
     @ObservationIgnored private var didUpgradeFlatFieldRows = false
+    @ObservationIgnored private var activeDragID: UUID?
     @ObservationIgnored private var lastUndoCoalescingKey: String?
     @ObservationIgnored private var lastUndoRegistration = Date.distantPast
 
@@ -1378,7 +1384,8 @@ final class LibraryStore {
                     sourceAssetID: source.id,
                     sourceFrameIndex: frameNumber,
                     rawSourceOrientation: source.rawSourceOrientation,
-                    rawEXIFOrientation: source.rawEXIFOrientation
+                    rawEXIFOrientation: source.rawEXIFOrientation,
+                    originalFileInfo: source.originalFileInfo
                 )
             }
             rolls[rollIndex].assets.insert(contentsOf: children, at: sourceIndex + 1)
@@ -2739,105 +2746,50 @@ final class LibraryStore {
         panel.resolvesAliases = true
         guard panel.runModal() == .OK, let folder = panel.url else { return }
 
-        let files = expandURL(folder).filter(isSupported)
-        var matched = 0
-        let assetIDs = rolls[rollIndex].assets.map(\.id)
-        let rollsBeforeRelink = rolls
-        let replacements = Self.relinkedSources(for: rolls[rollIndex].assets, among: files)
-        for assetIndex in rolls[rollIndex].assets.indices {
-            guard let replacement = replacements[rolls[rollIndex].assets[assetIndex].id] else { continue }
-            rolls[rollIndex].assets[assetIndex].url = replacement
-            matched += 1
-        }
-
-        guard matched > 0 else {
-            rolls = rollsBeforeRelink
-            showingError = "新文件夹中没有找到与这卷胶片同名的原片。"
-            return
-        }
-        guard registerUndo("重新定位原片", snapshotRolls: rollsBeforeRelink) else {
-            rolls = rollsBeforeRelink
-            return
-        }
-        refreshSourceAvailability()
-
-        rolls[rollIndex].sourceFolder = folder
-        for id in assetIDs { thumbnails.removeValue(forKey: id) }
-        saveLibrary()
-        statusMessage = "已重新定位 \(matched)/\(assetIDs.count) 张原片"
-        Task { [weak self] in
-            guard let self else { return }
-            await loadThumbnails()
-            if let selectedAssetID, assetIDs.contains(selectedAssetID) {
-                await renderSelectedPreview()
-            }
-            statusMessage = "已重新定位 \(matched)/\(assetIDs.count) 张原片"
-        }
+        Task { await relinkRoll(id, to: folder) }
     }
 
-    /// Pairs a roll's photos with the files of a new folder by file name.
-    /// A roll imported from several subfolders can hold different originals
-    /// with one name (cameras restart their numbering): each file is given
-    /// to one original only, preferring the file whose folders match the old
-    /// location, and an original left without a file stays offline rather
-    /// than adopting another photo's file. Frames cut from one strip, and
-    /// photos that already shared one file, keep sharing it.
-    static func relinkedSources(for assets: [FilmAsset], among files: [URL]) -> [UUID: URL] {
-        let candidatesByName = Dictionary(
-            grouping: files.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending },
-            by: { $0.lastPathComponent.lowercased() }
+    func relinkRoll(_ id: UUID, to folder: URL) async {
+        guard let roll = rolls.first(where: { $0.id == id }) else { return }
+        let files = expandURL(folder).filter(isSupported)
+        let result = await pipeline.relinkedSources(
+            for: roll.assets, among: files, flatFieldProfile: roll.flatFieldProfile
         )
-        func sharedTrailingFolders(_ lhs: URL, _ rhs: URL) -> Int {
-            let left = lhs.deletingLastPathComponent().pathComponents.reversed()
-            let right = rhs.deletingLastPathComponent().pathComponents.reversed()
-            return zip(left, right).prefix { $0.lowercased() == $1.lowercased() }.count
+        // Metadata reads can outlive an undo, a new import or a second relink.
+        guard let index = rolls.firstIndex(where: { $0.id == id }),
+              rolls[index].flatFieldProfile == roll.flatFieldProfile,
+              rolls[index].assets.elementsEqual(roll.assets, by: { $0.id == $1.id && $0.url == $1.url }) else {
+            showingError = "核对期间胶卷内容已更改，请重新定位原片。"
+            return
         }
-        var used = Set<URL>()
-        var replacementByOldURL: [URL: URL] = [:]
-        var replacementByAssetID: [UUID: URL] = [:]
-        // Originals first, so a strip's frames find their strip below. Each
-        // distinct old location is one original, in roll order.
-        var originals: [URL] = []
-        let ids = Set(assets.map(\.id))
-        for asset in assets {
-            // Frames whose strip record is no longer in the roll still stand
-            // for a file of their own and compete for it like an original.
-            let hasParentInRoll = asset.sourceAssetID.map(ids.contains) == true
-            guard !asset.isVirtualFrame || !hasParentInRoll else { continue }
-            let oldURL = asset.url.standardizedFileURL
-            if !originals.contains(oldURL) { originals.append(oldURL) }
+        guard !result.matches.isEmpty else {
+            statusMessage = result.message
+            showingError = result.message
+            return
         }
-        // Best folder match first across the whole roll, so the file from
-        // subfolder b goes to the original that was in b even when an
-        // original from a comes earlier; ties keep roll and file order.
-        var pairs: [(original: Int, candidate: URL, order: Int, score: Int)] = []
-        for (index, oldURL) in originals.enumerated() {
-            for (order, candidate) in (candidatesByName[oldURL.lastPathComponent.lowercased()] ?? []).enumerated() {
-                pairs.append((index, candidate, order, sharedTrailingFolders(candidate, oldURL)))
-            }
+        guard registerUndo("重新定位原片") else { return }
+        var updated = rolls[index]
+        for i in updated.assets.indices {
+            guard let match = result.matches[updated.assets[i].id] else { continue }
+            updated.assets[i].relink(to: match.url, info: match.info, changed: match.changed)
+            thumbnails.removeValue(forKey: updated.assets[i].id)
         }
-        pairs.sort { lhs, rhs in
-            if lhs.score != rhs.score { return lhs.score > rhs.score }
-            if lhs.original != rhs.original { return lhs.original < rhs.original }
-            return lhs.order < rhs.order
+        updated.sourceFolder = folder
+        rolls[index] = updated
+        refreshSourceAvailability()
+        if let selectedAssetID, result.matches[selectedAssetID] != nil {
+            invalidateWhiteBalanceSampling()
+            invalidateDensityReferenceSampling()
+            invalidatePreviewRendering()
+            filmAnalysis = selectedAsset?.filmAnalysis
         }
-        for pair in pairs {
-            let oldURL = originals[pair.original]
-            guard replacementByOldURL[oldURL] == nil, !used.contains(pair.candidate) else { continue }
-            used.insert(pair.candidate)
-            replacementByOldURL[oldURL] = pair.candidate
+        saveLibrary()
+        statusMessage = result.message
+        await loadThumbnails()
+        if let selectedAssetID, result.matches[selectedAssetID] != nil {
+            await renderSelectedPreview()
         }
-        for asset in assets where !asset.isVirtualFrame {
-            replacementByAssetID[asset.id] = replacementByOldURL[asset.url.standardizedFileURL]
-        }
-        for asset in assets where asset.isVirtualFrame {
-            if let sourceAssetID = asset.sourceAssetID, let parent = replacementByAssetID[sourceAssetID] {
-                replacementByAssetID[asset.id] = parent
-            } else if let known = replacementByOldURL[asset.url.standardizedFileURL] {
-                replacementByAssetID[asset.id] = known
-            }
-        }
-        return replacementByAssetID
+        statusMessage = result.message
     }
 
     func removeRollWithConfirmation(_ id: UUID) {
@@ -3227,7 +3179,7 @@ final class LibraryStore {
               current.url != job.asset.url,
               !FileManager.default.fileExists(atPath: job.asset.url.path),
               FileManager.default.fileExists(atPath: current.url.path) else { return }
-        exportJobs[index].asset.url = current.url
+        exportJobs[index].asset.relink(to: current.url, info: current.originalFileInfo)
     }
 
     func clearFinishedExports() {
@@ -4998,6 +4950,19 @@ private struct AssetLocation: Hashable {
 // MARK: - Undo and redo
 
 extension LibraryStore {
+    /// SwiftUI owns the session lifetime. Scope coalescing to this event so
+    /// cancellation needs no callback, even when the view disappears.
+    func updateDrag<Origin>(
+        _ session: inout DragSession<Origin>?, startingAt origin: @autoclosure () -> Origin,
+        _ update: (Origin) -> Void
+    ) {
+        let drag = session ?? DragSession(start: origin())
+        if session == nil { session = drag }
+        activeDragID = drag.id
+        defer { activeDragID = nil }
+        update(drag.start)
+    }
+
     /// Records the library as it is *before* a user edit. Calls that share a
     /// coalescing key within a short window (one slider or handle drag) form
     /// a single undo step.
@@ -5019,9 +4984,10 @@ extension LibraryStore {
         }
         guard !isApplyingUndoSnapshot, let undoManager else { return true }
         let now = Date.now
+        let key = key.map { control in activeDragID.map { "\($0)|\(control)" } ?? control }
         if let key,
            key == lastUndoCoalescingKey,
-           now.timeIntervalSince(lastUndoRegistration) < 1.2 {
+           activeDragID != nil || now.timeIntervalSince(lastUndoRegistration) < 1.2 {
             lastUndoRegistration = now
             return true
         }

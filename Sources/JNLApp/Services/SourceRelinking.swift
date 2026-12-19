@@ -1,0 +1,134 @@
+import Foundation
+import JNLCore
+
+struct SourceRelinking: Sendable {
+    struct Match: Sendable {
+        let url: URL
+        let info: OriginalFileInfo
+        let changed: Bool
+    }
+
+    var matches: [UUID: Match] = [:]
+    var ambiguous = 0
+    var mismatched = 0
+    var unverifiable = 0
+    var missing = 0
+
+    var message: String {
+        var text = "已重新定位 \(matches.count) 张，同名无法确定 \(ambiguous) 张，信息不符跳过 \(mismatched) 张"
+        if unverifiable > 0 { text += "，无法核对 \(unverifiable) 张" }
+        if missing > 0 { text += "，未找到 \(missing) 张" }
+        return text
+    }
+}
+
+extension ImagePipeline {
+    /// Read each candidate's tags once, off the main actor. Virtual frames and
+    /// duplicate records share their original's decision, including a refusal.
+    func relinkedSources(
+        for assets: [FilmAsset], among files: [URL], flatFieldProfile: FlatFieldProfile? = nil
+    ) -> SourceRelinking {
+        let parents = Dictionary(assets.map { ($0.id, $0.url) }, uniquingKeysWith: { first, _ in first })
+        let records = Dictionary(grouping: assets) { asset in
+            let parent = asset.isVirtualFrame ? asset.sourceAssetID.flatMap { parents[$0] } : nil
+            return (parent ?? asset.url).standardizedFileURL
+        }
+        let byName = Dictionary(grouping: Set(files.map(\.standardizedFileURL))) { $0.lastPathComponent.lowercased() }
+        var result = SourceRelinking()
+        for (name, originals) in Dictionary(grouping: records.keys, by: { $0.lastPathComponent.lowercased() }) {
+            let files = byName[name] ?? []
+            let candidates = files.compactMap { url -> RelinkCandidate? in
+                let tags = metadata(for: url)
+                guard let info = OriginalFileInfo(url: url, metadata: tags) else { return nil }
+                return RelinkCandidate(url: url, tags: tags, info: info)
+            }
+            var pairs: [RelinkPair] = []
+            for original in originals {
+                guard let group = records[original] else { continue }
+                guard !candidates.isEmpty else {
+                    if files.isEmpty { result.missing += group.count } else { result.unverifiable += group.count }
+                    continue
+                }
+                var previous = group.compactMap(\.originalFileInfo).first
+                if previous == nil, FileManager.default.fileExists(atPath: original.path) {
+                    previous = OriginalFileInfo(url: original, metadata: metadata(for: original))
+                }
+                let count = pairs.count
+                for candidate in candidates where candidate.agrees(with: group, previous: previous, profile: flatFieldProfile) {
+                    let left = original.deletingLastPathComponent().pathComponents.reversed()
+                    let right = candidate.url.deletingLastPathComponent().pathComponents.reversed()
+                    let folders = zip(left, right).prefix { $0.lowercased() == $1.lowercased() }.count
+                    // Rewriting metadata can change file length without changing the scan.
+                    let sameLength = previous?.byteCount != nil && previous?.byteCount == candidate.info.byteCount
+                    pairs.append(RelinkPair(
+                        original: original, candidate: candidate, score: 2 * folders + (sameLength ? 1 : 0),
+                        changed: candidate.info.differs(from: previous)
+                    ))
+                }
+                if count == pairs.count { result.mismatched += group.count }
+            }
+
+            // Require a unique best choice in both directions. A stronger
+            // subfolder match can settle a tie, enumeration order cannot.
+            let eligible = Set(pairs.map(\.original))
+            var matched = Set<URL>()
+            while !pairs.isEmpty {
+                let byOriginal = Dictionary(grouping: pairs, by: \.original)
+                let byFile = Dictionary(grouping: pairs, by: \.candidate.url)
+                var used = Set<URL>()
+                for choices in byOriginal.values {
+                    guard let pair = RelinkPair.uniqueBest(choices),
+                          let competitors = byFile[pair.candidate.url],
+                          RelinkPair.uniqueBest(competitors)?.original == pair.original else { continue }
+                    used.insert(pair.candidate.url)
+                    matched.insert(pair.original)
+                    for asset in records[pair.original] ?? [] {
+                        result.matches[asset.id] = .init(
+                            url: pair.candidate.url, info: pair.candidate.info, changed: pair.changed
+                        )
+                    }
+                }
+                guard !used.isEmpty else { break }
+                pairs.removeAll { matched.contains($0.original) || used.contains($0.candidate.url) }
+            }
+            for original in eligible.subtracting(matched) {
+                result.ambiguous += records[original]?.count ?? 0
+            }
+        }
+        return result
+    }
+}
+
+private struct RelinkPair {
+    let original: URL
+    let candidate: RelinkCandidate
+    let score: Int
+    let changed: Bool
+
+    static func uniqueBest(_ pairs: [Self]) -> Self? {
+        guard let score = pairs.map(\.score).max() else { return nil }
+        let best = pairs.filter { $0.score == score }
+        return best.count == 1 ? best[0] : nil
+    }
+}
+
+private struct RelinkCandidate {
+    let url: URL
+    let tags: ImageMetadata
+    let info: OriginalFileInfo
+
+    func agrees(with group: [FilmAsset], previous: OriginalFileInfo?, profile: FlatFieldProfile?) -> Bool {
+        if let previous, previous.width != info.width || previous.height != info.height { return false }
+        // RAW decoder sizes can differ from ImageIO's embedded image sizes.
+        if let profile, profile.isEnabled, !ImagePipeline.isRAW(url),
+           profile.sourcePixelWidth != info.width || profile.sourcePixelHeight != info.height { return false }
+        for asset in group {
+            if let saved = asset.originalFileInfo, saved.width != info.width || saved.height != info.height { return false }
+            if let flag = asset.rawEXIFOrientation, flag != tags.sourceOrientation { return false }
+            if let old = asset.capturedAt, let new = tags.capturedAt, abs(old.timeIntervalSince(new)) >= 1 { return false }
+            if let old = asset.filmAnalysis?.densityStatistics?.scanSession?.camera,
+               let new = tags.densityScanSession?.camera, old != new { return false }
+        }
+        return true
+    }
+}

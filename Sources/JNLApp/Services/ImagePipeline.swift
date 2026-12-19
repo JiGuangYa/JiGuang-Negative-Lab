@@ -19,7 +19,7 @@ enum ImagePipelineError: LocalizedError {
     case flatFieldRendererUnavailable
     case flatFieldRenderFailed
     case flatFieldSourceSetChanged
-    case developmentRendererUnavailable
+    case missingRenderStep(String)
     case metadataWriteFailed
     case colorCheckerSampleInvalid
 
@@ -36,7 +36,7 @@ enum ImagePipelineError: LocalizedError {
         case .flatFieldRendererUnavailable: "当前设备无法初始化平场渲染器，请重新启动软件或关闭平场校正"
         case .flatFieldRenderFailed: "平场校正渲染失败，未输出未经校正的替代图像"
         case .flatFieldSourceSetChanged: "验证平场时胶卷内容发生变化，请重新导入参考图"
-        case .developmentRendererUnavailable: "当前设备无法初始化显影渲染器，未导出未经显影的替代图像；请重新启动软件"
+        case .missingRenderStep(let step): "无法应用\(step)，未导出缺少该步骤的替代图像；请重新启动软件"
         case .metadataWriteFailed: "图像已导出，但无法写入评分与胶片元数据"
         case .colorCheckerSampleInvalid: "色卡色块超出画面或信号无效，请把四个角对准色卡角上的色块中心"
         }
@@ -93,11 +93,22 @@ private struct NegativeProfile: Sendable {
     }
 }
 
+/// A preview may use a fallback. Keep the first failure with this graph only.
+private final class RenderStatus {
+    private(set) var missingStep: String?
+
+    func fallback(_ step: String, to image: CIImage) -> CIImage {
+        if missingStep == nil { missingStep = step }
+        return image
+    }
+}
+
 private struct PreparedSource {
     var image: CIImage
     var flatFieldRevision: UUID?
     var healKey: HealPreviewKey?
     var healInput: HealInput = .scan
+    var skippedFlatField = false
 }
 
 /// Only upstream changes invalidate linear repairs. A file can be replaced
@@ -174,11 +185,13 @@ actor ImagePipeline {
     /// Read tags off the main actor, only for newly linked originals.
     func importSources(_ urls: [URL]) -> [FilmAsset] {
         urls.map { url in
-            guard Self.isRAW(url) else { return FilmAsset(url: url) }
-            let flag = metadata(for: url).sourceOrientation
+            let tags = metadata(for: url)
+            let raw = Self.isRAW(url)
+            let flag = tags.sourceOrientation
             return FilmAsset(
-                url: url, rawSourceOrientation: .sensor,
-                rawEXIFOrientation: (1...8).contains(flag) ? flag : 1
+                url: url, capturedAt: tags.capturedAt, rawSourceOrientation: raw ? .sensor : nil,
+                rawEXIFOrientation: raw ? ((1...8).contains(flag) ? flag : 1) : nil,
+                originalFileInfo: OriginalFileInfo(url: url, metadata: tags)
             )
         }
     }
@@ -256,7 +269,8 @@ actor ImagePipeline {
         let source = try preparedSource(
             for: asset,
             flatFieldProfile: flatFieldProfile,
-            maxDimension: maxDimension
+            maxDimension: maxDimension,
+            forPreview: true
         )
         try Task.checkCancellation()
         let rendered = process(
@@ -270,7 +284,7 @@ actor ImagePipeline {
         try Task.checkCancellation()
         return RenderedThumbnail(
             image: image,
-            analysis: rendered.analysis
+            analysis: source.skippedFlatField ? asset.filmAnalysis : rendered.analysis
         )
     }
 
@@ -287,7 +301,8 @@ actor ImagePipeline {
         let source = try preparedSource(
             for: asset,
             flatFieldProfile: flatFieldProfile,
-            maxDimension: maxDimension
+            maxDimension: maxDimension,
+            forPreview: true
         )
         try Task.checkCancellation()
         let rendered = process(
@@ -311,7 +326,7 @@ actor ImagePipeline {
             thumbnail: thumbnail,
             histogram: histogram,
             filmBase: rendered.analysis?.filmBase ?? .fallback,
-            analysis: rendered.analysis,
+            analysis: source.skippedFlatField ? asset.filmAnalysis : rendered.analysis,
             crop: rendered.crop
         )
     }
@@ -331,7 +346,8 @@ actor ImagePipeline {
         let source = try preparedSource(
             for: asset,
             flatFieldProfile: flatFieldProfile,
-            maxDimension: maxDimension
+            maxDimension: maxDimension,
+            forPreview: true
         )
         try Task.checkCancellation()
         let rendered = process(
@@ -719,6 +735,15 @@ actor ImagePipeline {
         }
     }
 
+    // Compare the camera's wall-clock time even if the library moves time zones.
+    private static let exifTimestamp: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy:MM:dd HH:mm:ss"
+        return formatter
+    }()
+
     func metadata(for url: URL) -> ImageMetadata {
         guard
             let source = CGImageSourceCreateWithURL(url as CFURL, nil),
@@ -757,7 +782,7 @@ actor ImagePipeline {
             exposureTimeSeconds: exposureTime,
             isoSpeed: iso,
             sourceOrientation: orientation,
-            capturedAt: nil,
+            capturedAt: (exif?[kCGImagePropertyExifDateTimeOriginal] as? String).flatMap(Self.exifTimestamp.date),
             mayHaveInfraredChannel: !Self.isRAW(url)
                 && (properties[kCGImagePropertyHasAlpha] as? Bool) == true
         )
@@ -890,11 +915,6 @@ actor ImagePipeline {
     ) throws -> Bool {
         defer { context.clearCaches() }
         try Task.checkCancellation()
-        // The preview falls back to a plain inversion without the kernel;
-        // an export must not write that as the developed picture.
-        guard !asset.isConverted || negativeKernel != nil else {
-            throw ImagePipelineError.developmentRendererUnavailable
-        }
         let recipe = recipe.normalized
         let source = try preparedSource(
             for: asset,
@@ -902,6 +922,14 @@ actor ImagePipeline {
             maxDimension: nil
         )
         try Task.checkCancellation()
+        // The tiled repair owns its fallback. Probe the same lazy background
+        // graph only when this scan will use it.
+        let extent = source.image.extent
+        if asset.adjustments.resolvedHealSpots.contains(where: \.isEnabled),
+           extent.width >= 2, extent.height >= 2, context.workingFormat == .RGBAh,
+           PipelineKernels.shared.healBackground?.apply(extent: extent, arguments: [source.image]) == nil {
+            throw ImagePipelineError.missingRenderStep("除尘背景")
+        }
         let rendered = process(
             source,
             asset: asset,
@@ -909,6 +937,7 @@ actor ImagePipeline {
             colorLook: colorLook,
             rollDensityReference: rollDensityReference
         )
+        if let step = rendered.missingStep { throw ImagePipelineError.missingRenderStep(step) }
         let colorSpace = outputColorSpace(for: recipe.colorSpace)
         let output = resizedForExport(rendered.image, recipe: recipe)
 
@@ -1145,7 +1174,8 @@ actor ImagePipeline {
     private func preparedSource(
         for asset: FilmAsset,
         flatFieldProfile: FlatFieldProfile?,
-        maxDimension: CGFloat?
+        maxDimension: CGFloat?,
+        forPreview: Bool = false
     ) throws -> PreparedSource {
         let healKey = HealPreviewKey(asset: asset, dimension: maxDimension)
         let sourceMetadata = flatFieldProfile?.isEnabled == true
@@ -1159,13 +1189,20 @@ actor ImagePipeline {
             disableAutomaticLensCorrection: flatFieldProfile?.isEnabled == true,
             frame: frame.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }
         )
-        var prepared = try applyingFlatFieldIfCompatible(
-            to: decoded,
-            profile: flatFieldProfile,
-            captureSignature: flatFieldProfile?.captureSignature == nil
-                ? nil
-                : sourceMetadata.flatFieldCaptureSignature
-        )
+        var prepared: PreparedSource
+        do {
+            prepared = try applyingFlatFieldIfCompatible(
+                to: decoded,
+                profile: flatFieldProfile,
+                captureSignature: flatFieldProfile?.captureSignature == nil
+                    ? nil
+                    : sourceMetadata.flatFieldCaptureSignature
+            )
+        } catch ImagePipelineError.flatFieldRendererUnavailable where forPreview,
+                ImagePipelineError.flatFieldRenderFailed where forPreview {
+            // Never label an uncorrected scan with the profile's revision.
+            prepared = PreparedSource(image: decoded.image, flatFieldRevision: nil, skippedFlatField: true)
+        }
         prepared.healKey = healKey
         if Self.isRAW(asset.url) {
             prepared.healInput = .raw(lensCorrection: decoded.hasLensCorrection, preview: maxDimension != nil)
@@ -1328,7 +1365,8 @@ actor ImagePipeline {
         colorLook: ColorLook? = nil,
         forceAnalysis: Bool = false,
         rollDensityReference: RollDensityReference? = nil
-    ) -> (image: CIImage, analysis: FilmAnalysis?, crop: NormalizedRect?) {
+    ) -> (image: CIImage, analysis: FilmAnalysis?, crop: NormalizedRect?, missingStep: String?) {
+        let status = RenderStatus()
         // Dust is repaired on the linear scan, so the repair follows every
         // later step. Analysis keeps reading the untouched scan: spot edits
         // never change the film base or white point.
@@ -1367,7 +1405,8 @@ actor ImagePipeline {
                 aperture: resolvedAnalysis.effectiveAperture,
                 adjustments: asset.adjustments,
                 sourceFlatFieldRevision: sourceFlatFieldRevision,
-                rollDensityReference: rollDensityReference
+                rollDensityReference: rollDensityReference,
+                status: status
             )
         }
 
@@ -1380,7 +1419,8 @@ actor ImagePipeline {
                 to: image,
                 correction: correction,
                 aperture: aperture,
-                limitToAperture: analysis != nil
+                limitToAperture: analysis != nil,
+                status: status
             )
         }
         // Photos edited before 0.22 keep their tone rendering: whites and
@@ -1428,7 +1468,8 @@ actor ImagePipeline {
             adjustments: asset.isConverted ? adjustments.resolvedLocalAdjustments : [],
             skinProtection: asset.isConverted ? adjustments.resolvedSkinProtection : 0,
             aperture: aperture,
-            limitToAperture: analysis != nil
+            limitToAperture: analysis != nil,
+            status: status
         )
 
         let creativeOriginal = image
@@ -1437,7 +1478,8 @@ actor ImagePipeline {
             to: image,
             grading: adjustments.resolvedColorGrading,
             aperture: aperture,
-            preserveSprockets: adjustments.preserveSprockets && analysis != nil
+            preserveSprockets: adjustments.preserveSprockets && analysis != nil,
+            status: status
         )
         if let colorLook {
             image = applyColorLook(
@@ -1453,7 +1495,8 @@ actor ImagePipeline {
                 transformed: image,
                 strength: adjustments.resolvedSkinProtection,
                 aperture: aperture,
-                limitToAperture: analysis != nil
+                limitToAperture: analysis != nil,
+                status: status
             )
         }
 
@@ -1468,7 +1511,8 @@ actor ImagePipeline {
                 developed: image,
                 source: healedSource,
                 aperture: aperture,
-                borderTone: NegativeBorderTone(rawValue: adjustments.borderTone.rawValue) ?? .warmWhite
+                borderTone: NegativeBorderTone(rawValue: adjustments.borderTone.rawValue) ?? .warmWhite,
+                status: status
             )
         }
 
@@ -1526,7 +1570,7 @@ actor ImagePipeline {
             appliedCrop = crop
         }
 
-        return (image, analysis, appliedCrop)
+        return (image, analysis, appliedCrop, status.missingStep)
     }
 
     /// The analysis a converted frame renders with: the stored one while
@@ -1821,12 +1865,12 @@ actor ImagePipeline {
         to image: CIImage,
         correction: NeutralWhiteBalance,
         aperture: NormalizedRect,
-        limitToAperture: Bool
+        limitToAperture: Bool,
+        status: RenderStatus
     ) -> CIImage {
-        guard let whiteBalanceKernel else { return image }
         let extent = image.extent
         let gains = correction.effectiveGains
-        return whiteBalanceKernel.apply(
+        return whiteBalanceKernel?.apply(
             extent: extent,
             arguments: [
                 image,
@@ -1835,7 +1879,7 @@ actor ImagePipeline {
                 CIVector(x: aperture.x, y: aperture.y, z: aperture.width, w: aperture.height),
                 limitToAperture ? 1.0 : 0.0
             ]
-        ) ?? image
+        ) ?? (gains == RGBValue(red: 1, green: 1, blue: 1) ? image : status.fallback("白平衡", to: image))
     }
 
     private func applyLocalAdjustments(
@@ -1843,15 +1887,15 @@ actor ImagePipeline {
         adjustments: [RadialLocalAdjustment],
         skinProtection: Double,
         aperture: NormalizedRect,
-        limitToAperture: Bool
+        limitToAperture: Bool,
+        status: RenderStatus
     ) -> CIImage {
-        guard let localToneKernel else { return image }
         let extent = image.extent
         var output = image
         for entry in adjustments.prefix(RadialLocalAdjustment.maximumCount)
         where entry.isEnabled && !entry.tone.isNeutral {
             let safe = entry.clamped
-            output = localToneKernel.apply(
+            output = localToneKernel?.apply(
                 extent: extent,
                 arguments: [
                     output,
@@ -1875,7 +1919,7 @@ actor ImagePipeline {
                     skinProtection,
                     safe.tone.resolvedExposureModel == .linearV1 ? 1.0 : 0.0
                 ]
-            ) ?? output
+            ) ?? status.fallback("局部调整", to: output)
         }
         return output
     }
@@ -1885,11 +1929,11 @@ actor ImagePipeline {
         transformed: CIImage,
         strength: Double,
         aperture: NormalizedRect,
-        limitToAperture: Bool
+        limitToAperture: Bool,
+        status: RenderStatus
     ) -> CIImage {
-        guard let skinProtectionKernel else { return transformed }
         let extent = original.extent
-        return skinProtectionKernel.apply(
+        return skinProtectionKernel?.apply(
             extent: extent,
             arguments: [
                 original,
@@ -1899,16 +1943,17 @@ actor ImagePipeline {
                 CIVector(x: aperture.x, y: aperture.y, z: aperture.width, w: aperture.height),
                 limitToAperture ? 1.0 : 0.0
             ]
-        ) ?? transformed
+        ) ?? status.fallback("肤色保护", to: transformed)
     }
 
     private func applyColorGrading(
         to image: CIImage,
         grading: ThreeWayColorGrading,
         aperture: NormalizedRect,
-        preserveSprockets: Bool
+        preserveSprockets: Bool,
+        status: RenderStatus
     ) -> CIImage {
-        guard !grading.isNeutral, let gradingKernel else { return image }
+        guard !grading.isNeutral else { return image }
         let extent = image.extent
         let shadows = grading.shadows.clamped
         let midtones = grading.midtones.clamped
@@ -1925,7 +1970,7 @@ actor ImagePipeline {
             CIVector(x: aperture.x, y: aperture.y, z: aperture.width, w: aperture.height),
             preserveSprockets ? 1.0 : 0.0
         ]
-        return gradingKernel.apply(extent: extent, arguments: arguments) ?? image
+        return gradingKernel?.apply(extent: extent, arguments: arguments) ?? status.fallback("调色", to: image)
     }
 
     private func applyColorLook(
@@ -2001,10 +2046,11 @@ actor ImagePipeline {
         aperture: NormalizedRect,
         adjustments: FilmAdjustments,
         sourceFlatFieldRevision: UUID? = nil,
-        rollDensityReference: RollDensityReference? = nil
+        rollDensityReference: RollDensityReference? = nil,
+        status: RenderStatus = RenderStatus()
     ) -> CIImage {
         guard let negativeKernel else {
-            return image.applyingFilter("CIColorInvert")
+            return status.fallback("负片显影", to: image.applyingFilter("CIColorInvert"))
         }
 
         let extent = image.extent
@@ -2062,20 +2108,20 @@ actor ImagePipeline {
             )
         ]
 
-        return negativeKernel.apply(extent: extent, arguments: arguments) ?? image
+        return negativeKernel.apply(extent: extent, arguments: arguments) ?? status.fallback("负片显影", to: image)
     }
 
     private func compositeFilmEdge(
         developed: CIImage,
         source: CIImage,
         aperture: NormalizedRect,
-        borderTone: NegativeBorderTone
+        borderTone: NegativeBorderTone,
+        status: RenderStatus
     ) -> CIImage {
-        guard let filmEdgeKernel else { return developed }
         let extent = developed.extent
         let border = borderTone.linearBorderColor
         let paper = borderTone.linearPaperColor
-        return filmEdgeKernel.apply(
+        return filmEdgeKernel?.apply(
             extent: extent,
             arguments: [
                 developed,
@@ -2085,7 +2131,7 @@ actor ImagePipeline {
                 CIVector(x: border.red, y: border.green, z: border.blue, w: 1),
                 CIVector(x: paper.red, y: paper.green, z: paper.blue, w: 1)
             ]
-        ) ?? developed
+        ) ?? status.fallback("片边合成", to: developed)
     }
 
     private func analyzeNegative(
@@ -2253,7 +2299,13 @@ actor ImagePipeline {
 /// looked up, and the app builds with only the Command Line Tools.
 struct PipelineKernels: Sendable {
     /// Loaded once per process and shared by every pipeline.
+    #if JNL_STORE_DIAGNOSTICS
+    @TaskLocal static var unavailableFunction: String?
+    private static let standard = PipelineKernels()
+    static var shared: PipelineKernels { unavailableFunction == nil ? standard : PipelineKernels() }
+    #else
     static let shared = PipelineKernels()
+    #endif
 
     private static let logger = Logger(subsystem: "com.jiguang.negative-lab", category: "ImagePipeline")
 
@@ -2276,6 +2328,9 @@ struct PipelineKernels: Sendable {
     init(metalLibrary: Data = Data(PackageResources.JNLKernels_metallib)) {
         var unavailable: [String] = []
         func kernel(_ name: String) -> CIColorKernel? {
+            #if JNL_STORE_DIAGNOSTICS
+            if name == Self.unavailableFunction { return nil }
+            #endif
             do {
                 return try CIColorKernel(functionName: name, fromMetalLibraryData: metalLibrary)
             } catch {

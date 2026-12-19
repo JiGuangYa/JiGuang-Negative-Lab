@@ -8,10 +8,7 @@ on:
       - Sources/JNLCore/**
       - Sources/JNLCoreCLI/**
       - Sources/JNLApp/**
-      - Tests/JNLCoreTests/**
-      - Tests/JNLCoreDiagnostics.swift
-      - Tests/JNLStoreDiagnostics.swift
-      - Tests/Fixtures/**
+      - Tests/**
       - Support/**
       - scripts/**
       - docs/**
@@ -25,10 +22,7 @@ on:
       - Sources/JNLCore/**
       - Sources/JNLCoreCLI/**
       - Sources/JNLApp/**
-      - Tests/JNLCoreTests/**
-      - Tests/JNLCoreDiagnostics.swift
-      - Tests/JNLStoreDiagnostics.swift
-      - Tests/Fixtures/**
+      - Tests/**
       - Support/**
       - scripts/**
       - docs/**
