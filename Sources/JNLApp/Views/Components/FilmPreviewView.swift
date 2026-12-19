@@ -2,33 +2,6 @@ import AppKit
 import JNLCore
 import SwiftUI
 
-@MainActor
-@Observable
-private final class PreviewViewportState {
-    var zoomScale: CGFloat = 1
-    var panOffset: CGSize = .zero
-    /// Fitted (zoom 1) size of the photo; bounds panning at higher zooms.
-    /// Read only by pan clamping and the zoom-detail task, never by a view
-    /// body, so it is not observed.
-    @ObservationIgnored var fittedSize: CGSize = .zero
-    /// The fitted long edge in 64 pt steps. Observed, unlike `fittedSize`:
-    /// a window that grows while zoomed in needs a larger detail render.
-    var fittedLongEdgeStep = 0
-
-    /// Keeps the zoomed photo covering its fitted frame so it can never be
-    /// dragged or scrolled out of view.
-    func clampedPan(_ offset: CGSize, zoom: CGFloat? = nil) -> CGSize {
-        let scale = zoom ?? zoomScale
-        guard scale > 1, fittedSize.width > 0, fittedSize.height > 0 else { return .zero }
-        let maxX = fittedSize.width * (scale - 1) / 2
-        let maxY = fittedSize.height * (scale - 1) / 2
-        return CGSize(
-            width: min(maxX, max(-maxX, offset.width)),
-            height: min(maxY, max(-maxY, offset.height))
-        )
-    }
-}
-
 extension DragGesture {
     @MainActor
     func editing<Origin>(
@@ -44,7 +17,7 @@ extension DragGesture {
 struct FilmPreviewView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(\.displayScale) private var displayScale
-    @State private var viewport = PreviewViewportState()
+    @State private var viewport = PreviewViewport()
     @GestureState private var maskDrag: DragSession<RadialMask>?
     @GestureState private var guideDrag: DragSession<NormalizedRect?>?
     @GestureState private var panStart: CGSize?
@@ -87,26 +60,29 @@ struct FilmPreviewView: View {
             // Dust is usually hunted zoomed in; keep the zoom for it.
             if mode != .none && mode != .healSpots { resetViewport() }
         }
-        // Sharper zoom: once the zoom settles, ask for a render whose pixels
-        // match what is on screen (bounded in the store); drop it at fit.
         .task(id: DetailRequest(
-            zoom: viewport.zoomScale,
-            preview: store.previewImage.map(ObjectIdentifier.init),
-            fittedLongEdgeStep: viewport.fittedLongEdgeStep
+            viewport: viewport, displayScale: displayScale,
+            preview: store.previewImage.map(ObjectIdentifier.init), enabled: store.canRequestDetail
         )) {
-            let zoom = viewport.zoomScale
-            guard zoom > 1.25 else {
+            guard store.canRequestDetail, let target = viewport.detailTarget(for: zoom) else {
                 store.clearDetailPreview()
                 return
             }
-            try? await Task.sleep(for: .milliseconds(280))
+            try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }
-            let fittedLongEdge = max(viewport.fittedSize.width, viewport.fittedSize.height)
-            store.requestDetailPreview(targetLongEdge: fittedLongEdge * zoom * displayScale)
+            store.requestDetailPreview(targetLongEdge: target, visibleRect: viewport.visibleRect)
         }
+        .onChange(of: zoom) { _, current in
+            if viewport.isActualPixels {
+                viewport.zoomToActualPixels(current)
+            } else {
+                setZoom(viewport.zoomScale)
+            }
+        }
+        .onChange(of: store.actualPixelsRequest) { _, _ in zoomToActualPixels() }
         .onChange(of: store.zoomToggleRequest) { _, _ in
             withAnimation(.snappy(duration: 0.22)) {
-                if viewport.zoomScale > 1.01 {
+                if !viewport.isFit {
                     resetViewport()
                 } else {
                     setZoom(2)
@@ -143,6 +119,19 @@ struct FilmPreviewView: View {
                             .resizable()
                             .interpolation(.high)
                             .frame(width: fittedSize.width, height: fittedSize.height)
+
+                        if let region = store.detailRegion {
+                            let rect = region.rect
+                            Image(decorative: region.image, scale: 1)
+                                .resizable()
+                                .interpolation(.high)
+                                .frame(width: rect.width * fittedSize.width, height: rect.height * fittedSize.height)
+                                .offset(
+                                    x: (rect.midX - 0.5) * fittedSize.width,
+                                    y: (rect.midY - 0.5) * fittedSize.height
+                                )
+                                .allowsHitTesting(false)
+                        }
 
                         if let guide = analysisGuideRect {
                             // Straightening and keystone push the frame edge
@@ -225,7 +214,7 @@ struct FilmPreviewView: View {
                         }
                         .onTapGesture(count: 2) {
                             withAnimation(.snappy(duration: 0.22)) {
-                                if viewport.zoomScale > 1.01 {
+                                if !viewport.isFit {
                                     resetViewport()
                                 } else {
                                     setZoom(2)
@@ -238,9 +227,10 @@ struct FilmPreviewView: View {
                 .shadow(color: .black.opacity(0.48), radius: 18, y: 7)
                 .onChange(of: fittedSize, initial: true) { _, size in
                     viewport.fittedSize = size
-                    let step = Int((max(size.width, size.height) / 64).rounded(.up))
-                    if viewport.fittedLongEdgeStep != step { viewport.fittedLongEdgeStep = step }
                     viewport.panOffset = viewport.clampedPan(viewport.panOffset)
+                }
+                .onChange(of: proxy.size, initial: true) { _, size in
+                    viewport.containerSize = size
                 }
             }
             .background(PreviewScrollMonitor(handler: handleScroll))
@@ -919,7 +909,7 @@ struct FilmPreviewView: View {
                     controlButton("minus.magnifyingglass", help: "缩小") {
                         setZoom(viewport.zoomScale - 0.5)
                     }
-                    .disabled(viewport.zoomScale <= 1)
+                    .disabled(viewport.zoomScale <= zoom.range.lowerBound)
 
                     if showSlider {
                         Slider(
@@ -927,21 +917,22 @@ struct FilmPreviewView: View {
                                 get: { viewport.zoomScale },
                                 set: { setZoom($0) }
                             ),
-                            in: 1...6
+                            in: zoom.range
                         )
                         .controlSize(.mini)
                         .frame(width: 84)
                         .accessibilityLabel("缩放")
+                        .accessibilityValue(zoomLabel)
                     }
 
                     controlButton("plus.magnifyingglass", help: "放大") {
                         setZoom(viewport.zoomScale + 0.5)
                     }
-                    .disabled(viewport.zoomScale >= 6)
+                    .disabled(viewport.zoomScale >= zoom.range.upperBound)
 
                     Button {
                         withAnimation(.snappy(duration: 0.22)) {
-                            if viewport.zoomScale > 1.01 { resetViewport() } else { setZoom(2) }
+                            if !viewport.isFit { resetViewport() } else { setZoom(2) }
                         }
                     } label: {
                         Text(zoomLabel)
@@ -954,6 +945,14 @@ struct FilmPreviewView: View {
                     .buttonStyle(.plain)
                     .help("在适合窗口与 2× 之间切换（Z 或双击预览）")
                     .accessibilityLabel("缩放 \(zoomLabel)")
+
+                    Button("1:1", action: zoomToActualPixels)
+                        .buttonStyle(.plain)
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .frame(width: 28, height: 26)
+                        .help("实际像素（100%，⌥⌘0）")
+                        .accessibilityLabel("实际像素（100%）")
+                        .disabled(!store.canRequestDetail || !store.previewShowsSelectedPhoto)
                 }
                 .padding(.horizontal, 4)
                 .frame(height: 34)
@@ -1014,8 +1013,14 @@ struct FilmPreviewView: View {
         .accessibilityLabel("色标：\(current.title)")
     }
 
-    private var zoomLabel: String {
-        viewport.zoomScale <= 1.01 ? "适合" : String(format: "%.1f×", viewport.zoomScale)
+    private var zoom: PreviewZoom {
+        PreviewZoom(fittedSize: viewport.fittedSize, displayScale: displayScale, nativeSize: store.detailPixelSize)
+    }
+
+    private var zoomLabel: String { viewport.isActualPixels ? "100%" : zoom.label(at: viewport.zoomScale) }
+
+    private func zoomToActualPixels() {
+        withAnimation(.snappy(duration: 0.22)) { viewport.zoomToActualPixels(zoom) }
     }
 
     private var magnifyGesture: some Gesture {
@@ -1023,8 +1028,7 @@ struct FilmPreviewView: View {
             .updating($zoomStart) { value, start, _ in
                 if start == nil { start = (viewport.zoomScale, viewport.panOffset) }
                 guard let start else { return }
-                viewport.zoomScale = min(6, max(1, start.scale * value.magnification))
-                viewport.panOffset = viewport.clampedPan(start.offset)
+                viewport.zoom(to: start.scale * value.magnification, within: zoom.range, from: start)
             }
     }
 
@@ -1060,8 +1064,7 @@ struct FilmPreviewView: View {
     }
 
     private func setZoom(_ value: CGFloat) {
-        viewport.zoomScale = min(6, max(1, value))
-        viewport.panOffset = viewport.clampedPan(viewport.panOffset)
+        viewport.zoom(to: value, within: zoom.range)
     }
 
     /// Trackpad two-finger scrolling pans a zoomed photo; ⌘-scroll or a
@@ -1077,7 +1080,7 @@ struct FilmPreviewView: View {
             setZoom(viewport.zoomScale * exp(delta))
             return true
         }
-        guard viewport.zoomScale > 1.01 else { return false }
+        guard viewport.zoomScale > 1 else { return false }
         viewport.panOffset = viewport.clampedPan(CGSize(
             width: viewport.panOffset.width + event.scrollingDeltaX,
             height: viewport.panOffset.height + event.scrollingDeltaY
@@ -1086,15 +1089,16 @@ struct FilmPreviewView: View {
     }
 
     private func resetViewport() {
-        viewport.zoomScale = 1
+        setZoom(1)
         viewport.panOffset = .zero
     }
 }
 
 private struct DetailRequest: Equatable {
-    var zoom: CGFloat
+    var viewport: PreviewViewport
+    var displayScale: CGFloat
     var preview: ObjectIdentifier?
-    var fittedLongEdgeStep: Int
+    var enabled: Bool
 }
 
 /// Delivers scroll-wheel and trackpad scroll events that land on the preview.

@@ -167,6 +167,8 @@ $swift_compiler \
   "$project_dir/Sources/JNLApp/Services/ImagePipeline.swift" \
   "$project_dir/Sources/JNLApp/Services/ExportFile.swift" \
   "$project_dir/Sources/JNLApp/Services/LibraryStore.swift" \
+  "$project_dir"/Sources/JNLApp/Services/LibraryStore/*.swift \
+  "$project_dir/Sources/JNLApp/Services/DetailRegionRendering.swift" \
   "$project_dir/Sources/JNLApp/Services/SourceRelinking.swift" \
   "$project_dir/Sources/JNLApp/Services/LibraryWriter.swift" \
   "$project_dir/Sources/JNLApp/Views/Components/HealSpotOutline.swift" \
