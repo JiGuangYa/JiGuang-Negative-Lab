@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.0 — 未发布
+
+评审报告见 [docs/reviews/2026-12-19-export-editing-raw-orientation-review.md](docs/reviews/2026-12-19-export-editing-raw-orientation-review.md) 的“未修复”与 Codex 审查的后续建议。
+
 ## 0.22.0 — 2026-11-22
 
 评审报告见 [docs/reviews/2026-11-22-tone-and-robustness-review.md](docs/reviews/2026-11-22-tone-and-robustness-review.md) 与 [docs/reviews/2026-12-19-export-editing-raw-orientation-review.md](docs/reviews/2026-12-19-export-editing-raw-orientation-review.md)。
