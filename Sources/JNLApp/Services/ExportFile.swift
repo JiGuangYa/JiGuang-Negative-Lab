@@ -1,18 +1,36 @@
 import Darwin
 import Foundation
+import Synchronization
 
-/// Only the staging name is disposable. Even a destination selected a moment
-/// ago may already belong to another process.
+/// Even a destination selected a moment ago may already belong to another process.
 struct ExportFile {
     private static let ownerAttribute = "com.jiguang.negative-lab.export-job"
     private static let prefix = ".jnl-export-"
     #if JNL_STORE_DIAGNOSTICS
     @TaskLocal static var markerWriteError: Int32?
     @TaskLocal static var exclusiveRenameError: Int32?
+    @TaskLocal static var hardLinkError: Int32?
+    @TaskLocal static var beforeFallbackRename: (@Sendable (URL) throws -> Void)?
     #endif
     private let jobID: UUID
     let temporaryURL: URL
-    private var committed = false
+    private var claim: StagingClaim?
+
+    // ImageIO may replace the staging inode. Track the job across that change
+    // so a second worker cannot mistake an active export for a crashed one.
+    private final class StagingClaim {
+        static let active = Mutex(Set<UUID>())
+        let id: UUID
+
+        init(_ id: UUID) throws {
+            guard Self.active.withLock({ $0.insert(id).inserted }) else { throw ExportFile.error(EEXIST) }
+            self.id = id
+        }
+
+        deinit {
+            _ = Self.active.withLock { $0.remove(id) }
+        }
+    }
 
     init(for job: ExportJob) throws {
         let folder = job.destinationURL.deletingLastPathComponent()
@@ -20,13 +38,23 @@ struct ExportFile {
         jobID = job.id
         // Leave room for ImageIO's XMP copy even with a long export template.
         temporaryURL = folder.appendingPathComponent("\(Self.prefix)\(job.id.uuidString)-image.\(job.recipe.fileExtension)")
-        let descriptor = open(temporaryURL.path, O_WRONLY | O_CREAT | O_EXCL, 0o666)
+        claim = try StagingClaim(jobID)
+        let path = temporaryURL.path
+        let flags = O_WRONLY | O_CREAT | O_EXCL
+        var descriptor = open(path, flags, 0o666)
+        if descriptor < 0, errno == EEXIST {
+            // Startup cleanup may have missed this job on an offline volume.
+            var info = stat()
+            guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { throw Self.error(EEXIST) }
+            guard unlink(path) == 0 else { throw Self.error(errno) }
+            descriptor = open(path, flags, 0o666)
+        }
         guard descriptor >= 0 else { throw Self.error(errno) }
         close(descriptor)
     }
 
     func discardIfNeeded() {
-        if !committed { unlink(temporaryURL.path) }
+        if claim != nil { unlink(temporaryURL.path) }
     }
 
     /// False means the caller must reserve and persist another destination.
@@ -43,7 +71,7 @@ struct ExportFile {
             guard Self.unsupported(code) else { throw Self.error(code) }
             guard try publishWithoutExclusiveRename(to: destination) else { return false }
         }
-        committed = true
+        claim = nil
         return true
     }
 
@@ -72,27 +100,82 @@ struct ExportFile {
         return renamex_np(temporaryURL.path, destination.path, UInt32(RENAME_EXCL)) == 0 ? nil : errno
     }
 
+    private func linkError(to destination: URL) -> Int32? {
+        #if JNL_STORE_DIAGNOSTICS
+        if let code = Self.hardLinkError { return code }
+        #endif
+        return link(temporaryURL.path, destination.path) == 0 ? nil : errno
+    }
+
     private func publishWithoutExclusiveRename(to destination: URL) throws -> Bool {
         try Task.checkCancellation()
-        if link(temporaryURL.path, destination.path) == 0 {
+        guard let code = linkError(to: destination) else {
             // The destination is complete even if orphan cleanup has to wait.
             unlink(temporaryURL.path)
             return true
         }
-        let code = errno
         if code == EEXIST { return false }
         guard Self.unsupported(code) || code == EPERM || code == EACCES else { throw Self.error(code) }
 
-        // FAT and some shares have neither exclusive rename nor hard links.
-        // lstat catches dangling symlinks too, but a creator racing the final
-        // rename in this narrow window cannot be excluded on these volumes.
+        // Reserve the name against exclusive creators without copying the image
+        // over the network again. A non-exclusive writer can still overwrite
+        // the placeholder or replace it between the identity check and rename.
         try Task.checkCancellation()
+        let path = destination.path
+        let descriptor = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+        guard descriptor >= 0 else {
+            if errno == EEXIST { return false }
+            throw Self.error(errno)
+        }
+        var published = false
+        defer {
+            if !published, (try? Self.matches(descriptor, at: path)) == true { unlink(path) }
+            close(descriptor)
+        }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
+        try handle.write(contentsOf: Self.placeholder(for: jobID))
+        guard fsync(descriptor) == 0 else { throw Self.error(errno) }
+        #if JNL_STORE_DIAGNOSTICS
+        try Self.beforeFallbackRename?(destination)
+        #endif
+        try Task.checkCancellation()
+        guard try Self.matches(descriptor, at: path) else { return false }
+        guard rename(temporaryURL.path, path) == 0 else {
+            if errno == EEXIST { return false }
+            throw Self.error(errno)
+        }
+        published = true
+        return true
+    }
+
+    private static func matches(_ descriptor: Int32, at path: String) throws -> Bool {
+        var held = stat(), current = stat()
+        guard fstat(descriptor, &held) == 0 else { throw error(errno) }
+        guard lstat(path, &current) == 0 else {
+            if errno == ENOENT { return false }
+            throw error(errno)
+        }
+        return held.st_dev == current.st_dev && held.st_ino == current.st_ino
+    }
+
+    private static func placeholder(for jobID: UUID) -> Data {
+        Data("JNL export placeholder \(jobID.uuidString)\n".utf8)
+    }
+
+    private static func removeInterruptedPlaceholder(for job: ExportJob) {
+        let path = job.destinationURL.path
+        let marker = placeholder(for: job.id)
         var info = stat()
-        if lstat(destination.path, &info) == 0 { return false }
-        guard errno == ENOENT else { throw Self.error(errno) }
-        if rename(temporaryURL.path, destination.path) == 0 { return true }
-        if errno == EEXIST { return false }
-        throw Self.error(errno)
+        guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size == marker.count else { return }
+        let descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        guard descriptor >= 0 else { return }
+        defer { close(descriptor) }
+        // Read one extra byte so a file with only a matching prefix survives.
+        var bytes = [UInt8](repeating: 0, count: marker.count + 1)
+        guard read(descriptor, &bytes, marker.count + 1) == marker.count,
+              bytes.prefix(marker.count).elementsEqual(marker),
+              (try? matches(descriptor, at: path)) == true else { return }
+        unlink(path)
     }
 
     private static func unsupported(_ code: Int32) -> Bool {
@@ -110,30 +193,41 @@ struct ExportFile {
         return count == bytes.count && bytes.elementsEqual(owner.utf8)
     }
 
-    /// No queue worker has started yet. Staging files from interrupted jobs
-    /// and orphans from jobs that are no longer running are both disposable.
+    /// A different queue may still be rendering into this shared folder.
     static func removeStaleFiles(for jobs: [ExportJob]) {
+        let active = StagingClaim.active.withLock { $0 }
+        let known = Set(jobs.map(\.id))
+        let cutoff = time(nil) - 24 * 3600
         let folders = Dictionary(grouping: jobs) { $0.destinationURL.deletingLastPathComponent() }
         for (folder, jobs) in folders {
             let destinations = Set(jobs.map(\.filename))
-            let running = Set(jobs.lazy.filter { $0.status == .running }.map(\.filename))
+            let interrupted = jobs.filter { $0.status == .running && !active.contains($0.id) }
+            for job in interrupted { removeInterruptedPlaceholder(for: job) }
+            let legacyTargets = Set(interrupted.map(\.filename))
             guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { continue }
             for name in names where name.hasPrefix(".jnl-") && !destinations.contains(name) {
-                if suffix(of: name, after: prefix) == nil {
-                    guard let target = suffix(of: name, after: ".jnl-metadata-"),
-                          running.contains(target) || suffix(of: target, after: prefix) != nil else { continue }
+                // The outer XMP UUID is random. Older queues embedded XMP
+                // directly into the destination, before staging was added.
+                let target = parts(of: name, after: ".jnl-metadata-")?.suffix
+                let owner = parts(of: target ?? name, after: prefix)?.id
+                let path = folder.appendingPathComponent(name).path
+                var info = stat()
+                guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { continue }
+                if let owner {
+                    guard !active.contains(owner), known.contains(owner) || info.st_mtimespec.tv_sec < cutoff else { continue }
+                } else {
+                    guard let target, legacyTargets.contains(target) else { continue }
                 }
-                // Never recursively remove a directory that resembles a file.
-                unlink(folder.appendingPathComponent(name).path)
+                unlink(path)
             }
         }
     }
 
-    private static func suffix(of name: String, after prefix: String) -> String? {
+    private static func parts(of name: String, after prefix: String) -> (id: UUID, suffix: String)? {
         guard name.hasPrefix(prefix) else { return nil }
         let tail = name.dropFirst(prefix.count)
-        guard UUID(uuidString: String(tail.prefix(36))) != nil,
+        guard let id = UUID(uuidString: String(tail.prefix(36))),
               tail.dropFirst(36).first == "-", !tail.dropFirst(37).isEmpty else { return nil }
-        return String(tail.dropFirst(37))
+        return (id, String(tail.dropFirst(37)))
     }
 }

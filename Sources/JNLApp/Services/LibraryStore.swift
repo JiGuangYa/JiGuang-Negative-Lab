@@ -3117,7 +3117,6 @@ final class LibraryStore {
             reserved: &reserved
         )
         exportJobs[index].prepareForRetry(destinationURL: destination)
-        exportJobs[index].failureMessage = exportJobs[index].missingColorLookWarning
         adoptRelinkedSource(forJobAt: index)
         saveExportQueue()
         startExportQueueIfNeeded()

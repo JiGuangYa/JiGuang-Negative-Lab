@@ -115,7 +115,7 @@ struct ExportJob: Identifiable, Codable, Hashable, Sendable {
         status = .queued
         startedAt = nil
         finishedAt = nil
-        failureMessage = nil
+        failureMessage = missingColorLookWarning
         cancellationRequested = false
     }
 }
@@ -217,6 +217,10 @@ struct ExportQueueDocument: Codable, Hashable, Sendable {
     /// The exclusive rename may have succeeded just before the app quit,
     /// even if the last queue write only recorded a cancellation request.
     mutating func recoverInterruptedJobs(now: Date = .now, wasCommitted: (ExportJob) -> Bool = { _ in false }) {
+        // A previous pause may have been saved without its snapshot warning.
+        for index in jobs.indices where jobs[index].status == .queued && jobs[index].failureMessage == nil {
+            jobs[index].failureMessage = jobs[index].missingColorLookWarning
+        }
         for index in jobs.indices where jobs[index].status == .running {
             let completed = wasCommitted(jobs[index])
             if completed || jobs[index].cancellationRequested {
