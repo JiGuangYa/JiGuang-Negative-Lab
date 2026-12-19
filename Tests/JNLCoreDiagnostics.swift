@@ -177,10 +177,10 @@ struct JNLCoreDiagnostics {
             "预编译 Metal Core Image 内核加载失败：\(unavailableKernels.joined(separator: ", "))"
         )
         try require(
-            PipelineKernels(metalLibrary: Data([0x4d, 0x54, 0x4c, 0x42])).unavailableFunctions.count == 7,
+            PipelineKernels(metalLibrary: Data([0x4d, 0x54, 0x4c, 0x42])).unavailableFunctions.count == 8,
             "损坏的 Metal 库应让每个内核单独回退"
         )
-        print("✓ 7 个预编译 Metal Core Image 内核全部加载，损坏的库逐个回退")
+        print("✓ 8 个预编译 Metal Core Image 内核全部加载，损坏的库逐个回退")
         try await verifyRAWOrientationGeometry()
         try await verifyRAWSource()
         try verifyLocalExposure()
@@ -191,6 +191,8 @@ struct JNLCoreDiagnostics {
         try await verifyGeometryCorrectionAlignment()
         try await verifyDustRemovalAndCrop()
         try await verifyHealGroupsKeepEachOthersRepairs()
+        try verifySparseHealPixels()
+        try verifyHealBuffers()
         try await verifyCropWithFilmEdge()
         try await verifyHealParityAcrossSizes()
         try await verifyColorChartCalibrationParity()
@@ -2606,6 +2608,122 @@ struct JNLCoreDiagnostics {
         return (sumX / Double(count) / Double(image.width), sumY / Double(count) / Double(image.height), count)
     }
 
+    /// Compare linear Float32 pixels before any development, including
+    /// pixels outside the repairs. Keep the old whole-cluster schedule here.
+    private static func verifySparseHealPixels() throws {
+        let w = 377, h = 253
+        let space = CGColorSpace(name: CGColorSpace.linearSRGB)!
+        let context = CIContext(options: [.workingColorSpace: space, .cacheIntermediates: false])
+        let pipeline = ImagePipeline()
+        var input = HealRaster(width: w, height: h, pixels: [Float](repeating: 1, count: w * h * 4))
+        for y in 0..<h {
+            for x in 0..<w {
+                // Exactly representable in both the working and output formats.
+                let i = (y * w + x) * 4
+                input.pixels[i] = Float((x * 17 + y * 11) % 253) / 256
+                input.pixels[i + 1] = Float((x + y * 23) % 251) / 256
+                input.pixels[i + 2] = Float((x * 37 + y) % 241) / 256
+            }
+        }
+        let image = CIImage(
+            bitmapData: input.pixels.withUnsafeBytes { Data($0) }, bytesPerRow: w * 16,
+            size: CGSize(width: w, height: h), format: .RGBAf, colorSpace: space
+        ).transformed(by: CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: -7, ty: CGFloat(h + 19)))
+        let a = NormalizedPoint(x: 0.071, y: 0.09)
+        let b = NormalizedPoint(x: 0.93, y: 0.975)
+        let first = HealSpot(points: [a], radius: 0.032, source: b, mode: .clone)
+        let chain = [
+            first,
+            HealSpot(points: [b], radius: 0.047, source: a, opacity: 0.8),
+            HealSpot(points: [.center], radius: 0.04, source: a, mode: .clone),
+            HealSpot(points: [a, .center, b], radius: 0.013, source: NormalizedPoint(x: 0.97, y: 0.004)),
+            HealSpot(points: [b], radius: 0.05, source: NormalizedPoint(x: 0.951, y: 0.963)),
+            HealSpot(points: [.center], source: b, isEnabled: false)
+        ]
+        for spots in [[first], chain, Array(chain.reversed())] {
+            let enabled = spots.filter(\.isEnabled).map { $0.pixelSpot(imageWidth: w, imageHeight: h) }
+            var legacy = input
+            for cluster in HealSpotRenderer.clusters(enabled, imageBounds: input.bounds) {
+                HealSpotRenderer.apply(cluster.spots, to: &legacy)
+            }
+            try require(legacy.pixels != input.pixels, "除尘对照组未改变像素")
+            let result = autoreleasepool { pipeline.healed(image, spots: spots) }
+            var actual = [Float](repeating: 0, count: w * h * 4)
+            context.render(result, toBitmap: &actual, rowBytes: w * 16, bounds: image.extent, format: .RGBAf, colorSpace: space)
+            for y in 0..<h {
+                let top = (h - y - 1) * w * 4
+                let bottom = y * w * 4
+                for x in 0..<(w * 4) where actual[top + x].bitPattern != legacy.pixels[bottom + x].bitPattern {
+                    throw DiagnosticFailure.failed("除尘调度改变了像素 (\(x / 4), \(y)) 通道 \(x % 4)，\(legacy.pixels[bottom + x]) → \(actual[top + x])")
+                }
+            }
+        }
+        print("✓ 远源、重叠取样、越界笔刷与反向顺序的除尘像素和旧调度逐位一致")
+    }
+
+    /// Count the actual Float32 allocations, including page padding,
+    /// upload staging and all output patches retained by the graph.
+    private static func measureHeal(
+        _ name: String, image: CIImage, spots: [HealSpot], scale: CGFloat = 1
+    ) throws -> Bool {
+        let context = CIContext(options: [.workingColorSpace: NSNull(), .cacheIntermediates: false])
+        let pipeline = ImagePipeline()
+        let width = Int(image.extent.width), height = Int(image.extent.height)
+        let area = spots.reduce(0) { total, spot in
+            let pixel = spot.pixelSpot(imageWidth: width, imageHeight: height)
+            let target = pixel.targetBounds, source = pixel.sourceBounds
+            return total + target.width * target.height + source.width * source.height
+        }
+        var usage = HealBufferUsage()
+        let start = Date()
+        let healed = pipeline.healed(image, spots: spots) { usage = $0 }
+        let result = healed.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let w = Int(result.extent.width), h = Int(result.extent.height)
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        context.render(result, toBitmap: &pixels, rowBytes: w * 4, bounds: result.extent, format: .RGBA8, colorSpace: nil)
+        let ms = Date().timeIntervalSince(start) * 1000
+        print("· 除尘 \(name) \(width)×\(height) \(spots.count) 点，目标和取样 \(area) px，"
+              + "工作区/最大读取/输出 \(usage.working)/\(usage.largestRead)/\(usage.output) px，"
+              + "\(usage.patches) 块，峰值 \(usage.peak) px，\(String(format: "%.1f", ms)) ms")
+        try require(usage.output > 0 && usage.largestRead > 0, "未执行除尘处理器")
+        if scale < 1 {
+            for spot in spots {
+                let x = Int(spot.anchor.x * Double(w)), y = Int(spot.anchor.y * Double(h))
+                try require(pixels[((h - 1 - y) * w + x) * 4] > 240, "远距离仿制没有写回白色取样")
+            }
+        }
+        return usage.peak <= 8 * area && usage.largestRead <= 512 * 512
+    }
+
+    private static func verifyHealBuffers() throws {
+        var passed = true
+        for (width, height) in [(6_000, 4_000), (12_000, 8_400)] {
+            let extent = CGRect(x: 0, y: 0, width: width, height: height)
+            let a = NormalizedPoint(x: 0.02, y: 0.02)
+            let b = NormalizedPoint(x: 0.98, y: 0.98)
+            let radius = 32.0 / Double(height)
+            func clone(_ target: NormalizedPoint, _ source: NormalizedPoint) -> HealSpot {
+                HealSpot(points: [target], radius: radius, source: source, mode: .clone)
+            }
+            let nearA = NormalizedPoint(x: a.x + 120 / Double(width), y: a.y)
+            let nearB = NormalizedPoint(x: b.x - 120 / Double(width), y: b.y)
+            for (label, spots) in [("远源", [clone(a, b)]), ("对角", [clone(a, nearA), clone(b, nearB)])] {
+                let ok = try autoreleasepool {
+                    var image = CIImage(color: .black).cropped(to: extent)
+                    for spot in spots {
+                        let source = CGRect(x: spot.source.x * Double(width) - 48, y: spot.source.y * Double(height) - 48,
+                                            width: 96, height: 96)
+                        image = CIImage(color: .white).cropped(to: source).composited(over: image)
+                    }
+                    // Keep the readback small while requesting the entire healed scan.
+                    return try measureHeal(label, image: image, spots: spots, scale: 0.125)
+                }
+                passed = passed && ok
+            }
+        }
+        try require(passed, "除尘缓冲区随目标和取样之间的距离增长")
+    }
+
     /// Spots are healed in groups whose working areas (target plus source)
     /// overlap. Two clone spots whose sources lie far along the top and the
     /// left edge form one group with an L-shaped working area; its bounding
@@ -2889,6 +3007,10 @@ struct JNLCoreDiagnostics {
         var healedAsset = asset
         healedAsset.adjustments.healSpots = result.spots
         let after = try await pipeline.preview(for: healedAsset, maxDimension: 960)
+        let scan = try requireValue(CIImage(contentsOf: url), "无法读取 Ektar 除尘样片")
+        let opaque = scan.applyingFilter("CIUnpremultiply").composited(over: CIImage(color: .black).cropped(to: scan.extent))
+        let bounded = try measureHeal("Ektar 红外", image: opaque, spots: result.spots)
+        try require(bounded, "Ektar 除尘处理器缓冲区过大")
         let beforePixels = try rgbaPixels(before.image)
         let afterPixels = try rgbaPixels(after.image)
         func contrast(_ pixels: [UInt8], _ image: CGImage, _ spot: HealSpot) -> Double {
@@ -2966,6 +3088,9 @@ struct JNLCoreDiagnostics {
         try require(exported.width == width, "全尺寸导出尺寸异常")
         func isDust(_ r: UInt8, _ g: UInt8, _ b: UInt8) -> Bool { r < 60 && g < 60 && b < 60 }
         let previewDust = try centroid(of: preview.image, where: isDust).count
+        let detail = try await pipeline.detailPreview(for: asset, maxDimension: CGFloat(width))
+        let detailDust = try centroid(of: detail, where: isDust).count
+        try require(detail.width == width && detailDust == 0, "1:1 细节预览仍有灰尘或分辨率不符")
         let exportDust = try centroid(of: exported, where: isDust).count
         try require(previewDust == 0, "预览仍有灰尘")
         try require(exportDust == 0, "全尺寸导出仍有灰尘")

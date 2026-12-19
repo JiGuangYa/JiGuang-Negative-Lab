@@ -59,7 +59,7 @@ struct JNLRenderDigest {
         let inputs = output.appendingPathComponent("inputs", isDirectory: true)
         try fileManager.createDirectory(at: inputs, withIntermediateDirectories: true)
 
-        let scenarios = try scenarios(writingInputsTo: inputs)
+        let scenarios = try await scenarios(writingInputsTo: inputs)
         let pipeline = ImagePipeline()
         var manifest = "# name\twidth\theight\tsha256(rgba16le)\n"
         for scenario in scenarios {
@@ -95,7 +95,7 @@ struct JNLRenderDigest {
         print("✓ 已渲染 \(scenarios.count) 个场景（预览 + 16-bit TIFF）到 \(output.path)")
     }
 
-    private static func scenarios(writingInputsTo folder: URL) throws -> [Scenario] {
+    private static func scenarios(writingInputsTo folder: URL) async throws -> [Scenario] {
         var scenarios: [Scenario] = []
         let look = ColorLook(
             name: "Digest LUT",
@@ -141,6 +141,41 @@ struct JNLRenderDigest {
             sourcePixelHeight: sweepSize.height
         )
         scenarios.append(Scenario(name: "sweep-flat-field", asset: sweep, flatFieldProfile: flatField))
+
+        var repaired = sweep
+        let a = NormalizedPoint(x: 0.13, y: 0.16)
+        let b = NormalizedPoint(x: 0.867, y: 0.833)
+        repaired.adjustments.healSpots = [
+            HealSpot(points: [a], radius: 0.04, source: b, mode: .clone)
+        ]
+        scenarios.append(Scenario(name: "heal-far", asset: repaired))
+        repaired.adjustments.healSpots = [
+            HealSpot(points: [a], source: NormalizedPoint(x: 0.18, y: 0.19)),
+            HealSpot(points: [b], source: NormalizedPoint(x: 0.83, y: 0.8), mode: .clone)
+        ]
+        scenarios.append(Scenario(name: "heal-diagonal", asset: repaired, flatFieldProfile: flatField))
+        repaired.adjustments.healSpots = [
+            HealSpot(points: [a], radius: 0.04, source: b, mode: .clone),
+            HealSpot(points: [.center], radius: 0.035, source: a, opacity: 0.8),
+            HealSpot(points: [a, NormalizedPoint(x: 0.23, y: 0.22)], radius: 0.028, source: .center),
+            HealSpot(points: [b], radius: 0.04, source: NormalizedPoint(x: 0.874, y: 0.85))
+        ]
+        scenarios.append(Scenario(name: "heal-overlap", asset: repaired))
+        repaired.isConverted = false
+        repaired.adjustments.healSpots = [
+            HealSpot(points: [NormalizedPoint(x: 0, y: 1)], radius: 0.04, source: .center, mode: .clone),
+            HealSpot(points: [b, NormalizedPoint(x: 1, y: 1)], source: NormalizedPoint(x: 0.99, y: 0.01)),
+            HealSpot(points: [a], radius: 0.035, source: NormalizedPoint(x: 1, y: 0))
+        ]
+        scenarios.append(Scenario(name: "heal-edges", asset: repaired))
+        repaired = sweep
+        repaired.adjustments.healSpots = (0..<224).map { i in
+            let x = (Double(i % 16) + 0.5) / 16
+            let y = (Double(i / 16) + 0.5) / 14
+            return HealSpot(points: [NormalizedPoint(x: x, y: y)], radius: 0.006,
+                            source: NormalizedPoint(x: x + 0.017, y: y - 0.023), origin: .infrared)
+        }
+        scenarios.append(Scenario(name: "heal-224", asset: repaired))
 
         // ColorChecker calibration path (densityChannelSlope.a == 1), from a
         // simulated C-41 chart negative with per-layer gamma and dye crosstalk.
@@ -226,6 +261,13 @@ struct JNLRenderDigest {
             var ektarCreative = ektar
             try RenderFixtures.applyCreativeEdits(to: &ektarCreative)
             scenarios.append(Scenario(name: "ektar-creative", asset: ektarCreative, colorLook: look))
+            var repaired = ektar
+            let dust = try await ImagePipeline().detectDust(for: repaired, sensitivity: 0.5)
+            guard dust.channel == .infrared, !dust.spots.isEmpty else {
+                throw DigestFailure.failed("Ektar 未检测到红外除尘点")
+            }
+            repaired.adjustments.healSpots = dust.spots
+            scenarios.append(Scenario(name: "ektar-heal", asset: repaired))
         } else {
             print("– 未缓存 CC0 Ektar 样片，跳过 ektar-* 场景")
         }

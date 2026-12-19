@@ -778,6 +778,7 @@ struct JNLStoreDiagnostics {
         try await checkSplitSelection(root: root)
         try await checkSplitSelectAll(root: root)
         try await checkMixedHealSpots(root: root)
+        try await checkQueuedHeal(root: root)
         try await checkContinuousSaving(root: root)
         try await checkLargeLibrarySaving(root: root)
         try await checkBackgroundSaveRecovery(root: root)
@@ -1843,6 +1844,40 @@ struct JNLStoreDiagnostics {
         try require(count == 1 && accepted.dropLast() == kept[...] && accepted.last?.isEnabled == true,
                     "应用候选只能启用待审点")
         print("✓ 应用、丢弃候选都保留手工点、红外点及已审后停用的自动点")
+    }
+
+    @MainActor
+    private static func checkQueuedHeal(root: URL) async throws {
+        let folder = root.appendingPathComponent("queued-heal")
+        let exports = folder.appendingPathComponent("exports")
+        try FileManager.default.createDirectory(at: exports, withIntermediateDirectories: true)
+        let input = try writeSampleNegative(to: folder.appendingPathComponent("scan.png"), width: 960, height: 640)
+        var photo = FilmAsset(url: input)
+        photo.adjustments = .neutral
+        // Copy from the bright film edge at the opposite corner.
+        photo.adjustments.healSpots = [HealSpot(
+            points: [NormalizedPoint(x: 0.1, y: 0.1)], radius: 0.06,
+            source: NormalizedPoint(x: 0.996, y: 0.996), mode: .clone
+        )]
+        let job = ExportJob(asset: photo, destinationURL: exports.appendingPathComponent("healed.tif"), recipe: .archivalTIFF)
+        try JSONEncoder().encode(ExportQueueDocument(jobs: [job])).write(to: folder.appendingPathComponent("queue.json"))
+        configureEnvironment(root: folder, library: folder.appendingPathComponent("library.json"))
+        let store = LibraryStore()
+        try await waitUntil("远源除尘队列导出") { store.exportJobs.first?.status.isFinished == true }
+        let saved = try requireValue(try queueOnDisk(folder).jobs.first, "除尘导出未写回队列")
+        guard saved.status == .completed, let source = CGImageSourceCreateWithURL(saved.destinationURL as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              let target = image.cropping(to: CGRect(x: 96, y: 575, width: 1, height: 1)) else {
+            throw StoreDiagnosticFailure.failed("无法读取除尘队列成品")
+        }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let context = try requireValue(CGContext(
+            data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ), "无法读取队列除尘像素")
+        context.draw(target, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        try require(image.width == 960 && image.height == 640 && pixel[0] > 205, "队列成品未仿制对角片边 \(pixel)")
+        print("✓ 从磁盘队列恢复的全尺寸 TIFF 保留了对角取样的除尘结果")
     }
 
     @MainActor
