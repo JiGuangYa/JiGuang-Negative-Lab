@@ -62,6 +62,8 @@ struct JNLStoreDiagnostics {
         }
         try await checkDetailRegions(root: root)
         if CommandLine.arguments.contains("--detail-regions") { return }
+        try await checkExportMemory(root: root)
+        try await checkTIFFMetadata(root: root, source: images[0])
         configureEnvironment(root: root, library: library)
         try await checkLostWriter(root: root, image: images[0], moveFolder: false)
         try await checkLostWriter(root: root, image: images[0], moveFolder: true)
@@ -2515,6 +2517,96 @@ struct JNLStoreDiagnostics {
         try require(count == 1 && accepted.dropLast() == kept[...] && accepted.last?.isEnabled == true,
                     "应用候选只能启用待审点")
         print("✓ 应用、丢弃候选都保留手工点、红外点及已审后停用的自动点")
+    }
+
+    @MainActor
+    private static func checkExportMemory(root: URL) async throws {
+        let folder = root.appendingPathComponent("export-memory")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let original = folder.appendingPathComponent("0.tif")
+        try autoreleasepool { try writeDetailNegative(to: original, width: 3_000, height: 2_000) }
+        let analysis = try await ImagePipeline().densityAnalysis(for: FilmAsset(url: original, isConverted: true))
+        let assets = try (0..<8).map { index in
+            let url = folder.appendingPathComponent("\(index).tif")
+            if index > 0 { try FileManager.default.copyItem(at: original, to: url) }
+            var asset = FilmAsset(url: url, isConverted: true, filmAnalysis: analysis)
+            asset.adjustments.healSpots = [HealSpot(points: [.center], source: .init(x: 0.45, y: 0.4))]
+            asset.adjustments.localAdjustments = [RadialLocalAdjustment()]
+            return asset
+        }
+        let store = try await openLibrary(at: folder, assets: assets)
+        try await waitUntil("导出前预览") {
+            store.previewShowsSelectedPhoto && !store.isRendering && store.thumbnails.count == assets.count
+        }
+        var samples: [Double] = []
+        store.beforeExportCommit = { _ in
+            var info = task_vm_info_data_t()
+            let capacity = MemoryLayout.size(ofValue: info) / MemoryLayout<integer_t>.stride
+            var count = mach_msg_type_number_t(capacity)
+            let status = withUnsafeMutablePointer(to: &info) {
+                $0.withMemoryRebound(to: integer_t.self, capacity: capacity) {
+                    task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+                }
+            }
+            try require(status == KERN_SUCCESS && info.phys_footprint > 0, "无法读取导出内存")
+            samples.append(Double(info.phys_footprint) / 1e6)
+        }
+        store.selectAllVisible()
+        store.exportRecipe = .archivalTIFF
+        store.exportSelection()
+        store.enqueueExportDraft()
+        try await waitUntil("整卷 TIFF 导出", timeout: .seconds(90)) { store.finishedExportCount == assets.count }
+        let jobs = try queueOnDisk(folder).jobs
+        try require(jobs.count == assets.count && samples.count == assets.count, "整卷导出缺少任务或采样")
+        // Decode only after sampling so verification does not prime ImageIO between jobs.
+        var reference: CGImage?
+        for job in jobs {
+            try autoreleasepool {
+                guard job.status == .completed, job.failureMessage == nil,
+                      let source = CGImageSourceCreateWithURL(job.destinationURL as CFURL, nil),
+                      let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+                      image.width == 3_000, image.height == 2_000, image.bitsPerComponent == 16,
+                      let xmp = CGImageSourceCopyMetadataAtIndex(source, 0, nil),
+                      CGImageMetadataCopyStringValueWithPath(xmp, nil, "dc:title" as CFString) as String? == job.metadata?.title
+                else { throw StoreDiagnosticFailure.failed("整卷 TIFF 成品异常：\(job.filename)") }
+                if let reference {
+                    try require(samePixels(reference, image), "相同原片的导出像素不一致：\(job.filename)")
+                } else {
+                    reference = image
+                }
+            }
+        }
+        // M4: the old writer added 48 MB per frame, the new one about zero.
+        // Allow 128 MB across the last four jobs for surface pool fluctuations.
+        let half = samples.count / 2
+        let growth = (samples[samples.count - 1] - samples[half - 1]) / Double(half)
+        let report = "8 张 TIFF 导出 footprint（MB）\(samples.map { Int($0) })，后半卷 \(String(format: "%.2f", growth)) MB/张"
+        try require(growth < 32, report)
+        print("✓ \(report)")
+    }
+
+    private static func checkTIFFMetadata(root: URL, source: URL) async throws {
+        let pipeline = ImagePipeline()
+        let asset = FilmAsset(url: source)
+        let metadata = ExportMetadata(title: "扫描 & 测试", rating: 3, colorLabel: 1)
+        var recipe = ExportRecipe(format: .tiff, bitDepth: .eight, colorSpace: .adobeRGB1998)
+        var digests: [SHA256.Digest] = []
+        for enabled in [true, false] {
+            recipe.embedsMetadata = enabled
+            let url = root.appendingPathComponent("metadata-\(enabled).tif")
+            let written = try await pipeline.export(asset: asset, to: url, recipe: recipe, metadata: metadata)
+            guard written, let file = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let image = CGImageSourceCreateImageAtIndex(file, 0, nil),
+                  image.bitsPerComponent == 8, image.colorSpace?.name == CGColorSpace.adobeRGB1998
+            else { throw StoreDiagnosticFailure.failed("8 位 TIFF 位深或色彩空间异常") }
+            let title = CGImageSourceCopyMetadataAtIndex(file, 0, nil).flatMap {
+                CGImageMetadataCopyStringValueWithPath($0, nil, "dc:title" as CFString) as String?
+            }
+            try require(title == (enabled ? metadata.title : nil), "TIFF 元数据开关异常")
+            digests.append(try exportDigest(url))
+        }
+        try require(digests[0] == digests[1], "写入 XMP 改变了 TIFF 像素")
+        print("✓ 8 位 Adobe RGB TIFF 保留元数据开关，写入 XMP 前后像素一致")
     }
 
     @MainActor
