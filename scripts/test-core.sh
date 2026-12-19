@@ -167,6 +167,7 @@ $swift_compiler \
   "$project_dir/Sources/JNLApp/Services/ImagePipeline.swift" \
   "$project_dir/Sources/JNLApp/Services/ExportFile.swift" \
   "$project_dir/Sources/JNLApp/Services/LibraryStore.swift" \
+  "$project_dir/Sources/JNLApp/Services/SourceRelinking.swift" \
   "$project_dir/Sources/JNLApp/Services/LibraryWriter.swift" \
   "$project_dir/Sources/JNLApp/Views/Components/HealSpotOutline.swift" \
   "$kernel_resources" \
@@ -196,6 +197,7 @@ $swift_compiler \
   -o "$diagnostics_dir/jnl-update-diagnostics"
 
 "$diagnostics_dir/jnl-update-diagnostics" "$project_dir"
+/bin/zsh "$project_dir/Tests/JNLPublishDiagnostics.sh"
 
 "$diagnostics_dir/jnl-store-diagnostics"
 

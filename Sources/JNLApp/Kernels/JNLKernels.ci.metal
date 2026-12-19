@@ -370,3 +370,21 @@ inline float skin(float3 color) {
     // selected output format decide later where clipping belongs.
     return float4(source.rgb * max(gain.rgb, float3(0.0)), source.a);
 }
+
+/// Match the old RGBAh intermediate's round-toward-zero texture store.
+/// A half cast can round away from zero; back off one half ULP in that case.
+[[stitchable]] float4 jnlHealBackground(coreimage::sample_t scan) {
+    half4 rounded = half4(scan);
+    ushort4 bits = as_type<ushort4>(rounded);
+    return float4(as_type<half4>(select(bits, bits - 1, abs(float4(rounded)) > abs(scan))));
+}
+
+/// A downstream warp can sample between pixels. Never interpolate a
+/// repaired page with the transparent texels of an unmapped neighbour.
+[[stitchable]] float4 jnlHealReplace(
+    coreimage::sample_t scan, coreimage::sample_t repair,
+    coreimage::sample_t a, coreimage::sample_t b,
+    coreimage::sample_t c, coreimage::sample_t d
+) {
+    return min(min(a.r, b.r), min(c.r, d.r)) > 0.5f ? repair : scan;
+}

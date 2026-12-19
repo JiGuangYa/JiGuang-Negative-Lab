@@ -6,6 +6,24 @@ import JNLCore
 /// Synthetic inputs shared by the GPU render digest (`JNLRenderDigest.swift`)
 /// and the creative-kernel diagnostic (`JNLKernelRenderDiagnostics.swift`).
 enum RenderFixtures {
+    /// Keep the manual repairs fixed across processes and decoder revisions.
+    static func scatteredSpots() -> [HealSpot] {
+        var seed: UInt64 = 20261219
+        func unit() -> Double {
+            seed = seed &* 6364136223846793005 &+ 1
+            return Double(seed >> 32) / 4294967296
+        }
+        return (0..<40).map { _ in
+            let x = 0.05 + 0.90 * unit(), y = 0.05 + 0.90 * unit()
+            let angle = unit() * 2 * Double.pi
+            return HealSpot(
+                points: [NormalizedPoint(x: x, y: y)],
+                source: NormalizedPoint(x: x + 0.027 * cos(angle), y: y + 0.04 * sin(angle)),
+                isSourceManual: true
+            )
+        }
+    }
+
     /// Pixel size of the sweep strip.
     static let sweepSize = (width: 480, height: 320)
 

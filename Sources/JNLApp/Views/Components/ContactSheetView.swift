@@ -22,6 +22,23 @@ struct ContactSheetView: View {
                 if store.isLibraryWriteProtected {
                     readOnlyBanner
                 }
+                if let warning = store.backupStatus.warning {
+                    HStack(spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                        Text(warning)
+                            .font(.caption)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 8)
+                        Button("关闭", systemImage: "xmark") { store.backupStatus.warning = nil }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.glass)
+                            .controlSize(.small)
+                    }
+                    .padding(10)
+                    .glassEffect(.regular.tint(.orange.opacity(0.12)), in: .rect(cornerRadius: 12))
+                    .padding(10)
+                }
                 if let update = updater.readyUpdate, !updater.isBannerDismissed {
                     UpdateBanner(
                         update: update,
@@ -264,14 +281,17 @@ struct ContactSheetView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text("图库只读")
                     .font(.callout.weight(.semibold))
-                Text("原图库文件无法读取，本次修改不会保存。")
+                Text(store.libraryLockMessage ?? "原图库文件无法读取，本次修改不会保存。")
                     .font(.caption)
                     .foregroundStyle(AppTheme.secondaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
-            Button("恢复图库…") { store.presentLibraryRecovery() }
-                .buttonStyle(.glassProminent)
-                .controlSize(.small)
+            if store.canRecoverLibrary {
+                Button("恢复图库…") { store.presentLibraryRecovery() }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.small)
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

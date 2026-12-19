@@ -6,11 +6,7 @@ import SwiftUI
 @Observable
 private final class PreviewViewportState {
     var zoomScale: CGFloat = 1
-    var committedZoomScale: CGFloat = 1
     var panOffset: CGSize = .zero
-    var committedPanOffset: CGSize = .zero
-    var guideDragStart: NormalizedRect?
-    var maskDragStart: RadialMask?
     /// Fitted (zoom 1) size of the photo; bounds panning at higher zooms.
     /// Read only by pan clamping and the zoom-detail task, never by a view
     /// body, so it is not observed.
@@ -33,10 +29,26 @@ private final class PreviewViewportState {
     }
 }
 
+extension DragGesture {
+    @MainActor
+    func editing<Origin>(
+        _ session: GestureState<DragSession<Origin>?>, in store: LibraryStore,
+        startingAt origin: @escaping (Value) -> Origin, _ update: @escaping (Value, Origin) -> Void
+    ) -> some Gesture {
+        updating(session) { value, drag, _ in
+            store.updateDrag(&drag, startingAt: origin(value)) { update(value, $0) }
+        }
+    }
+}
+
 struct FilmPreviewView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(\.displayScale) private var displayScale
     @State private var viewport = PreviewViewportState()
+    @GestureState private var maskDrag: DragSession<RadialMask>?
+    @GestureState private var guideDrag: DragSession<NormalizedRect?>?
+    @GestureState private var panStart: CGSize?
+    @GestureState private var zoomStart: (scale: CGFloat, offset: CGSize)?
 
     var body: some View {
         ZStack {
@@ -46,6 +58,19 @@ struct FilmPreviewView: View {
 
             VStack(spacing: 0) {
                 previewHeader
+                if let step = store.previewMissingStep {
+                    let name = step.prefix { $0 != "（" }
+                    Label("预览未应用\(name)", systemImage: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.orange)
+                        .lineLimit(1)
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .glassEffect(.regular, in: .capsule)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 6)
+                        .allowsHitTesting(false)
+                }
                 Spacer()
                 if store.previewImage != nil {
                     previewControls
@@ -216,7 +241,6 @@ struct FilmPreviewView: View {
                     let step = Int((max(size.width, size.height) / 64).rounded(.up))
                     if viewport.fittedLongEdgeStep != step { viewport.fittedLongEdgeStep = step }
                     viewport.panOffset = viewport.clampedPan(viewport.panOffset)
-                    viewport.committedPanOffset = viewport.panOffset
                 }
             }
             .background(PreviewScrollMonitor(handler: handleScroll))
@@ -376,9 +400,7 @@ struct FilmPreviewView: View {
         canvas: CGSize
     ) -> some Gesture {
         DragGesture(minimumDistance: 0)
-            .onChanged { value in
-                let start = viewport.maskDragStart ?? adjustment.mask
-                if viewport.maskDragStart == nil { viewport.maskDragStart = start }
+            .editing($maskDrag, in: store, startingAt: { _ in adjustment.mask }) { value, start in
                 let mapper = store.previewCoordinateMapper
                 let center = mapper.displayPoint(forSourcePoint: start.center)
                 let startRadii = mapper.displayRadii(
@@ -423,7 +445,6 @@ struct FilmPreviewView: View {
                     store.setLocalMaskCenter(mapper.sourcePoint(forDisplayPoint: proposedDisplay))
                 }
             }
-            .onEnded { _ in viewport.maskDragStart = nil }
     }
 
     private var analysisGuideRect: NormalizedRect? {
@@ -569,13 +590,8 @@ struct FilmPreviewView: View {
         canvas: CGSize
     ) -> some Gesture {
         DragGesture(minimumDistance: 0)
-            .onChanged { value in
-                guard
-                    let currentDisplayRect = analysisGuideRect,
-                    let adjustments = store.selectedAsset?.adjustments
-                else { return }
-                let start = viewport.guideDragStart ?? currentDisplayRect
-                if viewport.guideDragStart == nil { viewport.guideDragStart = start }
+            .editing($guideDrag, in: store, startingAt: { _ in analysisGuideRect }) { value, start in
+                guard let start, let adjustments = store.selectedAsset?.adjustments else { return }
 
                 let startInsets = FilmApertureInsets(aperture: start)
                 // The handle lives inside the rotated guide, so the translation
@@ -608,9 +624,6 @@ struct FilmPreviewView: View {
                     )
                     .verticallyFlipped()
                 store.setManualAperture(source)
-            }
-            .onEnded { _ in
-                viewport.guideDragStart = nil
             }
     }
 
@@ -1007,30 +1020,26 @@ struct FilmPreviewView: View {
 
     private var magnifyGesture: some Gesture {
         MagnifyGesture()
-            .onChanged { value in
-                viewport.zoomScale = min(6, max(1, viewport.committedZoomScale * value.magnification))
-                viewport.panOffset = viewport.clampedPan(viewport.committedPanOffset)
-            }
-            .onEnded { _ in
-                viewport.committedZoomScale = viewport.zoomScale
-                viewport.panOffset = viewport.clampedPan(viewport.panOffset)
-                viewport.committedPanOffset = viewport.panOffset
+            .updating($zoomStart) { value, start, _ in
+                if start == nil { start = (viewport.zoomScale, viewport.panOffset) }
+                guard let start else { return }
+                viewport.zoomScale = min(6, max(1, start.scale * value.magnification))
+                viewport.panOffset = viewport.clampedPan(start.offset)
             }
     }
 
     private var panGesture: some Gesture {
         DragGesture(minimumDistance: 3)
-            .onChanged { value in
+            .updating($panStart) { value, start, _ in
                 guard viewport.zoomScale > 1,
                       !store.isEditingFilmAperture,
                       !store.isSpatialEditing else { return }
+                if start == nil { start = viewport.panOffset }
+                guard let start else { return }
                 viewport.panOffset = viewport.clampedPan(CGSize(
-                    width: viewport.committedPanOffset.width + value.translation.width,
-                    height: viewport.committedPanOffset.height + value.translation.height
+                    width: start.width + value.translation.width,
+                    height: start.height + value.translation.height
                 ))
-            }
-            .onEnded { _ in
-                viewport.committedPanOffset = viewport.panOffset
             }
     }
 
@@ -1052,9 +1061,7 @@ struct FilmPreviewView: View {
 
     private func setZoom(_ value: CGFloat) {
         viewport.zoomScale = min(6, max(1, value))
-        viewport.committedZoomScale = viewport.zoomScale
         viewport.panOffset = viewport.clampedPan(viewport.panOffset)
-        viewport.committedPanOffset = viewport.panOffset
     }
 
     /// Trackpad two-finger scrolling pans a zoomed photo; ⌘-scroll or a
@@ -1075,17 +1082,12 @@ struct FilmPreviewView: View {
             width: viewport.panOffset.width + event.scrollingDeltaX,
             height: viewport.panOffset.height + event.scrollingDeltaY
         ))
-        viewport.committedPanOffset = viewport.panOffset
         return true
     }
 
     private func resetViewport() {
         viewport.zoomScale = 1
-        viewport.committedZoomScale = 1
         viewport.panOffset = .zero
-        viewport.committedPanOffset = .zero
-        viewport.guideDragStart = nil
-        viewport.maskDragStart = nil
     }
 }
 
@@ -1146,8 +1148,7 @@ private struct PreviewScrollMonitor: NSViewRepresentable {
 private struct StraightenLineOverlay: View {
     let canvas: CGSize
     let commit: (Double, Double) -> Void
-    @State private var start: CGPoint?
-    @State private var end: CGPoint?
+    @GestureState private var reference: DragGesture.Value?
 
     var body: some View {
         ZStack {
@@ -1167,7 +1168,9 @@ private struct StraightenLineOverlay: View {
                 }
                 context.stroke(grid, with: .color(.white.opacity(0.32)), lineWidth: 0.6)
 
-                if let start, let end {
+                if let reference {
+                    let start = reference.startLocation
+                    let end = reference.location
                     var line = Path()
                     line.move(to: start)
                     line.addLine(to: end)
@@ -1185,17 +1188,12 @@ private struct StraightenLineOverlay: View {
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 0)
-                .onChanged { value in
-                    start = value.startLocation
-                    end = value.location
-                }
+                .updating($reference) { value, line, _ in line = value }
                 .onEnded { value in
                     commit(
                         Double(value.location.x - value.startLocation.x),
                         Double(value.location.y - value.startLocation.y)
                     )
-                    start = nil
-                    end = nil
                 }
         )
         .accessibilityLabel("拉直参考线")
@@ -1301,7 +1299,7 @@ private struct HealSpotOverlay: View {
     let zoom: CGFloat
     @State private var hover: CGPoint?
     @State private var stroke: [CGPoint] = []
-    @State private var drag: DragKind?
+    @GestureState private var drag: DragSession<DragKind>?
 
     private enum DragKind: Equatable {
         case brush
@@ -1369,7 +1367,7 @@ private struct HealSpotOverlay: View {
                     context.stroke(cross, with: .color(.white), lineWidth: 1 * unit)
                 }
             }
-            if stroke.count > 0 {
+            if drag?.start == .brush, !stroke.isEmpty {
                 var path = Path()
                 path.addLines(stroke)
                 if stroke.count == 1, let point = stroke.first {
@@ -1398,6 +1396,9 @@ private struct HealSpotOverlay: View {
             }
         }
         .gesture(dragGesture(shapes: shapes, selectedID: selectedID, brush: brush, mapper: mapper))
+        .onChange(of: drag == nil) { _, ended in
+            if ended { stroke = [] }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("除尘画布")
         .accessibilityValue("\(spots.count) 处除尘点")
@@ -1411,25 +1412,24 @@ private struct HealSpotOverlay: View {
         brush: CGFloat,
         mapper: PreviewCoordinateMapper
     ) -> some Gesture {
-        DragGesture(minimumDistance: 0)
-            .onChanged { value in
-                let unit = 1 / max(zoom, 0.01)
-                if drag == nil {
-                    let start = value.startLocation
-                    if let selected = shapes.first(where: { $0.id == selectedID }),
-                       let handle = selected.source.first,
-                       hypot(start.x - handle.x, start.y - handle.y) <= max(selected.radius, 9 * unit) {
-                        drag = .source(id: selected.id, startSource: handle)
-                    } else if let hit = shapes.last(where: { distance(start, to: $0.path) <= max($0.radius, 7 * unit) }),
-                              let anchor = hit.path.first {
-                        store.selectHealSpot(hit.id)
-                        drag = .target(id: hit.id, startAnchor: anchor)
-                    } else {
-                        drag = .brush
-                        stroke = [start]
-                    }
+        let unit = 1 / max(zoom, 0.01)
+        return DragGesture(minimumDistance: 0)
+            .editing($drag, in: store, startingAt: { value -> DragKind in
+                let start = value.startLocation
+                stroke = []
+                if let selected = shapes.first(where: { $0.id == selectedID }),
+                   let handle = selected.source.first,
+                   hypot(start.x - handle.x, start.y - handle.y) <= max(selected.radius, 9 * unit) {
+                    return .source(id: selected.id, startSource: handle)
+                } else if let hit = shapes.last(where: { distance(start, to: $0.path) <= max($0.radius, 7 * unit) }),
+                          let anchor = hit.path.first {
+                    store.selectHealSpot(hit.id)
+                    return .target(id: hit.id, startAnchor: anchor)
                 }
-                switch drag {
+                stroke = [start]
+                return .brush
+            }) { value, kind in
+                switch kind {
                 case .brush:
                     if let last = stroke.last,
                        hypot(value.location.x - last.x, value.location.y - last.y) >= max(2 * unit, brush * 0.35) {
@@ -1447,16 +1447,11 @@ private struct HealSpotOverlay: View {
                         CGPoint(x: startSource.x + value.translation.width, y: startSource.y + value.translation.height),
                         mapper: mapper
                     ))
-                case nil:
-                    break
                 }
             }
             .onEnded { _ in
-                defer {
-                    stroke = []
-                    drag = nil
-                }
-                guard drag == .brush, let first = stroke.first else { return }
+                defer { stroke = [] }
+                guard let first = stroke.first else { return }
                 var length: CGFloat = 0
                 for index in stroke.indices.dropFirst() {
                     length += hypot(stroke[index].x - stroke[index - 1].x, stroke[index].y - stroke[index - 1].y)
@@ -1559,9 +1554,13 @@ private struct HealSpotOverlay: View {
 private struct CropOverlay: View {
     @Environment(LibraryStore.self) private var store
     let canvas: CGSize
-    @State private var dragStart: FrameCrop?
-    @State private var dragHandle: CropHandle?
-    @State private var isMoving = false
+    @GestureState private var drag: DragSession<CropDrag>?
+
+    private struct CropDrag {
+        let crop: FrameCrop
+        let handle: CropHandle?
+        let inside: Bool
+    }
 
     var body: some View {
         let crop = currentCrop
@@ -1683,16 +1682,14 @@ private struct CropOverlay: View {
 
     private func dragGesture(rect: CGRect) -> some Gesture {
         DragGesture(minimumDistance: 0)
-            .onChanged { value in
-                if dragStart == nil {
-                    dragStart = currentCrop
-                    dragHandle = handle(at: value.startLocation, rect: rect)
-                    isMoving = dragHandle == nil && rect.contains(value.startLocation)
-                }
-                guard let start = dragStart else { return }
+            .editing($drag, in: store, startingAt: { value in
+                CropDrag(crop: currentCrop, handle: handle(at: value.startLocation, rect: rect),
+                         inside: rect.contains(value.startLocation))
+            }) { value, origin in
+                let start = origin.crop
                 let width = max(canvas.width, 1)
                 let height = max(canvas.height, 1)
-                if let handle = dragHandle {
+                if let handle = origin.handle {
                     let unit = handle.unitPosition
                     let origin = start.rect
                     let point = NormalizedPoint(
@@ -1700,17 +1697,12 @@ private struct CropOverlay: View {
                         y: origin.y + origin.height * unit.y + Double(value.translation.height / height)
                     )
                     store.setCrop(start.resizing(from: origin, handle: handle, to: point, frameAspect: store.cropFrameAspect))
-                } else if isMoving {
+                } else if origin.inside {
                     store.setCrop(start.moved(
                         dx: Double(value.translation.width / width),
                         dy: Double(value.translation.height / height)
                     ))
                 }
-            }
-            .onEnded { _ in
-                dragStart = nil
-                dragHandle = nil
-                isMoving = false
             }
     }
 }

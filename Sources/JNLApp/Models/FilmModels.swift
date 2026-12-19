@@ -329,6 +329,41 @@ extension FilmAdjustments {
     }
 }
 
+enum FilmStripTemplateSaveResult {
+    case saved(FilmStripTemplate)
+    case pending(UUID)
+    case rejected
+
+    var id: UUID? {
+        switch self {
+        case .saved(let template): template.id
+        case .pending(let id): id
+        case .rejected: nil
+        }
+    }
+}
+
+extension Array where Element == ColorLook {
+    mutating func importCube(from url: URL) throws {
+        let cube = try CubeLUT.parse(
+            data: Data(contentsOf: url),
+            fallbackTitle: url.deletingPathExtension().lastPathComponent
+        )
+        append(ColorLook(name: uniqueColorLookName(base: cube.title), sourceFilename: url.lastPathComponent, cube: cube))
+    }
+
+    private func uniqueColorLookName(base rawBase: String) -> String {
+        let base = rawBase.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "Imported LUT"
+            : rawBase.trimmingCharacters(in: .whitespacesAndNewlines)
+        let existing = Set(map { $0.name.lowercased() })
+        guard existing.contains(base.lowercased()) else { return base }
+        var suffix = 2
+        while existing.contains("\(base) \(suffix)".lowercased()) { suffix += 1 }
+        return "\(base) \(suffix)"
+    }
+}
+
 extension Array where Element == DevelopmentPreset {
     /// Preset edits have their own lifetime. Only restore a reference if
     /// the preset has not been replaced since the LUT was deleted.
@@ -443,6 +478,30 @@ extension FilmAdjustments {
     }
 }
 
+/// ImageIO dimensions of the entire original, before frame crops or user turns.
+struct OriginalFileInfo: Codable, Hashable, Sendable {
+    let width: Int
+    let height: Int
+    let byteCount: Int?
+    let modifiedAt: Date?
+
+    init?(url: URL, metadata: ImageMetadata) {
+        guard metadata.pixelWidth > 0, metadata.pixelHeight > 0 else { return nil }
+        width = metadata.pixelWidth
+        height = metadata.pixelHeight
+        let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+        byteCount = values?.fileSize
+        modifiedAt = values?.contentModificationDate
+    }
+
+    func differs(from previous: Self?) -> Bool {
+        guard let previous else { return false }
+        if let old = previous.byteCount, let byteCount, old != byteCount { return true }
+        if let old = previous.modifiedAt, let modifiedAt, old != modifiedAt { return true }
+        return width != previous.width || height != previous.height
+    }
+}
+
 struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     let id: UUID
     var url: URL
@@ -469,6 +528,7 @@ struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     /// Never infer a saved asset's coordinate system from its file.
     var rawSourceOrientation: RAWSourceOrientation?
     var rawEXIFOrientation: Int?
+    var originalFileInfo: OriginalFileInfo?
     /// Present only when reorienting a fractional crop would lose precision.
     private var cropBeforeRAWPolicyChange: FrameCrop?
 
@@ -490,7 +550,8 @@ struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         sourceAssetID: UUID? = nil,
         sourceFrameIndex: Int? = nil,
         rawSourceOrientation: RAWSourceOrientation? = nil,
-        rawEXIFOrientation: Int? = nil
+        rawEXIFOrientation: Int? = nil,
+        originalFileInfo: OriginalFileInfo? = nil
     ) {
         self.id = id
         self.url = url
@@ -510,6 +571,23 @@ struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         self.sourceFrameIndex = sourceFrameIndex
         self.rawSourceOrientation = rawSourceOrientation
         self.rawEXIFOrientation = rawEXIFOrientation
+        self.originalFileInfo = originalFileInfo
+    }
+
+    mutating func relink(to url: URL, info: OriginalFileInfo?, changed: Bool = false) {
+        self.url = url
+        let previous = originalFileInfo
+        originalFileInfo = info
+        guard changed || info?.differs(from: previous) == true else { return }
+        // Keep the user's aperture through a save/restart, but no measured
+        // values. A non-current version also forces legacy reanalysis.
+        if let aperture = filmAnalysis?.manualAperture {
+            filmAnalysis = .fallback
+            filmAnalysis?.version = FilmAnalysis.pendingSourceVersion
+            filmAnalysis?.manualAperture = aperture
+        } else {
+            filmAnalysis = nil
+        }
     }
 
     func defaultOrientation(for policy: RAWOrientationPolicy) -> FrameOrientation {
@@ -657,6 +735,10 @@ struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
 }
 
 extension FilmAnalysis {
+    // 0.22 upgrades every version below 2 to reusable measurements.
+    // Reserve a high value so it remeasures with the saved manual aperture.
+    static let pendingSourceVersion = 1_000_000
+
     /// Version 1 analyses were measured from Core Image rasters read as if
     /// they were bottom row first, while `render(toBitmap:)` writes the top
     /// row first. Their automatic aperture is therefore vertically mirrored.
@@ -666,6 +748,11 @@ extension FilmAnalysis {
     /// density statistics measured inside one sampled mirrored rows, so they
     /// are dropped and measured again on the next render.
     func upgradedFromMirroredCoreImageRows() -> FilmAnalysis {
+        if version == -1 { // Early 0.23 builds used a negative placeholder.
+            var pending = self
+            pending.version = Self.pendingSourceVersion
+            return pending
+        }
         guard version < 2 else { return self }
         var upgraded = self
         upgraded.aperture = aperture.verticallyFlipped()
@@ -699,6 +786,11 @@ struct ImageMetadata: Sendable, Equatable {
     /// straightening and keystone (0 when unknown).
     var orientedPixelWidth = 0
     var orientedPixelHeight = 0
+
+    var capturedTimeText: String? {
+        // EXIF stores a wall clock; metadata parsing uses GMT as its carrier.
+        capturedAt?.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: .gmt))
+    }
 
     var megapixels: String {
         guard pixelWidth > 0, pixelHeight > 0 else { return "—" }

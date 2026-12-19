@@ -261,6 +261,53 @@ struct DustRemovalTests {
         }
     }
 
+    @Test("Separate source and target regions cover every tap, including clamped stroke samples")
+    func sparseReadRegions() {
+        struct Window: HealSurface {
+            var raster: HealRaster
+            let regions: [PixelRect]
+            var bounds: PixelRect { raster.bounds }
+
+            func pixel(x: Int, y: Int) -> SIMD3<Double> {
+                let x = min(bounds.maxX - 1, max(0, x))
+                let y = min(bounds.maxY - 1, max(0, y))
+                let pixel = PixelRect(minX: x, minY: y, maxX: x + 1, maxY: y + 1)
+                guard regions.contains(where: { $0.contains(pixel) }) else { return SIMD3(repeating: .nan) }
+                return raster.pixel(x: x, y: y)
+            }
+
+            mutating func setPixel(x: Int, y: Int, _ value: SIMD3<Double>) {
+                raster.setPixel(x: x, y: y, value)
+            }
+        }
+        let a = PixelPoint(x: 19.2, y: 13.6)
+        let b = PixelPoint(x: 389.7, y: 271.8)
+        let spots = [
+            HealPixelSpot(path: [a], radius: 6, offsetX: b.x - a.x, offsetY: b.y - a.y, mode: .clone),
+            HealPixelSpot(path: [b], radius: 7, offsetX: a.x - b.x, offsetY: a.y - b.y, opacity: 0.7),
+            HealPixelSpot(path: [a, b], radius: 2, offsetX: 309.7, offsetY: -12.5)
+        ]
+        var full = scene(width: 400, height: 280)
+        var regions: [PixelRect] = []
+        for spot in spots {
+            spot.forEachRegion { target, source in
+                for rect in [target, source] {
+                    #expect(rect.width <= 36 && rect.height <= 36)
+                    // Clamp each end, including rectangles entirely off-frame.
+                    regions.append(PixelRect(
+                        minX: min(399, max(0, rect.minX)), minY: min(279, max(0, rect.minY)),
+                        maxX: min(400, max(1, rect.maxX)), maxY: min(280, max(1, rect.maxY))
+                    ))
+                }
+            }
+        }
+        var sparse = Window(raster: full, regions: regions)
+        HealSpotRenderer.apply(spots, to: &full)
+        HealSpotRenderer.apply(spots, to: &sparse)
+        #expect(sparse.raster.pixels.map(\.bitPattern) == full.pixels.map(\.bitPattern))
+        #expect(sparse.pixel(x: 19, y: 13) == full.pixel(x: 19, y: 13))
+    }
+
     @Test("The source finder prefers matching texture and avoids other dust")
     func sourceFinder() {
         // Left half: strong vertical stripes; right half: flat. A target in
@@ -475,6 +522,60 @@ struct DustRemovalTests {
         let before = untouched.pixels
         HealSpotRenderer.apply([HealPixelSpot(path: [PixelPoint(x: 100, y: 50)], radius: 6, offsetX: 20)], to: &untouched, isCancelled: { true })
         #expect(untouched.pixels == before)
+    }
+
+    @Test("Cancellation during a single large stroke discards all pending pixels")
+    func cancelSingleStroke() {
+        final class Probe: HealSurface {
+            var raster: HealRaster
+            var lastRow = -1
+            var writes = 0
+            var bounds: PixelRect { raster.bounds }
+
+            init(_ raster: HealRaster) { self.raster = raster }
+
+            func pixel(x: Int, y: Int) -> SIMD3<Double> {
+                lastRow = y
+                return raster.pixel(x: x, y: y)
+            }
+
+            func setPixel(x: Int, y: Int, _ value: SIMD3<Double>) {
+                writes += 1
+                raster.setPixel(x: x, y: y, value)
+            }
+        }
+
+        let input = scene(width: 192, height: 1_024)
+        let stroke = HealPixelSpot(
+            path: [PixelPoint(x: 48, y: 48), PixelPoint(x: 48, y: 976)],
+            radius: 36, offsetX: 96, feather: 0, mode: .clone
+        )
+        for duringCoverage in [true, false] {
+            let probe = Probe(input)
+            var surface = probe
+            var checks = 0
+            HealSpotRenderer.apply([stroke], to: &surface) {
+                checks += 1
+                return duringCoverage ? checks == 3 : probe.lastRow >= 256
+            }
+            #expect(duringCoverage ? checks == 3 && probe.lastRow == -1 : (256...272).contains(probe.lastRow))
+            #expect(probe.writes == 0)
+            let unchanged = probe.raster.pixels.elementsEqual(input.pixels) { $0.bitPattern == $1.bitPattern }
+            #expect(unchanged)
+        }
+
+        // A hard-edged vertical clone is exactly a shifted copy inside the capsule.
+        var expected = input
+        for y in 0..<input.height {
+            let dy = max(0, abs(Double(y) + 0.5 - 512) - 464)
+            for x in 12..<84 where hypot(Double(x) + 0.5 - 48, dy) < 36 {
+                expected.setPixel(x: x, y: y, input.pixel(x: x + 96, y: y))
+            }
+        }
+        var complete = input
+        HealSpotRenderer.apply([stroke], to: &complete)
+        let matches = complete.pixels.elementsEqual(expected.pixels) { $0.bitPattern == $1.bitPattern }
+        #expect(matches)
     }
 
     @Test("A long infrared hair becomes consecutive strokes, none of it dropped")
