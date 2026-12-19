@@ -4,12 +4,13 @@ import JNLCore
 /// Scales are relative to fit. A small scan can reach actual pixels below fit.
 struct PreviewZoom: Equatable {
     let fittedPixels: CGFloat
+    let nativePixels: CGFloat
     let actualPixels: CGFloat
 
     init(fittedSize: CGSize, displayScale: CGFloat, nativeSize: CGSize) {
         fittedPixels = max(fittedSize.width, fittedSize.height) * displayScale
-        let native = max(nativeSize.width, nativeSize.height)
-        actualPixels = fittedPixels > 0 && native > 0 ? native / fittedPixels : 1
+        nativePixels = max(nativeSize.width, nativeSize.height)
+        actualPixels = fittedPixels > 0 && nativePixels > 0 ? nativePixels / fittedPixels : 1
     }
 
     var range: ClosedRange<CGFloat> { min(1, actualPixels)...max(6, 2 * actualPixels) }
@@ -24,6 +25,22 @@ struct PreviewViewport: Equatable {
     var containerSize: CGSize = .zero
     var zoomScale: CGFloat = 1
     var panOffset: CGSize = .zero
+    private(set) var isActualPixels = false
+
+    var isFit: Bool { zoomScale == 1 && !isActualPixels }
+
+    func detailTarget(for zoom: PreviewZoom) -> CGFloat? {
+        guard zoom.fittedPixels > 0 else { return nil }
+        if isActualPixels { return zoom.nativePixels }
+        let target = zoom.fittedPixels * zoomScale
+        return !isFit || target > RenderedDetailRegion.baseLimit ? target : nil
+    }
+
+    mutating func zoomToActualPixels(_ zoom: PreviewZoom) {
+        self.zoom(to: zoom.actualPixels, within: zoom.range)
+        // Fit can be exactly 100% while the regular preview is still smaller.
+        isActualPixels = true
+    }
 
     /// Keep the zoomed photo covering its fitted frame.
     func clampedPan(_ offset: CGSize) -> CGSize {
@@ -36,6 +53,7 @@ struct PreviewViewport: Equatable {
     mutating func zoom(to scale: CGFloat, within range: ClosedRange<CGFloat>,
                        from start: (scale: CGFloat, offset: CGSize)? = nil) {
         let (previous, offset) = start ?? (zoomScale, panOffset)
+        isActualPixels = false
         zoomScale = min(range.upperBound, max(range.lowerBound, scale))
         // Preserve the image point under the viewport centre until an edge stops us.
         let ratio = zoomScale / previous
@@ -66,9 +84,11 @@ struct DetailRegionPlan: Equatable {
         longEdge = RenderedDetailRegion.limitedLongEdge(target, size: nativeSize, rect: rect)
     }
 
-    func covers(_ visible: CGRect, required: CGFloat) -> Bool {
+    func covers(_ visible: CGRect, required: CGFloat, native: CGFloat) -> Bool {
+        // Keep the usual tolerance when the pixel budget limits the request.
+        let minimum = required >= native ? native - 1 : 0.9 * required
         // Normalizing the last pixel at the far edge may lose one ulp.
-        longEdge >= 0.9 * required && rect.insetBy(dx: -1e-12, dy: -1e-12).contains(visible)
+        return longEdge >= minimum && rect.insetBy(dx: -1e-12, dy: -1e-12).contains(visible)
     }
 
     init(_ region: RenderedDetailRegion) {
@@ -77,10 +97,36 @@ struct DetailRegionPlan: Equatable {
     }
 }
 
+/// The source includes the asset ID, URL, virtual frame and RAW coordinates.
+/// Only the applicable roll base affects pixels, not the contributor count.
+struct PreviewRenderFingerprint: Equatable {
+    let source: PreviewSourceIdentity
+    let isConverted: Bool
+    let adjustments: FilmAdjustments
+    let analysis: FilmAnalysis?
+    let colorLookImportedAt: Date?
+    let flatFieldRevision: UUID?
+    let rollBase: RGBValue?
+
+    init(source: PreviewSourceIdentity, render: ThumbnailRenderFingerprint) {
+        self.source = source
+        isConverted = render.isConverted
+        adjustments = render.adjustments
+        analysis = isConverted ? render.analysis : nil
+        colorLookImportedAt = render.colorLookImportedAt
+        flatFieldRevision = render.flatFieldRenderRevision
+        if let reference = render.rollDensityReference, let statistics = analysis?.densityStatistics,
+           reference.applies(to: statistics, flatFieldRevision: flatFieldRevision) {
+            rollBase = reference.filmBaseLinear
+        } else {
+            rollBase = nil
+        }
+    }
+}
+
 /// Both detail layers must belong to this same preview and render variant.
 struct DetailRenderInput {
     let preview: NSImage
-    let selected: FilmAsset
     let original: Bool
     let asset: FilmAsset
     let look: ColorLook?
@@ -95,11 +141,12 @@ extension LibraryStore {
             clearDetailRegion()
             return
         }
-        if let region = detailRegion, DetailRegionPlan(region).covers(visible, required: plan.longEdge) {
+        let native = max(nativeSize.width, nativeSize.height)
+        if let region = detailRegion, DetailRegionPlan(region).covers(visible, required: plan.longEdge, native: native) {
             cancelPendingRegion()
             return
         }
-        if let pendingRegion, pendingRegion.covers(visible, required: plan.longEdge) { return }
+        if let pendingRegion, pendingRegion.covers(visible, required: plan.longEdge, native: native) { return }
         cancelPendingRegion()
         detailRegionGeneration &+= 1
         let generation = detailRegionGeneration

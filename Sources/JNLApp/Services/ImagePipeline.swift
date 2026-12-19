@@ -51,7 +51,7 @@ struct RenderedFrame: @unchecked Sendable {
     var histogram: HistogramData
     var filmBase: FilmBaseColor
     var analysis: FilmAnalysis?
-    var analysisSource: PreviewSourceIdentity?
+    var sourceIdentity: PreviewSourceIdentity?
     var missingStep: String?
     var analysisToSave: FilmAnalysis? { missingStep == nil ? analysis : nil }
     /// The picture crop the output was cut to (top-left, normalized to the
@@ -69,6 +69,9 @@ struct RenderedDetailRegion: Sendable {
     // One RGBA8 overlay, at most 64 MiB. Leave room for rounding both
     // the scaled extent and the two region edges outward.
     static let pixelBudget: CGFloat = 4_096 * 4_096
+    // Full-resolution diagnostic references can exceed the 4096 px UI base.
+    // Bound their RGBA8 destination to 256 MiB, including integral rounding.
+    static let fullPixelBudget: CGFloat = 64 * 1_024 * 1_024
 
     static func limitedLongEdge(_ target: CGFloat, size: CGSize, rect: CGRect) -> CGFloat {
         let longest = max(size.width, size.height)
@@ -366,13 +369,13 @@ actor ImagePipeline {
     ) throws -> RenderedFrame {
         defer { context.clearCaches() }
         try Task.checkCancellation()
-        let analysisSource = asset.isConverted ? PreviewSourceIdentity(asset) : nil
+        let sourceIdentity = PreviewSourceIdentity(asset)
         let source = try preparedSource(
             for: asset,
             flatFieldProfile: flatFieldProfile,
             maxDimension: maxDimension,
             forPreview: true,
-            previewSource: analysisSource
+            previewSource: sourceIdentity
         )
         try Task.checkCancellation()
         let rendered = try process(
@@ -397,7 +400,7 @@ actor ImagePipeline {
             histogram: histogram,
             filmBase: rendered.analysis?.filmBase ?? .fallback,
             analysis: rendered.analysis,
-            analysisSource: analysisSource,
+            sourceIdentity: sourceIdentity,
             missingStep: rendered.missingStep,
             crop: rendered.crop
         )
@@ -480,7 +483,13 @@ actor ImagePipeline {
         let target = rect.map {
             RenderedDetailRegion.limitedLongEdge(maxDimension, size: rendered.image.extent.size, rect: $0)
         } ?? maxDimension
-        let output = scaledForPreview(rendered.image, maxDimension: target)
+        // A hidden film edge leaves a nonzero origin. Scaling it would round
+        // out a different extra column or row at each zoom level.
+        let extent = rendered.image.extent
+        let aligned = rendered.image.transformed(by: CGAffineTransform(
+            translationX: -extent.minX, y: -extent.minY
+        ))
+        let output = scaledForPreview(aligned, maxDimension: target)
         // createCGImage draws the integral enclosing extent. Round in that
         // same raster first, then flip from display rows to Core Image rows.
         let bounds = output.extent.integral
@@ -492,6 +501,8 @@ actor ImagePipeline {
             else { throw ImagePipelineError.renderFailed }
             draw = CGRect(x: bounds.minX + pixels.minX, y: bounds.maxY - pixels.maxY,
                           width: pixels.width, height: pixels.height)
+        } else if bounds.width * bounds.height > RenderedDetailRegion.fullPixelBudget {
+            throw ImagePipelineError.renderFailed
         }
         let image: CGImage
         if !Self.isRAW(asset.url), max(bounds.width, bounds.height) > RenderedDetailRegion.baseLimit {
@@ -979,15 +990,10 @@ actor ImagePipeline {
     func metadata(for asset: FilmAsset) -> ImageMetadata {
         var value = metadata(for: asset.url)
         if let crop = asset.sourceCrop?.clamped() {
-            if asset.rawSourceOrientation == .sensor, Self.isRAW(asset.url) {
-                let extent = CGRect(x: 0, y: 0, width: value.pixelWidth, height: value.pixelHeight)
-                if let frame = Self.frameRect(crop, in: extent) {
-                    value.pixelWidth = Int(frame.width)
-                    value.pixelHeight = Int(frame.height)
-                }
-            } else {
-                value.pixelWidth = Int((Double(value.pixelWidth) * crop.width).rounded())
-                value.pixelHeight = Int((Double(value.pixelHeight) * crop.height).rounded())
+            let extent = CGRect(x: 0, y: 0, width: value.pixelWidth, height: value.pixelHeight)
+            if let frame = Self.frameRect(crop, in: extent) {
+                value.pixelWidth = Int(frame.width)
+                value.pixelHeight = Int(frame.height)
             }
         }
         let turns = FrameOrientation(asset.adjustments).quarterTurns
