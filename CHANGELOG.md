@@ -10,7 +10,7 @@
 - 修复：显影预设、分帧模板、LUT 目录或导出队列读不出来，连副本也存不下时，下一次保存可能覆盖唯一的原文件。现在会提示具体文件，本次只读，不在退出时反复补写；其他文件照常保存。旧文件保留原样，能读取的旧数据仍可使用。
 - 发布：更新包缺少校验文件或与版本标签对应的 build 不一致时，以前仍可能发布。现在必须通过压缩包的 `.sha256` 校验和标签 build 核对；加 `--check-only` 可只做本地核对，不连接服务器或上传。已安装的应用和旧图库不受影响。
 
-## 0.22.0 — 2026-11-22
+## 0.22.0 — 2026-12-19
 
 评审报告见 [docs/reviews/2026-11-22-tone-and-robustness-review.md](docs/reviews/2026-11-22-tone-and-robustness-review.md) 与 [docs/reviews/2026-12-19-export-editing-raw-orientation-review.md](docs/reviews/2026-12-19-export-editing-raw-orientation-review.md)。
 
