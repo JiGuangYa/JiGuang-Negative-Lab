@@ -329,6 +329,41 @@ extension FilmAdjustments {
     }
 }
 
+enum FilmStripTemplateSaveResult {
+    case saved(FilmStripTemplate)
+    case pending(UUID)
+    case rejected
+
+    var id: UUID? {
+        switch self {
+        case .saved(let template): template.id
+        case .pending(let id): id
+        case .rejected: nil
+        }
+    }
+}
+
+extension Array where Element == ColorLook {
+    mutating func importCube(from url: URL) throws {
+        let cube = try CubeLUT.parse(
+            data: Data(contentsOf: url),
+            fallbackTitle: url.deletingPathExtension().lastPathComponent
+        )
+        append(ColorLook(name: uniqueColorLookName(base: cube.title), sourceFilename: url.lastPathComponent, cube: cube))
+    }
+
+    private func uniqueColorLookName(base rawBase: String) -> String {
+        let base = rawBase.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "Imported LUT"
+            : rawBase.trimmingCharacters(in: .whitespacesAndNewlines)
+        let existing = Set(map { $0.name.lowercased() })
+        guard existing.contains(base.lowercased()) else { return base }
+        var suffix = 2
+        while existing.contains("\(base) \(suffix)".lowercased()) { suffix += 1 }
+        return "\(base) \(suffix)"
+    }
+}
+
 extension Array where Element == DevelopmentPreset {
     /// Preset edits have their own lifetime. Only restore a reference if
     /// the preset has not been replaced since the LUT was deleted.
@@ -700,8 +735,9 @@ struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
 }
 
 extension FilmAnalysis {
-    /// An aperture awaiting fresh measurements, not an old row-order format.
-    static let pendingSourceVersion = -1
+    // 0.22 upgrades every version below 2 to reusable measurements.
+    // Reserve a high value so it remeasures with the saved manual aperture.
+    static let pendingSourceVersion = 1_000_000
 
     /// Version 1 analyses were measured from Core Image rasters read as if
     /// they were bottom row first, while `render(toBitmap:)` writes the top
@@ -712,7 +748,12 @@ extension FilmAnalysis {
     /// density statistics measured inside one sampled mirrored rows, so they
     /// are dropped and measured again on the next render.
     func upgradedFromMirroredCoreImageRows() -> FilmAnalysis {
-        guard version != Self.pendingSourceVersion, version < 2 else { return self }
+        if version == -1 { // Early 0.23 builds used a negative placeholder.
+            var pending = self
+            pending.version = Self.pendingSourceVersion
+            return pending
+        }
+        guard version < 2 else { return self }
         var upgraded = self
         upgraded.aperture = aperture.verticallyFlipped()
         if manualAperture != nil {
@@ -745,6 +786,11 @@ struct ImageMetadata: Sendable, Equatable {
     /// straightening and keystone (0 when unknown).
     var orientedPixelWidth = 0
     var orientedPixelHeight = 0
+
+    var capturedTimeText: String? {
+        // EXIF stores a wall clock; metadata parsing uses GMT as its carrier.
+        capturedAt?.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: .gmt))
+    }
 
     var megapixels: String {
         guard pixelWidth > 0, pixelHeight > 0 else { return "—" }

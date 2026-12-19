@@ -353,6 +353,7 @@ private struct LibraryCommands: Commands {
             .keyboardShortcut("m", modifiers: [.command, .control])
             .disabled(
                 store.selectedAsset?.isConverted != true
+                    || store.isAwaitingRelinkPreview
                     || !store.canDevelopSelection
                     || store.isBatchRunning
                     || (store.selectedAsset?.adjustments.resolvedLocalAdjustments.count ?? 0)

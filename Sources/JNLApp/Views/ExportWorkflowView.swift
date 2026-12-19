@@ -278,7 +278,7 @@ private struct ExportJobRow: View {
             Image(systemName: statusSymbol)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(statusColor)
-                .symbolEffect(.rotate, isActive: job.status == .running && !job.cancellationRequested)
+                .symbolEffect(.rotate, isActive: job.status == .running && !job.cancellationRequested && !isSnapshot)
                 .frame(width: 30, height: 30)
                 .background(statusColor.opacity(0.12), in: Circle())
                 .accessibilityHidden(true)
@@ -348,7 +348,12 @@ private struct ExportJobRow: View {
         .accessibilityElement(children: .combine)
     }
 
+    private var isSnapshot: Bool {
+        store.libraryLockMessage != nil && !job.status.isFinished && store.activeExportJob?.id != job.id
+    }
+
     private var statusTitle: String {
+        if isSnapshot { return job.status == .running ? "只读快照 · 导出中" : "只读快照 · 排队中" }
         if job.cancellationRequested { return "正在取消" }
         return switch job.status {
         case .queued: "等待中"
@@ -360,6 +365,7 @@ private struct ExportJobRow: View {
     }
 
     private var statusSymbol: String {
+        if isSnapshot { return "lock" }
         if job.cancellationRequested { return "xmark.circle" }
         return switch job.status {
         case .queued: "clock"
@@ -371,6 +377,7 @@ private struct ExportJobRow: View {
     }
 
     private var statusColor: Color {
+        if isSnapshot { return .secondary }
         if job.cancellationRequested { return .orange }
         return switch job.status {
         case .queued: .secondary

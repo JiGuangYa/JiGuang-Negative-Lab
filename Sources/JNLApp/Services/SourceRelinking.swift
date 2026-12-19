@@ -11,11 +11,13 @@ struct SourceRelinking: Sendable {
     var matches: [UUID: Match] = [:]
     var ambiguous = 0
     var mismatched = 0
+    var incompatibleFlatField = 0
     var unverifiable = 0
     var missing = 0
 
     var message: String {
         var text = "已重新定位 \(matches.count) 张，同名无法确定 \(ambiguous) 张，信息不符跳过 \(mismatched) 张"
+        if incompatibleFlatField > 0 { text += "，平场不兼容 \(incompatibleFlatField) 张" }
         if unverifiable > 0 { text += "，无法核对 \(unverifiable) 张" }
         if missing > 0 { text += "，未找到 \(missing) 张" }
         return text
@@ -54,14 +56,16 @@ extension ImagePipeline {
                     previous = OriginalFileInfo(url: original, metadata: metadata(for: original))
                 }
                 let count = pairs.count
-                for candidate in candidates where candidate.agrees(with: group, previous: previous, profile: flatFieldProfile) {
+                for candidate in candidates {
+                    guard let evidence = candidate.evidence(for: group, previous: previous) else { continue }
                     let left = original.deletingLastPathComponent().pathComponents.reversed()
                     let right = candidate.url.deletingLastPathComponent().pathComponents.reversed()
                     let folders = zip(left, right).prefix { $0.lowercased() == $1.lowercased() }.count
                     // Rewriting metadata can change file length without changing the scan.
                     let sameLength = previous?.byteCount != nil && previous?.byteCount == candidate.info.byteCount
                     pairs.append(RelinkPair(
-                        original: original, candidate: candidate, score: 2 * folders + (sameLength ? 1 : 0),
+                        original: original, candidate: candidate,
+                        score: (evidence.time, evidence.camera, folders, sameLength ? 1 : 0),
                         changed: candidate.info.differs(from: previous)
                     ))
                 }
@@ -82,7 +86,25 @@ extension ImagePipeline {
                           RelinkPair.uniqueBest(competitors)?.original == pair.original else { continue }
                     used.insert(pair.candidate.url)
                     matched.insert(pair.original)
-                    for asset in records[pair.original] ?? [] {
+                    let group = records[pair.original] ?? []
+                    // Keep the entire strip offline if any coordinate model fails.
+                    if let profile = flatFieldProfile, profile.isEnabled {
+                        let sources = Set(group.map { asset in
+                            var source = FlatFieldSource(asset)
+                            source.url = pair.candidate.url
+                            return source
+                        })
+                        do {
+                            try validateFlatFieldProfile(profile, for: sources)
+                        } catch ImagePipelineError.incompatibleFlatFieldReference {
+                            result.incompatibleFlatField += group.count
+                            continue
+                        } catch {
+                            result.unverifiable += group.count
+                            continue
+                        }
+                    }
+                    for asset in group {
                         result.matches[asset.id] = .init(
                             url: pair.candidate.url, info: pair.candidate.info, changed: pair.changed
                         )
@@ -102,11 +124,11 @@ extension ImagePipeline {
 private struct RelinkPair {
     let original: URL
     let candidate: RelinkCandidate
-    let score: Int
+    let score: (Int, Int, Int, Int)
     let changed: Bool
 
     static func uniqueBest(_ pairs: [Self]) -> Self? {
-        guard let score = pairs.map(\.score).max() else { return nil }
+        guard let score = pairs.map(\.score).max(by: <) else { return nil }
         let best = pairs.filter { $0.score == score }
         return best.count == 1 ? best[0] : nil
     }
@@ -117,18 +139,24 @@ private struct RelinkCandidate {
     let tags: ImageMetadata
     let info: OriginalFileInfo
 
-    func agrees(with group: [FilmAsset], previous: OriginalFileInfo?, profile: FlatFieldProfile?) -> Bool {
-        if let previous, previous.width != info.width || previous.height != info.height { return false }
-        // RAW decoder sizes can differ from ImageIO's embedded image sizes.
-        if let profile, profile.isEnabled, !ImagePipeline.isRAW(url),
-           profile.sourcePixelWidth != info.width || profile.sourcePixelHeight != info.height { return false }
+    // A conflict vetoes the pair; missing tags contribute no evidence.
+    func evidence(for group: [FilmAsset], previous: OriginalFileInfo?) -> (time: Int, camera: Int)? {
+        if let previous, previous.width != info.width || previous.height != info.height { return nil }
+        var time = 0
+        var camera = 0
         for asset in group {
-            if let saved = asset.originalFileInfo, saved.width != info.width || saved.height != info.height { return false }
-            if let flag = asset.rawEXIFOrientation, flag != tags.sourceOrientation { return false }
-            if let old = asset.capturedAt, let new = tags.capturedAt, abs(old.timeIntervalSince(new)) >= 1 { return false }
+            if let saved = asset.originalFileInfo, saved.width != info.width || saved.height != info.height { return nil }
+            if let flag = asset.rawEXIFOrientation, flag != tags.sourceOrientation { return nil }
+            if let old = asset.capturedAt, let new = tags.capturedAt {
+                guard abs(old.timeIntervalSince(new)) < 1 else { return nil }
+                time = 1
+            }
             if let old = asset.filmAnalysis?.densityStatistics?.scanSession?.camera,
-               let new = tags.densityScanSession?.camera, old != new { return false }
+               let new = tags.densityScanSession?.camera {
+                guard old == new else { return nil }
+                camera = 1
+            }
         }
-        return true
+        return (time, camera)
     }
 }

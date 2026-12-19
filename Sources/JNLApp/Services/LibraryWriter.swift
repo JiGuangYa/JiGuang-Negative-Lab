@@ -5,6 +5,7 @@ import Observation
 @MainActor @Observable
 final class LibraryBackupStatus {
     private let url: URL
+    var filename: String { url.lastPathComponent }
     private var didWarn = false
     private(set) var date: Date?
     var warning: String?
@@ -21,7 +22,9 @@ final class LibraryBackupStatus {
     fileprivate nonisolated static func modificationDate(at url: URL) -> Date? {
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
               attributes[.type] as? FileAttributeType == .typeRegular else { return nil }
-        return attributes[.modificationDate] as? Date
+        guard let date = attributes[.modificationDate] as? Date,
+              date.timeIntervalSinceNow <= 5 * 60 else { return nil }
+        return date
     }
 
     fileprivate func record(date: Date?, failure: String?) {
@@ -38,29 +41,115 @@ final class LibraryBackupStatus {
 
 /// Lock a stable sibling: atomic catalog writes replace the catalog inode.
 /// Never unlink it on close, or a new writer could lock a different inode.
-private final class LibraryWriteLock {
-    private var descriptor: Int32 = -1
-    private(set) var message: String?
+private final class LibraryWriteLock: @unchecked Sendable {
+    @MainActor @Observable
+    final class Status {
+        var message: String?
+        @ObservationIgnored var onLoss: (() -> Void)?
 
+        func lost() {
+            guard message == nil else { return }
+            message = "图库文件夹已被移动、替换，或锁文件被删除。本窗口的修改不会再保存，请退出后重新打开 JNL。"
+            onLoss?()
+        }
+    }
+
+    private struct Identity: Equatable {
+        let device: dev_t
+        let inode: ino_t
+
+        init(_ info: stat) {
+            device = info.st_dev
+            inode = info.st_ino
+        }
+    }
+
+    let status: Status
+    private let path: String
+    private let folder: String
+    private var folderIdentity: Identity?
+    private var descriptor: Int32 = -1
+    private var identity: Identity?
+    private var watchers: [DispatchSourceFileSystemObject] = []
+    // Only this latch changes after initialization. Both the writer queue
+    // and the main actor must refuse writes even if the old path reappears.
+    private let mutex = NSLock()
+    private var invalid = false
+
+    @MainActor
     init(library: URL) {
+        status = Status()
+        path = library.appendingPathExtension("lock").path
+        folder = library.deletingLastPathComponent().path
         do {
             try FileManager.default.createDirectory(at: library.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let fd = open(library.appendingPathExtension("lock").path, O_CREAT | O_RDONLY | O_CLOEXEC | O_NOFOLLOW, 0o644)
+            let fd = open(path, O_CREAT | O_RDONLY | O_CLOEXEC | O_NOFOLLOW, 0o644)
             guard fd >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
             guard let code = Self.lockError(fd) else {
                 descriptor = fd
+                var info = stat()
+                guard fstat(fd, &info) == 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+                identity = Identity(info)
+                // Moving the same lock inode into a replacement folder must
+                // not authorize a snapshot loaded from the original folder.
+                guard stat(folder, &info) == 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+                folderIdentity = Identity(info)
+                watch(path)
+                watch(folder)
+                _ = checkAccess()
                 return
             }
             close(fd)
             // Some network volumes offer no advisory locks.
             if code == ENOTSUP || code == EOPNOTSUPP { return }
             if code == EWOULDBLOCK {
-                message = "图库正被另一个 JNL 窗口或进程使用。本窗口的修改不会保存，导出队列不会启动。"
+                invalid = true
+                status.message = "图库正被另一个 JNL 窗口或进程使用。本窗口的修改不会保存，导出队列不会启动。"
                 return
             }
             throw NSError(domain: NSPOSIXErrorDomain, code: Int(code))
         } catch {
-            message = "无法锁定图库（\(error.localizedDescription)）。本窗口的修改不会保存，导出队列不会启动。"
+            invalid = true
+            status.message = "无法锁定图库（\(error.localizedDescription)）。本窗口的修改不会保存，导出队列不会启动。"
+        }
+    }
+
+    // Show a loss even while idle. A separate event descriptor lets deinit
+    // release flock immediately, without waiting for dispatch cancellation.
+    @MainActor
+    private func watch(_ path: String) {
+        let fd = open(path, O_EVTONLY | O_CLOEXEC)
+        guard fd >= 0 else { return }
+        let source = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: fd, eventMask: [.delete, .rename, .revoke], queue: .main
+        )
+        source.setEventHandler { [weak self] in
+            MainActor.assumeIsolated { _ = self?.checkAccess() }
+        }
+        source.setCancelHandler { close(fd) }
+        watchers.append(source)
+        source.resume()
+    }
+
+    @MainActor
+    func checkAccess() -> Bool {
+        if isValid() { return true }
+        status.lost()
+        return false
+    }
+
+    func isValid() -> Bool {
+        mutex.withLock {
+            guard !invalid else { return false }
+            guard let identity else { return true } // No flock support.
+            var info = stat()
+            guard lstat(path, &info) == 0, identity == Identity(info),
+                  stat(folder, &info) == 0, folderIdentity == Identity(info) else {
+                invalid = true
+                DispatchQueue.main.async { [status] in status.lost() }
+                return false
+            }
+            return true
         }
     }
 
@@ -72,6 +161,7 @@ private final class LibraryWriteLock {
     }
 
     deinit {
+        for source in watchers { source.cancel() }
         if descriptor >= 0 { close(descriptor) }
     }
 }
@@ -93,7 +183,24 @@ final class LibraryWriter: @unchecked Sendable {
     private let url: URL
     // Pending background writes retain the lock even after the store closes.
     private let lock: LibraryWriteLock
-    var lockMessage: String? { lock.message }
+    @MainActor var lockMessage: String? { lock.status.message }
+
+    @MainActor
+    func observeLockLoss(_ handler: @escaping () -> Void) {
+        lock.status.onLoss = handler
+    }
+
+    @MainActor
+    func canWrite() -> Bool { lock.checkAccess() }
+
+    @MainActor
+    func writeSideFile(_ data: Data, to url: URL) throws {
+        guard canWrite() else { throw CocoaError(.fileWriteNoPermission) }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        guard canWrite() else { throw CocoaError(.fileWriteNoPermission) }
+        try data.write(to: url, options: .atomic)
+    }
+
     let backupStatus: LibraryBackupStatus
     let backupURL: URL
     private var writtenGeneration: UInt64 = 0
@@ -103,7 +210,7 @@ final class LibraryWriter: @unchecked Sendable {
     init(url: URL) {
         self.url = url
         lock = LibraryWriteLock(library: url)
-        backupURL = url.deletingLastPathComponent().appendingPathComponent("library.backup.json")
+        backupURL = url.deletingPathExtension().appendingPathExtension("backup.json")
         backupStatus = LibraryBackupStatus(url: backupURL)
     }
 
@@ -135,12 +242,14 @@ final class LibraryWriter: @unchecked Sendable {
 
     private func commit(_ snapshot: Snapshot) throws {
         dispatchPrecondition(condition: .notOnQueue(.main))
-        guard lockMessage == nil else { throw CocoaError(.fileWriteNoPermission) }
+        guard lock.isValid() else { throw CocoaError(.fileWriteNoPermission) }
         guard snapshot.generation > writtenGeneration else { return }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(snapshot.rolls)
+        guard lock.isValid() else { throw CocoaError(.fileWriteNoPermission) }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        guard lock.isValid() else { throw CocoaError(.fileWriteNoPermission) }
         try data.write(to: url, options: .atomic)
         writtenGeneration = snapshot.generation
         // After a load failure the backup may be the only good copy left.
@@ -149,7 +258,7 @@ final class LibraryWriter: @unchecked Sendable {
 
     /// Preserve the bytes as read, before any migration can be saved.
     func backUpOriginal(_ data: Data) {
-        guard lockMessage == nil else { return }
+        guard lock.isValid() else { return }
         queue.async { [self] in backUpIfNeeded(data) }
     }
 
@@ -158,6 +267,7 @@ final class LibraryWriter: @unchecked Sendable {
            Date.now.timeIntervalSince(modified) < 24 * 60 * 60 {
             return
         }
+        guard lock.isValid() else { return }
         var failure: String?
         do {
             try data.write(to: backupURL, options: .atomic)
