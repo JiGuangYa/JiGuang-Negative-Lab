@@ -58,6 +58,19 @@ struct FilmPreviewView: View {
 
             VStack(spacing: 0) {
                 previewHeader
+                if let step = store.previewMissingStep {
+                    let name = step.prefix { $0 != "（" }
+                    Label("预览未应用\(name)", systemImage: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.orange)
+                        .lineLimit(1)
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .glassEffect(.regular, in: .capsule)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 6)
+                        .allowsHitTesting(false)
+                }
                 Spacer()
                 if store.previewImage != nil {
                     previewControls

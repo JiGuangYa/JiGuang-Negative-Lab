@@ -22,6 +22,7 @@ enum ImagePipelineError: LocalizedError {
     case missingRenderStep(String)
     case metadataWriteFailed
     case colorCheckerSampleInvalid
+    case colorCheckerPreviewChanged
 
     var errorDescription: String? {
         switch self {
@@ -39,6 +40,7 @@ enum ImagePipelineError: LocalizedError {
         case .missingRenderStep(let step): "无法应用\(step)，未导出缺少该步骤的替代图像；请重新启动软件"
         case .metadataWriteFailed: "图像已导出，但无法写入评分与胶片元数据"
         case .colorCheckerSampleInvalid: "色卡色块超出画面或信号无效，请把四个角对准色卡角上的色块中心"
+        case .colorCheckerPreviewChanged: "请等待完整预览后再校准"
         }
     }
 }
@@ -49,6 +51,7 @@ struct RenderedFrame: @unchecked Sendable {
     var histogram: HistogramData
     var filmBase: FilmBaseColor
     var analysis: FilmAnalysis?
+    var analysisSource: PreviewSourceIdentity?
     var missingStep: String?
     var analysisToSave: FilmAnalysis? { missingStep == nil ? analysis : nil }
     /// The picture crop the output was cut to (top-left, normalized to the
@@ -119,9 +122,8 @@ private struct PreparedSource {
     var flatFieldFailure: String?
 }
 
-/// Only upstream changes invalidate linear repairs. A file can be replaced
-/// in place or by rename without changing the library asset or its URL.
-private struct HealPreviewKey: Equatable {
+/// A file can be replaced without changing the library asset or its URL.
+struct PreviewSourceIdentity: Equatable, Sendable {
     let id: UUID
     let url: URL
     let device: dev_t
@@ -131,17 +133,10 @@ private struct HealPreviewKey: Equatable {
     let changed: SIMD2<Int>
     let orientation: RAWSourceOrientation?
     let crop: NormalizedRect?
-    let dimension: CGFloat
-    let spots: [HealSpot]
-    var flatFieldRevision: UUID?
-    var hasLensCorrection = false
-    var extent = CGRect.zero
 
-    init?(asset: FilmAsset, dimension: CGFloat?) {
-        guard let dimension, let repairs = asset.adjustments.healSpots, !repairs.isEmpty else { return nil }
-        spots = asset.adjustments.resolvedHealSpots.filter(\.isEnabled)
+    init?(_ asset: FilmAsset) {
         var info = stat()
-        guard !spots.isEmpty, stat(asset.url.path, &info) == 0 else { return nil }
+        guard stat(asset.url.path, &info) == 0 else { return nil }
         id = asset.id
         url = asset.url
         device = info.st_dev
@@ -151,6 +146,23 @@ private struct HealPreviewKey: Equatable {
         changed = SIMD2(info.st_ctimespec.tv_sec, info.st_ctimespec.tv_nsec)
         orientation = asset.rawSourceOrientation
         crop = asset.sourceCrop
+    }
+}
+
+/// Only upstream changes invalidate linear repairs.
+private struct HealPreviewKey: Equatable {
+    let source: PreviewSourceIdentity
+    let dimension: CGFloat
+    let spots: [HealSpot]
+    var flatFieldRevision: UUID?
+    var hasLensCorrection = false
+    var extent = CGRect.zero
+
+    init?(asset: FilmAsset, dimension: CGFloat?, source: PreviewSourceIdentity?) {
+        guard let dimension, let repairs = asset.adjustments.healSpots, !repairs.isEmpty else { return nil }
+        spots = asset.adjustments.resolvedHealSpots.filter(\.isEnabled)
+        guard !spots.isEmpty, let identity = source ?? PreviewSourceIdentity(asset) else { return nil }
+        self.source = identity
         self.dimension = dimension
     }
 }
@@ -327,11 +339,13 @@ actor ImagePipeline {
     ) throws -> RenderedFrame {
         defer { context.clearCaches() }
         try Task.checkCancellation()
+        let analysisSource = asset.isConverted ? PreviewSourceIdentity(asset) : nil
         let source = try preparedSource(
             for: asset,
             flatFieldProfile: flatFieldProfile,
             maxDimension: maxDimension,
-            forPreview: true
+            forPreview: true,
+            previewSource: analysisSource
         )
         try Task.checkCancellation()
         let rendered = try process(
@@ -356,6 +370,7 @@ actor ImagePipeline {
             histogram: histogram,
             filmBase: rendered.analysis?.filmBase ?? .fallback,
             analysis: rendered.analysis,
+            analysisSource: analysisSource,
             missingStep: rendered.missingStep,
             crop: rendered.crop
         )
@@ -574,6 +589,7 @@ actor ImagePipeline {
     func sampleLinearPatches(
         for asset: FilmAsset,
         at centers: [NormalizedPoint],
+        matching analysisSource: PreviewSourceIdentity,
         flatFieldProfile: FlatFieldProfile? = nil,
         spacingFraction: Double = 0.22,
         maxDimension: CGFloat = 2_400
@@ -581,6 +597,7 @@ actor ImagePipeline {
         defer { context.clearCaches() }
         try Task.checkCancellation()
         guard centers.count >= 2 else { throw ImagePipelineError.colorCheckerSampleInvalid }
+        guard PreviewSourceIdentity(asset) == analysisSource else { throw ImagePipelineError.colorCheckerPreviewChanged }
         let source = try preparedSource(
             for: asset,
             flatFieldProfile: flatFieldProfile,
@@ -611,6 +628,7 @@ actor ImagePipeline {
             }
             samples.append(linear)
         }
+        guard PreviewSourceIdentity(asset) == analysisSource else { throw ImagePipelineError.colorCheckerPreviewChanged }
         return (samples, source.flatFieldRevision)
     }
 
@@ -1200,9 +1218,10 @@ actor ImagePipeline {
         for asset: FilmAsset,
         flatFieldProfile: FlatFieldProfile?,
         maxDimension: CGFloat?,
-        forPreview: Bool = false
+        forPreview: Bool = false,
+        previewSource: PreviewSourceIdentity? = nil
     ) throws -> PreparedSource {
-        let healKey = HealPreviewKey(asset: asset, dimension: maxDimension)
+        let healKey = HealPreviewKey(asset: asset, dimension: maxDimension, source: previewSource)
         let sourceMetadata = flatFieldProfile?.isEnabled == true
             ? metadata(for: asset.url)
             : ImageMetadata()
@@ -1822,11 +1841,14 @@ actor ImagePipeline {
             guard let renderStatus else { throw ImagePipelineError.renderFailed }
             return renderStatus.fallback("除尘读取", to: image)
         }
-        HealSpotRenderer.apply(pixelSpots, to: &tiles) {
+        for spot in pixelSpots {
+            try Task.checkCancellation()
             #if JNL_STORE_DIAGNOSTICS
             Self.beforeHealSpot?()
             #endif
-            return Task.isCancelled
+            guard HealSpotRenderer.apply(spot, to: &tiles, isCancelled: { Task.isCancelled }) else {
+                throw CancellationError()
+            }
         }
         try Task.checkCancellation()
         let patches = try tiles.patches(in: extent)
@@ -2681,6 +2703,7 @@ struct HealBufferUsage {
     var largestRead = 0
     var output = 0
     var retainedBytes = 0
+    var bitmapBatches = 0
     var patches = 0
     var peak: Int { working + max(largestRead, output) }
 }
@@ -2771,7 +2794,10 @@ private struct HealTiles: HealSurface {
                 include(target)
                 include(source)
             }
-            for span in HealSpotRenderer.repairedSpans(of: spot, within: bounds) {
+            let spans = HealSpotRenderer.repairedSpans(of: spot, within: bounds, isCancelled: { Task.isCancelled })
+            try Task.checkCancellation()
+            for (index, span) in spans.enumerated() {
+                if index.isMultiple(of: 8) { try Task.checkCancellation() }
                 for x in (span.minX / Self.side)...((span.maxX - 1) / Self.side) {
                     writes.insert(Tile(x, span.y / Self.side))
                 }
@@ -2978,15 +3004,38 @@ private struct HealTiles: HealSurface {
             let image = patch.transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))
             return [Self.patch(image, keys: targets, rect: bounds, usage: &usage)]
         }
+        typealias Batch = (keys: [Tile], rect: PixelRect)
+        var batches: [Batch] = []
+        try Self.batches(targets, bounds: bounds) { batches.append(($0, $1)) }
+        usage.bitmapBatches = batches.count
+        guard let first = batches.first else { return [] }
+        let union = batches.dropFirst().reduce(first.rect) { $0.union($1.rect) }
+        // Separate texture coordinates can round a bilinear weight one step
+        // apart after a warp. On a superwhite edge that exceeds one 8-bit level.
+        // Share a texture for adjacent HDR or translucent patches without
+        // adding padding or changing standard opaque scans.
+        let pack = batches.count > 1 && max(union.width, union.height) <= 16_384
+            && union.width * union.height <= 1_024 * 1_024
+            && union.width * union.height == batches.reduce(0, { $0 + $1.rect.width * $1.rect.height })
+            && pixels.prefix(targets.count * Self.area).contains {
+                // Unused pixels in partial edge tiles are zero.
+                ($0.w != 1 && $0 != .zero) || $0.x > 1 || $0.y > 1 || $0.z > 1
+            }
         var result = [HealPatch]()
-        try Self.batches(targets, bounds: bounds) { keys, rect in
+        let groups = pack ? [batches[...]] : batches.indices.map { batches[$0...$0] }
+        for group in groups {
+            try Task.checkCancellation()
+            let (keys, rect) = pack ? (targets, union) : group[group.startIndex]
             let rowBytes = rect.width * Self.pixelBytes
             var buffer = Data(count: rowBytes * rect.height)
-            buffer.withUnsafeMutableBytes { bytes in
+            try buffer.withUnsafeMutableBytes { bytes in
                 let output = bytes.bindMemory(to: Pixel.self)
-                pixels.withUnsafeBufferPointer { input in
-                    Self.rows(keys, rect: rect, offsets: offsets) { page, bitmap, count in
-                        (output.baseAddress! + bitmap).update(from: input.baseAddress! + page, count: count)
+                try pixels.withUnsafeBufferPointer { input in
+                    for part in group {
+                        try Task.checkCancellation()
+                        Self.rows(part.keys, rect: rect, offsets: offsets) { page, bitmap, count in
+                            (output.baseAddress! + bitmap).update(from: input.baseAddress! + page, count: count)
+                        }
                     }
                 }
             }

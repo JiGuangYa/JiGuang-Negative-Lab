@@ -486,8 +486,8 @@ struct InspectorView: View {
 
     private var densityCalibrationPanel: some View {
         let calibration = store.selectedAsset?.adjustments.densityCalibration
-        let flatFieldRevision = store.activeFlatFieldRevision
         let profile = store.activeDensityProfile
+        let twoPoint = profile?.usesManualBase == true && profile?.usesManualMaximumDensity == true
         let statistics = store.filmAnalysis?.densityStatistics
         return VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
@@ -528,14 +528,14 @@ struct InspectorView: View {
             HStack(spacing: 8) {
                 densityBaseStatus(profile?.filmBaseOrigin)
                 densityMaximumStatus(
-                    isManual: calibration?.maximumDensityReference(for: flatFieldRevision) != nil,
+                    isManual: profile?.usesManualMaximumDensity == true,
                     source: statistics?.maximumDensitySource
                 )
                 Spacer()
-                Text(calibration?.hasTwoPointCalibration(for: flatFieldRevision) == true ? "双锚点" : "自动补全")
+                Text(twoPoint ? "双锚点" : "自动补全")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(
-                        calibration?.hasTwoPointCalibration(for: flatFieldRevision) == true
+                        twoPoint
                             ? AppTheme.success
                             : AppTheme.tertiaryLabel
                     )
@@ -567,7 +567,7 @@ struct InspectorView: View {
                     .foregroundStyle(AppTheme.tertiaryLabel)
             }
 
-            if calibration?.hasAnyManualReference(for: flatFieldRevision) == true {
+            if calibration?.hasAnyManualReference(for: store.activeFlatFieldRevision) == true {
                 HStack(spacing: 6) {
                     Button("同步到本卷 \(store.selectedAssetRoll?.assets.count ?? 0) 张") {
                         store.synchronizeDensityCalibrationToCurrentRoll()
@@ -588,7 +588,8 @@ struct InspectorView: View {
 
             colorChartSection(calibration)
 
-            if store.densityReferencesNeedFlatFieldResampling {
+            if store.densityReferencesNeedFlatFieldResampling,
+               profile?.usesManualBase != true, profile?.usesManualMaximumDensity != true {
                 Label(
                     store.flatFieldRowFixNeedsResampling
                         ? "平场方向已更正，旧 Dmin/Dmax 需要重新取样，当前使用自动参考"

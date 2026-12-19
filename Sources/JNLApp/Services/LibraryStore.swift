@@ -245,8 +245,16 @@ final class LibraryStore {
     }
     var previewImage: NSImage? {
         // Any new or cleared preview supersedes a sharper zoom render.
-        didSet { if previewImage !== oldValue { clearDetailPreview() } }
+        didSet {
+            if previewImage !== oldValue { clearDetailPreview() }
+            if previewImage == nil {
+                previewMissingStep = nil
+                previewAnalysisSource = nil
+            }
+        }
     }
+    private(set) var previewMissingStep: String?
+    private var previewAnalysisSource: PreviewSourceIdentity?
     /// The photo `previewImage` shows. After a selection change the previous
     /// photo's preview stays up until the new one has rendered.
     private(set) var previewAssetID: UUID?
@@ -270,6 +278,7 @@ final class LibraryStore {
     var metadata = ImageMetadata()
     var filmBase = FilmBaseColor.fallback
     var filmAnalysis: FilmAnalysis?
+    // Original comparison replaces the image but keeps the development analysis.
     private var previewAnalysisIsTemporary = false
     private var renderedAperture: NormalizedRect?
     var showFilmAnalysisOverlay = false
@@ -613,7 +622,7 @@ final class LibraryStore {
         return DensityDevelopmentProfile(
             analysis: filmAnalysis,
             calibration: selectedAsset.adjustments.densityCalibration,
-            sourceFlatFieldRevision: activeFlatFieldRevision,
+            sourceFlatFieldRevision: filmAnalysis.sourceFlatFieldRevision,
             rollReference: renderedRollDensityReference(for: selectedAsset)
         )
     }
@@ -3505,6 +3514,8 @@ final class LibraryStore {
             }
             previewImage = NSImage(cgImage: frame.image, size: .zero)
             previewAssetID = asset.id
+            previewMissingStep = frame.missingStep
+            previewAnalysisSource = frame.analysisSource
             isAwaitingRelinkPreview = false
             previewOrientation = FrameOrientation(renderAsset.adjustments)
             renderedPreviewGeometry = PreviewRenderGeometry(
@@ -5904,7 +5915,13 @@ extension LibraryStore {
         let sourceCenters = displayCenters.map { mapper.sourcePoint(forDisplayPoint: $0) }
         let flatField = flatFieldProfile(for: asset)
         let flatFieldRevision = flatField?.effectiveRenderRevision
-        guard let anchors = colorChartAnchors(for: asset) else {
+        guard previewMissingStep == nil, let source = previewAnalysisSource,
+              let analysis = filmAnalysis, analysis.densityStatistics != nil,
+              analysis.sourceFlatFieldRevision == flatFieldRevision else {
+            showingError = ImagePipelineError.colorCheckerPreviewChanged.localizedDescription
+            return
+        }
+        guard let anchors = colorChartAnchors(for: asset, analysis: analysis) else {
             showingError = Self.colorCheckerMessage(for: ColorCheckerCalibrationError.invalidSamples)
             return
         }
@@ -5920,10 +5937,11 @@ extension LibraryStore {
                 let sampled = try await pipeline.sampleLinearPatches(
                     for: asset,
                     at: sourceCenters,
+                    matching: source,
                     flatFieldProfile: flatField
                 )
-                guard sampled.flatFieldRevision == flatFieldRevision else {
-                    throw ImagePipelineError.flatFieldSourceSetChanged
+                guard sampled.flatFieldRevision == analysis.sourceFlatFieldRevision else {
+                    throw ImagePipelineError.colorCheckerPreviewChanged
                 }
                 // About a thousand renders of 24 patches: keep it off the
                 // main actor.
@@ -5940,9 +5958,13 @@ extension LibraryStore {
                 isCalibratingColorChecker = false
                 guard !Task.isCancelled,
                       spatialEditingMode == .colorChecker,
-                      selectedAssetID == asset.id, selectedAsset?.url == asset.url,
-                      flatFieldProfile(for: asset)?.effectiveRenderRevision == flatFieldRevision
+                      selectedAssetID == asset.id, let current = selectedAsset
                 else { return }
+                guard previewAnalysisSource == source, PreviewSourceIdentity(current) == source,
+                      previewMissingStep == nil, filmAnalysis == analysis,
+                      flatFieldProfile(for: current)?.effectiveRenderRevision == sampled.flatFieldRevision else {
+                    throw ImagePipelineError.colorCheckerPreviewChanged
+                }
                 storeColorChart(result, for: asset.id)
                 spatialEditingMode = .none
             } catch {
@@ -5958,14 +5980,14 @@ extension LibraryStore {
 
     /// The Dmin/Dmax anchors a chart is fitted against: the frame's own,
     /// ignoring any existing chart calibration.
-    private func colorChartAnchors(for asset: FilmAsset) -> DensityDevelopmentProfile? {
-        guard let analysis = (asset.id == selectedAssetID ? filmAnalysis : nil) ?? asset.filmAnalysis else { return nil }
+    private func colorChartAnchors(for asset: FilmAsset, analysis: FilmAnalysis) -> DensityDevelopmentProfile? {
+        guard analysis.sourceFlatFieldRevision == flatFieldProfile(for: asset)?.effectiveRenderRevision else { return nil }
         let anchors = DensityDevelopmentProfile(
             analysis: analysis,
             calibration: asset.adjustments.densityCalibration?.settingColorChart(
                 matrix: nil, channelSlope: nil, strength: nil, fit: nil
             ),
-            sourceFlatFieldRevision: flatFieldProfile(for: asset)?.effectiveRenderRevision,
+            sourceFlatFieldRevision: analysis.sourceFlatFieldRevision,
             rollReference: rollDensityReference(for: asset)
         )
         return anchors.isValid ? anchors : nil
@@ -5974,7 +5996,9 @@ extension LibraryStore {
     /// Solves and stores the calibration for `id` from 24 linear samples in
     /// chart order. Dmin/Dmax stay automatic or manual as they were.
     func applyColorCheckerSamples(_ samples: [RGBValue], to id: FilmAsset.ID) throws {
-        guard let asset = asset(withID: id), let anchors = colorChartAnchors(for: asset) else {
+        guard let asset = asset(withID: id),
+              let analysis = (id == selectedAssetID ? filmAnalysis : nil) ?? asset.filmAnalysis,
+              let anchors = colorChartAnchors(for: asset, analysis: analysis) else {
             throw ColorCheckerCalibrationError.invalidSamples
         }
         let result = try ColorCheckerCalibrator.solve(
@@ -6163,13 +6187,20 @@ extension LibraryStore {
         healSourceTasks[request] = Task { [weak self] in
             guard let self else { return }
             defer { healSourceTasks[request] = nil }
-            let suggested = try? await pipeline.suggestHealSource(
-                for: asset,
-                spot: spot,
-                otherSpots: existing,
-                flatFieldProfile: flatField,
-                allowedArea: area
-            )
+            let suggested: NormalizedPoint?
+            do {
+                suggested = try await pipeline.suggestHealSource(
+                    for: asset, spot: spot, otherSpots: existing, flatFieldProfile: flatField, allowedArea: area
+                )
+                try Task.checkCancellation()
+            } catch {
+                pendingHealSpots.removeAll { $0.id == spot.id }
+                guard !(error is CancellationError), !Task.isCancelled,
+                      selectedAssetID == asset.id, selectedAsset?.url == asset.url,
+                      selectedAsset?.sourceCrop == asset.sourceCrop else { return }
+                statusMessage = "除尘读取失败，请重试"
+                return
+            }
             // Undo/redo and switching photos clear pending clicks
             // (`cancelDustTasks`); such a click is gone and must not come
             // back, nor register an undo step that would clear Redo.
@@ -6256,13 +6287,18 @@ extension LibraryStore {
         healSourceTasks[request] = Task { [weak self] in
             guard let self else { return }
             defer { healSourceTasks[request] = nil }
-            let suggested = try? await pipeline.suggestHealSource(
-                for: asset,
-                spot: spot,
-                otherSpots: others,
-                flatFieldProfile: flatField,
-                allowedArea: area
-            )
+            let suggested: NormalizedPoint?
+            do {
+                suggested = try await pipeline.suggestHealSource(
+                    for: asset, spot: spot, otherSpots: others, flatFieldProfile: flatField, allowedArea: area
+                )
+            } catch {
+                guard !(error is CancellationError), !Task.isCancelled,
+                      selectedAssetID == asset.id, selectedAsset?.url == asset.url,
+                      selectedAsset?.sourceCrop == asset.sourceCrop, selectedHealSpot == spot else { return }
+                statusMessage = "除尘读取失败，请重试"
+                return
+            }
             guard !Task.isCancelled, selectedAssetID == asset.id,
                   selectedAsset?.url == asset.url, selectedAsset?.sourceCrop == asset.sourceCrop else { return }
             guard let suggested else {
