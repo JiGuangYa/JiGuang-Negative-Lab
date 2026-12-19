@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.23.0 — 未发布
+## 0.23.0 — 2026-12-19
 
 评审报告见 [docs/reviews/2026-12-19-dust-memory-library-safety-review.md](docs/reviews/2026-12-19-dust-memory-library-safety-review.md)。
 
