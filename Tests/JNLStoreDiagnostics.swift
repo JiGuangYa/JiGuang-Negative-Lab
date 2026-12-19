@@ -41,6 +41,9 @@ struct JNLStoreDiagnostics {
         setenv("JNL_DEFAULTS_SUITE", defaultsSuite, 1)
         defer { UserDefaults.standard.removePersistentDomain(forName: defaultsSuite) }
         try require(AppDefaults.store !== UserDefaults.standard, "诊断必须使用隔离的偏好设置域")
+        try await checkLibraryLock(root: root, image: images[0])
+        try await checkBackupWarning(root: root, image: images[0])
+        try await checkSideFileProtection(root: root, image: images[0])
         try await checkRAWOrientationPolicy(root: root, image: images[0])
         try await checkRAWImport(root: root)
         try await checkRAWSensorFlatField(root: root)
@@ -733,6 +736,7 @@ struct JNLStoreDiagnostics {
         try require(preserved.count == 1, "恢复前应保留原图库副本")
         let restored = try JSONDecoder().decode([FilmRoll].self, from: Data(contentsOf: brokenLibrary))
         try require(restored.first?.assets.count == ids.count, "恢复的图库未写回")
+        try requireLibraryLocked(brokenLibrary)
         try require(!recoveringUndo.canUndo, "从备份恢复后不应保留旧图库的撤销记录")
         print("✓ 损坏图库写保护、保留原文件并可从备份恢复")
 
@@ -1337,6 +1341,210 @@ struct JNLStoreDiagnostics {
     }
 
     @MainActor
+    private static func closeForRestart(_ store: inout LibraryStore?) async throws {
+        let closed = { [weak store] in store == nil }
+        store = nil
+        try await waitUntil("重启前关闭原图库", closed)
+    }
+
+    private static func requireLibraryLocked(_ library: URL) throws {
+        let fd = open(library.appendingPathExtension("lock").path, O_RDONLY)
+        try require(fd >= 0, "缺少图库旁的锁文件")
+        defer { close(fd) }
+        try require(flock(fd, LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK, "替换图库后不应丢锁")
+    }
+
+    @MainActor
+    private static func checkLibraryLock(root: URL, image: URL) async throws {
+        let folder = root.appendingPathComponent("single-writer")
+        let manager = FileManager.default
+        let asset = FilmAsset(url: image)
+        let look = try sampleLook()
+        let preset = DevelopmentPreset(name: "原预设", adjustments: asset.adjustments.reusablePresetAdjustments)
+        var owner: LibraryStore? = try await openLibrary(at: folder, assets: [asset], looks: [look], presets: [preset])
+        try await waitUntil("首个图库打开") { owner?.previewImage != nil && owner?.isRendering == false }
+        try require(owner?.flushPendingSave() == true, "首个图库应能保存")
+        let backup = folder.appendingPathComponent("library.backup.json")
+        try manager.removeItem(at: backup)
+        let queue = folder.appendingPathComponent("queue.json")
+        let destination = folder.appendingPathComponent("queued.jpg")
+        let job = ExportJob(asset: asset, destinationURL: destination, recipe: .standardJPEG)
+        let running = ExportJob(
+            asset: asset, destinationURL: folder.appendingPathComponent("running.jpg"), recipe: .standardJPEG,
+            status: .running, startedAt: .now
+        )
+        let staging = folder.appendingPathComponent(".jnl-export-\(running.id.uuidString)-image.jpg")
+        let incomplete = Data("still rendering".utf8)
+        try incomplete.write(to: staging)
+        try JSONEncoder().encode(ExportQueueDocument(jobs: [job, running])).write(to: queue)
+        try JSONEncoder().encode(FilmStripTemplateDocument(templates: []))
+            .write(to: folder.appendingPathComponent("templates.json"))
+        let input = folder.appendingPathComponent("incoming.json")
+        var imported = preset
+        imported.name = "新预设"
+        try JSONEncoder().encode(DevelopmentPresetDocument(presets: [imported])).write(to: input)
+        let names = ["library.json", "presets.json", "templates.json", "looks.json", "queue.json"]
+        let original = try names.map { try Data(contentsOf: folder.appendingPathComponent($0)) }
+
+        let reader = LibraryStore()
+        try await waitUntil("第二个图库打开") { reader.previewImage != nil && !reader.isRendering }
+        try require(reader.exportJobs.first?.id == job.id && reader.customColorLooks.first == look, "只读仍应加载侧文件")
+        reader.presentLibraryRecovery()
+        reader.startNewLibraryAfterLoadFailure()
+        reader.restoreLibraryFromBackup()
+        reader.setRating(5)
+        reader.deleteColorLook(look)
+        reader.deleteDevelopmentPreset(preset)
+        reader.importDevelopmentPresets(from: [input])
+        try reader.saveFilmStripTemplate(
+            named: "只读", axis: .horizontal, frames: FilmStripLayout.equalFrames(axis: .horizontal, count: 3)
+        )
+        reader.exportRecipe = .archivalTIFF
+        try require(reader.flushPendingSave(), "只读侧文件不应触发补写失败")
+        for (name, bytes) in zip(names, original) {
+            let saved = try Data(contentsOf: folder.appendingPathComponent(name))
+            try require(saved == bytes, "第二个窗口改写了 \(name)")
+        }
+        try require(reader.isLibraryWriteProtected && reader.libraryLockMessage?.contains("另一个 JNL") == true
+                    && !reader.canRecoverLibrary && reader.libraryLoadFailure == nil
+                    && reader.hasUnsavedReadOnlyChanges, "锁冲突不应进入损坏图库的恢复流程")
+        let untouched = try Data(contentsOf: staging)
+        try require(reader.exportQueueWriteProtection != nil && reader.exportJobs.last?.status == .running
+                    && untouched == incomplete, "只读窗口不应恢复另一进程的任务或删除其临时文件")
+        try require(reader.exportJobs.first?.status == .queued && !manager.fileExists(atPath: destination.path)
+                    && !manager.fileExists(atPath: backup.path), "只读窗口不应启动导出或刷新备份")
+        owner?.setRating(3)
+        try require(owner?.flushPendingSave() == true, "首个窗口保存失败")
+        let written = try savedAssets(in: folder)
+        try require(written.first?.rating == 3, "首个窗口的评分未写入")
+        try await closeForRestart(&owner)
+        try manager.removeItem(at: queue)
+        let reopened = LibraryStore()
+        try await waitUntil("释放锁后重开") { reopened.selectedAssetID == asset.id }
+        reopened.setRating(4)
+        try require(!reopened.isLibraryWriteProtected && reopened.flushPendingSave(), "释放锁后应可写")
+        let updated = try savedAssets(in: folder)
+        try require(updated.first?.rating == 4, "重开后修改未写入")
+        print("✓ 同一图库只允许一个写入者，另一窗口不写图库、备份或四个侧文件，不启动导出；关闭后可重开保存")
+
+        for code in [ENOTSUP, EOPNOTSUPP] {
+            let volume = root.appendingPathComponent("no-flock-\(code)")
+            let unsupported = try await LibraryWriter.$simulatedLockError.withValue(code) {
+                try await openLibrary(at: volume, assets: [asset])
+            }
+            unsupported.setRating(1)
+            try require(unsupported.flushPendingSave(), "不支持文件锁时保存失败")
+            let photos = try savedAssets(in: volume)
+            try require(unsupported.showingError == nil && !unsupported.isLibraryWriteProtected
+                        && photos.first?.rating == 1, "不支持文件锁时应无提示地正常保存")
+        }
+        print("✓ 模拟 flock 返回 ENOTSUP 和 EOPNOTSUPP 时，图库照常写入且没有提示")
+    }
+
+    @MainActor
+    private static func checkBackupWarning(root: URL, image: URL) async throws {
+        let folder = root.appendingPathComponent("backup-warning")
+        let manager = FileManager.default
+        let backup = folder.appendingPathComponent("library.backup.json")
+        // A directory with a fresh mtime is neither a backup nor a writable file.
+        try manager.createDirectory(at: backup, withIntermediateDirectories: true)
+        let store = try await openLibrary(at: folder, assets: [FilmAsset(url: image)])
+        try require(store.flushPendingSave(), "备份失败不应阻断打开图库")
+        try await waitUntil("启动时报告备份失败", timeout: .seconds(2)) { store.backupStatus.warning != nil }
+        try require(store.backupStatus.warning?.contains("备份") == true && store.backupStatus.date == nil,
+                    "备份失败应提示且不能把目录日期当作最近备份")
+        store.backupStatus.warning = nil
+        store.setRating(2)
+        try require(store.flushPendingSave(), "备份失败不应阻断图库写入")
+        let saved = try savedAssets(in: folder)
+        try require(saved.first?.rating == 2, "备份失败时评分仍应落盘")
+        try manager.removeItem(at: backup)
+        store.setRating(4)
+        try await waitUntil("后台重试备份并更新日期") { store.backupStatus.date != nil }
+        let written = try Data(contentsOf: folder.appendingPathComponent("library.json"))
+        let copy = try Data(contentsOf: backup)
+        let modified = try manager.attributesOfItem(atPath: backup.path)[.modificationDate] as? Date
+        try require(copy == written && store.backupStatus.date == modified && store.backupStatus.warning == nil,
+                    "备份恢复后应显示实际修改日期，同一会话不重复提示")
+        try manager.removeItem(at: backup)
+        try manager.createDirectory(at: backup, withIntermediateDirectories: false)
+        store.setRating(5)
+        try require(store.flushPendingSave(), "再次备份失败不应阻断退出")
+        try await waitUntil("备份消失后清空日期") { store.backupStatus.date == nil }
+        try require(store.backupStatus.warning == nil, "同一会话再次备份失败不应重复提示")
+        print("✓ 备份写入失败只提示一次，图库照常保存，恢复后备份内容和设置中的时间与磁盘一致")
+    }
+
+    @MainActor
+    private static func checkSideFileProtection(root: URL, image: URL) async throws {
+        let manager = FileManager.default
+        let encoder = JSONEncoder()
+        let asset = FilmAsset(url: image)
+        let preset = DevelopmentPreset(name: "测试导入", adjustments: asset.adjustments.reusablePresetAdjustments)
+        let input = root.appendingPathComponent("import-preset.json")
+        try encoder.encode(DevelopmentPresetDocument(presets: [preset])).write(to: input)
+        let look = try sampleLook()
+        for partial in [false, true] {
+            let folder = root.appendingPathComponent(partial ? "partial-catalog" : "damaged-side-files")
+            let side = folder.appendingPathComponent("side")
+            let library = folder.appendingPathComponent("library.json")
+            try manager.createDirectory(at: side, withIntermediateDirectories: true)
+            configureEnvironment(root: side, library: library)
+            try encoder.encode([FilmRoll(name: "可写", assets: [asset])]).write(to: library)
+            var originals = ["looks.json": Data("bad looks".utf8)]
+            if partial {
+                let catalog = try encoder.encode(ColorLookDocument(looks: [look]))
+                var json = try JSONSerialization.jsonObject(with: catalog) as! [String: Any]
+                var looks = json["looks"] as! [[String: Any]]
+                looks.append([:])
+                json["looks"] = looks
+                originals["looks.json"] = try JSONSerialization.data(withJSONObject: json)
+            } else {
+                for name in ["presets.json", "templates.json", "queue.json"] {
+                    originals[name] = Data("bad \(name)".utf8)
+                }
+            }
+            for (name, bytes) in originals { try bytes.write(to: side.appendingPathComponent(name)) }
+            try manager.setAttributes([.posixPermissions: 0o555], ofItemAtPath: side.path)
+            defer { try? manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: side.path) }
+            let store = LibraryStore()
+            try await waitUntil("载入无法另存的侧文件") { store.selectedAssetID == asset.id }
+            let warning = store.showingError ?? ""
+            try require((store.exportQueueWriteProtection != nil) == !partial, "应只保护无法另存的队列")
+            let names = try manager.contentsOfDirectory(atPath: side.path)
+            try require(!names.contains(where: { $0.contains(".damaged-") }), "副本应确实无法保存")
+            try require(!store.isLibraryWriteProtected && store.customColorLooks.count == (partial ? 1 : 0),
+                        "侧文件损坏不应锁定图库或丢弃可用 LUT")
+            // Restoring permission must not make the next edit overwrite the only copy.
+            try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: side.path)
+            store.importDevelopmentPresets(from: [input])
+            try store.saveFilmStripTemplate(
+                named: "诊断模板", axis: .horizontal, frames: FilmStripLayout.equalFrames(axis: .horizontal, count: 3)
+            )
+            store.deleteColorLook(look)
+            store.exportRecipe = .archivalTIFF
+            store.setRating(5)
+            try require(store.flushPendingSave() && store.flushPendingSave(), "有意跳过只读文件不应阻止退出")
+            let saved = try savedAssets(in: folder)
+            try require(saved.first?.rating == 5, "图库本身仍应保存")
+            for name in originals.keys.sorted() {
+                let bytes = try Data(contentsOf: side.appendingPathComponent(name))
+                try require(bytes == originals[name], "唯一的原文件被改写：\(name)")
+                try require(warning.contains(name) && warning.contains("副本") && warning.contains("不会保存"),
+                            "提示应说明 \(name) 读取及副本保存失败，修改不会保存：\(warning)")
+            }
+            if partial {
+                let saved = try savedPresets(in: side)
+                let queue = try queueOnDisk(side)
+                let templates = try Data(contentsOf: side.appendingPathComponent("templates.json"))
+                try require(saved.first?.name == preset.name && queue.lastRecipe == .archivalTIFF && !templates.isEmpty,
+                            "只有无法保全的 LUT 目录应只读")
+            }
+        }
+        print("✓ 四种侧文件及部分损坏的 LUT 无法另存时保留原字节、逐项提示，不阻止退出或其他文件保存")
+    }
+
+    @MainActor
     private static func checkSideFileRetries(root: URL) async throws {
         let folder = root.appendingPathComponent("side-retry")
         let input = try writeSampleNegative(to: root.appendingPathComponent("side.png"))
@@ -1752,6 +1960,7 @@ struct JNLStoreDiagnostics {
         let empty = try savedAssets(in: broken)
         let preserved = try Data(contentsOf: originalBackup)
         try require(empty.isEmpty && preserved == saved, "新建图库必须同步落盘并保留旧备份")
+        try requireLibraryLocked(damaged)
         print("✓ 后台失败后重试与每日备份一致，新建图库保留旧备份")
     }
 
@@ -2014,7 +2223,7 @@ struct JNLStoreDiagnostics {
         ])).write(to: migrationRoot.appendingPathComponent("queue.json"))
         configureEnvironment(root: migrationRoot, library: library)
 
-        let store = LibraryStore()
+        var store: LibraryStore! = LibraryStore()
         try await waitUntil("旧平场迁移", timeout: .seconds(60)) { store.showingError != nil }
         try require(store.rolls.first?.flatFieldProfile == upright, "载入时应把旧平场翻正并升到新版本")
         let measuredNow = try requireValue(store.asset(id: measured.id), "缺少照片")
@@ -2061,6 +2270,7 @@ struct JNLStoreDiagnostics {
         try require(written.first?.flatFieldProfile == upright, "迁移后的平场应写回图库")
 
         // Loading the migrated library again changes nothing and says nothing.
+        try await closeForRestart(&store)
         let reloaded = LibraryStore()
         try await waitUntil("再次载入", timeout: .seconds(60)) {
             reloaded.rolls.count == 1 && reloaded.previewImage != nil && !reloaded.isRendering
@@ -2298,7 +2508,7 @@ struct JNLStoreDiagnostics {
             let stem = (name as NSString).deletingPathExtension + ".damaged-"
             return try fileManager.contentsOfDirectory(atPath: saveRoot.path).filter { $0.hasPrefix(stem) }
         }
-        var store = LibraryStore()
+        var store: LibraryStore! = LibraryStore()
         try await waitUntil("保存图库载入") {
             store.rolls.count == 1 && store.selectedAssetID != nil && store.previewImage != nil && !store.isRendering
         }
@@ -2353,6 +2563,7 @@ struct JNLStoreDiagnostics {
 
         // The unreadable files are still there (nothing saved those lists),
         // and a second launch does not pile up more copies.
+        try await closeForRestart(&store)
         store = LibraryStore()
         try await waitUntil("保存图库再次载入") { store.rolls.count == 1 && store.selectedAssetID != nil }
         for name in sideFiles {
@@ -3028,7 +3239,7 @@ struct JNLStoreDiagnostics {
     private static func checkUnmarkedExportRecovery(root: URL) async throws {
         let folder = root.appendingPathComponent("unmarked-export", isDirectory: true)
         let queue = folder.appendingPathComponent("queue.json")
-        let store = try await exportStore(in: folder)
+        var store: LibraryStore! = try await exportStore(in: folder)
         ExportFile.$markerWriteError.withValue(ENOTSUP) {
             store.exportSelection()
             store.enqueueExportDraft()
@@ -3041,6 +3252,7 @@ struct JNLStoreDiagnostics {
         let original = try Data(contentsOf: running.destinationURL)
         try require(!original.isEmpty && !ExportFile.wasCommitted(running), "测试成品应无归属标记")
         // Replay a crash between publishing the image and saving completion.
+        try await closeForRestart(&store)
         try interrupted.write(to: queue, options: .atomic)
         let restored = LibraryStore()
         try await waitUntil("无标记成品重启恢复") { restored.exportJobs.first?.status.isFinished == true }

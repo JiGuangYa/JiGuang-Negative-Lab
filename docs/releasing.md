@@ -80,15 +80,32 @@ The resulting archive is still ad-hoc signed. A future public distribution proce
 ## Publishing an update
 
 Installed copies (0.19.0 and later) update themselves from
-`https://apps.jiguang.fun/updates/negative-lab/update.json`. After packaging:
+`https://apps.jiguang.fun/updates/negative-lab/update.json`. After packaging,
+keep the generated `.sha256` beside the zip and run the local checks first.
+
+```bash
+./scripts/publish-update.sh --check-only [release-notes.txt]
+```
+
+This requires a matching SHA-256 for that exact zip, verifies the unpacked app's
+code signature and checks that the app in `Build/` and the archived copy agree
+on `VERSION` and `CFBundleVersion`. The local `v<VERSION>` tag must resolve to a
+commit. Its build, computed with `git rev-list --count "refs/tags/v${version}^{commit}"`
+using the version from `VERSION`, must equal the packaged build. If they differ,
+check that HEAD was at the tag during packaging and rebuild from that commit.
+Commit counts can coincide on different branches, so keep verifying the full
+commit SHA in the tagged-release steps below.
+
+The last local check compares the login keychain's Ed25519 public key with
+`UpdateConfiguration.publicKey`. Check-only mode stops here without contacting
+the server, signing an archive, uploading files or changing the website repository.
+To publish the reviewed update, run the command without the flag.
 
 ```bash
 ./scripts/publish-update.sh [release-notes.txt]
 ```
 
-It checks that the zip holds the build just packaged with an intact signature,
-that the `v<VERSION>` tag exists, that the login keychain's Ed25519 key matches
-`UpdateConfiguration.publicKey`, and that the build is higher than the published
+This repeats all local checks and requires a higher build than the published
 one. It then signs the zip, uploads it as
 `JiGuang-Negative-Lab-<version>-<build>.zip` to
 `root@64.81.112.34:/var/www/updates/negative-lab/`, renames `update.json` into

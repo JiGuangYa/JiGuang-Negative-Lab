@@ -48,14 +48,15 @@
 ```bash
 git tag -a v0.19.0 -m "JiGuang Negative Lab 0.19.0"
 ./scripts/package-release.sh
+./scripts/publish-update.sh --check-only [release-notes.txt]
 ./scripts/publish-update.sh [release-notes.txt]
 ```
 
 `publish-update.sh` 依次：
 
-1. 确认 `Build/JiGuang-Negative-Lab-<版本>-macOS.zip` 正是刚打包的 `Build/JiGuang Negative Lab.app` 那个版本与 build（有 `.sha256` 时一并核对），且代码签名完整；
-2. 确认 `v<版本>` 标签存在，带测试版本号的包因此发不出去；
-3. 确认钥匙串里的公钥与 `UpdateConfiguration.publicKey` 一致；
+1. 要求 `Build/JiGuang-Negative-Lab-<版本>-macOS.zip` 旁有打包生成的 `.sha256` 且校验通过，核对压缩包内应用与 `Build/JiGuang Negative Lab.app` 的版本、build 和 `VERSION`，验证包内应用的代码签名。
+2. 确认本地 `v<版本>` 标签指向的提交按 `git rev-list --count` 计算出的 build 与成品一致。
+3. 确认钥匙串里的公钥与 `UpdateConfiguration.publicKey` 一致。加 `--check-only` 时到此退出，全程离线。正式发布会重新执行以上核对。
 4. 确认要发布的 build 大于服务器上已发布的 build；
 5. 用 `scripts/update-signing.swift` 签名，用 `plutil` 生成 `update.json`；
 6. 先把 zip 以 `JiGuang-Negative-Lab-<版本>-<build>.zip` 上传，再把 `update.json` 以临时名上传后 `mv` 到正式名字，客户端不会读到指向尚未上传的 zip 的 manifest；
