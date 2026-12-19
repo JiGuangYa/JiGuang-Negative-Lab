@@ -196,6 +196,7 @@ $swift_compiler \
   -o "$diagnostics_dir/jnl-update-diagnostics"
 
 "$diagnostics_dir/jnl-update-diagnostics" "$project_dir"
+/bin/zsh "$project_dir/Tests/JNLPublishDiagnostics.sh"
 
 "$diagnostics_dir/jnl-store-diagnostics"
 

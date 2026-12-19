@@ -4,7 +4,7 @@ set -euo pipefail
 # Publishes the archive from package-release.sh as the update every installed
 # copy picks up. See docs/auto-update.md.
 #
-#   ./scripts/publish-update.sh [release-notes.txt]
+#   ./scripts/publish-update.sh [--check-only] [release-notes.txt]
 #
 # UPDATE_SSH_TARGET, UPDATE_REMOTE_DIR and UPDATE_FEED_URL point it elsewhere,
 # e.g. at the negative-lab-e2e test feed.
@@ -12,7 +12,8 @@ set -euo pipefail
 project_dir="${0:A:h:h}"
 app_name="JiGuang Negative Lab"
 app_path="$project_dir/Build/$app_name.app"
-notes_file="${1:-}"
+notes_file=""
+check_only=false
 ssh_target="${UPDATE_SSH_TARGET:-root@64.81.112.34}"
 remote_dir="${UPDATE_REMOTE_DIR:-/var/www/updates/negative-lab}"
 feed_url="${UPDATE_FEED_URL:-https://apps.jiguang.fun/updates/negative-lab/update.json}"
@@ -28,18 +29,32 @@ info_value() {
   /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist"
 }
 
+for argument in "$@"; do
+  case "$argument" in
+    --check-only) check_only=true ;;
+    -*) fail "未知参数：$argument" ;;
+    *)
+      [[ -z "$notes_file" ]] || fail "只能指定一个更新说明文件"
+      notes_file="$argument"
+      ;;
+  esac
+done
+
 [[ -d "$app_path" ]] || fail "缺少 $app_path；请先运行 ./scripts/package-release.sh"
 [[ -z "$notes_file" || -f "$notes_file" ]] || fail "找不到更新说明文件：$notes_file"
 [[ "$remote_dir" == /var/www/updates/?* && "$remote_dir" != *[[:space:]\'\"]* ]] \
   || fail "远端目录必须位于 /var/www/updates/ 下且不含空格或引号：$remote_dir"
 
-version="$(info_value "$app_path" CFBundleShortVersionString)"
+version="$(tr -d '[:space:]' < "$project_dir/VERSION")"
+[[ -n "$version" && "$(info_value "$app_path" CFBundleShortVersionString)" == "$version" ]] \
+  || fail "成品版本与 VERSION（$version）不一致；请核对打包时的提交"
 build="$(info_value "$app_path" CFBundleVersion)"
 minimum_system="$(info_value "$app_path" LSMinimumSystemVersion)"
 [[ "$build" == <-> ]] || fail "build 号不是整数：$build"
 zip_path="$project_dir/Build/JiGuang-Negative-Lab-$version-macOS.zip"
 archive_name="JiGuang-Negative-Lab-$version-$build.zip"
 [[ -f "$zip_path" ]] || fail "缺少 ${zip_path:t}；请先运行 ./scripts/package-release.sh"
+[[ -f "$zip_path.sha256" ]] || fail "缺少 ${zip_path:t}.sha256；请使用打包时生成的校验文件"
 
 work_dir=$(mktemp -d /tmp/jnl-publish-update.XXXXXX)
 cleanup() {
@@ -48,10 +63,11 @@ cleanup() {
 trap cleanup EXIT
 
 # 1. The zip holds exactly the build just packaged, with an intact signature.
-if [[ -f "$zip_path.sha256" ]]; then
-  (cd "${zip_path:h}" && /usr/bin/shasum -a 256 -c "${zip_path:t}.sha256" >/dev/null) \
-    || fail "${zip_path:t} 与它的 .sha256 不符"
-fi
+# A valid checksum for another file must not pass verification of this zip.
+checksum="$(<"$zip_path.sha256")"
+digest=$(/usr/bin/shasum -a 256 "$zip_path" | awk '{print $1}')
+[[ "$checksum" == "$digest *${zip_path:t}" || "$checksum" == "$digest  ${zip_path:t}" ]] \
+  || fail "${zip_path:t} 与它的 .sha256 不符"
 ditto -x -k "$zip_path" "$work_dir/unpacked"
 unpacked_apps=("$work_dir"/unpacked/*.app(N))
 (( ${#unpacked_apps} == 1 )) || fail "${zip_path:t} 里应当正好有一个 .app"
@@ -61,10 +77,16 @@ unpacked_app="${unpacked_apps[1]}"
   || fail "${zip_path:t} 不是刚打包的 $version (build $build)；请重新打包"
 codesign --verify --deep --strict "$unpacked_app" || fail "${zip_path:t} 里的应用签名不完整"
 
-# 2. Only tagged versions ship; a build packaged with APP_VERSION for a test
-# never reaches every device.
-git -C "$project_dir" rev-parse -q --verify "refs/tags/v$version" >/dev/null \
+# 2. Match build-app.sh's commit count at the tag, even if HEAD has moved.
+# A partial clone must not fetch missing objects during local checks.
+export GIT_NO_LAZY_FETCH=1
+tag_commit="refs/tags/v${version}^{commit}"
+git -C "$project_dir" rev-parse -q --verify "$tag_commit" >/dev/null \
   || fail "没有标签 v$version；请先给这个版本打标签"
+tag_build=$(git -C "$project_dir" rev-list --count "$tag_commit") \
+  || fail "无法计算标签 v$version 对应的 build"
+[[ "$build" == "$tag_build" ]] \
+  || fail "标签 v$version 对应 build $tag_build，成品为 build $build；打包时 HEAD 可能不在标签上，请在该标签对应的提交重新打包"
 
 # 3. A key other than the one compiled into the app would make every
 # installed copy refuse the update.
@@ -72,6 +94,11 @@ embedded_key="$(sed -n 's/.*static let publicKey = "\([^"]*\)".*/\1/p' "$config_
 signing_key="$(xcrun swift "$signing_script" public-key)"
 [[ -n "$embedded_key" && "$signing_key" == "$embedded_key" ]] \
   || fail "钥匙串里的签名密钥与 UpdateConfiguration.publicKey 不一致"
+
+if [[ "$check_only" == true ]]; then
+  print "✓ 本地核对通过：$app_name $version (build $build)，未连接服务器或上传"
+  exit 0
+fi
 
 # 4. Installed copies only take a higher build.
 published_build=0

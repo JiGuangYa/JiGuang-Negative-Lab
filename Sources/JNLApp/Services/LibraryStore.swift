@@ -325,6 +325,7 @@ final class LibraryStore {
         didSet {
             // Settings › 导出 edits must survive a quit without exporting.
             guard oldValue != exportRecipe, !isLoadingExportQueue else { return }
+            guard exportQueueWriteProtection == nil else { return }
             hasUnwrittenExportChanges = true
             exportRecipeSaveTask?.cancel()
             exportRecipeSaveTask = Task { [weak self] in
@@ -412,7 +413,7 @@ final class LibraryStore {
     /// last change. `flushPendingSave()` runs before the app terminates.
     @ObservationIgnored private var pendingSaveTask: Task<Void, Never>?
     @ObservationIgnored private var librarySaveGeneration: UInt64 = 0
-    @ObservationIgnored private lazy var libraryWriter = LibraryWriter(url: storage.library)
+    private let libraryWriter: LibraryWriter
     @ObservationIgnored private var lastLibraryChange = ContinuousClock.now
     @ObservationIgnored private var exportRecipeSaveTask: Task<Void, Never>?
     @ObservationIgnored private var hasUnwrittenExportChanges = false
@@ -422,8 +423,13 @@ final class LibraryStore {
         case templates = "分帧模板"
     }
     @ObservationIgnored private var unwrittenSideFiles: Set<SideFile> = []
-    /// Set when library.json could not be read; no save may overwrite it.
-    private(set) var isLibraryWriteProtected = false
+    // No safe copy exists. These files must never enter the retry set.
+    @ObservationIgnored private var protectedSideFiles: [URL: String] = [:]
+    var exportQueueWriteProtection: String? { libraryLockMessage ?? protectedSideFiles[storage.exportQueue] }
+    var libraryLockMessage: String? { libraryWriter.lockMessage }
+    var backupStatus: LibraryBackupStatus { libraryWriter.backupStatus }
+    var canRecoverLibrary: Bool { libraryRecoveryInfo != nil && libraryLockMessage == nil }
+    var isLibraryWriteProtected: Bool { libraryLockMessage != nil || libraryRecoveryInfo != nil }
     /// Edits were made while write-protected and will be lost on quit.
     private(set) var hasUnsavedReadOnlyChanges = false
     /// Edits not yet written to `library.json`: a save is pending, or the
@@ -476,6 +482,7 @@ final class LibraryStore {
     static let pasteGroupsDefaultsKey = "JNLPasteGroups"
 
     init() {
+        libraryWriter = LibraryWriter(url: storage.library)
         let defaults = AppDefaults.store
         if let raw = defaults.string(forKey: Self.sortOrderDefaultsKey),
            let order = AssetSortOrder(rawValue: raw) {
@@ -2381,6 +2388,10 @@ final class LibraryStore {
     }
 
     func importDevelopmentPresets(from urls: [URL]) {
+        if let reason = libraryLockMessage ?? protectedSideFiles[storage.developmentPresets] {
+            showingError = reason
+            return
+        }
         var staged = customDevelopmentPresets
         var importedCount = 0
         var missingLooks: [String] = []
@@ -2957,6 +2968,10 @@ final class LibraryStore {
     }
 
     func exportSelection() {
+        if let exportQueueWriteProtection {
+            showingError = exportQueueWriteProtection
+            return
+        }
         let assets = selectedAssets
         guard !assets.isEmpty, assets.allSatisfy({ !isSourceMissing($0) }) else { return }
 
@@ -3003,6 +3018,7 @@ final class LibraryStore {
     }
 
     func enqueueExportDraft() {
+        guard exportQueueWriteProtection == nil else { return }
         guard let folder = exportDestinationFolder, !exportDraftAssets.isEmpty else {
             showingError = "请先选择导出文件夹。"
             return
@@ -3235,7 +3251,7 @@ final class LibraryStore {
     }
 
     private func startExportQueueIfNeeded() {
-        guard !isExportQueuePausedForSave else { return }
+        guard exportQueueWriteProtection == nil, !isExportQueuePausedForSave else { return }
         guard exportQueueTask == nil, exportJobs.contains(where: { $0.status == .queued }) else { return }
         exportQueueTask = Task { [weak self] in
             await self?.runExportQueue()
@@ -4486,6 +4502,7 @@ final class LibraryStore {
     /// Each access recreates the parent folder, so a folder removed while
     /// the app runs comes back on the next save.
     private func prepared(_ url: URL) -> URL {
+        guard libraryLockMessage == nil else { return url }
         try? FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(),
             withIntermediateDirectories: true
@@ -4536,8 +4553,7 @@ final class LibraryStore {
             sortCustomDevelopmentPresets()
         } catch {
             customDevelopmentPresets = []
-            showingError = "显影预设读取失败：\(error.localizedDescription)"
-                + unreadableSideFileNote(url)
+            reportUnreadableSideFile(url, "显影预设读取失败：\(error.localizedDescription)")
         }
     }
 
@@ -4567,6 +4583,7 @@ final class LibraryStore {
     }
 
     private func saveDevelopmentPresets() {
+        guard libraryLockMessage == nil, protectedSideFiles[storage.developmentPresets] == nil else { return }
         unwrittenSideFiles.insert(.presets)
         retrySideFiles()
     }
@@ -4602,12 +4619,12 @@ final class LibraryStore {
             sortCustomFilmStripTemplates()
         } catch {
             customFilmStripTemplates = []
-            showingError = "分帧模板读取失败：\(error.localizedDescription)"
-                + unreadableSideFileNote(url)
+            reportUnreadableSideFile(url, "分帧模板读取失败：\(error.localizedDescription)")
         }
     }
 
     private func saveFilmStripTemplates() {
+        guard libraryLockMessage == nil, protectedSideFiles[storage.filmStripTemplates] == nil else { return }
         unwrittenSideFiles.insert(.templates)
         retrySideFiles()
     }
@@ -4636,18 +4653,16 @@ final class LibraryStore {
             if document.damagedLookCount > 0 {
                 // The next catalog save drops the unreadable entries; keep
                 // the file as it was.
-                let copy = preserveDamagedSideFile(url)
-                showingError = "LUT 目录中有 \(document.damagedLookCount) 个 LUT 已损坏，已跳过，其余 LUT 可正常使用。"
-                    + (copy.map { "原目录已另存为“\($0.lastPathComponent)”。" } ?? "")
+                reportUnreadableSideFile(url, "LUT 目录中有 \(document.damagedLookCount) 个 LUT 已损坏，已跳过，其余 LUT 可正常使用。")
             }
         } catch {
             customColorLooks = []
-            showingError = "LUT 目录读取失败：\(error.localizedDescription)"
-                + unreadableSideFileNote(url)
+            reportUnreadableSideFile(url, "LUT 目录读取失败：\(error.localizedDescription)")
         }
     }
 
     private func saveColorLooks() {
+        guard libraryLockMessage == nil, protectedSideFiles[storage.colorLooks] == nil else { return }
         unwrittenSideFiles.insert(.looks)
         retrySideFiles()
     }
@@ -4668,6 +4683,12 @@ final class LibraryStore {
             guard document.schemaVersion <= ExportQueueDocument.currentSchemaVersion else {
                 throw ExportQueueStoreError.unsupportedSchema(document.schemaVersion)
             }
+            // The other writer's running jobs and temporary files are live.
+            if libraryLockMessage != nil {
+                exportJobs = document.jobs
+                exportRecipe = document.lastRecipe.normalized
+                return
+            }
             ExportFile.removeStaleFiles(for: document.jobs)
             document.recoverInterruptedJobs(wasCommitted: ExportFile.wasCommitted)
             for index in document.jobs.indices {
@@ -4686,13 +4707,13 @@ final class LibraryStore {
         } catch {
             exportJobs = []
             exportRecipe = .standardJPEG
-            showingError = "导出队列读取失败：\(error.localizedDescription)"
-                + unreadableSideFileNote(url)
+            reportUnreadableSideFile(url, "导出队列读取失败：\(error.localizedDescription)")
         }
     }
 
     @discardableResult
     private func saveExportQueue() -> Bool {
+        guard exportQueueWriteProtection == nil else { return false }
         exportRecipeSaveTask?.cancel()
         exportRecipeSaveTask = nil
         if isExportQueuePausedForSave && !exportJobs.contains(where: { $0.status == .queued }) {
@@ -4705,7 +4726,12 @@ final class LibraryStore {
             return true
         } catch {
             hasUnwrittenExportChanges = true
-            showingError = "导出队列保存失败：\(error.localizedDescription)"
+            let message = "导出队列保存失败：\(error.localizedDescription)"
+            if isLoadingExportQueue, let previous = showingError {
+                showingError = previous + "\n\n" + message
+            } else {
+                showingError = message
+            }
             return false
         }
     }
@@ -4740,7 +4766,7 @@ final class LibraryStore {
             if upgradedAnything { saveLibrary() }
         } catch {
             rolls = []
-            isLibraryWriteProtected = true
+            guard libraryLockMessage == nil else { return }
             libraryRecoveryInfo = LibraryLoadFailure(
                 message: "“\(url.lastPathComponent)”可能已损坏、由更新版本的 JNL 写入，或磁盘暂时无法读取。原文件保持原样，未做任何修改；在你选择之前，JNL 不会保存图库。原片不受影响。\n\n（\(error.localizedDescription)）",
                 backupDate: decodableBackup()?.date
@@ -4765,6 +4791,7 @@ final class LibraryStore {
     /// Copies a partly readable side file (e.g. the LUT catalog) beside
     /// itself before a save rewrites it without the damaged entries.
     private func preserveDamagedSideFile(_ url: URL) -> URL? {
+        guard libraryLockMessage == nil else { return nil }
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyyMMdd-HHmmss"
         let destination = url.deletingLastPathComponent().appendingPathComponent(
@@ -4778,9 +4805,12 @@ final class LibraryStore {
         }
     }
 
-    /// A side file (presets, strip templates, LUT catalog, export queue)
-    /// that cannot be read starts out empty in memory, and the next save of
-    /// that list would replace it. Keep what is on disk beside it first.
+    private func reportUnreadableSideFile(_ url: URL, _ message: String) {
+        // Several files can fail during the same bootstrap.
+        let note = libraryLockMessage == nil ? unreadableSideFileNote(url) : ""
+        showingError = [showingError, message + note].compactMap { $0 }.joined(separator: "\n\n")
+    }
+
     private func unreadableSideFileNote(_ url: URL) -> String {
         // One copy is enough while the same unreadable file stays in place.
         let folder = url.deletingLastPathComponent()
@@ -4793,7 +4823,11 @@ final class LibraryStore {
                 return ((try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber) == size
                     && FileManager.default.contentsEqual(atPath: path, andPath: url.path)
             }
-        guard let name = existing ?? preserveDamagedSideFile(url)?.lastPathComponent else { return "" }
+        guard let name = existing ?? preserveDamagedSideFile(url)?.lastPathComponent else {
+            let reason = "“\(url.lastPathComponent)”无法完整读取，也未能保存副本。本次对该文件的修改不会保存。"
+            protectedSideFiles[url] = reason
+            return "\n" + reason
+        }
         return "\n原文件已另存为“\(name)”，之后的保存不会覆盖它。"
     }
 
@@ -5349,14 +5383,13 @@ extension LibraryStore {
 extension LibraryStore {
     /// Loads library.backup.json after keeping a copy of the unreadable file.
     func restoreLibraryFromBackup() {
-        guard isLibraryWriteProtected, let backup = decodableBackup() else { return }
+        guard canRecoverLibrary, let backup = decodableBackup() else { return }
         guard preserveUnreadableLibrary() != nil else {
             showingError = "无法保留原图库文件的副本，已取消恢复以免覆盖它。"
             return
         }
         libraryLoadFailure = nil
         libraryRecoveryInfo = nil
-        isLibraryWriteProtected = false
         hasUnsavedReadOnlyChanges = false
         rolls = backup.rolls.filter { !$0.assets.isEmpty }
         writeLibrary()
@@ -5372,14 +5405,13 @@ extension LibraryStore {
 
     /// Starts an empty catalog after keeping a copy of the unreadable file.
     func startNewLibraryAfterLoadFailure() {
-        guard isLibraryWriteProtected else { return }
+        guard canRecoverLibrary else { return }
         guard let preserved = preserveUnreadableLibrary() else {
             showingError = "无法保留原图库文件的副本，图库保持只读以免覆盖它。"
             return
         }
         libraryLoadFailure = nil
         libraryRecoveryInfo = nil
-        isLibraryWriteProtected = false
         hasUnsavedReadOnlyChanges = false
         // Persist now (including anything imported while read-only) so the
         // unreadable file is replaced and the alert does not return.
@@ -5395,9 +5427,8 @@ extension LibraryStore {
 
     /// Reopens the recovery choices from the read-only banner or File menu.
     func presentLibraryRecovery() {
-        guard isLibraryWriteProtected else { return }
+        guard canRecoverLibrary else { return }
         libraryLoadFailure = libraryRecoveryInfo
-            ?? LibraryLoadFailure(message: "图库文件无法读取。", backupDate: decodableBackup()?.date)
     }
 }
 

@@ -183,7 +183,9 @@ struct ExportQueueView: View {
                 ContentUnavailableView {
                     Label("导出队列为空", systemImage: "tray")
                 } description: {
-                    Text("在工具栏点按“导出”或按 ⇧⌘E 即可添加任务。")
+                    if store.exportQueueWriteProtection == nil {
+                        Text("在工具栏点按“导出”或按 ⇧⌘E 即可添加任务。")
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -201,8 +203,8 @@ struct ExportQueueView: View {
             Divider()
             HStack {
                 Button("清除已结束项目") { store.clearFinishedExports() }
-                    .disabled(store.finishedExportCount == 0)
-                if store.pendingExportCount > 0 {
+                    .disabled(store.finishedExportCount == 0 || store.exportQueueWriteProtection != nil)
+                if store.pendingExportCount > 0, store.exportQueueWriteProtection == nil {
                     if store.isExportQueuePausedForSave {
                         Button("继续导出") { store.resumeExportQueue() }
                     }
@@ -229,7 +231,11 @@ struct ExportQueueView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("导出队列")
                     .font(.title3.weight(.semibold))
-                if let active = store.activeExportJob {
+                if let reason = store.exportQueueWriteProtection {
+                    Text(reason)
+                        .font(.callout)
+                        .foregroundStyle(.orange)
+                } else if let active = store.activeExportJob {
                     Text("正在输出 \(active.filename)")
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -245,7 +251,7 @@ struct ExportQueueView: View {
                 }
             }
             Spacer()
-            if store.pendingExportCount > 0 {
+            if store.pendingExportCount > 0, store.exportQueueWriteProtection == nil {
                 ProgressView(value: store.exportQueueProgress)
                     .frame(width: 150)
                     .accessibilityLabel("导出队列进度")
@@ -303,14 +309,14 @@ private struct ExportJobRow: View {
                 Button("取消") { store.cancelExportJob(job.id) }
                     .buttonStyle(.glass)
                     .controlSize(.small)
-                    .disabled(job.cancellationRequested)
+                    .disabled(job.cancellationRequested || store.exportQueueWriteProtection != nil)
             case .failed, .cancelled:
                 Button {
                     store.retryExportJob(job.id)
                 } label: {
                     Label("重试", systemImage: "arrow.clockwise")
                 }
-                .disabled(!job.canRetry)
+                .disabled(!job.canRetry || store.exportQueueWriteProtection != nil)
                 .buttonStyle(.glass)
                 .controlSize(.small)
                 Button {

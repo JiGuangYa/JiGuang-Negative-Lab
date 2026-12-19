@@ -4,6 +4,11 @@
 
 评审报告见 [docs/reviews/2026-12-19-export-editing-raw-orientation-review.md](docs/reviews/2026-12-19-export-editing-raw-orientation-review.md) 的“未修复”与 Codex 审查的后续建议。
 
+- 修复：同时打开同一图库时，后保存的窗口会覆盖另一边的修改。现在只有先打开的 JNL 可以保存，其他窗口会提示只读，不改写图库、备份、显影预设、LUT 目录、分帧模板和导出队列，也不会启动队列。关闭占用图库的进程后重新打开即可保存。旧图库和侧文件照常读取；不支持文件锁的卷仍可使用，请避免同时打开。
+- 修复：每日备份写入失败时没有提示，很难发现备份一直停在旧日期。现在每次打开图库后首次失败会提示，图库照常保存，下次保存时重试。设置里的“通用 → 图库”显示最近备份的日期和时间，没有备份时显示“尚无备份”。旧图库和已有备份照常使用。
+- 修复：显影预设、分帧模板、LUT 目录或导出队列读不出来，连副本也存不下时，下一次保存可能覆盖唯一的原文件。现在会提示具体文件，本次只读，不在退出时反复补写；其他文件照常保存。旧文件保留原样，能读取的旧数据仍可使用。
+- 发布：更新包缺少校验文件或与版本标签对应的 build 不一致时，以前仍可能发布。现在必须通过压缩包的 `.sha256` 校验和标签 build 核对；加 `--check-only` 可只做本地核对，不连接服务器或上传。已安装的应用和旧图库不受影响。
+
 ## 0.22.0 — 2026-11-22
 
 评审报告见 [docs/reviews/2026-11-22-tone-and-robustness-review.md](docs/reviews/2026-11-22-tone-and-robustness-review.md) 与 [docs/reviews/2026-12-19-export-editing-raw-orientation-review.md](docs/reviews/2026-12-19-export-editing-raw-orientation-review.md)。

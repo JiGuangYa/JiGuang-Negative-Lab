@@ -70,7 +70,8 @@ final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
         guard store.isLibraryWriteProtected, store.hasUnsavedReadOnlyChanges else { return .terminateNow }
         let alert = NSAlert()
         alert.messageText = "图库处于只读状态"
-        alert.informativeText = "原图库文件无法读取，本次会话中的导入和修改不会保存。可以先“恢复图库…”从备份恢复或开始新图库。"
+        alert.informativeText = store.libraryLockMessage
+            ?? "原图库文件无法读取，本次会话中的导入和修改不会保存。可以先“恢复图库…”从备份恢复或开始新图库。"
         alert.alertStyle = .warning
         alert.addButton(withTitle: "取消")
         alert.addButton(withTitle: "仍要退出")
@@ -180,7 +181,7 @@ private struct LibraryCommands: Commands {
             }
             .keyboardShortcut("j", modifiers: [.command, .shift])
 
-            if store.isLibraryWriteProtected {
+            if store.canRecoverLibrary {
                 Divider()
                 Button("恢复图库…") {
                     store.presentLibraryRecovery()
