@@ -135,12 +135,15 @@ extension LibraryStore {
         guard registerUndo("删除 LUT") else { return }
         customColorLooks = staged
         if affectsPresets { customDevelopmentPresets = presets }
-        for rollIndex in rolls.indices {
-            for assetIndex in rolls[rollIndex].assets.indices
-            where rolls[rollIndex].assets[assetIndex].adjustments.colorLookID == look.id {
-                rolls[rollIndex].assets[assetIndex].adjustments.colorLookID = nil
+        // Publish once so removing a shared LUT invalidates library indexes once.
+        var updated = rolls
+        for rollIndex in updated.indices {
+            for assetIndex in updated[rollIndex].assets.indices
+            where updated[rollIndex].assets[assetIndex].adjustments.colorLookID == look.id {
+                updated[rollIndex].assets[assetIndex].adjustments.colorLookID = nil
             }
         }
+        rolls = updated
         syncActiveDevelopmentPreset()
         saveLibrary()
         Task { [weak self] in

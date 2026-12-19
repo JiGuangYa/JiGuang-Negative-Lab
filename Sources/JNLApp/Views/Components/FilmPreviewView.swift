@@ -64,9 +64,7 @@ struct FilmPreviewView: View {
             viewport: viewport, displayScale: displayScale,
             preview: store.previewImage.map(ObjectIdentifier.init), enabled: store.canRequestDetail
         )) {
-            let target = zoom.fittedPixels * viewport.zoomScale
-            guard store.canRequestDetail, target > 0,
-                  viewport.zoomScale != 1 || target > LibraryStore.detailPreviewLimit else {
+            guard store.canRequestDetail, let target = viewport.detailTarget(for: zoom) else {
                 store.clearDetailPreview()
                 return
             }
@@ -74,11 +72,17 @@ struct FilmPreviewView: View {
             guard !Task.isCancelled else { return }
             store.requestDetailPreview(targetLongEdge: target, visibleRect: viewport.visibleRect)
         }
-        .onChange(of: zoom.range) { _, _ in setZoom(viewport.zoomScale) }
+        .onChange(of: zoom) { _, current in
+            if viewport.isActualPixels {
+                viewport.zoomToActualPixels(current)
+            } else {
+                setZoom(viewport.zoomScale)
+            }
+        }
         .onChange(of: store.actualPixelsRequest) { _, _ in zoomToActualPixels() }
         .onChange(of: store.zoomToggleRequest) { _, _ in
             withAnimation(.snappy(duration: 0.22)) {
-                if viewport.zoomScale != 1 {
+                if !viewport.isFit {
                     resetViewport()
                 } else {
                     setZoom(2)
@@ -210,7 +214,7 @@ struct FilmPreviewView: View {
                         }
                         .onTapGesture(count: 2) {
                             withAnimation(.snappy(duration: 0.22)) {
-                                if viewport.zoomScale != 1 {
+                                if !viewport.isFit {
                                     resetViewport()
                                 } else {
                                     setZoom(2)
@@ -928,7 +932,7 @@ struct FilmPreviewView: View {
 
                     Button {
                         withAnimation(.snappy(duration: 0.22)) {
-                            if viewport.zoomScale != 1 { resetViewport() } else { setZoom(2) }
+                            if !viewport.isFit { resetViewport() } else { setZoom(2) }
                         }
                     } label: {
                         Text(zoomLabel)
@@ -1013,10 +1017,10 @@ struct FilmPreviewView: View {
         PreviewZoom(fittedSize: viewport.fittedSize, displayScale: displayScale, nativeSize: store.detailPixelSize)
     }
 
-    private var zoomLabel: String { zoom.label(at: viewport.zoomScale) }
+    private var zoomLabel: String { viewport.isActualPixels ? "100%" : zoom.label(at: viewport.zoomScale) }
 
     private func zoomToActualPixels() {
-        withAnimation(.snappy(duration: 0.22)) { setZoom(zoom.actualPixels) }
+        withAnimation(.snappy(duration: 0.22)) { viewport.zoomToActualPixels(zoom) }
     }
 
     private var magnifyGesture: some Gesture {
@@ -1085,7 +1089,7 @@ struct FilmPreviewView: View {
     }
 
     private func resetViewport() {
-        viewport.zoomScale = 1
+        setZoom(1)
         viewport.panOffset = .zero
     }
 }
