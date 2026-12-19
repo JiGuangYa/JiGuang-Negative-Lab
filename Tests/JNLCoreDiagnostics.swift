@@ -221,10 +221,10 @@ struct JNLCoreDiagnostics {
                 == managedAsset.adjustments.localAdjustments,
             "导出队列未固定局部蒙版快照"
         )
-        try require(queueDocument.schemaVersion == 2, "v0.16 导出队列应使用 schema 2")
+        try require(queueDocument.schemaVersion == 3, "导出队列应使用 schema 3")
         try require(
             queueDocument.jobs.first?.flatFieldProfile == flatFieldProfile,
-            "schema 2 导出队列未持久化平场快照"
+            "schema 3 导出队列未持久化平场快照"
         )
         var changedAfterQueue = managedAsset
         changedAfterQueue.adjustments.localAdjustments = nil
@@ -267,7 +267,8 @@ struct JNLCoreDiagnostics {
         try require(legacyQueue.jobs.first?.flatFieldProfile == nil, "schema 1 缺失平场应解码为 nil")
         legacyQueue.recoverInterruptedJobs()
         try require(legacyQueue.jobs.first?.status == .queued, "schema 1 中断任务恢复失败")
-        print("✓ ExportQueue schema 1/2 兼容与不可变平场快照通过")
+        try verifyQueueSnapshots()
+        print("✓ ExportQueue schema 1/2/3 兼容、快照去重和引用损坏隔离通过")
 
         let publicSample = ProcessInfo.processInfo.environment["JNL_PUBLIC_NEGATIVE_SAMPLE"]
             .map { URL(fileURLWithPath: $0) }
@@ -605,6 +606,71 @@ struct JNLCoreDiagnostics {
     private static func requireValue<Value>(_ value: Value?, _ message: String) throws -> Value {
         guard let value else { throw DiagnosticFailure.failed(message) }
         return value
+    }
+
+    private static func verifyQueueSnapshots() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("queue.json")
+        let look = ColorLook(
+            name: "Test", sourceFilename: "test.cube",
+            cube: try CubeLUT(
+                title: "Test", size: 2, domainMin: RGBValue(red: -1, green: 0, blue: 0),
+                values: (0..<8).map { RGBValue(red: Double($0) / 7, green: -0.21, blue: 1.2) }
+            )
+        )
+        let profile = diagnosticFlatFieldProfile(sourcePixelWidth: 160, sourcePixelHeight: 96)
+        var asset = FilmAsset(url: root.appendingPathComponent("input.png"))
+        asset.adjustments.colorLookID = look.id
+        var jobs = (1...3).map { index in
+            ExportJob(
+                asset: asset, colorLook: look, flatFieldProfile: profile,
+                destinationURL: root.appendingPathComponent("\(index).jpg"), recipe: .standardJPEG
+            )
+        }
+        // Same catalog IDs, different snapshot contents.
+        jobs[2].colorLook?.cube.values[0].red = 0.5
+        jobs[2].flatFieldProfile?.setEnabled(false)
+        let encoder = JSONEncoder()
+        func read() throws -> ExportQueueDocument {
+            try JSONDecoder().decode(ExportQueueDocument.self, from: Data(contentsOf: file))
+        }
+        try encoder.encode(ExportQueueDocument(schemaVersion: 2, jobs: jobs)).write(to: file)
+        let legacy = try read()
+        try require(legacy.schemaVersion == 2 && legacy.jobs == jobs, "schema 2 内嵌快照应完整保留")
+        try encoder.encode(ExportQueueDocument(jobs: legacy.jobs)).write(to: file)
+        let document = try read()
+        try require(document.jobs == jobs, "快照往返改变了导出内容")
+        let json = try requireValue(
+            JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any], "队列不是 JSON 对象"
+        )
+        let entries = try requireValue(json["jobs"] as? [[String: Any]], "缺少任务")
+        for (table, key, field, label) in [
+            ("colorLooks", "colorLookKey", "colorLook", "LUT"),
+            ("flatFieldProfiles", "flatFieldKey", "flatFieldProfile", "平场")
+        ] {
+            var snapshots = try requireValue(json[table] as? [String: Any], "缺少\(label)快照表")
+            let shared = try requireValue(entries[0][key] as? String, "缺少\(label)快照引用")
+            try require(
+                snapshots.count == 2 && entries[1][key] as? String == shared && entries[2][key] as? String != shared
+                    && entries.allSatisfy { $0[field] == nil },
+                "\(label)应按值去重，任务中只存引用"
+            )
+            var damaged = json
+            snapshots.removeValue(forKey: shared)
+            damaged[table] = snapshots
+            try JSONSerialization.data(withJSONObject: damaged).write(to: file)
+            let recovered = try read()
+            try encoder.encode(recovered).write(to: file)
+            let reopened = try read()
+            try require(
+                reopened.jobs.count == 3 && reopened.jobs[2] == jobs[2] && reopened.jobs.prefix(2).allSatisfy {
+                    $0.status == .failed && !$0.canRetry && $0.failureMessage?.contains(label) == true
+                },
+                "\(label)引用损坏时仅相关任务应失败，重新保存后仍应保留原因"
+            )
+        }
     }
 
     private static func diagnosticFlatFieldProfile(

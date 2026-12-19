@@ -164,6 +164,7 @@ $swift_compiler \
   "$project_dir/Sources/JNLApp/Models/FilmModels.swift" \
   "$project_dir/Sources/JNLApp/Models/ExportQueueModels.swift" \
   "$project_dir/Sources/JNLApp/Services/ImagePipeline.swift" \
+  "$project_dir/Sources/JNLApp/Services/ExportFile.swift" \
   "$project_dir/Sources/JNLApp/Services/LibraryStore.swift" \
   "$kernel_resources" \
   "$project_dir/Tests/JNLStoreDiagnostics.swift" \
