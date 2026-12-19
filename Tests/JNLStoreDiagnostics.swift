@@ -774,8 +774,11 @@ struct JNLStoreDiagnostics {
         try await checkThumbnailAfterSwitch(root: root)
         try await checkRollActionsFollowTheirRoll(root: root)
         try await checkInterruptedExportRecovery(root: root)
+        try await checkExportPlaceholderRecovery(root: root)
+        try await checkReconnectedExport(root: root)
         try await checkExportFileCommit(root: root)
         try await checkExportOwnership(root: root)
+        try await checkFallbackExportRace(root: root)
         try await checkExportVolumes(root: root)
         try await checkUnmarkedExportRecovery(root: root)
         try await checkExportPersistence(root: root)
@@ -1145,12 +1148,32 @@ struct JNLStoreDiagnostics {
         let saved = try savedAssets(in: folder)
         try require(saved[0].adjustments.colorLookID == nil, "一键移除缺失引用失败")
         print("✓ 已在磁盘队列中读到 LUT 警告，检查器能识别并移除缺失引用")
+        let queue = folder.appendingPathComponent("queue.json")
+        let backup = folder.appendingPathComponent("queued.json")
+        let manager = FileManager.default
+        try manager.moveItem(at: queue, to: backup)
+        try manager.createDirectory(at: queue, withIntermediateDirectories: false)
+        try await waitUntil("带警告任务保存失败") { store.isExportQueuePausedForSave }
+        try manager.removeItem(at: queue)
+        try manager.moveItem(at: backup, to: queue)
+        try require(store.flushPendingSave(), "带警告的暂停任务未补写")
+        let paused = try jobOnDisk()
+        try require(paused.id == queued.id && paused.status == .queued && paused.failureMessage == queued.failureMessage,
+                    "保存失败后补写的排队任务丢失了入队时的 LUT 警告")
+        // An older queue may have already lost the warning before shutdown.
+        var recovered = try queueOnDisk(folder)
+        recovered.jobs[0].failureMessage = nil
+        recovered.recoverInterruptedJobs()
+        try JSONEncoder().encode(recovered).write(to: backup)
+        let restored = try JSONDecoder().decode(ExportQueueDocument.self, from: Data(contentsOf: backup))
+        try require(restored.jobs.first?.failureMessage == queued.failureMessage, "旧排队任务应从快照补回 LUT 警告")
+        store.resumeExportQueue()
         try await waitUntil("带警告的导出", timeout: .seconds(60)) { store.exportJobs.first?.status.isFinished == true }
         let completed = try jobOnDisk()
         try require(completed.status == .completed && completed.failureMessage?.contains("LUT 不可用") == true,
                     "导出完成后应保留入队快照的警告（\(completed.status.rawValue)，\(completed.failureMessage ?? "")）")
         try require(CGImageSourceCreateWithURL(completed.destinationURL as CFURL, nil) != nil, "缺失 LUT 时仍应导出图像")
-        print("✓ 旧照片的失效 LUT 可移除，导出任务入队、完成均带警告")
+        print("✓ 旧照片的失效 LUT 可移除，导出任务入队、暂停补写、完成均带警告")
     }
 
     @MainActor
@@ -2043,6 +2066,12 @@ struct JNLStoreDiagnostics {
             _ = try ExportFile(for: job)
             throw StoreDiagnosticFailure.failed("不应覆盖已存在的任务临时文件")
         } catch let error as POSIXError where error.code == .EEXIST {}
+        let metadata = folder.appendingPathComponent(".jnl-metadata-\(UUID().uuidString)-\(output.temporaryURL.lastPathComponent)")
+        try rendered.write(to: metadata)
+        ExportFile.removeStaleFiles(for: [job])
+        try require((try? Data(contentsOf: output.temporaryURL)) == rendered && (try? Data(contentsOf: metadata)) == rendered,
+                    "不得清理本进程正在写入的图像或 XMP 临时文件")
+        try FileManager.default.removeItem(at: metadata)
         try external.write(to: destination)
         let committed = try output.commit(to: destination)
         try require(!committed && (try? Data(contentsOf: destination)) == external, "提交不能替换已有文件")
@@ -2062,6 +2091,23 @@ struct JNLStoreDiagnostics {
         } catch is CancellationError {}
         let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
         try require(Set(files) == ["frame.jpg", "frame-2.jpg"], "取消只应删除任务临时文件")
+        let manager = FileManager.default
+        let staging = output.temporaryURL
+        try manager.createSymbolicLink(at: staging, withDestinationURL: destination)
+        do {
+            _ = try ExportFile(for: job)
+            throw StoreDiagnosticFailure.failed("临时路径为符号链接时不能接管")
+        } catch let error as POSIXError where error.code == .EEXIST {}
+        try require((try? manager.destinationOfSymbolicLink(atPath: staging.path)) == destination.path
+                    && (try? Data(contentsOf: destination)) == external, "应保留符号链接和目标")
+        try manager.removeItem(at: staging)
+        try manager.createDirectory(at: staging, withIntermediateDirectories: false)
+        do {
+            _ = try ExportFile(for: job)
+            throw StoreDiagnosticFailure.failed("临时路径为目录时不能接管")
+        } catch let error as POSIXError where error.code == .EEXIST {}
+        try require(manager.fileExists(atPath: staging.path), "临时路径为目录时应保留")
+        try manager.removeItem(at: staging)
         try ExportFile.$exclusiveRenameError.withValue(ENOTSUP) {
             var linked = try ExportFile(for: job)
             defer { linked.discardIfNeeded() }
@@ -2072,6 +2118,25 @@ struct JNLStoreDiagnostics {
             let success = try linked.commit(to: target)
             try require(success && (try? Data(contentsOf: target)) == rendered, "硬链接提交失败")
             try require(!FileManager.default.fileExists(atPath: linked.temporaryURL.path), "硬链接提交应清理临时文件")
+            try ExportFile.$hardLinkError.withValue(ENOTSUP) {
+                var pending = try ExportFile(for: job)
+                defer { pending.discardIfNeeded() }
+                let occupied = try pending.commit(to: destination)
+                try require(!occupied && (try? Data(contentsOf: destination)) == external, "占名不得覆盖已有文件")
+                let reserved = folder.appendingPathComponent("reserved.jpg")
+                let temporary = pending.temporaryURL
+                do {
+                    try ExportFile.$beforeFallbackRename.withValue({ url in
+                        let marker = Data("JNL export placeholder \(job.id.uuidString)\n".utf8)
+                        try require((try? Data(contentsOf: url)) == marker, "改名前必须已写入完整占位")
+                        try FileManager.default.removeItem(at: temporary)
+                    }) {
+                        _ = try pending.commit(to: reserved)
+                    }
+                    throw StoreDiagnosticFailure.failed("临时文件丢失时改名应失败")
+                } catch let error as POSIXError where error.code == .ENOENT {}
+                try require(!manager.fileExists(atPath: reserved.path), "改名失败必须清理本任务的占位")
+            }
         }
         for code in [ENOSPC, EIO] {
             let target = folder.appendingPathComponent("failed.jpg")
@@ -2210,12 +2275,19 @@ struct JNLStoreDiagnostics {
         try mark(lateCancel.destinationURL, owner: lateCancel.id)
         try mark(retry.destinationURL, owner: UUID())
         let temporary = ".jnl-export-\(cancelled.id.uuidString)-cancelled.jpg"
+        let orphan = ".jnl-export-\(UUID().uuidString)-orphan.tif"
+        let expired = [orphan, ".jnl-metadata-\(UUID().uuidString)-\(orphan)"]
         let fragments = [
             temporary, ".jnl-metadata-\(UUID().uuidString)-\(temporary)",
-            ".jnl-metadata-\(UUID().uuidString)-retry.jpg", ".jnl-export-\(UUID().uuidString)-orphan.tif"
-        ]
-        let unrelated = ".jnl-export-not-a-uuid-photo.jpg"
-        for name in fragments + [unrelated] { try external.write(to: exports.appendingPathComponent(name)) }
+            ".jnl-metadata-\(UUID().uuidString)-retry.jpg"
+        ] + expired
+        let foreign = ".jnl-export-\(UUID().uuidString)-image.jpg"
+        let preserved = [foreign, ".jnl-metadata-\(cancelled.id.uuidString)-\(foreign)", ".jnl-export-not-a-uuid-photo.jpg"]
+        for name in fragments + preserved { try external.write(to: exports.appendingPathComponent(name)) }
+        let old = timeval(tv_sec: time(nil) - 25 * 3600, tv_usec: 0)
+        for name in expired {
+            try require(utimes(exports.appendingPathComponent(name).path, [old, old]) == 0, "无法设置孤儿文件时间")
+        }
         let document = ExportQueueDocument(schemaVersion: 2, jobs: [cancelled, retry, committed, lateCancel])
         try JSONEncoder().encode(document).write(to: folder.appendingPathComponent("queue.json"))
         configureEnvironment(root: folder, library: folder.appendingPathComponent("library.json"))
@@ -2241,8 +2313,84 @@ struct JNLStoreDiagnostics {
                 && disk.jobs[3].status == .completed && !disk.jobs[3].cancellationRequested,
             "已提交成品应保留并记为完成，即使取消请求较晚"
         )
-        try require(files.isDisjoint(with: fragments) && files.contains(unrelated), "应只清理导出和 XMP 临时文件")
-        print("✓ 中断导出保留外部文件，认领已提交成品，清理本任务和孤儿临时文件")
+        try require(files.isDisjoint(with: fragments), "本队列的中断文件及过期孤儿文件应被清理")
+        for name in preserved {
+            try require((try? Data(contentsOf: exports.appendingPathComponent(name))) == external,
+                        "不应清理其他实例新建的文件或无关文件：\(name)")
+        }
+        print("✓ 中断导出保留外部文件和其他实例新建的临时文件，认领已提交成品，清理本任务和过期孤儿文件")
+    }
+
+    @MainActor
+    private static func checkExportPlaceholderRecovery(root: URL) async throws {
+        let folder = root.appendingPathComponent("export-placeholder", isDirectory: true)
+        let exports = folder.appendingPathComponent("exports", isDirectory: true)
+        try FileManager.default.createDirectory(at: exports, withIntermediateDirectories: true)
+        let image = try writeSampleNegative(to: folder.appendingPathComponent("frame.png"))
+        func interrupted(_ name: String) -> ExportJob {
+            ExportJob(asset: FilmAsset(url: image), destinationURL: exports.appendingPathComponent(name),
+                      recipe: .standardJPEG, status: .running)
+        }
+        let retry = interrupted("retry.jpg")
+        let other = interrupted("other.jpg")
+        let longer = interrupted("longer.jpg")
+        let marker = Data("JNL export placeholder \(retry.id.uuidString)\n".utf8)
+        let extra = Data("JNL export placeholder \(longer.id.uuidString)\n+".utf8)
+        try marker.write(to: retry.destinationURL)
+        try marker.write(to: other.destinationURL)
+        try extra.write(to: longer.destinationURL)
+        let document = ExportQueueDocument(jobs: [retry, other, longer])
+        try JSONEncoder().encode(document).write(to: folder.appendingPathComponent("queue.json"))
+        configureEnvironment(root: folder, library: folder.appendingPathComponent("library.json"))
+        let store = LibraryStore()
+        try await waitUntil("中断占位恢复") {
+            store.exportJobs.count == 3 && store.exportJobs.allSatisfy { $0.status.isFinished }
+        }
+        let jobs = try queueOnDisk(folder).jobs
+        try require(jobs.allSatisfy { $0.status == .completed }
+                    && jobs.map(\.filename) == ["retry.jpg", "other-2.jpg", "longer-2.jpg"]
+                    && CGImageSourceCreateWithURL(retry.destinationURL as CFURL, nil) != nil,
+                    "重启后应只收回本任务的完整占位并按原名导出")
+        try require((try? Data(contentsOf: other.destinationURL)) == marker
+                    && (try? Data(contentsOf: longer.destinationURL)) == extra, "其他任务或额外内容的文件必须原样保留")
+        try checkNoExportFragments(exports)
+        print("✓ 重启仅收回任务和内容完全匹配的占位，其他文件逐字节保留")
+    }
+
+    @MainActor
+    private static func checkReconnectedExport(root: URL) async throws {
+        let manager = FileManager.default
+        let folder = root.appendingPathComponent("export-reconnect", isDirectory: true)
+        let exports = folder.appendingPathComponent("exports", isDirectory: true)
+        let offline = folder.appendingPathComponent("offline", isDirectory: true)
+        try manager.createDirectory(at: exports, withIntermediateDirectories: true)
+        let image = try writeSampleNegative(to: folder.appendingPathComponent("frame.png"))
+        let job = ExportJob(asset: FilmAsset(url: image), destinationURL: exports.appendingPathComponent("frame.jpg"),
+                            recipe: .standardJPEG, status: .running)
+        let staging = exports.appendingPathComponent(".jnl-export-\(job.id.uuidString)-image.jpg")
+        let external = Data("other writer".utf8)
+        try Data("interrupted".utf8).write(to: staging)
+        try external.write(to: job.destinationURL)
+        try JSONEncoder().encode(ExportQueueDocument(jobs: [job])).write(to: folder.appendingPathComponent("queue.json"))
+        try manager.moveItem(at: exports, to: offline)
+        // Keep createDirectory from silently recreating the missing volume.
+        let blocker = folder.appendingPathComponent("exports")
+        try Data().write(to: blocker)
+        configureEnvironment(root: folder, library: folder.appendingPathComponent("library.json"))
+        let store = LibraryStore()
+        try await waitUntil("目标卷离线时导出失败") { store.exportJobs.first?.status == .failed }
+        try manager.removeItem(at: blocker)
+        try manager.moveItem(at: offline, to: exports)
+        try require(manager.fileExists(atPath: staging.path), "离线启动应留下中断的临时文件")
+        store.retryExportJob(job.id)
+        try await waitUntil("重新接入后重试") { store.exportJobs.first?.status.isFinished == true }
+        let saved = try requireValue(try queueOnDisk(folder).jobs.first, "重试任务未写回")
+        try require(saved.id == job.id && saved.status == .completed && saved.filename == "frame-2.jpg"
+                    && CGImageSourceCreateWithURL(saved.destinationURL as CFURL, nil) != nil
+                    && (try? Data(contentsOf: job.destinationURL)) == external,
+                    "重连后应清理本任务中断的临时文件并另存：\(saved.failureMessage ?? saved.filename)")
+        try checkNoExportFragments(exports)
+        print("✓ 中断后离线启动，重连后同一任务重试完成并保留外部文件")
     }
 
     @MainActor
@@ -2430,6 +2578,42 @@ struct JNLStoreDiagnostics {
         if mountedVolume == nil {
             print("✓ 入队后和写入期间的同名文件均保留，JPEG / 16 位 TIFF 成品含 XMP 和归属")
         }
+    }
+
+    @MainActor
+    private static func checkFallbackExportRace(root: URL) async throws {
+        let folder = root.appendingPathComponent("export-race", isDirectory: true)
+        let store = try await exportStore(in: folder)
+        let external = Data("other writer".utf8)
+        let replace: @Sendable (URL) throws -> Void = { url in
+            guard url.lastPathComponent == "photo-JNL.jpg" else { return }
+            let job = try requireValue(try queueOnDisk(folder).jobs.first, "占名前任务应已写入队列")
+            let marker = Data("JNL export placeholder \(job.id.uuidString)\n".utf8)
+            let fd = open(url.path, O_CREAT | O_WRONLY | O_EXCL, 0o600)
+            if fd >= 0 {
+                close(fd)
+            } else {
+                try require(errno == EEXIST && (try? Data(contentsOf: url)) == marker, "独占创建应被本任务占位挡住")
+            }
+            try external.write(to: url, options: .atomic)
+        }
+        ExportFile.$exclusiveRenameError.withValue(ENOTSUP) {
+            ExportFile.$hardLinkError.withValue(ENOTSUP) {
+                ExportFile.$beforeFallbackRename.withValue(replace) {
+                    store.exportSelection()
+                    store.enqueueExportDraft()
+                }
+            }
+        }
+        let original = try requireValue(store.exportJobs.first?.destinationURL, "没有竞争导出任务")
+        try await waitUntil("占位被替换后另取名") { store.exportJobs.first?.status.isFinished == true }
+        let saved = try requireValue(try queueOnDisk(folder).jobs.first, "没有竞争导出记录")
+        try require((try? Data(contentsOf: original)) == external, "最终回退覆盖或删除了竞争写入的文件")
+        try require(saved.status == .completed && saved.filename == "photo-JNL-2.jpg"
+                    && CGImageSourceCreateWithURL(saved.destinationURL as CFURL, nil) != nil,
+                    "占位被替换后应保留成品并另存为 -2：\(saved.failureMessage ?? saved.filename)")
+        try checkNoExportFragments(original.deletingLastPathComponent())
+        print("✓ 独占改名和硬链接均不可用时，保留替换占位的外部文件，成品另存为 -2")
     }
 
     @MainActor
