@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.24.0 — 未发布
+## 0.24.0 — 2026-12-19
 
 评审报告见 [docs/reviews/2026-12-19-zoom-export-memory-benchmark-review.md](docs/reviews/2026-12-19-zoom-export-memory-benchmark-review.md)。
 
