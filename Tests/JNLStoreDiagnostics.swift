@@ -43,6 +43,8 @@ struct JNLStoreDiagnostics {
         try require(AppDefaults.store !== UserDefaults.standard, "诊断必须使用隔离的偏好设置域")
         try await checkRAWOrientationPolicy(root: root, image: images[0])
         try await checkRAWImport(root: root)
+        try await checkRAWSensorFlatField(root: root)
+        try await checkRAWStripTemplate(root: root)
         try await checkLocalExposureModels(root: root)
         configureEnvironment(root: root, library: library)
 
@@ -997,6 +999,233 @@ struct JNLStoreDiagnostics {
         }
         try require(changed.contains(old) && changed.contains(fresh), "切换影响旧照片或其他胶卷")
         print("✓ 新 RAW 导入、旧卷追加、模板轴与新旧虚拟画格、队列快照和裁剪比例检查通过")
+    }
+
+    // A single uncompressed RGGB strip with an asymmetric light gradient.
+    // Only the orientation tag changes between files.
+    private static func writeDNG(in folder: URL, flag: Int) throws -> URL {
+        let url = folder.appendingPathComponent("strip-\(flag).dng")
+        let width = 768, height = 512
+        func bytes<T: FixedWidthInteger>(_ value: T) -> Data {
+            withUnsafeBytes(of: value.littleEndian) { Data($0) }
+        }
+        var entries = [(tag: Int, type: Int, count: Int, data: Data)]()
+        func short(_ tag: Int, _ value: Int) { entries.append((tag, 3, 1, bytes(UInt16(value)))) }
+        func long(_ tag: Int, _ value: Int) { entries.append((tag, 4, 1, bytes(UInt32(value)))) }
+        long(254, 0)
+        long(256, width)
+        long(257, height)
+        short(258, 16)
+        short(259, 1)
+        short(262, 32803)
+        long(273, 0) // Strip offset follows the directory and its out-of-line values.
+        short(274, flag)
+        short(277, 1)
+        long(278, height)
+        long(279, width * height * 2)
+        short(284, 1)
+        entries.append((33421, 3, 2, Data([2, 0, 2, 0])))
+        entries.append((33422, 1, 4, Data([0, 1, 1, 2])))
+        entries.append((50706, 1, 4, Data([1, 4, 0, 0])))
+        entries.append((50707, 1, 4, Data([1, 1, 0, 0])))
+        entries.append((50708, 2, 8, Data("JNL RAW\0".utf8)))
+        long(50717, 65535)
+        var matrix = Data()
+        for i in 0..<9 {
+            matrix += bytes(Int32(i % 4 == 0 ? 1 : 0)) + bytes(Int32(1))
+        }
+        entries.append((50721, 10, 9, matrix))
+        entries.append((50728, 5, 3, (0..<6).reduce(into: Data()) { data, _ in data += bytes(UInt32(1)) }))
+        short(50778, 21)
+
+        var data = Data([73, 73, 42, 0, 8, 0, 0, 0]) + bytes(UInt16(entries.count))
+        let start = data.count + entries.count * 12 + 4
+        let offset = start + entries.filter { $0.data.count > 4 }.reduce(0) { $0 + $1.data.count }
+        var extra = Data()
+        for (tag, type, count, value) in entries {
+            data += bytes(UInt16(tag)) + bytes(UInt16(type)) + bytes(UInt32(count))
+            if tag == 273 {
+                data += bytes(UInt32(offset))
+            } else if value.count > 4 {
+                data += bytes(UInt32(start + extra.count))
+                extra += value
+            } else {
+                data += value + Data(repeating: 0, count: 4 - value.count)
+            }
+        }
+        data += bytes(UInt32(0)) + extra
+        let samples = (0..<(width * height)).map { index -> UInt16 in
+            UInt16(13_000 + (index % width) * 10 + (index / width) * 6).littleEndian
+        }
+        samples.withUnsafeBytes { data.append(contentsOf: $0) }
+        try data.write(to: url)
+        return url
+    }
+
+    private static func samePixels(_ lhs: CGImage, _ rhs: CGImage) -> Bool {
+        guard lhs.width == rhs.width, lhs.height == rhs.height,
+              lhs.bitsPerPixel == rhs.bitsPerPixel,
+              let left = lhs.dataProvider?.data, let right = rhs.dataProvider?.data,
+              let a = CFDataGetBytePtr(left), let b = CFDataGetBytePtr(right) else { return false }
+        return (0..<lhs.height).allSatisfy { y in
+            memcmp(a + y * lhs.bytesPerRow, b + y * rhs.bytesPerRow, lhs.width * lhs.bitsPerPixel / 8) == 0
+        }
+    }
+
+    @MainActor
+    private static func checkRAWSensorFlatField(root: URL) async throws {
+        let folder = root.appendingPathComponent("sensor-flat")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let pipeline = ImagePipeline()
+        let flags = [1, 6, 8, 3, 5]
+        let urls = try flags.map { try writeDNG(in: folder, flag: $0) }
+        let assets = await pipeline.importSources(urls)
+        try require(assets.compactMap(\.rawEXIFOrientation) == flags, "合成 DNG 导入方向错误")
+        let profile = try await pipeline.makeFlatFieldProfile(from: urls[0])
+        let reference = try await pipeline.preview(for: assets[0], flatFieldProfile: profile).image
+        let uncorrected = try await pipeline.preview(for: assets[0]).image
+        try require(!samePixels(reference, uncorrected), "合成平场未改变像素")
+        try await pipeline.validateFlatFieldProfile(profile, for: Set(assets.map(FlatFieldSource.init)))
+        let thumbnail = try await pipeline.thumbnail(for: assets[0], flatFieldProfile: profile)
+        for asset in assets.dropFirst() {
+            let image = try await pipeline.preview(for: asset, flatFieldProfile: profile).image
+            let small = try await pipeline.thumbnail(for: asset, flatFieldProfile: profile)
+            try require(samePixels(image, reference) && samePixels(small, thumbnail),
+                        "\(asset.filename) 的平场校正与传感器坐标参考不符")
+        }
+
+        let library = folder.appendingPathComponent("library.json")
+        configureEnvironment(root: folder, library: library)
+        let roll = FilmRoll(name: "翻拍台", rawOrientationPolicy: .ignore, flatFieldProfile: profile, assets: [assets[0]])
+        try JSONEncoder().encode([roll]).write(to: library)
+        let store = LibraryStore()
+        try await waitUntil("平场胶卷载入") { store.selectedAssetID == assets[0].id }
+        await store.importURLs(Array(urls.dropFirst()), into: roll.id)
+        try require(store.flushPendingSave(), "追加到平场胶卷后保存失败")
+        let saved = try savedAssets(in: folder)
+        try require(Set(saved.compactMap(\.rawEXIFOrientation)) == Set(flags), "平场胶卷拒绝了不同方向的 RAW")
+        let source = try requireValue(saved.first { $0.rawEXIFOrientation == 6 }, "缺少方向 6")
+        await store.selectAsset(source.id)
+        store.convertSelected()
+        store.exportRecipe = .archivalTIFF
+        store.exportSelection()
+        store.enqueueExportDraft()
+        try await waitUntil("翻拍台平场导出") { store.exportJobs.first?.status.isFinished == true }
+        let queue = try JSONDecoder().decode(
+            ExportQueueDocument.self, from: Data(contentsOf: folder.appendingPathComponent("queue.json"))
+        )
+        let job = try requireValue(queue.jobs.first, "缺少平场快照")
+        try require(job.status == .completed && job.flatFieldProfile == profile && job.asset.rawEXIFOrientation == 6,
+                    "平场导出快照错误")
+        var control = job.asset
+        control.url = urls[0]
+        control.rawEXIFOrientation = 1
+        let controlURL = folder.appendingPathComponent("control.tif")
+        try await pipeline.export(asset: control, flatFieldProfile: profile, to: controlURL, recipe: job.recipe)
+        func read(_ url: URL) throws -> CGImage {
+            let source = try requireValue(CGImageSourceCreateWithURL(url as CFURL, nil), "无法打开平场成品")
+            return try requireValue(CGImageSourceCreateImageAtIndex(source, 0, nil), "无法读取平场成品")
+        }
+        let result = try read(job.destinationURL), expected = try read(controlURL)
+        try require(samePixels(result, expected), "队列平场成品与传感器坐标参考不符")
+        print("✓ 传感器平场 EXIF 1 → 6/8/3/5 整卷验证、追加、预览、缩略图与队列 TIFF 像素一致")
+    }
+
+    @MainActor
+    private static func checkRAWStripTemplate(root: URL) async throws {
+        let pipeline = ImagePipeline()
+        let frames = [
+            FilmStripFrame(index: 1, crop: NormalizedRect(x: 0.0625, y: 0.125, width: 0.25, height: 0.625)),
+            FilmStripFrame(index: 2, crop: NormalizedRect(x: 0.5, y: 0.25, width: 0.375, height: 0.5))
+        ]
+        let rotated = [
+            NormalizedRect(x: 0.6875, y: 0.25, width: 0.25, height: 0.625),
+            NormalizedRect(x: 0.125, y: 0.25, width: 0.375, height: 0.5)
+        ]
+        for legacySource in [true, false] {
+            let folder = root.appendingPathComponent(legacySource ? "strip-legacy" : "strip-sensor")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let url = try writeDNG(in: folder, flag: 6)
+            let old = FilmAsset(url: url)
+            let sensor = FilmAsset(url: url, rawSourceOrientation: .sensor, rawEXIFOrientation: 6)
+            let source = legacySource ? old : sensor
+            let target = legacySource ? sensor : old
+            let store = try await openLibrary(at: folder, assets: [old, sensor])
+            await store.selectAsset(source.id)
+            store.beginFilmStripSplit()
+            try await waitUntil("分帧模板来源预览") { store.filmStripSplitDraft != nil }
+            try store.saveFilmStripTemplate(named: "长条", axis: .horizontal, frames: frames)
+            store.cancelFilmStripSplit()
+            let catalog = folder.appendingPathComponent("templates.json")
+            let document = try JSONDecoder().decode(FilmStripTemplateDocument.self, from: Data(contentsOf: catalog))
+            let template = try requireValue(document.templates.first, "未保存 RAW 模板")
+            try require(template.rawCoordinates == (legacySource ? .sensorRotated180 : .sensor),
+                        "长条模板未保存实际预览坐标")
+
+            await store.selectAsset(target.id)
+            store.selectAllVisible()
+            store.beginFilmStripSplit()
+            try await waitUntil("混合分帧预览") { store.filmStripSplitDraft != nil }
+            let draft = try requireValue(store.filmStripSplitDraft, "缺少分帧预览")
+            let applied = template.frames(for: draft.previewRAWCoordinates)
+            try require(draft.sourceAssetID == target.id && applied.map(\.crop) == rotated, "预览边界或编号错误")
+            try store.saveFilmStripTemplate(named: "长条", axis: template.axis, frames: applied)
+            let updated = try JSONDecoder().decode(FilmStripTemplateDocument.self, from: Data(contentsOf: catalog))
+            try require(updated.templates.count == 1 && updated.templates[0].rawCoordinates == draft.previewRAWCoordinates
+                        && updated.templates[0].frames == applied, "同名覆盖没有更新坐标或保留原帧号")
+            store.commitFilmStripFrames(
+                sourceAssetIDs: draft.targetSourceAssetIDs, axis: template.axis,
+                frames: template.frames, rawCoordinates: template.rawCoordinates
+            )
+            try require(store.flushPendingSave(), "套用模板后未保存")
+            let children = try savedAssets(in: folder).filter(\.isVirtualFrame)
+            try require(children.count == 4, "遗漏了批量分帧目标")
+            for parent in [source, target] {
+                let saved = children.filter { $0.sourceAssetID == parent.id }
+                try require(saved.compactMap(\.sourceFrameIndex) == [1, 2], "帧号错误")
+                let crops = parent.id == source.id ? frames.map(\.crop) : rotated
+                for (offset, child) in saved.enumerated() {
+                    var manual = child
+                    manual.sourceCrop = crops[offset]
+                    let actual = try await pipeline.preview(for: child).image
+                    let expected = try await pipeline.preview(for: manual).image
+                    try require(samePixels(actual, expected), "EXIF 6 模板第 \(offset + 1) 格与手工裁切像素不同")
+                    try require(child.sourceCrop == crops[offset], "模板裁切框未按帧号写入")
+                }
+            }
+        }
+        let folder = root.appendingPathComponent("strip-untagged")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let legacy = FilmStripTemplate(name: "旧模板", axis: .horizontal, frames: frames)
+        let catalog = folder.appendingPathComponent("templates.json")
+        try JSONEncoder().encode(FilmStripTemplateDocument(templates: [legacy])).write(to: catalog)
+        let strips = try [8, 3, 5].map { FilmAsset(url: try writeDNG(in: folder, flag: $0)) }
+        let scan = FilmAsset(url: try writeSampleNegative(to: folder.appendingPathComponent("scan.png")))
+        let store = try await openLibrary(at: folder, assets: strips + [scan])
+        let loaded = try requireValue(store.customFilmStripTemplates.first, "旧模板目录载入失败")
+        await store.selectAsset(scan.id)
+        store.selectAllVisible()
+        store.beginFilmStripSplit()
+        try await waitUntil("旧模板混合分帧") { store.filmStripSplitDraft != nil }
+        let draft = try requireValue(store.filmStripSplitDraft, "缺少扫描长条预览")
+        try require(draft.previewRAWCoordinates == nil && draft.rawCoordinates[scan.id] == nil
+                    && strips.compactMap { draft.rawCoordinates[$0.id] } == [.sensorRotated180, .sensor, .sensor],
+                    "扫描图或旧坐标方向 8/3/5 识别错误")
+        try store.saveFilmStripTemplate(named: "扫描", axis: .horizontal, frames: frames)
+        let saved = try JSONDecoder().decode(FilmStripTemplateDocument.self, from: Data(contentsOf: catalog))
+        try require(saved.templates.count == 2 && saved.templates.allSatisfy { $0.rawCoordinates == nil },
+                    "非 RAW 长条模板或旧模板不应写入 RAW 坐标")
+        store.commitFilmStripFrames(
+            sourceAssetIDs: draft.targetSourceAssetIDs, axis: loaded.axis,
+            frames: loaded.frames, rawCoordinates: loaded.rawCoordinates
+        )
+        try require(store.flushPendingSave(), "旧模板分帧未保存")
+        let children = try savedAssets(in: folder).filter(\.isVirtualFrame)
+        for strip in strips + [scan] {
+            try require(children.filter { $0.sourceAssetID == strip.id }.compactMap(\.sourceCrop) == frames.map(\.crop),
+                        "旧模板套用后边界或编号改变")
+        }
+        print("✓ EXIF 6 新旧长条双向套用、同坐标批量分帧、同名覆盖与逐帧手工裁切像素一致，旧模板和扫描图兼容")
     }
 
     @MainActor

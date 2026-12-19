@@ -389,7 +389,7 @@ struct InspectorView: View {
                 .disabled(store.selectedAsset == nil || store.isImportingFlatField)
             }
 
-            Text("要求同一相机、镜头、光圈、焦距、方向、灯箱与片夹；参考图不能带胶片。")
+            Text("请保持相机位置、镜头、光圈、焦距、灯箱和片夹不变，拍摄参考图时取下胶片。")
                 .font(.system(size: 10))
                 .foregroundStyle(AppTheme.tertiaryLabel)
                 .fixedSize(horizontal: false, vertical: true)
@@ -407,7 +407,7 @@ struct InspectorView: View {
             components.append(String(format: "f/%.1f", aperture))
         }
         if let orientation = signature.sourceOrientation {
-            components.append("方向 \(orientation)")
+            components.append("参考图 EXIF 方向 \(orientation)")
         }
         return components.isEmpty ? "未读取到拍摄装置元数据" : components.joined(separator: " · ")
     }

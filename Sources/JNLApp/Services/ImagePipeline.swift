@@ -31,7 +31,7 @@ enum ImagePipelineError: LocalizedError {
         case .invalidWhiteBalanceSample: "该区域过暗或已过曝，请选择有细节的中性区域"
         case .whiteBalanceSampleOutsideAperture: "白平衡只能在主体画幅内取样"
         case .invalidDensityReferenceSample: "该区域信号过低、过曝或无效，请改选均匀片基区域"
-        case .incompatibleFlatFieldReference: "平场图与当前胶卷的 RAW/已渲染类型、原始尺寸、相机、镜头、光圈、焦距或画面方向不一致"
+        case .incompatibleFlatFieldReference: "平场图与当前胶卷不兼容，请核对图像类型、原始尺寸、相机、镜头、光圈和焦距。旧版 RAW 或已渲染图像还需核对方向标记。"
         case .invalidFlatFieldProfile: "平场校正数据已损坏，请移除后重新导入参考图"
         case .flatFieldRendererUnavailable: "当前设备无法初始化平场渲染器，请重新启动软件或关闭平场校正"
         case .flatFieldRenderFailed: "平场校正渲染失败，未输出未经校正的替代图像"
@@ -72,6 +72,7 @@ struct RenderedThumbnail: @unchecked Sendable {
 struct FilmStripAnalysisPreview: @unchecked Sendable {
     var image: CGImage
     var segmentation: FilmStripSegmentation
+    var rawCoordinates: [UUID: FilmStripRAWCoordinates]
 }
 
 private struct NegativeProfile: Sendable {
@@ -753,6 +754,7 @@ actor ImagePipeline {
 
     func analyzeFilmStrip(
         for asset: FilmAsset,
+        batchSources: [FilmAsset] = [],
         flatFieldProfile: FlatFieldProfile? = nil,
         previewMaxDimension: CGFloat = 1_600,
         analysisMaxDimension: Int = 1_000
@@ -815,7 +817,22 @@ actor ImagePipeline {
             // `render(toBitmap:)` writes the top row first.
             rowOrder: .topToBottom
         )
-        return FilmStripAnalysisPreview(image: preview, segmentation: segmentation)
+        var coordinates = [UUID: FilmStripRAWCoordinates]()
+        // Legacy assets have no saved flag. Match the decoder, including for
+        // strips in the same batch that aren't shown in the editor.
+        for strip in [asset] + batchSources where Self.isRAW(strip.url) {
+            try Task.checkCancellation()
+            if strip.rawSourceOrientation == .sensor {
+                coordinates[strip.id] = .sensor
+                continue
+            }
+            let flag = strip.id == asset.id ? decoded.rawOrientationFlag : autoreleasepool {
+                CIRAWFilter(imageURL: strip.url).map { Int($0.orientation.rawValue) }
+            }
+            guard let flag else { throw ImagePipelineError.unsupportedImage(strip.url) }
+            coordinates[strip.id] = flag == 6 || flag == 8 ? .sensorRotated180 : .sensor
+        }
+        return FilmStripAnalysisPreview(image: preview, segmentation: segmentation, rawCoordinates: coordinates)
     }
 
     /// Returns false when the image was written but its XMP could not be
@@ -1150,11 +1167,17 @@ actor ImagePipeline {
             throw ImagePipelineError.flatFieldRendererUnavailable
         }
         let extent = source.extent
+        var signature = captureSignature
+        if profile.rawSourceOrientation == .sensor, decoded.rawSourceOrientation == .sensor {
+            // Undo the size swap with the same flag the decoder used to make it.
+            signature?.sourceOrientation = decoded.rawOrientationFlag
+        }
         guard profile.isCompatible(
             pixelWidth: decoded.nativePixelWidth,
             pixelHeight: decoded.nativePixelHeight,
             decodeClass: decoded.decodeClass,
-            captureSignature: captureSignature
+            rawSourceOrientation: decoded.rawSourceOrientation,
+            captureSignature: signature
         ), let log2Gains = profile.decodedLog2Gains(
             for: decoded.rawSourceOrientation, sourceOrientation: decoded.rawOrientationFlag
         ) else {

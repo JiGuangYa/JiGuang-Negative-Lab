@@ -11,6 +11,7 @@ struct FilmStripSplitDraft: Identifiable {
     var previewImage: NSImage
     var previewPixelSize: CGSize
     var automaticSegmentation: FilmStripSegmentation
+    var rawCoordinates: [UUID: FilmStripRAWCoordinates]
     var replacingFrameCount: Int
 
     var id: UUID { sourceAssetID }
@@ -18,6 +19,8 @@ struct FilmStripSplitDraft: Identifiable {
     var targetCount: Int { targetSourceAssetIDs.count }
 
     var isBatch: Bool { targetCount > 1 }
+
+    var previewRAWCoordinates: FilmStripRAWCoordinates? { rawCoordinates[sourceAssetID] }
 
     var suggestedFrameCount: Int {
         if automaticSegmentation.hasUsableFrames {
@@ -1057,7 +1060,7 @@ final class LibraryStore {
         let panel = NSOpenPanel()
         panel.title = "导入空白灯箱平场图"
         panel.prompt = "生成平场"
-        panel.message = "请使用无胶片、同一相机、镜头、光圈、焦距、方向和灯箱拍摄的均匀参考图。"
+        panel.message = "请保持相机位置、镜头、光圈、焦距和灯箱不变，取下胶片后拍摄均匀的参考图。"
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = false
@@ -1252,6 +1255,7 @@ final class LibraryStore {
             do {
                 let analyzed = try await pipeline.analyzeFilmStrip(
                     for: asset,
+                    batchSources: sources.filter { $0.id != asset.id },
                     flatFieldProfile: flatFieldProfile(for: asset)
                 )
                 guard self.asset(withID: asset.id) != nil else { return }
@@ -1262,6 +1266,7 @@ final class LibraryStore {
                     previewImage: NSImage(cgImage: analyzed.image, size: .zero),
                     previewPixelSize: CGSize(width: analyzed.image.width, height: analyzed.image.height),
                     automaticSegmentation: analyzed.segmentation,
+                    rawCoordinates: analyzed.rawCoordinates,
                     replacingFrameCount: existingCount
                 )
                 let scope = sources.count > 1 ? "，将应用到 \(sources.count) 张长条" : ""
@@ -1283,9 +1288,10 @@ final class LibraryStore {
     func commitFilmStripFrames(
         sourceAssetIDs: [UUID],
         axis: FilmStripAxis,
-        frames: [FilmStripFrame]
+        frames: [FilmStripFrame],
+        rawCoordinates: FilmStripRAWCoordinates? = nil
     ) {
-        let safeFrames = FilmStripLayout.reindexed(frames, axis: axis)
+        let safeFrames = FilmStripLayout.reindexed(frames, axis: axis, preservingNumbers: rawCoordinates != nil)
         let uniqueSourceIDs = sourceAssetIDs.reduce(into: [UUID]()) { result, id in
             if !result.contains(id) { result.append(id) }
         }
@@ -1324,7 +1330,10 @@ final class LibraryStore {
             }
 
             let sourceExtension = source.url.pathExtension
-            let children = safeFrames.enumerated().map { offset, frame in
+            let targetFrames = FilmStripLayout.mapped(
+                safeFrames, from: rawCoordinates, to: filmStripSplitDraft?.rawCoordinates[sourceID]
+            )
+            let children = targetFrames.enumerated().map { offset, frame in
                 let frameNumber = offset + 1
                 let displayName = "\(source.filenameStem)-帧\(String(format: "%02d", frameNumber))"
                     + (sourceExtension.isEmpty ? "" : ".\(sourceExtension)")
@@ -4113,7 +4122,7 @@ final class LibraryStore {
     }
 
     @discardableResult
-    private func saveFilmStripTemplate(
+    func saveFilmStripTemplate(
         named rawName: String,
         axis: FilmStripAxis,
         frames: [FilmStripFrame],
@@ -4127,7 +4136,8 @@ final class LibraryStore {
             throw FilmStripTemplateStoreError.reservedName(name)
         }
 
-        let reusableFrames = FilmStripLayout.reindexed(frames, axis: axis).map {
+        let coordinates = filmStripSplitDraft?.previewRAWCoordinates
+        let reusableFrames = FilmStripLayout.reindexed(frames, axis: axis, preservingNumbers: coordinates != nil).map {
             FilmStripFrame(index: $0.index, crop: $0.crop, confidence: 1)
         }
         guard FilmStripLayout.isUsable(reusableFrames, axis: axis) else {
@@ -4140,6 +4150,7 @@ final class LibraryStore {
             customFilmStripTemplates[index].name = name
             customFilmStripTemplates[index].axis = axis
             customFilmStripTemplates[index].frames = reusableFrames
+            customFilmStripTemplates[index].rawCoordinates = coordinates
             customFilmStripTemplates[index].summary = "用户自定义 \(reusableFrames.count) 格分帧边界"
             customFilmStripTemplates[index].updatedAt = now
             let updated = customFilmStripTemplates[index]
@@ -4152,6 +4163,7 @@ final class LibraryStore {
             summary: "用户自定义 \(reusableFrames.count) 格分帧边界",
             axis: axis,
             frames: reusableFrames,
+            rawCoordinates: coordinates,
             createdAt: now,
             updatedAt: now
         )
@@ -4459,7 +4471,7 @@ final class LibraryStore {
                 var template = source
                 template.name = name
                 template.isBuiltIn = false
-                template.frames = FilmStripLayout.reindexed(source.frames, axis: source.axis)
+                template.frames = source.frames(for: source.rawCoordinates)
                 if seenIDs.contains(template.id) { template.id = UUID() }
                 seenIDs.insert(template.id)
                 return template

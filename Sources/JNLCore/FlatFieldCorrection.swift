@@ -66,7 +66,9 @@ public struct FlatFieldCaptureSignature: Codable, Hashable, Sendable {
             && sourceOrientation.map { (1...8).contains($0) } != false
     }
 
-    public func isCompatible(with candidate: FlatFieldCaptureSignature) -> Bool {
+    public func isCompatible(
+        with candidate: FlatFieldCaptureSignature, ignoringOrientation: Bool = false
+    ) -> Bool {
         guard isValid, candidate.isValid else { return false }
         guard Self.match(camera, candidate.camera),
               Self.match(cameraSerial, candidate.cameraSerial),
@@ -84,7 +86,7 @@ public struct FlatFieldCaptureSignature: Codable, Hashable, Sendable {
             let stopDistance = abs(2 * log2(reference / value))
             guard stopDistance <= 0.15 else { return false }
         }
-        if let reference = sourceOrientation, let value = candidate.sourceOrientation,
+        if !ignoringOrientation, let reference = sourceOrientation, let value = candidate.sourceOrientation,
            reference != value {
             return false
         }
@@ -419,17 +421,25 @@ public struct FlatFieldProfile: Codable, Hashable, Identifiable, Sendable {
         pixelWidth: Int,
         pixelHeight: Int,
         decodeClass candidateDecodeClass: FlatFieldDecodeClass,
+        rawSourceOrientation target: RAWSourceOrientation? = nil,
         captureSignature candidateSignature: FlatFieldCaptureSignature? = nil
     ) -> Bool {
-        guard isValid, pixelWidth > 0, pixelHeight > 0 else { return false }
+        guard isValid, pixelWidth > 0, pixelHeight > 0,
+              decodeClass == candidateDecodeClass, candidateDecodeClass.isCurrent else { return false }
+        let sensorPair = rawSourceOrientation == .sensor && target == .sensor
+        // Saved sizes include the EXIF swap even when the grid stays on sensor axes.
+        func axes(_ width: Int, _ height: Int, _ flag: Int?) -> (Int, Int)? {
+            guard sensorPair else { return (width, height) }
+            guard let flag else { return nil }
+            return (5...8).contains(flag) ? (height, width) : (width, height)
+        }
         // Same-aspect full-frame and crop modes are not geometrically
         // interchangeable: grid coordinates refer to the full native raster.
-        guard sourcePixelWidth == pixelWidth,
-              sourcePixelHeight == pixelHeight,
-              decodeClass == candidateDecodeClass,
-              candidateDecodeClass.isCurrent else { return false }
+        guard let reference = axes(sourcePixelWidth, sourcePixelHeight, captureSignature?.sourceOrientation),
+              let candidate = axes(pixelWidth, pixelHeight, candidateSignature?.sourceOrientation),
+              reference == candidate else { return false }
         if let referenceSignature = captureSignature, let candidateSignature {
-            return referenceSignature.isCompatible(with: candidateSignature)
+            return referenceSignature.isCompatible(with: candidateSignature, ignoringOrientation: sensorPair)
         }
         return true
     }
@@ -438,13 +448,13 @@ public struct FlatFieldProfile: Codable, Hashable, Identifiable, Sendable {
     public func decodedLog2Gains(
         for target: RAWSourceOrientation?, sourceOrientation: Int?
     ) -> [RGBValue]? {
-        if rawSourceOrientation == nil, target == nil { return decodedLog2Gains() }
+        if rawSourceOrientation == target { return decodedLog2Gains() }
         guard decodeClass == .rawLinearWithLensCorrectionDisabledV1,
               let flag = captureSignature?.sourceOrientation, flag == sourceOrientation,
               var values = decodedLog2Gains() else { return nil }
         // Only 6 and 8 yield a half-turn when applied twice. Reversing the
         // row-major cells flips both axes before edge extension.
-        if rawSourceOrientation != target, flag == 6 || flag == 8 { values.reverse() }
+        if flag == 6 || flag == 8 { values.reverse() }
         return values
     }
 

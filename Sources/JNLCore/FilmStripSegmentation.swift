@@ -7,6 +7,12 @@ public enum FilmStripAxis: String, CaseIterable, Codable, Hashable, Identifiable
     public var id: String { rawValue }
 }
 
+/// Coordinates of the strip before any per-photo turns or mirrors.
+public enum FilmStripRAWCoordinates: String, Codable, Hashable, Sendable {
+    case sensor
+    case sensorRotated180
+}
+
 public struct FilmStripFrame: Codable, Hashable, Identifiable, Sendable {
     public var index: Int
     public var crop: NormalizedRect
@@ -113,7 +119,15 @@ public enum FilmStripLayout {
     /// slicing so every platform persists identical geometry.
     public static func reindexed(
         _ frames: [FilmStripFrame],
-        axis: FilmStripAxis
+        axis: FilmStripAxis,
+        preservingNumbers: Bool = false
+    ) -> [FilmStripFrame] {
+        let ordered = spatialOrder(frames, axis: axis, preservingNumbers: preservingNumbers)
+        return ordered.first?.index == 1 ? ordered : Array(ordered.reversed())
+    }
+
+    private static func spatialOrder(
+        _ frames: [FilmStripFrame], axis: FilmStripAxis, preservingNumbers: Bool
     ) -> [FilmStripFrame] {
         var ordered = frames.map { frame in
             FilmStripFrame(index: frame.index, crop: frame.crop, confidence: frame.confidence)
@@ -132,8 +146,27 @@ public enum FilmStripLayout {
                     : $0.crop.maxY > $1.crop.maxY
             }
         }
+        // A half-turned template has descending frame numbers on screen.
+        if preservingNumbers, ordered.indices.allSatisfy({ ordered[$0].index == ordered.count - $0 }) {
+            return ordered
+        }
         for index in ordered.indices { ordered[index].index = index + 1 }
         return ordered
+    }
+
+    public static func mapped(
+        _ frames: [FilmStripFrame], from source: FilmStripRAWCoordinates?, to target: FilmStripRAWCoordinates?
+    ) -> [FilmStripFrame] {
+        guard let source, let target, source != target else { return frames }
+        // Move each number with its crop, including when frame sizes differ.
+        return frames.map { frame in
+            let r = frame.crop
+            return FilmStripFrame(
+                index: frame.index,
+                crop: NormalizedRect(x: 1 - r.maxX, y: 1 - r.maxY, width: r.width, height: r.height),
+                confidence: frame.confidence
+            )
+        }
     }
 
     public static func isUsable(
@@ -179,9 +212,11 @@ public enum FilmStripLayout {
         minimumExtent: Double = FilmStripLayout.minimumFrameExtent,
         minimumGap: Double = 0
     ) -> [FilmStripFrame] {
-        var ordered = reindexed(frames, axis: axis)
-        let offset = frameNumber - 1
-        guard ordered.indices.contains(offset) else { return ordered }
+        // Neighbour constraints are spatial even when numbering runs backwards.
+        var ordered = spatialOrder(frames, axis: axis, preservingNumbers: true)
+        guard let offset = ordered.firstIndex(where: { $0.index == frameNumber }) else {
+            return ordered.sorted { $0.index < $1.index }
+        }
 
         let minimum = min(0.25, max(0.001, minimumExtent))
         let gap = min(0.25, max(0, minimumGap))
@@ -225,7 +260,7 @@ public enum FilmStripLayout {
 
         ordered[offset].crop = crop.clamped()
         ordered[offset].confidence = 1
-        return reindexed(ordered, axis: axis)
+        return ordered.sorted { $0.index < $1.index }
     }
 }
 
@@ -238,6 +273,7 @@ public struct FilmStripTemplate: Codable, Hashable, Identifiable, Sendable {
     public var summary: String
     public var axis: FilmStripAxis
     public var frames: [FilmStripFrame]
+    public var rawCoordinates: FilmStripRAWCoordinates?
     public var createdAt: Date
     public var updatedAt: Date
     public var isBuiltIn: Bool
@@ -249,6 +285,7 @@ public struct FilmStripTemplate: Codable, Hashable, Identifiable, Sendable {
         summary: String = "",
         axis: FilmStripAxis,
         frames: [FilmStripFrame],
+        rawCoordinates: FilmStripRAWCoordinates? = nil,
         createdAt: Date = .now,
         updatedAt: Date = .now,
         isBuiltIn: Bool = false
@@ -258,10 +295,31 @@ public struct FilmStripTemplate: Codable, Hashable, Identifiable, Sendable {
         self.name = name
         self.summary = summary
         self.axis = axis
-        self.frames = FilmStripLayout.reindexed(frames, axis: axis)
+        self.frames = FilmStripLayout.reindexed(frames, axis: axis, preservingNumbers: rawCoordinates != nil)
+        self.rawCoordinates = rawCoordinates
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.isBuiltIn = isBuiltIn
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        version = try values.decode(Int.self, forKey: .version)
+        id = try values.decode(UUID.self, forKey: .id)
+        name = try values.decode(String.self, forKey: .name)
+        summary = try values.decode(String.self, forKey: .summary)
+        axis = try values.decode(FilmStripAxis.self, forKey: .axis)
+        frames = try values.decode([FilmStripFrame].self, forKey: .frames)
+        // Unknown coordinates must not make the entire catalog unreadable.
+        rawCoordinates = try? values.decode(FilmStripRAWCoordinates.self, forKey: .rawCoordinates)
+        createdAt = try values.decode(Date.self, forKey: .createdAt)
+        updatedAt = try values.decode(Date.self, forKey: .updatedAt)
+        isBuiltIn = try values.decode(Bool.self, forKey: .isBuiltIn)
+    }
+
+    public func frames(for target: FilmStripRAWCoordinates?) -> [FilmStripFrame] {
+        let numbered = FilmStripLayout.reindexed(frames, axis: axis, preservingNumbers: rawCoordinates != nil)
+        return FilmStripLayout.mapped(numbered, from: rawCoordinates, to: target)
     }
 
     public var hasUsableLayout: Bool {

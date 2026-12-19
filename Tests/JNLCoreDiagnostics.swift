@@ -665,6 +665,7 @@ struct JNLCoreDiagnostics {
 
     private static func verifyRAWSource() async throws {
         let pipeline = ImagePipeline()
+        var first: (map: FlatFieldProfile, width: Int, height: Int)?
         for key in ["JNL_REAL_RAW_SAMPLE", "JNL_REAL_RAW_SAMPLE_SECOND"] {
             guard let path = ProcessInfo.processInfo.environment[key] else {
                 print("– 未设置 \(key)，跳过该 RAW 的方向检查")
@@ -685,6 +686,7 @@ struct JNLCoreDiagnostics {
             var roll = FilmRoll(name: "RAW")
             roll.appendImportedSources(await pipeline.importSources([url]))
             var asset = roll.assets[0]
+            try require(asset.rawEXIFOrientation == flag, "RAW 导入标记与解码方向不一致")
             let strip = try await pipeline.analyzeFilmStrip(for: asset, previewMaxDimension: 900).image
             try comparePixels(strip, with: sensor, context: context, message: "EXIF \(flag) 长条分帧未使用传感器坐标")
             let turned = (5...8).contains(flag)
@@ -707,8 +709,17 @@ struct JNLCoreDiagnostics {
             try comparePixels(ignored, with: CIImage(cgImage: restoredSensor), context: pixels,
                               message: "EXIF \(flag) 忽略标记后与传感器画面不符")
 
-            try await verifyRAWFlatFields(pipeline, asset: asset, flag: flag,
-                                          width: turned ? h : w, height: turned ? w : h)
+            let map = try await verifyRAWFlatFields(pipeline, asset: asset, flag: flag,
+                                                    width: turned ? h : w, height: turned ? w : h)
+            if let first, first.width != w || first.height != h {
+                // The synthetic signature has no rig identifiers. Only the native size can reject it.
+                do {
+                    try await pipeline.validateFlatFieldProfile(first.map, for: [FlatFieldSource(asset)])
+                    throw DiagnosticFailure.failed("传感器平场不应接受另一种原生尺寸")
+                } catch ImagePipelineError.incompatibleFlatFieldReference {}
+                print("✓ \(first.width)×\(first.height) 传感器平场拒绝 \(w)×\(h) RAW")
+            }
+            first = (map, w, h)
             asset.sourceCrop = NormalizedRect(x: 0.2501, y: 0.1251, width: 0.25, height: 0.625)
             let frame = try await pipeline.preview(for: asset, maxDimension: 900).image
             let frameMetadata = await pipeline.metadata(for: asset)
@@ -725,7 +736,7 @@ struct JNLCoreDiagnostics {
 
     private static func verifyRAWFlatFields(
         _ pipeline: ImagePipeline, asset: FilmAsset, flag: Int, width: Int, height: Int
-    ) async throws {
+    ) async throws -> FlatFieldProfile {
         // The same asymmetric light box, measured in each decoder's axes.
         func profile(_ model: RAWSourceOrientation?, orientation: Int?) throws -> FlatFieldProfile {
             let rotate = model == nil && (flag == 6 || flag == 8)
@@ -753,13 +764,17 @@ struct JNLCoreDiagnostics {
             try comparePixels(new.image, with: CIImage(cgImage: old.image), context: context,
                               message: "EXIF \(flag) 两种平场的增益网格位置不同")
         }
-        for invalid in [try profile(nil, orientation: nil), try profile(.sensor, orientation: 9 - flag)] {
+        // Flipping the flag across the 4/5 boundary without swapping the stored
+        // size describes a different sensor raster, even for two sensor models.
+        for invalid in [try profile(nil, orientation: nil), try profile(nil, orientation: 9 - flag),
+                        try profile(.sensor, orientation: 9 - flag)] {
             do {
                 _ = try await pipeline.preview(for: asset, flatFieldProfile: invalid, maxDimension: 600)
-                throw DiagnosticFailure.failed("RAW 平场方向缺失或不符时不应猜测坐标")
+                throw DiagnosticFailure.failed("不应接受旧坐标方向缺失、冲突或传感器尺寸不符的平场")
             } catch ImagePipelineError.incompatibleFlatFieldReference {}
         }
-        print("✓ EXIF \(flag) 新旧平场 × 新旧照片四种组合像素一致，缺失或冲突的方向被拒绝")
+        print("✓ EXIF \(flag) 新旧平场 × 新旧照片四种组合像素一致，旧坐标方向异常或传感器尺寸不符被拒绝")
+        return sensorMap
     }
 
     private static func comparePixels(

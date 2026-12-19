@@ -96,6 +96,55 @@ struct FlatFieldCorrectionTests {
         }
     }
 
+    @Test("Sensor maps compare native sensor axes and the rig, independent of EXIF", arguments: 1...8)
+    func sensorCompatibility(flag: Int) throws {
+        let reference = FlatFieldCaptureSignature(
+            camera: "Camera", cameraSerial: "Body", lens: "Macro", lensSerial: "Lens",
+            focalLengthMM: 90, apertureFNumber: 8, sourceOrientation: flag
+        )
+        let profile = try FlatFieldCalibrator.build(
+            linearRGBA: raster(width: 96, height: 64) { x, y in
+                RGBValue(red: 0.45 + x * 0.2, green: 0.33 + y * 0.2, blue: 0.31)
+            },
+            width: 96, height: 64, sourceFilename: "light.dng",
+            sourcePixelWidth: flag >= 5 ? 4_000 : 6_000, sourcePixelHeight: flag >= 5 ? 6_000 : 4_000,
+            decodeClass: .rawLinearWithLensCorrectionDisabledV1, rawSourceOrientation: .sensor,
+            captureSignature: reference, targetLongEdge: 16
+        )
+        let original = try #require(profile.decodedLog2Gains())
+        func matches(_ candidate: FlatFieldCaptureSignature, width: Int = 6_000, height: Int = 4_000) -> Bool {
+            let swap = (candidate.sourceOrientation ?? 1) >= 5
+            return profile.isCompatible(
+                pixelWidth: swap ? height : width, pixelHeight: swap ? width : height,
+                decodeClass: .rawLinearWithLensCorrectionDisabledV1,
+                rawSourceOrientation: .sensor, captureSignature: candidate
+            )
+        }
+        var candidate = reference
+        for target in 1...8 {
+            candidate.sourceOrientation = target
+            #expect(matches(candidate))
+            #expect(!matches(candidate, width: 4_000, height: 6_000))
+            #expect(!matches(candidate, width: 6_192, height: 4_128))
+            #expect(profile.decodedLog2Gains(for: .sensor, sourceOrientation: target) == original)
+            #expect(profile.isCompatible(
+                pixelWidth: profile.sourcePixelWidth, pixelHeight: profile.sourcePixelHeight,
+                decodeClass: profile.decodeClass, captureSignature: candidate
+            ) == (target == flag))
+        }
+        candidate.sourceOrientation = 9 - flag
+        for key in [\FlatFieldCaptureSignature.camera, \.cameraSerial, \.lens, \.lensSerial] {
+            var changed = candidate
+            changed[keyPath: key] = "different"
+            #expect(!matches(changed))
+        }
+        candidate.focalLengthMM = 110
+        #expect(!matches(candidate))
+        candidate.focalLengthMM = 90
+        candidate.apertureFNumber = 5.6
+        #expect(!matches(candidate))
+    }
+
     @Test("Capture signatures are tolerant of missing metadata but reject rig changes")
     func captureSignatureCompatibility() throws {
         let reference = FlatFieldCaptureSignature(

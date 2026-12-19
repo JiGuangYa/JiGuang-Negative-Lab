@@ -201,6 +201,56 @@ struct FilmStripAnalyzerTests {
         #expect(decoded.templates.first?.frames.map(\.index) == [1, 2, 3, 4])
     }
 
+    @Test("A half-turn carries frame numbers through edge edits and another save", arguments: FilmStripAxis.allCases)
+    func rawTemplateNumbering(axis: FilmStripAxis) throws {
+        let frames = FilmStripLayout.equalFrames(
+            axis: axis, count: 3, leadingInset: 0.0625, trailingInset: 0.125, crossInset: 0.125, gap: 0.03125
+        )
+        let original = FilmStripTemplate(name: "长条", axis: axis, frames: frames, rawCoordinates: .sensorRotated180)
+        #expect(original.frames(for: .sensorRotated180) == frames)
+        #expect(original.frames(for: nil) == frames)
+        let mapped = original.frames(for: .sensor)
+        #expect(mapped.map(\.index) == [1, 2, 3])
+        #expect(mapped[0].crop.x == 1 - frames[0].crop.maxX)
+        #expect(mapped[0].crop.y == 1 - frames[0].crop.maxY)
+        let edited = FilmStripLayout.movingEdge(
+            in: mapped, axis: axis, frameNumber: 1, edge: axis == .horizontal ? .left : .top,
+            to: axis == .horizontal ? 0 : 1, minimumGap: 0.015625
+        )
+        #expect(edited[0] != mapped[0])
+        #expect(edited.dropFirst() == mapped.dropFirst())
+        #expect(FilmStripLayout.isUsable(edited, axis: axis))
+        let saved = FilmStripTemplate(name: "重存", axis: axis, frames: edited, rawCoordinates: .sensor)
+        let read = try JSONDecoder().decode(FilmStripTemplate.self, from: JSONEncoder().encode(saved))
+        #expect(read.frames(for: .sensor) == edited)
+        let restored = read.frames(for: .sensorRotated180)
+        #expect(restored.dropFirst() == frames.dropFirst())
+        #expect(restored.first?.index == 1)
+    }
+
+    @Test("Legacy, unknown and malformed template axes stay usable in one catalog")
+    func unknownTemplateCoordinates() throws {
+        let frames = FilmStripLayout.equalFrames(axis: .horizontal, count: 3)
+        let old = FilmStripTemplate(name: "旧模板", axis: .horizontal, frames: frames)
+        let data = try JSONEncoder().encode(old)
+        var entry = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(entry["rawCoordinates"] == nil)
+        var entries = [entry]
+        for value: Any in ["future", 42, NSNull(), "sensor"] {
+            entry["rawCoordinates"] = value
+            entries.append(entry)
+        }
+        let json = try JSONSerialization.data(withJSONObject: ["schemaVersion": 1, "templates": entries])
+        let decoded = try JSONDecoder().decode(FilmStripTemplateDocument.self, from: json)
+        #expect(decoded.templates.count == 5)
+        #expect(decoded.templates.last?.rawCoordinates == .sensor)
+        for template in decoded.templates.dropLast() {
+            #expect(template.rawCoordinates == nil)
+            #expect(template.frames(for: .sensor) == frames)
+            #expect(template.frames(for: .sensorRotated180) == frames)
+        }
+    }
+
     private func syntheticStrip(
         width: Int,
         height: Int,
