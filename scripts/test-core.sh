@@ -161,6 +161,7 @@ $swift_compiler \
 
 $swift_compiler \
   -parse-as-library \
+  -D JNL_STORE_DIAGNOSTICS \
   "$project_dir/Sources/JNLApp/Models/FilmModels.swift" \
   "$project_dir/Sources/JNLApp/Models/ExportQueueModels.swift" \
   "$project_dir/Sources/JNLApp/Services/ImagePipeline.swift" \

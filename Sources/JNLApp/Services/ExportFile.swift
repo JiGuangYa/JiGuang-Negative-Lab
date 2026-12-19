@@ -6,6 +6,10 @@ import Foundation
 struct ExportFile {
     private static let ownerAttribute = "com.jiguang.negative-lab.export-job"
     private static let prefix = ".jnl-export-"
+    #if JNL_STORE_DIAGNOSTICS
+    @TaskLocal static var markerWriteError: Int32?
+    @TaskLocal static var exclusiveRenameError: Int32?
+    #endif
     private let jobID: UUID
     let temporaryURL: URL
     private var committed = false
@@ -17,7 +21,7 @@ struct ExportFile {
         // Leave room for ImageIO's XMP copy even with a long export template.
         temporaryURL = folder.appendingPathComponent("\(Self.prefix)\(job.id.uuidString)-image.\(job.recipe.fileExtension)")
         let descriptor = open(temporaryURL.path, O_WRONLY | O_CREAT | O_EXCL, 0o666)
-        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        guard descriptor >= 0 else { throw Self.error(errno) }
         close(descriptor)
     }
 
@@ -28,18 +32,75 @@ struct ExportFile {
     /// False means the caller must reserve and persist another destination.
     mutating func commit(to destination: URL) throws -> Bool {
         // Embedding XMP may replace the staging inode, so mark it afterwards.
-        let owner = jobID.uuidString
-        let result = owner.withCString {
-            setxattr(temporaryURL.path, Self.ownerAttribute, $0, owner.utf8.count, 0, XATTR_NOFOLLOW)
+        // A missing marker only costs crash recovery. Storage errors still
+        // put the integrity of the image itself in doubt.
+        if let code = writeOwnerMarker(), [ENOSPC, EDQUOT, EIO, EROFS, ENXIO, ENODEV, ESTALE].contains(code) {
+            throw Self.error(code)
         }
-        guard result == 0 else { throw OwnershipError(code: errno) }
         try Task.checkCancellation()
-        guard renamex_np(temporaryURL.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
-            if errno == EEXIST { return false }
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        if let code = renameExclusively(to: destination) {
+            if code == EEXIST { return false }
+            guard Self.unsupported(code) else { throw Self.error(code) }
+            guard try publishWithoutExclusiveRename(to: destination) else { return false }
         }
         committed = true
         return true
+    }
+
+    private func writeOwnerMarker() -> Int32? {
+        #if JNL_STORE_DIAGNOSTICS
+        if let code = Self.markerWriteError { return code }
+        #endif
+        // FAT emulates xattrs with AppleDouble files visible on other systems.
+        var volume = statfs()
+        if statfs(temporaryURL.path, &volume) == 0 {
+            let type = withUnsafeBytes(of: volume.f_fstypename) {
+                String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self)
+            }
+            if type == "exfat" || type == "msdos" { return nil }
+        }
+        let owner = jobID.uuidString
+        return owner.withCString {
+            setxattr(temporaryURL.path, Self.ownerAttribute, $0, owner.utf8.count, 0, XATTR_NOFOLLOW) == 0 ? nil : errno
+        }
+    }
+
+    private func renameExclusively(to destination: URL) -> Int32? {
+        #if JNL_STORE_DIAGNOSTICS
+        if let code = Self.exclusiveRenameError { return code }
+        #endif
+        return renamex_np(temporaryURL.path, destination.path, UInt32(RENAME_EXCL)) == 0 ? nil : errno
+    }
+
+    private func publishWithoutExclusiveRename(to destination: URL) throws -> Bool {
+        try Task.checkCancellation()
+        if link(temporaryURL.path, destination.path) == 0 {
+            // The destination is complete even if orphan cleanup has to wait.
+            unlink(temporaryURL.path)
+            return true
+        }
+        let code = errno
+        if code == EEXIST { return false }
+        guard Self.unsupported(code) || code == EPERM || code == EACCES else { throw Self.error(code) }
+
+        // FAT and some shares have neither exclusive rename nor hard links.
+        // lstat catches dangling symlinks too, but a creator racing the final
+        // rename in this narrow window cannot be excluded on these volumes.
+        try Task.checkCancellation()
+        var info = stat()
+        if lstat(destination.path, &info) == 0 { return false }
+        guard errno == ENOENT else { throw Self.error(errno) }
+        if rename(temporaryURL.path, destination.path) == 0 { return true }
+        if errno == EEXIST { return false }
+        throw Self.error(errno)
+    }
+
+    private static func unsupported(_ code: Int32) -> Bool {
+        [ENOTSUP, EOPNOTSUPP, ENOSYS, EINVAL].contains(code)
+    }
+
+    private static func error(_ code: Int32) -> POSIXError {
+        POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
     }
 
     static func wasCommitted(_ job: ExportJob) -> Bool {
@@ -74,14 +135,5 @@ struct ExportFile {
         guard UUID(uuidString: String(tail.prefix(36))) != nil,
               tail.dropFirst(36).first == "-", !tail.dropFirst(37).isEmpty else { return nil }
         return String(tail.dropFirst(37))
-    }
-
-    private struct OwnershipError: LocalizedError {
-        let code: Int32
-
-        var errorDescription: String? {
-            let reason = POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO).localizedDescription
-            return "无法写入任务标记，请选择支持扩展属性的可写文件夹。\(reason)"
-        }
     }
 }

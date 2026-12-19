@@ -774,6 +774,8 @@ struct JNLStoreDiagnostics {
         try await checkInterruptedExportRecovery(root: root)
         try await checkExportFileCommit(root: root)
         try await checkExportOwnership(root: root)
+        try await checkExportVolumes(root: root)
+        try await checkUnmarkedExportRecovery(root: root)
         try await checkExportPersistence(root: root)
         try await checkQueuedSnapshots(root: root)
         try await checkDustDetectionKeepsOtherModes(root: root)
@@ -1852,6 +1854,31 @@ struct JNLStoreDiagnostics {
         } catch is CancellationError {}
         let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
         try require(Set(files) == ["frame.jpg", "frame-2.jpg"], "取消只应删除任务临时文件")
+        try ExportFile.$exclusiveRenameError.withValue(ENOTSUP) {
+            var linked = try ExportFile(for: job)
+            defer { linked.discardIfNeeded() }
+            try rendered.write(to: linked.temporaryURL)
+            let collision = try linked.commit(to: destination)
+            try require(!collision && (try? Data(contentsOf: destination)) == external, "硬链接提交不能覆盖已有文件")
+            let target = folder.appendingPathComponent("linked.jpg")
+            let success = try linked.commit(to: target)
+            try require(success && (try? Data(contentsOf: target)) == rendered, "硬链接提交失败")
+            try require(!FileManager.default.fileExists(atPath: linked.temporaryURL.path), "硬链接提交应清理临时文件")
+        }
+        for code in [ENOSPC, EIO] {
+            let target = folder.appendingPathComponent("failed.jpg")
+            do {
+                try ExportFile.$markerWriteError.withValue(code) {
+                    var pending = try ExportFile(for: job)
+                    defer { pending.discardIfNeeded() }
+                    try rendered.write(to: pending.temporaryURL)
+                    _ = try pending.commit(to: target)
+                    throw StoreDiagnosticFailure.failed("归属标记的磁盘错误不应被忽略")
+                }
+            } catch let error as POSIXError where error.code.rawValue == code {}
+            try require(!FileManager.default.fileExists(atPath: target.path), "磁盘错误不应留下成品")
+        }
+        try checkNoExportFragments(folder)
         print("✓ 临时文件独占创建，提交时不替换，取消后只清理临时文件")
     }
 
@@ -2041,11 +2068,105 @@ struct JNLStoreDiagnostics {
         throw StoreDiagnosticFailure.failed("没有观察到正在导出的任务")
     }
 
+    private static func hdiutil(_ arguments: [String]) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+        process.arguments = arguments
+        // An attached image's helper can keep a pipe open past hdiutil's exit.
+        let log = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data().write(to: log, options: .withoutOverwriting)
+        defer { try? FileManager.default.removeItem(at: log) }
+        let output = try FileHandle(forWritingTo: log)
+        defer { try? output.close() }
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = output
+        try process.run()
+        process.waitUntilExit()
+        if process.terminationStatus != 0 {
+            let detail = try String(contentsOf: log, encoding: .utf8)
+            throw StoreDiagnosticFailure.failed("hdiutil \(arguments[0]) 失败：\(detail)")
+        }
+    }
+
     @MainActor
-    private static func checkExportOwnership(root: URL) async throws {
-        let folder = root.appendingPathComponent("export-ownership", isDirectory: true)
+    private static func checkExportVolumes(root: URL) async throws {
+        // Plain MS-DOS selects FAT16 on small images. Request FAT32 explicitly.
+        for format in ["ExFAT", "MS-DOS FAT32"] {
+            let folder = root.appendingPathComponent("volume-\(format)", isDirectory: true)
+            let image = folder.appendingPathComponent("test.dmg")
+            let mount = folder.appendingPathComponent("mount", isDirectory: true)
+            try FileManager.default.createDirectory(at: mount, withIntermediateDirectories: true)
+            do {
+                try hdiutil(["create", "-size", "96m", "-layout", "NONE", "-fs", format, "-volname", "JNLDIAG", image.path])
+            } catch {
+                print("– 跳过 \(format) 导出，无法创建测试映像：\(error.localizedDescription)")
+                continue
+            }
+            try hdiutil(["attach", "-nobrowse", "-noverify", "-mountpoint", mount.path, image.path])
+            var detachError: Error?
+            do {
+                defer {
+                    do { try hdiutil(["detach", mount.path]) }
+                    catch {
+                        do { try hdiutil(["detach", "-force", mount.path]) }
+                        catch { detachError = error }
+                    }
+                }
+                try await checkExportOwnership(root: folder, mountedVolume: mount)
+            }
+            if let detachError { throw detachError }
+            print("✓ \(format) 实际队列导出 JPEG / 16 位 TIFF、XMP、重名保留和无临时文件检查通过")
+        }
+    }
+
+    @MainActor
+    private static func checkUnmarkedExportRecovery(root: URL) async throws {
+        let folder = root.appendingPathComponent("unmarked-export", isDirectory: true)
+        let queue = folder.appendingPathComponent("queue.json")
         let store = try await exportStore(in: folder)
-        let exports = folder.appendingPathComponent("exports", isDirectory: true)
+        ExportFile.$markerWriteError.withValue(ENOTSUP) {
+            store.exportSelection()
+            store.enqueueExportDraft()
+        }
+        let running = try await runningExport(store)
+        let interrupted = try Data(contentsOf: queue)
+        try await waitUntil("不支持扩展属性时导出") { store.exportJobs.first?.status.isFinished == true }
+        let saved = try queueOnDisk(folder)
+        try require(saved.jobs.first?.status == .completed, "不支持扩展属性仍应完成导出")
+        let original = try Data(contentsOf: running.destinationURL)
+        try require(!original.isEmpty && !ExportFile.wasCommitted(running), "测试成品应无归属标记")
+        // Replay a crash between publishing the image and saving completion.
+        try interrupted.write(to: queue, options: .atomic)
+        let restored = LibraryStore()
+        try await waitUntil("无标记成品重启恢复") { restored.exportJobs.first?.status.isFinished == true }
+        let recovered = try requireValue(try queueOnDisk(folder).jobs.first, "缺少恢复任务")
+        try require(
+            recovered.id == running.id && recovered.status == .completed && recovered.filename == "photo-JNL-2.jpg"
+                && CGImageSourceCreateWithURL(recovered.destinationURL as CFURL, nil) != nil
+                && (try? Data(contentsOf: running.destinationURL)) == original,
+            "无归属标记的成品应逐字节保留，恢复的任务应另取名"
+        )
+        print("✓ 模拟 setxattr ENOTSUP 时导出成功，重启后保留无标记成品并另存为 -2")
+    }
+
+    // Foundation directory listings can hide AppleDouble files.
+    private static func checkNoExportFragments(_ folder: URL) throws {
+        guard let directory = opendir(folder.path) else { throw StoreDiagnosticFailure.failed("无法读取导出目录") }
+        defer { closedir(directory) }
+        while let entry = readdir(directory) {
+            let name = withUnsafeBytes(of: entry.pointee.d_name) {
+                String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self)
+            }
+            try require(!name.hasPrefix(".jnl-") && !name.hasPrefix("._"), "导出目录残留文件：\(name)")
+        }
+    }
+
+    @MainActor
+    private static func checkExportOwnership(root: URL, mountedVolume: URL? = nil) async throws {
+        let folder = root.appendingPathComponent("export-ownership", isDirectory: true)
+        let exports = (mountedVolume ?? folder).appendingPathComponent("exports", isDirectory: true)
+        let store = try await exportStore(in: folder)
+        store.exportDestinationFolder = exports
         let external = Data("external".utf8)
         for recipe in [ExportRecipe.standardJPEG, .archivalTIFF] {
             store.exportRecipe = recipe
@@ -2066,9 +2187,11 @@ struct JNLStoreDiagnostics {
                     && store.exportJobs.last?.destinationURL == job.destinationURL,
                 "同名应另取名并记录实际成品位置 \(job.failureMessage ?? job.filename)"
             )
-            var owner = [UInt8](repeating: 0, count: 36)
-            let count = getxattr(job.destinationURL.path, ownerAttribute, &owner, 36, 0, 0)
-            try require(count == 36 && String(decoding: owner, as: UTF8.self) == job.id.uuidString, "成品缺少任务归属")
+            if mountedVolume == nil {
+                var owner = [UInt8](repeating: 0, count: 36)
+                let count = getxattr(job.destinationURL.path, ownerAttribute, &owner, 36, 0, 0)
+                try require(count == 36 && String(decoding: owner, as: UTF8.self) == job.id.uuidString, "成品缺少任务归属")
+            }
             guard let source = CGImageSourceCreateWithURL(job.destinationURL as CFURL, nil),
                   let metadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil),
                   let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
@@ -2076,19 +2199,15 @@ struct JNLStoreDiagnostics {
             try require(CGImageMetadataCopyStringValueWithPath(metadata, nil, "xmp:Rating" as CFString) as String? == "4", "评分丢失")
             try require(properties[kCGImagePropertyDepth] as? Int == recipe.bitDepth.rawValue, "导出位深改变")
         }
-        let files = try FileManager.default.contentsOfDirectory(atPath: exports.path)
-        try require(!files.contains { $0.hasPrefix(".jnl-") }, "正常导出不应留下临时文件")
+        try checkNoExportFragments(exports)
         store.exportSelection()
         store.enqueueExportDraft()
         let cancelled = try await runningExport(store)
         try external.write(to: cancelled.destinationURL, options: .withoutOverwriting)
         store.cancelExportJob(cancelled.id)
         try await waitUntil("运行中取消") { store.exportJobs.last?.status == .cancelled }
-        let remaining = try FileManager.default.contentsOfDirectory(atPath: exports.path)
-        try require(
-            (try? Data(contentsOf: cancelled.destinationURL)) == external && !remaining.contains { $0.hasPrefix(".jnl-") },
-            "运行中取消只能移除本任务的临时文件"
-        )
+        try checkNoExportFragments(exports)
+        try require((try? Data(contentsOf: cancelled.destinationURL)) == external, "运行中取消只能移除本任务的临时文件")
         // An exclusive-create failure must not delete the file that caused it.
         store.exportSelection()
         store.enqueueExportDraft()
@@ -2100,7 +2219,9 @@ struct JNLStoreDiagnostics {
             store.exportJobs.last?.status == .failed && (try? Data(contentsOf: conflict.temporaryURL)) == external,
             "临时文件已存在时应失败且不得修改它"
         )
-        print("✓ 入队后和写入期间的同名文件均保留，JPEG / 16 位 TIFF 成品含 XMP 和归属")
+        if mountedVolume == nil {
+            print("✓ 入队后和写入期间的同名文件均保留，JPEG / 16 位 TIFF 成品含 XMP 和归属")
+        }
     }
 
     @MainActor
