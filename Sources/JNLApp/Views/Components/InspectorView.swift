@@ -969,7 +969,7 @@ struct InspectorView: View {
                         : "分割长条底片"
             )
 
-            Text("双击预览可在适合窗口与 200% 之间切换；放大后拖动查看细节。")
+            Text("双击预览可在适合窗口与 2 倍放大之间切换，按 ⌥⌘0 查看实际像素。")
                 .font(.system(size: 11))
                 .foregroundStyle(AppTheme.tertiaryLabel)
                 .fixedSize(horizontal: false, vertical: true)

@@ -169,7 +169,10 @@ struct DragSession<Origin> {
 @Observable
 final class LibraryStore {
     var rolls: [FilmRoll] = [] {
-        didSet { libraryContentDidChange() }
+        didSet {
+            libraryContentDidChange()
+            invalidateChangedDetail()
+        }
     }
     var selectedRollID: UUID? {
         didSet {
@@ -237,6 +240,7 @@ final class LibraryStore {
     var libraryLoadFailure: LibraryLoadFailure?
     /// Incremented by the Z shortcut; the preview toggles fit / 2× zoom.
     var zoomToggleRequest = 0
+    var actualPixelsRequest = 0
     /// Observed only by thumbnail views; see `ThumbnailCache`.
     let thumbnailCache = ThumbnailCache()
     var thumbnails: [UUID: NSImage] {
@@ -274,6 +278,7 @@ final class LibraryStore {
     }
     /// Higher-resolution render of `previewImage` for zoomed inspection.
     private(set) var detailPreviewImage: NSImage?
+    var detailRegion: RenderedDetailRegion?
     var histogram: HistogramData = .empty
     var metadata = ImageMetadata()
     var filmBase = FilmBaseColor.fallback
@@ -334,7 +339,9 @@ final class LibraryStore {
     var statusMessage = "准备就绪"
     var showingError: String?
     var showHistogram = false
-    var isShowingOriginal = false
+    var isShowingOriginal = false {
+        didSet { if oldValue != isShowingOriginal { clearDetailPreview() } }
+    }
     var activeColorGradeRange: TonalRange = .midtones
     private(set) var batchState = BatchOperationState.idle
     private(set) var exportJobs: [ExportJob] = [] {
@@ -367,7 +374,9 @@ final class LibraryStore {
     var isShowingExportQueue = false
     private(set) var customDevelopmentPresets: [DevelopmentPreset] = []
     private(set) var customFilmStripTemplates: [FilmStripTemplate] = []
-    private(set) var customColorLooks: [ColorLook] = []
+    private(set) var customColorLooks: [ColorLook] = [] {
+        didSet { invalidateChangedDetail() }
+    }
     // A preset applied without its missing LUT is still the user's management
     // target. Keep its original ID and filename intact for export and recovery.
     private(set) var partiallyAppliedPresetID: UUID?
@@ -382,7 +391,15 @@ final class LibraryStore {
     private let exportPipeline = ImagePipeline()
     /// Separate actor so a slow full-quality zoom render never delays the
     /// interactive preview behind it.
-    private let detailPipeline = ImagePipeline()
+    let detailPipeline = ImagePipeline()
+    @ObservationIgnored var detailRegionTask: Task<Void, Never>?
+    @ObservationIgnored var detailRegionGeneration = 0
+    @ObservationIgnored var pendingRegion: DetailRegionPlan?
+    #if JNL_STORE_DIAGNOSTICS
+    @ObservationIgnored var beforeDetailRegionCommit: (() async -> Void)?
+    #endif
+    @ObservationIgnored private var detailFingerprint: ThumbnailRenderFingerprint?
+    @ObservationIgnored private weak var supersededPreview: NSImage?
     @ObservationIgnored private var detailPreviewTask: Task<Void, Never>?
     @ObservationIgnored private var detailPreviewGeneration = 0
     @ObservationIgnored private var detailPreviewLongEdge: CGFloat = 0
@@ -405,7 +422,9 @@ final class LibraryStore {
     @ObservationIgnored private var exportQueueTask: Task<Void, Never>?
     private var exportDraftAssets: [FilmAsset] = []
     @ObservationIgnored private var selectionAnchorID: UUID?
-    @ObservationIgnored private var previewGeneration = 0
+    @ObservationIgnored private var previewGeneration = 0 {
+        didSet { supersedeDetailPreview() }
+    }
     /// Bumped whenever a roll or album is opened; see `showOpenedCollection`.
     @ObservationIgnored private var collectionNavigation = 0
     @ObservationIgnored private var whiteBalanceSampleGeneration = 0
@@ -5550,63 +5569,110 @@ private extension RadialLocalAdjustment {
 // MARK: - Sharper zoom
 
 extension LibraryStore {
-    /// Upper bound for zoom renders (≈45 MB at 8-bit RGBA), keeping the
-    /// interactive memory budget intact even on 6K displays at 6×.
-    static let detailPreviewLimit: CGFloat = 4_096
+    static let detailPreviewLimit = RenderedDetailRegion.baseLimit
 
-    /// Renders the selected photo again at up to `targetLongEdge` pixels so a
-    /// zoomed preview shows real detail instead of an upscaled preview.
-    func requestDetailPreview(targetLongEdge: CGFloat) {
-        guard let asset = selectedAsset,
-              let preview = previewImage, isShowingOriginal || !previewAnalysisIsTemporary,
-              !isSourceMissing(asset),
-              !isSpatialEditing || spatialEditingMode == .healSpots,
-              !isEditingFilmAperture
+    var detailPixelSize: CGSize {
+        guard let asset = selectedAsset else { return .zero }
+        let variant = previewRenderVariant(of: asset).asset
+        var tags = metadata
+        // Metadata is for the edited photo even during original comparison.
+        if FrameOrientation(asset.adjustments).quarterTurns % 2 != FrameOrientation(variant.adjustments).quarterTurns % 2 {
+            let width = tags.orientedPixelWidth
+            tags.orientedPixelWidth = tags.orientedPixelHeight
+            tags.orientedPixelHeight = width
+        }
+        return ImagePipeline.detailPixelSize(metadata: tags, asset: variant)
+    }
+
+    var canRequestDetail: Bool {
+        (!isSpatialEditing || spatialEditingMode == .healSpots) && !isEditingFilmAperture
+    }
+
+    func acceptsDetail(_ input: DetailRenderInput) -> Bool {
+        canRequestDetail && previewImage === input.preview && selectedAssetID == input.selected.id
+            && selectedAsset == input.selected && isShowingOriginal == input.original
+            && detailFingerprint == thumbnailFingerprint(for: input.selected)
+    }
+
+    /// Pan requests can share an in-flight base even when they need different regions.
+    func requestDetailPreview(targetLongEdge: CGFloat, visibleRect: CGRect = .zero) {
+        guard let asset = selectedAsset, previewShowsSelectedPhoto,
+              let preview = previewImage, preview !== supersededPreview,
+              renderedPreviewGeometry.isOriginal == isShowingOriginal,
+              isShowingOriginal || !previewAnalysisIsTemporary,
+              !isSourceMissing(asset), canRequestDetail
         else { return }
-        let base = max(preview.size.width, preview.size.height)
-        // `metadata` describes the displayed orientation and crop; a preview
-        // already at native size cannot gain detail.
-        let native = CGFloat(max(metadata.pixelWidth, metadata.pixelHeight))
+        let nativeSize = detailPixelSize
+        let native = max(nativeSize.width, nativeSize.height)
         var target = min(Self.detailPreviewLimit, (targetLongEdge / 256).rounded(.up) * 256)
         if native > 0 { target = min(target, native) }
-        guard target > base * 1.15 else { return }
-        if detailPreviewImage != nil, detailPreviewLongEdge >= target { return }
+        let base = max(preview.size.width, preview.size.height)
+        let needsRegion = min(targetLongEdge, native) > Self.detailPreviewLimit && !visibleRect.isEmpty
+        // At actual pixels even a small remaining gap (e.g. 3600 → 4000) matters.
+        guard needsRegion || target > base * 1.15 || (native > base && target == native) else {
+            clearDetailRegion()
+            return
+        }
+        let renderAsset = previewRenderVariant(of: asset).asset
+        let input = DetailRenderInput(
+            preview: preview, selected: asset, original: isShowingOriginal,
+            asset: renderAsset, look: colorLook(for: renderAsset),
+            flat: isShowingOriginal ? nil : flatFieldProfile(for: asset),
+            reference: isShowingOriginal ? nil : renderedRollDensityReference(for: asset)
+        )
+        detailFingerprint = thumbnailFingerprint(for: asset)
+        if detailPreviewLongEdge < target {
+            requestDetailBase(input, target: target)
+        }
+        if needsRegion {
+            requestDetailRegion(input, visible: visibleRect, target: targetLongEdge, nativeSize: nativeSize)
+        } else {
+            clearDetailRegion()
+        }
+    }
 
+    private func requestDetailBase(_ input: DetailRenderInput, target: CGFloat) {
         detailPreviewTask?.cancel()
         detailPreviewGeneration &+= 1
         let generation = detailPreviewGeneration
-        let showingOriginal = isShowingOriginal
-        let renderAsset = previewRenderVariant(of: asset).asset
-        let look = colorLook(for: renderAsset)
-        let flatField = showingOriginal ? nil : flatFieldProfile(for: asset)
-        let rollReference = showingOriginal ? nil : renderedRollDensityReference(for: asset)
-        let frozenAsset = renderAsset
+        detailPreviewLongEdge = target
         detailPreviewTask = Task { [weak self] in
             guard let self else { return }
+            defer {
+                if generation == detailPreviewGeneration {
+                    detailPreviewTask = nil
+                    let size = detailPreviewImage?.size ?? .zero
+                    detailPreviewLongEdge = max(size.width, size.height)
+                }
+            }
             do {
                 let image = try await detailPipeline.detailPreview(
-                    for: frozenAsset,
-                    colorLook: look,
-                    flatFieldProfile: flatField,
-                    rollDensityReference: rollReference,
-                    maxDimension: target, allowFallback: false
+                    for: input.asset, colorLook: input.look, flatFieldProfile: input.flat,
+                    rollDensityReference: input.reference, maxDimension: target, allowFallback: false
                 )
-                guard !Task.isCancelled,
-                      generation == detailPreviewGeneration,
-                      previewImage === preview,
-                      selectedAssetID == asset.id,
-                      self.asset(withID: asset.id) == asset,
-                      isShowingOriginal == showingOriginal
-                else { return }
+                guard !Task.isCancelled, generation == detailPreviewGeneration, acceptsDetail(input) else { return }
                 detailPreviewImage = NSImage(cgImage: image, size: .zero)
-                detailPreviewLongEdge = CGFloat(max(image.width, image.height))
             } catch {
                 // The regular preview stays visible; nothing to report.
             }
         }
     }
 
+    // A LUT or flat-field change can precede the next preview by a thumbnail pass.
+    private func invalidateChangedDetail() {
+        guard let detailFingerprint, let asset = selectedAsset,
+              detailFingerprint != thumbnailFingerprint(for: asset) else { return }
+        supersedeDetailPreview()
+    }
+
+    private func supersedeDetailPreview() {
+        supersededPreview = previewImage
+        clearDetailPreview()
+    }
+
     func clearDetailPreview() {
+        clearDetailRegion()
+        detailFingerprint = nil
         detailPreviewTask?.cancel()
         detailPreviewTask = nil
         detailPreviewGeneration &+= 1

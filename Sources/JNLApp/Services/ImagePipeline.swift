@@ -59,6 +59,33 @@ struct RenderedFrame: @unchecked Sendable {
     var crop: NormalizedRect? = nil
 }
 
+struct RenderedDetailRegion: Sendable {
+    static let baseLimit: CGFloat = 4_096
+    let image: CGImage
+    /// Top-left coordinates of the pixels actually drawn, relative to the full raster.
+    let rect: CGRect
+    let fullSize: CGSize
+
+    // One RGBA8 overlay, at most 64 MiB. Leave room for rounding both
+    // the scaled extent and the two region edges outward.
+    static let pixelBudget: CGFloat = 4_096 * 4_096
+
+    static func limitedLongEdge(_ target: CGFloat, size: CGSize, rect: CGRect) -> CGFloat {
+        let longest = max(size.width, size.height)
+        guard longest > 0 else { return 0 }
+        let capped = min(longest, target)
+        let scale = capped / longest
+        let width = size.width * rect.width * scale
+        let height = size.height * rect.height * scale
+        let pixels = (width + 4) * (height + 4)
+        guard pixels > pixelBudget else { return capped }
+        // Solve (width * factor + 4) * (height * factor + 4) == budget.
+        let sum = 2 * (width + height)
+        let factor = (pixelBudget - 16) / (sqrt(sum * sum + width * height * (pixelBudget - 16)) + sum)
+        return (capped * factor).rounded(.down)
+    }
+}
+
 /// Dust found by `ImagePipeline.detectDust`, with sources already chosen.
 /// Infrared finds are applied; visible-light finds are proposals.
 struct DustDetectionResult: Sendable {
@@ -387,12 +414,39 @@ actor ImagePipeline {
         maxDimension: CGFloat,
         allowFallback: Bool = true
     ) throws -> CGImage {
+        try detailRegion(
+            for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
+            rollDensityReference: rollDensityReference, maxDimension: maxDimension,
+            rect: nil, allowFallback: allowFallback
+        ).image
+    }
+
+    /// Keep the entire development graph in frame coordinates. Only the final
+    /// draw is regional, so masks, geometry and repair sources can cross its edges.
+    func detailRegion(
+        for asset: FilmAsset,
+        colorLook: ColorLook? = nil,
+        flatFieldProfile: FlatFieldProfile? = nil,
+        rollDensityReference: RollDensityReference? = nil,
+        maxDimension: CGFloat,
+        rect: CGRect?,
+        allowFallback: Bool = false
+    ) throws -> RenderedDetailRegion {
         defer { context.clearCaches() }
         try Task.checkCancellation()
+        // RAW scaling happens before the aperture, geometry and picture crop.
+        // A native-size request for the finished crop still needs the full RAW.
+        var decodeDimension = maxDimension
+        if Self.isRAW(asset.url) {
+            let tags = metadata(for: asset)
+            let size = Self.detailPixelSize(metadata: tags, asset: asset)
+            let input = CGFloat(max(tags.orientedPixelWidth, tags.orientedPixelHeight))
+            decodeDimension = max(maxDimension, input * min(1, maxDimension / max(1, size.width, size.height)))
+        }
         let source = try preparedSource(
             for: asset,
             flatFieldProfile: flatFieldProfile,
-            maxDimension: maxDimension,
+            maxDimension: decodeDimension,
             forPreview: true
         )
         try Task.checkCancellation()
@@ -404,8 +458,73 @@ actor ImagePipeline {
             rollDensityReference: rollDensityReference
         )
         if !allowFallback, let step = rendered.missingStep { throw ImagePipelineError.missingRenderStep(step) }
-        let image = try makeCGImage(rendered.image, maxDimension: maxDimension)
+        let target = rect.map {
+            RenderedDetailRegion.limitedLongEdge(maxDimension, size: rendered.image.extent.size, rect: $0)
+        } ?? maxDimension
+        let output = scaledForPreview(rendered.image, maxDimension: target)
+        // createCGImage draws the integral enclosing extent. Round in that
+        // same raster first, then flip from display rows to Core Image rows.
+        let bounds = output.extent.integral
+        var draw = bounds
+        if let rect {
+            let pixels = rect.applying(CGAffineTransform(scaleX: bounds.width, y: bounds.height))
+                .integral.intersection(CGRect(origin: .zero, size: bounds.size))
+            guard !pixels.isEmpty, pixels.width * pixels.height <= RenderedDetailRegion.pixelBudget
+            else { throw ImagePipelineError.renderFailed }
+            draw = CGRect(x: bounds.minX + pixels.minX, y: bounds.maxY - pixels.maxY,
+                          width: pixels.width, height: pixels.height)
+        }
+        let image: CGImage
+        if !Self.isRAW(asset.url), max(bounds.width, bounds.height) > RenderedDetailRegion.baseLimit {
+            image = try drawDetailTiles(output, bounds: bounds, draw: draw)
+        } else {
+            image = try drawPreview(output, from: rect == nil ? output.extent : draw)
+        }
         try finishPreview(rendered)
+        let coverage = CGRect(
+            x: (draw.minX - bounds.minX) / bounds.width, y: (bounds.maxY - draw.maxY) / bounds.height,
+            width: draw.width / bounds.width, height: draw.height / bounds.height
+        )
+        return RenderedDetailRegion(image: image, rect: coverage, fullSize: bounds.size)
+    }
+
+    /// GPU resampling of high-contrast scans depends on the draw origin.
+    /// Anchor draws to the same grid for every viewport and the full-size
+    /// reference. Only intersecting tiles are evaluated, one at a time.
+    private func drawDetailTiles(_ output: CIImage, bounds: CGRect, draw: CGRect) throws -> CGImage {
+        let side = 1_024
+        let rowBytes = Int(draw.width) * 4
+        let length = rowBytes * Int(draw.height)
+        guard let data = CFDataCreateMutable(nil, length) else { throw ImagePipelineError.renderFailed }
+        CFDataSetLength(data, length)
+        guard let destination = CFDataGetMutableBytePtr(data) else { throw ImagePipelineError.renderFailed }
+        let firstX = Int(draw.minX - bounds.minX) / side * side + Int(bounds.minX)
+        let firstY = Int(draw.minY - bounds.minY) / side * side + Int(bounds.minY)
+        var format = CGBitmapInfo()
+        for y in stride(from: firstY, to: Int(draw.maxY), by: side) {
+            for x in stride(from: firstX, to: Int(draw.maxX), by: side) {
+                let tile = CGRect(x: x, y: y, width: side, height: side).intersection(bounds)
+                let part = tile.intersection(draw)
+                let image = try autoreleasepool { try drawPreview(output, from: tile) }
+                guard image.width == Int(tile.width), image.height == Int(tile.height),
+                      image.bitsPerPixel == 32, let bytes = image.dataProvider?.data,
+                      CFDataGetLength(bytes) >= image.bytesPerRow * image.height,
+                      let source = CFDataGetBytePtr(bytes) else { throw ImagePipelineError.renderFailed }
+                defer { withExtendedLifetime(bytes) {} }
+                format = image.bitmapInfo
+                let src = source + Int(tile.maxY - part.maxY) * image.bytesPerRow + Int(part.minX - tile.minX) * 4
+                let dst = destination + Int(draw.maxY - part.maxY) * rowBytes + Int(part.minX - draw.minX) * 4
+                for row in 0..<Int(part.height) {
+                    memcpy(dst + row * rowBytes, src + row * image.bytesPerRow, Int(part.width) * 4)
+                }
+            }
+        }
+        guard let provider = CGDataProvider(data: data),
+              let image = CGImage(
+                width: Int(draw.width), height: Int(draw.height), bitsPerComponent: 8, bitsPerPixel: 32,
+                bytesPerRow: rowBytes, space: displayColorSpace, bitmapInfo: format,
+                provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
+              ) else { throw ImagePipelineError.renderFailed }
         return image
     }
 
@@ -866,6 +985,39 @@ actor ImagePipeline {
             value.pixelHeight = max(1, Int((Double(value.pixelHeight) * scale).rounded(.down)))
         }
         return value
+    }
+
+    /// Metadata includes the virtual frame and turns, but the aperture can
+    /// change the aspect used by geometry, and a final crop can cut it again.
+    static func detailPixelSize(metadata: ImageMetadata, asset: FilmAsset) -> CGSize {
+        let edits = asset.adjustments
+        var width = CGFloat(metadata.orientedPixelWidth)
+        var height = CGFloat(metadata.orientedPixelHeight)
+        guard width > 0, height > 0 else {
+            return CGSize(width: metadata.pixelWidth, height: metadata.pixelHeight)
+        }
+        let aperture = asset.isConverted ? asset.filmAnalysis?.effectiveAperture : nil
+        if !edits.preserveSprockets, let aperture {
+            let turned = FrameOrientation(edits).quarterTurns % 2 == 1
+            let w = turned ? height : width
+            let h = turned ? width : height
+            let pixels = wholePixels(inside: CGRect(
+                x: w * aperture.x, y: h * aperture.y, width: w * aperture.width, height: h * aperture.height
+            ))
+            width = turned ? pixels.height : pixels.width
+            height = turned ? pixels.width : pixels.height
+        }
+        if edits.hasGeometryCorrection {
+            let scale = edits.geometryCorrection(aspect: width / height).cropScale
+            width = max(1, (width * scale).rounded(.down))
+            height = max(1, (height * scale).rounded(.down))
+        }
+        let frame = CGRect(x: 0, y: 0, width: width, height: height)
+        if !(edits.preserveSprockets && aperture != nil),
+           let crop = edits.effectiveCrop(frameAspect: width / height) {
+            return pictureRect(crop, in: frame)?.size ?? frame.size
+        }
+        return frame.size
     }
 
     func analyzeFilmStrip(
@@ -1687,10 +1839,8 @@ actor ImagePipeline {
         return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
     }
 
-    /// Cuts the finished picture to a top-left normalized crop, rounded to
-    /// whole pixels, with the origin moved to zero.
-    private func croppedOutput(_ image: CIImage, to crop: NormalizedRect) -> CIImage {
-        let extent = image.extent
+    /// The final top-left normalized crop, rounded to whole output pixels.
+    private static func pictureRect(_ crop: NormalizedRect, in extent: CGRect) -> CGRect? {
         let minX = (extent.minX + extent.width * crop.x).rounded()
         let maxX = (extent.minX + extent.width * crop.maxX).rounded()
         let top = (extent.maxY - extent.height * crop.y).rounded()
@@ -1701,7 +1851,11 @@ actor ImagePipeline {
             width: max(1, maxX - minX),
             height: max(1, top - bottom)
         ).intersection(extent)
-        guard rect.width >= 1, rect.height >= 1 else { return image }
+        return rect.width >= 1 && rect.height >= 1 ? rect : nil
+    }
+
+    private func croppedOutput(_ image: CIImage, to crop: NormalizedRect) -> CIImage {
+        guard let rect = Self.pictureRect(crop, in: image.extent) else { return image }
         return image
             .cropped(to: rect)
             .transformed(by: CGAffineTransform(translationX: -rect.minX, y: -rect.minY))
@@ -2351,6 +2505,11 @@ actor ImagePipeline {
 
     private func makeCGImage(_ image: CIImage, maxDimension: CGFloat?) throws -> CGImage {
         try Task.checkCancellation()
+        let output = scaledForPreview(image, maxDimension: maxDimension)
+        return try drawPreview(output, from: output.extent)
+    }
+
+    private func scaledForPreview(_ image: CIImage, maxDimension: CGFloat?) -> CIImage {
         var output = image
         let extent = image.extent
 
@@ -2362,9 +2521,14 @@ actor ImagePipeline {
             }
         }
 
+        return output
+    }
+
+    private func drawPreview(_ output: CIImage, from rect: CGRect) throws -> CGImage {
+        try Task.checkCancellation()
         guard let result = context.createCGImage(
             output,
-            from: output.extent,
+            from: rect,
             format: .RGBA8,
             colorSpace: displayColorSpace
         ) else { throw ImagePipelineError.renderFailed }
