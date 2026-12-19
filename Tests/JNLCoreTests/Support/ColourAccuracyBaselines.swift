@@ -376,4 +376,42 @@ struct ChartCondition: Hashable {
             frame: (0.182, 0.387, 1.963, 4.984, 0.680, 0.674, 1, 0)
         ),
     ]
+
+    // All omitted condition/path pairs measured zero, with no patch outside [0, 1].
+    // e726021, one-based patch numbers. Keep even values below the counting threshold.
+    static let excursions: [ChartCondition: [ChartPath: ChartExcursion]] = [
+        .init(.landscape, .tungsten, 2): [.frame: (1.076673686e-06, 16)],
+        .init(.landscape, .tungsten, 3): [.frame: (2.842139568e-08, 16)],
+        .init(.expired, .led, -2): [.frame: (0.0250664382, 16)],
+        .init(.expired, .led, -1): [.frame: (0.001535561599, 16)],
+        .init(.expired, .tungsten, -2): [.roll: (0.005712259634, 18), .frame: (5.649761262e-06, 16)],
+        .init(.expired, .tungsten, -1): [.frame: (0.002429100223, 16)],
+        .init(.expired, .tungsten, 1): [.frame: (2.125241915e-06, 16)],
+        .init(.expired, .tungsten, 2): [.frame: (5.006222163e-05, 16)],
+        .init(.expired, .tungsten, 3): [.frame: (3.085989822e-05, 16)],
+    ]
+
+    // Means and counts from unrounded per-condition values, not the three-decimal table.
+    static let aggregates: [ChartStock: [ChartPath: (mean: Double, below: Int)]] = [
+        .portrait: [
+            .automatic: (7.430843234, 0),
+            .roll: (1.833339038, 18),
+            .frame: (1.643656550, 18),
+        ],
+        .landscape: [
+            .automatic: (6.772892696, 0),
+            .roll: (2.551946626, 7),
+            .frame: (1.774126195, 18),
+        ],
+        .consumer: [
+            .automatic: (8.167255026, 0),
+            .roll: (2.255007432, 15),
+            .frame: (1.734881904, 18),
+        ],
+        .expired: [
+            .automatic: (8.473774877, 0),
+            .roll: (2.764719916, 8),
+            .frame: (2.344982555, 13),
+        ],
+    ]
 }

@@ -21,12 +21,15 @@ func checkTIFF(_ url: URL, size: FrameSize) throws {
     try checkPixels(thumbnail)
 }
 
-private func checkPixels(_ image: CGImage) throws {
-    guard let data = image.dataProvider?.data, let bytes = CFDataGetBytePtr(data),
-          image.width > 1, image.height > 1, image.bitsPerPixel >= 8 else {
+func checkPixels(_ image: CGImage) throws {
+    let stride = image.bitsPerPixel / 8
+    guard image.width > 1, image.height > 1, stride > 0, image.bitsPerPixel % 8 == 0,
+          image.bytesPerRow / stride >= image.width,
+          let data = image.dataProvider?.data, CFDataGetLength(data) / image.bytesPerRow >= image.height,
+          let bytes = CFDataGetBytePtr(data) else {
         throw BenchmarkError("无法读取像素")
     }
-    let stride = image.bitsPerPixel / 8
+    defer { withExtendedLifetime(data) {} }
     let middle = bytes + (image.height / 2) * image.bytesPerRow
     guard (1..<image.width).contains(where: { memcmp(middle, middle + $0 * stride, stride) != 0 }) else {
         throw BenchmarkError("输出缺少图像内容")
@@ -42,7 +45,9 @@ struct JNLPerfBenchmark {
             let args = CommandLine.arguments
             guard args.count > 1 else { throw BenchmarkError("缺少基准项目") }
             let scenario = args[1]
-            let folder = ["roll", "library"].contains(scenario) ? plan.root.appendingPathComponent(scenario) : plan.root
+            let region = plan.regions.first { $0.id == scenario }
+            let usesLibrary = region != nil || ["roll", "library"].contains(scenario)
+            let folder = usesLibrary ? plan.root.appendingPathComponent(scenario) : plan.root
             try isolateStore(in: folder)
             let results: [Measurement]
             switch scenario {
@@ -58,10 +63,13 @@ struct JNLPerfBenchmark {
             case "library":
                 results = try await runLibrary(plan, folder)
             default:
-                guard let render = plan.renders.first(where: { $0.id == scenario }) else {
+                if let region {
+                    results = [try await runRegion(plan, region)]
+                } else if let render = plan.renders.first(where: { $0.id == scenario }) {
+                    results = [try await runRender(plan, render)]
+                } else {
                     throw BenchmarkError("未知场景 \(scenario)")
                 }
-                results = [try await runRender(plan, render)]
             }
             try JSONEncoder().encode(results).write(to: plan.root.appendingPathComponent("\(scenario)-result.json"))
         } catch {
@@ -97,8 +105,8 @@ struct JNLPerfBenchmark {
         }
     }
 
-    private static func waitFor(_ store: LibraryStore, _ label: String, seconds: Int = 180,
-                                until done: () -> Bool) async throws {
+    static func waitFor(_ store: LibraryStore, _ label: String, seconds: Int = 180,
+                        until done: () -> Bool) async throws {
         let deadline = ContinuousClock.now + .seconds(seconds)
         while true {
             if let error = store.showingError ?? store.libraryLockMessage ?? store.libraryLoadFailure?.message {
