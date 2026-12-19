@@ -39,6 +39,8 @@ private final class FilmStripSplitState {
     var frames: [FilmStripFrame]
     var selectedFrameNumber = 1
     var activeTemplateID: UUID?
+    // Keep the preview axes when an edge edit detaches the layout from its template.
+    var layoutCoordinates: FilmStripRAWCoordinates?
 
     init(draft: FilmStripSplitDraft) {
         let segmentation = draft.automaticSegmentation
@@ -55,6 +57,7 @@ private final class FilmStripSplitState {
         mode = newMode
         activeTemplateID = nil
         if newMode == .automatic, draft.automaticSegmentation.hasUsableFrames {
+            layoutCoordinates = nil
             axis = draft.automaticSegmentation.axis
             frames = FilmStripLayout.reindexed(
                 draft.automaticSegmentation.frames,
@@ -90,12 +93,13 @@ private final class FilmStripSplitState {
         regenerateEqualFrames()
     }
 
-    func apply(_ template: FilmStripTemplate) {
+    func apply(_ template: FilmStripTemplate, to draft: FilmStripSplitDraft) {
         guard template.hasUsableLayout else { return }
         mode = .manual
         axis = template.axis
         frameCount = template.frames.count
-        frames = FilmStripLayout.reindexed(template.frames, axis: template.axis)
+        frames = template.frames(for: draft.previewRAWCoordinates)
+        layoutCoordinates = template.rawCoordinates.map { draft.previewRAWCoordinates ?? $0 }
         selectedFrameNumber = min(selectedFrameNumber, frames.count)
         activeTemplateID = template.id
     }
@@ -129,6 +133,7 @@ private final class FilmStripSplitState {
     }
 
     private func regenerateEqualFrames() {
+        layoutCoordinates = nil
         frames = FilmStripLayout.equalFrames(
             axis: axis,
             count: frameCount,
@@ -154,10 +159,12 @@ struct FilmStripSplitView: View {
         FilmStripLayout.isUsable(state.frames, axis: state.axis)
     }
 
-    private var activeTemplateName: String? {
+    private var activeTemplate: FilmStripTemplate? {
         guard let id = state.activeTemplateID else { return nil }
-        return store.allFilmStripTemplates.first(where: { $0.id == id })?.name
+        return store.allFilmStripTemplates.first(where: { $0.id == id })
     }
+
+    private var activeTemplateName: String? { activeTemplate?.name }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -323,7 +330,7 @@ struct FilmStripSplitView: View {
                         } else {
                             ForEach(store.customFilmStripTemplates) { template in
                                 Menu(template.name) {
-                                    Button("应用模板") { state.apply(template) }
+                                    Button("应用模板") { state.apply(template, to: draft) }
                                     Button("删除模板…", role: .destructive) {
                                         store.deleteFilmStripTemplateWithConfirmation(template.id)
                                     }
@@ -346,6 +353,7 @@ struct FilmStripSplitView: View {
                         frames: state.frames
                     ) {
                         state.activeTemplateID = template.id
+                        state.layoutCoordinates = template.rawCoordinates
                     }
                 } label: {
                     Image(systemName: "plus.square.on.square")
@@ -357,11 +365,8 @@ struct FilmStripSplitView: View {
                 .disabled(!canCommit)
             }
 
-            if state.activeTemplateID != nil,
-               draft.targetSourceAssetIDs.contains(where: { id in
-                   store.asset(id: id).map { ImagePipeline.isRAW($0.url) } == true
-               }) {
-                Text("新导入的 RAW 按传感器方向分帧。旧模板的首尾可能相反，请核对预览中的画格边界。")
+            if let activeTemplate, activeTemplate.rawCoordinates == nil, !draft.rawCoordinates.isEmpty {
+                Text("此模板未记录 RAW 方向，首尾可能相反，请核对预览中的画格边界。")
                     .font(.caption)
                     .foregroundStyle(AppTheme.secondaryLabel)
                     .fixedSize(horizontal: false, vertical: true)
@@ -371,7 +376,7 @@ struct FilmStripSplitView: View {
 
     private func templateButton(_ template: FilmStripTemplate) -> some View {
         Button {
-            state.apply(template)
+            state.apply(template, to: draft)
         } label: {
             Label(
                 template.name,
@@ -547,10 +552,13 @@ struct FilmStripSplitView: View {
             .keyboardShortcut(.cancelAction)
 
             Button {
+                // Map the original rectangles once per target in a mixed batch.
+                let template = activeTemplate
                 store.commitFilmStripFrames(
                     sourceAssetIDs: draft.targetSourceAssetIDs,
                     axis: state.axis,
-                    frames: state.frames
+                    frames: template?.frames ?? state.frames,
+                    rawCoordinates: template?.rawCoordinates ?? state.layoutCoordinates
                 )
             } label: {
                 let total = state.frames.count * draft.targetCount
