@@ -51,6 +51,7 @@ struct JNLRenderDigest {
         var asset: FilmAsset
         var colorLook: ColorLook?
         var flatFieldProfile: FlatFieldProfile?
+        var previewSize: CGFloat = 900
     }
 
     private static func render(to output: URL) async throws {
@@ -67,7 +68,7 @@ struct JNLRenderDigest {
                 for: scenario.asset,
                 colorLook: scenario.colorLook,
                 flatFieldProfile: scenario.flatFieldProfile,
-                maxDimension: 900
+                maxDimension: scenario.previewSize
             )
             manifest += try record(preview.image, as: "\(scenario.name).preview8", in: output)
 
@@ -244,6 +245,19 @@ struct JNLRenderDigest {
                 sourceAssetID: asset.id, sourceFrameIndex: 1
             )
             scenarios.append(Scenario(name: "\(name)-frame-flat", asset: frame, flatFieldProfile: profile))
+            // Opt in to the additional cold/warm pair when comparing the
+            // sparse RAW schedule. Older processors requested different RAW
+            // regions, which can change even pixels outside the repairs.
+            guard ProcessInfo.processInfo.environment["JNL_RENDER_RAW_HEAL"] == "1" else { continue }
+            var repaired = index == 0 ? asset : frame
+            repaired.adjustments.healSpots = RenderFixtures.scatteredSpots()
+            for step in 0...1 {
+                repaired.adjustments.exposure = Double(step) * 0.07
+                scenarios.append(Scenario(
+                    name: "\(name)-heal-\(step)", asset: repaired,
+                    flatFieldProfile: index == 0 ? nil : profile, previewSize: 1_800
+                ))
+            }
         }
 
         // Public CC0 fixtures, when cached by ./scripts/fetch-public-fixtures.sh.
