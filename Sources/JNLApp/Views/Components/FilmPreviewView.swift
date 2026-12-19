@@ -1314,10 +1314,7 @@ private struct HealSpotOverlay: View {
         var path: [CGPoint]
         var source: [CGPoint]
         var radius: CGFloat
-        var origin: HealSpotOrigin
-        var isManualSource: Bool
-        /// False for a proposal that is not rendered yet.
-        var isEnabled: Bool
+        var outline: HealSpotOutline
     }
 
     var body: some View {
@@ -1335,9 +1332,9 @@ private struct HealSpotOverlay: View {
                     shape.path,
                     radius: shape.radius,
                     in: &context,
-                    color: color(for: shape.origin),
+                    color: shape.outline.color,
                     width: 1.2 * unit,
-                    dash: shape.isEnabled ? [] : [3 * unit, 2.5 * unit]
+                    dash: shape.outline.isDashed ? [3 * unit, 2.5 * unit] : []
                 )
             }
             for shape in pending {
@@ -1356,9 +1353,9 @@ private struct HealSpotOverlay: View {
                     selected.path,
                     radius: selected.radius,
                     in: &context,
-                    color: AppTheme.accent,
+                    color: selected.outline.isDashed ? selected.outline.color : AppTheme.accent,
                     width: 2.2 * unit,
-                    dash: selected.isEnabled ? [] : [5 * unit, 3 * unit]
+                    dash: selected.outline.isDashed ? [5 * unit, 3 * unit] : []
                 )
                 if let handle = selected.source.first {
                     // A crosshair, not a dot: a white dot reads as dust.
@@ -1485,9 +1482,7 @@ private struct HealSpotOverlay: View {
                 displayPoint(NormalizedPoint(x: $0.x + offset.x, y: $0.y + offset.y), mapper: mapper)
             },
             radius: CGFloat(radii.x) * canvas.width,
-            origin: spot.origin,
-            isManualSource: spot.isSourceManual,
-            isEnabled: spot.isEnabled
+            outline: HealSpotOutline(spot)
         )
     }
 
@@ -1522,14 +1517,6 @@ private struct HealSpotOverlay: View {
             best = min(best, hypot(point.x - (a.x + t * vx), point.y - (a.y + t * vy)))
         }
         return best
-    }
-
-    private func color(for origin: HealSpotOrigin) -> Color {
-        switch origin {
-        case .manual: .white
-        case .infrared: .cyan
-        case .automatic: .orange
-        }
     }
 
     private func outline(

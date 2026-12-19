@@ -193,6 +193,20 @@ struct LocalAdjustmentTests {
         #expect(abs(mixed.green - 0.25) < 1e-12)
     }
 
+    @Test("Inactive linear masks leave legacy clipping unchanged")
+    func inactiveLinearMasks() {
+        let input = RGBValue(red: 1.2, green: -0.1, blue: 0.5)
+        let legacy = RadialLocalAdjustment(tone: LocalToneAdjustment(exposure: -1, exposureModel: nil))
+        let disabled = RadialLocalAdjustment(isEnabled: false)
+        let neutral = RadialLocalAdjustment(tone: LocalToneAdjustment(exposure: 0))
+        let expected = LocalAdjustmentProcessor.apply(to: input, at: .center, adjustments: [legacy])
+        #expect(expected.red == 0.5)
+        for extra in [disabled, neutral] {
+            let output = LocalAdjustmentProcessor.apply(to: input, at: .center, adjustments: [legacy, extra])
+            #expect(output == expected)
+        }
+    }
+
     @Test("New mask defaults, exposure bounds and model survive JSON")
     func localExposurePersistence() throws {
         let created = RadialLocalAdjustment()

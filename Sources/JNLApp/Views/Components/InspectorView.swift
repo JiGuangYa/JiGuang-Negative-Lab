@@ -1008,6 +1008,12 @@ struct InspectorView: View {
                         }
                     }
                 }
+                if store.canDeleteActiveDevelopmentPreset {
+                    Divider()
+                    Button("重命名当前自定义预设…", systemImage: "pencil") {
+                        store.renameActiveDevelopmentPresetWithPrompt()
+                    }
+                }
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "camera.filters")
@@ -1018,7 +1024,9 @@ struct InspectorView: View {
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(AppTheme.label)
                             .lineLimit(1)
-                        Text(store.activeDevelopmentPreset?.summary ?? "调整后可存为个人预设")
+                        Text(store.partiallyAppliedPresetID != nil
+                             ? "LUT 不可用，已按无 LUT 套用"
+                             : store.activeDevelopmentPreset?.summary ?? "调整后可存为个人预设")
                             .font(.system(size: 10))
                             .foregroundStyle(AppTheme.tertiaryLabel)
                             .lineLimit(1)
@@ -1094,7 +1102,7 @@ struct InspectorView: View {
                 preset.name,
                 systemImage: store.activeDevelopmentPresetID == preset.id
                     ? "checkmark.circle.fill"
-                    : "circle"
+                    : store.partiallyAppliedPresetID == preset.id ? "exclamationmark.triangle" : "circle"
             )
         }
         .help(preset.summary)
@@ -2022,7 +2030,7 @@ struct InspectorView: View {
                     Label("\(store.healProposalCount) 处候选尚未修复", systemImage: "sparkle.magnifyingglass")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.orange)
-                    Text("可见光检测分不清灰尘与细小高光，请在大图上检查橙色虚线圈：点选可单独应用或删除。")
+                    Text("可见光检测分不清灰尘与细小高光。大图中橙色虚线圈是待审候选，点选可单独应用或删除。白色虚线圈标记已停用的修复点。")
                         .font(.system(size: 10.5))
                         .foregroundStyle(AppTheme.tertiaryLabel)
                         .fixedSize(horizontal: false, vertical: true)

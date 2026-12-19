@@ -555,13 +555,15 @@ public enum LocalAdjustmentProcessor {
         adjustments: [RadialLocalAdjustment],
         skinProtection: Double = 0
     ) -> RGBValue {
-        let masks = adjustments.prefix(RadialLocalAdjustment.maximumCount)
+        let masks = adjustments.prefix(RadialLocalAdjustment.maximumCount).lazy.filter {
+            $0.isEnabled && !$0.tone.isNeutral
+        }
         // A legacy-only stack historically clips even outside the masks.
         let extended = masks.contains { $0.tone.resolvedExposureModel == .linearV1 }
         var result = extended ? input : input.clamped
         let protection = clampUnit(skinProtection)
 
-        for entry in masks where entry.isEnabled && !entry.tone.isNeutral {
+        for entry in masks {
             let safe = entry.clamped
             let weight = safe.mask.weight(at: point)
             guard weight > 0 else { continue }
