@@ -76,16 +76,6 @@ struct UpdateBanner: View {
     }
 }
 
-extension LibraryStore {
-    /// Work a restart would cut short: a batch conversion, queued or running
-    /// exports, or edits a write-protected library would ask about on quit.
-    var blocksUpdateRestart: Bool {
-        isBatchRunning
-            || pendingExportCount > 0
-            || (isLibraryWriteProtected && hasUnsavedReadOnlyChanges)
-    }
-}
-
 @MainActor
 enum UpdateAlerts {
     static func confirmRestart(for update: StagedUpdate, needsPassword: Bool) -> Bool {

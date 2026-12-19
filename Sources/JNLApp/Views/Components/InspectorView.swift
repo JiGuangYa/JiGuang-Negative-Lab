@@ -239,8 +239,8 @@ struct InspectorView: View {
                     if let aperture = store.metadata.apertureFNumber {
                         metadataLine("光圈", String(format: "f/%.1f", aperture))
                     }
-                    if let captured = store.metadata.capturedAt {
-                        metadataLine("翻拍", captured.formatted(date: .abbreviated, time: .shortened))
+                    if let captured = store.metadata.capturedTimeText {
+                        metadataLine("翻拍", captured)
                     }
                     metadataLine("导入", asset.importedAt.formatted(date: .abbreviated, time: .shortened))
                     metadataLine("方向", rotationDescription)
@@ -1578,7 +1578,7 @@ struct InspectorView: View {
                 .buttonStyle(.glassProminent)
                 .controlSize(.small)
                 .disabled(
-                    store.selectedAsset?.isConverted != true
+                    store.selectedAsset?.isConverted != true || store.isAwaitingRelinkPreview
                         || (store.selectedAsset?.adjustments.resolvedLocalAdjustments.count ?? 0)
                             >= RadialLocalAdjustment.maximumCount
                 )
@@ -1715,6 +1715,7 @@ struct InspectorView: View {
                             )
                         }
                         .buttonStyle(.plain)
+                        .disabled(store.isAwaitingRelinkPreview)
                         .accessibilityLabel("编辑\(entry.name)")
                     }
                 }
