@@ -60,8 +60,8 @@ final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
         guard let store else { return .terminateNow }
         guard store.flushPendingSave() else {
             let alert = NSAlert()
-            alert.messageText = "图库或导出队列未能保存"
-            alert.informativeText = "仍要退出可能丢失最近的编辑或新加入的导出任务，已取消或完成的任务也可能再次导出。原片不受影响。建议取消退出，检查磁盘空间和文件夹写入权限后再试。"
+            alert.messageText = "部分修改未能保存"
+            alert.informativeText = "仍要退出可能丢失对图库、显影预设、LUT 目录或分帧模板的修改。导出队列中的新任务可能丢失，已取消或完成的任务也可能再次导出。原片不受影响。建议取消退出，检查磁盘空间和文件夹写入权限后再试。"
             alert.alertStyle = .warning
             alert.addButton(withTitle: "取消")
             alert.addButton(withTitle: "仍要退出")
@@ -411,6 +411,11 @@ private struct LibraryCommands: Commands {
             }
             .disabled(!store.canExportActiveDevelopmentPreset || store.isBatchRunning)
 
+            Button("重命名当前自定义预设…") {
+                store.renameActiveDevelopmentPresetWithPrompt()
+            }
+            .disabled(!store.canDeleteActiveDevelopmentPreset || store.isBatchRunning)
+
             Button("删除当前自定义预设…", role: .destructive) {
                 store.deleteActiveDevelopmentPresetWithConfirmation()
             }
@@ -559,6 +564,8 @@ private struct LibraryCommands: Commands {
         } label: {
             if store.activeDevelopmentPresetID == preset.id {
                 Label(preset.name, systemImage: "checkmark")
+            } else if store.partiallyAppliedPresetID == preset.id {
+                Label(preset.name, systemImage: "exclamationmark.triangle")
             } else {
                 Text(preset.name)
             }

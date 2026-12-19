@@ -11,7 +11,7 @@ struct ThumbnailImageView: View {
     var badgeNegative = false
 
     var body: some View {
-        let image = cache.images[asset.id]
+        let image = sourceMissing && !store.thumbnailIsCurrent(for: asset) ? nil : cache.images[asset.id]
         ZStack {
             AppTheme.mat
             if let image {
@@ -46,8 +46,8 @@ struct ThumbnailImageView: View {
             assetID: asset.id, fingerprint: store.thumbnailFingerprint(for: asset),
             isMissing: image == nil, sourceMissing: sourceMissing
         )) {
-            guard !sourceMissing, !store.thumbnailIsCurrent(for: asset) else { return }
-            if image != nil || store.selectedAssetID == asset.id {
+            guard !store.thumbnailIsCurrent(for: asset) else { return }
+            if !sourceMissing && (image != nil || store.selectedAssetID == asset.id) {
                 // Let the preview supply the thumbnail during a slider drag.
                 try? await Task.sleep(for: .milliseconds(180))
                 guard !Task.isCancelled else { return }
