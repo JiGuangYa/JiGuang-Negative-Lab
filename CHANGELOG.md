@@ -4,6 +4,8 @@
 
 大图与高分辨率：可见区域按原分辨率渲染、性能基准、更完整的色彩准确性测试与图库存储拆分。
 
+- 开发：新增整卷导出、连续预览、大图库、超大图除尘和放大预览的[性能基准](docs/performance.md)，可对比耗时和内存占用，旧图库不受影响。
+
 ## 0.23.0 — 2026-12-19
 
 评审报告见 [docs/reviews/2026-12-19-dust-memory-library-safety-review.md](docs/reviews/2026-12-19-dust-memory-library-safety-review.md)。
