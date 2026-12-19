@@ -65,6 +65,9 @@ struct RenderedDetailRegion: Sendable {
     /// Top-left coordinates of the pixels actually drawn, relative to the full raster.
     let rect: CGRect
     let fullSize: CGSize
+    /// Integral raster bounds can hide a fractional downsample.
+    let targetLongEdge: CGFloat
+    let sourceIdentity: PreviewSourceIdentity?
 
     // One RGBA8 overlay, at most 64 MiB. Leave room for rounding both
     // the scaled extent and the two region edges outward.
@@ -263,6 +266,10 @@ actor ImagePipeline {
     @TaskLocal static var beforeHealSpot: (@Sendable () -> Void)?
     var hasPreviewRepairs: Bool { previewRepairs != nil }
     #endif
+    #if JNL_PERF_BENCHMARK
+    enum RegionEvent { case started, finished(cancelled: Bool) }
+    @TaskLocal static var regionEvents: AsyncStream<RegionEvent>.Continuation?
+    #endif
     private let observeHealBuffers: (@Sendable (HealBufferUsage) -> Void)?
     private typealias PreviewRepairs = (key: HealPreviewKey, patches: [HealPatch])
     private var previewRepairs: PreviewRepairs?
@@ -436,6 +443,13 @@ actor ImagePipeline {
         allowFallback: Bool = false
     ) throws -> RenderedDetailRegion {
         defer { context.clearCaches() }
+        #if JNL_PERF_BENCHMARK
+        let events = rect == nil ? nil : Self.regionEvents
+        defer {
+            events?.yield(.finished(cancelled: Task.isCancelled))
+            events?.finish()
+        }
+        #endif
         // Drop the decoder graph before clearing the context, even on cancellation.
         return try autoreleasepool {
             try renderDetailRegion(
@@ -456,6 +470,10 @@ actor ImagePipeline {
         allowFallback: Bool
     ) throws -> RenderedDetailRegion {
         try Task.checkCancellation()
+        guard let sourceIdentity = PreviewSourceIdentity(asset) else { throw ImagePipelineError.renderFailed }
+        #if JNL_PERF_BENCHMARK
+        if rect != nil { Self.regionEvents?.yield(.started) }
+        #endif
         // RAW scaling happens before the aperture, geometry and picture crop.
         // A native-size request for the finished crop still needs the full RAW.
         var decodeDimension = maxDimension
@@ -469,7 +487,8 @@ actor ImagePipeline {
             for: asset,
             flatFieldProfile: flatFieldProfile,
             maxDimension: decodeDimension,
-            forPreview: true
+            forPreview: true,
+            previewSource: sourceIdentity
         )
         try Task.checkCancellation()
         let rendered = try process(
@@ -510,12 +529,17 @@ actor ImagePipeline {
         } else {
             image = try drawPreview(output, from: rect == nil ? output.extent : draw)
         }
-        try finishPreview(rendered)
+        // Decoding can be lazy. Never certify pixels or cache repairs if the
+        // path changed between opening the source and drawing the last tile.
+        guard let drawnSource = PreviewSourceIdentity(asset) else { throw ImagePipelineError.renderFailed }
+        let stable = drawnSource == sourceIdentity
+        if stable { try finishPreview(rendered) }
         let coverage = CGRect(
             x: (draw.minX - bounds.minX) / bounds.width, y: (bounds.maxY - draw.maxY) / bounds.height,
             width: draw.width / bounds.width, height: draw.height / bounds.height
         )
-        return RenderedDetailRegion(image: image, rect: coverage, fullSize: bounds.size)
+        return RenderedDetailRegion(image: image, rect: coverage, fullSize: bounds.size,
+                                    targetLongEdge: target, sourceIdentity: stable ? sourceIdentity : nil)
     }
 
     /// GPU resampling of high-contrast scans depends on the draw origin.

@@ -29,7 +29,8 @@ extension JNLPerfBenchmark {
             guard let task = store.detailRegionTask else { throw BenchmarkError("没有启动区域任务") }
             await task.value
             let elapsed = (ContinuousClock.now - start).milliseconds
-            guard let region = store.detailRegion, region.fullSize == size, region.rect.contains(rect),
+            guard let region = store.detailRegion, region.fullSize == size, region.targetLongEdge == size.width,
+                  region.rect.contains(rect),
                   region.image.width < Int(size.width), region.image.height < Int(size.height) else {
                 throw BenchmarkError("未获得覆盖视口的原生区域")
             }
@@ -64,23 +65,43 @@ extension JNLPerfBenchmark {
         var stats: Measurement.Region?
         var measurement = try await Measurement.measure(scenario.id, scenario.name) {
             let (first, reuse, cross, layers, overlap) = try await pan()
-            guard let current = store.detailRegion, let base = store.detailPreviewImage else {
-                throw BenchmarkError("跨区后丢失预览")
+            for attempt in 1...3 {
+                guard let current = store.detailRegion, let base = store.detailPreviewImage else {
+                    throw BenchmarkError("跨区后丢失预览")
+                }
+                let (events, signal) = AsyncStream<ImagePipeline.RegionEvent>.makeStream()
+                ImagePipeline.$regionEvents.withValue(signal) { request(centre) }
+                guard let pending = store.detailRegionTask else { throw BenchmarkError("未启动反向平移") }
+                var iterator = events.makeAsyncIterator()
+                guard case .started = await iterator.next() else { throw BenchmarkError("未进入区域渲染") }
+
+                // The actor can finish before the main actor even sees the start signal.
+                let start = ContinuousClock.now
+                if store.detailRegionTask != nil { request(across) }
+                await pending.value
+                let cancel = (ContinuousClock.now - start).milliseconds
+                guard case let .finished(cancelled) = await iterator.next() else {
+                    throw BenchmarkError("区域任务缺少结束信号")
+                }
+                if !cancelled {
+                    print("· 第\(attempt) 次区域渲染在取消前已结束")
+                    guard attempt < 3 else { throw BenchmarkError("三次均未取得在途取消样本") }
+                    if !pending.isCancelled {
+                        guard store.detailRegion?.image !== current.image else {
+                            throw BenchmarkError("反向区域渲染失败")
+                        }
+                        _ = try await render(across)
+                    }
+                    continue
+                }
+                guard pending.isCancelled, store.detailRegionTask == nil, store.detailRegion?.image === current.image,
+                      store.detailPreviewImage === base, store.previewImage === preview else {
+                    throw BenchmarkError("取消后未保留原有三层图像")
+                }
+                stats = .init(firstMS: first, reuseUS: reuse, crossMS: cross, cancelMS: cancel,
+                              cancelRetries: attempt - 1, layers: layers, overlap: overlap)
+                break
             }
-            request(centre)
-            guard let pending = store.detailRegionTask else { throw BenchmarkError("未启动反向平移") }
-            // Give the pipeline a chance to start before returning to the cached viewport.
-            try await Task.sleep(for: .milliseconds(1))
-            let start = ContinuousClock.now
-            request(across)
-            await pending.value
-            let cancel = (ContinuousClock.now - start).milliseconds
-            guard pending.isCancelled, store.detailRegionTask == nil, store.detailRegion?.image === current.image,
-                  store.detailPreviewImage === base, store.previewImage === preview else {
-                throw BenchmarkError("取消后未保留原有三层图像")
-            }
-            stats = .init(firstMS: first, reuseUS: reuse, crossMS: cross, cancelMS: cancel,
-                          layers: layers, overlap: overlap)
         }
         guard let stats, let region = store.detailRegion,
               let ordinary = preview.cgImage(forProposedRect: nil, context: nil, hints: nil),

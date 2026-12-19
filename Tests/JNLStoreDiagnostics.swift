@@ -5532,7 +5532,7 @@ extension JNLStoreDiagnostics {
 }
 
 extension JNLStoreDiagnostics {
-    private static func writeDetailNegative(to url: URL, width: Int, height: Int) throws {
+    private static func writeDetailNegative(to url: URL, width: Int, height: Int, shift: Int = 0) throws {
         // Shift a textured row on every scan line so a one-pixel offset in
         // either direction is visible even at the corners after rotation.
         var row = [UInt16]()
@@ -5543,7 +5543,7 @@ extension JNLStoreDiagnostics {
         var data = Data(capacity: width * height * 6)
         row.withUnsafeBytes { bytes in
             for y in 0..<height {
-                let offset = ((y * 3 + y / 39) % width) * 6
+                let offset = ((y * 3 + y / 39 + shift) % width) * 6
                 data.append(contentsOf: bytes[offset..<(offset + width * 6)])
             }
         }
@@ -5689,6 +5689,7 @@ extension JNLStoreDiagnostics {
                     "超大视口应在生成位图前降比例")
         try await checkDetailRAW(pipeline: pipeline, folder: folder)
         try await checkDetailStore(folder: folder, asset: asset, flat: flat, look: look)
+        try await checkDetailInputs(folder: folder)
         try await checkOriginalDetail(folder: folder, url: url)
         try await checkSharedLookDeletion(folder: folder, url: url, look: look)
     }
@@ -5818,8 +5819,9 @@ extension JNLStoreDiagnostics {
     private static func checkDetailStore(
         folder: URL, asset: FilmAsset, flat: FlatFieldProfile, look: ColorLook
     ) async throws {
-        let second = FilmAsset(url: folder.appendingPathComponent("other.tiff"))
-        try FileManager.default.copyItem(at: asset.url, to: second.url)
+        let other = folder.appendingPathComponent("other.tiff")
+        try FileManager.default.copyItem(at: asset.url, to: other)
+        let second = try requireValue(await ImagePipeline().importSources([other]).first, "缺少原片信息")
         let library = folder.appendingPathComponent("library.json")
         let roll = FilmRoll(name: "放大", sourceFolder: folder, flatFieldProfile: flat, assets: [asset, second])
         try JSONEncoder().encode([roll]).write(to: library)
@@ -5947,9 +5949,10 @@ extension JNLStoreDiagnostics {
             store.beforeThumbnailLoad = nil
             request(far)
             let blocked = store.previewImage === preview && store.detailRegion?.image === oldRegion
-                && store.detailPreviewImage === oldBase && store.detailRegionTask == nil && !store.hasPendingDetailBase
+                && store.detailPreviewImage === oldBase && store.detailRegionTask == nil
+                && !store.hasPendingDetailBase && !store.hasPendingPreview
             paused?.resume()
-            try require(blocked, "\(change)缩略图期间不应启动新细节或丢弃当前显示的图层")
+            try require(blocked, "\(change)缩略图期间不应抢先刷新、启动新细节或丢弃当前显示的图层")
             try await waitUntil("更新\(change)预览") {
                 store.previewImage != nil && store.previewImage !== preview && !store.isRendering
             }
@@ -5977,17 +5980,92 @@ extension JNLStoreDiagnostics {
         let preset = try requireValue(store.builtInDevelopmentPresets.first, "缺少显影预设")
         try await checkDuringThumbnails("预设") { store.applyDevelopmentPreset(preset.id) }
         print("✓ 4096 底图、1:1 区域像素、平移复用与取消，拒绝曝光、显示原片、换片前的晚到结果，批量 LUT、平场、预设失效")
-        try await checkMetadataOnlySourceChange(store: store, far: far)
-        try await checkReplacedDetailSource(store: store, folder: folder, far: far)
+        try await checkMetadataOnlySourceChange(store: store, folder: folder, far: far)
+        try await checkReplacedDetailSource(store: store, folder: folder, visible: visible, far: far)
+        try await checkOfflineDetailSource(store: store, folder: folder, visible: visible)
     }
 
-    /// Tags, extended attributes and permissions move only the status time;
-    /// treating that as a replaced original would discard saved analyses.
     @MainActor
-    private static func checkMetadataOnlySourceChange(store: LibraryStore, far: CGRect) async throws {
-        try await waitUntil("元数据变化前的预览") { store.previewImage != nil && !store.isRendering }
+    private static func checkDetailPixelsAfterRefresh(
+        _ store: LibraryStore, visible: CGRect, label: String
+    ) async throws {
+        let asset = try requireValue(store.selectedAsset, "缺少\(label)后的照片")
+        let look = store.colorLook(for: asset)
+        let flat = store.flatFieldProfile(for: asset)
+        let reference = store.renderedRollDensityReference(for: asset)
+        let pipeline = ImagePipeline()
+        let fresh = try await pipeline.preview(
+            for: asset, colorLook: look, flatFieldProfile: flat, rollDensityReference: reference,
+            maxDimension: PreviewQuality.current.maxDimension
+        )
+        let preview = try requireValue(store.previewImage?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                                       "\(label)后无普通预览")
+        try require(samePixels(preview, fresh.image), "\(label)后普通预览与当前输入的独立渲染不同")
+        store.requestDetailPreview(targetLongEdge: 9_000, visibleRect: visible)
+        try await waitUntil("\(label)后的细节") { store.detailRegion != nil && store.detailPreviewImage != nil }
+        let plan = DetailRegionPlan(visible: visible, nativeSize: store.detailPixelSize, target: 9_000)
+        let expected = try await pipeline.detailRegion(
+            for: asset, colorLook: look, flatFieldProfile: flat, rollDensityReference: reference,
+            maxDimension: plan.longEdge, rect: plan.rect
+        )
+        let region = try requireValue(store.detailRegion, "\(label)后无区域")
+        let base = try requireValue(store.detailPreviewImage?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                                    "\(label)后无底图")
+        let expectedBase = try await pipeline.detailPreview(
+            for: asset, colorLook: look, flatFieldProfile: flat, rollDensityReference: reference,
+            maxDimension: 4_096, allowFallback: false
+        )
+        try require(region.sourceIdentity == fresh.sourceIdentity && region.rect == expected.rect
+                    && samePixels(region.image, expected.image) && samePixels(base, expectedBase),
+                    "\(label)后底图或区域像素与独立渲染不同")
+    }
+
+    @MainActor
+    private static func checkSourceRefresh(
+        _ store: LibraryStore, folder: URL, visible: CGRect, label: String, changedPixels: Bool
+    ) async throws {
+        let old = try requireValue(store.previewImage, "\(label)前无预览")
+        let previous = try requireValue(old.cgImage(forProposedRect: nil, context: nil, hints: nil), "无旧像素")
+        let saved = try savedAssets(in: folder)
+        var commits = 0
+        var keptPreviewOnly = false
+        store.beforePreviewCommit = {
+            commits += 1
+            keptPreviewOnly = store.previewImage === old && store.detailPreviewImage == nil && store.detailRegion == nil
+                && !store.isAwaitingRelinkPreview
+        }
+        defer { store.beforePreviewCommit = nil }
+        // Exercise the full-frame path alone, too: a region must not mask a stale base.
+        if changedPixels {
+            store.requestDetailPreview(targetLongEdge: 7_000, visibleRect: visible)
+        } else {
+            store.requestDetailPreview(targetLongEdge: 4_096)
+        }
+        try await waitUntil("\(label)后预览或底图") {
+            !store.isRendering && (store.previewImage !== old || (!changedPixels && store.detailPreviewImage != nil))
+        }
+        if changedPixels || commits > 0 {
+            try require(commits == 1 && keptPreviewOnly && store.previewImage !== old,
+                        "\(label)混用了新旧像素、清空了预览或重复刷新")
+            let current = try requireValue(store.previewImage?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                                           "\(label)后无预览")
+            try require(samePixels(previous, current) != changedPixels, "\(label)后普通预览像素变化不符")
+        }
+        try await checkDetailPixelsAfterRefresh(store, visible: visible, label: label)
+        try require(commits <= 1 && !store.isRendering && !store.isAwaitingRelinkPreview && store.flushPendingSave(),
+                    "\(label)后重复刷新或仍在解码")
+        let after = try savedAssets(in: folder)
+        try require(after == saved && store.rolls[0].assets == saved,
+                    "\(label)改变了图库测量、原片信息或同文件的虚拟画格")
+        print("✓ \(label)，普通预览刷新 \(commits) 次，三层像素与独立渲染一致，图库未变")
+    }
+
+    @MainActor
+    private static func checkMetadataOnlySourceChange(store: LibraryStore, folder: URL, far: CGRect) async throws {
         let selected = try requireValue(store.selectedAsset, "无原片")
-        let preview = try requireValue(store.previewImage, "元数据变化前没有预览")
+        try require(selected.filmAnalysis != nil && selected.originalFileInfo != nil && store.flushPendingSave(),
+                    "元数据测试缺少测量或原片信息")
+        store.clearDetailPreview()
         let path = selected.url.path
         let before = try FileManager.default.attributesOfItem(atPath: path)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
@@ -5997,66 +6075,198 @@ extension JNLStoreDiagnostics {
         try require(before[.size] as? Int == after[.size] as? Int
                     && before[.modificationDate] as? Date == after[.modificationDate] as? Date,
                     "测试本身改变了原片大小或修改时间")
-        store.requestDetailPreview(targetLongEdge: 7_000, visibleRect: far)
-        try await waitUntil("元数据变化后的区域") { store.detailRegion != nil && store.detailPreviewImage != nil }
-        let current = try requireValue(store.selectedAsset, "元数据变化后照片丢失")
-        try require(store.previewImage === preview && current.filmAnalysis == selected.filmAnalysis
-                    && current.originalFileInfo == selected.originalFileInfo,
-                    "仅标签、权限或扩展属性变化就被当成换源")
-        print("✓ 只改权限和扩展属性（状态时间变化）不触发换源，分析、预览与区域保留")
+        try await checkSourceRefresh(store, folder: folder, visible: far, label: "只改权限和扩展属性", changedPixels: false)
     }
 
     @MainActor
-    private static func checkReplacedDetailSource(store: LibraryStore, folder: URL, far: CGRect) async throws {
+    private static func checkReplacedDetailSource(
+        store: LibraryStore, folder: URL, visible: CGRect, far: CGRect
+    ) async throws {
         let selected = try requireValue(store.selectedAsset, "无待替换的原片")
-        let old = try requireValue(store.previewImage, "换源前没有预览")
         let analysis = try requireValue(selected.filmAnalysis, "换源前没有分析")
         var child = FilmAsset(
             url: selected.url, isConverted: true, filmAnalysis: analysis,
             sourceCrop: .init(x: 0.1, y: 0.1, width: 0.5, height: 0.5),
-            sourceAssetID: selected.id, sourceFrameIndex: 1
+            sourceAssetID: selected.id, sourceFrameIndex: 1, originalFileInfo: selected.originalFileInfo
         )
         child.filmAnalysis?.manualAperture = .init(x: 0.05, y: 0.05, width: 0.9, height: 0.9)
         store.rolls[0].assets.append(child)
-        var gate: CheckedContinuation<Void, Never>?
-        store.beforeDetailRegionCommit = { await withCheckedContinuation { gate = $0 } }
-        store.requestDetailPreview(targetLongEdge: 7_000, visibleRect: far)
-        let late = try requireValue(store.detailRegionTask, "换源前未启动平移")
-        try await waitUntil("换源前暂停") { gate != nil }
+        store.saveLibrary()
+        try require(store.flushPendingSave(), "虚拟画格未保存")
+        let files = FileManager.default
         let replacement = folder.appendingPathComponent("replacement.tiff")
         try writeDetailNegative(to: replacement, width: 5_100, height: 3_000)
-        _ = try FileManager.default.replaceItemAt(selected.url, withItemAt: replacement)
-        store.beforeDetailRegionCommit = nil
+        try files.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_700_000_000)], ofItemAtPath: replacement.path)
+        _ = try files.replaceItemAt(selected.url, withItemAt: replacement)
+        try await checkSourceRefresh(store, folder: folder, visible: visible, label: "同路径替换不同尺寸原片", changedPixels: true)
+        try require(store.metadata.pixelWidth == 5_100 && store.metadata.pixelHeight == 3_000
+                    && selected.originalFileInfo?.width == 6_000, "显示尺寸与图库原片信息未分离")
+
+        let before = try requireValue(store.previewAnalysisSource, "无换源前的身份")
+        let attributes = try files.attributesOfItem(atPath: selected.url.path)
+        let modified = try requireValue(attributes[.modificationDate] as? Date, "无原片修改时间")
+        try writeDetailNegative(to: replacement, width: 5_100, height: 3_000, shift: 73)
+        try files.setAttributes([.modificationDate: modified], ofItemAtPath: replacement.path)
+        _ = try files.replaceItemAt(selected.url, withItemAt: replacement)
+        let after = try requireValue(PreviewSourceIdentity(selected), "无换源后的身份")
+        try require(before.size == after.size && before.modified == after.modified && before.inode != after.inode,
+                    "未构造出等长、同修改时间、不同 inode 的原子替换")
+        try await checkSourceRefresh(store, folder: folder, visible: far, label: "等长同修改时间原子替换", changedPixels: true)
+    }
+
+    @MainActor
+    private static func checkOfflineDetailSource(store: LibraryStore, folder: URL, visible: CGRect) async throws {
+        let selected = try requireValue(store.selectedAsset, "离线前无原片")
+        let preview = try requireValue(store.previewImage, "离线前无预览")
+        let moved = folder.appendingPathComponent("offline.tiff")
+        store.clearDetailPreview()
+        try FileManager.default.moveItem(at: selected.url, to: moved)
+        store.refreshSourceAvailability()
+        try require(store.isSourceMissing(selected), "原片未离线")
+        store.requestDetailPreview(targetLongEdge: 7_000, visibleRect: visible)
+        let task = try requireValue(store.detailRegionTask, "离线后没有尝试区域渲染")
+        await task.value
+        try await waitUntil("离线底图退出") { !store.hasPendingDetailBase }
+        try require(store.previewImage === preview && store.detailRegion == nil && store.detailPreviewImage == nil
+                    && !store.isRendering && !store.isAwaitingRelinkPreview, "离线丢失预览或卡在解码中")
+        try FileManager.default.moveItem(at: moved, to: selected.url)
+        store.refreshSourceAvailability()
+        try await checkSourceRefresh(store, folder: folder, visible: visible, label: "原片离线再恢复", changedPixels: false)
+    }
+
+    @MainActor
+    private static func checkNativeSampling(_ store: LibraryStore, asset: FilmAsset) async throws {
+        let native: CGFloat = 8_192
+        try require(store.detailPixelSize.width == native, "实际像素诊断原片长边不符")
+        let visible = CGRect(x: 0.4, y: 0.4, width: 0.12, height: 0.2)
+        let full = try await ImagePipeline().detailPreview(for: asset, maxDimension: native)
+        for target in [native - 1, native - 0.25] {
+            store.clearDetailPreview()
+            store.requestDetailPreview(targetLongEdge: target, visibleRect: visible)
+            await store.detailRegionTask?.value
+            let reduced = try requireValue(store.detailRegion, "未生成降采样区域")
+            try require(reduced.targetLongEdge == target && reduced.fullSize.width == target.rounded(.up),
+                        "降采样区域的取整尺寸不符")
+            store.requestDetailPreview(targetLongEdge: native, visibleRect: visible)
+            let pending = try requireValue(store.detailRegionTask, "1:1 复用了 \(target) 的缓存区域")
+            await pending.value
+            let actual = try requireValue(store.detailRegion, "缺少 1:1 区域")
+            let plan = DetailRegionPlan(visible: visible, nativeSize: store.detailPixelSize, target: native)
+            let diff = try compareDetail(actual, full: full, requested: plan.rect)
+            try require(actual.targetLongEdge == native && actual.image !== reduced.image && diff.different == 0
+                        && !samePixels(reduced.image, actual.image), "1:1 未按原生像素重新采样")
+        }
+        let far = visible.offsetBy(dx: 0.3, dy: 0)
+        store.requestDetailPreview(targetLongEdge: native - 1, visibleRect: far)
+        let pending = try requireValue(store.detailRegionTask, "未启动 8191 区域")
+        store.requestDetailPreview(targetLongEdge: native, visibleRect: far)
+        await store.detailRegionTask?.value
+        let actual = try requireValue(store.detailRegion, "取消降采样后无 1:1 区域")
+        let plan = DetailRegionPlan(visible: far, nativeSize: store.detailPixelSize, target: native)
+        let diff = try compareDetail(actual, full: full, requested: plan.rect)
+        try require(pending.isCancelled && actual.targetLongEdge == native && diff.different == 0,
+                    "1:1 复用了在途的 8191 区域")
+        print("✓ 8191、8191.75 → 8192，缓存与在途降采样区域均重绘，逐像素等于原生整图")
+    }
+
+    @MainActor
+    private static func checkDetailInputs(folder: URL) async throws {
+        let dir = folder.appendingPathComponent("scan-session")
+        let texture = folder.appendingPathComponent("borderless.tiff")
+        try writeDetailNegative(to: texture, width: 8_192, height: 1_536)
+        let url = try taggedScan(texture, to: dir.appendingPathComponent("a-frame.tiff"), camera: "JNL")
+        let asset = FilmAsset(url: url)
+        let pipeline = ImagePipeline()
+        let session = try requireValue(await pipeline.metadata(for: asset).densityScanSession, "无扫描会话")
+        var assets = [asset]
+        for index in 1...2 {
+            let image = try writeSampleNegative(to: dir.appendingPathComponent("edge-\(index).png"), shadeOffset: index)
+            let tagged = try taggedScan(image, to: dir.appendingPathComponent("edge-\(index).tiff"), camera: "JNL")
+            var edge = FilmAsset(url: tagged, isConverted: true, filmAnalysis: .fallback)
+            edge.adjustments.negativeConversionMethod = .densityV1
+            edge.filmAnalysis?.manualAperture = .init(x: 0.1, y: 0.12, width: 0.8, height: 0.76)
+            edge.filmAnalysis = try await pipeline.densityAnalysis(for: edge)
+            try require(edge.filmAnalysis?.densityStatistics?.filmBaseSource == .filmBorder
+                        && edge.filmAnalysis?.densityStatistics?.scanSession == session, "同会话片边样本无效")
+            assets.append(edge)
+        }
+        let store = try await openLibrary(at: dir, assets: assets)
+        try await waitUntil("首次转换前的预览") { store.previewAssetID == asset.id && !store.isRendering }
+        try await checkNativeSampling(store, asset: asset)
+        store.clearDetailPreview()
+        store.convertSelected()
+        try await waitUntil("首次转换") { store.filmAnalysis?.densityStatistics != nil && !store.isRendering }
+        let first = try requireValue(store.selectedAsset, "首次转换丢失照片")
+        let stats = try requireValue(first.filmAnalysis?.densityStatistics, "首次转换缺少测量")
+        let reference = try requireValue(store.renderedRollDensityReference(for: first), "首次分析后未取得卷片基")
+        try require(reference.contributingFrameCount == 2 && stats.scanSession == session
+                    && stats.filmBaseSource == .frameHighlight && stats.maximumDensityBaseLinear == nil,
+                    "首次转换未复现从无片边分析获得会话的情形")
+        let visible = CGRect(x: 0.3, y: 0.2, width: 0.12, height: 0.3)
+        try await checkInputRefresh(store, visible: visible, label: "首次分析取得扫描会话")
+        let saved = try requireValue(try savedAssets(in: dir).first { $0.id == asset.id }, "未保存首次转换")
+        try require(saved.filmAnalysis?.densityStatistics?.maximumDensityBaseLinear == reference.filmBaseLinear
+                    && store.activeDensityProfile?.filmBaseOrigin == .roll, "刷新后的测量没有采用卷片基")
+        let unshared = try await pipeline.preview(for: saved)
+        let shown = try requireValue(store.previewImage?.cgImage(forProposedRect: nil, context: nil, hints: nil), "未显示卷片基预览")
+        try require(!samePixels(shown, unshared.image), "无卷片基的对照渲染与卷片基渲染没有区别")
+        try await checkExportBeforePreview(folder: folder, asset: asset, visible: visible)
+    }
+
+    @MainActor
+    private static func checkInputRefresh(_ store: LibraryStore, visible: CGRect, label: String) async throws {
+        let old = try requireValue(store.previewImage, "\(label)前无预览")
+        var commits = 0
+        store.beforePreviewCommit = { commits += 1 }
+        defer { store.beforePreviewCommit = nil }
+        for _ in 0..<3 { store.requestDetailPreview(targetLongEdge: 9_000, visibleRect: visible) }
+        try require(store.detailRegionTask == nil && !store.hasPendingDetailBase && store.previewImage === old,
+                    "\(label)在旧预览上启动了新细节")
+        try await waitUntil("\(label)后刷新预览") { store.previewImage !== old && !store.isRendering }
+        try await checkDetailPixelsAfterRefresh(store, visible: visible, label: label)
+        try require(commits == 1 && store.flushPendingSave(), "\(label)刷新次数或图库保存错误")
+        print("✓ \(label)，普通预览只刷新一次，预览、底图与区域像素符合当前图库")
+    }
+
+    @MainActor
+    private static func checkExportBeforePreview(folder: URL, asset: FilmAsset, visible: CGRect) async throws {
+        let dir = folder.appendingPathComponent("export-first")
+        let store = try await openLibrary(at: dir, assets: [asset])
+        try await waitUntil("导出补测前的预览") { store.previewAssetID == asset.id && !store.isRendering }
+        var gate: CheckedContinuation<Void, Never>?
+        store.beforePreviewCommit = { await withCheckedContinuation { gate = $0 } }
+        store.convertSelected()
+        try await waitUntil("暂停普通预览提交") { gate != nil }
+        store.beforePreviewCommit = nil
+        store.exportSelection()
+        store.enqueueExportDraft()
+        await store.exportQueueTask?.value
+        let measured = store.selectedAsset?.filmAnalysis
         gate?.resume()
-        await late.value
-        try require(store.detailRegion == nil && store.detailPreviewImage == nil && store.previewImage !== old,
-                    "区域提交时换源仍保留两份文件的像素")
-        try await waitUntil("换源后重新分析") { store.previewImage != nil && !store.isRendering }
-        try require(store.flushPendingSave(), "换源后的分析未落盘")
-        let assets = try savedAssets(in: folder)
-        let saved = try requireValue(assets.first { $0.id == selected.id }, "换源丢失照片")
-        let sibling = try requireValue(assets.first { $0.id == child.id }, "换源丢失虚拟画格")
-        try require(sibling.filmAnalysis?.version == FilmAnalysis.pendingSourceVersion
-                    && sibling.filmAnalysis?.manualAperture == child.filmAnalysis?.manualAperture
-                    && sibling.originalFileInfo == saved.originalFileInfo,
-                    "换源后虚拟画格未清除旧测量或丢失手动画幅")
-        let newAnalysis = try requireValue(saved.filmAnalysis, "换源后未重新生成分析")
-        try require(saved.originalFileInfo?.width == 5_100 && saved.originalFileInfo?.height == 3_000
-                    && newAnalysis.analyzedAt != analysis.analyzedAt && newAnalysis == store.filmAnalysis,
-                    "换源后仍使用旧原片尺寸或分析")
-        let actual = try requireValue(store.previewImage?.cgImage(forProposedRect: nil, context: nil, hints: nil),
-                                      "换源后没有预览像素")
-        let fresh = try await ImagePipeline().preview(for: saved, colorLook: store.colorLook(for: saved))
-        try require(samePixels(actual, fresh.image), "换源后预览与新文件像素不同")
-        store.requestDetailPreview(targetLongEdge: 7_000, visibleRect: far)
-        try await waitUntil("换源后的区域") { store.detailRegion != nil && store.detailPreviewImage != nil }
-        let plan = DetailRegionPlan(visible: far, nativeSize: store.detailPixelSize, target: 7_000)
-        let expected = try await ImagePipeline().detailRegion(
-            for: saved, colorLook: store.colorLook(for: saved), maxDimension: plan.longEdge, rect: plan.rect
-        )
-        let region = try requireValue(store.detailRegion, "换源后无区域图")
-        try require(samePixels(region.image, expected.image), "换源后区域图与新文件像素不同")
-        print("✓ 提交前同路径替换原片，丢弃旧图层，重建分析、预览与区域像素")
+        try await waitUntil("补测后提交普通预览") { !store.isRendering }
+        let job = try requireValue(store.exportJobs.first, "没有启动导出补测")
+        try require(job.status == .completed && FileManager.default.fileExists(atPath: job.destinationURL.path)
+                    && measured?.densityStatistics?.filmBaseSource == .frameHighlight
+                    && store.filmAnalysis != measured && store.selectedAsset?.filmAnalysis == measured,
+                    "未复现导出补测先写回、普通预览后提交")
+        try await checkInputRefresh(store, visible: visible, label: "导出补测先写回")
+        let saved = try savedAssets(in: dir)
+        try require(saved.first?.filmAnalysis == measured && store.filmAnalysis == measured,
+                    "预览刷新覆盖了导出补测结果")
+
+        // Reproduce the same mismatch without a second export changing analyzedAt.
+        store.mutateAsset(asset.id) { $0.filmAnalysis = nil }
+        store.beforePreviewCommit = { store.mutateAsset(asset.id) { $0.filmAnalysis = measured } }
+        await store.renderSelectedPreview()
+        store.beforePreviewCommit = nil
+        let stale = try requireValue(store.previewImage, "重复冲突后预览丢失")
+        store.requestDetailPreview(targetLongEdge: 9_000, visibleRect: visible)
+        try require(store.filmAnalysis != measured && store.previewImage === stale && !store.hasPendingPreview
+                    && store.detailRegionTask == nil && !store.hasPendingDetailBase,
+                    "同一输入冲突重复触发了自动刷新或混用细节")
+        await store.renderSelectedPreview()
+        try await checkDetailPixelsAfterRefresh(store, visible: visible, label: "重复冲突后手动刷新")
+        print("✓ 同一分析指纹冲突不会循环刷新，手动刷新后细节像素正确")
     }
 
     @MainActor
@@ -6146,11 +6356,14 @@ extension JNLStoreDiagnostics {
         let replacement = folder.appendingPathComponent("fit.tiff")
         try writeDetailNegative(to: replacement, width: 2_400, height: 1_600)
         _ = try FileManager.default.replaceItemAt(url, withItemAt: replacement)
+        let old = store.previewImage
         store.requestDetailPreview(targetLongEdge: 6_000, visibleRect: visible.offsetBy(dx: 0.6, dy: 0))
-        try require(store.detailRegionTask == nil && store.previewImage == nil
+        try await waitUntil("未转换原片换源后预览") {
+            store.previewImage != nil && store.previewImage !== old && !store.isRendering
+        }
+        try require(store.detailRegionTask == nil && store.previewAnalysisSource == nil
                     && store.detailPreviewImage == nil && store.detailRegion == nil,
-                    "同路径换源后平移仍展示旧像素")
-        try await waitUntil("未转换原片换源后预览") { store.previewImage != nil && !store.isRendering }
+                    "未转换原片换源后仍有旧细节或记录了分析来源")
         let fitted = CGSize(width: 1_200, height: 800)
         var viewport = PreviewViewport(fittedSize: fitted, containerSize: fitted)
         let scale = PreviewZoom(fittedSize: fitted, displayScale: 2, nativeSize: store.detailPixelSize)

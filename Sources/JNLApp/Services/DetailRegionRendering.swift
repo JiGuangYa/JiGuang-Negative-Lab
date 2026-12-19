@@ -86,14 +86,14 @@ struct DetailRegionPlan: Equatable {
 
     func covers(_ visible: CGRect, required: CGFloat, native: CGFloat) -> Bool {
         // Keep the usual tolerance when the pixel budget limits the request.
-        let minimum = required >= native ? native - 1 : 0.9 * required
+        let minimum = required >= native ? native - 1e-6 : 0.9 * required
         // Normalizing the last pixel at the far edge may lose one ulp.
         return longEdge >= minimum && rect.insetBy(dx: -1e-12, dy: -1e-12).contains(visible)
     }
 
     init(_ region: RenderedDetailRegion) {
         rect = region.rect
-        longEdge = max(region.fullSize.width, region.fullSize.height)
+        longEdge = region.targetLongEdge
     }
 }
 
@@ -167,7 +167,8 @@ extension LibraryStore {
                 #if JNL_STORE_DIAGNOSTICS
                 await beforeDetailRegionCommit?()
                 #endif
-                guard !Task.isCancelled, generation == detailRegionGeneration, acceptsDetail(input) else { return }
+                guard !Task.isCancelled, generation == detailRegionGeneration,
+                      acceptsDetail(input, source: region.sourceIdentity) else { return }
                 detailRegion = region
             } catch {
                 // Keep the previous region and the full-frame fallback.
