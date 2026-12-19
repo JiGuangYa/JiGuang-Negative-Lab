@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.22.0 — 2026-11-22
+## 0.22.0 — 2026-12-19
 
 评审报告见 [docs/reviews/2026-11-22-tone-and-robustness-review.md](docs/reviews/2026-11-22-tone-and-robustness-review.md) 与 [docs/reviews/2026-12-19-export-editing-raw-orientation-review.md](docs/reviews/2026-12-19-export-editing-raw-orientation-review.md)。
 
