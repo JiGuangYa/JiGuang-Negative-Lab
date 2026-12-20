@@ -322,3 +322,26 @@ button.more {
     display: none;
   }
 }
+.image canvas:not([data-ready]) {
+  background: linear-gradient(105deg, #26272b 30%, #44454a 50%, #26272b 70%) 100% 0 / 300% 100%;
+  animation: scan 1.8s ease-in-out infinite;
+}
+@keyframes scan {
+  to {
+    background-position: 0 0;
+  }
+}
+.image .selected {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  color: var(--accent);
+  background: var(--ink);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--ink);
+  font-size: 18px;
+}
+.cell[aria-pressed='true']:not([data-focus='true']) {
+  background: var(--select);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}

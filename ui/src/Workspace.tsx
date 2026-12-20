@@ -95,7 +95,7 @@ function Toolbar() {
     search = useUI((s) => s.state.searchText),
     strip = useUI((s) => s.state.preferences.showsFilmstrip),
     sidebar = useUI((s) => s.sidebar),
-    inspector = useUI((s) => s.inspector),
+    inspector = useUI((s) => s.inspector && s.state.rolls.length > 0),
     compare = useUI((s) => s.compare)
   const failed = jobs.filter((j) => j.status === 'failed').length,
     pending = jobs.filter((j) => ['queued', 'running'].includes(j.status)).length
@@ -200,7 +200,7 @@ function Toolbar() {
         <Action
           data-feature="shell.filmstrip"
           icon={strip ? <PanelBottom20Filled /> : <PanelBottom20Regular />}
-          active={strip}
+          active={strip && can('shell.filmstrip')}
         />
         <span data-feature="shell.badge" className={s.badge}>
           <Action data-feature="queue.show" icon={<Layer20Regular />} />
@@ -342,7 +342,7 @@ export function Workspace() {
     [middle, M] = useState(280),
     [right, R] = useState(344),
     [dropping, drop] = useState(false)
-  const toast = useUI((s) => s.toast),
+  const empty = useUI((s) => !s.state.rolls.length),
     error = useUI((s) => s.error),
     prompt = useUI((s) => s.prompt)
   useEffect(() => {
@@ -369,7 +369,10 @@ export function Workspace() {
       }}
       onDragOver={(e) => {
         e.preventDefault()
-        drop(true)
+        if (e.dataTransfer.types.includes('Files')) {
+          e.dataTransfer.dropEffect = 'copy'
+          drop(true)
+        }
       }}
       onDragLeave={(e) => {
         if (!e.relatedTarget) drop(false)
@@ -389,21 +392,20 @@ export function Workspace() {
             <Library />
           </Pane>
         )}
-        <Pane label="contact.grid" width={middle} min={154} max={640} change={M}>
+        {!empty && <Pane label="contact.grid" width={middle} min={154} max={640} change={M}>
           <Contact />
-        </Pane>
+        </Pane>}
         <Preview />
-        {inspector && (
+        {!empty && inspector && (
           <Pane label="shell.inspector" width={right} min={312} max={458} right change={R}>
             <Inspector />
           </Pane>
         )}
       </div>
-      {strip && <Contact strip />}
-      {dropping && <div className={'floating ' + s.drop}>{t('shell.drop')}</div>}
-      {toast && (
-        <div role="status" className={'acrylic ' + s.toast}>
-          {toast}
+      {strip && !empty && <Contact strip />}
+      {dropping && (
+        <div role="status" className={s.drop}>
+          <div className="floating"><ImageAdd20Regular />{t('shell.drop')}</div>
         </div>
       )}
       <Sheets />

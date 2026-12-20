@@ -1,7 +1,8 @@
 param([string] $TestRoot = (Join-Path $env:TEMP 'jnl-real'),
       [ValidateSet('100','125','150')] [string] $Scale,
       [ValidateSet('dark','light','contrast')] [string] $Theme = 'dark',
-      [ValidateSet('library','tools','services','scans','matrix')] [string] $Review = 'library')
+      [ValidateSet('library','tools','services','scans','matrix')] [string] $Review = 'library',
+      [ValidateSet('zh','en')] [string] $Language = 'zh')
 $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User'); foreach ($n in 'HTTP_PROXY','HTTPS_PROXY','NO_PROXY') { Set-Item "env:$n" ([Environment]::GetEnvironmentVariable($n,'User')) }
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
@@ -10,6 +11,7 @@ $filter = ''
 if ($Scale) {
     $env:JNL_REVIEW_SCALE = $Scale
     $env:JNL_REVIEW_THEME = $Theme
+    $env:JNL_REVIEW_LANGUAGE = $Language
     $filter = "review.spec.ts --grep $Review"
 }
 $env:JNL_LATENCY = '1'

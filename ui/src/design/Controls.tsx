@@ -434,16 +434,6 @@ export function Menu({
     document.body,
   )
 }
-// A dismissible, anchored hint. Do not steal focus from its target.
-export function TeachingTip({ children }: { children: ReactNode }) {
-  const [shown, show] = useState(true)
-  return shown ? (
-    <aside role="note" className={'acrylic ' + s.tip}>
-      <p>{children}</p>
-      <B icon={<Dismiss20Regular />} label={t('close')} onClick={() => show(false)} />
-    </aside>
-  ) : null
-}
 export function Badge({ children }: { children: ReactNode }) {
   return <span className={s.badge}>{children}</span>
 }

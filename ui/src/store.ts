@@ -56,6 +56,7 @@ export interface UI {
   compare: boolean
   overlay: boolean
   zoomRequest?: { type: 'actual' | 'toggle' | 'fit' }
+  imports?: number
   toast?: string
   error?: string
   prompt?: {
@@ -225,6 +226,14 @@ export function command(params: StudioCommand) {
     return Promise.resolve()
   }
   flush()
+  // Studio can expand a folder and sends no per-file progress. Keep the
+  // indicator indeterminate, including when two drops overlap.
+  if (params.type === 'import') {
+    ui({ imports: (get().imports ?? 0) + 1 })
+    return client.invoke('studio.command', params).catch(fail).finally(() => {
+      ui({ imports: (get().imports ?? 1) - 1 })
+    })
+  }
   return client.invoke('studio.command', params).catch(fail)
 }
 export function sheet(sheet?: Sheet) {

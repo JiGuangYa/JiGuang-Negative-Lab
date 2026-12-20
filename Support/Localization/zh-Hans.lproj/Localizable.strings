@@ -607,6 +607,7 @@
 "windows.flat" = "翻拍平场";
 "windows.flatHint" = "取下胶片，保持镜头、光圈、焦距、机位和灯箱不变。";
 "windows.preview" = "大图预览";
+"windows.importing" = "正在导入底片…";
 "windows.welcome" = "将 RAW、TIFF、JPEG、PNG、HEIC 或整个文件夹拖到窗口中。JNL 只链接原片。";
 "windows.originalScan" = "未调整原片";
 "windows.tool.neutralWhiteBalance" = "点选中性灰或白色区域";

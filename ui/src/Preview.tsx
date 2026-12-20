@@ -24,7 +24,7 @@ import { get, ui, useUI, client, current, currentRoll, command, adjust, fail, no
 import { mark, execute, can } from './commands'
 import { Action } from './Action'
 import { t } from './i18n'
-import { B, TeachingTip, clamp, Rating, Menu, Dot, Colors, below, type Position } from './design/Controls'
+import { B, clamp, Rating, Menu, Dot, Colors, below, type Position } from './design/Controls'
 import { upload } from './bridge/client'
 import type { FilmAsset, NormalizedPoint as Point, NormalizedRect as Rect } from './bridge/generated/studio'
 import { quality, frame, full, spotLimit, strokeLimit } from './bridge/generated/spec'
@@ -32,17 +32,20 @@ import { at, Handles, resized, relative, within, inset, type Handle } from './Ge
 import { spot } from './bridge/helpers'
 import { useSize } from './Library'
 import { analyzeHistogram, Ratio, samplePreview } from './Inspector'
+import { FilmMark } from './design/FilmMark'
 import s from './Preview.module.css'
 export function Preview() {
   const a = useUI(current),
     offline = useUI((s) => s.state.missingOriginals.includes(s.state.selectedAssetID!)),
+    protection = useUI((s) => s.state.protection),
+    importing = useUI((s) => !!s.imports),
     empty = useUI((s) => !s.state.rolls.length)
   return (
-    <main className={s.stage} aria-label={t('preview')}>
+    <main className={s.stage} data-empty={empty} aria-label={t('preview')}>
       {a && !offline ? (
         <Photo key={a.id} a={a} />
       ) : (
-        <div className={s.empty}>
+        <div className={s.empty} data-feature={empty ? 'contact.empty' : undefined}>
           {offline ? (
             <>
               <FolderProhibited20Regular />
@@ -51,12 +54,21 @@ export function Preview() {
             </>
           ) : empty ? (
             <>
-              <img width="100" height="100" draggable={false} src="./icon.png" alt="" />
-              <h2 data-feature="preview.welcome">{t('preview.welcome')}</h2>
-              <Action primary data-feature="shell.import" icon={<ImageAdd20Regular />}>
-                {t('shell.import')}
-              </Action>
-              <TeachingTip>{t('welcome')}</TeachingTip>
+              <FilmMark />
+              {protection ? (
+                <>
+                  <h2>{t(protection)}</h2>
+                  {can('protection.recover') && <Action data-feature="protection.recover" primary />}
+                </>
+              ) : (
+                <>
+                  <h2 data-feature="preview.welcome">{t('preview.welcome')}</h2>
+                  <p>{t('welcome')}</p>
+                  <Action primary data-feature="shell.import" icon={<ImageAdd20Regular />} disabled={importing || !can('shell.import')}>
+                    {t('shell.import')}
+                  </Action>
+                </>
+              )}
             </>
           ) : (
             <>
@@ -66,9 +78,22 @@ export function Preview() {
           )}
         </div>
       )}
+      {importing && (
+        <div className={'floating ' + s.importing} role="status">
+          {t('importing')}
+          <progress aria-label={t('importing')} />
+        </div>
+      )}
+      {!a || offline ? <Notice /> : null}
       <Batch />
     </main>
   )
+}
+function Notice() {
+  const message = useUI((s) =>
+    s.sheet || s.prompt || s.error || s.imports || s.state.batch ? undefined : s.toast,
+  )
+  return message ? <div role="status" className={'acrylic ' + s.notice}>{message}</div> : null
 }
 function Batch() {
   const batch = useUI((s) => s.state.batch)
@@ -78,7 +103,7 @@ function Batch() {
         <div className="row">
           <span className="cut grow">{batch.currentFilename}</span>
           {batch.completed} / {batch.total}
-          <span className="warn" data-feature="batch.failed">
+          <span className={batch.failed ? 'warn' : 'dim'} data-feature="batch.failed">
             {t('batch.failed')} {batch.failed}
           </span>
           <Action data-feature="edit.cancel" />
@@ -222,7 +247,7 @@ function Photo({ a }: { a: FilmAsset }) {
         (header, buffer) => {
           upload(canvas.current!, header, buffer)
           // The real backend sends its own histogram; the canvas sample then only tints the glass.
-          sample.current = rendered ? samplePreview(canvas.current!) : analyzeHistogram(canvas.current!)
+          sample.current = rendered && !cropFrame ? samplePreview(canvas.current!) : analyzeHistogram(canvas.current!)
           if (!ref.current!.dataset.moving) tintGlass(ref.current!, sample.current, viewport)
           load(false)
         },
@@ -328,6 +353,7 @@ function Photo({ a }: { a: FilmAsset }) {
         className={s.viewport}
         ref={ref}
         data-feature="preview.pan"
+        aria-busy={loading}
         style={{ cursor: active ? 'crosshair' : view.z === 1 ? 'zoom-in' : 'grab' }}
         onDoubleClick={() => (mode === 'crop' ? ui({ tool: 'none' }) : !active && execute('preview.zoom'))}
         onPointerDown={(e) => {
@@ -377,6 +403,11 @@ function Photo({ a }: { a: FilmAsset }) {
           />
         </div>
       </div>
+      {loading && (
+        <div className={'floating ' + s.decoding} role="status">
+          <progress aria-label={t('preview.loading')} />
+        </div>
+      )}
       <div className={s.top}>
         <span className="floating" data-feature="preview.status">
           {loading ? (
@@ -440,6 +471,7 @@ function Photo({ a }: { a: FilmAsset }) {
         )}
       </div>
       <div className={s.hud}>
+        <Notice />
         <div className="floating">
           <Action data-feature="preview.hud.previous" icon={<ChevronLeft20Regular />} />
           <Action data-feature="preview.hud.next" icon={<ChevronRight20Regular />} />

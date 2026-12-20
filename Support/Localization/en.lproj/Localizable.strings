@@ -607,6 +607,7 @@
 "windows.flat" = "Flat field";
 "windows.flatHint" = "Remove the film. Keep the same lens, aperture, focus, position and lightbox.";
 "windows.preview" = "Preview";
+"windows.importing" = "Importing scans…";
 "windows.welcome" = "Drop RAW, TIFF, JPEG, PNG, HEIC or a whole folder here. JNL links to your originals.";
 "windows.originalScan" = "Original";
 "windows.tool.neutralWhiteBalance" = "Pick a neutral area";

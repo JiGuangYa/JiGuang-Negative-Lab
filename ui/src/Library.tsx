@@ -136,7 +136,6 @@ export function Library() {
         {rolls.map((r) => (
           <Row open={open} id="roll" icon={VideoClip20} data-feature="library.roll" r={r} key={r.id} />
         ))}
-        {!rolls.length && <Action data-feature="shell.import" />}
         <h2>{t('smart')}</h2>
         <Row open={open} id="unconverted" icon={DarkTheme20} data-feature="library.unconverted" />
         <Row open={open} id="missingOriginals" icon={FolderProhibited20} data-feature="library.missing" />
@@ -225,6 +224,7 @@ export const Thumbnail = memo(function Thumbnail({
           },
           (h, b) => {
             upload(el, h, b)
+            el.dataset.ready = 'true'
           },
         )
       },
@@ -334,7 +334,7 @@ export function Contact({ strip = false }: { strip?: boolean }) {
       {!strip && (
         <div className={s.header}>
           <div className="grow cut">
-            <h1 className="cut">{title}</h1>
+            <h1 className="cut" title={title}>{title}</h1>
             <small>{t('frames', ids.length)}</small>
           </div>
           <B
@@ -380,6 +380,7 @@ export function Contact({ strip = false }: { strip?: boolean }) {
             return (
               <button
                 type="button"
+                title={a.filename}
                 aria-label={a.filename}
                 data-feature="contact.select"
                 key={id}
@@ -401,6 +402,7 @@ export function Contact({ strip = false }: { strip?: boolean }) {
               >
                 <span className={s.image} data-feature="contact.toggle">
                   {!missing && <Thumbnail a={a} strip={strip} />}
+                  {selection.length > 1 && selection.includes(id) && <CheckmarkCircle16Filled className={s.selected} />}
                   {missing ? (
                     <span data-feature="contact.offline" title={t('contact.offline')}>
                       <FolderProhibited20Regular />
