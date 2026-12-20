@@ -732,3 +732,5 @@
 "windows.key.Delete" = "Delete";
 "windows.key.Escape" = "Esc";
 "windows.key.Enter" = "Enter";
+"windows.source.decode" = "无法读取 %@。请确认文件完整、可访问且格式受支持。%@";
+"windows.source.tooLarge" = "%@ 超过单张扫描的内存上限。请降低扫描分辨率或将长条分成多个文件。";

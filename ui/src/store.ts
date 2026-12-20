@@ -194,6 +194,9 @@ export function connect(c: Client) {
 // Foundation returns the key when the host has no localized app bundle.
 // Windows ships these strings in the web catalogue.
 function localizedMessage(message: string) {
+  const [key, name, detail] = message.split('|', 3)
+  if (key === 'source.decode' && name && detail) return t(key, name, detail)
+  if (key === 'source.tooLarge' && name) return t(key, name)
   switch (message) {
     case 'update.invalidManifest':
     case 'update.invalidSignature':
