@@ -33,3 +33,16 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Render test images
+
+The parity diagnostic uses two 960-pixel Wikimedia Commons previews under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The local cache is
+excluded from distribution. The pins below refer to decoded pixel data because
+the service can change PNG metadata when it regenerates a preview.
+See `Tests/Fixtures/manifest.json` and `scripts/png-pixel-digest.py`.
+
+| Image | Creator | Source revision | Preview pixel SHA-256 |
+|---|---|---|---|
+| Kodak Ektar 100 Grain Scan 04 | Wiley.andrew.r | [1119587591](https://commons.wikimedia.org/w/index.php?title=File:KodakEktar100GrainScan04.tif&oldid=1119587591) | `a130e815fe5aae055c2df2b34b4f13866a674c42f7ac97b84571cd9652ad53ae` |
+| DirtPath ColorChecker | Alexander Scholten / Poly Haven | [1165967962](https://commons.wikimedia.org/w/index.php?title=File:DirtPath_colorChecker_source_RAW-Export.png&oldid=1165967962) | `dd7cd8abce7ea9ee0924ca2d69af2ab3d93b2c87b359a7735cd7af74b99fa8f3` |

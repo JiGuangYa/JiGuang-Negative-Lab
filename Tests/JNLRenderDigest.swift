@@ -16,7 +16,9 @@ import JNLCore
 /// Every output (the RGBA8 Display P3 preview and the 16-bit Display P3 TIFF
 /// export) is normalised to little-endian RGBA16. An 8-bit value v is stored
 /// as v * 257, so one 8-bit step and 1/255 in 16 bits are both 257 units.
+#if !JNL_PORTABLE_PARITY
 @main
+#endif
 struct JNLRenderDigest {
     static func main() async {
         let arguments = CommandLine.arguments
@@ -46,7 +48,7 @@ struct JNLRenderDigest {
 
     // MARK: - Scenarios
 
-    private struct Scenario {
+    struct Scenario {
         var name: String
         var asset: FilmAsset
         var colorLook: ColorLook?
@@ -96,7 +98,7 @@ struct JNLRenderDigest {
         print("✓ 已渲染 \(scenarios.count) 个场景（预览 + 16-bit TIFF）到 \(output.path)")
     }
 
-    private static func scenarios(writingInputsTo folder: URL) async throws -> [Scenario] {
+    static func scenarios(writingInputsTo folder: URL) async throws -> [Scenario] {
         var scenarios: [Scenario] = []
         let look = ColorLook(
             name: "Digest LUT",
@@ -480,7 +482,7 @@ struct JNLRenderDigest {
 
     /// Redraws the image into its own colour space as RGBA16, so 8-bit and
     /// 16-bit outputs share one representation without colour conversion.
-    private static func rgba16(_ image: CGImage) throws -> [UInt16] {
+    static func rgba16(_ image: CGImage) throws -> [UInt16] {
         guard let colorSpace = image.colorSpace,
               let context = CGContext(
                 data: nil,

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- 新增跨平台 Swift 渲染器 JNLRender，支持负片显影、局部调整、除尘、全分辨率细节预览和分块导出。新增与 macOS Core Image 渲染结果的逐像素对比及性能基准，详见 [渲染一致性报告](docs/render-parity.md)。
+
 ## 0.24.0 — 2026-12-19
 
 评审报告见 [docs/reviews/2026-12-19-zoom-export-memory-benchmark-review.md](docs/reviews/2026-12-19-zoom-export-memory-benchmark-review.md)。
