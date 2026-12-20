@@ -53,6 +53,8 @@ the ten PNG sizes in the ICO from the original ICNS. Dependency pins are in
 
 The executable embeds the manifest, icon and version via the Windows resource
 compiler. The single UI thread owns the COM STA, message pump and WebView.
+Resource compilation imports native dialog labels from both shared Localizable.strings files. The picker filter
+and installer registrations use the same `packaging/windows/import-extensions.txt`.
 The process uses a session-local mutex. A second launch resolves relative paths
 in its own working directory and forwards a JSON array over bounded
 `WM_COPYDATA`. Swift queues paths until the page posts `ui.ready`. The host
@@ -64,10 +66,16 @@ normally tracks monitor DPI itself.
 On Windows 11 the host requests the main-window Mica material and rounded
 corners. The native caption and client area share one
 [DWM-extended frame](https://learn.microsoft.com/windows/win32/api/dwmapi/nf-dwmapi-dwmextendframeintoclientarea).
-Keeping the real overlapped caption above the child HWND leaves the native
-buttons, system menu, drag, resize and maximize hover for Snap Layouts in
-Windows' hands. This also avoids a browser child obscuring custom non-client
-hit targets. On recent runtimes
+With a modern runtime, the host adjusts the top inset in WM_NCCALCSIZE.
+A clipped container HWND keeps the browser clear of the native caption
+buttons and resize strip. The host gives
+[DwmDefWindowProc](https://learn.microsoft.com/windows/win32/api/dwmapi/nf-dwmapi-dwmdefwindowproc)
+first refusal and checks that DWM reports HTMAXBUTTON before enabling the
+overlay. If the session has no native hit target it restores standard chrome.
+This leaves the native system menu and maximize hover for Snap Layouts intact.
+The injected style reserves the button inset on the header row containing
+the stable `shell.menu` feature marker or an explicit `data-jnl-titlebar`.
+On recent runtimes
 [WebView2 non-client regions](https://learn.microsoft.com/microsoft-edge/webview2/reference/win32/icorewebview2settings9)
 let the web toolbar participate in dragging via `app-region: drag`. Interactive
 controls inside it use `app-region: no-drag`. The native caption remains usable
@@ -143,10 +151,20 @@ errors, known folders, a theme event, shared bytes and one-use URL bytes.
 The screenshot mode waits for `ui.ready` at `index.html?mock=1`, or executes
 the same live bridge diagnostics when no UI package exists. The
 `JNL-Windows-Screenshots` artifact contains PrintWindow and CapturePreview
-PNGs at 100% and 150%. Both use a 1600 × 1000 outer window. CI changes the
-WebView2 rasterization scale without changing the runner's desktop DPI.
-Native caption metrics remain at the runner DPI. Check physical monitor
-transitions, Mica, startup flash and Snap Layouts on a Windows 11 desktop.
+PNGs at 100% and 150%. Both use a 1600 × 1000 outer window. On the
+disposable runner only, the test temporarily requests a display mode at least
+that large and restores it after capture. CI changes WebView2 rasterization
+scale without changing desktop DPI.
+Native caption metrics remain at the runner DPI.
+
+Some hosted service desktops return black pixels even when PrintWindow succeeds.
+The capture checks both regions. If necessary it requests the non-client frame
+via WM_PRINT, then [DrawCaption](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-drawcaption)
+for the HWND. If the child surface is missing, it composites the actual
+CapturePreview pixels at the measured client offset over the themed solid
+background. `capture100` and `capture150` in the JSON report identify the
+capture path for each PNG. A fallback image cannot validate DWM materials.
+Check physical monitor transitions, Mica, startup flash and Snap Layouts on a Windows 11 desktop.
 
 These builds are unsigned. The existing WIC decoder depends on installed
 codecs for optional formats. Studio functionality, RAW decoding via LibRaw,

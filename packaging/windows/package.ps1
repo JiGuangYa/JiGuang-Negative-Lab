@@ -14,6 +14,7 @@ try {
     $bin = swift build -c release --show-bin-path
     Copy-Item "$bin/JiGuangNegativeLabWindows.exe","$bin/jnl-core-cli.exe", "docs/windows.md",
               "Support/ThirdPartyNotices.md" $stage
+    Copy-Item "Vendor/Swift/*-LICENSE.txt" $stage
     Copy-Item "Vendor/WebView2/LICENSE.txt" "$stage/WebView2-LICENSE.txt"
     if (Test-Path ui/package.json) {
         if (!(Test-Path ui/dist/index.html)) { throw "Missing UI build" }
@@ -28,6 +29,10 @@ try {
     foreach ($path in $runtime) {
         if (Test-Path $path) { Copy-Item "$path/*.dll" $stage -Force }
     }
+    $hashes = Get-ChildItem "$stage/*.dll" | Sort-Object Name | ForEach-Object {
+        "$((Get-FileHash $_.FullName).Hash.ToLowerInvariant()) *$($_.Name)"
+    }
+    ($hashes -join "`n") + "`n" | Set-Content "$stage/Runtime.sha256" -Encoding ascii -NoNewline
     $env:JNL_INSTALL_VERSION = $version
     $env:JNL_BUILD_NUMBER = git rev-list --count HEAD
     $env:JNL_INSTALL_STAGE = $stage

@@ -56,3 +56,16 @@ SOFTWARE.
 - [Microsoft WebView2 Evergreen bootstrapper](https://developer.microsoft.com/microsoft-edge/webview2/)
   1.3.329.19 (Microsoft Software License Terms, CI only), SHA-256
   `8d44f412d5e751fa5b8c894c4454897f575a9be2872d6a50a50df41bf9639309`.
+
+### Windows runtime files
+
+The Swift 6.3.2 x64 toolchain above supplies Swift, Foundation, Dispatch and
+BlocksRuntime (Apache-2.0 WITH Swift-exception). The [Swift licence](https://github.com/swiftlang/swift/blob/swift-6.3.2-RELEASE/LICENSE.txt)
+is included as `Swift-LICENSE.txt` (SHA-256
+`770af8291f708538d8ff885a0bbc4e045cd700531741c4f99528d435c14d7f55`).
+Foundation ICU 76.1 uses [Unicode License v3 and included notices](https://github.com/unicode-org/icu/blob/release-76-1/LICENSE)
+in `ICU-LICENSE.txt` (SHA-256
+`01edac20612b1e590c1c1cfb02b7218c6adc7b0a944eda7a1e03aeee10725aed`).
+The same toolchain includes the Microsoft Visual C++ 2022 x64 redistributable
+14.42.34433.0 (Microsoft Visual Studio 2022 redistributable licence terms).
+The package includes the SHA-256 of each runtime DLL in `Runtime.sha256`.
