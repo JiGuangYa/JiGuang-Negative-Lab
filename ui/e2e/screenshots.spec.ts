@@ -1,33 +1,62 @@
-import {test} from '@playwright/test'
-import {load,tab,click,feature,preview,drag,shot} from './helpers'
-for(const [width,height] of [[1440,900],[1920,1080]])for(const theme of ['dark','light']){
- test('@screenshots '+width+' '+theme,async({page})=>{
-  await page.setViewportSize({width,height})
-  const q='theme='+theme,save=(key:string)=>shot(page,width+'-'+theme+'-'+key)
-  await load(page,q+'&empty');await save('empty')
-  await load(page,q)
-  await save('develop')
-  await page.keyboard.press('Control+Alt+f');await save('filmstrip')
-  await page.keyboard.press('Control+Alt+f')
-  await page.keyboard.press('Control+Alt+i')
-  await drag(page,page.getByRole('separator').nth(1),288,0)
-  await save('contact')
-  await load(page,q)
-  await page.keyboard.press('z');await save('hud');await page.keyboard.press('z')
-  for(const name of ['color','local','frame','info']){await tab(page,name);await save(name)}
-  await page.keyboard.press('r');await feature(page,'inspector.frame.ratio').selectOption('ratio16x9');await save('crop')
-  await page.keyboard.press('q');await drag(page,preview(page),48,18,.44,.54);await save('heal')
-  await click(page,'inspector.local.add');await save('mask')
-  await page.keyboard.press('Escape')
-  await page.locator('[data-feature="contact.select"]').nth(3).click({modifiers:['Shift']});await page.keyboard.press('Control+Shift+e');await save('export')
-  await click(page,'export.enqueue');await feature(page,'queue.reveal').waitFor();await save('queue')
-  await page.keyboard.press('Escape')
-  await page.locator('[data-feature="contact.select"]').nth(6).click()
-  await tab(page,'frame');await click(page,'inspector.frame.split');await save('split')
-  await page.keyboard.press('Escape')
-  await page.keyboard.press('Control+,');await save('settings')
-  await page.keyboard.press('Escape')
-  await page.keyboard.press('Control+/');await save('shortcuts')
-  await load(page,q+'&update');await save('update')
- })
-}
+import { test } from '@playwright/test'
+import { load, tab, click, feature, preview, drag, shot } from './helpers'
+for (const [width, height] of [
+  [1440, 900],
+  [1920, 1080],
+])
+  for (const theme of ['dark', 'light']) {
+    test('@screenshots ' + width + ' ' + theme, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      const q = 'theme=' + theme,
+        save = (key: string) => shot(page, width + '-' + theme + '-' + key)
+      await load(page, q + '&empty')
+      await save('empty')
+      await load(page, q)
+      await save('develop')
+      await page.keyboard.press('Control+Alt+f')
+      await save('filmstrip')
+      await page.keyboard.press('Control+Alt+f')
+      await page.keyboard.press('Control+Alt+i')
+      await drag(page, page.getByRole('separator').nth(1), 288, 0)
+      await save('contact')
+      await load(page, q)
+      await page.keyboard.press('z')
+      await save('hud')
+      await page.keyboard.press('z')
+      for (const name of ['color', 'local', 'frame', 'info']) {
+        await tab(page, name)
+        await save(name)
+      }
+      await page.keyboard.press('r')
+      await feature(page, 'inspector.frame.ratio').selectOption('ratio16x9')
+      await save('crop')
+      await page.keyboard.press('q')
+      await drag(page, preview(page), 48, 18, 0.44, 0.54)
+      await save('heal')
+      await click(page, 'inspector.local.add')
+      await save('mask')
+      await page.keyboard.press('Escape')
+      await page
+        .locator('[data-feature="contact.select"]')
+        .nth(3)
+        .click({ modifiers: ['Shift'] })
+      await page.keyboard.press('Control+Shift+e')
+      await save('export')
+      await click(page, 'export.enqueue')
+      await feature(page, 'queue.reveal').waitFor()
+      await save('queue')
+      await page.keyboard.press('Escape')
+      await page.locator('[data-feature="contact.select"]').nth(6).click()
+      await tab(page, 'frame')
+      await click(page, 'inspector.frame.split')
+      await save('split')
+      await page.keyboard.press('Escape')
+      await page.keyboard.press('Control+,')
+      await save('settings')
+      await page.keyboard.press('Escape')
+      await page.keyboard.press('Control+/')
+      await save('shortcuts')
+      await load(page, q + '&update')
+      await save('update')
+    })
+  }

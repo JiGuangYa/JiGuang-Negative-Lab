@@ -1,144 +1,460 @@
-import {upload} from './bridge/client'
-import {useEffect,useRef,useState,memo,type MouseEvent} from 'react'
-import {ImageMultiple20Regular,History20Regular,Options20Regular,Heart20Regular,Heart16Filled,DarkTheme20Regular,Delete20Regular,FolderProhibited20Regular,VideoClip20Regular,MoreHorizontal20Regular,Filter20Regular,ArrowSort20Regular,Warning16Regular,ChevronDown20Regular,Add20Regular} from '@fluentui/react-icons'
-import {t} from './i18n'
-import {get,useUI,command,client} from './store'
-import {Action} from './Action'
-import {Badge,B,Menu,below,type Position,Pick,Check,Rating,Colors,Dot} from './design/Controls'
-import {labels,ranges} from './bridge/generated/spec'
-import type {LibrarySection,FilmAsset,FilmRoll,LibraryFilter} from './bridge/generated/studio'
-import {mark,rollAction} from './commands'
+import { upload } from './bridge/client'
+import { useEffect, useRef, useState, memo, type MouseEvent } from 'react'
+import {
+  ImageMultiple20Regular,
+  History20Regular,
+  Options20Regular,
+  Heart20Regular,
+  Heart16Filled,
+  DarkTheme20Regular,
+  Delete20Regular,
+  FolderProhibited20Regular,
+  VideoClip20Regular,
+  MoreHorizontal20Regular,
+  Filter20Regular,
+  ArrowSort20Regular,
+  Warning16Regular,
+  ChevronDown20Regular,
+  Add20Regular,
+} from '@fluentui/react-icons'
+import { t } from './i18n'
+import { get, useUI, command, client } from './store'
+import { Action } from './Action'
+import { Badge, B, Menu, below, type Position, Pick, Check, Rating, Colors, Dot } from './design/Controls'
+import { labels, ranges } from './bridge/generated/spec'
+import type { LibrarySection, FilmAsset, FilmRoll, LibraryFilter } from './bridge/generated/studio'
+import { mark, rollAction } from './commands'
 import s from './Library.module.css'
-export function Library(){
- const rolls=useUI(s=>s.state.rolls),section=useUI(s=>s.state.selectedSection),counts=useUI(s=>s.state.counts),selected=useUI(s=>s.state.selectedRollID)
- const missing=useUI(s=>s.state.missingOriginals)
- const [menu,open]=useState<{r?:FilmRoll;point:Position}>()
- function Row({id,icon,r,'data-feature':name}:{id:LibrarySection;icon:React.ReactNode;r?:FilmRoll;'data-feature':string}){
-  const label=r?.name??t(name)
-  return <div key={r?.id??id} className={s.entry} onContextMenu={e=>{
-   if(r||id==='trash'){e.preventDefault();open({r,point:{x:e.clientX,y:e.clientY}})}
-  }}>
-  <B data-feature={name} label={label} className={s.item} active={section===id&&(!r||r.id===selected)} onClick={()=>command({type:'browse',values:{selectedSection:id,selectedRollID:r?.id}})}>
-   {icon}<span className="cut grow">{label}</span>
-   {r?.flatFieldProfile?.isEnabled&&<i className="good">◉</i>}
-   {r?.assets.some(a=>missing.includes(a.id))&&<Warning16Regular className="warn"/>}
-   <span data-feature="library.counts"><Badge>{counts[r?.id??id]??0}</Badge></span>
-  </B>
-  {(r||id==='trash')&&<B className={s.more} data-feature="library.roll-menu" icon={<MoreHorizontal20Regular/>} onClick={e=>open({r,point:below(e.currentTarget)})}/>}
-  </div>
- }
- const r=menu?.r
- return <aside className={'pane '+s.sidebar} aria-label={t('library')}>
-  <div className={s.list}><h3>{t('library')}</h3>
-  {<Row id="allPhotos" icon={<ImageMultiple20Regular/>} data-feature="library.all"/>}
-  {<Row id="recentImports" icon={<History20Regular/>} data-feature="library.imports"/>}
-  {<Row id="recentlyEdited" icon={<Options20Regular/>} data-feature="library.edited"/>}
-  {<Row id="favorites" icon={<Heart20Regular/>} data-feature="library.favorites"/>}
-  <h3>{t('library.roll')}<Action data-feature="shell.import" icon={<Add20Regular/>}/></h3>
-  {rolls.map(r=><Row id="roll" icon={<VideoClip20Regular/>} data-feature="library.roll" r={r} key={r.id}/>)}
-  {!rolls.length&&<Action data-feature="shell.import"/>}
-  <h3>{t('smart')}</h3>
-  {<Row id="unconverted" icon={<DarkTheme20Regular/>} data-feature="library.unconverted"/>}
-  {<Row id="missingOriginals" icon={<FolderProhibited20Regular/>} data-feature="library.missing"/>}
-  <hr/>{<Row id="trash" icon={<Delete20Regular/>} data-feature="library.trash"/>}
-  </div>
-  <div className={s.bottom}><Action data-feature="shell.settings" className="ghost">{t('shell.settings')}</Action><Action data-feature="shell.help" className="ghost">{t('shell.help')}</Action></div>
-  {menu&&<Menu point={menu.point} close={()=>open(undefined)}>{r?<>
-  <B data-feature="library.add" onClick={()=>rollAction('library.add',r)}/>
-  <Pick data-feature="library.orientation" options={['camera','ignore'] as const} value={r.rawOrientationPolicy??'camera'} change={action=>command({type:'roll',id:r.id,action})}/>
-  <hr/><B data-feature="library.batch" onClick={()=>rollAction('library.batch',r)}/>
-  <B data-feature="library.export" onClick={()=>rollAction('library.export',r)}/>
-  <hr/><B data-feature="library.rename" onClick={()=>rollAction('library.rename',r)}/>
-  <B data-feature="library.relink" onClick={()=>rollAction('library.relink',r)}/>
-  <B data-feature="library.folder" disabled={!r.sourceFolder&&!r.assets.length} onClick={()=>rollAction('library.folder',r)}/>
-  <B data-feature="library.remove" className="danger" onClick={()=>rollAction('library.remove',r)}/>
-  </>:<Action data-feature="library.empty"/>}</Menu>}
- </aside>
+export function Library() {
+  const rolls = useUI((s) => s.state.rolls),
+    section = useUI((s) => s.state.selectedSection),
+    counts = useUI((s) => s.state.counts),
+    selected = useUI((s) => s.state.selectedRollID)
+  const missing = useUI((s) => s.state.missingOriginals)
+  const [menu, open] = useState<{ r?: FilmRoll; point: Position }>()
+  function Row({
+    id,
+    icon,
+    r,
+    'data-feature': name,
+  }: {
+    id: LibrarySection
+    icon: React.ReactNode
+    r?: FilmRoll
+    'data-feature': string
+  }) {
+    const label = r?.name ?? t(name)
+    return (
+      <div
+        key={r?.id ?? id}
+        className={s.entry}
+        onContextMenu={(e) => {
+          if (r || id === 'trash') {
+            e.preventDefault()
+            open({ r, point: { x: e.clientX, y: e.clientY } })
+          }
+        }}
+      >
+        <B
+          data-feature={name}
+          label={label}
+          className={s.item}
+          active={section === id && (!r || r.id === selected)}
+          onClick={() => command({ type: 'browse', values: { selectedSection: id, selectedRollID: r?.id } })}
+        >
+          {icon}
+          <span className="cut grow">{label}</span>
+          {r?.flatFieldProfile?.isEnabled && <i className="good">◉</i>}
+          {r?.assets.some((a) => missing.includes(a.id)) && <Warning16Regular className="warn" />}
+          <span data-feature="library.counts">
+            <Badge>{counts[r?.id ?? id] ?? 0}</Badge>
+          </span>
+        </B>
+        {(r || id === 'trash') && (
+          <B
+            className={s.more}
+            data-feature="library.roll-menu"
+            icon={<MoreHorizontal20Regular />}
+            onClick={(e) => open({ r, point: below(e.currentTarget) })}
+          />
+        )}
+      </div>
+    )
+  }
+  const r = menu?.r
+  return (
+    <aside className={'pane ' + s.sidebar} aria-label={t('library')}>
+      <div className={s.list}>
+        <h3>{t('library')}</h3>
+        {<Row id="allPhotos" icon={<ImageMultiple20Regular />} data-feature="library.all" />}
+        {<Row id="recentImports" icon={<History20Regular />} data-feature="library.imports" />}
+        {<Row id="recentlyEdited" icon={<Options20Regular />} data-feature="library.edited" />}
+        {<Row id="favorites" icon={<Heart20Regular />} data-feature="library.favorites" />}
+        <h3>
+          {t('library.roll')}
+          <Action data-feature="shell.import" icon={<Add20Regular />} />
+        </h3>
+        {rolls.map((r) => (
+          <Row id="roll" icon={<VideoClip20Regular />} data-feature="library.roll" r={r} key={r.id} />
+        ))}
+        {!rolls.length && <Action data-feature="shell.import" />}
+        <h3>{t('smart')}</h3>
+        {<Row id="unconverted" icon={<DarkTheme20Regular />} data-feature="library.unconverted" />}
+        {<Row id="missingOriginals" icon={<FolderProhibited20Regular />} data-feature="library.missing" />}
+        <hr />
+        {<Row id="trash" icon={<Delete20Regular />} data-feature="library.trash" />}
+      </div>
+      <div className={s.bottom}>
+        <Action data-feature="shell.settings" className="ghost">
+          {t('shell.settings')}
+        </Action>
+        <Action data-feature="shell.help" className="ghost">
+          {t('shell.help')}
+        </Action>
+      </div>
+      {menu && (
+        <Menu point={menu.point} close={() => open(undefined)}>
+          {r ? (
+            <>
+              <B data-feature="library.add" onClick={() => rollAction('library.add', r)} />
+              <Pick
+                data-feature="library.orientation"
+                options={['camera', 'ignore'] as const}
+                value={r.rawOrientationPolicy ?? 'camera'}
+                change={(action) => command({ type: 'roll', id: r.id, action })}
+              />
+              <hr />
+              <B data-feature="library.batch" onClick={() => rollAction('library.batch', r)} />
+              <B data-feature="library.export" onClick={() => rollAction('library.export', r)} />
+              <hr />
+              <B data-feature="library.rename" onClick={() => rollAction('library.rename', r)} />
+              <B data-feature="library.relink" onClick={() => rollAction('library.relink', r)} />
+              <B
+                data-feature="library.folder"
+                disabled={!r.sourceFolder && !r.assets.length}
+                onClick={() => rollAction('library.folder', r)}
+              />
+              <B
+                data-feature="library.remove"
+                className="danger"
+                onClick={() => rollAction('library.remove', r)}
+              />
+            </>
+          ) : (
+            <Action data-feature="library.empty" />
+          )}
+        </Menu>
+      )}
+    </aside>
+  )
 }
-export function useSize<T extends HTMLElement>(){
- const ref=useRef<T>(null),[size,set]=useState({width:0,height:0})
- useEffect(()=>{const obs=new ResizeObserver(([e])=>set({width:e.contentRect.width,height:e.contentRect.height}));obs.observe(ref.current!);return ()=>obs.disconnect()},[])
- return [ref,size] as const
+export function useSize<T extends HTMLElement>() {
+  const ref = useRef<T>(null),
+    [size, set] = useState({ width: 0, height: 0 })
+  useEffect(() => {
+    const obs = new ResizeObserver(([e]) => set({ width: e.contentRect.width, height: e.contentRect.height }))
+    obs.observe(ref.current!)
+    return () => obs.disconnect()
+  }, [])
+  return [ref, size] as const
 }
-export const Thumbnail=memo(function Thumbnail({a,strip=false,original=false,width=240}:{a:FilmAsset;strip?:boolean;original?:boolean;width?:number}){
- const ref=useRef<HTMLCanvasElement>(null)
- const flat=useUI(s=>s.rollFor.get(a.id)?.flatFieldProfile),stock=useUI(s=>s.rollFor.get(a.id)?.filmStock)
- useEffect(()=>{
-  const el=ref.current!
-  let cancel:(()=>void)|undefined
-  const timer=window.setTimeout(()=>{
-   cancel=client.preview({assetID:a.id,original,maxDimension:width,purpose:(original?'split':strip?'thumbStrip':'thumb')+a.id},(h,b)=>{upload(el,h,b)})
-  },original?0:80)
-  return ()=>{clearTimeout(timer);cancel?.()}
- },[a.id,a.isConverted,a.adjustments,a.filmAnalysis,strip,original,width,flat,stock])
- return <canvas ref={ref} aria-label={a.filename}/>
+export const Thumbnail = memo(function Thumbnail({
+  a,
+  strip = false,
+  original = false,
+  width = 240,
+}: {
+  a: FilmAsset
+  strip?: boolean
+  original?: boolean
+  width?: number
+}) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const flat = useUI((s) => s.rollFor.get(a.id)?.flatFieldProfile),
+    stock = useUI((s) => s.rollFor.get(a.id)?.filmStock)
+  useEffect(() => {
+    const el = ref.current!
+    let cancel: (() => void) | undefined
+    const timer = window.setTimeout(
+      () => {
+        cancel = client.preview(
+          {
+            assetID: a.id,
+            original,
+            maxDimension: width,
+            purpose: (original ? 'split' : strip ? 'thumbStrip' : 'thumb') + a.id,
+          },
+          (h, b) => {
+            upload(el, h, b)
+          },
+        )
+      },
+      original ? 0 : 80,
+    )
+    return () => {
+      clearTimeout(timer)
+      cancel?.()
+    }
+  }, [a.id, a.isConverted, a.adjustments, a.filmAnalysis, strip, original, width, flat, stock])
+  return <canvas ref={ref} aria-label={a.filename} />
 })
-export function FrameMenu({a}:{a:FilmAsset}){
- const trash=useUI(s=>s.state.selectedSection==='trash')
- return <>{trash?<Action data-feature="contact.restore"/>:<>
- <Action menu data-feature="contact.favorite"/>
- <div className="row">{t('contact.rating')}<Rating data-feature="contact.rating" value={a.rating} change={rating=>mark({rating})}/></div>
- <div className="row">{t('contact.label')}<Colors data-feature="contact.label" value={a.colorLabel} change={colorLabel=>mark({colorLabel})}/></div>
- <hr/><Action menu data-feature="edit.copy"/><Action menu data-feature="edit.paste"/>
- <Action data-feature="library.relink"/><Action data-feature="inspector.frame.split"/>
- <Action menu data-feature="contact.reveal"/><Action menu data-feature="export.setup"/>
- <hr/><Action menu data-feature="contact.trash" className="danger"/></>}</>
+export function FrameMenu({ a }: { a: FilmAsset }) {
+  const trash = useUI((s) => s.state.selectedSection === 'trash')
+  return (
+    <>
+      {trash ? (
+        <Action data-feature="contact.restore" />
+      ) : (
+        <>
+          <Action menu data-feature="contact.favorite" />
+          <div className="row">
+            {t('contact.rating')}
+            <Rating data-feature="contact.rating" value={a.rating} change={(rating) => mark({ rating })} />
+          </div>
+          <div className="row">
+            {t('contact.label')}
+            <Colors
+              data-feature="contact.label"
+              value={a.colorLabel}
+              change={(colorLabel) => mark({ colorLabel })}
+            />
+          </div>
+          <hr />
+          <Action menu data-feature="edit.copy" />
+          <Action menu data-feature="edit.paste" />
+          <Action data-feature="library.relink" />
+          <Action data-feature="inspector.frame.split" />
+          <Action menu data-feature="contact.reveal" />
+          <Action menu data-feature="export.setup" />
+          <hr />
+          <Action menu data-feature="contact.trash" className="danger" />
+        </>
+      )}
+    </>
+  )
 }
-function reset(){void command({type:'browse',values:{libraryFilter:{minimumRating:0,developmentState:'any',favoritesOnly:false},searchText:''}})}
-export function Contact({strip=false}:{strip?:boolean}){
- const assets=useUI(s=>s.assets),ids=useUI(s=>s.state.filteredAssets),focus=useUI(s=>s.state.selectedAssetID),selection=useUI(s=>s.state.selectedAssetIDs)
- const section=useUI(s=>s.state.selectedSection),r=useUI(s=>s.state.rolls.find(r=>r.id===s.state.selectedRollID))
- const filter=useUI(s=>s.state.libraryFilter),sort=useUI(s=>s.state.sortOrder)
- const [width,setWidth]=useState(110),[ref,size]=useSize<HTMLDivElement>()
- const [menu,open]=useState<{kind:'filter'|'sort'|'photo';point:Position;asset?:FilmAsset}>()
- const [offset,scroll]=useState(0)
- const cols=strip?1:Math.max(1,Math.floor(size.width/width)),cell=strip?102:Math.floor(size.width/cols),step=strip?cell:Math.round(cell*.69)+34
- const from=Math.max(0,Math.floor(offset/step)-1)*cols,end=from+cols*(Math.ceil((strip?size.width:size.height)/step)+3)
- const direction=strip?'scrollLeft':'scrollTop'
- useEffect(()=>{
-  const el=ref.current!,index=focus?ids.indexOf(focus):-1
-  if(index<0)return
-  const pos=Math.floor(index/cols)*step,view=strip?size.width:size.height
-  if(pos<el[direction])el[direction]=pos
-  else if(pos+step>el[direction]+view)el[direction]=pos+step-view
- },[focus,ids,cols,step,direction,size,strip,ref])
- const update=(partial:Partial<LibraryFilter>)=>command({type:'browse',values:{libraryFilter:{...filter,...partial}}})
- function choose(e:MouseEvent,id:string){void command({type:'select',id,mode:e.shiftKey?'range':e.ctrlKey?'toggle':'single'})}
- const active=filter.favoritesOnly||filter.minimumRating>0||filter.colorLabel!==undefined||filter.developmentState!=='any'
- const title=section==='roll'?r?.name??t('library'):t(section)
- return <section className={strip?s.strip:s.contact} aria-label={t(strip?'shell.filmstrip':'contact.grid')}>
- {!strip&&<div className={s.header}><div className="grow cut"><h2 className="cut">{title}</h2><small>{t('frames',ids.length)}</small></div>
- <B data-feature="contact.filter" icon={<Filter20Regular/>} active={active} onClick={e=>open({kind:'filter',point:below(e.currentTarget)})}/>
- <B data-feature="contact.sort" icon={<ArrowSort20Regular/>} onClick={e=>open({kind:'sort',point:below(e.currentTarget)})}/></div>}
- <div className={s.scroller} data-feature="contact.grid" ref={ref} onScroll={e=>scroll(e.currentTarget[direction])}>
- {!ids.length&&!strip&&<div className={s.zero} data-feature="contact.empty"><ImageMultiple20Regular/><h3>{t('empty.'+section)}</h3>
- {(active||get().state.searchText)&&<B data-feature="contact.reset" onClick={reset}/>}</div>}
- <div style={strip?{width:step*ids.length,height:'100%'}:{height:step*Math.ceil(ids.length/cols)}} className={s.inner} data-feature="contact.range">
- {ids.slice(from,end).map((id,n)=>{
- const a=assets.get(id)!,i=from+n,missing=get().state.missingOriginals.includes(id)
- return <button type="button" aria-label={a.filename} data-feature="contact.select" key={id} className={s.cell} aria-pressed={selection.includes(id)} data-focus={id===focus}
- style={{width:cell,height:strip?74:step,top:strip?0:Math.floor(i/cols)*step,left:strip?i*cell:i%cols*cell}}
- onClick={e=>choose(e,id)} onContextMenu={e=>{e.preventDefault();if(!selection.includes(id))choose(e,id);open({kind:'photo',point:{x:e.clientX,y:e.clientY},asset:a})}}>
- <span className={s.image} data-feature="contact.toggle">
- {!missing&&<Thumbnail a={a} strip={strip}/>}
- {missing?<span data-feature="contact.offline" title={t('contact.offline')}><FolderProhibited20Regular/></span>:!a.isConverted&&<small data-feature="contact.negative">{t('contact.negative')}</small>}
- {get().state.degraded[id]&&<span data-feature="contact.degraded" className="warn" title={t('contact.degraded')}><Warning16Regular/></span>}
- {a.isFavorite&&<Heart16Filled className={s.heart}/>}</span>
- {!strip&&<span className={s.caption}>{String(i+1).padStart(3,'0')}<span className="grow">{'★'.repeat(a.rating)}</span>{a.colorLabel>0&&<Dot n={a.colorLabel}/>}</span>}
- </button>
- })}
- </div></div>
- {!strip&&<div className={s.bottom}><small className="cut grow">{selection.length===1?get().assets.get(focus!)?.filename:t('selected',selection.length)}</small>
- <input data-feature="contact.size" type="range" aria-label={t('contact.size')} value={width} min={ranges.size[0]} max={ranges.size[1]} onChange={e=>setWidth(+e.target.value)}/></div>}
- {menu&&<Menu  point={menu.point} close={()=>open(undefined)}>
- {menu.asset?<div className="stack" data-feature="contact.menu"><FrameMenu a={menu.asset}/></div>:menu.kind==='filter'?<div className="stack" style={{padding:8}}>
- <Pick data-feature="contact.min" value={String(filter.minimumRating)} options={['0','1','2','3','4','5']} format={v=>+v?'★'.repeat(+v):t('any')} change={v=>update({minimumRating:+v})}/>
- <Pick data-feature="contact.color" value={filter.colorLabel===undefined?'any':labels[filter.colorLabel]} options={['any',...labels]} change={v=>update({colorLabel:v==='any'?undefined:labels.indexOf(v)})}/>
- <Pick data-feature="contact.state" value={filter.developmentState} options={['any','converted','unconverted'] as const} change={developmentState=>update({developmentState})}/>
- <Check data-feature="contact.favorites" value={filter.favoritesOnly} change={favoritesOnly=>update({favoritesOnly})}/>
- <B data-feature="contact.reset" onClick={reset}/></div>:
- (['filenameAscending','filenameDescending','importNewest','importOldest','ratingDescending','colorLabel'] as const).map(key=><B key={key} active={sort===key} label={t(key)} onClick={()=>command({type:'browse',values:{sortOrder:key}})}>{t(key)}{sort===key&&<ChevronDown20Regular className="end"/>}</B>)}
- </Menu>}
- </section>
+function reset() {
+  void command({
+    type: 'browse',
+    values: {
+      libraryFilter: { minimumRating: 0, developmentState: 'any', favoritesOnly: false },
+      searchText: '',
+    },
+  })
 }
-
+export function Contact({ strip = false }: { strip?: boolean }) {
+  const assets = useUI((s) => s.assets),
+    ids = useUI((s) => s.state.filteredAssets),
+    focus = useUI((s) => s.state.selectedAssetID),
+    selection = useUI((s) => s.state.selectedAssetIDs)
+  const section = useUI((s) => s.state.selectedSection),
+    r = useUI((s) => s.state.rolls.find((r) => r.id === s.state.selectedRollID))
+  const filter = useUI((s) => s.state.libraryFilter),
+    sort = useUI((s) => s.state.sortOrder)
+  const [width, setWidth] = useState(110),
+    [ref, size] = useSize<HTMLDivElement>()
+  const [menu, open] = useState<{ kind: 'filter' | 'sort' | 'photo'; point: Position; asset?: FilmAsset }>()
+  const [offset, scroll] = useState(0)
+  const cols = strip ? 1 : Math.max(1, Math.floor(size.width / width)),
+    cell = strip ? 102 : Math.floor(size.width / cols),
+    step = strip ? cell : Math.round(cell * 0.69) + 34
+  const from = Math.max(0, Math.floor(offset / step) - 1) * cols,
+    end = from + cols * (Math.ceil((strip ? size.width : size.height) / step) + 3)
+  const direction = strip ? 'scrollLeft' : 'scrollTop'
+  useEffect(() => {
+    const el = ref.current!,
+      index = focus ? ids.indexOf(focus) : -1
+    if (index < 0) return
+    const pos = Math.floor(index / cols) * step,
+      view = strip ? size.width : size.height
+    if (pos < el[direction]) el[direction] = pos
+    else if (pos + step > el[direction] + view) el[direction] = pos + step - view
+  }, [focus, ids, cols, step, direction, size, strip, ref])
+  const update = (partial: Partial<LibraryFilter>) =>
+    command({ type: 'browse', values: { libraryFilter: { ...filter, ...partial } } })
+  function choose(e: MouseEvent, id: string) {
+    void command({ type: 'select', id, mode: e.shiftKey ? 'range' : e.ctrlKey ? 'toggle' : 'single' })
+  }
+  const active =
+    filter.favoritesOnly ||
+    filter.minimumRating > 0 ||
+    filter.colorLabel !== undefined ||
+    filter.developmentState !== 'any'
+  const title = section === 'roll' ? (r?.name ?? t('library')) : t(section)
+  return (
+    <section
+      className={strip ? s.strip : s.contact}
+      aria-label={t(strip ? 'shell.filmstrip' : 'contact.grid')}
+    >
+      {!strip && (
+        <div className={s.header}>
+          <div className="grow cut">
+            <h2 className="cut">{title}</h2>
+            <small>{t('frames', ids.length)}</small>
+          </div>
+          <B
+            data-feature="contact.filter"
+            icon={<Filter20Regular />}
+            active={active}
+            onClick={(e) => open({ kind: 'filter', point: below(e.currentTarget) })}
+          />
+          <B
+            data-feature="contact.sort"
+            icon={<ArrowSort20Regular />}
+            onClick={(e) => open({ kind: 'sort', point: below(e.currentTarget) })}
+          />
+        </div>
+      )}
+      <div
+        className={s.scroller}
+        data-feature="contact.grid"
+        ref={ref}
+        onScroll={(e) => scroll(e.currentTarget[direction])}
+      >
+        {!ids.length && !strip && (
+          <div className={s.zero} data-feature="contact.empty">
+            <ImageMultiple20Regular />
+            <h3>{t('empty.' + section)}</h3>
+            {(active || get().state.searchText) && <B data-feature="contact.reset" onClick={reset} />}
+          </div>
+        )}
+        <div
+          style={
+            strip
+              ? { width: step * ids.length, height: '100%' }
+              : { height: step * Math.ceil(ids.length / cols) }
+          }
+          className={s.inner}
+          data-feature="contact.range"
+        >
+          {ids.slice(from, end).map((id, n) => {
+            const a = assets.get(id)!,
+              i = from + n,
+              missing = get().state.missingOriginals.includes(id)
+            return (
+              <button
+                type="button"
+                aria-label={a.filename}
+                data-feature="contact.select"
+                key={id}
+                className={s.cell}
+                aria-pressed={selection.includes(id)}
+                data-focus={id === focus}
+                style={{
+                  width: cell,
+                  height: strip ? 74 : step,
+                  top: strip ? 0 : Math.floor(i / cols) * step,
+                  left: strip ? i * cell : (i % cols) * cell,
+                }}
+                onClick={(e) => choose(e, id)}
+                onContextMenu={(e) => {
+                  e.preventDefault()
+                  if (!selection.includes(id)) choose(e, id)
+                  open({ kind: 'photo', point: { x: e.clientX, y: e.clientY }, asset: a })
+                }}
+              >
+                <span className={s.image} data-feature="contact.toggle">
+                  {!missing && <Thumbnail a={a} strip={strip} />}
+                  {missing ? (
+                    <span data-feature="contact.offline" title={t('contact.offline')}>
+                      <FolderProhibited20Regular />
+                    </span>
+                  ) : (
+                    !a.isConverted && <small data-feature="contact.negative">{t('contact.negative')}</small>
+                  )}
+                  {get().state.degraded[id] && (
+                    <span data-feature="contact.degraded" className="warn" title={t('contact.degraded')}>
+                      <Warning16Regular />
+                    </span>
+                  )}
+                  {a.isFavorite && <Heart16Filled className={s.heart} />}
+                </span>
+                {!strip && (
+                  <span className={s.caption}>
+                    {String(i + 1).padStart(3, '0')}
+                    <span className="grow">{'★'.repeat(a.rating)}</span>
+                    {a.colorLabel > 0 && <Dot n={a.colorLabel} />}
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      {!strip && (
+        <div className={s.bottom}>
+          <small className="cut grow">
+            {selection.length === 1 ? get().assets.get(focus!)?.filename : t('selected', selection.length)}
+          </small>
+          <input
+            data-feature="contact.size"
+            type="range"
+            aria-label={t('contact.size')}
+            value={width}
+            min={ranges.size[0]}
+            max={ranges.size[1]}
+            onChange={(e) => setWidth(+e.target.value)}
+          />
+        </div>
+      )}
+      {menu && (
+        <Menu point={menu.point} close={() => open(undefined)}>
+          {menu.asset ? (
+            <div className="stack" data-feature="contact.menu">
+              <FrameMenu a={menu.asset} />
+            </div>
+          ) : menu.kind === 'filter' ? (
+            <div className="stack" style={{ padding: 8 }}>
+              <Pick
+                data-feature="contact.min"
+                value={String(filter.minimumRating)}
+                options={['0', '1', '2', '3', '4', '5']}
+                format={(v) => (+v ? '★'.repeat(+v) : t('any'))}
+                change={(v) => update({ minimumRating: +v })}
+              />
+              <Pick
+                data-feature="contact.color"
+                value={filter.colorLabel === undefined ? 'any' : labels[filter.colorLabel]}
+                options={['any', ...labels]}
+                change={(v) => update({ colorLabel: v === 'any' ? undefined : labels.indexOf(v) })}
+              />
+              <Pick
+                data-feature="contact.state"
+                value={filter.developmentState}
+                options={['any', 'converted', 'unconverted'] as const}
+                change={(developmentState) => update({ developmentState })}
+              />
+              <Check
+                data-feature="contact.favorites"
+                value={filter.favoritesOnly}
+                change={(favoritesOnly) => update({ favoritesOnly })}
+              />
+              <B data-feature="contact.reset" onClick={reset} />
+            </div>
+          ) : (
+            (
+              [
+                'filenameAscending',
+                'filenameDescending',
+                'importNewest',
+                'importOldest',
+                'ratingDescending',
+                'colorLabel',
+              ] as const
+            ).map((key) => (
+              <B
+                key={key}
+                active={sort === key}
+                label={t(key)}
+                onClick={() => command({ type: 'browse', values: { sortOrder: key } })}
+              >
+                {t(key)}
+                {sort === key && <ChevronDown20Regular className="end" />}
+              </B>
+            ))
+          )}
+        </Menu>
+      )}
+    </section>
+  )
+}

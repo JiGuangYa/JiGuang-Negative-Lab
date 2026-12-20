@@ -1,131 +1,202 @@
-import {render,fireEvent,cleanup,act} from '@testing-library/react'
-import {afterEach,expect,it,vi} from 'vitest'
-import {readableAccent} from '../src/design/accent'
-import {Slider} from '../src/design/Controls'
-import {createStore} from '../src/store'
-import {shortcut} from '../src/commands'
-import {translate} from '../src/i18n'
-import {Client,binaryFrame,type Receive,type Request,type Pixels} from '../src/bridge/client'
-import {webview} from '../src/bridge/transports'
-import {mock} from '../src/mock/studio'
-import {paste} from '../src/mock/library'
-import {equalFrames,filename,appendToken} from '../src/bridge/generated/helpers'
-import {defaults} from '../src/bridge/generated/spec'
-import {moveEdge} from '../src/Split'
-import {resized} from '../src/Geometry'
-import {readFileSync} from 'node:fs'
+import { render, fireEvent, cleanup, act } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import { readableAccent } from '../src/design/accent'
+import { Slider } from '../src/design/Controls'
+import { createStore } from '../src/store'
+import { shortcut } from '../src/commands'
+import { translate } from '../src/i18n'
+import { Client, binaryFrame, type Receive, type Request, type Pixels } from '../src/bridge/client'
+import { webview } from '../src/bridge/transports'
+import { mock } from '../src/mock/studio'
+import { paste } from '../src/mock/library'
+import { equalFrames, filename, appendToken } from '../src/bridge/generated/helpers'
+import { defaults } from '../src/bridge/generated/spec'
+import { moveEdge } from '../src/Split'
+import { resized } from '../src/Geometry'
+import { readFileSync } from 'node:fs'
 afterEach(cleanup)
-it('updates only selectors that changed',()=>{
- const s=createStore({a:0,b:0}),rendered=vi.fn()
- function Counter(){const a=s.use(s=>s.a);rendered();return <div>{a}</div>}
- const page=render(<Counter/>)
- act(()=>s.set({b:2}));expect(rendered).toHaveBeenCalledTimes(1)
- act(()=>s.set({a:2}));expect(page.getByText('2')).toBeTruthy()
+it('updates only selectors that changed', () => {
+  const s = createStore({ a: 0, b: 0 }),
+    rendered = vi.fn()
+  function Counter() {
+    const a = s.use((s) => s.a)
+    rendered()
+    return <div>{a}</div>
+  }
+  const page = render(<Counter />)
+  act(() => s.set({ b: 2 }))
+  expect(rendered).toHaveBeenCalledTimes(1)
+  act(() => s.set({ a: 2 }))
+  expect(page.getByText('2')).toBeTruthy()
 })
-it('maps shortcuts without consuming input, repeats or IME composition',()=>{
- expect(shortcut(new KeyboardEvent('keydown',{ctrlKey:true,altKey:true,shiftKey:true,key:'V'}))).toBe('edit.selective')
- expect(shortcut(new KeyboardEvent('keydown',{key:'p',repeat:true}))).toBeUndefined()
- expect(shortcut(new KeyboardEvent('keydown',{key:'r',isComposing:true}))).toBeUndefined()
- const input=document.createElement('input')
- input.addEventListener('keydown',e=>expect(shortcut(e)).toBeUndefined())
- input.dispatchEvent(new KeyboardEvent('keydown',{key:'q'}))
+it('maps shortcuts without consuming input, repeats or IME composition', () => {
+  expect(
+    shortcut(new KeyboardEvent('keydown', { ctrlKey: true, altKey: true, shiftKey: true, key: 'V' })),
+  ).toBe('edit.selective')
+  expect(shortcut(new KeyboardEvent('keydown', { key: 'p', repeat: true }))).toBeUndefined()
+  expect(shortcut(new KeyboardEvent('keydown', { key: 'r', isComposing: true }))).toBeUndefined()
+  const input = document.createElement('input')
+  input.addEventListener('keydown', (e) => expect(shortcut(e)).toBeUndefined())
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'q' }))
 })
-it('fine steps, reset and numeric commit use the same slider action',()=>{
- const change=vi.fn()
- const page=render(<Slider label="Exposure" range={[-2,2,.1]} value={.5} reset={.25} change={change}/>)
- fireEvent.keyDown(page.getByRole('slider'),{key:'ArrowRight',shiftKey:true})
- fireEvent.doubleClick(page.getByRole('slider'))
- const input=page.getByRole('spinbutton')
- fireEvent.change(input,{target:{value:'9'}});fireEvent.blur(input)
- expect(change.mock.calls.map(c=>c[0])).toEqual([.51,.25,2])
+it('fine steps, reset and numeric commit use the same slider action', () => {
+  const change = vi.fn()
+  const page = render(
+    <Slider label="Exposure" range={[-2, 2, 0.1]} value={0.5} reset={0.25} change={change} />,
+  )
+  fireEvent.keyDown(page.getByRole('slider'), { key: 'ArrowRight', shiftKey: true })
+  fireEvent.doubleClick(page.getByRole('slider'))
+  const input = page.getByRole('spinbutton')
+  fireEvent.change(input, { target: { value: '9' } })
+  fireEvent.blur(input)
+  expect(change.mock.calls.map((c) => c[0])).toEqual([0.51, 0.25, 2])
 })
-it('covers both catalogs and Swift positional placeholders',()=>{
- const features=JSON.parse(readFileSync('../parity/features.json','utf8'))
- for(const lang of ['en','zh-Hans'] as const){
-  for(const f of features)expect(translate(lang,f.id)).toBeTruthy()
-  expect(translate(lang,'update.ready','1.2.3')).toContain('1.2.3')
- }
- expect(()=>translate('en','invalid')).toThrow()
+it('covers both catalogs and Swift positional placeholders', () => {
+  const features = JSON.parse(readFileSync('../parity/features.json', 'utf8'))
+  for (const lang of ['en', 'zh-Hans'] as const) {
+    for (const f of features) expect(translate(lang, f.id)).toBeTruthy()
+    expect(translate(lang, 'update.ready', '1.2.3')).toContain('1.2.3')
+  }
+  expect(() => translate('en', 'invalid')).toThrow()
 })
-const pixel:Pixels={v:1,kind:'pixels',purpose:'preview',revision:1,bufferId:'test',width:1,height:1,rowBytes:4,format:'rgba8',colorSpace:'srgb'}
-it('discards superseded frames and forwards structured errors',async()=>{
- let deliver:Receive
- const requests:Request[]=[],draw=vi.fn()
- const client=new Client({start:f=>deliver=f,send:r=>{if(r.kind==='request')requests.push(r)}},vi.fn())
- const opts={original:false,purpose:'preview',maxDimension:10,assetID:'abc'}
- client.preview(opts,draw);client.preview(opts,draw)
- expect(requests[1].method).toBe('studio.cancel')
- expect(requests[1].params).toMatchObject({id:requests[0].id})
- deliver!(pixel,new ArrayBuffer(4));expect(draw).not.toHaveBeenCalled()
- deliver!({...pixel,revision:2},new ArrayBuffer(4));expect(draw).toHaveBeenCalledOnce()
- const promise=client.invoke('studio.state',{})
- deliver!({v:1,kind:'response',id:requests.at(-1)!.id,ok:false,error:{code:'bad',message:'test'}})
- await expect(promise).rejects.toMatchObject({code:'bad'})
-})
-it('parses binary frames, rejects truncation and releases native buffers synchronously',()=>{
- const header=new TextEncoder().encode(JSON.stringify(pixel))
- const bytes=new Uint8Array(header.length+8)
- new DataView(bytes.buffer).setUint32(0,header.length,true);bytes.set(header,4)
- const receive=vi.fn()
- binaryFrame(bytes.buffer,receive)
- expect(receive.mock.calls[0][1].byteLength).toBe(4)
- expect(()=>binaryFrame(bytes.buffer.slice(0,10),receive)).toThrow()
- const releaseBuffer=vi.fn()
- let listener:(e:unknown)=>void
- webview({postMessage:vi.fn(),releaseBuffer,addEventListener:vi.fn((name,cb)=>{if(name==='sharedbufferreceived')listener=cb})}).start(receive,vi.fn())
- listener!({getBuffer:()=>bytes.buffer,additionalData:pixel})
- expect(releaseBuffer).toHaveBeenCalledWith(bytes.buffer)
-})
-it('combines one gesture into one undo, preserves redo and strips spatial data on paste',async()=>{
- const client=new Client(mock(new URLSearchParams()),vi.fn()),read=()=>client.invoke('studio.state',{})
- const s=await read()
- for(const exposure of [.1,.2,.3])await client.invoke('studio.command',{type:'adjust',id:s.selectedAssetID!,values:{exposure},group:'same'})
- await client.invoke('studio.command',{type:'undo'})
- expect((await read()).canUndo).toBe(false)
- expect((await read()).rolls[0].assets[0].adjustments.exposure).toBe(defaults.exposure)
- await client.invoke('studio.command',{type:'redo'})
- expect((await read()).rolls[0].assets[0].adjustments.exposure).toBe(.3)
- expect(paste(defaults,{...defaults,rotationQuarterTurns:2,localAdjustments:[],healSpots:[]})).not.toHaveProperty('rotationQuarterTurns')
-})
-it('bounds crop corners and prevents neighboring split edges from crossing',()=>{
- const rect=resized({x:0,y:0,width:1,height:1},'rt',{x:.3,y:.5},{x:1,y:1},1.5)
- expect(rect.width/rect.height).toBeCloseTo(1.5)
- const frames=moveEdge(equalFrames(6),0,'right',.98,false)
- expect(frames[0].crop.x+frames[0].crop.width).toBeLessThan(frames[1].crop.x)
-})
-
-
-it('matches Swift export naming for separators, unknown tokens, suffixes and Gregorian dates',async()=>{
- const client=new Client(mock(new URLSearchParams()),vi.fn())
- const {rolls,exportRecipe}=await client.invoke('studio.state',{})
- const roll={...rolls[0],name:'East / West'}
- const date=new Date(2026,10,7)
- expect(appendToken(appendToken(undefined,'roll'),'seq')).toBe('{roll}-{seq}')
- expect(appendToken('{roll}_','name')).toBe('{roll}_{name}')
- expect(filename(roll.assets[0],roll,3,{...exportRecipe,filenameTemplate:'{roll}-{seq}-{date}-{typo}',filenameSuffix:'../-Print'},date)).toBe('East West-003-20261107-{typo}-Print.jpg')
-})
-
-it('keeps compatible shell accents and bounds extreme values for both themes',()=>{
- expect(readableAccent('#88d8ed',false)).toBe('#88d8ed')
- expect(readableAccent('#006280',true)).toBe('#006280')
- expect(readableAccent('#ffffff',true)).not.toBe('#ffffff')
- expect(readableAccent('#000000',false)).not.toBe('#000000')
- expect(readableAccent('#bad',true)).toBeUndefined()
-})
-it('aborts pixel URL fallback when a newer revision replaces it',async()=>{
- let deliver:Receive
- const draw=vi.fn(),fail=vi.fn()
- const client=new Client({start:f=>deliver=f,send:vi.fn()},fail)
- const opts={original:false,purpose:'preview',maxDimension:10,assetID:'a'}
- const fetchMock=vi.fn((_url:string,{signal}:{signal:AbortSignal})=>new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Error('aborted')))))
- vi.stubGlobal('fetch',fetchMock)
- try{
-  client.preview(opts,draw);deliver!(pixel)
-  client.preview(opts,draw)
-  expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true)
-  deliver!({...pixel,revision:2},new ArrayBuffer(4))
-  await new Promise(resolve=>setTimeout(resolve,0))
-  expect(fail).not.toHaveBeenCalled()
+const pixel: Pixels = {
+  v: 1,
+  kind: 'pixels',
+  purpose: 'preview',
+  revision: 1,
+  bufferId: 'test',
+  width: 1,
+  height: 1,
+  rowBytes: 4,
+  format: 'rgba8',
+  colorSpace: 'srgb',
+}
+it('discards superseded frames and forwards structured errors', async () => {
+  let deliver: Receive
+  const requests: Request[] = [],
+    draw = vi.fn()
+  const client = new Client(
+    {
+      start: (f) => (deliver = f),
+      send: (r) => {
+        if (r.kind === 'request') requests.push(r)
+      },
+    },
+    vi.fn(),
+  )
+  const opts = { original: false, purpose: 'preview', maxDimension: 10, assetID: 'abc' }
+  client.preview(opts, draw)
+  client.preview(opts, draw)
+  expect(requests[1].method).toBe('studio.cancel')
+  expect(requests[1].params).toMatchObject({ id: requests[0].id })
+  deliver!(pixel, new ArrayBuffer(4))
+  expect(draw).not.toHaveBeenCalled()
+  deliver!({ ...pixel, revision: 2 }, new ArrayBuffer(4))
   expect(draw).toHaveBeenCalledOnce()
- }finally{vi.unstubAllGlobals()}
+  const promise = client.invoke('studio.state', {})
+  deliver!({
+    v: 1,
+    kind: 'response',
+    id: requests.at(-1)!.id,
+    ok: false,
+    error: { code: 'bad', message: 'test' },
+  })
+  await expect(promise).rejects.toMatchObject({ code: 'bad' })
+})
+it('parses binary frames, rejects truncation and releases native buffers synchronously', () => {
+  const header = new TextEncoder().encode(JSON.stringify(pixel))
+  const bytes = new Uint8Array(header.length + 8)
+  new DataView(bytes.buffer).setUint32(0, header.length, true)
+  bytes.set(header, 4)
+  const receive = vi.fn()
+  binaryFrame(bytes.buffer, receive)
+  expect(receive.mock.calls[0][1].byteLength).toBe(4)
+  expect(() => binaryFrame(bytes.buffer.slice(0, 10), receive)).toThrow()
+  const releaseBuffer = vi.fn()
+  let listener: (e: unknown) => void
+  webview({
+    postMessage: vi.fn(),
+    releaseBuffer,
+    addEventListener: vi.fn((name, cb) => {
+      if (name === 'sharedbufferreceived') listener = cb
+    }),
+  }).start(receive, vi.fn())
+  listener!({ getBuffer: () => bytes.buffer, additionalData: pixel })
+  expect(releaseBuffer).toHaveBeenCalledWith(bytes.buffer)
+})
+it('combines one gesture into one undo, preserves redo and strips spatial data on paste', async () => {
+  const client = new Client(mock(new URLSearchParams()), vi.fn()),
+    read = () => client.invoke('studio.state', {})
+  const s = await read()
+  for (const exposure of [0.1, 0.2, 0.3])
+    await client.invoke('studio.command', {
+      type: 'adjust',
+      id: s.selectedAssetID!,
+      values: { exposure },
+      group: 'same',
+    })
+  await client.invoke('studio.command', { type: 'undo' })
+  expect((await read()).canUndo).toBe(false)
+  expect((await read()).rolls[0].assets[0].adjustments.exposure).toBe(defaults.exposure)
+  await client.invoke('studio.command', { type: 'redo' })
+  expect((await read()).rolls[0].assets[0].adjustments.exposure).toBe(0.3)
+  expect(
+    paste(defaults, { ...defaults, rotationQuarterTurns: 2, localAdjustments: [], healSpots: [] }),
+  ).not.toHaveProperty('rotationQuarterTurns')
+})
+it('bounds crop corners and prevents neighboring split edges from crossing', () => {
+  const rect = resized({ x: 0, y: 0, width: 1, height: 1 }, 'rt', { x: 0.3, y: 0.5 }, { x: 1, y: 1 }, 1.5)
+  expect(rect.width / rect.height).toBeCloseTo(1.5)
+  const frames = moveEdge(equalFrames(6), 0, 'right', 0.98, false)
+  expect(frames[0].crop.x + frames[0].crop.width).toBeLessThan(frames[1].crop.x)
+})
+
+it('matches Swift export naming for separators, unknown tokens, suffixes and Gregorian dates', async () => {
+  const client = new Client(mock(new URLSearchParams()), vi.fn())
+  const { rolls, exportRecipe } = await client.invoke('studio.state', {})
+  const roll = { ...rolls[0], name: 'East / West' }
+  const date = new Date(2026, 10, 7)
+  expect(appendToken(appendToken(undefined, 'roll'), 'seq')).toBe('{roll}-{seq}')
+  expect(appendToken('{roll}_', 'name')).toBe('{roll}_{name}')
+  expect(
+    filename(
+      roll.assets[0],
+      roll,
+      3,
+      { ...exportRecipe, filenameTemplate: '{roll}-{seq}-{date}-{typo}', filenameSuffix: '../-Print' },
+      date,
+    ),
+  ).toBe('East West-003-20261107-{typo}-Print.jpg')
+})
+
+it('keeps compatible shell accents and bounds extreme values for both themes', () => {
+  expect(readableAccent('#88d8ed', false)).toBe('#88d8ed')
+  expect(readableAccent('#006280', true)).toBe('#006280')
+  expect(readableAccent('#ffffff', true)).not.toBe('#ffffff')
+  expect(readableAccent('#000000', false)).not.toBe('#000000')
+  expect(readableAccent('#bad', true)).toBeUndefined()
+})
+it('aborts pixel URL fallback when a newer revision replaces it', async () => {
+  let deliver: Receive
+  const draw = vi.fn(),
+    fail = vi.fn()
+  const client = new Client({ start: (f) => (deliver = f), send: vi.fn() }, fail)
+  const opts = { original: false, purpose: 'preview', maxDimension: 10, assetID: 'a' }
+  const fetchMock = vi.fn(
+    (_url: string, { signal }: { signal: AbortSignal }) =>
+      new Promise((_, reject) => signal.addEventListener('abort', () => reject(Error('aborted')))),
+  )
+  vi.stubGlobal('fetch', fetchMock)
+  try {
+    client.preview(opts, draw)
+    deliver!(pixel)
+    client.preview(opts, draw)
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true)
+    deliver!({ ...pixel, revision: 2 }, new ArrayBuffer(4))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(fail).not.toHaveBeenCalled()
+    expect(draw).toHaveBeenCalledOnce()
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
