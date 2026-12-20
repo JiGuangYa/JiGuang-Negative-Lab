@@ -145,7 +145,11 @@ executables. Inno Setup 6.4.3 installs to
 `%LOCALAPPDATA%\Programs\JiGuang Negative Lab` with a stable AppId, Start
 shortcut and uninstall entry. CI extracts the zip, removes developer paths
 from PATH, runs both modes, installs twice, checks registration, tests the
-installed app and removes it. The `JNL-Windows` artifact carries the installer,
+installed app and removes it. A separate disposable copy runs two normal
+launches from different working directories using a CI-only page. It verifies
+Unicode paths, single-instance forwarding, clipboard round trips, theme and
+fullscreen changes and the native close handshake.
+The `JNL-Windows` artifact carries the installer,
 zip and SHA-256 sidecars. On a matching version tag the job verifies both
 digests before uploading to an existing draft release. Tags require a UI build.
 

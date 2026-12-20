@@ -90,3 +90,41 @@ if (!(Test-Path "$installed/$executable") -or !(Test-Path $command) -or
 Test-HostPackage $installed
 Invoke-SetupTest "$installed/unins000.exe"
 if ((Test-Path "$installed/$executable") -or (Test-Path $command)) { throw 'Uninstall failed' }
+
+# Exercise the normal launch path, including two different working directories.
+# This uses the clipboard only inside the disposable GitHub-hosted desktop.
+$probe = "$env:RUNNER_TEMP/JNL instance"
+Copy-Item $portable $probe -Recurse
+Copy-Item "$PSScriptRoot/test-instance.html" "$probe/ui/index.html" -Force
+function Start-HostInstance($directory, $files) {
+    $start = [Diagnostics.ProcessStartInfo]::new("$probe/$executable")
+    $start.UseShellExecute = $false
+    $start.Environment['PATH'] = "$env:SystemRoot\System32;$env:SystemRoot"
+    $start.WorkingDirectory = (New-Item -ItemType Directory "$probe/$directory").FullName
+    foreach ($file in $files) { $start.ArgumentList.Add($file) }
+    return [Diagnostics.Process]::Start($start)
+}
+$first = Start-HostInstance 'first' @('底片 1.nef')
+try {
+    if (!$first.WaitForInputIdle(15000)) { throw 'Primary instance did not start' }
+    $second = Start-HostInstance 'second' @('frame 2.jpg','frame 3.bmp')
+    if (!$second.WaitForExit(15000)) {
+        $second.Kill($true)
+        throw 'Second launch did not forward files'
+    }
+    if ($second.ExitCode) { throw 'Second launch failed' }
+    for ($attempt = 0; $attempt -lt 60; $attempt++) {
+        Start-Sleep -Milliseconds 500
+        $message = Get-Clipboard -Raw -ErrorAction SilentlyContinue
+        if ($message -eq 'JNL ready to close') { break }
+        if ($message -like 'JNL error *') { throw $message }
+        if ($first.HasExited) { throw 'Primary instance exited prematurely' }
+    }
+    if ($message -ne 'JNL ready to close') { throw 'Instance verification timed out' }
+    $first.Refresh()
+    if (!$first.CloseMainWindow() -or !$first.WaitForExit(15000) -or $first.ExitCode -or
+        (Get-Clipboard -Raw) -ne 'JNL close acknowledged') { throw 'Native close handshake failed' }
+    Write-Host 'Passed launch, forwarding, Unicode clipboard, appearance, fullscreen and close handshake'
+} finally {
+    if (!$first.HasExited) { $first.Kill($true) }
+}
