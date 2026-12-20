@@ -38,6 +38,22 @@ UsePreviousTasks=yes
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "zhHans"; MessagesFile: "ChineseSimplified.isl"
 
+[LangOptions]
+english.DialogFontName=Segoe UI
+english.WelcomeFontName=Segoe UI
+zhHans.DialogFontName=Microsoft YaHei UI
+zhHans.WelcomeFontName=Microsoft YaHei UI
+DialogFontSize=9
+WelcomeFontSize=14
+
+[Messages]
+english.WelcomeLabel1=Install [name]
+zhHans.WelcomeLabel1=安装 [name]
+english.WelcomeLabel2=Setup will install [name/ver] for your Windows account.%n%nClose JiGuang Negative Lab before continuing. Your library, edits and original photos will stay in place.
+zhHans.WelcomeLabel2=即将为当前 Windows 账户安装 [name/ver]。%n%n请先关闭正在运行的 JiGuang Negative Lab。安装会保留您的图库、编辑记录和原片。
+english.FinishedHeadingLabel=[name] is ready
+zhHans.FinishedHeadingLabel=[name] 已安装
+
 [CustomMessages]
 english.RuntimeError=WebView2 Evergreen could not be installed. Connect to the Internet and run Setup again.
 zhHans.RuntimeError=无法安装 WebView2 Evergreen。请连接网络后重新运行安装程序。

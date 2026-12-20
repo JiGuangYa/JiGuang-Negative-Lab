@@ -120,7 +120,7 @@ import UniformTypeIdentifiers
                     let error = ir.enumerated().map { abs($0.element - Float(120 + ($0.offset % 96))/255) }.max()!
                     guard error < 0.005 else { throw RenderError.invalidImage }
                 }
-            } catch {
+            } catch let error as WindowsImageDecoderError {
                 if !["photo.heic","photo.avif","photo.webp"].contains(file) { throw error }
                 print("Optional codec", file, error)
             }

@@ -1,6 +1,7 @@
 # Run in the interactive test session after package.ps1, with a previous
 # per-user installer. Never install over an existing JNL instance.
-param([Parameter(Mandatory)][string] $Previous)
+param([Parameter(Mandatory)][string] $Previous,
+      [ValidateSet('install','quit')][string] $Action = 'install')
 $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
 foreach ($n in 'HTTP_PROXY','HTTPS_PROXY','NO_PROXY') { Set-Item "env:$n" ([Environment]::GetEnvironmentVariable($n,'User')) }
 $ErrorActionPreference = 'Stop'
@@ -43,12 +44,16 @@ try {
     $env:JNL_INSTALL_VERSION = (Get-Content VERSION -Raw).Trim()
     $env:JNL_BUILD_NUMBER = git rev-list --count HEAD
     $env:JNL_BOOTSTRAP = "$out\MicrosoftEdgeWebview2Setup.exe"
-    $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-    & $compiler /Q /DJNL_INSTALLATION_PROBE "/I$out" "$PWD\packaging\windows\JNL.iss"
-    if ($LASTEXITCODE) { throw 'Probe build failed' }
-    $setup = (Get-Item "$work\*Setup.exe")
-    "$((Get-FileHash $setup.FullName).Hash.ToLowerInvariant()) *$($setup.Name)" |
-        Set-Content "$($setup.FullName).sha256" -Encoding ascii
+    if ($Action -eq 'install') {
+        $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+        & $compiler /Q /DJNL_INSTALLATION_PROBE "/I$out" "$PWD\packaging\windows\JNL.iss"
+        if ($LASTEXITCODE) { throw 'Probe build failed' }
+        $setup = (Get-Item "$work\*Setup.exe")
+        "$((Get-FileHash $setup.FullName).Hash.ToLowerInvariant()) *$($setup.Name)" |
+            Set-Content "$($setup.FullName).sha256" -Encoding ascii
+    } else {
+        $setup = Get-Item "$out\assets\*Setup.exe"
+    }
     Set-Content $env:JNL_LIBRARY_PATH 'retained catalog'
     $original = (Get-FileHash $env:JNL_LIBRARY_PATH).Hash
     $silent = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER')
@@ -63,20 +68,31 @@ try {
         $content = [IO.File]::ReadAllText($page).Replace("send('ui.ready')", "setTimeout(()=>send('ui.ready'),6000)")
         [IO.File]::WriteAllText($page, $content)
         $ErrorActionPreference = 'Continue'
-        node Tests/WindowsServices/loopback.mjs $setup.FullName "$bin\jnl-update-check.exe" $app $old $work install
+        node Tests/WindowsServices/loopback.mjs $setup.FullName "$bin\jnl-update-check.exe" $app $old $work $Action
         $ErrorActionPreference = 'Stop'
         if ($LASTEXITCODE) { Start-Sleep -Seconds 20; throw 'Update failed' }
         $until = (Get-Date).AddSeconds(120)
-        while (!(Test-Path "$installed\relaunch.txt")) {
+        while ($true) {
+            if ($Action -eq 'install') {
+                if (Test-Path "$installed\relaunch.txt") { break }
+            } elseif ((Test-Path $app) -and (Get-Item $app).VersionInfo.FilePrivatePart -eq [int]$env:JNL_BUILD_NUMBER) {
+                # The outer Inno process waits for its extracted child.
+                $running = Get-Process -Name 'Setup-*' -ErrorAction SilentlyContinue |
+                    Where-Object { $_.Path -and $_.Path.StartsWith("$work\stage\") }
+                if (!$running) { break }
+            }
             if ((Get-Date) -gt $until) { throw 'Upgrade/relaunch timeout' }
             Start-Sleep -Milliseconds 500
         }
         Start-Sleep -Seconds 2
+        $unexpected = Get-Process -Name JiGuangNegativeLabWindows -ErrorAction SilentlyContinue |
+            Where-Object { $_.Path -eq $app }
+        if ($unexpected) { $unexpected | Stop-Process; throw 'Unexpected running instance after upgrade' }
         if ((Get-Item $app).VersionInfo.FilePrivatePart -ne [int]$env:JNL_BUILD_NUMBER) { throw 'Build mismatch' }
         foreach ($ext in $extensions) {
             if ((Get-Item "$classes\.$ext\OpenWithProgids").GetValueNames() -notcontains $product) { throw "Missing $ext" }
         }
-        Write-Host "Upgraded to $env:JNL_BUILD_NUMBER, relaunched, checked $($extensions.Count) extensions"
+        Write-Host "Upgraded to $env:JNL_BUILD_NUMBER ($Action), checked $($extensions.Count) extensions"
         $p = Start-Process $app -ArgumentList '--self-test' -PassThru
         if (!$p.WaitForExit(60000) -or $p.ExitCode) { throw 'Upgraded app self-test failed' }
         # Exercise the exact shipping installer as well as the restart probe.

@@ -142,6 +142,13 @@ jobs:
       - name: Build release executables
         run: swift build -c release
 
+      - name: Exercise high-precision scan fixtures and streamed exports
+        shell: pwsh
+        run: |
+          $bin = swift build -c release --show-bin-path
+          & "$bin/jnl-codec-check.exe" Tests/WindowsServices/Fixtures "$env:RUNNER_TEMP/codec"
+          if ($LASTEXITCODE) { throw 'Codec diagnostic failed' }
+
       - name: Package portable zip and per-user installer
         run: ./packaging/windows/package.ps1
 
