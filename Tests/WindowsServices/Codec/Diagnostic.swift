@@ -13,7 +13,12 @@ import UniformTypeIdentifiers
 @main struct CodecDiagnostic {
     static let inputs = ["rgb8.tif", "rgb16.tif", "ir8.tif", "ir16.tif", "multi.tif", "rgb8.png", "rgb16.png",
                          "ir16.png", "photo.jpg", "photo.heic", "photo.avif", "photo.webp"]
-    static let raw = ["799.CR2", "958.NEF", "1346.CR2", "1971.ARW"]
+    static func rawFiles() throws -> [String] {
+        struct Sample: Decodable { let name: String }
+        let manifest = URL(fileURLWithPath: "Tests/WindowsServices/raw.json")
+        return try JSONDecoder().decode([Sample].self, from: Data(contentsOf: manifest)).map(\.name)
+    }
+
     static let metadata = try! JSONDecoder().decode(ExportMetadata.self, from: Data(
         #"{"title":"底片 & test","rating":4,"colorLabel":1,"filmStock":"Gold","rollName":"First"}"#.utf8))
 
@@ -92,15 +97,22 @@ import UniformTypeIdentifiers
             return
         }
         if args.contains("--raw") {
-            for file in raw {
-                let url = dir.appendingPathComponent(file)
-                let (image, tags) = try WindowsImageDecoder.decode(url: url, maxDimension: nil)
-                print(file, tags)
-                try save(patches(image), out.appendingPathComponent(file + ".bin"))
-                try save(developed(image), out.appendingPathComponent(file + ".positive"))
-                let (draft, _) = try WindowsImageDecoder.decode(url: url, maxDimension: 800)
-                guard max(draft.width, draft.height) == 800 else { throw RenderError.invalidImage }
+            var failures = 0
+            for file in try rawFiles() {
+                do {
+                    let url = dir.appendingPathComponent(file)
+                    let (image, tags) = try WindowsImageDecoder.decode(url: url, maxDimension: nil)
+                    print(file, tags)
+                    try save(patches(image), out.appendingPathComponent(file + ".bin"))
+                    try save(developed(image), out.appendingPathComponent(file + ".positive"))
+                    let (draft, _) = try WindowsImageDecoder.decode(url: url, maxDimension: 800)
+                    guard max(draft.width, draft.height) == 800 else { throw RenderError.invalidImage }
+                } catch {
+                    print(file, "FAIL", error)
+                    failures += 1
+                }
             }
+            if failures > 0 { exit(1) }
             return
         }
         for file in inputs {
@@ -200,28 +212,33 @@ import UniformTypeIdentifiers
         switch args[1] {
         case "fixtures": try fixtures(dir)
         case "raw", "compare":
-            for file in args[1] == "raw" ? raw : inputs {
-                let path = output.appendingPathComponent(file + ".bin")
-                if !FileManager.default.fileExists(atPath: path.path) && ["photo.heic","photo.avif","photo.webp"].contains(file) { continue }
-                let url = dir.appendingPathComponent(file)
-                let image = try await pipeline.decodeFixture(FilmAsset(url: url, rawSourceOrientation: .sensor))
-                var reference = args[1] == "raw" ? patches(image) : image.pixels
-                if file.hasSuffix(".avif") {
-                    // macOS 27.3's Metal-backed CIImage(contentsOf:) interprets
-                    // identity-matrix GBR planes as YUV. Use ImageIO's decoded
-                    // CGImage, which honours the matrix in this AVIF.
-                    let source = CGImageSourceCreateWithURL(url as CFURL, nil)!
-                    let frame = CIImage(cgImage: CGImageSourceCreateImageAtIndex(source, 0, nil)!)
-                    CIContext().render(frame, toBitmap: &reference, rowBytes: image.width * 16, bounds: frame.extent,
-                        format: .RGBAf, colorSpace: CGColorSpace(name: CGColorSpace.linearSRGB)!)
-                }
-                let actual = try Data(contentsOf: path).withUnsafeBytes { Array($0.bindMemory(to: SIMD4<Float>.self)) }
-                if try !compare(file, reference, actual, raw: args[1] == "raw") { failures += 1 }
-                if args[1] == "raw" {
-                    let developedPath = output.appendingPathComponent(file + ".positive")
-                    let positive = try Data(contentsOf: developedPath).withUnsafeBytes { Array($0.bindMemory(to: SIMD4<Float>.self)) }
-                    if try !compare(file + " developed", developed(image), positive, raw: true) { failures += 1 }
-                    print("native", image.width, image.height)
+            for file in try args[1] == "raw" ? rawFiles() : inputs {
+                do {
+                    let path = output.appendingPathComponent(file + ".bin")
+                    if !FileManager.default.fileExists(atPath: path.path) && ["photo.heic","photo.avif","photo.webp"].contains(file) { continue }
+                    let url = dir.appendingPathComponent(file)
+                    let image = try await pipeline.decodeFixture(FilmAsset(url: url, rawSourceOrientation: .sensor))
+                    var reference = args[1] == "raw" ? patches(image) : image.pixels
+                    if file.hasSuffix(".avif") {
+                        // macOS 27.3's Metal-backed CIImage(contentsOf:) interprets
+                        // identity-matrix GBR planes as YUV. Use ImageIO's decoded
+                        // CGImage, which honours the matrix in this AVIF.
+                        let source = CGImageSourceCreateWithURL(url as CFURL, nil)!
+                        let frame = CIImage(cgImage: CGImageSourceCreateImageAtIndex(source, 0, nil)!)
+                        CIContext().render(frame, toBitmap: &reference, rowBytes: image.width * 16, bounds: frame.extent,
+                            format: .RGBAf, colorSpace: CGColorSpace(name: CGColorSpace.linearSRGB)!)
+                    }
+                    let actual = try Data(contentsOf: path).withUnsafeBytes { Array($0.bindMemory(to: SIMD4<Float>.self)) }
+                    if try !compare(file, reference, actual, raw: args[1] == "raw") { failures += 1 }
+                    if args[1] == "raw" {
+                        let developedPath = output.appendingPathComponent(file + ".positive")
+                        let positive = try Data(contentsOf: developedPath).withUnsafeBytes { Array($0.bindMemory(to: SIMD4<Float>.self)) }
+                        if try !compare(file + " developed", developed(image), positive, raw: true) { failures += 1 }
+                        print("native", image.width, image.height)
+                    }
+                } catch {
+                    print(file, "FAIL", error)
+                    failures += 1
                 }
             }
             if args[1] == "raw" { break }
