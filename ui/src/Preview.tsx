@@ -38,7 +38,7 @@ function Photo({a}:{a:FilmAsset}){
  const zoom=useUI(s=>s.zoomRequest),turn=compare?0:d.rotationQuarterTurns??0,odd=!!(turn%2)
  const ap=a.filmAnalysis?.manualAperture??a.filmAnalysis?.aperture??frame
  const crop=within(ap,d.crop?.rect??full)
- const viewport=original||!a.isConverted||overlay||mode==='aperture'?full:mode==='crop'?ap:d.preserveSprockets?full:crop
+ const viewport=original||!a.isConverted||mode==='aperture'?full:mode==='crop'?ap:overlay?full:d.preserveSprockets?full:crop
  const w=m.pixelWidth*viewport.width,h=m.pixelHeight*viewport.height
  const scale=Math.max(.001,Math.min((size.width-32)/(odd?h:w),(size.height-112)/(odd?w:h)))
  const actual=1/(scale*devicePixelRatio),max=Math.max(6,actual)
@@ -145,7 +145,7 @@ function Overlay({a,aperture:ap,corners,setCorners,aspect}:{a:FilmAsset;aperture
  function handle(key:Handle,e:PointerEvent){
   const start=point(e),group=crypto.randomUUID(),crop=d.crop??{aspect:'free',orientation:'landscape',rect:full}
   if(mode==='crop')capture(e,v=>adjust({crop:{...crop,rect:resized(crop.rect,key,relative(ap,v),relative(ap,start),crop.aspect==='free'?0:crop.rect.width/crop.rect.height)}},group))
-  else if(mode==='aperture')capture(e,v=>void command({type:'aperture',rect:resized(ap,key,v,start),group}))
+  else if(mode==='aperture')capture(e,v=>void command({type:'aperture',rect:resized(ap,key,v,start,0,.06),group}))
  }
  function start(e:PointerEvent){
   if(mode==='none'||e.button!==0)return
@@ -178,12 +178,12 @@ function Overlay({a,aperture:ap,corners,setCorners,aspect}:{a:FilmAsset;aperture
   }
  }
  const rect=within(ap,d.crop?.rect??full)
- const showCrop=mode==='crop',guide=mode==='aperture'||overlay&&!compare
+ const showCrop=mode==='crop',guide=mode==='aperture'||overlay&&!compare&&mode==='none'
  const refs=[d.densityCalibration?.filmBase?.point,d.densityCalibration?.maximumDensity?.point,d.neutralWhiteBalance?.point]
  return <svg className={s.overlay} viewBox="0 0 1 1" preserveAspectRatio="none" ref={ref} onPointerDown={start} onPointerMove={e=>drag.current?.(point(e),false)} onPointerUp={e=>{drag.current?.(point(e),true);drag.current=undefined}} onPointerCancel={()=>{drag.current=undefined;draw([])}}>
  {!compare&&(showCrop||d.crop&&d.preserveSprockets&&mode==='none')&&<path fillRule="evenodd" d={'M'+ap.x+' '+(1-ap.y)+'h'+ap.width+'v-'+ap.height+'h-'+ap.width+'Z M'+rect.x+' '+(1-rect.y)+'h'+rect.width+'v-'+rect.height+'h-'+rect.width+'Z'} fill={showCrop?'#06070ba8':d.borderTone==='warmWhite'?'#fff4df':'#19191b'}/>}
  {showCrop&&<g data-feature="canvas.crop"><Handles rect={rect} crop start={handle}/></g>}
- {guide&&<g data-feature="canvas.aperture" color="#68dcfd"><Handles rect={ap} start={handle}/></g>}
+ {guide&&<g data-feature="canvas.aperture" color="#68dcfd" pointerEvents={mode==='aperture'?'auto':'none'}><Handles rect={ap} start={handle}/></g>}
  {!compare&&<g data-feature="canvas.sample" style={{pointerEvents:'none'}}>{refs.map((p,i)=>p&&<circle key={i} cx={p.x} cy={1-p.y} r=".011" stroke="white" fill="#005f85" strokeWidth=".003"/>)}</g>}
  {mode==='colorChecker'&&<g data-feature="canvas.chart"><polygon points={pts(corners)} fill="none" stroke="white" strokeDasharray=".01 .006" strokeWidth=".003"/>
  {corners.map((p,i)=><g key={i} onPointerDown={e=>capture(e,v=>setCorners(corners.map((c,n)=>i===n?v:c)))} style={{cursor:'move'}}>

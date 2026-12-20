@@ -17,7 +17,7 @@ export const menuGroups:Record<string,string[]>={
  help:['shell.help','settings.library','update.check','shell.about']
 }
 export const allCommands=Object.values(menuGroups).flat()
-export const keyTitle=(name:string)=>name.split('+').map(k=>k.length===1?k.toUpperCase():k).join('+')
+export const keyTitle=(name:string)=>name.split('+').map(k=>k.length===1?k.toUpperCase():t('key.'+k)).join('+')
 export function shortcut(e:KeyboardEvent){
  if(e.defaultPrevented||e.isComposing||e.metaKey)return
  const el=e.target
@@ -29,7 +29,7 @@ export function shortcut(e:KeyboardEvent){
  const name=shortcuts[key]
  if(e.repeat&&!key.includes('Arrow')&&!['[',']'].includes(key))return
  if(name==='inspector.frame.orientation'&&get().tool!=='crop'||['smaller','larger'].includes(name)&&get().tool!=='healSpots')return
- if(name==='contact.trash'&&get().tool==='healSpots')return 'heal.delete'
+ if(name==='contact.trash'&&get().tool==='healSpots')return e.ctrlKey?undefined:'heal.delete'
  return name
 }
 export function mark(value:Partial<Pick<FilmAsset,'rating'|'colorLabel'|'isFavorite'>>,advance=false){void command({type:'mark',value,advance})}
@@ -87,8 +87,8 @@ export function rollAction(name:string,r:FilmRoll){
  case 'library.relink':pick('folder',v=>update('relink',v));break
  case 'library.folder':{const folder=r.sourceFolder??r.assets[0]?.url;if(folder)reveal(folder);break}
  case 'library.remove':confirmAction(t(name),()=>update('remove'),t('removeRoll',r.name));break
- case 'inspector.info.flat':case 'inspector.info.replace':pick('flat',v=>update('flat',v));break
- case 'inspector.info.remove':confirmAction(t(name),()=>update('clear'),t('safe'));break
+ case 'inspector.frame.flat':case 'inspector.frame.replace':pick('flat',v=>update('flat',v));break
+ case 'inspector.frame.remove':confirmAction(t(name),()=>update('clear'),t('safe'));break
  }
 }
 export function cropFor(a:FilmAsset,aspect:CropAspectPreset,portrait=false):FrameCrop{

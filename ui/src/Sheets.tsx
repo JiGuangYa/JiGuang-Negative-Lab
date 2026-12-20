@@ -6,7 +6,7 @@ import {standard,groups,recipe,sizes,ranges} from './bridge/generated/spec'
 import {execute,allCommands,can,keyTitle,shortcuts,pick,reveal,activeJobs} from './commands'
 import {date} from './Inspector'
 import {Split} from './Split'
-import {filename} from './bridge/generated/helpers'
+import {filename,appendToken} from './bridge/generated/helpers'
 import type {ExportRecipe,Preferences} from './bridge/generated/studio'
 import s from './Sheets.module.css'
 const close=()=>sheet()
@@ -17,7 +17,7 @@ function Recipe({settings=false}:{settings?:boolean}){
  const [d,change]=useState(state.exportRecipe),[folder,setFolder]=useState(state.exportDestinationFolder)
  const a=get().assets.get(ids[0])??current(get()),r=a&&get().rollFor.get(a.id)
  const update=(v:Partial<ExportRecipe>)=>change({...d,...v})
- const summary=[d.format.toUpperCase(),d.bitDepth+' bit',t(d.colorSpace),d.maxLongEdge?d.maxLongEdge+' px':t('full')].join(' · ')
+ const summary=[d.format.toUpperCase(),t('bitDepth',d.bitDepth),t(d.colorSpace),d.maxLongEdge?t('pixels',d.maxLongEdge):t('full')].join(' · ')
  function save(){
   void command({type:'export',recipe:d,folder,ids:settings?[]:ids})
   sheet(settings?undefined:'queue')
@@ -27,16 +27,16 @@ function Recipe({settings=false}:{settings?:boolean}){
  <B data-feature="export.archive" onClick={()=>update({format:'tiff',bitDepth:16,colorSpace:'displayP3',maxLongEdge:undefined,filenameSuffix:recipe.filenameSuffix,jpegQuality:1})}/></div>
  <div className={s.form}>
  <Pick data-feature="export.format" value={d.format} options={['jpeg','tiff'] as const} change={format=>update({format,bitDepth:format==='jpeg'?8:d.bitDepth})}/>
- <Pick data-feature="export.depth" value={String(d.bitDepth)} disabled={d.format==='jpeg'} options={['8','16']} format={v=>v+' bit'} change={v=>update({bitDepth:v==='8'?8:16})}/>
+ <Pick data-feature="export.depth" value={String(d.bitDepth)} disabled={d.format==='jpeg'} options={['8','16']} format={v=>t('bitDepth',v)} change={v=>update({bitDepth:v==='8'?8:16})}/>
  <Pick data-feature="export.colorspace" value={d.colorSpace} options={['sRGB','displayP3','adobeRGB1998'] as const} change={colorSpace=>update({colorSpace})}/>
- <Pick data-feature="export.size" value={String(d.maxLongEdge??0)} options={['0',...sizes.map(String)]} format={v=>v==='0'?t('full'):v+' px'} change={v=>update({maxLongEdge:+v||undefined})}/>
+ <Pick data-feature="export.size" value={String(d.maxLongEdge??0)} options={['0',...sizes.map(String)]} format={v=>v==='0'?t('full'):t('pixels',v)} change={v=>update({maxLongEdge:+v||undefined})}/>
  </div>
  {d.format==='jpeg'&&<Slider data-feature="export.quality" value={d.jpegQuality} reset={recipe.jpegQuality} range={ranges.quality} change={jpegQuality=>update({jpegQuality})}/>}
  <Check data-feature="export.xmp" value={d.embedsMetadata??true} change={embedsMetadata=>update({embedsMetadata})}/>
  <hr/>
  <label className="row">{t('export.suffix')}<input data-feature="export.suffix" type="text" className="end" value={d.filenameSuffix} onChange={e=>update({filenameSuffix:e.target.value})}/></label>
- <label className="row">{t('export.template')}<input data-feature="export.template" type="text" className="grow" placeholder="{name}" value={d.filenameTemplate??''} onChange={e=>update({filenameTemplate:e.target.value})}/></label>
- <div className="wrap" data-feature="export.tokens">{['name','roll','stock','seq','date','rating'].map(k=><B key={k} title={'{'+k+'}'} onClick={()=>update({filenameTemplate:(d.filenameTemplate??'')+'{'+k+'}'})}>{t('token.'+k)}</B>)}</div>
+ <label className="row">{t('export.template')}<input data-feature="export.template" type="text" className="grow" placeholder={t('templateExample')} value={d.filenameTemplate??''} onChange={e=>update({filenameTemplate:e.target.value})}/></label>
+ <div className="wrap" data-feature="export.tokens">{['name','roll','stock','seq','date','rating'].map(k=><B key={k} title={'{'+k+'}'} onClick={()=>update({filenameTemplate:appendToken(d.filenameTemplate,k)})}>{t('token.'+k)}</B>)}</div>
  {a&&r&&<small data-feature="export.example">{t('export.example')} · {filename(a,r,1,d)}</small>}
  <hr/><div className="row"><strong>{t('export.folder')}</strong><span className="grow cut" title={folder}>{folder}</span><B data-feature="export.folder" label={t('browse')} onClick={()=>pick('folder',setFolder)}/></div>
  <p data-feature="export.summary">{!settings&&t('frames',ids.length)+' · '}{summary}</p>
@@ -57,7 +57,7 @@ function Queue(){
  {!jobs.length?<p data-feature="queue.empty">{t('queue.empty')}</p>:<>
  <div className="row" data-feature="queue.progress"><progress aria-label={t('queue.progress')} max={jobs.length} value={jobs.length-pending}/><Badge>{jobs.length-pending}/{jobs.length}</Badge></div>
  {jobs.map(j=><div key={j.id} className={'row '+s.job}>
- <div className="stack grow"><strong className="cut">{j.asset.filename}</strong><small title={j.destinationURL} className="cut">{j.destinationURL} · {t(j.recipe.colorSpace)} · {j.recipe.bitDepth} bit</small>
+ <div className="stack grow"><strong className="cut">{j.asset.filename}</strong><small title={j.destinationURL} className="cut">{j.destinationURL} · {t(j.recipe.colorSpace)} · {t('bitDepth',j.recipe.bitDepth)}</small>
  {j.failureMessage&&<small data-feature="queue.failed" className="danger">{j.failureMessage}</small>}</div>
  <Badge>{t(j.status)}</Badge>
  {j.status==='completed'?<><B data-feature="queue.folder" onClick={()=>reveal(j.destinationURL.slice(0,j.destinationURL.lastIndexOf('/')))}/><B data-feature="queue.reveal" onClick={()=>reveal(j.destinationURL)}/></>:j.status==='queued'||j.status==='running'?<B data-feature="queue.cancel" disabled={locked} onClick={()=>command({type:'queue',action:'cancel',id:j.id})}/>:<B data-feature="queue.retry" disabled={locked} onClick={()=>command({type:'queue',action:'retry',id:j.id})}/>}
@@ -66,7 +66,7 @@ function Queue(){
 }
 function PasteGroup({'data-feature':id,keys,change}:{'data-feature':string;keys:string[];change:(keys:string[])=>void}){
  const k=id.slice(6)
- return <Check box data-feature={id} value={keys.includes(k)} change={v=>change(v?[...keys,k]:keys.filter(key=>key!==k))}/>
+ return <Check box title={t('detail.'+k)} data-feature={id} value={keys.includes(k)} change={v=>change(v?[...keys,k]:keys.filter(key=>key!==k))}/>
 }
 function Paste(){
  const state=useUI(s=>s.state),[keys,change]=useState(state.pasteGroups)

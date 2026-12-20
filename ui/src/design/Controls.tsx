@@ -15,8 +15,8 @@ export function Tabs({options,value,change,label}: {options:string[];value:strin
  if(['ArrowLeft','ArrowRight'].includes(e.key)){e.stopPropagation();let i=(options.indexOf(value)+(e.key==='ArrowLeft'?-1:1)+options.length)%options.length;change(options[i]);(e.currentTarget.children[i] as HTMLElement).focus()}
  }}>{options.map(k=><button type="button" role="tab" key={k} data-feature={k} aria-selected={value===k} tabIndex={value===k?0:-1} onClick={()=>change(k)}>{t(k)}</button>)}</div>
 }
-export function Check(p:Feature&{value:boolean;change:(value:boolean)=>void;label?:string;box?:boolean;disabled?:boolean}){
- return <label className={s.check} data-feature={p['data-feature']}>{p.label??t(p['data-feature']!)}<input type="checkbox" role={p.box?undefined:'switch'} checked={p.value} disabled={p.disabled} onChange={e=>p.change(e.target.checked)}/></label>
+export function Check(p:Feature&{value:boolean;change:(value:boolean)=>void;label?:string;box?:boolean;disabled?:boolean;title?:string}){
+ return <label title={p.title} className={s.check} data-feature={p['data-feature']}>{p.label??t(p['data-feature']!)}<input type="checkbox" role={p.box?undefined:'switch'} checked={p.value} disabled={p.disabled} onChange={e=>p.change(e.target.checked)}/></label>
 }
 export function Pick<T extends string>(p:Feature&{value:T;options:readonly T[];change:(v:T)=>void;format?:(v:T)=>string;label?:string;compact?:boolean;disabled?:boolean}){
  const label=p.label??t(p['data-feature']!)
@@ -24,23 +24,41 @@ export function Pick<T extends string>(p:Feature&{value:T;options:readonly T[];c
  return p.compact?select:<label className="row"><span className="grow">{label}</span>{select}</label>
 }
 export const clamp=(x:number,min=0,max=1)=>Math.min(max,Math.max(min,x))
-type SliderProps=Feature&{value:number;change:(v:number,group?:string)=>void;range?:readonly [number,number,number];reset?:number;label?:string;track?:string}
+type SliderProps=Feature&{value:number;change:(v:number,group?:string)=>void;range?:readonly [number,number,number];reset?:number;label?:string;track?:string;logarithmic?:boolean}
 export function Slider(p:SliderProps){
  const [min,max,step]=p.range??[0,1,.01],label=p.label??t(p['data-feature']!)
  const group=useRef<string|undefined>(undefined)
  const [draft,setDraft]=useState<string>()
- const v=Number(p.value.toFixed(4))
+ const v=Number(p.value.toFixed(5))
+ const position=p.logarithmic?Math.log:(n:number)=>n
+ const fromPosition=p.logarithmic?Math.exp:(n:number)=>n
+ const span=position(max)-position(min)
+ const fineDrag=useRef<{start:number;x:number}|undefined>(undefined)
+ function finish(){fineDrag.current=undefined;group.current=undefined}
  const set=(n:number)=>p.change(Number(clamp(n,min,max).toFixed(5)),group.current)
  function commit(){if(draft?.trim()&&Number.isFinite(+draft))set(+draft);setDraft(undefined)}
  return <div className={s.slider} data-feature={p['data-feature']} onDoubleClick={e=>{if((e.target as HTMLInputElement).type!=='number')set(p.reset??clamp(0,min,max))}}>
  <span title={label}>{label}</span>
- <input type="range" min={min} max={max} step={step/10} value={v} aria-label={label}
-  style={{'--fill':100*(v-min)/(max-min)+'%','--track':p.track} as CSSProperties}
-  onPointerDown={()=>group.current=crypto.randomUUID()} onLostPointerCapture={()=>group.current=undefined} onPointerUp={()=>group.current=undefined}
+ <input type="range" min={position(min)} max={position(max)} step={p.logarithmic?'any':step/10} value={position(v)} aria-label={label} aria-valuetext={String(v)}
+  style={{'--fill':100*(position(v)-position(min))/span+'%','--track':p.track} as CSSProperties}
+  onPointerDown={e=>{
+   group.current=crypto.randomUUID()
+   if(e.shiftKey||e.altKey){
+    e.preventDefault();e.currentTarget.focus({preventScroll:true})
+    e.currentTarget.setPointerCapture(e.pointerId)
+    fineDrag.current={start:position(v),x:e.clientX}
+   }
+  }}
+  onPointerMove={e=>{
+   if(!fineDrag.current)return
+   const {start,x}=fineDrag.current
+   set(fromPosition(start+(e.clientX-x)*span/(10*e.currentTarget.clientWidth)))
+  }}
+  onLostPointerCapture={finish} onPointerCancel={finish} onPointerUp={finish}
   onKeyDown={e=>{
    if(e.key.startsWith('Arrow')){e.preventDefault();e.stopPropagation();set(v+(['ArrowUp','ArrowRight'].includes(e.key)?1:-1)*step*((e.altKey||e.shiftKey)?.1:1))}
   }}
-  onChange={e=>set(+e.target.value)}/>
+  onChange={e=>{if(!fineDrag.current)set(fromPosition(+e.target.value))}}/>
  <input type="number" step={step} min={min} max={max} aria-label={t('value',label)} value={draft??v} onChange={e=>setDraft(e.target.value)} onBlur={commit} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur()}if(e.key==='Escape'){e.stopPropagation();setDraft(undefined)}}}/>
  </div>
 }
@@ -58,17 +76,21 @@ export function Menu({point,children,close,'data-feature':feature}:Feature&{poin
  useLayoutEffect(()=>{
   const el=ref.current!,old=document.activeElement as HTMLElement
   const place=()=>{el.style.left=clamp(point.x,6,innerWidth-el.offsetWidth-6)+'px';el.style.top=clamp(point.y,6,innerHeight-el.offsetHeight-6)+'px'}
-  place();el.querySelector<HTMLElement>('button:enabled,select,input')?.focus()
+  place();el.querySelector<HTMLElement>('button:enabled,select:enabled,input:enabled')?.focus({preventScroll:true})
   const outside=(e:Event)=>{if(!el.contains(e.target as Node))close()}
   document.addEventListener('pointerdown',outside,true)
   return ()=>{document.removeEventListener('pointerdown',outside,true);if(el.contains(document.activeElement))old?.focus({preventScroll:true})}
  },[point])
- return createPortal(<div data-feature={feature} className={'floating '+s.menu} ref={ref} onClick={e=>{if((e.target as Element).closest('button'))close()}} onKeyDown={e=>{
+ return createPortal(<div role="group" aria-label={t('shell.menu')} data-feature={feature} className={'floating '+s.menu} ref={ref} onClick={e=>{if((e.target as Element).closest('button'))close()}} onKeyDown={e=>{
   e.stopPropagation()
-  if(['Escape','Tab'].includes(e.key))close()
-  if(e.target instanceof HTMLButtonElement&&['ArrowDown','ArrowUp'].includes(e.key)){
-   e.preventDefault();const buttons=[...e.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled')]
-   buttons[(buttons.indexOf(e.target)+(e.key==='ArrowUp'?-1:1)+buttons.length)%buttons.length].focus()
+  if(e.key==='Escape'){e.preventDefault();close();return}
+  const arrow=e.target instanceof HTMLButtonElement&&['ArrowDown','ArrowUp','Home','End'].includes(e.key)
+  if(e.key==='Tab'||arrow){
+   e.preventDefault()
+   const items=[...e.currentTarget.querySelectorAll<HTMLElement>('button:enabled,select:enabled,input:enabled')]
+   if(!items.length)return
+   const next=items.indexOf(e.target as HTMLElement)+(e.key==='ArrowUp'||e.shiftKey?-1:1)
+   items[e.key==='Home'?0:e.key==='End'?items.length-1:(next+items.length)%items.length].focus()
   }
  }}>{children}</div>,document.body)
 }

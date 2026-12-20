@@ -8,7 +8,7 @@ import {Client,binaryFrame,type Receive,type Request,type Pixels} from '../src/b
 import {webview} from '../src/bridge/transports'
 import {mock} from '../src/mock/studio'
 import {paste} from '../src/mock/library'
-import {equalFrames} from '../src/bridge/generated/helpers'
+import {equalFrames,filename,appendToken} from '../src/bridge/generated/helpers'
 import {defaults} from '../src/bridge/generated/spec'
 import {moveEdge} from '../src/Split'
 import {resized} from '../src/Geometry'
@@ -93,3 +93,13 @@ it('bounds crop corners and prevents neighboring split edges from crossing',()=>
  expect(frames[0].crop.x+frames[0].crop.width).toBeLessThan(frames[1].crop.x)
 })
 
+
+it('matches Swift export naming for separators, unknown tokens, suffixes and Gregorian dates',async()=>{
+ const client=new Client(mock(new URLSearchParams()),vi.fn())
+ const {rolls,exportRecipe}=await client.invoke('studio.state',{})
+ const roll={...rolls[0],name:'East / West'}
+ const date=new Date(2026,10,7)
+ expect(appendToken(appendToken(undefined,'roll'),'seq')).toBe('{roll}-{seq}')
+ expect(appendToken('{roll}_','name')).toBe('{roll}_{name}')
+ expect(filename(roll.assets[0],roll,3,{...exportRecipe,filenameTemplate:'{roll}-{seq}-{date}-{typo}',filenameSuffix:'../-Print'},date)).toBe('East West-003-20261107-{typo}-Print.jpg')
+})

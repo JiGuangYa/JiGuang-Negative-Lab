@@ -2570,56 +2570,56 @@
     ]
   },
   {
-    "id": "inspector.info.flat",
-    "area": "inspector.info",
+    "id": "inspector.frame.flat",
+    "area": "inspector.frame",
     "titleZh": "导入空白灯箱图",
     "titleEn": "Import lightbox",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Info",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
   },
   {
-    "id": "inspector.info.replace",
-    "area": "inspector.info",
+    "id": "inspector.frame.replace",
+    "area": "inspector.frame",
     "titleZh": "替换平场",
     "titleEn": "Replace flat field",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Info",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
   },
   {
-    "id": "inspector.info.enable",
-    "area": "inspector.info",
+    "id": "inspector.frame.enable",
+    "area": "inspector.frame",
     "titleZh": "应用于本卷",
     "titleEn": "Enable for roll",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Info",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
   },
   {
-    "id": "inspector.info.remove",
-    "area": "inspector.info",
+    "id": "inspector.frame.remove",
+    "area": "inspector.frame",
     "titleZh": "移除平场",
     "titleEn": "Remove flat field",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Info",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
   },
   {
-    "id": "inspector.info.profile",
-    "area": "inspector.info",
+    "id": "inspector.frame.profile",
+    "area": "inspector.frame",
     "titleZh": "平场配置",
     "titleEn": "Flat field profile",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Info",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]

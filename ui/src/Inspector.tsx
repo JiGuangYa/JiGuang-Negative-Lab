@@ -178,7 +178,7 @@ function Dust({a}:Photo){
  const update=(v:Partial<HealSpot>,g?:string)=>adjust({healSpots:spots.map(item=>item===h?{...item,...v}:item)},g)
  return <div data-section="healSpots"><Group title="dust" extra={<Badge>{spots.length}</Badge>}>
  <div className={s.two}><Action data-feature="heal.brush" active={editing} label={t(editing?'edit.finish':'heal.brush')}/>{ir?<Action data-feature="heal.infrared"/>:<Action data-feature="heal.detect"/>}</div>
- <Slider data-feature="heal.size" value={brush} range={ranges.brush} reset={.012} change={brush=>ui({brush})}/>
+ <Slider data-feature="heal.size" value={brush} logarithmic range={ranges.brush} reset={.012} change={brush=>ui({brush})}/>
  <Pick data-feature="heal.mode" options={['heal','clone'] as const} value={mode} change={mode=>ui({mode})}/>
  <Slider data-feature="heal.sensitivity" value={sensitivity} reset={.5} change={sensitivity=>ui({sensitivity})}/>
  {spots.some(h=>h.isPendingReview)&&<>
@@ -186,7 +186,7 @@ function Dust({a}:Photo){
  {h&&<>
  <hr/><div className="row"><Check data-feature="heal.enable" value={h.isEnabled} change={isEnabled=>update({isEnabled,isPendingReview:false})}/><Action data-feature="heal.delete" icon={<Delete20Regular/>}/></div>
  <Pick data-feature="heal.method" options={['heal','clone'] as const} value={h.mode} change={mode=>update({mode})}/>
- <Slider data-feature="heal.radius" range={ranges.radius} reset={.012} value={h.radius} change={(radius,g)=>update({radius},g)}/>
+ <Slider data-feature="heal.radius" logarithmic range={ranges.radius} reset={.012} value={h.radius} change={(radius,g)=>update({radius},g)}/>
  <Slider data-feature="heal.feather" value={h.feather} reset={.35} change={(feather,g)=>update({feather},g)}/>
  <Slider data-feature="heal.opacity" value={h.opacity} reset={1} change={(opacity,g)=>update({opacity},g)}/>
  <B data-feature="heal.source" onClick={()=>update({source:{...h.points[0],y:h.points[0].y+(h.points[0].y>.5?-1:1)*.08},isSourceManual:false})}/>
@@ -198,10 +198,11 @@ export function Ratio({a}:Photo){
  return <Pick data-feature="inspector.frame.ratio" compact options={Object.keys(ratios) as CropAspectPreset[]} value={a.adjustments.crop?.aspect??'original'} change={aspect=>{adjust({crop:cropFor(a,aspect,a.adjustments.crop?.orientation==='portrait')});ui({tool:'crop',compare:false})}}/>
 }
 function Frame({a}:Photo){
+ const r=useUI(currentRoll)!,p=r.flatFieldProfile
  const d=a.adjustments,analysis=a.filmAnalysis,ap=analysis?.manualAperture??analysis?.aperture??frame,tool=useUI(s=>s.tool),overlay=useUI(s=>s.overlay)
  function inset(edge:'left'|'top'|'right'|'bottom'){
  const {x,y,width:w,height:h}=ap,values={left:x,right:1-x-w,top:1-y-h,bottom:y}
- return {value:values[edge],range:[0,1-values[({left:'right',right:'left',top:'bottom',bottom:'top'} as const)[edge]]-.05,.001] as const,reset:edge==='left'||edge==='right'?frame.x:frame.y,change:(v:number,group?:string)=>{
+ return {value:values[edge],range:[0,1-values[({left:'right',right:'left',top:'bottom',bottom:'top'} as const)[edge]]-.06,.001] as const,reset:edge==='left'||edge==='right'?frame.x:frame.y,change:(v:number,group?:string)=>{
  const rect:NormalizedRect={...ap,...(edge==='left'?{x:v,width:w+x-v}:edge==='right'?{width:1-x-v}:edge==='bottom'?{y:v,height:h+y-v}:{height:1-y-v})}
  void command({type:'aperture',rect,group})
  }}
@@ -226,24 +227,25 @@ function Frame({a}:Photo){
  <Pick data-feature="inspector.frame.border" value={d.borderTone} options={['warmWhite','charcoal','transparent'] as const} change={borderTone=>adjust({borderTone})}/>
  <p>{t('cropHint')}</p>
  </Group></div>
+ <Group title="flat">
+ {p?<><small data-feature="inspector.frame.profile">{p.sourceFilename} · {p.sourcePixelWidth}×{p.sourcePixelHeight} · {p.gridWidth}×{p.gridHeight} · {p.diagnostics.maximumCompensationEV} EV</small>
+ <Check data-feature="inspector.frame.enable" value={p.isEnabled} change={v=>command({type:'roll',id:r.id,action:v?'enable':'disable'})}/>
+ <div className={s.two}><B data-feature="inspector.frame.replace" onClick={()=>rollAction('inspector.frame.replace',r)}/><B data-feature="inspector.frame.remove" onClick={()=>rollAction('inspector.frame.remove',r)}/></div></>:<B data-feature="inspector.frame.flat" onClick={()=>rollAction('inspector.frame.flat',r)}/>}
+ <p>{t('flatHint')}</p>
+ </Group>
  </div>
 }
 export const date=(seconds:number)=>new Date((seconds+978307200)*1000).toLocaleString(language==='en'?'en-GB':'zh-CN',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'})
 function Info({a}:Photo){
- const r=useUI(currentRoll)!,m=useUI(s=>s.state.metadata[a.id]),p=r.flatFieldProfile
+ const r=useUI(currentRoll)!,m=useUI(s=>s.state.metadata[a.id])
  return <div data-feature="inspector.info">
  <Group title="inspector.info.metadata" extra={<Action data-feature="inspector.info.favorite" disabled={!can('contact.favorite')} icon={a.isFavorite?<Heart20Filled/>:<Heart20Regular/>} onClick={()=>execute('contact.favorite')}/>}>
  <strong className="cut">{a.filename}</strong>{a.sourceAssetID&&<small data-feature="inspector.info.virtual">{t('inspector.info.virtual')} {a.sourceFrameIndex} · {get().assets.get(a.sourceAssetID)?.filename}</small>}
  <fieldset disabled={!can('contact.favorite')}><Rating data-feature="inspector.info.rating" value={a.rating} change={rating=>mark({rating})}/><Colors data-feature="inspector.info.label" value={a.colorLabel} change={colorLabel=>mark({colorLabel})}/></fieldset>
- <dl data-feature="inspector.info.metadata">{Object.entries({'library.roll':r.name,'inspector.develop.stock':r.filmStock||t('unknown'),format:a.filename.split('.').pop()?.toUpperCase(),dimensions:m.pixelWidth+' × '+m.pixelHeight,body:m.camera,lens:m.lens,focal:m.focalLengthMM+' mm',aperture:'ƒ/'+m.apertureFNumber,ISO:m.isoSpeed,captured:a.capturedAt?date(a.capturedAt):'—',importDate:date(a.importedAt),geometry:(a.adjustments.rotationQuarterTurns??0)*90+'°'+(a.adjustments.isHorizontallyFlipped?' · '+t('preview.hud.flip'):'')}).map(([k,v])=><div key={k}><dt>{t(k)}</dt><dd>{v}</dd></div>)}</dl>
+ <dl data-feature="inspector.info.metadata">{Object.entries({'library.roll':r.name,'inspector.develop.stock':r.filmStock||t('unknown'),format:a.filename.split('.').pop()?.toUpperCase(),dimensions:m.pixelWidth+' × '+m.pixelHeight,body:m.camera,lens:m.lens,focal:m.focalLengthMM?t('millimeters',m.focalLengthMM):'—',aperture:m.apertureFNumber?'ƒ/'+m.apertureFNumber:'—',ISO:m.isoSpeed??'—',captured:a.capturedAt?date(a.capturedAt):'—',importDate:date(a.importedAt),geometry:(a.adjustments.rotationQuarterTurns??0)*90+'°'+(a.adjustments.isHorizontallyFlipped?' · '+t('preview.hud.flip'):'')}).map(([k,v])=><div key={k}><dt>{t(k)}</dt><dd>{v}</dd></div>)}</dl>
  <p data-feature="inspector.info.path" style={{userSelect:'text'}}>{a.url}</p>
  <div className="wrap"><Action data-feature="contact.reveal"/><Action data-feature="library.relink"/></div>
  </Group>
- <Group title="flat">
- {p?<><small data-feature="inspector.info.profile">{p.sourceFilename} · {p.sourcePixelWidth}×{p.sourcePixelHeight} · {p.gridWidth}×{p.gridHeight} · {p.diagnostics.maximumCompensationEV} EV</small>
- <Check data-feature="inspector.info.enable" value={p.isEnabled} change={v=>command({type:'roll',id:r.id,action:v?'enable':'disable'})}/>
- <div className={s.two}><B data-feature="inspector.info.replace" onClick={()=>rollAction('inspector.info.replace',r)}/><B data-feature="inspector.info.remove" onClick={()=>rollAction('inspector.info.remove',r)}/></div></>:<B data-feature="inspector.info.flat" onClick={()=>rollAction('inspector.info.flat',r)}/>}
- <p>{t('flatHint')}</p>
- </Group></div>
+</div>
 }
 

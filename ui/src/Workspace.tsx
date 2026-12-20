@@ -8,7 +8,7 @@ import {Preview} from './Preview'
 import {Sheets,Prompt} from './Sheets'
 import {Action} from './Action'
 import {B,Sheet,Menu,below,Rating,Colors,clamp,type Position} from './design/Controls'
-import {execute,shortcut,menuGroups,mark,activeJobs,can} from './commands'
+import {execute,shortcut,menuGroups,keyTitle,mark,activeJobs,can} from './commands'
 import s from './Workspace.module.css'
 function CommandMenu({name,point,close}:{name:string;point:Position;close:()=>void}){
  const a=useUI(current)
@@ -29,7 +29,7 @@ function CommandMenu({name,point,close}:{name:string;point:Position;close:()=>vo
   }
  })}
  {name==='file'&&<B data-feature="shell.quit" onClick={quit}/>}
- {name==='help'&&<B label={t('palette')} onClick={()=>sheet('palette')}>{t('palette')}<kbd>Ctrl+K</kbd></B>}
+ {name==='help'&&<B label={t('palette')} onClick={()=>sheet('palette')}>{t('palette')}<kbd>{keyTitle('Ctrl+k')}</kbd></B>}
  </Menu>
 }
 export function quit(){
@@ -47,7 +47,7 @@ function Toolbar(){
  <nav className="row" data-feature="shell.menu" aria-label={t('shell.menu')}>
  {Object.keys(menuGroups).map(name=><B className="ghost" key={name} active={name===menu?.name} label={t('menu.'+name)} onClick={e=>open({name,point:below(e.currentTarget)})}/>)}
  </nav><div className="grow"/>
- <B className="ghost" onClick={()=>sheet('palette')}>{t('palette')} <kbd>Ctrl+K</kbd></B>
+ <B className="ghost" onClick={()=>sheet('palette')}>{t('palette')} <kbd>{keyTitle('Ctrl+k')}</kbd></B>
  </div>
  <div className={'row '+s.bar}>
  <Action data-feature="shell.sidebar" icon={<PanelLeft20Regular/>} active={sidebar}/>
@@ -82,9 +82,9 @@ function Notices(){
  <B data-feature="update.dismiss" icon={<Dismiss20Regular/>} onClick={()=>hide(true)}/></div>}
  </>
 }
-function Pane({children,width,min,max,change,right=false}:{children:ReactNode;width:number;min:number;max:number;change:(n:number)=>void;right?:boolean}){
+function Pane({children,label,width,min,max,change,right=false}:{label:string;children:ReactNode;width:number;min:number;max:number;change:(n:number)=>void;right?:boolean}){
  const start=useRef(0)
- const handle=<div data-feature="workspace.resize" role="separator" tabIndex={0} aria-valuemin={min} aria-valuemax={max} aria-valuenow={width} aria-orientation="vertical" className={s.handle}
+ const handle=<div data-feature="workspace.resize" role="separator" aria-label={t(label)} tabIndex={0} aria-valuemin={min} aria-valuemax={max} aria-valuenow={width} aria-orientation="vertical" className={s.handle}
  onPointerDown={e=>{start.current=e.clientX;e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId)){change(clamp(width+(e.clientX-start.current)*(right?-1:1),min,max));start.current=e.clientX}}}
  onKeyDown={e=>{if(['ArrowRight','ArrowLeft'].includes(e.key)){e.stopPropagation();change(clamp(width+(e.key==='ArrowRight'?8:-8)*(right?-1:1),min,max))}}}/>
  return <div className={s.pane} style={{width}}>{right&&handle}{children}{!right&&handle}</div>
@@ -108,10 +108,10 @@ export function Workspace(){
  }}>
  <Toolbar/><Notices/>
  <div className={s.content} data-feature="shell.drop">
- {side&&<Pane width={left} min={162} max={324} change={L}><Library/></Pane>}
- <Pane width={middle} min={154} max={640} change={M}><Contact/></Pane>
+ {side&&<Pane label="shell.sidebar" width={left} min={162} max={324} change={L}><Library/></Pane>}
+ <Pane label="contact.grid" width={middle} min={154} max={640} change={M}><Contact/></Pane>
  <Preview/>
- {inspector&&<Pane width={right} min={312} max={458} right change={R}><Inspector/></Pane>}
+ {inspector&&<Pane label="shell.inspector" width={right} min={312} max={458} right change={R}><Inspector/></Pane>}
  </div>
  {strip&&<Contact strip/>}
  {dropping&&<div className={'floating '+s.drop}>{t('shell.drop')}</div>}

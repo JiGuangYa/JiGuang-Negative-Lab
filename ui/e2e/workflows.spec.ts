@@ -150,7 +150,7 @@ test('palette, filter, relink and undo roll removal',async({page})=>{
 test('grid reflects editor crop, orientation and the last selective-paste choice',async({page})=>{
  await load(page,'lang=en')
  const cells=page.locator('[data-feature="contact.select"]')
- const dimensions=(index:number)=>cells.nth(index).locator('canvas').evaluate(c=>[c.width,c.height])
+ const dimensions=(index:number)=>cells.nth(index).locator('canvas').evaluate((c:HTMLCanvasElement)=>[c.width,c.height])
  await expect.poll(()=>dimensions(0)).toEqual([240,160])
  await tab(page,'frame')
  await feature(page,'inspector.frame.sprockets').locator('input').uncheck()
@@ -169,4 +169,29 @@ test('grid reflects editor crop, orientation and the last selective-paste choice
  await click(page,'inspector.frame.clear')
  await page.keyboard.press('Control+]')
  await expect.poll(()=>dimensions(2)).toEqual([123,223])
+})
+
+test('WebSocket host receives the ready event and delivers padded binary pixels',async({page})=>{
+ // Let Playwright stand in for the optional Swift dev host.
+ const {makeLibrary,browse}=await import('../src/mock/library')
+ const state=browse(makeLibrary(new URLSearchParams()))
+ let ready=false
+ await page.routeWebSocket('ws://127.0.0.1:54087/bridge',ws=>{
+  ws.onMessage(message=>{
+   const m=JSON.parse(message.toString())
+   if(m.event==='ui.ready')ready=true
+   if(m.kind!=='request')return
+   ws.send(JSON.stringify({v:1,kind:'response',id:m.id,ok:true,result:m.method==='studio.state'?state:null}))
+   if(m.method!=='studio.preview')return
+   const {revision,purpose}=m.params
+   const header=Buffer.from(JSON.stringify({v:1,kind:'pixels',bufferId:m.id,purpose,revision,width:1,height:2,rowBytes:8,colorSpace:'srgb',format:'rgba8'}))
+   const prefix=Buffer.alloc(4);prefix.writeUInt32LE(header.byteLength)
+   ws.send(Buffer.concat([prefix,header,Buffer.from([89,80,90,255,0,0,0,0,37,142,2,255,0,0,0,0])]))
+  })
+ })
+ await page.goto('/?port=54087')
+ const canvas=page.locator('main canvas').first()
+ await expect(canvas).toHaveAttribute('width','1')
+ expect(await canvas.evaluate((el:HTMLCanvasElement)=>[...el.getContext('2d')!.getImageData(0,1,1,1).data])).toEqual([37,142,2,255])
+ await expect.poll(()=>ready).toBe(true)
 })
