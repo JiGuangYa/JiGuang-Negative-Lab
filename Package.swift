@@ -39,7 +39,14 @@ var targets: [Target] = [
     )
 ]
 
+var updateDependencies: [Target.Dependency] = ["JNLStudio", "CMonocypher"]
+targets.append(.target(name: "CMonocypher", path: "Vendor/Monocypher", exclude: ["LICENCE.md"]))
+
 #if os(Windows)
+updateDependencies.append("CJNLWindowsUpdate")
+targets.append(.target(name: "CJNLWindowsUpdate", linkerSettings: [
+    .linkedLibrary("winhttp"), .linkedLibrary("bcrypt"), .linkedLibrary("version")
+]))
 import Foundation
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
 let codecs = "\(root)/.build/windows/codecs"
@@ -117,6 +124,8 @@ targets.append(
 )
 #endif
 
+targets.append(.target(name: "JNLWindowsUpdate", dependencies: updateDependencies))
+targets.append(.testTarget(name: "JNLWindowsUpdateTests", dependencies: ["JNLWindowsUpdate", "JNLStudio"]))
 targets.append(
     .executableTarget(
         name: "JNLCoreCLI",

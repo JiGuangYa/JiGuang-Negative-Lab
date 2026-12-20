@@ -32,7 +32,19 @@ struct LinearCodecTests {
             #expect(tags == (try WindowsImageDecoder.metadata(for: url)))
             #expect(decoded.width == 307 && decoded.height == 193)
             #expect(decoded.infrared == nil)
-            let difference = abs(decoded.pixels[0].x - input.pixels[0].x)
+            // FilmAdjustments applies the default print look even without inversion.
+            var reference = request
+            reference.target = .export(recipe)
+            let raster = try Renderer.render(reference).image
+            let rgb = raster.data.withUnsafeBytes { bytes -> SIMD3<Float> in
+                func value(_ index: Int) -> Float {
+                    let encoded = bits == 16 ? Float(bytes.loadUnaligned(fromByteOffset: index * 2, as: UInt16.self)) / 65535
+                                             : Float(bytes[index]) / 255
+                    return RGBColor.decode(encoded, space: gamut)
+                }
+                return RGBColor.linearSRGB(SIMD3(value(0), value(1), value(2)), from: gamut)
+            }
+            let difference = abs(decoded.pixels[0].x - rgb.x)
             #expect(difference < (bits == 16 ? 0.0003 : ext == "jpg" ? 0.02 : 0.005), "\(ext) \(bits) \(gamut)")
             if bits == 16 { #expect(decoded.pixels[0] != decoded.pixels[1]) }
             let (small, native) = try WindowsImageDecoder.decode(url: url, maxDimension: 100)
