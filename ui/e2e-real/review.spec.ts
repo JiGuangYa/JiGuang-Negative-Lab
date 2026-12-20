@@ -1,6 +1,14 @@
 import { expect, test, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  mkdirSync,
+  rmdirSync,
+  readdirSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { basename, join } from 'node:path'
 import { click, feature, tab } from '../e2e/helpers'
 import { confirm, project, run, sandbox, windows } from './host'
@@ -52,7 +60,10 @@ function review(page: Page, pid: number) {
   const start = async () => {
     expect(await page.evaluate(() => devicePixelRatio)).toBe(Number(scale) / 100)
     expect(page.url()).not.toContain('mock')
-    await expect(page.locator('html')).toHaveAttribute('lang', process.env.JNL_REVIEW_LANGUAGE === 'en' ? 'en' : 'zh-Hans')
+    await expect(page.locator('html')).toHaveAttribute(
+      'lang',
+      process.env.JNL_REVIEW_LANGUAGE === 'en' ? 'en' : 'zh-Hans',
+    )
     if (theme !== 'dark') {
       await key('Control+,')
       await feature(page, 'settings.appearance').selectOption(theme)
@@ -77,7 +88,7 @@ function review(page: Page, pid: number) {
   return { key, esc, use, snap, start, load }
 }
 
-test('library and matrix', async () => {
+test('library', async () => {
   const files = roll('roll')
   expect(files).toHaveLength(36)
   await run(sandbox(), [files], async (page, pid) => {
@@ -177,8 +188,9 @@ test('tools', async () => {
 })
 
 test('scans', async () => {
+  const root = sandbox()
   await run(
-    sandbox(),
+    root,
     ['chart', 'infrared', 'strip'].map((name) => [scan(name + '.tif')]),
     async (page, pid) => {
       const { esc, use, snap, start, load } = review(page, pid)
@@ -202,15 +214,26 @@ test('scans', async () => {
       await snap('strip')
       await feature(page, 'split.count').selectOption('6')
       await use('split.create')
+      const count = feature(feature(page, 'library.all'), 'library.counts')
+      await expect(count).toHaveText('9')
       await page.getByRole('button', { name: 'strip.tif', exact: true }).click()
       await use('inspector.frame.split')
       await snap('replace-confirm')
       await confirm(page)
       await expect(feature(page, 'split.replace')).toBeVisible()
       await snap('replace')
-      await esc()
+      await feature(page, 'split.count').selectOption('4')
+      await use('split.create')
+      await expect(count).toHaveText('7')
     },
   )
+  const assets = JSON.parse(readFileSync(join(root, 'library.json'), 'utf8')).flatMap(
+    (r: { assets: unknown[] }) => r.assets,
+  )
+  expect(assets.filter((a: { sourceCrop?: unknown }) => a.sourceCrop)).toHaveLength(4)
+  const spots = assets.find((a: { filename: string }) => a.filename === 'infrared.tif').adjustments.healSpots
+  expect(spots.length).toBeGreaterThan(0)
+  for (const spot of spots) expect(spot).toMatchObject({ origin: 'infrared', isEnabled: true })
 })
 
 test('services', async () => {
@@ -254,6 +277,7 @@ test('services', async () => {
     }
     await page.locator('nav button').last().click()
     await use('shell.about')
+    await expect(page.getByRole('dialog')).not.toContainText(/demo|演示/i)
     await snap('about')
     await esc()
   })
@@ -263,6 +287,9 @@ test('services', async () => {
   await run(root, [], async (page, pid) => {
     const { use, snap } = review(page, pid)
     await snap('recover')
+    await use('protection.new')
+    await snap('new-library')
+    await page.keyboard.press('Escape')
     await use('protection.later')
     await snap('readonly')
     await use('protection.recover')
@@ -270,3 +297,170 @@ test('services', async () => {
     await expect(feature(page, 'contact.select')).toBeVisible()
   })
 })
+
+test('dialogs, failed queue and pending dust', async () => {
+  const root = sandbox()
+  const files = roll('roll')
+  const q = join(root, 'queue.json')
+  const library = join(root, 'library.json')
+  await run(root, [[files[3], files[8]]], async (page, pid) => {
+    const { start, use, load, key, snap, esc } = review(page, pid)
+    await start()
+    await load('04-C41')
+    await feature(page, 'queue.show').hover()
+    await expect(page.getByRole('tooltip')).toBeVisible()
+    await snap('tip')
+    await key('z')
+    await snap('bright')
+    await key('z')
+    await key('ArrowRight')
+    await expect(feature(page, 'preview.status')).toContainText('09-C41')
+    await key('Control+n')
+    await key('z')
+    await snap('dark', 1250)
+    await key('z')
+    await feature(page, 'library.roll').press('Shift+F10')
+    await use('library.remove')
+    await snap('remove')
+    await esc()
+    await key('Control+Shift+e')
+    await use('export.share')
+    await use('export.enqueue')
+    await expect(feature(page, 'queue.reveal')).toBeVisible()
+    await esc()
+  })
+  // Reopen a persisted failure with an actual destination and a legacy
+  // proposal on each asset, independent of the restored selection order.
+  const queue = JSON.parse(readFileSync(q, 'utf8'))
+  queue.jobs[0].status = 'failed'
+  queue.jobs[0].failureMessage = 'I/O · ' + '长文件名-long-filename-'.repeat(5) + '09-C41.jpg'
+  writeFileSync(q, JSON.stringify(queue))
+  const data = JSON.parse(readFileSync(library, 'utf8'))
+  for (const a of data[0].assets) {
+    a.adjustments.healSpots = [
+      {
+        id: crypto.randomUUID(),
+        points: [{ x: 0.4, y: 0.3 }],
+        source: { x: 0.45, y: 0.45 },
+        feather: 0.35,
+        opacity: 1,
+        radius: 0.012,
+        origin: 'automatic',
+        isEnabled: false,
+        isSourceManual: false,
+        mode: 'heal',
+      },
+    ]
+  }
+  writeFileSync(library, JSON.stringify(data))
+  await run(root, [], async (page, pid) => {
+    const { key, use, snap, esc } = review(page, pid)
+    await expect(feature(page, 'preview.status')).toBeVisible()
+    await tab(page, 'local')
+    await expect(feature(page, 'heal.accept')).toBeVisible()
+    await snap('dust-review')
+    await use('heal.accept')
+    await expect(feature(page, 'heal.accept')).toHaveCount(0)
+    await use('queue.show')
+    await expect(feature(page, 'queue.failed')).toBeVisible()
+    await snap('failed')
+    await use('queue.retry')
+    await expect(feature(page, 'queue.reveal')).toBeVisible()
+    await snap('retry')
+    await esc()
+    await key('Control+Shift+e')
+    await use('export.share')
+    unlinkSync(q)
+    mkdirSync(q)
+    await use('export.enqueue')
+    await expect(feature(page, 'workspace.alert')).toBeVisible()
+    await snap('alert')
+    await feature(page, 'workspace.alert').getByRole('button').last().click()
+    await expect(feature(page, 'queue.paused')).toBeVisible()
+    await snap('paused')
+    rmdirSync(q)
+    await use('queue.resume')
+    await expect.poll(() => readdirSync(join(root, 'exports')).length).toBe(3)
+    await esc()
+  })
+  // The shell forwards second launches. Block just the test library lock
+  // path instead, keeping the saved queue and originals available for read.
+  unlinkSync(library + '.lock')
+  mkdirSync(library + '.lock')
+  await run(root, [], async (page, pid) => {
+    const { use, snap, esc } = review(page, pid)
+    await expect(feature(page, 'protection.readonly')).toBeVisible()
+    await use('queue.show')
+    await expect(feature(page, 'queue.snapshot')).toBeVisible()
+    await expect(feature(page, 'queue.clear')).toBeDisabled()
+    await snap('locked')
+    await esc()
+  })
+})
+
+test('banners using offline status replay on a real Studio snapshot', async () => {
+  // The signed installer updater is unavailable in isolated sessions.
+  // Replay only presentation fields through the existing WebView callback.
+  // The devhost suite separately exercises UpdateController end to end.
+  await run(sandbox(), [[roll('roll')[2]]], async (page, pid) => {
+    const { start, load, use, snap, esc } = review(page, pid)
+    await page.addInitScript(() => {
+      const host = window.chrome!.webview!
+      const listen = host.addEventListener.bind(host)
+      Object.defineProperty(host, 'addEventListener', {
+        value(type: 'message' | 'sharedbufferreceived', callback: (event: MessageEvent) => void) {
+          if (type !== 'message') return listen(type, callback as never)
+          listen('message', (event) => {
+            const msg = event.data
+            const state = msg.event === 'studio.state' ? msg.payload : msg.result
+            if (state?.update !== undefined && state.enabledCommands) {
+              window.reviewUpdate = (update, busy = false) => {
+                const payload = {
+                  ...state,
+                  revision: ++state.revision,
+                  update,
+                  restartBlocked: busy,
+                  availableVersion: '1.2.0',
+                  updateFailure: 'update.invalidManifest',
+                }
+                callback(
+                  new MessageEvent('message', {
+                    data: {
+                      v: 1,
+                      kind: 'event',
+                      event: 'studio.state',
+                      payload,
+                    },
+                  }),
+                )
+              }
+            }
+            callback(event)
+          })
+        },
+      })
+    })
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('data-motion', /^(on|off)$/)
+    await start()
+    await load('03-C41')
+    await expect(feature(page, 'preview.loading')).toHaveCount(0)
+    for (const state of ['checking', 'failed', 'current', 'busy', 'ready'] as const) {
+      await page.evaluate((s) => window.reviewUpdate(s === 'busy' ? 'ready' : s, s === 'busy'), state)
+      await expect(feature(page, 'update.dismiss')).toBeVisible()
+      if (state !== 'checking') await expect(feature(page, 'update.' + state)).toBeVisible()
+      if (state === 'busy') await expect(feature(page, 'update.restart')).toBeDisabled()
+      await snap('update-' + state)
+    }
+    await use('update.restart')
+    await snap('restart')
+    await esc()
+    await use('update.dismiss')
+  })
+})
+
+declare global {
+  interface Window {
+    reviewUpdate: (state: 'checking' | 'failed' | 'current' | 'ready', busy?: boolean) => void
+  }
+}

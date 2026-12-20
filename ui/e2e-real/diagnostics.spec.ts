@@ -90,7 +90,6 @@ test('fit the ColorChecker on a simulated 24-patch negative and sync to the roll
 })
 
 test('resume after an unwritable queue, dismiss a failed backup and inspect the read-only queue', async () => {
-  test.skip(windows, 'The Windows shell forwards second launches to the existing window.')
   // Force filesystem failures in this isolated library by putting an empty
   // directory at each file path. No system-wide access changes are needed.
   const root = sandbox()
@@ -118,6 +117,9 @@ test('resume after an unwritable queue, dismiss a failed backup and inspect the 
     await click(page, 'queue.resume')
     await expect(feature(page, 'queue.reveal')).toBeVisible()
     await page.keyboard.press('Escape')
+    // Windows forwards a second launch to this window. Its isolated
+    // access-denied case is exercised separately in the window review.
+    if (windows) return
     await run(root, [], async (other) => {
       await expect(feature(other, 'protection.readonly')).toBeVisible()
       await click(other, 'queue.show')

@@ -4,8 +4,6 @@ import { join } from 'node:path'
 import { confirm, convert, negative, run, sandbox, windows } from './host'
 import { click, drag, feature, preview, tab } from '../e2e/helpers'
 
-test.skip(windows, 'Headless devhost parity and offline provider tests')
-
 test('gesture undo, film stock, filters, shortcuts, dust, settings and roll removal', async () => {
   const root = sandbox()
   const files = [negative(root), join(root, '02-negative.bmp')]
@@ -75,6 +73,7 @@ test('gesture undo, film stock, filters, shortcuts, dust, settings and roll remo
 })
 
 test('detect and persist four particles from an infrared plane', async () => {
+  test.skip(windows, 'Devhost-only provider')
   const root = sandbox()
   const width = 1200,
     height = 800
@@ -111,6 +110,7 @@ test('detect and persist four particles from an infrared plane', async () => {
 })
 
 test('show offline feed failures, stage a fixture and confirm restart in Glass', async () => {
+  test.skip(windows, 'Devhost-only provider')
   const root = sandbox()
   const file = negative(root, 2400, 1600)
   await run(
