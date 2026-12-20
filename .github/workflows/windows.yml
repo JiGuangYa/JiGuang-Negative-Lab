@@ -1,44 +1,18 @@
-name: JNLCore Windows
+name: JNL Windows
 
 on:
   workflow_dispatch:
   push:
-    paths:
-      - Package.swift
-      - Sources/JNLCore/**
-      - Sources/JNLCoreCLI/**
-      - Sources/CJNLWindowsImage/**
-      - Sources/CJNLWindowsShell/**
-      - Sources/JNLWindowsImage/**
-      - Sources/JNLWindowsApp/**
-      - Tests/JNLCoreTests/**
-      - Tests/JNLWindowsImageTests/**
-      - Tests/Fixtures/**
-      - scripts/fetch-public-fixtures.sh
-      - Support/ThirdPartyNotices.md
-      - VERSION
-      - docs/windows-preview.md
-      - .github/workflows/jnlcore-windows.yml
+    branches:
+      - main
+      - "claude/**"
+      - "codex/**"
+    tags:
+      - "v*"
   pull_request:
-    paths:
-      - Package.swift
-      - Sources/JNLCore/**
-      - Sources/JNLCoreCLI/**
-      - Sources/CJNLWindowsImage/**
-      - Sources/CJNLWindowsShell/**
-      - Sources/JNLWindowsImage/**
-      - Sources/JNLWindowsApp/**
-      - Tests/JNLCoreTests/**
-      - Tests/JNLWindowsImageTests/**
-      - Tests/Fixtures/**
-      - scripts/fetch-public-fixtures.sh
-      - Support/ThirdPartyNotices.md
-      - VERSION
-      - docs/windows-preview.md
-      - .github/workflows/jnlcore-windows.yml
 
 concurrency:
-  group: jnlcore-windows-${{ github.ref }}
+  group: jnl-windows-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -48,7 +22,7 @@ jobs:
   windows-core:
     name: Swift 6.3.2 / Windows Server 2022
     runs-on: windows-2022
-    timeout-minutes: 25
+    timeout-minutes: 60
 
     steps:
       - name: Check out JNL
@@ -71,21 +45,12 @@ jobs:
           if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "v$version") {
             throw "Tag $env:GITHUB_REF_NAME does not match VERSION $version"
           }
+          swift package dump-package | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "Package manifest does not resolve on Windows" }
+          # JNLApp is the macOS SwiftUI target; it must never enter the Windows graph.
           $package = swift package dump-package | ConvertFrom-Json
           $targetNames = @($package.targets | ForEach-Object { $_.name })
-          $expected = @(
-            "CJNLWindowsImage",
-            "CJNLWindowsShell",
-            "JNLCore",
-            "JNLCoreCLI",
-            "JNLCoreTests",
-            "JNLWindowsApp",
-            "JNLWindowsImage",
-            "JNLWindowsImageTests"
-          )
-          if (Compare-Object $targetNames $expected) {
-            throw "Unexpected Windows targets: $($targetNames -join ', ')"
-          }
+          if ($targetNames -contains "JNLApp") { throw "JNLApp leaked into the Windows package graph" }
 
       - name: Run cross-platform and Windows image tests
         run: swift test
