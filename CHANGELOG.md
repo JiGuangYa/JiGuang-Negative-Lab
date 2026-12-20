@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Windows：新增双语 JNL Glass 工作区、五页检查器、分帧和导出队列。现阶段使用内存模拟图库验证操作流程，并加入跨平台功能清单和界面测试。
+
 ## 0.24.0 — 2026-12-19
 
 评审报告见 [docs/reviews/2026-12-19-zoom-export-memory-benchmark-review.md](docs/reviews/2026-12-19-zoom-export-memory-benchmark-review.md)。
