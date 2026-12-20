@@ -334,7 +334,7 @@ struct ExportFile {
         let id: UUID
 
         init(_ id: UUID) throws {
-            guard Self.active.withLock({ $0.insert(id).inserted }) else { throw CocoaError(.fileWriteFileExists) }
+            guard Self.active.withLock({ $0.insert(id).inserted }) else { throw POSIXError(.EEXIST) }
             self.id = id
         }
 

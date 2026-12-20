@@ -5,7 +5,7 @@ import JNLCore
 
 package extension LibraryStore {
     var builtInFilmStripTemplates: [FilmStripTemplate] {
-        FilmStripTemplateCatalog.builtIn
+        StudioOptions.stripTemplates
     }
 
     var allFilmStripTemplates: [FilmStripTemplate] {

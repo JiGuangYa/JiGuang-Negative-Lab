@@ -125,3 +125,80 @@ package extension LibraryStore {
         }
     }
 }
+
+package struct CropDrag {
+    let crop: FrameCrop
+    let handle: CropHandle?
+    let inside: Bool
+}
+
+package extension LibraryStore {
+    /// The crop as it will render: fitted to this picture's exact aspect.
+    var currentCrop: FrameCrop {
+        let frameAspect = cropFrameAspect
+        var crop = selectedAsset?.adjustments.crop
+            ?? FrameCrop(aspect: .free, orientation: .matching(aspect: frameAspect))
+        crop.rect = crop.resolvedRect(frameAspect: frameAspect)
+        return crop
+    }
+
+    func cropSizeLabel(for crop: FrameCrop) -> String {
+        guard let frame = cropFramePixelSize else { return crop.aspect.title }
+        let rect = crop.resolvedRect(frameAspect: cropFrameAspect)
+        let width = Int((Double(frame.width) * rect.width).rounded())
+        let height = Int((Double(frame.height) * rect.height).rounded())
+        return "\(crop.aspect.title) · \(width) × \(height)"
+    }
+
+    func cropHandle(at point: CGPoint, rect: CGRect) -> CropHandle? {
+        let reach: CGFloat = 16
+        var best: (handle: CropHandle, distance: CGFloat)?
+        for handle in CropHandle.allCases {
+            let unit = handle.unitPosition
+            let position = CGPoint(x: rect.studioMinX + rect.size.width * CGFloat(unit.x), y: rect.studioMinY + rect.size.height * CGFloat(unit.y))
+            let distance = hypot(point.x - position.x, point.y - position.y)
+            // Corners win ties so small crops stay resizable.
+            let adjusted = handle.isCorner ? distance - 4 : distance
+            if adjusted <= reach, adjusted < (best?.distance ?? .infinity) {
+                best = (handle, adjusted)
+            }
+        }
+        if let best { return best.handle }
+        let edgeReach: CGFloat = 8
+        if point.y >= rect.studioMinY, point.y <= rect.studioMaxY {
+            if abs(point.x - rect.studioMinX) <= edgeReach { return .left }
+            if abs(point.x - rect.studioMaxX) <= edgeReach { return .right }
+        }
+        if point.x >= rect.studioMinX, point.x <= rect.studioMaxX {
+            if abs(point.y - rect.studioMinY) <= edgeReach { return .top }
+            if abs(point.y - rect.studioMaxY) <= edgeReach { return .bottom }
+        }
+        return nil
+    }
+
+    func cropDrag(at point: CGPoint, rect: CGRect) -> CropDrag {
+        let inside = point.x >= rect.studioMinX && point.x < rect.studioMaxX
+            && point.y >= rect.studioMinY && point.y < rect.studioMaxY
+        return CropDrag(crop: currentCrop, handle: cropHandle(at: point, rect: rect), inside: inside)
+    }
+
+    func dragCrop(_ origin: CropDrag, translation: CGSize, canvas: CGSize) {
+        let start = origin.crop
+        let width = max(canvas.width, 1)
+        let height = max(canvas.height, 1)
+        if let handle = origin.handle {
+            let unit = handle.unitPosition
+            let origin = start.rect
+            let point = NormalizedPoint(
+                x: origin.x + origin.width * unit.x + Double(translation.width / width),
+                y: origin.y + origin.height * unit.y + Double(translation.height / height)
+            )
+            setCrop(start.resizing(from: origin, handle: handle, to: point, frameAspect: cropFrameAspect))
+        } else if origin.inside {
+            setCrop(start.moved(
+                dx: Double(translation.width / width),
+                dy: Double(translation.height / height)
+            ))
+        }
+    }
+}

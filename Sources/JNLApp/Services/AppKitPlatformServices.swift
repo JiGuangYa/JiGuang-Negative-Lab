@@ -25,6 +25,11 @@ final class AppKitPlatformServices: StudioPlatformServices {
         let field = request.initialText.map { NSTextField(string: $0) }
         field?.frame = NSRect(x: 0, y: 0, width: request.kind == .renameRoll ? 280 : 300, height: 24)
         alert.accessoryView = field
+        if request.kind == .quitWithoutSaving || request.kind == .quitReadOnly {
+            alert.addButton(withTitle: request.cancel)
+            alert.addButton(withTitle: request.accept)
+            return alert.runModal() == .alertSecondButtonReturn ? "" : nil
+        }
         alert.addButton(withTitle: request.accept)
         alert.addButton(withTitle: request.cancel)
         guard alert.runModal() == .alertFirstButtonReturn else { return nil }

@@ -10,7 +10,7 @@ package extension LibraryStore {
     }
 
     var filmStockProfiles: [FilmStockProfile] {
-        FilmStockProfileCatalog.builtIn
+        StudioOptions.filmStocks
     }
 
     func setRAWOrientationPolicy(_ policy: RAWOrientationPolicy, for rollID: UUID) {

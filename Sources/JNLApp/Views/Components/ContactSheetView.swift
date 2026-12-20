@@ -145,7 +145,7 @@ struct ContactSheetView: View {
                 store.toggleFavoriteForSelection()
             }
             Menu("评分") {
-                ForEach(0...5, id: \.self) { value in
+                ForEach(StudioOptions.ratings, id: \.self) { value in
                     Button(value == 0 ? "无评分" : String(repeating: "★", count: value)) {
                         ensureSelected(asset)
                         store.setRating(value)
@@ -153,7 +153,7 @@ struct ContactSheetView: View {
                 }
             }
             Menu("色标") {
-                ForEach(FilmColorLabel.allCases) { label in
+                ForEach(StudioOptions.colorLabels) { label in
                     Button {
                         ensureSelected(asset)
                         store.setColorLabel(label)
@@ -227,18 +227,18 @@ struct ContactSheetView: View {
         return Menu {
             Picker("最低评分", selection: $store.libraryFilter.minimumRating) {
                 Text("不限评分").tag(0)
-                ForEach(1...5, id: \.self) { value in
+                ForEach(StudioOptions.minimumRatings, id: \.self) { value in
                     Text("≥ " + String(repeating: "★", count: value)).tag(value)
                 }
             }
             Picker("色标", selection: $store.libraryFilter.colorLabel) {
                 Text("不限色标").tag(FilmColorLabel?.none)
-                ForEach(FilmColorLabel.allCases) { label in
+                ForEach(StudioOptions.colorLabels) { label in
                     Text(label.title).tag(FilmColorLabel?.some(label))
                 }
             }
             Picker("显影状态", selection: $store.libraryFilter.developmentState) {
-                ForEach(DevelopmentStateFilter.allCases) { state in
+                ForEach(StudioOptions.developmentStates) { state in
                     Text(state.title).tag(state)
                 }
             }
@@ -262,7 +262,7 @@ struct ContactSheetView: View {
         @Bindable var store = store
         return Menu {
             Picker("排序", selection: $store.sortOrder) {
-                ForEach(AssetSortOrder.allCases) { order in
+                ForEach(StudioOptions.sortOrders) { order in
                     Text(order.title).tag(order)
                 }
             }

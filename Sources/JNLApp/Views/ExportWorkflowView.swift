@@ -27,34 +27,34 @@ struct ExportSetupView: View {
                     }
 
                     Picker("格式", selection: $store.exportRecipe.format) {
-                        ForEach(ExportFileFormat.allCases) { format in
+                        ForEach(StudioOptions.formats) { format in
                             Text(format.title).tag(format)
                         }
                     }
                     .pickerStyle(.segmented)
-                    .onChange(of: store.exportRecipe.format) { _, format in
-                        if format == .jpeg { store.exportRecipe.bitDepth = .eight }
+                    .onChange(of: store.exportRecipe.format) { _, _ in
+                        store.exportRecipe.applyFormatConstraints()
                     }
 
                     Picker("位深", selection: $store.exportRecipe.bitDepth) {
-                        ForEach(ExportBitDepth.allCases) { depth in
+                        ForEach(StudioOptions.bitDepths) { depth in
                             Text(depth.title).tag(depth)
                         }
                     }
-                    .disabled(store.exportRecipe.format == .jpeg)
+                    .disabled(!store.exportRecipe.allowsDepthSelection)
 
                     Picker("输出色域", selection: $store.exportRecipe.colorSpace) {
-                        ForEach(ExportColorSpace.allCases) { colorSpace in
+                        ForEach(StudioOptions.colorSpaces) { colorSpace in
                             Text(colorSpace.title).tag(colorSpace)
                         }
                     }
 
-                    if store.exportRecipe.format == .jpeg {
+                    if store.exportRecipe.usesJPEGQuality {
                         LabeledContent("JPEG 品质") {
                             HStack(spacing: 10) {
-                                Slider(value: $store.exportRecipe.jpegQuality, in: 0.5...1, step: 0.01)
+                                Slider(value: $store.exportRecipe.jpegQuality, in: StudioOptions.quality, step: StudioOptions.qualityStep)
                                     .frame(width: 180)
-                                Text("\(Int((store.exportRecipe.jpegQuality * 100).rounded()))%")
+                                Text(store.exportRecipe.qualityText)
                                     .font(.system(.body, design: .rounded))
                                     .monospacedDigit()
                                     .frame(width: 42, alignment: .trailing)
@@ -64,7 +64,7 @@ struct ExportSetupView: View {
 
                     Picker("输出尺寸", selection: $store.exportRecipe.maxLongEdge) {
                         Text("原始尺寸").tag(Int?.none)
-                        ForEach(ExportRecipe.longEdgePresets, id: \.self) { edge in
+                        ForEach(StudioOptions.longEdges, id: \.self) { edge in
                             Text("长边 \(edge) px").tag(Int?.some(edge))
                         }
                     }
@@ -79,17 +79,12 @@ struct ExportSetupView: View {
                 }
 
                 Section("文件名") {
-                    TextField("命名模板", text: Binding(
-                        get: { store.exportRecipe.filenameTemplate ?? "" },
-                        set: { store.exportRecipe.filenameTemplate = $0.isEmpty ? nil : $0 }
-                    ), prompt: Text("留空则使用原文件名"))
+                    TextField("命名模板", text: $store.exportRecipe.editableTemplate, prompt: Text("留空则使用原文件名"))
                     .font(.body.monospaced())
                     HStack(spacing: 6) {
-                        ForEach(ExportFilenameTemplate.tokens, id: \.key) { token in
+                        ForEach(StudioOptions.namingTokens, id: \.key) { token in
                             Button(token.title) {
-                                let current = store.exportRecipe.filenameTemplate ?? ""
-                                let separator = current.isEmpty || current.hasSuffix("-") || current.hasSuffix("_") ? "" : "-"
-                                store.exportRecipe.filenameTemplate = current + separator + "{\(token.key)}"
+                                store.exportRecipe.appendToken(token.key)
                             }
                             .help("插入 {\(token.key)}")
                         }
@@ -144,11 +139,11 @@ struct ExportSetupView: View {
                 }
                 .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
-                .disabled(store.exportDestinationFolder == nil || store.exportDraftAssetCount == 0)
+                .disabled(!store.canEnqueueExportDraft)
             }
             .padding(16)
         }
-        .frame(width: 600, height: store.exportRecipe.format == .jpeg ? 780 : 740)
+        .frame(width: 600, height: store.exportRecipe.usesJPEGQuality ? 780 : 740)
         .background(.ultraThinMaterial)
     }
 

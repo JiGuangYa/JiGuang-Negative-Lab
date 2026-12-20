@@ -769,7 +769,7 @@ struct FilmPreviewView: View {
     @ViewBuilder
     private var cropControls: some View {
         Menu {
-            ForEach(CropAspectPreset.allCases) { preset in
+            ForEach(StudioOptions.cropRatios) { preset in
                 Button {
                     store.setCropAspect(preset)
                 } label: {
@@ -990,7 +990,7 @@ struct FilmPreviewView: View {
     private var colorLabelMenu: some View {
         let current = store.selectionColorLabel ?? .none
         return Menu {
-            ForEach(FilmColorLabel.allCases) { label in
+            ForEach(StudioOptions.colorLabels) { label in
                 Button {
                     store.setColorLabel(label)
                 } label: {
@@ -1561,14 +1561,8 @@ private struct CropOverlay: View {
     let canvas: CGSize
     @GestureState private var drag: JNLStudio.DragSession<CropDrag>?
 
-    private struct CropDrag {
-        let crop: FrameCrop
-        let handle: CropHandle?
-        let inside: Bool
-    }
-
     var body: some View {
-        let crop = currentCrop
+        let crop = store.currentCrop
         let rect = CGRect(
             x: crop.rect.x * canvas.width,
             y: crop.rect.y * canvas.height,
@@ -1618,7 +1612,7 @@ private struct CropOverlay: View {
             }
             .allowsHitTesting(false)
 
-            Text(sizeLabel(for: crop))
+            Text(store.cropSizeLabel(for: crop))
                 .font(.system(size: 10, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(.white)
@@ -1637,77 +1631,17 @@ private struct CropOverlay: View {
         .simultaneousGesture(TapGesture(count: 2).onEnded { store.finishSpatialEditing() })
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("裁剪框")
-        .accessibilityValue(sizeLabel(for: crop))
+        .accessibilityValue(store.cropSizeLabel(for: crop))
         .accessibilityHint("拖动四角或四边调整，拖动框内移动")
         .help("拖动四角或四边调整，拖动框内移动；双击或 ⏎ 完成")
-    }
-
-    /// The crop as it will render: fitted to this picture's exact aspect.
-    private var currentCrop: FrameCrop {
-        let frameAspect = store.cropFrameAspect
-        var crop = store.selectedAsset?.adjustments.crop
-            ?? FrameCrop(aspect: .free, orientation: .matching(aspect: frameAspect))
-        crop.rect = crop.resolvedRect(frameAspect: frameAspect)
-        return crop
-    }
-
-    private func sizeLabel(for crop: FrameCrop) -> String {
-        guard let frame = store.cropFramePixelSize else { return crop.aspect.title }
-        let rect = crop.resolvedRect(frameAspect: store.cropFrameAspect)
-        let width = Int((Double(frame.width) * rect.width).rounded())
-        let height = Int((Double(frame.height) * rect.height).rounded())
-        return "\(crop.aspect.title) · \(width) × \(height)"
-    }
-
-    private func handle(at point: CGPoint, rect: CGRect) -> CropHandle? {
-        let reach: CGFloat = 16
-        var best: (handle: CropHandle, distance: CGFloat)?
-        for handle in CropHandle.allCases {
-            let unit = handle.unitPosition
-            let position = CGPoint(x: rect.minX + rect.width * unit.x, y: rect.minY + rect.height * unit.y)
-            let distance = hypot(point.x - position.x, point.y - position.y)
-            // Corners win ties so small crops stay resizable.
-            let adjusted = handle.isCorner ? distance - 4 : distance
-            if adjusted <= reach, adjusted < (best?.distance ?? .infinity) {
-                best = (handle, adjusted)
-            }
-        }
-        if let best { return best.handle }
-        let edgeReach: CGFloat = 8
-        if point.y >= rect.minY, point.y <= rect.maxY {
-            if abs(point.x - rect.minX) <= edgeReach { return .left }
-            if abs(point.x - rect.maxX) <= edgeReach { return .right }
-        }
-        if point.x >= rect.minX, point.x <= rect.maxX {
-            if abs(point.y - rect.minY) <= edgeReach { return .top }
-            if abs(point.y - rect.maxY) <= edgeReach { return .bottom }
-        }
-        return nil
     }
 
     private func dragGesture(rect: CGRect) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .editing($drag, in: store, startingAt: { value in
-                CropDrag(crop: currentCrop, handle: handle(at: value.startLocation, rect: rect),
-                         inside: rect.contains(value.startLocation))
+                store.cropDrag(at: value.startLocation, rect: rect)
             }) { value, origin in
-                let start = origin.crop
-                let width = max(canvas.width, 1)
-                let height = max(canvas.height, 1)
-                if let handle = origin.handle {
-                    let unit = handle.unitPosition
-                    let origin = start.rect
-                    let point = NormalizedPoint(
-                        x: origin.x + origin.width * unit.x + Double(value.translation.width / width),
-                        y: origin.y + origin.height * unit.y + Double(value.translation.height / height)
-                    )
-                    store.setCrop(start.resizing(from: origin, handle: handle, to: point, frameAspect: store.cropFrameAspect))
-                } else if origin.inside {
-                    store.setCrop(start.moved(
-                        dx: Double(value.translation.width / width),
-                        dy: Double(value.translation.height / height)
-                    ))
-                }
+                store.dragCrop(origin, translation: value.translation, canvas: canvas)
             }
     }
 }

@@ -102,25 +102,25 @@ private struct ExportSettingsView: View {
                     get: { store.exportRecipe.format },
                     set: { store.exportRecipe.format = $0; store.exportRecipe = store.exportRecipe.normalized }
                 )) {
-                    ForEach(ExportFileFormat.allCases) { format in
+                    ForEach(StudioOptions.formats) { format in
                         Text(format.title).tag(format)
                     }
                 }
                 .pickerStyle(.segmented)
                 Picker("位深", selection: $store.exportRecipe.bitDepth) {
-                    ForEach(ExportBitDepth.allCases) { depth in
+                    ForEach(StudioOptions.bitDepths) { depth in
                         Text(depth.title).tag(depth)
                     }
                 }
-                .disabled(store.exportRecipe.format == .jpeg)
+                .disabled(!store.exportRecipe.allowsDepthSelection)
                 Picker("输出色域", selection: $store.exportRecipe.colorSpace) {
-                    ForEach(ExportColorSpace.allCases) { space in
+                    ForEach(StudioOptions.colorSpaces) { space in
                         Text(space.title).tag(space)
                     }
                 }
                 Picker("输出尺寸", selection: $store.exportRecipe.maxLongEdge) {
                     Text("原始尺寸").tag(Int?.none)
-                    ForEach(ExportRecipe.longEdgePresets, id: \.self) { edge in
+                    ForEach(StudioOptions.longEdges, id: \.self) { edge in
                         Text("长边 \(edge) px").tag(Int?.some(edge))
                     }
                 }
@@ -128,10 +128,7 @@ private struct ExportSettingsView: View {
                     get: { store.exportRecipe.resolvedEmbedsMetadata },
                     set: { store.exportRecipe.embedsMetadata = $0 }
                 ))
-                TextField("命名模板", text: Binding(
-                    get: { store.exportRecipe.filenameTemplate ?? "" },
-                    set: { store.exportRecipe.filenameTemplate = $0.isEmpty ? nil : $0 }
-                ), prompt: Text("{name}"))
+                TextField("命名模板", text: $store.exportRecipe.editableTemplate, prompt: Text("{name}"))
                 LabeledContent("摘要", value: store.exportRecipe.summary)
                 Text("模板可用 {name} {roll} {stock} {seq} {date} {rating}。导出设置会在下次导出时沿用，并随每个队列任务独立保存。")
                     .font(.caption)

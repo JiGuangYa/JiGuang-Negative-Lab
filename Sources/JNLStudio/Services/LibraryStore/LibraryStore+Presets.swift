@@ -5,7 +5,7 @@ import JNLCore
 
 package extension LibraryStore {
     var builtInDevelopmentPresets: [DevelopmentPreset] {
-        DevelopmentPresetCatalog.builtIn
+        StudioOptions.builtInPresets
     }
 
     var allDevelopmentPresets: [DevelopmentPreset] {

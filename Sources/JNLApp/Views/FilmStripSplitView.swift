@@ -13,12 +13,11 @@ struct FilmStripSplitView: View {
     }
 
     private var canCommit: Bool {
-        FilmStripLayout.isUsable(state.frames, axis: state.axis)
+        state.canCommit
     }
 
     private var activeTemplate: FilmStripTemplate? {
-        guard let id = state.activeTemplateID else { return nil }
-        return store.allFilmStripTemplates.first(where: { $0.id == id })
+        state.activeTemplate(in: store.allFilmStripTemplates)
     }
 
     private var activeTemplateName: String? { activeTemplate?.name }
@@ -292,7 +291,7 @@ struct FilmStripSplitView: View {
                 Spacer()
                 Stepper(
                     value: Binding(get: { state.frameCount }, set: { state.setFrameCount($0) }),
-                    in: 2...24
+                    in: StudioOptions.stripCounts
                 ) {
                     Text("\(state.frameCount)")
                         .font(.system(size: 12, weight: .semibold, design: .monospaced))
@@ -303,10 +302,10 @@ struct FilmStripSplitView: View {
                     .frame(width: 38, alignment: .trailing)
             }
 
-            equalLayoutSlider("起始留边", keyPath: \.leadingInset, range: 0...0.18)
-            equalLayoutSlider("结尾留边", keyPath: \.trailingInset, range: 0...0.18)
-            equalLayoutSlider("横向留边", keyPath: \.crossInset, range: 0...0.16)
-            equalLayoutSlider("帧间隔", keyPath: \.gap, range: 0...0.08)
+            equalLayoutSlider("起始留边", keyPath: \.leadingInset, range: StudioOptions.stripInsets)
+            equalLayoutSlider("结尾留边", keyPath: \.trailingInset, range: StudioOptions.stripInsets)
+            equalLayoutSlider("横向留边", keyPath: \.crossInset, range: StudioOptions.stripCrossInsets)
+            equalLayoutSlider("帧间隔", keyPath: \.gap, range: StudioOptions.stripGaps)
         }
     }
 

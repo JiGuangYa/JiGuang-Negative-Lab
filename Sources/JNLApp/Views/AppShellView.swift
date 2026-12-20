@@ -366,7 +366,7 @@ private struct LibraryKeyboardShortcuts: ViewModifier {
             return true
         case "6", "7", "8", "9":
             guard canMark,
-                  let label = FilmColorLabel.allCases.first(where: { $0.keyboardDigit == key })
+                  let label = StudioOptions.colorLabels.first(where: { $0.keyboardDigit == key })
             else { return false }
             store.setColorLabel(label)
             Self.advance(to: next, store)

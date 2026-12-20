@@ -5,6 +5,13 @@ import SwiftUI
 
 @MainActor
 final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
+    // Background UI smoke tests use a disposable defaults suite and must
+    // neither take focus nor check the production update feed.
+    static var isBackgroundDiagnostic: Bool {
+        let env = ProcessInfo.processInfo.environment
+        return env["JNL_BACKGROUND_DIAGNOSTIC"] == "1" && env["JNL_DEFAULTS_SUITE"] != nil
+    }
+
     /// Set by the app once the shared store exists.
     weak var store: LibraryStore?
     weak var updater: UpdateController?
@@ -20,7 +27,7 @@ final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
-        NSApp.activate()
+        if !Self.isBackgroundDiagnostic { NSApp.activate() }
     }
 
     /// Finder "Open With", Dock drops and `open -a` import the files as a roll.
@@ -59,24 +66,7 @@ final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let store else { return .terminateNow }
-        guard store.flushPendingSave() else {
-            let alert = NSAlert()
-            alert.messageText = "部分修改未能保存"
-            alert.informativeText = "仍要退出可能丢失对图库、显影预设、LUT 目录或分帧模板的修改。导出队列中的新任务可能丢失，已取消或完成的任务也可能再次导出。原片不受影响。建议取消退出，检查磁盘空间和文件夹写入权限后再试。"
-            alert.alertStyle = .warning
-            alert.addButton(withTitle: "取消")
-            alert.addButton(withTitle: "仍要退出")
-            return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
-        }
-        guard store.isLibraryWriteProtected, store.hasUnsavedReadOnlyChanges else { return .terminateNow }
-        let alert = NSAlert()
-        alert.messageText = "图库处于只读状态"
-        alert.informativeText = store.libraryLockMessage
-            ?? "原图库文件无法读取，本次会话中的导入和修改不会保存。可以先“恢复图库…”从备份恢复或开始新图库。"
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "取消")
-        alert.addButton(withTitle: "仍要退出")
-        return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
+        return store.confirmTermination() ? .terminateNow : .terminateCancel
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -112,7 +102,7 @@ struct JiGuangNegativeLabApp: App {
                     appDelegate.attach(store)
                     appDelegate.updater = updater
                     updater.isBusy = { [weak store = store] in store?.blocksUpdateRestart ?? false }
-                    updater.start()
+                    if !JNLApplicationDelegate.isBackgroundDiagnostic { updater.start() }
                 }
         }
         .defaultSize(width: 1_440, height: 900)
@@ -268,7 +258,7 @@ private struct LibraryCommands: Commands {
             Divider()
 
             Menu("评分") {
-                ForEach(0...5, id: \.self) { value in
+                ForEach(StudioOptions.ratings, id: \.self) { value in
                     Button(value == 0 ? "无评分（0）" : String(repeating: "★", count: value) + "（\(value)）") {
                         store.setRating(value)
                     }
@@ -277,7 +267,7 @@ private struct LibraryCommands: Commands {
             .disabled(!canMark)
 
             Menu("色标") {
-                ForEach(FilmColorLabel.allCases) { label in
+                ForEach(StudioOptions.colorLabels) { label in
                     Button(label.keyboardDigit.map { "\(label.title)（\(String($0))）" } ?? label.title) {
                         store.setColorLabel(label)
                     }
@@ -522,7 +512,7 @@ private struct LibraryCommands: Commands {
             .disabled((!store.canEditCrop && store.spatialEditingMode != .crop) || store.isBatchRunning)
 
             Menu("裁剪比例") {
-                ForEach(CropAspectPreset.allCases) { preset in
+                ForEach(StudioOptions.cropRatios) { preset in
                     Button(preset.title) {
                         store.setCropAspect(preset)
                     }

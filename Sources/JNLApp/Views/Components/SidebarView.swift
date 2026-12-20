@@ -129,7 +129,7 @@ struct SidebarView: View {
             Button("导入照片到本卷…") { store.importWithPanel(into: roll.id) }
                 .disabled(store.isBatchRunning)
             Menu("RAW 方向") {
-                ForEach(RAWOrientationPolicy.allCases, id: \.self) { policy in
+                ForEach(StudioOptions.orientationPolicies, id: \.self) { policy in
                     Button {
                         store.setRAWOrientationPolicy(policy, for: roll.id)
                     } label: {

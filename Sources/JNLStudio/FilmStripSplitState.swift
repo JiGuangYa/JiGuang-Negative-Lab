@@ -80,7 +80,8 @@ package final class FilmStripSplitState {
     }
 
     package func setFrameCount(_ value: Int) {
-        frameCount = min(24, max(2, value))
+        let counts = StudioOptions.stripCounts
+        frameCount = min(counts.upperBound, max(counts.lowerBound, value))
         mode = .manual
         activeTemplateID = nil
         selectedFrameNumber = min(selectedFrameNumber, frameCount)
@@ -143,5 +144,14 @@ package final class FilmStripSplitState {
             crossInset: crossInset,
             gap: gap
         )
+    }
+}
+
+package extension FilmStripSplitState {
+    var canCommit: Bool { FilmStripLayout.isUsable(frames, axis: axis) }
+
+    func activeTemplate(in templates: [FilmStripTemplate]) -> FilmStripTemplate? {
+        guard let id = activeTemplateID else { return nil }
+        return templates.first { $0.id == id }
     }
 }

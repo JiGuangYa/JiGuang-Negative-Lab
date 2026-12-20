@@ -142,7 +142,7 @@ struct StarRatingControl: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(1...5, id: \.self) { value in
+            ForEach(StudioOptions.minimumRatings, id: \.self) { value in
                 Button {
                     setRating(rating == value ? 0 : value)
                 } label: {
