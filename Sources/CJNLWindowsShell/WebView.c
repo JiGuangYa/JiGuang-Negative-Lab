@@ -318,13 +318,13 @@ HRESULT start_browser(void) {
     if (!length || length >= ARRAYSIZE(folder)-32) return E_FAIL;
     WCHAR *base = wcsrchr(folder, L'\\');
     if (!base) return E_FAIL;
-    wcscpy(base, L"\\ui\\index.html");
+    wcscpy_s(base, ARRAYSIZE(folder) - (base - folder), L"\\ui\\index.html");
     BOOL hasUI = GetFileAttributesW(folder) != INVALID_FILE_ATTRIBUTES;
     if (!hasUI && shell.mode == NORMAL) {
         fail(L"Missing ui\\index.html. Install the complete application.", HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND));
         return E_FAIL;
     }
-    wcscpy(base, L"\\ui");
+    wcscpy_s(base, ARRAYSIZE(folder) - (base - folder), L"\\ui");
     page = shell.mode == SELF_TEST ? ORIGIN L"jnl-bridge-test.html" :
         shell.mode == NORMAL ? ORIGIN L"index.html" :
         hasUI ? ORIGIN L"index.html?mock=1" : ORIGIN L"jnl-bridge-test.html?mock=1";

@@ -94,7 +94,7 @@ int32_t jnl_reveal(LPCWSTR path) {
     HRESULT hr = SHParseDisplayName(path, NULL, &pidl, 0, NULL);
     if (SUCCEEDED(hr)) {
         hr = SHOpenFolderAndSelectItems(pidl, 0, NULL, 0);
-        CoTaskMemFree(pidl);
+        CoTaskMemFree((void *)pidl);
     }
     return hr;
 }
