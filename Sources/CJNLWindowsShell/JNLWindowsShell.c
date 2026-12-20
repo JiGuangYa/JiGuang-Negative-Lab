@@ -54,8 +54,11 @@ void apply_theme(void) {
     }
     BOOL mica = shell.integrated && useMaterial && SUCCEEDED(hr);
     MARGINS margins = mica ? (MARGINS){-1, -1, -1, -1} : (MARGINS){0};
-    if (!mica && shell.overlay && !shell.fullscreen)
-        margins.cyTopHeight = MulDiv(32, GetDpiForWindow(shell.hwnd), 96);
+    if (shell.overlay && !shell.fullscreen) {
+        // A full negative extension hides caption buttons on some DWM
+        // builds. Reserve an explicit caption band for extended layouts.
+        margins = (MARGINS){0, 0, MulDiv(36, GetDpiForWindow(shell.hwnd), 96), 0};
+    }
     if (FAILED(DwmExtendFrameIntoClientArea(shell.hwnd, &margins))) mica = FALSE;
     shell.theme = (JNLTheme){shell.theme.mode, dark, high, transparent, animations, mica, shell.fullscreen, accent & 0xffffff};
     InvalidateRect(shell.hwnd, NULL, TRUE);
@@ -177,11 +180,14 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         // owns the original caption controls, including HTMAXBUTTON and Snap.
         if (msg == WM_NCCALCSIZE && wp) {
             RECT *client = &((NCCALCSIZE_PARAMS *)lp)->rgrc[0];
-            LONG top = client->top;
-            DefWindowProcW(hwnd, msg, wp, lp);
             UINT dpi = GetDpiForWindow(hwnd);
-            client->top = top + (IsZoomed(hwnd) ? GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi)
-                + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi) : 1);
+            int pad = GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+            int x = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + pad;
+            int y = GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + pad;
+            client->left += x;
+            client->right -= x;
+            client->bottom -= y;
+            client->top += IsZoomed(hwnd) ? y : 1;
             return 0;
         }
         LRESULT result;

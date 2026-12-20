@@ -340,6 +340,13 @@ static HRESULT configure(void) {
             L"chrome.webview.addEventListener('message',({data:d})=>{if(d.event==='host.themeChanged')"
             L"document.documentElement.style.setProperty('--jnl-caption-inset',d.payload.fullscreen?'0px':'144px')})"
             L"});");
+    } else if (workspace) {
+        // The standard caption already shows the app icon and title.
+        wcscat_s(script, ARRAYSIZE(script),
+            L"if(window===top) addEventListener('DOMContentLoaded',()=>{"
+            L"const s=document.createElement('style');"
+            L"s.textContent='header > :has(> [data-feature=\"shell.menu\"]) > :is(img:first-child,strong:nth-child(2))"
+            L"{display:none}'; document.head.append(s)});");
     }
     return web->lpVtbl->AddScriptToExecuteOnDocumentCreated(web, script, &scriptReady);
 }
