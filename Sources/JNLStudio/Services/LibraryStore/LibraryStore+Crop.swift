@@ -156,7 +156,9 @@ package extension LibraryStore {
         for handle in CropHandle.allCases {
             let unit = handle.unitPosition
             let position = CGPoint(x: rect.studioMinX + rect.size.width * CGFloat(unit.x), y: rect.studioMinY + rect.size.height * CGFloat(unit.y))
-            let distance = hypot(point.x - position.x, point.y - position.y)
+            // Foundation-only builds have no CGFloat overload of hypot, so the
+            // Double result is converted back explicitly for every toolchain.
+            let distance = CGFloat(hypot(Double(point.x - position.x), Double(point.y - position.y)))
             // Corners win ties so small crops stay resizable.
             let adjusted = handle.isCorner ? distance - 4 : distance
             if adjusted <= reach, adjusted < (best?.distance ?? .infinity) {
