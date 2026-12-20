@@ -103,10 +103,15 @@ import UniformTypeIdentifiers
                     let url = dir.appendingPathComponent(file)
                     let (image, tags) = try WindowsImageDecoder.decode(url: url, maxDimension: nil)
                     print(file, tags)
-                    try save(patches(image), out.appendingPathComponent(file + ".bin"))
+                    let grid = patches(image)
+                    guard grid.contains(where: { max($0.x, $0.y, $0.z) > 0.01 }) else {
+                        throw RenderError.invalidImage
+                    }
+                    try save(grid, out.appendingPathComponent(file + ".bin"))
                     try save(developed(image), out.appendingPathComponent(file + ".positive"))
                     let (draft, _) = try WindowsImageDecoder.decode(url: url, maxDimension: 800)
-                    guard max(draft.width, draft.height) == 800 else { throw RenderError.invalidImage }
+                    guard max(draft.width, draft.height) == 800,
+                          draft.pixels.contains(where: { max($0.x, $0.y, $0.z) > 0.01 }) else { throw RenderError.invalidImage }
                 } catch {
                     print(file, "FAIL", error)
                     failures += 1
