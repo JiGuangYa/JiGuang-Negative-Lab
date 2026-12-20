@@ -494,6 +494,9 @@ test('banners using offline status replay on a real Studio snapshot', async () =
       let revision = 0
       listen('message', (event) => {
         const msg = event.data
+        // Incremental changes advance the revision too. A replay at or below
+        // the store's revision would be ignored as stale.
+        if (msg.event === 'studio.delta') revision = Math.max(revision, msg.payload?.state?.revision ?? 0)
         const state = msg.event === 'studio.state' ? msg.payload : msg.result
         if (state?.update === undefined || !state.enabledCommands) return
         revision = Math.max(revision, state.revision)
