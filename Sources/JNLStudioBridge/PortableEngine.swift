@@ -142,7 +142,7 @@ package final class PortableEngine: StudioImageEngine {
         try await cache.request(asset, flat, look, reference, target)
     }
 
-    func interactive(_ asset: FilmAsset, _ flat: FlatFieldProfile?, _ look: ColorLook?,
+    package func interactive(_ asset: FilmAsset, _ flat: FlatFieldProfile?, _ look: ColorLook?,
                      _ reference: RollDensityReference?) async throws -> StudioImage {
         let input = try await request(asset, flat, look, reference, .thumbnail(longEdge: 320))
         return try Renderer.interactive(input).studioImage

@@ -146,7 +146,7 @@ package final class StudioBridge {
         }
     }
 
-    private func publish() {
+    package func publish() {
         let error = store.showingError
         store.showingError = nil
         let state = trackedSnapshot()

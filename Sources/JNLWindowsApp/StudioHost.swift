@@ -5,6 +5,7 @@ import JNLRender
 import JNLStudio
 import JNLStudioBridge
 import JNLWindowsBridge
+import JNLWindowsCodecs
 import JNLWindowsUpdate
 import Synchronization
 
