@@ -113,6 +113,43 @@ struct BridgeTests {
         }
     }
 
+    @Test func healingUsesStudioMovementAndReviewRules() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load().uuidString
+        let store = session.bridge.store
+        await store.awaitPreview()
+        let manual = HealSpot(points: [.center], source: .init(x: 0.625, y: 0.5))
+        let pending = HealSpot(points: [.center], origin: .automatic, isEnabled: false)
+        let reviewed = HealSpot(points: [.center], origin: .automatic, isEnabled: false, isPendingReview: false)
+        store.mutateSelectedAsset { $0.adjustments.healSpots = [manual, pending, reviewed] }
+        #expect(session.bridge.snapshot().healProposals == [pending.id])
+        try await session.send("command", [
+            "type": "heal", "assetID": id, "id": manual.id.uuidString,
+            "action": "properties", "values": ["opacity": 0.8]
+        ])
+        let move = try await session.send("command", [
+            "type": "heal", "assetID": id, "id": manual.id.uuidString, "action": "move",
+            "point": ["x": 0.99, "y": 0.75]
+        ])
+        #expect(move?["ok"] as? Bool == true)
+        let moved = try #require(store.selectedAsset?.adjustments.healSpots?.first)
+        #expect(moved.opacity == 0.8)
+        #expect(moved.anchor.x == 0.875 && moved.source.x == 1 && moved.source.y == 0.75)
+        try await session.send("command", ["type": "heal", "assetID": id, "action": "discard"])
+        #expect(store.selectedAsset?.adjustments.healSpots == [moved, reviewed])
+        try await session.send("command", ["type": "undo"])
+        try await session.send("command", ["type": "heal", "assetID": id, "action": "accept"])
+        #expect(store.selectedAsset?.adjustments.healSpots?.map(\.isEnabled) == [true, true, false])
+        try await session.send("command", ["type": "heal", "assetID": id, "action": "removeDetected"])
+        #expect(store.selectedAsset?.adjustments.healSpots == [moved])
+        let stale = try await session.send("command", [
+            "type": "heal", "assetID": id, "action": "remove", "id": reviewed.id.uuidString
+        ])
+        #expect(stale?["ok"] as? Bool == false)
+        #expect(store.selectedAsset?.adjustments.healSpots == [moved])
+    }
+
     @Test func latestWinsAndCoalescedUndo() async throws {
         let session = try Session()
         defer { session.cleanup() }

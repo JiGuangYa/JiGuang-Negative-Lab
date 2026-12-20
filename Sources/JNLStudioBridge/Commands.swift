@@ -113,6 +113,12 @@ extension StudioBridge {
                 s.applyColorCheckerCalibration()
             default: throw StudioError.invalid
             }
+        case .heal: try heal(read(HealCommand.self))
+        case .level:
+            let c = try read(LevelCommand.self)
+            guard c.assetID == s.selectedAssetID else { throw StudioError.invalid }
+            try run(.level)
+            s.applyStraightenLine(dx: c.dx, dy: c.dy)
         case .detect:
             let value = try read(DetectCommand.self).sensitivity
             s.dustDetectionSensitivity = min(1, max(0, value))

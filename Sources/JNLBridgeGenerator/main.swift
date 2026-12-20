@@ -35,6 +35,8 @@ private func generate() throws {
         [bounds.lowerBound, bounds.upperBound, step]
     }
     var values: [String: Any] = [
+        "spotLimit": HealSpot.maximumCount, "strokeLimit": HealSpot.maximumPathPoints,
+        "maskLimit": RadialLocalAdjustment.maximumCount, "brushDefault": HealSpot.defaultRadius,
         "controls": controls, "commands": store.commands.map { ["id": $0.id, "title": $0.titleKey] },
         "shortcutSpecs": shortcuts, "bridgeVersion": bridgeVersion,
         "sizes": options.longEdges, "labels": options.colorLabels.map { String(describing: $0) },

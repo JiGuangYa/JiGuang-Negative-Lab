@@ -18,12 +18,12 @@ import { ui, useUI, adjust, command, studioPrompt, current, currentRoll, get, ty
 import { Action } from './Action'
 import { execute, can, mark, pick, rollAction, cropFor } from './commands'
 import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge } from './design/Controls'
-import { defaults, ranges, frame, ratios, stocks } from './bridge/generated/spec'
+import { defaults, ranges, frame, ratios, stocks, brushDefault } from './bridge/generated/spec'
 import type {
   FilmAsset,
   ThreeWayColorGrading,
   CropAspectPreset,
-  HealSpot,
+  HealProperties,
   NormalizedRect,
   RadialLocalAdjustment,
 } from './bridge/generated/studio'
@@ -606,8 +606,8 @@ function Dust({ a }: Photo) {
     sensitivity = useUI((s) => s.sensitivity),
     ir = useUI((s) => s.state.metadata[a.id].mayHaveInfraredChannel),
     editing = useUI((s) => s.tool === 'healSpots')
-  const update = (v: Partial<HealSpot>, g?: string) =>
-    adjust({ healSpots: spots.map((item) => (item === h ? { ...item, ...v } : item)) }, g)
+  const update = (values: HealProperties, group?: string) =>
+    command({ type: 'heal', assetID: a.id, action: 'properties', id, values, group })
   return (
     <div data-section="healSpots">
       <Group title="dust" extra={<Badge>{spots.length}</Badge>}>
@@ -624,7 +624,7 @@ function Dust({ a }: Photo) {
           value={brush}
           logarithmic
           range={ranges.brush}
-          reset={0.012}
+          reset={brushDefault}
           change={(brush) => command({type: 'preferences', values: {brush}})}
         />
         <Pick
@@ -645,17 +645,11 @@ function Dust({ a }: Photo) {
             <div className={s.two}>
               <B
                 data-feature="heal.accept"
-                onClick={() =>
-                  adjust({
-                    healSpots: spots.map((p) =>
-                      p.isPendingReview ? { ...p, isPendingReview: false, isEnabled: true } : p,
-                    ),
-                  })
-                }
+                onClick={() => command({ type: 'heal', assetID: a.id, action: 'accept' })}
               />
               <B
                 data-feature="heal.discard"
-                onClick={() => adjust({ healSpots: spots.filter((p) => !p.isPendingReview) })}
+                onClick={() => command({ type: 'heal', assetID: a.id, action: 'discard' })}
               />
             </div>
           </>
@@ -667,7 +661,7 @@ function Dust({ a }: Photo) {
               <Check
                 data-feature="heal.enable"
                 value={h.isEnabled}
-                change={(isEnabled) => update({ isEnabled, isPendingReview: false })}
+                change={(isEnabled) => update({ isEnabled })}
               />
               <Action data-feature="heal.delete" icon={<Delete20Regular />} />
             </div>
@@ -681,7 +675,7 @@ function Dust({ a }: Photo) {
               data-feature="heal.radius"
               logarithmic
               range={ranges.radius}
-              reset={0.012}
+              reset={brushDefault}
               value={h.radius}
               change={(radius, g) => update({ radius }, g)}
             />
@@ -699,12 +693,7 @@ function Dust({ a }: Photo) {
             />
             <B
               data-feature="heal.source"
-              onClick={() =>
-                update({
-                  source: { ...h.points[0], y: h.points[0].y + (h.points[0].y > 0.5 ? -1 : 1) * 0.08 },
-                  isSourceManual: false,
-                })
-              }
+              onClick={() => command({ type: 'heal', assetID: a.id, action: 'repick', id: h.id })}
             />
           </>
         )}
@@ -712,9 +701,9 @@ function Dust({ a }: Photo) {
           <div className={s.two}>
             <B
               data-feature="heal.automatic"
-              onClick={() => adjust({ healSpots: spots.filter((p) => p.origin === 'manual') })}
+              onClick={() => command({ type: 'heal', assetID: a.id, action: 'removeDetected' })}
             />
-            <B data-feature="heal.all" onClick={() => adjust({ healSpots: [] })} />
+            <B data-feature="heal.all" onClick={() => command({ type: 'heal', assetID: a.id, action: 'clear' })} />
           </div>
         )}
         <p>{t('healHint')}</p>

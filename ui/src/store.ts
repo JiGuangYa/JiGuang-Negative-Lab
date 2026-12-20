@@ -96,6 +96,16 @@ export function receive(state: StudioState) {
   const patch: Partial<UI> = { state }
   if (state.preferences.brush !== undefined) patch.brush = state.preferences.brush
   if (state.preferences.sensitivity !== undefined) patch.sensitivity = state.preferences.sensitivity
+  if (state.healProposals) {
+    const pending = new Set(state.healProposals)
+    for (const roll of state.rolls) {
+      const selected = roll.assets.find((a) => a.id === state.selectedAssetID)
+      if (selected) {
+        for (const spot of selected.adjustments.healSpots ?? []) spot.isPendingReview = pending.has(spot.id)
+        break
+      }
+    }
+  }
   if (state.enabledCommands && prev.state.rolls) {
     // Preserve references used as render dependencies. A new JSON snapshot
     // must not invalidate every visible thumbnail and the full preview.
@@ -188,12 +198,12 @@ function flush() {
   void client.invoke('studio.command', params).catch(fail)
 }
 export function command(params: StudioCommand) {
+  if ((params.type === 'adjust' || params.type === 'heal') && params.group && get().state.enabledCommands) {
+    const result = client.invoke('studio.command', params).catch(fail)
+    draft?.()
+    return result
+  }
   if (params.type === 'adjust' && params.group) {
-    if (get().state.enabledCommands) {
-      const result = client.invoke('studio.command', params).catch(fail)
-      draft?.()
-      return result
-    }
     if (queued && queued.group !== params.group) flush()
     if (!queued) animation = requestAnimationFrame(flush)
     queued = params

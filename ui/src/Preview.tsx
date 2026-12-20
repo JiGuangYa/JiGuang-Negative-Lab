@@ -22,7 +22,7 @@ import { t } from './i18n'
 import { B, clamp, Rating, Menu, Dot, Colors, below, type Position } from './design/Controls'
 import { upload } from './bridge/client'
 import type { FilmAsset, NormalizedPoint as Point, NormalizedRect as Rect } from './bridge/generated/studio'
-import { quality, frame, full } from './bridge/generated/spec'
+import { quality, frame, full, spotLimit, strokeLimit } from './bridge/generated/spec'
 import { at, Handles, resized, relative, within, inset, type Handle } from './Geometry'
 import { spot } from './bridge/helpers'
 import { useSize } from './Library'
@@ -113,7 +113,7 @@ function Photo({ a }: { a: FilmAsset }) {
     [corners, setCorners] = useState(initialCorners)
   const zoom = useUI((s) => s.zoomRequest),
     real = useUI((s) => !!s.state.enabledCommands),
-    editing = real && (mode !== 'none' || overlay) ? mode : undefined,
+    editing = real && mode !== 'straightenLine' && (mode !== 'none' || overlay) ? mode : undefined,
     cropFrame = editing === 'crop',
     rendered = real && (!editing || cropFrame) && !original,
     cropWidth = useUI((s) => s.state.cropWidth),
@@ -542,9 +542,10 @@ function Overlay({
       capture(e, (v, done) => {
         draw(done ? [] : [p, v])
         if (done) {
-          if (Math.hypot(v.y - p.y, v.x - p.x) < 0.025) return notice(t('shortLine'))
-          const angle = (Math.atan2(v.y - p.y, (v.x - p.x) * aspect) * 180) / Math.PI
-          adjust({ straightenDegrees: angle - Math.round(angle / 90) * 90 })
+          const bounds = ref.current!.getBoundingClientRect()
+          const dx = (v.x - p.x) * bounds.width, dy = (p.y - v.y) * bounds.height
+          if (Math.hypot(dx, dy) < 12) return notice(t('shortLine'))
+          void command({ type: 'level', assetID: a.id, dx, dy })
           ui({ tool: 'none' })
         }
       })
@@ -554,7 +555,7 @@ function Overlay({
       capture(e, (v, done) => {
         const last = points.at(-1)!,
           distance = Math.hypot(v.x - last.x, v.y - last.y)
-        const steps = Math.min(256 - points.length, Math.ceil(distance / Math.max(0.001, get().brush * 0.5)))
+        const steps = Math.min(strokeLimit - points.length, Math.ceil(distance / Math.max(0.001, get().brush * 0.5)))
         if (distance > 0.0005)
           for (let i = 1; i <= steps; i++)
             points.push({
@@ -562,13 +563,13 @@ function Overlay({
               y: last.y + ((v.y - last.y) * i) / steps,
             })
         if (!done) return draw([...points])
-        if ((d.healSpots?.length ?? 0) >= 800) {
+        if ((d.healSpots?.length ?? 0) >= spotLimit) {
           draw([])
           notice(t('spotLimit'))
           return
         }
         const h = spot(points, get().brush, get().mode)
-        adjust({ healSpots: [...(d.healSpots ?? []), h] })
+        void command({ type: 'heal', assetID: a.id, action: 'add', spot: h })
         ui({ spot: h.id })
         draw([])
       })
@@ -779,21 +780,10 @@ function Overlay({
               capture(e, (v) => {
                 if (v.x === start.x && v.y === start.y) return
                 const shift = (p: Point) => ({ x: clamp(p.x + v.x - start.x), y: clamp(p.y + v.y - start.y) })
-                adjust(
-                  {
-                    healSpots: d.healSpots!.map((item) =>
-                      h === item
-                        ? {
-                            ...h,
-                            ...(source
-                              ? { source: v, isSourceManual: true }
-                              : { points: h.points.map(shift) }),
-                          }
-                        : item,
-                    ),
-                  },
-                  group,
-                )
+                void command({
+                  type: 'heal', action: source ? 'source' : 'move', assetID: a.id,
+                  id: h.id, point: source ? v : shift(c), group,
+                })
               })
             }
             return (

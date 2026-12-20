@@ -534,6 +534,35 @@ export function mock(q: URLSearchParams): Transport {
         notice(t('synced', roll!.name))
         break
       }
+      case 'level': {
+        const angle = (Math.atan2(-c.dy, c.dx) * 180) / Math.PI
+        edit((d) => ({ straightenDegrees: (d.straightenDegrees ?? 0) + angle - Math.round(angle / 90) * 90 }), current)
+        break
+      }
+      case 'heal': {
+        const before = a?.adjustments.healSpots ?? []
+        const spots = before.flatMap((h) => {
+          if (c.action === 'clear' || (c.action === 'removeDetected' && h.origin !== 'manual')) return []
+          if (h.isPendingReview && c.action === 'discard') return []
+          if (h.isPendingReview && c.action === 'accept') return [{ ...h, isPendingReview: false, isEnabled: true }]
+          if (c.id !== h.id) return [h]
+          if (c.action === 'remove') return []
+          if (c.action === 'properties') {
+            const next = { ...h, ...c.values }
+            if (c.values?.isEnabled !== undefined) next.isPendingReview = false
+            return [next]
+          }
+          if (c.action === 'repick') return [{ ...h, source: spot(h.points, h.radius, h.mode).source, isSourceManual: false }]
+          if (c.action === 'source' && c.point) return [{ ...h, source: c.point, isSourceManual: true }]
+          if (c.action !== 'move' || !c.point) return [h]
+          const dx = c.point.x - h.points[0].x, dy = c.point.y - h.points[0].y
+          const shift = (p: typeof h.source) => ({ x: p.x + dx, y: p.y + dy })
+          return [{ ...h, source: shift(h.source), points: h.points.map(shift) }]
+        })
+        if (c.action === 'add' && c.spot) spots.push(c.spot)
+        edit(() => ({ healSpots: spots }), current)
+        break
+      }
       case 'detect': {
         const ir = s.metadata[focus!].mayHaveInfraredChannel && !roll?.filmStock.includes('HP5')
         if (!ir && s.metadata[focus!].mayHaveInfraredChannel) notice(t('irRejected'))

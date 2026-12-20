@@ -77,7 +77,6 @@ export interface AdjustmentPatch {
   straightenDegrees?: number
   keystoneVertical?: number
   keystoneHorizontal?: number
-  healSpots?: HealSpot[]
   crop?: FrameCrop
 }
 export type BorderTone = "warmWhite" | "charcoal" | "transparent"
@@ -157,21 +156,6 @@ export interface ColorChartFit {
   sourceAssetID?: string
   fittedAt: number
 }
-export interface HealSpot {
-  id: string
-  points: NormalizedPoint[]
-  radius: number
-  source: NormalizedPoint
-  isSourceManual: boolean
-  feather: number
-  opacity: number
-  mode: HealSpotMode
-  origin: HealSpotOrigin
-  isEnabled: boolean
-  isPendingReview?: boolean
-}
-export type HealSpotMode = "heal" | "clone"
-export type HealSpotOrigin = "manual" | "automatic" | "infrared"
 export interface FrameCrop {
   aspect: CropAspectPreset
   orientation: CropOrientation
@@ -197,6 +181,43 @@ export interface SampleCommand {
   points: NormalizedPoint[]
 }
 export type SpatialEditingMode = "none" | "neutralWhiteBalance" | "radialMask" | "densityFilmBase" | "densityMaximum" | "straightenLine" | "colorChecker" | "healSpots" | "crop"
+export interface HealCommand {
+  values?: HealProperties
+  assetID: string
+  action: HealAction
+  id?: string
+  spot?: HealSpot
+  point?: NormalizedPoint
+  group?: string
+}
+export interface HealProperties {
+  isEnabled?: boolean
+  mode?: HealSpotMode
+  radius?: number
+  feather?: number
+  opacity?: number
+}
+export type HealSpotMode = "heal" | "clone"
+export type HealAction = "add" | "move" | "source" | "properties" | "repick" | "remove" | "accept" | "discard" | "removeDetected" | "clear"
+export interface HealSpot {
+  id: string
+  points: NormalizedPoint[]
+  radius: number
+  source: NormalizedPoint
+  isSourceManual: boolean
+  feather: number
+  opacity: number
+  mode: HealSpotMode
+  origin: HealSpotOrigin
+  isEnabled: boolean
+  isPendingReview?: boolean
+}
+export type HealSpotOrigin = "manual" | "automatic" | "infrared"
+export interface LevelCommand {
+  assetID: string
+  dx: number
+  dy: number
+}
 export interface DetectCommand {
   sensitivity: number
 }
@@ -296,6 +317,7 @@ export interface StudioState {
   cropWidth?: number
   cropHeight?: number
   histogram?: HistogramData
+  healProposals?: string[]
   stripRevision?: number
   density: Record<string, DensityStatus>
   stripReady?: string
@@ -670,6 +692,8 @@ export type StudioCommand =
   | ({ type: "restartUpdate" })
   | ({ type: "paste" } & PasteCommand)
   | ({ type: "sample" } & SampleCommand)
+  | ({ type: "heal" } & HealCommand)
+  | ({ type: "level" } & LevelCommand)
   | ({ type: "detect" } & DetectCommand)
   | ({ type: "batch" } & BatchCommand)
   | ({ type: "import" } & ImportCommand)

@@ -24,11 +24,54 @@ struct AdjustmentPatch: Codable {
     let straightenDegrees: Double?
     let keystoneVertical: Double?
     let keystoneHorizontal: Double?
-    let healSpots: [HealSpot]?
     let crop: FrameCrop?
 }
 
 extension StudioBridge {
+    func heal(_ command: HealCommand) throws {
+        let s = store
+        guard let asset = s.selectedAsset, asset.id == command.assetID, s.canEditHealSpots, !s.isBatchRunning
+        else { throw StudioError.invalid }
+        switch command.action {
+        case .accept: s.acceptHealProposals()
+        case .discard: s.discardHealProposals()
+        case .removeDetected: s.removeHealSpots(detectedOnly: true)
+        case .clear: s.removeHealSpots(detectedOnly: false)
+        case .add:
+            guard let spot = command.spot, !spot.points.isEmpty, spot.points.count <= HealSpot.maximumPathPoints,
+                  !asset.adjustments.resolvedHealSpots.contains(where: { $0.id == spot.id }),
+                  !s.pendingHealSpots.contains(where: { $0.id == spot.id }) else { throw StudioError.invalid }
+            s.beginHealSpotEditing()
+            s.healBrushRadius = HealSpot.clampedRadius(spot.radius)
+            s.healSpotMode = spot.mode
+            s.addHealSpot(points: spot.points.map { $0.clamped() }, id: spot.id)
+        case .repick, .remove, .move, .source, .properties:
+            guard let id = command.id, asset.adjustments.resolvedHealSpots.contains(where: { $0.id == id })
+            else { throw StudioError.invalid }
+            s.selectHealSpot(id)
+            if command.action == .repick { s.repickSelectedHealSource() }
+            else if command.action == .remove { s.removeSelectedHealSpot() }
+            else if command.action == .properties {
+                // Patch just the edited property. Sending a whole array back
+                // could undo an asynchronous search or dust detection.
+                guard let values = command.values else { throw StudioError.invalid }
+                s.withBridgeGesture(command.group) {
+                    if let value = values.isEnabled { s.setSelectedHealSpotEnabled(value) }
+                    if let value = values.mode { s.setSelectedHealSpotMode(value) }
+                    if let value = values.radius { s.setSelectedHealSpotRadius(value) }
+                    if let value = values.feather { s.setSelectedHealSpotFeather(value) }
+                    if let value = values.opacity { s.setSelectedHealSpotOpacity(value) }
+                }
+            } else {
+                guard let point = command.point else { throw StudioError.invalid }
+                s.withBridgeGesture(command.group) {
+                    if command.action == .move { s.moveHealSpot(id, anchor: point) }
+                    else { s.setHealSpotSource(id, source: point) }
+                }
+            }
+        }
+    }
+
     func edit(_ command: AdjustCommand) throws {
         let s = store
         guard let asset = s.selectedAsset, asset.id == command.id, s.canDevelopSelection, !s.isBatchRunning
@@ -36,14 +79,10 @@ extension StudioBridge {
         let v = command.values
         let clear = Set(command.clear ?? [])
         guard clear.isSubset(of: ["colorLookID", "neutralWhiteBalance", "densityCalibration", "colorGrading",
-                                   "crop", "localAdjustments", "healSpots"]) else { throw StudioError.invalid }
+                                   "crop", "localAdjustments"]) else { throw StudioError.invalid }
         if let masks = v.localAdjustments {
             guard masks.count <= RadialLocalAdjustment.maximumCount, Set(masks.map(\.id)).count == masks.count
             else { throw StudioError.invalid }
-        }
-        if let spots = v.healSpots {
-            guard spots.count <= HealSpot.maximumCount, Set(spots.map(\.id)).count == spots.count,
-                  spots.allSatisfy({ !$0.points.isEmpty }) else { throw StudioError.invalid }
         }
         let scalars: [(AdjustmentControlSpec.ID, Double?)] = [
             (.exposure, v.exposure), (.contrast, v.contrast), (.highlights, v.highlights), (.shadows, v.shadows),
@@ -77,17 +116,6 @@ extension StudioBridge {
                     s.addRadialLocalAdjustment(id: new.id)
                 } else {
                     s.updateAdjustment(\.localAdjustments, masks.isEmpty ? nil : masks.map(\.clamped), actionName: "径向蒙版")
-                }
-            }
-            if let spots = v.healSpots ?? (clear.contains("healSpots") ? [] : nil) {
-                let old = asset.adjustments.resolvedHealSpots
-                if let spot = spots.last, spots.count == old.count + 1, spot.origin == .manual, !spot.isSourceManual {
-                    s.beginHealSpotEditing()
-                    s.healBrushRadius = spot.radius
-                    s.healSpotMode = spot.mode
-                    s.addHealSpot(points: spot.points, id: spot.id)
-                } else {
-                    s.updateAdjustment(\.healSpots, spots.isEmpty ? nil : spots.map(\.clamped), actionName: "除尘点")
                 }
             }
             if clear.contains("crop") { s.resetCrop() }

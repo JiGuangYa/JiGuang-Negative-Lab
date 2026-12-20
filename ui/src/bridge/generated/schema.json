@@ -306,12 +306,6 @@
         "keystoneHorizontal": {
           "type": "number"
         },
-        "healSpots": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/HealSpot"
-          }
-        },
         "crop": {
           "$ref": "#/$defs/FrameCrop"
         }
@@ -608,72 +602,6 @@
         "fittedAt"
       ]
     },
-    "HealSpot": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "points": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/NormalizedPoint"
-          }
-        },
-        "radius": {
-          "type": "number"
-        },
-        "source": {
-          "$ref": "#/$defs/NormalizedPoint"
-        },
-        "isSourceManual": {
-          "type": "boolean"
-        },
-        "feather": {
-          "type": "number"
-        },
-        "opacity": {
-          "type": "number"
-        },
-        "mode": {
-          "$ref": "#/$defs/HealSpotMode"
-        },
-        "origin": {
-          "$ref": "#/$defs/HealSpotOrigin"
-        },
-        "isEnabled": {
-          "type": "boolean"
-        },
-        "isPendingReview": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "id",
-        "points",
-        "radius",
-        "source",
-        "isSourceManual",
-        "feather",
-        "opacity",
-        "mode",
-        "origin",
-        "isEnabled"
-      ]
-    },
-    "HealSpotMode": {
-      "enum": [
-        "heal",
-        "clone"
-      ]
-    },
-    "HealSpotOrigin": {
-      "enum": [
-        "manual",
-        "automatic",
-        "infrared"
-      ]
-    },
     "FrameCrop": {
       "type": "object",
       "properties": {
@@ -789,6 +717,156 @@
         "colorChecker",
         "healSpots",
         "crop"
+      ]
+    },
+    "HealCommand": {
+      "type": "object",
+      "properties": {
+        "values": {
+          "$ref": "#/$defs/HealProperties"
+        },
+        "assetID": {
+          "type": "string"
+        },
+        "action": {
+          "$ref": "#/$defs/HealAction"
+        },
+        "id": {
+          "type": "string"
+        },
+        "spot": {
+          "$ref": "#/$defs/HealSpot"
+        },
+        "point": {
+          "$ref": "#/$defs/NormalizedPoint"
+        },
+        "group": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "assetID",
+        "action"
+      ]
+    },
+    "HealProperties": {
+      "type": "object",
+      "properties": {
+        "isEnabled": {
+          "type": "boolean"
+        },
+        "mode": {
+          "$ref": "#/$defs/HealSpotMode"
+        },
+        "radius": {
+          "type": "number"
+        },
+        "feather": {
+          "type": "number"
+        },
+        "opacity": {
+          "type": "number"
+        }
+      },
+      "required": []
+    },
+    "HealSpotMode": {
+      "enum": [
+        "heal",
+        "clone"
+      ]
+    },
+    "HealAction": {
+      "enum": [
+        "add",
+        "move",
+        "source",
+        "properties",
+        "repick",
+        "remove",
+        "accept",
+        "discard",
+        "removeDetected",
+        "clear"
+      ]
+    },
+    "HealSpot": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NormalizedPoint"
+          }
+        },
+        "radius": {
+          "type": "number"
+        },
+        "source": {
+          "$ref": "#/$defs/NormalizedPoint"
+        },
+        "isSourceManual": {
+          "type": "boolean"
+        },
+        "feather": {
+          "type": "number"
+        },
+        "opacity": {
+          "type": "number"
+        },
+        "mode": {
+          "$ref": "#/$defs/HealSpotMode"
+        },
+        "origin": {
+          "$ref": "#/$defs/HealSpotOrigin"
+        },
+        "isEnabled": {
+          "type": "boolean"
+        },
+        "isPendingReview": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "points",
+        "radius",
+        "source",
+        "isSourceManual",
+        "feather",
+        "opacity",
+        "mode",
+        "origin",
+        "isEnabled"
+      ]
+    },
+    "HealSpotOrigin": {
+      "enum": [
+        "manual",
+        "automatic",
+        "infrared"
+      ]
+    },
+    "LevelCommand": {
+      "type": "object",
+      "properties": {
+        "assetID": {
+          "type": "string"
+        },
+        "dx": {
+          "type": "number"
+        },
+        "dy": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "assetID",
+        "dx",
+        "dy"
       ]
     },
     "DetectCommand": {
@@ -1479,6 +1557,63 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "heal"
+            },
+            "values": {
+              "$ref": "#/$defs/HealProperties"
+            },
+            "assetID": {
+              "type": "string"
+            },
+            "action": {
+              "$ref": "#/$defs/HealAction"
+            },
+            "id": {
+              "type": "string"
+            },
+            "spot": {
+              "$ref": "#/$defs/HealSpot"
+            },
+            "point": {
+              "$ref": "#/$defs/NormalizedPoint"
+            },
+            "group": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "assetID",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "level"
+            },
+            "assetID": {
+              "type": "string"
+            },
+            "dx": {
+              "type": "number"
+            },
+            "dy": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "assetID",
+            "dx",
+            "dy"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "detect"
             },
             "sensitivity": {
@@ -1804,6 +1939,12 @@
         },
         "histogram": {
           "$ref": "#/$defs/HistogramData"
+        },
+        "healProposals": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "stripRevision": {
           "type": "integer"

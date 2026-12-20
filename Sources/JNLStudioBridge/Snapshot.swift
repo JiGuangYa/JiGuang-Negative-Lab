@@ -60,6 +60,7 @@ extension StudioBridge {
             displayWidth: size.map { Int($0.width) }, displayHeight: size.map { Int($0.height) },
             cropWidth: crop.map { Int($0.width) }, cropHeight: crop.map { Int($0.height) },
             histogram: size != nil && s.showHistogram ? s.histogram : nil,
+            healProposals: s.selectedAsset?.adjustments.resolvedHealSpots.filter(\.needsReview).map(\.id),
             stripRevision: s.filmStripSplitDraft != nil ? stripRevision : nil,
             density: density, stripReady: s.filmStripSplitDraft?.sourceAssetID, stripAnalyses: strips,
             rolls: s.rolls, missingOriginals: missing, degraded: degraded, metadata: metadata,

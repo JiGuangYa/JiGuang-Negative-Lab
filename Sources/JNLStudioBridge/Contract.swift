@@ -193,6 +193,7 @@ struct StudioState: Codable {
     let cropWidth: Int?
     let cropHeight: Int?
     let histogram: HistogramData?
+    let healProposals: [UUID]?
     let stripRevision: Int?
     let density: [String: DensityStatus]
     let stripReady: UUID?
@@ -240,7 +241,7 @@ enum CommandName: String, Codable {
     case select, browse, mark, adjust, aperture, convert, reanalyze, reset, undo, redo
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, restartUpdate, paste, sample
-    case detect, batch, `import`, roll, preset, look, template, split, preferences
+    case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip
 }
 
@@ -299,6 +300,34 @@ struct PasteCommand: Codable {
 struct SampleCommand: Codable {
     let mode: SpatialEditingMode
     let points: [NormalizedPoint]
+}
+
+enum HealAction: String, Codable {
+    case add, move, source, properties, repick, remove, accept, discard, removeDetected, clear
+}
+
+struct HealProperties: Codable {
+    let isEnabled: Bool?
+    let mode: HealSpotMode?
+    let radius: Double?
+    let feather: Double?
+    let opacity: Double?
+}
+
+struct HealCommand: Codable {
+    let values: HealProperties?
+    let assetID: UUID
+    let action: HealAction
+    let id: UUID?
+    let spot: HealSpot?
+    let point: NormalizedPoint?
+    let group: String?
+}
+
+struct LevelCommand: Codable {
+    let assetID: UUID
+    let dx: Double
+    let dy: Double
 }
 
 struct DetectCommand: Codable {

@@ -291,6 +291,11 @@ package final class StudioBridge {
         }
         if p.purpose == "preview", p.draft != true, !p.original, !overlay, asset.id == store.selectedAssetID {
             store.finishManualApertureEditing()
+            // Leaving a mask restores the actual-pixels command. Sampling
+            // modes finish themselves asynchronously after committing.
+            if store.spatialEditingMode == .radialMask || store.spatialEditingMode == .healSpots {
+                store.finishSpatialEditing(silent: true)
+            }
             await store.awaitPreview()
             try Task.checkCancellation()
             if let latest = store.selectedAsset, latest.id == asset.id, store.previewIsCurrent(for: latest),

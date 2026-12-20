@@ -22,7 +22,7 @@ import type {
   CropAspectPreset,
   RadialLocalAdjustment,
 } from './bridge/generated/studio'
-import { ratios, frame, shortcutSpecs, ranges } from './bridge/generated/spec'
+import { ratios, frame, shortcutSpecs, ranges, maskLimit } from './bridge/generated/spec'
 import { clamp } from './design/Controls'
 // Studio owns the key catalogue. Keep only the Windows presentation names,
 // keyboard aliases and the binding between command IDs and view actions here.
@@ -315,7 +315,7 @@ export function can(name: string) {
     case 'inspector.frame.split':
       return editable && !a?.sourceAssetID
     case 'inspector.local.add':
-      return editable && !!a?.isConverted && (a.adjustments.localAdjustments?.length ?? 0) < 8
+      return editable && !!a?.isConverted && (a.adjustments.localAdjustments?.length ?? 0) < maskLimit
     case 'inspector.frame.clear':
     case 'inspector.frame.orientation':
     case 'inspector.local.sample':
@@ -654,7 +654,8 @@ export function execute(name: string, keyboard = false) {
       })
       return void command({ type: 'detect', sensitivity: s.sensitivity })
     case 'heal.delete':
-      return adjust({ healSpots: d.healSpots?.filter((h) => h.id !== s.spot) })
+      if (s.spot && d.healSpots?.some((h) => h.id === s.spot)) void command({ type: 'heal', assetID: a.id, action: 'remove', id: s.spot })
+      return
     case 'smaller':
     case 'larger':
       return command({
