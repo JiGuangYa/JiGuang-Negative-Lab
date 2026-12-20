@@ -18,7 +18,7 @@
  color-scheme:light;--text:#171922;--dim:#505867;--hair:#0000001c;--hover:#1a31510e;--pressed:#2030511b;--well:#fff9;
  --mica:radial-gradient(80% 80% at 0% 0%,#cde1ec,transparent),radial-gradient(80% 80% at 100% 100%,#ecdbed,transparent),#e7ebf1;
  --pane:#f8fafdbe;--raised:#ffffffe0;--floating:#f9fcffd1;--overlay:#f6f8fbea;
- --accent:var(--host,#006584);--ink:white;--good:#067354;--warning:#90410c;--danger:#b2262f;--stars:#965310;
+ --accent:var(--host,#006280);--ink:white;--good:#067354;--warning:#90410c;--danger:#b2262f;--stars:#965310;
  --rim:linear-gradient(160deg,#fff,#ffffff40,#aebaca66);--stage:#d3d7dc;--photo:#181a1e;
  --raised-shadow:0 1px 2px #0001,inset 0 1px #fff;--floating-shadow:0 5px 22px #15244126,0 1px 4px #10234030,inset 0 1px 1px white;--overlay-shadow:0 18px 65px #25305040,inset 0 1px #fff;
  --floating-blur:26px;--overlay-blur:38px
@@ -75,3 +75,21 @@ kbd{font:12px "Segoe UI Variable",sans-serif;color:var(--dim);white-space:nowrap
 
 :root[data-transparency=off]{--pane:Canvas;--raised:Canvas;--floating:Canvas;--overlay:Canvas;--well:Canvas}:root[data-motion=off] *{animation:none!important;transition:none!important}
 html,body,#root{height:100%;overflow:clip}dialog:modal{position:fixed;inset:0;margin:auto}
+
+/* Keep fine highlights independent of blur so they survive motion. */
+@supports(corner-shape:squircle){
+ .pane,.raised,.floating,.floating::before,dialog,dialog::before{corner-shape:superellipse(1.35)}
+}
+:root[data-theme=contrast],:root[data-transparency=off] {
+ --pane-blur:0px;--raised-blur:0px;--floating-blur:0px;--overlay-blur:0px
+}
+:root[data-theme=contrast] {
+ --well:#000;--photo:#000;--hover:#242424;--pressed:#383838;
+ --pane-shadow:inset 0 0 0 1px white;--raised-shadow:none;--overlay-shadow:none;--floating-shadow:none
+}
+:root[data-theme=contrast] body,:root[data-transparency=off] body{background:var(--pane)}
+:root[data-theme=contrast] dialog::backdrop,:root[data-transparency=off] dialog::backdrop{backdrop-filter:none}
+@media(prefers-reduced-transparency:reduce),(forced-colors:active){
+ :root[data-host] body{background:Canvas}
+ .pane,.raised,.floating,dialog,dialog::backdrop{backdrop-filter:none}
+}

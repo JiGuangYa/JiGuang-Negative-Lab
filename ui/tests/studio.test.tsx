@@ -1,5 +1,6 @@
 import {render,fireEvent,cleanup,act} from '@testing-library/react'
 import {afterEach,expect,it,vi} from 'vitest'
+import {readableAccent} from '../src/design/accent'
 import {Slider} from '../src/design/Controls'
 import {createStore} from '../src/store'
 import {shortcut} from '../src/commands'
@@ -102,4 +103,29 @@ it('matches Swift export naming for separators, unknown tokens, suffixes and Gre
  expect(appendToken(appendToken(undefined,'roll'),'seq')).toBe('{roll}-{seq}')
  expect(appendToken('{roll}_','name')).toBe('{roll}_{name}')
  expect(filename(roll.assets[0],roll,3,{...exportRecipe,filenameTemplate:'{roll}-{seq}-{date}-{typo}',filenameSuffix:'../-Print'},date)).toBe('East West-003-20261107-{typo}-Print.jpg')
+})
+
+it('keeps compatible shell accents and bounds extreme values for both themes',()=>{
+ expect(readableAccent('#88d8ed',false)).toBe('#88d8ed')
+ expect(readableAccent('#006280',true)).toBe('#006280')
+ expect(readableAccent('#ffffff',true)).not.toBe('#ffffff')
+ expect(readableAccent('#000000',false)).not.toBe('#000000')
+ expect(readableAccent('#bad',true)).toBeUndefined()
+})
+it('aborts pixel URL fallback when a newer revision replaces it',async()=>{
+ let deliver:Receive
+ const draw=vi.fn(),fail=vi.fn()
+ const client=new Client({start:f=>deliver=f,send:vi.fn()},fail)
+ const opts={original:false,purpose:'preview',maxDimension:10,assetID:'a'}
+ const fetchMock=vi.fn((_url:string,{signal}:{signal:AbortSignal})=>new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Error('aborted')))))
+ vi.stubGlobal('fetch',fetchMock)
+ try{
+  client.preview(opts,draw);deliver!(pixel)
+  client.preview(opts,draw)
+  expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true)
+  deliver!({...pixel,revision:2},new ArrayBuffer(4))
+  await new Promise(resolve=>setTimeout(resolve,0))
+  expect(fail).not.toHaveBeenCalled()
+  expect(draw).toHaveBeenCalledOnce()
+ }finally{vi.unstubAllGlobals()}
 })

@@ -14,7 +14,7 @@ export function binaryFrame(data:ArrayBuffer,receive:Receive){
 export function upload(canvas:HTMLCanvasElement,frame:Pixels,data:ArrayBuffer){
  const {width,height,format,colorSpace,rowBytes}=frame
  const stride=width*(format==='rgba8'?4:8)
- if(width<=0||height<=0||rowBytes<stride||rowBytes*height>data.byteLength)throw Error('Invalid pixel dimensions')
+ if(![width,height,rowBytes].every(Number.isSafeInteger)||width<=0||height<=0||rowBytes<stride||rowBytes*height>data.byteLength)throw Error('Invalid pixel dimensions')
  let bytes=new Uint8Array(data,0,rowBytes*height)
  if(stride!==rowBytes){
   const packed=new Uint8Array(stride*height)
@@ -25,14 +25,14 @@ export function upload(canvas:HTMLCanvasElement,frame:Pixels,data:ArrayBuffer){
  if(canvas.height!==height)canvas.height=height
  const ctx=canvas.getContext('2d',{colorSpace})
  if(!ctx)throw Error('Canvas unavailable')
- const pixels=format==='rgba8'?new ImageData(new Uint8ClampedArray(bytes.buffer),width,height,{colorSpace}):
-   new (ImageData as unknown as new (pixels:Float16Array,w:number,h:number,options:{colorSpace:string;pixelFormat:string})=>ImageData)(new Float16Array(bytes.buffer),width,height,{colorSpace,pixelFormat:'rgba-float16'})
+ const pixels=format==='rgba8'?new ImageData(new Uint8ClampedArray(bytes.buffer,0,stride*height),width,height,{colorSpace}):
+   new (ImageData as unknown as new (pixels:Float16Array,w:number,h:number,options:{colorSpace:string;pixelFormat:string})=>ImageData)(new Float16Array(bytes.buffer,0,stride*height/2),width,height,{colorSpace,pixelFormat:'rgba-float16'})
  ctx.putImageData(pixels,0,0)
 }
 export class Client{
  private pending=new Map<string,{resolve:(r:unknown)=>void;reject:(e:Error)=>void}>()
  private handlers=new Map<string,Set<(p:never)=>void>>()
- private frames=new Map<string,{id:string;revision:number;draw:(p:Pixels,b:ArrayBuffer)=>void;reject:(e:Error)=>void}>()
+ private frames=new Map<string,{id:string;revision:number;download?:AbortController;draw:(p:Pixels,b:ArrayBuffer)=>void;reject:(e:Error)=>void}>()
  private revision=0
  constructor(private transport:Transport,private report:(error:Error)=>void){
   transport.start(this.receive,error=>{
@@ -52,7 +52,12 @@ export class Client{
    const f=this.frames.get(message.purpose)
    if(f?.revision!==message.revision)return
    if(!data){
-    fetch('https://pixels.jnl.local/'+encodeURIComponent(message.bufferId)).then(r=>{if(!r.ok)throw Error(r.statusText);return r.arrayBuffer()}).then(b=>this.receive(message,b)).catch(f.reject)
+    f.download=new AbortController()
+    fetch('https://pixels.jnl.local/'+encodeURIComponent(message.bufferId),{signal:f.download.signal}).then(r=>{if(!r.ok)throw Error(r.statusText);return r.arrayBuffer()}).then(b=>this.receive(message,b)).catch(error=>{
+      if(this.frames.get(message.purpose)!==f)return
+      this.frames.delete(message.purpose)
+      f.reject(error)
+    })
     return
    }
    this.frames.delete(message.purpose)
@@ -77,6 +82,7 @@ export class Client{
    const old=this.frames.get(purpose)
    if(!old)return
    this.frames.delete(purpose)
+   old.download?.abort()
    this.pending.get(old.id)?.resolve(undefined)
    this.pending.delete(old.id)
    this.invoke('studio.cancel',{id:old.id}).catch(this.report)

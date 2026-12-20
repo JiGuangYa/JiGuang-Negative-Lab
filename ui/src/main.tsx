@@ -1,4 +1,5 @@
 import './design/glass.css'
+import {readableAccent} from './design/accent'
 import {createRoot} from 'react-dom/client'
 import {useEffect} from 'react'
 import {Workspace,quit} from './Workspace'
@@ -13,6 +14,7 @@ root.lang=language
 document.title=t('app')
 root.dataset.host=String(!!host)
 const react=createRoot(document.getElementById('root')!)
+let hostAccent=''
 let dark=matchMedia('(prefers-color-scheme: dark)').matches,contrast=false
 async function start(){
  const port=Number(q.get('port'))
@@ -38,7 +40,7 @@ async function start(){
  client.on('host.openRequested',files);client.on('host.filesDropped',files);client.on('host.closeRequested',quit)
  client.on('host.themeChanged',e=>{
   dark=e.dark;contrast=!!e.highContrast
-  if(e.accent&&/^#[0-9a-f]{6}$/i.test(e.accent))root.style.setProperty('--host',e.accent)
+  hostAccent=e.accent??''
   root.dataset.motion=e.reducedMotion?'off':'on'
   root.dataset.transparency=e.reducedTransparency?'off':'on'
   theme()
@@ -49,6 +51,8 @@ async function start(){
 function theme(){
  const mode=root.dataset.mode
  root.dataset.theme=contrast?'contrast':mode==='system'?(dark?'dark':'light'):mode
+ const accent=readableAccent(hostAccent,root.dataset.theme==='light')
+ if(accent)root.style.setProperty('--host',accent);else root.style.removeProperty('--host')
 }
 function App(){
  const mode=useUI(s=>s.state.preferences.appearance)
