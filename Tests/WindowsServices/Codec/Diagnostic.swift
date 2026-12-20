@@ -17,7 +17,7 @@ import UniformTypeIdentifiers
     static let metadata = try! JSONDecoder().decode(ExportMetadata.self, from: Data(
         #"{"title":"底片 & test","rating":4,"colorLabel":1,"filmStock":"Gold","rollName":"First"}"#.utf8))
 
-    static func recipes(_ run: (String, ExportRecipe, Bool) async throws -> Void) async throws {
+    @MainActor static func recipes(_ run: (String, ExportRecipe, Bool) async throws -> Void) async throws {
         for space in ExportColorSpace.allCases {
             for (ext, depth) in [("png", 16), ("png", 8), ("tif", 16), ("tif", 8), ("jpg", 8)] {
                 let recipe = ExportRecipe(format: ext == "jpg" ? .jpeg : .tiff, bitDepth: depth == 16 ? .sixteen : .eight,

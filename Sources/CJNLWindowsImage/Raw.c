@@ -20,6 +20,17 @@ int32_t jnl_raw_open(const uint16_t *path, uint32_t limit, JNLScan *s) {
     s->orientation = exif[raw->sizes.flip & 7];
     s->nativeWidth = raw->sizes.width;
     s->nativeHeight = raw->sizes.height;
+    // Use the active photo, excluding the demosaic guard pixels that
+    // dcraw retains. Older NEFs omit DefaultCropSize. The D7000's 4948
+    // by 3280 readout has a centered 4928 by 3264 recording area.
+    libraw_raw_inset_crop_t crop = raw->sizes.raw_inset_crops[0];
+    if (crop.cwidth && crop.cheight && crop.cwidth <= s->nativeWidth && crop.cheight <= s->nativeHeight) {
+        s->nativeWidth = crop.cwidth;
+        s->nativeHeight = crop.cheight + (crop.cheight & 1 && crop.cheight < s->nativeHeight);
+    } else if (s->nativeWidth == 4948 && s->nativeHeight == 3280 && strstr(raw->idata.model, "D7000")) {
+        s->nativeWidth = 4928;
+        s->nativeHeight = 3264;
+    }
     double longest = fmax(s->nativeWidth, s->nativeHeight);
     if (!longest || !s->nativeWidth || !s->nativeHeight) return LIBRAW_DATA_ERROR;
     double scale = limit ? fmin(1, limit / longest) : 1;
@@ -77,7 +88,22 @@ int32_t jnl_raw_read(JNLScan *s, float *out, int legacy) {
     int reverse = legacy && (s->orientation == 6 || s->orientation == 8);
     // highlight=1 normalizes WB to the largest multiplier. Restore green
     // unity in floating point so a change in WB doesn't change exposure.
-    float gain = 1.f / (65535.f * fmaxf(.0001f, raw->color.pre_mul[1]));
+    // Linear baseline only. Camera profiles conventionally place a diffuse
+    // white below sensor saturation. The Apple decoder averages +0.2 EV on
+    // the public reference set. Prefer the declared DNG baseline when present.
+    float ev = raw->color.dng_levels.baseline_exposure;
+    if (!raw->idata.dng_version || !(ev >= -8 && ev <= 8)) ev = .2f;
+    float gain = exp2f(ev) / (65535.f * fmaxf(.0001f, raw->color.pre_mul[1]));
+    unsigned pitch = w;
+    unsigned divisor = raw->params.half_size ? 2 : 1;
+    unsigned cw = (s->nativeWidth + divisor-1)/divisor, ch = (s->nativeHeight + divisor-1)/divisor;
+    unsigned left = 0, top = 0;
+    if (cw <= w && ch <= h) {
+        left = (w-cw)/2;
+        top = (h-ch)/2;
+        w = cw;
+        h = ch;
+    }
     for (unsigned y = 0; y < s->height; ++y) {
         unsigned y0 = (uint64_t)y*h/s->height, y1 = (uint64_t)(y+1)*h/s->height;
         for (unsigned x = 0; x < s->width; ++x) {
@@ -86,7 +112,7 @@ int32_t jnl_raw_read(JNLScan *s, float *out, int legacy) {
             unsigned count = 0;
             for (unsigned row = y0; row < y1 || row == y0; ++row) {
                 for (unsigned col = x0; col < x1 || col == x0; ++col) {
-                    const ushort *p = raw->image[(size_t)row*w+col];
+                    const ushort *p = raw->image[(size_t)(row+top)*pitch+col+left];
                     for (int k = 0; k < channels; ++k) sums[k] += p[k];
                     ++count;
                 }
