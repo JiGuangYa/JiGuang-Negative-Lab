@@ -48,6 +48,11 @@ final class TestPlatform: StudioPlatformServices {
 /// Small deterministic frames exercise store ordering and geometry without a
 /// native decoder. Pixel quality is covered by the real pipeline diagnostics.
 actor TestEngine: StudioImageEngine {
+    @TaskLocal static var beforeExport: (@MainActor @Sendable () async -> Void)?
+    @TaskLocal static var beforeDust: (@MainActor @Sendable () async -> Void)?
+    @TaskLocal static var beforePreview: (@MainActor @Sendable () async -> Void)?
+    @TaskLocal static var omitFlatField = false
+
     var tags: [URL: ImageMetadata] = [:]
     func record(_ value: ImageMetadata, for url: URL) { tags[url.standardizedFileURL] = value }
     func metadata(for url: URL) -> ImageMetadata {
@@ -120,7 +125,12 @@ actor TestEngine: StudioImageEngine {
     ) async throws -> StudioFrame<StudioImage> {
         try await Task.sleep(for: .milliseconds(3))
         guard FileManager.default.fileExists(atPath: asset.url.path) else { throw ImagePipelineError.unsupportedImage(asset.url) }
-        let analysis = asset.isConverted ? measured(asset, reference: rollDensityReference) : nil
+        await Self.beforePreview?()
+        var analysis = asset.isConverted ? measured(asset, reference: rollDensityReference) : nil
+        let missing = Self.omitFlatField && flatFieldProfile?.effectiveRenderRevision != nil
+        if !missing, let revision = flatFieldProfile?.effectiveRenderRevision {
+            analysis?.sourceFlatFieldRevision = revision
+        }
         let tags = metadata(for: asset.url).oriented(for: asset)
         var variant = asset
         variant.filmAnalysis = analysis
@@ -128,7 +138,8 @@ actor TestEngine: StudioImageEngine {
         let aspect = Double(tags.orientedPixelWidth) / Double(tags.orientedPixelHeight)
         let crop = asset.adjustments.preserveSprockets ? nil : asset.adjustments.effectiveCrop(frameAspect: aspect)
         return .init(image: image(Int(size.width), Int(size.height)), thumbnail: image(), histogram: .empty,
-                     filmBase: .fallback, analysis: analysis, sourceIdentity: PreviewSourceIdentity(asset), crop: crop)
+                     filmBase: .fallback, analysis: analysis, sourceIdentity: PreviewSourceIdentity(asset),
+                     missingStep: missing ? "平场校正" : nil, crop: crop)
     }
 
     func detailPreview(
@@ -233,6 +244,8 @@ actor TestEngine: StudioImageEngine {
         metadata: ExportMetadata?
     ) async throws -> Bool {
         try await Task.sleep(for: .milliseconds(5))
+        await Self.beforeExport?()
+        try Task.checkCancellation()
         let data = try Data(contentsOf: asset.url)
         try data.write(to: destination)
         return true
@@ -257,7 +270,9 @@ actor TestEngine: StudioImageEngine {
         existing: [HealSpot],
         maxDimension: CGFloat
     ) async throws -> DustDetectionResult {
-        return DustDetectionResult(spots: [], channel: .visible)
+        let candidate = HealSpot(points: [.center], origin: .automatic, isEnabled: false)
+        await Self.beforeDust?()
+        return DustDetectionResult(spots: [candidate], channel: .visible)
     }
 
     func mayHaveInfraredChannel(_ asset: FilmAsset) async -> Bool {

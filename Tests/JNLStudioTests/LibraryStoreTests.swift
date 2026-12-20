@@ -3323,6 +3323,10 @@ final class LibraryStoreTests {
         let changed = ChangeFlag()
         withObservationTracking { _ = owner.isLibraryWriteProtected } onChange: { changed.fired = true }
         if moveFolder {
+            #if os(Windows)
+            // NTFS prevents moving the folder while the lock is open in it.
+            try manager.moveItem(at: lock, to: root.appendingPathComponent("moved.lock"))
+            #endif
             try manager.moveItem(at: folder, to: moved)
         } else {
             try manager.moveItem(at: lock, to: folder.appendingPathComponent("old.lock"))
@@ -3359,13 +3363,225 @@ final class LibraryStoreTests {
                     "旧实例覆盖了新窗口")
     }
 
+    /// Hold a fake renderer at the same boundary where the native diagnostics
+    /// interrupt Core Image. Resuming a cancelled task is intentional because
+    /// late results must still be rejected by the store.
+    @MainActor
+    private final class RenderPause {
+        var isWaiting: Bool { continuation != nil }
+        private var continuation: CheckedContinuation<Void, Never>?
+        private var released = false
+        private(set) var wasCancelled = false
+
+        func pause() async {
+            guard !released, continuation == nil else { return }
+            await withCheckedContinuation { continuation = $0 }
+            wasCancelled = Task.isCancelled
+        }
+
+        func resume() {
+            released = true
+            continuation?.resume()
+            continuation = nil
+        }
+    }
+
+    @Test func losingWriterLockCancelsRunningExport() async throws {
+        let folder = root.appendingPathComponent("lost-export-lock")
+        let manager = FileManager.default
+        let image = try writeSampleNegative(to: root.appendingPathComponent("negative.png"))
+        let store = try await openLibrary(at: folder, assets: [FilmAsset(url: image, isConverted: true)])
+        try await waitUntil("导出前载入") { store.previewImage != nil }
+        let queue = folder.appendingPathComponent("queue.json")
+        let lock = folder.appendingPathComponent("library.json.lock")
+        let gate = RenderPause()
+        defer { gate.resume() }
+        store.exportDestinationFolder = folder
+        store.exportSelection()
+        TestEngine.$beforeExport.withValue({ await gate.pause() }) {
+            store.enqueueExportDraft()
+        }
+        store.exportSelection()
+        store.enqueueExportDraft()
+        try await waitUntil("导出渲染中暂停") { gate.isWaiting }
+        let snapshot = try Data(contentsOf: queue)
+        let staging = try manager.contentsOfDirectory(atPath: folder.path).filter { $0.hasPrefix(".jnl-export-") }
+        #expect(staging.count == 1)
+        try manager.moveItem(at: lock, to: folder.appendingPathComponent("lost.lock"))
+        try await waitUntil("渲染期间发现丢锁") { store.libraryLockMessage != nil }
+        gate.resume()
+        try await waitUntil("丢锁后停止导出") { store.exportJobs.first?.status.isFinished == true }
+        let after = try Data(contentsOf: queue)
+        #expect(after == snapshot && gate.wasCancelled)
+        #expect(store.exportJobs.map(\.status) == [.cancelled, .queued])
+        #expect(store.exportJobs.allSatisfy { !manager.fileExists(atPath: $0.destinationURL.path) })
+        try checkNoExportFragments(folder)
+    }
+
+    @Test func secondWriterRetriesAfterLiveStagingClaim() async throws {
+        let folder = root.appendingPathComponent("takeover", isDirectory: true)
+        let manager = FileManager.default
+        let image = try writeSampleNegative(to: root.appendingPathComponent("negative.png"))
+        let first = try await openLibrary(at: folder, assets: [FilmAsset(url: image, isConverted: true)])
+        try await waitUntil("接管前载入") { first.previewShowsSelectedPhoto && !first.isRendering }
+        let exports = folder.appendingPathComponent("exports", isDirectory: true)
+        try manager.createDirectory(at: exports, withIntermediateDirectories: true)
+        let gate = RenderPause()
+        defer { gate.resume() }
+        first.exportDestinationFolder = exports
+        first.exportSelection()
+        TestEngine.$beforeExport.withValue({ await gate.pause() }) { first.enqueueExportDraft() }
+        try await waitUntil("首个写者导出中") { gate.isWaiting }
+        let running = try #require(first.activeExportJob)
+        let lock = folder.appendingPathComponent("library.json.lock")
+        try manager.moveItem(at: lock, to: folder.appendingPathComponent("old.lock"))
+        let next = makeStore()
+        // Separate processes may stage concurrently. In one process the
+        // existing encoder still holds the job's staging claim until it exits.
+        try await waitUntil("接管时旧写者仍在编码") { next.exportJobs.first?.status.isFinished == true }
+        let blocked = try #require(next.exportJobs.first)
+        #expect(blocked.status == .failed && next.canRetryExport(blocked))
+        #expect(!manager.fileExists(atPath: running.destinationURL.path))
+        gate.resume()
+        try await waitUntil("原写者放弃提交") { first.exportJobs.first?.status == .cancelled }
+        try checkNoExportFragments(exports)
+        let beforeRetry = try queueOnDisk(folder)
+        #expect(beforeRetry.jobs == next.exportJobs)
+        next.retryExportJob(running.id)
+        try await waitUntil("新写者接管导出") { next.exportJobs.first?.status == .completed }
+        let snapshot = try queueOnDisk(folder)
+        #expect(snapshot.jobs.map(\.id) == [running.id])
+        #expect(snapshot.jobs.first?.status == .completed)
+        let expected = try Data(contentsOf: image)
+        #expect(try Data(contentsOf: running.destinationURL) == expected)
+        #expect(try manager.contentsOfDirectory(atPath: exports.path) == [running.destinationURL.lastPathComponent])
+    }
+
+    @Test func relinkDuringDetection() async throws {
+        let folder = root.appendingPathComponent("dust-relink")
+        let scans = folder.appendingPathComponent("scans", isDirectory: true)
+        try FileManager.default.createDirectory(at: scans, withIntermediateDirectories: true)
+        let image = try writeSampleNegative(to: root.appendingPathComponent("negative.png"))
+        let replacement = try writeSampleNegative(to: scans.appendingPathComponent(image.lastPathComponent))
+        let store = try await openLibrary(at: folder, assets: [FilmAsset(url: image, isConverted: true)])
+        try await waitUntil("旧预览") { store.previewShowsSelectedPhoto && !store.isRendering }
+        let detection = RenderPause()
+        let preview = RenderPause()
+        defer { detection.resume(); preview.resume() }
+        store.beginHealSpotEditing()
+        TestEngine.$beforeDust.withValue({ await detection.pause() }) { store.detectDust() }
+        let task = try #require(store.dustDetectionTask)
+        try await waitUntil("旧原片已检出灰尘") { detection.isWaiting }
+        let relink = Task {
+            await TestEngine.$beforePreview.withValue({ await preview.pause() }) {
+                await store.relinkRoll(store.rolls[0].id, to: scans)
+            }
+        }
+        try await waitUntil("等待重定位预览") { preview.isWaiting }
+        #expect(store.isAwaitingRelinkPreview && !store.previewShowsSelectedPhoto)
+        #expect(store.previewAssetID == nil && store.previewImage == nil && store.detailPreviewImage == nil)
+        store.beginHealSpotEditing()
+        store.addHealSpot(points: [.center])
+        store.addRadialLocalAdjustment()
+        #expect(store.pendingHealSpots.isEmpty && store.spatialEditingMode == .none)
+        preview.resume()
+        await relink.value
+        detection.resume()
+        await task.value
+        #expect(store.flushPendingSave())
+        let saved = try #require(savedAssets(in: folder).first)
+        #expect(saved.url == replacement)
+        #expect(saved.adjustments.resolvedHealSpots.isEmpty && saved.adjustments.resolvedLocalAdjustments.isEmpty)
+        #expect(store.previewShowsSelectedPhoto && !store.isDetectingDust && !store.isAwaitingRelinkPreview)
+    }
+
+    @Test func dustDetectionKeepsOtherModes() async throws {
+        let image = try writeSampleNegative(to: root.appendingPathComponent("negative.png"))
+        let store = try await openLibrary(at: root, assets: [FilmAsset(url: image, isConverted: true)])
+        try await waitUntil("除尘预览") { store.previewShowsSelectedPhoto && !store.isRendering }
+        let gate = RenderPause()
+        defer { gate.resume() }
+        TestEngine.$beforeDust.withValue({ await gate.pause() }) { store.detectDust() }
+        let task = try #require(store.dustDetectionTask)
+        try await waitUntil("检测暂停") { gate.isWaiting }
+        store.beginNeutralWhiteBalanceSampling()
+        gate.resume()
+        await task.value
+        #expect(store.healProposalCount == 1)
+        #expect(store.spatialEditingMode == .neutralWhiteBalance)
+    }
+
+    @Test func previewWarning() async throws {
+        let image = try writeSampleNegative(to: root.appendingPathComponent("negative.png"))
+        let folder = root.appendingPathComponent("preview-warning")
+        var field = try FlatFieldCalibrator.build(
+            linearRGBA: [Float](repeating: 0.5, count: 96 * 64 * 4), width: 96, height: 64,
+            sourceFilename: "field.png", sourcePixelWidth: 96, sourcePixelHeight: 64
+        )
+        field.setEnabled(false)
+        let asset = FilmAsset(url: image, isConverted: true)
+        let store = try await openLibrary(at: folder, assets: [asset])
+        try await waitUntil("平场启用前预览") { store.previewShowsSelectedPhoto && !store.isRendering }
+        store.rolls[0].flatFieldProfile = field
+        TestEngine.$omitFlatField.withValue(true) { store.setFlatFieldEnabled(true) }
+        try await waitUntil("启用平场后的状态覆盖") { store.statusMessage == "已启用本卷平场校正" }
+        try require(store.flushPendingSave(), "启用平场后未保存")
+        let bytes = try Data(contentsOf: folder.appendingPathComponent("library.json"))
+        let disk = try JSONDecoder().decode([FilmRoll].self, from: bytes)
+        try require(disk.first?.flatFieldProfile?.effectiveRenderRevision == field.renderRevision
+                    && store.filmAnalysis?.sourceFlatFieldRevision == nil && store.previewImage != nil
+                    && store.previewMissingStep?.contains("平场校正") == true, "启用平场的成功消息盖掉了降级提示")
+        await store.renderSelectedPreview(forceAnalysis: true)
+        try require(store.filmAnalysis?.sourceFlatFieldRevision == field.renderRevision && store.previewMissingStep == nil,
+                    "恢复完整预览后仍有降级提示")
+        await TestEngine.$omitFlatField.withValue(true) {
+            await store.renderSelectedPreview(forceAnalysis: true)
+        }
+        try require(store.previewMissingStep != nil, "再次降级未提示")
+        store.clearSelection()
+        try require(store.previewImage == nil && store.previewMissingStep == nil, "清除预览后仍有降级提示")
+    }
+
+    @Test func restoredWriterPath() async throws {
+        let image = try writeSampleNegative(to: root.appendingPathComponent("negative.png"))
+        let manager = FileManager.default
+        let folder = root.appendingPathComponent("move-with-lock", isDirectory: true)
+        let other = root.appendingPathComponent("moved-with-lock", isDirectory: true)
+        let store = try await openLibrary(at: folder, assets: [FilmAsset(url: image)])
+        try await waitUntil("等待锁监视") { store.previewImage != nil && !store.isRendering }
+        store.flushPendingSave()
+        let lock = folder.appendingPathComponent("library.json.lock")
+        let library = folder.appendingPathComponent("library.json")
+        let original = try Data(contentsOf: library)
+        let changed = ChangeFlag()
+        withObservationTracking { _ = store.libraryLockMessage } onChange: { changed.fired = true }
+        // Move the open lock separately so NTFS permits renaming its parent.
+        // The directory identity changes while the lock identity stays the same.
+        let held = root.appendingPathComponent("held.lock")
+        try manager.moveItem(at: lock, to: held)
+        try manager.moveItem(at: folder, to: other)
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        try manager.moveItem(at: held, to: lock)
+        try original.write(to: library)
+        try await waitUntil("空闲窗口应观察到图库目录已被替换", timeout: .seconds(3)) { changed.fired }
+        store.setRating(5)
+        store.flushPendingSave()
+        let replaced = try Data(contentsOf: library)
+        try manager.moveItem(at: lock, to: held)
+        try manager.removeItem(at: folder)
+        try manager.moveItem(at: other, to: folder)
+        try manager.moveItem(at: held, to: lock)
+        store.setRating(4)
+        store.flushPendingSave()
+        let final = try Data(contentsOf: library)
+        try require(store.libraryLockMessage != nil && replaced == original && final == original,
+                    "恢复原目录和原锁后，旧实例也不应自行恢复写入")
+    }
+
     @Test func lostWriterCannotResumeSaving() async throws {
         let image = try writeSampleNegative(to: root.appendingPathComponent("frame.png"))
         try await checkLostWriter(root: root, image: image, moveFolder: false)
-        #if !os(Windows)
-        // NTFS prevents moving a folder with an open child.
         try await checkLostWriter(root: root, image: image, moveFolder: true)
-        #endif
     }
 
     private func checkPendingAnalysis(root: URL, legacy: Bool) async throws {
