@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- 开发：把图库、胶卷、筛选、编辑与撤销、分帧、原片重定位、导出队列和更新检查移入跨平台 Swift 模块 `JNLStudio`。macOS 与 Windows 共用检查器参数、菜单命令与快捷键规则。新增跨平台存储与恢复测试，原有图库、预设和导出队列无需迁移。
+
 ## 0.24.0 — 2026-12-19
 
 评审报告见 [docs/reviews/2026-12-19-zoom-export-memory-benchmark-review.md](docs/reviews/2026-12-19-zoom-export-memory-benchmark-review.md)。
