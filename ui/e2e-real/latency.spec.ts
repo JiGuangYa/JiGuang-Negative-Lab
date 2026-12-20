@@ -16,8 +16,7 @@ test('input to draft and settled frame on a 24 MP scan', async () => {
     // Let the initial conversion and its analysis commit before the drag.
     await page.waitForTimeout(1600)
     const slider = feature(page, 'inspector.develop.exposure').locator('input[type=range]')
-    const box = (await slider.boundingBox())!
-    const samples = await slider.evaluateHandle((el) => {
+    const samples = await page.evaluateHandle(() => {
       const times = {
         inputs: 0,
         draft: [] as number[],
@@ -29,9 +28,12 @@ test('input to draft and settled frame on a 24 MP scan', async () => {
       const main = document.querySelector('main canvas')
       let input = 0,
         consumed = 0
-      el.addEventListener(
+      document.addEventListener(
         'input',
         (event) => {
+          const target = event.target
+          if (!(target instanceof HTMLInputElement) ||
+              !target.matches('[data-feature="inspector.develop.exposure"] input[type=range]')) return
           input = event.timeStamp
           times.inputs++
         },
@@ -56,16 +58,23 @@ test('input to draft and settled frame on a 24 MP scan', async () => {
         } else if (this.canvas.width === 1800) {
           requestAnimationFrame(() => {
             requestAnimationFrame(() => {
-              if (input === start) times.full.push(performance.now() - start)
+              if (input === start) {
+                times.full.push(performance.now() - start)
+                input = 0
+              }
             })
           })
         }
       }
       return times
     })
-    const y = box.y + box.height / 2
     for (let drag = 0; drag < 3; drag++) {
-      const prior = await samples.evaluate((t) => t.full.length)
+      // Editing clears the active preset. Its summary can disappear above
+      // the slider, moving the target before the following gesture.
+      await slider.scrollIntoViewIfNeeded()
+      const box = (await slider.boundingBox())!
+      const y = box.y + box.height / 2
+      const before = await samples.evaluate((t) => t.inputs)
       await page.mouse.move(box.x + box.width * 0.29, y)
       await page.mouse.down()
       for (let i = 0; i < 30; ++i) {
@@ -73,9 +82,11 @@ test('input to draft and settled frame on a 24 MP scan', async () => {
         await page.waitForTimeout(22)
       }
       await page.mouse.up()
+      const count = await samples.evaluate((t) => t.inputs)
+      expect(count - before).toBeGreaterThanOrEqual(28)
       await expect
         .poll(() => samples.evaluate((t) => t.full.length), { timeout: 10000 })
-        .toBeGreaterThan(prior)
+        .toBe(drag + 1)
     }
     const data = await samples.jsonValue()
     const p95 = (a: number[]) => a.sort((x, y) => x - y)[Math.ceil(a.length * 0.95) - 1]
