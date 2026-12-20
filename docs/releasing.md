@@ -191,8 +191,9 @@ uploading. Without the flag the script also requires a higher build than the one
 published, signs the installer with the same Keychain Ed25519 key as the macOS
 update (`packaging/windows/feed.mjs`), uploads it as
 `JiGuang-Negative-Lab-<version>-<build>-Windows-x64.exe` to
-`root@64.81.112.34:/var/www/updates/negative-lab-windows/`, renames `update.json`
-into place and checks what the server serves. `--installer PATH` uses a local
+`root@64.81.112.34:/var/www/updates/negative-lab-windows/`, stages a copy for the
+website and checks its SHA-256, renames that copy to `JiGuang-Negative-Lab-Setup.exe`
+and `update.json` into place, and checks what the server serves. `--installer PATH` uses a local
 installer with the same file name instead of the Release download, and
 `UPDATE_SSH_TARGET`, `UPDATE_REMOTE_DIR` and `UPDATE_FEED_URL` point the script at
 a test feed such as `/var/www/updates/negative-lab-windows-e2e/` (delete it after

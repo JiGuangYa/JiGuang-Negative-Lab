@@ -56,6 +56,8 @@ command -v node >/dev/null || fail "需要 Node.js 来读取安装包版本和�
 version="$(tr -d '[:space:]' < "$project_dir/VERSION")"
 [[ "$version" == <->.<->.<-> ]] || fail "VERSION 无效：$version"
 setup_name="JiGuang-Negative-Lab-$version-Windows-x64-Setup.exe"
+# The website links this fixed name; nginx serves it uncached.
+website_name="JiGuang-Negative-Lab-Setup.exe"
 zip_name="JiGuang-Negative-Lab-$version-Windows-x64.zip"
 
 work_dir=$(mktemp -d /tmp/jnl-publish-windows.XXXXXX)
@@ -133,12 +135,17 @@ node "$feed_tool" "$installer" "$work_dir/feed" ${notes_file:+"$notes_file"} >/d
 [[ -f "$work_dir/feed/$archive_name" && -f "$work_dir/feed/update.json" ]] || fail "更新清单生成不完整"
 
 # 6. The installer goes up first and update.json is renamed into place, so no
-# client ever sees a manifest whose installer isn't there yet.
+# client ever sees a manifest whose installer isn't there yet. The website copy
+# is staged and checked first, so an interrupted upload leaves the old one.
+installer_digest=$(/usr/bin/shasum -a 256 "$installer" | awk '{print $1}')
 ssh -o BatchMode=yes "$ssh_target" "mkdir -p '$remote_dir'"
 scp -q -o BatchMode=yes "$work_dir/feed/$archive_name" "$ssh_target:$remote_dir/$archive_name"
+scp -q -o BatchMode=yes "$installer" "$ssh_target:$remote_dir/.$website_name.tmp"
+staged_digest="$(ssh -o BatchMode=yes "$ssh_target" "sha256sum '$remote_dir/.$website_name.tmp'" | awk '{print $1}')"
+[[ "$staged_digest" == "$installer_digest" ]] || fail "$website_name 上传后 SHA-256 不符"
 scp -q -o BatchMode=yes "$work_dir/feed/update.json" "$ssh_target:$remote_dir/.update.json.tmp"
 ssh -o BatchMode=yes "$ssh_target" \
-  "cd '$remote_dir' && chmod 644 '$archive_name' .update.json.tmp && mv -f .update.json.tmp update.json"
+  "cd '$remote_dir' && chmod 644 '$archive_name' '.$website_name.tmp' .update.json.tmp && mv -f '.$website_name.tmp' '$website_name' && mv -f .update.json.tmp update.json"
 
 # 7. What the server now serves must be this build and these exact bytes.
 served_build="$(curl -fsS --max-time 20 "$feed_url" | plutil -extract build raw -o - -)"
@@ -146,7 +153,11 @@ archive_url="${feed_url%/*}/$archive_name"
 curl -fsS --max-time 300 "$archive_url" -o "$work_dir/served.exe"
 [[ "$served_build" == "$build" ]] && cmp -s "$installer" "$work_dir/served.exe" \
   || fail "服务器没有正确提供 build $build"
+website_url="${feed_url%/*}/$website_name"
+curl -fsS --max-time 300 "$website_url" -o "$work_dir/website.exe"
+cmp -s "$installer" "$work_dir/website.exe" || fail "服务器没有正确提供 $website_name"
 
 print "✓ 已发布 JiGuang Negative Lab $version Windows (build $build)"
 print "  $feed_url"
 print "  $archive_url"
+print "  $website_url"

@@ -20,7 +20,7 @@
 - macOS：发布页新增带安装说明的 DMG 安装映像，内含与 ZIP 相同的应用；已安装的副本仍通过 ZIP 自动更新。
 - 导出：启动时清理中断留下的暂存文件，只删除 JNL 自己写出的 JPEG/TIFF 暂存文件，名称相似的其他文件（例如原片）一律保留。
 - 发布：macOS 打包锁定标签提交，构建期间检出移动或成品记录的提交不符时拒绝打包。
-- 发布：新增 `publish-windows-update.sh`，用与 macOS 相同的签名密钥把 GitHub Release 中由 CI 构建的 Windows 安装包发布到 Windows 更新源；发布前核对标签、CI 结果、版本号、build 号和内置公钥。
+- 发布：新增 `publish-windows-update.sh`，用与 macOS 相同的签名密钥把 GitHub Release 中由 CI 构建的 Windows 安装包发布到 Windows 更新源；发布前核对标签、CI 结果、版本号、build 号和内置公钥；同时以固定文件名 `JiGuang-Negative-Lab-Setup.exe` 提供给下载页。
 - 开发：把图库、胶卷、筛选、编辑与撤销、分帧、原片重定位、导出队列和更新检查移入跨平台 Swift 模块 `JNLStudio`。macOS 与 Windows 共用检查器参数、菜单命令与快捷键规则。新增跨平台存储与恢复测试，原有图库、预设和导出队列无需迁移。
 - 新增跨平台 Swift 渲染器 JNLRender，支持负片显影、局部调整、除尘、全分辨率细节预览和分块导出。新增与 macOS Core Image 渲染结果的逐像素对比及性能基准，详见 [渲染一致性报告](docs/render-parity.md)。
 - 开发：从 Swift 生成工作室桥接接口、选项和快捷键表。新增 macOS 本地开发服务、浏览器和 Windows 实机工作流测试，以及两端的 313 项功能标记检查。
