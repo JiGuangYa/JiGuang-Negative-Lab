@@ -15,6 +15,7 @@ enum Method: String, Codable {
 }
 
 enum Event: String, Codable {
+    case delta = "studio.delta"
     case state = "studio.state"
     case progress = "studio.progress"
     case notice = "studio.notice"
@@ -198,10 +199,10 @@ struct StudioState: Codable {
     let density: [String: DensityStatus]
     let stripReady: UUID?
     let stripAnalyses: [String: FilmStripSegmentation]
-    let rolls: [FilmRoll]
-    let missingOriginals: [UUID]
+    var rolls: [FilmRoll]
+    var missingOriginals: [UUID]
     let degraded: [String: String]
-    let metadata: [String: ImageMetadata]
+    var metadata: [String: ImageMetadata]
     let selectedAssetID: UUID?
     let selectedAssetIDs: [UUID]
     let selectedRollID: UUID?
@@ -209,7 +210,7 @@ struct StudioState: Codable {
     let searchText: String
     let libraryFilter: LibraryFilter
     let sortOrder: AssetSortOrder
-    let filteredAssets: [UUID]
+    var filteredAssets: [UUID]
     let counts: [String: Int]
     let preferences: Preferences
     let developmentPresets: [DevelopmentPreset]
@@ -235,6 +236,22 @@ struct StudioState: Codable {
     let version: String
     let availableVersion: String
     let enabledCommands: [String]?
+}
+
+struct AssetReplacement: Codable {
+    let roll: Int
+    let index: Int
+    let asset: FilmAsset
+}
+
+/// The small state fields are replaced together, including absent optionals.
+/// Only the four library-sized collections have incremental semantics.
+struct StateDelta: Codable {
+    let baseRevision: Int
+    let state: StudioState
+    let replacements: [AssetReplacement]
+    let reuseFilter: Bool
+    let reuseMissing: Bool
 }
 
 enum CommandName: String, Codable {

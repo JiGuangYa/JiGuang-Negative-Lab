@@ -58,6 +58,12 @@ let codecs = "\(root)/.build/windows/codecs"
 products.append(.executable(name: "jnl-update-check", targets: ["JNLUpdateDiagnostic"]))
 targets.append(.executableTarget(name: "JNLUpdateDiagnostic",
     dependencies: ["JNLStudio", "JNLWindowsUpdate"], path: "Tests/WindowsServices/Update"))
+targets.append(.target(name: "JNLWindowsCodecs",
+    dependencies: ["JNLCore", "JNLStudio", "JNLStudioBridge", "JNLRender", "JNLWindowsImage"]))
+products.append(.executable(name: "jnl-windows-perf", targets: ["JNLWindowsPerf"]))
+targets.append(.executableTarget(name: "JNLWindowsPerf",
+    dependencies: ["JNLCore", "JNLStudio", "JNLStudioBridge", "JNLRender", "JNLWindowsCodecs", "JNLWindowsImage"],
+    path: "Tests/WindowsServices/Performance"))
 products.append(.executable(name: "jnl-codec-check", targets: ["JNLCodecDiagnostic"]))
 targets.append(.executableTarget(name: "JNLCodecDiagnostic",
     dependencies: ["JNLCore", "JNLStudio", "JNLRender", "JNLWindowsImage"],
@@ -124,7 +130,7 @@ targets.append(.testTarget(name: "JNLWindowsBridgeTests", dependencies: ["JNLWin
 targets.append(
     .executableTarget(
         name: "JNLWindowsApp",
-        dependencies: ["JNLCore", "JNLWindowsImage", "CJNLWindowsShell", "JNLWindowsBridge", "JNLStudioBridge", "JNLStudio", "JNLRender", "JNLWindowsUpdate"],
+        dependencies: ["JNLCore", "JNLWindowsCodecs", "CJNLWindowsShell", "JNLWindowsBridge", "JNLStudioBridge", "JNLStudio", "JNLRender", "JNLWindowsUpdate"],
         path: "Sources/JNLWindowsApp",
         exclude: ["Bridge"],
         linkerSettings: [.unsafeFlags([

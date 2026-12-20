@@ -57,6 +57,7 @@ package final class StudioBridge {
     private var newest: [String: Int] = [:]
     private var pendingState: Task<Void, Never>?
     private var subscribed = false
+    private var lastState: StudioState?
     private var previousBatch = BatchOperationState.idle
     private var lastStatus = ""
     private var generation = 0
@@ -93,6 +94,7 @@ package final class StudioBridge {
     package func disconnect() {
         generation &+= 1
         subscribed = false
+        lastState = nil
         pendingState?.cancel()
         pendingState = nil
         for (_, _, task) in frames.values { task.cancel() }
@@ -146,7 +148,7 @@ package final class StudioBridge {
         }
     }
 
-    private func publish() {
+    package func publish() {
         let error = store.showingError
         store.showingError = nil
         let state = trackedSnapshot()
@@ -154,7 +156,12 @@ package final class StudioBridge {
             previousBatch = store.batchState
             emit(.progress, Progress(revision: state.revision, batch: state.batch))
         }
-        emit(.state, state)
+        if let lastState, let delta = state.delta(from: lastState) {
+            emit(.delta, delta)
+        } else {
+            emit(.state, state)
+        }
+        lastState = state
         if let error { emit(.error, StudioError(code: "studio_error", message: error)) }
         let status = store.statusMessage
         if !status.isEmpty, status != lastStatus {
@@ -188,9 +195,15 @@ package final class StudioBridge {
             case .state:
                 await store.startup?.value
                 guard session == generation else { return }
+                if !subscribed, store.showingError == nil, let message = store.reportedPreviewFailure {
+                    // A reloaded page missed the previous connection's alert.
+                    store.showingError = message
+                }
                 subscribed = true
                 lastStatus = store.statusMessage
-                try reply(trackedSnapshot())
+                let state = trackedSnapshot()
+                try reply(state)
+                lastState = state
                 if store.showingError != nil { invalidate() }
                 return
             case .respond: try platform.respond(params(Answer.self))
@@ -247,6 +260,16 @@ package final class StudioBridge {
         }
     }
 
+    private func waitForPreview(_ id: UUID) async throws {
+        await store.awaitPreview()
+        try Task.checkCancellation()
+        // The store reports this generation once through studio.error.
+        // Still finish the pixel RPC so the canvas can leave its busy state.
+        if store.selectedAssetID == id, let message = store.reportedPreviewFailure {
+            throw StudioError(code: "preview_reported", message: message)
+        }
+    }
+
     private func pixels(_ p: PixelRequest) async throws -> StudioImage {
         // A tile can still be visible for one publication interval after
         // Undo, replacing a strip, or removing a roll has retired its asset.
@@ -258,9 +281,9 @@ package final class StudioBridge {
         // that tile directly and expose its warning in the snapshot.
         if thumbnail, !p.original, !missingLook(for: asset) {
             // The selected preview produces its own companion thumbnail.
-            if asset.id == store.selectedAssetID { await store.awaitPreview() }
+            if asset.id == store.selectedAssetID { try await waitForPreview(asset.id) }
             try Task.checkCancellation()
-            await store.loadThumbnail(for: asset)
+            try await store.loadThumbnailReportingFailure(for: asset)
             try Task.checkCancellation()
             guard let current = store.asset(id: asset.id), !store.isSourceMissing(current) else { throw CancellationError() }
             guard store.thumbnailIsCurrent(for: current), let image = store.thumbnails[asset.id] else {
@@ -312,8 +335,7 @@ package final class StudioBridge {
             if store.spatialEditingMode == .radialMask || store.spatialEditingMode == .healSpots {
                 store.finishSpatialEditing(silent: true)
             }
-            await store.awaitPreview()
-            try Task.checkCancellation()
+            try await waitForPreview(asset.id)
             if let latest = store.selectedAsset, latest.id == asset.id, store.previewIsCurrent(for: latest),
                !store.renderedPreviewGeometry.isOriginal,
                !store.isEditingFilmAperture, !store.renderedPreviewGeometry.isCropFrame,

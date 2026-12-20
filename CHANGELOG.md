@@ -6,6 +6,7 @@
 - Windows：卸载时询问删除的图库改为应用实际使用的本地应用数据目录，并清除更新缓存与 WebView2 缓存；图库、预设和导出永不自动删除。
 - 发布：macOS 打包锁定标签提交，构建期间检出移动或成品记录的提交不符时拒绝打包。
 - 发布：新增 `publish-windows-update.sh`，用与 macOS 相同的签名密钥把 GitHub Release 中由 CI 构建的 Windows 安装包发布到 Windows 更新源；发布前核对标签、CI 结果、版本号、build 号和内置公钥。
+- Windows：按预览尺寸解码并复用扫描图，大图库只传输有变化的照片，加快整卷浏览、滑杆细化和高位深导出。改善单色 DNG、相机 RAW 裁切和损坏或超大原片的错误提示。[性能与 RAW 色差实测](docs/windows.md#engine-benchmarks)
 - Windows：合并标题栏、菜单与常用命令，保留系统窗口按钮与贴靠布局。图库、检查器、设置和导出界面采用 Fluent 2 控件与系统强调色，预览工具条随照片明暗调整玻璃底色。新增实拍示例、单窗口截图工具和[真机评审记录](docs/windows-ui.md#real-windows-design-review)。
 - Windows：新增高精度 WIC 扫描图和 LibRaw 相机 RAW 解码、ICC 色彩管理、红外除尘通道、分块 TIFF/JPEG/PNG 导出与 XMP 写入。提供带断点续传和签名校验的更新服务，以及支持简体中文和英文的按用户安装程序。
 - 开发：把图库、胶卷、筛选、编辑与撤销、分帧、原片重定位、导出队列和更新检查移入跨平台 Swift 模块 `JNLStudio`。macOS 与 Windows 共用检查器参数、菜单命令与快捷键规则。新增跨平台存储与恢复测试，原有图库、预设和导出队列无需迁移。

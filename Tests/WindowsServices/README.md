@@ -118,15 +118,19 @@ Tests/WindowsServices/compare.sh raw Tests/.fixture-cache/e measurements
   and after running the default density development independently on both
   platforms. The second measurement averages **after** 16-bit Display P3
   rendering and linearization. The samples are positive camera scenes.
-  The same scenes were used for calibration, so these results measure
-  regression against the reference and cannot establish general accuracy.
+  The first four scenes were used for calibration. The eight newer
+  [RAW samples and results](../../docs/windows.md#raw-comparison) extend
+  coverage to six more camera formats and phone and scanner DNGs. The
+  diagnostic checks native and 800 px decodes and reports the whole set
+  before failing if any comparison exceeds mean 2.0 or p99 6.0.
 * The four residual sensor matrices were measured from aligned 16 by 16
   linear means, excluding deep shadows and clipped channels, using
   luminance-weighted robust least squares with a black offset. The two
   Canon profiles also correct saturated blue/cyan and yellow chroma and
   use the measured white limit for zero extended dynamic range. Other
   models use LibRaw matrices and a common +0.2 EV baseline. DNG uses its
-  declared baseline when available. LibRaw supplies no automatic lens
+  declared baseline when available. Monochrome scans use unity white
+  balance and default to 0 EV. LibRaw supplies no automatic lens
   profile stage. No lens compensation is applied on top of a flat field.
 * The synthetic DNG exercises a non-centered active crop, portrait EXIF,
   legacy coordinates and half-size preview. The other synthetic files are

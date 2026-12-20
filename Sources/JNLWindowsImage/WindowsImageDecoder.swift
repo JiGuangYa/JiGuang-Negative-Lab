@@ -2,15 +2,20 @@ import CJNLWindowsImage
 import Foundation
 import JNLCore
 
-public enum WindowsImageDecoderError: Error, Equatable, Sendable, CustomStringConvertible {
+public enum WindowsImageDecoderError: LocalizedError, Equatable, Sendable, CustomStringConvertible {
     case windowsImagingFailure(Int32)
     case invalidDecodedBuffer
+    case imageTooLarge
+
+    public var errorDescription: String? { description }
 
     public var description: String {
         switch self {
         case .windowsImagingFailure(let code):
             let hexadecimal = String(format: "0x%08X", UInt32(bitPattern: code))
             return "Windows Imaging Component failed with HRESULT \(hexadecimal)"
+        case .imageTooLarge:
+            return "Image exceeds the safe working memory limit"
         case .invalidDecodedBuffer:
             return "Windows Imaging Component returned an invalid RGBA buffer"
         }

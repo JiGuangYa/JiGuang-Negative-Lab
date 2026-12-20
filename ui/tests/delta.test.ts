@@ -1,0 +1,81 @@
+import { expect, it } from 'vitest'
+import { applyDelta } from '../src/bridge/delta'
+import type { StateDelta, StudioState } from '../src/bridge/generated/studio'
+import { fail, get, receive, ui } from '../src/store'
+import { defaults } from '../src/bridge/generated/spec'
+
+it('applies indexed changes immutably, keeps preview dependencies, and rejects a gap', () => {
+  const assets = ['first', 'second'].map((id) => ({
+    id,
+    adjustments: { ...defaults },
+  }))
+  const previous = {
+    revision: 20,
+    rolls: [{ id: 'r', assets }],
+    filteredAssets: ['first', 'second'],
+    missingOriginals: ['first'],
+    preferences: {},
+    enabledCommands: [],
+    metadata: {},
+    selectedAssetID: 'first',
+    updateFailure: 'old',
+    exportJobs: [],
+  } as unknown as StudioState
+  receive(previous)
+  const delta: StateDelta = {
+    baseRevision: 20,
+    reuseFilter: true,
+    reuseMissing: false,
+    state: {
+      ...previous,
+      updateFailure: undefined,
+      exportJobs: [
+        { failureMessage: 'source.tooLarge|🎞.tif' },
+        { failureMessage: 'source.decode|bad.CR3|data error' },
+      ] as StudioState['exportJobs'],
+      revision: 21,
+      rolls: [],
+      filteredAssets: [],
+      missingOriginals: [],
+    },
+    replacements: [
+      {
+        roll: 0,
+        index: 1,
+        asset: {
+          ...previous.rolls[0].assets[1],
+          rating: 4,
+          adjustments: { ...defaults },
+        },
+      },
+    ],
+  }
+  expect(applyDelta(previous, { ...delta, baseRevision: 19 })).toBeUndefined()
+  expect(
+    applyDelta(previous, {
+      ...delta,
+      replacements: [{ ...delta.replacements[0], index: 0 }],
+    }),
+  ).toBeUndefined()
+  const next = applyDelta(previous, delta)!
+  receive(next, delta)
+  expect(get().assets.get('first')).toBe(assets[0])
+  expect(get().assets.get('second')?.rating).toBe(4)
+  expect(get().assets.get('second')?.adjustments).toBe(assets[1].adjustments)
+  expect(get().rollFor.get('first')?.assets[1].rating).toBe(4)
+  expect(previous.rolls[0].assets[1].rating).toBeUndefined()
+  expect(next.filteredAssets).toBe(previous.filteredAssets)
+  expect(next.missingOriginals).toEqual([])
+  expect(next.updateFailure).toBeUndefined()
+  expect(next.exportJobs[0].failureMessage).toMatch(/🎞.tif.*(内存上限|memory limit)/)
+  expect(next.exportJobs[1].failureMessage).toMatch(/(无法读取|Cannot read).*bad.CR3.*data error/)
+})
+
+it('keeps a dismissed source alert closed when its pixel RPC finishes late', () => {
+  const error = new Error('source.decode|bad.tif|data error')
+  fail(error)
+  expect(get().error).toContain('bad.tif')
+  ui({ error: undefined })
+  fail(Object.assign(error, { code: 'preview_reported' }))
+  expect(get().error).toBeUndefined()
+})

@@ -6,6 +6,23 @@ extension Renderer {
         try analyze(request, scan: Scan(request), refresh: true)
     }
 
+    /// The decoder must know whether a scanner preview needs a fresh
+    /// measurement of the linear original before requesting a scaled raster.
+    package static func canReuse(_ stored: FilmAnalysis?, adjustments: FilmAdjustments,
+                                 revision: UUID?, reference: RollDensityReference?) -> Bool {
+        let density = adjustments.resolvedNegativeConversionMethod == .densityV1
+        let staleRoll =
+            stored?.densityStatistics.map { stats in
+                let base = reference.flatMap {
+                    $0.applies(to: stats, flatFieldRevision: revision) ? $0.filmBaseLinear : nil
+                }
+                return stats.filmBaseSource == .frameHighlight && stats.maximumDensityBaseLinear != base
+            } ?? false
+        guard let stored else { return false }
+        return stored.version == FilmAnalysis.currentVersion && (!density || stored.densityStatistics != nil)
+            && stored.sourceFlatFieldRevision == revision && !staleRoll
+    }
+
     static func analyze(_ request: RenderRequest, scan: Scan, refresh: Bool) throws -> FilmAnalysis {
         var stored = request.analysis
         // Pre-v2 automatic apertures used a mirrored measurement raster.
@@ -18,17 +35,8 @@ extension Renderer {
         }
         let revision = scan.field?.revision
         let reference = request.rollReference
-        let density = request.adjustments.resolvedNegativeConversionMethod == .densityV1
-        let staleRoll =
-            stored?.densityStatistics.map { stats in
-                let base = reference.flatMap {
-                    $0.applies(to: stats, flatFieldRevision: revision) ? $0.filmBaseLinear : nil
-                }
-                return stats.filmBaseSource == .frameHighlight && stats.maximumDensityBaseLinear != base
-            } ?? false
-        if !refresh, !request.forceAnalysis, let stored, stored.version == FilmAnalysis.currentVersion,
-            !density || stored.densityStatistics != nil, stored.sourceFlatFieldRevision == revision, !staleRoll
-        {
+        if !refresh, !request.forceAnalysis, let stored,
+           canReuse(stored, adjustments: request.adjustments, revision: revision, reference: reference) {
             return stored
         }
         let bytes = try scan.linearBytes(width: 128, height: 96)

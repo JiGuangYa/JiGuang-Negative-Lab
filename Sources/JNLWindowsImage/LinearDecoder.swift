@@ -44,9 +44,15 @@ extension WindowsImageDecoder {
                 throw WindowsImageDecoderError.invalidDecodedBuffer
             }
             let count = width * height
-            // Keep malformed headers from committing more than physical memory.
-            guard UInt64(count) <= ProcessInfo.processInfo.physicalMemory / (scan.infrared == 0 ? 16 : 20) else {
-                throw WindowsImageDecoderError.invalidDecodedBuffer
+            // WIC can materialize an entire TIFF strip even for a thumbnail.
+            // LibRaw allocates the sensor plane before half-size processing.
+            // Bound the original as well as the destination, before allocating
+            // Swift buffers. Leave headroom for simultaneous preview, detail
+            // and export, especially on machines without a paging file.
+            let native = UInt64(scan.nativeWidth) * UInt64(scan.nativeHeight)
+            let budget = min(ProcessInfo.processInfo.physicalMemory / 5, 1536 * 1024 * 1024)
+            guard max(native, UInt64(count)) <= budget / (scan.infrared == 0 ? 16 : 20) else {
+                throw WindowsImageDecoderError.imageTooLarge
             }
             var infrared = [Float](repeating: 0, count: scan.infrared == 0 ? 0 : count)
             let pixels = try [SIMD4<Float>](unsafeUninitializedCapacity: count) { pixels, initialized in

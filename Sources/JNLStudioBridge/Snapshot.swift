@@ -88,3 +88,37 @@ extension StudioBridge {
             enabledCommands: s.commands.filter { s.canPerform($0, updatesEnabled: updater?.canCheck == true) }.map(\.id))
     }
 }
+
+extension StudioState {
+    /// Keep one copy-on-write baseline per connection. Roll header or
+    /// membership changes rebase the client, so indices never cross a
+    /// reorder, an undo that replaces a roll, or a navigation.
+    func delta(from old: StudioState) -> StateDelta? {
+        guard rolls.count == old.rolls.count else { return nil }
+        var changes = [AssetReplacement]()
+        for r in rolls.indices {
+            var before = old.rolls[r], after = rolls[r]
+            let previous = before.assets, current = after.assets
+            before.assets = []
+            after.assets = []
+            guard before == after, previous.count == current.count else { return nil }
+            for i in current.indices {
+                // The client restores review flags missing in older catalogs
+                // from the selected frame's proposal list on selection.
+                let selected = current[i].id == selectedAssetID && old.selectedAssetID != selectedAssetID
+                guard previous[i] != current[i] || selected else { continue }
+                guard previous[i].id == current[i].id else { return nil }
+                changes.append(.init(roll: r, index: i, asset: current[i]))
+            }
+        }
+        var state = self
+        state.rolls = []
+        state.metadata = metadata.filter { old.metadata[$0.key] != $0.value }
+        let reuseFilter = filteredAssets == old.filteredAssets
+        let reuseMissing = missingOriginals == old.missingOriginals
+        if reuseFilter { state.filteredAssets = [] }
+        if reuseMissing { state.missingOriginals = [] }
+        return StateDelta(baseRevision: old.revision, state: state, replacements: changes,
+                          reuseFilter: reuseFilter, reuseMissing: reuseMissing)
+    }
+}

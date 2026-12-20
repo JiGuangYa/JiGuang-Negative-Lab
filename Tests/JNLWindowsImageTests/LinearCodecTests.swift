@@ -117,3 +117,38 @@ struct LinearCodecTests {
         #expect(throws: CameraDecodeError.self) { try WindowsImageDecoder.decode(url: url, maxDimension: nil) }
     }
 }
+
+extension LinearCodecTests {
+    @Test func untaggedCurveMatchesDirectColorManagement() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        // The same row on both sides of the 65536-pixel table threshold.
+        // Draw independent R/G/B ramps to expose channel mixing or BGR swaps.
+        func decode(height: Int) throws -> LinearImage {
+            let url = root.appendingPathComponent("扫描🎞-\(height).bmp")
+            var bmp = Data(repeating: 0, count: 54)
+            func put(_ offset: Int, _ value: Int) {
+                for i in 0..<4 { bmp[offset+i] = UInt8(truncatingIfNeeded: value >> (8*i)) }
+            }
+            put(0, 0x4d42)
+            put(2, 54 + height * 768)
+            put(10, 54)
+            put(14, 40)
+            put(18, 256)
+            put(22, height)
+            put(26, 1 + (24 << 16))
+            var row = Data()
+            for x in 0...255 { row.append(contentsOf: [UInt8(x), UInt8(255-x), UInt8((x*71) % 256)]) }
+            for _ in 0..<height { bmp.append(row) }
+            try bmp.write(to: url)
+            return try WindowsImageDecoder.decode(url: url, maxDimension: nil).0
+        }
+        let direct = try decode(height: 1)
+        let table = try decode(height: 257)
+        for i in 0..<256 {
+            let delta = direct.pixels[i] - table.pixels[i]
+            #expect(max(abs(delta.min()), abs(delta.max())) < 0.000001)
+        }
+    }
+}

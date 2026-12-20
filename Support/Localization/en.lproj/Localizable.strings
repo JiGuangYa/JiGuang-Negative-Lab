@@ -732,3 +732,5 @@
 "windows.key.Delete" = "Delete";
 "windows.key.Escape" = "Esc";
 "windows.key.Enter" = "Enter";
+"windows.source.decode" = "Cannot read %@. Check that the file is complete, accessible and supported. %@";
+"windows.source.tooLarge" = "%@ exceeds the memory limit for a single scan. Use a smaller scan or split the strip into separate files.";

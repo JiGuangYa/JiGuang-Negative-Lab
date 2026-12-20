@@ -59,6 +59,9 @@
     }
   },
   "events": {
+    "studio.delta": {
+      "$ref": "#/$defs/StateDelta"
+    },
     "studio.state": {
       "$ref": "#/$defs/StudioState"
     },
@@ -3237,6 +3240,55 @@
       },
       "required": [
         "id"
+      ]
+    },
+    "StateDelta": {
+      "type": "object",
+      "properties": {
+        "baseRevision": {
+          "type": "integer"
+        },
+        "state": {
+          "$ref": "#/$defs/StudioState"
+        },
+        "replacements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssetReplacement"
+          }
+        },
+        "reuseFilter": {
+          "type": "boolean"
+        },
+        "reuseMissing": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "baseRevision",
+        "state",
+        "replacements",
+        "reuseFilter",
+        "reuseMissing"
+      ]
+    },
+    "AssetReplacement": {
+      "type": "object",
+      "properties": {
+        "roll": {
+          "type": "integer"
+        },
+        "index": {
+          "type": "integer"
+        },
+        "asset": {
+          "$ref": "#/$defs/FilmAsset"
+        }
+      },
+      "required": [
+        "roll",
+        "index",
+        "asset"
       ]
     },
     "Progress": {

@@ -7,6 +7,9 @@ import JNLStudio
 
 private struct GradientDecoder: ScanDecoder {
     func decode(_ url: URL, orientation: RAWSourceOrientation?, maxDimension: Int?) throws -> DecodedScan {
+        if url.lastPathComponent == "broken.tif" {
+            throw StudioError(code: "decode", message: "broken.tif")
+        }
         let pixels = (0..<6144).map { i -> SIMD4<Float> in
             let ramp = Float(i % 96) / 100
             return SIMD4(ramp, 0.7 * ramp, 0.3 * ramp, 1)
@@ -83,6 +86,34 @@ struct BridgeTests {
         let replay = try await session.send("respond", ["id": promptID, "text": "Day"])
         #expect(replay?["ok"] as? Bool == false)
         #expect(session.bridge.store.selectedRoll?.name == "Night")
+    }
+
+    @Test func failedPreviewAndThumbnailShareOneAlertUntilSelectionChanges() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        try await session.send("state")
+        let url = session.root.appendingPathComponent("broken.tif")
+        try Data([1]).write(to: url)
+        try await session.send("command", ["type": "import", "paths": [url.path]])
+        let id = try #require(session.bridge.store.selectedAssetID)
+        await session.bridge.store.awaitPreview()
+        session.bridge.publish()
+        for purpose in ["preview", "thumb"] {
+            let rpc = UUID()
+            try await session.send("preview", ["assetID": id.uuidString, "purpose": purpose, "revision": 1,
+                                               "maxDimension": 96, "original": false], id: rpc)
+            func response() -> [String: Any]? {
+                session.messages.first { $0["id"] as? String == rpc.uuidString }
+            }
+            for _ in 0..<100 where response() == nil { try await Task.sleep(for: .milliseconds(10)) }
+            let error = try #require(response()?["error"] as? [String: Any])
+            #expect(error["code"] as? String == "preview_reported")
+        }
+        #expect(session.messages.filter { $0["event"] as? String == "studio.error" }.count == 1)
+        _ = try await session.load()
+        await session.bridge.store.awaitPreview()
+        #expect(session.bridge.store.reportedPreviewFailure == nil)
+        #expect(session.bridge.store.previewImage != nil)
     }
 
     @Test func invalidDetailDoesNotConsumeRevision() async throws {
@@ -215,5 +246,39 @@ extension BridgeTests {
         #expect(success)
         let name = try String(contentsOf: output, encoding: .utf8)
         #expect(name == url.lastPathComponent)
+    }
+}
+
+extension BridgeTests {
+    @Test func incrementalStateRebasesOnStructuralChanges() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        try await session.send("state")
+        let bridge = session.bridge
+        let url = session.root.appendingPathComponent("negative.tif")
+        try Data([1]).write(to: url)
+        let assets = (0..<100).map { FilmAsset(url: url, filename: "Frame \($0)") }
+        bridge.store.rolls = [FilmRoll(name: "Roll", assets: assets)]
+        bridge.publish()
+        let old = bridge.snapshot()
+        #expect(session.messages.last?["event"] as? String == "studio.state")
+        bridge.store.rolls[0].assets[15].rating = 3
+        bridge.publish()
+        let state = bridge.snapshot()
+        let delta = try #require(state.delta(from: old))
+        #expect(session.messages.last?["event"] as? String == "studio.delta")
+        #expect(delta.baseRevision == old.revision)
+        #expect(delta.replacements.map(\.asset.id) == [assets[15].id])
+        #expect(delta.replacements.first?.asset.rating == 3)
+        #expect(delta.state.rolls.isEmpty && delta.state.metadata.isEmpty)
+        #expect(delta.reuseFilter && delta.reuseMissing)
+        bridge.store.rolls[0].assets.swapAt(0, 1)
+        #expect(bridge.snapshot().delta(from: state) == nil)
+        bridge.store.rolls[0].assets.swapAt(0, 1)
+        bridge.store.rolls[0].name = "Changed"
+        #expect(bridge.snapshot().delta(from: state) == nil)
+        bridge.disconnect()
+        try await session.send("state")
+        #expect(session.messages.last?["result"] != nil)
     }
 }

@@ -75,12 +75,46 @@ int32_t jnl_raw_open(const uint16_t *path, uint32_t limit, JNLScan *s) {
     // dcraw retains. Older NEFs omit DefaultCropSize. The D7000's 4948
     // by 3280 readout has a 4928 by 3264 recording area at (8,8).
     libraw_raw_inset_crop_t crop = raw->sizes.raw_inset_crops[0];
+    // Canon stores both the sensor photo area and the in-camera JPEG
+    // aspect crop. CIRAW uses the former. Keep that choice for both
+    // metadata and the demosaic window (including half-size decodes).
+    if (!raw->idata.dng_version && !strcmp(raw->idata.normalized_make, "Canon")) {
+        libraw_area_t area = raw->makernotes.canon.DefaultCropAbsolute;
+        if (area.l >= raw->sizes.left_margin && area.t >= raw->sizes.top_margin &&
+            area.r > area.l && area.b > area.t &&
+            area.r < raw->sizes.left_margin + raw->sizes.width &&
+            area.b < raw->sizes.top_margin + raw->sizes.height &&
+            (area.r - area.l + 1 > crop.cwidth || area.b - area.t > crop.cheight)) {
+            crop.cleft = area.l;
+            crop.ctop = area.t;
+            crop.cwidth = area.r - area.l + 1;
+            crop.cheight = area.b - area.t + 1;
+            raw->sizes.raw_inset_crops[0] = crop;
+        }
+    }
+    // X-Trans demosaic alignment trims the recorded inset to a CFA
+    // boundary. Recover the original RAF crop in sensor coordinates.
+    if (!raw->idata.dng_version && !strcmp(raw->idata.normalized_model, "X-T2") &&
+        crop.cwidth == 5998 && crop.cheight == 3997 && s->nativeWidth == 6032 && s->nativeHeight == 4028) {
+        crop.cleft = 16;
+        crop.ctop = 21;
+        crop.cwidth = 6000;
+        crop.cheight = 4000;
+        raw->sizes.raw_inset_crops[0] = crop;
+    }
     if (crop.cwidth && crop.cheight && crop.cwidth <= s->nativeWidth && crop.cheight <= s->nativeHeight) {
         s->nativeWidth = crop.cwidth;
         s->nativeHeight = crop.cheight + (!raw->idata.dng_version && (crop.cheight & 1) && crop.cheight < s->nativeHeight);
     } else if (s->nativeWidth == 4948 && s->nativeHeight == 3280 && strstr(raw->idata.model, "D7000")) {
         s->nativeWidth = 4928;
         s->nativeHeight = 3264;
+    }
+    if (!raw->idata.dng_version && s->nativeWidth == 4032 && s->nativeHeight == 3024 &&
+        !strcmp(raw->idata.normalized_model, "COOLPIX P330")) {
+        // No DefaultCropSize. The 12 MP recording area excludes the
+        // demosaic guard band on each side, as in the D7000 case above.
+        s->nativeWidth = 4000;
+        s->nativeHeight = 3000;
     }
     double longest = fmax(s->nativeWidth, s->nativeHeight);
     if (!longest || !s->nativeWidth || !s->nativeHeight) return LIBRAW_DATA_ERROR;
@@ -115,7 +149,12 @@ int32_t jnl_raw_open(const uint16_t *path, uint32_t limit, JNLScan *s) {
     // LibRaw has no automatic lens profile stage. In particular it never
     // applies vignetting compensation on top of a JNL flat field.
     raw->params.user_flip = 0;
-    raw->params.use_camera_wb = 1;
+    // A monochrome linear DNG has no green or blue measurements. LibRaw's
+    // missing-WB fallback would estimate gains from three empty channels
+    // and quantize almost the whole scan to zero before our Float32 step.
+    raw->params.use_camera_wb = raw->idata.colors != 1;
+    if (raw->idata.colors == 1)
+        for (int c = 0; c < 4; ++c) raw->params.user_mul[c] = 1;
     raw->params.no_auto_bright = 1;
     raw->params.adjust_maximum_thr = 0;
     raw->params.gamm[0] = raw->params.gamm[1] = 1;
@@ -146,7 +185,7 @@ int32_t jnl_raw_read(JNLScan *s, float *out, int legacy) {
     // white below sensor saturation. The Apple decoder averages +0.2 EV on
     // the public reference set. Prefer the declared DNG baseline when present.
     float ev = raw->color.dng_levels.baseline_exposure;
-    if (!raw->idata.dng_version || !(ev >= -8 && ev <= 8)) ev = .2f;
+    if (!raw->idata.dng_version || !(ev >= -8 && ev <= 8)) ev = channels == 1 ? 0.f : .2f;
     float gain = exp2f(ev) / (65535.f * fmaxf(.0001f, raw->color.pre_mul[1]));
     int canon = 0;
     float matrix[3][4], black[3] = {0};
