@@ -16,9 +16,10 @@ try {
               "Support/ThirdPartyNotices.md" $stage
     Copy-Item "Vendor/Swift/*-LICENSE.txt" $stage
     Copy-Item "Vendor/WebView2/LICENSE.txt" "$stage/WebView2-LICENSE.txt"
-    if (Test-Path ui/package.json) {
-        if (!(Test-Path ui/dist/index.html)) { throw "Missing UI build" }
-        Copy-Item ui/dist/* "$stage/ui" -Recurse -Force
+    if (Test-Path peer/ui/package.json) {
+        if (!(Test-Path peer/ui/dist/index.html)) { throw "Missing UI build" }
+        Copy-Item peer/Support/ThirdPartyNotices.md "$stage/UI-ThirdPartyNotices.md"
+        Copy-Item peer/ui/dist/* "$stage/ui" -Recurse -Force
     } elseif ($env:GITHUB_REF_TYPE -eq 'tag') {
         throw "Tagged builds require the complete UI"
     } else {
