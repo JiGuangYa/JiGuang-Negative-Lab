@@ -7,6 +7,9 @@ import JNLStudio
 
 private struct GradientDecoder: ScanDecoder {
     func decode(_ url: URL, orientation: RAWSourceOrientation?, maxDimension: Int?) throws -> DecodedScan {
+        if url.lastPathComponent == "broken.tif" {
+            throw StudioError(code: "decode", message: "broken.tif")
+        }
         let pixels = (0..<6144).map { i -> SIMD4<Float> in
             let ramp = Float(i % 96) / 100
             return SIMD4(ramp, 0.7 * ramp, 0.3 * ramp, 1)
@@ -83,6 +86,34 @@ struct BridgeTests {
         let replay = try await session.send("respond", ["id": promptID, "text": "Day"])
         #expect(replay?["ok"] as? Bool == false)
         #expect(session.bridge.store.selectedRoll?.name == "Night")
+    }
+
+    @Test func failedPreviewAndThumbnailShareOneAlertUntilSelectionChanges() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        try await session.send("state")
+        let url = session.root.appendingPathComponent("broken.tif")
+        try Data([1]).write(to: url)
+        try await session.send("command", ["type": "import", "paths": [url.path]])
+        let id = try #require(session.bridge.store.selectedAssetID)
+        await session.bridge.store.awaitPreview()
+        session.bridge.publish()
+        for purpose in ["preview", "thumb"] {
+            let rpc = UUID()
+            try await session.send("preview", ["assetID": id.uuidString, "purpose": purpose, "revision": 1,
+                                               "maxDimension": 96, "original": false], id: rpc)
+            func response() -> [String: Any]? {
+                session.messages.first { $0["id"] as? String == rpc.uuidString }
+            }
+            for _ in 0..<100 where response() == nil { try await Task.sleep(for: .milliseconds(10)) }
+            let error = try #require(response()?["error"] as? [String: Any])
+            #expect(error["code"] as? String == "preview_reported")
+        }
+        #expect(session.messages.filter { $0["event"] as? String == "studio.error" }.count == 1)
+        _ = try await session.load()
+        await session.bridge.store.awaitPreview()
+        #expect(session.bridge.store.reportedPreviewFailure == nil)
+        #expect(session.bridge.store.previewImage != nil)
     }
 
     @Test func invalidDetailDoesNotConsumeRevision() async throws {

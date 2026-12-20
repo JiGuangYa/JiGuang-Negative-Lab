@@ -211,6 +211,8 @@ function localizedMessage(message: string) {
   }
 }
 export function fail(e: Error & { code?: string }) {
+  // The selected preview and its companion tile share one studio.error.
+  if (e.code === 'preview_reported') return
   ui({
     error: e.code === 'update.installFailed' ? t(e.code, e.message) : localizedMessage(e.message),
   })

@@ -322,6 +322,10 @@ package final class LibraryStore {
     @ObservationIgnored private var detailPreviewLongEdge: CGFloat = 0
 
     @ObservationIgnored private var previewTask: Task<Void, Never>?
+    /// On-demand clients can request both pixels and the companion tile
+    /// after showingError has already been consumed. Keep the failure only
+    /// for this render generation so neither request retries a broken scan.
+    @ObservationIgnored package private(set) var reportedPreviewFailure: String?
     @ObservationIgnored private var whiteBalanceTask: Task<Void, Never>?
     @ObservationIgnored private var densityReferenceTask: Task<Void, Never>?
     /// ColorChecker corner handles in displayed-preview coordinates, in
@@ -1595,6 +1599,7 @@ package final class LibraryStore {
         forceAnalysis: Bool = false, delay: Duration? = nil, refreshingDetail: Bool = false
     ) -> Task<Void, Never> {
         previewTask?.cancel()
+        reportedPreviewFailure = nil
         previewGeneration &+= 1
         let generation = previewGeneration
         let task = Task { [weak self] in
@@ -1747,6 +1752,7 @@ package final class LibraryStore {
             if refreshingDetail || error is CancellationError { return }
             guard generation == previewGeneration, asset.id == selectedAssetID else { return }
             showingError = error.localizedDescription
+            if thumbnailsOnDemand { reportedPreviewFailure = showingError }
             previewImage = nil
             previewAssetID = nil
         }
@@ -2075,6 +2081,7 @@ package final class LibraryStore {
     }
 
     package func invalidatePreviewRendering() {
+        reportedPreviewFailure = nil
         previewGeneration &+= 1
         previewTask?.cancel()
         previewTask = nil

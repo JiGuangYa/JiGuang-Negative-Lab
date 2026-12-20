@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { applyDelta } from '../src/bridge/delta'
 import type { StateDelta, StudioState } from '../src/bridge/generated/studio'
-import { get, receive } from '../src/store'
+import { fail, get, receive, ui } from '../src/store'
 import { defaults } from '../src/bridge/generated/spec'
 
 it('applies indexed changes immutably, keeps preview dependencies, and rejects a gap', () => {
@@ -69,4 +69,13 @@ it('applies indexed changes immutably, keeps preview dependencies, and rejects a
   expect(next.updateFailure).toBeUndefined()
   expect(next.exportJobs[0].failureMessage).toMatch(/🎞.tif.*(内存上限|memory limit)/)
   expect(next.exportJobs[1].failureMessage).toMatch(/(无法读取|Cannot read).*bad.CR3.*data error/)
+})
+
+it('keeps a dismissed source alert closed when its pixel RPC finishes late', () => {
+  const error = new Error('source.decode|bad.tif|data error')
+  fail(error)
+  expect(get().error).toContain('bad.tif')
+  ui({ error: undefined })
+  fail(Object.assign(error, { code: 'preview_reported' }))
+  expect(get().error).toBeUndefined()
 })
