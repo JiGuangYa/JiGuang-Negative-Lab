@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { convert, negative, run, sandbox, windows } from './host'
+import { confirm, convert, negative, run, sandbox, windows } from './host'
 import { click, drag, feature, preview, tab } from '../e2e/helpers'
 
 test.skip(windows, 'Headless devhost parity and offline provider tests')
@@ -67,7 +67,7 @@ test('gesture undo, film stock, filters, shortcuts, dust, settings and roll remo
     await expect(feature(page, 'inspector.multi')).toBeVisible()
     await feature(page, 'library.roll').click({ button: 'right' })
     await use('library.remove')
-    await page.getByRole('dialog').getByRole('button').last().click()
+    await confirm(page)
     await expect(page.locator('[data-feature="library.roll"]')).toHaveCount(0)
     await key('Control+z')
     await expect(page.locator('[data-feature="library.roll"]')).toHaveCount(1)
@@ -140,7 +140,7 @@ test('show offline feed failures, stage a fixture and confirm restart in Glass',
       await page.keyboard.press('Escape')
       expect(await page.evaluate(() => window.observedFeatures.has('update.busy'))).toBeTruthy()
       await click(page, 'update.restart')
-      await page.getByRole('dialog').getByRole('button').last().click()
+      await confirm(page)
       await expect(feature(page, 'update.ready')).toHaveCount(0)
       expect(readFileSync(join(root, 'test-install'))).toEqual(Buffer.from([1, 2, 3]))
       expect(readFileSync(join(root, 'test-restart'), 'utf8')).toBe('restart')

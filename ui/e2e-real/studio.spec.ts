@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { join } from 'node:path'
 import { readFileSync, readdirSync, writeFileSync, copyFileSync, renameSync } from 'node:fs'
-import { convert, negative, project, run, sandbox, windows } from './host'
+import { confirm, convert, negative, project, run, sandbox, windows } from './host'
 import { click, drag, feature, preview, tab } from '../e2e/helpers'
 
 async function name(page: Page, text: string) {
@@ -247,7 +247,7 @@ test('roll actions, culling, sampling, flat field, LUT and batch development', a
     await expect(feature(page, 'preview.status')).toContainText('02-negative')
     await page.keyboard.press('Control+Alt+Shift+v')
     await click(page, 'paste.all')
-    await page.getByRole('dialog').getByRole('button').last().click()
+    await confirm(page)
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await page.keyboard.press('Delete')
     await expect(page.locator('[data-feature="contact.select"]')).toHaveCount(2)
@@ -289,7 +289,7 @@ test('batch split, replace and undo', async () => {
     await expect(total).toHaveText('6')
     await page.getByRole('button', { name: '01-negative.bmp', exact: true }).click()
     await click(page, 'inspector.frame.split')
-    await page.getByRole('dialog').getByRole('button').last().click()
+    await confirm(page)
     await expect(feature(page, 'split.replace')).toBeVisible()
     await feature(page, 'split.count').selectOption('3')
     await click(page, 'split.create')

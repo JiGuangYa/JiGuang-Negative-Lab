@@ -173,7 +173,8 @@ export async function run(
       })
     }
     expect(errors).toEqual([])
-    await expect(page.getByRole('alert')).toHaveCount(0)
+    // No error may be left open. The read-only banner is an expected, persistent warning.
+    await expect(page.locator('[role="alert"]:not([data-feature="protection.readonly"])')).toHaveCount(0)
     await feature(page, 'shell.menu').getByRole('button').first().click()
     await click(page, 'shell.quit')
     if (windows) {
@@ -201,6 +202,11 @@ export async function run(
     await ended
     await browser?.close()
   }
+}
+
+/** Accepts the open dialog. Windows 11 dialogs put the primary button first and Cancel last. */
+export async function confirm(page: Page) {
+  await page.getByRole('dialog').locator('button.primary').click()
 }
 
 export async function convert(page: Page) {
