@@ -41,11 +41,11 @@ struct Hello: Codable {
 
 struct Prompt: Codable {
     let id: UUID
-    let title: String
-    let message: String
-    let accept: String
-    let cancel: String
-    let initialText: String?
+    let title: [StudioPhrase]
+    let message: [StudioPhrase]
+    let accept: [StudioPhrase]
+    let cancel: [StudioPhrase]
+    let initialText: [StudioPhrase]?
     let warning: Bool
 }
 
@@ -55,7 +55,7 @@ struct Progress: Codable {
 }
 
 struct Notice: Codable {
-    let message: String
+    let message: [StudioPhrase]
 }
 
 struct Answer: Codable {
@@ -70,7 +70,12 @@ struct Cancel: Codable {
 struct StudioError: Codable, LocalizedError {
     let code: String
     let message: String
+    var details: [StudioPhrase]?
     var errorDescription: String? { message }
+
+    static func localized(_ code: String, _ notice: StudioMessage) -> Self {
+        Self(code: code, message: code, details: notice.parts)
+    }
 
     static let invalid = Self(code: "invalid_params", message: "Invalid or stale Studio request.")
     static let unavailable = Self(code: "not_available", message: "This operation is unavailable.")

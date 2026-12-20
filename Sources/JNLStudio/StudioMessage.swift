@@ -1,0 +1,77 @@
+import Foundation
+import JNLCore
+
+/// Values are never parsed as format strings. For a catalog value (e.g. a
+/// built-in preset name), the corresponding argument key replaces that value.
+package struct StudioPhrase: Codable, Equatable, Sendable {
+    package let key: String
+    package let arguments: [String]
+    package let argumentKeys: [String: String]?
+}
+
+/// Keep the native wording for SwiftUI and AppKit. Only the structured parts
+/// cross the bridge, so each host can format them in its own language.
+package struct StudioMessage: Equatable, Sendable {
+    package let text: String
+    package let parts: [StudioPhrase]
+
+    private init(text: String, parts: [StudioPhrase]) {
+        self.text = text
+        self.parts = parts
+    }
+
+    package init(_ key: String, _ format: String, _ values: Any..., keys: [String: String]? = nil) {
+        var arguments = values.map { String(describing: $0) }
+        let segments = format.components(separatedBy: "%@")
+        precondition(segments.count == arguments.count + 1)
+        text = segments[0] + zip(arguments, segments.dropFirst()).map(+).joined()
+        for i in arguments.indices where keys?[String(i)] != nil { arguments[i] = "" }
+        parts = [StudioPhrase(key: key, arguments: arguments, argumentKeys: keys)]
+    }
+
+    static let empty = StudioMessage(text: "", parts: [])
+
+    static func literal(_ value: String) -> StudioMessage {
+        StudioMessage("studio.literal", "%@", value)
+    }
+
+    /// The native action name comes from UndoManager and may itself contain
+    /// user data. Do not try to infer a command by parsing it.
+    static func history(_ undo: Bool, _ action: String) -> StudioMessage {
+        Self(native: (undo ? "已撤销：" : "已重做：") + action, key: undo ? "studio.undone" : "studio.redone")
+    }
+
+    init(native: String, key: String) {
+        self.init(text: native, parts: [StudioPhrase(key: key, arguments: [], argumentKeys: nil)])
+    }
+
+    static func + (lhs: Self, rhs: Self) -> Self {
+        Self(text: lhs.text + rhs.text, parts: lhs.parts + rhs.parts)
+    }
+
+    static func += (lhs: inout Self, rhs: Self) { lhs = lhs + rhs }
+
+    static func failure(_ error: Error) -> Self {
+        if let failure = error as? StudioMessageError { return failure.notice }
+        return .literal(error.localizedDescription)
+    }
+}
+
+package protocol StudioMessageError: LocalizedError {
+    var notice: StudioMessage { get }
+}
+
+extension CubeLUT.ParseError: StudioMessageError {
+    package var notice: StudioMessage {
+        switch self {
+        case .invalidText: StudioMessage("studio.lutText", "LUT 文件不是有效的 UTF-8 文本。")
+        case .unsupportedOneDimensional: StudioMessage("studio.lutDimension", "JNL 当前支持 3D .cube LUT，不支持 1D LUT。")
+        case .missingSize: StudioMessage("studio.lutSize", "LUT 缺少 LUT_3D_SIZE。")
+        case let .invalidSize(size): StudioMessage("studio.lutGrid", "LUT 网格尺寸 %@ 无效；支持 2 到 65。", size)
+        case .invalidDomain: StudioMessage("studio.lutDomain", "LUT 的 DOMAIN_MIN / DOMAIN_MAX 无效。")
+        case let .invalidSample(line): StudioMessage("studio.lutSample", "LUT 含有无效采样：%@", line)
+        case let .sampleCount(expected, actual):
+            StudioMessage("studio.lutSamples", "LUT 应包含 %@ 个采样，实际为 %@ 个。", expected, actual)
+        }
+    }
+}

@@ -168,7 +168,8 @@ export async function run(
         await page.evaluate(observe)
       }
     }
-    if (!windows) await page.goto('http://127.0.0.1:4297/?port=' + port)
+    // Exercise the English presentation with a real Studio on the dev host.
+    if (!windows) await page.goto('http://127.0.0.1:4297/?port=' + port + '&lang=en')
     if (provider === 'slowDecode') {
       const phase = page.locator('[role=status][data-phase=preview]')
       await expect(phase).toBeVisible()

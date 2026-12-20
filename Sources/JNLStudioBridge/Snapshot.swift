@@ -33,7 +33,13 @@ extension StudioBridge {
                 let id = asset.id.uuidString
                 revisions[id] = renderRevision(for: asset)
                 if s.previewAssetID == asset.id {
-                    metadata[id] = s.metadata
+                    var tags = s.metadata
+                    // Missing tags have native display placeholders. Send the absence
+                    // to the web host so it can label them in its current language.
+                    let signature = tags.flatFieldCaptureSignature
+                    if signature.camera == nil { tags.camera = "" }
+                    if signature.lens == nil { tags.lens = "" }
+                    metadata[id] = tags
                     degraded[id] = s.previewMissingStep
                 } else {
                     metadata[id] = ImageMetadata(pixelWidth: max(1, asset.originalFileInfo?.width ?? 1),

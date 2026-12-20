@@ -35,6 +35,8 @@ private func generate() throws {
         [bounds.lowerBound, bounds.upperBound, step]
     }
     var values: [String: Any] = [
+        "presetKeys": Dictionary(uniqueKeysWithValues: options.presetKeys.map { ($0.key.uuidString, $0.value) }),
+        "stripFormats": Dictionary(uniqueKeysWithValues: options.stripFormats.map { ($0.key.uuidString, $0.value) }),
         "spotLimit": HealSpot.maximumCount, "strokeLimit": HealSpot.maximumPathPoints,
         "maskLimit": RadialLocalAdjustment.maximumCount, "brushDefault": HealSpot.defaultRadius,
         "controls": controls, "commands": store.commands.map { ["id": $0.id, "title": $0.titleKey] },

@@ -37,9 +37,9 @@ package extension LibraryStore {
         remembersRAWPolicy: Bool = false
     ) -> Bool {
         if isBatchRunning {
-            let message = "批量去色罩进行中，请在完成或取消后再修改。评分、色标和收藏不受影响。"
-            statusMessage = message
-            if showingError == nil { showingError = message }
+            let message = StudioMessage("studio.converting", "批量去色罩进行中，请在完成或取消后再修改。评分、色标和收藏不受影响。")
+            statusNotice = message
+            if showingError == nil { alert = message }
             return false
         }
         guard !isApplyingUndoSnapshot, let undoManager else { return true }
@@ -130,7 +130,7 @@ package extension LibraryStore {
         let displayedURL = previewAssetID.flatMap { asset(withID: $0)?.url }
         rolls = snapshot.rolls
         if let previewAssetID, asset(withID: previewAssetID)?.url != displayedURL {
-            clearPreview(message: actionName)
+            clearPreview(message: .init(native: actionName, key: isUndoing ? "studio.undone" : "studio.redone"))
             isAwaitingRelinkPreview = previewAssetID == selectedAssetID
         }
         let liveIDs = Set(allAssets.map(\.id))
@@ -157,8 +157,8 @@ package extension LibraryStore {
         syncActiveDevelopmentPreset()
         saveLibrary()
 
-        let message = (isUndoing ? "已撤销：" : "已重做：") + actionName
-        statusMessage = message
+        let message = StudioMessage.history(isUndoing, actionName)
+        statusNotice = message
         Task { [weak self] in
             guard let self else { return }
             if selectedAssetID != nil {
@@ -167,7 +167,7 @@ package extension LibraryStore {
                 clearPreview(message: message)
             }
             await loadThumbnails()
-            statusMessage = message
+            statusNotice = message
         }
     }
 }

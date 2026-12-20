@@ -24,7 +24,8 @@ let dark = matchMedia('(prefers-color-scheme: dark)').matches,
 function Loading({ phase, current, total }: StartupProgress) {
   const label = t('startup.' + phase, current ?? '', total ?? '')
   return (
-    <main className="startup" data-jnl-titlebar="">
+    <main className="startup">
+      {host && <div className="startup-titlebar" data-jnl-titlebar="" />}
       <img src="./icon.png" width="56" height="56" alt="" />
       <h1>{t('app')}</h1>
       <span role="status" aria-live="polite" data-phase={phase}>{label}</span>
@@ -67,6 +68,13 @@ async function start() {
     connect(c)
     if (!demo) {
       c.emit('ui.browserReady', {})
+      // WebView2 can prefer light while the native Mica surface is dark.
+      // Use the actual shell palette until Studio loads the saved preference.
+      const initial = await c.invoke('host.theme', {})
+      dark = initial.dark
+      contrast = !!initial.highContrast
+      hostAccent = initial.accent ?? ''
+      theme()
       const hello = await c.invoke('studio.hello', {})
       c.usePixelURLs(hello.capabilities.pixelURL && !hello.capabilities.sharedBuffers)
       demo = !hello.capabilities.studio
@@ -117,7 +125,7 @@ async function start() {
   react.render(<App />)
 }
 function theme() {
-  const mode = root.dataset.mode
+  const mode = root.dataset.mode ?? 'system'
   root.dataset.theme = contrast ? 'contrast' : mode === 'system' ? (dark ? 'dark' : 'light') : mode
   const accent = readableAccent(hostAccent, root.dataset.theme === 'light')
   if (accent) root.style.setProperty('--host', accent)

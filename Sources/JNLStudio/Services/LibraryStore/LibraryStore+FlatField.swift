@@ -17,19 +17,19 @@ package extension LibraryStore {
         guard !refuseDuringBatch("导入平场") else { return }
         guard !isImportingFlatField, let asset = selectedAsset,
               let rollIndex = rollIndex(containing: asset.id) else {
-            showingError = "请先选择一个胶卷中的照片"
+            alert = StudioMessage("studio.chooseRoll", "请先选择一个胶卷中的照片")
             return
         }
         guard let referenceURL = reference ?? platform.choose(.flatField).first else { return }
         guard isSupported(referenceURL) else {
-            showingError = "平场图必须是 JNL 支持的 RAW、TIFF、PNG、HEIC 或 JPEG 图像"
+            alert = StudioMessage("studio.flatType", "平场图必须是 JNL 支持的 RAW、TIFF、PNG、HEIC 或 JPEG 图像")
             return
         }
 
         let targetRollID = rolls[rollIndex].id
         let sources = Set(rolls[rollIndex].assets.map(FlatFieldSource.init))
         isImportingFlatField = true
-        statusMessage = "正在分析线性平场…"
+        statusNotice = StudioMessage("studio.flatAnalysis", "正在分析线性平场…")
         Task { [weak self] in
             guard let self else { return }
             defer { isImportingFlatField = false }
@@ -70,11 +70,11 @@ package extension LibraryStore {
                 }
                 let rollName = rolls[currentIndex].name
                 await refreshFlatFieldRendering(for: targetRollID)
-                statusMessage = "已为“\(rollName)”启用平场校正"
+                statusNotice = StudioMessage("studio.healthy", "已为“%@”启用平场校正", rollName)
             } catch {
                 if error is CancellationError { return }
-                showingError = error.localizedDescription
-                statusMessage = "平场校正未应用"
+                alert = .failure(error)
+                statusNotice = StudioMessage("studio.flatFailed", "平场校正未应用")
             }
         }
     }
@@ -93,7 +93,7 @@ package extension LibraryStore {
         Task { [weak self] in
             guard let self else { return }
             await refreshFlatFieldRendering(for: rollID)
-            statusMessage = enabled ? "已启用本卷平场校正" : "已暂停本卷平场校正"
+            statusNotice = enabled ? StudioMessage("studio.enabledFlat", "已启用本卷平场校正") : StudioMessage("studio.pausedFlat", "已暂停本卷平场校正")
             // Samples a paused, since-upgraded map could not re-measure.
             if enabled { await remeasureSamplesAfterFlatFieldRowFix() }
         }
@@ -105,9 +105,9 @@ package extension LibraryStore {
               let profile = rolls[index].flatFieldProfile else { return }
         platform.prompt(.init(
             kind: .removeFlatField,
-            title: "移除本卷平场校正？",
-            message: "将移除由“\(profile.sourceFilename)”生成的校正网格，不会删除任何原片或参考图。",
-            accept: "移除平场",
+            title: StudioMessage("studio.removeFlat", "移除本卷平场校正？"),
+            message: StudioMessage("studio.removeFlatText", "将移除由“%@”生成的校正网格，不会删除任何原片或参考图。", profile.sourceFilename),
+            accept: StudioMessage("studio.flat", "移除平场"),
             warning: true
         )) { [weak self] input in
             guard let self, input != nil, let index = rollIndex(containing: asset.id),
@@ -122,7 +122,7 @@ package extension LibraryStore {
             Task { [weak self] in
                 guard let self else { return }
                 await refreshFlatFieldRendering(for: rollID)
-                statusMessage = "已移除本卷平场校正"
+                statusNotice = StudioMessage("studio.removedFlat", "已移除本卷平场校正")
             }
         }
     }
@@ -149,12 +149,12 @@ package extension LibraryStore {
               profile.isEnabled else { return }
         let roll = rolls[index]
         guard reportedFlatFieldThumbnailErrors[roll.id] != profile.renderRevision else { return }
-        statusMessage = "“\(roll.name)”的平场缩略图生成失败"
+        statusNotice = StudioMessage("studio.flatThumbnail", "“%@”的平场缩略图生成失败", roll.name)
         // A later load retries a missing or stale thumbnail, so leave
         // unrelated alerts alone.
         guard showingError == nil else { return }
         reportedFlatFieldThumbnailErrors[roll.id] = profile.renderRevision
-        showingError = "“\(roll.name)”平场校正失败：\(error.localizedDescription)"
+        alert = StudioMessage("studio.flatError", "“%@”平场校正失败：", roll.name) + .failure(error)
     }
 
     private func refreshFlatFieldRendering(for rollID: UUID) async {
@@ -292,14 +292,14 @@ package extension LibraryStore {
 
     /// Shown once, when loading turned a flat-field map upright.
     func announceFlatFieldRowFix(_ summary: FlatFieldRowFixSummary) {
-        var message = "旧版本生成的平场图上下颠倒，已自动更正。使用这些平场的照片渲染会有变化（更正后才是正确的校正）。"
+        var message = StudioMessage("studio.migration", "旧版本生成的平场图上下颠倒，已自动更正。使用这些平场的照片渲染会有变化（更正后才是正确的校正）。")
         if summary.remeasuredPhotoCount > 0 {
-            message += "已按更正后的平场重新测量 \(summary.remeasuredPhotoCount) 张照片的 Dmin/Dmax 或区域白平衡取样。"
+            message += StudioMessage("studio.remeasured", "已按更正后的平场重新测量 %@ 张照片的 Dmin/Dmax 或区域白平衡取样。", summary.remeasuredPhotoCount)
         }
         if summary.photosNeedingNewSamples > 0 {
-            message += "另有 \(summary.photosNeedingNewSamples) 张照片的取样无法自动重测（没有取样位置或原片离线），渲染暂不使用它们，请在检查器中重新取样。"
+            message += StudioMessage("studio.resample", "另有 %@ 张照片的取样无法自动重测（没有取样位置或原片离线），渲染暂不使用它们，请在检查器中重新取样。", summary.photosNeedingNewSamples)
         }
-        showingError = message
+        alert = message
     }
 
     /// Before a queued job renders: samples in its snapshot that were keyed

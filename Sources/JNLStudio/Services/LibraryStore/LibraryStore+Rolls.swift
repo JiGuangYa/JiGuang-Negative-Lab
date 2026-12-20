@@ -34,7 +34,7 @@ package extension LibraryStore {
             syncActiveDevelopmentPreset()
         }
         saveLibrary()
-        statusMessage = "“\(rolls[index].name)”的 RAW 已设为\(policy.title)"
+        statusNotice = StudioMessage("studio.raw", "“%@”的 RAW 已设为%@", rolls[index].name, policy.title, keys: ["1": policy == .camera ? "studio.byCamera" : "studio.ignoreOrientation"])
         Task { [weak self] in
             guard let self else { return }
             if active, selectedAssetRoll?.id == rollID { await renderSelectedPreview() }
@@ -51,7 +51,7 @@ package extension LibraryStore {
         guard registerUndo("设置胶片型号") else { return }
         rolls[index].filmStock = profile.name
         saveLibrary()
-        statusMessage = "“\(rolls[index].name)”已标记为 \(profile.name)"
+        statusNotice = StudioMessage("studio.stock", "“%@”已标记为 %@", rolls[index].name, profile.name)
     }
 
     /// Marks the roll's film as not specified, so exports stop naming one.
@@ -64,7 +64,7 @@ package extension LibraryStore {
         guard registerUndo("清除胶片型号") else { return }
         rolls[index].filmStock = ""
         saveLibrary()
-        statusMessage = "胶片型号已设为未指定"
+        statusNotice = StudioMessage("studio.unspecified", "胶片型号已设为未指定")
     }
 
     func applySelectedFilmStockRecommendation() {
@@ -88,9 +88,9 @@ package extension LibraryStore {
             guard let self else { return }
             await loadThumbnails(beforePreview: true)
             await renderSelectedPreview()
-            statusMessage = ids.count > 1
-                ? "已对 \(ids.count) 张应用 \(profile.name) 建议"
-                : "已应用 \(profile.name) 建议"
+            statusNotice = ids.count > 1
+                ? StudioMessage("studio.recommendations", "已对 %@ 张应用 %@ 建议", ids.count, profile.name)
+                : StudioMessage("studio.recommendation", "已应用 %@ 建议", profile.name)
         }
     }
 
@@ -105,7 +105,7 @@ package extension LibraryStore {
             thumbnails.removeValue(forKey: id)
         }
         saveLibrary()
-        refreshCollectionSelection(completionMessage: "已将 \(ids.count) 张移到回收站")
+        refreshCollectionSelection(completionMessage: StudioMessage("studio.trashed", "已将 %@ 张移到回收站", ids.count))
     }
 
     func restoreSelectionFromTrash() {
@@ -119,7 +119,7 @@ package extension LibraryStore {
             thumbnails.removeValue(forKey: id)
         }
         saveLibrary()
-        refreshCollectionSelection(completionMessage: "已恢复 \(ids.count) 张")
+        refreshCollectionSelection(completionMessage: StudioMessage("studio.restored", "已恢复 %@ 张", ids.count))
     }
 
     func emptyTrashWithConfirmation() {
@@ -127,9 +127,9 @@ package extension LibraryStore {
 
         platform.prompt(.init(
             kind: .emptyTrash,
-            title: "清空回收站？",
-            message: "这会从 JNL 图库中移除 \(trashCount) 条记录，但不会删除磁盘上的原始照片。",
-            accept: "从图库移除",
+            title: StudioMessage("studio.empty", "清空回收站？"),
+            message: StudioMessage("studio.emptyText", "这会从 JNL 图库中移除 %@ 条记录，但不会删除磁盘上的原始照片。", trashCount),
+            accept: StudioMessage("studio.remove", "从图库移除"),
             warning: true
         )) { [weak self] input in
             guard let self, input != nil else { return }
@@ -143,7 +143,7 @@ package extension LibraryStore {
             saveLibrary()
             Task { [weak self] in
                 await self?.selectSection(.trash)
-                self?.statusMessage = "回收站已清空，原片未删除"
+                self?.statusNotice = StudioMessage("studio.emptied", "回收站已清空，原片未删除")
             }
         }
     }
@@ -154,22 +154,22 @@ package extension LibraryStore {
 
         platform.prompt(.init(
             kind: .renameRoll,
-            title: "重命名胶卷",
-            message: "只修改 JNL 中的名称，不会重命名磁盘文件夹。",
-            accept: "重命名",
-            initialText: rolls[index].name
+            title: StudioMessage("studio.renameRoll", "重命名胶卷"),
+            message: StudioMessage("studio.renameRollText", "只修改 JNL 中的名称，不会重命名磁盘文件夹。"),
+            accept: StudioMessage("studio.rename", "重命名"),
+            initialText: .literal(rolls[index].name)
         )) { [weak self] input in
             guard let self, let input, !isBatchRunning, let index = rolls.firstIndex(where: { $0.id == id }) else { return }
 
             let name = input.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty else {
-                showingError = "胶卷名称不能为空。"
+                alert = StudioMessage("studio.emptyName", "胶卷名称不能为空。")
                 return
             }
             guard registerUndo("重命名胶卷") else { return }
             rolls[index].name = name
             saveLibrary()
-            statusMessage = "胶卷已重命名为 \(name)"
+            statusNotice = StudioMessage("studio.renamed", "胶卷已重命名为 %@", name)
         }
     }
 
@@ -179,9 +179,9 @@ package extension LibraryStore {
 
         platform.prompt(.init(
             kind: .removeRoll,
-            title: "从 JNL 中移除“\(roll.name)”？",
-            message: "显影参数和图库记录会被移除，但磁盘上的 \(roll.assets.count) 张原片不会被删除。",
-            accept: "从图库移除",
+            title: StudioMessage("studio.removeRoll", "从 JNL 中移除“%@”？", roll.name),
+            message: StudioMessage("studio.removeRollText", "显影参数和图库记录会被移除，但磁盘上的 %@ 张原片不会被删除。", roll.assets.count),
+            accept: StudioMessage("studio.remove", "从图库移除"),
             warning: true
         )) { [weak self] input in
             guard let self, input != nil, !isBatchRunning, let index = rolls.firstIndex(of: roll) else { return }
@@ -202,22 +202,22 @@ package extension LibraryStore {
                 } else {
                     selectedAssetID = nil
                     selectedAssetIDs.removeAll()
-                    clearPreview(message: "图库为空，请导入一卷胶片")
+                    clearPreview(message: StudioMessage("studio.noLibrary", "图库为空，请导入一卷胶片"))
                 }
-                statusMessage = "已从图库移除胶卷，原片未删除"
+                statusNotice = StudioMessage("studio.removedRoll", "已从图库移除胶卷，原片未删除")
             }
         }
     }
 
     /// Moves the selection synchronously, so an immediate undo restores a
     /// selection the deferred render below will not overwrite.
-    private func refreshCollectionSelection(completionMessage: String) {
+    private func refreshCollectionSelection(completionMessage: StudioMessage) {
         let firstID = filteredAssets.first?.id
         selectedAssetID = firstID
         selectedAssetIDs = Set(firstID.map { [$0] } ?? [])
         selectionAnchorID = firstID
         isShowingOriginal = false
-        statusMessage = completionMessage
+        statusNotice = completionMessage
         Task { [weak self] in
             guard let self else { return }
             await loadThumbnails(beforePreview: true)
@@ -225,9 +225,9 @@ package extension LibraryStore {
             if let firstID {
                 await previewAfterLoading(firstID)
             } else {
-                clearPreview(message: selectedSection == .trash ? "回收站为空" : "这个相簿暂时没有照片")
+                clearPreview(message: selectedSection == .trash ? StudioMessage("studio.emptyBin", "回收站为空") : StudioMessage("studio.emptyAlbum", "这个相簿暂时没有照片"))
             }
-            statusMessage = completionMessage
+            statusNotice = completionMessage
         }
     }
 }
@@ -260,7 +260,7 @@ package extension LibraryStore {
         let visible = filteredAssets
         let exportable = visible.filter { $0.isConverted && !isSourceMissing($0) }
         guard let first = exportable.first else {
-            showingError = "这卷胶片还没有可导出的照片。请先批量去色罩，并确认原片在线。"
+            alert = StudioMessage("studio.noExports", "这卷胶片还没有可导出的照片。请先批量去色罩，并确认原片在线。")
             return
         }
         await selectAsset(first.id)
@@ -269,7 +269,7 @@ package extension LibraryStore {
         let skipped = visible.count - exportable.count
         exportSelection()
         if skipped > 0 {
-            statusMessage = "将导出 \(exportable.count) 张，已跳过 \(skipped) 张未去色罩或离线的照片"
+            statusNotice = StudioMessage("studio.skipped", "将导出 %@ 张，已跳过 %@ 张未去色罩或离线的照片", exportable.count, skipped)
         }
     }
 }

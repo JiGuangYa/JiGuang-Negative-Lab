@@ -44,7 +44,7 @@ package extension LibraryStore {
         selectedLocalAdjustmentID = adjustment.id
         spatialEditingMode = .radialMask
         schedulePreviewRender()
-        statusMessage = "拖动蒙版中心和右下控制点，或使用右侧滑杆"
+        statusNotice = StudioMessage("studio.mask", "拖动蒙版中心和右下控制点，或使用右侧滑杆")
     }
 
     func selectLocalAdjustment(_ id: UUID) {
@@ -56,7 +56,7 @@ package extension LibraryStore {
         isEditingFilmAperture = false
         isShowingOriginal = false
         refreshPreviewIfGeometryStale()
-        statusMessage = "正在编辑局部蒙版"
+        statusNotice = StudioMessage("studio.editingMask", "正在编辑局部蒙版")
     }
 
     func finishSpatialEditing(silent: Bool = false) {
@@ -71,14 +71,14 @@ package extension LibraryStore {
         }
         if !silent {
             switch finishedMode {
-            case .densityFilmBase, .densityMaximum: statusMessage = "已取消密度取样"
-            case .straightenLine: statusMessage = "已取消画线拉直"
-            case .colorChecker: statusMessage = "已取消色卡校准"
-            case .healSpots: statusMessage = "除尘已保存"
-            case .crop: statusMessage = selectedAsset?.adjustments.crop.map { $0.isEffective(frameAspect: cropFrameAspect) } == true
-                ? "裁剪已保存"
-                : "未裁剪"
-            default: statusMessage = "局部校正已保存"
+            case .densityFilmBase, .densityMaximum: statusNotice = StudioMessage("studio.cancelledDensity", "已取消密度取样")
+            case .straightenLine: statusNotice = StudioMessage("studio.cancelledLine", "已取消画线拉直")
+            case .colorChecker: statusNotice = StudioMessage("studio.cancelledChart", "已取消色卡校准")
+            case .healSpots: statusNotice = StudioMessage("studio.savedHeal", "除尘已保存")
+            case .crop: statusNotice = selectedAsset?.adjustments.crop.map { $0.isEffective(frameAspect: cropFrameAspect) } == true
+                ? StudioMessage("studio.cropped", "裁剪已保存")
+                : StudioMessage("studio.noCrop", "未裁剪")
+            default: statusNotice = StudioMessage("studio.localSaved", "局部校正已保存")
             }
         }
     }
@@ -96,7 +96,7 @@ package extension LibraryStore {
         selectedLocalAdjustmentID = remaining.first?.id
         if remaining.isEmpty { spatialEditingMode = .none }
         schedulePreviewRender()
-        statusMessage = "已删除局部蒙版"
+        statusNotice = StudioMessage("studio.removedMask", "已删除局部蒙版")
     }
 
     func setLocalAdjustmentEnabled(_ value: Bool) {
@@ -181,13 +181,13 @@ package extension LibraryStore {
         isEditingFilmAperture = true
         // Edges are edited on the level, uncropped frame so all four handles
         // stay reachable whatever the straighten angle (see the didSet).
-        statusMessage = "拖动画幅边界，或使用右侧四边滑杆"
+        statusNotice = StudioMessage("studio.aperture", "拖动画幅边界，或使用右侧四边滑杆")
     }
 
     func finishManualApertureEditing() {
         guard isEditingFilmAperture else { return }
         isEditingFilmAperture = false
-        statusMessage = filmAnalysis?.isManuallyAdjusted == true ? "手动画幅已保存" : "保持自动画幅"
+        statusNotice = filmAnalysis?.isManuallyAdjusted == true ? StudioMessage("studio.savedAperture", "手动画幅已保存") : StudioMessage("studio.autoAperture", "保持自动画幅")
     }
 
     func setManualAperture(_ aperture: NormalizedRect) {
@@ -219,7 +219,7 @@ package extension LibraryStore {
             storedAsset.filmAnalysis = saved
             storedAsset.isEdited = true
         }
-        statusMessage = "正在应用手动画幅…"
+        statusNotice = StudioMessage("studio.applying", "正在应用手动画幅…")
         schedulePreviewRender()
     }
 
@@ -268,7 +268,7 @@ package extension LibraryStore {
             storedAsset.filmAnalysis = saved
             storedAsset.isEdited = true
         }
-        statusMessage = "正在恢复自动画幅…"
+        statusNotice = StudioMessage("studio.restoring", "正在恢复自动画幅…")
         schedulePreviewRender()
     }
 

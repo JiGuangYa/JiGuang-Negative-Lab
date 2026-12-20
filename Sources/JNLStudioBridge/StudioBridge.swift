@@ -71,7 +71,7 @@ package final class StudioBridge {
     private var startupProgress: StartupProgress?
     private var lastState: StudioState?
     private var previousBatch = BatchOperationState.idle
-    private var lastStatus = ""
+    private var lastStatus: StudioMessage?
     private var generation = 0
     private let encoder = JSONEncoder()
 
@@ -121,6 +121,7 @@ package final class StudioBridge {
 
     private static func failure(_ error: Error) -> StudioError {
         if let known = error as? StudioError { return known }
+        if let failure = error as? StudioMessageError { return .localized("studio_error", failure.notice) }
         if case StudioUpdateError.installFailed(let detail) = error {
             return .init(code: "update.installFailed", message: detail)
         }
@@ -146,7 +147,7 @@ package final class StudioBridge {
     private func trackedSnapshot() -> StudioState {
         revision += 1
         return withObservationTracking {
-            _ = store.statusMessage
+            _ = store.statusNotice
             _ = store.showingError
             return snapshot()
         } onChange: { [weak self] in
@@ -165,7 +166,7 @@ package final class StudioBridge {
     }
 
     package func publish() {
-        let error = store.showingError
+        let error = store.alert
         store.showingError = nil
         let state = trackedSnapshot()
         if previousBatch != store.batchState {
@@ -178,11 +179,11 @@ package final class StudioBridge {
             emit(.state, state)
         }
         lastState = state
-        if let error { emit(.error, StudioError(code: "studio_error", message: error)) }
-        let status = store.statusMessage
-        if !status.isEmpty, status != lastStatus {
+        if let error { emit(.error, StudioError.localized("studio_error", error)) }
+        let status = store.statusNotice
+        if !status.parts.isEmpty, status != lastStatus {
             lastStatus = status
-            emit(.notice, Notice(message: status))
+            emit(.notice, Notice(message: status.parts))
         }
     }
 
@@ -221,10 +222,10 @@ package final class StudioBridge {
                 guard session == generation else { return }
                 if !subscribed, store.showingError == nil, let message = store.reportedPreviewFailure {
                     // A reloaded page missed the previous connection's alert.
-                    store.showingError = message
+                    store.alert = message
                 }
                 subscribed = true
-                lastStatus = store.statusMessage
+                lastStatus = store.statusNotice
                 let state = trackedSnapshot()
                 try reply(state)
                 lastState = state
@@ -296,7 +297,7 @@ package final class StudioBridge {
         // The store reports this generation once through studio.error.
         // Still finish the pixel RPC so the canvas can leave its busy state.
         if store.selectedAssetID == id, let message = store.reportedPreviewFailure {
-            throw StudioError(code: "preview_reported", message: message)
+            throw StudioError.localized("preview_reported", message)
         }
     }
 

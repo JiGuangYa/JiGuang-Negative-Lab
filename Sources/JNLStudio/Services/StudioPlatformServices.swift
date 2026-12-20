@@ -8,11 +8,11 @@ package struct StudioPrompt {
         case removeFlatField, replaceStrip, saveTemplate, deleteTemplate, quitWithoutSaving, quitReadOnly
     }
     package let kind: Kind
-    package let title: String
-    package var message: String = ""
-    package let accept: String
-    package var cancel = "取消"
-    package var initialText: String? = nil
+    package let title: StudioMessage
+    package var message = StudioMessage.empty
+    package let accept: StudioMessage
+    package var cancel = StudioMessage("studio.cancel", "取消")
+    package var initialText: StudioMessage? = nil
     package var warning = false
 }
 

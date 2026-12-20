@@ -57,14 +57,14 @@ package extension LibraryStore {
         saveLibrary()
         let lookName = id.flatMap { selectedID in
             customColorLooks.first { $0.id == selectedID }?.name
-        } ?? "无 LUT"
+        }
         Task { [weak self] in
             guard let self else { return }
             await loadThumbnails(beforePreview: true)
             await renderSelectedPreview()
-            statusMessage = ids.count > 1
-                ? "已对 \(ids.count) 张应用 \(lookName)"
-                : "已应用 \(lookName)"
+            statusNotice = ids.count > 1
+                ? StudioMessage("studio.applied", "已对 %@ 张应用 %@", ids.count, lookName ?? "无 LUT", keys: lookName == nil ? ["1": "studio.noLUT"] : nil)
+                : StudioMessage("studio.loaded", "已应用 %@", lookName ?? "无 LUT", keys: lookName == nil ? ["0": "studio.noLUT"] : nil)
         }
     }
 
@@ -82,7 +82,7 @@ package extension LibraryStore {
         do {
             for url in urls { try staged.importCube(from: url) }
         } catch {
-            reportSideFileFailure("LUT 导入失败：\(error.localizedDescription)")
+            reportSideFileFailure(StudioMessage("studio.lutImport", "LUT 导入失败：") + .failure(error))
             return
         }
         let last = staged.last
@@ -90,7 +90,7 @@ package extension LibraryStore {
         guard saveSideFile(ColorLookDocument(looks: staged), as: .looks) else { return }
         customColorLooks = staged
         if let last { applyColorLook(last.id) }
-        statusMessage = "已导入 \(urls.count) 个 Cube LUT"
+        statusNotice = StudioMessage("studio.imported", "已导入 %@ 个 Cube LUT", urls.count)
     }
 
     func deleteActiveColorLookWithConfirmation() {
@@ -100,9 +100,9 @@ package extension LibraryStore {
         let presetCount = customDevelopmentPresets.filter { $0.adjustments.colorLookID == look.id }.count
         platform.prompt(.init(
             kind: .deleteLook,
-            title: "删除 LUT“\(look.name)”？",
-            message: "删除后，\(affectedCount) 张照片和 \(presetCount) 个自定义预设将改用无 LUT，其他显影参数保持不变。",
-            accept: "删除 LUT",
+            title: StudioMessage("studio.removeLUT", "删除 LUT“%@”？", look.name),
+            message: StudioMessage("studio.removeLUTText", "删除后，%@ 张照片和 %@ 个自定义预设将改用无 LUT，其他显影参数保持不变。", affectedCount, presetCount),
+            accept: StudioMessage("studio.deleteLUT", "删除 LUT"),
             warning: true
         )) { [weak self] input in
             guard let self, input != nil else { return }
@@ -122,7 +122,7 @@ package extension LibraryStore {
             // An earlier undo may have restored a look only in memory.
             if !saveSideFile(ColorLookDocument(looks: customColorLooks), as: .looks) {
                 unwrittenSideFiles.insert(.looks)
-                reportSideFileFailure("预设保存失败，LUT 目录恢复失败，将在下次保存时重试。")
+                reportSideFileFailure(StudioMessage("studio.rollback", "预设保存失败，LUT 目录恢复失败，将在下次保存时重试。"))
             }
             return
         }
@@ -145,7 +145,7 @@ package extension LibraryStore {
             guard let self else { return }
             await loadThumbnails(beforePreview: true)
             await renderSelectedPreview()
-            statusMessage = "已删除 LUT“\(look.name)”"
+            statusNotice = StudioMessage("studio.deletedLUT", "已删除 LUT“%@”", look.name)
         }
     }
 
@@ -175,16 +175,20 @@ package extension LibraryStore {
         syncActiveDevelopmentPreset()
         saveLibrary()
         let filename = preset.colorLookSourceFilename.map { "（\($0)）" } ?? ""
+        let presetKey = preset.isBuiltIn ? StudioOptions.presetKeys[preset.id] : nil
         let message = missingLook
-            ? "预设“\(preset.name)”引用的 LUT\(filename) 不在此图库中，已按无 LUT 套用"
-            : ids.count > 1 ? "已对 \(ids.count) 张应用“\(preset.name)”" : "已应用“\(preset.name)”"
-        if missingLook { showingError = message }
+            ? StudioMessage("studio.missingLUT", "预设“%@”引用的 LUT%@ 不在此图库中，已按无 LUT 套用", preset.name, filename)
+            : ids.count > 1
+                ? StudioMessage("studio.batchPreset", "已对 %@ 张应用“%@”", ids.count, preset.name,
+                                keys: presetKey.map { ["1": $0] })
+                : StudioMessage("studio.appliedPreset", "已应用“%@”", preset.name, keys: presetKey.map { ["0": $0] })
+        if missingLook { alert = message }
 
         Task { [weak self] in
             guard let self else { return }
             await loadThumbnails(beforePreview: true)
             await renderSelectedPreview()
-            statusMessage = message
+            statusNotice = message
         }
     }
 
@@ -194,9 +198,9 @@ package extension LibraryStore {
 
         platform.prompt(.init(
             kind: .savePreset,
-            title: "存储当前显影预设",
-            message: "保存去色罩、明暗、白平衡与齿孔设置；不保存每张照片的旋转和翻转。",
-            accept: "存储",
+            title: StudioMessage("studio.savePreset", "存储当前显影预设"),
+            message: StudioMessage("studio.presetText", "保存去色罩、明暗、白平衡与齿孔设置；不保存每张照片的旋转和翻转。"),
+            accept: StudioMessage("studio.save", "存储"),
             initialText: suggestedDevelopmentPresetName
         )) { [weak self] input in
             guard let self, let input else { return }
@@ -207,9 +211,9 @@ package extension LibraryStore {
                     adjustments: asset.adjustments
                 ) else { return }
                 activeDevelopmentPresetID = preset.id
-                statusMessage = "已存储显影预设“\(preset.name)”"
+                statusNotice = StudioMessage("studio.savedPreset", "已存储显影预设“%@”", preset.name)
             } catch {
-                showingError = error.localizedDescription
+                alert = .failure(error)
             }
         }
     }
@@ -235,7 +239,7 @@ package extension LibraryStore {
                 guard count > 0 else { throw DevelopmentPresetStoreError.noImportablePresets }
                 importedCount += count
             } catch {
-                showingError = "显影预设导入失败，未导入任何预设。“\(url.lastPathComponent)”：\(error.localizedDescription)"
+                alert = StudioMessage("studio.importPresetError", "显影预设导入失败，未导入任何预设。“%@”：", url.lastPathComponent) + .failure(error)
                 return
             }
         }
@@ -243,10 +247,10 @@ package extension LibraryStore {
         guard saveDevelopmentPresets(staged) else { return }
         retrySideFiles()
         syncActiveDevelopmentPreset()
-        statusMessage = "已导入 \(importedCount) 个显影预设"
+        statusNotice = StudioMessage("studio.importedPresets", "已导入 %@ 个显影预设", importedCount)
         if !missingLooks.isEmpty {
-            statusMessage += "，已移除以下预设中不可用的 LUT 引用：" + missingLooks.joined(separator: "、")
-            if showingError == nil { showingError = statusMessage }
+            statusNotice += StudioMessage("studio.missingLooks", "，已移除以下预设中不可用的 LUT 引用：") + .literal(missingLooks.joined(separator: "、"))
+            if showingError == nil { alert = statusNotice }
         }
     }
 
@@ -268,9 +272,9 @@ package extension LibraryStore {
             }
             let document = DevelopmentPresetDocument(presets: [portable])
             try presetEncoder.encode(document).write(to: url, options: .atomic)
-            statusMessage = "已导出显影预设“\(preset.name)”"
+            statusNotice = StudioMessage("studio.exportedPreset", "已导出显影预设“%@”", preset.name)
         } catch {
-            showingError = "显影预设导出失败：\(error.localizedDescription)"
+            alert = StudioMessage("studio.exportPresetError", "显影预设导出失败：%@", error.localizedDescription)
         }
     }
 
@@ -279,9 +283,9 @@ package extension LibraryStore {
         guard let preset = activeDevelopmentPreset, !preset.isBuiltIn else { return }
         platform.prompt(.init(
             kind: .renamePreset,
-            title: "重命名显影预设",
-            accept: "重命名",
-            initialText: preset.name
+            title: StudioMessage("studio.renamePreset", "重命名显影预设"),
+            accept: StudioMessage("studio.rename", "重命名"),
+            initialText: .literal(preset.name)
         )) { [weak self] input in
             guard let self, let input else { return }
             renameDevelopmentPreset(preset.id, to: input)
@@ -293,20 +297,20 @@ package extension LibraryStore {
         guard let index = customDevelopmentPresets.firstIndex(where: { $0.id == id }) else { return }
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else {
-            showingError = DevelopmentPresetStoreError.emptyName.localizedDescription
+            alert = .failure(DevelopmentPresetStoreError.emptyName)
             return
         }
         guard !allDevelopmentPresets.contains(where: {
             $0.id != id && $0.name.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
         }) else {
-            showingError = "已有名为“\(name)”的显影预设，请换一个名称。"
+            alert = StudioMessage("studio.duplicatePreset", "已有名为“%@”的显影预设，请换一个名称。", name)
             return
         }
         var staged = customDevelopmentPresets
         staged[index].name = name
         staged[index].updatedAt = .now
         guard saveDevelopmentPresets(staged) else { return }
-        statusMessage = "显影预设已重命名为“\(name)”"
+        statusNotice = StudioMessage("studio.renamedPreset", "显影预设已重命名为“%@”", name)
     }
 
     func deleteActiveDevelopmentPresetWithConfirmation() {
@@ -315,9 +319,9 @@ package extension LibraryStore {
 
         platform.prompt(.init(
             kind: .deletePreset,
-            title: "删除显影预设“\(preset.name)”？",
-            message: "已套用到照片上的非破坏性参数不会改变。",
-            accept: "删除预设",
+            title: StudioMessage("studio.removePreset", "删除显影预设“%@”？", preset.name),
+            message: StudioMessage("studio.removePresetText", "已套用到照片上的非破坏性参数不会改变。"),
+            accept: StudioMessage("studio.deletePreset", "删除预设"),
             warning: true
         )) { [weak self] input in
             guard let self, input != nil else { return }
@@ -332,7 +336,7 @@ package extension LibraryStore {
         guard saveDevelopmentPresets(customDevelopmentPresets.filter { $0.id != preset.id }) else { return }
         activeDevelopmentPresetID = nil
         syncActiveDevelopmentPreset()
-        statusMessage = "已删除显影预设“\(preset.name)”"
+        statusNotice = StudioMessage("studio.deletedPreset", "已删除显影预设“%@”", preset.name)
     }
 
     private func developmentPreset(withID id: UUID) -> DevelopmentPreset? {
@@ -441,10 +445,10 @@ package extension LibraryStore {
         return importedCount
     }
 
-    private var suggestedDevelopmentPresetName: String {
+    private var suggestedDevelopmentPresetName: StudioMessage {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd HHmm"
-        return "我的显影 \(formatter.string(from: .now))"
+        return StudioMessage("studio.suggestPreset", "我的显影 %@", formatter.string(from: .now))
     }
 
     func reusableAdjustments(from adjustments: FilmAdjustments) -> FilmAdjustments {
@@ -471,22 +475,24 @@ package extension LibraryStore {
     }
 }
 
-package enum DevelopmentPresetStoreError: LocalizedError {
+package enum DevelopmentPresetStoreError: StudioMessageError {
     case emptyName
     case reservedName(String)
     case noImportablePresets
     case unsupportedSchema(Int)
 
-    package var errorDescription: String? {
+    package var errorDescription: String? { notice.text }
+
+    package var notice: StudioMessage {
         switch self {
         case .emptyName:
-            "显影预设名称不能为空。"
+            StudioMessage("studio.emptyPreset", "显影预设名称不能为空。")
         case let .reservedName(name):
-            "“\(name)”是内置显影预设名称，请换一个名称。"
+            StudioMessage("studio.reservedPreset", "“%@”是内置显影预设名称，请换一个名称。", name)
         case .noImportablePresets:
-            "文件中没有可导入的显影预设。"
+            StudioMessage("studio.noPresets", "文件中没有可导入的显影预设。")
         case let .unsupportedSchema(version):
-            "预设文件版本 \(version) 新于当前 JNL，请先升级软件。"
+            StudioMessage("studio.presetVersion", "预设文件版本 %@ 新于当前 JNL，请先升级软件。", version)
         }
     }
 }

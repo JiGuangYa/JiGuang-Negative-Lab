@@ -88,10 +88,20 @@ struct BridgeTests {
         let event = try #require(session.messages.first { $0["event"] as? String == "studio.prompt" })
         let payload = try #require(event["payload"] as? [String: Any])
         let promptID = try #require(payload["id"] as? String)
-        try await session.send("respond", ["id": promptID, "text": "Night"])
+        let prompt = try JSONDecoder().decode(Prompt.self, from: JSONSerialization.data(withJSONObject: payload))
+        #expect(prompt.title.first?.key == "studio.renameRoll")
+        #expect(prompt.cancel.first?.key == "studio.cancel")
+        #expect(prompt.initialText?.first?.key == "studio.literal")
+        let name = "取消“%@” 01"
+        try await session.send("respond", ["id": promptID, "text": name])
+        session.bridge.publish()
+        let eventData = try #require(session.messages.last { $0["event"] as? String == "studio.notice" }?["payload"])
+        let notice = try JSONDecoder().decode(Notice.self, from: JSONSerialization.data(withJSONObject: eventData))
+        #expect(notice.message.first?.key == "studio.renamed")
+        #expect(notice.message.first?.arguments == [name])
         let replay = try await session.send("respond", ["id": promptID, "text": "Day"])
         #expect(replay?["ok"] as? Bool == false)
-        #expect(session.bridge.store.selectedRoll?.name == "Night")
+        #expect(session.bridge.store.selectedRoll?.name == name)
     }
 
     @Test func failedPreviewAndThumbnailShareOneAlertUntilSelectionChanges() async throws {
@@ -377,6 +387,8 @@ extension BridgeTests {
         store.selectAllVisible()
         try await session.send("command", ["type": "prepareExport"])
         #expect(store.showingError?.contains("1 张尚未去色罩") == true)
+        #expect(store.alert?.parts.first?.key == "studio.unconverted")
+        #expect(store.alert?.parts.first?.arguments == ["1"])
         #expect(session.bridge.snapshot().exportDraftIDs == nil)
         try await session.send("command", ["type": "prepareExport", "rollID": roll.uuidString])
         #expect(session.bridge.snapshot().exportDraftIDs == [id])
@@ -400,6 +412,8 @@ extension BridgeTests {
             let params: [String: Any] = ["type": type, "action": "import", "paths": files.map(\.path)]
             try await session.send("command", params)
             #expect(store.showingError?.contains("导入失败") == true)
+            #expect(store.alert?.parts.first?.key == (type == "look" ? "studio.lutImport" : "studio.importPresetError"))
+            if type == "look" { #expect(store.alert?.parts.last?.key == "studio.lutSample") }
             #expect(type == "look" ? store.customColorLooks.isEmpty : store.customDevelopmentPresets.isEmpty)
             store.showingError = nil
             try writeValid(files[1])

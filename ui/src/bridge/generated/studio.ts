@@ -717,20 +717,26 @@ export interface StartupProgress {
 }
 export type StartupPhase = "library" | "preview" | "migration"
 export interface Notice {
-  message: string
+  message: StudioPhrase[]
+}
+export interface StudioPhrase {
+  key: string
+  arguments: string[]
+  argumentKeys?: Record<string, string>
 }
 export interface Prompt {
   id: string
-  title: string
-  message: string
-  accept: string
-  cancel: string
-  initialText?: string
+  title: StudioPhrase[]
+  message: StudioPhrase[]
+  accept: StudioPhrase[]
+  cancel: StudioPhrase[]
+  initialText?: StudioPhrase[]
   warning: boolean
 }
 export interface StudioError {
   code: string
   message: string
+  details?: StudioPhrase[]
 }
 export type ColorLook = LookSummary
 export type ExportJob = JobSummary

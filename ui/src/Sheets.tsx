@@ -11,7 +11,7 @@ import {
 } from '@fluentui/react-icons'
 import { useState } from 'react'
 import { B, Check, Slider, Pick, Sheet, Tabs, Badge } from './design/Controls'
-import { t, studioText } from './i18n'
+import { t } from './i18n'
 import { displayPath } from './design/paths'
 import { sheet, command, useUI, get, ui, confirmAction, current } from './store'
 import { standard, groups, recipe, sizes, ranges, formats, spaces, depths, tokens } from './bridge/generated/spec'
@@ -263,7 +263,7 @@ function Queue() {
                 {j.status === 'running' && <progress aria-label={t('running') + ' · ' + j.asset.filename} />}
                 {j.failureMessage && (
                   <small data-feature="queue.failed" className="danger">
-                    {studioText(j.failureMessage)}
+                    {j.failureMessage}
                   </small>
                 )}
               </div>

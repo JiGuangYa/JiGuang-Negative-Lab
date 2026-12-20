@@ -5,7 +5,7 @@ import { ranges, stripCounts } from './bridge/generated/spec'
 import { at, Handles, type Edge } from './Geometry'
 import { B, Pick, Sheet, Slider, Badge } from './design/Controls'
 import { Thumbnail } from './Library'
-import { studioText, t } from './i18n'
+import { templateText, t } from './i18n'
 import s from './Sheets.module.css'
 export function Split() {
   const a = useUI(current)!
@@ -151,7 +151,7 @@ export function Split() {
             options={['', ...templates.map((item) => item.id)]}
             format={(id) => {
               const item = templates.find((item) => item.id === id)
-              return item?.isBuiltIn ? studioText(item.name) : item?.name ?? t('choose')
+              return item ? templateText(item) : t('choose')
             }}
             change={(id) => {
               if (id) {

@@ -250,8 +250,16 @@ package final class LibraryStore {
     @ObservationIgnored var dustDetectionGeneration = 0
     @ObservationIgnored var healSourceTasks: [UUID: Task<Void, Never>] = [:]
     package var isRendering = false
-    package var statusMessage = "准备就绪"
-    package var showingError: String?
+    package var statusNotice = StudioMessage("studio.ready", "准备就绪")
+    package var alert: StudioMessage?
+    package var statusMessage: String {
+        get { statusNotice.text }
+        set { statusNotice = .literal(newValue) }
+    }
+    package var showingError: String? {
+        get { alert?.text }
+        set { alert = newValue.map(StudioMessage.literal) }
+    }
     package var showHistogram = false
     package var isShowingOriginal = false
     package var activeColorGradeRange: TonalRange = .midtones
@@ -326,7 +334,7 @@ package final class LibraryStore {
     /// On-demand clients can request both pixels and the companion tile
     /// after showingError has already been consumed. Keep the failure only
     /// for this render generation so neither request retries a broken scan.
-    @ObservationIgnored package private(set) var reportedPreviewFailure: String?
+    @ObservationIgnored package private(set) var reportedPreviewFailure: StudioMessage?
     @ObservationIgnored private var whiteBalanceTask: Task<Void, Never>?
     @ObservationIgnored private var densityReferenceTask: Task<Void, Never>?
     /// ColorChecker corner handles in displayed-preview coordinates, in
@@ -383,7 +391,7 @@ package final class LibraryStore {
     @ObservationIgnored var pendingTemplates: [FilmStripTemplate]?
     var unwrittenSideFiles: Set<SideFile> = []
     // No safe copy exists. These files must never enter the retry set.
-    @ObservationIgnored var protectedSideFiles: [URL: String] = [:]
+    @ObservationIgnored var protectedSideFiles: [URL: StudioMessage] = [:]
     /// Edits were made while write-protected and will be lost on quit.
     package var hasUnsavedReadOnlyChanges = false
     /// Edits not yet written to `library.json`: a save is pending, or the
@@ -767,7 +775,7 @@ package final class LibraryStore {
         let hasPhotos = selectedRoll?.assets.contains { $0.trashedAt == nil } == true
         await showOpenedCollection(
             firstID: firstID,
-            emptyMessage: hasPhotos ? "没有符合条件的照片" : "这个胶卷暂时没有照片"
+            emptyMessage: hasPhotos ? StudioMessage("studio.noneMatch", "没有符合条件的照片") : StudioMessage("studio.emptyRoll", "这个胶卷暂时没有照片")
         )
     }
 
@@ -775,7 +783,7 @@ package final class LibraryStore {
     /// first photo unless the user moved on meanwhile: another collection,
     /// another photo or a multiple selection made while thumbnails loaded
     /// stands, and has already rendered its own preview.
-    private func showOpenedCollection(firstID: UUID?, emptyMessage: String) async {
+    private func showOpenedCollection(firstID: UUID?, emptyMessage: StudioMessage) async {
         collectionNavigation &+= 1
         let navigation = collectionNavigation
         await loadThumbnails(beforePreview: true)
@@ -816,7 +824,7 @@ package final class LibraryStore {
 
         await showOpenedCollection(
             firstID: firstID,
-            emptyMessage: section == .trash ? "回收站为空" : "这个相簿暂时没有照片"
+            emptyMessage: section == .trash ? StudioMessage("studio.emptyBin", "回收站为空") : StudioMessage("studio.emptyAlbum", "这个相簿暂时没有照片")
         )
     }
 
@@ -885,7 +893,7 @@ package final class LibraryStore {
         }
 
         guard selectedAssetID != nil else {
-            clearPreview(message: "未选择照片")
+            clearPreview(message: StudioMessage("studio.noSelection", "未选择照片"))
             return false
         }
         syncActiveDevelopmentPreset()
@@ -896,7 +904,7 @@ package final class LibraryStore {
     /// or dialog is filled in only to be discarded.
     package func refuseDuringBatch(_ action: String) -> Bool {
         guard isBatchRunning else { return false }
-        showingError = "批量去色罩进行中，请在完成或取消后再\(action)。"
+        alert = StudioMessage(native: "批量去色罩进行中，请在完成或取消后再\(action)。", key: "studio.busy")
         return true
     }
 
@@ -911,7 +919,7 @@ package final class LibraryStore {
         guard !refuseDuringBatch("导入") else { return }
         let files = urls.flatMap(expandURL).filter(isSupported)
         guard !files.isEmpty else {
-            showingError = "没有找到支持的 RAW、JPEG、PNG、HEIC 或 TIFF 文件。"
+            alert = StudioMessage("studio.invalidImport", "没有找到支持的 RAW、JPEG、PNG、HEIC 或 TIFF 文件。")
             return
         }
 
@@ -925,13 +933,13 @@ package final class LibraryStore {
                 do {
                     try await pipeline.validateFlatFieldProfile(profile, for: Set(assets.map(FlatFieldSource.init)), materializationDimension: 96)
                 } catch {
-                    showingError = error.localizedDescription
+                    alert = .failure(error)
                     return
                 }
             }
             guard let index = rolls.firstIndex(where: { $0.id == targetRollID }),
                   rolls[index].flatFieldProfile == profile else {
-                showingError = "导入期间胶卷或平场已更改，请重新导入。"
+                alert = StudioMessage("studio.changed", "导入期间胶卷或平场已更改，请重新导入。")
                 return
             }
             guard registerUndo("导入胶片到本卷") else { return }
@@ -953,10 +961,10 @@ package final class LibraryStore {
         isShowingOriginal = false
         thumbnails.removeAll(keepingCapacity: true)
         saveLibrary()
-        statusMessage = "已导入 \(assets.count) 张"
+        statusNotice = StudioMessage("studio.import", "已导入 %@ 张", assets.count)
         await showOpenedCollection(
             firstID: firstID,
-            emptyMessage: "已导入 \(assets.count) 张，当前筛选条件下没有可显示的照片"
+            emptyMessage: StudioMessage("studio.filtered", "已导入 %@ 张，当前筛选条件下没有可显示的照片", assets.count)
         )
     }
 
@@ -975,7 +983,7 @@ package final class LibraryStore {
         }
         filmAnalysis?.densityStatistics = nil
         syncActiveDevelopmentPreset()
-        statusMessage = "正在分析片基色罩…"
+        statusNotice = StudioMessage("studio.analysis", "正在分析片基色罩…")
         schedulePreviewRender()
     }
 
@@ -989,7 +997,7 @@ package final class LibraryStore {
         filmAnalysis?.densityStatistics = nil
         showFilmAnalysisOverlay = true
         saveLibrary()
-        statusMessage = "正在重新识别画幅与片基…"
+        statusNotice = StudioMessage("studio.analyzing", "正在重新识别画幅与片基…")
         Task { [weak self] in
             await self?.renderSelectedPreview(forceAnalysis: true)
         }
@@ -1017,7 +1025,7 @@ package final class LibraryStore {
         }
         syncActiveDevelopmentPreset()
         saveLibrary()
-        statusMessage = ids.count > 1 ? "正在重置 \(ids.count) 张…" : "正在重置…"
+        statusNotice = ids.count > 1 ? StudioMessage("studio.resettingFrames", "正在重置 %@ 张…", ids.count) : StudioMessage("studio.resetting", "正在重置…")
 
         Task { [weak self] in
             guard let self else { return }
@@ -1056,7 +1064,7 @@ package final class LibraryStore {
         filmAnalysis = selectedAsset.filmAnalysis
         saveLibrary()
         schedulePreviewRender()
-        statusMessage = method == .densityV1 ? "已切换为 JNL 密度显影" : "已切换为 0.14 兼容显影"
+        statusNotice = method == .densityV1 ? StudioMessage("studio.density", "已切换为 JNL 密度显影") : StudioMessage("studio.legacy", "已切换为 0.14 兼容显影")
     }
 
     package func beginDensityFilmBaseSampling() {
@@ -1075,7 +1083,7 @@ package final class LibraryStore {
             asset.isConverted,
             !isSourceMissing(asset)
         else {
-            showingError = "请先选择并转换一张可用底片"
+            alert = StudioMessage("studio.convertFirst", "请先选择并转换一张可用底片")
             return
         }
         invalidateWhiteBalanceSampling()
@@ -1088,9 +1096,9 @@ package final class LibraryStore {
         isDensityReferencePreviewReady = false
         spatialEditingMode = mode
         schedulePreviewRender()
-        statusMessage = mode == .densityFilmBase
-            ? "点选未曝光、均匀的橙色透明片基（Dmin）"
-            : "点选充分曝光的黑色片头或最密区域（Dmax）"
+        statusNotice = mode == .densityFilmBase
+            ? StudioMessage("studio.dmin", "点选未曝光、均匀的橙色透明片基（Dmin）")
+            : StudioMessage("studio.dmax", "点选充分曝光的黑色片头或最密区域（Dmax）")
     }
 
     package func requestDensityReferenceSample(at point: NormalizedPoint) {
@@ -1103,7 +1111,7 @@ package final class LibraryStore {
             spatialEditingMode == .densityFilmBase || spatialEditingMode == .densityMaximum
         else {
             if spatialEditingMode == .densityFilmBase || spatialEditingMode == .densityMaximum {
-                statusMessage = "正在准备未调整原片，请稍候再点取"
+                statusNotice = StudioMessage("studio.preparing", "正在准备未调整原片，请稍候再点取")
             }
             return
         }
@@ -1113,7 +1121,7 @@ package final class LibraryStore {
         densityReferenceTask?.cancel()
         densityReferenceSampleGeneration &+= 1
         let generation = densityReferenceSampleGeneration
-        statusMessage = "正在读取线性密度参考…"
+        statusNotice = StudioMessage("studio.reading", "正在读取线性密度参考…")
         densityReferenceTask = Task { [weak self] in
             guard !Task.isCancelled else { return }
             await self?.sampleDensityReference(
@@ -1167,8 +1175,8 @@ package final class LibraryStore {
                 calibration,
                 flatFieldRevision: expectedFlatFieldRevision
             ) else {
-                showingError = "Dmin 必须比 Dmax 更透亮；请分别选择橙色透明片基和充分曝光的深色片头"
-                statusMessage = "密度参考未应用"
+                alert = StudioMessage("studio.invalidRange", "Dmin 必须比 Dmax 更透亮；请分别选择橙色透明片基和充分曝光的深色片头")
+                statusNotice = StudioMessage("studio.noDensity", "密度参考未应用")
                 return
             }
             guard registerUndo(mode == .densityFilmBase ? "Dmin 片基取样" : "Dmax 片头取样") else {
@@ -1190,7 +1198,7 @@ package final class LibraryStore {
                   let current = self.asset(withID: asset.id),
                   flatFieldProfile(for: current)?.effectiveRenderRevision
                     == expectedFlatFieldRevision else { return }
-            statusMessage = mode == .densityFilmBase ? "Dmin 片基参考已保存" : "Dmax 最大密度参考已保存"
+            statusNotice = mode == .densityFilmBase ? StudioMessage("studio.savedMin", "Dmin 片基参考已保存") : StudioMessage("studio.savedMax", "Dmax 最大密度参考已保存")
         } catch {
             if error is CancellationError { return }
             guard isCurrentDensityReferenceSample(
@@ -1199,8 +1207,8 @@ package final class LibraryStore {
                 snapshot: asset,
                 expectedFlatFieldRevision: expectedFlatFieldRevision
             ) else { return }
-            showingError = error.localizedDescription
-            statusMessage = "密度参考未应用，请重新取样"
+            alert = .failure(error)
+            statusNotice = StudioMessage("studio.retryDensity", "密度参考未应用，请重新取样")
         }
     }
 
@@ -1223,7 +1231,7 @@ package final class LibraryStore {
         }
         spatialEditingMode = .none
         schedulePreviewRender()
-        statusMessage = "已恢复自动密度参考"
+        statusNotice = StudioMessage("studio.automatic", "已恢复自动密度参考")
     }
 
     package func synchronizeDensityCalibrationToCurrentRoll() {
@@ -1259,7 +1267,7 @@ package final class LibraryStore {
             guard let self else { return }
             await loadThumbnails(beforePreview: true)
             await renderSelectedPreview()
-            statusMessage = "已将密度参考同步到当前胶卷 \(ids.count) 张（同一灯源与相机曝光）"
+            statusNotice = StudioMessage("studio.syncDensity", "已将密度参考同步到当前胶卷 %@ 张（同一灯源与相机曝光）", ids.count)
         }
     }
 
@@ -1269,7 +1277,7 @@ package final class LibraryStore {
             selectedAsset?.isConverted == true,
             selectedAsset.map({ !isSourceMissing($0) }) == true
         else {
-            showingError = "请先选择并转换一张可用底片"
+            alert = StudioMessage("studio.convertFirst", "请先选择并转换一张可用底片")
             return
         }
         invalidateWhiteBalanceSampling()
@@ -1278,7 +1286,7 @@ package final class LibraryStore {
         isEditingFilmAperture = false
         refreshPreviewIfGeometryStale()
         spatialEditingMode = .neutralWhiteBalance
-        statusMessage = "在主体画幅内点选有细节的中性灰或白色区域"
+        statusNotice = StudioMessage("studio.neutral", "在主体画幅内点选有细节的中性灰或白色区域")
     }
 
     package func requestNeutralWhiteBalanceSample(at point: NormalizedPoint) {
@@ -1295,7 +1303,7 @@ package final class LibraryStore {
         let flatFieldProfileSnapshot = flatFieldProfile(for: asset)
         let flatFieldRevision = flatFieldProfileSnapshot?.effectiveRenderRevision
         let rollDensityReferenceSnapshot = renderedRollDensityReference(for: asset)
-        statusMessage = "正在分析中性区域…"
+        statusNotice = StudioMessage("studio.analyzingNeutral", "正在分析中性区域…")
         whiteBalanceTask = Task { [weak self] in
             guard !Task.isCancelled else { return }
             await self?.sampleNeutralWhiteBalance(
@@ -1354,7 +1362,7 @@ package final class LibraryStore {
                   let current = self.asset(withID: asset.id),
                   flatFieldProfile(for: current)?.effectiveRenderRevision
                     == expectedFlatFieldRevision else { return }
-            statusMessage = "区域白平衡已取样并保存"
+            statusNotice = StudioMessage("studio.neutralSaved", "区域白平衡已取样并保存")
         } catch {
             if error is CancellationError { return }
             guard isCurrentWhiteBalanceSample(
@@ -1362,8 +1370,8 @@ package final class LibraryStore {
                 snapshot: asset,
                 expectedFlatFieldRevision: expectedFlatFieldRevision
             ) else { return }
-            showingError = error.localizedDescription
-            statusMessage = "取样未应用，请重新选择中性区域"
+            alert = .failure(error)
+            statusNotice = StudioMessage("studio.retryNeutral", "取样未应用，请重新选择中性区域")
         }
     }
 
@@ -1399,7 +1407,7 @@ package final class LibraryStore {
         }
         spatialEditingMode = .none
         schedulePreviewRender()
-        statusMessage = "已移除区域白平衡"
+        statusNotice = StudioMessage("studio.removedNeutral", "已移除区域白平衡")
     }
 
     package func setSkinProtection(_ value: Double) {
@@ -1474,7 +1482,7 @@ package final class LibraryStore {
             isEditingFilmAperture = false
         }
         isShowingOriginal.toggle()
-        statusMessage = isShowingOriginal ? "正在显示未调整原片…" : "正在返回显影效果…"
+        statusNotice = isShowingOriginal ? StudioMessage("studio.showing", "正在显示未调整原片…") : StudioMessage("studio.returning", "正在返回显影效果…")
         Task { [weak self] in
             await self?.renderSelectedPreview()
         }
@@ -1499,12 +1507,12 @@ package final class LibraryStore {
         guard let index = rolls.firstIndex(where: { $0.id == id }),
               rolls[index].flatFieldProfile == roll.flatFieldProfile,
               rolls[index].assets.elementsEqual(roll.assets, by: { $0.id == $1.id && $0.url == $1.url }) else {
-            showingError = "核对期间胶卷内容已更改，请重新定位原片。"
+            alert = StudioMessage("studio.relinkChanged", "核对期间胶卷内容已更改，请重新定位原片。")
             return
         }
         guard !result.matches.isEmpty else {
-            statusMessage = result.message
-            showingError = result.message
+            statusNotice = result.notice
+            alert = result.notice
             return
         }
         guard registerUndo("重新定位原片") else { return }
@@ -1523,7 +1531,7 @@ package final class LibraryStore {
         if let selectedAssetID, result.matches[selectedAssetID] != nil {
             // The ID and orientation can survive a change of pixels.
             cancelDustTasks()
-            clearPreview(message: result.message)
+            clearPreview(message: result.notice)
             isAwaitingRelinkPreview = true
             colorCheckerCorners = []
             syncActiveDevelopmentPreset()
@@ -1533,7 +1541,7 @@ package final class LibraryStore {
             self.previewAssetID = nil
         }
         saveLibrary()
-        statusMessage = result.message
+        statusNotice = result.notice
         #if JNL_STORE_DIAGNOSTICS
         beforeRelinkPreview?()
         #endif
@@ -1541,7 +1549,7 @@ package final class LibraryStore {
         if let selectedAssetID, result.matches[selectedAssetID] != nil {
             await renderSelectedPreview()
         }
-        statusMessage = result.message
+        statusNotice = result.notice
     }
 
     package func revealSelectedOriginal() {
@@ -1578,14 +1586,14 @@ package final class LibraryStore {
             selectedAssetIDs.removeAll()
             selectedAssetID = nil
             selectionAnchorID = nil
-            clearPreview(message: "没有可选择的照片")
+            clearPreview(message: StudioMessage("studio.noPhotos", "没有可选择的照片"))
             return
         }
         let previousPrimaryID = selectedAssetID
         selectedAssetIDs = Set(ids)
         selectedAssetID = selectedAssetID.flatMap { ids.contains($0) ? $0 : nil } ?? ids.first
         selectionAnchorID = ids.first
-        statusMessage = "已选择 \(ids.count) 张"
+        statusNotice = StudioMessage("studio.select", "已选择 %@ 张", ids.count)
         // After Deselect All there is no preview; a new primary photo needs one.
         if selectedAssetID != previousPrimaryID {
             syncActiveDevelopmentPreset()
@@ -1598,7 +1606,7 @@ package final class LibraryStore {
         selectedAssetIDs.removeAll()
         selectedAssetID = nil
         selectionAnchorID = nil
-        clearPreview(message: "已取消选择")
+        clearPreview(message: StudioMessage("studio.deselect", "已取消选择"))
     }
 
     package func renderSelectedPreview(forceAnalysis: Bool = false) async {
@@ -1632,14 +1640,14 @@ package final class LibraryStore {
     ) async {
         guard !Task.isCancelled, generation == previewGeneration else { return }
         guard let asset = selectedAsset else {
-            clearPreview(message: "未选择照片")
+            clearPreview(message: StudioMessage("studio.noSelection", "未选择照片"))
             return
         }
 
         // A zoom refresh can rely on the pipeline to open the file. Keep
         // the displayed frame if the volume disappears during the refresh.
         guard refreshingDetail || !isSourceMissing(asset) else {
-            clearPreview(message: "原片已离线，请重新定位胶卷")
+            clearPreview(message: StudioMessage("studio.offline", "原片已离线，请重新定位胶卷"))
             return
         }
 
@@ -1744,7 +1752,7 @@ package final class LibraryStore {
                 // A temporary editing variant or a changed input must never
                 // label the wrong pixels with the current fingerprint.
                 if let step = frame.missingStep {
-                    statusMessage = "预览未应用\(step)，请恢复后重试"
+                    statusNotice = StudioMessage("studio.missingStep", "预览未应用%@，请恢复后重试", step)
                     return
                 }
                 if renderAsset == asset, let current = self.asset(withID: asset.id),
@@ -1757,14 +1765,14 @@ package final class LibraryStore {
                         || spatialEditingMode == .densityMaximum {
                 isDensityReferencePreviewReady = true
             }
-            statusMessage = isShowingOriginal
-                ? "正在对比未调整原片"
-                : (asset.isConverted ? analysisStatusMessage : "显示原始负片")
+            statusNotice = isShowingOriginal
+                ? StudioMessage("studio.comparing", "正在对比未调整原片")
+                : (asset.isConverted ? analysisStatusMessage : StudioMessage("studio.original", "显示原始负片"))
         } catch {
             if refreshingDetail || error is CancellationError { return }
             guard generation == previewGeneration, asset.id == selectedAssetID else { return }
-            showingError = error.localizedDescription
-            if thumbnailsOnDemand { reportedPreviewFailure = showingError }
+            alert = .failure(error)
+            if thumbnailsOnDemand { reportedPreviewFailure = alert }
             previewImage = nil
             previewAssetID = nil
         }
@@ -2047,7 +2055,7 @@ package final class LibraryStore {
             guard selectedAssetID != nil else { return }
             selectedAssetID = nil
             selectionAnchorID = nil
-            clearPreview(message: "没有符合条件的照片")
+            clearPreview(message: StudioMessage("studio.noneMatch", "没有符合条件的照片"))
             return
         }
         selectedAssetID = next.id
@@ -2059,7 +2067,7 @@ package final class LibraryStore {
         enqueuePreview(delay: .milliseconds(220))
     }
 
-    package func refreshEditedSelection(message: String) {
+    package func refreshEditedSelection(message: StudioMessage) {
         let ids = effectiveSelectionIDs
         guard !ids.isEmpty else { return }
         isShowingOriginal = false
@@ -2069,11 +2077,11 @@ package final class LibraryStore {
             guard let self else { return }
             await loadThumbnails(beforePreview: true)
             await renderSelectedPreview()
-            statusMessage = ids.count > 1 ? "\(message)（\(ids.count) 张）" : message
+            statusNotice = ids.count > 1 ? message + StudioMessage("studio.count", "（%@ 张）", ids.count) : message
         }
     }
 
-    package func clearPreview(message: String) {
+    package func clearPreview(message: StudioMessage) {
         invalidateWhiteBalanceSampling()
         invalidateDensityReferenceSampling()
         invalidatePreviewRendering()
@@ -2090,7 +2098,7 @@ package final class LibraryStore {
         isShowingOriginal = false
         isRendering = false
         activeDevelopmentPresetID = nil
-        statusMessage = message
+        statusNotice = message
     }
 
     package func invalidateWhiteBalanceSampling() {
@@ -2167,20 +2175,20 @@ package final class LibraryStore {
             && base.blue > dense.blue * 1.01
     }
 
-    private var analysisStatusMessage: String {
-        guard let filmAnalysis else { return "色罩已中和" }
-        let frame = "画幅识别 \(Int((filmAnalysis.confidence * 100).rounded()))%"
+    private var analysisStatusMessage: StudioMessage {
+        guard let filmAnalysis else { return StudioMessage("studio.neutralized", "色罩已中和") }
+        let confidence = Int((filmAnalysis.confidence * 100).rounded())
         guard selectedAsset?.adjustments.resolvedNegativeConversionMethod == .densityV1,
               let profile = activeDensityProfile, profile.isValid else {
-            return "\(frame) · 色罩已中和"
+            return StudioMessage("studio.border", "画幅识别 %@% · 色罩已中和", confidence)
         }
         switch profile.filmBaseOrigin {
         case .frameHighlight:
-            return "\(frame) · 未找到片边，建议取样 Dmin 片基"
+            return StudioMessage("studio.estimate", "画幅识别 %@% · 未找到片边，建议取样 Dmin 片基", confidence)
         case .roll:
-            return "\(frame) · 片基取自同卷 \(activeRollDensityReference?.contributingFrameCount ?? 0) 张"
+            return StudioMessage("studio.roll", "画幅识别 %@% · 片基取自同卷 %@ 张", confidence, activeRollDensityReference?.contributingFrameCount ?? 0)
         case .manual, .filmBorder:
-            return "\(frame) · 色罩已中和"
+            return StudioMessage("studio.border", "画幅识别 %@% · 色罩已中和", confidence)
         }
     }
 

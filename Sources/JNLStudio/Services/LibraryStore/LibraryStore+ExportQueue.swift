@@ -42,8 +42,8 @@ package extension LibraryStore {
     }
 
     func exportSelection() {
-        if let exportQueueWriteProtection {
-            showingError = exportQueueWriteProtection
+        if let protection = exportQueueProtectionNotice {
+            alert = protection
             return
         }
         let assets = selectedAssets
@@ -51,7 +51,7 @@ package extension LibraryStore {
 
         let unconverted = assets.filter { !$0.isConverted }
         guard unconverted.isEmpty else {
-            showingError = "所选照片中有 \(unconverted.count) 张尚未去色罩。请先运行一键去色罩或批量处理。"
+            alert = StudioMessage("studio.unconverted", "所选照片中有 %@ 张尚未去色罩。请先运行一键去色罩或批量处理。", unconverted.count)
             return
         }
 
@@ -77,14 +77,14 @@ package extension LibraryStore {
     func enqueueExportDraft() {
         guard canWriteExportQueue else { return }
         guard let folder = exportDestinationFolder, !exportDraftAssets.isEmpty else {
-            showingError = "请先选择导出文件夹。"
+            alert = StudioMessage("studio.chooseFolder", "请先选择导出文件夹。")
             return
         }
 
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         } catch {
-            showingError = "无法创建导出文件夹：\(error.localizedDescription)"
+            alert = StudioMessage("studio.createFolder", "无法创建导出文件夹：%@", error.localizedDescription)
             return
         }
 
@@ -116,7 +116,7 @@ package extension LibraryStore {
         exportDraftAssets = []
         isShowingExportSetup = false
         saveExportQueue()
-        statusMessage = "已加入导出队列 \(jobs.count) 张"
+        statusNotice = StudioMessage("studio.queued", "已加入导出队列 %@ 张", jobs.count)
         startExportQueueIfNeeded()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             self?.isShowingExportQueue = true
@@ -156,7 +156,7 @@ package extension LibraryStore {
         }
         if hasRunning { exportQueueTask?.cancel() }
         saveExportQueue()
-        statusMessage = hasRunning ? "正在取消当前导出…" : "已取消待处理导出"
+        statusNotice = hasRunning ? StudioMessage("studio.cancelling", "正在取消当前导出…") : StudioMessage("studio.cancelledExports", "已取消待处理导出")
     }
 
     func retryExportJob(_ id: UUID) {
@@ -240,12 +240,12 @@ package extension LibraryStore {
         if saveExportQueue() { return true }
         exportJobs[index].prepareForRetry()
         exportQueueTask = nil
-        if let libraryLockMessage {
-            statusMessage = libraryLockMessage
+        if let lock = libraryWriter.lockNotice {
+            statusNotice = lock
             return false
         }
         isExportQueuePausedForSave = true
-        statusMessage = "导出队列保存失败，已暂停。恢复可写后请点按“继续导出”。"
+        statusNotice = StudioMessage("studio.unsaved", "导出队列保存失败，已暂停。恢复可写后请点按“继续导出”。")
         return false
     }
 
@@ -290,7 +290,7 @@ package extension LibraryStore {
             job.cancellationRequested = false
             exportJobs[index] = job
             guard persistRunningJob(at: index) else { return }
-            statusMessage = "正在导出 \(job.asset.filename)…"
+            statusNotice = StudioMessage("studio.export", "正在导出 %@…", job.asset.filename)
 
             do {
                 var output = try ExportFile(for: job)
@@ -350,17 +350,17 @@ package extension LibraryStore {
         let completed = exportJobs.filter { $0.status == .completed }.count
         let failed = exportJobs.filter { $0.status == .failed }.count
         exportQueueTask = nil
-        if let libraryLockMessage {
-            statusMessage = libraryLockMessage
+        if let lock = libraryWriter.lockNotice {
+            statusNotice = lock
             return
         }
         if exportJobs.contains(where: { $0.status == .queued }) {
             startExportQueueIfNeeded()
         } else if failed > 0 {
-            statusMessage = "导出队列完成，\(failed) 项失败"
+            statusNotice = StudioMessage("studio.failed", "导出队列完成，%@ 项失败", failed)
             requestAttentionIfInactive()
         } else if completed > 0 {
-            statusMessage = "导出队列完成，共 \(completed) 项"
+            statusNotice = StudioMessage("studio.done", "导出队列完成，共 %@ 项", completed)
             requestAttentionIfInactive()
         }
     }
@@ -478,7 +478,7 @@ package extension LibraryStore {
         } catch {
             exportJobs = []
             exportRecipe = .standardJPEG
-            reportUnreadableSideFile(url, "导出队列读取失败：\(error.localizedDescription)")
+            reportUnreadableSideFile(url, StudioMessage("studio.readQueue", "导出队列读取失败：") + .failure(error))
         }
     }
 
@@ -499,24 +499,26 @@ package extension LibraryStore {
         } catch {
             hasUnwrittenExportChanges = true
             exportWriteFailed = true
-            let message = "导出队列保存失败：\(error.localizedDescription)"
-            if isLoadingExportQueue, let previous = showingError {
-                showingError = previous + "\n\n" + message
+            let message = StudioMessage("studio.queueSave", "导出队列保存失败：%@", error.localizedDescription)
+            if isLoadingExportQueue, let previous = alert {
+                alert = previous + .literal("\n\n") + message
             } else {
-                showingError = message
+                alert = message
             }
             return false
         }
     }
 }
 
-private enum ExportQueueStoreError: LocalizedError {
+private enum ExportQueueStoreError: StudioMessageError {
     case unsupportedSchema(Int)
 
-    var errorDescription: String? {
+    var errorDescription: String? { notice.text }
+
+    var notice: StudioMessage {
         switch self {
         case let .unsupportedSchema(version):
-            "导出队列版本 \(version) 新于当前 JNL，请先升级软件。"
+            StudioMessage("studio.queueVersion", "导出队列版本 %@ 新于当前 JNL，请先升级软件。", version)
         }
     }
 }

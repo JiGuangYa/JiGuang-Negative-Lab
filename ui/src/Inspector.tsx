@@ -27,7 +27,7 @@ import {
   DarkTheme20Regular,
 } from '@fluentui/react-icons'
 import { displayPath } from './design/paths'
-import { language, studioText, t } from './i18n'
+import { language, presetText, t } from './i18n'
 import { ui, useUI, adjust, command, studioPrompt, current, currentRoll, get, type Tab } from './store'
 import { Action } from './Action'
 import { execute, can, mark, pick, rollAction } from './commands'
@@ -193,7 +193,7 @@ export function Presets() {
       value={active ?? ''}
       format={(id) => {
         const item = presets.find((p) => p.id === id)
-        return item?.isBuiltIn ? studioText(item.name) : item?.name ?? t('choose')
+        return item ? presetText(item) : t('choose')
       }}
       change={(id) => {
         if (id) void command({ type: 'preset', action: 'apply', id })
@@ -371,7 +371,7 @@ function Develop({ a }: Photo) {
           </small>
         ) : (
           <small className={s.summary}>
-            {preset?.summary ? studioText(preset.summary) : t('customSettings')}
+            {preset?.summary ? presetText(preset, true) : t('customSettings')}
           </small>
         )}
         <div className="wrap">
@@ -579,13 +579,13 @@ function Local({ a }: Photo) {
         {m && (
           <>
             <div className="wrap" data-feature="inspector.local.select">
-              {masks.map((item) => (
+              {masks.map((item, index) => (
                 <B
                   key={item.id}
                   active={m === item}
                   onClick={() => ui({ mask: item.id, tool: 'radialMask' })}
                 >
-                  {/^局部 [0-9]+$/.test(item.name) ? studioText(item.name) : item.name}
+                  {t('studio.maskName', index + 1)}
                 </B>
               ))}
             </div>
@@ -985,8 +985,8 @@ function Info({ a }: Photo) {
             'inspector.develop.stock': r.filmStock || t('unknown'),
             format: a.filename.split('.').pop()?.toUpperCase(),
             dimensions: m.pixelWidth + ' × ' + m.pixelHeight,
-            body: m.camera ? studioText(m.camera) : t('unknown'),
-            lens: m.lens ? studioText(m.lens) : t('unknown'),
+            body: m.camera || t('studio.camera'),
+            lens: m.lens || t('studio.lens'),
             focal: m.focalLengthMM ? t('millimeters', m.focalLengthMM) : '—',
             aperture: m.apertureFNumber ? 'ƒ/' + m.apertureFNumber : '—',
             ISO: m.isoSpeed ?? '—',

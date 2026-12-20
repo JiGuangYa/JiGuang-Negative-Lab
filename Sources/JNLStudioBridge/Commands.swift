@@ -106,7 +106,7 @@ extension StudioBridge {
                 throw StudioError(code: "busy", message: L10n.string(.updateRestartBusy))
             }
             if let prompt = s.terminationPrompt() {
-                throw StudioError(code: "save_failed", message: prompt.message)
+                throw StudioError.localized("save_failed", prompt.message)
             }
             platform.defaults.synchronize()
             try updater.restartAfterConfirmation()
@@ -191,7 +191,7 @@ extension StudioBridge {
             let assets = c.ids.compactMap(s.asset(id:))
             guard assets.count == c.ids.count, assets.allSatisfy({ $0.isConverted && $0.trashedAt == nil && !s.isSourceMissing($0) })
             else { throw StudioError.invalid }
-            if let reason = s.exportQueueWriteProtection { throw StudioError(code: "readonly", message: reason) }
+            if let reason = s.exportQueueProtectionNotice { throw StudioError.localized("readonly", reason) }
             s.exportDestinationFolder = try path(c.folder)
             s.exportRecipe = c.recipe.normalized
             if !assets.isEmpty { s.exportDraftAssets = assets; s.enqueueExportDraft() }

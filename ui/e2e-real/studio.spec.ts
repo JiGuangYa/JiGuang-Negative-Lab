@@ -207,6 +207,8 @@ test('roll actions, culling, sampling, flat field, LUT and batch development', a
     await page.keyboard.press('6')
     await feature(page, 'library.roll').click({ button: 'right' })
     await click(page, 'library.rename')
+    const english = (await page.locator('html').getAttribute('lang')) === 'en'
+    await expect(page.getByRole('dialog')).toContainText(english ? 'Rename roll' : '重命名胶卷')
     await name(page, 'Studio roll')
     await expect(feature(page, 'library.roll')).toContainText('Studio roll')
     await tab(page, 'frame')

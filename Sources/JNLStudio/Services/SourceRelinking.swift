@@ -15,11 +15,12 @@ package struct SourceRelinking: Sendable {
     package var unverifiable = 0
     package var missing = 0
 
-    package var message: String {
-        var text = "已重新定位 \(matches.count) 张，同名无法确定 \(ambiguous) 张，信息不符跳过 \(mismatched) 张"
-        if incompatibleFlatField > 0 { text += "，平场不兼容 \(incompatibleFlatField) 张" }
-        if unverifiable > 0 { text += "，无法核对 \(unverifiable) 张" }
-        if missing > 0 { text += "，未找到 \(missing) 张" }
+    package var message: String { notice.text }
+    var notice: StudioMessage {
+        var text = StudioMessage("studio.linked", "已重新定位 %@ 张，同名无法确定 %@ 张，信息不符跳过 %@ 张", matches.count, ambiguous, mismatched)
+        if incompatibleFlatField > 0 { text += StudioMessage("studio.incompatible", "，平场不兼容 %@ 张", incompatibleFlatField) }
+        if unverifiable > 0 { text += StudioMessage("studio.unverified", "，无法核对 %@ 张", unverifiable) }
+        if missing > 0 { text += StudioMessage("studio.missing", "，未找到 %@ 张", missing) }
         return text
     }
 }

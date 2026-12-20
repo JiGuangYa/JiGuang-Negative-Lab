@@ -55,7 +55,7 @@ package extension LibraryStore {
         isEditingFilmAperture = false
         selectedLocalAdjustmentID = nil
         spatialEditingMode = .crop
-        statusMessage = "拖动四角或四边调整，拖动框内移动；⏎ 完成，X 切换横竖"
+        statusNotice = StudioMessage("studio.crop", "拖动四角或四边调整，拖动框内移动；⏎ 完成，X 切换横竖")
     }
 
     func toggleCropEditing() {
@@ -106,7 +106,7 @@ package extension LibraryStore {
     func resetCrop() {
         guard selectedAsset?.adjustments.crop != nil else { return }
         applyCrop(nil, actionName: "清除裁剪")
-        statusMessage = "已清除裁剪"
+        statusNotice = StudioMessage("studio.clearedCrop", "已清除裁剪")
     }
 
     private func applyCrop(_ crop: FrameCrop?, actionName: String, coalescing: String? = nil) {

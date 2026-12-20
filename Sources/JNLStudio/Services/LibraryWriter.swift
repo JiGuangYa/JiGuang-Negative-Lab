@@ -56,6 +56,7 @@ package final class LibraryWriter: @unchecked Sendable {
     private let url: URL
     // Pending background writes retain the lock even after the store closes.
     private let lock: LibraryWriteLock
+    @MainActor package var lockNotice: StudioMessage? { lock.status.notice }
     @MainActor package var lockMessage: String? { lock.status.message }
 
     @MainActor

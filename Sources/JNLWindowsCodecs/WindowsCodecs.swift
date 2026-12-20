@@ -5,12 +5,18 @@ import JNLStudio
 import JNLStudioBridge
 import JNLWindowsImage
 
-/// The shared store forwards localizedDescription in both the selection
-/// failure and the request error. Resolve the key in the web catalog, where
-/// the selected language is known. Windows file names cannot contain '|'.
-private struct SourceFailure: LocalizedError {
+/// Preserve the existing on-disk queue diagnostic while new alerts carry
+/// structured arguments, including the decoder's unmodified detail.
+private struct SourceFailure: StudioMessageError {
     let url: URL
     let underlying: Error
+
+    var notice: StudioMessage {
+        if underlying as? WindowsImageDecoderError == .imageTooLarge {
+            return StudioMessage("source.tooLarge", "%@", url.lastPathComponent)
+        }
+        return StudioMessage("source.decode", "%@ %@", url.lastPathComponent, underlying.localizedDescription)
+    }
 
     var errorDescription: String? {
         if underlying as? WindowsImageDecoderError == .imageTooLarge {

@@ -20,7 +20,8 @@ package extension LibraryStore {
         case templates = "分帧模板"
     }
 
-    var exportQueueWriteProtection: String? { libraryLockMessage ?? protectedSideFiles[storage.exportQueue] }
+    var exportQueueWriteProtection: String? { exportQueueProtectionNotice?.text }
+    var exportQueueProtectionNotice: StudioMessage? { libraryWriter.lockNotice ?? protectedSideFiles[storage.exportQueue] }
     var libraryLockMessage: String? { libraryWriter.lockMessage }
     var backupStatus: LibraryBackupStatus { libraryWriter.backupStatus }
     var canRecoverLibrary: Bool { libraryRecoveryInfo != nil && libraryLockMessage == nil }
@@ -120,13 +121,13 @@ package extension LibraryStore {
             sortCustomDevelopmentPresets()
         } catch {
             customDevelopmentPresets = []
-            reportUnreadableSideFile(url, "显影预设读取失败：\(error.localizedDescription)")
+            reportUnreadableSideFile(url, StudioMessage("studio.readPresets", "显影预设读取失败：") + .failure(error))
         }
     }
 
-    func reportSideFileFailure(_ message: String) {
-        showingError = message
-        statusMessage = message
+    func reportSideFileFailure(_ message: StudioMessage) {
+        alert = message
+        statusNotice = message
     }
 
     private func sideFileURL(_ file: SideFile) -> URL {
@@ -139,7 +140,7 @@ package extension LibraryStore {
 
     func canEditSideFile(_ file: SideFile) -> Bool {
         guard libraryWriter.canWrite() else {
-            reportSideFileFailure(libraryLockMessage ?? "图库只读")
+            reportSideFileFailure(libraryWriter.lockNotice ?? StudioMessage("studio.locked", "图库只读"))
             return false
         }
         if let reason = protectedSideFiles[sideFileURL(file)] {
@@ -157,7 +158,12 @@ package extension LibraryStore {
             unwrittenSideFiles.remove(file)
             return true
         } catch {
-            reportSideFileFailure(libraryLockMessage ?? "\(file.rawValue)保存失败：\(error.localizedDescription)")
+            let failure: StudioMessage = switch file {
+            case .presets: StudioMessage("studio.presetSave", "显影预设保存失败：%@", error.localizedDescription)
+            case .looks: StudioMessage("studio.lutSave", "LUT 目录保存失败：%@", error.localizedDescription)
+            case .templates: StudioMessage("studio.templateSave", "分帧模板保存失败：%@", error.localizedDescription)
+            }
+            reportSideFileFailure(libraryWriter.lockNotice ?? failure)
             return false
         }
     }
@@ -219,7 +225,7 @@ package extension LibraryStore {
             sortCustomFilmStripTemplates()
         } catch {
             customFilmStripTemplates = []
-            reportUnreadableSideFile(url, "分帧模板读取失败：\(error.localizedDescription)")
+            reportUnreadableSideFile(url, StudioMessage("studio.readTemplates", "分帧模板读取失败：") + .failure(error))
         }
     }
 
@@ -247,11 +253,11 @@ package extension LibraryStore {
             if document.damagedLookCount > 0 {
                 // The next catalog save drops the unreadable entries; keep
                 // the file as it was.
-                reportUnreadableSideFile(url, "LUT 目录中有 \(document.damagedLookCount) 个 LUT 已损坏，已跳过，其余 LUT 可正常使用。")
+                reportUnreadableSideFile(url, StudioMessage("studio.damagedLooks", "LUT 目录中有 %@ 个 LUT 已损坏，已跳过，其余 LUT 可正常使用。", document.damagedLookCount))
             }
         } catch {
             customColorLooks = []
-            reportUnreadableSideFile(url, "LUT 目录读取失败：\(error.localizedDescription)")
+            reportUnreadableSideFile(url, StudioMessage("studio.readLUT", "LUT 目录读取失败：") + .failure(error))
         }
     }
 
@@ -325,13 +331,13 @@ package extension LibraryStore {
         }
     }
 
-    func reportUnreadableSideFile(_ url: URL, _ message: String) {
+    func reportUnreadableSideFile(_ url: URL, _ message: StudioMessage) {
         // Several files can fail during the same bootstrap.
-        let note = libraryLockMessage == nil ? unreadableSideFileNote(url) : ""
-        showingError = [showingError, message + note].compactMap { $0 }.joined(separator: "\n\n")
+        let note = libraryLockMessage == nil ? unreadableSideFileNote(url) : .empty
+        alert = (alert.map { $0 + .literal("\n\n") } ?? .empty) + message + note
     }
 
-    private func unreadableSideFileNote(_ url: URL) -> String {
+    private func unreadableSideFileNote(_ url: URL) -> StudioMessage {
         // One copy is enough while the same unreadable file stays in place.
         let folder = url.deletingLastPathComponent()
         let prefix = url.deletingPathExtension().lastPathComponent + ".damaged-"
@@ -344,11 +350,11 @@ package extension LibraryStore {
                     && FileManager.default.contentsEqual(atPath: path, andPath: url.path)
             }
         guard let name = existing ?? preserveDamagedSideFile(url)?.lastPathComponent else {
-            let reason = "“\(url.lastPathComponent)”无法完整读取，也未能保存副本。本次对该文件的修改不会保存。"
+            let reason = StudioMessage("studio.damagedFile", "“%@”无法完整读取，也未能保存副本。本次对该文件的修改不会保存。", url.lastPathComponent)
             protectedSideFiles[url] = reason
-            return "\n" + reason
+            return .literal("\n") + reason
         }
-        return "\n原文件已另存为“\(name)”，之后的保存不会覆盖它。"
+        return StudioMessage("studio.preserved", "\n原文件已另存为“%@”，之后的保存不会覆盖它。", name)
     }
 
     /// Copies (never moves) the unreadable catalog beside itself.
@@ -440,18 +446,20 @@ package extension LibraryStore {
                 return
             }
             libraryWriteFailed = true
-            showingError = "图库保存失败：\(error.localizedDescription)"
+            alert = StudioMessage("studio.saveLibrary", "图库保存失败：%@", error.localizedDescription)
         }
     }
 }
 
-private enum ColorLookStoreError: LocalizedError {
+private enum ColorLookStoreError: StudioMessageError {
     case unsupportedSchema(Int)
 
-    var errorDescription: String? {
+    var errorDescription: String? { notice.text }
+
+    var notice: StudioMessage {
         switch self {
         case let .unsupportedSchema(version):
-            "LUT 目录版本 \(version) 新于当前 JNL，请先升级软件。"
+            StudioMessage("studio.lutVersion", "LUT 目录版本 %@ 新于当前 JNL，请先升级软件。", version)
         }
     }
 }
@@ -463,7 +471,7 @@ package extension LibraryStore {
     func restoreLibraryFromBackup() {
         guard canRecoverLibrary, let backup = decodableBackup() else { return }
         guard preserveUnreadableLibrary() != nil else {
-            showingError = "无法保留原图库文件的副本，已取消恢复以免覆盖它。"
+            alert = StudioMessage("studio.noRecovery", "无法保留原图库文件的副本，已取消恢复以免覆盖它。")
             return
         }
         libraryLoadFailure = nil
@@ -475,7 +483,7 @@ package extension LibraryStore {
         Task { [weak self] in
             guard let self, let first = rolls.first?.id else { return }
             await selectRoll(first)
-            statusMessage = "已从 \(backup.date.formatted(date: .abbreviated, time: .shortened)) 的备份恢复图库"
+            statusNotice = StudioMessage("studio.recovered", "已从 %@ 的备份恢复图库", backup.date.formatted(date: .abbreviated, time: .shortened))
             let rowFix = await remeasureSamplesAfterFlatFieldRowFix()
             if backup.upgradedFlatFieldRows { announceFlatFieldRowFix(rowFix) }
         }
@@ -485,7 +493,7 @@ package extension LibraryStore {
     func startNewLibraryAfterLoadFailure() {
         guard canRecoverLibrary else { return }
         guard let preserved = preserveUnreadableLibrary() else {
-            showingError = "无法保留原图库文件的副本，图库保持只读以免覆盖它。"
+            alert = StudioMessage("studio.stayReadOnly", "无法保留原图库文件的副本，图库保持只读以免覆盖它。")
             return
         }
         libraryLoadFailure = nil
@@ -494,13 +502,13 @@ package extension LibraryStore {
         // Persist now (including anything imported while read-only) so the
         // unreadable file is replaced and the alert does not return.
         writeLibrary()
-        statusMessage = "已开始新的图库，原文件保留为“\(preserved.lastPathComponent)”"
+        statusNotice = StudioMessage("studio.started", "已开始新的图库，原文件保留为“%@”", preserved.lastPathComponent)
     }
 
     /// Leaves the unreadable file untouched; edits this session are not saved.
     func keepLibraryReadOnly() {
         libraryLoadFailure = nil
-        statusMessage = "图库只读：本次修改不会保存，原文件保持不变"
+        statusNotice = StudioMessage("studio.readonly", "图库只读：本次修改不会保存，原文件保持不变")
     }
 
     /// Reopens the recovery choices from the read-only banner or File menu.

@@ -112,11 +112,13 @@ test('resume after an unwritable queue, dismiss a failed backup and inspect the 
     await expect(feature(page, 'workspace.alert')).toBeVisible()
     await feature(page, 'workspace.alert').getByRole('button').last().click()
     await expect(feature(page, 'queue.paused')).toBeVisible()
+    await expect(feature(page, 'protection.readonly')).toBeVisible()
     expect(readdirSync(join(root, 'exports'))).toHaveLength(0)
     rmdirSync(queue)
     await click(page, 'queue.resume')
     await expect(feature(page, 'queue.reveal')).toBeVisible()
     await page.keyboard.press('Escape')
+    await expect(feature(page, 'protection.readonly')).toHaveCount(0)
     // Windows forwards a second launch to this window. Its isolated
     // access-denied case is exercised separately in the window review.
     if (windows) return

@@ -68,7 +68,7 @@ export function mock(q: URLSearchParams): Transport {
   const undo: Snapshot[] = [],
     redo: Snapshot[] = []
   const notice = (message: string) =>
-    receive({ v: 1, kind: 'event', event: 'studio.notice', payload: { message } })
+    receive({ v: 1, kind: 'event', event: 'studio.notice', payload: { message: [{ key: 'studio.literal', arguments: [message] }] } })
   function publish(next: StudioState, refresh = false) {
     const renderRevisions = { ...state.renderRevisions }
     for (const r of next.rolls) {
@@ -908,6 +908,9 @@ export function mock(q: URLSearchParams): Transport {
           case 'studio.photoMenu': result = { commands: [] }; break
           case 'studio.hello':
             result = { capabilities: { studio: false } }
+            break
+          case 'host.theme':
+            result = { dark: document.documentElement.dataset.theme === 'dark' }
             break
           case 'host.setTheme':
             break
