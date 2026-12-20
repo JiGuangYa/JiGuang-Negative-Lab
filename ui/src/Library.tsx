@@ -430,14 +430,16 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                 onKeyDown={(e) => {
                   if (e.shiftKey && e.key === 'F10') {
                     e.preventDefault()
-                    if (!selection.includes(id)) void command({ type: 'select', id, mode: 'single' })
+                    if (!get().state.enabledCommands && !selection.includes(id))
+                      void command({ type: 'select', id, mode: 'single' })
                     const { left, bottom } = e.currentTarget.getBoundingClientRect()
                     open({ kind: 'photo', point: { x: left, y: bottom }, asset: a })
                   }
                 }}
                 onContextMenu={(e) => {
                   e.preventDefault()
-                  if (!selection.includes(id)) choose(e, id)
+                  // Studio resolves the clicked frame when the action runs.
+                  if (!get().state.enabledCommands && !selection.includes(id)) choose(e, id)
                   open({ kind: 'photo', point: { x: e.clientX, y: e.clientY }, asset: a })
                 }}
               >

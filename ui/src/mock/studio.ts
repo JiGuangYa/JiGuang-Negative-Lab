@@ -7,7 +7,7 @@ import type {
   FilmAdjustments,
   PixelRequest,
 } from '../bridge/generated/studio'
-import { defaults, ratios, stocks } from '../bridge/generated/spec'
+import { defaults, frame, full, ratios, stocks } from '../bridge/generated/spec'
 import {
   makeLibrary,
   browse,
@@ -242,13 +242,21 @@ export function mock(q: URLSearchParams): Transport {
         edit(() => ({ straightenDegrees: 0, keystoneHorizontal: 0, keystoneVertical: 0 }), current)
         break
       case 'crop': {
-        const previous = a?.adjustments.crop
+        if (!a || a.id !== c.id) return
+        // The simulated scan includes borders. Its thumbnail renderer crops
+        // within the aperture, whose aspect differs from the full bitmap.
+        const ap = a.filmAnalysis?.manualAperture ?? a.filmAnalysis?.aperture ?? frame
+        const { pixelWidth, pixelHeight } = s.metadata[a.id]
+        const base = (pixelWidth * ap.width) / (pixelHeight * ap.height)
+        const surface = (a.adjustments.rotationQuarterTurns ?? 0) % 2 ? 1 / base : base
+        const previous = a.adjustments.crop
         const aspect = c.aspect ?? previous?.aspect ?? 'original'
-        const portrait = c.aspect ? previous?.orientation === 'portrait' : previous?.orientation !== 'portrait'
-        const ratio = ratios[aspect] || 1.5
-        const scale = (portrait ? 1 / ratio : ratio) / 1.5
+        const vertical = previous ? previous.orientation === 'portrait' : surface < 1
+        const portrait = c.aspect ? vertical : !vertical
+        const ratio = ratios[aspect] || Math.max(surface, 1 / surface)
+        const scale = (portrait ? 1 / ratio : ratio) / surface
         const width = Math.min(1, scale), height = Math.min(1, 1 / scale)
-        const rect = { x: (1 - width) / 2, y: (1 - height) / 2, width, height }
+        const rect = aspect === 'free' ? previous?.rect ?? full : { x: (1 - width) / 2, y: (1 - height) / 2, width, height }
         edit(() => ({ crop: { aspect, orientation: portrait ? 'portrait' : 'landscape', rect } }), current)
         break
       }
