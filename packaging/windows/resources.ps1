@@ -7,7 +7,11 @@ try {
         throw "Need a semantic VERSION and full Git history for VERSIONINFO"
     }
     $out = (New-Item ../../.build/windows -ItemType Directory -Force).FullName
+    $extensions = (Get-Content import-extensions.txt -Raw).Trim() -split '\s+'
+    if ($extensions -notmatch '^[a-z0-9]+$') { throw "Invalid import extension" }
+    $filter = ($extensions | ForEach-Object { "*.$_" }) -join ';'
     @"
+#define JNL_IMPORT_FILTER "$filter"
 #define JNL_VERSION "$version"
 #define JNL_FILE_VERSION "$version.$build"
 #define JNL_NUMBERS $($version.Replace('.', ',')),$build

@@ -49,11 +49,8 @@ try {
         '/CURRENTUSER',"/DIR=`"$inno`"" -PassThru -Wait
     if ($compiler.ExitCode) { throw "Inno Setup installation failed ($($compiler.ExitCode))" }
     # Share the import filter with per-user Open With. Never set the default handler.
-    $source = Get-Content Sources/JNLWindowsApp/Host.swift -Raw
-    $pattern = [regex]::Match($source, 'var filter = "([*.a-z0-9;]+)"').Groups[1].Value
-    if (!$pattern) { throw 'Missing import filter' }
-    $pattern.Split(';') | ForEach-Object {
-        $ext = $_.TrimStart('*')
+    (Get-Content "$PSScriptRoot/import-extensions.txt" -Raw).Trim() -split '\s+' | ForEach-Object {
+        $ext = ".$_"
         "Root: HKCU; Subkey: `"Software\Classes\$ext\OpenWithProgids`"; ValueType: string; ValueData: `"`"; ValueName: `"{#Product}`"; Flags: uninsdeletevalue uninsdeletekeyifempty"
         "Root: HKCU; Subkey: `"Software\Classes\Applications\{#Binary}\SupportedTypes`"; ValueType: string; ValueName: `"$ext`"; ValueData: `"`""
     } | Set-Content "$out/associations.iss" -Encoding ascii

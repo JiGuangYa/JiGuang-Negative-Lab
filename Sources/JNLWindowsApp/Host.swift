@@ -34,7 +34,7 @@ func themeInfo() -> Object {
 
 private func pick(kind: String, name: String) throws -> [String] {
     let dialog: Int32
-    var filter = "*.nef;*.nrw;*.cr2;*.cr3;*.arw;*.dng;*.raf;*.rw2;*.orf;*.pef;*.jpg;*.jpeg;*.png;*.heic;*.heif;*.tif;*.tiff;*.bmp"
+    var filter = ""
     switch kind {
     case "import", "flat": dialog = 0
     case "preset": dialog = 0; filter = "*.json"

@@ -49,6 +49,11 @@ int32_t jnl_dialog(int32_t kind, LPCWSTR name, LPCWSTR filter, WCHAR **paths) {
     hr = IFileDialog_GetOptions(dialog, &options);
     if (SUCCEEDED(hr)) hr = IFileDialog_SetOptions(dialog, options | FOS_FORCEFILESYSTEM |
         (save ? FOS_OVERWRITEPROMPT : kind == 1 ? FOS_PICKFOLDERS : FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST));
+    WCHAR images[1024];
+    if (SUCCEEDED(hr) && !kind && !*filter) {
+        if (!LoadStringW(NULL, 102, images, ARRAYSIZE(images))) hr = last_error();
+        filter = images;
+    }
     if (SUCCEEDED(hr) && kind != 1) {
         COMDLG_FILTERSPEC types[] = {{L"Images", filter}, {L"All files", L"*.*"}};
         hr = IFileDialog_SetFileTypes(dialog, save ? 1 : 2, types + (save ? 1 : 0));
