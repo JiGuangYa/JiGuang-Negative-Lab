@@ -2,12 +2,13 @@ import { useSyncExternalStore } from 'react'
 import type {
   StudioState,
   StudioCommand,
-  SpatialEditingMode,
+  SpatialEditingMode as StudioMode,
   UUID,
   FilmRoll,
   FilmAsset,
 } from './bridge/generated/studio'
 import type { Client } from './bridge/client'
+import { t } from './i18n'
 export function createStore<T extends object>(initial: T) {
   let current = initial
   const listeners = new Set<() => void>()
@@ -30,6 +31,7 @@ export function createStore<T extends object>(initial: T) {
     },
   }
 }
+type SpatialEditingMode = StudioMode | 'aperture'
 export type Sheet =
   | 'settings'
   | 'help'
@@ -56,7 +58,15 @@ export interface UI {
   zoomRequest?: { type: 'actual' | 'toggle' | 'fit' }
   toast?: string
   error?: string
-  prompt?: { title: string; message?: string; name?: string; accept: (text: string) => void }
+  prompt?: {
+    title: string
+    confirmLabel?: string
+    cancelLabel?: string
+    message?: string
+    name?: string
+    cancel?: () => void
+    accept: (text: string) => void
+  }
   brush: number
   sensitivity: number
   mode: 'heal' | 'clone'
@@ -83,7 +93,44 @@ export const current = (s: UI) => s.assets.get(s.state.selectedAssetID ?? '')
 export const currentRoll = (s: UI) => s.rollFor.get(s.state.selectedAssetID ?? '')
 export function receive(state: StudioState) {
   const prev = get()
+  if (state.revision <= prev.state.revision && state !== prev.state) return
   const patch: Partial<UI> = { state }
+  if (state.updateFailure) state.updateFailure = localizedMessage(state.updateFailure)
+  if (state.preferences.brush !== undefined) patch.brush = state.preferences.brush
+  if (state.preferences.sensitivity !== undefined) patch.sensitivity = state.preferences.sensitivity
+  if (state.healProposals) {
+    const pending = new Set(state.healProposals)
+    for (const roll of state.rolls) {
+      const selected = roll.assets.find((a) => a.id === state.selectedAssetID)
+      if (selected) {
+        for (const spot of selected.adjustments.healSpots ?? []) spot.isPendingReview = pending.has(spot.id)
+        break
+      }
+    }
+  }
+  if (state.enabledCommands && prev.state.rolls) {
+    // Preserve references used as render dependencies. A new JSON snapshot
+    // must not invalidate every visible thumbnail and the full preview.
+    for (const roll of state.rolls) {
+      const oldRoll = prev.rollFor.get(roll.assets[0]?.id)
+      if (oldRoll && JSON.stringify(oldRoll.flatFieldProfile) === JSON.stringify(roll.flatFieldProfile))
+        roll.flatFieldProfile = oldRoll.flatFieldProfile
+      roll.assets = roll.assets.map((asset) => {
+        const old = prev.assets.get(asset.id)
+        if (old && JSON.stringify(asset.adjustments) === JSON.stringify(old.adjustments))
+          asset.adjustments = old.adjustments
+        if (old && JSON.stringify(asset.filmAnalysis) === JSON.stringify(old.filmAnalysis))
+          asset.filmAnalysis = old.filmAnalysis
+        return asset
+      })
+    }
+    if (
+      state.stripReady &&
+      state.stripRevision !== prev.state.stripRevision &&
+      state.stripReady === state.selectedAssetID
+    )
+      patch.sheet = 'split'
+  }
   if (prev.state.rolls !== state.rolls) {
     patch.assets = new Map()
     patch.rollFor = new Map()
@@ -102,11 +149,41 @@ export let client: Client
 export function connect(c: Client) {
   client = c
   c.on('studio.state', receive)
-  c.on('studio.progress', (batch) => receive({ ...get().state, batch }))
+  c.on('studio.progress', ({ revision, batch }) => {
+    if (revision > get().state.revision) ui({ state: { ...get().state, batch } })
+  })
+  c.on('studio.error', (e) => fail(new Error(e.message)))
+  c.on('studio.prompt', (p) => {
+    const respond = (text?: string) => void c.invoke('studio.respond', { id: p.id, text }).catch(fail)
+    ui({
+      prompt: {
+        title: p.title,
+        message: p.message,
+        confirmLabel: p.accept,
+        cancelLabel: p.cancel,
+        name: p.initialText,
+        accept: respond,
+        cancel: () => respond(),
+      },
+    })
+  })
   c.on('studio.notice', (e) => notice(e.message))
 }
-export function fail(e: Error) {
-  ui({ error: e.message })
+// Foundation returns the key when the host has no localized app bundle.
+// Windows ships these strings in the web catalogue.
+function localizedMessage(message: string) {
+  switch (message) {
+    case 'update.invalidManifest':
+    case 'update.invalidSignature':
+    case 'update.invalidArchive':
+    case 'update.restartBusy':
+      return t(message)
+    default:
+      return message
+  }
+}
+export function fail(e: Error & { code?: string }) {
+  ui({ error: e.code === 'update.installFailed' ? t(e.code, e.message) : localizedMessage(e.message) })
 }
 let timer = 0
 export function notice(toast: string) {
@@ -114,6 +191,16 @@ export function notice(toast: string) {
   clearTimeout(timer)
   timer = window.setTimeout(() => ui({ toast: undefined }), 3200)
 }
+// Inputs and draft requests share an ordered transport. A slider must not
+// wait for a React commit and the next coalesced state before drawing.
+let draft: (() => void) | undefined
+export function subscribeDraft(draw: () => void) {
+  draft = draw
+  return () => {
+    if (draft === draw) draft = undefined
+  }
+}
+
 // Coalesce pointer updates from the same gesture. Flush before a discrete
 // command so a rapid release followed by Undo or navigation cannot reorder edits.
 let queued: Extract<StudioCommand, { type: 'adjust' }> | undefined
@@ -126,6 +213,11 @@ function flush() {
   void client.invoke('studio.command', params).catch(fail)
 }
 export function command(params: StudioCommand) {
+  if ((params.type === 'adjust' || params.type === 'heal') && params.group && get().state.enabledCommands) {
+    const result = client.invoke('studio.command', params).catch(fail)
+    draft?.()
+    return result
+  }
   if (params.type === 'adjust' && params.group) {
     if (queued && queued.group !== params.group) flush()
     if (!queued) animation = requestAnimationFrame(flush)
@@ -137,6 +229,10 @@ export function command(params: StudioCommand) {
 }
 export function sheet(sheet?: Sheet) {
   ui({ sheet })
+}
+export function studioPrompt(...args: Parameters<typeof confirmAction>) {
+  if (get().state.enabledCommands) args[1]('')
+  else confirmAction(...args)
 }
 export function confirmAction(
   title: string,

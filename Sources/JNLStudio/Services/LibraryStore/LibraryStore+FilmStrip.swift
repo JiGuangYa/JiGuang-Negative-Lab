@@ -42,7 +42,7 @@ package extension LibraryStore {
             $0.sourceAssetID.map(sourceIDSet.contains) == true
         }.count
         if existingCount > 0 {
-            guard platform.prompt(.init(
+            platform.prompt(.init(
                 kind: .replaceStrip,
                 title: sources.count > 1
                 ? "重新分割所选 \(sources.count) 张长条？"
@@ -50,9 +50,18 @@ package extension LibraryStore {
                 message: "现有 \(existingCount) 个虚拟画格会在确认新结果时被替换，链接的原片文件不会修改。",
                 accept: "继续分割",
                 warning: true
-            )) != nil else { return }
+            )) { [weak self] answer in
+                guard let self, answer != nil, !isAnalyzingFilmStrip, !isBatchRunning,
+                      filmStripSplitCandidates.map(\.id) == sourceIDs else { return }
+                analyzeStrip(asset, sources: sources, existingCount: existingCount)
+            }
+        } else {
+            analyzeStrip(asset, sources: sources, existingCount: 0)
         }
+    }
 
+    private func analyzeStrip(_ asset: FilmAsset, sources: [FilmAsset], existingCount: Int) {
+        let sourceIDs = sources.map(\.id)
         isAnalyzingFilmStrip = true
         statusMessage = "正在识别长条底片画格…"
         Task { [weak self] in
@@ -205,51 +214,55 @@ package extension LibraryStore {
         }
     }
 
-    @discardableResult
     func saveFilmStripTemplateWithPrompt(
         axis: FilmStripAxis,
-        frames: [FilmStripFrame]
-    ) -> FilmStripTemplate? {
-        guard canEditSideFile(.templates) else { return nil }
+        frames: [FilmStripFrame],
+        onSave: @escaping @MainActor (FilmStripTemplate) -> Void
+    ) {
+        guard canEditSideFile(.templates) else { return }
         guard FilmStripLayout.isUsable(frames, axis: axis) else {
             showingError = "当前分帧边界无效，无法存储为模板。"
-            return nil
+            return
         }
 
-        guard let input = platform.prompt(.init(
+        platform.prompt(.init(
             kind: .saveTemplate,
             title: "存储当前分帧模板",
             message: "模板保存所有已微调边界，可快速应用到同一翻拍机位的其他长条。",
             accept: "存储",
             initialText: suggestedFilmStripTemplateName(frameCount: frames.count)
-        )) else { return nil }
+        )) { [weak self] input in
+            guard let self, let input else { return }
 
-        do {
-            guard case .saved(let template) = try saveFilmStripTemplate(
-                named: input,
-                axis: axis,
-                frames: frames
-            ) else { return nil }
-            statusMessage = "已存储分帧模板“\(template.name)”"
-            return template
-        } catch {
-            showingError = error.localizedDescription
-            return nil
+            do {
+                guard case .saved(let template) = try saveFilmStripTemplate(
+                    named: input,
+                    axis: axis,
+                    frames: frames
+                ) else { return }
+                statusMessage = "已存储分帧模板“\(template.name)”"
+                onSave(template)
+            } catch {
+                showingError = error.localizedDescription
+                return
+            }
         }
     }
 
     func deleteFilmStripTemplateWithConfirmation(_ id: UUID) {
         guard canEditSideFile(.templates) else { return }
         guard let template = customFilmStripTemplates.first(where: { $0.id == id }) else { return }
-        guard platform.prompt(.init(
+        platform.prompt(.init(
             kind: .deleteTemplate,
             title: "删除分帧模板“\(template.name)”？",
             message: "已使用该模板创建的虚拟画格不会改变。",
             accept: "删除模板",
             warning: true
-        )) != nil else { return }
+        )) { [weak self] input in
+            guard let self, input != nil else { return }
 
-        deleteFilmStripTemplate(id)
+            deleteFilmStripTemplate(id)
+        }
     }
 
     func deleteFilmStripTemplate(_ id: UUID) {

@@ -25,7 +25,7 @@ import {
 } from './library'
 import type { Transport, Receive } from '../bridge/client'
 import { t } from '../i18n'
-import { filename, spot } from '../bridge/generated/helpers'
+import { filename, spot } from '../bridge/helpers'
 
 type Snapshot = Pick<
   StudioState,
@@ -69,7 +69,7 @@ export function mock(q: URLSearchParams): Transport {
   const notice = (message: string) =>
     receive({ v: 1, kind: 'event', event: 'studio.notice', payload: { message } })
   function publish(next: StudioState, refresh = false) {
-    state = refresh ? browse(next) : next
+    state = { ...(refresh ? browse(next) : next), revision: state.revision + 1 }
     receive({ v: 1, kind: 'event', event: 'studio.state', payload: state })
   }
   const patch = (p: Partial<StudioState>) => publish({ ...state, ...p })
@@ -534,6 +534,35 @@ export function mock(q: URLSearchParams): Transport {
         notice(t('synced', roll!.name))
         break
       }
+      case 'level': {
+        const angle = (Math.atan2(-c.dy, c.dx) * 180) / Math.PI
+        edit((d) => ({ straightenDegrees: (d.straightenDegrees ?? 0) + angle - Math.round(angle / 90) * 90 }), current)
+        break
+      }
+      case 'heal': {
+        const before = a?.adjustments.healSpots ?? []
+        const spots = before.flatMap((h) => {
+          if (c.action === 'clear' || (c.action === 'removeDetected' && h.origin !== 'manual')) return []
+          if (h.isPendingReview && c.action === 'discard') return []
+          if (h.isPendingReview && c.action === 'accept') return [{ ...h, isPendingReview: false, isEnabled: true }]
+          if (c.id !== h.id) return [h]
+          if (c.action === 'remove') return []
+          if (c.action === 'properties') {
+            const next = { ...h, ...c.values }
+            if (c.values?.isEnabled !== undefined) next.isPendingReview = false
+            return [next]
+          }
+          if (c.action === 'repick') return [{ ...h, source: spot(h.points, h.radius, h.mode).source, isSourceManual: false }]
+          if (c.action === 'source' && c.point) return [{ ...h, source: c.point, isSourceManual: true }]
+          if (c.action !== 'move' || !c.point) return [h]
+          const dx = c.point.x - h.points[0].x, dy = c.point.y - h.points[0].y
+          const shift = (p: typeof h.source) => ({ x: p.x + dx, y: p.y + dy })
+          return [{ ...h, source: shift(h.source), points: h.points.map(shift) }]
+        })
+        if (c.action === 'add' && c.spot) spots.push(c.spot)
+        edit(() => ({ healSpots: spots }), current)
+        break
+      }
       case 'detect': {
         const ir = s.metadata[focus!].mayHaveInfraredChannel && !roll?.filmStock.includes('HP5')
         if (!ir && s.metadata[focus!].mayHaveInfraredChannel) notice(t('irRejected'))
@@ -642,6 +671,7 @@ export function mock(q: URLSearchParams): Transport {
           ]
         else s.filmStripTemplates = s.filmStripTemplates.filter((temp) => temp.id !== c.id)
         break
+      case 'analyzeStrip': return patch({ stripReady: focus })
       case 'split': {
         const ids: string[] = []
         s.metadata = { ...s.metadata }
@@ -753,6 +783,9 @@ export function mock(q: URLSearchParams): Transport {
         return patch({ protection: c.mode === 'readonly' ? 'readonly' : undefined })
       case 'dismissWarning':
         return patch({ backupWarning: false })
+      case 'restartUpdate':
+        patch({ version: state.availableVersion, update: 'idle' })
+        return notice(t('mockRestart'))
       case 'checkUpdates':
         patch({ update: 'checking' })
         setTimeout(
@@ -835,6 +868,8 @@ export function mock(q: URLSearchParams): Transport {
             break
           case 'host.setTheme':
             break
+          case 'studio.respond': break
+          case 'studio.close': result = true; break
           case 'studio.state':
             result = state
             break
@@ -864,10 +899,6 @@ export function mock(q: URLSearchParams): Transport {
             break
           case 'host.reveal':
             notice(t('mockPath', (params as { url: string }).url))
-            break
-          case 'host.restart':
-            patch({ version: state.availableVersion, update: 'idle' })
-            notice(t('mockRestart'))
             break
           case 'host.badge':
             document.title =

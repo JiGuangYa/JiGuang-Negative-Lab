@@ -13,6 +13,8 @@ let supportedPlatforms: [SupportedPlatform]? = nil
 #endif
 
 var products: [Product] = [
+    .library(name: "JNLStudioBridge", targets: ["JNLStudioBridge"]),
+    .executable(name: "jnl-bridge-gen", targets: ["JNLBridgeGenerator"]),
     .library(name: "JNLRender", targets: ["JNLRender"]),
     .executable(name: "jnl-render-bench", targets: ["JNLRenderBench"]),
     .library(name: "JNLCore", targets: ["JNLCore"]),
@@ -23,6 +25,9 @@ var products: [Product] = [
 var cliDependencies: [Target.Dependency] = ["JNLCore"]
 
 var targets: [Target] = [
+    .target(name: "JNLStudioBridge", dependencies: ["JNLCore", "JNLStudio", "JNLRender"]),
+    .executableTarget(name: "JNLBridgeGenerator", dependencies: ["JNLStudioBridge", "JNLCore", "JNLStudio"]),
+    .testTarget(name: "JNLStudioBridgeTests", dependencies: ["JNLStudioBridge", "JNLCore", "JNLStudio", "JNLRender"]),
     .target(name: "JNLStudio", dependencies: ["JNLCore"]),
     .testTarget(name: "JNLStudioTests", dependencies: ["JNLStudio", "JNLCore"]),
     .target(name: "JNLRender", dependencies: ["JNLCore"]),
@@ -114,14 +119,16 @@ targets.append(
         ]
     )
 )
+targets.append(.target(name: "CJNLJPEG", path: "Sources/JNLWindowsApp/JPEG",
+                       linkerSettings: [.linkedLibrary("windowscodecs"), .linkedLibrary("ole32")]))
 targets.append(.target(name: "JNLWindowsBridge", path: "Sources/JNLWindowsApp/Bridge"))
 targets.append(.testTarget(name: "JNLWindowsBridgeTests", dependencies: ["JNLWindowsBridge"]))
 targets.append(
     .executableTarget(
         name: "JNLWindowsApp",
-        dependencies: ["JNLCore", "JNLWindowsImage", "CJNLWindowsShell", "JNLWindowsBridge"],
+        dependencies: ["JNLCore", "JNLWindowsImage", "CJNLWindowsShell", "CJNLJPEG", "JNLWindowsBridge", "JNLStudioBridge", "JNLStudio", "JNLRender"],
         path: "Sources/JNLWindowsApp",
-        exclude: ["Bridge"],
+        exclude: ["Bridge", "JPEG"],
         linkerSettings: [.unsafeFlags([
             "-Xlinker", "\(root)/Vendor/WebView2/x64/WebView2LoaderStatic.lib",
             "-Xlinker", "\(root)/.build/windows/JNL.res",
@@ -144,6 +151,8 @@ targets.append(
 )
 
 #if os(macOS)
+products.append(.executable(name: "jnl-devhost", targets: ["JNLDevHost"]))
+targets.append(.executableTarget(name: "JNLDevHost", dependencies: ["JNLStudioBridge", "JNLCore", "JNLStudio", "JNLRender"]))
 products.append(.executable(name: "JiGuangNegativeLab", targets: ["JNLApp"]))
 targets.append(
     .executableTarget(

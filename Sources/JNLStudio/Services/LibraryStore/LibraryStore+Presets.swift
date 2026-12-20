@@ -98,14 +98,16 @@ package extension LibraryStore {
         guard let look = activeColorLook else { return }
         let affectedCount = allAssets.filter { $0.adjustments.colorLookID == look.id }.count
         let presetCount = customDevelopmentPresets.filter { $0.adjustments.colorLookID == look.id }.count
-        guard platform.prompt(.init(
+        platform.prompt(.init(
             kind: .deleteLook,
             title: "删除 LUT“\(look.name)”？",
             message: "删除后，\(affectedCount) 张照片和 \(presetCount) 个自定义预设将改用无 LUT，其他显影参数保持不变。",
             accept: "删除 LUT",
             warning: true
-        )) != nil else { return }
-        deleteColorLook(look)
+        )) { [weak self] input in
+            guard let self, input != nil else { return }
+            deleteColorLook(look)
+        }
     }
 
     func deleteColorLook(_ look: ColorLook) {
@@ -190,23 +192,25 @@ package extension LibraryStore {
         guard canEditSideFile(.presets) else { return }
         guard let asset = selectedAsset, selectedSection != .trash else { return }
 
-        guard let input = platform.prompt(.init(
+        platform.prompt(.init(
             kind: .savePreset,
             title: "存储当前显影预设",
             message: "保存去色罩、明暗、白平衡与齿孔设置；不保存每张照片的旋转和翻转。",
             accept: "存储",
             initialText: suggestedDevelopmentPresetName
-        )) else { return }
+        )) { [weak self] input in
+            guard let self, let input else { return }
 
-        do {
-            guard let preset = try saveDevelopmentPreset(
-                named: input,
-                adjustments: asset.adjustments
-            ) else { return }
-            activeDevelopmentPresetID = preset.id
-            statusMessage = "已存储显影预设“\(preset.name)”"
-        } catch {
-            showingError = error.localizedDescription
+            do {
+                guard let preset = try saveDevelopmentPreset(
+                    named: input,
+                    adjustments: asset.adjustments
+                ) else { return }
+                activeDevelopmentPresetID = preset.id
+                statusMessage = "已存储显影预设“\(preset.name)”"
+            } catch {
+                showingError = error.localizedDescription
+            }
         }
     }
 
@@ -273,13 +277,15 @@ package extension LibraryStore {
     func renameActiveDevelopmentPresetWithPrompt() {
         guard canEditSideFile(.presets) else { return }
         guard let preset = activeDevelopmentPreset, !preset.isBuiltIn else { return }
-        guard let input = platform.prompt(.init(
+        platform.prompt(.init(
             kind: .renamePreset,
             title: "重命名显影预设",
             accept: "重命名",
             initialText: preset.name
-        )) else { return }
-        renameDevelopmentPreset(preset.id, to: input)
+        )) { [weak self] input in
+            guard let self, let input else { return }
+            renameDevelopmentPreset(preset.id, to: input)
+        }
     }
 
     func renameDevelopmentPreset(_ id: UUID, to rawName: String) {
@@ -307,15 +313,17 @@ package extension LibraryStore {
         guard canEditSideFile(.presets) else { return }
         guard let preset = activeDevelopmentPreset, !preset.isBuiltIn else { return }
 
-        guard platform.prompt(.init(
+        platform.prompt(.init(
             kind: .deletePreset,
             title: "删除显影预设“\(preset.name)”？",
             message: "已套用到照片上的非破坏性参数不会改变。",
             accept: "删除预设",
             warning: true
-        )) != nil else { return }
+        )) { [weak self] input in
+            guard let self, input != nil else { return }
 
-        deleteDevelopmentPreset(preset)
+            deleteDevelopmentPreset(preset)
+        }
     }
 
     func deleteDevelopmentPreset(_ preset: DevelopmentPreset) {

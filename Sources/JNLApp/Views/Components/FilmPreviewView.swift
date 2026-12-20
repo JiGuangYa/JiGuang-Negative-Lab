@@ -100,6 +100,8 @@ struct FilmPreviewView: View {
     }
 
     @ViewBuilder
+    // jnl-feature: preview.select
+    // jnl-feature: preview.degraded
     private var previewContent: some View {
         @Bindable var store = store
         if let image = store.previewImage {
@@ -235,6 +237,7 @@ struct FilmPreviewView: View {
                 }
             }
             .background(PreviewScrollMonitor(handler: handleScroll))
+        // jnl-feature: preview.offline
         } else if let asset = store.selectedAsset, store.isSourceMissing(asset) {
             ContentUnavailableView {
                 Label("原片已离线", systemImage: "externaldrive.badge.exclamationmark")
@@ -247,6 +250,7 @@ struct FilmPreviewView: View {
                 .buttonStyle(.glassProminent)
             }
         } else if store.selectedAsset == nil {
+            // jnl-feature: preview.welcome
             if store.rolls.isEmpty {
                 ContentUnavailableView {
                     Label("导入一卷翻拍底片", systemImage: "film.stack")
@@ -270,6 +274,7 @@ struct FilmPreviewView: View {
         }
     }
 
+    // jnl-feature: canvas.sample
     private func densityMarker(
         _ sourcePoint: NormalizedPoint,
         label: String,
@@ -316,6 +321,7 @@ struct FilmPreviewView: View {
         .accessibilityHidden(true)
     }
 
+    // jnl-feature: canvas.mask
     private func radialMaskGuide(
         _ adjustment: RadialLocalAdjustment,
         canvas: CGSize
@@ -367,6 +373,7 @@ struct FilmPreviewView: View {
         .help("拖动移动蒙版；右侧滑杆可精确调整中心、大小和羽化")
     }
 
+    // jnl-feature: canvas.radius
     private func radialMaskDragGesture(
         _ adjustment: RadialLocalAdjustment,
         canvas: CGSize
@@ -494,6 +501,7 @@ struct FilmPreviewView: View {
         .accessibilityLabel("调整\(store.apertureEdgeTitle(edge))")
     }
 
+    // jnl-feature: canvas.aperture
     private func apertureDragGesture(
         _ edge: FilmApertureEdge,
         canvas: CGSize
@@ -516,6 +524,7 @@ struct FilmPreviewView: View {
                 HStack(spacing: 8) {
                     if let asset = store.selectedAsset {
                         Label(
+                            // jnl-feature: preview.compare
                             store.isShowingOriginal ? "未调整原片" : (asset.isConverted ? "JNL 正片" : "原始负片"),
                             systemImage: store.isShowingOriginal ? "eye" : (asset.isConverted ? "sparkles" : "film")
                         )
@@ -565,6 +574,8 @@ struct FilmPreviewView: View {
 
             Spacer(minLength: 12)
 
+            // jnl-feature: batch.progress
+            // jnl-feature: batch.failed
             if store.isBatchRunning {
                 HStack(spacing: 8) {
                     ProgressView(value: store.batchState.fractionCompleted)
@@ -629,6 +640,7 @@ struct FilmPreviewView: View {
     }
 
     @ViewBuilder
+    // jnl-feature: canvas.dimensions
     private var cropControls: some View {
         Menu {
             ForEach(StudioOptions.cropRatios) { preset in
@@ -673,8 +685,10 @@ struct FilmPreviewView: View {
             .keyboardShortcut(.defaultAction)
     }
 
+    // jnl-feature: preview.status
     private var statusChip: some View {
         HStack(spacing: 7) {
+            // jnl-feature: preview.loading
             if store.isRendering || store.isImportingFlatField || store.isAnalyzingFilmStrip {
                 ProgressView().controlSize(.mini)
             } else {
@@ -710,10 +724,12 @@ struct FilmPreviewView: View {
         GlassEffectContainer(spacing: 10) {
             HStack(spacing: 10) {
                 HStack(spacing: 2) {
+                    // jnl-feature: preview.hud.previous
                     controlButton("chevron.left", help: "上一张（←）") {
                         Task { await store.selectAdjacentAsset(offset: -1) }
                     }
                     .disabled(!store.hasPreviousAsset)
+                    // jnl-feature: preview.hud.next
                     controlButton("chevron.right", help: "下一张（→）") {
                         Task { await store.selectAdjacentAsset(offset: 1) }
                     }
@@ -726,12 +742,15 @@ struct FilmPreviewView: View {
 
                 if showGeometry {
                     HStack(spacing: 2) {
+                        // jnl-feature: preview.hud.rotate-left
                         controlButton("rotate.left", help: "逆时针旋转（⌘[）") {
                             store.rotateSelection(clockwise: false)
                         }
+                        // jnl-feature: preview.hud.rotate-right
                         controlButton("rotate.right", help: "顺时针旋转（⌘]）") {
                             store.rotateSelection(clockwise: true)
                         }
+                        // jnl-feature: preview.hud.flip
                         controlButton("arrow.left.and.right.righttriangle.left.righttriangle.right", help: "水平翻转") {
                             store.flipSelectionHorizontally()
                         }
@@ -761,6 +780,7 @@ struct FilmPreviewView: View {
                 }
 
                 HStack(spacing: 2) {
+                    // jnl-feature: preview.hud.minus
                     controlButton("minus.magnifyingglass", help: "缩小") {
                         setZoom(viewport.zoomScale - 0.5)
                     }
@@ -780,6 +800,7 @@ struct FilmPreviewView: View {
                         .accessibilityValue(zoomLabel)
                     }
 
+                    // jnl-feature: preview.hud.plus
                     controlButton("plus.magnifyingglass", help: "放大") {
                         setZoom(viewport.zoomScale + 0.5)
                     }
@@ -801,11 +822,13 @@ struct FilmPreviewView: View {
                     .help("在适合窗口与 2× 之间切换（Z 或双击预览）")
                     .accessibilityLabel("缩放 \(zoomLabel)")
 
+                    // jnl-feature: preview.hud.zoom
                     Button("1:1", action: zoomToActualPixels)
                         .buttonStyle(.plain)
                         .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                         .frame(width: 28, height: 26)
                         .help("实际像素（100%，⌥⌘0）")
+                        // jnl-feature: preview.hud.rating
                         .accessibilityLabel("实际像素（100%）")
                         .disabled(!store.canPerform(.actualPixels))
                 }
@@ -820,6 +843,7 @@ struct FilmPreviewView: View {
                         }
                         colorLabelMenu
                         Button {
+                            // jnl-feature: preview.hud.favorite
                             store.toggleFavoriteForSelection()
                         } label: {
                             Image(systemName: store.selectionIsFavorite ? "heart.fill" : "heart")
@@ -841,6 +865,7 @@ struct FilmPreviewView: View {
         .fixedSize(horizontal: true, vertical: false)
     }
 
+    // jnl-feature: preview.hud.label
     private var colorLabelMenu: some View {
         let current = store.selectionColorLabel ?? .none
         return Menu {
@@ -874,6 +899,7 @@ struct FilmPreviewView: View {
         withAnimation(.snappy(duration: 0.22)) { viewport.zoomToActualPixels(zoom) }
     }
 
+    // jnl-feature: preview.zoom
     private var magnifyGesture: some Gesture {
         MagnifyGesture()
             .updating($zoomStart) { value, start, _ in
@@ -883,6 +909,7 @@ struct FilmPreviewView: View {
             }
     }
 
+    // jnl-feature: preview.pan
     private var panGesture: some Gesture {
         DragGesture(minimumDistance: 3)
             .updating($panStart) { value, start, _ in
@@ -945,6 +972,7 @@ struct FilmPreviewView: View {
     }
 }
 
+// jnl-feature: preview.detail
 private struct DetailRequest: Equatable {
     var viewport: PreviewViewport
     var displayScale: CGFloat
@@ -1000,6 +1028,7 @@ private struct PreviewScrollMonitor: NSViewRepresentable {
 
 /// Draws a guide line along a horizon or vertical edge; releasing it levels
 /// the photo. A fine grid helps judge the result.
+// jnl-feature: canvas.line
 private struct StraightenLineOverlay: View {
     let canvas: CGSize
     let commit: (Double, Double) -> Void
@@ -1060,6 +1089,7 @@ private struct StraightenLineOverlay: View {
 /// The 24-patch grid of a ColorChecker over the preview. Each corner handle
 /// sits on a named corner patch; the swatches show the reference colours so
 /// the grid is easy to line up with the photographed chart.
+// jnl-feature: canvas.chart
 private struct ColorCheckerOverlay: View {
     let canvas: CGSize
     @Binding var corners: [NormalizedPoint]
@@ -1147,6 +1177,7 @@ private struct ColorCheckerOverlay: View {
 /// automatically chosen source, dragging across empty picture brushes a
 /// scratch, dragging a spot moves it (with its source), and dragging the
 /// selected spot's source circle chooses the source by hand.
+// jnl-feature: canvas.spot
 private struct HealSpotOverlay: View {
     @Environment(LibraryStore.self) private var store
     let canvas: CGSize
@@ -1192,6 +1223,7 @@ private struct HealSpotOverlay: View {
                     selected.path,
                     radius: selected.radius,
                     in: &context,
+                    // jnl-feature: canvas.source
                     color: selected.outline.isDashed ? HealSpotOutline(selected.outline).color : AppTheme.accent,
                     width: 2.2 * unit,
                     dash: selected.outline.isDashed ? [5 * unit, 3 * unit] : []
@@ -1247,6 +1279,7 @@ private struct HealSpotOverlay: View {
         .help("点按灰尘修复，拖动涂抹划痕；拖动修复圈移动，拖动虚线取样圈手动选源；⌫ 删除所选")
     }
 
+    // jnl-feature: canvas.heal
     private func dragGesture(
         _ geometry: HealCanvas, shapes: [HealCanvas.SpotShape], brush: CGFloat
     ) -> some Gesture {
@@ -1307,6 +1340,7 @@ private struct HealSpotOverlay: View {
 /// The crop rectangle on the whole picture: darkened outside, rule of
 /// thirds inside, corner and edge handles. Dragging inside moves it;
 /// double-clicking finishes.
+// jnl-feature: canvas.crop
 private struct CropOverlay: View {
     @Environment(LibraryStore.self) private var store
     let canvas: CGSize

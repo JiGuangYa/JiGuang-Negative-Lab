@@ -32,7 +32,7 @@ func themeInfo() -> Object {
     ]
 }
 
-private func pick(kind: String, name: String) throws -> [String] {
+func pick(kind: String, name: String) throws -> [String] {
     let dialog: Int32
     var filter = ""
     switch kind {
@@ -105,8 +105,6 @@ func hostCall(_ method: String, _ params: Object) throws -> Any {
     case "host.paths":
         return try ["appData": nativeText { jnl_path(0, $0) }, "pictures": nativeText { jnl_path(1, $0) },
                     "temp": nativeText { jnl_path(2, $0) }]
-    case "host.restart":
-        throw BridgeError("not_available", "No staged update is available.")
     default: throw BridgeError("method_not_found", "Unknown host method.")
     }
     return NSNull()

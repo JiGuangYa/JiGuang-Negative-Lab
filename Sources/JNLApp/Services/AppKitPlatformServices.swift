@@ -28,7 +28,11 @@ final class AppKitPlatformServices: StudioPlatformServices {
             .first?.appendingPathComponent("JNL Exports", isDirectory: true)
     }
 
-    func prompt(_ request: StudioPrompt) -> String? {
+    func prompt(_ request: StudioPrompt, reply: @escaping @MainActor (String?) -> Void) {
+        reply(Self.runModal(request))
+    }
+
+    static func runModal(_ request: StudioPrompt) -> String? {
         let alert = NSAlert()
         alert.messageText = request.title
         alert.informativeText = request.message

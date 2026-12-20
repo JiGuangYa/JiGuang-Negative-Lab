@@ -27,16 +27,16 @@ import {
   DarkTheme20Regular,
 } from '@fluentui/react-icons'
 import { language, t } from './i18n'
-import { ui, useUI, adjust, command, confirmAction, current, currentRoll, get, type Tab } from './store'
+import { ui, useUI, adjust, command, studioPrompt, current, currentRoll, get, type Tab } from './store'
 import { Action } from './Action'
 import { execute, can, mark, pick, rollAction, cropFor } from './commands'
 import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge } from './design/Controls'
-import { defaults, ranges, frame, ratios, stocks } from './bridge/generated/spec'
+import { defaults, ranges, frame, ratios, stocks, brushDefault } from './bridge/generated/spec'
 import type {
   FilmAsset,
   ThreeWayColorGrading,
   CropAspectPreset,
-  HealSpot,
+  HealProperties,
   NormalizedRect,
   RadialLocalAdjustment,
 } from './bridge/generated/studio'
@@ -44,13 +44,17 @@ import s from './Inspector.module.css'
 const tabs = ['develop', 'color', 'local', 'frame', 'info']
 export const histogram = new EventTarget()
 let channels: number[][] = []
-export function analyzeHistogram(canvas: HTMLCanvasElement) {
+/** A small copy of the preview, used for glass tinting and the mock histogram. */
+export function samplePreview(canvas: HTMLCanvasElement) {
   const mini = document.createElement('canvas')
   mini.width = 192
   mini.height = 128
   const ctx = mini.getContext('2d')!
   ctx.drawImage(canvas, 0, 0, 192, 128)
-  const sample = ctx.getImageData(0, 0, 192, 128)
+  return ctx.getImageData(0, 0, 192, 128)
+}
+export function analyzeHistogram(canvas: HTMLCanvasElement) {
+  const sample = samplePreview(canvas)
   const pixels = sample.data
   channels = Array.from({ length: 3 }, () => Array(128).fill(0))
   for (let i = 0; i < pixels.length; i += 4) for (let c = 0; c < 3; c++) channels[c][pixels[i + c] >> 1]++
@@ -58,6 +62,7 @@ export function analyzeHistogram(canvas: HTMLCanvasElement) {
   return sample
 }
 function Histogram() {
+  const data = useUI((s) => !s.compare && s.tool === 'none' && !s.overlay ? s.state.histogram : undefined)
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     function draw() {
@@ -72,10 +77,12 @@ function Histogram() {
         ctx.stroke()
       }
       ctx.globalCompositeOperation = 'screen'
-      channels.forEach((arr, i) => {
+      // Studio bins are normalized and square-root scaled by the renderer.
+      const bins = data ? [data.red, data.green, data.blue] : channels
+      bins.forEach((arr, i) => {
         ctx.beginPath()
         ctx.moveTo(0, 136)
-        for (let j = 0; j < arr.length; j++) ctx.lineTo(j * 4, 134 - Math.min(130, Math.sqrt(arr[j]) * 5))
+        for (let j = 0; j < arr.length; j++) ctx.lineTo(j * 512 / arr.length, 134 - (data ? arr[j] * 130 : Math.min(130, Math.sqrt(arr[j]) * 5)))
         ctx.lineTo(512, 136)
         ctx.closePath()
         ctx.fillStyle = ['#fb475866', '#48e28b66', '#508bff66'][i]
@@ -87,7 +94,7 @@ function Histogram() {
     draw()
     histogram.addEventListener('draw', draw)
     return () => histogram.removeEventListener('draw', draw)
-  }, [])
+  }, [data])
   return (
     <canvas
       className={s.hist}
@@ -475,7 +482,7 @@ function Color({ a }: Photo) {
             data-feature="inspector.color.delete"
             disabled={!look}
             onClick={() =>
-              confirmAction(
+              studioPrompt(
                 t('inspector.color.delete'),
                 () => command({ type: 'look', action: 'delete', id: look?.id }),
                 t('deleteLut'),
@@ -637,8 +644,8 @@ function Dust({ a }: Photo) {
     sensitivity = useUI((s) => s.sensitivity),
     ir = useUI((s) => s.state.metadata[a.id].mayHaveInfraredChannel),
     editing = useUI((s) => s.tool === 'healSpots')
-  const update = (v: Partial<HealSpot>, g?: string) =>
-    adjust({ healSpots: spots.map((item) => (item === h ? { ...item, ...v } : item)) }, g)
+  const update = (values: HealProperties, group?: string) =>
+    command({ type: 'heal', assetID: a.id, action: 'properties', id, values, group })
   return (
     <div data-section="healSpots">
       <Group title="dust" extra={<Badge>{spots.length}</Badge>}>
@@ -655,8 +662,8 @@ function Dust({ a }: Photo) {
           value={brush}
           logarithmic
           range={ranges.brush}
-          reset={0.012}
-          change={(brush) => ui({ brush })}
+          reset={brushDefault}
+          change={(brush) => command({type: 'preferences', values: {brush}})}
         />
         <Pick
           data-feature="heal.mode"
@@ -668,7 +675,7 @@ function Dust({ a }: Photo) {
           data-feature="heal.sensitivity"
           value={sensitivity}
           reset={0.5}
-          change={(sensitivity) => ui({ sensitivity })}
+          change={(sensitivity) => command({type: 'preferences', values: {sensitivity}})}
         />
         {spots.some((h) => h.isPendingReview) && (
           <>
@@ -676,17 +683,11 @@ function Dust({ a }: Photo) {
             <div className={s.two}>
               <B
                 data-feature="heal.accept"
-                onClick={() =>
-                  adjust({
-                    healSpots: spots.map((p) =>
-                      p.isPendingReview ? { ...p, isPendingReview: false, isEnabled: true } : p,
-                    ),
-                  })
-                }
+                onClick={() => command({ type: 'heal', assetID: a.id, action: 'accept' })}
               />
               <B
                 data-feature="heal.discard"
-                onClick={() => adjust({ healSpots: spots.filter((p) => !p.isPendingReview) })}
+                onClick={() => command({ type: 'heal', assetID: a.id, action: 'discard' })}
               />
             </div>
           </>
@@ -698,7 +699,7 @@ function Dust({ a }: Photo) {
               <Check
                 data-feature="heal.enable"
                 value={h.isEnabled}
-                change={(isEnabled) => update({ isEnabled, isPendingReview: false })}
+                change={(isEnabled) => update({ isEnabled })}
               />
               <Action data-feature="heal.delete" icon={<Delete20Regular />} />
             </div>
@@ -712,7 +713,7 @@ function Dust({ a }: Photo) {
               data-feature="heal.radius"
               logarithmic
               range={ranges.radius}
-              reset={0.012}
+              reset={brushDefault}
               value={h.radius}
               change={(radius, g) => update({ radius }, g)}
             />
@@ -730,12 +731,7 @@ function Dust({ a }: Photo) {
             />
             <B
               data-feature="heal.source"
-              onClick={() =>
-                update({
-                  source: { ...h.points[0], y: h.points[0].y + (h.points[0].y > 0.5 ? -1 : 1) * 0.08 },
-                  isSourceManual: false,
-                })
-              }
+              onClick={() => command({ type: 'heal', assetID: a.id, action: 'repick', id: h.id })}
             />
           </>
         )}
@@ -743,9 +739,9 @@ function Dust({ a }: Photo) {
           <div className={s.two}>
             <B
               data-feature="heal.automatic"
-              onClick={() => adjust({ healSpots: spots.filter((p) => p.origin === 'manual') })}
+              onClick={() => command({ type: 'heal', assetID: a.id, action: 'removeDetected' })}
             />
-            <B data-feature="heal.all" onClick={() => adjust({ healSpots: [] })} />
+            <B data-feature="heal.all" onClick={() => command({ type: 'heal', assetID: a.id, action: 'clear' })} />
           </div>
         )}
         <p>{t('healHint')}</p>

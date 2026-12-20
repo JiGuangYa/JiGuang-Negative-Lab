@@ -431,6 +431,37 @@ HANDLER(available, ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler,
     return S_OK;
 }
 
+// Supply the test port through the loader's COM contract as well. Some
+// WebView2 distributions ignore environment-only browser arguments.
+// This object is immutable for the lifetime of the single test controller.
+typedef ICoreWebView2EnvironmentOptions TestOptions;
+static WCHAR testArgs[192];
+static HRESULT STDMETHODCALLTYPE optionsQuery(TestOptions *self, REFIID iid, void **out) {
+    if (!out) return E_POINTER;
+    *out = NULL;
+    if (!IsEqualIID(iid, &IID_IUnknown) && !IsEqualIID(iid, &IID_ICoreWebView2EnvironmentOptions))
+        return E_NOINTERFACE;
+    *out = self;
+    return S_OK;
+}
+static ULONG STDMETHODCALLTYPE optionsAdd(TestOptions *self) { return 2; }
+static ULONG STDMETHODCALLTYPE optionsRelease(TestOptions *self) { return 1; }
+static HRESULT STDMETHODCALLTYPE arguments(TestOptions *self, LPWSTR *value) {
+    return SHStrDupW(testArgs, value);
+}
+static HRESULT STDMETHODCALLTYPE defaultString(TestOptions *self, LPWSTR *value) { *value = NULL; return S_OK; }
+static HRESULT STDMETHODCALLTYPE compatibleVersion(TestOptions *self, LPWSTR *value) {
+    return SHStrDupW(L"140.0.3650.58", value);
+}
+static HRESULT STDMETHODCALLTYPE defaultFlag(TestOptions *self, BOOL *value) { *value = FALSE; return S_OK; }
+static HRESULT STDMETHODCALLTYPE setString(TestOptions *self, LPCWSTR value) { return S_OK; }
+static HRESULT STDMETHODCALLTYPE setFlag(TestOptions *self, BOOL value) { return S_OK; }
+static ICoreWebView2EnvironmentOptionsVtbl testTable = {
+    optionsQuery, optionsAdd, optionsRelease, arguments, setString, defaultString, setString,
+    compatibleVersion, setString, defaultFlag, setFlag
+};
+static TestOptions testOptions = { &testTable };
+
 HRESULT start_browser(void) {
     LPWSTR version = NULL;
     HRESULT hr = GetAvailableCoreWebView2BrowserVersionString(NULL, &version);
@@ -491,6 +522,19 @@ HRESULT start_browser(void) {
     SetEnvironmentVariableW(L"WEBVIEW2_DEFAULT_BACKGROUND_COLOR", L"00000000");
     if (shell.mode && !shell.review) SetEnvironmentVariableW(L"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
         L"--disable-gpu --disable-backgrounding-occluded-windows --disable-renderer-backgrounding");
+    WCHAR test[2], port[6];
+    if (!shell.mode && shell.devtools && GetEnvironmentVariableW(L"JNL_DEFAULTS_SUITE", NULL, 0) > 1 &&
+        GetEnvironmentVariableW(L"JNL_E2E", test, 2) == 1 && test[0] == L'1') {
+        DWORD n = GetEnvironmentVariableW(L"JNL_E2E_PORT", port, ARRAYSIZE(port));
+        if (n && n < ARRAYSIZE(port) && wcsspn(port, L"0123456789") == n &&
+            _wtoi(port) > 0 && _wtoi(port) <= 65535) {
+            swprintf(testArgs, ARRAYSIZE(testArgs),
+                L"--remote-debugging-port=%ls --remote-debugging-address=127.0.0.1 "
+                L"--disable-backgrounding-occluded-windows", port);
+            SetEnvironmentVariableW(L"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", NULL);
+            return CreateCoreWebView2EnvironmentWithOptions(NULL, data, &testOptions, &available);
+        }
+    }
     return CreateCoreWebView2EnvironmentWithOptions(NULL, data, NULL, &available);
 }
 

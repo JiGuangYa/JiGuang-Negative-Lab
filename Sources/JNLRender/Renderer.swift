@@ -81,13 +81,13 @@ struct Pipeline: Sendable {
         return processing.apply(bilinear(sx, sy, repairs.read), Float(sx), Float(sy))
     }
 
-    func preview(_ x: Int, _ y: Int) -> RGB {
+    func preview(_ x: Int, _ y: Int, draft: Bool = false) -> RGB {
         if plan.scale == 1 { return native(x, y) }
         // Core Image fuses the affine preview scale into the source
         // sampler. Evaluate colour and aperture tests at that sample's
         // continuous image coordinate, including fractional crop origins.
         var factor = 1
-        while Double(factor * 2) * plan.scale <= 1 { factor *= 2 }
+        while !draft && Double(factor * 2) * plan.scale <= 1 { factor *= 2 }
         let sx = (Double(x) + 0.5 + plan.shiftX) / (plan.scale * Double(factor)) - 0.5
         let sy = (Double(y) + 0.5 + plan.shiftY) / (plan.scale * Double(factor)) - 0.5
         if factor == 1 {
@@ -288,6 +288,17 @@ extension Renderer {
         let pipeline = try Pipeline(request)
         try pipeline.stream(rows: tileRows, consume)
         return pipeline.info
+    }
+
+    /// A transient gesture frame. Evaluate the full colour and geometry
+    /// pipeline at the pixel centres without building a minification pyramid.
+    /// Only the settled render is suitable for histograms or the library.
+    package static func interactive(_ request: RenderRequest) throws -> RenderedPixels {
+        guard case .thumbnail = request.target else { throw RenderError.invalidSettings }
+        let pipeline = try Pipeline(request)
+        return try encode(pipeline.plan.width, pipeline.plan.height, .displayP3, .eight) {
+            pipeline.preview($0, $1, draft: true)
+        }
     }
 
     public static func render(_ request: RenderRequest) throws -> RenderResult {

@@ -55,7 +55,7 @@ package extension LibraryStore {
 
     /// Adds a spot (one point) or brush stroke (several points, source
     /// coordinates) and picks its source from the surroundings.
-    func addHealSpot(points: [NormalizedPoint]) {
+    func addHealSpot(points: [NormalizedPoint], id: UUID = UUID()) {
         guard spatialEditingMode == .healSpots, previewShowsSelectedPhoto,
               let asset = selectedAsset, !points.isEmpty else { return }
         guard asset.adjustments.resolvedHealSpots.count + pendingHealSpots.count < HealSpot.maximumCount else {
@@ -63,6 +63,7 @@ package extension LibraryStore {
             return
         }
         var spot = HealSpot(
+            id: id,
             points: Self.thinnedStroke(points),
             radius: healBrushRadius,
             mode: healSpotMode

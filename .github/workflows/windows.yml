@@ -96,11 +96,14 @@ jobs:
           pnpm build
           if (Test-Path ../scripts/check-parity.mjs) {
             Set-Location ..
-            node scripts/check-parity.mjs --strict --windows-only
+            node scripts/check-parity.mjs --strict
           }
 
       - name: Run shared, WIC and bridge tests
         run: swift test
+
+      - name: Verify generated bridge contract
+        run: node scripts/generate-bridge.mjs --check
 
       - name: Build and run verifier CLI
         shell: pwsh
@@ -151,6 +154,10 @@ jobs:
 
       - name: Package portable zip and per-user installer
         run: ./packaging/windows/package.ps1
+
+      - name: Exercise real Studio through the packaged WebView2 app
+        working-directory: ui
+        run: pnpm exec playwright test -c e2e-real/playwright.config.ts
 
       - name: Verify portable app, screenshots, installer, upgrade and removal
         run: ./packaging/windows/verify.ps1

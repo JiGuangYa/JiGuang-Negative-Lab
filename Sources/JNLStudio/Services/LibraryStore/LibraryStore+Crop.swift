@@ -162,7 +162,7 @@ package extension LibraryStore {
             // Corners win ties so small crops stay resizable.
             let adjusted = handle.isCorner ? distance - 4 : distance
             if adjusted <= reach, adjusted < (best?.distance ?? .infinity) {
-                best = (handle, adjusted)
+                best = (handle, CGFloat(adjusted))
             }
         }
         if let best { return best.handle }

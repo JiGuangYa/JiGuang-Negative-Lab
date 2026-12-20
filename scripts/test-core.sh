@@ -2,6 +2,7 @@
 set -euo pipefail
 
 project_dir="${0:A:h:h}"
+node "$project_dir/scripts/check-parity.mjs" --strict
 shared_only=false
 deployment_target=""
 
@@ -88,7 +89,7 @@ test_args=(
   test
   --package-path "$package_under_test"
   --scratch-path "$portable_scratch"
-  --filter 'JNL(Core|Studio)Tests'
+  --filter 'JNL(Core|Studio|StudioBridge)Tests'
   "${swiftpm_platform_args[@]}"
 )
 
@@ -121,6 +122,8 @@ $swift_driver run \
 if [[ "$shared_only" == true ]]; then
   exit 0
 fi
+
+(cd "$project_dir" && node scripts/generate-bridge.mjs --check)
 
 # The app's Core Image kernels ship as a prebuilt metallib. Refuse to test a
 # library that no longer matches its Metal source.

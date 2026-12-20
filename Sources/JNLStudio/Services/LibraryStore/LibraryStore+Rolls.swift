@@ -125,24 +125,26 @@ package extension LibraryStore {
     func emptyTrashWithConfirmation() {
         guard trashCount > 0, !isBatchRunning else { return }
 
-        guard platform.prompt(.init(
+        platform.prompt(.init(
             kind: .emptyTrash,
             title: "清空回收站？",
             message: "这会从 JNL 图库中移除 \(trashCount) 条记录，但不会删除磁盘上的原始照片。",
             accept: "从图库移除",
             warning: true
-        )) != nil else { return }
+        )) { [weak self] input in
+            guard let self, input != nil else { return }
 
-        let removedIDs = Set(allAssets.filter { $0.trashedAt != nil }.map(\.id))
-        guard registerUndo("清空回收站") else { return }
-        for rollIndex in rolls.indices {
-            rolls[rollIndex].assets.removeAll { removedIDs.contains($0.id) }
-        }
-        thumbnails = thumbnails.filter { !removedIDs.contains($0.key) }
-        saveLibrary()
-        Task { [weak self] in
-            await self?.selectSection(.trash)
-            self?.statusMessage = "回收站已清空，原片未删除"
+            let removedIDs = Set(allAssets.filter { $0.trashedAt != nil }.map(\.id))
+            guard registerUndo("清空回收站") else { return }
+            for rollIndex in rolls.indices {
+                rolls[rollIndex].assets.removeAll { removedIDs.contains($0.id) }
+            }
+            thumbnails = thumbnails.filter { !removedIDs.contains($0.key) }
+            saveLibrary()
+            Task { [weak self] in
+                await self?.selectSection(.trash)
+                self?.statusMessage = "回收站已清空，原片未删除"
+            }
         }
     }
 
@@ -150,56 +152,60 @@ package extension LibraryStore {
         guard !refuseDuringBatch("重命名胶卷") else { return }
         guard let index = rolls.firstIndex(where: { $0.id == id }) else { return }
 
-        guard let input = platform.prompt(.init(
+        platform.prompt(.init(
             kind: .renameRoll,
             title: "重命名胶卷",
             message: "只修改 JNL 中的名称，不会重命名磁盘文件夹。",
             accept: "重命名",
             initialText: rolls[index].name
-        )) else { return }
+        )) { [weak self] input in
+            guard let self, let input, !isBatchRunning, let index = rolls.firstIndex(where: { $0.id == id }) else { return }
 
-        let name = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else {
-            showingError = "胶卷名称不能为空。"
-            return
+            let name = input.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else {
+                showingError = "胶卷名称不能为空。"
+                return
+            }
+            guard registerUndo("重命名胶卷") else { return }
+            rolls[index].name = name
+            saveLibrary()
+            statusMessage = "胶卷已重命名为 \(name)"
         }
-        guard registerUndo("重命名胶卷") else { return }
-        rolls[index].name = name
-        saveLibrary()
-        statusMessage = "胶卷已重命名为 \(name)"
     }
 
     func removeRollWithConfirmation(_ id: UUID) {
         guard let index = rolls.firstIndex(where: { $0.id == id }), !isBatchRunning else { return }
         let roll = rolls[index]
 
-        guard platform.prompt(.init(
+        platform.prompt(.init(
             kind: .removeRoll,
             title: "从 JNL 中移除“\(roll.name)”？",
             message: "显影参数和图库记录会被移除，但磁盘上的 \(roll.assets.count) 张原片不会被删除。",
             accept: "从图库移除",
             warning: true
-        )) != nil else { return }
+        )) { [weak self] input in
+            guard let self, input != nil, !isBatchRunning, let index = rolls.firstIndex(of: roll) else { return }
 
-        let removedIDs = Set(roll.assets.map(\.id))
-        guard registerUndo("移除胶卷") else { return }
-        rolls.remove(at: index)
-        thumbnails = thumbnails.filter { !removedIDs.contains($0.key) }
-        if selectedRollID == id {
-            selectedRollID = rolls.first?.id
-            selectedSection = .roll
-        }
-        saveLibrary()
-        Task { [weak self] in
-            guard let self else { return }
-            if let selectedRollID {
-                await selectRoll(selectedRollID)
-            } else {
-                selectedAssetID = nil
-                selectedAssetIDs.removeAll()
-                clearPreview(message: "图库为空，请导入一卷胶片")
+            let removedIDs = Set(roll.assets.map(\.id))
+            guard registerUndo("移除胶卷") else { return }
+            rolls.remove(at: index)
+            thumbnails = thumbnails.filter { !removedIDs.contains($0.key) }
+            if selectedRollID == id {
+                selectedRollID = rolls.first?.id
+                selectedSection = .roll
             }
-            statusMessage = "已从图库移除胶卷，原片未删除"
+            saveLibrary()
+            Task { [weak self] in
+                guard let self else { return }
+                if let selectedRollID {
+                    await selectRoll(selectedRollID)
+                } else {
+                    selectedAssetID = nil
+                    selectedAssetIDs.removeAll()
+                    clearPreview(message: "图库为空，请导入一卷胶片")
+                }
+                statusMessage = "已从图库移除胶卷，原片未删除"
+            }
         }
     }
 

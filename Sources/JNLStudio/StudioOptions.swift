@@ -57,20 +57,20 @@ package extension ExportRecipe {
 package extension LibraryStore {
     var canEnqueueExportDraft: Bool { exportDestinationFolder != nil && exportDraftAssetCount > 0 }
 
-    func confirmTermination() -> Bool {
+    func terminationPrompt() -> StudioPrompt? {
         guard flushPendingSave() else {
-            return platform.prompt(.init(
+            return .init(
                 kind: .quitWithoutSaving, title: "部分修改未能保存",
                 message: "仍要退出可能丢失对图库、显影预设、LUT 目录或分帧模板的修改。导出队列中的新任务可能丢失，已取消或完成的任务也可能再次导出。原片不受影响。建议取消退出，检查磁盘空间和文件夹写入权限后再试。",
                 accept: "仍要退出", warning: true
-            )) != nil
+            )
         }
-        guard isLibraryWriteProtected, hasUnsavedReadOnlyChanges else { return true }
-        return platform.prompt(.init(
+        guard isLibraryWriteProtected, hasUnsavedReadOnlyChanges else { return nil }
+        return .init(
             kind: .quitReadOnly, title: "图库处于只读状态",
             message: libraryLockMessage ?? "原图库文件无法读取，本次会话中的导入和修改不会保存。可以先“恢复图库…”从备份恢复或开始新图库。",
             accept: "仍要退出", warning: true
-        )) != nil
+        )
     }
 }
 

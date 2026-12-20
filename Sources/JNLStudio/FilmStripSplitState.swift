@@ -183,9 +183,11 @@ package extension FilmStripSplitState {
     }
 
     func saveTemplate(in store: LibraryStore) {
-        guard canCommit, let template = store.saveFilmStripTemplateWithPrompt(axis: axis, frames: frames) else { return }
-        activeTemplateID = template.id
-        layoutCoordinates = template.rawCoordinates
+        guard canCommit else { return }
+        store.saveFilmStripTemplateWithPrompt(axis: axis, frames: frames) { [weak self] template in
+            self?.activeTemplateID = template.id
+            self?.layoutCoordinates = template.rawCoordinates
+        }
     }
 
     func commitTitle(for draft: FilmStripSplitDraft) -> String {

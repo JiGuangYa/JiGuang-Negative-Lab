@@ -4,6 +4,7 @@ import SwiftUI
 
 /// Shown above the contact sheet once a newer build has been downloaded and
 /// verified. Dismissing only hides it; the update still installs on quit.
+// jnl-feature: update.ready
 struct UpdateBanner: View {
     let update: StagedUpdate
     let currentVersion: String
@@ -57,6 +58,7 @@ struct UpdateBanner: View {
         .help(update.manifest.notes ?? "")
     }
 
+    // jnl-feature: update.restart
     private var restartButton: some View {
         Button(L10n.string(.updateRestart), action: restart)
             .buttonStyle(.glassProminent)
@@ -65,6 +67,7 @@ struct UpdateBanner: View {
             .help(canRestart ? "" : L10n.string(.updateRestartBusy))
     }
 
+    // jnl-feature: update.dismiss
     private var dismissButton: some View {
         Button(action: dismiss) {
             Image(systemName: "xmark")
@@ -91,6 +94,7 @@ enum UpdateAlerts {
         return alert.runModal() == .alertFirstButtonReturn
     }
 
+    // jnl-feature: update.busy
     static func showReadyWhileBusy(_ update: StagedUpdate) {
         let alert = NSAlert()
         alert.messageText = L10n.string(.updateReady, update.manifest.version)
@@ -99,6 +103,7 @@ enum UpdateAlerts {
         alert.runModal()
     }
 
+    // jnl-feature: update.current
     static func showUpToDate(version: String) {
         let alert = NSAlert()
         alert.messageText = L10n.string(.updateUpToDateTitle)
@@ -115,6 +120,7 @@ enum UpdateAlerts {
         alert.runModal()
     }
 
+    // jnl-feature: update.failed
     static func showFailure(_ error: Error) {
         let alert = NSAlert()
         alert.alertStyle = .warning

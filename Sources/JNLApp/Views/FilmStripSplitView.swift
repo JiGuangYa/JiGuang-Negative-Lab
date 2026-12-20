@@ -82,6 +82,7 @@ struct FilmStripSplitView: View {
         .background(.ultraThinMaterial)
     }
 
+    // jnl-feature: split.confidence
     private var detectionBadge: some View {
         let usable = draft.automaticSegmentation.hasUsableFrames
         let confidence = Int((draft.automaticSegmentation.confidence * 100).rounded())
@@ -131,6 +132,7 @@ struct FilmStripSplitView: View {
         )
     }
 
+    // jnl-feature: split.mode
     private var controls: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 15) {
@@ -168,6 +170,8 @@ struct FilmStripSplitView: View {
         .background(.thinMaterial)
     }
 
+    // jnl-feature: split.templates
+    // jnl-feature: split.save
     private var templateControls: some View {
         VStack(alignment: .leading, spacing: 7) {
             Text("分帧模板")
@@ -187,6 +191,7 @@ struct FilmStripSplitView: View {
                             ForEach(store.customFilmStripTemplates) { template in
                                 Menu(template.name) {
                                     Button("应用模板") { store.perform(.applyTemplate(template.id), stripState: state) }
+                                    // jnl-feature: split.delete
                                     Button("删除模板…", role: .destructive) {
                                         store.perform(.deleteTemplate(template.id))
                                     }
@@ -263,6 +268,12 @@ struct FilmStripSplitView: View {
         .jnlPanel(cornerRadius: 10)
     }
 
+    // jnl-feature: split.axis
+    // jnl-feature: split.count
+    // jnl-feature: split.leading
+    // jnl-feature: split.trailing
+    // jnl-feature: split.cross
+    // jnl-feature: split.gap
     private var equalLayoutControls: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 7) {
@@ -329,6 +340,7 @@ struct FilmStripSplitView: View {
         }
     }
 
+    // jnl-feature: split.select
     private var preciseFrameControls: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -358,6 +370,10 @@ struct FilmStripSplitView: View {
         }
     }
 
+    // jnl-feature: split.left
+    // jnl-feature: split.top
+    // jnl-feature: split.right
+    // jnl-feature: split.bottom
     private func edgeSlider(_ edge: FilmStripFrameEdge) -> some View {
         let value = state.edgeValue(edge)
         return VStack(spacing: 4) {
@@ -383,6 +399,9 @@ struct FilmStripSplitView: View {
         }
     }
 
+    // jnl-feature: split.replace
+    // jnl-feature: split.batch
+    // jnl-feature: split.create
     private var footer: some View {
         HStack(spacing: 10) {
             if draft.replacingFrameCount > 0 {
@@ -506,6 +525,7 @@ private struct FilmStripOverlayPreview: View {
         }
     }
 
+    // jnl-feature: split.drag
     private func resizeHandle(
         edge: FilmStripFrameEdge,
         frameNumber: Int,

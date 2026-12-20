@@ -1,0 +1,90 @@
+import Foundation
+import JNLCore
+import JNLStudio
+
+package let pasteOptions: [(String, AdjustmentSyncGroups)] = [
+    ("conversion", .negativeConversion), ("tone", .tone), ("white", .whiteBalance),
+    ("grade", .colorGrading), ("lut", .colorLook), ("skin", .skinProtection),
+    ("border", .sprocketBorder), ("masks", .localAdjustments), ("orientation", .orientation),
+    ("crop", .crop), ("heal", .healSpots)
+]
+
+extension StudioBridge {
+    func missingLook(for asset: FilmAsset) -> Bool {
+        asset.adjustments.colorLookID != nil && store.colorLook(for: asset) == nil
+    }
+
+    func snapshot() -> StudioState {
+        let s = store
+        var counts = [
+            "allPhotos": s.allAssetCount, "recentImports": s.recentImportCount, "recentlyEdited": s.editedCount,
+            "favorites": s.favoriteCount, "unconverted": s.unconvertedCount, "missingOriginals": s.missingOriginalCount,
+            "trash": s.trashCount
+        ]
+        var density = [String: DensityStatus]()
+        var metadata = [String: ImageMetadata]()
+        var missing = [UUID]()
+        var degraded = [String: String]()
+        for roll in s.rolls {
+            counts[roll.id.uuidString] = roll.assets.lazy.filter { $0.trashedAt == nil }.count
+            for asset in roll.assets {
+                if s.isSourceMissing(asset) { missing.append(asset.id) }
+                let id = asset.id.uuidString
+                if s.previewAssetID == asset.id {
+                    metadata[id] = s.metadata
+                    degraded[id] = s.previewMissingStep
+                } else {
+                    metadata[id] = ImageMetadata(pixelWidth: max(1, asset.originalFileInfo?.width ?? 1),
+                                                 pixelHeight: max(1, asset.originalFileInfo?.height ?? 1)).oriented(for: asset)
+                }
+                if missingLook(for: asset) { degraded[id] = "LUT" }
+            }
+        }
+        if let id = s.selectedAssetID, let p = s.activeDensityProfile {
+            let source = s.filmAnalysis?.densityStatistics?.maximumDensitySource
+            density[id.uuidString] = .init(filmBaseOrigin: p.filmBaseOrigin,
+                maximumSource: p.usesManualMaximumDensity ? .manual : source == .neutralHighlight ? .neutralHighlight
+                    : source == .chromaLimited ? .limited : .automatic,
+                densityRange: p.densityRange, legacyFallback: !p.isValid,
+                staleReferences: s.densityReferencesNeedFlatFieldResampling || s.neutralWhiteBalanceNeedsFlatFieldResampling)
+        }
+        var strips = [String: FilmStripSegmentation]()
+        if let draft = s.filmStripSplitDraft, draft.automaticSegmentation.hasUsableFrames {
+            strips[draft.sourceAssetID.uuidString] = draft.automaticSegmentation
+        }
+        let defaults = platform.defaults
+        let prefs = Preferences(appearance: Appearance(rawValue: defaults.string(forKey: "JNLAppearance") ?? "") ?? .dark,
+            autoAdvance: defaults.bool(forKey: AutoAdvance.defaultsKey), previewQuality: PreviewQuality.current(in: defaults),
+            showsFilmstrip: defaults.bool(forKey: "JNLShowsFilmstrip"), showHistogram: s.showHistogram,
+            brush: s.healBrushRadius, sensitivity: s.dustDetectionSensitivity)
+        let protection: Protection? = s.libraryLockMessage != nil ? .locked : s.libraryLoadFailure != nil ? .damaged
+            : s.isLibraryWriteProtected ? .readonly : saveFailed ? .saveFailed : nil
+        let size = s.previewAssetID == s.selectedAssetID && s.detailPixelSize.width > 0 ? s.detailPixelSize : nil
+        let crop = s.previewAssetID == s.selectedAssetID ? s.cropFramePixelSize : nil
+        return StudioState(bridgeVersion: bridgeVersion, revision: revision,
+            displayWidth: size.map { Int($0.width) }, displayHeight: size.map { Int($0.height) },
+            cropWidth: crop.map { Int($0.width) }, cropHeight: crop.map { Int($0.height) },
+            histogram: size != nil && s.showHistogram ? s.histogram : nil,
+            healProposals: s.selectedAsset?.adjustments.resolvedHealSpots.filter(\.needsReview).map(\.id),
+            stripRevision: s.filmStripSplitDraft != nil ? stripRevision : nil,
+            density: density, stripReady: s.filmStripSplitDraft?.sourceAssetID, stripAnalyses: strips,
+            rolls: s.rolls, missingOriginals: missing, degraded: degraded, metadata: metadata,
+            selectedAssetID: s.selectedAssetID, selectedAssetIDs: s.selectedAssets.map(\.id),
+            selectedRollID: s.selectedRollID, selectedSection: s.selectedSection, searchText: s.searchText,
+            libraryFilter: s.libraryFilter, sortOrder: s.sortOrder, filteredAssets: s.filteredAssets.map(\.id),
+            counts: counts, preferences: prefs, developmentPresets: s.allDevelopmentPresets,
+            filmStripTemplates: s.allFilmStripTemplates, colorLooks: s.customColorLooks.map(LookSummary.init),
+            activeDevelopmentPresetID: s.activeDevelopmentPresetID,
+            pasteGroups: pasteOptions.compactMap { s.pasteGroups.contains($0.1) ? $0.0 : nil },
+            canUndo: history.canUndo, canRedo: history.canRedo, adjustmentClipboard: s.adjustmentClipboard,
+            exportRecipe: s.exportRecipe, exportDestinationFolder: (s.exportDestinationFolder ?? platform.defaultExportFolder)?.path ?? "",
+            exportJobs: s.exportJobs.map(JobSummary.init), queuePaused: s.isExportQueuePausedForSave,
+            batch: s.isBatchRunning ? s.batchState : nil, libraryFolderURL: s.libraryFolderURL,
+            backupDate: s.libraryRecoveryInfo?.backupDate, protection: protection,
+            backupWarning: s.backupStatus.warning != nil,
+            update: updater?.readyUpdate == nil || update == .checking ? update : .ready,
+            updateFailure: updateFailure, restartBlocked: s.blocksUpdateRestart,
+            version: hello.version, availableVersion: updater?.readyUpdate?.manifest.version ?? "",
+            enabledCommands: s.commands.filter { s.canPerform($0, updatesEnabled: updater?.canCheck == true) }.map(\.id))
+    }
+}

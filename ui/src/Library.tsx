@@ -234,7 +234,7 @@ export const Thumbnail = memo(function Thumbnail({
       clearTimeout(timer)
       cancel?.()
     }
-  }, [a.id, a.isConverted, a.adjustments, a.filmAnalysis, strip, original, width, flat, stock])
+  }, [a.id, a.url, a.isConverted, a.adjustments, a.filmAnalysis, strip, original, width, flat, stock])
   return <canvas ref={ref} aria-label={a.filename} />
 })
 export function FrameMenu({ a }: { a: FilmAsset }) {
@@ -476,7 +476,7 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                 data-feature="contact.color"
                 value={filter.colorLabel === undefined ? 'any' : labels[filter.colorLabel]}
                 options={['any', ...labels]}
-                change={(v) => update({ colorLabel: v === 'any' ? undefined : labels.indexOf(v) })}
+                change={(v) => update({ colorLabel: v === 'any' ? undefined : labels.indexOf(v) as typeof filter.colorLabel })}
               />
               <Pick
                 data-feature="contact.state"

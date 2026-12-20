@@ -20,18 +20,18 @@ import {
   ImageMultiple20Regular,
   FolderProhibited20Regular,
 } from '@fluentui/react-icons'
-import { get, ui, useUI, client, current, currentRoll, command, adjust, fail, notice } from './store'
+import { get, ui, useUI, client, current, currentRoll, command, adjust, fail, notice, subscribeDraft } from './store'
 import { mark, execute, can } from './commands'
 import { Action } from './Action'
 import { t } from './i18n'
 import { B, TeachingTip, clamp, Rating, Menu, Dot, Colors, below, type Position } from './design/Controls'
 import { upload } from './bridge/client'
 import type { FilmAsset, NormalizedPoint as Point, NormalizedRect as Rect } from './bridge/generated/studio'
-import { quality, frame, full } from './bridge/generated/spec'
+import { quality, frame, full, spotLimit, strokeLimit } from './bridge/generated/spec'
 import { at, Handles, resized, relative, within, inset, type Handle } from './Geometry'
-import { spot } from './bridge/generated/helpers'
+import { spot } from './bridge/helpers'
 import { useSize } from './Library'
-import { analyzeHistogram, Ratio } from './Inspector'
+import { analyzeHistogram, Ratio, samplePreview } from './Inspector'
 import s from './Preview.module.css'
 export function Preview() {
   const a = useUI(current),
@@ -95,6 +95,9 @@ const initialCorners = [
   { x: 0.79, y: 0.27 },
   { x: 0.19, y: 0.27 },
 ]
+// SVG handles use source coordinates (y up). FrameCrop is normalized
+// against the corrected, oriented picture with a top-left origin.
+const flipY = (rect: Rect) => ({ ...rect, y: 1 - rect.y - rect.height })
 function Photo({ a }: { a: FilmAsset }) {
   const [ref, size] = useSize<HTMLDivElement>(),
     canvas = useRef<HTMLCanvasElement>(null),
@@ -117,12 +120,25 @@ function Photo({ a }: { a: FilmAsset }) {
     [popup, open] = useState<Position>(),
     [corners, setCorners] = useState(initialCorners)
   const zoom = useUI((s) => s.zoomRequest),
-    turn = compare ? 0 : (d.rotationQuarterTurns ?? 0),
+    real = useUI((s) => !!s.state.enabledCommands),
+    editing = real && mode !== 'straightenLine' && (mode !== 'none' || overlay) ? mode : undefined,
+    cropFrame = editing === 'crop',
+    rendered = real && (!editing || cropFrame) && !original,
+    cropWidth = useUI((s) => s.state.cropWidth),
+    cropHeight = useUI((s) => s.state.cropHeight),
+    displayWidth = useUI((s) => s.state.displayWidth),
+    displayHeight = useUI((s) => s.state.displayHeight),
+    turned = !!((d.rotationQuarterTurns ?? 0) % 2),
+    sourceWidth = real ? (turned ? m.orientedPixelHeight : m.orientedPixelWidth) || m.pixelWidth : m.pixelWidth,
+    sourceHeight = real ? (turned ? m.orientedPixelWidth : m.orientedPixelHeight) || m.pixelHeight : m.pixelHeight,
+    width = (cropFrame ? cropWidth : rendered && displayWidth) || sourceWidth,
+    height = (cropFrame ? cropHeight : rendered && displayHeight) || sourceHeight,
+    turn = compare || rendered ? 0 : (d.rotationQuarterTurns ?? 0),
     odd = !!(turn % 2)
-  const ap = a.filmAnalysis?.manualAperture ?? a.filmAnalysis?.aperture ?? frame
+  const ap = cropFrame ? full : a.filmAnalysis?.manualAperture ?? a.filmAnalysis?.aperture ?? frame
   const crop = within(ap, d.crop?.rect ?? full)
   const viewport =
-    original || !a.isConverted || mode === 'aperture'
+    rendered || original || !a.isConverted || mode === 'aperture'
       ? full
       : mode === 'crop'
         ? ap
@@ -131,16 +147,16 @@ function Photo({ a }: { a: FilmAsset }) {
           : d.preserveSprockets
             ? full
             : crop
-  const w = m.pixelWidth * viewport.width,
-    h = m.pixelHeight * viewport.height
+  const w = width * viewport.width,
+    h = height * viewport.height
   const scale = Math.max(
     0.001,
     Math.min((size.width - 32) / (odd ? h : w), (size.height - 112) / (odd ? w : h)),
   )
   const actual = 1 / (scale * devicePixelRatio),
     max = Math.max(6, actual)
-  const px = m.pixelWidth * scale,
-    py = m.pixelHeight * scale
+  const px = width * scale,
+    py = height * scale
   const pan = useRef<{ x: number; y: number } | undefined>(undefined)
   const zoomTo = (z: number, x = 0, y = 0) =>
     setView((v) => {
@@ -174,14 +190,39 @@ function Photo({ a }: { a: FilmAsset }) {
   useLayoutEffect(() => {
     setView(fit)
   }, [mode, turn])
+  const lastDrag = useRef(0)
+  const [settled, settle] = useState(0)
+  useLayoutEffect(() => {
+    if (!real || original) return
+    let cancel: (() => void) | undefined
+    let timer = 0
+    const unsubscribe = subscribeDraft(() => {
+      lastDrag.current = performance.now()
+      detail.current!.hidden = true
+      cancel = client.preview(
+        { assetID: a.id, original, purpose: 'preview', editing, draft: true, maxDimension: 320 },
+        (header, buffer) => upload(canvas.current!, header, buffer),
+      )
+      clearTimeout(timer)
+      timer = window.setTimeout(() => settle(lastDrag.current), 55)
+    })
+    return () => {
+      clearTimeout(timer)
+      unsubscribe()
+      cancel?.()
+      lastDrag.current = 0
+    }
+  }, [a.id, real, original, editing])
   useEffect(() => {
     let cancel: (() => void) | undefined
     const handle = requestAnimationFrame(() => {
+      if (lastDrag.current && lastDrag.current !== settled) return
       cancel = client.preview(
-        { assetID: a.id, original, purpose: 'preview', maxDimension: quality[q] },
+        { assetID: a.id, original, purpose: 'preview', editing, maxDimension: quality[q] },
         (header, buffer) => {
           upload(canvas.current!, header, buffer)
-          sample.current = analyzeHistogram(canvas.current!)
+          // The real backend sends its own histogram; the canvas sample then only tints the glass.
+          sample.current = rendered ? samplePreview(canvas.current!) : analyzeHistogram(canvas.current!)
           if (!ref.current!.dataset.moving) tintGlass(ref.current!, sample.current, viewport)
           load(false)
         },
@@ -195,7 +236,7 @@ function Photo({ a }: { a: FilmAsset }) {
       cancelAnimationFrame(handle)
       cancel?.()
     }
-  }, [a.id, a.isConverted, a.adjustments, a.filmAnalysis, original, q, flat, stock])
+  }, [a.id, a.url, a.isConverted, a.adjustments, a.filmAnalysis, original, q, flat, stock, editing, rendered, settled])
   useLayoutEffect(() => {
     const el = detail.current!
     el.hidden = true
@@ -217,6 +258,7 @@ function Photo({ a }: { a: FilmAsset }) {
           assetID: a.id,
           original,
           region,
+          editing,
           purpose: 'detail',
           maxDimension: Math.min(
             Math.max(m.pixelWidth, m.pixelHeight),
@@ -239,7 +281,7 @@ function Photo({ a }: { a: FilmAsset }) {
       clearTimeout(timer)
       cancel?.()
     }
-  }, [loading, view, a.adjustments, a.isConverted, original, px, py, flat, q, stock, a.filmAnalysis])
+  }, [loading, view, a.adjustments, a.isConverted, original, px, py, flat, q, stock, a.filmAnalysis, editing, settled])
   // Reblurring every HUD group across a moving canvas is expensive on
   // software compositors. Keep the rim and a stronger tint during motion.
   const previousView = useRef(view)
@@ -265,9 +307,9 @@ function Photo({ a }: { a: FilmAsset }) {
     viewport.height,
   ])
   const active = mode !== 'none'
-  const angle = original ? 0 : (d.straightenDegrees ?? 0),
-    v = original ? 0 : (d.keystoneVertical ?? 0),
-    k = original ? 0 : (d.keystoneHorizontal ?? 0)
+  const angle = original || rendered ? 0 : (d.straightenDegrees ?? 0),
+    v = original || rendered ? 0 : (d.keystoneVertical ?? 0),
+    k = original || rendered ? 0 : (d.keystoneHorizontal ?? 0)
   const geometry =
     angle || v || k
       ? 'translate(50%,50%) perspective(' +
@@ -312,7 +354,7 @@ function Photo({ a }: { a: FilmAsset }) {
               'px) scale(' +
               view.z +
               ') scaleX(' +
-              (!compare && d.isHorizontallyFlipped ? -1 : 1) +
+              (!rendered && !compare && d.isHorizontallyFlipped ? -1 : 1) +
               ') rotate(' +
               turn * 90 +
               'deg) translate(' +
@@ -331,7 +373,7 @@ function Photo({ a }: { a: FilmAsset }) {
             aperture={ap}
             corners={corners}
             setCorners={setCorners}
-            aspect={m.pixelWidth / m.pixelHeight}
+            aspect={sourceWidth / sourceHeight}
           />
         </div>
       </div>
@@ -354,7 +396,7 @@ function Photo({ a }: { a: FilmAsset }) {
             {mode === 'crop' ? (
               <>
                 <span data-feature="canvas.dimensions">
-                  {Math.round(m.pixelWidth * crop.width)} × {Math.round(m.pixelHeight * crop.height)}
+                  {Math.round(width * crop.width)} × {Math.round(height * crop.height)}
                 </span>
                 <Ratio a={a} />
                 <Action data-feature="inspector.frame.orientation" />
@@ -507,30 +549,20 @@ function Overlay({
       group = crypto.randomUUID(),
       crop = d.crop ?? { aspect: 'free', orientation: 'landscape', rect: full }
     if (mode === 'crop')
-      capture(e, (v) =>
-        adjust(
-          {
-            crop: {
-              ...crop,
-              rect: resized(
-                crop.rect,
-                key,
-                relative(ap, v),
-                relative(ap, start),
-                crop.aspect === 'free' ? 0 : crop.rect.width / crop.rect.height,
-              ),
-            },
-          },
-          group,
-        ),
-      )
+      capture(e, (v) => {
+        const rect = resized(
+          corrected ? flipY(crop.rect) : crop.rect, key, relative(ap, v), relative(ap, start),
+          crop.aspect === 'free' ? 0 : crop.rect.width / crop.rect.height,
+        )
+        adjust({crop: {...crop, rect: corrected ? flipY(rect) : rect}}, group)
+      })
     else if (mode === 'aperture')
       capture(e, (v) => void command({ type: 'aperture', rect: resized(ap, key, v, start, 0, 0.06), group }))
   }
   function start(e: PointerEvent) {
     if (mode === 'none' || e.button !== 0) return
     const p = point(e)
-    if (['densityFilmBase', 'densityMaximum', 'neutralWhiteBalance'].includes(mode)) {
+    if (mode === 'densityFilmBase' || mode === 'densityMaximum' || mode === 'neutralWhiteBalance') {
       if (
         mode === 'neutralWhiteBalance' &&
         (p.x < ap.x || p.x > ap.x + ap.width || p.y < ap.y || p.y > ap.y + ap.height)
@@ -544,9 +576,10 @@ function Overlay({
       capture(e, (v, done) => {
         draw(done ? [] : [p, v])
         if (done) {
-          if (Math.hypot(v.y - p.y, v.x - p.x) < 0.025) return notice(t('shortLine'))
-          const angle = (Math.atan2(v.y - p.y, (v.x - p.x) * aspect) * 180) / Math.PI
-          adjust({ straightenDegrees: angle - Math.round(angle / 90) * 90 })
+          const bounds = ref.current!.getBoundingClientRect()
+          const dx = (v.x - p.x) * bounds.width, dy = (p.y - v.y) * bounds.height
+          if (Math.hypot(dx, dy) < 12) return notice(t('shortLine'))
+          void command({ type: 'level', assetID: a.id, dx, dy })
           ui({ tool: 'none' })
         }
       })
@@ -556,7 +589,7 @@ function Overlay({
       capture(e, (v, done) => {
         const last = points.at(-1)!,
           distance = Math.hypot(v.x - last.x, v.y - last.y)
-        const steps = Math.min(256 - points.length, Math.ceil(distance / Math.max(0.001, get().brush * 0.5)))
+        const steps = Math.min(strokeLimit - points.length, Math.ceil(distance / Math.max(0.001, get().brush * 0.5)))
         if (distance > 0.0005)
           for (let i = 1; i <= steps; i++)
             points.push({
@@ -564,19 +597,22 @@ function Overlay({
               y: last.y + ((v.y - last.y) * i) / steps,
             })
         if (!done) return draw([...points])
-        if ((d.healSpots?.length ?? 0) >= 800) {
+        if ((d.healSpots?.length ?? 0) >= spotLimit) {
           draw([])
           notice(t('spotLimit'))
           return
         }
         const h = spot(points, get().brush, get().mode)
-        adjust({ healSpots: [...(d.healSpots ?? []), h] })
+        void command({ type: 'heal', assetID: a.id, action: 'add', spot: h })
         ui({ spot: h.id })
         draw([])
       })
     }
   }
-  const rect = within(ap, d.crop?.rect ?? full)
+  const real = useUI((s) => !!s.state.enabledCommands)
+  const corrected = real && mode === 'crop'
+  const rect = within(ap, corrected && d.crop ? flipY(d.crop.rect) : d.crop?.rect ?? full)
+  const rendered = real && mode === 'none' && !overlay
   const showCrop = mode === 'crop',
     guide = mode === 'aperture' || (overlay && !compare && mode === 'none')
   const refs = [
@@ -601,7 +637,7 @@ function Overlay({
         draw([])
       }}
     >
-      {!compare && (showCrop || (d.crop && d.preserveSprockets && mode === 'none')) && (
+      {!rendered && !compare && (showCrop || (d.crop && d.preserveSprockets && mode === 'none')) && (
         <path
           fillRule="evenodd"
           d={
@@ -644,7 +680,7 @@ function Overlay({
           <Handles rect={ap} start={handle} />
         </g>
       )}
-      {!compare && (
+      {!rendered && !compare && (
         <g data-feature="canvas.sample" style={{ pointerEvents: 'none' }}>
           {refs.map(
             (p, i) =>
@@ -778,21 +814,10 @@ function Overlay({
               capture(e, (v) => {
                 if (v.x === start.x && v.y === start.y) return
                 const shift = (p: Point) => ({ x: clamp(p.x + v.x - start.x), y: clamp(p.y + v.y - start.y) })
-                adjust(
-                  {
-                    healSpots: d.healSpots!.map((item) =>
-                      h === item
-                        ? {
-                            ...h,
-                            ...(source
-                              ? { source: v, isSourceManual: true }
-                              : { points: h.points.map(shift) }),
-                          }
-                        : item,
-                    ),
-                  },
-                  group,
-                )
+                void command({
+                  type: 'heal', action: source ? 'source' : 'move', assetID: a.id,
+                  id: h.id, point: source ? v : shift(c), group,
+                })
               })
             }
             return (

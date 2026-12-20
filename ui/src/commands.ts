@@ -5,6 +5,7 @@ import {
   command,
   sheet,
   confirmAction,
+  studioPrompt,
   adjust,
   current,
   currentRoll,
@@ -21,73 +22,100 @@ import type {
   CropAspectPreset,
   RadialLocalAdjustment,
 } from './bridge/generated/studio'
-import { ratios, frame } from './bridge/generated/spec'
+import { ratios, frame, shortcutSpecs, ranges, maskLimit } from './bridge/generated/spec'
 import { clamp } from './design/Controls'
-export const shortcuts: Record<string, string> = {
-  'Ctrl+i': 'shell.import',
-  'Ctrl+Shift+e': 'export.setup',
-  'Ctrl+Shift+j': 'queue.show',
-  'Ctrl+Shift+c': 'edit.copy',
-  'Ctrl+Shift+v': 'edit.paste',
-  'Ctrl+Alt+Shift+v': 'edit.selective',
-  'Ctrl+Alt+s': 'shell.sidebar',
-  'Ctrl+Alt+i': 'shell.inspector',
-  'Ctrl+Alt+f': 'shell.filmstrip',
-  'Ctrl+Alt+0': 'preview.detail',
-  'Ctrl+Shift+h': 'shell.histogram',
-  'Ctrl+a': 'contact.all',
-  'Ctrl+Shift+a': 'contact.clear',
-  'Ctrl+Shift+r': 'contact.reveal',
-  'Ctrl+n': 'edit.convert',
-  'Ctrl+Alt+w': 'inspector.local.sample',
-  'Ctrl+Alt+m': 'inspector.local.add',
-  'Ctrl+Shift+s': 'preset.save',
-  'Ctrl+Shift+n': 'edit.batch',
-  'Ctrl+.': 'edit.cancel',
-  'Ctrl+\\': 'preview.compare',
-  'Ctrl+[': 'preview.hud.rotate-left',
-  'Ctrl+]': 'preview.hud.rotate-right',
-  'Ctrl+Alt+l': 'inspector.frame.line',
-  'Ctrl+/': 'shell.help',
-  'Ctrl+,': 'shell.settings',
-  'Ctrl+k': 'palette',
-  'Ctrl+z': 'edit.undo',
-  'Ctrl+Shift+z': 'edit.redo',
-  'Ctrl+y': 'edit.redo',
-  ArrowLeft: 'preview.hud.previous',
-  ArrowRight: 'preview.hud.next',
-  'Shift+ArrowLeft': 'previousRange',
-  'Shift+ArrowRight': 'nextRange',
-  Home: 'first',
-  End: 'last',
-  'Shift+Home': 'firstRange',
-  'Shift+End': 'lastRange',
-  '0': 'rating0',
-  '1': 'rating1',
-  '2': 'rating2',
-  '3': 'rating3',
-  '4': 'rating4',
-  '5': 'rating5',
-  '6': 'label1',
-  '7': 'label3',
-  '8': 'label4',
-  '9': 'label5',
-  '.': 'contact.favorite',
-  p: 'contact.favorite',
-  '\\': 'preview.compare',
-  z: 'preview.zoom',
-  r: 'inspector.frame.crop',
-  q: 'heal.brush',
-  x: 'inspector.frame.orientation',
-  '[': 'smaller',
-  ']': 'larger',
-  Backspace: 'contact.trash',
-  Delete: 'contact.trash',
-  'Ctrl+Backspace': 'contact.trash',
-  'Ctrl+Delete': 'contact.trash',
-  Escape: 'edit.finish',
-  Enter: 'edit.finish',
+// Studio owns the key catalogue. Keep only the Windows presentation names,
+// keyboard aliases and the binding between command IDs and view actions here.
+const features: Record<string, string> = {
+  importPhotos: 'shell.import',
+  exportSelection: 'export.setup',
+  exportQueue: 'queue.show',
+  copy: 'edit.copy',
+  paste: 'edit.paste',
+  selectivePaste: 'edit.selective',
+  sidebar: 'shell.sidebar',
+  inspector: 'shell.inspector',
+  filmstrip: 'shell.filmstrip',
+  actualPixels: 'preview.detail',
+  histogram: 'shell.histogram',
+  selectAll: 'contact.all',
+  deselect: 'contact.clear',
+  reveal: 'contact.reveal',
+  convert: 'edit.convert',
+  neutralBalance: 'inspector.local.sample',
+  addMask: 'inspector.local.add',
+  savePreset: 'preset.save',
+  batch: 'edit.batch',
+  cancelBatch: 'edit.cancel',
+  compare: 'preview.compare',
+  rotateLeft: 'preview.hud.rotate-left',
+  rotateRight: 'preview.hud.rotate-right',
+  level: 'inspector.frame.line',
+  shortcuts: 'shell.help',
+  settings: 'shell.settings',
+  checkUpdates: 'update.check',
+  undo: 'edit.undo',
+  redo: 'edit.redo',
+  previous: 'preview.hud.previous',
+  next: 'preview.hud.next',
+  first: 'first',
+  last: 'last',
+  favorite: 'contact.favorite',
+  zoom: 'preview.zoom',
+  crop: 'inspector.frame.crop',
+  heal: 'heal.brush',
+  cropOrientation: 'inspector.frame.orientation',
+  brushSmaller: 'smaller',
+  brushLarger: 'larger',
+  trash: 'contact.trash',
+  removeSpot: 'heal.delete',
+  finishEditing: 'edit.finish',
+  split: 'inspector.frame.split',
+  reset: 'edit.reset',
+  restore: 'contact.restore',
+  exportPreset: 'preset.export',
+  importPresets: 'preset.import',
+  deletePreset: 'preset.delete',
+  renamePreset: 'preset.rename',
+  reanalyze: 'inspector.frame.reanalyze',
+  editAperture: 'inspector.frame.manual',
+  automaticAperture: 'inspector.frame.auto',
+  flip: 'preview.hud.flip',
+  emptyTrash: 'library.empty',
 }
+const commandIDs = new Map(Object.entries(features).map(([id, feature]) => [feature, id]))
+const keyNames: Record<string, string> = {
+  left: 'ArrowLeft',
+  right: 'ArrowRight',
+  home: 'Home',
+  end: 'End',
+  escape: 'Escape',
+  return: 'Enter',
+  delete: 'Delete',
+}
+export const shortcuts: Record<string, string> = {}
+for (const { key, modifiers, id } of shortcutSpecs) {
+  const chord =
+    (modifiers & 1 ? 'Ctrl+' : '') +
+    (modifiers & 12 ? 'Alt+' : '') +
+    (modifiers & 2 ? 'Shift+' : '') +
+    (keyNames[key] ?? key)
+  const name = id.startsWith('rate.')
+    ? 'rating' + id.slice(5)
+    : id.startsWith('label.')
+      ? 'label' + id.slice(6)
+      : modifiers & 2 && ['previous', 'next', 'first', 'last'].includes(id)
+        ? id + 'Range'
+        : features[id]
+  if (!name) throw Error('No action for ' + id)
+  shortcuts[chord] = name
+}
+Object.assign(shortcuts, {
+  'Ctrl+k': 'palette',
+  'Ctrl+y': 'edit.redo',
+  Backspace: shortcuts.Delete,
+  'Ctrl+Backspace': shortcuts['Ctrl+Delete'],
+})
 export const menuGroups: Record<string, string[]> = {
   file: ['shell.import', 'export.setup', 'queue.show', 'protection.recover', 'shell.settings'],
   edit: [
@@ -209,6 +237,15 @@ export function can(name: string) {
     busy = !!state.batch,
     trash = state.selectedSection === 'trash',
     editable = !!a && !busy && !trash && !state.missingOriginals.includes(a.id)
+  const id = commandIDs.get(name)
+  // Spatial tools and their Enter/Delete routing belong to the active canvas.
+  if (
+    state.enabledCommands &&
+    id &&
+    !['finishEditing', 'removeSpot', 'cropOrientation', 'brushSmaller', 'brushLarger'].includes(id) &&
+    !state.enabledCommands.includes(id)
+  )
+    return false
   const custom = state.developmentPresets.some(
     (p) => p.id === state.activeDevelopmentPresetID && !p.isBuiltIn,
   )
@@ -278,7 +315,7 @@ export function can(name: string) {
     case 'inspector.frame.split':
       return editable && !a?.sourceAssetID
     case 'inspector.local.add':
-      return editable && !!a?.isConverted && (a.adjustments.localAdjustments?.length ?? 0) < 8
+      return editable && !!a?.isConverted && (a.adjustments.localAdjustments?.length ?? 0) < maskLimit
     case 'inspector.frame.clear':
     case 'inspector.frame.orientation':
     case 'inspector.local.sample':
@@ -322,7 +359,7 @@ export function rollAction(name: string, r: FilmRoll) {
       exportSetup(r.assets)
       break
     case 'library.rename':
-      confirmAction(t(name), (v) => update('rename', v), undefined, r.name)
+      studioPrompt(t(name), (v) => update('rename', v), undefined, r.name)
       break
     case 'library.relink':
       pick('folder', (v) => update('relink', v))
@@ -333,23 +370,24 @@ export function rollAction(name: string, r: FilmRoll) {
       break
     }
     case 'library.remove':
-      confirmAction(t(name), () => update('remove'), t('removeRoll', r.name))
+      studioPrompt(t(name), () => update('remove'), t('removeRoll', r.name))
       break
     case 'inspector.frame.flat':
     case 'inspector.frame.replace':
       pick('flat', (v) => update('flat', v))
       break
     case 'inspector.frame.remove':
-      confirmAction(t(name), () => update('clear'), t('safe'))
+      studioPrompt(t(name), () => update('clear'), t('safe'))
       break
   }
 }
 export function cropFor(a: FilmAsset, aspect: CropAspectPreset, portrait = false): FrameCrop {
   const ap = a.filmAnalysis?.manualAperture ?? a.filmAnalysis?.aperture ?? frame,
     m = get().state.metadata[a.id]
-  const source = (m.pixelWidth * ap.width) / (m.pixelHeight * ap.height)
+  const {cropWidth, cropHeight} = get().state
+  const source = cropWidth && cropHeight ? cropWidth / cropHeight : (m.pixelWidth * ap.width) / (m.pixelHeight * ap.height)
   let ratio = ratios[aspect] || source
-  if (portrait !== !!((a.adjustments.rotationQuarterTurns ?? 0) % 2)) ratio = 1 / ratio
+  if (portrait !== (!cropWidth && !!((a.adjustments.rotationQuarterTurns ?? 0) % 2))) ratio = 1 / ratio
   const width = aspect === 'free' ? 1 : Math.min(1, ratio / source),
     height = aspect === 'free' ? 1 : Math.min(1, source / ratio)
   return {
@@ -405,7 +443,11 @@ export function execute(name: string, keyboard = false) {
         ? ids.length - 1
         : index + (name.includes('previous') ? -1 : 1)
     if (ids[i])
-      void command({ type: 'select', id: ids[i], mode: name.endsWith('Range') ? 'range' : 'single' })
+      void command({
+        type: 'select',
+        id: ids[i],
+        mode: name.endsWith('Range') ? 'range' : 'single',
+      })
     return
   }
   switch (name) {
@@ -447,7 +489,9 @@ export function execute(name: string, keyboard = false) {
       return reveal(a.url)
     case 'contact.favorite':
       return mark(
-        { isFavorite: !state.selectedAssetIDs.every((id) => s.assets.get(id)?.isFavorite) },
+        {
+          isFavorite: !state.selectedAssetIDs.every((id) => s.assets.get(id)?.isFavorite),
+        },
         keyboard,
       )
     case 'contact.trash':
@@ -455,7 +499,7 @@ export function execute(name: string, keyboard = false) {
     case 'contact.restore':
       return simple('restore')
     case 'library.empty':
-      return confirmAction(t(name), () => simple('empty'), t('safe'))
+      return studioPrompt(t(name), () => simple('empty'), t('safe'))
     case 'library.relink':
       return rollAction(name, currentRoll(s)!)
     case 'edit.finish':
@@ -498,7 +542,7 @@ export function execute(name: string, keyboard = false) {
     case 'preview.detail':
       return ui({ zoomRequest: { type: 'actual' } })
     case 'preset.save':
-      return confirmAction(
+      return studioPrompt(
         t(name),
         (v) => command({ type: 'preset', action: 'save', name: v }),
         t('presetHint'),
@@ -509,31 +553,59 @@ export function execute(name: string, keyboard = false) {
     case 'preset.import':
       return pick('preset', (v) => command({ type: 'preset', action: 'import', name: v }))
     case 'preset.rename':
-      return confirmAction(
+      return studioPrompt(
         t(name),
-        (v) => command({ type: 'preset', action: 'rename', id: preset?.id, name: v }),
+        (v) =>
+          command({
+            type: 'preset',
+            action: 'rename',
+            id: preset?.id,
+            name: v,
+          }),
         undefined,
         preset?.name,
       )
     case 'preset.update':
     case 'preset.delete':
-      return confirmAction(
+      return (name === 'preset.update' ? confirmAction : studioPrompt)(
         t(name),
         () =>
-          command({ type: 'preset', action: name === 'preset.update' ? 'update' : 'delete', id: preset?.id }),
+          command({
+            type: 'preset',
+            action: name === 'preset.update' ? 'update' : 'delete',
+            id: preset?.id,
+          }),
         preset?.name,
       )
     case 'inspector.local.add': {
       const items = d.localAdjustments ?? []
       const mask: RadialLocalAdjustment = {
-        id: crypto.randomUUID(),
+        id: crypto.randomUUID().toUpperCase(),
         name: t('mask', items.length + 1),
         isEnabled: true,
-        mask: { center: { x: 0.5, y: 0.5 }, radiusX: 0.24, radiusY: 0.32, feather: 0.55 },
-        tone: { exposure: 0, contrast: 0, saturation: 0, temperature: 0, tint: 0, exposureModel: 'linearV1' },
+        mask: {
+          center: { x: 0.5, y: 0.5 },
+          radiusX: 0.24,
+          radiusY: 0.32,
+          feather: 0.55,
+        },
+        tone: {
+          exposure: 0,
+          contrast: 0,
+          saturation: 0,
+          temperature: 0,
+          tint: 0,
+          exposureModel: 'linearV1',
+        },
       }
       adjust({ localAdjustments: [...items, mask] })
-      return ui({ tool: 'radialMask', mask: mask.id, tab: 'local', inspector: true, compare: false })
+      return ui({
+        tool: 'radialMask',
+        mask: mask.id,
+        tab: 'local',
+        inspector: true,
+        compare: false,
+      })
     }
     case 'inspector.local.sample':
       return tool('neutralWhiteBalance', 'local')
@@ -556,23 +628,39 @@ export function execute(name: string, keyboard = false) {
     case 'inspector.frame.clear':
       return adjust({ crop: undefined })
     case 'inspector.frame.orientation':
-      return adjust({ crop: cropFor(a, d.crop?.aspect ?? 'original', d.crop?.orientation !== 'portrait') })
+      return adjust({
+        crop: cropFor(a, d.crop?.aspect ?? 'original', d.crop?.orientation !== 'portrait'),
+      })
     case 'inspector.frame.line':
       return tool('straightenLine', 'frame')
     case 'inspector.frame.reset':
-      return adjust({ straightenDegrees: 0, keystoneHorizontal: 0, keystoneVertical: 0 })
+      return adjust({
+        straightenDegrees: 0,
+        keystoneHorizontal: 0,
+        keystoneVertical: 0,
+      })
     case 'inspector.frame.split':
-      return sheet('split')
+      return state.enabledCommands ? void command({ type: 'analyzeStrip' }) : sheet('split')
     case 'heal.brush':
       return tool('healSpots', 'local')
     case 'heal.detect':
     case 'heal.infrared':
-      ui({ tool: 'healSpots', tab: 'local', inspector: true, compare: false, spot: undefined })
+      ui({
+        tool: 'healSpots',
+        tab: 'local',
+        inspector: true,
+        compare: false,
+        spot: undefined,
+      })
       return void command({ type: 'detect', sensitivity: s.sensitivity })
     case 'heal.delete':
-      return adjust({ healSpots: d.healSpots?.filter((h) => h.id !== s.spot) })
+      if (s.spot && d.healSpots?.some((h) => h.id === s.spot)) void command({ type: 'heal', assetID: a.id, action: 'remove', id: s.spot })
+      return
     case 'smaller':
     case 'larger':
-      return ui({ brush: clamp(s.brush * (name === 'larger' ? 1.2 : 1 / 1.2), 0.001, 0.08) })
+      return command({
+        type: 'preferences',
+        values: { brush: clamp(s.brush * (name === 'larger' ? 1.2 : 1 / 1.2), ranges.brush[0], ranges.brush[1]) },
+      })
   }
 }

@@ -1,0 +1,214 @@
+import { chromium, expect, test, type Browser, type Page } from '@playwright/test'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { createServer } from 'node:net'
+import { join, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { setTimeout as delay } from 'node:timers/promises'
+import { click, feature } from '../e2e/helpers'
+
+export const windows = process.platform === 'win32'
+export const project = resolve('..')
+declare global {
+  interface Window {
+    observedFeatures: Set<string>
+  }
+}
+export function sandbox() {
+  const root = mkdtempSync(join(process.env.JNL_TEST_ROOT || tmpdir(), 'jnl-real-'))
+  mkdirSync(join(root, 'exports'))
+  return root
+}
+
+// A bordered colour negative with a continuous density ramp in both axes.
+// Use four-pixel-aligned rows to avoid BMP scan-line padding.
+export function negative(root: string, width = 1200, height = 800) {
+  const image = Buffer.alloc(54 + width * height * 3)
+  image.write('BM')
+  for (const [offset, value] of [
+    [2, image.length],
+    [10, 54],
+    [14, 40],
+    [18, width],
+    [22, height],
+    [26, 1],
+    [28, 24],
+  ])
+    image.writeUInt32LE(value, offset)
+  let i = 54
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const v = x / width,
+        u = y / height
+      const k = Math.min(u, v, 1 - u, 1 - v) < 0.05 ? 1 : 0.06 + 0.8 * (v * 0.65 + u * 0.35)
+      image[i++] = 100 * k
+      image[i++] = 160 * k
+      image[i++] = 242 * k
+    }
+  }
+  const file = join(root, '01-negative.bmp')
+  writeFileSync(file, image)
+  return file
+}
+
+async function freePort() {
+  const server = createServer().listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const address = server.address()
+  server.close()
+  await once(server, 'close')
+  if (!address || typeof address === 'string') throw Error('No loopback port')
+  return address.port
+}
+
+export async function run(
+  root: string,
+  imports: string[][],
+  body: (page: Page) => Promise<void>,
+  files: string[] = [],
+  provider?: 'infrared' | 'updates',
+) {
+  const port = await freePort()
+  const executable = join(
+    project,
+    '.build',
+    windows ? 'windows/stage/JiGuangNegativeLabWindows.exe' : 'release/jnl-devhost',
+  )
+  const child = spawn(executable, [windows ? '--devtools' : String(port), ...files], {
+    env: {
+      ...process.env,
+      JNL_LIBRARY_PATH: join(root, 'library.json'),
+      JNL_PRESETS_PATH: join(root, 'presets.json'),
+      JNL_FILM_STRIP_TEMPLATES_PATH: join(root, 'templates.json'),
+      JNL_COLOR_LOOKS_PATH: join(root, 'looks.json'),
+      JNL_EXPORT_QUEUE_PATH: join(root, 'queue.json'),
+      JNL_EXPORT_DESTINATION_PATH: join(root, 'exports'),
+      JNL_DEFAULTS_SUITE: 'jnl.real.' + root.split('jnl-real-').at(-1),
+      JNL_E2E: '1',
+      JNL_E2E_PROVIDER: provider,
+      JNL_E2E_PORT: String(port),
+      JNL_E2E_PICKERS: JSON.stringify({
+        import: imports,
+        cube: [[join(root, 'proof.cube')]],
+        flat: [[join(root, 'light.bmp')]],
+        folder: [[join(root, 'exports')]],
+      }),
+      WEBVIEW2_USER_DATA_FOLDER: join(root, 'webview-' + port),
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:
+        '--remote-debugging-port=' +
+        port +
+        ' --remote-debugging-address=127.0.0.1 --disable-backgrounding-occluded-windows',
+    },
+  })
+  let log = '',
+    browser: Browser | undefined,
+    page: Page | undefined
+  const errors: string[] = []
+  child.stdout.on('data', (data) => (log += data))
+  child.stderr.on('data', (data) => (log += data))
+  const ended = once(child, 'exit')
+  try {
+    for (let i = 0; i < 250; ++i) {
+      if (child.exitCode !== null) throw Error('Studio exited with ' + child.exitCode)
+      if (
+        windows
+          ? await fetch('http://127.0.0.1:' + port + '/json/version').then(
+              (r) => r.ok,
+              () => false,
+            )
+          : log.includes('/bridge')
+      )
+        break
+      await delay(100)
+    }
+    if (windows) {
+      browser = await chromium.connectOverCDP('http://127.0.0.1:' + port)
+      const context = browser.contexts()[0]
+      page = context.pages()[0] ?? (await context.waitForEvent('page', { timeout: 10000 }))
+    } else {
+      browser = await chromium.launch({ headless: true })
+      page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+    }
+    page.setDefaultTimeout(10000)
+    page.on('pageerror', (error) => errors.push(error.stack ?? error.message))
+    // Observe even a transient busy state during a fast local export.
+    const coverage = !windows && process.env.JNL_FEATURE_COVERAGE === '1'
+    if (coverage || provider === 'updates') {
+      await page.addInitScript(() => {
+        const seen = (window.observedFeatures = new Set<string>())
+        const visit = (el: Element) => {
+          const feature = el.getAttribute('data-feature')
+          if (feature) seen.add(feature)
+        }
+        new MutationObserver((changes) => {
+          for (const change of changes) {
+            if (change.type === 'attributes' && change.target instanceof Element) visit(change.target)
+            for (const el of change.addedNodes) {
+              if (!(el instanceof Element)) continue
+              visit(el)
+              el.querySelectorAll('[data-feature]').forEach(visit)
+            }
+          }
+        }).observe(document, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          attributeFilter: ['data-feature'],
+        })
+      })
+    }
+    if (!windows) await page.goto('http://127.0.0.1:4297/?port=' + port)
+    await expect(feature(page, 'workspace.search')).toBeVisible()
+    // The first paint can precede installation of workspace shortcuts.
+    // Windows acknowledges ui.ready with host.themeChanged.
+    await expect(page.locator('html')).toHaveAttribute('data-mode', /.+/)
+    if (windows) await expect(page.locator('html')).toHaveAttribute('data-motion', /^(on|off)$/)
+    await body(page)
+    if (coverage) {
+      const features = await page.evaluate(() => [...window.observedFeatures])
+      await test.info().attach('features', {
+        body: JSON.stringify(features),
+        contentType: 'application/json',
+      })
+    }
+    expect(errors).toEqual([])
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    await feature(page, 'shell.menu').getByRole('button').first().click()
+    await click(page, 'shell.quit')
+    if (windows) {
+      await expect.poll(() => child.exitCode).toBe(0)
+    } else {
+      await page.close()
+      await delay(200)
+    }
+  } catch (e) {
+    console.error({
+      root,
+      log,
+      errors,
+      text: await page
+        ?.locator('body')
+        .innerText({ timeout: 1000 })
+        .then(
+          (s) => s.slice(-850),
+          () => undefined,
+        ),
+    })
+    throw e
+  } finally {
+    if (child.exitCode === null) child.kill()
+    await ended
+    await browser?.close()
+  }
+}
+
+export async function convert(page: Page) {
+  await page.keyboard.press('Control+i')
+  await expect(feature(page, 'preview.status')).toContainText('01-negative')
+  await expect(feature(page, 'preview.loading')).toHaveCount(0)
+  const status = await feature(page, 'preview.status').innerText()
+  await page.keyboard.press('Control+n')
+  await expect(feature(page, 'preview.status')).not.toHaveText(status)
+  await expect(feature(page, 'preview.loading')).toHaveCount(0)
+}

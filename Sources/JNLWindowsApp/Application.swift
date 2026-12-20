@@ -1,5 +1,6 @@
 import CJNLWindowsShell
 import Foundation
+import Dispatch
 import JNLWindowsBridge
 
 private func encode(_ object: Any) throws -> String {
@@ -24,6 +25,27 @@ private final class SharedBuffer {
 }
 
 final class WindowsHost {
+    private let session = WindowsStudio()
+    private var answers: [String: [[String]]]?
+
+    func pickPaths(kind: String, name: String) throws -> [String] {
+        if answers != nil {
+            guard var list = answers?[kind], !list.isEmpty else {
+                throw BridgeError("test_picker", "Missing picker answer for \(kind)")
+            }
+            let result = list.removeFirst()
+            answers?[kind] = list
+            return result
+        }
+        return try pick(kind: kind, name: name)
+    }
+
+    private func call(_ method: String, _ params: Object) throws -> Any {
+        if method == "host.pick", let kind = params["kind"] as? String, answers != nil {
+            return try pickPaths(kind: kind, name: "")
+        }
+        return try hostCall(method, params)
+    }
     private var pending: [String] = []
     private var ready = false
     private var fallback = PixelTransfers()
@@ -37,7 +59,16 @@ final class WindowsHost {
     private var completed = false
     private(set) var report: Object = [:]
 
-    init(mode: Int32) { self.mode = mode }
+    init(mode: Int32) {
+        self.mode = mode
+        let env = ProcessInfo.processInfo.environment
+        if env["JNL_E2E"] == "1", env["JNL_DEFAULTS_SUITE"] != nil {
+            answers = [:]
+            if let json = env["JNL_E2E_PICKERS"] {
+                answers = (try? JSONDecoder().decode([String: [[String]]].self, from: Data(json.utf8))) ?? [:]
+            }
+        }
+    }
 
     private func post(_ object: Object) throws {
         try check(jnl_post(try encode(object).wide), "PostWebMessageAsJson")
@@ -109,12 +140,24 @@ final class WindowsHost {
             case "page":
                 diagnostic = text.contains("jnl-bridge-test.html")
                 report["page"] = text
+            case "drain": try session.window.drain(self)
             case "reset":
+                Task { @MainActor [session] in session.disconnect() }
                 ready = false
                 fallback = PixelTransfers()
             case "message":
+                let data = Data(text.utf8)
+                if mode == 0, let envelope = try? JSONSerialization.jsonObject(with: data) as? Object,
+                   (envelope["method"] as? String)?.hasPrefix("studio.") == true {
+                    let shared = jnl_can_share() != 0
+                    let root = try nativeText { jnl_path(3, $0) }
+                    Task { @MainActor [session, version, runtime] in
+                        await session.receive(data, version: version, runtime: runtime, shared: shared, root: root)
+                    }
+                    return
+                }
                 var incoming: (String, Object)?
-                let response = Router.route(text, studio: studio, host: hostCall, event: { incoming = ($0, $1) })
+                let response = Router.route(text, studio: studio, host: call, event: { incoming = ($0, $1) })
                 if let response { try post(response) }
                 if let (name, payload) = incoming { try handleEvent(name, payload) }
             case "open":
@@ -145,6 +188,11 @@ final class WindowsHost {
 @main
 private enum JNLWindowsApplication {
     static func main() {
+        Thread.detachNewThread { runWindow() }
+        dispatchMain()
+    }
+
+    nonisolated private static func runWindow() {
         var arguments = Array(CommandLine.arguments.dropFirst())
         var devtools = arguments.contains("--devtools")
         #if DEBUG
@@ -173,7 +221,7 @@ private enum JNLWindowsApplication {
         } catch {
             report = ["error": (error as? BridgeError)?.message ?? error.localizedDescription]
         }
-        if mode != 0 {
+        if mode != 0 || ProcessInfo.processInfo.environment["JNL_E2E"] == "1" {
             report["status"] = status == 0 ? "pass" : "fail"
             print((try? encode(report)) ?? #"{"status":"fail"}"#)
         }

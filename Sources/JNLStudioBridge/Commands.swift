@@ -1,0 +1,247 @@
+import Foundation
+import JNLCore
+import JNLStudio
+
+extension StudioBridge {
+    private func run(_ command: StudioCommand, _ source: StudioCommand.Source = .menu) throws {
+        guard store.perform(command, source: source) else {
+            throw StudioError(code: "disabled", message: store.title(for: command, source: source))
+        }
+    }
+
+    func execute(_ name: CommandName, data: Data) async throws {
+        let s = store
+        func read<T: Decodable>(_ type: T.Type) throws -> T {
+            try JSONDecoder().decode(Arguments<T>.self, from: data).params
+        }
+        switch name {
+        case .select:
+            let c = try read(SelectCommand.self)
+            if c.mode == .all { try run(.selectAll) }
+            else if let id = c.id {
+                guard s.filteredAssets.contains(where: { $0.id == id }) else { throw StudioError.invalid }
+                s.selectAssetWithoutWaiting(id, mode: c.mode == .toggle ? .toggle : c.mode == .range ? .range : .single)
+            } else { s.clearSelection() }
+        case .browse:
+            let v = try read(BrowseCommand.self).values
+            if let text = v.searchText { s.searchText = text }
+            if let filter = v.libraryFilter { s.libraryFilter = filter }
+            if let order = v.sortOrder { s.sortOrder = order }
+            if let roll = v.selectedRollID { await s.selectRoll(roll) }
+            else if let section = v.selectedSection { await s.selectSection(section) }
+        case .mark:
+            let c = try read(MarkCommand.self)
+            let advance = c.advance == true && s.selectedAssetCount == 1 && platform.defaults.bool(forKey: AutoAdvance.defaultsKey)
+            let next = advance ? s.nextVisibleAssetID : nil
+            if let value = c.value.colorLabel, FilmColorLabel(rawValue: value) == nil { throw StudioError.invalid }
+            if let rating = c.value.rating { try run(.rate(rating)) }
+            if let value = c.value.colorLabel, let label = FilmColorLabel(rawValue: value), s.selectionColorLabel != label {
+                try run(.label(label))
+            }
+            if let value = c.value.isFavorite, value != s.selectionIsFavorite { try run(.favorite) }
+            if let next, s.filteredAssets.contains(where: { $0.id == next }) { s.selectAssetWithoutWaiting(next) }
+        case .adjust: try edit(read(AdjustCommand.self))
+        case .aperture:
+            let c = try read(ApertureCommand.self)
+            if let rect = c.rect { s.withBridgeGesture(c.group) { s.setManualAperture(rect) } }
+            else { s.restoreAutomaticAperture() }
+        case .convert: try run(.convert)
+        case .reanalyze: try run(.reanalyze)
+        case .reset: try run(.reset)
+        case .undo: try run(.undo)
+        case .redo: try run(.redo)
+        case .copy: try run(.copy)
+        case .trash: try run(.trash)
+        case .restore: try run(.restore)
+        case .empty: try run(.emptyTrash)
+        case .cancelBatch: try run(.cancelBatch)
+        case .syncDensity: s.synchronizeDensityCalibrationToCurrentRoll()
+        case .syncChart: s.synchronizeColorChartToCurrentRoll()
+        case .recommend: s.applySelectedFilmStockRecommendation()
+        case .rotateLeft: try run(.rotateLeft)
+        case .rotateRight: try run(.rotateRight)
+        case .flip: try run(.flip)
+        case .dismissWarning: s.backupStatus.warning = nil
+        case .checkUpdates:
+            guard let updater, updater.canCheck else { throw StudioError.unavailable }
+            update = .checking
+            updateFailure = nil
+            invalidate()
+            defer { invalidate() }
+            do {
+                try await updater.checkWithoutDialogs()
+                update = updater.readyUpdate == nil ? .current : .idle
+            } catch {
+                update = .failed
+                if case StudioUpdateError.installFailed(let detail) = error { updateFailure = detail }
+                else { updateFailure = error.localizedDescription }
+                throw error
+            }
+        case .restartUpdate:
+            guard let updater, updater.readyUpdate != nil else { throw StudioError.unavailable }
+            guard !s.blocksUpdateRestart else {
+                throw StudioError(code: "busy", message: L10n.string(.updateRestartBusy))
+            }
+            if let prompt = s.terminationPrompt() {
+                throw StudioError(code: "save_failed", message: prompt.message)
+            }
+            platform.defaults.synchronize()
+            try updater.restartAfterConfirmation()
+        case .paste:
+            let keys = try read(PasteCommand.self).groups
+            let groups = pasteOptions.filter { keys.contains($0.0) }.reduce(AdjustmentSyncGroups()) { $0.union($1.1) }
+            guard !groups.isEmpty, s.canPasteAdjustments else { throw StudioError.invalid }
+            s.pasteGroups = groups
+            s.pasteAdjustments(groups: groups)
+        case .sample:
+            let c = try read(SampleCommand.self)
+            guard let point = c.points.first, let id = s.selectedAssetID else { throw StudioError.invalid }
+            await s.awaitPreview()
+            guard id == s.selectedAssetID else { throw StudioError.invalid }
+            switch c.mode {
+            case .densityFilmBase, .densityMaximum:
+                if c.mode == .densityFilmBase { s.beginDensityFilmBaseSampling() } else { s.beginDensityMaximumSampling() }
+                await s.awaitPreview()
+                guard s.selectedAssetID == id else { throw StudioError.invalid }
+                s.requestDensityReferenceSample(at: point)
+            case .neutralWhiteBalance:
+                try run(.neutralBalance)
+                s.requestNeutralWhiteBalanceSample(at: point)
+            case .colorChecker:
+                guard c.points.count == 4 else { throw StudioError.invalid }
+                try run(.calibrate)
+                s.colorCheckerCorners = c.points.map { s.previewCoordinateMapper.displayPoint(forSourcePoint: $0) }
+                s.applyColorCheckerCalibration()
+            default: throw StudioError.invalid
+            }
+        case .heal: try heal(read(HealCommand.self))
+        case .level:
+            let c = try read(LevelCommand.self)
+            guard c.assetID == s.selectedAssetID else { throw StudioError.invalid }
+            try run(.level)
+            s.applyStraightenLine(dx: c.dx, dy: c.dy)
+        case .detect:
+            let value = try read(DetectCommand.self).sensitivity
+            s.dustDetectionSensitivity = min(1, max(0, value))
+            try run(.detectDust)
+        case .batch:
+            if let id = try read(BatchCommand.self).rollID { await s.convertRoll(id) }
+            else { try run(.batch) }
+        case .import:
+            let c = try read(ImportCommand.self)
+            guard !c.paths.isEmpty, !s.isBatchRunning else { throw StudioError.invalid }
+            try await s.importURLs(c.paths.map(path), into: c.rollID)
+        case .roll: try await roll(read(RollCommand.self))
+        case .preset, .look, .template: try catalog(name, read(CatalogCommand.self))
+        case .analyzeStrip:
+            stripRevision += 1
+            s.filmStripSplitDraft = nil
+            try run(.split)
+        case .split:
+            let c = try read(SplitCommand.self)
+            guard let draft = s.filmStripSplitDraft, Set(c.ids) == Set(draft.targetSourceAssetIDs),
+                  FilmStripLayout.isUsable(c.frames, axis: c.axis) else { throw StudioError.invalid }
+            s.commitFilmStripFrames(sourceAssetIDs: c.ids, axis: c.axis, frames: c.frames,
+                                     rawCoordinates: draft.previewRAWCoordinates)
+        case .preferences:
+            let v = try read(PreferencesCommand.self).values
+            let d = platform.defaults
+            if let brush = v.brush { s.healBrushRadius = brush }
+            if let sensitivity = v.sensitivity { s.dustDetectionSensitivity = min(1, max(0, sensitivity)) }
+            if let value = v.appearance { d.set(value.rawValue, forKey: "JNLAppearance") }
+            if let value = v.autoAdvance { d.set(value, forKey: AutoAdvance.defaultsKey) }
+            if let value = v.showsFilmstrip { d.set(value, forKey: "JNLShowsFilmstrip") }
+            if let value = v.showHistogram { d.set(value, forKey: "JNLShowHistogram"); s.showHistogram = value }
+            if let value = v.previewQuality {
+                d.set(value.rawValue, forKey: PreviewQuality.defaultsKey)
+                s.previewQualityDidChange()
+            }
+            invalidate()
+        case .export:
+            let c = try read(ExportCommand.self)
+            let assets = c.ids.compactMap(s.asset(id:))
+            guard assets.count == c.ids.count, assets.allSatisfy({ $0.isConverted && $0.trashedAt == nil && !s.isSourceMissing($0) })
+            else { throw StudioError.invalid }
+            if let reason = s.exportQueueWriteProtection { throw StudioError(code: "readonly", message: reason) }
+            s.exportDestinationFolder = try path(c.folder)
+            s.exportRecipe = c.recipe.normalized
+            if !assets.isEmpty { s.exportDraftAssets = assets; s.enqueueExportDraft() }
+        case .queue:
+            let c = try read(QueueCommand.self)
+            switch c.action {
+            case .cancel: if let id = c.id { s.cancelExportJob(id) } else { s.cancelPendingExports() }
+            case .retry:
+                guard let id = c.id else { throw StudioError.invalid }
+                s.retryExportJob(id)
+            case .clear: s.clearFinishedExports()
+            case .resume: s.resumeExportQueue()
+            }
+        case .recover:
+            switch try read(RecoverCommand.self).mode {
+            case .new: s.startNewLibraryAfterLoadFailure()
+            case .backup: s.restoreLibraryFromBackup()
+            case .readonly: s.keepLibraryReadOnly()
+            }
+        }
+    }
+
+    private func path(_ text: String?) throws -> URL {
+        guard let text, !text.isEmpty, !text.utf8.contains(0) else { throw StudioError.invalid }
+        if text.hasPrefix("file:"), let url = URL(string: text), url.isFileURL { return url }
+        return URL(fileURLWithPath: text)
+    }
+
+    private func roll(_ c: RollCommand) async throws {
+        let s = store
+        guard s.rolls.contains(where: { $0.id == c.id }) else { throw StudioError.invalid }
+        switch c.action {
+        case .rename: try run(.renameRoll, .roll(c.id))
+        case .remove: try run(.removeRoll, .roll(c.id))
+        case .relink: try await s.relinkRoll(c.id, to: path(c.value))
+        case .camera, .ignore: try run(.rawPolicy(c.action == .camera ? .camera : .ignore), .roll(c.id))
+        default:
+            guard c.id == s.selectedAssetRoll?.id else { throw StudioError.invalid }
+            switch c.action {
+            case .stock:
+                if c.value == "" { try run(.chooseStock(nil)) }
+                else if let profile = StudioOptions.filmStocks.first(where: { $0.name == c.value }) {
+                    try run(.chooseStock(profile.id))
+                } else { throw StudioError.invalid }
+            case .flat: try s.importFlatFieldWithPanel(reference: path(c.value))
+            case .disable, .enable: s.setFlatFieldEnabled(c.action == .enable)
+            case .clear: s.removeFlatFieldWithConfirmation()
+            default: throw StudioError.invalid
+            }
+        }
+    }
+
+    private func catalog(_ type: CommandName, _ c: CatalogCommand) throws {
+        let s = store
+        switch (type, c.action) {
+        case (.preset, .apply):
+            guard let id = c.id else { throw StudioError.invalid }
+            try run(.applyPreset(id))
+        case (.preset, .save): try run(.savePreset)
+        case (.preset, .rename): try run(.renamePreset)
+        case (.preset, .delete): try run(.deletePreset)
+        case (.preset, .import): try s.importDevelopmentPresets(from: [path(c.name)])
+        case (.preset, .export): try run(.exportPreset)
+        case (.preset, .update):
+            guard let preset = s.customDevelopmentPresets.first(where: { $0.id == c.id }),
+                  let asset = s.selectedAsset else { throw StudioError.invalid }
+            s.activeDevelopmentPresetID = try s.saveDevelopmentPreset(named: preset.name, adjustments: asset.adjustments)?.id
+        case (.look, .apply): try run(.applyLook(c.id))
+        case (.look, .import): try s.importColorLooks(from: [path(c.name)])
+        case (.look, .delete):
+            guard let id = c.id, id == s.activeColorLook?.id else { throw StudioError.invalid }
+            s.deleteActiveColorLookWithConfirmation()
+        case (.template, .save):
+            guard let layout = c.layout else { throw StudioError.invalid }
+            s.saveFilmStripTemplateWithPrompt(axis: layout.axis, frames: layout.frames) { _ in }
+        case (.template, .delete):
+            guard let id = c.id else { throw StudioError.invalid }
+            try run(.deleteTemplate(id))
+        default: throw StudioError.invalid
+        }
+    }
+}

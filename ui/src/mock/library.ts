@@ -1,4 +1,4 @@
-import { equalFrames } from '../bridge/generated/helpers'
+import { equalFrames } from '../bridge/helpers'
 import { t } from '../i18n'
 import { defaults, recipe, frame, stocks, standard } from '../bridge/generated/spec'
 import type {
@@ -71,6 +71,9 @@ export function metadata(assets: FilmAsset[]): Record<string, ImageMetadata> {
     assets.map((a) => [
       a.id,
       {
+        sourceOrientation: 1,
+        orientedPixelWidth: a.originalFileInfo!.width,
+        orientedPixelHeight: a.originalFileInfo!.height,
         pixelWidth: a.originalFileInfo!.width,
         pixelHeight: a.originalFileInfo!.height,
         camera: 'Nikon Z 7II',
@@ -96,9 +99,6 @@ export function look(name: string): ColorLook {
       size: 2,
       domainMin: rgb(0, 0, 0),
       domainMax: rgb(1, 1, 1),
-      values: Array.from({ length: 8 }, (_, n) =>
-        rgb((n & 1) * 0.96 + 0.04, ((n >> 1) & 1) * 0.93, ((n >> 2) & 1) * 0.9),
-      ),
     },
   }
 }
@@ -119,7 +119,7 @@ export function strips(assets: FilmAsset[]): StudioState['stripAnalyses'] {
   return Object.fromEntries(
     assets
       .filter((a) => scene(a.filename) === 7)
-      .map((a) => [a.id, { axis: 'horizontal', frames: equalFrames(6), confidence: 0.94 }]),
+      .map((a) => [a.id, { version: 1, axis: 'horizontal', frames: equalFrames(6), confidence: 0.94 }]),
   )
 }
 export function makeLibrary(q: URLSearchParams): StudioState {
@@ -178,6 +178,8 @@ export function makeLibrary(q: URLSearchParams): StudioState {
   )
   if (first && q.has('missingLUT')) first.adjustments = { ...defaults, colorLookID: id() }
   return {
+    bridgeVersion: 1,
+    revision: 0,
     rolls,
     density: density(assets),
     stripAnalyses: strips(assets),

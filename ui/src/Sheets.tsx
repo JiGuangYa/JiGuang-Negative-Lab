@@ -12,12 +12,12 @@ import {
 import { useState } from 'react'
 import { B, Check, Slider, Pick, Sheet, Tabs, Badge } from './design/Controls'
 import { t } from './i18n'
-import { sheet, client, command, useUI, get, ui, fail, confirmAction, current } from './store'
-import { standard, groups, recipe, sizes, ranges } from './bridge/generated/spec'
+import { sheet, command, useUI, get, ui, confirmAction, current } from './store'
+import { standard, groups, recipe, sizes, ranges, formats, spaces, depths, tokens } from './bridge/generated/spec'
 import { execute, allCommands, can, keyTitle, shortcuts, pick, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
 import { Split } from './Split'
-import { filename, appendToken } from './bridge/generated/helpers'
+import { filename, appendToken } from './bridge/helpers'
 import type { ExportRecipe, Preferences } from './bridge/generated/studio'
 import s from './Sheets.module.css'
 const close = () => sheet()
@@ -74,21 +74,21 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         <Pick
           data-feature="export.format"
           value={d.format}
-          options={['jpeg', 'tiff'] as const}
+          options={formats}
           change={(format) => update({ format, bitDepth: format === 'jpeg' ? 8 : d.bitDepth })}
         />
         <Pick
           data-feature="export.depth"
           value={String(d.bitDepth)}
           disabled={d.format === 'jpeg'}
-          options={['8', '16']}
+          options={depths.map(String)}
           format={(v) => t('bitDepth', v)}
           change={(v) => update({ bitDepth: v === '8' ? 8 : 16 })}
         />
         <Pick
           data-feature="export.colorspace"
           value={d.colorSpace}
-          options={['sRGB', 'displayP3', 'adobeRGB1998'] as const}
+          options={spaces}
           change={(colorSpace) => update({ colorSpace })}
         />
         <Pick
@@ -136,7 +136,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         />
       </label>
       <div className="wrap" data-feature="export.tokens">
-        {['name', 'roll', 'stock', 'seq', 'date', 'rating'].map((k) => (
+        {tokens.map((k) => (
           <B
             key={k}
             title={'{' + k + '}'}
@@ -523,7 +523,7 @@ function Recover() {
   )
 }
 function Restart() {
-  const busy = useUI((s) => !!s.state.batch || activeJobs())
+  const busy = useUI((s) => s.state.restartBlocked ?? (!!s.state.batch || activeJobs()))
   return (
     <Sheet
       title={t('update.restart')}
@@ -535,7 +535,7 @@ function Restart() {
             disabled={busy}
             label={t('update.restart')}
             onClick={() => {
-              void client.invoke('host.restart', {}).catch(fail)
+              void command({ type: 'restartUpdate' })
               close()
             }}
           />
@@ -594,10 +594,10 @@ export function Prompt() {
   const prompt = useUI((s) => s.prompt),
     [text, set] = useState(prompt?.name ?? '')
   if (!prompt) return null
-  const dismiss = () => ui({ prompt: undefined })
+  const dismiss = () => { ui({ prompt: undefined }); prompt.cancel?.() }
   const submit = () => {
     if (prompt.name !== undefined && !text.trim()) return
-    dismiss()
+    ui({ prompt: undefined })
     prompt.accept(text.trim())
   }
   return (
@@ -611,10 +611,10 @@ export function Prompt() {
           <B
             primary
             disabled={prompt.name !== undefined && !text.trim()}
-            label={t('confirm')}
+            label={prompt.confirmLabel || t('confirm')}
             onClick={submit}
           />
-          <B label={t('cancel')} onClick={dismiss} />
+          <B label={prompt.cancelLabel || t('cancel')} onClick={dismiss} />
         </>
       }
     >

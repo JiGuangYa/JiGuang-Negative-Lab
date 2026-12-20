@@ -79,6 +79,23 @@ private final class UpdateHost: StudioUpdateHost {
 
 @MainActor
 struct UpdateControllerTests {
+    @Test func webChecksPropagateFailuresAndLeaveConfirmationToTheBrowser() async throws {
+        let host = try UpdateHost()
+        let controller = host.controller()
+        host.malformed = true
+        await #expect(throws: StudioUpdateError.self) { try await controller.checkWithoutDialogs() }
+        #expect(controller.canCheck && controller.readyUpdate == nil)
+        host.malformed = false
+        try await controller.checkWithoutDialogs()
+        #expect(controller.readyUpdate?.manifest.version == "1.2.0")
+        controller.isBusy = { true }
+        try controller.restartAfterConfirmation()
+        #expect(host.events.isEmpty)
+        controller.isBusy = { false }
+        try controller.restartAfterConfirmation()
+        #expect(host.events == ["install", "restart"])
+    }
+
     @Test func schedulingAndBuildPolicy() async throws {
         let host = try UpdateHost()
         let disabled = host.controller(build: nil)

@@ -133,25 +133,31 @@ package final class UpdateController {
     }
 
     package func restartToUpdate() {
-        guard let update = readyUpdate, !isBusy() else { return }
         do {
-            switch host.readiness(of: update) {
-            case .installable:
-                try host.install(update, elevated: needsPassword)
-            case .superseded:
-                // A newer build is already in place; just reopen it.
-                discardStagedUpdate(update)
-            case .damaged:
-                discardStagedUpdate(update)
-                throw StudioUpdateError.invalidArchive
-            }
-            readyUpdate = nil
-            try host.relaunch()
+            try restartAfterConfirmation()
         } catch is CancellationError {
             return
         } catch {
             host.showFailure(error)
         }
+    }
+
+    /// The web host presents its own confirmation and reports failures through
+    /// the bridge. Recheck readiness after the asynchronous confirmation.
+    package func restartAfterConfirmation() throws {
+        guard let update = readyUpdate, !isBusy() else { return }
+        switch host.readiness(of: update) {
+        case .installable:
+            try host.install(update, elevated: needsPassword)
+        case .superseded:
+            // A newer build is already in place; just reopen it.
+            discardStagedUpdate(update)
+        case .damaged:
+            discardStagedUpdate(update)
+            throw StudioUpdateError.invalidArchive
+        }
+        readyUpdate = nil
+        try host.relaunch()
     }
 
     /// Quitting installs a ready update unless that would ask for a password
@@ -179,46 +185,55 @@ package final class UpdateController {
         defer { isChecking = false }
 
         do {
-            let manifest = try await fetchManifest()
-            let newestBuild = max(currentBuild, readyUpdate?.manifest.build ?? 0)
-            guard manifest.build > newestBuild, manifest.runsOnThisSystem else {
-                if userInitiated {
-                    if let readyUpdate {
-                        offerRestart(for: readyUpdate)
-                    } else {
-                        host.showUpToDate(version: currentVersion)
-                    }
-                }
-                return
-            }
-            guard host.canUpdate else {
-                if userInitiated {
-                    host.showMoveToApplications()
-                }
-                return
-            }
-
-            let archive = try await download(manifest)
-            let directory = updatesDirectory.appendingPathComponent(String(manifest.build), isDirectory: true)
-            let host = host
-            let verifier = verifier
-            let update = try await Task.detached(priority: .utility) {
-                defer { try? FileManager.default.removeItem(at: archive) }
-                let verified = try VerifiedUpdateArchive(url: archive, manifest: manifest, verifier: verifier)
-                return try host.stage(verified, into: directory, currentBuild: currentBuild)
-            }.value
-            if let previous = readyUpdate {
-                try? FileManager.default.removeItem(at: previous.bundleURL.deletingLastPathComponent())
-            }
-            readyUpdate = update
-            isBannerDismissed = false
-            if userInitiated {
-                offerRestart(for: update)
-            }
+            try await fetchAndStage(currentBuild: currentBuild, userInitiated: userInitiated)
         } catch {
+            if userInitiated { host.showFailure(error) }
+        }
+    }
+
+    /// Same policy as the automatic check, with errors returned to the
+    /// calling UI and no calls to the platform's modal presentation methods.
+    package func checkWithoutDialogs() async throws {
+        guard canCheck, let currentBuild else { throw CocoaError(.featureUnsupported) }
+        isChecking = true
+        defer { isChecking = false }
+        try await fetchAndStage(currentBuild: currentBuild, userInitiated: false)
+    }
+
+    private func fetchAndStage(currentBuild: Int, userInitiated: Bool) async throws {
+        let manifest = try await fetchManifest()
+        let newestBuild = max(currentBuild, readyUpdate?.manifest.build ?? 0)
+        guard manifest.build > newestBuild, manifest.runsOnThisSystem else {
             if userInitiated {
-                host.showFailure(error)
+                if let readyUpdate {
+                    offerRestart(for: readyUpdate)
+                } else {
+                    host.showUpToDate(version: currentVersion)
+                }
             }
+            return
+        }
+        guard host.canUpdate else {
+            guard userInitiated else { throw CocoaError(.featureUnsupported) }
+            host.showMoveToApplications()
+            return
+        }
+        let archive = try await download(manifest)
+        let directory = updatesDirectory.appendingPathComponent(String(manifest.build), isDirectory: true)
+        let host = host
+        let verifier = verifier
+        let update = try await Task.detached(priority: .utility) {
+            defer { try? FileManager.default.removeItem(at: archive) }
+            let verified = try VerifiedUpdateArchive(url: archive, manifest: manifest, verifier: verifier)
+            return try host.stage(verified, into: directory, currentBuild: currentBuild)
+        }.value
+        if let previous = readyUpdate {
+            try? FileManager.default.removeItem(at: previous.bundleURL.deletingLastPathComponent())
+        }
+        readyUpdate = update
+        isBannerDismissed = false
+        if userInitiated {
+            offerRestart(for: update)
         }
     }
 

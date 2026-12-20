@@ -13,14 +13,14 @@ package extension LibraryStore {
         activeFlatFieldProfile?.effectiveRenderRevision
     }
 
-    func importFlatFieldWithPanel() {
+    func importFlatFieldWithPanel(reference: URL? = nil) {
         guard !refuseDuringBatch("导入平场") else { return }
         guard !isImportingFlatField, let asset = selectedAsset,
               let rollIndex = rollIndex(containing: asset.id) else {
             showingError = "请先选择一个胶卷中的照片"
             return
         }
-        guard let referenceURL = platform.choose(.flatField).first else { return }
+        guard let referenceURL = reference ?? platform.choose(.flatField).first else { return }
         guard isSupported(referenceURL) else {
             showingError = "平场图必须是 JNL 支持的 RAW、TIFF、PNG、HEIC 或 JPEG 图像"
             return
@@ -103,24 +103,27 @@ package extension LibraryStore {
         guard let asset = selectedAsset,
               let index = rollIndex(containing: asset.id),
               let profile = rolls[index].flatFieldProfile else { return }
-        guard platform.prompt(.init(
+        platform.prompt(.init(
             kind: .removeFlatField,
             title: "移除本卷平场校正？",
             message: "将移除由“\(profile.sourceFilename)”生成的校正网格，不会删除任何原片或参考图。",
             accept: "移除平场",
             warning: true
-        )) != nil else { return }
-        let rollID = rolls[index].id
-        invalidateDensityReferenceSampling()
-        invalidateWhiteBalanceSampling()
-        guard registerUndo("移除平场校正") else { return }
-        rolls[index].flatFieldProfile = nil
-        reportedFlatFieldThumbnailErrors.removeValue(forKey: rollID)
-        saveLibrary()
-        Task { [weak self] in
-            guard let self else { return }
-            await refreshFlatFieldRendering(for: rollID)
-            statusMessage = "已移除本卷平场校正"
+        )) { [weak self] input in
+            guard let self, input != nil, let index = rollIndex(containing: asset.id),
+                  rolls[index].flatFieldProfile == profile else { return }
+            let rollID = rolls[index].id
+            invalidateDensityReferenceSampling()
+            invalidateWhiteBalanceSampling()
+            guard registerUndo("移除平场校正") else { return }
+            rolls[index].flatFieldProfile = nil
+            reportedFlatFieldThumbnailErrors.removeValue(forKey: rollID)
+            saveLibrary()
+            Task { [weak self] in
+                guard let self else { return }
+                await refreshFlatFieldRendering(for: rollID)
+                statusMessage = "已移除本卷平场校正"
+            }
         }
     }
 

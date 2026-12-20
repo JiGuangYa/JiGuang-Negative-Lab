@@ -1,4 +1,4 @@
-import type { FilmStripFrame, NormalizedPoint, HealSpot, FilmAsset, FilmRoll, StudioState } from './studio'
+import type { FilmStripFrame, NormalizedPoint, HealSpot, FilmAsset, FilmRoll, StudioState } from './generated/studio'
 export function equalFrames(
   count: number,
   vertical = false,
@@ -22,7 +22,7 @@ export function equalFrames(
 export function spot(points: NormalizedPoint[], radius: number, mode: HealSpot['mode']): HealSpot {
   const { x, y } = points[0]
   return {
-    id: crypto.randomUUID(),
+    id: crypto.randomUUID().toUpperCase(),
     points,
     radius,
     mode,
