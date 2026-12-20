@@ -210,7 +210,7 @@ export const Thumbnail = memo(function Thumbnail({
       clearTimeout(timer)
       cancel?.()
     }
-  }, [a.id, a.isConverted, a.adjustments, a.filmAnalysis, strip, original, width, flat, stock])
+  }, [a.id, a.url, a.isConverted, a.adjustments, a.filmAnalysis, strip, original, width, flat, stock])
   return <canvas ref={ref} aria-label={a.filename} />
 })
 export function FrameMenu({ a }: { a: FilmAsset }) {

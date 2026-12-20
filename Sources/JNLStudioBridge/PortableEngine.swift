@@ -47,31 +47,11 @@ private actor ScanCache {
         current = (key, scan)
         return scan
     }
-}
-
-extension RenderedPixels {
-    var studioImage: StudioImage { StudioImage(width: width, height: height, storage: self) }
-}
-
-package final class PortableEngine: StudioImageEngine {
-    private let cache: ScanCache
-    private let encoder: any ScanEncoder
-
-    package init(decoder: any ScanDecoder, encoder: any ScanEncoder) {
-        cache = ScanCache(decoder)
-        self.encoder = encoder
-    }
-
-    package func metadata(for url: URL) async -> ImageMetadata {
-        // Import keeps unreadable and offline links. The throwing raster
-        // request later supplies the actual decoder error to the inspector.
-        (try? await cache.read(FilmAsset(url: url)).metadata) ?? ImageMetadata()
-    }
 
     func request(_ asset: FilmAsset, _ flat: FlatFieldProfile? = nil, _ look: ColorLook? = nil,
                  _ reference: RollDensityReference? = nil, _ target: RenderTarget = .preview(longEdge: 1800))
-        async throws -> RenderRequest {
-        let scan = try await cache.read(asset)
+        throws -> RenderRequest {
+        let scan = try read(asset)
         try Task.checkCancellation()
         var input = RenderRequest(source: scan.image, adjustments: asset.adjustments,
                                   isConverted: asset.isConverted, analysis: asset.filmAnalysis, target: target)
@@ -90,6 +70,42 @@ package final class PortableEngine: StudioImageEngine {
         return input
     }
 
+    // Do not let every tile of a newly visible contact sheet hold its own
+    // decoded negative. Serialize decode and rasterization in this lane.
+    func thumbnail(_ asset: FilmAsset, _ flat: FlatFieldProfile?, _ look: ColorLook?,
+                   _ reference: RollDensityReference?, _ edge: Int) throws -> StudioThumbnail<StudioImage> {
+        let frame = try Renderer.render(request(asset, flat, look, reference, .thumbnail(longEdge: edge)))
+        return .init(image: frame.image.studioImage, analysis: frame.info.analysis, missingStep: frame.info.missingStep)
+    }
+}
+
+extension RenderedPixels {
+    var studioImage: StudioImage { StudioImage(width: width, height: height, storage: self) }
+}
+
+package final class PortableEngine: StudioImageEngine {
+    private let cache: ScanCache
+    private let thumbnails: ScanCache
+    private let encoder: any ScanEncoder
+
+    package init(decoder: any ScanDecoder, encoder: any ScanEncoder) {
+        cache = ScanCache(decoder)
+        thumbnails = ScanCache(decoder)
+        self.encoder = encoder
+    }
+
+    package func metadata(for url: URL) async -> ImageMetadata {
+        // Import keeps unreadable and offline links. The throwing raster
+        // request later supplies the actual decoder error to the inspector.
+        (try? await cache.read(FilmAsset(url: url)).metadata) ?? ImageMetadata()
+    }
+
+    func request(_ asset: FilmAsset, _ flat: FlatFieldProfile? = nil, _ look: ColorLook? = nil,
+                 _ reference: RollDensityReference? = nil, _ target: RenderTarget = .preview(longEdge: 1800))
+        async throws -> RenderRequest {
+        try await cache.request(asset, flat, look, reference, target)
+    }
+
     func interactive(_ asset: FilmAsset, _ flat: FlatFieldProfile?, _ look: ColorLook?,
                      _ reference: RollDensityReference?) async throws -> StudioImage {
         let input = try await request(asset, flat, look, reference, .thumbnail(longEdge: 320))
@@ -105,10 +121,8 @@ package final class PortableEngine: StudioImageEngine {
     package func thumbnailFrame(for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
                                 rollDensityReference: RollDensityReference?, maxDimension: CGFloat)
         async throws -> StudioThumbnail<StudioImage> {
-        let input = try await request(asset, flatFieldProfile, colorLook, rollDensityReference,
-                                      .thumbnail(longEdge: Int(maxDimension)))
-        let frame = try Renderer.render(input)
-        return .init(image: frame.image.studioImage, analysis: frame.info.analysis, missingStep: frame.info.missingStep)
+        let lane = maxDimension <= 240 ? thumbnails : cache
+        return try await lane.thumbnail(asset, flatFieldProfile, colorLook, rollDensityReference, Int(maxDimension))
     }
 
     package func preview(for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,

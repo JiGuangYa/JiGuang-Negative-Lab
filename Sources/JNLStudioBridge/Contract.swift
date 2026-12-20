@@ -46,6 +46,11 @@ struct Prompt: Codable {
     let warning: Bool
 }
 
+struct Progress: Codable {
+    let revision: Int
+    let batch: BatchOperationState?
+}
+
 struct Notice: Codable {
     let message: String
 }
@@ -89,6 +94,8 @@ struct Preferences: Codable {
     var previewQuality: PreviewQuality
     var showsFilmstrip: Bool
     var showHistogram: Bool
+    var brush: Double?
+    var sensitivity: Double?
 }
 
 struct PreferencePatch: Codable {
@@ -97,6 +104,8 @@ struct PreferencePatch: Codable {
     let previewQuality: PreviewQuality?
     let showsFilmstrip: Bool?
     let showHistogram: Bool?
+    let brush: Double?
+    let sensitivity: Double?
 }
 
 enum Maximum: String, Codable {
@@ -181,6 +190,10 @@ struct StudioState: Codable {
     let revision: Int
     let displayWidth: Int?
     let displayHeight: Int?
+    let cropWidth: Int?
+    let cropHeight: Int?
+    let histogram: HistogramData?
+    let stripRevision: Int?
     let density: [String: DensityStatus]
     let stripReady: UUID?
     let stripAnalyses: [String: FilmStripSegmentation]

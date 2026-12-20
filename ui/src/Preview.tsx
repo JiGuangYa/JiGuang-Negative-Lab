@@ -88,6 +88,9 @@ const initialCorners = [
   { x: 0.79, y: 0.27 },
   { x: 0.19, y: 0.27 },
 ]
+// SVG handles use source coordinates (y up). FrameCrop is normalized
+// against the corrected, oriented picture with a top-left origin.
+const flipY = (rect: Rect) => ({ ...rect, y: 1 - rect.y - rect.height })
 function Photo({ a }: { a: FilmAsset }) {
   const [ref, size] = useSize<HTMLDivElement>(),
     canvas = useRef<HTMLCanvasElement>(null),
@@ -111,17 +114,20 @@ function Photo({ a }: { a: FilmAsset }) {
   const zoom = useUI((s) => s.zoomRequest),
     real = useUI((s) => !!s.state.enabledCommands),
     editing = real && (mode !== 'none' || overlay) ? mode : undefined,
-    rendered = real && !editing && !original,
+    cropFrame = editing === 'crop',
+    rendered = real && (!editing || cropFrame) && !original,
+    cropWidth = useUI((s) => s.state.cropWidth),
+    cropHeight = useUI((s) => s.state.cropHeight),
     displayWidth = useUI((s) => s.state.displayWidth),
     displayHeight = useUI((s) => s.state.displayHeight),
     turned = !!((d.rotationQuarterTurns ?? 0) % 2),
     sourceWidth = real ? (turned ? m.orientedPixelHeight : m.orientedPixelWidth) || m.pixelWidth : m.pixelWidth,
     sourceHeight = real ? (turned ? m.orientedPixelWidth : m.orientedPixelHeight) || m.pixelHeight : m.pixelHeight,
-    width = (rendered && displayWidth) || sourceWidth,
-    height = (rendered && displayHeight) || sourceHeight,
+    width = (cropFrame ? cropWidth : rendered && displayWidth) || sourceWidth,
+    height = (cropFrame ? cropHeight : rendered && displayHeight) || sourceHeight,
     turn = compare || rendered ? 0 : (d.rotationQuarterTurns ?? 0),
     odd = !!(turn % 2)
-  const ap = a.filmAnalysis?.manualAperture ?? a.filmAnalysis?.aperture ?? frame
+  const ap = cropFrame ? full : a.filmAnalysis?.manualAperture ?? a.filmAnalysis?.aperture ?? frame
   const crop = within(ap, d.crop?.rect ?? full)
   const viewport =
     rendered || original || !a.isConverted || mode === 'aperture'
@@ -207,7 +213,7 @@ function Photo({ a }: { a: FilmAsset }) {
         { assetID: a.id, original, purpose: 'preview', editing, maxDimension: quality[q] },
         (header, buffer) => {
           upload(canvas.current!, header, buffer)
-          analyzeHistogram(canvas.current!)
+          if (!rendered) analyzeHistogram(canvas.current!)
           load(false)
         },
         (e) => {
@@ -220,7 +226,7 @@ function Photo({ a }: { a: FilmAsset }) {
       cancelAnimationFrame(handle)
       cancel?.()
     }
-  }, [a.id, a.isConverted, a.adjustments, a.filmAnalysis, original, q, flat, stock, editing, settled])
+  }, [a.id, a.url, a.isConverted, a.adjustments, a.filmAnalysis, original, q, flat, stock, editing, rendered, settled])
   useLayoutEffect(() => {
     const el = detail.current!
     el.hidden = true
@@ -369,7 +375,7 @@ function Photo({ a }: { a: FilmAsset }) {
             {mode === 'crop' ? (
               <>
                 <span data-feature="canvas.dimensions">
-                  {Math.round(m.pixelWidth * crop.width)} × {Math.round(m.pixelHeight * crop.height)}
+                  {Math.round(width * crop.width)} × {Math.round(height * crop.height)}
                 </span>
                 <Ratio a={a} />
                 <Action data-feature="inspector.frame.orientation" />
@@ -509,23 +515,13 @@ function Overlay({
       group = crypto.randomUUID(),
       crop = d.crop ?? { aspect: 'free', orientation: 'landscape', rect: full }
     if (mode === 'crop')
-      capture(e, (v) =>
-        adjust(
-          {
-            crop: {
-              ...crop,
-              rect: resized(
-                crop.rect,
-                key,
-                relative(ap, v),
-                relative(ap, start),
-                crop.aspect === 'free' ? 0 : crop.rect.width / crop.rect.height,
-              ),
-            },
-          },
-          group,
-        ),
-      )
+      capture(e, (v) => {
+        const rect = resized(
+          corrected ? flipY(crop.rect) : crop.rect, key, relative(ap, v), relative(ap, start),
+          crop.aspect === 'free' ? 0 : crop.rect.width / crop.rect.height,
+        )
+        adjust({crop: {...crop, rect: corrected ? flipY(rect) : rect}}, group)
+      })
     else if (mode === 'aperture')
       capture(e, (v) => void command({ type: 'aperture', rect: resized(ap, key, v, start, 0, 0.06), group }))
   }
@@ -578,8 +574,10 @@ function Overlay({
       })
     }
   }
-  const rect = within(ap, d.crop?.rect ?? full)
-  const rendered = useUI((s) => !!s.state.enabledCommands) && mode === 'none' && !overlay
+  const real = useUI((s) => !!s.state.enabledCommands)
+  const corrected = real && mode === 'crop'
+  const rect = within(ap, corrected && d.crop ? flipY(d.crop.rect) : d.crop?.rect ?? full)
+  const rendered = real && mode === 'none' && !overlay
   const showCrop = mode === 'crop',
     guide = mode === 'aperture' || (overlay && !compare && mode === 'none')
   const refs = [

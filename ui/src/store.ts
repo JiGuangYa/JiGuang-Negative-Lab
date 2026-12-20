@@ -57,7 +57,15 @@ export interface UI {
   zoomRequest?: { type: 'actual' | 'toggle' | 'fit' }
   toast?: string
   error?: string
-  prompt?: { title: string; message?: string; name?: string; cancel?: () => void; accept: (text: string) => void }
+  prompt?: {
+    title: string
+    confirmLabel?: string
+    cancelLabel?: string
+    message?: string
+    name?: string
+    cancel?: () => void
+    accept: (text: string) => void
+  }
   brush: number
   sensitivity: number
   mode: 'heal' | 'clone'
@@ -86,6 +94,8 @@ export function receive(state: StudioState) {
   const prev = get()
   if (state.revision <= prev.state.revision && state !== prev.state) return
   const patch: Partial<UI> = { state }
+  if (state.preferences.brush !== undefined) patch.brush = state.preferences.brush
+  if (state.preferences.sensitivity !== undefined) patch.sensitivity = state.preferences.sensitivity
   if (state.enabledCommands && prev.state.rolls) {
     // Preserve references used as render dependencies. A new JSON snapshot
     // must not invalidate every visible thumbnail and the full preview.
@@ -95,12 +105,18 @@ export function receive(state: StudioState) {
         roll.flatFieldProfile = oldRoll.flatFieldProfile
       roll.assets = roll.assets.map((asset) => {
         const old = prev.assets.get(asset.id)
-        if (old && JSON.stringify(asset.adjustments) === JSON.stringify(old.adjustments)) asset.adjustments = old.adjustments
-        if (old && JSON.stringify(asset.filmAnalysis) === JSON.stringify(old.filmAnalysis)) asset.filmAnalysis = old.filmAnalysis
+        if (old && JSON.stringify(asset.adjustments) === JSON.stringify(old.adjustments))
+          asset.adjustments = old.adjustments
+        if (old && JSON.stringify(asset.filmAnalysis) === JSON.stringify(old.filmAnalysis))
+          asset.filmAnalysis = old.filmAnalysis
         return asset
       })
     }
-    if (state.stripReady && state.stripReady !== prev.state.stripReady && state.stripReady === state.selectedAssetID)
+    if (
+      state.stripReady &&
+      state.stripRevision !== prev.state.stripRevision &&
+      state.stripReady === state.selectedAssetID
+    )
       patch.sheet = 'split'
   }
   if (prev.state.rolls !== state.rolls) {
@@ -121,11 +137,23 @@ export let client: Client
 export function connect(c: Client) {
   client = c
   c.on('studio.state', receive)
-  c.on('studio.progress', (batch) => ui({ state: { ...get().state, batch } }))
+  c.on('studio.progress', ({ revision, batch }) => {
+    if (revision > get().state.revision) ui({ state: { ...get().state, batch } })
+  })
   c.on('studio.error', (e) => fail(new Error(e.message)))
   c.on('studio.prompt', (p) => {
     const respond = (text?: string) => void c.invoke('studio.respond', { id: p.id, text }).catch(fail)
-    ui({ prompt: { title: p.title, message: p.message, name: p.initialText, accept: respond, cancel: () => respond() } })
+    ui({
+      prompt: {
+        title: p.title,
+        message: p.message,
+        confirmLabel: p.accept,
+        cancelLabel: p.cancel,
+        name: p.initialText,
+        accept: respond,
+        cancel: () => respond(),
+      },
+    })
   })
   c.on('studio.notice', (e) => notice(e.message))
 }
@@ -143,7 +171,9 @@ export function notice(toast: string) {
 let draft: (() => void) | undefined
 export function subscribeDraft(draw: () => void) {
   draft = draw
-  return () => { if (draft === draw) draft = undefined }
+  return () => {
+    if (draft === draw) draft = undefined
+  }
 }
 
 // Coalesce pointer updates from the same gesture. Flush before a discrete

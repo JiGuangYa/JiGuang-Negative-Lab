@@ -32,12 +32,14 @@ extension StudioBridge {
         case .mark:
             let c = try read(MarkCommand.self)
             let advance = c.advance == true && s.selectedAssetCount == 1 && platform.defaults.bool(forKey: AutoAdvance.defaultsKey)
+            let next = advance ? s.nextVisibleAssetID : nil
+            if let value = c.value.colorLabel, FilmColorLabel(rawValue: value) == nil { throw StudioError.invalid }
             if let rating = c.value.rating { try run(.rate(rating)) }
             if let value = c.value.colorLabel, let label = FilmColorLabel(rawValue: value), s.selectionColorLabel != label {
                 try run(.label(label))
             }
             if let value = c.value.isFavorite, value != s.selectionIsFavorite { try run(.favorite) }
-            if advance { await s.selectAdjacentAsset(offset: 1) }
+            if let next, s.filteredAssets.contains(where: { $0.id == next }) { s.selectAssetWithoutWaiting(next) }
         case .adjust: try edit(read(AdjustCommand.self))
         case .aperture:
             let c = try read(ApertureCommand.self)
@@ -110,6 +112,7 @@ extension StudioBridge {
         case .roll: try await roll(read(RollCommand.self))
         case .preset, .look, .template: try catalog(name, read(CatalogCommand.self))
         case .analyzeStrip:
+            stripRevision += 1
             s.filmStripSplitDraft = nil
             try run(.split)
         case .split:
@@ -121,6 +124,8 @@ extension StudioBridge {
         case .preferences:
             let v = try read(PreferencesCommand.self).values
             let d = platform.defaults
+            if let brush = v.brush { s.healBrushRadius = brush }
+            if let sensitivity = v.sensitivity { s.dustDetectionSensitivity = min(1, max(0, sensitivity)) }
             if let value = v.appearance { d.set(value.rawValue, forKey: "JNLAppearance") }
             if let value = v.autoAdvance { d.set(value, forKey: AutoAdvance.defaultsKey) }
             if let value = v.showsFilmstrip { d.set(value, forKey: "JNLShowsFilmstrip") }

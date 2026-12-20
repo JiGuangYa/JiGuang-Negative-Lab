@@ -43,6 +43,7 @@ export function analyzeHistogram(canvas: HTMLCanvasElement) {
   histogram.dispatchEvent(new Event('draw'))
 }
 function Histogram() {
+  const data = useUI((s) => !s.compare && s.tool === 'none' && !s.overlay ? s.state.histogram : undefined)
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     function draw() {
@@ -57,10 +58,12 @@ function Histogram() {
         ctx.stroke()
       }
       ctx.globalCompositeOperation = 'screen'
-      channels.forEach((arr, i) => {
+      // Studio bins are normalized and square-root scaled by the renderer.
+      const bins = data ? [data.red, data.green, data.blue] : channels
+      bins.forEach((arr, i) => {
         ctx.beginPath()
         ctx.moveTo(0, 136)
-        for (let j = 0; j < arr.length; j++) ctx.lineTo(j * 4, 134 - Math.min(130, Math.sqrt(arr[j]) * 5))
+        for (let j = 0; j < arr.length; j++) ctx.lineTo(j * 512 / arr.length, 134 - (data ? arr[j] * 130 : Math.min(130, Math.sqrt(arr[j]) * 5)))
         ctx.lineTo(512, 136)
         ctx.closePath()
         ctx.fillStyle = ['#fb4758ab', '#48e28bb0', '#508bffb0'][i]
@@ -72,7 +75,7 @@ function Histogram() {
     draw()
     histogram.addEventListener('draw', draw)
     return () => histogram.removeEventListener('draw', draw)
-  }, [])
+  }, [data])
   return (
     <canvas
       className={s.hist}
@@ -622,7 +625,7 @@ function Dust({ a }: Photo) {
           logarithmic
           range={ranges.brush}
           reset={0.012}
-          change={(brush) => ui({ brush })}
+          change={(brush) => command({type: 'preferences', values: {brush}})}
         />
         <Pick
           data-feature="heal.mode"
@@ -634,7 +637,7 @@ function Dust({ a }: Photo) {
           data-feature="heal.sensitivity"
           value={sensitivity}
           reset={0.5}
-          change={(sensitivity) => ui({ sensitivity })}
+          change={(sensitivity) => command({type: 'preferences', values: {sensitivity}})}
         />
         {spots.some((h) => h.isPendingReview) && (
           <>

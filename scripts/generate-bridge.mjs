@@ -69,7 +69,7 @@ function schema(name) {
 }
 const methods = {hello:[null,'Hello'],state:[null,'StudioState'],command:['StudioCommand',null],
   preview:['PixelRequest',null],cancel:['Cancel',null],respond:['Answer',null],close:[null,'Bool']}
-const events = {state:'StudioState',progress:'BatchOperationState',notice:'Notice',prompt:'Prompt',error:'StudioError'}
+const events = {state:'StudioState',progress:'Progress',notice:'Notice',prompt:'Prompt',error:'StudioError'}
 const commands = cases('CommandName').map(type => {
   let payload = type[0].toUpperCase()+type.slice(1)+'Command'
   if (['preset','look','template'].includes(type)) payload = 'CatalogCommand'

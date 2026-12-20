@@ -50,12 +50,17 @@ extension StudioBridge {
         let defaults = platform.defaults
         let prefs = Preferences(appearance: Appearance(rawValue: defaults.string(forKey: "JNLAppearance") ?? "") ?? .dark,
             autoAdvance: defaults.bool(forKey: AutoAdvance.defaultsKey), previewQuality: PreviewQuality.current(in: defaults),
-            showsFilmstrip: defaults.bool(forKey: "JNLShowsFilmstrip"), showHistogram: s.showHistogram)
+            showsFilmstrip: defaults.bool(forKey: "JNLShowsFilmstrip"), showHistogram: s.showHistogram,
+            brush: s.healBrushRadius, sensitivity: s.dustDetectionSensitivity)
         let protection: Protection? = s.libraryLockMessage != nil ? .locked : s.libraryLoadFailure != nil ? .damaged
             : s.isLibraryWriteProtected ? .readonly : saveFailed ? .saveFailed : nil
         let size = s.previewAssetID == s.selectedAssetID && s.detailPixelSize.width > 0 ? s.detailPixelSize : nil
+        let crop = s.previewAssetID == s.selectedAssetID ? s.cropFramePixelSize : nil
         return StudioState(bridgeVersion: bridgeVersion, revision: revision,
             displayWidth: size.map { Int($0.width) }, displayHeight: size.map { Int($0.height) },
+            cropWidth: crop.map { Int($0.width) }, cropHeight: crop.map { Int($0.height) },
+            histogram: size != nil && s.showHistogram ? s.histogram : nil,
+            stripRevision: s.filmStripSplitDraft != nil ? stripRevision : nil,
             density: density, stripReady: s.filmStripSplitDraft?.sourceAssetID, stripAnalyses: strips,
             rolls: s.rolls, missingOriginals: missing, degraded: degraded, metadata: metadata,
             selectedAssetID: s.selectedAssetID, selectedAssetIDs: s.selectedAssets.map(\.id),

@@ -44,8 +44,11 @@ package final class WebPlatform: StudioPlatformServices {
     func respond(_ answer: Answer) throws {
         guard let first = prompts.first, first.0.id == answer.id else { throw StudioError.invalid }
         prompts.removeFirst()
+        // A reply may enqueue its own confirmation. Only present an existing
+        // successor here, as prompt() already presents a new first item.
+        let next = prompts.first
         first.1(answer.text)
-        if let next = prompts.first { present?(next.0) }
+        if let next { present?(next.0) }
     }
 
     func cancelPrompts() {

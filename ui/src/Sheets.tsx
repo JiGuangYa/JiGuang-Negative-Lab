@@ -571,11 +571,11 @@ export function Prompt() {
       onEnter={submit}
       footer={
         <>
-          <B label={t('cancel')} onClick={dismiss} />
+          <B label={prompt.cancelLabel || t('cancel')} onClick={dismiss} />
           <B
             primary
             disabled={prompt.name !== undefined && !text.trim()}
-            label={t('confirm')}
+            label={prompt.confirmLabel || t('confirm')}
             onClick={submit}
           />
         </>

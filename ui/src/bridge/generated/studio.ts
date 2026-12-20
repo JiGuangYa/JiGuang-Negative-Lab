@@ -12,7 +12,7 @@ export interface Methods extends HostMethods {
 }
 export interface Events extends HostEvents {
   "studio.state": StudioState
-  "studio.progress": BatchOperationState
+  "studio.progress": Progress
   "studio.notice": Notice
   "studio.prompt": Prompt
   "studio.error": StudioError
@@ -244,6 +244,8 @@ export interface PreferencePatch {
   previewQuality?: PreviewQuality
   showsFilmstrip?: boolean
   showHistogram?: boolean
+  brush?: number
+  sensitivity?: number
 }
 export type Appearance = "dark" | "light" | "system" | "contrast"
 export type PreviewQuality = "standard" | "high" | "maximum"
@@ -291,6 +293,10 @@ export interface StudioState {
   revision: number
   displayWidth?: number
   displayHeight?: number
+  cropWidth?: number
+  cropHeight?: number
+  histogram?: HistogramData
+  stripRevision?: number
   density: Record<string, DensityStatus>
   stripReady?: string
   stripAnalyses: Record<string, FilmStripSegmentation>
@@ -329,6 +335,11 @@ export interface StudioState {
   version: string
   availableVersion: string
   enabledCommands?: string[]
+}
+export interface HistogramData {
+  red: number[]
+  green: number[]
+  blue: number[]
 }
 export interface DensityStatus {
   filmBaseOrigin: DensityFilmBaseOrigin
@@ -512,6 +523,8 @@ export interface Preferences {
   previewQuality: PreviewQuality
   showsFilmstrip: boolean
   showHistogram: boolean
+  brush?: number
+  sensitivity?: number
 }
 export interface DevelopmentPreset {
   version: number
@@ -605,6 +618,10 @@ export interface Cancel {
 export interface Answer {
   id: string
   text?: string
+}
+export interface Progress {
+  revision: number
+  batch?: BatchOperationState
 }
 export interface Notice {
   message: string

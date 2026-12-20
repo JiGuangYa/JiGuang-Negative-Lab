@@ -430,6 +430,9 @@ package final class LibraryStore {
     package static let pasteGroupsDefaultsKey = "JNLPasteGroups"
 
     @ObservationIgnored package private(set) var startup: Task<Void, Never>?
+    // Virtualized clients request just their visible cells. Prefetching the
+    // first 36 full scans would delay opening a roll on a cold decoder.
+    @ObservationIgnored package var thumbnailsOnDemand = false
     @ObservationIgnored package var previewDebounce: Duration = .milliseconds(110)
 
     /// A transport can await the store's existing render instead of duplicating
@@ -1749,6 +1752,13 @@ package final class LibraryStore {
         }
     }
 
+    package func previewIsCurrent(for asset: FilmAsset) -> Bool {
+        guard previewAssetID == asset.id, let previewFingerprint, let source = PreviewSourceIdentity(asset) else {
+            return false
+        }
+        return previewFingerprint == PreviewRenderFingerprint(source: source, render: thumbnailFingerprint(for: asset))
+    }
+
     package func thumbnailIsCurrent(for asset: FilmAsset) -> Bool {
         thumbnails[asset.id] != nil && thumbnailFingerprints[asset.id] == thumbnailFingerprint(for: asset)
     }
@@ -1759,6 +1769,7 @@ package final class LibraryStore {
     }
 
     package func loadThumbnails(beforePreview: Bool = false) async {
+        if thumbnailsOnDemand { return }
         thumbnailTask?.cancel()
         previewAfterThumbnailsID = beforePreview ? selectedAssetID : nil
         cachedThumbnailTask?.cancel()

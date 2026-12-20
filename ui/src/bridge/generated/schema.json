@@ -63,7 +63,7 @@
       "$ref": "#/$defs/StudioState"
     },
     "studio.progress": {
-      "$ref": "#/$defs/BatchOperationState"
+      "$ref": "#/$defs/Progress"
     },
     "studio.notice": {
       "$ref": "#/$defs/Notice"
@@ -987,6 +987,12 @@
         },
         "showHistogram": {
           "type": "boolean"
+        },
+        "brush": {
+          "type": "number"
+        },
+        "sensitivity": {
+          "type": "number"
         }
       },
       "required": []
@@ -1779,6 +1785,18 @@
         "displayHeight": {
           "type": "integer"
         },
+        "cropWidth": {
+          "type": "integer"
+        },
+        "cropHeight": {
+          "type": "integer"
+        },
+        "histogram": {
+          "$ref": "#/$defs/HistogramData"
+        },
+        "stripRevision": {
+          "type": "integer"
+        },
         "density": {
           "type": "object",
           "additionalProperties": {
@@ -1971,6 +1989,34 @@
         "update",
         "version",
         "availableVersion"
+      ]
+    },
+    "HistogramData": {
+      "type": "object",
+      "properties": {
+        "red": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "green": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "blue": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      },
+      "required": [
+        "red",
+        "green",
+        "blue"
       ]
     },
     "DensityStatus": {
@@ -2653,6 +2699,12 @@
         },
         "showHistogram": {
           "type": "boolean"
+        },
+        "brush": {
+          "type": "number"
+        },
+        "sensitivity": {
+          "type": "number"
         }
       },
       "required": [
@@ -3027,6 +3079,20 @@
       },
       "required": [
         "id"
+      ]
+    },
+    "Progress": {
+      "type": "object",
+      "properties": {
+        "revision": {
+          "type": "integer"
+        },
+        "batch": {
+          "$ref": "#/$defs/BatchOperationState"
+        }
+      },
+      "required": [
+        "revision"
       ]
     },
     "Notice": {

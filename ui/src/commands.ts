@@ -22,7 +22,7 @@ import type {
   CropAspectPreset,
   RadialLocalAdjustment,
 } from './bridge/generated/studio'
-import { ratios, frame, shortcutSpecs } from './bridge/generated/spec'
+import { ratios, frame, shortcutSpecs, ranges } from './bridge/generated/spec'
 import { clamp } from './design/Controls'
 // Studio owns the key catalogue. Keep only the Windows presentation names,
 // keyboard aliases and the binding between command IDs and view actions here.
@@ -383,9 +383,10 @@ export function rollAction(name: string, r: FilmRoll) {
 export function cropFor(a: FilmAsset, aspect: CropAspectPreset, portrait = false): FrameCrop {
   const ap = a.filmAnalysis?.manualAperture ?? a.filmAnalysis?.aperture ?? frame,
     m = get().state.metadata[a.id]
-  const source = (m.pixelWidth * ap.width) / (m.pixelHeight * ap.height)
+  const {cropWidth, cropHeight} = get().state
+  const source = cropWidth && cropHeight ? cropWidth / cropHeight : (m.pixelWidth * ap.width) / (m.pixelHeight * ap.height)
   let ratio = ratios[aspect] || source
-  if (portrait !== !!((a.adjustments.rotationQuarterTurns ?? 0) % 2)) ratio = 1 / ratio
+  if (portrait !== (!cropWidth && !!((a.adjustments.rotationQuarterTurns ?? 0) % 2))) ratio = 1 / ratio
   const width = aspect === 'free' ? 1 : Math.min(1, ratio / source),
     height = aspect === 'free' ? 1 : Math.min(1, source / ratio)
   return {
@@ -655,8 +656,9 @@ export function execute(name: string, keyboard = false) {
       return adjust({ healSpots: d.healSpots?.filter((h) => h.id !== s.spot) })
     case 'smaller':
     case 'larger':
-      return ui({
-        brush: clamp(s.brush * (name === 'larger' ? 1.2 : 1 / 1.2), 0.001, 0.08),
+      return command({
+        type: 'preferences',
+        values: { brush: clamp(s.brush * (name === 'larger' ? 1.2 : 1 / 1.2), ranges.brush[0], ranges.brush[1]) },
       })
   }
 }

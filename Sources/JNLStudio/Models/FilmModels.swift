@@ -868,7 +868,7 @@ package struct ImageMetadata: Sendable, Equatable, Codable {
     }
 }
 
-package struct HistogramData: Sendable, Equatable {
+package struct HistogramData: Sendable, Equatable, Codable {
     package var red: [Double]
     package var green: [Double]
     package var blue: [Double]

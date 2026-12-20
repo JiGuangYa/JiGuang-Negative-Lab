@@ -45,6 +45,7 @@ package final class StudioBridge {
     let history = StudioUndoHistory()
     let hello: Hello
     var revision = 0
+    var stripRevision = 0
     var saveFailed = false
     var update: UpdateStatus = .idle
     var checkUpdates: (() async throws -> UpdateStatus)?
@@ -71,9 +72,11 @@ package final class StudioBridge {
                       webView2: runtime, capabilities: .init(studio: true, sharedBuffers: sharedBuffers, pixelURL: !runtime.isEmpty))
         store = LibraryStore(platform: platform, makeEngine: makeEngine)
         store.undoManager = history
+        store.thumbnailsOnDemand = true
         store.previewDebounce = .milliseconds(65)
         store.showHistogram = platform.defaults.object(forKey: "JNLShowHistogram") as? Bool ?? true
         store.exportDestinationFolder = store.storage.exportDestination ?? store.exportDestinationFolder
+        encoder.outputFormatting = [.sortedKeys]
         platform.present = { [weak self] in self?.emit(.prompt, $0) }
         platform.report = { [weak self] in self?.emit(.error, Self.failure($0)) }
     }
@@ -100,7 +103,7 @@ package final class StudioBridge {
     private func transmit(_ object: some Encodable) {
         do { post(try encoder.encode(object)) }
         catch {
-            // Even a corrupt catalog value must not strand a pending RPC.
+            // Events do not have an RPC id. Report encoding failures separately.
             let data = Data(#"{"v":1,"kind":"event","event":"studio.error","payload":{"code":"encode","message":"Invalid Studio response."}}"#.utf8)
             post(data)
         }
@@ -137,7 +140,7 @@ package final class StudioBridge {
         let state = trackedSnapshot()
         if previousBatch != store.batchState {
             previousBatch = store.batchState
-            if previousBatch.isRunning { emit(.progress, previousBatch) }
+            emit(.progress, Progress(revision: state.revision, batch: state.batch))
         }
         emit(.state, state)
         if let error { emit(.error, StudioError(code: "studio_error", message: error)) }
@@ -230,7 +233,14 @@ package final class StudioBridge {
         if p.purpose.hasPrefix("split"), let draft = store.filmStripSplitDraft,
            draft.sourceAssetID == p.assetID { return draft.previewImage }
         let thumbnail = p.purpose.hasPrefix("thumb")
-        if thumbnail, !p.original, store.thumbnailIsCurrent(for: asset), let image = store.thumbnails[asset.id] {
+        if thumbnail, !p.original {
+            // The selected preview produces its own companion thumbnail.
+            if asset.id == store.selectedAssetID { await store.awaitPreview() }
+            try Task.checkCancellation()
+            await store.loadThumbnail(for: asset)
+            try Task.checkCancellation()
+            guard let current = store.asset(id: asset.id), store.thumbnailIsCurrent(for: current),
+                  let image = store.thumbnails[asset.id] else { throw ImagePipelineError.renderFailed }
             return image
         }
         if p.original {
@@ -240,7 +250,12 @@ package final class StudioBridge {
         // The editable SVG runs in scan coordinates. During spatial editing
         // the canvas owns orientation and clipping so its handles stay aligned.
         let overlay = p.editing != nil
-        if overlay {
+        if p.editing == "crop" {
+            // FrameCrop uses the already oriented and corrected picture,
+            // independently of whether the final print keeps the film edge.
+            asset.adjustments.crop = nil
+            asset.adjustments.preserveSprockets = false
+        } else if overlay {
             asset.adjustments.rotationQuarterTurns = nil
             asset.adjustments.isHorizontallyFlipped = nil
             asset.adjustments.straightenDegrees = nil
@@ -269,7 +284,8 @@ package final class StudioBridge {
             store.finishManualApertureEditing()
             await store.awaitPreview()
             try Task.checkCancellation()
-            if store.previewAssetID == asset.id, !store.renderedPreviewGeometry.isOriginal,
+            if let latest = store.selectedAsset, latest.id == asset.id, store.previewIsCurrent(for: latest),
+               !store.renderedPreviewGeometry.isOriginal,
                !store.isEditingFilmAperture, !store.renderedPreviewGeometry.isCropFrame,
                let image = store.previewImage { return image }
         }

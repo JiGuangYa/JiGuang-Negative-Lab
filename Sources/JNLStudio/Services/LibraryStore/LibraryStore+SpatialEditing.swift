@@ -11,7 +11,7 @@ package extension LibraryStore {
         }
     }
 
-    func addRadialLocalAdjustment() {
+    func addRadialLocalAdjustment(id: UUID = UUID()) {
         guard
             !isAwaitingRelinkPreview,
             selectedSection != .trash,
@@ -22,6 +22,7 @@ package extension LibraryStore {
         let aperture = effectiveFilmAperture ?? NormalizedRect(x: 0, y: 0, width: 1, height: 1)
         let current = asset.adjustments.resolvedLocalAdjustments
         let adjustment = RadialLocalAdjustment(
+            id: id,
             name: "局部 \(current.count + 1)",
             mask: RadialMask(
                 center: NormalizedPoint(

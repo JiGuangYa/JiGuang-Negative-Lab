@@ -72,7 +72,12 @@ extension StudioBridge {
                 } else if let strength = cal.crosstalkStrength { s.setColorChartStrength(strength) }
             }
             if let masks = v.localAdjustments ?? (clear.contains("localAdjustments") ? [] : nil) {
-                s.updateAdjustment(\.localAdjustments, masks.isEmpty ? nil : masks.map(\.clamped), actionName: "径向蒙版")
+                let current = asset.adjustments.resolvedLocalAdjustments
+                if masks.count == current.count + 1, let new = masks.last {
+                    s.addRadialLocalAdjustment(id: new.id)
+                } else {
+                    s.updateAdjustment(\.localAdjustments, masks.isEmpty ? nil : masks.map(\.clamped), actionName: "径向蒙版")
+                }
             }
             if let spots = v.healSpots ?? (clear.contains("healSpots") ? [] : nil) {
                 let old = asset.adjustments.resolvedHealSpots
