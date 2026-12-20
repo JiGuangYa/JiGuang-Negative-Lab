@@ -8,6 +8,7 @@ struct Pipeline: Sendable {
     let plan: OutputPlan
     let info: RenderInfo
     let horizontal,vertical: Lanczos?
+    let direct: Bool
 
     init(_ request: RenderRequest) throws {
         let a = request.adjustments
@@ -28,6 +29,8 @@ struct Pipeline: Sendable {
         guard aperture.width > 0 && aperture.height > 0 else { throw RenderError.invalidSettings }
         processing = Processing(request,scan: scan,analysis: analysis,aperture: aperture)
         geometry = Geometry(scan,a,aperture,converted: analysis != nil)
+        direct = repairs.unmodified && geometry.turns == 0 && !geometry.flip && geometry.correction.isIdentity &&
+            processing.look == nil && processing.window == nil
         plan = try OutputPlan(geometry,request.target)
         info = RenderInfo(analysis: analysis,crop: geometry.crop,status: status,fullSize: plan.full,
                           rect: plan.rect,targetLongEdge: plan.target,flatFieldRevision: scan.field?.revision)
@@ -103,6 +106,48 @@ struct Pipeline: Sendable {
     func mip(_ i: Int,_ j: Int,_ factor: Int) -> RGB {
         var result = RGB.zero
         let g = geometry
+        if direct && i >= 0 && j >= 0 && (i+1)*factor <= g.width && (j+1)*factor <= g.height {
+            let scan = repairs.scan
+            let x = Int(g.source.x+g.offsetX) + i*factor
+            let y = Int(g.source.maxY-g.offsetY)-g.height + j*factor
+            let stride = scan.image.width
+            let index = scan.index(x,y)
+            let pixels = scan.image.pixels
+            if factor == 2 {
+                let lo = pixels[index]+pixels[index+1]
+                let hi = pixels[index-stride]+pixels[index-stride+1]
+                let avg = (lo+hi)*0.25
+                return processing.apply(RGB(avg.x,avg.y,avg.z),Float(x)+0.5,Float(y)+0.5)
+            }
+            // Avoid evaluating a nonlinear look at a single average across
+            // edges. Only collapse deep, smooth blocks without spatial edits.
+            if factor >= 8, processing.masks.isEmpty, processing.grade == nil {
+                let left = Float(x)/processing.width, right = Float(x+factor)/processing.width
+                let bottom = Float(y)/processing.height, top = Float(y+factor)/processing.height
+                let a = processing.apertureMin, b = processing.apertureMax
+                if (left >= a.x && right <= b.x && bottom >= a.y && top <= b.y) ||
+                    left >= b.x || right <= a.x || bottom >= b.y || top <= a.y {
+                    var sum = Pixel.zero
+                    var minValue = pixels[index], maxValue = minValue
+                    for row in 0..<factor {
+                        let start = index-row*stride
+                        var line = Pixel.zero
+                        for col in 0..<factor {
+                            let p = pixels[start+col]
+                            line += p
+                            minValue.replace(with: p, where: p .< minValue)
+                            maxValue.replace(with: p, where: p .> maxValue)
+                        }
+                        sum += line
+                    }
+                    let spread = maxValue-minValue
+                    if spread.max() < 0.024 {
+                        let avg = sum / Float(factor*factor)
+                        return processing.apply(RGB(avg.x,avg.y,avg.z),Float(x)+Float(factor-1)/2,Float(y)+Float(factor-1)/2)
+                    }
+                }
+            }
+        }
         for row in stride(from: 0,to: factor,by: 2) {
             for col in stride(from: 0,to: factor,by: 2) {
                 let x = min(g.width-1,max(0,i*factor+col)),y = min(g.height-1,max(0,g.height-(j*factor+row+2)))

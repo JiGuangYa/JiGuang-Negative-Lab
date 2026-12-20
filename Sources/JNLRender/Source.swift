@@ -134,6 +134,7 @@ struct Repairs: HealSurface, Sendable {
     var bounds: PixelRect { scan.bounds }
     private var tiles = [Int:[RGB]]()
     private var active = false
+    var unmodified: Bool { !active && scan.field == nil }
 
     init(_ scan: Scan, _ request: RenderRequest, spots: [HealSpot]) throws {
         self.scan = scan
