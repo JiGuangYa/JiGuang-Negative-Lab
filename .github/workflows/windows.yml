@@ -55,6 +55,9 @@ jobs:
           $targetNames = @($package.targets | ForEach-Object { $_.name })
           if ($targetNames -contains "JNLApp") { throw "JNLApp leaked into the Windows package graph" }
 
+      - name: Build pinned LibRaw and Little CMS with MSVC
+        run: ./packaging/windows/codecs.ps1
+
       - name: Compile app resources
         run: ./packaging/windows/resources.ps1
 

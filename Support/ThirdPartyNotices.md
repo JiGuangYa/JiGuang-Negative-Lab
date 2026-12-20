@@ -291,3 +291,10 @@ SOFTWARE.
 | xml-name-validator | 5.0.0 | Apache-2.0 | `sha512-EvGK8EJ3DhaHfbRlETOWAS5pO9MZITeauHKJyb8wyajUfQUenkIg2MvLDTZ4T/TgIcm3HU0TFBgWWboAZ30UHg==` |
 | xmlchars | 2.2.0 | MIT | `sha512-JZnDKK8B0RCDw84FNdDAIpZK+JuJw+s7Lz8nksI7SIuU3UXJJslUthsi+uWBUYOwPFwW7W7PRLRfUKpxjtjFCw==` |
 | pnpm | 10.15.1 | MIT | `sha512-NOU4wym1VTAUyo6PRTWZf5YYCh0PYUM5NXRJk1NQ2STiL4YUaCGRJk7DPRRirCFWGv+X9rsYBlNRwWLH6PbeZw==` |
+
+### Windows image and update services
+
+* [LibRaw 0.22.3](https://www.libraw.org/data/LibRaw-0.22.3.tar.gz) © 2008–2025 LibRaw LLC. JNL elects **CDDL 1.0**. SHA-256 `789f3c33466210a1a0907f747a97c715d21bbf4af712f257fcbbd90111b227e4`. The installer and portable zip include the complete, unmodified corresponding source, with all upstream and incorporated notices, in `LibRaw-0.22.3.tar.gz` beside the application, plus `LibRaw-LICENSE.txt` and `LibRaw-COPYRIGHT.txt`. To rebuild, run `nmake /f Makefile.msvc lib\libraw_static.lib` inside the extracted tree in an x64 MSVC developer prompt.
+* [Little CMS 2.18](https://codeload.github.com/mm2/Little-CMS/tar.gz/refs/tags/lcms2.18), MIT, © 2023 Marti Maria Saguer. SHA-256 `4f52a4459a93ac02b88e49b04dc0679e52fc92d36d3b722e5a1a44dbe8118236`. See LittleCMS-LICENSE.txt.
+* [Monocypher 4.0.3](https://monocypher.org/download/monocypher-4.0.3.tar.gz), BSD-2-Clause option. SHA-256 `8cc9bc341a66249016db9bd70e9142d8d0aef9945973744b1ac05dbc55d8ee66`. Vendor/Monocypher contains the unmodified core and optional Ed25519 C sources and headers. Attribution and terms ship in Monocypher-LICENSE.md.
+* [raw.pixls.us](https://raw.pixls.us/) CC0 camera samples 799 (Canon EOS 6D), 958 (Nikon D7000), 1346 (Canon EOS 5D), 1971 (Sony ILCE-6000). Exact URLs and SHA-256 in Tests/WindowsServices/raw.json. Test only, no redistribution.
