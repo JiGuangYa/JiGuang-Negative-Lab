@@ -1,4 +1,28 @@
 #include "Shell.h"
+#include <roapi.h>
+#include <windows.ui.viewmanagement.h>
+#pragma comment(lib, "runtimeobject.lib")
+
+// WinUI AccentFillColorDefaultBrush uses AccentLight2 on dark surfaces
+// and AccentDark1 on light ones. DWM colorization alone is the frame tint.
+static BOOL system_accent(BOOL dark, DWORD *rgb) {
+    static const WCHAR name[] = L"Windows.UI.ViewManagement.UISettings";
+    static const IID settings3 = {0x03021be4,0x5254,0x4781,{0x81,0x94,0x51,0x68,0xf7,0xd0,0x6d,0x7b}};
+    HSTRING_HEADER header;
+    HSTRING type;
+    IInspectable *instance = NULL;
+    __x_ABI_CWindows_CUI_CViewManagement_CIUISettings3 *settings = NULL;
+    struct __x_ABI_CWindows_CUI_CColor color;
+    HRESULT hr = WindowsCreateStringReference(name, ARRAYSIZE(name)-1, &header, &type);
+    if (SUCCEEDED(hr)) hr = RoActivateInstance(type, &instance);
+    if (SUCCEEDED(hr)) hr = instance->lpVtbl->QueryInterface(instance, &settings3, (void **)&settings);
+    if (SUCCEEDED(hr)) hr = settings->lpVtbl->GetColorValue(settings,
+        dark ? UIColorType_AccentLight2 : UIColorType_AccentDark1, &color);
+    if (SUCCEEDED(hr)) *rgb = RGB(color.B, color.G, color.R);
+    if (settings) settings->lpVtbl->Release(settings);
+    if (instance) instance->lpVtbl->Release(instance);
+    return SUCCEEDED(hr);
+}
 
 #define CLASS_NAME L"JiGuang.NegativeLab.Shell.v1"
 #define COPY_PATHS 0x4a4e4c31
@@ -33,7 +57,7 @@ void apply_theme(void) {
     }
     DWORD accent = 0;
     BOOL opaque;
-    if (FAILED(DwmGetColorizationColor(&accent, &opaque)) || high) {
+    if (high || (!system_accent(dark, &accent) && FAILED(DwmGetColorizationColor(&accent, &opaque)))) {
         COLORREF color = GetSysColor(COLOR_HIGHLIGHT);
         accent = RGB(GetBValue(color), GetGValue(color), GetRValue(color));
     }
@@ -57,7 +81,7 @@ void apply_theme(void) {
     if (shell.overlay && !shell.fullscreen) {
         // A full negative extension hides caption buttons on some DWM
         // builds. Reserve an explicit caption band for extended layouts.
-        margins = (MARGINS){0, 0, MulDiv(36, GetDpiForWindow(shell.hwnd), 96), 0};
+        margins = (MARGINS){0, 0, MulDiv(48, GetDpiForWindow(shell.hwnd), 96), 0};
     }
     if (FAILED(DwmExtendFrameIntoClientArea(shell.hwnd, &margins))) mica = FALSE;
     shell.theme = (JNLTheme){shell.theme.mode, dark, high, transparent, animations, mica, shell.fullscreen, accent & 0xffffff};
@@ -108,7 +132,9 @@ static BOOL CALLBACK restore_monitor(HMONITOR handle, HDC dc, LPRECT area, LPARA
 static void show_window(void) {
     if (shell.mode == SELF_TEST) return;
     if (shell.mode == SMOKE) {
-        SetWindowPos(shell.hwnd, NULL, 0, 0, 1600, 1000, SWP_NOZORDER | SWP_SHOWWINDOW);
+        int w = shell.review ? MulDiv(1440, shell.scale, 100) : 1600;
+        int h = shell.review ? MulDiv(900, shell.scale, 100) : 1000;
+        SetWindowPos(shell.hwnd, NULL, 0, 0, w, h, SWP_NOZORDER | SWP_SHOWWINDOW | SWP_NOACTIVATE);
     } else {
         WCHAR device[CCHDEVICENAME];
         DWORD size = sizeof(device);
@@ -192,7 +218,11 @@ void jnl_ready(void) {
     KillTimer(shell.hwnd, TIMEOUT_TIMER);
     if (shell.mode == SMOKE) {
         SetTimer(shell.hwnd, TIMEOUT_TIMER, 45000, NULL);
-        SetTimer(shell.hwnd, CAPTURE_TIMER, 1200, NULL);
+        if (shell.review) {
+            // A separate Windows.Graphics.Capture process reads this HWND.
+            // Announce readiness only after WebView2 has signalled ui.ready.
+            SetPropW(shell.hwnd, L"JNL.ReviewReady", (HANDLE)1);
+        } else SetTimer(shell.hwnd, CAPTURE_TIMER, 1200, NULL);
     }
 }
 
@@ -315,6 +345,18 @@ static int forward_paths(LPCWSTR paths) {
 int32_t jnl_run(int32_t mode, int32_t devtools, LPCWSTR output, LPCWSTR paths, void *context, JNLNotify notify) {
     shell = (JNLShell){.mode = mode, .devtools = devtools, .scale = 100, .output = output,
                     .context = context, .notify = notify};
+    // Explicit GPU review is confined to the isolated smoke process. It
+    // never reads persisted placement, preferences or the WebView profile.
+    if (mode == SMOKE) {
+        WCHAR value[16];
+        if (GetEnvironmentVariableW(L"JNL_REVIEW_SCALE", value, ARRAYSIZE(value)) == 3 &&
+            (!wcscmp(value,L"100") || !wcscmp(value,L"125") || !wcscmp(value,L"150"))) {
+            shell.review = TRUE;
+            shell.scale = _wtoi(value);
+            shell.theme.mode = GetEnvironmentVariableW(L"JNL_REVIEW_THEME", value, ARRAYSIZE(value)) == 5 &&
+                !wcscmp(value, L"light");
+        }
+    }
     HANDLE mutex = NULL;
     if (!mode) {
         mutex = CreateMutexW(NULL, FALSE, L"Local\\" CLASS_NAME);

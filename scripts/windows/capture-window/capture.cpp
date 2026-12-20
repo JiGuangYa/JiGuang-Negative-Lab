@@ -13,9 +13,9 @@
 #include <iostream>
 
 using namespace winrt;
-using namespace Windows::Graphics;
-using namespace Windows::Graphics::Capture;
-using namespace Windows::Graphics::Imaging;
+using namespace winrt::Windows::Graphics;
+using namespace winrt::Windows::Graphics::Capture;
+using namespace winrt::Windows::Graphics::Imaging;
 namespace fs = std::filesystem;
 
 static bool matches(HWND window, DWORD pid) {
@@ -48,7 +48,7 @@ static GraphicsCaptureItem jnlWindow(DWORD pid) {
     return item;
 }
 
-static void capture(GraphicsCaptureItem const& item, fs::path path) {
+static void saveWindow(GraphicsCaptureItem const& item, fs::path path) {
     com_ptr<ID3D11Device> device;
     check_hresult(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
         D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0, D3D11_SDK_VERSION, device.put(), nullptr, nullptr));
@@ -70,10 +70,10 @@ static void capture(GraphicsCaptureItem const& item, fs::path path) {
         frame.Close();
         session.Close();
         pool.Close();
-        auto folder = Windows::Storage::StorageFolder::GetFolderFromPathAsync(path.parent_path().c_str()).get();
+        auto folder = winrt::Windows::Storage::StorageFolder::GetFolderFromPathAsync(path.parent_path().c_str()).get();
         auto file = folder.CreateFileAsync(path.filename().c_str(),
-            Windows::Storage::CreationCollisionOption::ReplaceExisting).get();
-        auto stream = file.OpenAsync(Windows::Storage::FileAccessMode::ReadWrite).get();
+            winrt::Windows::Storage::CreationCollisionOption::ReplaceExisting).get();
+        auto stream = file.OpenAsync(winrt::Windows::Storage::FileAccessMode::ReadWrite).get();
         auto encoder = BitmapEncoder::CreateAsync(BitmapEncoder::PngEncoderId(), stream).get();
         encoder.SetSoftwareBitmap(pixels);
         encoder.FlushAsync().get();
@@ -89,7 +89,7 @@ int wmain(int argc, wchar_t** argv) try {
         throw std::runtime_error("Usage: capture.exe JNL_PROCESS_ID destination.png");
     init_apartment(apartment_type::multi_threaded);
     if (!GraphicsCaptureSession::IsSupported()) throw std::runtime_error("Window capture unavailable");
-    capture(jnlWindow(std::stoul(argv[1])), fs::absolute(argv[2]));
+    saveWindow(jnlWindow(std::stoul(argv[1])), fs::absolute(argv[2]));
     return 0;
 } catch (hresult_error const& e) {
     std::wcerr << e.message().c_str() << L" HRESULT " << std::hex << e.code().value << std::endl;
