@@ -2,9 +2,9 @@ import { render, fireEvent, cleanup, act } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { readableAccent } from '../src/design/accent'
 import { Slider } from '../src/design/Controls'
-import { createStore } from '../src/store'
+import { createStore, fail, get, ui } from '../src/store'
 import { shortcut } from '../src/commands'
-import { translate } from '../src/i18n'
+import { t, translate } from '../src/i18n'
 import { Client, binaryFrame, type Receive, type Request, type Pixels } from '../src/bridge/client'
 import { webview } from '../src/bridge/transports'
 import { mock } from '../src/mock/studio'
@@ -71,6 +71,13 @@ const pixel: Pixels = {
   format: 'rgba8',
   colorSpace: 'srgb',
 }
+it('resolves unbundled update keys and keeps the installer error detail', () => {
+  fail(new Error('update.invalidManifest'))
+  expect(get().error).toBe(t('update.invalidManifest'))
+  fail(Object.assign(new Error('EACCES'), { code: 'update.installFailed' }))
+  expect(get().error).toBe(t('update.installFailed', 'EACCES'))
+  ui({ error: undefined })
+})
 it('discards superseded frames and forwards structured errors', async () => {
   let deliver: Receive
   const requests: Request[] = [],

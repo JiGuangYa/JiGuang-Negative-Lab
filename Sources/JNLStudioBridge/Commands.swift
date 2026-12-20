@@ -73,7 +73,8 @@ extension StudioBridge {
                 update = updater.readyUpdate == nil ? .current : .idle
             } catch {
                 update = .failed
-                updateFailure = error.localizedDescription
+                if case StudioUpdateError.installFailed(let detail) = error { updateFailure = detail }
+                else { updateFailure = error.localizedDescription }
                 throw error
             }
         case .restartUpdate:

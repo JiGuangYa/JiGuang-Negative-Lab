@@ -8,6 +8,7 @@ import type {
   FilmAsset,
 } from './bridge/generated/studio'
 import type { Client } from './bridge/client'
+import { t } from './i18n'
 export function createStore<T extends object>(initial: T) {
   let current = initial
   const listeners = new Set<() => void>()
@@ -94,6 +95,7 @@ export function receive(state: StudioState) {
   const prev = get()
   if (state.revision <= prev.state.revision && state !== prev.state) return
   const patch: Partial<UI> = { state }
+  if (state.updateFailure) state.updateFailure = localizedMessage(state.updateFailure)
   if (state.preferences.brush !== undefined) patch.brush = state.preferences.brush
   if (state.preferences.sensitivity !== undefined) patch.sensitivity = state.preferences.sensitivity
   if (state.healProposals) {
@@ -167,8 +169,21 @@ export function connect(c: Client) {
   })
   c.on('studio.notice', (e) => notice(e.message))
 }
-export function fail(e: Error) {
-  ui({ error: e.message })
+// Foundation returns the key when the host has no localized app bundle.
+// Windows ships these strings in the web catalogue.
+function localizedMessage(message: string) {
+  switch (message) {
+    case 'update.invalidManifest':
+    case 'update.invalidSignature':
+    case 'update.invalidArchive':
+    case 'update.restartBusy':
+      return t(message)
+    default:
+      return message
+  }
+}
+export function fail(e: Error & { code?: string }) {
+  ui({ error: e.code === 'update.installFailed' ? t(e.code, e.message) : localizedMessage(e.message) })
 }
 let timer = 0
 export function notice(toast: string) {

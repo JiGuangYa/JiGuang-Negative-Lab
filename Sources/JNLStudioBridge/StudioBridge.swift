@@ -49,6 +49,7 @@ package final class StudioBridge {
     var saveFailed = false
     var update: UpdateStatus = .idle
     let updater: UpdateController?
+    private let installOnQuit: @MainActor () -> Void
     var updateFailure: String?
     private let post: (Data) -> Void
     private let sendPixels: (PixelRequest, RenderedPixels) throws -> Void
@@ -62,9 +63,14 @@ package final class StudioBridge {
     private let encoder = JSONEncoder()
 
     package init(platform: WebPlatform, version: String, runtime: String = "", sharedBuffers: Bool = false,
-                 updater: UpdateController? = nil, makeEngine: () -> any StudioImageEngine, post: @escaping (Data) -> Void,
+                 updater: UpdateController? = nil,
+                 installOnQuit: @escaping @MainActor (UpdateController) -> Void = { $0.installReadyUpdateOnQuit() },
+                 makeEngine: () -> any StudioImageEngine, post: @escaping (Data) -> Void,
                  pixels: @escaping (PixelRequest, RenderedPixels) throws -> Void) {
         self.updater = updater
+        // A platform installer may normally relaunch the app. Only the
+        // explicit restart command should do that after an upgrade.
+        self.installOnQuit = { if let updater { installOnQuit(updater) } }
         self.platform = platform
         self.post = post
         sendPixels = pixels
@@ -97,6 +103,9 @@ package final class StudioBridge {
 
     private static func failure(_ error: Error) -> StudioError {
         if let known = error as? StudioError { return known }
+        if case StudioUpdateError.installFailed(let detail) = error {
+            return .init(code: "update.installFailed", message: detail)
+        }
         if error is DecodingError { return .init(code: "invalid_params", message: String(describing: error)) }
         if error is CancellationError { return .init(code: "cancelled", message: "Superseded request.") }
         if error is RenderError { return .init(code: "render_failed", message: String(describing: error)) }
@@ -193,10 +202,10 @@ package final class StudioBridge {
                     let result = await withCheckedContinuation { continuation in
                         platform.prompt(prompt) { continuation.resume(returning: $0 != nil) }
                     }
-                    if result, session == generation { updater?.installReadyUpdateOnQuit() }
+                    if result, session == generation { installOnQuit() }
                     return try reply(result)
                 }
-                updater?.installReadyUpdateOnQuit()
+                installOnQuit()
                 return try reply(true)
             case .cancel:
                 let target = try params(Cancel.self).id

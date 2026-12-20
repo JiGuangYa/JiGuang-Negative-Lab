@@ -191,23 +191,57 @@ sample the cached linear scan at 320 px, then Studio renders at the selected
 from the detail engine. The contact sheet requests thumbnails on demand.
 
 `Sources/JNLWindowsApp/StudioHost.swift` constructs
-`PortableEngine(decoder:encoder:)`. The two package protocols live in
+`PortableEngine(decoder:encoder:)`. The package protocols live in
 `Sources/JNLStudioBridge/PortableEngine.swift`.
 
 - `ScanDecoder.decode(_:orientation:maxDimension:)` returns a `DecodedScan`
   with a top-first Float32 linear sRGB `LinearImage`, original `ImageMetadata`
   and `HealInput`. A nil limit requests native resolution. Supply RAW
   orientation and infrared data here. The interim Windows adapter linearizes
-  the existing 8-bit WIC decoder output.
+  the existing 8-bit WIC decoder output. Adopt `ScanHeaderReader` when a
+  metadata query can avoid decoding. For sensor RAW, the engine uses the
+  EXIF flag to orient the native dimensions and sets the healing preview
+  flag per request, so the decoder can reuse one image across targets.
 - `ScanEncoder.encode(to:recipe:metadata:rows:)` consumes the renderer stream
   by calling `rows` with a throwing closure taking the first row index and
   a `RenderedPixels` strip. Preserve the queue's exclusively created file
   identity. Throw on failure and return false only for metadata loss. The
   default `CompositeEncoder` writes uncompressed TIFF in strips or uses a
   full-frame WIC JPEG compressor. Both include ICC and optional XMP.
+- A native writer that manages its own row loop implements `ScanExporter`
+  directly. It receives the full request, normalized recipe and source URL
+  for EXIF. The Windows codec adapters can then be written as follows.
+
+```swift
+struct WindowsScanDecoder: ScanHeaderReader {
+    func metadata(for url: URL) throws -> ImageMetadata {
+        try WindowsImageDecoder.metadata(for: url)
+    }
+
+    func decode(_ url: URL, orientation: RAWSourceOrientation?, maxDimension: Int?) throws -> DecodedScan {
+        let (image, metadata) = try WindowsImageDecoder.decode(
+            url: url, maxDimension: maxDimension, rawSourceOrientation: orientation)
+        return DecodedScan(image, metadata: metadata, input: StudioGeometry.isRAW(url)
+            ? .raw(lensCorrection: false, preview: true) : .scan)
+    }
+}
+
+struct WindowsScanExporter: ScanExporter {
+    let version: String
+    func export(_ request: RenderRequest, to file: URL, recipe: ExportRecipe,
+                metadata: ExportMetadata?, sourceURL: URL) throws -> Bool {
+        try WindowsImageEncoder.export(request, to: file, recipe: recipe,
+            metadata: metadata, version: version, sourceURL: sourceURL)
+    }
+}
+```
+
 - Pass an `UpdateController` as `updater:` to `StudioBridge` and start the
   controller from the platform host when its installer and verified feed are
-  available. `checkUpdates` reports failures without native dialogs. The
+  available. Pass `installOnQuit: updateHost.installOnQuit` to avoid relaunching
+  after an ordinary quit. The Windows host translates the signed installer
+  feed to the shared controller's archive cache key. Keep its download and
+  verification methods together. `checkUpdates` reports failures without native dialogs. The
   `restartUpdate` command rechecks pending work and flushes edits. A confirmed
   quit applies an eligible staged update. Builds without a provider disable
   the check command.

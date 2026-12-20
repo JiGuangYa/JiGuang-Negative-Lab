@@ -171,3 +171,49 @@ struct BridgeTests {
         #expect(store.selectedAsset?.adjustments.exposure == 0.5)
     }
 }
+
+private struct CameraFixture: ScanHeaderReader, ScanExporter {
+    func metadata(for url: URL) throws -> ImageMetadata {
+        .init(pixelWidth: 96, pixelHeight: 64, camera: "Header", sourceOrientation: 6)
+    }
+
+    func decode(_ url: URL, orientation: RAWSourceOrientation?, maxDimension: Int?) throws -> DecodedScan {
+        #expect(orientation == .sensor)
+        let scan = try GradientDecoder().decode(url, orientation: orientation, maxDimension: maxDimension)
+        return try DecodedScan(scan.image, metadata: metadata(for: url), input: .raw(lensCorrection: false, preview: true))
+    }
+
+    func export(_ request: RenderRequest, to file: URL, recipe: ExportRecipe,
+                metadata: ExportMetadata?, sourceURL: URL) throws -> Bool {
+        guard case .raw(false, false) = request.healInput else { throw RenderError.invalidSettings }
+        #expect(request.rawSourceOrientation == .sensor && request.rawOrientationFlag == 6)
+        #expect(request.nativePixelWidth == 64 && request.nativePixelHeight == 96)
+        try Data(sourceURL.lastPathComponent.utf8).write(to: file)
+        return true
+    }
+}
+
+extension BridgeTests {
+    @Test func cameraHeadersAndNativeExport() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let url = session.root.appendingPathComponent("camera.dng")
+        let output = session.root.appendingPathComponent("test-output")
+        let engine = PortableEngine(decoder: CameraFixture(), encoder: CameraFixture())
+        // Header reads must not require raster access.
+        let metadata = await engine.metadata(for: url)
+        #expect(metadata.camera == "Header")
+        try Data([1]).write(to: url)
+        let asset = FilmAsset(url: url, rawSourceOrientation: .sensor)
+        let preview = try await engine.request(asset)
+        guard case .raw(false, true) = preview.healInput else {
+            Issue.record("The preview must request RAW preview healing.")
+            return
+        }
+        let success = try await engine.export(asset: asset, colorLook: nil, flatFieldProfile: nil,
+            rollDensityReference: nil, to: output, recipe: .standardJPEG, metadata: nil)
+        #expect(success)
+        let name = try String(contentsOf: output, encoding: .utf8)
+        #expect(name == url.lastPathComponent)
+    }
+}

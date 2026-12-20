@@ -9,6 +9,11 @@ package protocol ScanDecoder: Sendable {
     func decode(_ url: URL, orientation: RAWSourceOrientation?, maxDimension: Int?) throws -> DecodedScan
 }
 
+/// A decoder with a header-only path can import a roll without demosaicing it.
+package protocol ScanHeaderReader: ScanDecoder {
+    func metadata(for url: URL) throws -> ImageMetadata
+}
+
 package struct DecodedScan: Sendable {
     package let image: LinearImage
     package let metadata: ImageMetadata
@@ -23,9 +28,25 @@ package struct DecodedScan: Sendable {
 
 /// The queue has exclusively created the file. Write into it without replacing
 /// its identity. Throw on failure, return false only for lost metadata.
-package protocol ScanEncoder: Sendable {
+package protocol ScanExporter: Sendable {
+    func export(_ request: RenderRequest, to file: URL, recipe: ExportRecipe,
+                metadata: ExportMetadata?, sourceURL: URL) throws -> Bool
+}
+
+/// Portable row consumers share this implementation. A native streaming
+/// exporter may own the row loop and need the original file to copy EXIF.
+package protocol ScanEncoder: ScanExporter {
     func encode(to file: URL, recipe: ExportRecipe, metadata: ExportMetadata?,
                 rows: (_ consume: (Int, RenderedPixels) throws -> Void) throws -> Void) throws -> Bool
+}
+
+package extension ScanEncoder {
+    func export(_ request: RenderRequest, to file: URL, recipe: ExportRecipe,
+                metadata: ExportMetadata?, sourceURL: URL) throws -> Bool {
+        try encode(to: file, recipe: recipe, metadata: metadata) { consume in
+            try Renderer.streamExport(request, consume)
+        }
+    }
 }
 
 /// A single resident scan per lane bounds memory across long rolls. Checking
@@ -34,6 +55,12 @@ private actor ScanCache {
     let decoder: any ScanDecoder
     private var current: (PreviewSourceIdentity, DecodedScan)?
     init(_ decoder: any ScanDecoder) { self.decoder = decoder }
+
+    func metadata(for url: URL) throws -> ImageMetadata {
+        try Task.checkCancellation()
+        if let reader = decoder as? any ScanHeaderReader { return try reader.metadata(for: url) }
+        return try read(FilmAsset(url: url)).metadata
+    }
 
     func read(_ asset: FilmAsset) throws -> DecodedScan {
         try Task.checkCancellation()
@@ -62,11 +89,20 @@ private actor ScanCache {
         input.rollReference = reference
         input.scanSession = scan.metadata.densityScanSession
         input.captureSignature = scan.metadata.flatFieldCaptureSignature
-        input.rawSourceOrientation = asset.rawSourceOrientation
-        input.rawOrientationFlag = scan.metadata.sourceOrientation
-        input.healInput = scan.input
         input.nativePixelWidth = scan.metadata.pixelWidth
         input.nativePixelHeight = scan.metadata.pixelHeight
+        if case .raw(let lensCorrection, _) = scan.input {
+            input.rawSourceOrientation = asset.rawSourceOrientation
+            input.rawOrientationFlag = scan.metadata.sourceOrientation
+            // Native dimensions in a flat-field signature follow EXIF, even
+            // when the cached pixels are in sensor orientation.
+            if (5...8).contains(scan.metadata.sourceOrientation) {
+                input.nativePixelWidth = scan.metadata.pixelHeight
+                input.nativePixelHeight = scan.metadata.pixelWidth
+            }
+            let preview = if case .export = target { false } else { true }
+            input.healInput = .raw(lensCorrection: lensCorrection, preview: preview)
+        }
         return input
     }
 
@@ -86,9 +122,9 @@ extension RenderedPixels {
 package final class PortableEngine: StudioImageEngine {
     private let cache: ScanCache
     private let thumbnails: ScanCache
-    private let encoder: any ScanEncoder
+    private let encoder: any ScanExporter
 
-    package init(decoder: any ScanDecoder, encoder: any ScanEncoder) {
+    package init(decoder: any ScanDecoder, encoder: any ScanExporter) {
         cache = ScanCache(decoder)
         thumbnails = ScanCache(decoder)
         self.encoder = encoder
@@ -97,7 +133,7 @@ package final class PortableEngine: StudioImageEngine {
     package func metadata(for url: URL) async -> ImageMetadata {
         // Import keeps unreadable and offline links. The throwing raster
         // request later supplies the actual decoder error to the inspector.
-        (try? await cache.read(FilmAsset(url: url)).metadata) ?? ImageMetadata()
+        (try? await cache.metadata(for: url)) ?? ImageMetadata()
     }
 
     func request(_ asset: FilmAsset, _ flat: FlatFieldProfile? = nil, _ look: ColorLook? = nil,
@@ -223,10 +259,9 @@ package final class PortableEngine: StudioImageEngine {
     package func export(asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
                         rollDensityReference: RollDensityReference?, to destination: URL, recipe: ExportRecipe,
                         metadata: ExportMetadata?) async throws -> Bool {
-        let input = try await request(asset, flatFieldProfile, colorLook, rollDensityReference, .export(recipe))
-        return try encoder.encode(to: destination, recipe: recipe.normalized, metadata: metadata) { consume in
-            try Renderer.streamExport(input, consume)
-        }
+        let settings = recipe.normalized
+        let input = try await request(asset, flatFieldProfile, colorLook, rollDensityReference, .export(settings))
+        return try encoder.export(input, to: destination, recipe: settings, metadata: metadata, sourceURL: asset.url)
     }
 
     package func suggestHealSource(for asset: FilmAsset, spot: HealSpot, otherSpots: [HealSpot],
