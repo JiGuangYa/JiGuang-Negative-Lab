@@ -466,7 +466,9 @@ HRESULT start_browser(void) {
         DWORD count = GetEnvironmentVariableW(L"JNL_REVIEW_SCENE", scene, ARRAYSIZE(scene));
         if (!count || count >= ARRAYSIZE(scene) || (wcscmp(scene, L"strip") &&
             wcscmp(scene, L"update") && wcscmp(scene, L"empty") && wcscmp(scene, L"zoom") &&
-            wcscmp(scene, L"color") && wcscmp(scene, L"settings") && wcscmp(scene, L"export"))) scene[0] = 0;
+            wcscmp(scene, L"color") && wcscmp(scene, L"crop") && wcscmp(scene, L"mask") &&
+            wcscmp(scene, L"queue") && wcscmp(scene, L"split") && wcscmp(scene, L"palette") &&
+            wcscmp(scene, L"settings") && wcscmp(scene, L"export"))) scene[0] = 0;
         swprintf(reviewPage, ARRAYSIZE(reviewPage), ORIGIN L"index.html?mock=1&theme=%ls&%ls",
                  shell.theme.dark ? L"dark" : L"light", scene);
         page = reviewPage;

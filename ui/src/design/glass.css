@@ -296,6 +296,12 @@ dialog::backdrop {
   background: var(--smoke);
   animation: smoke var(--fast) linear;
 }
+/* DWM owns the caption targets outside the WebView clip. Keep the entire
+   title bar on Mica and apply Smoke uniformly to the workspace beneath it.
+   The modal backdrop still intercepts input over the whole document. */
+:root[data-host='true'] dialog::backdrop {
+  background: linear-gradient(transparent var(--caption-height), var(--smoke) var(--caption-height));
+}
 dialog > header,
 dialog > footer {
   display: flex;

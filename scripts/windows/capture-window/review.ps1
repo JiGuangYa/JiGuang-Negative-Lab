@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)] [string] $OutputDirectory,
-    [ValidateSet('develop','strip','update','empty','zoom','color','settings','export')] [string] $Scene = 'develop',
+    [ValidateSet('develop','strip','update','empty','zoom','color','settings','export','crop','mask','queue','split','palette')] [string] $Scene = 'develop',
     [ValidateSet('100','125','150')] [string[]] $Scales = @('100','125','150'),
     [ValidateSet('dark','light')] [string[]] $Themes = @('dark','light')
 )

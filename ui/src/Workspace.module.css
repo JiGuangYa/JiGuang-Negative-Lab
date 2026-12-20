@@ -11,7 +11,7 @@
   flex: none;
 }
 .bar {
-  height: 48px;
+  height: var(--caption-height);
   padding: 0 var(--gutter);
   gap: var(--unit);
   app-region: drag;

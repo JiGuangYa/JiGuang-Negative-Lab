@@ -25,6 +25,7 @@
   --gutter: 16px;
   --control-radius: 4px;
   --card-radius: 8px;
+  --caption-height: 48px; /* Tall title bar, learn.microsoft.com/windows/apps/design/basics/titlebar-design */
   --control-height: 32px; /* Button_themeresources, MinHeight */
   /* Blink snaps 1px borders to a device pixel at 125% and 150%. For
      shadows, which don't snap, use the reciprocal rasterization scale. */

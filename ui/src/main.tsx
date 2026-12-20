@@ -68,12 +68,29 @@ async function start() {
     root.dataset.transparency = e.reducedTransparency ? 'off' : 'on'
     theme()
   })
-  receive(await client.invoke('studio.state', {}))
+  const state = await client.invoke('studio.state', {})
+  receive(state)
   // Only the explicitly requested simulator accepts QA presentation
   // scenarios. No desktop automation or access to a real Studio is needed.
   if (q.get('mock') === '1') {
     if (q.has('zoom')) execute('preview.zoom')
     if (q.has('color')) ui({ tab: 'color' })
+    if (q.has('crop')) execute('inspector.frame.crop')
+    if (q.has('mask')) execute('inspector.local.add')
+    if (q.has('palette')) execute('palette')
+    if (q.has('split') && state.filteredAssets[6]) {
+      await command({ type: 'select', mode: 'single', id: state.filteredAssets[6] })
+      execute('inspector.frame.split')
+    }
+    if (q.has('queue')) {
+      await command({
+        type: 'export',
+        ids: state.filteredAssets.slice(0, 4),
+        folder: state.exportDestinationFolder,
+        recipe: state.exportRecipe,
+      })
+      execute('queue.show')
+    }
     if (q.has('settings')) execute('shell.settings')
     if (q.has('export')) execute('export.setup')
   }
