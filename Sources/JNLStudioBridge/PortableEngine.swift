@@ -75,16 +75,26 @@ private actor ScanCache {
     // must still deliver a full preview of each virtual frame. The header
     // stays in sensor axes even when camera orientation turns the output.
     private func decodeLimit(_ edge: Int, asset: FilmAsset) throws -> Int? {
-        guard asset.sourceCrop != nil || asset.adjustments.crop != nil ||
-              asset.adjustments.hasGeometryCorrection ||
-              (asset.isConverted && !asset.adjustments.preserveSprockets) else { return edge }
+        let raw = StudioGeometry.isRAW(asset.url)
+        let pictureCrop = asset.adjustments.crop != nil || asset.adjustments.hasGeometryCorrection ||
+            (asset.isConverted && !asset.adjustments.preserveSprockets)
+        guard asset.sourceCrop != nil || (!raw && pictureCrop) else { return edge }
         let header: ImageMetadata
         if let current { header = current.scan.metadata }
         else if let reader = decoder as? any ScanHeaderReader { header = try reader.metadata(for: asset.url) }
         else { return nil }
-        let size = StudioGeometry.detailPixelSize(metadata: header.oriented(for: asset), asset: asset)
         let source = max(header.pixelWidth, header.pixelHeight)
-        let fraction = Double(edge) / max(1, Double(max(size.width, size.height)))
+        let longest: Double
+        if raw {
+            // CIRAW scales before measurement. Only the virtual frame can
+            // affect that scale, never an aperture or later picture edit.
+            guard let frame = asset.sourceCrop?.clamped(), frame.width > 0, frame.height > 0 else { return edge }
+            longest = max(Double(header.pixelWidth) * frame.width, Double(header.pixelHeight) * frame.height)
+        } else {
+            let size = StudioGeometry.detailPixelSize(metadata: header.oriented(for: asset), asset: asset)
+            longest = Double(max(size.width, size.height))
+        }
+        let fraction = Double(edge) / max(1, longest)
         return fraction >= 1 ? nil : Int(ceil(Double(source) * fraction))
     }
 
@@ -256,28 +266,38 @@ package final class PortableEngine: StudioImageEngine {
                      targetLongEdge: CGFloat(frame.info.targetLongEdge), sourceIdentity: identity)
     }
 
+    // ImagePipeline.preparedSource scales the RAW before density, patch
+    // sampling and dust detection. A scanner's measurement stays native
+    // until the linear resampling in JNLRender.
+    private func measurement(_ asset: FilmAsset, _ flat: FlatFieldProfile?, _ maxDimension: CGFloat,
+                             reference: RollDensityReference? = nil) async throws -> RenderRequest {
+        let target: RenderTarget? = StudioGeometry.isRAW(asset.url) ? .preview(longEdge: Int(maxDimension)) : nil
+        return try await request(asset, flat, nil, reference, target)
+    }
+
     package func densityAnalysis(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, maxDimension: CGFloat)
         async throws -> FilmAnalysis {
-        try await Renderer.analyze(request(asset, flatFieldProfile))
+        try await Renderer.analyze(measurement(asset, flatFieldProfile, maxDimension))
     }
 
     package func sampleNeutralWhiteBalance(for asset: FilmAsset, at point: NormalizedPoint,
         flatFieldProfile: FlatFieldProfile?, rollDensityReference: RollDensityReference?, sampleRadius: Double,
         maxDimension: CGFloat) async throws -> NeutralWhiteBalance {
-        try await Renderer.sampleNeutralWhiteBalance(request(asset, flatFieldProfile, nil, rollDensityReference),
-                                                       at: point, sampleRadius: sampleRadius)
+        let input = try await measurement(asset, flatFieldProfile, maxDimension, reference: rollDensityReference)
+        return try Renderer.sampleNeutralWhiteBalance(input, at: point, sampleRadius: sampleRadius)
     }
 
     package func sampleDensityReference(for asset: FilmAsset, at point: NormalizedPoint,
         flatFieldProfile: FlatFieldProfile?, sampleRadius: Double, maxDimension: CGFloat) async throws -> DensityReference {
-        try await Renderer.sampleDensityReference(request(asset, flatFieldProfile), at: point, sampleRadius: sampleRadius)
+        try await Renderer.sampleDensityReference(measurement(asset, flatFieldProfile, maxDimension),
+                                                  at: point, sampleRadius: sampleRadius)
     }
 
     package func sampleLinearPatches(for asset: FilmAsset, at centers: [NormalizedPoint],
         matching analysisSource: PreviewSourceIdentity, flatFieldProfile: FlatFieldProfile?,
         spacingFraction: Double, maxDimension: CGFloat) async throws -> (samples: [RGBValue], flatFieldRevision: UUID?) {
         guard PreviewSourceIdentity(asset) == analysisSource else { throw ImagePipelineError.colorCheckerPreviewChanged }
-        let result = try await Renderer.sampleLinearPatches(request(asset, flatFieldProfile),
+        let result = try await Renderer.sampleLinearPatches(measurement(asset, flatFieldProfile, maxDimension),
                                                            at: centers, spacingFraction: spacingFraction)
         guard PreviewSourceIdentity(asset) == analysisSource else { throw ImagePipelineError.colorCheckerPreviewChanged }
         return result
@@ -325,7 +345,7 @@ package final class PortableEngine: StudioImageEngine {
 
     package func detectDust(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, sensitivity: Double,
         searchArea: NormalizedRect?, existing: [HealSpot], maxDimension: CGFloat) async throws -> DustDetectionResult {
-        try await Renderer.detectDust(request(asset, flatFieldProfile), sensitivity: sensitivity,
+        try await Renderer.detectDust(measurement(asset, flatFieldProfile, maxDimension), sensitivity: sensitivity,
                                       searchArea: searchArea, existing: existing, maxDimension: Int(maxDimension))
     }
 

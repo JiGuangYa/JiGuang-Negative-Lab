@@ -51,6 +51,22 @@ struct ScanCacheTests {
         #expect(decoder.limits.withLock { $0.count } == 5)
     }
 
+    @Test func rawMeasurementsScaleTheVirtualFrameBeforePictureEdits() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".dng")
+        try Data([1]).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let decoder = RecordingDecoder()
+        let engine = PortableEngine(decoder: decoder, encoder: PortableTIFF())
+        var asset = FilmAsset(url: url, isConverted: true, rawSourceOrientation: .sensor)
+        asset.adjustments.crop = FrameCrop(rect: NormalizedRect(x: 0, y: 0, width: 0.5, height: 0.5))
+        asset.adjustments.straightenDegrees = 4
+        _ = try await engine.densityAnalysis(for: asset, flatFieldProfile: nil, maxDimension: 240)
+        asset.sourceCrop = NormalizedRect(x: 0, y: 0, width: 0.25, height: 0.25)
+        _ = try await engine.densityAnalysis(for: asset, flatFieldProfile: nil, maxDimension: 240)
+        _ = try await engine.request(asset, nil, nil, nil, .preview(longEdge: 1800))
+        #expect(decoder.limits.withLock { $0 } == [240, 960, nil])
+    }
+
     @Test func virtualFramesAndScannerMeasurements() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".tif")
         try Data([1]).write(to: url)
