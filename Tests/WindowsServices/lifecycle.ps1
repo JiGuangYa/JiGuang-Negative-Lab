@@ -62,8 +62,10 @@ try {
         $page = "$installed\ui\jnl-bridge-test.html"
         $content = [IO.File]::ReadAllText($page).Replace("send('ui.ready')", "setTimeout(()=>send('ui.ready'),6000)")
         [IO.File]::WriteAllText($page, $content)
+        $ErrorActionPreference = 'Continue'
         node Tests/WindowsServices/loopback.mjs $setup.FullName "$bin\jnl-update-check.exe" $app $old $work install
-        if ($LASTEXITCODE) { throw 'Update failed' }
+        $ErrorActionPreference = 'Stop'
+        if ($LASTEXITCODE) { Start-Sleep -Seconds 20; throw 'Update failed' }
         $until = (Get-Date).AddSeconds(120)
         while (!(Test-Path "$installed\relaunch.txt")) {
             if ((Get-Date) -gt $until) { throw 'Upgrade/relaunch timeout' }
@@ -80,7 +82,9 @@ try {
         # Exercise the exact shipping installer as well as the restart probe.
         Invoke-SetupAndWait (Get-Item "$out\assets\*Setup.exe").FullName ($silent + @('/LANG=english'))
     } finally {
-        if (Test-Path "$installed\unins000.exe") { Invoke-SetupAndWait "$installed\unins000.exe" $silent }
+        if (Test-Path "$installed\unins000.exe") {
+            Invoke-SetupAndWait "$installed\unins000.exe" @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART')
+        }
     }
     if ((Test-Path $app) -or (Test-Path $shortcut) -or (Test-Path $uninstall) -or
         (Test-Path "$classes\$product") -or ((Get-FileHash $env:JNL_LIBRARY_PATH).Hash -ne $original)) {
@@ -91,6 +95,9 @@ try {
         if ((Test-Path $key) -and (Get-Item $key).GetValueNames() -contains $product) { throw "Orphaned binding $ext" }
     }
     Write-Host 'PASS uninstall, registry cleanup, original catalog retained'
+} catch {
+    Write-Host "FAILED: $_ $($_.ScriptStackTrace)"
+    throw
 } finally {
     Remove-Item -LiteralPath $lock
     if (!(Test-Path "$installed\unins000.exe")) { Remove-Item $work -Recurse -Force }

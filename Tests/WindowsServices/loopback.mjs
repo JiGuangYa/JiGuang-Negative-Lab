@@ -1,5 +1,5 @@
 import { createServer } from 'node:http'
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, existsSync, writeFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { once } from 'node:events'
@@ -42,13 +42,18 @@ try {
     }
     const child = spawn(probe, [String(server.address().port), key, installed, build, work, mode],
       { stdio: 'inherit', windowsHide: true })
-    const [code] = await once(child, 'exit')
+    const completed = once(child, 'exit')
     if (active) {
-      if (active.exitCode !== null) throw Error('Earlier app exited before installer launch')
-      const [oldCode] = await once(active, 'exit')
-      if (oldCode !== 0) throw Error('Earlier app failed to close')
+      const old = once(active, 'exit')
+      while (!existsSync(join(work, 'quit-requested')) && child.exitCode === null && active.exitCode === null)
+        await new Promise(resolve => setTimeout(resolve, 50))
+      const overlapping = active.exitCode === null && child.exitCode === null
+      const [oldCode] = await old
+      writeFileSync(join(work, 'closed'), '')
+      if (!overlapping || oldCode !== 0) throw Error('Old app overlap=' + overlapping + ', exit=' + oldCode)
       console.log('Old app was running at update launch and shut down cleanly')
     }
+    const [code] = await completed
     if (code !== 0 || !resumed) throw Error('Update ' + mode + ' failed, exit=' + code + ' resumed=' + resumed)
     console.log('Loopback', mode, 'passed with HTTP 206 resume')
   }

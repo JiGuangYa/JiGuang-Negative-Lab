@@ -50,6 +50,14 @@ import JNLWindowsUpdate
             controller.restartToUpdate()
             if let failure { throw failure }
             guard quit else { throw StudioUpdateError.invalidArchive }
+            // The test process hosts the update controller while an adjacent
+            // --self-test process owns the WebView. Hold the PID Inno waits
+            // on until that host finishes checkpointing and closes.
+            try Data().write(to: root.appendingPathComponent("quit-requested"))
+            for _ in 0..<300 {
+                if FileManager.default.fileExists(atPath: root.appendingPathComponent("closed").path) { break }
+                try await Task.sleep(for: .milliseconds(100))
+            }
             print("Installer started and quit requested")
         } else if mode == "quit" {
             host.installOnQuit(controller)
