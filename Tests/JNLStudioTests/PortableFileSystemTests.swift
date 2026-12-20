@@ -51,9 +51,17 @@ struct PortableFileSystemTests {
         writer = nil
         let replacement = LibraryWriter(url: library)
         #expect(replacement.canWrite())
+        #if os(Windows)
+        // NTFS rejects renaming a directory with an open child (ERROR_ACCESS_DENIED).
+        // FILE_SHARE_DELETE permits moving the locked sibling itself.
+        let lock = library.appendingPathExtension("lock")
+        try FileManager.default.moveItem(at: lock, to: root.appendingPathComponent("old.lock"))
+        try Data().write(to: lock)
+        #else
         let moved = root.appendingPathComponent("moved", isDirectory: true)
         try FileManager.default.moveItem(at: folder, to: moved)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        #endif
         #expect(!replacement.canWrite())
         #expect(replacement.lockMessage != nil)
         #expect(!reader.canWrite())

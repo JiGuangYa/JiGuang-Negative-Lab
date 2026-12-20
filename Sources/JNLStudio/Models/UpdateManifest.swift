@@ -33,7 +33,9 @@ package struct UpdateManifest: Codable, Sendable, Equatable {
     /// The archive must be a plain file name, so a manifest can only point
     /// next to itself.
     package func archiveURL(relativeTo feedURL: URL) -> URL? {
-        guard !archive.isEmpty, !archive.hasPrefix("."), !archive.contains("/"), archive.hasSuffix(".zip") else {
+        guard !archive.isEmpty, !archive.hasPrefix("."), !archive.contains("/"),
+              !archive.contains("\\"), !archive.contains(":"), !archive.contains("\0"),
+              archive.hasSuffix(".zip") else {
             return nil
         }
         return feedURL.deletingLastPathComponent().appendingPathComponent(archive)

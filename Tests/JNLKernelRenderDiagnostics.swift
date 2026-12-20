@@ -1,3 +1,4 @@
+@testable import JNLStudio
 import CoreGraphics
 import Foundation
 import JNLCore

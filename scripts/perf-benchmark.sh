@@ -105,8 +105,9 @@ swiftc "${flags[@]}" -emit-module -emit-library -module-name JNLCore \
   Sources/JNLCore/*.swift -emit-module-path "$work/JNLCore.swiftmodule" \
   -o "$work/libJNLCore.dylib"
 
+./scripts/build-studio-diagnostics.sh Sources "$work" -swift-version 6 -O -D JNL_PERF_BENCHMARK
 bin="$work/jnl-perf"
-swiftc "${flags[@]}" -D JNL_PERF_BENCHMARK "${app_sources[@]}" "$work/PackageResources.swift" \
+swiftc "${flags[@]}" -package-name JNL -lJNLStudio -D JNL_PERF_BENCHMARK "${app_sources[@]}" "$work/PackageResources.swift" \
   Tests/JNLPerf*.swift -I "$work" -L "$work" -lJNLCore \
   -Xlinker -rpath -Xlinker "$work" \
   -framework AppKit -framework CoreImage -framework ImageIO -framework Metal \

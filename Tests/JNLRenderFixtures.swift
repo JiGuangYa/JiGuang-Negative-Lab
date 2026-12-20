@@ -1,3 +1,6 @@
+#if canImport(JNLStudio)
+import JNLStudio
+#endif
 import CoreGraphics
 import CoreImage
 import Foundation

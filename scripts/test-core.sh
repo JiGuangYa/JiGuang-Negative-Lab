@@ -9,7 +9,7 @@ usage() {
   cat <<'EOF'
 Usage: ./scripts/test-core.sh [--shared-only] [--deployment-target VERSION]
 
-  --shared-only               Run portable JNLCore tests and CLI self-test only.
+  --shared-only               Run portable JNLCore and JNLStudio tests and CLI self-test only.
   --deployment-target VERSION Override SwiftPM's macOS target for hosted CI.
 EOF
 }
@@ -61,6 +61,8 @@ if [[ "$shared_only" == true ]]; then
   /usr/bin/ditto "$project_dir/Sources/JNLCore" "$portable_package/Sources/JNLCore"
   /usr/bin/ditto "$project_dir/Sources/JNLCoreCLI" "$portable_package/Sources/JNLCoreCLI"
   /usr/bin/ditto "$project_dir/Tests/JNLCoreTests" "$portable_package/Tests/JNLCoreTests"
+  /usr/bin/ditto "$project_dir/Sources/JNLStudio" "$portable_package/Sources/JNLStudio"
+  /usr/bin/ditto "$project_dir/Tests/JNLStudioTests" "$portable_package/Tests/JNLStudioTests"
   cp "$project_dir/scripts/JNLCorePortable.Package.swift" "$portable_package/Package.swift"
   package_under_test="$portable_package"
 fi
@@ -85,7 +87,7 @@ test_args=(
   test
   --package-path "$package_under_test"
   --scratch-path "$portable_scratch"
-  --filter JNLCoreTests
+  --filter 'JNL(Core|Studio)Tests'
   "${swiftpm_platform_args[@]}"
 )
 
@@ -138,10 +140,11 @@ $swift_compiler \
   -emit-module-path "$diagnostics_dir/JNLCore.swiftmodule" \
   -o "$diagnostics_dir/libJNLCore.dylib"
 
+"$project_dir/scripts/build-studio-diagnostics.sh" "$project_dir/Sources" "$diagnostics_dir" -D JNL_STORE_DIAGNOSTICS
+
 $swift_compiler \
   -parse-as-library \
-  "$project_dir/Sources/JNLApp/Models/FilmModels.swift" \
-  "$project_dir/Sources/JNLApp/Models/ExportQueueModels.swift" \
+  -package-name JNL -lJNLStudio \
   "$project_dir/Sources/JNLApp/Services/ImagePipeline.swift" \
   "$kernel_resources" \
   "$project_dir/Tests/JNLRenderFixtures.swift" \
@@ -162,15 +165,10 @@ $swift_compiler \
 $swift_compiler \
   -parse-as-library \
   -D JNL_STORE_DIAGNOSTICS \
-  "$project_dir/Sources/JNLApp/Models/FilmModels.swift" \
-  "$project_dir/Sources/JNLApp/Models/ExportQueueModels.swift" \
+  -package-name JNL -lJNLStudio \
   "$project_dir/Sources/JNLApp/Services/ImagePipeline.swift" \
-  "$project_dir/Sources/JNLApp/Services/ExportFile.swift" \
-  "$project_dir/Sources/JNLApp/Services/LibraryStore.swift" \
-  "$project_dir"/Sources/JNLApp/Services/LibraryStore/*.swift \
-  "$project_dir/Sources/JNLApp/Services/DetailRegionRendering.swift" \
-  "$project_dir/Sources/JNLApp/Services/SourceRelinking.swift" \
-  "$project_dir/Sources/JNLApp/Services/LibraryWriter.swift" \
+  "$project_dir/Sources/JNLApp/Services/CoreImageStudioEngine.swift" \
+  "$project_dir/Sources/JNLApp/Services/AppKitPlatformServices.swift" \
   "$project_dir/Sources/JNLApp/Views/Components/HealSpotOutline.swift" \
   "$kernel_resources" \
   "$project_dir/Tests/JNLStoreDiagnostics.swift" \
@@ -190,8 +188,8 @@ $swift_compiler \
 # localized strings. Needs no network and no installed app.
 $swift_compiler \
   -parse-as-library \
-  "$project_dir/Sources/JNLApp/Localization.swift" \
-  "$project_dir/Sources/JNLApp/Models/UpdateManifest.swift" \
+  -package-name JNL -I "$diagnostics_dir" -L "$diagnostics_dir" -lJNLStudio -lJNLCore \
+  -Xlinker -rpath -Xlinker "$diagnostics_dir" \
   "$project_dir/Sources/JNLApp/Services/UpdateInstaller.swift" \
   "$project_dir/Tests/JNLUpdateDiagnostics.swift" \
   -framework AppKit \

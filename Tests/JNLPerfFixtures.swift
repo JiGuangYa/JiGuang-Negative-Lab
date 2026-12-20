@@ -1,3 +1,4 @@
+@testable import JNLStudio
 import Foundation
 import ImageIO
 import JNLCore

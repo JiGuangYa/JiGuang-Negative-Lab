@@ -2415,7 +2415,7 @@ package extension LibraryStore {
         var target = min(Self.detailPreviewLimit, (targetLongEdge / 256).rounded(.up) * 256)
         if native > 0 { target = min(target, native) }
         let base = max(preview.size.width, preview.size.height)
-        let needsRegion = min(targetLongEdge, native) > Self.detailPreviewLimit && !visibleRect.isEmpty
+        let needsRegion = min(targetLongEdge, native) > Self.detailPreviewLimit && !visibleRect.hasNoArea
         // At actual pixels even a small remaining gap (e.g. 3600 → 4000) matters.
         guard needsRegion || target > base * 1.15 || (native > base && target == native) else {
             clearDetailRegion()

@@ -73,28 +73,31 @@ package struct PreviewViewport: Equatable {
         let height = fittedSize.height * zoomScale
         guard width > 0, height > 0, containerSize.width > 0, containerSize.height > 0 else { return CGRect() }
         let pan = clampedPan(panOffset)
-        return CGRect(
+        return studioRect(
             x: 0.5 - (containerSize.width / 2 + pan.width) / width,
             y: 0.5 - (containerSize.height / 2 + pan.height) / height,
             width: containerSize.width / width, height: containerSize.height / height
-        ).intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+        ).clipped(to: studioRect(x: 0, y: 0, width: 1, height: 1))
     }
 
-    package init() {}
+    package init(fittedSize: CGSize = CGSize(), containerSize: CGSize = CGSize()) {
+        self.fittedSize = fittedSize
+        self.containerSize = containerSize
+    }
 }
 
 package struct DetailRegionPlan: Equatable {
     package static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.rect.minX == rhs.rect.minX && lhs.rect.minY == rhs.rect.minY
-            && lhs.rect.width == rhs.rect.width && lhs.rect.height == rhs.rect.height && lhs.longEdge == rhs.longEdge
+        lhs.rect.studioMinX == rhs.rect.studioMinX && lhs.rect.studioMinY == rhs.rect.studioMinY
+            && lhs.rect.size.width == rhs.rect.size.width && lhs.rect.size.height == rhs.rect.size.height && lhs.longEdge == rhs.longEdge
     }
 
     package let rect: CGRect
     package let longEdge: CGFloat
 
     package init(visible: CGRect, nativeSize: CGSize, target: CGFloat) {
-        rect = visible.insetBy(dx: -visible.width / 4, dy: -visible.height / 4)
-            .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+        rect = visible.insetRect(dx: -visible.size.width / 4, dy: -visible.size.height / 4)
+            .clipped(to: studioRect(x: 0, y: 0, width: 1, height: 1))
         longEdge = StudioDetailRegion<StudioImage>.limitedLongEdge(target, size: nativeSize, rect: rect)
     }
 
@@ -102,7 +105,7 @@ package struct DetailRegionPlan: Equatable {
         // Keep the usual tolerance when the pixel budget limits the request.
         let minimum = required >= native ? native - 1e-6 : 0.9 * required
         // Normalizing the last pixel at the far edge may lose one ulp.
-        return longEdge >= minimum && rect.insetBy(dx: -1e-12, dy: -1e-12).contains(visible)
+        return longEdge >= minimum && rect.insetRect(dx: -1e-12, dy: -1e-12).encloses(visible)
     }
 
     package init(_ region: StudioDetailRegion<StudioImage>) {
@@ -151,7 +154,7 @@ package struct DetailRenderInput {
 package extension LibraryStore {
     func requestDetailRegion(_ input: DetailRenderInput, visible: CGRect, target: CGFloat, nativeSize: CGSize) {
         let plan = DetailRegionPlan(visible: visible, nativeSize: nativeSize, target: target)
-        guard plan.longEdge > Self.detailPreviewLimit, !visible.isEmpty else {
+        guard plan.longEdge > Self.detailPreviewLimit, !visible.hasNoArea else {
             clearDetailRegion()
             return
         }

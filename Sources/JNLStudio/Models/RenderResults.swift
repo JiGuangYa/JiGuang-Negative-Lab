@@ -95,8 +95,8 @@ package struct StudioDetailRegion<Image: Sendable>: Sendable {
         guard longest > 0 else { return 0 }
         let capped = min(longest, target)
         let scale = capped / longest
-        let width = size.width * rect.width * scale
-        let height = size.height * rect.height * scale
+        let width = size.width * rect.size.width * scale
+        let height = size.height * rect.size.height * scale
         let pixels = (width + 4) * (height + 4)
         guard pixels > pixelBudget else { return capped }
         // Solve (width * factor + 4) * (height * factor + 4) == budget.

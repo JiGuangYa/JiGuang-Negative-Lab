@@ -50,10 +50,10 @@ package extension ImageMetadata {
     func oriented(for asset: FilmAsset) -> ImageMetadata {
         var value = self
         if let crop = asset.sourceCrop?.clamped() {
-            let extent = CGRect(x: 0, y: 0, width: CGFloat(value.pixelWidth), height: CGFloat(value.pixelHeight))
+            let extent = studioRect(x: 0, y: 0, width: CGFloat(value.pixelWidth), height: CGFloat(value.pixelHeight))
             if let frame = StudioGeometry.frameRect(crop, in: extent) {
-                value.pixelWidth = Int(frame.width)
-                value.pixelHeight = Int(frame.height)
+                value.pixelWidth = Int(frame.size.width)
+                value.pixelHeight = Int(frame.size.height)
             }
         }
         let turns = FrameOrientation(asset.adjustments).quarterTurns

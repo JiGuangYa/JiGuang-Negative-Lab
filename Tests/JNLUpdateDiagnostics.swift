@@ -1,3 +1,4 @@
+@testable import JNLStudio
 import CryptoKit
 import Foundation
 
