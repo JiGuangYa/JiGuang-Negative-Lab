@@ -342,7 +342,7 @@ struct InspectorView: View {
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)
-                .disabled(store.selectedAsset == nil || store.isImportingFlatField)
+                .disabled(!store.canImportFlatField)
             }
 
             Text("请保持相机位置、镜头、光圈、焦距、灯箱和片夹不变，拍摄参考图时取下胶片。")
@@ -375,13 +375,7 @@ struct InspectorView: View {
             }
             .buttonStyle(.glassProminent)
             .controlSize(.small)
-            .disabled(
-                store.selectedAsset == nil
-                    || store.isRendering
-                    || store.isBatchRunning
-                    || store.selectedSection == .trash
-                    || store.selectedSourceMissing
-            )
+            .disabled(!store.control(.negativeMethod).isEnabled(in: store))
 
             HStack {
                 Text("状态")
@@ -428,9 +422,7 @@ struct InspectorView: View {
 
     private var densityCalibrationPanel: some View {
         let calibration = store.selectedAsset?.adjustments.densityCalibration
-        let profile = store.activeDensityProfile
-        let twoPoint = profile?.usesManualBase == true && profile?.usesManualMaximumDensity == true
-        let statistics = store.filmAnalysis?.densityStatistics
+        let density = store.densityInspector
         return VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
                 Button {
@@ -453,7 +445,7 @@ struct InspectorView: View {
                 .controlSize(.small)
                 .help("点选充分曝光的最深色片头；没有时可保持自动")
             }
-            .disabled(store.selectedAsset?.isConverted != true)
+            .disabled(!store.canSampleConvertedFrame)
 
             if store.spatialEditingMode == .densityFilmBase
                 || store.spatialEditingMode == .densityMaximum {
@@ -468,35 +460,38 @@ struct InspectorView: View {
             }
 
             HStack(spacing: 8) {
-                densityBaseStatus(profile?.filmBaseOrigin)
-                densityMaximumStatus(
-                    isManual: profile?.usesManualMaximumDensity == true,
-                    source: statistics?.maximumDensitySource
-                )
+                densityBaseStatus(density)
+                Label(density.maximumTitle, systemImage: density.manualMaximum ? "checkmark.circle.fill" : "wand.and.stars")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(density.manualMaximum ? AppTheme.success : AppTheme.secondaryLabel)
+                    .help(density.maximumHelp)
                 Spacer()
-                Text(twoPoint ? "双锚点" : "自动补全")
+                Text(density.anchorTitle)
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(
-                        twoPoint
+                        density.twoPoint
                             ? AppTheme.success
                             : AppTheme.tertiaryLabel
                     )
             }
 
-            densityAnchorNotes(profile: profile, statistics: statistics)
+            if let warning = density.baseWarning {
+                Label(warning, systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.orange)
+            }
+            ForEach(density.notes, id: \.self) { note in
+                Text(note)
+                    .font(.system(size: 10))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
-            if let profile, profile.isValid {
-                Text(
-                    String(
-                        format: "有效 ΔD  %.2f / %.2f / %.2f",
-                        profile.densityRange.red,
-                        profile.densityRange.green,
-                        profile.densityRange.blue
-                    )
-                )
-                .font(.system(size: 10, design: .monospaced))
-                .foregroundStyle(AppTheme.tertiaryLabel)
-            } else if store.selectedAsset?.isConverted == true, profile != nil {
+            if let range = density.rangeDescription {
+                Text(range)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+            } else if density.usesCompatibilityFallback {
                 Label("动态范围不足 · 已回退兼容显影", systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.orange)
@@ -509,7 +504,7 @@ struct InspectorView: View {
                     .foregroundStyle(AppTheme.tertiaryLabel)
             }
 
-            if calibration?.hasAnyManualReference(for: store.activeFlatFieldRevision) == true {
+            if density.canSynchronize {
                 HStack(spacing: 6) {
                     Button("同步到本卷 \(store.selectedAssetRoll?.assets.count ?? 0) 张") {
                         store.synchronizeDensityCalibrationToCurrentRoll()
@@ -530,14 +525,8 @@ struct InspectorView: View {
 
             colorChartSection(calibration)
 
-            if store.densityReferencesNeedFlatFieldResampling,
-               profile?.usesManualBase != true, profile?.usesManualMaximumDensity != true {
-                Label(
-                    store.flatFieldRowFixNeedsResampling
-                        ? "平场方向已更正，旧 Dmin/Dmax 需要重新取样，当前使用自动参考"
-                        : "旧 Dmin/Dmax 属于其他平场状态，当前使用自动参考",
-                    systemImage: "arrow.clockwise.circle"
-                )
+            if let warning = density.resamplingWarning {
+                Label(warning, systemImage: "arrow.clockwise.circle")
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.orange)
             }
@@ -565,7 +554,7 @@ struct InspectorView: View {
         }
         .buttonStyle(.glass)
         .controlSize(.small)
-        .disabled(!store.canCalibrateColorChecker || store.spatialEditingMode == .colorChecker)
+        .disabled(!store.canStartChartCalibration)
         .help("用本卷上拍摄的 24 色 ColorChecker 色卡，校准串色与三通道反差；结果可同步到整卷")
 
         if let calibration, calibrated {
@@ -604,92 +593,16 @@ struct InspectorView: View {
         }
     }
 
-    private func densityBaseStatus(_ origin: DensityFilmBaseOrigin?) -> some View {
-        let (title, symbol, color): (String, String, Color) = switch origin {
-        case .manual: ("Dmin 手动", "checkmark.circle.fill", AppTheme.success)
-        case .filmBorder: ("Dmin 片边", "wand.and.stars", AppTheme.secondaryLabel)
-        case .roll: ("Dmin 同卷", "film.stack", AppTheme.accent)
-        case .frameHighlight: ("Dmin 估计", "exclamationmark.triangle.fill", .orange)
-        case nil: ("Dmin 自动", "wand.and.stars", AppTheme.secondaryLabel)
+    private func densityBaseStatus(_ density: DensityInspectorState) -> some View {
+        let (symbol, color): (String, Color) = switch density.profile?.filmBaseOrigin {
+        case .manual: ("checkmark.circle.fill", AppTheme.success)
+        case .filmBorder, nil: ("wand.and.stars", AppTheme.secondaryLabel)
+        case .roll: ("film.stack", AppTheme.accent)
+        case .frameHighlight: ("exclamationmark.triangle.fill", .orange)
         }
-        return Label(title, systemImage: symbol)
+        return Label(density.baseTitle, systemImage: symbol)
             .font(.system(size: 10, weight: .medium))
             .foregroundStyle(color)
-    }
-
-    private func densityMaximumStatus(isManual: Bool, source: DensityMaximumSource?) -> some View {
-        let corrected = !isManual && (source == .neutralHighlight || source == .chromaLimited)
-        return Label(
-            isManual ? "Dmax 手动" : (corrected ? "Dmax 去偏色" : "Dmax 自动"),
-            systemImage: isManual ? "checkmark.circle.fill" : "wand.and.stars"
-        )
-        .font(.system(size: 10, weight: .medium))
-        .foregroundStyle(isManual ? AppTheme.success : AppTheme.secondaryLabel)
-        .help(
-            corrected
-                ? "画面最亮处是彩色高光（如晚霞），已改用中性高光或限制其偏色，避免整张偏色"
-                : "画面中密度最高的区域作为白点"
-        )
-    }
-
-    /// Explains where the automatic anchors came from and, without a film
-    /// border, asks for a Dmin sample instead of silently guessing.
-    @ViewBuilder
-    private func densityAnchorNotes(
-        profile: DensityDevelopmentProfile?,
-        statistics: DensityStatistics?
-    ) -> some View {
-        // An invalid profile renders with the 0.14 fallback; its anchors
-        // explain nothing on screen.
-        if let profile, profile.isValid {
-            densityAnchorDetails(profile: profile, statistics: statistics)
-        }
-    }
-
-    @ViewBuilder
-    private func densityAnchorDetails(
-        profile: DensityDevelopmentProfile,
-        statistics: DensityStatistics?
-    ) -> some View {
-        switch profile.filmBaseOrigin {
-        case .frameHighlight:
-            Label("未找到片边，片基按画面最亮处估计", systemImage: "exclamationmark.triangle.fill")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.orange)
-            Text("暗部可能偏色或偏暗。请用“Dmin 片基”点选片边；本帧没有片边时，可在同卷带片边的画格取样后同步到本卷。")
-                .font(.system(size: 10))
-                .foregroundStyle(AppTheme.tertiaryLabel)
-                .fixedSize(horizontal: false, vertical: true)
-        case .roll:
-            Text("本帧没有片边，片基取自同卷 \(store.activeRollDensityReference?.contributingFrameCount ?? 0) 张带片边画格（自动参考，不写入手动标定）")
-                .font(.system(size: 10))
-                .foregroundStyle(AppTheme.tertiaryLabel)
-                .fixedSize(horizontal: false, vertical: true)
-        case .manual, .filmBorder:
-            EmptyView()
-        }
-        if !profile.usesManualMaximumDensity {
-            switch statistics?.maximumDensitySource {
-            case .neutralHighlight:
-                Text("最亮处是彩色高光，白点已改用同样明亮的中性高光")
-                    .font(.system(size: 10))
-                    .foregroundStyle(AppTheme.tertiaryLabel)
-                    .fixedSize(horizontal: false, vertical: true)
-            case .chromaLimited:
-                Text("最亮处是彩色高光且没有中性高光，已限制它对整张色彩的影响；可用“Dmax 片头”取样获得准确白点")
-                    .font(.system(size: 10))
-                    .foregroundStyle(AppTheme.tertiaryLabel)
-                    .fixedSize(horizontal: false, vertical: true)
-            default:
-                EmptyView()
-            }
-        }
-        if statistics != nil, statistics?.filmBaseSource == nil, profile.filmBaseOrigin != .manual {
-            Text("旧版分析：点“重新分析色罩”可校验片边并识别彩色高光")
-                .font(.system(size: 10))
-                .foregroundStyle(AppTheme.tertiaryLabel)
-                .fixedSize(horizontal: false, vertical: true)
-        }
     }
 
     private var filmStockSection: some View {
@@ -756,9 +669,7 @@ struct InspectorView: View {
                     store.applySelectedFilmStockRecommendation()
                 } label: {
                     Label(
-                        store.selectedAssetCount > 1
-                            ? "应用建议到 \(store.selectedAssetCount) 张"
-                            : "应用型号建议",
+                        store.stockRecommendationTitle,
                         systemImage: "wand.and.stars"
                     )
                     .frame(maxWidth: .infinity)
@@ -812,7 +723,7 @@ struct InspectorView: View {
                 ) {
                     store.toggleOriginalPreview()
                 }
-                .disabled(store.selectedAsset == nil || store.isRendering)
+                .disabled(!store.canCompareSelected)
             }
 
             if let adjustments = store.selectedAsset?.adjustments {
@@ -828,7 +739,7 @@ struct InspectorView: View {
                     }
                     .buttonStyle(.glass)
                     .controlSize(.small)
-                    .disabled(store.previewImage == nil || store.isRendering)
+                    .disabled(!store.canDrawStraightenLine)
                     .help("沿地平线或垂直边缘画线自动拉直")
                     .accessibilityLabel("画线拉直")
                 }
@@ -1102,14 +1013,14 @@ struct InspectorView: View {
                         }
                         .buttonStyle(.glass)
                         .controlSize(.small)
-                        .disabled(store.selectedAsset?.adjustments.preserveSprockets != true)
+                        .disabled(!store.canPerform(.overlay))
 
                         Button(analysis.isManuallyAdjusted ? "继续微调" : "手动微调") {
                             store.beginManualApertureEditing()
                         }
                         .buttonStyle(.glassProminent)
                         .controlSize(.small)
-                        .disabled(store.selectedAsset?.adjustments.preserveSprockets != true)
+                        .disabled(!store.canPerform(.overlay))
                     }
 
                     HStack(spacing: 7) {
@@ -1118,7 +1029,7 @@ struct InspectorView: View {
                         }
                         .buttonStyle(.glass)
                         .controlSize(.small)
-                        .disabled(!analysis.isManuallyAdjusted)
+                        .disabled(!store.canPerform(.automaticAperture))
 
                         Button("重新分析") {
                             store.reanalyzeSelectedFilm()
@@ -1162,7 +1073,7 @@ struct InspectorView: View {
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)
-                .disabled(!analysis.isManuallyAdjusted)
+                .disabled(!store.canPerform(.automaticAperture))
             }
         }
         .padding(8)
@@ -1237,7 +1148,7 @@ struct InspectorView: View {
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)
-                .disabled(store.selectedAsset?.adjustments.resolvedColorGrading.isNeutral != false)
+                .disabled(!store.canResetColorGrading)
                 .help("重置三向调色")
                 .accessibilityLabel("重置三向调色")
             }
@@ -1413,7 +1324,7 @@ struct InspectorView: View {
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)
-                .disabled(store.selectedAsset?.isConverted != true)
+                .disabled(!store.canSampleConvertedFrame)
                 .help("在大图主体画幅中点选有细节的中性灰或白色区域")
 
                 Button {
@@ -1603,7 +1514,7 @@ struct InspectorView: View {
                         Spacer()
                         Button("重置", action: store.resetLocalTone)
                             .controlSize(.small)
-                            .disabled(entry.tone == LocalToneAdjustment())
+                            .disabled(!store.canResetLocalTone)
                             .help("恢复默认影调并使用线性曝光，保留蒙版形状和位置")
                     }
                     AdjustmentSlider(
@@ -1676,7 +1587,7 @@ struct InspectorView: View {
                 }
                 .buttonStyle(.glassProminent)
                 .controlSize(.small)
-                .disabled(!store.canEditCrop && !isEditing)
+                .disabled(!store.canPerform(.crop))
                 .help("在预览上拖动裁剪框（R）")
 
                 Button {
@@ -1699,7 +1610,7 @@ struct InspectorView: View {
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)
-                .disabled(crop == nil)
+                .disabled(!store.canPerform(.resetCrop))
                 .help("清除裁剪")
                 .accessibilityLabel("清除裁剪")
             }
@@ -1716,7 +1627,6 @@ struct InspectorView: View {
     private var dustSection: some View {
         @Bindable var store = store
         let spots = store.selectedAsset?.adjustments.resolvedHealSpots ?? []
-        let detectedCount = store.detectedSpotCount
         let isEditing = store.spatialEditingMode == .healSpots
         let hasInfrared = store.metadata.mayHaveInfraredChannel
         return VStack(alignment: .leading, spacing: 9) {
@@ -1740,7 +1650,7 @@ struct InspectorView: View {
                 }
                 .buttonStyle(.glassProminent)
                 .controlSize(.small)
-                .disabled(!store.canEditHealSpots && !isEditing)
+                .disabled(!store.canPerform(.heal))
                 .help("点按灰尘或拖动涂抹划痕（Q）")
 
                 Button {
@@ -1758,7 +1668,7 @@ struct InspectorView: View {
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)
-                .disabled(!store.canEditHealSpots || store.isDetectingDust)
+                .disabled(!store.canPerform(.detectDust))
                 .help(hasInfrared
                     ? "用扫描文件的红外通道定位灰尘与划痕（类似 ICE），逐个修复为可编辑的除尘点"
                     : "在负片上检测明显的灰尘斑点；没有红外通道时较保守，请检查结果")
@@ -1823,7 +1733,7 @@ struct InspectorView: View {
                     }
                     .buttonStyle(.glass)
                     .controlSize(.small)
-                    .disabled(detectedCount == 0)
+                    .disabled(store.detectedSpotCount == 0)
                     Button("清除全部", role: .destructive) {
                         store.removeHealSpots(detectedOnly: false)
                     }

@@ -64,6 +64,15 @@ package extension LibraryStore {
         }
     }
 
+    var canCompareSelected: Bool { selectedAsset != nil && !isRendering }
+    var showsConversionActions: Bool { selectedAsset != nil || !batchConversionCandidates.isEmpty }
+    var previewNavigationLocked: Bool { isEditingFilmAperture || isSpatialEditing }
+    var previewToolsLocked: Bool { isBatchRunning || isEditingFilmAperture || selectedSection == .trash }
+    var cropSupportsOrientation: Bool {
+        guard let crop = selectedAsset?.adjustments.crop else { return false }
+        return crop.aspect != .free && crop.aspect != .square
+    }
+
     var previewEditingLocked: Bool {
         isRendering
             || isBatchRunning
@@ -113,7 +122,6 @@ package extension LibraryStore {
     }
 
     var canToggleCropOrientation: Bool {
-        guard canEditCrop, let crop = selectedAsset?.adjustments.crop else { return false }
-        return crop.aspect != .free && crop.aspect != .square
+        canEditCrop && cropSupportsOrientation
     }
 }

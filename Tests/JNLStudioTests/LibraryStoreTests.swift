@@ -828,9 +828,15 @@ final class LibraryStoreTests {
         await rollStore.selectAsset(borderless.id)
         try await waitUntil("无片边画格分析") { rollStore.filmAnalysis?.densityStatistics?.filmBaseSource == .frameHighlight }
         try require(rollStore.activeDensityProfile?.filmBaseOrigin == .roll, "无片边画格应使用同卷片基")
+        #expect(rollStore.densityInspector.baseTitle == "Dmin 同卷")
+        #expect(rollStore.densityInspector.notes.first?.contains("同卷 2 张") == true)
+        #expect(rollStore.densityInspector.rangeDescription != nil)
         await rollStore.selectAsset(bordered.id)
         try await waitUntil("片边画格分析") { rollStore.filmAnalysis?.densityStatistics?.filmBaseSource == .filmBorder }
         try require(rollStore.activeDensityProfile?.filmBaseOrigin == .filmBorder, "有片边的画格应使用自身片边")
+
+        #expect(rollStore.densityInspector.baseTitle == "Dmin 片边")
+        #expect(rollStore.densityInspector.baseWarning == nil)
 
         // A ColorChecker calibration is stored, coalesces its strength,
         // syncs to the roll without touching Dmin/Dmax, and undoes cleanly.

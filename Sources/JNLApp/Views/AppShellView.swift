@@ -121,7 +121,7 @@ struct AppShellView: View {
                 store.perform(.convert)
             }
             .help("一键去色罩（⌘N）；展开可批量处理")
-            .disabled(store.selectedAsset == nil && store.batchConversionCandidates.isEmpty)
+            .disabled(!store.showsConversionActions)
 
             Button {
                 store.toggleOriginalPreview()
@@ -132,7 +132,7 @@ struct AppShellView: View {
                 )
             }
             .help(store.isShowingOriginal ? "返回显影效果（\\）" : "对比未调整原片（\\）")
-            .disabled(store.selectedAsset == nil || store.isRendering)
+            .disabled(!store.canCompareSelected)
         }
 
         ToolbarSpacer(.fixed, placement: .primaryAction)
@@ -159,7 +159,7 @@ struct AppShellView: View {
                 Label("导出", systemImage: "square.and.arrow.up")
             }
             .help(store.selectedAssetCount > 1 ? "导出所选 \(store.selectedAssetCount) 张（⇧⌘E）" : "导出（⇧⌘E）")
-            .disabled(!store.canExportSelection || store.isBatchRunning)
+            .disabled(!store.canPerform(.exportSelection))
         }
 
         ToolbarSpacer(.fixed, placement: .primaryAction)

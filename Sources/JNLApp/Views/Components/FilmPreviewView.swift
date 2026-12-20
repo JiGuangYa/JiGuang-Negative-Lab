@@ -660,7 +660,7 @@ struct FilmPreviewView: View {
         }
         .buttonStyle(.glass)
         .controlSize(.small)
-        .disabled(!(store.selectedAsset?.adjustments.crop.map { $0.aspect != .free && $0.aspect != .square } ?? false))
+        .disabled(!store.cropSupportsOrientation)
         .help("切换横向 / 竖向（X）")
         .accessibilityLabel("切换裁剪方向")
         Button("复位") { store.resetCrop() }
@@ -722,7 +722,7 @@ struct FilmPreviewView: View {
                 .padding(.horizontal, 4)
                 .frame(height: 34)
                 .glassEffect(.regular.interactive(), in: .capsule)
-                .disabled(store.isEditingFilmAperture || store.isSpatialEditing)
+                .disabled(store.previewNavigationLocked)
 
                 if showGeometry {
                     HStack(spacing: 2) {
@@ -748,16 +748,16 @@ struct FilmPreviewView: View {
                         controlButton("crop", help: "裁剪（R）") {
                             store.toggleCropEditing()
                         }
-                        .disabled(!store.canEditCrop && store.spatialEditingMode != .crop)
+                        .disabled(!store.canPerform(.crop))
                         controlButton("bandage", help: "除尘（Q）") {
                             store.toggleHealSpotEditing()
                         }
-                        .disabled(!store.canEditHealSpots && store.spatialEditingMode != .healSpots)
+                        .disabled(!store.canPerform(.heal))
                     }
                     .padding(.horizontal, 4)
                     .frame(height: 34)
                     .glassEffect(.regular.interactive(), in: .capsule)
-                    .disabled(store.isBatchRunning || store.isEditingFilmAperture || store.selectedSection == .trash)
+                    .disabled(store.previewToolsLocked)
                 }
 
                 HStack(spacing: 2) {
@@ -807,7 +807,7 @@ struct FilmPreviewView: View {
                         .frame(width: 28, height: 26)
                         .help("实际像素（100%，⌥⌘0）")
                         .accessibilityLabel("实际像素（100%）")
-                        .disabled(!store.canRequestDetail || !store.previewShowsSelectedPhoto)
+                        .disabled(!store.canPerform(.actualPixels))
                 }
                 .padding(.horizontal, 4)
                 .frame(height: 34)

@@ -111,7 +111,7 @@ package struct PreviewSourceIdentity: Equatable, Sendable {
         guard stat(asset.url.path, &info) == 0 else { return nil }
         device = UInt64(truncatingIfNeeded: info.st_dev)
         inode = UInt64(info.st_ino)
-        size = info.st_size
+        size = Int64(info.st_size)
         #if canImport(Darwin)
         modified = SIMD2(info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec)
         changed = SIMD2(info.st_ctimespec.tv_sec, info.st_ctimespec.tv_nsec)

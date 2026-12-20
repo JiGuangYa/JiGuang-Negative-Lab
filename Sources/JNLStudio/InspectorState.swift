@@ -215,3 +215,111 @@ package extension TonalColorAdjustment {
         "色相 \(Int(clamped.hueDegrees.rounded())) 度，强度 \(Int((clamped.amount * 100).rounded()))"
     }
 }
+
+/// The anchors and warnings describe the active development profile. In
+/// particular, fallback rendering must never claim it used a measured anchor.
+package struct DensityInspectorState {
+    package let profile: DensityDevelopmentProfile?
+    package let statistics: DensityStatistics?
+    package let rollFrames: Int
+    package let converted: Bool
+    package let canSynchronize: Bool
+    package let resamplingWarning: String?
+
+    @MainActor
+    init(store: LibraryStore) {
+        profile = store.activeDensityProfile
+        statistics = store.filmAnalysis?.densityStatistics
+        rollFrames = profile?.filmBaseOrigin == .roll ? store.activeRollDensityReference?.contributingFrameCount ?? 0 : 0
+        converted = store.selectedAsset?.isConverted == true
+        let calibration = store.selectedAsset?.adjustments.densityCalibration
+        canSynchronize = calibration?.hasAnyManualReference(for: store.activeFlatFieldRevision) == true
+        if store.densityReferencesNeedFlatFieldResampling,
+           profile?.usesManualBase != true, profile?.usesManualMaximumDensity != true {
+            resamplingWarning = store.flatFieldRowFixNeedsResampling
+                ? "平场方向已更正，旧 Dmin/Dmax 需要重新取样，当前使用自动参考"
+                : "旧 Dmin/Dmax 属于其他平场状态，当前使用自动参考"
+        } else {
+            resamplingWarning = nil
+        }
+    }
+
+    package var baseTitle: String {
+        switch profile?.filmBaseOrigin {
+        case .manual: "Dmin 手动"
+        case .filmBorder: "Dmin 片边"
+        case .roll: "Dmin 同卷"
+        case .frameHighlight: "Dmin 估计"
+        case nil: "Dmin 自动"
+        }
+    }
+
+    package var manualMaximum: Bool { profile?.usesManualMaximumDensity == true }
+    package var twoPoint: Bool { profile?.usesManualBase == true && manualMaximum }
+    package var anchorTitle: String { twoPoint ? "双锚点" : "自动补全" }
+    private var corrected: Bool {
+        let source = statistics?.maximumDensitySource
+        return !manualMaximum && (source == .neutralHighlight || source == .chromaLimited)
+    }
+    package var maximumTitle: String { manualMaximum ? "Dmax 手动" : (corrected ? "Dmax 去偏色" : "Dmax 自动") }
+    package var maximumHelp: String {
+        corrected
+            ? "画面最亮处是彩色高光（如晚霞），已改用中性高光或限制其偏色，避免整张偏色"
+            : "画面中密度最高的区域作为白点"
+    }
+
+    package var rangeDescription: String? {
+        guard let profile, profile.isValid else { return nil }
+        let range = profile.densityRange
+        return String(format: "有效 ΔD  %.2f / %.2f / %.2f", range.red, range.green, range.blue)
+    }
+
+    package var usesCompatibilityFallback: Bool { converted && profile?.isValid == false }
+
+    package var baseWarning: String? {
+        guard let profile, profile.isValid, profile.filmBaseOrigin == .frameHighlight else { return nil }
+        return "未找到片边，片基按画面最亮处估计"
+    }
+
+    package var notes: [String] {
+        guard let profile, profile.isValid else { return [] }
+        var notes: [String] = []
+        switch profile.filmBaseOrigin {
+        case .frameHighlight:
+            notes.append("暗部可能偏色或偏暗。请用“Dmin 片基”点选片边；本帧没有片边时，可在同卷带片边的画格取样后同步到本卷。")
+        case .roll:
+            notes.append("本帧没有片边，片基取自同卷 \(rollFrames) 张带片边画格（自动参考，不写入手动标定）")
+        case .manual, .filmBorder:
+            break
+        }
+        if !manualMaximum {
+            switch statistics?.maximumDensitySource {
+            case .neutralHighlight:
+                notes.append("最亮处是彩色高光，白点已改用同样明亮的中性高光")
+            case .chromaLimited:
+                notes.append("最亮处是彩色高光且没有中性高光，已限制它对整张色彩的影响；可用“Dmax 片头”取样获得准确白点")
+            default: break
+            }
+        }
+        if statistics != nil, statistics?.filmBaseSource == nil, profile.filmBaseOrigin != .manual {
+            notes.append("旧版分析：点“重新分析色罩”可校验片边并识别彩色高光")
+        }
+        return notes
+    }
+}
+
+package extension LibraryStore {
+    var densityInspector: DensityInspectorState { DensityInspectorState(store: self) }
+    var canImportFlatField: Bool { selectedAsset != nil && !isImportingFlatField }
+    var canStartChartCalibration: Bool { canCalibrateColorChecker && spatialEditingMode != .colorChecker }
+    var canDrawStraightenLine: Bool { previewImage != nil && !isRendering }
+    var canResetColorGrading: Bool { selectedAsset?.adjustments.resolvedColorGrading.isNeutral == false }
+    var canResetLocalTone: Bool {
+        guard let adjustment = selectedLocalAdjustment else { return false }
+        return adjustment.tone != LocalToneAdjustment()
+    }
+    var canSampleConvertedFrame: Bool { selectedAsset?.isConverted == true }
+    var stockRecommendationTitle: String {
+        selectedAssetCount > 1 ? "应用建议到 \(selectedAssetCount) 张" : "应用型号建议"
+    }
+}
