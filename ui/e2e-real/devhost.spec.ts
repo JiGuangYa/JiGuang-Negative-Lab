@@ -34,6 +34,9 @@ test('gesture undo, film stock, filters, shortcuts, dust, settings and roll remo
     await use('inspector.develop.rotate')
     await esc()
     await key('q')
+    // A slow runner can still be committing the rotation. Draw only once
+    // the spot overlay exists, or the drag lands before healing starts.
+    await expect(feature(page, 'canvas.heal')).toHaveCount(1)
     await drag(page, preview(page), 35, -25, 0.4, 0.5)
     await expect(feature(page, 'canvas.spot')).toBeVisible()
     const opacity = feature(page, 'heal.opacity').locator('input[type=number]')
