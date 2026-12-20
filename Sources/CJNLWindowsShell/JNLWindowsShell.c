@@ -313,6 +313,18 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             capture_browser();
         }
         return 0;
+    case WM_QUERYENDSESSION: {
+        BOOL saved = TRUE;
+        shell.notify(shell.context, "shutdownQuery", NULL, &saved);
+        return saved;
+    }
+    case WM_ENDSESSION:
+        if (wp) {
+            BOOL saved = TRUE;
+            shell.notify(shell.context, "shutdownQuery", NULL, &saved);
+            jnl_finish(saved);
+        }
+        return 0;
     case WM_CLOSE:
         if (shell.ready && shell.mode == NORMAL)
             shell.notify(shell.context, "close", NULL, NULL);

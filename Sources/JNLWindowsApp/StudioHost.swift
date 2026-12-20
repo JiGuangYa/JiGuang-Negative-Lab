@@ -7,50 +7,22 @@ import JNLStudioBridge
 import JNLWindowsBridge
 import JNLWindowsCodecs
 import JNLWindowsUpdate
-import Synchronization
-
-/// Swift's main executor services Studio tasks independently of the COM
-/// message loop. Only the STA drains this mailbox. No pointers cross HWND
-/// message boundaries and no WebView2 callback waits on Swift's main actor.
-final class WindowMailbox: Sendable {
-    typealias Work = @Sendable (WindowsHost) throws -> Void
-    private let queue = Mutex<[Work]>([])
-
-    func submit(_ action: @escaping Work) {
-        queue.withLock { $0.append(action) }
-        jnl_wake()
-    }
-
-    func drain(_ host: WindowsHost) throws {
-        let work = queue.withLock { actions in
-            let pending = actions
-            actions.removeAll()
-            return pending
-        }
-        for action in work { try action(host) }
-    }
-
-    func onWindow<T: Sendable>(_ operation: @escaping @Sendable (WindowsHost) throws -> T) throws -> T {
-        let done = DispatchSemaphore(value: 0)
-        let result = Mutex<Result<T, Error>?>(nil)
-        submit { window in
-            let output = Result { try operation(window) }
-            result.withLock { $0 = output }
-            done.signal()
-        }
-        done.wait()
-        return try result.withLock { try $0!.get() }
-    }
-}
 
 @MainActor
 final class WindowsStudio {
     private var bridge: StudioBridge?
     private var updates: (host: WindowsUpdateHost, controller: UpdateController)?
-    nonisolated let window = WindowMailbox()
+    nonisolated let window = WindowMailbox<WindowsHost> { jnl_wake() }
     nonisolated init() {}
 
     func disconnect() { bridge?.disconnect() }
+
+    func flush(terminating: Bool) -> Bool {
+        guard let bridge else { return true }
+        if terminating { bridge.disconnect() }
+        AppDefaults.store.synchronize()
+        return bridge.store.flushPendingSave()
+    }
 
     /// Signed installer updates, only for an Inno installation outside tests.
     /// The web UI confirms restarts and shows results, so the native notice

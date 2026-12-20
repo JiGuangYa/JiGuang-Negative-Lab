@@ -1,6 +1,7 @@
 import CJNLWindowsShell
 import Foundation
 import Dispatch
+import Synchronization
 import JNLWindowsBridge
 
 private func encode(_ object: Any) throws -> String {
@@ -92,6 +93,32 @@ final class WindowsHost {
         }
     }
 
+    // Also covers a failed WebView, a closed window during bootstrap,
+    // shutdown by Windows and an unexpected end of the native message loop.
+    func flush(terminating: Bool) -> Bool {
+        session.window.stop()
+        defer { if !terminating { session.window.resume() } }
+        let done = DispatchSemaphore(value: 0)
+        let saved = Mutex(false)
+        Task { @MainActor [session] in
+            let success = session.flush(terminating: terminating)
+            saved.withLock { $0 = success }
+            done.signal()
+        }
+        done.wait()
+        return saved.withLock { $0 }
+    }
+
+    private func recoverable(_ error: Error) {
+        let message = (error as? BridgeError)?.message ?? error.localizedDescription
+        do { try send(event: "studio.error", payload: ["code": "shell_service", "message": message]) }
+        catch {
+            // Reporting a failed web post must not recursively post another error.
+            report["deliveryError"] = message
+            FileHandle.standardError.write(Data((message + "\n").utf8))
+        }
+    }
+
     private func deliverOpenRequests() throws {
         if ready && !pending.isEmpty {
             try send(event: "host.openRequested", payload: ["paths": pending])
@@ -140,7 +167,10 @@ final class WindowsHost {
             case "page":
                 diagnostic = text.contains("jnl-bridge-test.html")
                 report["page"] = text
-            case "drain": try session.window.drain(self)
+            case "drain": session.window.drain(self, report: recoverable)
+            case "shutdownQuery":
+                request?.assumingMemoryBound(to: Int32.self).pointee = flush(terminating: false) ? 1 : 0
+            case "shellError": recoverable(BridgeError("shell_service", text))
             case "reset":
                 Task { @MainActor [session] in session.disconnect() }
                 ready = false
@@ -220,6 +250,10 @@ private enum JNLWindowsApplication {
             report = host.report
         } catch {
             report = ["error": (error as? BridgeError)?.message ?? error.localizedDescription]
+        }
+        if !host.flush(terminating: true) {
+            report["saveFailed"] = true
+            FileHandle.standardError.write(Data("Studio could not flush pending writes at exit.\n".utf8))
         }
         if mode != 0 || ProcessInfo.processInfo.environment["JNL_E2E"] == "1" {
             report["status"] = status == 0 ? "pass" : "fail"
