@@ -40,6 +40,10 @@ private final class Session {
 
     @discardableResult
     func send(_ method: String, _ params: [String: Any] = [:], version: Int = 1, id: UUID = UUID()) async throws -> [String: Any]? {
+        var params = params
+        if method == "preview", let key = params["assetID"] as? String, params["renderRevision"] == nil {
+            params["renderRevision"] = bridge.snapshot().renderRevisions[key]
+        }
         let input: [String: Any] = ["v": version, "id": id.uuidString, "kind": "request", "method": "studio." + method, "params": params]
         await bridge.receive(try JSONSerialization.data(withJSONObject: input))
         return messages.first { $0["id"] as? String == id.uuidString }
@@ -472,5 +476,44 @@ extension BridgeTests {
             #expect(children.compactMap(\.sourceCrop) == expected.map(\.crop))
             #expect(children.compactMap(\.sourceFrameIndex) == [1, 2])
         }
+    }
+}
+
+extension BridgeTests {
+    @Test func renderRevisionTracksSourceAndLUTWithoutCatalogReplacement() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        await store.awaitPreview()
+        let file = session.root.appendingPathComponent("test.cube")
+        let cube = "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n"
+        try Data(cube.utf8).write(to: file)
+        store.importColorLooks(from: [file])
+        await store.awaitPreview()
+        let before = session.bridge.snapshot()
+        store.customColorLooks.removeAll()
+        let missing = session.bridge.snapshot()
+        let key = id.uuidString
+        let change = try #require(missing.delta(from: before))
+        #expect(change.replacements.isEmpty)
+        #expect(change.state.renderRevisions[key] != before.renderRevisions[key])
+        let url = try #require(store.selectedAsset?.url)
+        try Data([2, 3]).write(to: url)
+        store.refreshSourceAvailability()
+        let updated = session.bridge.snapshot()
+        #expect(updated.renderRevisions[key] != missing.renderRevisions[key])
+        #expect(updated.delta(from: missing)?.state.renderRevisions[key] == updated.renderRevisions[key])
+        store.setRating(3)
+        #expect(session.bridge.snapshot().renderRevisions == updated.renderRevisions)
+        let rpc = UUID()
+        try await session.send("preview", ["assetID": key, "purpose": "detail", "revision": 1,
+            "maxDimension": 96, "original": false, "renderRevision": try #require(before.renderRevisions[key])], id: rpc)
+        for _ in 0..<50 where !session.messages.contains(where: { $0["id"] as? String == rpc.uuidString }) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let message = session.messages.first { $0["id"] as? String == rpc.uuidString }
+        #expect((message?["error"] as? [String: Any])?["code"] as? String == "cancelled")
+        #expect(session.frames.isEmpty)
     }
 }

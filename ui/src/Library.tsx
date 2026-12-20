@@ -218,8 +218,7 @@ export const Thumbnail = memo(function Thumbnail({
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const [error, setError] = useState<string>()
-  const flat = useUI((s) => s.rollFor.get(a.id)?.flatFieldProfile),
-    stock = useUI((s) => s.rollFor.get(a.id)?.filmStock)
+  const renderRevision = useUI((s) => s.state.renderRevisions[a.id])
   useEffect(() => {
     const el = ref.current!
     let cancel: (() => void) | undefined
@@ -228,6 +227,7 @@ export const Thumbnail = memo(function Thumbnail({
         cancel = client.preview(
           {
             assetID: a.id,
+            renderRevision,
             original,
             maxDimension: width,
             purpose: (original ? 'split' : strip ? 'thumbStrip' : 'thumb') + a.id,
@@ -246,7 +246,7 @@ export const Thumbnail = memo(function Thumbnail({
       clearTimeout(timer)
       cancel?.()
     }
-  }, [a.id, a.url, a.isConverted, a.adjustments, a.filmAnalysis, strip, original, width, flat, stock])
+  }, [a.id, renderRevision, strip, original, width])
   return (
     <>
       <canvas ref={ref} hidden={!!error} aria-label={a.filename} />

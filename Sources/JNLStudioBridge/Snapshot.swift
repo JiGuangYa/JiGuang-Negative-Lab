@@ -22,6 +22,7 @@ extension StudioBridge {
             "trash": s.trashCount
         ]
         var density = [String: DensityStatus]()
+        var revisions = [String: Int]()
         var metadata = [String: ImageMetadata]()
         var missing = [UUID]()
         var degraded = [String: String]()
@@ -30,6 +31,7 @@ extension StudioBridge {
             for asset in roll.assets {
                 if s.isSourceMissing(asset) { missing.append(asset.id) }
                 let id = asset.id.uuidString
+                revisions[id] = renderRevision(for: asset)
                 if s.previewAssetID == asset.id {
                     metadata[id] = s.metadata
                     degraded[id] = s.previewMissingStep
@@ -39,6 +41,9 @@ extension StudioBridge {
                 }
                 if missingLook(for: asset) { degraded[id] = "LUT" }
             }
+        }
+        if fingerprints.count > revisions.count || fingerprints.keys.contains(where: { revisions[$0.uuidString] == nil }) {
+            fingerprints = fingerprints.filter { revisions[$0.key.uuidString] != nil }
         }
         if let id = s.selectedAssetID, let p = s.activeDensityProfile {
             let source = s.filmAnalysis?.densityStatistics?.maximumDensitySource
@@ -69,7 +74,7 @@ extension StudioBridge {
             stripRevision: s.filmStripSplitDraft != nil ? stripRevision : nil,
             density: density, stripReady: s.filmStripSplitDraft?.sourceAssetID,
             stripLayout: stripLayout(), stripAnalyses: strips,
-            rolls: s.rolls, missingOriginals: missing, degraded: degraded, metadata: metadata,
+            rolls: s.rolls, missingOriginals: missing, degraded: degraded, renderRevisions: revisions, metadata: metadata,
             selectedAssetID: s.selectedAssetID, selectedAssetIDs: s.selectedAssets.map(\.id),
             selectedRollID: s.selectedRollID, selectedSection: s.selectedSection, searchText: s.searchText,
             libraryFilter: s.libraryFilter, sortOrder: s.sortOrder, filteredAssets: s.filteredAssets.map(\.id),
@@ -115,6 +120,8 @@ extension StudioState {
         }
         var state = self
         state.rolls = []
+        // A sibling can change the roll base without replacing this asset.
+        state.renderRevisions = renderRevisions.filter { old.renderRevisions[$0.key] != $0.value }
         state.metadata = metadata.filter { old.metadata[$0.key] != $0.value }
         let reuseFilter = filteredAssets == old.filteredAssets
         let reuseMissing = missingOriginals == old.missingOriginals

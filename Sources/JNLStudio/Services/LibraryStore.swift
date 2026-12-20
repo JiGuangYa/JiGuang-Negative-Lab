@@ -14,6 +14,7 @@ private struct RollDensityContribution: Equatable {
 }
 
 package struct ThumbnailRenderFingerprint: Equatable {
+    package var sourceIdentity: PreviewSourceIdentity? = nil
     package var url: URL
     package var isConverted: Bool
     package var adjustments: FilmAdjustments
@@ -419,6 +420,7 @@ package final class LibraryStore {
     /// `sourceAvailabilityRevision` instead.
     @ObservationIgnored private var sourceAvailability: [URL: Bool] = [:]
     private var sourceAvailabilityRevision = 0
+    @ObservationIgnored private var renderSources: [UUID: PreviewSourceIdentity] = [:]
 
     /// The catalog and side files this store reads and writes, resolved once
     /// from the JNL_* overrides when the store is created. A store therefore
@@ -1563,6 +1565,7 @@ package final class LibraryStore {
     package func refreshSourceAvailability() {
         guard !sourceAvailability.isEmpty else { return }
         sourceAvailability.removeAll(keepingCapacity: true)
+        renderSources.removeAll(keepingCapacity: true)
         sourceAvailabilityRevision &+= 1
         invalidateVisibleAssets()
     }
@@ -1938,8 +1941,22 @@ package final class LibraryStore {
         thumbnailRecency.append(assetID)
     }
 
+    // The on-demand bridge snapshots every frame, including offline rolls.
+    // Recheck linked files with availability, not once per slider tick.
+    private func renderSource(for asset: FilmAsset) -> PreviewSourceIdentity? {
+        guard thumbnailsOnDemand, !isSourceMissing(asset) else { return nil }
+        if let cached = renderSources[asset.id], cached.url == asset.url,
+           cached.orientation == asset.rawSourceOrientation, cached.crop == asset.sourceCrop {
+            return cached
+        }
+        let source = PreviewSourceIdentity(asset)
+        renderSources[asset.id] = source
+        return source
+    }
+
     package func thumbnailFingerprint(for asset: FilmAsset, original: Bool = false) -> ThumbnailRenderFingerprint {
         ThumbnailRenderFingerprint(
+            sourceIdentity: renderSource(for: asset),
             url: asset.url,
             isConverted: asset.isConverted,
             adjustments: asset.adjustments.thumbnailAdjustments,

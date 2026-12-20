@@ -45,6 +45,17 @@ package final class StudioBridge {
     let history = StudioUndoHistory()
     let hello: Hello
     var revision = 0
+    var fingerprints = [UUID: (ThumbnailRenderFingerprint, Int)]()
+    private var nextRenderRevision = 0
+
+    func renderRevision(for asset: FilmAsset) -> Int {
+        let fingerprint = store.thumbnailFingerprint(for: asset)
+        if let (previous, revision) = fingerprints[asset.id], previous == fingerprint { return revision }
+        nextRenderRevision += 1
+        fingerprints[asset.id] = (fingerprint, nextRenderRevision)
+        return nextRenderRevision
+    }
+
     var stripRevision = 0
     var splitState: FilmStripSplitState?
     var update: UpdateStatus = .idle
@@ -246,7 +257,14 @@ package final class StudioBridge {
                     guard let self else { return }
                     defer { if frames[p.purpose]?.0 == uuid { frames[p.purpose] = nil } }
                     do {
+                        // Draft input follows its edit on the same transport, ahead
+                        // of the coalesced state. Bind it to that live revision.
+                        guard let asset = store.asset(id: p.assetID) else { throw CancellationError() }
+                        let token = renderRevision(for: asset)
+                        guard p.draft == true || token == p.renderRevision else { throw CancellationError() }
                         let image = try await pixels(p)
+                        guard let current = store.asset(id: p.assetID), renderRevision(for: current) == token
+                        else { throw CancellationError() }
                         try Task.checkCancellation()
                         guard frames[p.purpose]?.0 == uuid, let raster = image.storage as? RenderedPixels
                         else { throw CancellationError() }

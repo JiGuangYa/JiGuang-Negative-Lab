@@ -180,6 +180,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
   return {
     bridgeVersion: 1,
     revision: 0,
+    renderRevisions: Object.fromEntries(assets.map((a) => [a.id, 0])),
     rolls,
     density: density(assets),
     stripAnalyses: strips(assets),

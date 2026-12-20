@@ -70,7 +70,16 @@ export function mock(q: URLSearchParams): Transport {
   const notice = (message: string) =>
     receive({ v: 1, kind: 'event', event: 'studio.notice', payload: { message } })
   function publish(next: StudioState, refresh = false) {
-    state = { ...(refresh ? browse(next) : next), revision: state.revision + 1 }
+    const renderRevisions = { ...state.renderRevisions }
+    for (const r of next.rolls) {
+      const prior = state.rolls.find((old) => old.id === r.id)
+      if (r === prior) continue
+      r.assets.forEach((asset, i) => {
+        if (asset !== prior?.assets[i] || r.filmStock !== prior?.filmStock || r.flatFieldProfile !== prior.flatFieldProfile)
+          renderRevisions[asset.id] = state.revision + 1
+      })
+    }
+    state = { ...(refresh ? browse(next) : next), revision: state.revision + 1, renderRevisions }
     receive({ v: 1, kind: 'event', event: 'studio.state', payload: state })
   }
   const patch = (p: Partial<StudioState>) => publish({ ...state, ...p })

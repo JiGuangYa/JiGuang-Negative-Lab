@@ -351,6 +351,7 @@ export interface StudioState {
   rolls: FilmRoll[]
   missingOriginals: string[]
   degraded: Record<string, string>
+  renderRevisions: Record<string, number>
   metadata: Record<string, ImageMetadata>
   selectedAssetID?: string
   selectedAssetIDs: string[]
@@ -676,6 +677,7 @@ export type Protection = "locked" | "damaged" | "readonly" | "saveFailed"
 export type UpdateStatus = "idle" | "checking" | "ready" | "failed" | "current"
 export interface PixelRequest {
   assetID: string
+  renderRevision: number
   purpose: string
   revision: number
   maxDimension: number

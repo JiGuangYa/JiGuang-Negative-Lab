@@ -2197,6 +2197,12 @@
             "type": "string"
           }
         },
+        "renderRevisions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        },
         "metadata": {
           "type": "object",
           "additionalProperties": {
@@ -2347,6 +2353,7 @@
         "rolls",
         "missingOriginals",
         "degraded",
+        "renderRevisions",
         "metadata",
         "selectedAssetIDs",
         "selectedSection",
@@ -3488,6 +3495,9 @@
         "assetID": {
           "type": "string"
         },
+        "renderRevision": {
+          "type": "integer"
+        },
         "purpose": {
           "type": "string"
         },
@@ -3512,6 +3522,7 @@
       },
       "required": [
         "assetID",
+        "renderRevision",
         "purpose",
         "revision",
         "maxDimension",

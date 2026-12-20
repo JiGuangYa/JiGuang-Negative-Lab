@@ -92,7 +92,7 @@ it('discards superseded frames and forwards structured errors', async () => {
     },
     vi.fn(),
   )
-  const opts = { original: false, purpose: 'preview', maxDimension: 10, assetID: 'abc' }
+  const opts = { renderRevision: 1, original: false, purpose: 'preview', maxDimension: 10, assetID: 'abc' }
   client.preview(opts, draw)
   client.preview(opts, draw)
   expect(requests[1].method).toBe('studio.cancel')
@@ -203,7 +203,7 @@ it('aborts pixel URL fallback when a newer revision replaces it', async () => {
   const draw = vi.fn(),
     fail = vi.fn()
   const client = new Client({ start: (f) => (deliver = f), send: vi.fn() }, fail)
-  const opts = { original: false, purpose: 'preview', maxDimension: 10, assetID: 'a' }
+  const opts = { renderRevision: 1, original: false, purpose: 'preview', maxDimension: 10, assetID: 'a' }
   const fetchMock = vi.fn(
     (_url: string, { signal }: { signal: AbortSignal }) =>
       new Promise((_, reject) => signal.addEventListener('abort', () => reject(Error('aborted')))),

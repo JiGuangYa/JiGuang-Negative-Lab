@@ -77,6 +77,7 @@ struct StudioError: Codable, LocalizedError {
 
 package struct PixelRequest: Codable, Sendable {
     package let assetID: UUID
+    package let renderRevision: Int
     package let purpose: String
     package let revision: Int
     package let maxDimension: Int
@@ -204,6 +205,7 @@ struct StudioState: Codable {
     var rolls: [FilmRoll]
     var missingOriginals: [UUID]
     let degraded: [String: String]
+    var renderRevisions: [String: Int]
     var metadata: [String: ImageMetadata]
     let selectedAssetID: UUID?
     let selectedAssetIDs: [UUID]
@@ -249,7 +251,7 @@ struct AssetReplacement: Codable {
 }
 
 /// The small state fields are replaced together, including absent optionals.
-/// Only the four library-sized collections have incremental semantics.
+/// Only the library-sized collections have incremental semantics.
 struct StateDelta: Codable {
     let baseRevision: Int
     let state: StudioState
