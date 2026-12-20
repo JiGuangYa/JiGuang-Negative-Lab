@@ -212,7 +212,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         free((void *)lp);
         return 0;
     case WM_TIMER:
-        if (wp == TIMEOUT_TIMER) fail(L"Timed out waiting for the UI or capture", E_ABORT);
+        if (wp == TIMEOUT_TIMER) fail(localized(IDS_TIMEOUT), E_ABORT);
         if (wp == CAPTURE_TIMER) {
             KillTimer(hwnd, CAPTURE_TIMER);
             capture_browser();
@@ -247,7 +247,7 @@ static int forward_paths(LPCWSTR paths) {
         if (SendMessageTimeoutW(window, WM_COPYDATA, 0, (LPARAM)&data, SMTO_ABORTIFHUNG, 5000, &ack) && ack)
             return 0;
     }
-    MessageBoxW(NULL, L"The running window did not accept the file request.", APP, MB_ICONERROR);
+    MessageBoxW(NULL, localized(IDS_FORWARD), APP, MB_ICONERROR);
     return 1;
 }
 
@@ -257,7 +257,7 @@ int32_t jnl_run(int32_t mode, int32_t devtools, LPCWSTR output, LPCWSTR paths, v
     HANDLE mutex = NULL;
     if (!mode) {
         mutex = CreateMutexW(NULL, FALSE, L"Local\\" CLASS_NAME);
-        if (!mutex) { fail(L"Cannot start the application", last_error()); return 1; }
+        if (!mutex) { fail(localized(IDS_STARTUP), last_error()); return 1; }
         if (GetLastError() == ERROR_ALREADY_EXISTS) {
             int status = forward_paths(paths);
             CloseHandle(mutex);
@@ -266,7 +266,7 @@ int32_t jnl_run(int32_t mode, int32_t devtools, LPCWSTR output, LPCWSTR paths, v
         shell.theme.mode = setting(SETTINGS, L"Theme", 0);
     }
     HRESULT hr = OleInitialize(NULL);
-    if (FAILED(hr)) { fail(L"Cannot initialize COM", hr); return 1; }
+    if (FAILED(hr)) { fail(localized(IDS_COM), hr); return 1; }
     WNDCLASSEXW wc = {sizeof(wc)};
     wc.hInstance = GetModuleHandleW(NULL);
     wc.hIcon = LoadIconW(wc.hInstance, MAKEINTRESOURCEW(101));
@@ -279,14 +279,14 @@ int32_t jnl_run(int32_t mode, int32_t devtools, LPCWSTR output, LPCWSTR paths, v
             CW_USEDEFAULT, CW_USEDEFAULT, 1440, 920, NULL, NULL, wc.hInstance, NULL);
     }
     int status = 1;
-    if (!shell.hwnd) fail(L"Cannot create the application window", last_error());
+    if (!shell.hwnd) fail(localized(IDS_WINDOW), last_error());
     else {
         apply_theme();
         show_window();
         notify(context, "open", paths, NULL);
         SetTimer(shell.hwnd, TIMEOUT_TIMER, 60000, NULL);
         hr = start_browser();
-        if (FAILED(hr) && !closing) fail(L"Cannot start WebView2", hr);
+        if (FAILED(hr) && !closing) fail(localized(IDS_BROWSER), hr);
         MSG msg;
         int result;
         while ((result = GetMessageW(&msg, NULL, 0, 0)) > 0) {

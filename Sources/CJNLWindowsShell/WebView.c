@@ -63,7 +63,7 @@ HANDLER(navigated, ICoreWebView2NavigationCompletedEventHandler,
     if (!ok) {
         args->lpVtbl->get_WebErrorStatus(args, &status);
         if (status != COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED)
-            fail(L"Could not load the bundled UI", HRESULT_FROM_WIN32(status));
+            fail(localized(IDS_LOAD), HRESULT_FROM_WIN32(status));
     }
     return S_OK;
 }
@@ -238,7 +238,7 @@ static HRESULT set_scale(void) {
 HANDLER(scriptReady, ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler,
         HRESULT error, LPCWSTR id) {
     if (SUCCEEDED(error) && web) error = web->lpVtbl->Navigate(web, page);
-    if (FAILED(error)) fail(L"Cannot navigate to the UI", error);
+    if (FAILED(error)) fail(localized(IDS_LOAD), error);
     return S_OK;
 }
 
@@ -284,7 +284,7 @@ HANDLER(created, ICoreWebView2CreateCoreWebView2ControllerCompletedHandler,
         controller->lpVtbl->AddRef(controller);
         error = configure();
     } else if (SUCCEEDED(error)) error = E_FAIL;
-    if (FAILED(error)) fail(L"Cannot configure WebView2. Update the Evergreen Runtime.", error);
+    if (FAILED(error)) fail(localized(IDS_CONFIGURE), error);
     return S_OK;
 }
 
@@ -295,7 +295,7 @@ HANDLER(available, ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler,
         environment->lpVtbl->AddRef(environment);
         error = environment->lpVtbl->CreateCoreWebView2Controller(environment, shell.hwnd, &created);
     } else if (SUCCEEDED(error)) error = E_FAIL;
-    if (FAILED(error)) fail(L"Cannot create the WebView2 controller", error);
+    if (FAILED(error)) fail(localized(IDS_BROWSER), error);
     return S_OK;
 }
 
@@ -304,10 +304,9 @@ HRESULT start_browser(void) {
     HRESULT hr = GetAvailableCoreWebView2BrowserVersionString(NULL, &version);
     if (FAILED(hr) || !version) {
         if (shell.mode != NORMAL) return FAILED(hr) ? hr : E_FAIL;
-        if (MessageBoxW(shell.hwnd, APP L" requires the Microsoft Edge WebView2 Runtime.\n"
-            L"Download the Evergreen installer from Microsoft? Run it and then reopen the app.",
+        if (MessageBoxW(shell.hwnd, localized(IDS_RUNTIME),
             APP, MB_YESNO | MB_ICONINFORMATION) == IDYES && FAILED(jnl_external(BOOTSTRAPPER)))
-            fail(L"Cannot open the WebView2 download", E_FAIL);
+            fail(localized(IDS_DOWNLOAD), E_FAIL);
         jnl_finish(0);
         return S_OK;
     }
@@ -321,7 +320,7 @@ HRESULT start_browser(void) {
     wcscpy_s(base, ARRAYSIZE(folder) - (base - folder), L"\\ui\\index.html");
     BOOL hasUI = GetFileAttributesW(folder) != INVALID_FILE_ATTRIBUTES;
     if (!hasUI && shell.mode == NORMAL) {
-        fail(L"Missing ui\\index.html. Install the complete application.", HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND));
+        fail(localized(IDS_MISSING), HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND));
         return E_FAIL;
     }
     wcscpy_s(base, ARRAYSIZE(folder) - (base - folder), L"\\ui");

@@ -14,6 +14,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "CJNLWindowsShell.h"
+#include "Text.h"
+LPCWSTR localized(UINT id);
 
 #define APP L"JiGuang Negative Lab"
 #define SETTINGS L"Software\\JiGuang\\Negative Lab"

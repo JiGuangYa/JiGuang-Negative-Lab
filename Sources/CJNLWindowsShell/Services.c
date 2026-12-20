@@ -51,11 +51,13 @@ int32_t jnl_dialog(int32_t kind, LPCWSTR name, LPCWSTR filter, WCHAR **paths) {
         (save ? FOS_OVERWRITEPROMPT : kind == 1 ? FOS_PICKFOLDERS : FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST));
     WCHAR images[1024];
     if (SUCCEEDED(hr) && !kind && !*filter) {
-        if (!LoadStringW(NULL, 102, images, ARRAYSIZE(images))) hr = last_error();
+        if (!LoadStringW(GetModuleHandleW(NULL), 102, images, ARRAYSIZE(images))) hr = last_error();
         filter = images;
     }
     if (SUCCEEDED(hr) && kind != 1) {
-        COMDLG_FILTERSPEC types[] = {{L"Images", filter}, {L"All files", L"*.*"}};
+        UINT label = !wcscmp(filter, L"*.cube") ? IDS_CUBE :
+            !wcscmp(filter, L"*.json") ? IDS_PRESET : IDS_IMAGES;
+        COMDLG_FILTERSPEC types[] = {{localized(label), filter}, {localized(IDS_FILES), L"*.*"}};
         hr = IFileDialog_SetFileTypes(dialog, save ? 1 : 2, types + (save ? 1 : 0));
     }
     if (SUCCEEDED(hr) && save && *name) hr = IFileDialog_SetFileName(dialog, name);
@@ -218,4 +220,12 @@ int32_t jnl_version(WCHAR **version) {
         *version = _wcsdup(value);
     free(data);
     return *version ? S_OK : E_FAIL;
+}
+
+LPCWSTR localized(UINT id) {
+    // LoadString uses the current UI language and the resource fallback chain.
+    static WCHAR strings[IDS_WINDOW - IDS_IMAGES + 1][512];
+    WCHAR *value = strings[id - IDS_IMAGES];
+    if (!*value && !LoadStringW(GetModuleHandleW(NULL), id, value, 512)) return APP;
+    return value;
 }

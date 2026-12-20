@@ -1,3 +1,20 @@
+/* Native Windows shell */
+"windows.shell.images" = "图像";
+"windows.shell.files" = "所有文件";
+"windows.shell.cube" = "Cube LUT";
+"windows.shell.preset" = "JSON 预设";
+"windows.shell.load" = "无法载入应用界面";
+"windows.shell.configure" = "无法配置 WebView2。请更新 Evergreen 运行时。";
+"windows.shell.browser" = "无法启动 WebView2";
+"windows.shell.runtime" = "JiGuang Negative Lab 需要 Microsoft Edge WebView2 运行时。是否从微软下载安装程序？安装完成后请重新打开应用。";
+"windows.shell.download" = "无法打开 WebView2 下载链接";
+"windows.shell.missing" = "找不到应用界面文件。请安装完整的应用程序。";
+"windows.shell.timeout" = "等待界面或截图超时";
+"windows.shell.forward" = "正在运行的窗口未接收文件打开请求。";
+"windows.shell.startup" = "无法启动应用程序";
+"windows.shell.com" = "无法初始化 COM";
+"windows.shell.window" = "无法创建应用窗口";
+
 /* Automatic updates */
 "update.check" = "检查更新…";
 "update.ready" = "JiGuang Negative Lab %@ 已下载";
