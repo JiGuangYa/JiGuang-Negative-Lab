@@ -5,10 +5,10 @@ Evergreen. Extract the whole zip before running `JiGuangNegativeLabWindows.exe`,
 or use the per-user installer. The installer registers Open With without
 changing default image associations.
 
-The host and the TypeScript UI are developed in separate batches. A host-only
-build can run `--self-test` and `--smoke-screenshot <directory>` without the UI.
-A regular launch needs the compiled `ui/index.html` beside the executable.
-The Studio endpoint currently reports capabilities only.
+A regular launch loads the compiled `ui/index.html` beside the executable and
+uses the shared Swift library, development engine and export queue. The shell
+can run `--self-test` and `--smoke-screenshot <directory>` without the UI.
+See [Windows UI development](windows-ui.md) for the browser and real-host tests.
 
 ## Build on Windows
 
@@ -101,10 +101,26 @@ Missing Evergreen prompts for the [Microsoft bootstrapper](https://learn.microso
 Use the [architecture envelopes](cross-platform-architecture.md#bridge-envelope-windows-ui--swift-host).
 Requests carry UUID strings and object parameters. The router returns either
 `result` (null for void) or a structured error with `code` and `message`.
-The bootstrap `StudioBridgeEndpoint.call(_:params:)` handles `studio.hello`
-(version, build, bridgeVersion, webView2, capabilities). Other Studio calls
-return `not_available`. Replace that endpoint when linking JNLStudioBridge.
-The shell has no developing, persistence or export policy.
+In normal mode `WindowsStudio` creates one `StudioBridge` with a real
+`LibraryStore`. Swift's main actor runs independently of the window STA.
+`WindowMailbox` hands WebView2 calls and native pickers back to that STA.
+The bootstrap endpoint is reserved for shell diagnostics.
+
+- `studio.hello` returns version, build, bridge version, runtime and capabilities
+  including `studio: true`. `studio.state` waits for startup and subscribes the
+  page to coalesced state events. Revisions increase across requests and events.
+- `studio.command` takes a typed command. Progress, notices and structured errors
+  arrive through `studio.progress`, `studio.notice` and `studio.error`. Glass
+  sheets receive `studio.prompt` and reply once via `studio.respond` with the
+  prompt UUID and optional text. Omitted text cancels. Navigation cancels all
+  pending prompts. File and folder pickers stay native.
+- `studio.preview` sends binary pixels separately. Only the newest revision
+  per purpose can replace the displayed frame. `studio.cancel` takes a request
+  UUID. `studio.close` flushes changes and resolves to a Boolean after any
+  unsaved-work sheet. Only then may the page request `host.close`.
+
+The [generated contract](../ui/src/bridge/generated/schema.json) enumerates
+payloads and results. The shell methods are listed below.
 
 | Method | Parameters | Result |
 | --- | --- | --- |
@@ -140,6 +156,61 @@ as ordinary JSON. Fetch `https://pixels.jnl.local/<bufferId>` once. The host
 serves raw bytes with no-store and app-only CORS. It retires each ID on read,
 discards older revisions for the same purpose and clears outstanding frames
 on navigation. The maximum is eight pending URLs per WebView.
+
+## Storage and isolation
+
+The Studio root is the LocalAppData known folder plus `JiGuang Negative Lab`.
+The shell's older `host.paths.appData` is a roaming path and is independent
+of this root. The default WebView2 profile is under `WebView2`. Decoded scans
+and thumbnails are held in memory. The library links to the originals.
+
+| Override | Default |
+| --- | --- |
+| `JNL_LIBRARY_PATH` | `%LOCALAPPDATA%\JiGuang Negative Lab\library.json` |
+| `JNL_PRESETS_PATH` | `presets.json` beside the library |
+| `JNL_COLOR_LOOKS_PATH` | `color-looks.json` beside the library |
+| `JNL_FILM_STRIP_TEMPLATES_PATH` | `film-strip-templates.json` beside the library |
+| `JNL_EXPORT_QUEUE_PATH` | `export-queue.json` beside the library |
+| `JNL_EXPORT_DESTINATION_PATH` | `Exports` under the Studio root |
+| `JNL_DEFAULTS_SUITE` | Foundation UserDefaults for the application |
+
+The real-host tests override every row and set `WEBVIEW2_USER_DATA_FOLDER` to
+a fresh directory. With an isolated defaults suite the shell skips its normal
+HKCU appearance and window placement persistence. The recovery test checks
+the saved appearance after starting a second process with the same suite.
+
+## Rendering and platform adapters
+
+The renderer produces transfer-encoded Display P3 RGBA8 for the screen.
+The header and canvas both specify Display P3, so Chromium can map to the
+monitor profile on narrow and wide gamut displays. Sending those bytes
+directly avoids an extra conversion or expansion to half floats. Exports
+use the independently selected depth and colour space. Gesture previews
+sample the cached linear scan at 320 px, then Studio renders at the selected
+1800, 2600 or 3600 px quality. A settled zoom requests the visible rectangle
+from the detail engine. The contact sheet requests thumbnails on demand.
+
+`Sources/JNLWindowsApp/StudioHost.swift` constructs
+`PortableEngine(decoder:encoder:)`. The two package protocols live in
+`Sources/JNLStudioBridge/PortableEngine.swift`.
+
+- `ScanDecoder.decode(_:orientation:maxDimension:)` returns a `DecodedScan`
+  with a top-first Float32 linear sRGB `LinearImage`, original `ImageMetadata`
+  and `HealInput`. A nil limit requests native resolution. Supply RAW
+  orientation and infrared data here. The interim Windows adapter linearizes
+  the existing 8-bit WIC decoder output.
+- `ScanEncoder.encode(to:recipe:metadata:rows:)` consumes the renderer stream
+  by calling `rows` with a throwing closure taking the first row index and
+  a `RenderedPixels` strip. Preserve the queue's exclusively created file
+  identity. Throw on failure and return false only for metadata loss. The
+  default `CompositeEncoder` writes uncompressed TIFF in strips or uses a
+  full-frame WIC JPEG compressor. Both include ICC and optional XMP.
+- Pass an `UpdateController` as `updater:` to `StudioBridge` and start the
+  controller from the platform host when its installer and verified feed are
+  available. `checkUpdates` reports failures without native dialogs. The
+  `restartUpdate` command rechecks pending work and flushes edits. A confirmed
+  quit applies an eligible staged update. Builds without a provider disable
+  the check command.
 
 ## CI, artifacts and limitations
 
@@ -177,6 +248,8 @@ background. `capture100` and `capture150` in the JSON report identify the
 capture path for each PNG. A fallback image cannot validate DWM materials.
 Check physical monitor transitions, Mica, startup flash and Snap Layouts on a Windows 11 desktop.
 
-These builds are unsigned. The existing WIC decoder depends on installed
-codecs for optional formats. Studio functionality, RAW decoding via LibRaw,
-photo export encoding and updating are separate integration phases.
+The job also checks both platforms’ feature markers and the generated bridge
+files and drives the staged app through WebView2 CDP. Physical latency checks
+are opt-in. These builds are unsigned. High-precision decoding, RAW, infrared,
+full metadata support and the Windows installer update provider require the
+platform services integration.

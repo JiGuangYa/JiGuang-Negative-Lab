@@ -1,6 +1,6 @@
 # JNL Glass on Windows
 
-The Windows workspace lives in `ui/`. It renders inside the Win32 WebView2 window described in the [architecture contract](cross-platform-architecture.md). This batch exercises the interface with a simulated Studio. Assets, edits and export jobs in that mode live in memory for the lifetime of the page.
+The Windows workspace lives in `ui/`. It renders inside the Win32 WebView2 window described in the [architecture contract](cross-platform-architecture.md). A packaged launch uses the shared Swift Studio. The browser mock keeps its fixtures, edits and export jobs in memory for the lifetime of the page.
 
 ## Running the workspace
 
@@ -15,6 +15,49 @@ pnpm dev
 The Vite server binds to loopback. The default language is Simplified Chinese. Open the URL printed by Vite with `?mock=1&lang=en&theme=light` for the English light appearance. A plain browser without a host uses the mock by default. Reloading resets the fixture.
 
 `pnpm build` emits `ui/dist/index.html`, the application icon and relative hashed assets including the worker. The shell maps the **contents** of this directory to `https://app.jnl.local/`. Serve it over that secure origin or loopback for workers and UUID generation. The bundle has no remote fonts, icon requests or runtime package downloads.
+
+### Real Studio on macOS
+
+Run `scripts/fetch-public-fixtures.sh` once to cache the verified public scans.
+Build the macOS-only development host and pass it a loopback port and optional
+image paths. With Vite running, visit its URL with `?port=54087`.
+
+```sh
+nice -n 10 swift build -c release --product jnl-devhost
+.build/release/jnl-devhost 54087 Tests/.fixture-cache/KodakEktar100GrainScan04-960.png
+```
+
+The host accepts one browser at a time from an HTTP localhost or 127.0.0.1
+origin. It opens the supplied files on the first ready event. It uses ImageIO,
+JNLRender and the same Swift bridge as Windows, with a temporary library and
+a unique defaults suite by default. Reuse an isolated set of [storage
+overrides](windows.md#storage-and-isolation) for persistence across launches.
+The shell adapters simulate the clipboard and omit OS-level window actions.
+
+### Real-host workflows
+
+On macOS, build the release devhost and cache the fixtures first. On Windows,
+package the release executable first. From `ui`, run the following command.
+
+```sh
+pnpm exec playwright test -c e2e-real/playwright.config.ts
+```
+
+The suite creates isolated files under `JNL_TEST_ROOT` or the system temporary
+directory. It launches a headless browser and Vite on port 4297 on macOS,
+or attaches over loopback CDP to the actual WebView2 app on Windows. It tests
+launch paths, relinking, edits, calibration, queue output, split frames,
+undo/redo, persisted settings and recovery. The Windows harness uses
+`--devtools`, `JNL_E2E=1`, `JNL_E2E_PORT` and a unique `JNL_DEFAULTS_SUITE`.
+Only in isolated test mode does `JNL_E2E_PICKERS` supply a FIFO per dialog
+kind, for example `{"import":[["C:\\fixtures\\scan.bmp"]],"folder":[["C:\\out"]]}`.
+An empty answer array for one call simulates cancellation.
+
+Set `JNL_LATENCY=1` on the physical Windows workstation to include the 24 MP
+exposure-drag test. It measures from the input timestamp through canvas upload,
+the next animation frame and the following animation frame as a proxy for a
+paint. The limits are 50 ms p95 for that last measure and 300 ms for each
+settled standard preview. Panel scanout is outside this measurement.
 
 ### Mock scenarios
 
@@ -77,8 +120,8 @@ The contact sheet and filmstrip share a virtualized component. It mounts the vis
 - `src/bridge/client.ts` implements version 1 UUID requests, response errors, typed event listeners and cancellation by request ID. `src/bridge/transports.ts` accepts WebView2 messages, shared buffers or a loopback socket at `ws://127.0.0.1:<port>/bridge`. Socket pixels use a four-byte little-endian JSON header length, UTF-8 header and pixel bytes. The URL fallback reads `https://pixels.jnl.local/<bufferId>`.
 - Pixel headers carry purpose, revision, format, color space, width, height and row stride. The canvas upload repacks padded rows and handles RGBA8 and RGBA16F ImageData. Shared buffers are released in a finally block after synchronous upload, including stale or rejected frames. Each purpose accepts only the newest revision. Cancellation also aborts pending URL fetches.
 - `studio.state` supplies the initial snapshot and later state events. `studio.command` carries the discriminated command union. `studio.preview` requests a surface by asset ID, quality limit and optional normalized source region. Purpose `preview` provides the editable surface, `detail` a source rectangle, `thumb…` a finished oriented thumbnail and `split…` the original strip. A preview request receives a normal response plus its binary pixels. `studio.cancel` carries the superseded request ID.
-- `src/bridge/generated/` contains hand-authored provisional Studio DTOs, option tables and presentation helpers. Dates count seconds from the Swift reference date, UUIDs are strings and omitted optional fields represent nil. An adjustment patch uses `clear` for explicit nil assignments, since JavaScript omits undefined keys. Replace these declarations and presentation rules with the generated Swift schema, Studio options, shortcut and control specs when connecting JNLStudioBridge. The mock remains a separate transport for tests.
-- `src/store.ts` mirrors the snapshot with selector subscriptions using `useSyncExternalStore`. Keep selected values referentially stable. Asset and roll indexes are rebuilt when rolls change. Slider and other grouped edits coalesce to one request per animation frame. A discrete action flushes that request before dispatch. One gesture ID makes one undo step. Pan and zoom transform local layers. Motion temporarily strengthens HUD tint and disables blur for 140 ms. A settled zoom requests the visible detail region after 180 ms when the base texture is insufficient.
+- `node scripts/generate-bridge.mjs` reads the Swift Codable declarations and runs `jnl-bridge-gen` for the shared controls, commands, options and shortcuts. It writes `src/bridge/generated/{schema.json,studio.ts,spec.ts}`. Edit the Swift sources and regenerate. Dates count seconds from the Swift reference date, UUIDs are strings and omitted optionals represent nil. An adjustment patch uses `clear` for explicit nil assignments. Presentation helpers live in `src/bridge/helpers.ts`.
+- `src/store.ts` mirrors the snapshot with selector subscriptions using `useSyncExternalStore`. Keep selected values referentially stable. Asset and roll indexes are rebuilt when rolls change. Real grouped edits send an ordered command and draft request without waiting for a state event. The mock coalesces edits per animation frame. One gesture ID makes one undo step. Pan and zoom transform local layers. Motion temporarily strengthens HUD tint and disables blur for 140 ms. A settled zoom requests the visible detail region after 180 ms when the base texture is insufficient.
 
 ## Verification and feature changes
 
@@ -88,11 +131,12 @@ pnpm install --frozen-lockfile
 pnpm exec playwright install chromium
 pnpm typecheck && pnpm test && pnpm build && pnpm e2e && pnpm screenshots
 cd ..
-node scripts/check-parity.mjs --strict --windows-only
+node scripts/check-parity.mjs --strict
+node scripts/generate-bridge.mjs --check
 ```
 
 Playwright starts its own loopback server on port 4186. Run its suites sequentially. The performance probe logs frame cadence and checks distinct transforms with tracing disabled. Timing varies with the compositor and machine load. The accessibility test uses axe on the workspace and settings. See [the visual review](../qa/windows-ui/README.md) for the capture matrix.
 
-When adding a control, add a dotted ID, titles, both `file#symbol` references, applicable platform equivalent and test paths to [the inventory](../parity/features.json). Put a literal `data-feature="…"` on the corresponding Windows element or component. Extend `e2e/parity.spec.ts` to reach it, and test behavior in a workflow or unit test. The live check observes inserted nodes and changing markers, including transient controls. The static checker validates paths, symbols, markers and test references. `--report` also shows outstanding Mac markers. Full two-platform strict mode applies once the Mac views have their annotations.
+When adding a control, add a dotted ID, titles, both `file#symbol` references, applicable platform equivalent and test paths to [the inventory](../parity/features.json). Put a literal `data-feature="…"` on the corresponding Windows element or component. Extend `e2e/parity.spec.ts` to reach it, and test behavior in a workflow or unit test. The live check observes inserted nodes and changing markers, including transient controls. The static checker validates paths, symbols, markers and test references. Add the same ID with a `// jnl-feature: id` comment at the implementing macOS code. Strict mode checks both platforms.
 
 Use `t(key)` for text. Reuse the shared catalog where possible. Add Windows keys under `windows.` in both `Support/Localization/*.lproj/Localizable.strings` files. The build step validates matching keys and placeholder counts before generating the ignored `src/messages.json`. Source strings and the pnpm lockfile are tracked. Build products and full-resolution QA output are ignored.
