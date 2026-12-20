@@ -159,7 +159,9 @@ package final class StudioBridge {
     func invalidate() {
         guard subscribed, pendingState == nil else { return }
         pendingState = Task { [weak self] in
+            PreviewTrace.record("state sleep 17ms")
             try? await Task.sleep(for: .milliseconds(17))
+            PreviewTrace.record("state wake cancelled=\(Task.isCancelled)")
             guard let self, !Task.isCancelled else { return }
             pendingState = nil
             publish()

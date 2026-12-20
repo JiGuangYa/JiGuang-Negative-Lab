@@ -389,7 +389,9 @@ package extension LibraryStore {
                     self?.writeLibrary(synchronously: false)
                     return
                 }
+                PreviewTrace.record("save sleep \(ContinuousClock.now.duration(to: deadline))")
                 try? await Task.sleep(until: deadline, clock: .continuous)
+                PreviewTrace.record("save wake cancelled=\(Task.isCancelled)")
             }
         }
     }
