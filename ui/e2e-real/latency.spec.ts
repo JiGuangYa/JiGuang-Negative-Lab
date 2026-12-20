@@ -22,6 +22,7 @@ test('input to draft and settled frame on a 24 MP scan', async () => {
         inputs: 0,
         draft: [] as number[],
         upload: [] as number[],
+        displayed: [] as number[],
         full: [] as number[],
       }
       const put = CanvasRenderingContext2D.prototype.putImageData
@@ -30,8 +31,8 @@ test('input to draft and settled frame on a 24 MP scan', async () => {
         consumed = 0
       el.addEventListener(
         'input',
-        () => {
-          input = performance.now()
+        (event) => {
+          input = event.timeStamp
           times.inputs++
         },
         true,
@@ -48,24 +49,34 @@ test('input to draft and settled frame on a 24 MP scan', async () => {
           times.upload.push(performance.now() - start)
           // Earliest rendering opportunity after putImageData. This includes
           // renderer, IPC, upload and compositor scheduling, not panel scanout.
-          requestAnimationFrame(() => times.draft.push(performance.now() - start))
+          requestAnimationFrame(() => {
+            times.draft.push(performance.now() - start)
+            requestAnimationFrame(() => times.displayed.push(performance.now() - start))
+          })
         } else if (this.canvas.width === 1800) {
           requestAnimationFrame(() => {
-            if (input === start) times.full.push(performance.now() - start)
+            requestAnimationFrame(() => {
+              if (input === start) times.full.push(performance.now() - start)
+            })
           })
         }
       }
       return times
     })
     const y = box.y + box.height / 2
-    await page.mouse.move(box.x + box.width * 0.29, y)
-    await page.mouse.down()
-    for (let i = 0; i < 60; ++i) {
-      await page.mouse.move(box.x + box.width * (0.3 + i * 0.007), y)
-      await page.waitForTimeout(22)
+    for (let drag = 0; drag < 3; drag++) {
+      const prior = await samples.evaluate((t) => t.full.length)
+      await page.mouse.move(box.x + box.width * 0.29, y)
+      await page.mouse.down()
+      for (let i = 0; i < 30; ++i) {
+        await page.mouse.move(box.x + box.width * (0.3 + i * 0.014), y)
+        await page.waitForTimeout(22)
+      }
+      await page.mouse.up()
+      await expect
+        .poll(() => samples.evaluate((t) => t.full.length), { timeout: 10000 })
+        .toBeGreaterThan(prior)
     }
-    await page.mouse.up()
-    await expect.poll(() => samples.evaluate((t) => t.full.length), { timeout: 10000 }).toBeGreaterThan(0)
     const data = await samples.jsonValue()
     const p95 = (a: number[]) => a.sort((x, y) => x - y)[Math.ceil(a.length * 0.95) - 1]
     console.log(
@@ -75,13 +86,14 @@ test('input to draft and settled frame on a 24 MP scan', async () => {
         draws: data.draft.length,
         uploadP95: p95(data.upload),
         draftP95: p95(data.draft),
+        postPaintP95: p95(data.displayed),
         refine: data.full,
       }),
     )
     await click(page, 'preview.detail')
     await expect(page.locator('main canvas').nth(1)).toBeVisible()
-    expect(data.draft.length).toBeGreaterThan(40)
-    expect(p95(data.draft)).toBeLessThanOrEqual(50)
-    expect(data.full[0]).toBeLessThanOrEqual(300)
+    expect(data.draft.length).toBeGreaterThanOrEqual(data.inputs * 0.9)
+    expect(p95(data.displayed)).toBeLessThanOrEqual(50)
+    expect(Math.max(...data.full)).toBeLessThanOrEqual(300)
   })
 })

@@ -78,6 +78,8 @@ export async function run(root: string, imports: string[][], body: (page: Page) 
       JNL_E2E_PORT: String(port),
       JNL_E2E_PICKERS: JSON.stringify({
         import: imports,
+        cube: [[join(root, 'proof.cube')]],
+        flat: [[join(root, 'light.bmp')]],
         folder: [[join(root, 'exports')]],
       }),
       WEBVIEW2_USER_DATA_FOLDER: join(root, 'webview-' + port),

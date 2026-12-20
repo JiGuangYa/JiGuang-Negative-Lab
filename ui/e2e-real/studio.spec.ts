@@ -60,6 +60,9 @@ test('real negatives, spatial edits, history, presets, export, virtual frames an
     }
     await tab(page, 'frame')
     await click(page, 'inspector.frame.split')
+    await expect(feature(page, 'split.count')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await click(page, 'inspector.frame.split')
     await feature(page, 'split.count').selectOption('3')
     await click(page, 'split.save')
     await name(page, 'Real layout')
@@ -67,6 +70,19 @@ test('real negatives, spatial edits, history, presets, export, virtual frames an
     await click(page, 'split.create')
     await tab(page, 'info')
     await expect(feature(page, 'inspector.info.virtual')).toBeVisible()
+    if (!windows) {
+      // Exercise ImageIO on both public fixtures and develop the scans.
+      for (const file of files.slice(1)) {
+        const filename = file.split('/').at(-1)!
+        await page.getByRole('button', { name: filename, exact: true }).click()
+        const status = feature(page, 'preview.status')
+        await expect(status).toContainText(filename)
+        await expect(feature(page, 'preview.loading')).toHaveCount(0)
+        const previous = await status.innerText()
+        await page.keyboard.press('Control+n')
+        await expect(status).not.toHaveText(previous)
+      }
+    }
     await page.keyboard.press('Control+,')
     await feature(page, 'settings.appearance').selectOption('light')
     await expect(page.locator('html')).toHaveAttribute('data-mode', 'light')
@@ -107,4 +123,88 @@ test('real negatives, spatial edits, history, presets, export, virtual frames an
   })
   expect(json('library').flatMap((r: { assets: unknown[] }) => r.assets)).toHaveLength(assets.length)
   expect(readdirSync(root).some((f) => f.includes('unreadable'))).toBe(true)
+})
+
+test('roll actions, culling, sampling, flat field, LUT and batch development', async () => {
+  const root = sandbox()
+  const files = [negative(root), join(root, '02-negative.bmp'), join(root, '03-negative.bmp')]
+  for (const file of files.slice(1)) copyFileSync(files[0], file)
+  const flat = readFileSync(files[0])
+  for (let y = 0; y < 800; ++y)
+    for (let x = 0; x < 1200; ++x) {
+      const value = 185 - 28 * ((x / 600 - 1) ** 2 + (y / 400 - 1) ** 2)
+      const offset = 54 + 3 * (1200 * y + x)
+      flat[offset] = flat[offset + 1] = flat[offset + 2] = value
+    }
+  writeFileSync(join(root, 'light.bmp'), flat)
+  writeFileSync(
+    join(root, 'proof.cube'),
+    'LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n',
+  )
+  await run(root, [files], async (page) => {
+    await convert(page)
+    await page.keyboard.press('4')
+    await page.keyboard.press('p')
+    await page.keyboard.press('6')
+    await feature(page, 'library.roll').click({ button: 'right' })
+    await click(page, 'library.rename')
+    await name(page, 'Studio roll')
+    await expect(feature(page, 'library.roll')).toContainText('Studio roll')
+    await tab(page, 'frame')
+    await click(page, 'inspector.frame.flat')
+    const enabled = feature(page, 'inspector.frame.enable').locator('input')
+    await expect(enabled).toBeChecked()
+    await click(page, 'inspector.frame.enable')
+    await expect(enabled).not.toBeChecked()
+    await tab(page, 'develop')
+    await click(page, 'inspector.develop.dmin')
+    const surface = preview(page)
+    const bounds = (await surface.boundingBox())!
+    await page.mouse.click(bounds.x + bounds.width * 0.03, bounds.y + bounds.height * 0.48)
+    await expect(feature(page, 'inspector.develop.auto')).toBeVisible()
+    await tab(page, 'local')
+    await click(page, 'inspector.local.sample')
+    await click(page, 'inspector.local.center')
+    await expect(feature(page, 'inspector.local.gains')).toBeVisible()
+    await tab(page, 'color')
+    await click(page, 'inspector.color.import')
+    await expect(feature(page, 'inspector.color.lut')).not.toHaveValue('')
+    await page.keyboard.press('Control+Shift+n')
+    await expect
+      .poll(
+        () => {
+          try {
+            const [roll] = JSON.parse(readFileSync(join(root, 'library.json'), 'utf8'))
+            return roll.assets.filter((asset: { isConverted: boolean }) => asset.isConverted).length
+          } catch {
+            return 0
+          }
+        },
+        { timeout: 30000 },
+      )
+      .toBe(3)
+    await page.keyboard.press('Control+Shift+c')
+    await page.keyboard.press('ArrowRight')
+    await expect(feature(page, 'preview.status')).toContainText('02-negative')
+    await page.keyboard.press('Control+Alt+Shift+v')
+    await click(page, 'paste.all')
+    await page.getByRole('dialog').getByRole('button').last().click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await page.keyboard.press('Delete')
+    await expect(page.locator('[data-feature="contact.select"]')).toHaveCount(2)
+    await click(page, 'library.trash')
+    await feature(page, 'contact.select').click({ button: 'right' })
+    await click(page, 'contact.restore')
+    await click(page, 'library.all')
+    await expect(page.locator('[data-feature="contact.select"]')).toHaveCount(3)
+  })
+  const [roll] = JSON.parse(readFileSync(join(root, 'library.json'), 'utf8'))
+  expect(roll.name).toBe('Studio roll')
+  expect(roll.flatFieldProfile.isEnabled).toBe(false)
+  expect(roll.assets[0]).toMatchObject({ rating: 4, isFavorite: true, colorLabel: 1 })
+  const edits = roll.assets[0].adjustments
+  expect(edits.densityCalibration.filmBase.point.x).toBeCloseTo(0.03, 1)
+  expect(edits.neutralWhiteBalance.point.x).toBeCloseTo(0.5)
+  expect(edits.colorLookID).toBeTruthy()
+  expect(roll.assets[1].adjustments.colorLookID).toBe(edits.colorLookID)
 })
