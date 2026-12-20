@@ -19,6 +19,7 @@ Run from the repository root. Resource compilation reads `VERSION` and
 checkout cannot produce the macOS build number.
 
 ```powershell
+./packaging/windows/codecs.ps1     # LibRaw, Little CMS, IJG JPEG, zlib; once and after codec upgrades
 ./packaging/windows/resources.ps1
 if (Test-Path ui/package.json) {
     Push-Location ui
