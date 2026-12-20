@@ -56,8 +56,8 @@ static void saveWindow(GraphicsCaptureItem const& item, fs::path path) {
     check_hresult(CreateDirect3D11DeviceFromDXGIDevice(device.as<IDXGIDevice>().get(), inspectable.put()));
     auto size = item.Size();
     auto pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
-        inspectable.as<DirectX::Direct3D11::IDirect3DDevice>(),
-        DirectX::DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, size);
+        inspectable.as<winrt::Windows::Graphics::DirectX::Direct3D11::IDirect3DDevice>(),
+        winrt::Windows::Graphics::DirectX::DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, size);
     auto session = pool.CreateCaptureSession(item);
     session.IsCursorCaptureEnabled(false);
     session.StartCapture();
