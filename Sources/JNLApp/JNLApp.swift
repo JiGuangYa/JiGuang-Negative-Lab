@@ -26,6 +26,7 @@ final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
     /// Finder "Open With", Dock drops and `open -a` import the files as a roll.
     /// SwiftUI delivers part of an open event to the library window's
     /// `onOpenURL` and forwards the remaining files here.
+    // jnl-feature: shell.open
     func application(_ application: NSApplication, open urls: [URL]) {
         receiveOpenedURLs(urls)
     }
@@ -57,6 +58,7 @@ final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
         await store.importURLs(urls)
     }
 
+    // jnl-feature: shell.quit
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let store else { return .terminateNow }
         return store.confirmTermination() ? .terminateNow : .terminateCancel
@@ -72,6 +74,7 @@ final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
 }
 
 @main
+// jnl-feature: shell.about
 struct JiGuangNegativeLabApp: App {
     @NSApplicationDelegateAdaptor(JNLApplicationDelegate.self) private var appDelegate
     @State private var store = LibraryStore()
@@ -124,6 +127,7 @@ struct JiGuangNegativeLabApp: App {
 }
 
 /// 检查更新… right after About in the app menu.
+// jnl-feature: update.check
 private struct UpdateCommands: Commands {
     var updater: UpdateController
 
@@ -139,6 +143,7 @@ private struct UpdateCommands: Commands {
 
 /// Every menu command. Single-key shortcuts (ratings, labels, arrows) are
 /// listed in Settings › 快捷键 and handled by the window's key monitor.
+// jnl-feature: shell.menu
 private struct LibraryCommands: Commands {
     @Bindable var store: LibraryStore
     @FocusedValue(\.workspaceLayout) private var layout
@@ -146,6 +151,7 @@ private struct LibraryCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
+            // jnl-feature: shell.import
             command(.importPhotos)
         }
 
@@ -162,10 +168,13 @@ private struct LibraryCommands: Commands {
 
         CommandGroup(after: .pasteboard) {
             Divider()
+            // jnl-feature: edit.copy
             command(.copy)
 
+            // jnl-feature: edit.paste
             command(.paste)
 
+            // jnl-feature: edit.selective
             command(.selectivePaste)
         }
 
@@ -174,12 +183,14 @@ private struct LibraryCommands: Commands {
         CommandGroup(after: .sidebar) {
             Divider()
 
+            // jnl-feature: shell.inspector
             command(.inspector)
 
             command(.filmstrip)
 
             command(.actualPixels)
 
+            // jnl-feature: shell.histogram
             Toggle(store.title(for: .histogram), isOn: $store.showHistogram)
                 .keyboardShortcut(StudioCommand.histogram.menuShortcut)
 
@@ -233,8 +244,10 @@ private struct LibraryCommands: Commands {
         }
 
         CommandMenu("显影") {
+            // jnl-feature: edit.convert
             command(.convert)
 
+            // jnl-feature: edit.reset
             command(.reset)
 
             Divider()
@@ -248,6 +261,7 @@ private struct LibraryCommands: Commands {
             command(.detectDust)
 
             if store.isSpatialEditing {
+                // jnl-feature: edit.finish
                 command(.finishEditing)
             }
 
@@ -291,9 +305,11 @@ private struct LibraryCommands: Commands {
 
             Divider()
 
+            // jnl-feature: edit.batch
             command(.batch)
 
             if store.isBatchRunning {
+                // jnl-feature: edit.cancel
                 command(.cancelBatch)
             }
 

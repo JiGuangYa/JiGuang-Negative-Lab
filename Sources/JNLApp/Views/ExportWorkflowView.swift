@@ -2,6 +2,7 @@ import JNLStudio
 import JNLCore
 import SwiftUI
 
+// jnl-feature: export.setup
 struct ExportSetupView: View {
     @Environment(LibraryStore.self) private var store
 
@@ -15,9 +16,11 @@ struct ExportSetupView: View {
                 Section("输出文件") {
                     LabeledContent("快速配方") {
                         HStack(spacing: 8) {
+                            // jnl-feature: export.share
                             Button("分享 JPEG") {
                                 store.exportRecipe = store.exportRecipe.adoptingEncoding(of: .standardJPEG)
                             }
+                            // jnl-feature: export.archive
                             Button("归档 16-bit TIFF") {
                                 store.exportRecipe = store.exportRecipe.adoptingEncoding(of: .archivalTIFF)
                             }
@@ -26,6 +29,7 @@ struct ExportSetupView: View {
                         .controlSize(.small)
                     }
 
+                    // jnl-feature: export.format
                     Picker("格式", selection: $store.exportRecipe.format) {
                         ForEach(StudioOptions.formats) { format in
                             Text(format.title).tag(format)
@@ -36,6 +40,7 @@ struct ExportSetupView: View {
                         store.exportRecipe.applyFormatConstraints()
                     }
 
+                    // jnl-feature: export.depth
                     Picker("位深", selection: $store.exportRecipe.bitDepth) {
                         ForEach(StudioOptions.bitDepths) { depth in
                             Text(depth.title).tag(depth)
@@ -44,6 +49,7 @@ struct ExportSetupView: View {
                     .disabled(!store.exportRecipe.allowsDepthSelection)
 
                     Picker("输出色域", selection: $store.exportRecipe.colorSpace) {
+                        // jnl-feature: export.colorspace
                         ForEach(StudioOptions.colorSpaces) { colorSpace in
                             Text(colorSpace.title).tag(colorSpace)
                         }
@@ -52,6 +58,7 @@ struct ExportSetupView: View {
                     if store.exportRecipe.usesJPEGQuality {
                         LabeledContent("JPEG 品质") {
                             HStack(spacing: 10) {
+                                // jnl-feature: export.quality
                                 Slider(value: $store.exportRecipe.jpegQuality, in: StudioOptions.quality, step: StudioOptions.qualityStep)
                                     .frame(width: 180)
                                 Text(store.exportRecipe.qualityText)
@@ -63,6 +70,7 @@ struct ExportSetupView: View {
                     }
 
                     Picker("输出尺寸", selection: $store.exportRecipe.maxLongEdge) {
+                        // jnl-feature: export.size
                         Text("原始尺寸").tag(Int?.none)
                         ForEach(StudioOptions.longEdges, id: \.self) { edge in
                             Text("长边 \(edge) px").tag(Int?.some(edge))
@@ -72,6 +80,8 @@ struct ExportSetupView: View {
                     TextField("文件名后缀", text: $store.exportRecipe.filenameSuffix)
                         .accessibilityHint("添加在原文件名和扩展名之间")
 
+                    // jnl-feature: export.suffix
+                    // jnl-feature: export.xmp
                     Toggle("写入评分、色标与胶片信息（XMP）", isOn: Binding(
                         get: { store.exportRecipe.resolvedEmbedsMetadata },
                         set: { store.exportRecipe.embedsMetadata = $0 }
@@ -81,12 +91,14 @@ struct ExportSetupView: View {
                 Section("文件名") {
                     TextField("命名模板", text: $store.exportRecipe.editableTemplate, prompt: Text("留空则使用原文件名"))
                         .font(.body.monospaced())
+                    // jnl-feature: export.template
                     HStack(spacing: 6) {
                         ForEach(StudioOptions.namingTokens, id: \.key) { token in
                             Button(token.title) {
                                 store.exportRecipe.appendToken(token.key)
                             }
                             .help("插入 {\(token.key)}")
+                        // jnl-feature: export.tokens
                         }
                     }
                     .buttonStyle(.glass)
@@ -95,6 +107,7 @@ struct ExportSetupView: View {
                         Text(store.exportFilenamePreview)
                             .font(.callout.monospaced())
                             .foregroundStyle(.secondary)
+                            // jnl-feature: export.example
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
@@ -112,6 +125,7 @@ struct ExportSetupView: View {
                                     .truncationMode(.middle)
                             }
                             .frame(maxWidth: 320, alignment: .trailing)
+                        // jnl-feature: export.folder
                         }
                         .buttonStyle(.glass)
                         .accessibilityLabel("选择导出文件夹")
@@ -129,6 +143,7 @@ struct ExportSetupView: View {
 
             Divider()
             HStack {
+                // jnl-feature: export.enqueue
                 Button("取消") { store.cancelExportSetup() }
                     .keyboardShortcut(.cancelAction)
                 Spacer()
@@ -147,6 +162,7 @@ struct ExportSetupView: View {
         .background(.ultraThinMaterial)
     }
 
+    // jnl-feature: export.summary
     private var header: some View {
         HStack(spacing: 12) {
             Image(systemName: "square.and.arrow.up")
@@ -167,6 +183,8 @@ struct ExportSetupView: View {
     }
 }
 
+// jnl-feature: queue.show
+// jnl-feature: queue.empty
 struct ExportQueueView: View {
     @Environment(LibraryStore.self) private var store
 
@@ -198,12 +216,16 @@ struct ExportQueueView: View {
 
             Divider()
             HStack {
+                // jnl-feature: queue.clear
                 Button("清除已结束项目") { store.clearFinishedExports() }
                     .disabled(!store.canClearFinishedExports)
                 if store.canManagePendingExports {
                     if store.isExportQueuePausedForSave {
+                        // jnl-feature: queue.paused
+                        // jnl-feature: queue.resume
                         Button("继续导出") { store.resumeExportQueue() }
                     }
+                    // jnl-feature: queue.all
                     Button("全部取消", role: .destructive) { store.cancelPendingExports() }
                 }
                 Spacer()
@@ -217,6 +239,7 @@ struct ExportQueueView: View {
         .background(.ultraThinMaterial)
     }
 
+    // jnl-feature: queue.progress
     private var header: some View {
         HStack(spacing: 12) {
             Image(systemName: "tray.full")
@@ -259,6 +282,8 @@ struct ExportQueueView: View {
 
 }
 
+// jnl-feature: queue.snapshot
+// jnl-feature: queue.failed
 private struct ExportJobRow: View {
     @Environment(LibraryStore.self) private var store
     let job: ExportJob
@@ -296,6 +321,10 @@ private struct ExportJobRow: View {
 
             switch job.status {
             case .queued, .running:
+                // jnl-feature: queue.cancel
+                // jnl-feature: queue.retry
+                // jnl-feature: queue.folder
+                // jnl-feature: queue.reveal
                 Button("取消") { store.cancelExportJob(job.id) }
                     .buttonStyle(.glass)
                     .controlSize(.small)

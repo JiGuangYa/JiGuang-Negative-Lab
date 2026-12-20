@@ -93,7 +93,7 @@ jobs:
           pnpm build
           if (Test-Path ../scripts/check-parity.mjs) {
             Set-Location ..
-            node scripts/check-parity.mjs --strict --windows-only
+            node scripts/check-parity.mjs --strict
           }
 
       - name: Run shared, WIC and bridge tests

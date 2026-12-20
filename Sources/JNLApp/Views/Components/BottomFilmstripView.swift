@@ -2,6 +2,7 @@ import JNLStudio
 import AppKit
 import SwiftUI
 
+// jnl-feature: shell.filmstrip
 /// Horizontal strip of the visible photos below the preview. It mirrors the
 /// contact-sheet selection, so it is most useful when that column is hidden.
 struct BottomFilmstripView: View {

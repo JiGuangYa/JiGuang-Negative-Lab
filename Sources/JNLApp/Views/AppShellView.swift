@@ -10,9 +10,11 @@ struct AppShellView: View {
     @Environment(\.undoManager) private var undoManager
     @AppStorage("JNLShowsInspector") private var showsInspector = true
     @AppStorage("JNLShowsFilmstrip") private var showsFilmstrip = false
+    // jnl-feature: shell.sidebar
     @State private var columnVisibility = NavigationSplitViewVisibility.all
     @State private var hostWindow: NSWindow?
 
+    // jnl-feature: workspace.resize
     var body: some View {
         @Bindable var store = store
         NavigationSplitView(columnVisibility: $columnVisibility) {
@@ -22,6 +24,9 @@ struct AppShellView: View {
         } detail: {
             DetailWorkspaceView(showsFilmstrip: showsFilmstrip)
                 .toolbar { detailToolbar }
+                // jnl-feature: protection.readonly
+                // jnl-feature: protection.recover
+                // jnl-feature: protection.warning
                 .alert(
                     "无法读取图库",
                     isPresented: Binding(
@@ -33,13 +38,16 @@ struct AppShellView: View {
                     presenting: store.libraryLoadFailure
                 ) { failure in
                     if let date = failure.backupDate {
+                        // jnl-feature: protection.backup
                         Button("从 \(date.formatted(date: .abbreviated, time: .shortened)) 的备份恢复") {
                             store.restoreLibraryFromBackup()
                         }
                     }
+                    // jnl-feature: protection.new
                     Button("开始新的空图库（保留原文件副本）") {
                         store.startNewLibraryAfterLoadFailure()
                     }
+                    // jnl-feature: protection.later
                     Button("暂不处理（只读）", role: .cancel) {
                         store.keepLibraryReadOnly()
                     }
@@ -51,6 +59,7 @@ struct AppShellView: View {
                 }
         }
         .navigationSplitViewStyle(.balanced)
+        // jnl-feature: workspace.search
         .searchable(text: $store.searchText, placement: .toolbar, prompt: "搜索文件名、胶卷或型号")
         .background(WindowReader(window: $hostWindow))
         .onChange(of: hostWindow) { _, window in
@@ -66,6 +75,8 @@ struct AppShellView: View {
         }
         .modifier(LibraryKeyboardShortcuts(window: hostWindow))
         .onAppear { store.undoManager = undoManager }
+        // jnl-feature: edit.undo
+        // jnl-feature: edit.redo
         .onChange(of: undoManager) { _, manager in store.undoManager = manager }
         .focusedSceneValue(\.workspaceLayout, WorkspaceLayout(
             showsInspector: $showsInspector,
@@ -88,6 +99,7 @@ struct AppShellView: View {
             SelectivePasteView()
                 .environment(store)
         }
+        // jnl-feature: workspace.alert
         .alert(
             "JiGuang Negative Lab",
             isPresented: Binding(
@@ -99,6 +111,7 @@ struct AppShellView: View {
         } message: {
             Text(store.showingError ?? "")
         }
+        // jnl-feature: shell.drop
         .dropDestination(for: URL.self, isEnabled: !store.isBatchRunning) { urls, _ in
             Task { await store.importURLs(urls) }
         }
@@ -195,6 +208,7 @@ private struct DetailWorkspaceView: View {
 }
 
 /// SF Symbol with a small count badge, used inside toolbar buttons.
+// jnl-feature: shell.badge
 private struct BadgedSymbol: View {
     let systemName: String
     let count: Int

@@ -4,6 +4,7 @@ import JNLCore
 import SwiftUI
 
 /// The app's Settings window (⌘,).
+// jnl-feature: shell.settings
 struct SettingsView: View {
     var body: some View {
         TabView {
@@ -22,9 +23,12 @@ struct SettingsView: View {
     }
 }
 
+// jnl-feature: settings.general
 private struct GeneralSettingsView: View {
     @Environment(LibraryStore.self) private var store
+    // jnl-feature: settings.appearance
     @AppStorage(AppAppearance.defaultsKey) private var appearance = AppAppearance.dark.rawValue
+    // jnl-feature: settings.quality
     @AppStorage(PreviewQuality.defaultsKey) private var previewQuality = PreviewQuality.standard.rawValue
     @AppStorage("JNLShowsFilmstrip") private var showsFilmstrip = false
     @AppStorage(AutoAdvance.defaultsKey) private var autoAdvance = false
@@ -44,6 +48,7 @@ private struct GeneralSettingsView: View {
             }
 
             Section("挑片") {
+                // jnl-feature: settings.advance
                 Toggle("用键盘评分、色标或收藏后自动前进到下一张", isOn: $autoAdvance)
                 Text("适合快速整卷挑片；只在单选时生效，鼠标点按不会跳转。")
                     .font(.caption)
@@ -59,6 +64,7 @@ private struct GeneralSettingsView: View {
                 Text("更高质量在放大检查颗粒和对焦时更清晰，但 RAW 解码更慢、占用更多内存。缩略图与导出不受影响。")
                     .font(.caption)
                     .foregroundStyle(AppTheme.secondaryLabel)
+                // jnl-feature: settings.strip
                 Toggle("始终显示底部胶片条", isOn: $showsFilmstrip)
             }
 
@@ -70,6 +76,8 @@ private struct GeneralSettingsView: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                             .textSelection(.enabled)
+                        // jnl-feature: settings.library
+                        // jnl-feature: settings.backup
                         Button("显示") {
                             store.platform.reveal(store.libraryFolderURL)
                         }
@@ -91,6 +99,7 @@ private struct GeneralSettingsView: View {
     }
 }
 
+// jnl-feature: settings.export
 private struct ExportSettingsView: View {
     @Environment(LibraryStore.self) private var store
 
@@ -150,6 +159,8 @@ private struct ExportSettingsView: View {
     }
 }
 
+// jnl-feature: shell.help
+// jnl-feature: settings.help
 struct KeyboardShortcutsView: View {
     private let groups = ShortcutSpec.helpGroups
 

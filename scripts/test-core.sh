@@ -2,6 +2,7 @@
 set -euo pipefail
 
 project_dir="${0:A:h:h}"
+node "$project_dir/scripts/check-parity.mjs" --strict
 shared_only=false
 deployment_target=""
 

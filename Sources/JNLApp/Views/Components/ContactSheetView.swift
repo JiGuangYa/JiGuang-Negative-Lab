@@ -6,6 +6,7 @@ import SwiftUI
 struct ContactSheetView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(UpdateController.self) private var updater
+    // jnl-feature: contact.size
     @AppStorage("JNLThumbnailSize") private var thumbnailSize: Double = 104
 
     var body: some View {
@@ -68,6 +69,9 @@ struct ContactSheetView: View {
 
     // MARK: Grid
 
+    // jnl-feature: contact.grid
+    // jnl-feature: contact.all
+    // jnl-feature: contact.clear
     private var grid: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -92,6 +96,7 @@ struct ContactSheetView: View {
         }
     }
 
+    // jnl-feature: contact.select
     private func cell(_ asset: FilmAsset, index: Int) -> some View {
         let selected = store.selectedAssetIDs.contains(asset.id)
         return Button {
@@ -103,6 +108,7 @@ struct ContactSheetView: View {
                 index: index + 1,
                 selected: selected,
                 isPrimary: store.selectedAssetID == asset.id,
+                // jnl-feature: contact.offline
                 sourceMissing: store.isSourceMissing(asset)
             )
         }
@@ -116,19 +122,24 @@ struct ContactSheetView: View {
     }
 
     @ViewBuilder
+    // jnl-feature: contact.menu
     private func contextMenu(for asset: FilmAsset) -> some View {
         if store.selectedSection == .trash {
+            // jnl-feature: contact.restore
             photoCommand(.restore, asset)
         } else {
+            // jnl-feature: contact.favorite
             photoCommand(.favorite, asset)
             Menu("评分") {
                 ForEach(StudioOptions.ratings, id: \.self) { value in
+                    // jnl-feature: contact.rating
                     photoCommand(.rate(value), asset)
                 }
             }
             Menu("色标") {
                 ForEach(StudioOptions.colorLabels) { label in
                     Button {
+                        // jnl-feature: contact.label
                         store.perform(.label(label), source: .photo(asset.id))
                     } label: {
                         Label(label.title, systemImage: label == .none ? "circle.dashed" : "circle.fill")
@@ -146,10 +157,12 @@ struct ContactSheetView: View {
                 if store.canPerform(.split, source: .photo(asset.id)) {
                     photoCommand(.split, asset)
                 }
+                // jnl-feature: contact.reveal
                 photoCommand(.reveal, asset)
                 photoCommand(.exportSelection, asset)
             }
             Divider()
+            // jnl-feature: contact.trash
             photoCommand(.trash, asset, role: .destructive)
         }
     }
@@ -162,6 +175,8 @@ struct ContactSheetView: View {
         .disabled(!store.canPerform(command, source: source))
     }
 
+    // jnl-feature: contact.toggle
+    // jnl-feature: contact.range
     private func currentSelectionMode() -> AssetSelectionMode {
         let modifiers = NSEvent.modifierFlags
         return .resolve(shift: modifiers.contains(.shift), command: modifiers.contains(.command))
@@ -169,6 +184,8 @@ struct ContactSheetView: View {
 
     // MARK: Toolbar menus
 
+    // jnl-feature: contact.filter
+    // jnl-feature: contact.min
     private var filterMenu: some View {
         @Bindable var store = store
         return Menu {
@@ -179,18 +196,22 @@ struct ContactSheetView: View {
                 }
             }
             Picker("色标", selection: $store.libraryFilter.colorLabel) {
+                // jnl-feature: contact.color
                 Text("不限色标").tag(FilmColorLabel?.none)
                 ForEach(StudioOptions.colorLabels) { label in
                     Text(label.title).tag(FilmColorLabel?.some(label))
                 }
             }
             Picker("显影状态", selection: $store.libraryFilter.developmentState) {
+                // jnl-feature: contact.state
                 ForEach(StudioOptions.developmentStates) { state in
                     Text(state.title).tag(state)
                 }
             }
+            // jnl-feature: contact.favorites
             Toggle("仅显示收藏", isOn: $store.libraryFilter.favoritesOnly)
             Divider()
+            // jnl-feature: contact.reset
             Button(store.title(for: .clearFilter)) { store.perform(.clearFilter) }
                 .disabled(!store.canPerform(.clearFilter))
         } label: {
@@ -205,6 +226,7 @@ struct ContactSheetView: View {
         .help(store.libraryFilter.isActive ? "已启用 \(store.libraryFilter.activeCount) 个筛选条件" : "按评分、色标、收藏或显影状态筛选")
     }
 
+    // jnl-feature: contact.sort
     private var sortMenu: some View {
         @Bindable var store = store
         return Menu {
@@ -272,6 +294,7 @@ struct ContactSheetView: View {
     }
 
     @ViewBuilder
+    // jnl-feature: contact.empty
     private var emptyState: some View {
         if store.unfilteredCollectionCount > 0 {
             ContentUnavailableView {
@@ -311,6 +334,7 @@ struct ContactSheetView: View {
 
 }
 
+// jnl-feature: contact.degraded
 private struct ContactSheetCell: View {
     let asset: FilmAsset
     let index: Int
@@ -323,6 +347,7 @@ private struct ContactSheetCell: View {
             ThumbnailImageView(
                 asset: asset,
                 sourceMissing: sourceMissing,
+                // jnl-feature: contact.negative
                 badgeNegative: !asset.isConverted
             )
             .aspectRatio(1.34, contentMode: .fit)

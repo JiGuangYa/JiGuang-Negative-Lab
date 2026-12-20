@@ -5,16 +5,27 @@ import SwiftUI
 extension AdjustmentSyncGroups {
     var symbol: String {
         switch self {
+        // jnl-feature: paste.conversion
         case .negativeConversion: "wand.and.stars"
+        // jnl-feature: paste.tone
         case .tone: "sun.max"
+        // jnl-feature: paste.white
         case .whiteBalance: "thermometer.medium"
+        // jnl-feature: paste.grade
         case .colorGrading: "paintpalette"
+        // jnl-feature: paste.lut
         case .colorLook: "cube.transparent"
+        // jnl-feature: paste.skin
         case .skinProtection: "person.crop.circle"
+        // jnl-feature: paste.border
         case .sprocketBorder: "film"
+        // jnl-feature: paste.masks
         case .localAdjustments: "circle.dotted"
+        // jnl-feature: paste.orientation
         case .orientation: "rotate.right"
+        // jnl-feature: paste.crop
         case .crop: "crop"
+        // jnl-feature: paste.heal
         case .healSpots: "bandage"
         default: "slider.horizontal.3"
         }
@@ -64,7 +75,9 @@ struct SelectivePasteView: View {
             .jnlPanel(cornerRadius: 12)
 
             HStack {
+                // jnl-feature: paste.all
                 Button("全选") { groups = .all }
+                // jnl-feature: paste.standard
                 Button("仅全局外观") { groups = .standard }
                 Spacer()
                 Button("取消", role: .cancel) { dismiss() }
