@@ -473,7 +473,7 @@
 "windows.inside" = "Sample inside the aperture";
 "windows.shortLine" = "Draw a longer line";
 "windows.replaceCount" = "Replaces %@ virtual frames";
-"windows.autoFrames" = "6 frames · 94%";
+"windows.autoFrames" = "%@ frames · %@%";
 "windows.manualHint" = "Check edges manually";
 "windows.splitHint" = "Select a frame and drag its edges. Splitting keeps the original strip intact.";
 "windows.automatic" = "Automatic";
@@ -533,6 +533,7 @@
 "windows.larger" = "Larger brush";
 "windows.maxDelta" = "Maximum";
 "windows.pickError" = "File picker unavailable";
+"windows.spotLimit" = "Maximum 800 repairs per frame";
 "windows.rating0" = "Rating 0";
 "windows.rating1" = "Rating 1";
 "windows.rating2" = "Rating 2";

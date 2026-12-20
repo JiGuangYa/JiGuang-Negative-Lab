@@ -155,7 +155,7 @@ function source(job:Work){
   c.fillStyle='#fff7dd'
   for(let x=35;x<1590;x+=99)for(const y of [23,1037]){c.beginPath();c.roundRect(x,y,61,90,11);c.fill()}
   c.translate(56,132);c.scale(.992,.984);c.beginPath();c.rect(0,0,1500,900);c.clip()
-  if(job.index===9){c.fillStyle='#fff7e7';c.fillRect(0,0,1500,900)}
+  if(job.index===9||job.index===8){c.fillStyle='#fff7e7';c.fillRect(0,0,1500,900)}
   else landscape(c,wide?i+1:job.index)
   c.restore()
  }
@@ -189,7 +189,11 @@ function render(job:Work){
   const x=region.x+i/width*region.width,y=region.y+(1-j/height)*region.height
   const offset=(Math.min(img.height-1,Math.floor((1-clip.y-y*clip.height)*img.height))*img.width+Math.min(img.width-1,Math.floor((clip.x+x*clip.width)*img.width)))*4
   dst[k+3]=255
-  if(negative){dst[k]=p[offset];dst[k+1]=p[offset+1];dst[k+2]=p[offset+2];continue}
+  if(negative){
+   if(mono)dst[k]=dst[k+1]=dst[k+2]=p[offset]
+   else {dst[k]=p[offset];dst[k+1]=p[offset+1];dst[k+2]=p[offset+2]}
+   continue
+  }
   let r=(249-p[offset])/.85,g=(180-p[offset+1])/.62,b=(123-p[offset+2])/.42
   if(!a.sourceCrop&&job.index!==7&&(x<ap.x||x>ap.x+ap.width||y<ap.y||y>ap.y+ap.height)){
    if(r>215&&g>214&&d.borderTone!=='warmWhite'){r=g=b=32;if(d.borderTone==='transparent')dst[k+3]=0}

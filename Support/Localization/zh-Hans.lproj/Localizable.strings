@@ -473,7 +473,7 @@
 "windows.inside" = "请在主体画幅内取样";
 "windows.shortLine" = "参考线太短";
 "windows.replaceCount" = "将替换 %@ 个虚拟画格";
-"windows.autoFrames" = "识别 6 格 · 94%";
+"windows.autoFrames" = "识别 %@ 格 · %@%";
 "windows.manualHint" = "请手动检查边界";
 "windows.splitHint" = "点选画格并拖动四边。分割只记录裁切框，不会改变长条原片。";
 "windows.automatic" = "自动识别";
@@ -533,6 +533,7 @@
 "windows.larger" = "放大画笔";
 "windows.maxDelta" = "最大";
 "windows.pickError" = "无法打开文件选取窗口";
+"windows.spotLimit" = "每张最多 800 处除尘";
 "windows.rating0" = "评分 0";
 "windows.rating1" = "评分 1";
 "windows.rating2" = "评分 2";

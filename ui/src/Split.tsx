@@ -1,7 +1,7 @@
 import {useRef,useState} from 'react'
 import type {FilmStripFrame,FilmStripTemplate,NormalizedPoint} from './bridge/generated/studio'
 import {get,useUI,command,sheet,confirmAction,current} from './store'
-import {equalFrames,scene} from './mock/library'
+import {equalFrames} from './bridge/generated/helpers'
 import {ranges} from './bridge/generated/spec'
 import {at,Handles,resized,type Edge} from './Geometry'
 import {B,Pick,Sheet,Slider,clamp,Badge} from './design/Controls'
@@ -11,23 +11,24 @@ import s from './Sheets.module.css'
 export function moveEdge(frames:FilmStripFrame[],index:number,edge:Edge,v:number,vertical:boolean){
  const before=frames[index-1]?.crop,after=frames[index+1]?.crop
  const pos=clamp(v,...(vertical?[edge==='bottom'&&after?after.y+after.height+.001:0,edge==='top'&&before?before.y-.001:1] as const:[edge==='left'&&before?before.x+before.width+.001:0,edge==='right'&&after?after.x-.001:1] as const))
- return frames.map((f,i)=>i!==index?f:{...f,crop:resized(f.crop,edge,{x:pos,y:pos},{x:0,y:0})})
+ return frames.map((f,i)=>i!==index?f:{...f,crop:resized(f.crop,edge,{x:pos,y:pos},{x:0,y:0},0,.02)})
 }
 export function Split(){
  const a=useUI(current)!,templates=useUI(s=>s.state.filmStripTemplates),state=get()
  const ids=state.state.selectedAssetIDs.filter(id=>!state.assets.get(id)?.sourceAssetID&&!state.state.missingOriginals.includes(id))
  const replacing=[...state.assets.values()].filter(a=>ids.includes(a.sourceAssetID??'')).length
- const auto=scene(a.filename)===7
- const [mode,setMode]=useState(auto?'automatic':'manual'),[axis,setAxis]=useState<FilmStripTemplate['axis']>('horizontal')
- const [params,set]=useState({count:auto?6:4,leading:.012,trailing:.012,cross:.08,gap:.012})
- const [frames,update]=useState(()=>equalFrames(params.count)),[index,select]=useState(0),[template,choose]=useState('')
+ const automatic=state.state.stripAnalyses[a.id]
+ const auto=!!automatic
+ const [mode,setMode]=useState(auto?'automatic':'manual'),[axis,setAxis]=useState<FilmStripTemplate['axis']>(automatic?.axis??'horizontal')
+ const [params,set]=useState({count:automatic?.frames.length??4,leading:.012,trailing:.012,cross:.08,gap:.012})
+ const [frames,update]=useState(()=>automatic?.frames??equalFrames(params.count)),[index,select]=useState(0),[template,choose]=useState('')
  const [dragging,drag]=useState<Edge>()
  const ref=useRef<SVGSVGElement>(null)
  const vertical=axis==='vertical',active=frames[index],r=active.crop
  const custom=templates.some(item=>item.id===template&&!item.isBuiltIn)
  function layout(change:Partial<typeof params>,v=vertical){
   const next={...params,...change}
-  next.gap=Math.min(next.gap,(1-next.leading-next.trailing)*.6/(next.count-1))
+  next.gap=Math.min(next.gap,Math.max(0,(1-next.leading-next.trailing-.02*next.count)/(next.count-1)))
   set(next);select(Math.min(index,next.count-1));setMode('manual');choose('')
   update(equalFrames(next.count,v,next.leading,next.trailing,next.cross,next.gap))
  }
@@ -41,7 +42,7 @@ export function Split(){
  <B label={t('cancel')} onClick={()=>sheet()}/><B data-feature="split.create" primary onClick={submit}>{t('split.create')} · {frames.length*ids.length}</B></>}>
  <div className={s.split}>
  <div className={s.photo}>
- <div className="row"><span>{a.filename}</span><span data-feature="split.confidence" className="end"><Badge>{auto?t('autoFrames'):t('manualHint')}</Badge></span></div>
+ <div className="row"><span>{a.filename}</span><span data-feature="split.confidence" className="end"><Badge>{automatic?t('autoFrames',automatic.frames.length,Math.round(automatic.confidence*100)):t('manualHint')}</Badge></span></div>
  <div className={s.strip}><Thumbnail a={a} original width={1600}/>
  <svg ref={ref} viewBox="0 0 1 1" preserveAspectRatio="none" data-feature="split.drag" onPointerMove={e=>{if(dragging)move(dragging,at(ref.current!,e.clientX,e.clientY))}} onLostPointerCapture={()=>drag(undefined)}>
  {frames.map(({crop:c},i)=><rect key={i} x={c.x} y={1-c.y-c.height} width={c.width} height={c.height} stroke={i===index?'#72dafa':'white'} strokeWidth=".002" fill={i===index?'#77dcff30':'#10151522'} onPointerDown={()=>select(i)}/>)}
@@ -52,7 +53,7 @@ export function Split(){
  <p>{t('splitHint')}</p>
  </div>
  <div className="stack">
- <Pick data-feature="split.mode" options={auto?['automatic','manual']:['manual']} value={mode} change={v=>{if(v==='automatic'){layout({count:6,leading:.012,trailing:.012,gap:.012,cross:.08},false);setAxis('horizontal');select(0)}setMode(v)}}/>
+ <Pick data-feature="split.mode" options={auto?['automatic','manual']:['manual']} value={mode} change={v=>{if(v==='automatic'&&automatic){layout({count:automatic.frames.length,leading:.012,trailing:.012,gap:.012,cross:.08});update(automatic.frames);setAxis(automatic.axis);select(0)}setMode(v)}}/>
  <Pick data-feature="split.templates" value={template} options={['',...templates.map(item=>item.id)]} format={id=>templates.find(item=>item.id===id)?.name??t('choose')} change={id=>{
   const temp=templates.find(item=>item.id===id);choose(id)
   if(temp){setMode('manual');update(temp.frames);select(0);setAxis(temp.axis);set({...params,count:temp.frames.length})}

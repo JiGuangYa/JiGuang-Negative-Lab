@@ -1,11 +1,12 @@
+import {equalFrames} from '../bridge/generated/helpers'
 import {t} from '../i18n'
 import {defaults,recipe,frame,stocks,standard} from '../bridge/generated/spec'
-import type {StudioState,FilmRoll,FilmAsset,FilmAdjustments,FilmStripFrame,FilmStripTemplate,NormalizedPoint,HealSpot,ImageMetadata,FilmAnalysis,ColorLook} from '../bridge/generated/studio'
+import type {StudioState,FilmRoll,FilmAsset,FilmAdjustments,FilmStripTemplate,ImageMetadata,FilmAnalysis,ColorLook} from '../bridge/generated/studio'
 export const id=()=>crypto.randomUUID()
 export const now=()=>Date.now()/1000-978307200
 export const rgb=(red:number,green:number,blue:number)=>({red,green,blue})
 export function analysis():FilmAnalysis{
- return {version:1,aperture:frame,low:rgb(.018,.01,.008),high:rgb(.77,.48,.23),channelGamma:rgb(1,1,1),filmBase:rgb(.89,.57,.31),confidence:.96,apertureSampleCount:16840,filmBaseSampleCount:1276,analyzedAt:now()}
+ return {version:2,aperture:frame,low:rgb(.018,.01,.008),high:rgb(.77,.48,.23),channelGamma:rgb(1,1,1),filmBase:rgb(.89,.57,.31),confidence:.96,apertureSampleCount:16840,filmBaseSampleCount:1276,analyzedAt:now()}
 }
 export const scene=(filename:string)=>Number(filename.match(/\d+(?=\.)/)?.[0]??1)%12
 export function makeRoll(name:string,index:number,count:number,paths?:string[]):FilmRoll{
@@ -14,21 +15,18 @@ export function makeRoll(name:string,index:number,count:number,paths?:string[]):
   const filename=paths?.[i]?.split(/[\\/]/).pop()||['KAM','ALP','SIL','LAB'][index]+'_'+String(i+1).padStart(3,'0')+'.tif'
   const isConverted=!paths&&i%6!==4&&i%12!==6
   const wide=scene(filename)===7
-  return {id:id(),url:paths?.[i]||sourceFolder+filename,filename,importedAt:816000000-index*86400+i,capturedAt:815903040-index*86400+i*61,isFavorite:!paths&&i%6===0,rating:paths?0:[4,3,0,5,0,2][i%6],colorLabel:paths?0:[1,0,0,5,0,4][i%6],isEdited:isConverted,isConverted,adjustments:defaults,filmAnalysis:isConverted?analysis():undefined,originalFileInfo:{width:wide?10800:5400,height:wide?1500:3600}}
+  return {id:id(),url:paths?.[i]||sourceFolder+filename,filename,importedAt:816000000-index*86400+i,capturedAt:815903040-index*86400+i*61,isFavorite:!paths&&i%6===0,rating:paths?0:[4,3,0,5,0,2][i%6],colorLabel:paths?0:[1,0,0,5,0,4][i%6],isEdited:isConverted,isConverted,rawEXIFOrientation:/\.(nef|cr3|arw|dng)$/i.test(filename)?6:1,adjustments:/\.(nef|cr3|arw|dng)$/i.test(filename)?{...defaults,rotationQuarterTurns:1}:defaults,filmAnalysis:isConverted?analysis():undefined,originalFileInfo:{width:wide?10800:5400,height:wide?1500:3600}}
  })
  return {id:id(),name,sourceFolder,assets,createdAt:now(),filmStock:stocks[[2,7,8,0][index]],rawOrientationPolicy:'camera'}
 }
 export function metadata(assets:FilmAsset[]):Record<string,ImageMetadata>{
  return Object.fromEntries(assets.map(a=>[a.id,{pixelWidth:a.originalFileInfo!.width,pixelHeight:a.originalFileInfo!.height,camera:'Nikon Z 7II',lens:'NIKKOR Z MC 105mm f/2.8 VR S',focalLengthMM:105,apertureFNumber:8,isoSpeed:64,exposureTimeSeconds:1/80,mayHaveInfraredChannel:scene(a.filename)===2}]))
 }
-export function equalFrames(count:number,vertical=false,start=.012,end=.012,cross=.08,gap=.012):FilmStripFrame[]{
- const size=(1-start-end-gap*(count-1))/count
- return Array.from({length:count},(_,i)=>{
-  const pos=start+(size+gap)*i
-  return {index:i+1,confidence:.94,crop:vertical?{x:cross,y:1-pos-size,width:1-2*cross,height:size}:{x:pos,y:cross,width:size,height:1-2*cross}}
- })
+
+export function look(name:string):ColorLook{return {id:id(),name,sourceFilename:name+'.cube',importedAt:now(),cube:{title:name,size:2,domainMin:rgb(0,0,0),domainMax:rgb(1,1,1),values:Array.from({length:8},(_,n)=>rgb((n&1)*.96+.04,((n>>1)&1)*.93,((n>>2)&1)*.9))}}}
+export function strips(assets:FilmAsset[]):StudioState['stripAnalyses']{
+ return Object.fromEntries(assets.filter(a=>scene(a.filename)===7).map(a=>[a.id,{axis:'horizontal',frames:equalFrames(6),confidence:.94}]))
 }
-export function look(name:string):ColorLook{return {id:id(),name,sourceFilename:name+'.cube',importedAt:now(),cube:{title:name,size:33}}}
 export function makeLibrary(q:URLSearchParams):StudioState{
  const rolls=q.has('empty')?[]:[makeRoll(t('coast'),0,q.has('large')?5000:18),makeRoll(t('alps'),1,12),makeRoll(t('silver'),2,10),makeRoll(t('lab'),3,8)]
  const first=rolls[0]?.assets[0]
@@ -38,12 +36,9 @@ export function makeLibrary(q:URLSearchParams):StudioState{
  }))
  const filmStripTemplates=[6,4,3].map((n):FilmStripTemplate=>({id:id(),version:1,name:(n===3?'120':'35 mm')+' · '+n,summary:'',axis:'horizontal',frames:equalFrames(n),isBuiltIn:true,createdAt:now(),updatedAt:now()}))
  if(first&&q.has('missingLUT'))first.adjustments={...defaults,colorLookID:id()}
- return {rolls,metadata:metadata(assets),missingOriginals:assets.length?[assets[8].id,assets.at(-1)!.id]:[],degraded:assets.length?{[assets[9].id]:t('heal.brush')}:{},selectedAssetID:first?.id,selectedAssetIDs:first?[first.id]:[],selectedRollID:rolls[0]?.id,selectedSection:'roll',searchText:'',sortOrder:'filenameAscending',libraryFilter:{minimumRating:0,favoritesOnly:false,developmentState:'any'},filteredAssets:[],counts:{},preferences:{appearance:q.get('theme')==='light'?'light':'dark',autoAdvance:false,previewQuality:'standard',showsFilmstrip:q.has('strip'),showHistogram:true},developmentPresets,filmStripTemplates,colorLooks:[look('Tungsten 80A'),look('Summer Print'),look('Bleach Bypass')],canUndo:false,canRedo:false,exportRecipe:recipe,exportDestinationFolder:'D:/JNL Exports',exportJobs:[],queuePaused:q.has('paused'),libraryFolderURL:'D:/JNL/Library',backupDate:818400000,protection:q.has('locked')?'locked':q.has('damaged')?'damaged':q.has('unsaved')?'saveFailed':undefined,backupWarning:q.has('warning'),update:q.has('update')?'ready':'idle',version:'0.24.0',availableVersion:'0.25.0'}
+ return {rolls,stripAnalyses:strips(assets),metadata:metadata(assets),missingOriginals:assets.length?[assets[8].id,assets.at(-1)!.id]:[],degraded:assets.length?{[assets[9].id]:t('heal.brush')}:{},selectedAssetID:first?.id,selectedAssetIDs:first?[first.id]:[],selectedRollID:rolls[0]?.id,selectedSection:'roll',searchText:'',sortOrder:'filenameAscending',libraryFilter:{minimumRating:0,favoritesOnly:false,developmentState:'any'},filteredAssets:[],counts:{},preferences:{appearance:q.get('theme')==='light'?'light':'dark',autoAdvance:false,previewQuality:'standard',showsFilmstrip:q.has('strip'),showHistogram:true},developmentPresets,filmStripTemplates,colorLooks:[look('Tungsten 80A'),look('Summer Print'),look('Bleach Bypass')],canUndo:false,canRedo:false,exportRecipe:recipe,exportDestinationFolder:'D:/JNL Exports',exportJobs:[],queuePaused:q.has('paused'),libraryFolderURL:'D:/JNL/Library',backupDate:818400000,protection:q.has('locked')?'locked':q.has('damaged')?'damaged':q.has('unsaved')?'saveFailed':undefined,backupWarning:q.has('warning'),update:q.has('update')?'ready':'idle',version:'0.24.0',availableVersion:'0.25.0'}
 }
-export function spot(points:NormalizedPoint[],radius:number,mode:HealSpot['mode']):HealSpot{
- const {x,y}=points[0]
- return {id:id(),points,radius,mode,source:{x:x+(x>.5?-1:1)*Math.max(.055,radius*2.2),y},isSourceManual:false,feather:.35,opacity:1,origin:'manual',isEnabled:true}
-}
+
 export function paste(target:FilmAdjustments,source:FilmAdjustments,groups=standard):FilmAdjustments{
  const fields:Record<string,(keyof FilmAdjustments)[]>={conversion:['negativeConversionMethod','densityCalibration','gamma','saturation'],tone:['exposure','contrast','highlights','shadows','whites','blacks','toneModel'],white:['temperature','tint'],grade:['colorGrading'],lut:['colorLookID'],skin:['skinProtection'],border:['preserveSprockets','borderTone'],masks:['localAdjustments'],orientation:['rotationQuarterTurns','isHorizontallyFlipped','straightenDegrees','keystoneHorizontal','keystoneVertical'],crop:['crop'],heal:['healSpots']}
  const next={...target}
@@ -77,7 +72,4 @@ export function browse(s:StudioState){
  const selected=s.selectedAssetIDs.filter(i=>set.has(i))
  return {...s,filteredAssets:ids,counts,selectedAssetIDs:selected,selectedAssetID:selected.includes(s.selectedAssetID!)?s.selectedAssetID:selected[0]}
 }
-export function filename(a:FilmAsset,r:FilmRoll,seq:number,recipe:StudioState['exportRecipe']){
- const fields:Record<string,string>={name:a.filename.replace(/\.[^.]+$/,''),roll:r.name,stock:r.filmStock,seq:String(seq).padStart(3,'0'),rating:String(a.rating),date:new Date(((a.capturedAt??a.importedAt)+978307200)*1000).toISOString().slice(0,10)}
- return ((recipe.filenameTemplate||'{name}').replace(/\{(\w+)\}/g,(_,k)=>fields[k]??'')+recipe.filenameSuffix).replace(/[\\/:*?"<>|]/g,'_')+'.'+(recipe.format==='jpeg'?'jpg':'tif')
-}
+

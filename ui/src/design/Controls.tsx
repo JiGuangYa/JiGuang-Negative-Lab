@@ -38,7 +38,7 @@ export function Slider(p:SliderProps){
   style={{'--fill':100*(v-min)/(max-min)+'%','--track':p.track} as CSSProperties}
   onPointerDown={()=>group.current=crypto.randomUUID()} onLostPointerCapture={()=>group.current=undefined} onPointerUp={()=>group.current=undefined}
   onKeyDown={e=>{
-   if(e.key.startsWith('Arrow')){e.preventDefault();e.stopPropagation();set(v+(['ArrowUp','ArrowRight'].includes(e.key)?1:-1)*step*(e.altKey||e.shiftKey?.1:1))}
+   if(e.key.startsWith('Arrow')){e.preventDefault();e.stopPropagation();set(v+(['ArrowUp','ArrowRight'].includes(e.key)?1:-1)*step*((e.altKey||e.shiftKey)?.1:1))}
   }}
   onChange={e=>set(+e.target.value)}/>
  <input type="number" step={step} min={min} max={max} aria-label={t('value',label)} value={draft??v} onChange={e=>setDraft(e.target.value)} onBlur={commit} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur()}if(e.key==='Escape'){e.stopPropagation();setDraft(undefined)}}}/>

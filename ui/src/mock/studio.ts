@@ -1,8 +1,9 @@
 import type {StudioCommand,StudioState,FilmAsset,FilmRoll,ExportJob,FilmAdjustments,PixelRequest} from '../bridge/generated/studio'
 import {defaults,stocks} from '../bridge/generated/spec'
-import {makeLibrary,browse,analysis,makeRoll,now,paste,id,metadata,look,filename,rgb,spot,scene} from './library'
+import {makeLibrary,browse,analysis,makeRoll,now,paste,id,metadata,look,rgb,scene,strips} from './library'
 import type {Transport,Receive} from '../bridge/client'
 import {t} from '../i18n'
+import {filename,spot} from '../bridge/generated/helpers'
 
 type Snapshot=Pick<StudioState,'rolls'|'developmentPresets'|'colorLooks'|'filmStripTemplates'|'selectedAssetIDs'|'selectedAssetID'|'activeDevelopmentPresetID'|'missingOriginals'>
 const snapshot=({rolls,developmentPresets,colorLooks,filmStripTemplates,selectedAssetIDs,selectedAssetID,activeDevelopmentPresetID,missingOriginals}:StudioState):Snapshot=>({rolls,developmentPresets,colorLooks,filmStripTemplates,selectedAssetIDs,selectedAssetID,activeDevelopmentPresetID,missingOriginals})
@@ -67,7 +68,7 @@ export function mock(q:URLSearchParams):Transport{
   }
   function edit(fn:(d:FilmAdjustments)=>Partial<FilmAdjustments>,ids=selected,develop=false){
    change(item=>({adjustments:{...item.adjustments,...fn(item.adjustments)},isEdited:true,...(develop?{isConverted:true,filmAnalysis:item.filmAnalysis??analysis()}:{})}),ids)
-   s.activeDevelopmentPresetID=undefined
+   if(c.type!=='adjust')s.activeDevelopmentPresetID=undefined
    refresh=true
   }
   function choose(ids:string[],primary=ids.at(-1)){
@@ -123,7 +124,7 @@ export function mock(q:URLSearchParams):Transport{
     if(!c.paths.length)return
     const r=makeRoll(t('imported',s.rolls.length+1),0,c.paths.length,c.paths)
     s.rolls=c.rollID?s.rolls.map(item=>item.id===c.rollID?{...item,assets:[...item.assets,...r.assets]}:item):[r,...s.rolls]
-    s.metadata={...s.metadata,...metadata(r.assets)}
+    s.metadata={...s.metadata,...metadata(r.assets)};s.stripAnalyses={...s.stripAnalyses,...strips(r.assets)}
     s.selectedRollID=c.rollID??r.id;s.selectedSection='roll';s.searchText='';s.libraryFilter={minimumRating:0,developmentState:'any',favoritesOnly:false}
     choose([r.assets[0].id]);refresh=true;break
    }
@@ -146,7 +147,16 @@ export function mock(q:URLSearchParams):Transport{
     switch(c.action){
      case 'remove':s.rolls=s.rolls.filter(item=>item.id!==c.id);if(s.selectedRollID===r.id)s.selectedSection='allPhotos';break
      case 'rename':result.name=c.value!;break
-     case 'camera':case 'ignore':result.rawOrientationPolicy=c.action;break
+     case 'camera':case 'ignore':{
+      if(r.rawOrientationPolicy!==c.action){
+       const sign=c.action==='ignore'?-1:1
+       result.assets=r.assets.map(a=>{
+        const turns=({6:1,3:2,8:3} as Record<number,number>)[a.rawEXIFOrientation??1]
+        return turns?{...a,adjustments:{...a.adjustments,rotationQuarterTurns:((a.adjustments.rotationQuarterTurns??0)+4+turns*sign)%4}}:a
+       })
+      }
+      result.rawOrientationPolicy=c.action;break
+     }
      case 'stock':result.filmStock=c.value!;break
      case 'relink':
       result.sourceFolder=c.value

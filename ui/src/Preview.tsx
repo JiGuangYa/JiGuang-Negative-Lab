@@ -9,7 +9,7 @@ import {upload} from './bridge/client'
 import type {FilmAsset,NormalizedPoint as Point,NormalizedRect as Rect} from './bridge/generated/studio'
 import {quality,frame,full} from './bridge/generated/spec'
 import {at,Handles,resized,relative,within,inset,type Handle} from './Geometry'
-import {spot} from './mock/library'
+import {spot} from './bridge/generated/helpers'
 import {useSize} from './Library'
 import {analyzeHistogram,Ratio} from './Inspector'
 import s from './Preview.module.css'
@@ -35,7 +35,7 @@ function Photo({a}:{a:FilmAsset}){
  const q=useUI(s=>s.state.preferences.previewQuality),m=useUI(s=>s.state.metadata[a.id]),flat=useUI(currentRoll)?.flatFieldProfile
  const degraded=useUI(s=>s.state.degraded[a.id])
  const [loading,load]=useState(true),[view,setView]=useState(fit),[popup,open]=useState<Position>(),[corners,setCorners]=useState(initialCorners)
- const zoom=useUI(s=>s.zoomRequest),turn=d.rotationQuarterTurns??0,odd=!!(turn%2)
+ const zoom=useUI(s=>s.zoomRequest),turn=compare?0:d.rotationQuarterTurns??0,odd=!!(turn%2)
  const ap=a.filmAnalysis?.manualAperture??a.filmAnalysis?.aperture??frame
  const crop=within(ap,d.crop?.rect??full)
  const viewport=original||!a.isConverted||overlay||mode==='aperture'?full:mode==='crop'?ap:d.preserveSprockets?full:crop
@@ -92,10 +92,10 @@ function Photo({a}:{a:FilmAsset}){
  return <>
  <div className={s.viewport} ref={ref} data-feature="preview.pan" style={{cursor:active?'crosshair':view.z===1?'zoom-in':'grab'}}
  onDoubleClick={()=>mode==='crop'?ui({tool:'none'}):!active&&execute('preview.zoom')}
- onPointerDown={e=>{if(!active&&view.z>1){pan.current={x:e.clientX-view.x,y:e.clientY-view.y};e.currentTarget.setPointerCapture(e.pointerId)}}}
+ onPointerDown={e=>{if((!active||e.button===1)&&view.z>1){pan.current={x:e.clientX-view.x,y:e.clientY-view.y};e.currentTarget.setPointerCapture(e.pointerId)}}}
  onPointerMove={e=>{if(pan.current)setView({z:view.z,x:e.clientX-pan.current.x,y:e.clientY-pan.current.y})}}
  onLostPointerCapture={()=>pan.current=undefined}>
- <div className={s.layer} style={{width:px,height:py,transform:'translate('+view.x+'px,'+view.y+'px) scale('+view.z+') scaleX('+(d.isHorizontallyFlipped?-1:1)+') rotate('+turn*90+'deg) translate('+(-100*(viewport.x+viewport.width/2))+'%,'+(-100*(1-viewport.y-viewport.height/2))+'%) '+geometry,clipPath:inset(viewport)}}>
+ <div className={s.layer} style={{width:px,height:py,transform:'translate('+view.x+'px,'+view.y+'px) scale('+view.z+') scaleX('+(!compare&&d.isHorizontallyFlipped?-1:1)+') rotate('+turn*90+'deg) translate('+(-100*(viewport.x+viewport.width/2))+'%,'+(-100*(1-viewport.y-viewport.height/2))+'%) '+geometry,clipPath:inset(viewport)}}>
  <canvas ref={canvas}/><canvas ref={detail} hidden/>
  <Overlay a={a} aperture={ap} corners={corners} setCorners={setCorners} aspect={m.pixelWidth/m.pixelHeight}/>
  </div>
@@ -157,8 +157,11 @@ function Overlay({a,aperture:ap,corners,setCorners,aspect}:{a:FilmAsset;aperture
   if(mode==='healSpots'){
    const points=[p]
    capture(e,(v,done)=>{
-    if(points.length<256&&Math.hypot(v.x-points.at(-1)!.x,v.y-points.at(-1)!.y)>.001)points.push(v)
+    const last=points.at(-1)!,distance=Math.hypot(v.x-last.x,v.y-last.y)
+    const steps=Math.min(256-points.length,Math.ceil(distance/Math.max(.001,get().brush*.5)))
+    if(distance>.0005)for(let i=1;i<=steps;i++)points.push({x:last.x+(v.x-last.x)*i/steps,y:last.y+(v.y-last.y)*i/steps})
     if(!done)return draw([...points])
+    if((d.healSpots?.length??0)>=800){draw([]);notice(t('spotLimit'));return}
     const h=spot(points,get().brush,get().mode)
     adjust({healSpots:[...(d.healSpots??[]),h]});ui({spot:h.id});draw([])
    })

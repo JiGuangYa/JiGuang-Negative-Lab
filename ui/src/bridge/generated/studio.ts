@@ -41,8 +41,8 @@ export interface FlatFieldProfile {
 export interface FilmRoll{id:UUID;name:string;createdAt:number;sourceFolder?:string;filmStock:string;rawOrientationPolicy?:'camera'|'ignore';flatFieldProfile?:FlatFieldProfile;assets:FilmAsset[]}
 export interface DevelopmentPreset {version:number;id:UUID;name:string;summary:string;adjustments:FilmAdjustments;createdAt:number;updatedAt:number;isBuiltIn:boolean;colorLookSourceFilename?:string}
 export type FilmStripFrame={index:number;crop:NormalizedRect;confidence:number}
-export interface FilmStripTemplate extends Omit<DevelopmentPreset,'adjustments'>{axis:'horizontal'|'vertical';frames:FilmStripFrame[];rawCoordinates?:string}
-export type ColorLook=Pick<DevelopmentPreset,'id'|'name'>&{sourceFilename:string;importedAt:number;cube:{size:number;title:string}}
+export interface FilmStripTemplate extends Omit<DevelopmentPreset,'adjustments'>{axis:'horizontal'|'vertical';frames:FilmStripFrame[];rawCoordinates?:'sensor'|'sensorRotated180'}
+export type ColorLook=Pick<DevelopmentPreset,'id'|'name'>&{sourceFilename:string;importedAt:number;cube:{size:number;title:string;domainMin:RGBValue;domainMax:RGBValue;values:RGBValue[]}}
 export interface ExportRecipe{format:'jpeg'|'tiff';bitDepth:8|16;colorSpace:'sRGB'|'displayP3'|'adobeRGB1998';jpegQuality:number;filenameSuffix:string;maxLongEdge?:number;embedsMetadata?:boolean;filenameTemplate?:string}
 export interface ExportJob{id:UUID;asset:FilmAsset;colorLook?:ColorLook;flatFieldProfile?:FlatFieldProfile;destinationURL:string;recipe:ExportRecipe;metadata?:{title:string;rating:number;colorLabel:number;filmStock?:string;rollName?:string};status:'queued'|'running'|'completed'|'failed'|'cancelled';createdAt:number;startedAt?:number;finishedAt?:number;failureMessage?:string;cancellationRequested:boolean}
 export interface BatchOperationState{kind?:'conversion';total:number;completed:number;failed:number;currentFilename:string;isCancelling:boolean}
@@ -52,6 +52,7 @@ export type LibrarySection='roll'|'allPhotos'|'recentImports'|'recentlyEdited'|'
 export interface LibraryFilter{minimumRating:number;colorLabel?:number;favoritesOnly:boolean;developmentState:'any'|'converted'|'unconverted'}
 export type Preferences={appearance:'dark'|'light'|'system'|'contrast';autoAdvance:boolean;previewQuality:'standard'|'high'|'maximum';showsFilmstrip:boolean;showHistogram:boolean}
 export interface StudioState {
+ stripAnalyses:Record<UUID,{frames:FilmStripFrame[];axis:FilmStripTemplate['axis'];confidence:number}>
  rolls:FilmRoll[];missingOriginals:UUID[];degraded:Record<UUID,string>;metadata:Record<UUID,ImageMetadata>
  selectedAssetID?:UUID;selectedAssetIDs:UUID[];selectedRollID?:UUID;selectedSection:LibrarySection;searchText:string;libraryFilter:LibraryFilter;sortOrder:AssetSortOrder
  filteredAssets:UUID[];counts:Record<string,number>;preferences:Preferences

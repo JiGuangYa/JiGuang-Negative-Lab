@@ -39,9 +39,9 @@ export function quit(){
 }
 function Toolbar(){
  const [menu,open]=useState<{name:string;point:Position}>()
- const state=useUI(s=>s.state),sidebar=useUI(s=>s.sidebar),inspector=useUI(s=>s.inspector),compare=useUI(s=>s.compare)
- const failed=state.exportJobs.filter(j=>j.status==='failed').length,pending=state.exportJobs.filter(j=>['queued','running'].includes(j.status)).length
- useEffect(()=>{void client.invoke('host.badge',{count:state.protection==='locked'?0:pending,failed:state.protection==='locked'?0:failed}).catch(fail)},[pending,failed,state.protection])
+ const jobs=useUI(s=>s.state.exportJobs),protection=useUI(s=>s.state.protection),search=useUI(s=>s.state.searchText),strip=useUI(s=>s.state.preferences.showsFilmstrip),sidebar=useUI(s=>s.sidebar),inspector=useUI(s=>s.inspector),compare=useUI(s=>s.compare)
+ const failed=jobs.filter(j=>j.status==='failed').length,pending=jobs.filter(j=>['queued','running'].includes(j.status)).length
+ useEffect(()=>{void client.invoke('host.badge',{count:protection==='locked'?0:pending,failed:protection==='locked'?0:failed}).catch(fail)},[pending,failed,protection])
  return <header className={s.title}>
  <div className="row"><img width="28" height="28" src="./icon.png" alt=""/><strong>{t('app')}</strong>
  <nav className="row" data-feature="shell.menu" aria-label={t('shell.menu')}>
@@ -53,11 +53,11 @@ function Toolbar(){
  <Action data-feature="shell.sidebar" icon={<PanelLeft20Regular/>} active={sidebar}/>
  <Action data-feature="shell.import" className="ghost" icon={<ImageAdd20Regular/>}>{t('shell.import')}</Action>
  <i/><Action data-feature="edit.undo" icon={<ArrowUndo20Regular/>}/><Action data-feature="edit.redo" icon={<ArrowRedo20Regular/>}/>
- <label className={s.search}><Search20Regular/><input type="search" data-feature="workspace.search" placeholder={t('workspace.search')} aria-label={t('workspace.search')} value={state.searchText} onChange={e=>command({type:'browse',values:{searchText:e.target.value}})}/></label>
+ <label className={s.search}><Search20Regular/><input type="search" data-feature="workspace.search" placeholder={t('workspace.search')} aria-label={t('workspace.search')} value={search} onChange={e=>command({type:'browse',values:{searchText:e.target.value}})}/></label>
  <div className={s.convert}><Action data-feature="edit.convert" icon={<Wand20Regular/>}>{t('edit.convert')}</Action><B label={t('edit.batch')} icon={<ChevronDown20Regular/>} onClick={e=>open({name:'develop',point:below(e.currentTarget)})}/></div>
  <Action data-feature="preview.compare" icon={<DarkTheme20Regular/>} active={compare}/>
  <span className="grow"/>
- <Action data-feature="shell.filmstrip" icon={<PanelBottom20Regular/>} active={state.preferences.showsFilmstrip}/>
+ <Action data-feature="shell.filmstrip" icon={<PanelBottom20Regular/>} active={strip}/>
  <span data-feature="shell.badge" className={s.badge}><Action data-feature="queue.show" icon={<Layer20Regular/>}/>{(failed||pending)>0&&<b>{failed||pending}</b>}</span>
  <Action data-feature="export.setup" primary icon={<ArrowExport20Regular/>}>{t('export')}</Action>
  <i/><Action data-feature="shell.inspector" active={inspector} icon={<PanelRight20Regular/>}/>

@@ -68,7 +68,7 @@ export const Thumbnail=memo(function Thumbnail({a,strip=false,original=false,wid
   let cancel:(()=>void)|undefined
   const timer=window.setTimeout(()=>{
    cancel=client.preview({assetID:a.id,original,maxDimension:width,purpose:(original?'split':strip?'thumbStrip':'thumb')+a.id},(h,b)=>{upload(el,h,b)})
-  },strip?16:30)
+  },original?0:80)
   return ()=>{clearTimeout(timer);cancel?.()}
  },[a.id,a.isConverted,a.adjustments,a.filmAnalysis,strip,original,width,flat])
  return <canvas ref={ref} aria-label={a.filename} style={{transform:original?undefined:'scaleX('+(a.adjustments.isHorizontallyFlipped?-1:1)+') rotate('+(a.adjustments.rotationQuarterTurns??0)*90+'deg)'}}/>
@@ -86,7 +86,7 @@ export function FrameMenu({a}:{a:FilmAsset}){
 }
 function reset(){void command({type:'browse',values:{libraryFilter:{minimumRating:0,developmentState:'any',favoritesOnly:false},searchText:''}})}
 export function Contact({strip=false}:{strip?:boolean}){
- const ids=useUI(s=>s.state.filteredAssets),focus=useUI(s=>s.state.selectedAssetID),selection=useUI(s=>s.state.selectedAssetIDs)
+ const assets=useUI(s=>s.assets),ids=useUI(s=>s.state.filteredAssets),focus=useUI(s=>s.state.selectedAssetID),selection=useUI(s=>s.state.selectedAssetIDs)
  const section=useUI(s=>s.state.selectedSection),r=useUI(s=>s.state.rolls.find(r=>r.id===s.state.selectedRollID))
  const filter=useUI(s=>s.state.libraryFilter),sort=useUI(s=>s.state.sortOrder)
  const [width,setWidth]=useState(110),[ref,size]=useSize<HTMLDivElement>()
@@ -115,7 +115,7 @@ export function Contact({strip=false}:{strip?:boolean}){
  {(active||get().state.searchText)&&<B data-feature="contact.reset" onClick={reset}/>}</div>}
  <div style={strip?{width:step*ids.length,height:'100%'}:{height:step*Math.ceil(ids.length/cols)}} className={s.inner} data-feature="contact.range">
  {ids.slice(from,end).map((id,n)=>{
- const a=get().assets.get(id)!,i=from+n,missing=get().state.missingOriginals.includes(id)
+ const a=assets.get(id)!,i=from+n,missing=get().state.missingOriginals.includes(id)
  return <button type="button" aria-label={a.filename} data-feature="contact.select" key={id} className={s.cell} aria-pressed={selection.includes(id)} data-focus={id===focus}
  style={{width:cell,height:strip?74:step,top:strip?0:Math.floor(i/cols)*step,left:strip?i*cell:i%cols*cell}}
  onClick={e=>choose(e,id)} onContextMenu={e=>{e.preventDefault();if(!selection.includes(id))choose(e,id);open({kind:'photo',point:{x:e.clientX,y:e.clientY},asset:a})}}>

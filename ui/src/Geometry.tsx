@@ -6,13 +6,13 @@ export function at(el:SVGSVGElement,x:number,y:number){
  const p=new DOMPoint(x,y).matrixTransform(el.getScreenCTM()!.inverse())
  return {x:clamp(p.x),y:clamp(1-p.y)}
 }
-export function resized(r:Rect,key:Handle,p:Point,start:Point,ratio=0):Rect{
+export function resized(r:Rect,key:Handle,p:Point,start:Point,ratio=0,min=.05):Rect{
  if(key==='move')return {...r,x:clamp(r.x+p.x-start.x,0,1-r.width),y:clamp(r.y+p.y-start.y,0,1-r.height)}
  const left=key.startsWith('l'),bottom=key==='bottom'||key.endsWith('b')
  const across=key==='left'||key==='right'||key.length===2,vertical=key==='bottom'||key==='top'||key.length===2
  const ax=left?r.x+r.width:r.x,ay=bottom?r.y+r.height:r.y
- let w=across?clamp((p.x-ax)*(left?-1:1),.05,left?ax:1-ax):r.width
- let h=vertical?clamp((p.y-ay)*(bottom?-1:1),.05,bottom?ay:1-ay):r.height
+ let w=across?clamp((p.x-ax)*(left?-1:1),min,left?ax:1-ax):r.width
+ let h=vertical?clamp((p.y-ay)*(bottom?-1:1),min,bottom?ay:1-ay):r.height
  if(ratio){
   w=Math.min(left?ax:1-ax,(bottom?ay:1-ay)*ratio,Math.max(.05,.05*ratio,across?w:h*ratio))
   h=w/ratio

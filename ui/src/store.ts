@@ -39,7 +39,27 @@ export function connect(c:Client){client=c;c.on('studio.state',receive);c.on('st
 export function fail(e:Error){ui({error:e.message})}
 let timer=0
 export function notice(toast:string){ui({toast});clearTimeout(timer);timer=window.setTimeout(()=>ui({toast:undefined}),3200)}
-export function command(params:StudioCommand){return client.invoke('studio.command',params).catch(fail)}
+// Coalesce pointer updates from the same gesture. Flush before a discrete
+// command so a rapid release followed by Undo or navigation cannot reorder edits.
+let queued:Extract<StudioCommand,{type:'adjust'}>|undefined
+let animation=0
+function flush(){
+ if(!queued)return
+ const params=queued
+ queued=undefined
+ cancelAnimationFrame(animation)
+ void client.invoke('studio.command',params).catch(fail)
+}
+export function command(params:StudioCommand){
+ if(params.type==='adjust'&&params.group){
+  if(queued&&queued.group!==params.group)flush()
+  if(!queued)animation=requestAnimationFrame(flush)
+  queued=params
+  return Promise.resolve()
+ }
+ flush()
+ return client.invoke('studio.command',params).catch(fail)
+}
 export function sheet(sheet?:Sheet){ui({sheet})}
 export function confirmAction(title:string,accept:(text:string)=>void,message?:string,name?:string){ui({prompt:{title,accept,message,name}})}
 export function tool(mode:SpatialEditingMode,tab?:Tab){

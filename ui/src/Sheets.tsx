@@ -6,7 +6,7 @@ import {standard,groups,recipe,sizes,ranges} from './bridge/generated/spec'
 import {execute,allCommands,can,keyTitle,shortcuts,pick,reveal,activeJobs} from './commands'
 import {date} from './Inspector'
 import {Split} from './Split'
-import {filename} from './mock/library'
+import {filename} from './bridge/generated/helpers'
 import type {ExportRecipe,Preferences} from './bridge/generated/studio'
 import s from './Sheets.module.css'
 const close=()=>sheet()
@@ -23,8 +23,8 @@ function Recipe({settings=false}:{settings?:boolean}){
   sheet(settings?undefined:'queue')
  }
  const form=<>
- <div className="wrap"><B data-feature="export.share" onClick={()=>update({...recipe,filenameSuffix:d.filenameSuffix,embedsMetadata:d.embedsMetadata})}/>
- <B data-feature="export.archive" onClick={()=>update({format:'tiff',bitDepth:16,colorSpace:'displayP3',maxLongEdge:undefined})}/></div>
+ <div className="wrap"><B data-feature="export.share" onClick={()=>update({...recipe,maxLongEdge:undefined,embedsMetadata:d.embedsMetadata})}/>
+ <B data-feature="export.archive" onClick={()=>update({format:'tiff',bitDepth:16,colorSpace:'displayP3',maxLongEdge:undefined,filenameSuffix:recipe.filenameSuffix,jpegQuality:1})}/></div>
  <div className={s.form}>
  <Pick data-feature="export.format" value={d.format} options={['jpeg','tiff'] as const} change={format=>update({format,bitDepth:format==='jpeg'?8:d.bitDepth})}/>
  <Pick data-feature="export.depth" value={String(d.bitDepth)} disabled={d.format==='jpeg'} options={['8','16']} format={v=>v+' bit'} change={v=>update({bitDepth:v==='8'?8:16})}/>

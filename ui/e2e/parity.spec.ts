@@ -22,7 +22,7 @@ test('every inventoried feature reaches the DOM in a user-facing workflow',async
   })).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['data-feature']})
   Object.assign(window,{observed:ids})
  })
- const collect=async()=>{for(const id of await page.evaluate(()=>Array.from((window as Window&{observed:Set<string>}).observed)))seen.add(id)}
+ const collect=async()=>{for(const id of await page.evaluate(()=>Array.from((window as unknown as Window&{observed:Set<string>}).observed)))seen.add(id)}
  const key=(v:string)=>page.keyboard.press(v)
  const esc=()=>key('Escape'),use=(id:string)=>click(page,id)
  const cells=page.locator('[data-feature="contact.select"]')
