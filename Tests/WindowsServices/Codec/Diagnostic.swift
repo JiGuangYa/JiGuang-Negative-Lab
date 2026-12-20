@@ -125,13 +125,14 @@ import UniformTypeIdentifiers
                 print("Optional codec", file, error)
             }
         }
-        let (image, _) = try WindowsImageDecoder.decode(url: dir.appendingPathComponent("rgb16.tif"), maxDimension: nil)
+        let source = dir.appendingPathComponent("rgb16.tif")
+        let (image, _) = try WindowsImageDecoder.decode(url: source, maxDimension: nil)
         let request = RenderRequest(source: image, isConverted: false)
         try await recipes { file, recipe, png in
             let url = out.appendingPathComponent(file)
             let ok = try png ? WindowsImageEncoder.png(request, to: url, bitDepth: recipe.bitDepth,
                                                        colorSpace: recipe.colorSpace, metadata: metadata)
-                             : WindowsImageEncoder.export(request, to: url, recipe: recipe, metadata: metadata)
+                             : WindowsImageEncoder.export(request, to: url, recipe: recipe, metadata: metadata, sourceURL: source)
             guard ok else { throw RenderError.invalidFile }
         }
     }
@@ -238,6 +239,14 @@ import UniformTypeIdentifiers
                 let cg = CGImageSourceCreateImageAtIndex(src, 0, nil)!
                 let profile = cg.colorSpace?.copyICCData() as Data?
                 let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as! [CFString:Any]
+                let macSource = CGImageSourceCreateWithURL(reference as CFURL, nil)!
+                let native = CGImageSourceCopyPropertiesAtIndex(macSource, 0, nil) as! [CFString:Any]
+                let exif = props[kCGImagePropertyExifDictionary] as? NSDictionary ?? [:]
+                let macEXIF = native[kCGImagePropertyExifDictionary] as? NSDictionary ?? [:]
+                if exif != macEXIF {
+                    print("EXIF FAIL", file, exif, macEXIF)
+                    failures += 1
+                }
                 let tiff = props[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
                 let compression = tiff?[kCGImagePropertyTIFFCompression] as? Int
                 let packet = CGImageSourceCopyMetadataAtIndex(src, 0, nil)

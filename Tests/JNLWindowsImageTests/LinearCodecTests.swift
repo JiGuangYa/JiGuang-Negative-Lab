@@ -70,6 +70,27 @@ struct LinearCodecTests {
         #expect(try Data(contentsOf: url).range(of: Data("xmp:Rating".utf8)) == nil)
     }
 
+    @Test func jpegKeepsCaptureTagsWithoutRotatingTheOutputAgain() throws {
+        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("WindowsServices/Fixtures/photo.jpg")
+        let (pixels, original) = try WindowsImageDecoder.decode(url: source, maxDimension: nil)
+        #expect(original.sourceOrientation == 6)
+        let request = RenderRequest(source: pixels, isConverted: false)
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).jpg")
+        defer { try? FileManager.default.removeItem(at: out) }
+        var recipe = ExportRecipe.standardJPEG
+        recipe.embedsMetadata = false
+        try WindowsImageEncoder.export(request, to: out, recipe: recipe, sourceURL: source)
+        let result = try WindowsImageDecoder.metadata(for: out)
+        #expect(result.sourceOrientation == 1)
+        #expect(result.pixelWidth == original.pixelWidth && result.pixelHeight == original.pixelHeight)
+        #expect(result.camera == original.camera && result.lens == original.lens)
+        #expect(result.lensSerial == original.lensSerial && result.cameraSerial == original.cameraSerial)
+        #expect(result.exposureTimeSeconds == original.exposureTimeSeconds && result.capturedAt == original.capturedAt)
+        #expect(result.isoSpeed == original.isoSpeed && result.apertureFNumber == original.apertureFNumber)
+        #expect(try Data(contentsOf: out).range(of: Data("xmp:Rating".utf8)) == nil)
+    }
+
     @Test func turnedSensorAndLegacyCoordinates() throws {
         // 16-bit RGGB ramp. Non-centered DefaultCropOrigin (4,6) within
         // a 128x96 sensor, turned 90° clockwise in the photo metadata.

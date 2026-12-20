@@ -1,8 +1,7 @@
 import Foundation
 import JNLStudio
 
-/// Match ImagePipeline.xmpPacket. Catalog XMP is the only metadata copied
-/// by the shipping exporter. Never propagate camera serials or GPS.
+/// Match ImagePipeline.xmpPacket. JPEG capture tags occupy their own APP1.
 enum XMP {
     static func packet(_ metadata: ExportMetadata, version: String?) -> Data {
         func escaped(_ value: String) -> String {
@@ -21,17 +20,19 @@ enum XMP {
         }
         let keywords = metadata.keywords.map { "<rdf:li>\(escaped($0))</rdf:li>" }.joined()
         return Data("""
+        <?xpacket begin="\u{feff}" id="W5M0MpCehiHzreSzNTczkc9d"?>
         <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\
         <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" \
         xmlns:xmp="http://ns.adobe.com/xap/1.0/" \(attributes)>\
         \(text("title", metadata.title))\(text("description", metadata.summary))\
         <dc:subject><rdf:Bag>\(keywords)</rdf:Bag></dc:subject></rdf:Description></rdf:RDF></x:xmpmeta>
+        <?xpacket end="w"?>
         """.utf8)
     }
 
     // WIC's query writer does not preserve language alternatives and bags
     // uniformly across codecs. Add a standards-based packet without recoding.
-    static func embed(_ packet: Data, at url: URL, kind: Int32) throws -> Bool {
+    static func embed(_ packet: Data, at url: URL, kind: Int32, exif: Data) throws -> Bool {
         let file = try FileHandle(forUpdating: url)
         defer { try? file.close() }
         let end = try file.seekToEnd()
@@ -77,11 +78,19 @@ enum XMP {
         let offset: UInt64
         var remove: UInt64 = 0
         var chunk: Data
+        var complete = true
         if kind == 0 {
             offset = 2
-            let app = Data("http://ns.adobe.com/xap/1.0/\0".utf8) + packet
-            guard app.count <= 65533 else { return false }
-            chunk = Data([255, 225]) + bytes(UInt16(app.count+2).bigEndian) + app
+            chunk = exif
+            if !packet.isEmpty {
+                let app = Data("http://ns.adobe.com/xap/1.0/\0".utf8) + packet
+                if app.count <= 65533 {
+                    chunk.append(Data([255, 225]) + bytes(UInt16(app.count+2).bigEndian) + app)
+                } else {
+                    complete = false
+                }
+            }
+            if chunk.isEmpty { return complete }
         } else {
             offset = 33 // PNG signature and IHDR
             // WIC derives redundant gAMA/cHRM values from the profile's
@@ -118,6 +127,6 @@ enum XMP {
             try write(cursor + UInt64(chunk.count) - remove, read(cursor, Int(length)))
         }
         try write(offset, chunk)
-        return true
+        return complete
     }
 }

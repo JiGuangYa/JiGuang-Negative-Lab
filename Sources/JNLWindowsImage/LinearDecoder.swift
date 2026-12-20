@@ -10,7 +10,7 @@ package struct CameraDecodeError: LocalizedError {
 }
 
 extension WindowsImageDecoder {
-    private static func withScan<T>(_ url: URL, limit: Int?, _ body: (inout JNLScan, Bool) throws -> T) throws -> T {
+    static func withScan<T>(_ url: URL, limit: Int?, _ body: (inout JNLScan, Bool) throws -> T) throws -> T {
         try Task.checkCancellation()
         let raw = StudioGeometry.isRAW(url)
         var scan = JNLScan()

@@ -10,10 +10,10 @@ package enum WindowsImageEncoder {
     @discardableResult
     package static func export(
         _ request: RenderRequest, to url: URL, recipe: ExportRecipe, metadata: ExportMetadata? = nil,
-        version: String? = nil
+        version: String? = nil, sourceURL: URL? = nil
     ) throws -> Bool {
         try encode(request, to: url, recipe: recipe.normalized, metadata: metadata, version: version,
-                   kind: recipe.format == .jpeg ? 0 : 1)
+                   kind: recipe.format == .jpeg ? 0 : 1, sourceURL: sourceURL)
     }
 
     /// PNG isn't a shared recipe case. Reuse TIFF's depth and gamut policy.
@@ -28,19 +28,25 @@ package enum WindowsImageEncoder {
 
     private static func encode(
         _ input: RenderRequest, to url: URL, recipe: ExportRecipe, metadata: ExportMetadata?,
-        version: String?, kind: Int32
+        version: String?, kind: Int32, sourceURL: URL? = nil
     ) throws -> Bool {
         var request = input
         request.target = .export(recipe)
         let profile = ICCProfile.data(for: recipe.colorSpace)
         let rows = 64
         var writer: OpaquePointer?
+        let camera = try (kind == 0 ? sourceURL : nil).map { try CameraEXIF(source: $0) }
+        let catalog = recipe.resolvedEmbedsMetadata ? metadata : nil
+        var exif = Data()
         func check(_ status: Int32) throws {
             if status < 0 { throw WindowsImageDecoderError.windowsImagingFailure(status) }
         }
         func start(_ width: Int, _ height: Int) throws {
             guard width <= Int(UInt32.max) / 8 / rows, height <= Int(UInt32.max) else {
                 throw RenderError.invalidImage
+            }
+            if let camera {
+                exif = camera.segment(width: width, height: height, catalog: catalog, version: version)
             }
             try check(url.path.withCString(encodedAs: UTF16.self) { path in
                 profile.withUnsafeBytes { bytes in
@@ -98,8 +104,8 @@ package enum WindowsImageEncoder {
             try check(jnl_writer_commit(writer))
         }
         try Task.checkCancellation()
-        let packet = recipe.resolvedEmbedsMetadata ? metadata.map { XMP.packet($0, version: version) } : nil
-        guard packet != nil || kind == 2 else { return true }
-        return try XMP.embed(packet ?? Data(), at: url, kind: kind)
+        let packet = catalog.map { XMP.packet($0, version: version) }
+        guard packet != nil || !exif.isEmpty || kind == 2 else { return true }
+        return try XMP.embed(packet ?? Data(), at: url, kind: kind, exif: exif)
     }
 }

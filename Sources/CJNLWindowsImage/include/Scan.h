@@ -1,4 +1,5 @@
 #pragma once
+#include <stddef.h>
 #include <stdint.h>
 #ifdef __cplusplus
 extern "C" {
@@ -14,6 +15,9 @@ typedef struct {
     void *handle;
 } JNLScan;
 
+// Synchronous visitor. TIFF numeric payloads are normalized to little-endian.
+typedef void (*JNLTagVisitor)(void *, int, uint16_t, uint16_t, uint32_t, const uint8_t *, size_t);
+void jnl_camera_tags(const uint16_t *path, void *context, JNLTagVisitor visit);
 void jnl_exif(const uint16_t *path, JNLScan *scan);
 int32_t jnl_scan_open(const uint16_t *path, uint32_t limit, JNLScan *scan);
 int32_t jnl_scan_read(JNLScan *scan, float *pixels, float *infrared);

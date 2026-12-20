@@ -38,7 +38,7 @@ request.colorLook = colorLook?.cube
 request.flatField = flatFieldProfile
 request.rollReference = rollDensityReference
 let written = try WindowsImageEncoder.export(request, to: stagingURL, recipe: recipe,
-                                              metadata: metadata, version: version)
+    metadata: metadata, version: version, sourceURL: asset.url)
 ```
 
 Use `metadata(for:)` for header-only reads. Use `.sensor` on import and pass
@@ -46,7 +46,10 @@ through nil for legacy RAW assets. For a draft of a virtual frame, account
 for the crop when selecting the decode limit. Pass nil for native detail
 and export. The one-argument decode overload is the 8-bit CLI interface.
 Keep the queue's exclusive staging, cleanup and publication. False means the
-file was saved without the requested metadata. PNG has a separate
+file was saved without the requested metadata. Pass the original URL for
+JPEG to carry camera EXIF (including camera and lens serials) independently
+of the catalog XMP switch, as on macOS. GPS and opaque MakerNote records
+are excluded. PNG has a separate
 `png(_:to:bitDepth:colorSpace:metadata:version:)` entry point. The shared
 recipe currently has JPEG and TIFF cases. Crops, geometry, auto-framing and
 resizes can determine the final height only after rendering. These cases

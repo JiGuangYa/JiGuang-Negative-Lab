@@ -10,6 +10,8 @@ typedef struct {
     FILE *file;
     int64_t base, size;
     int big;
+    void *context;
+    JNLTagVisitor visit;
 } Directory;
 
 static int read_at(Directory *d, int64_t offset, void *bytes, size_t length) {
@@ -34,15 +36,28 @@ static uint32_t tags(Directory *d, uint32_t offset, JNLScan *scan, int exif) {
         uint32_t tag = integer(record, 2, d->big);
         uint32_t type = integer(record+2, 2, d->big);
         uint32_t n = integer(record+4, 4, d->big);
-        if (!n || n > 256 || (type != 2 && type != 3 && type != 4 && type != 5)) continue;
+        static const int sizes[] = {0,1,1,2,4,8,0,1,0,4,8};
+        if (!n || n > sizeof(value) || type >= sizeof sizes / sizeof *sizes || !sizes[type]) continue;
         if (!exif && tag == 34665 && type == 4 && n == 1) {
             next = integer(record+8, 4, d->big);
             continue;
         }
-        size_t length = n * (type == 2 ? 1 : type == 3 ? 2 : type == 4 ? 4 : 8);
+        size_t length = n * sizes[type];
         if (length > sizeof(value)) continue;
         if (length <= 4) memcpy(value, record+8, length);
         else if (!read_at(d, integer(record+8, 4, d->big), value, length)) continue;
+        if (d->visit) {
+            // RATIONAL is a pair of independently byte-ordered LONGs.
+            int unit = sizes[type] == 8 ? 4 : sizes[type];
+            if (d->big && unit > 1) {
+                for (size_t j = 0; j < length; j += unit) {
+                    uint32_t number = integer(value+j, unit, 1);
+                    memcpy(value+j, &number, unit);
+                }
+            }
+            d->visit(d->context, exif, tag, type, n, value, length);
+            continue;
+        }
         if (type == 2) {
             value[length < sizeof(value) ? length : length-1] = 0;
 #define TEXT(field) snprintf(scan->field, sizeof scan->field, "%s", (const char *)value)
@@ -69,8 +84,10 @@ static uint32_t tags(Directory *d, uint32_t offset, JNLScan *scan, int exif) {
     return next;
 }
 
-void jnl_exif(const uint16_t *path, JNLScan *scan) {
+static void read_metadata(const uint16_t *path, JNLScan *scan, void *context, JNLTagVisitor visit) {
     Directory d = {0};
+    d.context = context;
+    d.visit = visit;
     if (_wfopen_s(&d.file, (const wchar_t *)path, L"rb") || !d.file) return;
     uint8_t header[12];
     if (_fseeki64(d.file, 0, SEEK_END)) goto done;
@@ -78,7 +95,20 @@ void jnl_exif(const uint16_t *path, JNLScan *scan) {
     if (!read_at(&d, 0, header, 12)) goto done;
     int png = !memcmp(header, "\x89PNG\r\n\x1a\n", 8);
     int webp = !memcmp(header, "RIFF", 4) && !memcmp(header+8, "WEBP", 4);
-    if (png || webp) {
+    if (header[0] == 0xff && header[1] == 0xd8) {
+        int64_t offset = 2;
+        for (unsigned i = 0; i < 4096; ++i) {
+            if (!read_at(&d, offset, header, 10) || header[0] != 0xff || header[1] == 0xda) goto done;
+            uint32_t length = integer(header+2, 2, 1);
+            if (length < 2 || length > d.size-offset-2) goto done;
+            if (header[1] == 0xe1 && length >= 16 && !memcmp(header+4, "Exif\0\0", 6)) {
+                d.base = offset+10;
+                d.size = length-8;
+                break;
+            }
+            offset += length+2;
+        }
+    } else if (png || webp) {
         int64_t offset = png ? 8 : 12;
         for (unsigned i=0; i<4096; ++i) {
             if (!read_at(&d, offset, header, 8)) goto done;
@@ -103,4 +133,12 @@ void jnl_exif(const uint16_t *path, JNLScan *scan) {
     if (next) tags(&d, next, scan, 1);
 done:
     fclose(d.file);
+}
+
+void jnl_exif(const uint16_t *path, JNLScan *scan) {
+    read_metadata(path, scan, NULL, NULL);
+}
+
+void jnl_camera_tags(const uint16_t *path, void *context, JNLTagVisitor visit) {
+    if (visit) read_metadata(path, NULL, context, visit);
 }
