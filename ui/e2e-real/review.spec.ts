@@ -279,6 +279,7 @@ test('services', async () => {
     }
     await page.locator('nav button').last().click()
     await use('shell.about')
+    await expect(page.getByRole('dialog')).toBeVisible()
     await expect(page.getByRole('dialog')).not.toContainText(/demo|演示/i)
     await snap('about')
     await esc()
@@ -412,38 +413,36 @@ test('banners using offline status replay on a real Studio snapshot', async () =
     await page.addInitScript(() => {
       const host = window.chrome!.webview!
       const listen = host.addEventListener.bind(host)
+      // Both the shell caption and Studio subscribe to messages. Deliver
+      // the review snapshot to both, in the same order as native events.
+      const listeners = new Set<(event: MessageEvent) => void>()
       let revision = 0
+      listen('message', (event) => {
+        const msg = event.data
+        const state = msg.event === 'studio.state' ? msg.payload : msg.result
+        if (state?.update === undefined || !state.enabledCommands) return
+        revision = Math.max(revision, state.revision)
+        window.reviewUpdate = (update, busy = false) => {
+          const payload = {
+            ...state,
+            revision: ++revision,
+            update,
+            restartBlocked: busy,
+            availableVersion: '1.2.0',
+            updateFailure: 'update.invalidManifest',
+          }
+          const event = new MessageEvent('message', {
+            data: { v: 1, kind: 'event', event: 'studio.state', payload },
+          })
+          listeners.forEach((listener) => listener(event))
+        }
+      })
       Object.defineProperty(host, 'addEventListener', {
         value(type: 'message' | 'sharedbufferreceived', callback: (event: MessageEvent) => void) {
-          if (type !== 'message') return listen(type, callback as never)
-          listen('message', (event) => {
-            const msg = event.data
-            const state = msg.event === 'studio.state' ? msg.payload : msg.result
-            if (state?.update !== undefined && state.enabledCommands) {
-              revision = Math.max(revision, state.revision)
-              window.reviewUpdate = (update, busy = false) => {
-                const payload = {
-                  ...state,
-                  revision: ++revision,
-                  update,
-                  restartBlocked: busy,
-                  availableVersion: '1.2.0',
-                  updateFailure: 'update.invalidManifest',
-                }
-                callback(
-                  new MessageEvent('message', {
-                    data: {
-                      v: 1,
-                      kind: 'event',
-                      event: 'studio.state',
-                      payload,
-                    },
-                  }),
-                )
-              }
-            }
-            callback(event)
-          })
+          if (type === 'message') {
+            listeners.add(callback)
+            listen(type, callback)
+          } else listen(type, callback as never)
         },
       })
     })
