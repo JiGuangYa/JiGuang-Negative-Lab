@@ -57,13 +57,7 @@ package extension LibraryStore {
 
         exportDraftAssets = assets
         if exportDestinationFolder == nil {
-            if let override = ProcessInfo.processInfo.environment["JNL_EXPORT_DESTINATION_PATH"],
-               !override.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                exportDestinationFolder = URL(fileURLWithPath: override, isDirectory: true)
-                    .standardizedFileURL
-            } else {
-                exportDestinationFolder = platform.defaultExportFolder
-            }
+            exportDestinationFolder = storage.exportDestination ?? platform.defaultExportFolder
         }
         isShowingExportSetup = true
     }

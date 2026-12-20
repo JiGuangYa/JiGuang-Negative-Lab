@@ -21,6 +21,22 @@ package final class StudioUndoHistory: StudioUndoManaging {
         var apply: () -> Void
     }
 
+    // A group is replayed in reverse. Collect its inverse as one group
+    // while replaying, so redo restores the original registration order.
+    private var groupingDepth = 0
+    private var pending: [Entry] = []
+
+    package func beginUndoGrouping() { groupingDepth += 1 }
+
+    package func endUndoGrouping() {
+        precondition(groupingDepth > 0)
+        groupingDepth -= 1
+        guard groupingDepth == 0, let last = pending.last else { return }
+        let entries = pending
+        pending.removeAll()
+        append(Entry(name: last.name) { for entry in entries.reversed() { entry.apply() } })
+    }
+
     private var past: [Entry] = []
     private var future: [Entry] = []
     package private(set) var isUndoing = false
@@ -32,7 +48,13 @@ package final class StudioUndoHistory: StudioUndoManaging {
 
     package func record(_ store: LibraryStore, action: @escaping @MainActor (LibraryStore) -> Void) {
         let entry = Entry { [weak store] in if let store { action(store) } }
-        if isUndoing {
+        append(entry)
+    }
+
+    private func append(_ entry: Entry) {
+        if groupingDepth > 0 {
+            pending.append(entry)
+        } else if isUndoing {
             future.append(entry)
         } else {
             if !isRedoing { future.removeAll() }
@@ -41,7 +63,9 @@ package final class StudioUndoHistory: StudioUndoManaging {
     }
 
     package func setActionName(_ name: String) {
-        if isUndoing, !future.isEmpty {
+        if groupingDepth > 0, !pending.isEmpty {
+            pending[pending.count - 1].name = name
+        } else if isUndoing, !future.isEmpty {
             future[future.count - 1].name = name
         } else if !past.isEmpty {
             past[past.count - 1].name = name
@@ -49,20 +73,25 @@ package final class StudioUndoHistory: StudioUndoManaging {
     }
 
     package func undo() {
-        guard !isUndoing, !isRedoing, let entry = past.popLast() else { return }
+        guard groupingDepth == 0, !isUndoing, !isRedoing, let entry = past.popLast() else { return }
         isUndoing = true
         defer { isUndoing = false }
+        beginUndoGrouping()
         entry.apply()
+        endUndoGrouping()
     }
 
     package func redo() {
-        guard !isUndoing, !isRedoing, let entry = future.popLast() else { return }
+        guard groupingDepth == 0, !isUndoing, !isRedoing, let entry = future.popLast() else { return }
         isRedoing = true
         defer { isRedoing = false }
+        beginUndoGrouping()
         entry.apply()
+        endUndoGrouping()
     }
 
     package func removeAllActions() {
+        pending.removeAll()
         past.removeAll()
         future.removeAll()
     }

@@ -277,11 +277,9 @@ final class LibraryWriteLock: @unchecked Sendable {
                 && stat(folder, &info) == 0 && folderIdentity == Identity(info)
             #endif
             guard !intact else { return true }
-            do {
-                invalid = true
-                DispatchQueue.main.async { [status] in status.lost() }
-                return false
-            }
+            invalid = true
+            DispatchQueue.main.async { [status] in status.lost() }
+            return false
         }
     }
 

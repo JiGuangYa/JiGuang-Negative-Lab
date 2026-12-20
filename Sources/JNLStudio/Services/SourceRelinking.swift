@@ -3,9 +3,9 @@ import JNLCore
 
 package struct SourceRelinking: Sendable {
     package struct Match: Sendable {
-        let url: URL
-        let info: OriginalFileInfo
-        let changed: Bool
+        package let url: URL
+        package let info: OriginalFileInfo
+        package let changed: Bool
     }
 
     package var matches: [UUID: Match] = [:]
@@ -71,8 +71,6 @@ package extension ImageMetadata {
         }
         return value
     }
-
-
 }
 
 package extension StudioSourceReader {

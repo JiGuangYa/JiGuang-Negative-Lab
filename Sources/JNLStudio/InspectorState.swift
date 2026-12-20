@@ -120,3 +120,25 @@ package extension LibraryStore {
         return "导出队列（⇧⌘J）"
     }
 }
+
+package struct HealSpotStyle: Equatable {
+    package enum Tint { case orange, white, cyan }
+    package let color: Tint
+    package let isDashed: Bool
+
+    package init(_ spot: HealSpot) {
+        isDashed = !spot.isEnabled
+        if spot.needsReview {
+            color = .orange
+        } else if !spot.isEnabled {
+            // Reviewed spots should look disabled regardless of how they were found.
+            color = .white
+        } else {
+            color = switch spot.origin {
+            case .manual: .white
+            case .infrared: .cyan
+            case .automatic: .orange
+            }
+        }
+    }
+}

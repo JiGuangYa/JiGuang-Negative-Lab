@@ -505,6 +505,7 @@ package struct LibraryStorageLocations {
     package let filmStripTemplates: URL
     package let colorLooks: URL
     package let exportQueue: URL
+    package let exportDestination: URL?
 
     package init(environment: [String: String] = ProcessInfo.processInfo.environment) {
         func override(_ key: String) -> URL? {
@@ -521,6 +522,7 @@ package struct LibraryStorageLocations {
         filmStripTemplates = override("JNL_FILM_STRIP_TEMPLATES_PATH")
             ?? folder.appendingPathComponent("film-strip-templates.json")
         colorLooks = override("JNL_COLOR_LOOKS_PATH") ?? folder.appendingPathComponent("color-looks.json")
+        exportDestination = override("JNL_EXPORT_DESTINATION_PATH")
         exportQueue = override("JNL_EXPORT_QUEUE_PATH") ?? folder.appendingPathComponent("export-queue.json")
     }
 }

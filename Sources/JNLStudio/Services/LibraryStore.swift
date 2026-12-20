@@ -277,7 +277,7 @@ package final class LibraryStore {
     package var exportDestinationFolder: URL? {
         didSet {
             // QA/diagnostic overrides must never leak into saved preferences.
-            guard ProcessInfo.processInfo.environment["JNL_EXPORT_DESTINATION_PATH"] == nil else { return }
+            guard storage.exportDestination == nil else { return }
             platform.defaults.set(exportDestinationFolder?.path, forKey: Self.exportFolderDefaultsKey)
         }
     }
@@ -448,7 +448,7 @@ package final class LibraryStore {
                 .intersection(.all)
             pasteGroups = groups.isEmpty ? .standard : groups
         }
-        if ProcessInfo.processInfo.environment["JNL_EXPORT_DESTINATION_PATH"] == nil,
+        if storage.exportDestination == nil,
            let path = defaults.string(forKey: Self.exportFolderDefaultsKey) {
             exportDestinationFolder = URL(fileURLWithPath: path, isDirectory: true)
         }
