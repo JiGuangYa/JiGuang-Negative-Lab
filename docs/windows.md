@@ -19,6 +19,7 @@ Run from the repository root. Resource compilation reads `VERSION` and
 checkout cannot produce the macOS build number.
 
 ```powershell
+./packaging/windows/codecs.ps1
 ./packaging/windows/resources.ps1
 if (Test-Path ui/package.json) {
     Push-Location ui
@@ -109,6 +110,13 @@ The bootstrap endpoint is reserved for shell diagnostics.
 - `studio.hello` returns version, build, bridge version, runtime and capabilities
   including `studio: true`. `studio.state` waits for startup and subscribes the
   page to coalesced state events. Revisions increase across requests and events.
+- `studio.delta` carries a generated `StateDelta`. Apply it only to
+  `baseRevision`. Its `state` replaces scalar and optional fields, including
+  cleared values. Merge the changed metadata by UUID, reuse the previous
+  filter and missing lists when flagged, and install each asset replacement
+  at its roll and frame indices after checking its UUID. A revision gap or
+  mismatched UUID requires a fresh `studio.state` request. Changes to roll
+  headers, membership or order send a full state. Ship UI and host together.
 - `studio.command` takes a typed command. Progress, notices and structured errors
   arrive through `studio.progress`, `studio.notice` and `studio.error`. Glass
   sheets receive `studio.prompt` and reply once via `studio.respond` with the
@@ -199,7 +207,7 @@ from the detail engine. The contact sheet requests thumbnails on demand.
   and `HealInput`. A nil limit requests native resolution. `ScanHeaderReader`
   adds a metadata query that never decodes pixels. For sensor RAW, the engine
   uses the EXIF flag to orient the native dimensions and sets the healing
-  preview flag per request, so one decoded image serves every target.
+  preview flag per request. Detail and export use native pixels.
 - `ScanEncoder.encode(to:recipe:metadata:rows:)` consumes the renderer stream
   in strips. `CompositeEncoder` (uncompressed TIFF strips or a full-frame JPEG
   callback) serves the macOS devhost. A native writer that owns its row loop
@@ -208,11 +216,38 @@ from the detail engine. The contact sheet requests thumbnails on demand.
   exclusively created file identity, throw on failure and return false only
   for lost metadata.
 
-On Windows, `Sources/JNLWindowsApp/WindowsCodecs.swift` adapts
-`JNLWindowsImage`: `WindowsScanDecoder` uses WIC, Little CMS and LibRaw
+The Windows host and benchmark share the adapters in
+`Sources/JNLWindowsCodecs/WindowsCodecs.swift`.
+`WindowsScanDecoder` uses WIC, Little CMS and LibRaw
 (16-bit scans, ICC conversion, infrared planes, RAW orientation and capture
 metadata) and `WindowsScanExporter` streams TIFF and JPEG through WIC with ICC
 profiles, catalog XMP and, for JPEG, the original's capture EXIF.
+
+Each engine keeps at most one decoded scan per lane (contact sheet and
+interactive), up to 512 MiB each. A change in file identity, timestamps,
+size, orientation or requested decode limit retires it. A drag reuses the
+settled source. Thumbnail requests serialize decode and rendering so a long
+roll cannot hold a full scan per tile. A new export decode bypasses retention.
+
+WIC scales the display raster. Fresh scanner aperture and density measurements
+use the native linear source for the 128 × 96 and 256 × 192 samples.
+Scanner dust detection and patch sampling also use the original. RAW
+measurements follow the requested edge adjusted for the virtual frame in
+sensor axes, before picture edits. LibRaw uses half-size processing at
+limits up to 2,000 px when the source can be reduced at least twofold.
+Untagged sRGB scans over 65,536 pixels use a table of all 16-bit Little CMS
+input codes. Embedded ICC and Adobe RGB still use the full colour transform.
+
+The Windows decoder checks the larger of native and output pixel counts at
+16 bytes per pixel (20 with infrared) against the smaller of 1,536 MiB and
+one fifth of physical memory. WIC may decompress an entire TIFF strip even
+for a tile. The limit applies to scaled requests too, before allocating
+the linear image. This estimates a single scan's cost, not total process
+memory. The real-host tests check a 108 MP RGB16 TIFF, a zero-byte file,
+a truncated TIFF and a corrupt CR3 for filename-specific errors followed by
+a successful import. A read-only TIFF with non-BMP characters in its name
+is also opened on NTFS and, with `JNL_TEST_UNC=1`, through the loopback SMB
+share. The latter requires an accessible isolated test folder on drive C.
 
 `WindowsStudio` creates the signed installer updater only for an Inno
 installation (`unins000.exe` beside the executable) and never under
@@ -224,6 +259,104 @@ notice and confirmation callbacks present nothing. Staged installers live in
 the sibling `Partial` folder. After an upgrade Inno relaunches the app; the
 host reopens it itself only when an already superseding build is installed.
 Builds without the updater disable the check command.
+
+## Engine benchmarks
+
+After the Windows release build, run either command from the checkout root
+in PowerShell 7. Add `-ReportOnly` to measure a baseline with failing budgets.
+The script uses an isolated temporary directory and checks the benchmark's
+exit code, measured values and peak working set. Allow 6 GiB free for the
+full run plus the [checksum-verified CC0 inputs](../Tests/WindowsServices/raw.json).
+
+```powershell
+pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/windows/perf-benchmark.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/windows/perf-benchmark.ps1 -CI
+```
+
+Each roll starts a fresh engine. The benchmark copies 36 separate files per
+roll before timing, leaving the OS file cache intact. Inputs are a generated
+6000 × 4000 single-strip RGB16 negative and a 24 MP Sony ILCE-6000 ARW.
+The first preview and all 36 sequential contact tiles are timed separately
+after header import. Each refinement series times 20 settled 1800 px
+renders following a draft on a converted TIFF, with and without 400 repairs.
+Zoom starts a cold detail engine for a native 32% × 27% rectangle.
+Exports include decode, development and 16-bit TIFF file writing.
+The process peak includes fixture preparation. Times exclude WebView2.
+
+Windows 11 build 26320, Ryzen AI 7 350 laptop, Swift 6.4.4 release build.
+The baseline is `157963b` with the original engine. The optimized run uses
+`7417808`. These are single runs, in milliseconds except where marked.
+The i5-13600KF desktop was offline during measurement.
+
+| Operation | Baseline | Optimized | Budget |
+| --- | ---: | ---: | ---: |
+| TIFF headers | 124 | 75 | 2,000 |
+| RAW headers | 103 | 90 | 2,000 |
+| TIFF first preview | 4,674 | 272 | 2,500 |
+| RAW first preview | 3,568 | 390 | 3,000 |
+| TIFF all thumbnails | 165,246 | 7,509 | 20,000 |
+| RAW all thumbnails | 134,014 | 11,033 | 45,000 |
+| Settled refinement p95 | 223 | 91 | 300 |
+| With 400 repairs p95 | 537 | 133 | 300 |
+| 1:1 detail | 4,002 | 291 | 6,000 |
+| 24 MP export | 5,255 | 1,317 | 12,000 |
+| 50 MP export | 10,202 | 2,618 | 25,000 |
+| Peak working set (MiB) | 993 | 815 | 2,400 |
+
+Bridge timings include constructing the Swift snapshot and serializing the
+response or edit event. Each row uses one roll of distinct assets linked
+to the same TIFF. Editing changes a single rating. Values are bytes / ms.
+
+| Frames | Initial baseline | Initial optimized | Edit baseline | Edit optimized |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 94,738 / 5.71 | 94,746 / 3.14 | 94,705 / 3.77 | 6,700 / 0.70 |
+| 1,000 | 893,832 / 36.38 | 893,839 / 27.90 | 893,799 / 32.50 | 6,704 / 3.98 |
+| 5,000 | 4,449,323 / 164.38 | 4,449,294 / 144.41 | 4,449,290 / 153.99 | 6,704 / 16.23 |
+
+The full limits are 250 / 800 / 2,500 ms for the three initial responses
+and 150 / 200 ms plus 64 KiB for the two larger single edits. Snapshot
+construction still visits the library. A changed filter, large selection,
+roll rebase or large per-frame edit can cost more than a single rating.
+CI uses three 1920 px TIFFs, three fixture DNGs, three refinements per series,
+one small export (15 s), up to 1,000 frames, tenfold timing allowances
+for the other operations and a 1,024 MiB peak limit.
+
+For end-to-end latency on a physical workstation use the packaged real-host
+suite with `JNL_LATENCY=1`. On the same laptop a 24 MP BMP produced 93
+drafts from 93 slider inputs at 13.3 ms p95 input to the second animation
+frame after canvas upload. The three settled latencies were 122.5, 134.4
+and 120.8 ms, including debounce, IPC and browser scheduling.
+
+## RAW comparison
+
+Reproduce using the [codec diagnostic](../Tests/WindowsServices/README.md#reproduce-the-comparisons).
+All twelve files decoded at native resolution and 800 px on the laptop.
+The table compares native 128 × 96 patch grids against macOS 27.3 before
+and after independent density development. Each cell gives mean / p99
+ΔE00. Both stages must meet 2.0 / 6.0. The separate renderer-only parity
+gate uses identical input pixels and retains the stricter 1.0 / 3.0 limits.
+
+| Input | Native | Developed | Result |
+| --- | ---: | ---: | --- |
+| 799.CR2 Canon EOS 6D | 0.27 / 1.39 | 0.77 / 4.40 | Pass |
+| 958.NEF Nikon D7000 | 0.07 / 0.37 | 0.41 / 1.53 | Pass |
+| 1346.CR2 Canon EOS 5D | 0.46 / 2.68 | 0.79 / 5.92 | Pass |
+| 1971.ARW Sony ILCE-6000 | 0.12 / 0.49 | 0.42 / 1.75 | Pass |
+| 828.PEF Pentax K-7 | 6.71 / 7.90 | 10.53 / 36.99 | Fail |
+| 865.RAF Fujifilm X-T2 | 7.30 / 13.25 | 9.68 / 29.64 | Fail |
+| 880.rw2 Panasonic DMC-GF1 | 8.97 / 13.90 | 1.19 / 7.10 | Fail |
+| 912.NRW Nikon Coolpix P330 | 3.06 / 6.61 | 8.23 / 78.56 | Fail |
+| 939.DNG iPhone 7 Plus | 5.29 / 17.31 | 25.45 / 81.82 | Fail |
+| 1084.ORF Olympus E-M5 | 4.74 / 12.56 | 4.24 / 16.06 | Fail |
+| 2663.CR3 Canon EOS M50 | 2.23 / 4.32 | 7.92 / 17.36 | Fail |
+| 4272.dng Plustek OpticFilm 8200i SE | 0.41 / 0.80 | 0.06 / 0.51 | Pass |
+
+The scanner needs unity monochrome gains. The EOS M50, X-T2 and P330
+now match the reference's native dimensions. The seven failing colour
+cameras have no JNL residual calibration. LibRaw and CIRAW differ before
+development, and automatic density anchors can amplify those differences.
+These single scenes do not establish a general camera correction. The
+comparison reports all failures and exits unsuccessfully when any remain.
 
 ## CI, artifacts and limitations
 
