@@ -75,7 +75,7 @@ export async function run(
       ? "windows/stage/JiGuangNegativeLabWindows.exe"
       : "release/jnl-devhost",
   );
-  const child = spawn(executable, windows ? [] : [String(port)], {
+  const child = spawn(executable, windows ? ["--devtools"] : [String(port)], {
     env: {
       ...process.env,
       JNL_LIBRARY_PATH: join(root, "library.json"),
@@ -94,7 +94,7 @@ export async function run(
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:
         "--remote-debugging-port=" +
         port +
-        " --disable-backgrounding-occluded-windows",
+        " --remote-debugging-address=127.0.0.1 --disable-backgrounding-occluded-windows",
     },
   });
   let log = "",
