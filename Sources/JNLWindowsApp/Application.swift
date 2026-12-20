@@ -221,7 +221,7 @@ private enum JNLWindowsApplication {
         } catch {
             report = ["error": (error as? BridgeError)?.message ?? error.localizedDescription]
         }
-        if mode != 0 {
+        if mode != 0 || ProcessInfo.processInfo.environment["JNL_E2E"] == "1" {
             report["status"] = status == 0 ? "pass" : "fail"
             print((try? encode(report)) ?? #"{"status":"fail"}"#)
         }

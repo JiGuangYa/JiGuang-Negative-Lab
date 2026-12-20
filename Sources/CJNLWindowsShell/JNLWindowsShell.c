@@ -179,13 +179,14 @@ void fail(LPCWSTR step, HRESULT hr) {
     if (closing) return;
     WCHAR text[1024];
     swprintf(text, ARRAYSIZE(text), L"%ls (HRESULT 0x%08lX)", step, (unsigned long)hr);
-    if (shell.mode == NORMAL) MessageBoxW(shell.hwnd, text, APP, MB_ICONERROR);
+    if (shell.mode == NORMAL && !isolated) MessageBoxW(shell.hwnd, text, APP, MB_ICONERROR);
     else shell.notify(shell.context, "failure", text, NULL);
     jnl_finish(0);
 }
 
 void jnl_report_error(LPCWSTR message) {
-    if (shell.mode == NORMAL) MessageBoxW(shell.hwnd, message, APP, MB_ICONERROR);
+    if (shell.mode == NORMAL && !isolated) MessageBoxW(shell.hwnd, message, APP, MB_ICONERROR);
+    else shell.notify(shell.context, "failure", message, NULL);
     jnl_finish(0);
 }
 

@@ -431,8 +431,8 @@ static HRESULT STDMETHODCALLTYPE arguments(TestOptions *self, LPWSTR *value) {
 }
 static HRESULT STDMETHODCALLTYPE defaultString(TestOptions *self, LPWSTR *value) { *value = NULL; return S_OK; }
 static HRESULT STDMETHODCALLTYPE defaultFlag(TestOptions *self, BOOL *value) { *value = FALSE; return S_OK; }
-static HRESULT STDMETHODCALLTYPE setString(TestOptions *self, LPCWSTR value) { return E_NOTIMPL; }
-static HRESULT STDMETHODCALLTYPE setFlag(TestOptions *self, BOOL value) { return E_NOTIMPL; }
+static HRESULT STDMETHODCALLTYPE setString(TestOptions *self, LPCWSTR value) { return S_OK; }
+static HRESULT STDMETHODCALLTYPE setFlag(TestOptions *self, BOOL value) { return S_OK; }
 static ICoreWebView2EnvironmentOptionsVtbl testTable = {
     optionsQuery, optionsAdd, optionsRelease, arguments, setString, defaultString, setString,
     defaultString, setString, defaultFlag, setFlag
@@ -495,6 +495,7 @@ HRESULT start_browser(void) {
             swprintf(testArgs, ARRAYSIZE(testArgs),
                 L"--remote-debugging-port=%ls --remote-debugging-address=127.0.0.1 "
                 L"--disable-backgrounding-occluded-windows", port);
+            SetEnvironmentVariableW(L"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", NULL);
             return CreateCoreWebView2EnvironmentWithOptions(NULL, data, &testOptions, &available);
         }
     }
