@@ -309,7 +309,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_CLOSE:
         if (shell.ready && shell.mode == NORMAL)
             shell.notify(shell.context, "close", NULL, NULL);
-        else jnl_finish(shell.mode == NORMAL);
+        else jnl_finish(shell.mode == NORMAL || (shell.review && shell.ready));
         return 0;
     case WEB_EXIT:
         if (!closing) return 0;

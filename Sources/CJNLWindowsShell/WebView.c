@@ -229,9 +229,11 @@ static void configure_caption(void) {
     DWORD policy = DWMNCRP_ENABLED;
     DwmSetWindowAttribute(w, DWMWA_NCRENDERING_POLICY, &policy, sizeof(policy));
     shell.overlay = TRUE;
+    // DWM must know the extended top margin before the non-client layout
+    // changes, otherwise the first hit test can see the previous caption.
+    apply_theme();
     UINT flags = SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER;
     SetWindowPos(w, NULL, 0, 0, 0, 0, flags);
-    apply_theme();
     DwmFlush();
     RECT r;
     GetWindowRect(w, &r);
@@ -239,12 +241,23 @@ static void configure_caption(void) {
     LRESULT hit = 0;
     LPARAM center = MAKELPARAM(r.right - MulDiv(76,dpi,96), r.top + MulDiv(18,dpi,96));
     DwmDefWindowProc(w, WM_NCHITTEST, 0, center, &hit);
-    if (hit != HTMAXBUTTON) {
+    // On an inactive HWND DWM may expose button bounds before it handles
+    // the first hit. Keep the native buttons as long as they are present.
+    RECT buttons = {0};
+    HRESULT bounds = DwmGetWindowAttribute(w, DWMWA_CAPTION_BUTTON_BOUNDS, &buttons, sizeof(buttons));
+    if (hit != HTMAXBUTTON && (FAILED(bounds) || IsRectEmpty(&buttons))) {
         shell.overlay = FALSE;
         SetWindowPos(w, NULL, 0, 0, 0, 0, flags);
         apply_theme();
     }
-    shell.notify(shell.context, "caption", shell.overlay ? L"DWM HTMAXBUTTON" : L"System caption", NULL);
+    if (shell.review) {
+        WCHAR status[160];
+        LRESULT probe = SendMessageW(w, WM_NCHITTEST, 0, center);
+        swprintf(status, ARRAYSIZE(status),
+            L"overlay=%d DWM=%ld hit=%ld buttons=%ld,%ld,%ld,%ld dpi=%u mica=%d", shell.overlay,
+            (long)hit, (long)probe, buttons.left, buttons.top, buttons.right, buttons.bottom, dpi, shell.theme.mica);
+        shell.notify(shell.context, "caption", status, NULL);
+    } else shell.notify(shell.context, "caption", shell.overlay ? L"DWM HTMAXBUTTON" : L"System caption", NULL);
 }
 
 static HRESULT configure_settings(void) {
