@@ -1,3 +1,4 @@
 # Preserve byte-for-byte NuGet contents (including MIDL's CRLFs).
-* -text linguist-vendored
+* -text -whitespace linguist-vendored
 *.lib binary
+*.h -diff
