@@ -7,7 +7,8 @@ fixture=$(mktemp -d /tmp/jnl-publish-diagnostics.XXXXXX)
 trap 'find "$fixture" -depth -delete' EXIT
 cd "$fixture"
 mkdir -p scripts Sources/JNLApp/Services Support bin
-cp "$project_dir"/scripts/{publish-update,release-preflight,build-app,build-metal-kernels}.sh scripts/
+cp "$project_dir"/scripts/{publish-update,release-preflight,build-app,build-metal-kernels,make-dmg}.sh scripts/
+cp -R "$project_dir/packaging" .
 cp -R "$project_dir/Sources/JNLApp/Kernels" Sources/JNLApp/
 cp "$project_dir/Support/Info.plist" Support/
 plutil -replace CFBundleShortVersionString -string 0.2.0 Support/Info.plist
@@ -180,6 +181,27 @@ chmod +x bin/codesign
 check_publish 1 "签名团队不符"
 rm bin/codesign
 
+# The disk image must exist, match its checksum and hold the zip's signed app.
+image="Build/JiGuang-Negative-Lab-0.2.0-macOS.dmg"
+pack_image() {
+  rm -f "$image" "$image.sha256"
+  scripts/make-dmg.sh "$1" "$image" >/dev/null
+  (cd Build && shasum -a 256 -b "${image:t}") > "$image.sha256"
+}
+check_publish 1 "缺少 ${image:t}"
+other="Build/other/${app:t}"
+ditto "$staged" "$other"
+plutil -replace JNLSourceCommit -string "$sibling" "$other/Contents/Info.plist"
+codesign --force --sign - "$other"
+pack_image "$other"
+check_publish 1 "不是同一份"
+pack_image "$staged"
+mv "$image.sha256" saved.sha256
+check_publish 1 "缺少 ${image:t}.sha256"
+(cd Build && shasum -a 256 -b "${archive:t}") > "$image.sha256"
+check_publish 1 "与它的 .sha256 不符"
+mv saved.sha256 "$image.sha256"
+
 # A later checkout is fine if the signed archive still matches the annotated tag.
 fixture_git update-ref HEAD "$(fixture_git commit-tree "$tree" -p "$second" -m third)"
 print '离线测试' > notes.txt
@@ -192,4 +214,4 @@ if [[ "$(plutil -extract JNLSourceCommit raw -expect string -o - "$app_plist")" 
   failed=1
 fi
 (( failed == 0 )) || exit 1
-print "✓ 发布前核对完整历史、附注标签、构建来源、校验文件和归档应用身份，全程离线"
+print "✓ 发布前核对完整历史、附注标签、构建来源、校验文件、归档应用身份和安装磁盘映像，全程离线"

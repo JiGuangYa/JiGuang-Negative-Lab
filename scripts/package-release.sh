@@ -60,6 +60,8 @@ build_number=$(git -C "$project_dir" rev-list --count HEAD)
 app_path="$project_dir/Build/JiGuang Negative Lab.app"
 archive_path="$project_dir/Build/JiGuang-Negative-Lab-$version-macOS.zip"
 checksum_path="$archive_path.sha256"
+disk_image_path="$project_dir/Build/JiGuang-Negative-Lab-$version-macOS.dmg"
+disk_image_checksum_path="$disk_image_path.sha256"
 stage_dir=$(mktemp -d /tmp/jnl-release-stage.XXXXXX)
 verify_dir=$(mktemp -d /tmp/jnl-release-verify.XXXXXX)
 staged_app="$stage_dir/JiGuang Negative Lab.app"
@@ -89,6 +91,8 @@ codesign --verify --deep --strict "$staged_app"
 
 [[ ! -e "$archive_path" ]] || rm -f -- "$archive_path"
 [[ ! -e "$checksum_path" ]] || rm -f -- "$checksum_path"
+[[ ! -e "$disk_image_path" ]] || rm -f -- "$disk_image_path"
+[[ ! -e "$disk_image_checksum_path" ]] || rm -f -- "$disk_image_checksum_path"
 ditto -c -k --norsrc --keepParent "$staged_app" "$archive_path"
 ditto -x -k "$archive_path" "$verify_dir"
 codesign --verify --deep --strict "$verified_app"
@@ -107,7 +111,20 @@ print -r -- "$archive_sha256 *${archive_path:t}" > "$checksum_path"
     cd "${archive_path:h}"
     /usr/bin/shasum -a 256 -c "${checksum_path:t}"
 )
+
+# The installer disk image wraps the same signed copy as the zip. make-dmg.sh
+# checks the app inside the image after creating it.
+"$project_dir/scripts/make-dmg.sh" "$staged_app" "$disk_image_path" >/dev/null
+disk_image_sha256=$(/usr/bin/shasum -a 256 "$disk_image_path" | awk '{print $1}')
+print -r -- "$disk_image_sha256 *${disk_image_path:t}" > "$disk_image_checksum_path"
+(
+    cd "${disk_image_path:h}"
+    /usr/bin/shasum -a 256 -c "${disk_image_checksum_path:t}"
+)
 print "✓ 发布包版本：$verified_version (build $verified_build)"
 print "SHA-256: $archive_sha256"
 print "$archive_path"
 print "$checksum_path"
+print "SHA-256: $disk_image_sha256"
+print "$disk_image_path"
+print "$disk_image_checksum_path"
