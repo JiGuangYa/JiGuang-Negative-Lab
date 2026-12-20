@@ -27,7 +27,7 @@ func themeInfo() -> Object {
     return [
         "mode": modes.indices.contains(Int(theme.mode)) ? modes[Int(theme.mode)] : modes[0],
         "dark": theme.dark != 0, "accent": String(format: "#%06X", theme.accent),
-        "highContrast": theme.highContrast != 0, "mica": theme.mica != 0,
+        "highContrast": theme.highContrast != 0, "mica": theme.mica != 0, "fullscreen": theme.fullscreen != 0,
         "reducedTransparency": theme.transparency == 0, "reducedMotion": theme.animations == 0
     ]
 }

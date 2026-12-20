@@ -42,15 +42,22 @@ void apply_theme(void) {
     int corners = shell.fullscreen ? 1 : 2; // DWMWCP_DONOTROUND / ROUND
     DwmSetWindowAttribute(shell.hwnd, 20, &dark, sizeof(dark));
     shell.integrated = SUCCEEDED(DwmSetWindowAttribute(shell.hwnd, 33, &corners, sizeof(corners)));
-    int backdrop = transparent ? 2 : 1; // DWMSBT_MAINWINDOW / NONE
+    // DWM cannot supply material outside the virtual desktop. Even a
+    // successful PrintWindow would show white in the off-screen portion.
+    BOOL offscreen = shell.mode == SMOKE &&
+        (GetSystemMetrics(SM_CXSCREEN) < 1600 || GetSystemMetrics(SM_CYSCREEN) < 1000);
+    BOOL useMaterial = transparent && !offscreen;
+    int backdrop = useMaterial ? 2 : 1; // DWMSBT_MAINWINDOW / NONE
     HRESULT hr = DwmSetWindowAttribute(shell.hwnd, 38, &backdrop, sizeof(backdrop));
     if (shell.integrated && FAILED(hr)) { // Windows 11 build 22000
-        hr = DwmSetWindowAttribute(shell.hwnd, 1029, &transparent, sizeof(transparent));
+        hr = DwmSetWindowAttribute(shell.hwnd, 1029, &useMaterial, sizeof(useMaterial));
     }
-    BOOL mica = shell.integrated && transparent && SUCCEEDED(hr);
+    BOOL mica = shell.integrated && useMaterial && SUCCEEDED(hr);
     MARGINS margins = {mica ? -1 : 0};
+    if (!mica && shell.overlay && !shell.fullscreen)
+        margins.cyTopHeight = MulDiv(32, GetDpiForWindow(shell.hwnd), 96);
     if (FAILED(DwmExtendFrameIntoClientArea(shell.hwnd, &margins))) mica = FALSE;
-    shell.theme = (JNLTheme){shell.theme.mode, dark, high, transparent, animations, mica, accent & 0xffffff};
+    shell.theme = (JNLTheme){shell.theme.mode, dark, high, transparent, animations, mica, shell.fullscreen, accent & 0xffffff};
     InvalidateRect(shell.hwnd, NULL, TRUE);
     if (shell.ready) shell.notify(shell.context, "theme", NULL, NULL);
 }
@@ -165,6 +172,26 @@ void jnl_ready(void) {
 }
 
 static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (shell.overlay && !shell.fullscreen) {
+        // Keep the system resize border, remove the caption inset only. DWM
+        // owns the original caption controls, including HTMAXBUTTON and Snap.
+        if (msg == WM_NCCALCSIZE && wp) {
+            RECT *client = &((NCCALCSIZE_PARAMS *)lp)->rgrc[0];
+            LONG top = client->top;
+            DefWindowProcW(hwnd, msg, wp, lp);
+            UINT dpi = GetDpiForWindow(hwnd);
+            client->top = top + (IsZoomed(hwnd) ? GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi)
+                + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi) : 1);
+            return 0;
+        }
+        LRESULT result;
+        if (DwmDefWindowProc(hwnd, msg, wp, lp, &result)) return result;
+        if (msg == WM_NCHITTEST && !IsZoomed(hwnd)) {
+            POINT point = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+            ScreenToClient(hwnd, &point);
+            if (point.y >= 0 && point.y < MulDiv(4, GetDpiForWindow(hwnd), 96)) return HTTOP;
+        }
+    }
     switch (msg) {
     case WM_COPYDATA: {
         const COPYDATASTRUCT *data = (COPYDATASTRUCT *)lp;
@@ -179,7 +206,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         // Hosted runners often have a 1024x768 virtual display. Allow the
         // diagnostic HWND to extend beyond it without changing the desktop.
         if (shell.mode == SMOKE) ((MINMAXINFO *)lp)->ptMaxTrackSize = (POINT){4096, 4096};
-        ((MINMAXINFO *)lp)->ptMinTrackSize = (POINT){MulDiv(760, GetDpiForWindow(hwnd), 96),
+        ((MINMAXINFO *)lp)->ptMinTrackSize = (POINT){MulDiv(980, GetDpiForWindow(hwnd), 96),
                                                     MulDiv(480, GetDpiForWindow(hwnd), 96)};
         return 0;
     case WM_DPICHANGED: {

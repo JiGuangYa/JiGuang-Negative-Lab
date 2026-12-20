@@ -15,7 +15,7 @@ void jnl_finish(int32_t success);
 void jnl_free(void *memory);
 
 typedef struct {
-    int32_t mode, dark, highContrast, transparency, animations, mica;
+    int32_t mode, dark, highContrast, transparency, animations, mica, fullscreen;
     uint32_t accent;
 } JNLTheme;
 JNLTheme jnl_theme(void);

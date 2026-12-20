@@ -14,6 +14,8 @@ static ICoreWebView2 *web;
 static ICoreWebView2Environment12 *sharedEnvironment;
 static ICoreWebView2_17 *sharedWeb;
 static IStream *capture;
+static HWND container;
+static BOOL workspace;
 static WCHAR folder[32768];
 static LPCWSTR page;
 
@@ -202,8 +204,15 @@ static HRESULT configure_settings(void) {
     if (SUCCEEDED(hr)) hr = QUERY(settings, ICoreWebView2Settings3, keys);
     if (SUCCEEDED(hr)) hr = keys->lpVtbl->put_AreBrowserAcceleratorKeysEnabled(keys, shell.devtools);
     ICoreWebView2Settings9 *regions = NULL;
-    if (SUCCEEDED(hr) && shell.integrated && SUCCEEDED(QUERY(settings, ICoreWebView2Settings9, regions)))
+    if (SUCCEEDED(hr) && container && SUCCEEDED(QUERY(settings, ICoreWebView2Settings9, regions))) {
         hr = regions->lpVtbl->put_IsNonClientRegionSupportEnabled(regions, TRUE);
+        if (SUCCEEDED(hr)) {
+            shell.overlay = TRUE;
+            SetWindowPos(shell.hwnd, NULL, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOACTIVATE |
+                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER);
+            apply_theme();
+        }
+    }
     RELEASE(regions);
     RELEASE(keys);
     RELEASE(settings);
@@ -214,6 +223,21 @@ void resize_browser(void) {
     if (!controller) return;
     RECT bounds;
     GetClientRect(shell.hwnd, &bounds);
+    if (container && !IsIconic(shell.hwnd)) {
+        // Clip our own parent HWND, never WebView2's private child windows.
+        // Leave a four-DIP top resize strip and the native caption hit targets
+        // exposed, even while the browser has focus or is loading.
+        if (shell.overlay && !shell.fullscreen) {
+            UINT dpi = GetDpiForWindow(shell.hwnd);
+            int edge = IsZoomed(shell.hwnd) ? 0 : MulDiv(4, dpi, 96);
+            HRGN area = CreateRectRgn(0, edge, bounds.right, bounds.bottom);
+            HRGN buttons = CreateRectRgn(bounds.right-MulDiv(142,dpi,96), 0, bounds.right, MulDiv(32,dpi,96));
+            CombineRgn(area, area, buttons, RGN_DIFF);
+            DeleteObject(buttons);
+            if (!SetWindowRgn(container, area, TRUE)) DeleteObject(area);
+        } else SetWindowRgn(container, NULL, TRUE);
+        SetWindowPos(container, NULL, 0, 0, bounds.right, bounds.bottom, SWP_NOZORDER | SWP_NOACTIVATE);
+    }
     controller->lpVtbl->put_Bounds(controller, bounds);
     controller->lpVtbl->put_IsVisible(controller, !IsIconic(shell.hwnd));
 }
@@ -246,7 +270,12 @@ static HRESULT configure(void) {
     CHECK(controller->lpVtbl->get_CoreWebView2(controller, &web));
     ICoreWebView2Controller2 *background = NULL;
     CHECK(QUERY(controller, ICoreWebView2Controller2, background));
-    HRESULT hr = background->lpVtbl->put_DefaultBackgroundColor(background, (COREWEBVIEW2_COLOR){0});
+    COREWEBVIEW2_COLOR color = {0};
+    if (shell.mode == SMOKE && !shell.theme.mica) {
+        BYTE value = shell.theme.dark ? 32 : 243;
+        color = (COREWEBVIEW2_COLOR){255, value, value, value};
+    }
+    HRESULT hr = background->lpVtbl->put_DefaultBackgroundColor(background, color);
     RELEASE(background);
     CHECK(hr);
     if (shell.mode == SMOKE) CHECK(set_scale());
@@ -268,13 +297,30 @@ static HRESULT configure(void) {
     CHECK(web->lpVtbl->add_WebResourceRequested(web, &resource, &token));
     resize_browser();
     // Use File objects, never paths supplied as text by a drag source.
-    return web->lpVtbl->AddScriptToExecuteOnDocumentCreated(web,
+    LPCWSTR hooks =
         L"if (window === top && location.origin === 'https://app.jnl.local') {"
         L" addEventListener('dragover', e => {if(e.dataTransfer.types.includes('Files')) e.preventDefault()}, true);"
         L" addEventListener('drop', e => {const files=Array.from(e.dataTransfer.files);"
         L" if(files.length){e.preventDefault();e.stopImmediatePropagation();"
         L" chrome.webview.postMessageWithAdditionalObjects({v:1,kind:'event',event:'ui.drop',payload:{}},files)}}"
-        L" ,true);}", &scriptReady);
+        L" ,true);}";
+    WCHAR script[4096];
+    wcscpy_s(script, ARRAYSIZE(script), hooks);
+    if (shell.overlay) {
+        // The shared feature marker is stable across CSS module hashes.
+        // The padding is in DIPs. CSS drag regions leave menus and actions live.
+        wcscat_s(script, ARRAYSIZE(script),
+            L"if(window===top) addEventListener('DOMContentLoaded',()=>{"
+            L"const s=document.createElement('style');"
+            L"s.textContent='header > :has(> [data-feature=\"shell.menu\"]),[data-jnl-titlebar]{"
+            L"app-region:drag;padding-right:var(--jnl-caption-inset,144px);min-height:32px}"
+            L"header :is(button,nav,input,select,a,[role=button]){app-region:no-drag}';"
+            L"document.head.append(s);"
+            L"chrome.webview.addEventListener('message',({data:d})=>{if(d.event==='host.themeChanged')"
+            L"document.documentElement.style.setProperty('--jnl-caption-inset',d.payload.fullscreen?'0px':'144px')})"
+            L"});");
+    }
+    return web->lpVtbl->AddScriptToExecuteOnDocumentCreated(web, script, &scriptReady);
 }
 
 HANDLER(created, ICoreWebView2CreateCoreWebView2ControllerCompletedHandler,
@@ -293,7 +339,15 @@ HANDLER(available, ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler,
     if (SUCCEEDED(error) && value) {
         environment = value;
         environment->lpVtbl->AddRef(environment);
-        error = environment->lpVtbl->CreateCoreWebView2Controller(environment, shell.hwnd, &created);
+        if (workspace && shell.integrated) {
+            WNDCLASSW wc = {.lpfnWndProc = DefWindowProcW, .hInstance = GetModuleHandleW(NULL),
+                            .lpszClassName = L"JiGuang.NegativeLab.WebRegion"};
+            if (RegisterClassW(&wc)) container = CreateWindowExW(0, wc.lpszClassName, NULL,
+                WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN, 0, 0, 1, 1, shell.hwnd, NULL, wc.hInstance, NULL);
+            if (!container) error = last_error();
+        }
+        if (SUCCEEDED(error)) error = environment->lpVtbl->CreateCoreWebView2Controller(environment,
+            container ? container : shell.hwnd, &created);
     } else if (SUCCEEDED(error)) error = E_FAIL;
     if (FAILED(error)) fail(localized(IDS_BROWSER), error);
     return S_OK;
@@ -324,6 +378,7 @@ HRESULT start_browser(void) {
         return E_FAIL;
     }
     wcscpy_s(base, ARRAYSIZE(folder) - (base - folder), L"\\ui");
+    workspace = hasUI && shell.mode != SELF_TEST;
     page = shell.mode == SELF_TEST ? ORIGIN L"jnl-bridge-test.html" :
         shell.mode == NORMAL ? ORIGIN L"index.html" :
         hasUI ? ORIGIN L"index.html?mock=1" : ORIGIN L"jnl-bridge-test.html?mock=1";

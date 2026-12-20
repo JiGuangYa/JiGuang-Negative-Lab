@@ -97,6 +97,10 @@ HRESULT capture_window(LPCWSTR path, IStream *preview) {
     else {
         HGDIOBJ prior = SelectObject(dc, bitmap);
         RECT caption = {client.left, 0, client.right, client.top};
+        if (shell.overlay) {
+            caption.left = client.right - 138;
+            caption.bottom = 32;
+        }
         BOOL printed = PrintWindow(shell.hwnd, dc, PW_RENDERFULLCONTENT);
         GdiFlush();
         BOOL child = printed && has_detail(bits, width, client);
