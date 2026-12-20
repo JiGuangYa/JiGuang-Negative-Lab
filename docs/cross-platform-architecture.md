@@ -46,7 +46,10 @@ Swift code that compiles for macOS and Windows.
   Observation, Dispatch, Synchronization and each other. No AppKit, SwiftUI,
   CoreImage, Metal, ImageIO, CryptoKit, UniformTypeIdentifiers, Darwin-only APIs or
   WinSDK. Platform behaviour enters through protocols (`StudioImageEngine`,
-  `StudioPlatformServices`, decoders/encoders) that each app implements.
+  `StudioPlatformServices`, decoders/encoders) that each app implements. The one
+  exception is low-level file-system primitives (exclusive create, atomic rename,
+  file locks, volume checks): they may use `#if canImport(Darwin)` / `#if os(Windows)`
+  (Darwin/Glibc/WinSDK) inside a single `PortableFileSystem.swift` in `JNLStudio`.
 - `JNLApp` (macOS) and `JNLWindowsApp` (Windows) contain only presentation and
   platform adapters. Business rules, validation, defaults, ranges, naming templates,
   persistence formats, undo grouping and queue state machines belong in shared code.
@@ -123,3 +126,26 @@ Swift code that compiles for macOS and Windows.
   Windows feed (`negative-lab-windows`) from the same tag, each Ed25519-signed.
 - `release-preflight.sh` refuses a release unless both platforms were built from the
   tagged commit and the parity check passes.
+
+## Bridge envelope (Windows UI ⇄ Swift host)
+
+Every message is JSON with `v: 1`.
+
+- UI → host request: `{v, kind: "request", id, method, params}`. `id` is a UUID string.
+- host → UI response: `{v, kind: "response", id, ok: true, result}` or
+  `{v, kind: "response", id, ok: false, error: {code, message, details?}}`.
+- host → UI event: `{v, kind: "event", event, payload}` (e.g. `studio.state`,
+  `studio.progress`, `host.themeChanged`, `host.filesDropped`, `host.openRequested`).
+- Pixels: the host posts a WebView2 shared buffer with additional data
+  `{v, kind: "pixels", bufferId, width, height, rowBytes, format: "rgba8" | "rgba16f",
+  colorSpace: "srgb" | "display-p3", purpose, revision}`; the UI releases it after upload.
+  Fallback: `https://pixels.jnl.local/<bufferId>` served by `WebResourceRequested`.
+- Methods are namespaced: `studio.*` (shared `JNLStudioBridge`, identical on every
+  host) and `host.*` (platform shell: file dialogs, reveal in Explorer, open URL, window
+  commands, theme/accent, clipboard). The macOS dev host implements the same `host.*`
+  set with stubs suitable for tests.
+- UI assets are served from the virtual host `https://app.jnl.local/` mapped to
+  `<exe dir>/ui`. The dev transport on macOS is a WebSocket at
+  `ws://127.0.0.1:<port>/bridge` carrying the same envelopes, with pixel frames sent as
+  binary messages: 4-byte little-endian header length, JSON header (the pixels
+  object above), then the raw bytes.
