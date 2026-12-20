@@ -159,9 +159,11 @@ test('empty roll offers an import and only file drags display the drop target', 
     return transfer
   })
   await main.dispatchEvent('dragover', { dataTransfer: files })
-  await expect(drop).toBeVisible()
+  await expect(drop).toHaveCount(1)
+  await expect(feature(page, 'preview.welcome').getByRole('status')).toHaveText('Drop files or folders')
   await main.dispatchEvent('dragleave', { dataTransfer: files })
   await expect(drop).toHaveCount(0)
+  await expect(feature(page, 'preview.welcome')).toHaveText('Import a roll')
 })
 
 test('a failed preview stays recoverable after the error dialog closes', async ({ page }) => {

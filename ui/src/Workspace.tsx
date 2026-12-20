@@ -399,7 +399,7 @@ export function Workspace() {
         {!empty && <Pane label="contact.grid" width={middle} min={154} max={640} change={M}>
           <Contact />
         </Pane>}
-        <Preview />
+        <Preview dropping={dropping} />
         {!empty && inspector && (
           <Pane label="shell.inspector" width={right} min={312} max={458} right change={R}>
             <Inspector />
@@ -408,8 +408,13 @@ export function Workspace() {
       </div>
       {strip && !empty && <Contact strip />}
       {dropping && (
-        <div role="status" className={s.drop}>
-          <div className="floating"><ImageAdd20Regular />{t('shell.drop')}</div>
+        <div className={s.drop}>
+          {!empty && (
+            <div role="status" className="floating">
+              <ImageAdd20Regular />
+              {t('shell.drop')}
+            </div>
+          )}
         </div>
       )}
       <Sheets />

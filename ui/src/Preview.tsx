@@ -34,7 +34,7 @@ import { useSize } from './Library'
 import { analyzeHistogram, Ratio, samplePreview } from './Inspector'
 import { FilmMark } from './design/FilmMark'
 import s from './Preview.module.css'
-export function Preview() {
+export function Preview({ dropping }: { dropping: boolean }) {
   const a = useUI(current),
     offline = useUI((s) => s.state.missingOriginals.includes(s.state.selectedAssetID!)),
     protection = useUI((s) => s.state.protection),
@@ -58,11 +58,14 @@ export function Preview() {
               {protection ? (
                 <>
                   <h1 data-feature="protection.readonly">{t(protection)}</h1>
+                  {dropping && <p role="status">{t('shell.drop')}</p>}
                   {can('protection.recover') && <Action data-feature="protection.recover" primary />}
                 </>
               ) : (
                 <>
-                  <h1 data-feature="preview.welcome">{t('preview.welcome')}</h1>
+                  <h1 data-feature="preview.welcome">
+                    {dropping ? <span role="status">{t('shell.drop')}</span> : t('preview.welcome')}
+                  </h1>
                   <p>{t('welcome')}</p>
                   <Action primary data-feature="shell.import" icon={<ImageAdd20Regular />} disabled={importing || !can('shell.import')}>
                     {t('shell.import')}

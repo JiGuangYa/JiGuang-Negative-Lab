@@ -103,6 +103,7 @@ test('library', async () => {
     })
     const stage = page.locator('main')
     await stage.dispatchEvent('dragover', { dataTransfer })
+    await expect(feature(stage, 'preview.welcome').getByRole('status')).toBeVisible()
     await snap('drop')
     await stage.dispatchEvent('dragleave', { dataTransfer })
     await key('Control+i')
