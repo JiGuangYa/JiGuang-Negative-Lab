@@ -26,6 +26,7 @@ export function B({
   children,
   icon,
   label,
+  title: hint,
   primary = false,
   active,
   ...props
@@ -35,7 +36,7 @@ export function B({
   return (
     <button
       type="button"
-      title={title}
+      data-tip={hint ?? (icon || children ? title : undefined)}
       aria-label={title}
       aria-pressed={active}
       className={primary ? 'primary' : icon && !children ? 'ghost icon' : ''}
@@ -75,11 +76,12 @@ export function Tabs({
       style={{ '--tab': (options.indexOf(value) + 0.5) / options.length } as CSSProperties}
       aria-label={t(label)}
       onKeyDown={(e) => {
-        if (['ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+          e.preventDefault()
           e.stopPropagation()
-          let i =
+          const i =
             (options.indexOf(value) + (e.key === 'ArrowLeft' ? -1 : 1) + options.length) % options.length
-          change(options[i])
+          change(options[e.key === 'Home' ? 0 : e.key === 'End' ? options.length - 1 : i])
         }
       }}
     >
@@ -345,6 +347,7 @@ export function Sheet({
       onKeyDown={(e) => {
         if (
           e.key === 'Enter' &&
+          !e.nativeEvent.isComposing &&
           !e.defaultPrevented &&
           !['BUTTON', 'SELECT'].includes((e.target as HTMLElement).tagName)
         ) {
@@ -363,10 +366,10 @@ export function Sheet({
     document.body,
   )
 }
-export type Position = { x: number; y: number }
+export type Position = { x: number; y: number; trigger?: HTMLElement }
 export const below = (el: HTMLElement) => {
   const { left, bottom } = el.getBoundingClientRect()
-  return { x: left, y: bottom + 4 }
+  return { x: left, y: bottom + 4, trigger: el }
 }
 export function Menu({
   point,
@@ -387,7 +390,8 @@ export function Menu({
       preventScroll: true,
     })
     const outside = (e: Event) => {
-      if (!el.contains(e.target as Node)) close()
+      // The trigger toggles on click. Closing earlier here would reopen it.
+      if (!el.contains(e.target as Node) && !point.trigger?.contains(e.target as Node)) close()
     }
     window.addEventListener('resize', place)
     document.addEventListener('pointerdown', outside, true)
@@ -502,6 +506,7 @@ export function Wheel(
         className={s.wheel}
         onKeyDown={(e) => {
           if (e.key.startsWith('Arrow')) {
+            e.preventDefault()
             e.stopPropagation()
             p.change({
               hueDegrees: (h + (e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0) + 360) % 360,

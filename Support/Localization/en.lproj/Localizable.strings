@@ -481,8 +481,9 @@
 "windows.inspector.develop.stale" = "Flat field changed. Resample to restore suspended corrections.";
 "windows.canvas.dimensions" = "Crop dimensions";
 "windows.app" = "JiGuang Negative Lab";
-"windows.windows" = "Windows preview";
-"windows.notices" = "Uses Microsoft Fluent System Icons (MIT). The demo library lives in memory.";
+"windows.windows" = "Windows";
+"windows.demo" = "Demo";
+"windows.notices" = "Uses Microsoft Fluent System Icons (MIT).";
 "windows.close" = "Close";
 "windows.cancel" = "Cancel";
 "windows.done" = "Done";
@@ -814,3 +815,5 @@
 "windows.studio.crop" = "Drag the edges to crop or drag inside to move. Press Enter to finish or X to rotate.";
 "windows.studio.invalidImport" = "No supported RAW, JPEG, PNG, HEIC or TIFF files found.";
 "windows.studio.unsaved" = "The queue paused because it could not be saved. Resume when the folder is writable.";
+"windows.studio.suggestPreset" = "My development %@";
+"windows.studio.suggestTemplate" = "My %@-frame layout %@";

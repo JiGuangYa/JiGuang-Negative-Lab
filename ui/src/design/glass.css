@@ -500,3 +500,16 @@ progress:indeterminate::-webkit-progress-bar {
     animation: none;
   }
 }
+
+[role='tooltip'].acrylic {
+  pointer-events: none;
+  inset: auto;
+  margin: 0;
+  padding: 6px 10px;
+  max-width: min(360px, 90vw);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font: var(--caption);
+  border-radius: var(--control-radius);
+  animation: appear var(--fast) var(--enter);
+}

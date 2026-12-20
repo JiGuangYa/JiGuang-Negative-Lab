@@ -57,7 +57,7 @@ export function Preview() {
               <FilmMark />
               {protection ? (
                 <>
-                  <h1>{t(protection)}</h1>
+                  <h1 data-feature="protection.readonly">{t(protection)}</h1>
                   {can('protection.recover') && <Action data-feature="protection.recover" primary />}
                 </>
               ) : (
@@ -91,7 +91,7 @@ export function Preview() {
 }
 function Notice() {
   const message = useUI((s) =>
-    s.sheet || s.prompt || s.error || s.imports || s.state.batch ? undefined : s.toast,
+    s.sheet || s.prompt || s.error || s.imports || s.state.batch || (s.state.protection && s.toast === t('studio.readonly')) ? undefined : s.toast,
   )
   return message ? <div role="status" className={'acrylic ' + s.notice}>{message}</div> : null
 }
@@ -539,7 +539,7 @@ function Photo({ a }: { a: FilmAsset }) {
         </div>
         <fieldset className="floating" disabled={!can('contact.favorite')}>
           <Rating data-feature="preview.hud.rating" value={a.rating} change={(rating) => mark({ rating })} />
-          <B data-feature="preview.hud.label" className="ghost" onClick={(e) => open(below(e.currentTarget))}>
+          <B data-feature="preview.hud.label" className="ghost" onClick={(e) => open(popup ? undefined : below(e.currentTarget))}>
             <Dot n={a.colorLabel} />
           </B>
           <B

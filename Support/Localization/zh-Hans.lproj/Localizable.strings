@@ -481,8 +481,9 @@
 "windows.inspector.develop.stale" = "平场已改变，旧取样已暂停，请重新取样。";
 "windows.canvas.dimensions" = "裁剪尺寸";
 "windows.app" = "JiGuang Negative Lab";
-"windows.windows" = "Windows 预览版";
-"windows.notices" = "界面使用微软 Fluent 系统图标（MIT）。演示图库仅存在于内存中。";
+"windows.windows" = "Windows";
+"windows.demo" = "演示版";
+"windows.notices" = "界面使用微软 Fluent 系统图标（MIT）。";
 "windows.close" = "关闭";
 "windows.cancel" = "取消";
 "windows.done" = "完成";
@@ -814,3 +815,5 @@
 "windows.studio.crop" = "拖动四角或四边调整，拖动框内移动；⏎ 完成，X 切换横竖";
 "windows.studio.invalidImport" = "没有找到支持的 RAW、JPEG、PNG、HEIC 或 TIFF 文件。";
 "windows.studio.unsaved" = "导出队列保存失败，已暂停。恢复可写后请点按“继续导出”。";
+"windows.studio.suggestPreset" = "我的显影 %@";
+"windows.studio.suggestTemplate" = "我的 %@ 格布局 %@";

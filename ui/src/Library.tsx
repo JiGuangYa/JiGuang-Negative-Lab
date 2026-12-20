@@ -73,6 +73,13 @@ function Row({
     <div
       key={r?.id ?? id}
       className={s.entry}
+      onKeyDown={(e) => {
+        if ((r || id === 'trash') && e.shiftKey && e.key === 'F10') {
+          e.preventDefault()
+          const { left, bottom } = e.currentTarget.getBoundingClientRect()
+          open({ r, point: { x: left, y: bottom } })
+        }
+      }}
       onContextMenu={(e) => {
         if (r || id === 'trash') {
           e.preventDefault()
@@ -120,27 +127,29 @@ export function Library() {
     previous.current = top
   }, [section, roll])
   const [menu, open] = useState<RollMenu>()
+  const toggle = (next: RollMenu) =>
+    open(next.point.trigger && next.point.trigger === menu?.point.trigger ? undefined : next)
   const r = menu?.r
   return (
     <div ref={pane} className={s.sidebar}>
       <ScrollViewer className={s.list}>
         <h2>{t('library')}</h2>
-        <Row open={open} id="allPhotos" icon={ImageMultiple20} data-feature="library.all" />
-        <Row open={open} id="recentImports" icon={History20} data-feature="library.imports" />
-        <Row open={open} id="recentlyEdited" icon={Options20} data-feature="library.edited" />
-        <Row open={open} id="favorites" icon={Heart20} data-feature="library.favorites" />
+        <Row open={toggle} id="allPhotos" icon={ImageMultiple20} data-feature="library.all" />
+        <Row open={toggle} id="recentImports" icon={History20} data-feature="library.imports" />
+        <Row open={toggle} id="recentlyEdited" icon={Options20} data-feature="library.edited" />
+        <Row open={toggle} id="favorites" icon={Heart20} data-feature="library.favorites" />
         <h2>
           {t('library.roll')}
           <Action data-feature="shell.import" icon={<Add20Regular />} />
         </h2>
         {rolls.map((r) => (
-          <Row open={open} id="roll" icon={VideoClip20} data-feature="library.roll" r={r} key={r.id} />
+          <Row open={toggle} id="roll" icon={VideoClip20} data-feature="library.roll" r={r} key={r.id} />
         ))}
         <h2>{t('smart')}</h2>
-        <Row open={open} id="unconverted" icon={DarkTheme20} data-feature="library.unconverted" />
-        <Row open={open} id="missingOriginals" icon={FolderProhibited20} data-feature="library.missing" />
+        <Row open={toggle} id="unconverted" icon={DarkTheme20} data-feature="library.unconverted" />
+        <Row open={toggle} id="missingOriginals" icon={FolderProhibited20} data-feature="library.missing" />
         <hr />
-        <Row open={open} id="trash" icon={Delete20} data-feature="library.trash" />
+        <Row open={toggle} id="trash" icon={Delete20} data-feature="library.trash" />
       </ScrollViewer>
       <div className={s.bottom}>
         <Action data-feature="shell.settings" icon={<Settings20Regular />} className="ghost">
@@ -334,19 +343,19 @@ export function Contact({ strip = false }: { strip?: boolean }) {
       {!strip && (
         <div className={s.header}>
           <div className="grow cut">
-            <h1 className="cut" title={title}>{title}</h1>
+            <h1 className="cut" data-tip={title}>{title}</h1>
             <small>{t(ids.length === 1 ? 'frame' : 'frames', ids.length)}</small>
           </div>
           <B
             data-feature="contact.filter"
             icon={<Filter20Regular />}
             active={active}
-            onClick={(e) => open({ kind: 'filter', point: below(e.currentTarget) })}
+            onClick={(e) => open(menu?.kind === 'filter' ? undefined : { kind: 'filter', point: below(e.currentTarget) })}
           />
           <B
             data-feature="contact.sort"
             icon={<ArrowSort20Regular />}
-            onClick={(e) => open({ kind: 'sort', point: below(e.currentTarget) })}
+            onClick={(e) => open(menu?.kind === 'sort' ? undefined : { kind: 'sort', point: below(e.currentTarget) })}
           />
         </div>
       )}
@@ -380,7 +389,7 @@ export function Contact({ strip = false }: { strip?: boolean }) {
             return (
               <button
                 type="button"
-                title={a.filename}
+                data-tip={a.filename}
                 aria-label={a.filename}
                 data-feature="contact.select"
                 key={id}
@@ -394,6 +403,14 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                   left: strip ? i * cell : (i % cols) * cell,
                 }}
                 onClick={(e) => choose(e, id)}
+                onKeyDown={(e) => {
+                  if (e.shiftKey && e.key === 'F10') {
+                    e.preventDefault()
+                    if (!selection.includes(id)) void command({ type: 'select', id, mode: 'single' })
+                    const { left, bottom } = e.currentTarget.getBoundingClientRect()
+                    open({ kind: 'photo', point: { x: left, y: bottom }, asset: a })
+                  }
+                }}
                 onContextMenu={(e) => {
                   e.preventDefault()
                   if (!selection.includes(id)) choose(e, id)

@@ -23,6 +23,7 @@ import {
   Dismiss20Regular,
 } from '@fluentui/react-icons'
 import { get, useUI, current, ui, command, client, fail, confirmAction, sheet } from './store'
+import { useTooltips } from './design/Tooltips'
 import { t } from './i18n'
 import { Library, Contact } from './Library'
 import { Inspector, Presets, Ratio } from './Inspector'
@@ -146,7 +147,7 @@ function Toolbar() {
               key={name}
               active={name === menu?.name}
               label={t('menu.' + name)}
-              onClick={(e) => open({ name, point: below(e.currentTarget) })}
+              onClick={(e) => open(name === menu?.name ? undefined : { name, point: below(e.currentTarget) })}
             />
           ))}
         </nav>
@@ -190,7 +191,7 @@ function Toolbar() {
           <B
             label={t('edit.batch')}
             icon={<ChevronDown20Regular />}
-            onClick={(e) => open({ name: 'develop', point: below(e.currentTarget) })}
+            onClick={(e) => open(menu?.point.trigger === e.currentTarget ? undefined : { name: 'develop', point: below(e.currentTarget) })}
           />
         </div>
         <Action
@@ -235,7 +236,7 @@ function Notices() {
   const busy = state.restartBlocked ?? (!!state.batch || activeJobs())
   return (
     <>
-      {state.protection && (
+      {state.protection && state.rolls.length > 0 && (
         <div role="alert" className={s.notice} data-feature="protection.readonly">
           <Warning20Filled className="warn" />
           <span className="warn">{t(state.protection)}</span>
@@ -337,6 +338,7 @@ function Pane({
   )
 }
 export function Workspace() {
+  useTooltips()
   const side = useUI((s) => s.sidebar),
     inspector = useUI((s) => s.inspector),
     strip = useUI((s) => s.state.preferences.showsFilmstrip)

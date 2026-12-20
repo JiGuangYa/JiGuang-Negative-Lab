@@ -156,7 +156,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
       <div className="row">
         <Folder20Regular />
         <strong>{t('export.folder')}</strong>
-        <span className="grow cut" title={displayPath(folder)}>
+        <span className="grow cut" data-tip={displayPath(folder)}>
           {displayPath(folder)}
         </span>
         <B data-feature="export.folder" label={t('browse')} onClick={() => pick('folder', setFolder)} />
@@ -253,8 +253,8 @@ function Queue() {
                 <Clock20Regular />
               )}
               <div className={'stack grow ' + s.detail}>
-                <strong title={j.asset.filename} className="cut">{j.asset.filename}</strong>
-                <small className="cut" title={displayPath(j.destinationURL)}>
+                <strong data-tip={j.asset.filename} className="cut">{j.asset.filename}</strong>
+                <small className="cut" data-tip={displayPath(j.destinationURL)}>
                   {displayPath(j.destinationURL)}
                 </small>
                 <small>
@@ -588,7 +588,7 @@ export function Sheets() {
             <div>
               <h1>{t('app')}</h1>
               <p>
-                {get().state.version} · {t('windows')}
+                {get().state.version} · {t(get().state.enabledCommands ? 'windows' : 'demo')}
               </p>
             </div>
           </div>

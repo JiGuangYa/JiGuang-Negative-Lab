@@ -162,7 +162,11 @@ export function connect(c: Client) {
         message: studioText(p.message),
         confirmLabel: studioText(p.accept),
         cancelLabel: studioText(p.cancel),
-        name: p.initialText,
+        // Names in rename prompts belong to the user, even when they
+        // match a built-in name or a generated suggestion.
+        name: p.initialText && ['studio.savePreset', 'studio.saveTemplate'].some(id => studioText(p.title) === t(id))
+          ? studioText(p.initialText)
+          : p.initialText,
         accept: respond,
         cancel: () => respond(),
       },
