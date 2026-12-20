@@ -56,13 +56,15 @@ git tag -a v0.19.0 -m "JiGuang Negative Lab 0.19.0"
 
 1. 要求 `Build/JiGuang-Negative-Lab-<版本>-macOS.zip` 旁有打包生成的 `.sha256` 且校验通过，核对压缩包内应用与 `Build/JiGuang Negative Lab.app` 的版本、build 和 `VERSION`，验证包内应用的代码签名。
 2. 确认本地 `v<版本>` 标签指向的提交按 `git rev-list --count` 计算出的 build 与成品一致。
-3. 确认钥匙串里的公钥与 `UpdateConfiguration.publicKey` 一致。加 `--check-only` 时到此退出，全程离线。正式发布会重新执行以上核对。
-4. 确认要发布的 build 大于服务器上已发布的 build；
-5. 用 `scripts/update-signing.swift` 签名，用 `plutil` 生成 `update.json`；
-6. 先把 zip 以 `JiGuang-Negative-Lab-<版本>-<build>.zip` 上传，再把 `update.json` 以临时名上传后 `mv` 到正式名字，客户端不会读到指向尚未上传的 zip 的 manifest；
-7. 用 `curl` 核对服务器返回的 build 和 zip 内容。
+3. 确认钥匙串里的公钥与 `UpdateConfiguration.publicKey` 一致。
+4. 要求 `Build/JiGuang-Negative-Lab-<版本>-macOS.dmg` 旁有打包生成的 `.sha256` 且校验通过，只读挂载后确认其中应用的代码目录哈希（CDHash）和 Info.plist 与 zip 里的应用相同。加 `--check-only` 时到此退出，全程离线。正式发布会重新执行以上核对。
+5. 确认要发布的 build 大于服务器上已发布的 build；
+6. 用 `scripts/update-signing.swift` 签名，用 `plutil` 生成 `update.json`；
+7. 上传带版本号和 build 的 zip，以临时名上传磁盘映像并核对服务器上的 SHA-256。传输失败时保留原来的安装包和更新清单，修复后可用同一个 build 重试。
+8. 上传临时清单，先把磁盘映像改名为网站下载按钮指向的 `JiGuang-Negative-Lab.dmg`，再把清单改名为 `update.json`。
+9. 核对服务器返回的 build、zip 内容，以及磁盘映像的 SHA-256 和 `Content-Length`。
 
-默认目标是 `root@64.81.112.34:/var/www/updates/negative-lab/`。nginx 把 `https://apps.jiguang.fun/updates/` 映射到 `/var/www/updates/`（配置副本在 `../jiguang-apps/deploy/nginx/apps.jiguang.fun.conf`）：`update.json` 不缓存，zip 缓存一年，所以 zip 文件名必须带版本号和 build。`UPDATE_SSH_TARGET`、`UPDATE_REMOTE_DIR`（必须位于 `/var/www/updates/` 下）和 `UPDATE_FEED_URL` 可覆盖这三项，例如端到端测试用的 `negative-lab-e2e`：
+默认目标是 `root@64.81.112.34:/var/www/updates/negative-lab/`。nginx 把 `https://apps.jiguang.fun/updates/` 映射到 `/var/www/updates/`（配置副本在 `../jiguang-apps/deploy/nginx/apps.jiguang.fun.conf`）：`update.json` 和固定名字的 `.dmg` 不缓存，zip 缓存一年，所以 zip 文件名必须带版本号和 build。`UPDATE_SSH_TARGET`、`UPDATE_REMOTE_DIR`（必须位于 `/var/www/updates/` 下）和 `UPDATE_FEED_URL` 可覆盖这三项，例如端到端测试用的 `negative-lab-e2e`：
 
 ```bash
 UPDATE_REMOTE_DIR=/var/www/updates/negative-lab-e2e \

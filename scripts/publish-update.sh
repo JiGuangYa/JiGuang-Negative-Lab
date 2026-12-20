@@ -2,7 +2,8 @@
 set -euo pipefail
 
 # Publishes the archive from package-release.sh as the update every installed
-# copy picks up. See docs/auto-update.md.
+# copy picks up, and its disk image as the installer that apps.jiguang.fun's
+# download button serves. See docs/auto-update.md.
 #
 #   ./scripts/publish-update.sh [--check-only] [release-notes.txt]
 #
@@ -65,9 +66,13 @@ zip_path="$project_dir/Build/JiGuang-Negative-Lab-$version-macOS.zip"
 archive_name="JiGuang-Negative-Lab-$version-$build.zip"
 [[ -f "$zip_path" ]] || fail "缺少 ${zip_path:t}；请先运行 ./scripts/package-release.sh"
 [[ -f "$zip_path.sha256" ]] || fail "缺少 ${zip_path:t}.sha256；请使用打包时生成的校验文件"
+disk_image_path="$project_dir/Build/JiGuang-Negative-Lab-$version-macOS.dmg"
+# The website links this fixed name; nginx serves it uncached.
+installer_name="JiGuang-Negative-Lab.dmg"
 
 work_dir=$(mktemp -d /tmp/jnl-publish-update.XXXXXX)
 cleanup() {
+  [[ ! -d "$work_dir/image" ]] || hdiutil detach -quiet "$work_dir/image" 2>/dev/null || true
   [[ ! -d "$work_dir" ]] || find "$work_dir" -depth -delete
 }
 trap cleanup EXIT
@@ -137,12 +142,35 @@ binary="$unpacked_app/Contents/MacOS/$executable"
 LC_ALL=C grep -aFq -- "$embedded_key" "$binary" \
   || fail "${zip_path:t} 的主可执行文件中找不到更新公钥，请核对构建来源并重新打包"
 
+# 4. The disk image holds the very app in the zip: same signed code, same Info.plist.
+[[ -f "$disk_image_path" ]] || fail "缺少 ${disk_image_path:t}；请先运行 ./scripts/package-release.sh"
+[[ -f "$disk_image_path.sha256" ]] || fail "缺少 ${disk_image_path:t}.sha256；请使用打包时生成的校验文件"
+image_checksum="$(<"$disk_image_path.sha256")"
+image_digest=$(/usr/bin/shasum -a 256 "$disk_image_path" | awk '{print $1}')
+[[ "$image_checksum" == "$image_digest *${disk_image_path:t}" || "$image_checksum" == "$image_digest  ${disk_image_path:t}" ]] \
+  || fail "${disk_image_path:t} 与它的 .sha256 不符"
+mkdir "$work_dir/image"
+hdiutil attach -quiet -nobrowse -noautoopen -readonly -mountpoint "$work_dir/image" "$disk_image_path" \
+  || fail "无法挂载 ${disk_image_path:t}"
+image_app="$work_dir/image/$app_name.app"
+cdhash() {
+  codesign -dvvv "$1" 2>&1 | sed -n 's/^CDHash=//p'
+}
+[[ -d "$image_app" ]] && codesign --verify --deep --strict --all-architectures "${requirement[@]}" "$image_app" \
+  || fail "${disk_image_path:t} 里没有签名完整的 $app_name.app"
+zip_cdhash="$(cdhash "$unpacked_app")"
+[[ -n "$zip_cdhash" && "$(cdhash "$image_app")" == "$zip_cdhash" ]] \
+  && cmp -s "$unpacked_plist" "$image_app/Contents/Info.plist" \
+  || fail "${disk_image_path:t} 里的应用与 ${zip_path:t} 里的不是同一份，请重新打包"
+hdiutil detach -quiet "$work_dir/image"
+rmdir "$work_dir/image"
+
 if [[ "$check_only" == true ]]; then
   print "✓ 本地核对通过：$app_name $version (build $build)，未连接服务器或上传"
   exit 0
 fi
 
-# 4. Installed copies only take a higher build.
+# 5. Installed copies only take a higher build.
 published_build=0
 feed_status="$(curl -sS --max-time 20 -o "$work_dir/published.json" -w '%{http_code}' "$feed_url")" \
   || fail "无法读取 $feed_url"
@@ -153,7 +181,7 @@ case "$feed_status" in
 esac
 (( build > published_build )) || fail "build $build 不比已发布的 build $published_build 新"
 
-# 5. The manifest, written by plutil so every value is escaped correctly.
+# 6. The manifest, written by plutil so every value is escaped correctly.
 signature="$(xcrun swift "$signing_script" sign "$zip_path")"
 manifest="$work_dir/update.json"
 plutil -create xml1 "$manifest"
@@ -168,21 +196,33 @@ if [[ -n "$notes_file" ]]; then
 fi
 plutil -convert json -r "$manifest"
 
-# 6. The archive goes up first and update.json is renamed into place, so no
+# 7. The archive goes up first and update.json is renamed into place, so no
 # client ever sees a manifest whose archive isn't there yet.
 ssh -o BatchMode=yes "$ssh_target" "mkdir -p '$remote_dir'"
 scp -q -o BatchMode=yes "$zip_path" "$ssh_target:$remote_dir/$archive_name"
+# An interrupted installer upload must leave the old feed in place. The same
+# build cannot be published twice, so check the staged image before either rename.
+scp -q -o BatchMode=yes "$disk_image_path" "$ssh_target:$remote_dir/.$installer_name.tmp"
+staged_digest="$(ssh -o BatchMode=yes "$ssh_target" "sha256sum '$remote_dir/.$installer_name.tmp'" | awk '{print $1}')"
+[[ "$staged_digest" == "$image_digest" ]] || fail "SHA-256 mismatch for $installer_name"
 scp -q -o BatchMode=yes "$manifest" "$ssh_target:$remote_dir/.update.json.tmp"
 ssh -o BatchMode=yes "$ssh_target" \
-  "cd '$remote_dir' && chmod 644 '$archive_name' .update.json.tmp && mv -f .update.json.tmp update.json"
+  "cd '$remote_dir' && chmod 644 '$archive_name' '.$installer_name.tmp' .update.json.tmp && mv -f '.$installer_name.tmp' '$installer_name' && mv -f .update.json.tmp update.json"
 
-# 7. What the server now serves must be this build and these exact bytes.
+# 8. What the server now serves must be this build and these exact bytes.
 served_build="$(curl -fsS --max-time 20 "$feed_url" | plutil -extract build raw -o - -)"
 archive_url="${feed_url%/*}/$archive_name"
 curl -fsS --max-time 120 "$archive_url" -o "$work_dir/served.zip"
 [[ "$served_build" == "$build" ]] && cmp -s "$zip_path" "$work_dir/served.zip" \
   || fail "服务器没有正确提供 build $build"
 
+installer_url="${feed_url%/*}/$installer_name"
+served_digest="$(ssh -o BatchMode=yes "$ssh_target" "sha256sum '$remote_dir/$installer_name'" | awk '{print $1}')"
+served_length="$(curl -fsSI --max-time 20 "$installer_url" | tr -d '\r' | awk 'tolower($1) == "content-length:" {print $2}')"
+[[ "$served_digest" == "$image_digest" && "$served_length" == "$(stat -f %z "$disk_image_path")" ]] \
+  || fail "服务器没有正确提供 $installer_name"
+
 print "✓ 已发布 $app_name $version (build $build)"
 print "  $feed_url"
 print "  $archive_url"
+print "  $installer_url"

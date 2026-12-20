@@ -71,11 +71,41 @@ gate mandatory; the old `--with-public-fixtures` and `--require-tag` spellings
 remain accepted but are redundant. Release-weakening `--metadata-only` and
 `--allow-dirty` are rejected. After packaging, it extracts the archive again,
 checks the strict signature and exact version/build metadata, and writes a
-separate `.sha256` file:
+separate `.sha256` file. It then wraps the same signed app in the installer disk
+image `Build/JiGuang-Negative-Lab-<version>-macOS.dmg`, with its own `.sha256`:
 
 ```bash
 ./scripts/package-release.sh
 ```
+
+## Installer disk image
+
+`scripts/make-dmg.sh <App.app> <output.dmg>` copies the finished app unchanged
+into a compressed disk image together with an `Applications` link and
+`安装说明.rtf` (installation, the first-launch “仍要打开” step, updates and
+uninstalling, in Chinese and English, generated from
+`packaging/dmg/install-guide.html` with the app's version, build and minimum
+macOS). The window shows the app, an arrow and the Applications folder on a
+background that tells people to drag it across. It then mounts the image
+read-only and checks the app's build and strict signature, the link, the guide
+and the layout. It needs no Finder and no network, so it runs anywhere
+`package-release.sh` does.
+
+The window layout lives in `packaging/dmg/`: `layout.json` (window size, icon
+size and positions), `background.tiff` (1× and 2×) and `DS_Store`, the Finder
+layout file copied into every image. Regenerate the last two only after
+changing the app name, the background or `layout.json`:
+
+```bash
+./scripts/dmg-layout.sh "Build/JiGuang Negative Lab.app"
+```
+
+Only Finder can create the reference to the background picture, so this one
+step mounts a scratch image and has Finder set the picture (the first run asks
+for permission to control Finder). `scripts/dmg-ds-store.py` then writes
+everything else from `layout.json`, so the window does not depend on the
+recording Mac's Finder settings. Check the result by opening a new disk image
+in Finder, in both Light and Dark Mode, before committing it.
 
 Before signing, `build-app.sh` writes the full Git commit SHA into
 `JNLSourceCommit` in the generated app's Info.plist. A local build also gets
@@ -111,9 +141,11 @@ move after packaging. If the SHA is missing or different, or `JNLSourceDirty`
 is present, repackage from a clean checkout of the tagged commit with the
 updated build script.
 
-The last local check compares the login keychain's Ed25519 public key with
+The next local check compares the login keychain's Ed25519 public key with
 `UpdateConfiguration.publicKey` and looks for that exact literal in the
-archived app's main executable. Check-only mode stops here without contacting
+archived app's main executable. The last one requires the disk image and its
+matching `.sha256`, mounts the image read-only and confirms that its app has
+the same code directory hash and Info.plist as the app in the zip. Check-only mode stops here without contacting
 the server, signing an archive, uploading files or changing the website repository.
 To publish the reviewed update, run the command without the flag.
 
@@ -124,8 +156,11 @@ To publish the reviewed update, run the command without the flag.
 This repeats all local checks and requires a higher build than the published
 one. It then signs the zip, uploads it as
 `JiGuang-Negative-Lab-<version>-<build>.zip` to
-`root@64.81.112.34:/var/www/updates/negative-lab/`, renames `update.json` into
-place and checks what the server serves. Publishing there is independent of the
+`root@64.81.112.34:/var/www/updates/negative-lab/` and verifies the SHA-256 of
+the staged disk image. After both uploads succeed, it renames the image to
+`JiGuang-Negative-Lab.dmg` for the website, then renames the manifest to
+`update.json`. It checks the served build, zip contents, installer SHA-256 and
+Content-Length. Publishing there is independent of the
 GitHub Release. How updates install, testing against another feed and backing
 up the signing key are in [Automatic updates](auto-update.md).
 
@@ -197,12 +232,14 @@ the local annotated object. Use this order:
      --verify-tag \
      --title "JiGuang Negative Lab $version" \
      --notes-file /absolute/path/to/reviewed-release-notes.md \
+     "Build/JiGuang-Negative-Lab-$version-macOS.dmg" \
+     "Build/JiGuang-Negative-Lab-$version-macOS.dmg.sha256" \
      "Build/JiGuang-Negative-Lab-$version-macOS.zip" \
      "Build/JiGuang-Negative-Lab-$version-macOS.zip.sha256"
    ```
 
 4. Confirm the draft is queryable, still draft, points at the reviewed tag and
-   already contains the macOS zip and its checksum:
+   already contains the macOS disk image, the macOS zip and their checksums:
 
    ```bash
    gh release view "v$version" --json isDraft,targetCommitish,assets

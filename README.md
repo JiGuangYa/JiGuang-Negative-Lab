@@ -106,9 +106,9 @@ open "Build/JiGuang Negative Lab.app"
 ./scripts/publish-update.sh [release-notes.txt]
 ```
 
-`package-release.sh` 自动强制公开样片、annotated tag、完整预检与独立 SHA-256 文件。`--allow-dirty` 只是本地诊断的显式逃生口，不应用于正式发布。完整策略见 [发布与 macOS CI](docs/releasing.md)。
+`package-release.sh` 自动强制公开样片、annotated tag、完整预检与独立 SHA-256 文件，并生成 zip 和安装用的 `.dmg`：打开后把应用拖到 Applications 即可安装，里面附《安装说明》（做法见 [发布与 macOS CI](docs/releasing.md#installer-disk-image)）。`--allow-dirty` 只是本地诊断的显式逃生口，不应用于正式发布。完整策略见 [发布与 macOS CI](docs/releasing.md)。
 
-`CFBundleVersion` 由 `build-app.sh` 按 `git rev-list --count HEAD` 写入，只增不减，自动更新据此判断新旧；版本号仍以 `VERSION` 为准。`publish-update.sh` 把打好的包签名并上传到更新服务器，已安装的副本随后自动更新；步骤、签名密钥与备份见 [自动更新](docs/auto-update.md)。
+`CFBundleVersion` 由 `build-app.sh` 按 `git rev-list --count HEAD` 写入，只增不减，自动更新据此判断新旧；版本号仍以 `VERSION` 为准。`publish-update.sh` 把打好的包签名并上传到更新服务器，已安装的副本随后自动更新，并把 `.dmg` 放到 apps.jiguang.fun 下载按钮指向的固定地址；步骤、签名密钥与备份见 [自动更新](docs/auto-update.md)。
 
 发布诊断不依赖私人底片。下载固定版本与哈希的 CC0 紧凑样片后，`test-core.sh` 会默认使用真实 Kodak Ektar 100 负片扫描：
 
