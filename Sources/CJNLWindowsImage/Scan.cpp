@@ -1,4 +1,5 @@
 #include "WIC.hpp"
+#define CMS_NO_REGISTER_KEYWORD
 #include <lcms2.h>
 
 namespace {

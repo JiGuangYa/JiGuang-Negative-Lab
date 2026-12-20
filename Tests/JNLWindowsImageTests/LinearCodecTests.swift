@@ -1,0 +1,57 @@
+import Foundation
+import JNLCore
+import JNLRender
+import JNLStudio
+import JNLWindowsImage
+import Testing
+
+@Suite("Linear Windows image codecs")
+struct LinearCodecTests {
+    @Test(arguments: ExportColorSpace.allCases)
+    func roundTrip(_ gamut: ExportColorSpace) throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let input = try LinearImage(width: 307, height: 193, pixels: (0..<(307*193)).map { i in
+            SIMD4<Float>(0.11 + Float(i % 307) / 900, 0.27, 0.16 + Float(i / 307) / 850, 1)
+        })
+        let request = RenderRequest(source: input, isConverted: false)
+        let metadata = try JSONDecoder().decode(ExportMetadata.self, from: Data(
+            #"{"title":"玻璃 & <film>","rating":4,"colorLabel":1,"filmStock":"Gold","rollName":"First"}"#.utf8))
+        for (ext, bits) in [("png", 16), ("png", 8), ("tif", 16), ("tif", 8), ("jpg", 8)] {
+            let url = folder.appendingPathComponent("底片-\(bits).\(ext)")
+            let recipe = ExportRecipe(format: ext == "jpg" ? .jpeg : .tiff,
+                                      bitDepth: bits == 16 ? .sixteen : .eight, colorSpace: gamut)
+            let written = try ext == "png"
+                ? WindowsImageEncoder.png(request, to: url, bitDepth: recipe.bitDepth, colorSpace: gamut, metadata: metadata)
+                : WindowsImageEncoder.export(request, to: url, recipe: recipe, metadata: metadata)
+            #expect(written)
+            let packet = try Data(contentsOf: url)
+            #expect(packet.range(of: Data("玻璃 &amp; &lt;film&gt;".utf8)) != nil)
+            let (decoded, tags) = try WindowsImageDecoder.decode(url: url, maxDimension: nil)
+            #expect(tags == (try WindowsImageDecoder.metadata(for: url)))
+            #expect(decoded.width == 307 && decoded.height == 193)
+            #expect(decoded.infrared == nil)
+            let difference = abs(decoded.pixels[0].x - input.pixels[0].x)
+            #expect(difference < (bits == 16 ? 0.0003 : ext == "jpg" ? 0.02 : 0.005), "\(ext) \(bits) \(gamut)")
+            if bits == 16 { #expect(decoded.pixels[0] != decoded.pixels[1]) }
+            let (small, native) = try WindowsImageDecoder.decode(url: url, maxDimension: 100)
+            #expect(small.width == 100 && small.height == 63)
+            #expect(native == tags)
+        }
+        let url = folder.appendingPathComponent("no-tags.tif")
+        var recipe = ExportRecipe.archivalTIFF
+        recipe.embedsMetadata = false
+        recipe.maxLongEdge = 256
+        try WindowsImageEncoder.export(request, to: url, recipe: recipe, metadata: metadata)
+        #expect(try WindowsImageDecoder.metadata(for: url).pixelWidth == 256)
+        #expect(try Data(contentsOf: url).range(of: Data("xmp:Rating".utf8)) == nil)
+    }
+
+    @Test func invalidRaw() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).CR3")
+        try Data([1, 2, 3]).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(throws: CameraDecodeError.self) { try WindowsImageDecoder.decode(url: url, maxDimension: nil) }
+    }
+}
