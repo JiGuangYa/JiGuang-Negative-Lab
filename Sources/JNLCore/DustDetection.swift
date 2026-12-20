@@ -613,3 +613,20 @@ public enum DustDetector {
         return (0..<maximum).map { values[min(values.count - 1, Int(Double($0) * step))] }
     }
 }
+
+/// Dust found by a renderer's dust detection, with heal sources already chosen.
+/// Infrared finds are applied; visible-light finds are proposals. Shared by the
+/// macOS pipeline and the portable renderer so both report the same type.
+public struct DustDetectionResult: Sendable {
+    public var spots: [HealSpot]
+    public var channel: DustDetectionChannel
+    /// The file has an infrared channel, but it shows the picture (silver
+    /// black-and-white film), so the visible-light search was used.
+    public var infraredShowsPicture: Bool
+
+    public init(spots: [HealSpot], channel: DustDetectionChannel, infraredShowsPicture: Bool = false) {
+        self.spots = spots
+        self.channel = channel
+        self.infraredShowsPicture = infraredShowsPicture
+    }
+}

@@ -120,26 +120,6 @@ package struct StudioDetailRegion<Image: Sendable>: Sendable {
     }
 }
 
-/// Dust found by `ImagePipeline.detectDust`, with sources already chosen.
-/// Infrared finds are applied; visible-light finds are proposals.
-package struct DustDetectionResult: Sendable {
-    package var spots: [HealSpot]
-    package var channel: DustDetectionChannel
-    /// The file has an infrared channel, but it shows the picture (silver
-    /// black-and-white film), so the visible-light search was used.
-    package var infraredShowsPicture = false
-
-    package init(
-        spots: [HealSpot],
-        channel: DustDetectionChannel,
-        infraredShowsPicture: Bool = false
-    ) {
-        self.spots = spots
-        self.channel = channel
-        self.infraredShowsPicture = infraredShowsPicture
-    }
-}
-
 package struct StudioThumbnail<Image: Sendable>: Sendable {
     package var image: Image
     package var analysis: FilmAnalysis?

@@ -260,8 +260,3 @@ extension Renderer {
 
 }
 
-public struct DustDetectionResult: Sendable {
-    public let spots: [HealSpot]
-    public let channel: DustDetectionChannel
-    public let infraredShowsPicture: Bool
-}

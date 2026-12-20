@@ -17,7 +17,7 @@ try {
 #define JNL_NUMBERS $($version.Replace('.', ',')),$build
 "@ | Set-Content "$out/version.h" -Encoding ascii
     # Compile just the native dialog keys from the shared string tables.
-    $keys = Get-Content ../../Sources/CJNLWindowsShell/Text.h | ForEach-Object {
+    $keys = Get-Content -Encoding utf8 ../../Sources/CJNLWindowsShell/Text.h | ForEach-Object {
         if ($_ -match '^#define IDS_(\w+) ') { $Matches[1] }
     }
     $languages = @{ en = '9, 1'; 'zh-Hans' = '4, 2' }
@@ -26,7 +26,7 @@ try {
         'STRINGTABLE'
         'BEGIN'
         $translations = @{}
-        foreach ($line in Get-Content "../../Support/Localization/$language.lproj/Localizable.strings") {
+        foreach ($line in Get-Content -Encoding utf8 "../../Support/Localization/$language.lproj/Localizable.strings") {
             if ($line -match '^"windows\.shell\.(\w+)"\s*=\s*(".*");$') {
                 $translations[$Matches[1]] = $Matches[2]
             }

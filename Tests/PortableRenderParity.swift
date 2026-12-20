@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import JNLCore
 import JNLRender
+import JNLStudio
 
 @main
 struct PortableParity {

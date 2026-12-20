@@ -32,7 +32,7 @@ extension ImagePipeline {
             nativePixelWidth: pixels.width, nativePixelHeight: pixels.height)
         var source = try applyingFlatFieldIfCompatible(
             to: decoded, profile: scenario.flatFieldProfile, captureSignature: nil)
-        if let crop = asset.sourceCrop, let rect = Self.frameRect(crop, in: source.image.extent) {
+        if let crop = asset.sourceCrop, let rect = StudioGeometry.frameRect(crop, in: source.image.extent) {
             source.image = source.image.cropped(to: rect).transformed(
                 by: .init(translationX: -rect.minX, y: -rect.minY))
         }
