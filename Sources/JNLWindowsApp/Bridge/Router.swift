@@ -86,6 +86,8 @@ public enum Router {
 
 public struct PixelFrame {
     public let id = UUID().uuidString
+    public let purpose: String
+    public let revision: Int
     public let data: Data
     public let metadata: Object
 
@@ -97,8 +99,33 @@ public struct PixelFrame {
             throw BridgeError("invalid_pixels", "Invalid pixel format or dimensions.")
         }
         self.data = data
+        self.purpose = purpose
+        self.revision = revision
         metadata = ["v": 1, "kind": "pixels", "bufferId": id, "width": width,
                     "height": height, "rowBytes": rowBytes, "format": format,
                     "colorSpace": colorSpace, "purpose": purpose, "revision": revision]
+    }
+}
+
+// The UI has one outstanding revision per purpose. It ignores older
+// metadata without fetching the URL. Retire those bytes here so a sequence
+// of cancelled slider previews cannot block every subsequent transfer.
+public struct PixelTransfers {
+    private var pending: [String: PixelFrame] = [:]
+    public init() {}
+    public var isEmpty: Bool { pending.isEmpty }
+
+    public mutating func register(_ frame: PixelFrame) throws {
+        pending = pending.filter {
+            $0.value.purpose != frame.purpose || $0.value.revision >= frame.revision
+        }
+        guard pending.count < 8 else {
+            throw BridgeError("busy", "Too many pending pixel transfers.")
+        }
+        pending[frame.id] = frame
+    }
+
+    public mutating func take(_ id: String) -> Data? {
+        pending.removeValue(forKey: id)?.data
     }
 }

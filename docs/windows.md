@@ -137,8 +137,9 @@ returns. In `sharedbufferreceived`, read `additionalData` for the versioned
 pixels object and release the JS view with `chrome.webview.releaseBuffer`
 after upload. Without shared-buffer support the identical metadata arrives
 as ordinary JSON. Fetch `https://pixels.jnl.local/<bufferId>` once. The host
-serves raw bytes with no-store and app-only CORS, retires each ID on read,
-bounds pending transfers and drops unread frames on navigation.
+serves raw bytes with no-store and app-only CORS. It retires each ID on read,
+discards older revisions for the same purpose and clears outstanding frames
+on navigation. The maximum is eight pending URLs per WebView.
 
 ## CI, artifacts and limitations
 

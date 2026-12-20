@@ -44,3 +44,27 @@ private func request(_ method: String, version: String = "1") -> Object? {
                        format: "rgba8", colorSpace: "srgb", purpose: "test", revision: 1)
     }
 }
+
+@Test func retiresSupersededPixelURLsAndConsumesEachOnce() throws {
+    func make(_ revision: Int, _ purpose: String = "preview") throws -> PixelFrame {
+        try PixelFrame(data: Data(repeating: UInt8(revision), count: 4), width: 1, height: 1,
+                       rowBytes: 4, format: "rgba8", colorSpace: "srgb", purpose: purpose, revision: revision)
+    }
+    var transfers = PixelTransfers()
+    let other = try make(1, "histogram")
+    try transfers.register(other)
+    var frame = try make(0)
+    try transfers.register(frame)
+    for revision in 1...20 {
+        let previous = frame
+        frame = try make(revision)
+        try transfers.register(frame)
+        #expect(transfers.take(previous.id) == nil)
+    }
+    #expect(transfers.take(frame.id) == frame.data)
+    #expect(transfers.take(frame.id) == nil)
+    #expect(transfers.take(other.id) == other.data)
+    #expect(transfers.isEmpty)
+    for i in 1...8 { try transfers.register(make(i, "panel-\(i)")) }
+    #expect(throws: BridgeError.self) { try transfers.register(make(1)) }
+}

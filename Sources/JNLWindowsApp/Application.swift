@@ -26,10 +26,13 @@ private final class SharedBuffer {
 final class WindowsHost {
     private var pending: [String] = []
     private var ready = false
-    private var fallback: [String: Data] = [:]
+    private var fallback = PixelTransfers()
     private let mode: Int32
     private var runtime = ""
     private var version = ""
+    // Runtime and controller capabilities are known before the first request.
+    private lazy var studio: any StudioBridgeEndpoint = BootstrapEndpoint(
+        version: version, runtime: runtime, sharedBuffers: jnl_can_share() != 0)
     private var diagnostic = false
     private var completed = false
     private(set) var report: Object = [:]
@@ -52,11 +55,9 @@ final class WindowsHost {
                 try check(jnl_buffer_post(buffer.handle, metadata.wide), "PostSharedBufferToScript")
             }
         } else {
-            // Bound unread frames even when the renderer stops fetching.
-            guard fallback.count < 8 else { throw BridgeError("busy", "Too many pending pixel transfers.") }
-            fallback[frame.id] = frame.data
+            try fallback.register(frame)
             do { try post(frame.metadata) }
-            catch { fallback[frame.id] = nil; throw error }
+            catch { _ = fallback.take(frame.id); throw error }
         }
     }
 
@@ -110,11 +111,10 @@ final class WindowsHost {
                 report["page"] = text
             case "reset":
                 ready = false
-                fallback.removeAll()
+                fallback = PixelTransfers()
             case "message":
                 var incoming: (String, Object)?
-                let response = Router.route(text, studio: BootstrapEndpoint(version: version, runtime: runtime,
-                    sharedBuffers: jnl_can_share() != 0), host: hostCall, event: { incoming = ($0, $1) })
+                let response = Router.route(text, studio: studio, host: hostCall, event: { incoming = ($0, $1) })
                 if let response { try post(response) }
                 if let (name, payload) = incoming { try handleEvent(name, payload) }
             case "open":
@@ -126,7 +126,7 @@ final class WindowsHost {
             case "close": try send(event: "host.closeRequested", payload: [:])
             case "theme": try send(event: "host.themeChanged", payload: themeInfo())
             case "pixel":
-                let hr = fallback.removeValue(forKey: text)?.withUnsafeBytes {
+                let hr = fallback.take(text)?.withUnsafeBytes {
                     jnl_pixel_response(request, $0.baseAddress, $0.count)
                 } ?? jnl_pixel_response(request, nil, 0)
                 try check(hr, "CreateWebResourceResponse")
