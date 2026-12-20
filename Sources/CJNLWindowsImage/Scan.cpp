@@ -192,6 +192,21 @@ struct Decoder {
             CHECK(converter.As(&source));
         }
 
+        // Untagged sRGB and the linear output have identical primaries.
+        // Tabulate the actual Little CMS transform at *every* input code
+        // once. Never separate channels for an embedded ICC or Adobe RGB.
+        const float *curve = nullptr;
+        if (icc.empty() && !adobe && size_t(w)*h > 65536) {
+            static const auto table = [&] {
+                std::vector<USHORT> ramp(65536*4);
+                for (UINT i = 0; i < 65536; ++i)
+                    ramp[4*i] = ramp[4*i+1] = ramp[4*i+2] = USHORT(i);
+                std::vector<float> values(65536*4);
+                cmsDoTransform(transform.get(), ramp.data(), values.data(), 65536);
+                return values;
+            }();
+            curve = table.data();
+        }
         UINT rows = std::min(h, std::max(1u, (1u<<18)/w));
         std::vector<USHORT> rgba(size_t(rows)*w*4);
         std::vector<float> linear(size_t(rows)*w*4);
@@ -215,13 +230,15 @@ struct Decoder {
                 }
             }
             if (gray) for (UINT i=0; i<count; ++i) mono[i] = rgba[i*4];
-            cmsDoTransform(transform.get(), gray ? mono.data() : rgba.data(), linear.data(), count);
+            if (!curve) cmsDoTransform(transform.get(), gray ? mono.data() : rgba.data(), linear.data(), count);
             for (UINT i = 0; i < count; ++i) {
                 UINT x = i%w, y = top+i/w;
                 if (s.orientation == 2 || s.orientation == 3 || s.orientation == 7 || s.orientation == 8) x = w-1-x;
                 if (s.orientation == 3 || s.orientation == 4 || s.orientation == 6 || s.orientation == 7) y = h-1-y;
                 size_t j = s.orientation >= 5 ? size_t(x)*h+y : size_t(y)*w+x;
-                memcpy(out+4*j, linear.data()+4*i, 3*sizeof(float));
+                if (curve) {
+                    for (unsigned c = 0; c < 3; ++c) out[4*j+c] = curve[4*rgba[4*i+c]+c];
+                } else memcpy(out+4*j, linear.data()+4*i, 3*sizeof(float));
                 out[4*j+3] = 1;
                 if (ir) ir[j] = rgba[4*i+3]/65535.f;
             }
