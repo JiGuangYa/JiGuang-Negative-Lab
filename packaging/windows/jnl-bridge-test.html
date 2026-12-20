@@ -54,7 +54,11 @@ function verify(key, condition, description) {
   document.getElementById(key).textContent = description
   checks[key] = true
   if (Object.keys(checks).length === Object.keys(labels).length) {
-    footer.textContent = 'WebView2  /  ' + navigator.userAgent.match(/Edg\/[^ ]+/)?.[0] + '  ·  ' + devicePixelRatio*100 + '%'
+    const describe = () => {
+      footer.textContent = 'WebView2  /  ' + navigator.userAgent.match(/Edg\/[^ ]+/)?.[0] + '  ·  ' + Math.round(devicePixelRatio*100) + '%'
+    }
+    describe()
+    window.addEventListener('resize', describe)
     send('ui.testPassed', checks)
   }
 }
