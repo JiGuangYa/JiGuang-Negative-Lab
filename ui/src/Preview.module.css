@@ -46,10 +46,10 @@
   width: min(340px, 85%);
   color: var(--text);
 }
-.empty p {
-  color: var(--dim);
+.empty button:global(.primary) {
+  padding-inline: 20px;
 }
-.empty svg {
+.empty > svg {
   font-size: 44px;
 }
 .top,
@@ -112,9 +112,6 @@
 .hud button:not(:has(svg)) {
   padding: 2px 7px;
 }
-.hud button[aria-label*='★'] {
-  width: 20px;
-}
 .hud input[type='range'] {
   width: 62px;
 }
@@ -127,8 +124,14 @@
 }
 @container (max-width:738px) {
   .hud .tools {
-    position: absolute;
-    bottom: 48px;
+    order: -1;
+  }
+  .hud::after {
+    content: '';
+    order: -1;
+    width: 100%;
+    height: 0;
+    margin-top: -8px;
   }
   .hud {
     bottom: 12px;
@@ -136,8 +139,8 @@
 }
 
 @container (max-width:525px) {
-  .hud input {
-    display: none;
+  .hud input[type='range'] {
+    width: 48px;
   }
   .hud button:has(svg) {
     width: 24px;
@@ -147,7 +150,10 @@
   .hud {
     bottom: 6px;
   }
-  .hud > fieldset {
+  .hud .tools {
+    order: 0;
+  }
+  .hud::after {
     display: none;
   }
   .top {
@@ -183,7 +189,7 @@
 .hud fieldset button:has(svg) {
   width: 22px;
 }
-.hud fieldset button:last-child {
+.hud fieldset > button:last-child {
   width: 32px;
 }
 .hud fieldset {
@@ -196,5 +202,39 @@
   from {
     opacity: 0;
     transform: translateY(8px) scale(0.95);
+  }
+}
+:global([data-theme='dark']) .stage [data-luma='bright'],
+:global([data-theme='light']) .stage [data-luma='dark'] {
+  background-color: var(--glass-contrast);
+}
+:global(body:has(input[type='range']:active)) .stage :global(.floating) {
+  backdrop-filter: none;
+  background: var(--glass-solid);
+}
+.viewport:active[style*='grab'] {
+  cursor: grabbing !important;
+}
+.hud .tools button:enabled:hover {
+  transform: translateY(-1px);
+}
+.hud .tools button {
+  transition:
+    transform var(--fast) var(--spring),
+    background-color var(--fast);
+}
+.hud > div,
+.hud > fieldset {
+  flex: none;
+}
+.hud input[type='range'] {
+  margin-inline: 4px;
+}
+.top > div {
+  border-radius: var(--card-radius);
+}
+@container (max-height:560px) {
+  .hud {
+    bottom: 6px;
   }
 }

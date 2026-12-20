@@ -23,10 +23,11 @@
   margin-right: 8px;
 }
 .bar nav {
+  flex: none;
   gap: 0;
 }
 .bar nav button {
-  padding: 4px 9px;
+  padding: 4px 8px;
 }
 .bar i {
   height: 16px;
@@ -36,7 +37,7 @@
   flex: none;
 }
 .bar .drag {
-  min-width: 64px;
+  min-width: 52px;
   height: 100%;
 }
 .bar button {
@@ -46,8 +47,8 @@
   position: relative;
   display: flex;
   align-items: center;
-  width: clamp(132px, 18vw, 360px);
-  min-width: 100px;
+  width: clamp(132px, 17vw, 360px);
+  min-width: 92px;
 }
 .search > svg {
   position: absolute;
@@ -180,7 +181,7 @@
   font-size: 24px;
   border: 2px dashed var(--accent);
 }
-@media (max-width: 1350px) {
+@media (max-width: 1380px) {
   .bar > button span,
   .convert span {
     display: none;
@@ -210,4 +211,27 @@
   .bar .search {
     min-width: 64px;
   }
+}
+@media (max-width: 1030px) {
+  .bar > button:global(.icon),
+  .bar .badge button {
+    width: 28px;
+    padding: 3px;
+  }
+  .bar .search {
+    min-width: 48px;
+  }
+  .bar nav button {
+    padding-inline: 3px;
+  }
+  .bar img {
+    margin-right: 2px;
+  }
+}
+.bar button:global(.ghost)[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--hover);
+}
+.bar nav button[aria-pressed='true'] {
+  color: var(--text);
 }

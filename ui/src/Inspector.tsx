@@ -48,10 +48,12 @@ export function analyzeHistogram(canvas: HTMLCanvasElement) {
   mini.height = 128
   const ctx = mini.getContext('2d')!
   ctx.drawImage(canvas, 0, 0, 192, 128)
-  const pixels = ctx.getImageData(0, 0, 192, 128).data
+  const sample = ctx.getImageData(0, 0, 192, 128)
+  const pixels = sample.data
   channels = Array.from({ length: 3 }, () => Array(128).fill(0))
   for (let i = 0; i < pixels.length; i += 4) for (let c = 0; c < 3; c++) channels[c][pixels[i + c] >> 1]++
   histogram.dispatchEvent(new Event('draw'))
+  return sample
 }
 function Histogram() {
   const ref = useRef<HTMLCanvasElement>(null)

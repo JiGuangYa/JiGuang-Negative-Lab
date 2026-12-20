@@ -142,6 +142,12 @@ export function Pick<T extends string>(
     <span className={s.comboBox}>
       <select
         className={s.combo}
+        onKeyDown={(event) => {
+          // The customizable picker dispatches keys from its focused option.
+          // Keep Escape, arrow navigation and type-ahead inside that layer.
+          if (event.target instanceof HTMLOptionElement || event.currentTarget.matches(':open'))
+            event.stopPropagation()
+        }}
         data-feature={p['data-feature']}
         aria-label={label}
         disabled={p.disabled}
@@ -427,6 +433,16 @@ export function Menu({
     </div>,
     document.body,
   )
+}
+// A dismissible, anchored hint. Do not steal focus from its target.
+export function TeachingTip({ children }: { children: ReactNode }) {
+  const [shown, show] = useState(true)
+  return shown ? (
+    <aside role="note" className={'acrylic ' + s.tip}>
+      <p>{children}</p>
+      <B icon={<Dismiss20Regular />} label={t('close')} onClick={() => show(false)} />
+    </aside>
+  ) : null
 }
 export function Badge({ children }: { children: ReactNode }) {
   return <span className={s.badge}>{children}</span>

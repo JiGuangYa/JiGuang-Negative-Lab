@@ -1,12 +1,14 @@
 import { ScrollViewer } from './design/ScrollViewer'
 import { upload } from './bridge/client'
-import { useEffect, useRef, useState, memo, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, memo, type MouseEvent } from 'react'
 import {
   bundleIcon,
   CheckmarkCircle16Filled,
   Star16Filled,
   Settings20Regular,
   Keyboard20Regular,
+  ChevronLeft20Regular,
+  ChevronRight20Regular,
   ImageMultiple20Regular,
   ImageMultiple20Filled,
   History20Regular,
@@ -106,10 +108,21 @@ function Row({
 }
 export function Library() {
   const rolls = useUI((s) => s.state.rolls)
+  const section = useUI((s) => s.state.selectedSection)
+  const roll = useUI((s) => s.state.selectedRollID)
+  const pane = useRef<HTMLElement>(null)
+  const previous = useRef<number>(undefined)
+  useLayoutEffect(() => {
+    const item = pane.current?.querySelector<HTMLElement>('button[aria-pressed=true]')
+    if (!item) return
+    const top = item.parentElement!.offsetTop
+    item.style.setProperty('--from', (previous.current === undefined ? 0 : previous.current - top) + 'px')
+    previous.current = top
+  }, [section, roll])
   const [menu, open] = useState<RollMenu>()
   const r = menu?.r
   return (
-    <aside className={s.sidebar} aria-label={t('library')}>
+    <aside ref={pane} className={s.sidebar} aria-label={t('library')}>
       <ScrollViewer className={s.list}>
         <h3>{t('library')}</h3>
         <Row open={open} id="allPhotos" icon={ImageMultiple20} data-feature="library.all" />
@@ -132,10 +145,10 @@ export function Library() {
       </ScrollViewer>
       <div className={s.bottom}>
         <Action data-feature="shell.settings" icon={<Settings20Regular />} className="ghost">
-          {t('shell.settings')}
+          <span>{t('shell.settings')}</span>
         </Action>
         <Action data-feature="shell.help" icon={<Keyboard20Regular />} className="ghost">
-          {t('shell.help')}
+          <span>{t('shell.help')}</span>
         </Action>
       </div>
       {menu && (
@@ -312,6 +325,15 @@ export function Contact({ strip = false }: { strip?: boolean }) {
       className={strip ? s.strip : s.contact}
       aria-label={t(strip ? 'shell.filmstrip' : 'contact.grid')}
     >
+      {strip && ids.length > 0 && (
+        <div className={'floating ' + s.filmTools}>
+          <Action data-feature="preview.hud.previous" icon={<ChevronLeft20Regular />} />
+          <output>
+            {focus ? ids.indexOf(focus) + 1 : 0} / {ids.length}
+          </output>
+          <Action data-feature="preview.hud.next" icon={<ChevronRight20Regular />} />
+        </div>
+      )}
       {!strip && (
         <div className={s.header}>
           <div className="grow cut">

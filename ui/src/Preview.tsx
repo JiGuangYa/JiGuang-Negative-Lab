@@ -1,3 +1,4 @@
+import { tintGlass } from './design/luminance'
 import { useLayoutEffect, useEffect, useRef, useState, type PointerEvent } from 'react'
 import {
   ChevronLeft20Regular,
@@ -11,6 +12,10 @@ import {
   ZoomIn20Regular,
   ZoomOut20Regular,
   Heart20Regular,
+  ImageAdd20Regular,
+  Crop20Filled,
+  Eraser20Filled,
+  Ruler20Filled,
   Heart20Filled,
   ImageMultiple20Regular,
   FolderProhibited20Regular,
@@ -19,7 +24,7 @@ import { get, ui, useUI, client, current, currentRoll, command, adjust, fail, no
 import { mark, execute, can } from './commands'
 import { Action } from './Action'
 import { t } from './i18n'
-import { B, clamp, Rating, Menu, Dot, Colors, below, type Position } from './design/Controls'
+import { B, TeachingTip, clamp, Rating, Menu, Dot, Colors, below, type Position } from './design/Controls'
 import { upload } from './bridge/client'
 import type { FilmAsset, NormalizedPoint as Point, NormalizedRect as Rect } from './bridge/generated/studio'
 import { quality, frame, full } from './bridge/generated/spec'
@@ -46,10 +51,12 @@ export function Preview() {
             </>
           ) : empty ? (
             <>
-              <img width="100" src="./icon.png" alt="" />
+              <img width="100" height="100" draggable={false} src="./icon.png" alt="" />
               <h1 data-feature="preview.welcome">{t('preview.welcome')}</h1>
-              <p>{t('welcome')}</p>
-              <Action primary data-feature="shell.import" />
+              <Action primary data-feature="shell.import" icon={<ImageAdd20Regular />}>
+                {t('shell.import')}
+              </Action>
+              <TeachingTip>{t('welcome')}</TeachingTip>
             </>
           ) : (
             <>
@@ -91,7 +98,8 @@ const initialCorners = [
 function Photo({ a }: { a: FilmAsset }) {
   const [ref, size] = useSize<HTMLDivElement>(),
     canvas = useRef<HTMLCanvasElement>(null),
-    detail = useRef<HTMLCanvasElement>(null)
+    detail = useRef<HTMLCanvasElement>(null),
+    sample = useRef<ImageData>(undefined)
   const mode = useUI((s) => s.tool),
     overlay = useUI((s) => s.overlay),
     d = a.adjustments,
@@ -173,7 +181,8 @@ function Photo({ a }: { a: FilmAsset }) {
         { assetID: a.id, original, purpose: 'preview', maxDimension: quality[q] },
         (header, buffer) => {
           upload(canvas.current!, header, buffer)
-          analyzeHistogram(canvas.current!)
+          sample.current = analyzeHistogram(canvas.current!)
+          if (!ref.current!.dataset.moving) tintGlass(ref.current!, sample.current, viewport)
           load(false)
         },
         (e) => {
@@ -233,17 +242,28 @@ function Photo({ a }: { a: FilmAsset }) {
   }, [loading, view, a.adjustments, a.isConverted, original, px, py, flat, q, stock, a.filmAnalysis])
   // Reblurring every HUD group across a moving canvas is expensive on
   // software compositors. Keep the rim and a stronger tint during motion.
-  const initial = useRef(true)
+  const previousView = useRef(view)
   useLayoutEffect(() => {
-    if (initial.current) {
-      initial.current = false
-      return
-    }
     const el = ref.current!
-    el.dataset.moving = 'true'
-    const idle = setTimeout(() => delete el.dataset.moving, 140)
+    if (view !== previousView.current) el.dataset.moving = 'true'
+    previousView.current = view
+    const idle = setTimeout(() => {
+      delete el.dataset.moving
+      if (sample.current) tintGlass(el, sample.current, viewport)
+    }, 140)
     return () => clearTimeout(idle)
-  }, [view])
+  }, [
+    view,
+    size,
+    loading,
+    mode,
+    a.adjustments,
+    original,
+    viewport.x,
+    viewport.y,
+    viewport.width,
+    viewport.height,
+  ])
   const active = mode !== 'none'
   const angle = original ? 0 : (d.straightenDegrees ?? 0),
     v = original ? 0 : (d.keystoneVertical ?? 0),
@@ -386,9 +406,21 @@ function Photo({ a }: { a: FilmAsset }) {
           <Action data-feature="preview.hud.rotate-left" icon={<ArrowRotateCounterclockwise20Regular />} />
           <Action data-feature="preview.hud.rotate-right" icon={<ArrowRotateClockwise20Regular />} />
           <Action data-feature="preview.hud.flip" icon={<FlipHorizontal20Regular />} />
-          <Action data-feature="inspector.frame.line" icon={<Ruler20Regular />} />
-          <Action data-feature="inspector.frame.crop" icon={<Crop20Regular />} />
-          <Action data-feature="heal.brush" icon={<Eraser20Regular />} />
+          <Action
+            data-feature="inspector.frame.line"
+            icon={mode === 'straightenLine' ? <Ruler20Filled /> : <Ruler20Regular />}
+            active={mode === 'straightenLine'}
+          />
+          <Action
+            data-feature="inspector.frame.crop"
+            icon={mode === 'crop' ? <Crop20Filled /> : <Crop20Regular />}
+            active={mode === 'crop'}
+          />
+          <Action
+            data-feature="heal.brush"
+            icon={mode === 'healSpots' ? <Eraser20Filled /> : <Eraser20Regular />}
+            active={mode === 'healSpots'}
+          />
         </div>
         <div className="floating">
           <B
@@ -404,6 +436,7 @@ function Photo({ a }: { a: FilmAsset }) {
             max={max}
             step=".01"
             value={view.z}
+            style={{ '--fill': ((view.z - 1) * 100) / (max - 1) + '%' } as React.CSSProperties}
             onChange={(e) => zoomTo(+e.target.value)}
           />
           <B

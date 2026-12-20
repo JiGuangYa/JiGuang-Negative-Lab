@@ -63,7 +63,8 @@ export function Handles({
         height={h}
         fill="transparent"
         stroke="currentColor"
-        strokeWidth=".003"
+        vectorEffect="non-scaling-stroke"
+        strokeWidth="1.5"
         style={{ cursor: crop ? 'move' : 'inherit' }}
         onPointerDown={(e) => crop && start('move', e)}
       />
@@ -74,7 +75,8 @@ export function Handles({
             d={'M ' + (x + v * w) + ' ' + y + ' v ' + h + ' M ' + x + ' ' + (y + v * h) + ' h ' + w}
             stroke="white"
             opacity=".72"
-            strokeWidth=".0017"
+            vectorEffect="non-scaling-stroke"
+            strokeWidth="1"
           />
         ))}
       {handles.map(([edge, a, b, cursor]) => (
@@ -84,16 +86,16 @@ export function Handles({
           style={{ cursor: cursor + '-resize' }}
           onPointerDown={(e) => start(edge, e)}
         >
-          <rect
-            x={-unit}
-            y={-unit * 1.4}
-            width={unit * 2}
-            height={unit * 2.8}
-            rx={unit * 0.33}
-            fill="white"
-            stroke="#20232b"
-            strokeWidth=".001"
-          />
+          {/* A local coordinate system keeps the rim at CSS pixel scale
+              while the outer target stays in normalized image coordinates. */}
+          <g transform={`scale(${unit / 6} ${unit / 4})`} pointerEvents="none">
+            <foreignObject x={-16} y={-16} width={32} height={32}>
+              <div
+                className="grip"
+                data-edge-shape={edge.length === 2 ? 'corner' : a === 0.5 ? 'horizontal' : 'vertical'}
+              />
+            </foreignObject>
+          </g>
           <rect
             data-edge={edge}
             x={-unit * 2.6}

@@ -414,7 +414,8 @@ progress::-webkit-progress-value {
     outline-offset: -3px;
   }
   button:focus-visible {
-    outline: 2px dashed ButtonText;
+    outline: 2px solid ButtonText;
+    border: 1px dashed ButtonText;
     outline-offset: 1px;
   }
   input[type='range'] {
@@ -434,4 +435,32 @@ progress::-webkit-progress-value {
 }
 ::-webkit-scrollbar-thumb:hover {
   border-width: 1px;
+}
+
+.grip {
+  position: absolute;
+  inset: 5px 13px;
+  background: linear-gradient(135deg, #fff, #ffffffb8 65%, #fffe);
+  border-radius: 4px;
+  backdrop-filter: blur(4px) saturate(160%);
+  box-shadow:
+    0 1px 4px #0008,
+    inset 0 0 0 1px #fff;
+}
+.grip[data-edge-shape='horizontal'] {
+  inset: 13px 5px;
+}
+.grip[data-edge-shape='corner'] {
+  inset: 10px;
+}
+:root:is([data-transparency='off'], [data-theme='contrast']) .grip,
+svg:active .grip {
+  backdrop-filter: none;
+  background: white;
+}
+@media (forced-colors: active), (prefers-reduced-transparency: reduce) {
+  .grip {
+    background: CanvasText;
+    backdrop-filter: none;
+  }
 }

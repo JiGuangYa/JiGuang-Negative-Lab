@@ -1,0 +1,68 @@
+import { expect, test } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+import { load, feature, click } from './helpers'
+
+test('caption commands clear the reserved native buttons and each other', async ({ page }) => {
+  for (const lang of ['en', 'zh']) {
+    await load(page, 'lang=' + lang)
+    for (const [width, caption] of [
+      [960, 148],
+      [1080, 148],
+      [1128, 148],
+      [1280, 148],
+      [1424, 185],
+      [1440, 148],
+      [1920, 148],
+    ]) {
+      await page.setViewportSize({ width, height: 800 })
+      const result = await page.locator('[data-jnl-titlebar]').evaluate((bar, caption) => {
+        bar.style.paddingRight = caption + 'px'
+        const controls = [...bar.querySelectorAll('button,input')].map((el) => el.getBoundingClientRect())
+        return {
+          overlap: controls.some((b, i) => i > 0 && b.left < controls[i - 1].right - 0.01),
+          end: controls.at(-1)!.right,
+          height: bar.clientHeight,
+        }
+      }, caption)
+      expect(result.overlap, lang + ' ' + width).toBe(false)
+      expect(result.height).toBe(48)
+      expect(result.end, lang + ' ' + width).toBeLessThanOrEqual(width - caption)
+    }
+  }
+})
+
+test('ComboBox picker, NumberBox, connected tabs and adaptive glass', async ({ page }) => {
+  await load(page, 'lang=en')
+  const combo = feature(page, 'inspector.develop.method')
+  await expect(combo).toHaveCSS('appearance', 'base-select')
+  await combo.focus()
+  await page.keyboard.press('Alt+ArrowDown')
+  await expect(page.locator('select:open')).toHaveCount(1)
+  await expect
+    .poll(() => combo.evaluate((el) => getComputedStyle(el, '::picker(select)').backdropFilter))
+    .toContain('blur')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('select:open')).toHaveCount(0)
+  const field = feature(page, 'inspector.develop.exposure')
+  const value = field.getByRole('spinbutton')
+  const prior = await value.inputValue()
+  await value.focus()
+  await field.getByRole('button').first().click()
+  await expect(value).not.toHaveValue(prior)
+  await click(page, 'inspector.develop')
+  await page.keyboard.press('ArrowRight')
+  await expect(feature(page, 'inspector.color')).toBeFocused()
+  await page.keyboard.press('z')
+  await expect.poll(() => page.locator('main [data-luma]:not([data-luma=stage])').count()).toBeGreaterThan(0)
+})
+
+test('light and dark accessibility in onboarding, export and update', async ({ page }) => {
+  for (const q of ['empty&theme=light', 'export', 'update&theme=light', 'settings&theme=light']) {
+    await load(page, 'lang=en&' + q)
+    const report = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+    expect(
+      report.violations.map((v) => [v.id, v.nodes.map((n) => [n.target, n.failureSummary])]),
+      q,
+    ).toEqual([])
+  }
+})

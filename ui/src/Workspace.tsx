@@ -17,7 +17,7 @@ import {
   Wand20Regular,
   ArrowExport20Regular,
   DarkTheme20Regular,
-  Search20Regular,
+  Search16Regular,
   ChevronDown20Regular,
   Layer20Regular,
   Dismiss20Regular,
@@ -124,6 +124,23 @@ function Toolbar() {
           {Object.keys(menuGroups).map((name) => (
             <B
               className="ghost"
+              aria-expanded={name === menu?.name}
+              onKeyDown={(e) => {
+                const el = e.currentTarget
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault()
+                  open({ name, point: below(el) })
+                }
+                if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                  e.preventDefault()
+                  const parent = el.parentElement!
+                  const next =
+                    e.key === 'ArrowLeft'
+                      ? (el.previousElementSibling ?? parent.lastElementChild)
+                      : (el.nextElementSibling ?? parent.firstElementChild)
+                  if (next instanceof HTMLElement) next.focus()
+                }
+              }}
               key={name}
               active={name === menu?.name}
               label={t('menu.' + name)}
@@ -145,7 +162,7 @@ function Toolbar() {
         <Action data-feature="edit.redo" icon={<ArrowRedo20Regular />} />
         <span className={'grow ' + s.drag} />
         <label className={s.search}>
-          <Search20Regular />
+          <Search16Regular />
           <input
             type="search"
             data-feature="workspace.search"
@@ -328,7 +345,7 @@ export function Workspace() {
     prompt = useUI((s) => s.prompt)
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
-      if (get().sheet || get().prompt || get().error) return
+      if (e.defaultPrevented || get().sheet || get().prompt || get().error) return
       const key = shortcut(e)
       if (key) {
         e.preventDefault()

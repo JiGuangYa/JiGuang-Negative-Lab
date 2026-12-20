@@ -6,6 +6,7 @@
   min-height: 0;
 }
 .sidebar {
+  container-type: inline-size;
   margin: 0 0 8px 4px;
 }
 .list {
@@ -113,11 +114,11 @@ button.more {
 }
 .strip {
   display: flex;
-  flex-direction: column;
+  align-items: stretch;
   flex: none;
   height: 96px;
   background: var(--pane);
-  padding: 6px 0;
+  padding: 6px 8px;
   margin: 0 8px 8px;
   border-radius: 8px;
 }
@@ -232,7 +233,7 @@ button.more {
 }
 @keyframes select {
   from {
-    transform: scaleY(0.2);
+    transform: translateY(var(--from, 0)) scaleY(0.5);
   }
 }
 .item:hover,
@@ -261,4 +262,64 @@ button.more {
 }
 .sidebar .bottom button {
   padding-inline: 6px;
+}
+.filmTools {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  margin: 0 8px 0 0;
+  gap: 4px;
+}
+.filmTools output {
+  font: var(--caption);
+  font-variant-numeric: tabular-nums;
+}
+.strip .cell {
+  padding: 4px;
+}
+.strip .scroller {
+  padding-top: 2px;
+}
+.strip :global(.floating) button {
+  border-radius: 50%;
+}
+.caption {
+  container-type: inline-size;
+}
+@container (max-width:100px) {
+  .caption span svg {
+    margin-left: -7px;
+  }
+}
+@container (max-width:76px) {
+  .caption span {
+    display: none;
+  }
+}
+.sidebar:lang(en) .bottom button:last-child span {
+  display: none;
+}
+.sidebar .bottom button {
+  flex: none;
+}
+@container (max-width:170px) {
+  .sidebar .bottom button span {
+    display: none;
+  }
+  .list {
+    padding: 4px;
+  }
+  .list .item {
+    gap: 6px;
+    padding-inline: 6px;
+  }
+  .list .item > :global(.warn) {
+    display: none;
+  }
+}
+@container (max-width:140px) {
+  .list .item span:last-child {
+    display: none;
+  }
 }

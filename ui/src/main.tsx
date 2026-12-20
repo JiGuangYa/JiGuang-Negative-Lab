@@ -2,9 +2,10 @@ import './design/glass.css'
 import { readableAccent } from './design/accent'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useLayoutEffect } from 'react'
+import { execute } from './commands'
 import { Workspace, quit } from './Workspace'
 import { language, t } from './i18n'
-import { command, connect, receive, useUI, fail, client } from './store'
+import { command, connect, receive, ui, useUI, fail, client } from './store'
 import { Client, type Transport } from './bridge/client'
 import { socket, webview } from './bridge/transports'
 import { mock } from './mock/studio'
@@ -68,6 +69,14 @@ async function start() {
     theme()
   })
   receive(await client.invoke('studio.state', {}))
+  // Only the explicitly requested simulator accepts QA presentation
+  // scenarios. No desktop automation or access to a real Studio is needed.
+  if (q.get('mock') === '1') {
+    if (q.has('zoom')) execute('preview.zoom')
+    if (q.has('color')) ui({ tab: 'color' })
+    if (q.has('settings')) execute('shell.settings')
+    if (q.has('export')) execute('export.setup')
+  }
   react.render(<App />)
 }
 function theme() {
