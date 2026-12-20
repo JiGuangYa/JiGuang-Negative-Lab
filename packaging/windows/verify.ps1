@@ -14,17 +14,32 @@ $executable = 'JiGuangNegativeLabWindows.exe'
 New-Item -ItemType Directory -Force $shots | Out-Null
 Expand-Archive "$folder/*.zip" $portable
 function Test-HostPackage($path, [switch]$Capture) {
-    $savedPath = $env:PATH
-    try {
-        $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-        $arguments = if ($Capture) { @('--smoke-screenshot', $shots) } else { @('--self-test') }
-        $report = & "$path/$executable" @arguments | Out-String
-        $status = $LASTEXITCODE
-        Write-Host $report
-        if ($status -ne 0 -or !$report -or ($report | ConvertFrom-Json).status -ne 'pass') {
-            throw "Application failed ($status) $arguments"
-        }
-    } finally { $env:PATH = $savedPath }
+    $start = [Diagnostics.ProcessStartInfo]::new("$path/$executable")
+    $start.UseShellExecute = $false
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $start.Environment['PATH'] = "$env:SystemRoot\System32;$env:SystemRoot"
+    if ($Capture) {
+        $start.ArgumentList.Add('--smoke-screenshot')
+        $start.ArgumentList.Add($shots)
+    } else { $start.ArgumentList.Add('--self-test') }
+    Write-Host "Testing $path $($start.ArgumentList)"
+    $process = [Diagnostics.Process]::Start($start)
+    $output = $process.StandardOutput.ReadToEndAsync()
+    $errors = $process.StandardError.ReadToEndAsync()
+    if (!$process.WaitForExit(90000)) {
+        Write-Host "Window: $($process.MainWindowTitle)"
+        $process.Kill($true)
+        throw "Timeout running $($start.ArgumentList)"
+    }
+    Write-Host "Exit $($process.ExitCode)"
+    if ($errors.Wait(5000)) { Write-Host $errors.Result }
+    if (!$output.Wait(5000)) { throw 'Child retained the diagnostic output handle' }
+    $report = $output.Result
+    Write-Host $report
+    if ($process.ExitCode -ne 0 -or !$report -or ($report | ConvertFrom-Json).status -ne 'pass') {
+        throw "Application failed ($($process.ExitCode)) $($start.ArgumentList)"
+    }
 }
 Test-HostPackage $portable
 Test-HostPackage $portable -Capture
@@ -43,7 +58,12 @@ foreach ($scale in 100,150) {
 }
 $installer = (Get-Item "$folder/*-Setup.exe").FullName
 function Invoke-SetupTest($file) {
-    $process = Start-Process $file -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+    Write-Host "Running $file"
+    $process = Start-Process $file -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru
+    if (!$process.WaitForExit(60000)) {
+        $process.Kill($true)
+        throw "Timeout running $file"
+    }
     if ($process.ExitCode) { throw "Setup failed ($($process.ExitCode))" }
 }
 Invoke-SetupTest $installer
