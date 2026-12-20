@@ -152,3 +152,46 @@ extension LinearCodecTests {
         }
     }
 }
+
+extension LinearCodecTests {
+    @Test(arguments: ExportColorSpace.allCases)
+    func rotatedResizedJPEGDescribesOutput(_ gamut: ExportColorSpace) throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("WindowsServices/Fixtures/photo.jpg")
+        // Supply a source containing conflicting dimension and colour tags.
+        let source = folder.appendingPathComponent("source.jpg")
+        let image = try LinearImage(width: 640, height: 400, pixels: Array(repeating: SIMD4(0.2, 0.3, 0.4, 1), count: 640 * 400))
+        var request = RenderRequest(source: image, isConverted: false)
+        try WindowsImageEncoder.export(request, to: source, recipe: .standardJPEG, sourceURL: fixture)
+        request.adjustments.rotationQuarterTurns = 1
+        let out = folder.appendingPathComponent("output.jpg")
+        var recipe = ExportRecipe.standardJPEG
+        recipe.maxLongEdge = 320
+        recipe.colorSpace = gamut
+        try WindowsImageEncoder.export(request, to: out, recipe: recipe, sourceURL: source)
+        let (raster, _) = try WindowsImageDecoder.decode(url: out, maxDimension: nil)
+        #expect(raster.width == 200 && raster.height == 320)
+        let bytes = try Data(contentsOf: out)
+        #expect(bytes.range(of: ICCProfile.data(for: gamut)) != nil)
+        // Read the TIFF directories in the finished JPEG independently of
+        // WIC, which can report the SOF dimensions even when EXIF is wrong.
+        let start = try #require(bytes.range(of: Data("Exif\0\0".utf8))?.upperBound)
+        func integer(_ offset: Int, _ length: Int) -> Int {
+            (0..<length).reduce(0) { $0 | (Int(bytes[start + offset + $1]) << (8 * $1)) }
+        }
+        func field(_ tag: Int, in directory: Int) throws -> Int {
+            let entries = stride(from: directory + 2, to: directory + 2 + 12 * integer(directory, 2), by: 12)
+            let offset = try #require(entries.first { integer($0, 2) == tag })
+            return integer(offset + 8, integer(offset + 2, 2) == 3 ? 2 : 4)
+        }
+        let ifd = integer(4, 4)
+        #expect(try field(274, in: ifd) == 1)
+        let exif = try field(34665, in: ifd)
+        #expect(try field(40962, in: exif) == raster.width)
+        #expect(try field(40963, in: exif) == raster.height)
+        #expect(try field(40961, in: exif) == (gamut == .sRGB ? 1 : 65535))
+    }
+}
