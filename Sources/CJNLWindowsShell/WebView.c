@@ -430,12 +430,15 @@ static HRESULT STDMETHODCALLTYPE arguments(TestOptions *self, LPWSTR *value) {
     return SHStrDupW(testArgs, value);
 }
 static HRESULT STDMETHODCALLTYPE defaultString(TestOptions *self, LPWSTR *value) { *value = NULL; return S_OK; }
+static HRESULT STDMETHODCALLTYPE compatibleVersion(TestOptions *self, LPWSTR *value) {
+    return SHStrDupW(L"140.0.3650.58", value);
+}
 static HRESULT STDMETHODCALLTYPE defaultFlag(TestOptions *self, BOOL *value) { *value = FALSE; return S_OK; }
 static HRESULT STDMETHODCALLTYPE setString(TestOptions *self, LPCWSTR value) { return S_OK; }
 static HRESULT STDMETHODCALLTYPE setFlag(TestOptions *self, BOOL value) { return S_OK; }
 static ICoreWebView2EnvironmentOptionsVtbl testTable = {
     optionsQuery, optionsAdd, optionsRelease, arguments, setString, defaultString, setString,
-    defaultString, setString, defaultFlag, setFlag
+    compatibleVersion, setString, defaultFlag, setFlag
 };
 static TestOptions testOptions = { &testTable };
 
