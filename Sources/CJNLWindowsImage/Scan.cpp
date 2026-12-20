@@ -128,16 +128,16 @@ struct Decoder {
         Profile input(icc.empty() ? (adobe ? rgbProfile(563./256, true) : cmsCreate_sRGBProfile())
                                   : cmsOpenProfileFromMem(icc.data(), UINT(icc.size())), cmsCloseProfile);
         Profile output(rgbProfile(1, false), cmsCloseProfile);
-        if (!input || !output) return WINCODEC_ERR_INVALIDPROFILE;
+        if (!input || !output) return HRESULT_FROM_WIN32(ERROR_INVALID_PROFILE);
         auto space = cmsGetColorSpace(input.get());
         bool gray = space == cmsSigGrayData;
         bool cmyk = space == cmsSigCmykData;
-        if (!gray && !cmyk && space != cmsSigRgbData) return WINCODEC_ERR_INVALIDPROFILE;
+        if (!gray && !cmyk && space != cmsSigRgbData) return HRESULT_FROM_WIN32(ERROR_INVALID_PROFILE);
         std::unique_ptr<void, decltype(&cmsDeleteTransform)> transform(
             cmsCreateTransform(input.get(), gray ? TYPE_GRAY_16 : cmyk ? TYPE_CMYK_16 : TYPE_RGBA_16,
                                output.get(), TYPE_RGBA_FLT, INTENT_RELATIVE_COLORIMETRIC, cmsFLAGS_NOCACHE),
             cmsDeleteTransform);
-        if (!transform) return WINCODEC_ERR_INVALIDPROFILE;
+        if (!transform) return HRESULT_FROM_WIN32(ERROR_INVALID_PROFILE);
         GUID native;
         CHECK(source->GetPixelFormat(&native));
         bool extra8 = native == GUID_WICPixelFormat32bpp4Channels;
