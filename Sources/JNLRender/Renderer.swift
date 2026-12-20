@@ -38,7 +38,7 @@ struct Pipeline: Sendable {
     }
 
     @inline(__always) func process(_ x: Int,_ y: Int) -> RGB {
-        processing.apply(repairs.read(x,y),x,y)
+        processing.apply(repairs.read(x,y),Float(x),Float(y))
     }
 
     func native(_ x: Int,_ y: Int) -> RGB {
@@ -50,25 +50,70 @@ struct Pipeline: Sendable {
         if g.correction.isIdentity { return process(Int(u),Int(v)) }
         let sx = min(g.source.maxX-1,max(g.source.x,u))
         let sy = min(g.source.maxY-1,max(g.source.y,v))
-        return bilinear(sx,sy) { process($0,$1) }
+        if processing.window != nil { return bilinear(sx,sy) { process($0,$1) } }
+        return processing.apply(bilinear(sx,sy,repairs.read),Float(sx),Float(sy))
     }
 
     func preview(_ x: Int,_ y: Int) -> RGB {
         if plan.scale == 1 { return native(x,y) }
+        // Core Image fuses the affine preview scale into the source
+        // sampler. Evaluate colour and aperture tests at that sample's
+        // continuous image coordinate, including fractional crop origins.
         var factor = 1
         while Double(factor*2)*plan.scale <= 1 { factor *= 2 }
         let sx = (Double(x)+0.5+plan.shiftX)/(plan.scale*Double(factor))-0.5
         let sy = (Double(y)+0.5+plan.shiftY)/(plan.scale*Double(factor))-0.5
-        return bilinear(sx,sy) { i,j in
-            var sum = RGB.zero
-            for row in 0..<factor {
-                let b = min(geometry.height-1,max(0,j*factor+row))
-                for column in 0..<factor {
-                    sum += native(min(geometry.width-1,max(0,i*factor+column)),b)
-                }
+        if factor == 1 {
+            let (u,v) = geometry.inverse(sx+0.5,sy+0.5)
+            let color = bilinear(u,v) { i,j in
+                repairs.read(min(repairs.scan.width-1,max(0,i)), min(repairs.scan.height-1,max(0,j)))
             }
-            return sum / Float(factor*factor)
+            return sampled(color,u,v)
         }
+        let bottom = (Double(plan.full.height-1-y)+0.5)/(plan.scale*Double(factor))-0.5
+        return bilinear(sx,bottom) { i,j in mip(i,j,factor) }
+    }
+
+    func sampled(_ raw: RGB, _ u: Double, _ v: Double) -> RGB {
+        let p = processing
+        if p.window != nil {
+            return bilinear(u,v) { x,y in
+                process(min(repairs.scan.width-1,max(0,x)),min(repairs.scan.height-1,max(0,y)))
+            }
+        }
+        if p.look == nil { return p.apply(raw,Float(u),Float(v)) }
+        let uv = SIMD2((Float(u)+0.5)/p.width,(Float(v)+0.5)/p.height)
+        let inside = uv.x >= p.apertureMin.x && uv.y >= p.apertureMin.y && uv.x <= p.apertureMax.x && uv.y <= p.apertureMax.y
+        if !inside && p.finalMatte { return p.matte(raw) }
+        let color = bilinear(u,v) { x,y in
+            let i = min(repairs.scan.width-1,max(0,x)), j = min(repairs.scan.height-1,max(0,y))
+            return truncateHalf(p.base(repairs.read(i,j),Float(i),Float(j)))
+        }
+        let graded = bilinear(u,v) { x,y in
+            let i = min(repairs.scan.width-1,max(0,x)), j = min(repairs.scan.height-1,max(0,y))
+            let base = p.base(repairs.read(i,j),Float(i),Float(j))
+            let point = SIMD2((Float(i)+0.5)/p.width,(Float(j)+0.5)/p.height)
+            if p.edge && (point.x < p.apertureMin.x || point.y < p.apertureMin.y ||
+                point.x > p.apertureMax.x || point.y > p.apertureMax.y) { return truncateHalf(base) }
+            return truncateHalf(p.grade?.apply(base) ?? base)
+        }
+        return p.creative(color,inside,graded: graded)
+    }
+
+    func mip(_ i: Int,_ j: Int,_ factor: Int) -> RGB {
+        var result = RGB.zero
+        let g = geometry
+        for row in stride(from: 0,to: factor,by: 2) {
+            for col in stride(from: 0,to: factor,by: 2) {
+                let x = min(g.width-1,max(0,i*factor+col)),y = min(g.height-1,max(0,g.height-(j*factor+row+2)))
+                let (u,v) = g.inverse(Double(x+1),Double(y+1))
+                let raw = bilinear(u,v) { a,b in
+                    repairs.read(min(repairs.scan.width-1,max(0,a)),min(repairs.scan.height-1,max(0,b)))
+                }
+                result += sampled(raw,u,v)
+            }
+        }
+        return result/Float(factor*factor/4)
     }
 
     func stream(rows: Int,_ emit: (Int,RenderedPixels) throws -> Void) throws {
@@ -83,12 +128,36 @@ struct Pipeline: Sendable {
             if let horizontal, let vertical {
                 strip = try Lanczos.strip(horizontal,vertical,first: first,count: count) { x,y in Pixel(native(x,y),1) }
             } else { strip = nil }
-            let tile = try Renderer.encode(w,count,space,depth) { x,y in
+            var tile = try Renderer.encode(w,count,space,depth) { x,y in
                 if let strip {
                     let v = strip[y*w+x]
                     return RGB(v.x,v.y,v.z)
                 }
                 return preview(x+plan.startX,y+plan.startY+first)
+            }
+            // A fractional preview extent is drawn into its enclosing raster.
+            // Coverage is one source pixel wide, before affine scaling.
+            if plan.recipe == nil && plan.scale < 1 {
+                tile.data.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) in
+                    for row in 0..<count {
+                        let y = row+first+plan.startY
+                        let v = (Double(y)+0.5+plan.shiftY)/plan.scale
+                        let dy = min(1,max(0,min(v,Double(geometry.height)-v)+0.5))
+                        func cover(_ col: Int) {
+                            let x = col+plan.startX
+                            let u = (Double(x)+0.5+plan.shiftX)/plan.scale
+                            let dx = min(1,max(0,min(u,Double(geometry.width)-u)+0.5))
+                            let i = (row*w+col)*4
+                            for k in 0..<4 { bytes[i+k] = UInt8((Double(bytes[i+k])*dx*dy).rounded()) }
+                        }
+                        if dy < 1 {
+                            for col in 0..<w { cover(col) }
+                        } else {
+                            cover(0)
+                            if w > 1 { cover(w-1) }
+                        }
+                    }
+                }
             }
             try emit(first,tile)
         }

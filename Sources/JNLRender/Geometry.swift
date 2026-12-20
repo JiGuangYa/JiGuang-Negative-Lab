@@ -73,7 +73,7 @@ struct CropWindow: Sendable {
         }
     }
 
-    func masks(_ x: Int,_ y: Int) -> Bool {
+    func masks(_ x: Float,_ y: Float) -> Bool {
         let p = SIMD2(Double(x)+0.5,Double(y)+0.5)
         if p.x < bounds.x || p.x > bounds.maxX || p.y < bounds.y || p.y > bounds.maxY { return false }
         var positive = false, negative = false
@@ -115,10 +115,12 @@ struct Geometry: Sendable {
         orientedWidth = w; orientedHeight = h
         correction = w > 1 && h > 1 ? a.geometryCorrection(aspect: w/h) : GeometryCorrection(aspect: w/h)
         let cw = max(1,floor(w*correction.cropScale)), ch = max(1,floor(h*correction.cropScale))
-        // Orientation, geometry and explicit picture crops rebase to zero.
-        // A plain aperture crop retains its CI origin until the final scale.
-        let retain = correction.isIdentity && turns == 0 && !flip
-        let ox = retain ? frame.x : 0, oy = retain ? frame.y : 0
+        // CIImage.oriented rotates the origin too, even though the width
+        // and height used for its internal translation exclude that origin.
+        var ox = frame.x, oy = frame.y
+        for _ in 0..<turns { (ox,oy) = (oy,-ox) }
+        if flip { ox = -ox }
+        if !correction.isIdentity { ox = 0; oy = 0 }
         if !(converted && a.preserveSprockets),cw > 1,ch > 1,let c = a.effectiveCrop(frameAspect: cw/ch) {
             let l = (ox+cw*c.x).rounded()-ox, r = (ox+cw*c.maxX).rounded()-ox
             let t = ch+oy-(oy+ch-ch*c.y).rounded(), b = ch+oy-(oy+ch-ch*c.maxY).rounded()

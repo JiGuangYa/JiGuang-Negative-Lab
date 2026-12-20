@@ -6,6 +6,7 @@ import JNLCore
 struct Developer: Sendable {
     let density: DensityDevelopmentProfile?
     let grade: Double
+    let denseLimit: RGB
     let legacy: Bool
     let r,g,b: Curve
     let saturation: Float
@@ -16,6 +17,7 @@ struct Developer: Sendable {
         let settings = NegativeDevelopmentSettings(gammaScale: a.gamma,conversionMethod: a.resolvedNegativeConversionMethod)
         let useDensity = a.resolvedNegativeConversionMethod == .densityV1 && profile.isValid
         legacy = !useDensity
+        denseLimit = useDensity ? RGB(profile.denseLinear) : .zero
         grade = a.gamma
         saturation = Float(settings.saturation)
         density = useDensity && profile.crosstalkStrength != 0 ? profile : nil
@@ -46,13 +48,14 @@ struct Developer: Sendable {
             func paper(_ value: Double) -> Float { Float(DensityDevelopmentProfile.paperCurve(value,grade: grade)) }
             return RGB(paper(d.red),paper(d.green),paper(d.blue))
         }
-        func sample(_ x: Float,_ curve: Curve) -> Float {
+        func sample(_ x: Float,_ curve: Curve,_ dense: Float) -> Float {
+            if !legacy && x <= dense { return 1 }
             let t = sqrt(max(0,x))*curve.scale
             if t >= 4096 { return curve.samples[4096] }
             let i = Int(t)
             return curve.samples[i]+(curve.samples[i+1]-curve.samples[i])*(t-Float(i))
         }
-        let c = RGB(sample(raw.x,r),sample(raw.y,g),sample(raw.z,b))
+        let c = RGB(sample(raw.x,r,denseLimit.x),sample(raw.y,g,denseLimit.y),sample(raw.z,b,denseLimit.z))
         if !legacy { return c }
         let y = c.luma
         return Curve.decode((y+(c-y)*saturation).bounded)
@@ -120,7 +123,7 @@ struct Processing: Sendable {
     let tone: GlobalTone
     let masks: [Local]
     let grade: Grade?
-    let look: CubeLUT?
+    let look: ColorCube?
     let protection: Float
     let apertureMin, apertureMax: SIMD2<Float>
     let border, paper: RGB
@@ -141,7 +144,7 @@ struct Processing: Sendable {
         masks = analysis == nil ? [] : a.resolvedLocalAdjustments.filter { $0.isEnabled && !$0.tone.isNeutral }.map(Local.init)
         protection = analysis == nil ? 0 : Float(a.resolvedSkinProtection)
         grade = Grade(a.resolvedColorGrading)
-        look = request.colorLook
+        look = request.colorLook.map(ColorCube.init)
         let color = NegativeBorderTone(rawValue: a.borderTone.rawValue)!
         border = RGB(color.linearBorderColor); paper = RGB(color.linearPaperColor)
         edge = a.preserveSprockets && analysis != nil
@@ -154,24 +157,62 @@ struct Processing: Sendable {
         return c.luma > 0.90 && c.max()-c.min() < 0.14 ? paper : border
     }
 
-    @inline(__always) func apply(_ raw: RGB, _ x: Int,_ y: Int) -> RGB {
-        let uv = SIMD2((Float(x)+0.5)/width,(Float(y)+0.5)/height)
+    @inline(__always) func apply(_ raw: RGB, _ x: Float,_ y: Float) -> RGB {
+        let uv = SIMD2((x+0.5)/width,(y+0.5)/height)
         let inside = uv.x >= apertureMin.x && uv.y >= apertureMin.y && uv.x <= apertureMax.x && uv.y <= apertureMax.y
         if let window, window.masks(x,y) { return border }
         if !inside && finalMatte { return matte(raw) }
-        var c = !inside && edge ? matte(raw) : development?.apply(raw) ?? raw
+        return creative(base(raw,x,y),inside)
+    }
+
+    func base(_ raw: RGB,_ x: Float,_ y: Float) -> RGB {
+        let uv = SIMD2((Float(x)+0.5)/width,(Float(y)+0.5)/height)
+        let inside = uv.x >= apertureMin.x && uv.y >= apertureMin.y && uv.x <= apertureMax.x && uv.y <= apertureMax.y
+        var c = !inside && edge && development?.legacy == true ? matte(raw) : development?.apply(raw) ?? raw
         if inside, let wb { c = Curve.decode((Curve.encode(c)*wb).bounded) }
         c = tone.apply(c)
         if inside { for mask in masks { c = mask.apply(c,at: uv,protection: protection) } }
+        return c
+    }
+
+    func creative(_ input: RGB, _ inside: Bool, graded: RGB? = nil) -> RGB {
+        var c = input
         if (inside || !edge) && (grade != nil || look != nil) {
             let original = c
-            if let grade { c = grade.apply(c) }
-            if let look { c = Curve.decode(RGB(look.sample(Curve.encode(c).value))) }
+            if let graded { c = graded } else if let grade { c = grade.apply(c) }
+            if let look { c = Curve.decode(look.sample(Curve.encode(c))) }
             if inside && protection > 0 {
                 let skin = SkinToneProtection.confidence(for: Curve.encode(original.bounded).value)
                 c += (original-c)*(protection*Float(skin))
             }
         }
         return c
+    }
+}
+
+/// A bounded CIColorCube uses an 8-bit normalized grid, with 8 fractional
+/// bits per texture coordinate. Keep extended grids at Float precision.
+struct ColorCube: Sendable {
+    let size: Int
+    let cells: [RGB]
+    let offset,scale: RGB
+    init(_ cube: CubeLUT) {
+        size = cube.size
+        offset = RGB(cube.domainMin)
+        scale = Float(size-1)/(RGB(cube.domainMax)-offset)
+        let bounded = cube.values.allSatisfy { $0 == $0.clamped }
+        cells = cube.values.map { bounded ? (RGB($0)*255).rounded(.toNearestOrEven)/255 : RGB($0) }
+    }
+
+    func sample(_ color: RGB) -> RGB {
+        let position: RGB = (color-offset)*scale
+        let bounded = position.clamped(lowerBound: .zero,upperBound: RGB(repeating: Float(size-1)))
+        let p: RGB = (bounded*256).rounded(.toNearestOrEven)/256
+        let x = min(size-2,Int(p.x)), y = min(size-2,Int(p.y)), z = min(size-2,Int(p.z))
+        let d = p-RGB(Float(x),Float(y),Float(z))
+        let index = x+size*(y+size*z)
+        func row(_ i: Int) -> RGB { cells[i]+(cells[i+1]-cells[i])*d.x }
+        func plane(_ i: Int) -> RGB { row(i)*(1-d.y)+row(i+size)*d.y }
+        return plane(index)*(1-d.z)+plane(index+size*size)*d.z
     }
 }

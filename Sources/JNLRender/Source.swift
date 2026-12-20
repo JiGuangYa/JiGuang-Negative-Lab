@@ -101,21 +101,27 @@ struct Scan: Sendable {
     /// bilinearly interpolates the remaining fractional step.
     func resized(width w: Int, height h: Int) throws -> [Pixel] {
         let sx = Double(width)/Double(w), sy = Double(height)/Double(h)
-        var factor = 1
-        while Double(factor*2) <= min(sx,sy) { factor *= 2 }
-        let step = factor
+        func factor(_ ratio: Double) -> Int {
+            var step = 1
+            while Double(step)*2.5 <= ratio { step *= 2 }
+            return step
+        }
+        let dx = factor(sx), dy = factor(sy)
+        let phaseX = left%dx, phaseY = (image.height-bottom-height)%dy
         @Sendable func texel(_ x: Int, _ y: Int) -> RGB {
             var sum = RGB.zero
-            for j in 0..<step {
-                let row = min(height-1,max(0,y*step+j))
-                for i in 0..<step { sum += read(min(width-1,max(0,x*step+i)),row) }
+            for j in 0..<dy {
+                let row = height-1-min(height-1,max(0,y*dy+j-phaseY))
+                for i in 0..<dx { sum += read(min(width-1,max(0,x*dx+i-phaseX)),row) }
             }
-            return sum / Float(step*step)
+            let result = sum / Float(dx*dy)
+            return dx*dy > 1 ? truncateHalf(result) : result
         }
         return try parallelRows(w,h) { x, row in
-            let u = (Double(x)+0.5)*sx/Double(step)-0.5
-            let v = (Double(h-row)-0.5)*sy/Double(step)-0.5
-            return Pixel(bilinear(u,v,texel),1)
+            let u = (Double(x)+0.5)*sx/Double(dx)+Double(phaseX)/Double(dx)-0.5
+            let v = (Double(row)+0.5)*sy/Double(dy)+Double(phaseY)/Double(dy)-0.5
+            let c = bilinear(u,v,texel)
+            return Pixel(dx*dy > 1 ? roundedHalf(c) : c,1)
         }
     }
 }
@@ -148,13 +154,7 @@ struct Repairs: HealSurface, Sendable {
     private func original(_ x: Int,_ y: Int) -> RGB {
         let c = scan.read(x,y)
         if raw { return c }
-        // Scanner pages pass through a round-toward-zero RGBAh store.
-        func half(_ f: Float) -> Float {
-            let bits = f.bitPattern
-            if abs(f) < 0.00006103515625 { return (f*16777216).rounded(.towardZero)/16777216 }
-            return Float(bitPattern: bits & 0xffffe000)
-        }
-        return RGB(half(c.x),half(c.y),half(c.z))
+        return truncateHalf(c)
     }
 
     @inline(__always) func read(_ x: Int, _ y: Int) -> RGB {
@@ -162,7 +162,7 @@ struct Repairs: HealSurface, Sendable {
         return tiles[key(x,y)]?[slot(x,y)] ?? original(x,y)
     }
 
-    func pixel(x: Int, y: Int) -> SIMD3<Double> { SIMD3<Double>(read(x,y)) }
+    func pixel(x: Int, y: Int) -> SIMD3<Double> { SIMD3<Double>(read(min(scan.width-1,max(0,x)),min(scan.height-1,max(0,y)))) }
     mutating func setPixel(x: Int, y: Int, _ value: SIMD3<Double>) {
         let k = key(x,y)
         if tiles[k] == nil {
@@ -175,4 +175,25 @@ struct Repairs: HealSurface, Sendable {
         }
         tiles[k]![slot(x,y)] = RGB(value)
     }
+}
+
+func truncateHalf(_ c: RGB) -> RGB {
+        // Scanner pages pass through a round-toward-zero RGBAh store.
+        func half(_ f: Float) -> Float {
+            let bits = f.bitPattern
+            if abs(f) < 0.00006103515625 { return (f*16777216).rounded(.towardZero)/16777216 }
+            return Float(bitPattern: bits & 0xffffe000)
+        }
+        return RGB(half(c.x),half(c.y),half(c.z))
+}
+
+// Half-float texture filtering rounds to nearest, unlike stores. Float16
+// is unavailable on some x86 toolchains. Keep the calculation in Float32.
+func roundedHalf(_ c: RGB) -> RGB {
+    func half(_ f: Float) -> Float {
+        if abs(f) < 0.00006103515625 { return (f*16777216).rounded(.toNearestOrEven)/16777216 }
+        let bits = f.bitPattern
+        return Float(bitPattern: (bits &+ 4095 &+ ((bits >> 13) & 1)) & 0xffffe000)
+    }
+    return RGB(half(c.x),half(c.y),half(c.z))
 }

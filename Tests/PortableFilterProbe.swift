@@ -125,6 +125,25 @@ struct FilterProbe {
                 "inputHighlightAmount": h, "inputShadowAmount": s
             ]), "cube_\(i)")
         }
+        var entries = [SIMD4<Float>]()
+        for b in 0...4 {
+            for g in 0...4 {
+                for r in 0...4 {
+                    let x = Float(r)/4, y = Float(g)/4, z = Float(b)/4
+                    entries.append(SIMD4(0.04+0.9*x+0.06*y*y,0.03+0.86*y+0.05*x*z,0.08+0.8*z+0.1*(1-x),1))
+                }
+            }
+        }
+        let lutInput = make(1024,8) { x,y in
+            let t = Float(x)/1023
+            let c = samples[y]
+            return SIMD3(c.x == 1 ? t : c.x,c.y == 1 ? t : c.y,c.z == 1 ? t : c.z)
+        }
+        try write(lutInput, "lutInput")
+        try write(lutInput.applyingFilter("CIColorCubeWithColorSpace",parameters: [
+            "inputCubeDimension": 5, "inputCubeData": entries.withUnsafeBytes { Data($0) },
+            "inputColorSpace": CGColorSpace(name: CGColorSpace.sRGB)!
+        ]), "lutOutput")
         let atlas = make(513, 129) { x, y in
             let m = pow(Float(x) / 384, 2)
             let fraction = Float(y) / 128
