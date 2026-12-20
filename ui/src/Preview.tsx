@@ -1,0 +1,211 @@
+import {useLayoutEffect,useEffect,useRef,useState,type PointerEvent} from 'react'
+import {ChevronLeft20Regular,ChevronRight20Regular,ArrowRotateCounterclockwise20Regular,ArrowRotateClockwise20Regular,FlipHorizontal20Regular,Crop20Regular,Eraser20Regular,Ruler20Regular,ZoomIn20Regular,ZoomOut20Regular,Heart20Regular,Heart20Filled,ImageMultiple20Regular,FolderProhibited20Regular} from '@fluentui/react-icons'
+import {get,ui,useUI,client,current,currentRoll,command,adjust,fail,notice} from './store'
+import {mark,execute,can} from './commands'
+import {Action} from './Action'
+import {t} from './i18n'
+import {B,clamp,Rating,Menu,Dot,Colors,below,type Position} from './design/Controls'
+import {upload} from './bridge/client'
+import type {FilmAsset,NormalizedPoint as Point,NormalizedRect as Rect} from './bridge/generated/studio'
+import {quality,frame,full} from './bridge/generated/spec'
+import {at,Handles,resized,relative,within,inset,type Handle} from './Geometry'
+import {spot} from './mock/library'
+import {useSize} from './Library'
+import {analyzeHistogram,Ratio} from './Inspector'
+import s from './Preview.module.css'
+export function Preview(){
+ const a=useUI(current),offline=useUI(s=>s.state.missingOriginals.includes(s.state.selectedAssetID!)),empty=useUI(s=>!s.state.rolls.length)
+ return <main className={s.stage} aria-label={t('preview')}>
+ {a&&!offline?<Photo key={a.id} a={a}/>:<div className={s.empty}>
+ {offline?<><FolderProhibited20Regular/><h1 data-feature="preview.offline">{t('preview.offline')}</h1><Action data-feature="library.relink" primary/></>:empty?<><img width="100" src="./icon.png" alt=""/><h1 data-feature="preview.welcome">{t('preview.welcome')}</h1><p>{t('welcome')}</p><Action primary data-feature="shell.import"/></>:<><ImageMultiple20Regular/><h2 data-feature="preview.select">{t('preview.select')}</h2></>}
+ </div>}
+ <Batch/>
+ </main>
+}
+function Batch(){
+ const batch=useUI(s=>s.state.batch)
+ return batch&&<div className={'floating stack '+s.batch} data-feature="batch.progress"><div className="row"><span className="cut grow">{batch.currentFilename}</span>{batch.completed} / {batch.total}<span className="warn" data-feature="batch.failed">{t('batch.failed')} {batch.failed}</span><Action data-feature="edit.cancel"/></div><progress aria-label={t('batch.progress')} value={batch.completed} max={batch.total}/></div>
+}
+const fit={z:1,x:0,y:0}
+const initialCorners=[{x:.19,y:.71},{x:.79,y:.71},{x:.79,y:.27},{x:.19,y:.27}]
+function Photo({a}:{a:FilmAsset}){
+ const [ref,size]=useSize<HTMLDivElement>(),canvas=useRef<HTMLCanvasElement>(null),detail=useRef<HTMLCanvasElement>(null)
+ const mode=useUI(s=>s.tool),overlay=useUI(s=>s.overlay),d=a.adjustments,compare=useUI(s=>s.compare)
+ const original=compare||mode==='densityFilmBase'||mode==='densityMaximum'||mode==='colorChecker'
+ const q=useUI(s=>s.state.preferences.previewQuality),m=useUI(s=>s.state.metadata[a.id]),flat=useUI(currentRoll)?.flatFieldProfile
+ const degraded=useUI(s=>s.state.degraded[a.id])
+ const [loading,load]=useState(true),[view,setView]=useState(fit),[popup,open]=useState<Position>(),[corners,setCorners]=useState(initialCorners)
+ const zoom=useUI(s=>s.zoomRequest),turn=d.rotationQuarterTurns??0,odd=!!(turn%2)
+ const ap=a.filmAnalysis?.manualAperture??a.filmAnalysis?.aperture??frame
+ const crop=within(ap,d.crop?.rect??full)
+ const viewport=original||!a.isConverted||overlay||mode==='aperture'?full:mode==='crop'?ap:d.preserveSprockets?full:crop
+ const w=m.pixelWidth*viewport.width,h=m.pixelHeight*viewport.height
+ const scale=Math.max(.001,Math.min((size.width-32)/(odd?h:w),(size.height-112)/(odd?w:h)))
+ const actual=1/(scale*devicePixelRatio),max=Math.max(6,actual)
+ const px=m.pixelWidth*scale,py=m.pixelHeight*scale
+ const pan=useRef<{x:number;y:number}|undefined>(undefined)
+ const zoomTo=(z:number,x=0,y=0)=>setView(v=>{
+  z=clamp(z,1,max)
+  return z<=1?fit:{z,x:x-(x-v.x)*z/v.z,y:y-(y-v.y)*z/v.z}
+ })
+ useEffect(()=>{
+  const el=ref.current!
+  const wheel=(e:WheelEvent)=>{
+   e.preventDefault()
+   if(!e.ctrlKey&&view.z>1&&(e.deltaX!==0||Math.abs(e.deltaY)<25))setView(v=>({...v,x:v.x-e.deltaX,y:v.y-e.deltaY}))
+   else {const b=el.getBoundingClientRect();zoomTo(view.z*Math.exp(-e.deltaY*.0025),e.clientX-b.x-b.width/2,e.clientY-b.y-b.height/2)}
+  }
+  el.addEventListener('wheel',wheel,{passive:false});return ()=>el.removeEventListener('wheel',wheel)
+ },[view.z,max])
+ useEffect(()=>{if(zoom)zoomTo(zoom.type==='actual'?actual:zoom.type==='fit'||view.z!==1?1:2)},[zoom])
+ useLayoutEffect(()=>{setView(fit)},[mode,turn])
+ useEffect(()=>{
+  let cancel:(()=>void)|undefined
+  const handle=requestAnimationFrame(()=>{
+   cancel=client.preview({assetID:a.id,original,purpose:'preview',maxDimension:quality[q]},(header,buffer)=>{
+    upload(canvas.current!,header,buffer);analyzeHistogram(canvas.current!);load(false)
+   },e=>{load(false);fail(e)})
+  })
+  return ()=>{cancelAnimationFrame(handle);cancel?.()}
+ },[a.id,a.isConverted,a.adjustments,a.filmAnalysis,original,q,flat])
+ useLayoutEffect(()=>{
+  const el=detail.current!
+  el.hidden=true
+  if(loading||view.z<=1||Math.max(px,py)*view.z*devicePixelRatio<=quality[q])return
+  let cancel:(()=>void)|undefined
+  const timer=setTimeout(()=>{
+   // Map the visible window back into source space, including rotation and mirror.
+   const b=ref.current!.getBoundingClientRect(),svg=ref.current!.querySelector('svg')!
+   const points=[b.left,b.right].flatMap(x=>[b.top,b.bottom].map(y=>at(svg,x,y)))
+   const xs=points.map(p=>p.x),ys=points.map(p=>p.y)
+   const x=Math.min(...xs),y=Math.min(...ys),region={x,y,width:Math.max(...xs)-x,height:Math.max(...ys)-y}
+   if(!region.width||!region.height)return
+   cancel=client.preview({assetID:a.id,original,region,purpose:'detail',maxDimension:Math.min(Math.max(m.pixelWidth,m.pixelHeight),Math.ceil(Math.max(px,py)*view.z*devicePixelRatio))},(header,buffer)=>{
+    upload(el,header,buffer);Object.assign(el.style,{left:x*100+'%',top:(1-y-region.height)*100+'%',width:region.width*100+'%',height:region.height*100+'%'});el.hidden=false
+   })
+  },180)
+  return ()=>{clearTimeout(timer);cancel?.()}
+ },[loading,view,a.adjustments,a.isConverted,original,px,py,flat,q])
+ const active=mode!=='none'
+ const angle=original?0:d.straightenDegrees??0,v=original?0:d.keystoneVertical??0,k=original?0:d.keystoneHorizontal??0
+ const geometry='perspective('+Math.max(px,py)*2+'px) rotateX('+(-v*24)+'deg) rotateY('+(k*24)+'deg) rotate('+angle+'deg)'
+ return <>
+ <div className={s.viewport} ref={ref} data-feature="preview.pan" style={{cursor:active?'crosshair':view.z===1?'zoom-in':'grab'}}
+ onDoubleClick={()=>mode==='crop'?ui({tool:'none'}):!active&&execute('preview.zoom')}
+ onPointerDown={e=>{if(!active&&view.z>1){pan.current={x:e.clientX-view.x,y:e.clientY-view.y};e.currentTarget.setPointerCapture(e.pointerId)}}}
+ onPointerMove={e=>{if(pan.current)setView({z:view.z,x:e.clientX-pan.current.x,y:e.clientY-pan.current.y})}}
+ onLostPointerCapture={()=>pan.current=undefined}>
+ <div className={s.layer} style={{width:px,height:py,transform:'translate('+view.x+'px,'+view.y+'px) scale('+view.z+') scaleX('+(d.isHorizontallyFlipped?-1:1)+') rotate('+turn*90+'deg) translate('+(-100*(viewport.x+viewport.width/2))+'%,'+(-100*(1-viewport.y-viewport.height/2))+'%) '+geometry,clipPath:inset(viewport)}}>
+ <canvas ref={canvas}/><canvas ref={detail} hidden/>
+ <Overlay a={a} aperture={ap} corners={corners} setCorners={setCorners} aspect={m.pixelWidth/m.pixelHeight}/>
+ </div>
+ </div>
+ <div className={s.top}>
+ <span className="floating" data-feature="preview.status">{loading?<span data-feature="preview.loading">{t('preview.loading')}</span>:t(original?'originalScan':a.isConverted?'positive':'contact.negative')} · {a.filename}</span>
+ {degraded&&<span className="floating warn" data-feature="preview.degraded">{t('preview.degraded')} · {degraded}</span>}
+ {active&&<div className="floating wrap">
+ {mode==='crop'?<><Ratio a={a}/><Action data-feature="inspector.frame.orientation"/><Action data-feature="inspector.frame.clear"/></>:<span>{t('tool.'+mode)}</span>}
+ {mode==='colorChecker'&&<><B data-feature="inspector.develop.rotate" icon={<ArrowRotateClockwise20Regular/>} onClick={()=>setCorners([...corners.slice(1),corners[0]])}/><B data-feature="inspector.develop.calibrate" primary onClick={()=>{void command({type:'sample',mode,points:corners});ui({tool:'none'})}}/></>}
+ <B onClick={()=>ui({tool:'none'})} label={t(['colorChecker','densityFilmBase','densityMaximum','neutralWhiteBalance','straightenLine'].includes(mode)?'cancel':'done')}/>
+ </div>}
+ </div>
+ <div className={s.hud}>
+ <div className="floating"><Action data-feature="preview.hud.previous" icon={<ChevronLeft20Regular/>}/><Action data-feature="preview.hud.next" icon={<ChevronRight20Regular/>}/></div>
+ <div className={'floating '+s.tools}><Action data-feature="preview.hud.rotate-left" icon={<ArrowRotateCounterclockwise20Regular/>}/><Action data-feature="preview.hud.rotate-right" icon={<ArrowRotateClockwise20Regular/>}/><Action data-feature="preview.hud.flip" icon={<FlipHorizontal20Regular/>}/><Action data-feature="inspector.frame.line" icon={<Ruler20Regular/>}/><Action data-feature="inspector.frame.crop" icon={<Crop20Regular/>}/><Action data-feature="heal.brush" icon={<Eraser20Regular/>}/></div>
+ <div className="floating"><B data-feature="preview.hud.minus" icon={<ZoomOut20Regular/>} onClick={()=>zoomTo(view.z/1.3)}/>
+ <input data-feature="preview.hud.zoom" type="range" aria-label={t('preview.hud.zoom')} min="1" max={max} step=".01" value={view.z} onChange={e=>zoomTo(+e.target.value)}/>
+ <B data-feature="preview.hud.plus" icon={<ZoomIn20Regular/>} onClick={()=>zoomTo(view.z*1.3)}/>
+ <Action data-feature="preview.zoom" className="ghost">{view.z===1?t('fit'):Math.round(view.z/actual*100)+'%'}</Action>
+ <Action data-feature="preview.detail" className="ghost">{t('actual')}</Action></div>
+ <fieldset className="floating" disabled={!can('contact.favorite')}><Rating data-feature="preview.hud.rating" value={a.rating} change={rating=>mark({rating})}/><B data-feature="preview.hud.label" className="ghost" onClick={e=>open(below(e.currentTarget))}><Dot n={a.colorLabel}/></B>
+ <B data-feature="preview.hud.favorite" onClick={()=>execute('contact.favorite')} className={'icon ghost '+(a.isFavorite?'danger':'')} icon={a.isFavorite?<Heart20Filled/>:<Heart20Regular/>}/></fieldset>
+ </div>
+ {popup&&<Menu point={popup} close={()=>open(undefined)}><Colors value={a.colorLabel} change={colorLabel=>mark({colorLabel})}/></Menu>}
+ </>
+}
+function Overlay({a,aperture:ap,corners,setCorners,aspect}:{a:FilmAsset;aperture:Rect;corners:Point[];setCorners:(p:Point[])=>void;aspect:number}){
+ const ref=useRef<SVGSVGElement>(null),drag=useRef<((p:Point,done:boolean)=>void)|undefined>(undefined)
+ const mode=useUI(s=>s.tool),overlay=useUI(s=>s.overlay),compare=useUI(s=>s.compare),mask=useUI(s=>s.mask),selected=useUI(s=>s.spot)
+ const [path,draw]=useState<Point[]>([]),d=a.adjustments
+ const point=(e:PointerEvent)=>at(ref.current!,e.clientX,e.clientY)
+ const capture=(e:PointerEvent,fn:(p:Point,done:boolean)=>void)=>{
+  e.stopPropagation();e.preventDefault();ref.current!.setPointerCapture(e.pointerId);drag.current=fn
+ }
+ const pts=(p:Point[])=>p.map(v=>v.x+','+(1-v.y)).join(' ')
+ function handle(key:Handle,e:PointerEvent){
+  const start=point(e),group=crypto.randomUUID(),crop=d.crop??{aspect:'free',orientation:'landscape',rect:full}
+  if(mode==='crop')capture(e,v=>adjust({crop:{...crop,rect:resized(crop.rect,key,relative(ap,v),relative(ap,start),crop.aspect==='free'?0:crop.rect.width/crop.rect.height)}},group))
+  else if(mode==='aperture')capture(e,v=>void command({type:'aperture',rect:resized(ap,key,v,start),group}))
+ }
+ function start(e:PointerEvent){
+  if(mode==='none')return
+  const p=point(e)
+  if(['densityFilmBase','densityMaximum','neutralWhiteBalance'].includes(mode)){
+   if(mode==='neutralWhiteBalance'&&(p.x<ap.x||p.x>ap.x+ap.width||p.y<ap.y||p.y>ap.y+ap.height))return notice(t('inside'))
+   void command({type:'sample',mode,points:[p]});ui({tool:'none'});return
+  }
+  if(mode==='straightenLine'){
+   capture(e,(v,done)=>{
+    draw(done?[]:[p,v])
+    if(done){
+     if(Math.hypot(v.y-p.y,v.x-p.x)<.025)return notice(t('shortLine'))
+     const angle=Math.atan2(v.y-p.y,(v.x-p.x)*aspect)*180/Math.PI
+     adjust({straightenDegrees:angle-Math.round(angle/90)*90});ui({tool:'none'})
+    }
+   })
+  }
+  if(mode==='healSpots'){
+   const points=[p]
+   capture(e,(v,done)=>{
+    if(points.length<256&&Math.hypot(v.x-points.at(-1)!.x,v.y-points.at(-1)!.y)>.001)points.push(v)
+    if(!done)return draw([...points])
+    const h=spot(points,get().brush,get().mode)
+    adjust({healSpots:[...(d.healSpots??[]),h]});ui({spot:h.id});draw([])
+   })
+  }
+ }
+ const rect=within(ap,d.crop?.rect??full)
+ const showCrop=mode==='crop',guide=mode==='aperture'||overlay&&!compare
+ const refs=[d.densityCalibration?.filmBase?.point,d.densityCalibration?.maximumDensity?.point,d.neutralWhiteBalance?.point]
+ return <svg className={s.overlay} viewBox="0 0 1 1" preserveAspectRatio="none" ref={ref} onPointerDown={start} onPointerMove={e=>drag.current?.(point(e),false)} onPointerUp={e=>{drag.current?.(point(e),true);drag.current=undefined}} onPointerCancel={()=>{drag.current=undefined;draw([])}}>
+ {!compare&&(showCrop||d.crop&&d.preserveSprockets&&mode==='none')&&<path fillRule="evenodd" d={'M'+ap.x+' '+(1-ap.y)+'h'+ap.width+'v-'+ap.height+'h-'+ap.width+'Z M'+rect.x+' '+(1-rect.y)+'h'+rect.width+'v-'+rect.height+'h-'+rect.width+'Z'} fill={showCrop?'#06070ba8':d.borderTone==='warmWhite'?'#fff4df':'#19191b'}/>}
+ {showCrop&&<g data-feature="canvas.crop"><Handles rect={rect} crop start={handle}/></g>}
+ {guide&&<g data-feature="canvas.aperture" color="#68dcfd"><Handles rect={ap} start={handle}/></g>}
+ {!compare&&<g data-feature="canvas.sample" style={{pointerEvents:'none'}}>{refs.map((p,i)=>p&&<circle key={i} cx={p.x} cy={1-p.y} r=".011" stroke="white" fill="#005f85" strokeWidth=".003"/>)}</g>}
+ {mode==='colorChecker'&&<g data-feature="canvas.chart"><polygon points={pts(corners)} fill="none" stroke="white" strokeDasharray=".01 .006" strokeWidth=".003"/>
+ {corners.map((p,i)=><g key={i} onPointerDown={e=>capture(e,v=>setCorners(corners.map((c,n)=>i===n?v:c)))} style={{cursor:'move'}}>
+ <ellipse cx={p.x} cy={1-p.y} rx=".023" ry=".034" fill="#162e39" stroke="white" strokeWidth=".002"/><text x={p.x} y={1.01-p.y} textAnchor="middle" fill="white" fontSize=".03">{[1,6,24,19][i]}</text></g>)}</g>}
+ {mode==='radialMask'&&d.localAdjustments?.map((item,i)=>{
+ const m=item.mask,c=m.center
+ function move(e:PointerEvent,radius=false){
+  const group=crypto.randomUUID();ui({mask:item.id})
+  capture(e,v=>adjust({localAdjustments:d.localAdjustments!.map(l=>l===item?{...l,mask:radius?{...m,radiusX:clamp(Math.abs(v.x-c.x),.015),radiusY:clamp(Math.abs(v.y-c.y),.015)}:{...m,center:v}}:l)},group))
+ }
+ return <g key={item.id} stroke={(mask?mask===item.id:i===0)?'#fff':'#8ce7ff'} strokeWidth=".003" fill="#0a182444" style={{cursor:'move'}}>
+ <ellipse cx={c.x} cy={1-c.y} rx={m.radiusX} ry={m.radiusY} fill="#ffffff09" onPointerDown={e=>move(e)}/>
+ <ellipse cx={c.x} cy={1-c.y} rx={m.radiusX*(1-m.feather)} ry={m.radiusY*(1-m.feather)} fill="none" strokeDasharray=".01 .008" pointerEvents="none"/>
+ <ellipse data-feature="canvas.mask" cx={c.x} cy={1-c.y} rx=".015" ry=".022" onPointerDown={e=>move(e)}/>
+ <rect data-feature="canvas.radius" style={{cursor:'nwse-resize'}} x={c.x+m.radiusX-.012} y={1-c.y+m.radiusY-.018} width=".024" height=".036" onPointerDown={e=>move(e,true)}/>
+ </g>
+ })}
+ {mode==='healSpots'&&<g data-feature="canvas.heal">{d.healSpots?.map(h=>{
+ const c=h.points[0]
+ function move(e:PointerEvent,source=false){
+  const start=point(e),group=crypto.randomUUID()
+  ui({spot:h.id})
+  capture(e,v=>{
+   if(v.x===start.x&&v.y===start.y)return
+   const shift=(p:Point)=>({x:clamp(p.x+v.x-start.x),y:clamp(p.y+v.y-start.y)})
+   adjust({healSpots:d.healSpots!.map(item=>h===item?{...h,...(source?{source:v,isSourceManual:true}:{points:h.points.map(shift)})}:item)},group)
+  })
+ }
+ return <g key={h.id} stroke={h.isPendingReview?'#ffba57':selected===h.id?'#fff':'#66e5fd'} strokeDasharray={h.isEnabled?undefined:'.006 .004'} strokeWidth=".0028" style={{cursor:'move'}} fill="#022a4633">
+ <polyline points={pts(h.points)} strokeWidth={h.radius*1.5} opacity=".38" strokeLinecap="round" onPointerDown={e=>move(e)}/>
+ <ellipse data-feature="canvas.spot" cx={c.x} cy={1-c.y} rx={h.radius/aspect} ry={h.radius} onPointerDown={e=>move(e)}/>
+ {selected===h.id&&<><polyline points={pts([c,h.source])} strokeWidth=".0015"/><ellipse data-feature="canvas.source" cx={h.source.x} cy={1-h.source.y} rx={h.radius/aspect} ry={h.radius} strokeDasharray=".005 .003" onPointerDown={e=>move(e,true)}/></>}
+ </g>
+ })}</g>}
+ {path.length>0&&<polyline data-feature="canvas.line" fill="none" points={pts(path)} stroke="white" strokeWidth={mode==='straightenLine'?.004:get().brush} strokeLinecap="round"/>}
+ </svg>
+}
+
