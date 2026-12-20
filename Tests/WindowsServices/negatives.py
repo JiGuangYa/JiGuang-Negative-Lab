@@ -1,6 +1,7 @@
 """Create disposable review rolls. Run from a checkout with Swift, Pillow and Node."""
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -31,9 +32,11 @@ with tempfile.TemporaryDirectory(dir=out) as work:
             (temp / f"{i}.rgb").write_bytes(rgb.tobytes())
     # Compile the test helper with the actual shared sources, outside the app graph.
     exe = temp / "negative-lab.exe"
+    obj = temp / ("JNLCore.obj" if os.name == "nt" else "JNLCore.o")
     subprocess.run(["swiftc", "-O", "-whole-module-optimization", "-parse-as-library",
-                    "-module-name", "JNLCore", "-package-name", "JNL",
-                    *sorted((repo / "Sources/JNLCore").glob("*.swift")),
+                    "-module-name", "JNLCore", "-package-name", "JNL", "-emit-module", "-emit-object",
+                    *sorted((repo / "Sources/JNLCore").glob("*.swift")), "-o", obj], check=True, cwd=temp)
+    subprocess.run(["swiftc", "-O", "-parse-as-library", "-I", temp, obj,
                     here.parent / "JNLCoreTests/Support/SimulatedC41Film.swift",
                     here / "Negatives.swift", "-o", exe], check=True, cwd=temp)
     subprocess.run([exe, temp, out], check=True)

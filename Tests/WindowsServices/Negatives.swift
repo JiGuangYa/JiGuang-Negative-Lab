@@ -1,4 +1,5 @@
 import Foundation
+import JNLCore
 
 // Top-first RGB16, with the scanner's IR plane in the unassociated fourth
 // sample. WIC treats untagged RGB as sRGB, so encode only the visible channels.
@@ -102,7 +103,9 @@ enum Negatives {
             if dx * dx + dy * dy <= 9 || (x == 546 && (340...388).contains(y)) {
                 return (RGBValue(red: rgb.red * 0.3, green: rgb.green * 0.3, blue: rgb.blue * 0.3), 0.09)
             }
-            return (rgb, 0.91)
+            // A real backlight has a small gradient. A perfectly constant
+            // background is correctly rejected as an ordinary alpha matte.
+            return (rgb, 0.89 + 0.018 * sin(Double(x) / 247) + 0.01 * Double(y) / 720)
         }
         let chart = film.chart
         try tiff(out.appendingPathComponent("chart.tif"), width: 1080, height: 720) { x, y in
