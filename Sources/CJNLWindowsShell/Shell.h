@@ -44,6 +44,7 @@ void close_browser(void);
 void resize_browser(void);
 void move_browser(void);
 void focus_browser(void);
+void dispatch_browser_message(void);
 void capture_browser(void);
 HRESULT capture_window(LPCWSTR destination, IStream *preview);
 void apply_theme(void);

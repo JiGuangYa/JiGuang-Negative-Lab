@@ -70,12 +70,40 @@ HANDLER(navigated, ICoreWebView2NavigationCompletedEventHandler,
     return S_OK;
 }
 
+// Keep ownership on the WebView STA. A posted window message only wakes
+// the dispatcher and never carries a pointer supplied by a window sender.
+typedef struct Message {
+    struct Message *next;
+    BOOL drop;
+    WCHAR text[];
+} Message;
+static Message *firstMessage, *lastMessage;
+
 static HRESULT queue_message(BOOL drop, LPCWSTR text) {
-    WCHAR *copy = _wcsdup(text);
-    if (!copy) return E_OUTOFMEMORY;
-    if (PostMessageW(shell.hwnd, WEB_MESSAGE, drop, (LPARAM)copy)) return S_OK;
-    free(copy);
-    return last_error();
+    size_t bytes = (wcslen(text)+1)*sizeof(WCHAR);
+    Message *item = malloc(sizeof(*item) + bytes);
+    if (!item) return E_OUTOFMEMORY;
+    item->next = NULL;
+    item->drop = drop;
+    memcpy(item->text, text, bytes);
+    if (!PostMessageW(shell.hwnd, WEB_MESSAGE, 0, 0)) {
+        HRESULT hr = last_error();
+        free(item);
+        return hr;
+    }
+    if (lastMessage) lastMessage->next = item;
+    else firstMessage = item;
+    lastMessage = item;
+    return S_OK;
+}
+
+void dispatch_browser_message(void) {
+    Message *item = firstMessage;
+    if (!item) return;
+    firstMessage = item->next;
+    if (!firstMessage) lastMessage = NULL;
+    shell.notify(shell.context, item->drop ? "drop" : "message", item->text, NULL);
+    free(item);
 }
 
 static HRESULT dropped_files(ICoreWebView2ObjectCollectionView *objects) {
@@ -439,6 +467,12 @@ void close_browser(void) {
     RELEASE(web);
     RELEASE(controller);
     RELEASE(environment);
+    while (firstMessage) {
+        Message *item = firstMessage;
+        firstMessage = item->next;
+        free(item);
+    }
+    lastMessage = NULL;
 }
 
 HANDLER(captured, ICoreWebView2CapturePreviewCompletedHandler, HRESULT error) {

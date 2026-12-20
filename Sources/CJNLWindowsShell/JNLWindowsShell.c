@@ -140,10 +140,12 @@ int32_t jnl_window(int32_t action) {
             RECT r = info.rcMonitor;
             SetWindowPos(w, HWND_TOP, r.left, r.top, r.right-r.left, r.bottom-r.top, SWP_FRAMECHANGED);
         } else {
+            // WM_NCCALCSIZE must see the restored caption layout while
+            // SetWindowPlacement recalculates the client rectangle.
+            shell.fullscreen = FALSE;
             SetWindowLongPtrW(w, GWL_STYLE, GetWindowLongPtrW(w, GWL_STYLE) | WS_OVERLAPPEDWINDOW);
             SetWindowPlacement(w, &shell.prior);
             SetWindowPos(w, NULL, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_FRAMECHANGED);
-            shell.fullscreen = FALSE;
         }
         apply_theme();
     }
@@ -225,6 +227,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         RECT *r = (RECT *)lp;
         SetWindowPos(hwnd, NULL, r->left, r->top, r->right-r->left, r->bottom-r->top,
                      SWP_NOZORDER | SWP_NOACTIVATE);
+        if (shell.hwnd) apply_theme();
         resize_browser();
         return 0;
     }
@@ -250,8 +253,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return TRUE;
     }
     case WEB_MESSAGE:
-        if (!closing) shell.notify(shell.context, wp ? "drop" : "message", (LPCWSTR)lp, NULL);
-        free((void *)lp);
+        if (!closing) dispatch_browser_message();
         return 0;
     case WM_TIMER:
         if (wp == TIMEOUT_TIMER) fail(localized(IDS_TIMEOUT), E_ABORT);
@@ -266,6 +268,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         else jnl_finish(shell.mode == NORMAL);
         return 0;
     case WEB_EXIT:
+        if (!closing) return 0;
         save_placement();
         close_browser();
         DestroyWindow(hwnd);
