@@ -50,3 +50,158 @@ public struct RenderRect: Equatable, Sendable {
         return floor(cap*(budget-16)/(sqrt(sum*sum+w*h*(budget-16))+sum))
     }
 }
+
+extension FilmAdjustments {
+    var turns: Int { ((rotationQuarterTurns ?? 0)%4 + 4)%4 }
+}
+
+struct CropWindow: Sendable {
+    let corners: [SIMD2<Double>]
+    let bounds: RenderRect
+    init?(_ scan: Scan, _ a: FilmAdjustments, _ aperture: NormalizedRect) {
+        let w = Double(scan.width), h = Double(scan.height)
+        let aw = w*aperture.width, ah = h*aperture.height
+        let aspect = a.turns%2 == 0 ? aw/ah : ah/aw
+        guard a.crop != nil, aw > 1, ah > 1, let c = a.effectiveCrop(frameAspect: aspect) else { return nil }
+        bounds = RenderRect(x: aperture.x*w-2,y: aperture.y*h-2,width: aw+4,height: ah+4)
+        let mapper = PreviewCoordinateMapper(sourceViewport: aperture,quarterTurns: a.turns,
+            horizontallyFlipped: a.isHorizontallyFlipped == true,straightenDegrees: a.resolvedStraightenDegrees,
+            displayAspect: aspect,keystoneVertical: a.resolvedKeystoneVertical,keystoneHorizontal: a.resolvedKeystoneHorizontal)
+        corners = [(c.x,c.y),(c.maxX,c.y),(c.maxX,c.maxY),(c.x,c.maxY)].map { x,y in
+            let p = mapper.unclampedSourcePoint(forDisplayPoint: NormalizedPoint(x: x,y: y))
+            return SIMD2(p.x*w,p.y*h)
+        }
+    }
+
+    func masks(_ x: Int,_ y: Int) -> Bool {
+        let p = SIMD2(Double(x)+0.5,Double(y)+0.5)
+        if p.x < bounds.x || p.x > bounds.maxX || p.y < bounds.y || p.y > bounds.maxY { return false }
+        var positive = false, negative = false
+        for i in 0..<4 {
+            let v = corners[(i+1)%4]-corners[i], d = p-corners[i]
+            let cross = v.x*d.y-v.y*d.x
+            if cross > 0 { positive = true }
+            if cross < 0 { negative = true }
+        }
+        return positive && negative
+    }
+}
+
+struct Geometry: Sendable {
+    let source: RenderRect
+    let turns: Int
+    let flip: Bool
+    let correction: GeometryCorrection
+    let orientedWidth,orientedHeight: Double
+    let offsetX,offsetY: Double
+    let width,height: Int
+    let crop: NormalizedRect?
+    let originX,originY: Double
+
+    init(_ scan: Scan,_ a: FilmAdjustments,_ aperture: NormalizedRect,converted: Bool) {
+        var frame = scan.extent
+        if !a.preserveSprockets {
+            let r = RenderRect(x: aperture.x,y: aperture.y,width: aperture.width,height: aperture.height)
+                .scaled(frame.width,frame.height)
+            let left = ceil(r.x-0.001), bottom = ceil(r.y-0.001)
+            let inner = RenderRect(x: left,y: bottom,width: floor(r.maxX+0.001)-left,height: floor(r.maxY+0.001)-bottom)
+            frame = (inner.isEmpty ? r.integral : inner).intersection(frame)
+        }
+        source = frame
+        turns = a.turns
+        flip = a.isHorizontallyFlipped == true
+        let w = turns%2 == 0 ? frame.width : frame.height
+        let h = turns%2 == 0 ? frame.height : frame.width
+        orientedWidth = w; orientedHeight = h
+        correction = w > 1 && h > 1 ? a.geometryCorrection(aspect: w/h) : GeometryCorrection(aspect: w/h)
+        let cw = max(1,floor(w*correction.cropScale)), ch = max(1,floor(h*correction.cropScale))
+        // Orientation, geometry and explicit picture crops rebase to zero.
+        // A plain aperture crop retains its CI origin until the final scale.
+        let retain = correction.isIdentity && turns == 0 && !flip
+        let ox = retain ? frame.x : 0, oy = retain ? frame.y : 0
+        if !(converted && a.preserveSprockets),cw > 1,ch > 1,let c = a.effectiveCrop(frameAspect: cw/ch) {
+            let l = (ox+cw*c.x).rounded()-ox, r = (ox+cw*c.maxX).rounded()-ox
+            let t = ch+oy-(oy+ch-ch*c.y).rounded(), b = ch+oy-(oy+ch-ch*c.maxY).rounded()
+            width = max(1,Int(r-l)); height = max(1,Int(b-t))
+            offsetX = (w-cw)/2+l; offsetY = (h-ch)/2+t
+            originX = 0; originY = 0
+            crop = c
+        } else {
+            width = Int(cw); height = Int(ch)
+            offsetX = (w-cw)/2; offsetY = (h-ch)/2
+            originX = ox; originY = oy
+            crop = nil
+        }
+    }
+
+    /// Top-first output pixel centres to bottom-first scan pixel indices.
+    func inverse(_ x: Double,_ y: Double) -> (Double,Double) {
+        var u = x+offsetX, v = y+offsetY
+        if !correction.isIdentity {
+            let point = correction.orientedPoint(forDisplayPoint: (
+                (u/orientedWidth-0.5)/correction.cropScale+0.5,
+                (v/orientedHeight-0.5)/correction.cropScale+0.5))
+            u = point.x*orientedWidth; v = point.y*orientedHeight
+        }
+        if flip { u = orientedWidth-u }
+        switch turns {
+        case 1: return (source.x+v-0.5,source.y+u-0.5)
+        case 2: return (source.maxX-u-0.5,source.y+v-0.5)
+        case 3: return (source.maxX-v-0.5,source.maxY-u-0.5)
+        default: return (source.x+u-0.5,source.maxY-v-0.5)
+        }
+    }
+}
+
+struct OutputPlan: Sendable {
+    let scale: Double
+    let full: RenderSize
+    let rect: RenderRect
+    let target: Double
+    let startX,startY,width,height: Int
+    let shiftX,shiftY: Double
+    let recipe: ExportRecipe?
+
+    init(_ g: Geometry, _ output: RenderTarget) throws {
+        let longest = Double(max(g.width,g.height))
+        let size = RenderSize(width: g.width,height: g.height)
+        var region: RenderRect?
+        var ox = 0.0, oy = 0.0
+        var export: ExportRecipe?
+        switch output {
+        case .detail(let edge,let rect):
+            if let rect {
+                guard !rect.isEmpty else { throw RenderError.invalidRegion }
+                region = rect
+                target = rect.limitedLongEdge(edge,size: size)
+            } else { target = edge }
+        case .export(let settings):
+            export = settings.normalized
+            target = Double(export?.maxLongEdge ?? Int(longest))
+        case .preview(let edge), .thumbnail(let edge):
+            target = Double(edge)
+            ox = g.originX; oy = g.originY
+        }
+        guard target.isFinite, target > 0 else { throw RenderError.invalidRegion }
+        recipe = export
+        scale = min(1,target/longest)
+        let w = Double(g.width)*scale, h = Double(g.height)*scale
+        if export != nil {
+            full = RenderSize(width: max(1,Int(w.rounded())),height: max(1,Int(h.rounded())))
+            shiftX = 0; shiftY = h-Double(full.height)
+        } else {
+            let bounds = RenderRect(x: ox*scale,y: oy*scale,width: w,height: h).integral
+            full = RenderSize(width: Int(bounds.width),height: Int(bounds.height))
+            shiftX = bounds.x-ox*scale; shiftY = h+oy*scale-bounds.maxY
+        }
+        let fw = Double(full.width), fh = Double(full.height)
+        let draw = (region ?? .unit).scaled(fw,fh).integral
+            .intersection(RenderRect(x: 0,y: 0,width: fw,height: fh))
+        guard !draw.isEmpty else { throw RenderError.invalidRegion }
+        if case .detail = output, draw.width*draw.height > (region == nil ? 67108864 : 16777216) {
+            throw RenderError.invalidRegion
+        }
+        startX = Int(draw.x); startY = Int(draw.y); width = Int(draw.width); height = Int(draw.height)
+        rect = draw.scaled(1/fw,1/fh)
+    }
+}

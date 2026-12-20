@@ -32,3 +32,51 @@ func bilinear(_ x: Double, _ y: Double, _ read: (Int,Int) -> RGB) -> RGB {
     if a > 0 { bottom += (read(i+1,j+1)-bottom)*a }
     return top + (bottom-top)*b
 }
+
+/// A destination-centred, normalized Lanczos-3 footprint. Clamping indices
+/// (rather than clipping the kernel) preserves a constant field at edges.
+struct Lanczos: Sendable {
+    let starts: [Int]
+    let weights: [Float]
+    let taps: Int
+    let length: Int
+
+    init(input: Int, output: Int, scale: Double, shift: Double = 0) {
+        length = input
+        taps = Int(ceil(6/scale))
+        var starts = [Int](), weights = [Float]()
+        func sinc(_ x: Double) -> Double { x == 0 ? 1 : sin(.pi*x)/(.pi*x) }
+        for i in 0..<output {
+            let center = (Double(i)+0.5+shift)/scale-0.5
+            let first = Int(ceil(center-3/scale))
+            starts.append(first)
+            var sum: Float = 0
+            for j in 0..<taps {
+                let d = (Double(first+j)-center)*scale
+                let weight = abs(d) >= 3 ? 0 : Float(sinc(d)*sinc(d/3))
+                sum += weight
+                weights.append(weight)
+            }
+            for j in 0..<taps { weights[i*taps+j] /= sum }
+        }
+        self.weights = weights; self.starts = starts
+    }
+
+    func sample(_ i: Int, _ read: (Int) -> Pixel) -> Pixel {
+        var sum = Pixel.zero
+        for j in 0..<taps {
+            sum += read(min(length-1,max(0,starts[i]+j))) * weights[i*taps+j]
+        }
+        return sum
+    }
+
+    /// Filter one output strip with a halo in full-image coordinates.
+    static func strip(_ horizontal: Lanczos, _ vertical: Lanczos, first: Int, count: Int,
+                      read: @Sendable (Int,Int) -> Pixel) throws -> [Pixel] {
+        let top = max(0,vertical.starts[first])
+        let end = min(vertical.length,vertical.starts[first+count-1]+vertical.taps)
+        let width = horizontal.starts.count
+        let rows = try parallelRows(width,end-top) { x,y in horizontal.sample(x) { read($0,y+top) } }
+        return try parallelRows(width,count) { x,y in vertical.sample(first+y) { rows[($0-top)*width+x] } }
+    }
+}
