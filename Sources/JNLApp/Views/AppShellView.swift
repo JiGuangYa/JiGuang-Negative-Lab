@@ -56,7 +56,7 @@ struct AppShellView: View {
         .onChange(of: hostWindow) { _, window in
             // Keep the isolated window below the desktop, without activating
             // the app. Stage Manager would otherwise capture a miniature.
-            if JNLApplicationDelegate.isBackgroundDiagnostic, let window {
+            if AppKitPlatformServices.isBackgroundDiagnostic, let window {
                 window.level = .init(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) - 1)
                 window.collectionBehavior = [.canJoinAllApplications, .ignoresCycle]
                 window.ignoresMouseEvents = true

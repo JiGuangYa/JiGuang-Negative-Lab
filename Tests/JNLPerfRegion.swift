@@ -24,7 +24,7 @@ extension JNLPerfBenchmark {
         func request(_ rect: CGRect) {
             store.requestDetailPreview(targetLongEdge: target, visibleRect: rect)
         }
-        func render(_ rect: CGRect) async throws -> (RenderedDetailRegion, Double) {
+        func render(_ rect: CGRect) async throws -> (StudioDetailRegion<StudioImage>, Double) {
             let start = ContinuousClock.now
             request(rect)
             guard let task = store.detailRegionTask else { throw BenchmarkError("没有启动区域任务") }

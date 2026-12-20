@@ -5,17 +5,6 @@ import SwiftUI
 
 @MainActor
 final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
-    // Background UI smoke tests use a disposable defaults suite and must
-    // neither take focus nor check the production update feed.
-    static var isBackgroundDiagnostic: Bool {
-        let env = ProcessInfo.processInfo.environment
-        let keys = [
-            "JNL_DEFAULTS_SUITE", "JNL_LIBRARY_PATH", "JNL_PRESETS_PATH", "JNL_FILM_STRIP_TEMPLATES_PATH",
-            "JNL_COLOR_LOOKS_PATH", "JNL_EXPORT_QUEUE_PATH", "JNL_EXPORT_DESTINATION_PATH"
-        ]
-        return env["JNL_BACKGROUND_DIAGNOSTIC"] == "1" && keys.allSatisfy { env[$0]?.isEmpty == false }
-    }
-
     /// Set by the app once the shared store exists.
     weak var store: LibraryStore?
     weak var updater: UpdateController?
@@ -31,7 +20,7 @@ final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
-        if !Self.isBackgroundDiagnostic { NSApp.activate() }
+        if !AppKitPlatformServices.isBackgroundDiagnostic { NSApp.activate() }
     }
 
     /// Finder "Open With", Dock drops and `open -a` import the files as a roll.
@@ -106,7 +95,7 @@ struct JiGuangNegativeLabApp: App {
                     appDelegate.attach(store)
                     appDelegate.updater = updater
                     updater.isBusy = { [weak store = store] in store?.blocksUpdateRestart ?? false }
-                    if !JNLApplicationDelegate.isBackgroundDiagnostic { updater.start() }
+                    if !AppKitPlatformServices.isBackgroundDiagnostic { updater.start() }
                 }
         }
         .defaultSize(width: 1_440, height: 900)

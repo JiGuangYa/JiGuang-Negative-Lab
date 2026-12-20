@@ -10,6 +10,17 @@ extension LibraryStore {
 
 @MainActor
 final class AppKitPlatformServices: StudioPlatformServices {
+    // Background UI smoke tests use a disposable defaults suite and must
+    // neither take focus nor check the production update feed.
+    static var isBackgroundDiagnostic: Bool {
+        let env = ProcessInfo.processInfo.environment
+        let keys = [
+            "JNL_DEFAULTS_SUITE", "JNL_LIBRARY_PATH", "JNL_PRESETS_PATH", "JNL_FILM_STRIP_TEMPLATES_PATH",
+            "JNL_COLOR_LOOKS_PATH", "JNL_EXPORT_QUEUE_PATH", "JNL_EXPORT_DESTINATION_PATH"
+        ]
+        return env["JNL_BACKGROUND_DIAGNOSTIC"] == "1" && keys.allSatisfy { env[$0]?.isEmpty == false }
+    }
+
     let storage = LibraryStorageLocations()
     var defaults: UserDefaults { AppDefaults.store }
     var defaultExportFolder: URL? {
