@@ -359,11 +359,11 @@ void close_browser(void) {
 }
 
 HANDLER(captured, ICoreWebView2CapturePreviewCompletedHandler, HRESULT error) {
-    RELEASE(capture);
     WCHAR path[32768];
     if (swprintf(path, ARRAYSIZE(path), L"%ls\\window-%d.png", shell.output, shell.scale) < 0)
         error = E_INVALIDARG;
-    if (SUCCEEDED(error)) error = capture_window(path);
+    if (SUCCEEDED(error)) error = capture_window(path, capture);
+    RELEASE(capture);
     if (SUCCEEDED(error) && shell.scale == 100) {
         shell.scale = 150;
         error = set_scale();
@@ -380,7 +380,7 @@ void capture_browser(void) {
         fail(L"Capture path too long", E_INVALIDARG);
         return;
     }
-    HRESULT hr = SHCreateStreamOnFileEx(path, STGM_CREATE | STGM_WRITE | STGM_SHARE_EXCLUSIVE,
+    HRESULT hr = SHCreateStreamOnFileEx(path, STGM_CREATE | STGM_READWRITE | STGM_SHARE_EXCLUSIVE,
                                         FILE_ATTRIBUTE_NORMAL, TRUE, NULL, &capture);
     if (SUCCEEDED(hr)) hr = web->lpVtbl->CapturePreview(web, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
                                                        capture, &captured);

@@ -176,6 +176,9 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return TRUE;
     }
     case WM_GETMINMAXINFO:
+        // Hosted runners often have a 1024x768 virtual display. Allow the
+        // diagnostic HWND to extend beyond it without changing the desktop.
+        if (shell.mode == SMOKE) ((MINMAXINFO *)lp)->ptMaxTrackSize = (POINT){4096, 4096};
         ((MINMAXINFO *)lp)->ptMinTrackSize = (POINT){MulDiv(760, GetDpiForWindow(hwnd), 96),
                                                     MulDiv(480, GetDpiForWindow(hwnd), 96)};
         return 0;

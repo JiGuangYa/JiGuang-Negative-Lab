@@ -45,7 +45,7 @@ void resize_browser(void);
 void move_browser(void);
 void focus_browser(void);
 void capture_browser(void);
-HRESULT capture_window(LPCWSTR destination);
+HRESULT capture_window(LPCWSTR destination, IStream *preview);
 void apply_theme(void);
 void refresh_taskbar(void);
 
