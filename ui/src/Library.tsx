@@ -110,7 +110,7 @@ export function Library() {
   const rolls = useUI((s) => s.state.rolls)
   const section = useUI((s) => s.state.selectedSection)
   const roll = useUI((s) => s.state.selectedRollID)
-  const pane = useRef<HTMLElement>(null)
+  const pane = useRef<HTMLDivElement>(null)
   const previous = useRef<number>(undefined)
   useLayoutEffect(() => {
     const item = pane.current?.querySelector<HTMLElement>('button[aria-pressed=true]')
@@ -122,22 +122,22 @@ export function Library() {
   const [menu, open] = useState<RollMenu>()
   const r = menu?.r
   return (
-    <aside ref={pane} className={s.sidebar} aria-label={t('library')}>
+    <div ref={pane} className={s.sidebar}>
       <ScrollViewer className={s.list}>
-        <h3>{t('library')}</h3>
+        <h2>{t('library')}</h2>
         <Row open={open} id="allPhotos" icon={ImageMultiple20} data-feature="library.all" />
         <Row open={open} id="recentImports" icon={History20} data-feature="library.imports" />
         <Row open={open} id="recentlyEdited" icon={Options20} data-feature="library.edited" />
         <Row open={open} id="favorites" icon={Heart20} data-feature="library.favorites" />
-        <h3>
+        <h2>
           {t('library.roll')}
           <Action data-feature="shell.import" icon={<Add20Regular />} />
-        </h3>
+        </h2>
         {rolls.map((r) => (
           <Row open={open} id="roll" icon={VideoClip20} data-feature="library.roll" r={r} key={r.id} />
         ))}
         {!rolls.length && <Action data-feature="shell.import" />}
-        <h3>{t('smart')}</h3>
+        <h2>{t('smart')}</h2>
         <Row open={open} id="unconverted" icon={DarkTheme20} data-feature="library.unconverted" />
         <Row open={open} id="missingOriginals" icon={FolderProhibited20} data-feature="library.missing" />
         <hr />
@@ -184,7 +184,7 @@ export function Library() {
           )}
         </Menu>
       )}
-    </aside>
+    </div>
   )
 }
 export function useSize<T extends HTMLElement>() {
@@ -321,10 +321,7 @@ export function Contact({ strip = false }: { strip?: boolean }) {
     filter.developmentState !== 'any'
   const title = section === 'roll' ? (r?.name ?? t('library')) : t(section)
   return (
-    <section
-      className={strip ? s.strip : s.contact}
-      aria-label={t(strip ? 'shell.filmstrip' : 'contact.grid')}
-    >
+    <section className={strip ? s.strip : s.contact} aria-label={strip ? t('shell.filmstrip') : undefined}>
       {strip && ids.length > 0 && (
         <div className={'floating ' + s.filmTools}>
           <Action data-feature="preview.hud.previous" icon={<ChevronLeft20Regular />} />
@@ -337,7 +334,7 @@ export function Contact({ strip = false }: { strip?: boolean }) {
       {!strip && (
         <div className={s.header}>
           <div className="grow cut">
-            <h2 className="cut">{title}</h2>
+            <h1 className="cut">{title}</h1>
             <small>{t('frames', ids.length)}</small>
           </div>
           <B
@@ -363,7 +360,7 @@ export function Contact({ strip = false }: { strip?: boolean }) {
         {!ids.length && !strip && (
           <div className={s.zero} data-feature="contact.empty">
             <ImageMultiple20Regular />
-            <h3>{t('empty.' + section)}</h3>
+            <h2>{t('empty.' + section)}</h2>
             {(active || get().state.searchText) && <B data-feature="contact.reset" onClick={reset} />}
           </div>
         )}
@@ -421,10 +418,15 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                 {!strip && (
                   <span className={s.caption}>
                     {String(i + 1).padStart(3, '0')}
-                    <span className="grow">
-                      {Array.from({ length: a.rating }, (_, index) => (
-                        <Star16Filled key={index} />
-                      ))}
+                    <span className="grow" title={t('stars', a.rating)}>
+                      {a.rating > 0 && (
+                        <>
+                          <span className={s.count}>{a.rating}</span>
+                          {Array.from({ length: a.rating }, (_, index) => (
+                            <Star16Filled key={index} />
+                          ))}
+                        </>
+                      )}
                     </span>
                     {a.colorLabel > 0 && <Dot n={a.colorLabel} />}
                   </span>

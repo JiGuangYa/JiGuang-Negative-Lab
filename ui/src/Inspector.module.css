@@ -4,7 +4,7 @@
   min-width: 0;
   padding: 12px 0 0;
   margin: 0 8px 8px 0;
-  gap: 8px;
+  gap: var(--gap);
   overflow: hidden;
 }
 .hist {
@@ -29,11 +29,11 @@
 .group {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--gap);
   background: var(--card);
   border: 1px solid var(--hair);
   border-radius: var(--card-radius);
-  padding: 12px;
+  padding: var(--inset);
   margin-bottom: 4px;
 }
 .group h2 {
@@ -52,10 +52,10 @@
 .group button:not(:global(.icon)) {
   white-space: normal;
 }
-.inspector:lang(en) .group button {
+.inspector:lang(en) .group button:where(:not([tabindex='-1'], :global(.icon))) {
   padding-inline: 6px;
 }
-.group button {
+.group button:where(:not([tabindex='-1'], :global(.icon))) {
   padding-inline: 8px;
 }
 .group select {

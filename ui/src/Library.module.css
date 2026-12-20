@@ -11,10 +11,9 @@
 }
 .list {
   padding: 8px;
-
   flex: 1;
 }
-.list h3 {
+.list h2 {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -23,7 +22,7 @@
   font-size: 12px;
   min-height: 24px;
 }
-.list h3:first-child {
+.list h2:first-child {
   margin-top: 6px;
 }
 .list hr {
@@ -109,7 +108,6 @@ button.more {
 .scroller {
   flex: 1;
   position: relative;
-
   overflow-anchor: none;
 }
 .strip {
@@ -205,7 +203,8 @@ button.more {
   display: flex;
   justify-content: flex-end;
   color: var(--stars);
-  letter-spacing: -1px;
+  container-type: inline-size;
+  align-items: center;
 }
 .zero {
   display: grid;
@@ -218,7 +217,7 @@ button.more {
 .zero svg {
   font-size: 32px;
 }
-.header h2 {
+.header h1 {
   font: var(--subtitle);
 }
 .item[aria-pressed='true'] {
@@ -250,8 +249,7 @@ button.more {
   }
 }
 .caption svg {
-  font-size: 16px;
-  margin-left: -4px;
+  font-size: 14px;
 }
 .image .heart,
 .image > span svg {
@@ -264,6 +262,8 @@ button.more {
   padding-inline: 6px;
 }
 .filmTools {
+  flex: none;
+  white-space: nowrap;
   align-self: center;
   display: flex;
   align-items: center;
@@ -284,16 +284,15 @@ button.more {
 .strip :global(.floating) button {
   border-radius: 50%;
 }
-.caption {
-  container-type: inline-size;
+.caption .count {
+  display: none;
 }
-@container (max-width:100px) {
-  .caption span svg {
-    margin-left: -7px;
+@container (max-width:69px) {
+  .caption .count {
+    display: inline;
+    margin-inline-end: 2px;
   }
-}
-@container (max-width:76px) {
-  .caption span {
+  .caption svg ~ svg {
     display: none;
   }
 }

@@ -105,7 +105,7 @@ test('axe desktop workspace and settings', async ({ page }) => {
   await load(page, 'lang=en')
   for (let i = 0; i < 2; i++) {
     if (i) await page.keyboard.press('Control+,')
-    const report = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+    const report = await new AxeBuilder({ page }).analyze()
     expect(report.violations.map((v) => [v.id, v.nodes.map((n) => n.target).slice(0, 6)])).toEqual([])
   }
 })

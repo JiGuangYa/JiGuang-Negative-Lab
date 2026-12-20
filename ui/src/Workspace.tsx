@@ -325,11 +325,11 @@ function Pane({
     />
   )
   return (
-    <div className={s.pane} style={{ width }}>
+    <aside aria-label={t(label)} className={s.pane} style={{ width }}>
       {right && handle}
       {children}
       {!right && handle}
-    </div>
+    </aside>
   )
 }
 export function Workspace() {

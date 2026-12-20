@@ -182,8 +182,8 @@ function Recipe({ settings = false }: { settings?: boolean }) {
       onEnter={save}
       footer={
         <>
-          <Cancel />
           <B data-feature="export.enqueue" primary disabled={!ids.length} onClick={save} />
+          <Cancel />
         </>
       }
     >
@@ -330,8 +330,8 @@ function Paste() {
           <B data-feature="paste.all" onClick={() => change(groups)} />
           <B data-feature="paste.standard" onClick={() => change(standard)} />
           <div className="grow" />
-          <Cancel />
           <B primary label={t('edit.paste')} disabled={!keys.length} onClick={submit} />
+          <Cancel />
         </>
       }
     >
@@ -530,7 +530,6 @@ function Restart() {
       close={close}
       footer={
         <>
-          <Cancel />
           <B
             primary
             disabled={busy}
@@ -540,6 +539,7 @@ function Restart() {
               close()
             }}
           />
+          <Cancel />
         </>
       }
     >
@@ -608,13 +608,13 @@ export function Prompt() {
       onEnter={submit}
       footer={
         <>
-          <B label={t('cancel')} onClick={dismiss} />
           <B
             primary
             disabled={prompt.name !== undefined && !text.trim()}
             label={t('confirm')}
             onClick={submit}
           />
+          <B label={t('cancel')} onClick={dismiss} />
         </>
       }
     >

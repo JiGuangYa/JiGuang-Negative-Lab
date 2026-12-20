@@ -1,6 +1,8 @@
 import { ScrollViewer } from './design/ScrollViewer'
 import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
+  Eyedropper20Regular,
+  Eyedropper20Filled,
   Options20Regular,
   Options20Filled,
   Color20Regular,
@@ -129,7 +131,7 @@ export function Inspector() {
         ?.scrollIntoView({ block: 'nearest' })
   }, [tool])
   return (
-    <aside className={'pane ' + s.inspector} aria-label={t('shell.inspector')}>
+    <div className={'pane ' + s.inspector}>
       {a && show && !missing && <Histogram />}
       <Tabs
         label="shell.inspector"
@@ -168,7 +170,7 @@ export function Inspector() {
           </>
         )}
       </ScrollViewer>
-    </aside>
+    </div>
   )
 }
 type Photo = { a: FilmAsset }
@@ -235,8 +237,20 @@ function Develop({ a }: Photo) {
         {a.isConverted && !legacy && (
           <>
             <div className={s.two}>
-              <Action data-feature="inspector.develop.dmin" active={tool === 'densityFilmBase'} />
-              <Action data-feature="inspector.develop.dmax" active={tool === 'densityMaximum'} />
+              <Action
+                data-feature="inspector.develop.dmin"
+                active={tool === 'densityFilmBase'}
+                icon={tool === 'densityFilmBase' ? <Eyedropper20Filled /> : <Eyedropper20Regular />}
+              >
+                {t('inspector.develop.dmin')}
+              </Action>
+              <Action
+                data-feature="inspector.develop.dmax"
+                active={tool === 'densityMaximum'}
+                icon={tool === 'densityMaximum' ? <Eyedropper20Filled /> : <Eyedropper20Regular />}
+              >
+                {t('inspector.develop.dmax')}
+              </Action>
             </div>
             {status && (
               <>

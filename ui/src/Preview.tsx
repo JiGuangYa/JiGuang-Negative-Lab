@@ -46,13 +46,13 @@ export function Preview() {
           {offline ? (
             <>
               <FolderProhibited20Regular />
-              <h1 data-feature="preview.offline">{t('preview.offline')}</h1>
+              <h2 data-feature="preview.offline">{t('preview.offline')}</h2>
               <Action data-feature="library.relink" primary />
             </>
           ) : empty ? (
             <>
               <img width="100" height="100" draggable={false} src="./icon.png" alt="" />
-              <h1 data-feature="preview.welcome">{t('preview.welcome')}</h1>
+              <h2 data-feature="preview.welcome">{t('preview.welcome')}</h2>
               <Action primary data-feature="shell.import" icon={<ImageAdd20Regular />}>
                 {t('shell.import')}
               </Action>

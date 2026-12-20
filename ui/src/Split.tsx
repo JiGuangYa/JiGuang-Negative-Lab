@@ -104,10 +104,10 @@ export function Split() {
             </span>
           )}
           <span className="grow" />
-          <B label={t('cancel')} onClick={() => sheet()} />
           <B data-feature="split.create" primary onClick={submit}>
             {t('split.create')} · {frames.length * ids.length}
           </B>
+          <B label={t('cancel')} onClick={() => sheet()} />
         </>
       }
     >

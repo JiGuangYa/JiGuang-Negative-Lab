@@ -16,6 +16,7 @@ test('caption commands clear the reserved native buttons and each other', async 
     ]) {
       await page.setViewportSize({ width, height: 800 })
       const result = await page.locator('[data-jnl-titlebar]').evaluate((bar, caption) => {
+        document.documentElement.dataset.host = 'true'
         bar.style.paddingRight = caption + 'px'
         const controls = [...bar.querySelectorAll('button,input')].map((el) => el.getBoundingClientRect())
         return {
@@ -57,12 +58,35 @@ test('ComboBox picker, NumberBox, connected tabs and adaptive glass', async ({ p
 })
 
 test('light and dark accessibility in onboarding, export and update', async ({ page }) => {
-  for (const q of ['empty&theme=light', 'export', 'update&theme=light', 'settings&theme=light']) {
+  for (const q of [
+    'theme=light',
+    'strip',
+    'zoom',
+    'color',
+    'empty&theme=light',
+    'export',
+    'update&theme=light',
+    'settings&theme=light',
+  ]) {
     await load(page, 'lang=en&' + q)
-    const report = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+    const report = await new AxeBuilder({ page }).analyze()
     expect(
       report.violations.map((v) => [v.id, v.nodes.map((n) => [n.target, n.failureSummary])]),
       q,
     ).toEqual([])
   }
+})
+
+test('filmstrip counter stays on one line and reduced motion covers the HUD and controls', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 1024, height: 640 })
+  await load(page, 'strip&large')
+  const counter = page.locator('section > .floating > output')
+  await expect(counter).toHaveText('1 / 5000')
+  await expect(counter).toHaveCSS('height', '16px')
+  await expect(feature(page, 'preview.status')).toHaveCSS('animation-name', 'none')
+  await expect(feature(page, 'inspector.develop')).toHaveCSS('transition-duration', '0s')
+  await expect(feature(page, 'preview.hud.rating')).toBeInViewport()
 })
