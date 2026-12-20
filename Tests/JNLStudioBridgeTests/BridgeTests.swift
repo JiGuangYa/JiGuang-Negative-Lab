@@ -342,6 +342,32 @@ extension BridgeTests {
         #expect(store.selectedAssetID == first)
     }
 
+    @Test func stalePhotoMenuCannotRestoreAFrameOutsideTrash() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let live = try await session.load()
+        let store = session.bridge.store
+        let other = session.root.appendingPathComponent("trash.png")
+        try Data([2]).write(to: other)
+        await store.importURLs([other], into: store.selectedRollID)
+        let trashed = try #require(store.filteredAssets.first { $0.id != live }?.id)
+        await store.selectAsset(trashed)
+        try await session.send("command", ["type": "trash"])
+        await store.selectSection(.trash)
+        #expect(store.filteredAssets.map(\.id) == [trashed])
+
+        // A menu can be requested for the last painted tile while a browse
+        // command has already switched Studio to a different collection.
+        let stale = try await session.send("photoMenu", ["id": live.uuidString])
+        let result = try #require(stale?["result"] as? [String: Any])
+        #expect(result["commands"] as? [String] == [])
+        let attempt = try await session.send("command", ["type": "photo", "id": live.uuidString, "action": "restore"])
+        #expect(attempt?["ok"] as? Bool == false)
+        #expect(store.selectedAssetID == trashed)
+        try await session.send("command", ["type": "photo", "id": trashed.uuidString, "action": "restore"])
+        #expect(store.trashCount == 0)
+    }
+
     @Test func oneStepGeometryResetAndComposition() async throws {
         let session = try Session()
         defer { session.cleanup() }

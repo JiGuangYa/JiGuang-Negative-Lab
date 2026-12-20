@@ -211,8 +211,9 @@ package final class StudioBridge {
             case .photoMenu:
                 let target = try params(PhotoTarget.self)
                 guard subscribed else { throw StudioError.invalid }
+                guard let source = photoSource(target.id) else { return try reply(PhotoMenu(commands: [])) }
                 return try reply(PhotoMenu(commands: store.commands.filter {
-                    store.canPerform($0, source: .photo(target.id))
+                    store.canPerform($0, source: source)
                 }.map(\.id)))
             case .hello: return try reply(hello)
             case .state:

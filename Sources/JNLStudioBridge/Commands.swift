@@ -3,6 +3,12 @@ import JNLCore
 import JNLStudio
 
 extension StudioBridge {
+    // A context menu can arrive one publication behind a section change.
+    // Resolve its tile against the live grid both on open and on dispatch.
+    func photoSource(_ id: UUID) -> StudioCommand.Source? {
+        store.filteredAssets.contains { $0.id == id } ? .photo(id) : nil
+    }
+
     private func run(_ command: StudioCommand, _ source: StudioCommand.Source = .menu) throws {
         guard store.perform(command, source: source) else {
             throw StudioError(code: "disabled", message: store.title(for: command, source: source))
@@ -17,8 +23,8 @@ extension StudioBridge {
         switch name {
         case .photo:
             let c = try read(PhotoCommand.self)
-            let source = StudioCommand.Source.photo(c.id)
-            guard let action = s.commands.first(where: { $0.id == c.action }),
+            guard let source = photoSource(c.id),
+                  let action = s.commands.first(where: { $0.id == c.action }),
                   s.canPerform(action, source: source) else { throw StudioError.invalid }
             if action == .split {
                 stripRevision += 1; splitState = nil

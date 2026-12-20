@@ -323,6 +323,9 @@ export function Contact({ strip = false }: { strip?: boolean }) {
   const [width, setWidth] = useState(110),
     [ref, size] = useSize<HTMLDivElement>()
   const [menu, open] = useState<{ kind: 'filter' | 'sort' | 'photo'; point: Position; asset?: FilmAsset }>()
+  useLayoutEffect(() => {
+    if (menu?.asset && !ids.includes(menu.asset.id)) open(undefined)
+  }, [ids, menu])
   const [offset, scroll] = useState(0)
   const cols = strip ? 1 : Math.max(1, Math.floor(size.width / width)),
     cell = strip ? 102 : Math.floor(size.width / cols),
