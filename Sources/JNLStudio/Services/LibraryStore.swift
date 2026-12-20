@@ -378,8 +378,9 @@ package final class LibraryStore {
     @ObservationIgnored var lastLibraryChange = ContinuousClock.now
     @ObservationIgnored var exportRecipeSaveTask: Task<Void, Never>?
     @ObservationIgnored var hasUnwrittenExportChanges = false
+    var exportWriteFailed = false
     @ObservationIgnored var pendingTemplates: [FilmStripTemplate]?
-    @ObservationIgnored var unwrittenSideFiles: Set<SideFile> = []
+    var unwrittenSideFiles: Set<SideFile> = []
     // No safe copy exists. These files must never enter the retry set.
     @ObservationIgnored var protectedSideFiles: [URL: String] = [:]
     /// Edits were made while write-protected and will be lost on quit.
@@ -387,6 +388,13 @@ package final class LibraryStore {
     /// Edits not yet written to `library.json`: a save is pending, or the
     /// last write failed. Cleared only by a successful write.
     @ObservationIgnored var hasUnwrittenLibraryChanges = false
+    var libraryWriteFailed = false
+
+    /// A normal debounce is not a failure. Each writer clears its own
+    /// failure only after its replacement snapshot is safely on disk.
+    package var hasFailedWrites: Bool {
+        libraryWriteFailed || exportWriteFailed || !unwrittenSideFiles.isEmpty
+    }
     /// The catalog on disk was read (or there was none yet) when this
     /// session started. False for the whole session after a load failure.
     @ObservationIgnored var didReadLibraryIntact = false

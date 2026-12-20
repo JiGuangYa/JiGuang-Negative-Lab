@@ -9,6 +9,14 @@
         "$ref": "#/$defs/Hello"
       }
     },
+    "studio.photoMenu": {
+      "params": {
+        "$ref": "#/$defs/PhotoTarget"
+      },
+      "result": {
+        "$ref": "#/$defs/PhotoMenu"
+      }
+    },
     "studio.state": {
       "params": {
         "type": "object"
@@ -79,6 +87,56 @@
     }
   },
   "$defs": {
+    "PhotoCommand": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "action"
+      ]
+    },
+    "CropCommand": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "aspect": {
+          "$ref": "#/$defs/CropAspectPreset"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "CropAspectPreset": {
+      "enum": [
+        "original",
+        "ratio3x2",
+        "ratio4x3",
+        "ratio5x4",
+        "square",
+        "ratio16x9",
+        "ratio6x7",
+        "free"
+      ]
+    },
+    "PrepareExportCommand": {
+      "type": "object",
+      "properties": {
+        "rollID": {
+          "type": "string"
+        }
+      },
+      "required": []
+    },
     "SelectCommand": {
       "type": "object",
       "properties": {
@@ -624,18 +682,6 @@
         "rect"
       ]
     },
-    "CropAspectPreset": {
-      "enum": [
-        "original",
-        "ratio3x2",
-        "ratio4x3",
-        "ratio5x4",
-        "square",
-        "ratio16x9",
-        "ratio6x7",
-        "free"
-      ]
-    },
     "CropOrientation": {
       "enum": [
         "landscape",
@@ -953,6 +999,12 @@
         "name": {
           "type": "string"
         },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "layout": {
           "$ref": "#/$defs/Layout"
         }
@@ -1212,6 +1264,79 @@
     },
     "StudioCommand": {
       "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "photo"
+            },
+            "id": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "crop"
+            },
+            "id": {
+              "type": "string"
+            },
+            "aspect": {
+              "$ref": "#/$defs/CropAspectPreset"
+            }
+          },
+          "required": [
+            "type",
+            "id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "resetGeometry"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "prepareExport"
+            },
+            "rollID": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "cancelExport"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
         {
           "type": "object",
           "properties": {
@@ -1700,6 +1825,12 @@
             "name": {
               "type": "string"
             },
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
             "layout": {
               "$ref": "#/$defs/Layout"
             }
@@ -1724,6 +1855,12 @@
             "name": {
               "type": "string"
             },
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
             "layout": {
               "$ref": "#/$defs/Layout"
             }
@@ -1747,6 +1884,12 @@
             },
             "name": {
               "type": "string"
+            },
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             },
             "layout": {
               "$ref": "#/$defs/Layout"
@@ -1919,6 +2062,31 @@
         "pixelURL"
       ]
     },
+    "PhotoTarget": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "PhotoMenu": {
+      "type": "object",
+      "properties": {
+        "commands": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "commands"
+      ]
+    },
     "StudioState": {
       "type": "object",
       "properties": {
@@ -2066,6 +2234,12 @@
         "adjustmentClipboard": {
           "$ref": "#/$defs/AdjustmentClipboard"
         },
+        "exportDraftIDs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "exportRecipe": {
           "$ref": "#/$defs/ExportRecipe"
         },
@@ -2086,6 +2260,9 @@
         },
         "libraryFolderURL": {
           "type": "string"
+        },
+        "recoveryBackupDate": {
+          "type": "number"
         },
         "backupDate": {
           "type": "number"

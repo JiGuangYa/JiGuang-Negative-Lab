@@ -30,7 +30,7 @@ function Done() {
 }
 function Recipe({ settings = false }: { settings?: boolean }) {
   const state = useUI((s) => s.state),
-    ids = get().exportIDs ?? []
+    ids = state.exportDraftIDs ?? []
   const [d, change] = useState(state.exportRecipe),
     [folder, setFolder] = useState(state.exportDestinationFolder)
   const a = get().assets.get(ids[0]) ?? current(get()),
@@ -517,9 +517,9 @@ function Recover() {
       close={() => recover('readonly')}
     >
       <p>{t('damaged')}</p>
-      {get().state.backupDate && (
+      {get().state.recoveryBackupDate && (
         <B primary data-feature="protection.backup" onClick={() => recover('backup')}>
-          {t('protection.backup')} · {date(get().state.backupDate!)}
+          {t('protection.backup')} · {date(get().state.recoveryBackupDate!)}
         </B>
       )}
       <B

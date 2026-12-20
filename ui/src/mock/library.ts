@@ -214,6 +214,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     queuePaused: q.has('paused'),
     libraryFolderURL: 'D:/JNL/Library',
     backupDate: 818400000,
+    recoveryBackupDate: 818400000,
     protection: q.has('locked')
       ? 'locked'
       : q.has('damaged')

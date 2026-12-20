@@ -420,12 +420,14 @@ package extension LibraryStore {
         case .success:
             // A new debounce may already be collecting edits to the next snapshot.
             hasUnwrittenLibraryChanges = pendingSaveTask != nil
+            if !hasUnwrittenLibraryChanges { libraryWriteFailed = false }
         case .failure(let error):
             hasUnwrittenLibraryChanges = true
             guard libraryWriter.canWrite() else {
                 hasUnsavedReadOnlyChanges = true
                 return
             }
+            libraryWriteFailed = true
             showingError = "图库保存失败：\(error.localizedDescription)"
         }
     }

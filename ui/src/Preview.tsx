@@ -609,7 +609,7 @@ function Overlay({
   function handle(key: Handle, e: PointerEvent) {
     const start = point(e),
       group = crypto.randomUUID(),
-      crop = get().pendingCrop ?? d.crop ?? { aspect: 'free', orientation: 'landscape', rect: full }
+      crop = d.crop ?? { aspect: 'free', orientation: 'landscape', rect: full }
     if (mode === 'crop')
       capture(e, (v) => {
         const rect = resized(
@@ -673,7 +673,7 @@ function Overlay({
   }
   const real = useUI((s) => !!s.state.enabledCommands)
   const corrected = real && mode === 'crop'
-  const selectedCrop = useUI((s) => s.pendingCrop) ?? d.crop
+  const selectedCrop = d.crop
   const rect = within(ap, corrected && selectedCrop ? flipY(selectedCrop.rect) : selectedCrop?.rect ?? full)
   const rendered = real && mode === 'none' && !overlay
   const showCrop = mode === 'crop',

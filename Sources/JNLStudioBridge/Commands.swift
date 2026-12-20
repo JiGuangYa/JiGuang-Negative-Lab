@@ -15,6 +15,29 @@ extension StudioBridge {
             try JSONDecoder().decode(Arguments<T>.self, from: data).params
         }
         switch name {
+        case .photo:
+            let c = try read(PhotoCommand.self)
+            let source = StudioCommand.Source.photo(c.id)
+            guard let action = s.commands.first(where: { $0.id == c.action }),
+                  s.canPerform(action, source: source) else { throw StudioError.invalid }
+            if action == .split {
+                stripRevision += 1
+                s.filmStripSplitDraft = nil
+            }
+            try run(action, source)
+        case .crop:
+            let c = try read(CropCommand.self)
+            await s.awaitPreview()
+            guard c.id == s.selectedAssetID, s.canEditCrop, !s.isBatchRunning else { throw StudioError.invalid }
+            if let aspect = c.aspect { s.setCropAspect(aspect) }
+            else { s.toggleCropOrientation() }
+            // Supply the resolved rectangle before the first pointer drag.
+            publish()
+        case .resetGeometry: try run(.resetGeometry)
+        case .prepareExport:
+            if let id = try read(PrepareExportCommand.self).rollID { await s.exportRoll(id) }
+            else { try run(.exportSelection) }
+        case .cancelExport: s.cancelExportSetup()
         case .select:
             let c = try read(SelectCommand.self)
             if c.mode == .all { try run(.selectAll) }
@@ -35,7 +58,7 @@ extension StudioBridge {
             let next = advance ? s.nextVisibleAssetID : nil
             if let value = c.value.colorLabel, FilmColorLabel(rawValue: value) == nil { throw StudioError.invalid }
             if let rating = c.value.rating { try run(.rate(rating)) }
-            if let value = c.value.colorLabel, let label = FilmColorLabel(rawValue: value), s.selectionColorLabel != label {
+            if let value = c.value.colorLabel, let label = FilmColorLabel(rawValue: value) {
                 try run(.label(label))
             }
             if let value = c.value.isFavorite, value != s.selectionIsFavorite { try run(.favorite) }
@@ -224,14 +247,17 @@ extension StudioBridge {
         case (.preset, .save): try run(.savePreset)
         case (.preset, .rename): try run(.renamePreset)
         case (.preset, .delete): try run(.deletePreset)
-        case (.preset, .import): try s.importDevelopmentPresets(from: [path(c.name)])
+        case (.preset, .import), (.look, .import):
+            guard let paths = c.paths, !paths.isEmpty else { throw StudioError.invalid }
+            let urls = try paths.map(path)
+            if type == .preset { s.importDevelopmentPresets(from: urls) }
+            else { s.importColorLooks(from: urls) }
         case (.preset, .export): try run(.exportPreset)
         case (.preset, .update):
             guard let preset = s.customDevelopmentPresets.first(where: { $0.id == c.id }),
                   let asset = s.selectedAsset else { throw StudioError.invalid }
             s.activeDevelopmentPresetID = try s.saveDevelopmentPreset(named: preset.name, adjustments: asset.adjustments)?.id
         case (.look, .apply): try run(.applyLook(c.id))
-        case (.look, .import): try s.importColorLooks(from: [path(c.name)])
         case (.look, .delete):
             guard let id = c.id, id == s.activeColorLook?.id else { throw StudioError.invalid }
             s.deleteActiveColorLookWithConfirmation()

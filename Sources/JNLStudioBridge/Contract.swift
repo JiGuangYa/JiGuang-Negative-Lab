@@ -6,6 +6,7 @@ package let bridgeVersion = 1
 
 enum Method: String, Codable {
     case hello = "studio.hello"
+    case photoMenu = "studio.photoMenu"
     case state = "studio.state"
     case command = "studio.command"
     case preview = "studio.preview"
@@ -221,12 +222,14 @@ struct StudioState: Codable {
     let canUndo: Bool
     let canRedo: Bool
     let adjustmentClipboard: AdjustmentClipboard?
+    let exportDraftIDs: [UUID]?
     let exportRecipe: ExportRecipe
     let exportDestinationFolder: String
     let exportJobs: [JobSummary]
     let queuePaused: Bool
     let batch: BatchOperationState?
     let libraryFolderURL: URL
+    let recoveryBackupDate: Date?
     let backupDate: Date?
     let protection: Protection?
     let backupWarning: Bool
@@ -255,6 +258,7 @@ struct StateDelta: Codable {
 }
 
 enum CommandName: String, Codable {
+    case photo, crop, resetGeometry, prepareExport, cancelExport
     case select, browse, mark, adjust, aperture, convert, reanalyze, reset, undo, redo
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, restartUpdate, paste, sample
@@ -268,6 +272,29 @@ struct CommandHeader: Codable {
 
 enum Selection: String, Codable {
     case single, toggle, range, all
+}
+
+struct PhotoTarget: Codable {
+    let id: UUID
+}
+
+struct PhotoMenu: Codable {
+    let commands: [String]
+}
+
+struct PhotoCommand: Codable {
+    let id: UUID
+    let action: String
+}
+
+struct CropCommand: Codable {
+    let id: UUID
+    /// Omit the preset to toggle orientation.
+    let aspect: CropAspectPreset?
+}
+
+struct PrepareExportCommand: Codable {
+    let rollID: UUID?
 }
 
 struct SelectCommand: Codable {
@@ -383,6 +410,7 @@ struct CatalogCommand: Codable {
     let action: CatalogAction
     let id: UUID?
     let name: String?
+    let paths: [String]?
     let layout: Layout?
 }
 

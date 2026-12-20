@@ -7,7 +7,7 @@ import type {
   FilmAdjustments,
   PixelRequest,
 } from '../bridge/generated/studio'
-import { defaults, stocks } from '../bridge/generated/spec'
+import { defaults, ratios, stocks } from '../bridge/generated/spec'
 import {
   makeLibrary,
   browse,
@@ -217,6 +217,30 @@ export function mock(q: URLSearchParams): Transport {
           } else choose([c.id])
         }
         return publish(s)
+      }
+      case 'photo':
+        throw Error('Photo menus require Studio')
+      case 'prepareExport': {
+        const ids = c.rollID
+          ? s.rolls.find((r) => r.id === c.rollID)?.assets.filter((item) => item.isConverted).map((item) => item.id)
+          : s.selectedAssetIDs
+        return patch({ exportDraftIDs: ids })
+      }
+      case 'cancelExport':
+        return patch({ exportDraftIDs: undefined })
+      case 'resetGeometry':
+        edit(() => ({ straightenDegrees: 0, keystoneHorizontal: 0, keystoneVertical: 0 }), current)
+        break
+      case 'crop': {
+        const previous = a?.adjustments.crop
+        const aspect = c.aspect ?? previous?.aspect ?? 'original'
+        const portrait = c.aspect ? previous?.orientation === 'portrait' : previous?.orientation !== 'portrait'
+        const ratio = ratios[aspect] || 1.5
+        const scale = (portrait ? 1 / ratio : ratio) / 1.5
+        const width = Math.min(1, scale), height = Math.min(1, 1 / scale)
+        const rect = { x: (1 - width) / 2, y: (1 - height) / 2, width, height }
+        edit(() => ({ crop: { aspect, orientation: portrait ? 'portrait' : 'landscape', rect } }), current)
+        break
       }
       case 'mark': {
         change(() => c.value)
@@ -592,7 +616,7 @@ export function mock(q: URLSearchParams): Transport {
           const item = {
             version: 1,
             id: id(),
-            name: c.name!,
+            name: c.paths?.[0] ?? c.name!,
             summary: t('custom'),
             adjustments: imported ? { ...defaults, contrast: 0.19 } : paste(defaults, a!.adjustments),
             createdAt: now(),
@@ -632,7 +656,7 @@ export function mock(q: URLSearchParams): Transport {
       case 'look': {
         let colorLookID = c.id
         if (c.action === 'import') {
-          const item = look(c.name!)
+          const item = look(c.paths![0])
           s.colorLooks = [...s.colorLooks, item]
           colorLookID = item.id
         }
@@ -660,7 +684,7 @@ export function mock(q: URLSearchParams): Transport {
             ...s.filmStripTemplates,
             {
               ...c.layout,
-              name: c.name!,
+              name: c.paths?.[0] ?? c.name!,
               version: 1,
               id: id(),
               summary: '',
@@ -752,6 +776,7 @@ export function mock(q: URLSearchParams): Transport {
           })
         }
         patch({
+          exportDraftIDs: undefined,
           exportRecipe: c.recipe,
           exportDestinationFolder: c.folder,
           exportJobs: [...s.exportJobs, ...jobs],
@@ -863,6 +888,7 @@ export function mock(q: URLSearchParams): Transport {
       try {
         let result: unknown
         switch (method) {
+          case 'studio.photoMenu': result = { commands: [] }; break
           case 'studio.hello':
             result = { capabilities: { studio: false } }
             break

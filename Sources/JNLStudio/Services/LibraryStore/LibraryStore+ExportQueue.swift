@@ -494,9 +494,11 @@ package extension LibraryStore {
             let document = ExportQueueDocument(lastRecipe: exportRecipe, jobs: exportJobs)
             try libraryWriter.writeSideFile(JSONEncoder().encode(document), to: storage.exportQueue)
             hasUnwrittenExportChanges = false
+            exportWriteFailed = false
             return true
         } catch {
             hasUnwrittenExportChanges = true
+            exportWriteFailed = true
             let message = "导出队列保存失败：\(error.localizedDescription)"
             if isLoadingExportQueue, let previous = showingError {
                 showingError = previous + "\n\n" + message

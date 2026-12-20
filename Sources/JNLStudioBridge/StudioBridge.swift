@@ -46,7 +46,6 @@ package final class StudioBridge {
     let hello: Hello
     var revision = 0
     var stripRevision = 0
-    var saveFailed = false
     var update: UpdateStatus = .idle
     let updater: UpdateController?
     private let installOnQuit: @MainActor () -> Void
@@ -191,6 +190,12 @@ package final class StudioBridge {
                 if session == generation { post(try encoder.encode(Response(id: id, result: value))) }
             }
             switch method {
+            case .photoMenu:
+                let target = try params(PhotoTarget.self)
+                guard subscribed else { throw StudioError.invalid }
+                return try reply(PhotoMenu(commands: store.commands.filter {
+                    store.canPerform($0, source: .photo(target.id))
+                }.map(\.id)))
             case .hello: return try reply(hello)
             case .state:
                 await store.startup?.value
@@ -210,7 +215,6 @@ package final class StudioBridge {
             case .close:
                 platform.defaults.synchronize()
                 if let prompt = store.terminationPrompt() {
-                    saveFailed = prompt.kind == .quitWithoutSaving
                     invalidate()
                     let result = await withCheckedContinuation { continuation in
                         platform.prompt(prompt) { continuation.resume(returning: $0 != nil) }
@@ -332,7 +336,7 @@ package final class StudioBridge {
             store.finishManualApertureEditing()
             // Leaving a mask restores the actual-pixels command. Sampling
             // modes finish themselves asynchronously after committing.
-            if store.spatialEditingMode == .radialMask || store.spatialEditingMode == .healSpots {
+            if [.radialMask, .healSpots, .crop].contains(store.spatialEditingMode) {
                 store.finishSpatialEditing(silent: true)
             }
             try await waitForPreview(asset.id)

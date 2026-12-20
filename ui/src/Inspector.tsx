@@ -30,7 +30,7 @@ import { displayPath } from './design/paths'
 import { language, studioText, t } from './i18n'
 import { ui, useUI, adjust, command, studioPrompt, current, currentRoll, get, type Tab } from './store'
 import { Action } from './Action'
-import { execute, can, mark, pick, rollAction, cropFor } from './commands'
+import { execute, can, mark, pick, rollAction } from './commands'
 import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge } from './design/Controls'
 import { defaults, ranges, frame, ratios, stocks, brushDefault } from './bridge/generated/spec'
 import type {
@@ -480,7 +480,7 @@ function Color({ a }: Photo) {
           <B
             data-feature="inspector.color.import"
             icon={<ArrowDownload20Regular />}
-            onClick={() => pick('cube', (name) => command({ type: 'look', action: 'import', name }))}
+            onClick={() => pick('cube', (_, paths) => command({ type: 'look', action: 'import', paths }))}
           >
             {t('inspector.color.import')}
           </B>
@@ -760,7 +760,7 @@ function Dust({ a }: Photo) {
   )
 }
 export function Ratio({ a }: Photo) {
-  const crop = useUI((s) => s.pendingCrop) ?? a.adjustments.crop
+  const crop = a.adjustments.crop
   return (
     <Pick
       data-feature="inspector.frame.ratio"
@@ -768,7 +768,7 @@ export function Ratio({ a }: Photo) {
       options={Object.keys(ratios) as CropAspectPreset[]}
       value={crop?.aspect ?? 'original'}
       change={(aspect) => {
-        adjust({ crop: cropFor(a, aspect, crop?.orientation === 'portrait') })
+        void command({ type: 'crop', id: a.id, aspect })
         ui({ tool: 'crop', compare: false })
       }}
     />

@@ -34,7 +34,7 @@ import {
   Add20Regular,
 } from '@fluentui/react-icons'
 import { t } from './i18n'
-import { get, useUI, command, client } from './store'
+import { get, useUI, command, client, fail } from './store'
 import { Action } from './Action'
 import { Badge, B, Menu, below, type Position, Pick, Check, Rating, Colors, Dot } from './design/Controls'
 import { labels, ranges } from './bridge/generated/spec'
@@ -256,34 +256,47 @@ export const Thumbnail = memo(function Thumbnail({
 })
 export function FrameMenu({ a }: { a: FilmAsset }) {
   const trash = useUI((s) => s.state.selectedSection === 'trash')
+  const studio = useUI((s) => !!s.state.enabledCommands)
+  const [enabled, setEnabled] = useState<string[]>([])
+  useEffect(() => {
+    if (!studio) return
+    let live = true
+    void client.invoke('studio.photoMenu', { id: a.id }).then(({ commands }) => {
+      if (live) setEnabled(commands)
+    }).catch(fail)
+    return () => { live = false }
+  }, [studio, a.id])
+  const perform = (action: string) => void command({ type: 'photo', id: a.id, action })
+  const target = (action: string) =>
+    studio ? { disabled: !enabled.includes(action), onClick: () => perform(action) } : {}
   return (
     <>
       {trash ? (
-        <Action data-feature="contact.restore" />
+        <Action data-feature="contact.restore" {...target('restore')} />
       ) : (
         <>
-          <Action menu data-feature="contact.favorite" />
+          <Action menu data-feature="contact.favorite" {...target('favorite')} />
           <div className="row">
             {t('contact.rating')}
-            <Rating data-feature="contact.rating" value={a.rating} change={(rating) => mark({ rating })} />
+            <Rating data-feature="contact.rating" value={a.rating} change={(rating) => studio ? perform(`rate.${rating}`) : mark({ rating })} />
           </div>
           <div className="row">
             {t('contact.label')}
             <Colors
               data-feature="contact.label"
               value={a.colorLabel}
-              change={(colorLabel) => mark({ colorLabel })}
+              change={(colorLabel) => studio ? perform(`label.${colorLabel}`) : mark({ colorLabel })}
             />
           </div>
           <hr />
-          <Action menu data-feature="edit.copy" />
-          <Action menu data-feature="edit.paste" />
-          <Action data-feature="library.relink" />
-          <Action data-feature="inspector.frame.split" />
-          <Action menu data-feature="contact.reveal" />
-          <Action menu data-feature="export.setup" />
+          <Action menu data-feature="edit.copy" {...target('copy')} />
+          <Action menu data-feature="edit.paste" {...target('paste')} />
+          <Action data-feature="library.relink" {...target('relinkPhoto')} />
+          <Action data-feature="inspector.frame.split" {...target('split')} />
+          <Action menu data-feature="contact.reveal" {...target('reveal')} />
+          <Action menu data-feature="export.setup" {...target('exportSelection')} />
           <hr />
-          <Action menu data-feature="contact.trash" className="danger" />
+          <Action menu data-feature="contact.trash" {...target('trash')} className="danger" />
         </>
       )}
     </>

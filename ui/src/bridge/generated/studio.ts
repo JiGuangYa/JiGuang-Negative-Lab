@@ -3,6 +3,7 @@ import type { HostMethods, HostEvents } from '../host'
 export type UUID = string
 export interface Methods extends HostMethods {
   "studio.hello": [{}, Hello]
+  "studio.photoMenu": [PhotoTarget, PhotoMenu]
   "studio.state": [{}, StudioState]
   "studio.command": [StudioCommand, void]
   "studio.preview": [PixelRequest, void]
@@ -17,6 +18,18 @@ export interface Events extends HostEvents {
   "studio.notice": Notice
   "studio.prompt": Prompt
   "studio.error": StudioError
+}
+export interface PhotoCommand {
+  id: string
+  action: string
+}
+export interface CropCommand {
+  id: string
+  aspect?: CropAspectPreset
+}
+export type CropAspectPreset = "original" | "ratio3x2" | "ratio4x3" | "ratio5x4" | "square" | "ratio16x9" | "ratio6x7" | "free"
+export interface PrepareExportCommand {
+  rollID?: string
 }
 export interface SelectCommand {
   id?: string
@@ -162,7 +175,6 @@ export interface FrameCrop {
   orientation: CropOrientation
   rect: NormalizedRect
 }
-export type CropAspectPreset = "original" | "ratio3x2" | "ratio4x3" | "ratio5x4" | "square" | "ratio16x9" | "ratio6x7" | "free"
 export type CropOrientation = "landscape" | "portrait"
 export interface NormalizedRect {
   x: number
@@ -239,6 +251,7 @@ export interface CatalogCommand {
   action: CatalogAction
   id?: string
   name?: string
+  paths?: string[]
   layout?: Layout
 }
 export type CatalogAction = "apply" | "save" | "rename" | "delete" | "import" | "export" | "update"
@@ -310,6 +323,12 @@ export interface Capabilities {
   sharedBuffers: boolean
   pixelURL: boolean
 }
+export interface PhotoTarget {
+  id: string
+}
+export interface PhotoMenu {
+  commands: string[]
+}
 export interface StudioState {
   bridgeVersion: number
   revision: number
@@ -345,12 +364,14 @@ export interface StudioState {
   canUndo: boolean
   canRedo: boolean
   adjustmentClipboard?: AdjustmentClipboard
+  exportDraftIDs?: string[]
   exportRecipe: ExportRecipe
   exportDestinationFolder: string
   exportJobs: JobSummary[]
   queuePaused: boolean
   batch?: BatchOperationState
   libraryFolderURL: string
+  recoveryBackupDate?: number
   backupDate?: number
   protection?: Protection
   backupWarning: boolean
@@ -679,6 +700,11 @@ export interface StudioError {
 export type ColorLook = LookSummary
 export type ExportJob = JobSummary
 export type StudioCommand =
+  | ({ type: "photo" } & PhotoCommand)
+  | ({ type: "crop" } & CropCommand)
+  | ({ type: "resetGeometry" })
+  | ({ type: "prepareExport" } & PrepareExportCommand)
+  | ({ type: "cancelExport" })
   | ({ type: "select" } & SelectCommand)
   | ({ type: "browse" } & BrowseCommand)
   | ({ type: "mark" } & MarkCommand)
