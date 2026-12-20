@@ -38,7 +38,7 @@ for (const f of features) {
   else
     for (const test of f.tests) {
       if (
-        !/^(ui\/(e2e|src|tests)\/|Tests\/)[\w./-]+$/.test(test) ||
+        !/^(ui\/(e2e|e2e-real|src|tests)\/|Tests\/)[\w./-]+$/.test(test) ||
         test.includes('..') ||
         !existsSync(test) ||
         !/\b(test|it|describe)\s*[(.]|@Test/.test(read(test))
