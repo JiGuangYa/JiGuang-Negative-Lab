@@ -47,7 +47,10 @@ final class WindowsHost {
     func send(_ frame: PixelFrame, forceURL: Bool = false) throws {
         if !forceURL && jnl_can_share() != 0 {
             let buffer = try SharedBuffer(frame.data)
-            try check(jnl_buffer_post(buffer.handle, try encode(frame.metadata).wide), "PostSharedBufferToScript")
+            let metadata = try encode(frame.metadata)
+            try withExtendedLifetime(buffer) {
+                try check(jnl_buffer_post(buffer.handle, metadata.wide), "PostSharedBufferToScript")
+            }
         } else {
             // Bound unread frames even when the renderer stops fetching.
             guard fallback.count < 8 else { throw BridgeError("busy", "Too many pending pixel transfers.") }
@@ -80,7 +83,10 @@ final class WindowsHost {
                 }
             } else { jnl_ready() }
         case "ui.testPassed" where diagnostic && ready && !completed:
-            guard fallback.isEmpty else { throw BridgeError("test_failed", "Pixel URL not consumed.") }
+            let checks = ["hello", "missing", "paths", "theme", "shared", "url"]
+            guard fallback.isEmpty, checks.allSatisfy({ payload[$0] as? Bool == true }) else {
+                throw BridgeError("test_failed", "Incomplete browser checks.")
+            }
             completed = true
             report["checks"] = payload
             jnl_ready()
@@ -129,8 +135,7 @@ final class WindowsHost {
         } catch {
             let message = (error as? BridgeError)?.message ?? error.localizedDescription
             report["error"] = message
-            FileHandle.standardError.write(Data((message + "\n").utf8))
-            jnl_finish(0)
+            jnl_report_error(message.wide)
         }
     }
 }

@@ -144,6 +144,11 @@ void fail(LPCWSTR step, HRESULT hr) {
     jnl_finish(0);
 }
 
+void jnl_report_error(LPCWSTR message) {
+    if (shell.mode == NORMAL) MessageBoxW(shell.hwnd, message, APP, MB_ICONERROR);
+    jnl_finish(0);
+}
+
 void jnl_finish(int32_t success) {
     closing = TRUE;
     if (shell.hwnd) PostMessageW(shell.hwnd, WEB_EXIT, !success, 0);
