@@ -135,7 +135,7 @@ final class AppKitPlatformServices: StudioPlatformServices {
 }
 
 extension UndoManager: StudioUndoManaging {
-    func record(_ store: LibraryStore, action: @escaping @MainActor (LibraryStore) -> Void) {
+    package func record(_ store: LibraryStore, action: @escaping @MainActor (LibraryStore) -> Void) {
         registerUndo(withTarget: store) { target in MainActor.assumeIsolated { action(target) } }
     }
 }

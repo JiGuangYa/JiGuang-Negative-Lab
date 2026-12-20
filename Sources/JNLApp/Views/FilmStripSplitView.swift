@@ -458,7 +458,7 @@ private struct FilmStripOverlayPreview: View {
                 Color.black.opacity(0.52)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
-                Image(nsImage: image.nsImage)
+                Image(nsImage: image)
                     .resizable()
                     .interpolation(.high)
                     .frame(width: imageSize.width, height: imageSize.height)

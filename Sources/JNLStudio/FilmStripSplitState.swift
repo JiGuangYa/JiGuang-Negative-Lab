@@ -2,13 +2,13 @@ import Foundation
 import JNLCore
 import Observation
 
-enum FilmStripSplitMode: String, CaseIterable, Identifiable {
+package enum FilmStripSplitMode: String, CaseIterable, Identifiable {
     case automatic
     case manual
 
-    var id: String { rawValue }
+    package var id: String { rawValue }
 
-    var title: String {
+    package var title: String {
         switch self {
         case .automatic: "自动识别"
         case .manual: "手动调整"
@@ -16,7 +16,7 @@ enum FilmStripSplitMode: String, CaseIterable, Identifiable {
     }
 }
 
-extension FilmStripFrameEdge {
+package extension FilmStripFrameEdge {
     var title: String {
         switch self {
         case .left: "左边界"
@@ -29,21 +29,21 @@ extension FilmStripFrameEdge {
 
 @MainActor
 @Observable
-final class FilmStripSplitState {
-    var mode: FilmStripSplitMode
-    var axis: FilmStripAxis
-    var frameCount: Int
-    var leadingInset = 0.02
-    var trailingInset = 0.02
-    var crossInset = 0.0
-    var gap = 0.012
-    var frames: [FilmStripFrame]
-    var selectedFrameNumber = 1
-    var activeTemplateID: UUID?
+package final class FilmStripSplitState {
+    package var mode: FilmStripSplitMode
+    package var axis: FilmStripAxis
+    package var frameCount: Int
+    package var leadingInset = 0.02
+    package var trailingInset = 0.02
+    package var crossInset = 0.0
+    package var gap = 0.012
+    package var frames: [FilmStripFrame]
+    package var selectedFrameNumber = 1
+    package var activeTemplateID: UUID?
     // Keep the preview axes when an edge edit detaches the layout from its template.
-    var layoutCoordinates: FilmStripRAWCoordinates?
+    package var layoutCoordinates: FilmStripRAWCoordinates?
 
-    init(draft: FilmStripSplitDraft) {
+    package init(draft: FilmStripSplitDraft) {
         let segmentation = draft.automaticSegmentation
         mode = segmentation.hasUsableFrames ? .automatic : .manual
         axis = segmentation.axis
@@ -53,7 +53,7 @@ final class FilmStripSplitState {
             : FilmStripLayout.equalFrames(axis: segmentation.axis, count: draft.suggestedFrameCount)
     }
 
-    func selectMode(_ newMode: FilmStripSplitMode, draft: FilmStripSplitDraft) {
+    package func selectMode(_ newMode: FilmStripSplitMode, draft: FilmStripSplitDraft) {
         guard mode != newMode else { return }
         mode = newMode
         activeTemplateID = nil
@@ -71,7 +71,7 @@ final class FilmStripSplitState {
         }
     }
 
-    func setAxis(_ value: FilmStripAxis) {
+    package func setAxis(_ value: FilmStripAxis) {
         guard axis != value else { return }
         axis = value
         mode = .manual
@@ -79,7 +79,7 @@ final class FilmStripSplitState {
         regenerateEqualFrames()
     }
 
-    func setFrameCount(_ value: Int) {
+    package func setFrameCount(_ value: Int) {
         frameCount = min(24, max(2, value))
         mode = .manual
         activeTemplateID = nil
@@ -87,14 +87,14 @@ final class FilmStripSplitState {
         regenerateEqualFrames()
     }
 
-    func setEqualLayoutParameter(_ keyPath: ReferenceWritableKeyPath<FilmStripSplitState, Double>, to value: Double) {
+    package func setEqualLayoutParameter(_ keyPath: ReferenceWritableKeyPath<FilmStripSplitState, Double>, to value: Double) {
         self[keyPath: keyPath] = value
         mode = .manual
         activeTemplateID = nil
         regenerateEqualFrames()
     }
 
-    func apply(_ template: FilmStripTemplate, to draft: FilmStripSplitDraft) {
+    package func apply(_ template: FilmStripTemplate, to draft: FilmStripSplitDraft) {
         guard template.hasUsableLayout else { return }
         mode = .manual
         axis = template.axis
@@ -105,11 +105,11 @@ final class FilmStripSplitState {
         activeTemplateID = template.id
     }
 
-    func moveSelectedEdge(_ edge: FilmStripFrameEdge, to position: Double) {
+    package func moveSelectedEdge(_ edge: FilmStripFrameEdge, to position: Double) {
         move(edge, of: selectedFrameNumber, to: position)
     }
 
-    func move(_ edge: FilmStripFrameEdge, of frameNumber: Int, to position: Double) {
+    package func move(_ edge: FilmStripFrameEdge, of frameNumber: Int, to position: Double) {
         selectedFrameNumber = min(frames.count, max(1, frameNumber))
         mode = .manual
         activeTemplateID = nil
@@ -123,7 +123,7 @@ final class FilmStripSplitState {
         )
     }
 
-    func edgeValue(_ edge: FilmStripFrameEdge) -> Double {
+    package func edgeValue(_ edge: FilmStripFrameEdge) -> Double {
         guard let frame = frames.first(where: { $0.index == selectedFrameNumber }) else { return 0 }
         return switch edge {
         case .left: frame.crop.x

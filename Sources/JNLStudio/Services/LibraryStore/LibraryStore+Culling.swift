@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - Favorites and ratings
 
-extension LibraryStore {
+package extension LibraryStore {
     func toggleFavorite(_ id: UUID) {
         guard asset(withID: id) != nil else { return }
         registerMarksUndo("收藏", ids: [id])
@@ -25,7 +25,7 @@ extension LibraryStore {
 
 // MARK: - Flags, labels and keyboard navigation
 
-extension LibraryStore {
+package extension LibraryStore {
     var selectionIsFavorite: Bool {
         let assets = selectedAssets
         return !assets.isEmpty && assets.allSatisfy(\.isFavorite)
@@ -128,7 +128,7 @@ private struct AssetMarks: Sendable, Equatable {
     }
 }
 
-extension LibraryStore {
+package extension LibraryStore {
     fileprivate func registerMarksUndo(_ actionName: String, ids: Set<UUID>) {
         guard !isApplyingUndoSnapshot, let undoManager else { return }
         lastUndoCoalescingKey = nil

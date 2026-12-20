@@ -2327,7 +2327,7 @@ private extension TonalRange {
 
 private struct TonalColorWheel: View {
     @Environment(LibraryStore.self) private var store
-    @GestureState private var drag: DragSession<Void>?
+    @GestureState private var drag: JNLStudio.DragSession<Void>?
     let title: String
     let adjustment: TonalColorAdjustment
     let isSelected: Bool

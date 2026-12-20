@@ -3,7 +3,7 @@ import JNLCore
 
 // MARK: - Development presets and color looks
 
-extension LibraryStore {
+package extension LibraryStore {
     var builtInDevelopmentPresets: [DevelopmentPreset] {
         DevelopmentPresetCatalog.builtIn
     }
@@ -463,13 +463,13 @@ extension LibraryStore {
     }
 }
 
-enum DevelopmentPresetStoreError: LocalizedError {
+package enum DevelopmentPresetStoreError: LocalizedError {
     case emptyName
     case reservedName(String)
     case noImportablePresets
     case unsupportedSchema(Int)
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .emptyName:
             "显影预设名称不能为空。"

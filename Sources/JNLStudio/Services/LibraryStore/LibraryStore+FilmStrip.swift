@@ -3,7 +3,7 @@ import JNLCore
 
 // MARK: - Film strip splitting and templates
 
-extension LibraryStore {
+package extension LibraryStore {
     var builtInFilmStripTemplates: [FilmStripTemplate] {
         FilmStripTemplateCatalog.builtIn
     }
@@ -317,13 +317,13 @@ extension LibraryStore {
     }
 }
 
-enum FilmStripTemplateStoreError: LocalizedError {
+package enum FilmStripTemplateStoreError: LocalizedError {
     case emptyName
     case reservedName(String)
     case invalidLayout
     case unsupportedSchema(Int)
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .emptyName:
             "分帧模板名称不能为空。"
@@ -337,25 +337,25 @@ enum FilmStripTemplateStoreError: LocalizedError {
     }
 }
 
-struct FilmStripSplitDraft: Identifiable {
-    var sourceAssetID: UUID
-    var targetSourceAssetIDs: [UUID]
-    var sourceFilename: String
-    var previewImage: StudioImage
-    var previewPixelSize: CGSize
-    var automaticSegmentation: FilmStripSegmentation
-    var rawCoordinates: [UUID: FilmStripRAWCoordinates]
-    var replacingFrameCount: Int
+package struct FilmStripSplitDraft: Identifiable {
+    package var sourceAssetID: UUID
+    package var targetSourceAssetIDs: [UUID]
+    package var sourceFilename: String
+    package var previewImage: StudioImage
+    package var previewPixelSize: CGSize
+    package var automaticSegmentation: FilmStripSegmentation
+    package var rawCoordinates: [UUID: FilmStripRAWCoordinates]
+    package var replacingFrameCount: Int
 
-    var id: UUID { sourceAssetID }
+    package var id: UUID { sourceAssetID }
 
-    var targetCount: Int { targetSourceAssetIDs.count }
+    package var targetCount: Int { targetSourceAssetIDs.count }
 
-    var isBatch: Bool { targetCount > 1 }
+    package var isBatch: Bool { targetCount > 1 }
 
-    var previewRAWCoordinates: FilmStripRAWCoordinates? { rawCoordinates[sourceAssetID] }
+    package var previewRAWCoordinates: FilmStripRAWCoordinates? { rawCoordinates[sourceAssetID] }
 
-    var suggestedFrameCount: Int {
+    package var suggestedFrameCount: Int {
         if automaticSegmentation.hasUsableFrames {
             return automaticSegmentation.frames.count
         }

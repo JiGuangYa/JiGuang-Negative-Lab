@@ -7,6 +7,7 @@ import Synchronization
 import Darwin
 #elseif os(Windows)
 import WinSDK
+import struct Foundation.UUID
 
 private enum WindowsFile {
     static func withPath<T>(_ path: String, _ body: (LPCWSTR) -> T) -> T {
@@ -68,18 +69,18 @@ import Glibc
 #endif
 
 /// A file can be replaced without changing the library asset or its URL.
-struct PreviewSourceIdentity: Equatable, Sendable {
-    let id: UUID
-    let url: URL
-    let device: UInt64
-    let inode: UInt64
-    let size: Int64
-    let modified: SIMD2<Int>
-    let changed: SIMD2<Int>
-    let orientation: RAWSourceOrientation?
-    let crop: NormalizedRect?
+package struct PreviewSourceIdentity: Equatable, Sendable {
+    package let id: UUID
+    package let url: URL
+    package let device: UInt64
+    package let inode: UInt64
+    package let size: Int64
+    package let modified: SIMD2<Int>
+    package let changed: SIMD2<Int>
+    package let orientation: RAWSourceOrientation?
+    package let crop: NormalizedRect?
 
-    init?(_ asset: FilmAsset) {
+    package init?(_ asset: FilmAsset) {
         id = asset.id
         url = asset.url
         #if os(Windows)

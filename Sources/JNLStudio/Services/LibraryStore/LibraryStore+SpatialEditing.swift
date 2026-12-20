@@ -3,7 +3,7 @@ import JNLCore
 
 // MARK: - Radial masks and film aperture
 
-extension LibraryStore {
+package extension LibraryStore {
     var selectedLocalAdjustment: RadialLocalAdjustment? {
         guard let selectedLocalAdjustmentID else { return nil }
         return selectedAsset?.adjustments.resolvedLocalAdjustments.first {

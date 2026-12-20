@@ -3,7 +3,7 @@ import JNLCore
 
 // MARK: - Undo and redo
 
-extension LibraryStore {
+package extension LibraryStore {
     /// SwiftUI owns the session lifetime. Scope coalescing to this event so
     /// cancellation needs no callback, even when the view disappears.
     func updateDrag<Origin>(
@@ -181,7 +181,7 @@ private struct LibraryUndoSnapshot: Sendable {
     var selectedAssetIDs: Set<UUID>
 }
 
-struct DragSession<Origin> {
-    let start: Origin
-    let id = UUID()
+package struct DragSession<Origin> {
+    package let start: Origin
+    package let id = UUID()
 }

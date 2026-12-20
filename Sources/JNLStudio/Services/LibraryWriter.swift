@@ -3,19 +3,19 @@ import Foundation
 import Observation
 
 @MainActor @Observable
-final class LibraryBackupStatus {
+package final class LibraryBackupStatus {
     private let url: URL
-    var filename: String { url.lastPathComponent }
+    package var filename: String { url.lastPathComponent }
     private var didWarn = false
-    private(set) var date: Date?
-    var warning: String?
+    package private(set) var date: Date?
+    package var warning: String?
 
-    init(url: URL) {
+    package init(url: URL) {
         self.url = url
         refresh()
     }
 
-    func refresh() {
+    package func refresh() {
         date = Self.modificationDate(at: url)
     }
 
@@ -41,12 +41,12 @@ final class LibraryBackupStatus {
 
 /// All access to the generation and result is confined to the serial queue.
 /// The main actor orders submissions but never has to run a completion to unblock a flush.
-final class LibraryWriter: @unchecked Sendable {
+package final class LibraryWriter: @unchecked Sendable {
     #if JNL_STORE_DIAGNOSTICS
     @TaskLocal static var simulatedLockError: Int32?
     #endif
 
-    struct Snapshot: Sendable {
+    package struct Snapshot: Sendable {
         let generation: UInt64
         let rolls: [FilmRoll]
         let allowsBackup: Bool
@@ -56,31 +56,31 @@ final class LibraryWriter: @unchecked Sendable {
     private let url: URL
     // Pending background writes retain the lock even after the store closes.
     private let lock: LibraryWriteLock
-    @MainActor var lockMessage: String? { lock.status.message }
+    @MainActor package var lockMessage: String? { lock.status.message }
 
     @MainActor
-    func observeLockLoss(_ handler: @escaping () -> Void) {
+    package func observeLockLoss(_ handler: @escaping () -> Void) {
         lock.status.onLoss = handler
     }
 
     @MainActor
-    func canWrite() -> Bool { lock.checkAccess() }
+    package func canWrite() -> Bool { lock.checkAccess() }
 
     @MainActor
-    func writeSideFile(_ data: Data, to url: URL) throws {
+    package func writeSideFile(_ data: Data, to url: URL) throws {
         guard canWrite() else { throw CocoaError(.fileWriteNoPermission) }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard canWrite() else { throw CocoaError(.fileWriteNoPermission) }
         try data.write(to: url, options: .atomic)
     }
 
-    let backupStatus: LibraryBackupStatus
-    let backupURL: URL
+    package let backupStatus: LibraryBackupStatus
+    package let backupURL: URL
     private var writtenGeneration: UInt64 = 0
     private var lastResult: Result<Void, Error> = .success(())
 
     @MainActor
-    init(url: URL) {
+    package init(url: URL) {
         self.url = url
         lock = LibraryWriteLock(library: url)
         backupURL = url.deletingPathExtension().appendingPathExtension("backup.json")
@@ -88,7 +88,7 @@ final class LibraryWriter: @unchecked Sendable {
     }
 
     @MainActor
-    func submit(
+    package func submit(
         _ snapshot: Snapshot,
         completion: (@MainActor @Sendable (Result<Void, Error>) -> Void)? = nil
     ) {
@@ -102,14 +102,14 @@ final class LibraryWriter: @unchecked Sendable {
     }
 
     @MainActor
-    func writeAndWait(_ snapshot: Snapshot) -> Result<Void, Error> {
+    package func writeAndWait(_ snapshot: Snapshot) -> Result<Void, Error> {
         // Dispatch sync can execute on the caller. Only read the result there.
         submit(snapshot)
         return queue.sync { lastResult }
     }
 
     @MainActor
-    func waitForPendingWrites() {
+    package func waitForPendingWrites() {
         queue.sync {}
     }
 
@@ -130,7 +130,7 @@ final class LibraryWriter: @unchecked Sendable {
     }
 
     /// Preserve the bytes as read, before any migration can be saved.
-    func backUpOriginal(_ data: Data) {
+    package func backUpOriginal(_ data: Data) {
         guard lock.isValid() else { return }
         queue.async { [self] in backUpIfNeeded(data) }
     }

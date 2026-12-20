@@ -2,26 +2,26 @@ import Foundation
 
 /// Semantic requests keep the decision, wording and validation in the store.
 /// The host provides only the modal presentation and the user's answer.
-struct StudioPrompt {
-    enum Kind {
+package struct StudioPrompt {
+    package enum Kind {
         case emptyTrash, renameRoll, removeRoll, deleteLook, savePreset, renamePreset, deletePreset
         case removeFlatField, replaceStrip, saveTemplate, deleteTemplate, quitWithoutSaving, quitReadOnly
     }
-    let kind: Kind
-    let title: String
-    var message: String = ""
-    let accept: String
-    var cancel = "取消"
-    var initialText: String? = nil
-    var warning = false
+    package let kind: Kind
+    package let title: String
+    package var message: String = ""
+    package let accept: String
+    package var cancel = "取消"
+    package var initialText: String? = nil
+    package var warning = false
 }
 
-enum StudioPanel {
+package enum StudioPanel {
     case importPhotos, relink(String), exportFolder(URL?), importLooks, importPresets, exportPreset(String), flatField
 }
 
 @MainActor
-protocol StudioPlatformServices: AnyObject {
+package protocol StudioPlatformServices: AnyObject {
     var defaults: UserDefaults { get }
     var storage: LibraryStorageLocations { get }
     var defaultExportFolder: URL? { get }

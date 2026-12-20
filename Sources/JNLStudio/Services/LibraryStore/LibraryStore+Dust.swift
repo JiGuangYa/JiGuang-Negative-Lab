@@ -3,7 +3,7 @@ import JNLCore
 
 // MARK: - Dust and scratch removal
 
-extension LibraryStore {
+package extension LibraryStore {
     static let healBrushRadiusDefaultsKey = "JNLHealBrushRadius"
     static let dustSensitivityDefaultsKey = "JNLDustSensitivity"
 

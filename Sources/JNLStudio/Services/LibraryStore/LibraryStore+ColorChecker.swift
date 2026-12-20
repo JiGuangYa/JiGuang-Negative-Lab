@@ -3,7 +3,7 @@ import JNLCore
 
 // MARK: - ColorChecker calibration
 
-extension LibraryStore {
+package extension LibraryStore {
     /// A centered placement that roughly matches a chart filling a third of
     /// the frame; the user drags each handle onto its patch.
     static let defaultColorCheckerCorners = [

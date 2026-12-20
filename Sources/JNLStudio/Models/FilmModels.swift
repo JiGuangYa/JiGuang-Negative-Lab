@@ -1,7 +1,7 @@
 import Foundation
 import JNLCore
 
-enum LibrarySection: String, CaseIterable, Identifiable, Codable {
+package enum LibrarySection: String, CaseIterable, Identifiable, Codable {
     case roll
     case allPhotos
     case recentImports
@@ -11,9 +11,9 @@ enum LibrarySection: String, CaseIterable, Identifiable, Codable {
     case unconverted
     case missingOriginals
 
-    var id: String { rawValue }
+    package var id: String { rawValue }
 
-    var title: String {
+    package var title: String {
         switch self {
         case .roll: "当前胶卷"
         case .allPhotos: "全部照片"
@@ -26,7 +26,7 @@ enum LibrarySection: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    var symbol: String {
+    package var symbol: String {
         switch self {
         case .roll: "film.stack"
         case .allPhotos: "photo.on.rectangle.angled"
@@ -40,7 +40,7 @@ enum LibrarySection: String, CaseIterable, Identifiable, Codable {
     }
 }
 
-extension BorderTone {
+package extension BorderTone {
     var title: String {
         switch self {
         case .warmWhite: "暖白"
@@ -50,7 +50,7 @@ extension BorderTone {
     }
 }
 
-extension CropAspectPreset {
+package extension CropAspectPreset {
     var title: String {
         switch self {
         case .original: "原始比例"
@@ -68,7 +68,7 @@ extension CropAspectPreset {
     }
 }
 
-extension NegativeConversionMethod {
+package extension NegativeConversionMethod {
     var title: String {
         switch self {
         case .densityV1: "JNL 密度"
@@ -79,8 +79,8 @@ extension NegativeConversionMethod {
 
 /// Preferences domain. `JNL_DEFAULTS_SUITE` isolates QA and diagnostics runs
 /// from the user's real preferences, like the `JNL_*_PATH` data overrides.
-enum AppDefaults {
-    nonisolated(unsafe) static let store: UserDefaults = {
+package enum AppDefaults {
+    package nonisolated(unsafe) static let store: UserDefaults = {
         if let suite = ProcessInfo.processInfo.environment["JNL_DEFAULTS_SUITE"]?
             .trimmingCharacters(in: .whitespacesAndNewlines),
            !suite.isEmpty,
@@ -93,28 +93,28 @@ enum AppDefaults {
 
 /// Culling preference: advance to the next photo after a keyboard rating,
 /// color label or favorite.
-enum AutoAdvance {
-    static let defaultsKey = "JNLAutoAdvanceAfterMarking"
+package enum AutoAdvance {
+    package static let defaultsKey = "JNLAutoAdvanceAfterMarking"
 }
 
 /// Long edge of the interactive preview render. Higher values stay sharp when
 /// zoomed in, at the cost of decode time and memory.
-enum PreviewQuality: String, CaseIterable, Identifiable, Sendable {
+package enum PreviewQuality: String, CaseIterable, Identifiable, Sendable {
     case standard
     case high
     case maximum
 
-    static let defaultsKey = "JNLPreviewQuality"
+    package static let defaultsKey = "JNLPreviewQuality"
 
-    static var current: PreviewQuality { current(in: AppDefaults.store) }
+    package static var current: PreviewQuality { current(in: AppDefaults.store) }
 
-    static func current(in defaults: UserDefaults) -> PreviewQuality {
+    package static func current(in defaults: UserDefaults) -> PreviewQuality {
         defaults.string(forKey: defaultsKey).flatMap(PreviewQuality.init(rawValue:)) ?? .standard
     }
 
-    var id: String { rawValue }
+    package var id: String { rawValue }
 
-    var title: String {
+    package var title: String {
         switch self {
         case .standard: "标准（1800 px）"
         case .high: "高（2600 px）"
@@ -122,7 +122,7 @@ enum PreviewQuality: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    var maxDimension: CGFloat {
+    package var maxDimension: CGFloat {
         switch self {
         case .standard: 1_800
         case .high: 2_600
@@ -131,13 +131,13 @@ enum PreviewQuality: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-enum AssetSelectionMode: Sendable {
+package enum AssetSelectionMode: Sendable {
     case single
     case toggle
     case range
 }
 
-enum SpatialEditingMode: String, Sendable {
+package enum SpatialEditingMode: String, Sendable {
     case none
     case neutralWhiteBalance
     case radialMask
@@ -149,7 +149,7 @@ enum SpatialEditingMode: String, Sendable {
     case crop
 }
 
-enum AssetSortOrder: String, CaseIterable, Identifiable, Sendable {
+package enum AssetSortOrder: String, CaseIterable, Identifiable, Sendable {
     case filenameAscending
     case filenameDescending
     case importNewest
@@ -157,9 +157,9 @@ enum AssetSortOrder: String, CaseIterable, Identifiable, Sendable {
     case ratingDescending
     case colorLabel
 
-    var id: String { rawValue }
+    package var id: String { rawValue }
 
-    var title: String {
+    package var title: String {
         switch self {
         case .filenameAscending: "文件名（A–Z）"
         case .filenameDescending: "文件名（Z–A）"
@@ -172,7 +172,7 @@ enum AssetSortOrder: String, CaseIterable, Identifiable, Sendable {
 }
 
 /// Finder-style color labels persisted as `FilmAsset.colorLabel`.
-enum FilmColorLabel: Int, CaseIterable, Identifiable, Sendable {
+package enum FilmColorLabel: Int, CaseIterable, Identifiable, Sendable {
     case none = 0
     case red
     case orange
@@ -181,14 +181,14 @@ enum FilmColorLabel: Int, CaseIterable, Identifiable, Sendable {
     case blue
     case purple
 
-    var id: Int { rawValue }
+    package var id: Int { rawValue }
 
     /// Unknown values from future libraries decode as no label.
-    init(storedValue: Int) {
+    package init(storedValue: Int) {
         self = FilmColorLabel(rawValue: storedValue) ?? .none
     }
 
-    var title: String {
+    package var title: String {
         switch self {
         case .none: "无色标"
         case .red: "红色"
@@ -201,7 +201,7 @@ enum FilmColorLabel: Int, CaseIterable, Identifiable, Sendable {
     }
 
     /// Lightroom-compatible digit shortcuts for the four most used labels.
-    var keyboardDigit: Character? {
+    package var keyboardDigit: Character? {
         switch self {
         case .red: "6"
         case .yellow: "7"
@@ -211,17 +211,17 @@ enum FilmColorLabel: Int, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    static let labeled: [FilmColorLabel] = allCases.filter { $0 != .none }
+    package static let labeled: [FilmColorLabel] = allCases.filter { $0 != .none }
 }
 
-enum DevelopmentStateFilter: String, CaseIterable, Identifiable, Sendable {
+package enum DevelopmentStateFilter: String, CaseIterable, Identifiable, Sendable {
     case any
     case converted
     case unconverted
 
-    var id: String { rawValue }
+    package var id: String { rawValue }
 
-    var title: String {
+    package var title: String {
         switch self {
         case .any: "全部状态"
         case .converted: "已去色罩"
@@ -231,23 +231,23 @@ enum DevelopmentStateFilter: String, CaseIterable, Identifiable, Sendable {
 }
 
 /// Attribute filters layered on top of the current collection and search.
-struct LibraryFilter: Equatable, Sendable {
-    var minimumRating = 0
-    var colorLabel: FilmColorLabel?
-    var favoritesOnly = false
-    var developmentState: DevelopmentStateFilter = .any
+package struct LibraryFilter: Equatable, Sendable {
+    package var minimumRating = 0
+    package var colorLabel: FilmColorLabel?
+    package var favoritesOnly = false
+    package var developmentState: DevelopmentStateFilter = .any
 
-    var isActive: Bool {
+    package var isActive: Bool {
         minimumRating > 0 || colorLabel != nil || favoritesOnly || developmentState != .any
     }
 
-    var activeCount: Int {
+    package var activeCount: Int {
         [minimumRating > 0, colorLabel != nil, favoritesOnly, developmentState != .any]
             .filter { $0 }.count
     }
 
     /// A split can finish under different filters than it started with.
-    func revealing(_ frames: [FilmAsset]) -> Self {
+    package func revealing(_ frames: [FilmAsset]) -> Self {
         var result = self
         for frame in frames where !result.matches(frame) {
             if frame.rating < result.minimumRating { result.minimumRating = 0 }
@@ -260,7 +260,7 @@ struct LibraryFilter: Equatable, Sendable {
         return result
     }
 
-    func matches(_ asset: FilmAsset) -> Bool {
+    package func matches(_ asset: FilmAsset) -> Bool {
         if asset.rating < minimumRating { return false }
         if let colorLabel, FilmColorLabel(storedValue: asset.colorLabel) != colorLabel { return false }
         if favoritesOnly, !asset.isFavorite { return false }
@@ -270,36 +270,38 @@ struct LibraryFilter: Equatable, Sendable {
         case .unconverted: return !asset.isConverted
         }
     }
+
+    package init() {}
 }
 
-enum BatchOperationKind: String, Sendable {
+package enum BatchOperationKind: String, Sendable {
     case conversion
 
-    var title: String {
+    package var title: String {
         switch self {
         case .conversion: "批量去色罩"
         }
     }
 }
 
-struct BatchOperationState: Equatable, Sendable {
-    var kind: BatchOperationKind?
-    var total = 0
-    var completed = 0
-    var failed = 0
-    var currentFilename = ""
-    var isCancelling = false
+package struct BatchOperationState: Equatable, Sendable {
+    package var kind: BatchOperationKind?
+    package var total = 0
+    package var completed = 0
+    package var failed = 0
+    package var currentFilename = ""
+    package var isCancelling = false
 
-    static let idle = BatchOperationState()
+    package static let idle = BatchOperationState()
 
-    var isRunning: Bool { kind != nil }
+    package var isRunning: Bool { kind != nil }
 
-    var fractionCompleted: Double {
+    package var fractionCompleted: Double {
         guard total > 0 else { return 0 }
         return min(1, max(0, Double(completed) / Double(total)))
     }
 
-    var progressLabel: String {
+    package var progressLabel: String {
         guard let kind else { return "" }
         if isCancelling { return "正在取消…" }
         let current = min(total, completed + 1)
@@ -307,7 +309,7 @@ struct BatchOperationState: Equatable, Sendable {
     }
 }
 
-extension FilmAdjustments {
+package extension FilmAdjustments {
     /// Review metadata and disabled repairs never affect rendered pixels.
     var thumbnailAdjustments: Self {
         guard let spots = healSpots, spots.contains(where: { !$0.isEnabled || $0.isPendingReview != nil })
@@ -330,12 +332,12 @@ extension FilmAdjustments {
     }
 }
 
-enum FilmStripTemplateSaveResult {
+package enum FilmStripTemplateSaveResult {
     case saved(FilmStripTemplate)
     case pending(UUID)
     case rejected
 
-    var id: UUID? {
+    package var id: UUID? {
         switch self {
         case .saved(let template): template.id
         case .pending(let id): id
@@ -344,7 +346,7 @@ enum FilmStripTemplateSaveResult {
     }
 }
 
-extension Array where Element == ColorLook {
+package extension Array where Element == ColorLook {
     mutating func importCube(from url: URL) throws {
         let cube = try CubeLUT.parse(
             data: Data(contentsOf: url),
@@ -365,7 +367,7 @@ extension Array where Element == ColorLook {
     }
 }
 
-extension Array where Element == DevelopmentPreset {
+package extension Array where Element == DevelopmentPreset {
     /// Preset edits have their own lifetime. Only restore a reference if
     /// the preset has not been replaced since the LUT was deleted.
     mutating func reconcileColorLooks(
@@ -391,46 +393,46 @@ extension Array where Element == DevelopmentPreset {
     }
 }
 
-extension ExportJob {
+package extension ExportJob {
     /// A queued job renders its own snapshot even if the catalog later changes.
     var missingColorLookWarning: String? {
         asset.adjustments.colorLookID != nil && colorLook == nil ? "LUT 不可用，本次按无 LUT 导出" : nil
     }
 }
 
-enum RAWOrientationPolicy: String, Codable, CaseIterable, Sendable {
+package enum RAWOrientationPolicy: String, Codable, CaseIterable, Sendable {
     case camera
     case ignore
 
-    var title: String {
+    package var title: String {
         switch self {
         case .camera: "按相机方向标记"
         case .ignore: "忽略方向标记（翻拍台）"
         }
     }
 
-    static let defaultsKey = "JNLRAWOrientationPolicy"
-    static var lastSelection: Self {
+    package static let defaultsKey = "JNLRAWOrientationPolicy"
+    package static var lastSelection: Self {
         get { AppDefaults.store.string(forKey: defaultsKey).flatMap(Self.init(rawValue:)) ?? .camera }
         set { AppDefaults.store.set(newValue.rawValue, forKey: defaultsKey) }
     }
 }
 
 /// JNL renders clockwise quarter turns followed by a horizontal mirror.
-struct FrameOrientation: Equatable, Sendable {
-    let quarterTurns: Int
-    let isFlipped: Bool
+package struct FrameOrientation: Equatable, Sendable {
+    package let quarterTurns: Int
+    package let isFlipped: Bool
 
-    init(turns: Int = 0, flipped: Bool = false) {
+    package init(turns: Int = 0, flipped: Bool = false) {
         quarterTurns = ((turns % 4) + 4) % 4
         isFlipped = flipped
     }
 
-    init(_ adjustments: FilmAdjustments) {
+    package init(_ adjustments: FilmAdjustments) {
         self.init(turns: adjustments.rotationQuarterTurns ?? 0, flipped: adjustments.isHorizontallyFlipped == true)
     }
 
-    init(exif: Int) {
+    package init(exif: Int) {
         switch exif {
         case 2: self.init(flipped: true)
         case 3: self.init(turns: 2)
@@ -443,18 +445,18 @@ struct FrameOrientation: Equatable, Sendable {
         }
     }
 
-    var inverse: Self {
+    package var inverse: Self {
         isFlipped ? self : Self(turns: -quarterTurns)
     }
 
-    func followed(by next: Self) -> Self {
+    package func followed(by next: Self) -> Self {
         // A screen turn goes the other way before a mirror.
         Self(turns: quarterTurns + (isFlipped ? -next.quarterTurns : next.quarterTurns),
              flipped: isFlipped != next.isFlipped)
     }
 }
 
-extension FilmAdjustments {
+package extension FilmAdjustments {
     mutating func applyOrientation(_ change: FrameOrientation) {
         guard change != FrameOrientation() else { return }
         let old = FrameOrientation(self)
@@ -480,13 +482,13 @@ extension FilmAdjustments {
 }
 
 /// ImageIO dimensions of the entire original, before frame crops or user turns.
-struct OriginalFileInfo: Codable, Hashable, Sendable {
-    let width: Int
-    let height: Int
-    let byteCount: Int?
-    let modifiedAt: Date?
+package struct OriginalFileInfo: Codable, Hashable, Sendable {
+    package let width: Int
+    package let height: Int
+    package let byteCount: Int?
+    package let modifiedAt: Date?
 
-    init?(url: URL, metadata: ImageMetadata) {
+    package init?(url: URL, metadata: ImageMetadata) {
         guard metadata.pixelWidth > 0, metadata.pixelHeight > 0 else { return nil }
         width = metadata.pixelWidth
         height = metadata.pixelHeight
@@ -495,7 +497,7 @@ struct OriginalFileInfo: Codable, Hashable, Sendable {
         modifiedAt = values?.contentModificationDate
     }
 
-    func differs(from previous: Self?) -> Bool {
+    package func differs(from previous: Self?) -> Bool {
         guard let previous else { return false }
         if let old = previous.byteCount, let byteCount, old != byteCount { return true }
         if let old = previous.modifiedAt, let modifiedAt, old != modifiedAt { return true }
@@ -503,37 +505,37 @@ struct OriginalFileInfo: Codable, Hashable, Sendable {
     }
 }
 
-struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
-    let id: UUID
-    var url: URL
-    var filename: String
-    var importedAt: Date
-    var capturedAt: Date?
-    var isFavorite: Bool
-    var rating: Int
-    var colorLabel: Int
-    var isConverted: Bool
-    var isEdited: Bool
-    var adjustments: FilmAdjustments
+package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
+    package let id: UUID
+    package var url: URL
+    package var filename: String
+    package var importedAt: Date
+    package var capturedAt: Date?
+    package var isFavorite: Bool
+    package var rating: Int
+    package var colorLabel: Int
+    package var isConverted: Bool
+    package var isEdited: Bool
+    package var adjustments: FilmAdjustments
     /// Optional so v0.3 and earlier libraries decode without migration.
-    var filmAnalysis: FilmAnalysis?
+    package var filmAnalysis: FilmAnalysis?
     /// Soft-delete marker. JNL never deletes the linked original from disk.
-    var trashedAt: Date?
+    package var trashedAt: Date?
     /// Optional source-space crop for a non-destructive virtual frame. Missing
     /// in v0.9 and earlier libraries and therefore decodes as nil.
-    var sourceCrop: NormalizedRect?
+    package var sourceCrop: NormalizedRect?
     /// The unsplit library asset that owns the linked original file.
-    var sourceAssetID: UUID?
+    package var sourceAssetID: UUID?
     /// One-based reading-order index within the source strip.
-    var sourceFrameIndex: Int?
+    package var sourceFrameIndex: Int?
     /// Never infer a saved asset's coordinate system from its file.
-    var rawSourceOrientation: RAWSourceOrientation?
-    var rawEXIFOrientation: Int?
-    var originalFileInfo: OriginalFileInfo?
+    package var rawSourceOrientation: RAWSourceOrientation?
+    package var rawEXIFOrientation: Int?
+    package var originalFileInfo: OriginalFileInfo?
     /// Present only when reorienting a fractional crop would lose precision.
     private var cropBeforeRAWPolicyChange: FrameCrop?
 
-    init(
+    package init(
         id: UUID = UUID(),
         url: URL,
         filename: String? = nil,
@@ -575,7 +577,7 @@ struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         self.originalFileInfo = originalFileInfo
     }
 
-    mutating func relink(to url: URL, info: OriginalFileInfo?, changed: Bool = false) {
+    package mutating func relink(to url: URL, info: OriginalFileInfo?, changed: Bool = false) {
         self.url = url
         let previous = originalFileInfo
         originalFileInfo = info
@@ -591,14 +593,14 @@ struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         }
     }
 
-    func defaultOrientation(for policy: RAWOrientationPolicy) -> FrameOrientation {
+    package func defaultOrientation(for policy: RAWOrientationPolicy) -> FrameOrientation {
         guard policy == .camera, rawSourceOrientation == .sensor, let rawEXIFOrientation else {
             return FrameOrientation()
         }
         return FrameOrientation(exif: rawEXIFOrientation)
     }
 
-    mutating func resetOrientation(for policy: RAWOrientationPolicy) {
+    package mutating func resetOrientation(for policy: RAWOrientationPolicy) {
         cropBeforeRAWPolicyChange = nil
         let orientation = defaultOrientation(for: policy)
         adjustments.rotationQuarterTurns = nil
@@ -606,7 +608,7 @@ struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         adjustments.applyOrientation(orientation)
     }
 
-    mutating func changeRAWOrientation(from previous: RAWOrientationPolicy, to policy: RAWOrientationPolicy) {
+    package mutating func changeRAWOrientation(from previous: RAWOrientationPolicy, to policy: RAWOrientationPolicy) {
         let old = defaultOrientation(for: previous)
         let new = defaultOrientation(for: policy)
         guard old != new else { return }
@@ -634,35 +636,35 @@ struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         }
     }
 
-    var isVirtualFrame: Bool {
+    package var isVirtualFrame: Bool {
         sourceCrop != nil && sourceAssetID != nil && sourceFrameIndex != nil
     }
 
-    var sourceFilename: String {
+    package var sourceFilename: String {
         url.lastPathComponent
     }
 
-    var filenameStem: String {
+    package var filenameStem: String {
         (filename as NSString).deletingPathExtension
     }
 }
 
-struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
-    let id: UUID
-    var name: String
-    var createdAt: Date
-    var sourceFolder: URL?
+package struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
+    package let id: UUID
+    package var name: String
+    package var createdAt: Date
+    package var sourceFolder: URL?
     /// The film this roll was shot on; empty until the user picks one.
     /// Rolls imported before 0.22 all start as "Kodak Gold 200".
-    var filmStock: String
-    var rawOrientationPolicy: RAWOrientationPolicy?
+    package var filmStock: String
+    package var rawOrientationPolicy: RAWOrientationPolicy?
 
     /// One self-contained calibration for the fixed camera/light setup used by
     /// this roll. Optional keeps all pre-0.16 libraries source-compatible.
-    var flatFieldProfile: FlatFieldProfile?
-    var assets: [FilmAsset]
+    package var flatFieldProfile: FlatFieldProfile?
+    package var assets: [FilmAsset]
 
-    init(
+    package init(
         id: UUID = UUID(),
         name: String,
         createdAt: Date = .now,
@@ -682,13 +684,13 @@ struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
         self.assets = assets
     }
 
-    var resolvedRAWOrientationPolicy: RAWOrientationPolicy { rawOrientationPolicy ?? .camera }
+    package var resolvedRAWOrientationPolicy: RAWOrientationPolicy { rawOrientationPolicy ?? .camera }
 
-    var containsLegacyRAW: Bool {
+    package var containsLegacyRAW: Bool {
         assets.contains { $0.rawSourceOrientation == nil && StudioGeometry.isRAW($0.url) }
     }
 
-    mutating func appendImportedSources(_ sources: [FilmAsset]) {
+    package mutating func appendImportedSources(_ sources: [FilmAsset]) {
         let policy = resolvedRAWOrientationPolicy
         for var source in sources {
             source.adjustments.applyOrientation(source.defaultOrientation(for: policy))
@@ -696,7 +698,7 @@ struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
         }
     }
 
-    mutating func setRAWOrientationPolicy(_ policy: RAWOrientationPolicy) {
+    package mutating func setRAWOrientationPolicy(_ policy: RAWOrientationPolicy) {
         let previous = resolvedRAWOrientationPolicy
         guard policy != previous else { return }
         for index in assets.indices where assets[index].rawSourceOrientation == .sensor {
@@ -709,7 +711,7 @@ struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
     /// date: analyses (see `upgradeStoredAnalyses()`) and an upside-down
     /// flat-field map (`FlatFieldProfile.upgradedFromMirroredRows()`).
     /// Idempotent. Returns which of the two changed.
-    mutating func upgradeSavedData() -> (analyses: Bool, flatField: Bool) {
+    package mutating func upgradeSavedData() -> (analyses: Bool, flatField: Bool) {
         let analyses = upgradeStoredAnalyses()
         guard let profile = flatFieldProfile else { return (analyses, false) }
         let upgraded = profile.upgradedFromMirroredRows()
@@ -721,7 +723,7 @@ struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
     /// Brings analyses saved before `FilmAnalysis` version 2 up to date; see
     /// `FilmAnalysis.upgradedFromMirroredCoreImageRows()`. Returns whether
     /// anything changed.
-    mutating func upgradeStoredAnalyses() -> Bool {
+    package mutating func upgradeStoredAnalyses() -> Bool {
         var changed = false
         for index in assets.indices {
             guard let analysis = assets[index].filmAnalysis else { continue }
@@ -735,7 +737,7 @@ struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
     }
 }
 
-extension FilmAnalysis {
+package extension FilmAnalysis {
     // 0.22 upgrades every version below 2 to reusable measurements.
     // Reserve a high value so it remeasures with the saved manual aperture.
     static let pendingSourceVersion = 1_000_000
@@ -765,41 +767,41 @@ extension FilmAnalysis {
     }
 }
 
-struct ImageMetadata: Sendable, Equatable {
-    var pixelWidth = 0
-    var pixelHeight = 0
-    var camera = "未知相机"
-    var lens = "未知镜头"
-    var cameraSerial: String?
-    var lensSerial: String?
-    var focalLengthMM: Double?
-    var apertureFNumber: Double?
-    var exposureTimeSeconds: Double?
-    var isoSpeed: Double?
+package struct ImageMetadata: Sendable, Equatable {
+    package var pixelWidth = 0
+    package var pixelHeight = 0
+    package var camera = "未知相机"
+    package var lens = "未知镜头"
+    package var cameraSerial: String?
+    package var lensSerial: String?
+    package var focalLengthMM: Double?
+    package var apertureFNumber: Double?
+    package var exposureTimeSeconds: Double?
+    package var isoSpeed: Double?
     /// ImageIO EXIF orientation before decoding. Pixel dimensions above are
     /// already normalized to the displayed orientation.
-    var sourceOrientation = 1
-    var capturedAt: Date?
+    package var sourceOrientation = 1
+    package var capturedAt: Date?
     /// A scanner TIFF/PNG with a fourth channel, which may hold infrared
     /// dust data.
-    var mayHaveInfraredChannel = false
+    package var mayHaveInfraredChannel = false
     /// Size after the virtual-frame crop and quarter turns, before
     /// straightening and keystone (0 when unknown).
-    var orientedPixelWidth = 0
-    var orientedPixelHeight = 0
+    package var orientedPixelWidth = 0
+    package var orientedPixelHeight = 0
 
-    var capturedTimeText: String? {
+    package var capturedTimeText: String? {
         // EXIF stores a wall clock; metadata parsing uses GMT as its carrier.
         capturedAt?.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: .gmt))
     }
 
-    var megapixels: String {
+    package var megapixels: String {
         guard pixelWidth > 0, pixelHeight > 0 else { return "—" }
         let value = Double(pixelWidth * pixelHeight) / 1_000_000
         return String(format: "%.1f MP", value)
     }
 
-    var flatFieldCaptureSignature: FlatFieldCaptureSignature {
+    package var flatFieldCaptureSignature: FlatFieldCaptureSignature {
         FlatFieldCaptureSignature(
             camera: knownValue(camera, placeholder: "未知相机"),
             cameraSerial: knownValue(cameraSerial),
@@ -812,7 +814,7 @@ struct ImageMetadata: Sendable, Equatable {
     }
 
     /// Frames share an automatic roll film base only within one session.
-    var densityScanSession: DensityScanSession? {
+    package var densityScanSession: DensityScanSession? {
         let identity = [knownValue(camera, placeholder: "未知相机"), knownValue(cameraSerial)]
             .compactMap { $0 }
             .joined(separator: " #")
@@ -830,16 +832,60 @@ struct ImageMetadata: Sendable, Equatable {
         guard !trimmed.isEmpty, trimmed != placeholder else { return nil }
         return trimmed
     }
+
+    package init(
+        pixelWidth: Int = 0,
+        pixelHeight: Int = 0,
+        camera: String = "未知相机",
+        lens: String = "未知镜头",
+        cameraSerial: String? = nil,
+        lensSerial: String? = nil,
+        focalLengthMM: Double? = nil,
+        apertureFNumber: Double? = nil,
+        exposureTimeSeconds: Double? = nil,
+        isoSpeed: Double? = nil,
+        sourceOrientation: Int = 1,
+        capturedAt: Date? = nil,
+        mayHaveInfraredChannel: Bool = false,
+        orientedPixelWidth: Int = 0,
+        orientedPixelHeight: Int = 0
+    ) {
+        self.pixelWidth = pixelWidth
+        self.pixelHeight = pixelHeight
+        self.camera = camera
+        self.lens = lens
+        self.cameraSerial = cameraSerial
+        self.lensSerial = lensSerial
+        self.focalLengthMM = focalLengthMM
+        self.apertureFNumber = apertureFNumber
+        self.exposureTimeSeconds = exposureTimeSeconds
+        self.isoSpeed = isoSpeed
+        self.sourceOrientation = sourceOrientation
+        self.capturedAt = capturedAt
+        self.mayHaveInfraredChannel = mayHaveInfraredChannel
+        self.orientedPixelWidth = orientedPixelWidth
+        self.orientedPixelHeight = orientedPixelHeight
+    }
 }
 
-struct HistogramData: Sendable, Equatable {
-    var red: [Double]
-    var green: [Double]
-    var blue: [Double]
+package struct HistogramData: Sendable, Equatable {
+    package var red: [Double]
+    package var green: [Double]
+    package var blue: [Double]
 
-    static let empty = HistogramData(
+    package static let empty = HistogramData(
         red: Array(repeating: 0, count: 64),
         green: Array(repeating: 0, count: 64),
         blue: Array(repeating: 0, count: 64)
     )
+
+    package init(
+        red: [Double],
+        green: [Double],
+        blue: [Double]
+    ) {
+        self.red = red
+        self.green = green
+        self.blue = blue
+    }
 }

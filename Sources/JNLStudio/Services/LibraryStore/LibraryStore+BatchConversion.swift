@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - Batch conversion
 
-extension LibraryStore {
+package extension LibraryStore {
     var batchConversionCandidates: [FilmAsset] {
         guard selectedSection != .trash else { return [] }
         if hasMultipleSelection {

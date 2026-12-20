@@ -1,30 +1,30 @@
 import Foundation
 import JNLCore
 
-enum ExportJobStatus: String, Codable, Hashable, Sendable {
+package enum ExportJobStatus: String, Codable, Hashable, Sendable {
     case queued
     case running
     case completed
     case failed
     case cancelled
 
-    var isFinished: Bool {
+    package var isFinished: Bool {
         self == .completed || self == .failed || self == .cancelled
     }
 }
 
 /// Catalog facts written into an exported file as XMP so other apps (Photos,
 /// Lightroom, Bridge, Finder) see the rating, label, title and film.
-struct ExportMetadata: Codable, Hashable, Sendable {
-    var title: String
-    var rating: Int
-    var colorLabel: Int
-    var filmStock: String?
-    var rollName: String?
+package struct ExportMetadata: Codable, Hashable, Sendable {
+    package var title: String
+    package var rating: Int
+    package var colorLabel: Int
+    package var filmStock: String?
+    package var rollName: String?
 
     /// Lightroom label names (Orange has no Lightroom default and shows as
     /// a custom label there); Finder and Photos read them as text.
-    var colorLabelName: String? {
+    package var colorLabelName: String? {
         switch colorLabel {
         case 1: "Red"
         case 2: "Orange"
@@ -36,47 +36,47 @@ struct ExportMetadata: Codable, Hashable, Sendable {
         }
     }
 
-    var keywords: [String] {
+    package var keywords: [String] {
         var values = ["胶片扫描", "film scan"]
         if let filmStock, !filmStock.isEmpty { values.append(filmStock) }
         if let rollName, !rollName.isEmpty { values.append(rollName) }
         return values
     }
 
-    var summary: String {
+    package var summary: String {
         [filmStock, rollName].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
     }
 }
 
-struct ExportJob: Identifiable, Codable, Hashable, Sendable {
-    var id: UUID
-    var asset: FilmAsset
-    var colorLook: ColorLook?
+package struct ExportJob: Identifiable, Codable, Hashable, Sendable {
+    package var id: UUID
+    package var asset: FilmAsset
+    package var colorLook: ColorLook?
     /// Immutable roll-level calibration snapshot captured when the job enters
     /// the queue, so later profile replacement cannot change the export.
-    var flatFieldProfile: FlatFieldProfile?
+    package var flatFieldProfile: FlatFieldProfile?
     /// Automatic roll film base at enqueue time. Optional so queue documents
     /// written before it existed decode unchanged.
-    var rollDensityReference: RollDensityReference?
-    var destinationURL: URL
-    var recipe: ExportRecipe
+    package var rollDensityReference: RollDensityReference?
+    package var destinationURL: URL
+    package var recipe: ExportRecipe
     /// Optional so queue documents written before 0.17 decode unchanged.
-    var metadata: ExportMetadata?
-    var status: ExportJobStatus
-    var createdAt: Date
-    var startedAt: Date?
-    var finishedAt: Date?
-    var failureMessage: String?
-    var cancellationRequested: Bool
+    package var metadata: ExportMetadata?
+    package var status: ExportJobStatus
+    package var createdAt: Date
+    package var startedAt: Date?
+    package var finishedAt: Date?
+    package var failureMessage: String?
+    package var cancellationRequested: Bool
     /// Persist the block across saves. Retrying without this snapshot would
     /// silently change the render.
-    var hasMissingSnapshot: Bool?
+    package var hasMissingSnapshot: Bool?
 
-    var canRetry: Bool {
+    package var canRetry: Bool {
         (status == .failed || status == .cancelled) && hasMissingSnapshot != true
     }
 
-    init(
+    package init(
         id: UUID = UUID(),
         asset: FilmAsset,
         colorLook: ColorLook? = nil,
@@ -108,9 +108,9 @@ struct ExportJob: Identifiable, Codable, Hashable, Sendable {
         self.cancellationRequested = cancellationRequested
     }
 
-    var filename: String { destinationURL.lastPathComponent }
+    package var filename: String { destinationURL.lastPathComponent }
 
-    mutating func prepareForRetry(destinationURL: URL? = nil) {
+    package mutating func prepareForRetry(destinationURL: URL? = nil) {
         if let destinationURL { self.destinationURL = destinationURL }
         status = .queued
         startedAt = nil
@@ -120,14 +120,14 @@ struct ExportJob: Identifiable, Codable, Hashable, Sendable {
     }
 }
 
-struct ExportQueueDocument: Codable, Hashable, Sendable {
-    static let currentSchemaVersion = 3
+package struct ExportQueueDocument: Codable, Hashable, Sendable {
+    package static let currentSchemaVersion = 3
 
-    var schemaVersion: Int
-    var lastRecipe: ExportRecipe
-    var jobs: [ExportJob]
+    package var schemaVersion: Int
+    package var lastRecipe: ExportRecipe
+    package var jobs: [ExportJob]
 
-    init(
+    package init(
         schemaVersion: Int = currentSchemaVersion,
         lastRecipe: ExportRecipe = .standardJPEG,
         jobs: [ExportJob] = []
@@ -145,7 +145,7 @@ struct ExportQueueDocument: Codable, Hashable, Sendable {
         case colorLookKey, flatFieldKey
     }
 
-    func encode(to encoder: Encoder) throws {
+    package func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(schemaVersion, forKey: .schemaVersion)
         try container.encode(lastRecipe, forKey: .lastRecipe)
@@ -174,7 +174,7 @@ struct ExportQueueDocument: Codable, Hashable, Sendable {
         try container.encode(profiles.values, forKey: .flatFieldProfiles)
     }
 
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
         lastRecipe = try container.decode(ExportRecipe.self, forKey: .lastRecipe)
@@ -216,7 +216,7 @@ struct ExportQueueDocument: Codable, Hashable, Sendable {
 
     /// The exclusive rename may have succeeded just before the app quit,
     /// even if the last queue write only recorded a cancellation request.
-    mutating func recoverInterruptedJobs(now: Date = .now, wasCommitted: (ExportJob) -> Bool = { _ in false }) {
+    package mutating func recoverInterruptedJobs(now: Date = .now, wasCommitted: (ExportJob) -> Bool = { _ in false }) {
         // A previous pause may have been saved without its snapshot warning.
         for index in jobs.indices where jobs[index].status == .queued && jobs[index].failureMessage == nil {
             jobs[index].failureMessage = jobs[index].missingColorLookWarning

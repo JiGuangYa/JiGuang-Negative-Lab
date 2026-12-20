@@ -13,16 +13,16 @@ private struct RollDensityContribution: Equatable {
     var flatFieldRevision: UUID?
 }
 
-struct ThumbnailRenderFingerprint: Equatable {
-    var url: URL
-    var isConverted: Bool
-    var adjustments: FilmAdjustments
-    var analysis: FilmAnalysis?
-    var sourceCrop: NormalizedRect?
-    var rawSourceOrientation: RAWSourceOrientation?
-    var colorLookImportedAt: Date?
-    var flatFieldRenderRevision: UUID?
-    var rollDensityReference: RollDensityReference?
+package struct ThumbnailRenderFingerprint: Equatable {
+    package var url: URL
+    package var isConverted: Bool
+    package var adjustments: FilmAdjustments
+    package var analysis: FilmAnalysis?
+    package var sourceCrop: NormalizedRect?
+    package var rawSourceOrientation: RAWSourceOrientation?
+    package var colorLookImportedAt: Date?
+    package var flatFieldRenderRevision: UUID?
+    package var rollDensityReference: RollDensityReference?
 }
 
 /// Rendered contact-sheet thumbnails, kept apart from `LibraryStore` so that
@@ -30,24 +30,24 @@ struct ThumbnailRenderFingerprint: Equatable {
 /// whole window (sidebar, inspector, toolbar and menus).
 @MainActor
 @Observable
-final class ThumbnailCache {
-    var images: [UUID: StudioImage] = [:]
+package final class ThumbnailCache {
+    package var images: [UUID: StudioImage] = [:]
 }
 
 /// How the on-screen preview was rendered.
-struct PreviewRenderGeometry: Equatable {
-    var isOriginal = false
-    var straightenDegrees = 0.0
-    var keystoneVertical = 0.0
-    var keystoneHorizontal = 0.0
+package struct PreviewRenderGeometry: Equatable {
+    package var isOriginal = false
+    package var straightenDegrees = 0.0
+    package var keystoneVertical = 0.0
+    package var keystoneHorizontal = 0.0
     /// Only the picture aperture is shown (sprockets hidden).
-    var showsApertureOnly = false
+    package var showsApertureOnly = false
     /// Rendered for crop editing: the whole picture, without its crop.
-    var isCropFrame = false
+    package var isCropFrame = false
     /// The crop the preview was cut to (top-left, picture-normalized).
-    var crop: NormalizedRect?
+    package var crop: NormalizedRect?
 
-    init(
+    package init(
         isOriginal: Bool = false,
         adjustments: FilmAdjustments? = nil,
         isCropFrame: Bool = false,
@@ -64,7 +64,7 @@ struct PreviewRenderGeometry: Equatable {
 
     /// Same framing apart from the crop, which the pipeline resolves at
     /// render time.
-    func hasSameLayout(as other: PreviewRenderGeometry) -> Bool {
+    package func hasSameLayout(as other: PreviewRenderGeometry) -> Bool {
         var lhs = self
         var rhs = other
         lhs.crop = nil
@@ -75,18 +75,18 @@ struct PreviewRenderGeometry: Equatable {
 
 @MainActor
 @Observable
-final class LibraryStore {
-    var rolls: [FilmRoll] = [] {
+package final class LibraryStore {
+    package var rolls: [FilmRoll] = [] {
         didSet { libraryContentDidChange() }
     }
-    var selectedRollID: UUID? {
+    package var selectedRollID: UUID? {
         didSet {
             guard oldValue != selectedRollID else { return }
             invalidateVisibleAssets()
             platform.defaults.set(selectedRollID?.uuidString, forKey: Self.selectedRollDefaultsKey)
         }
     }
-    var selectedAssetID: UUID? {
+    package var selectedAssetID: UUID? {
         didSet {
             guard oldValue != selectedAssetID else { return }
             isAwaitingRelinkPreview = false
@@ -114,47 +114,47 @@ final class LibraryStore {
             filmAnalysis = selectedAsset?.filmAnalysis?.upgradedFromMirroredCoreImageRows()
         }
     }
-    var selectedAssetIDs: Set<UUID> = []
-    var selectedSection: LibrarySection = .roll {
+    package var selectedAssetIDs: Set<UUID> = []
+    package var selectedSection: LibrarySection = .roll {
         didSet { if oldValue != selectedSection { invalidateVisibleAssets() } }
     }
-    var searchText = "" {
+    package var searchText = "" {
         didSet {
             guard oldValue != searchText else { return }
             invalidateVisibleAssets()
             trimSelectionToVisible()
         }
     }
-    var sortOrder: AssetSortOrder = .filenameAscending {
+    package var sortOrder: AssetSortOrder = .filenameAscending {
         didSet {
             guard oldValue != sortOrder else { return }
             invalidateVisibleAssets()
             platform.defaults.set(sortOrder.rawValue, forKey: Self.sortOrderDefaultsKey)
         }
     }
-    var libraryFilter = LibraryFilter() {
+    package var libraryFilter = LibraryFilter() {
         didSet {
             guard oldValue != libraryFilter else { return }
             invalidateVisibleAssets()
             trimSelectionToVisible()
         }
     }
-    var adjustmentClipboard: AdjustmentClipboard?
-    var pasteGroups: AdjustmentSyncGroups = .standard {
+    package var adjustmentClipboard: AdjustmentClipboard?
+    package var pasteGroups: AdjustmentSyncGroups = .standard {
         didSet { platform.defaults.set(pasteGroups.rawValue, forKey: Self.pasteGroupsDefaultsKey) }
     }
-    var isShowingSelectivePaste = false
-    var libraryLoadFailure: LibraryLoadFailure?
+    package var isShowingSelectivePaste = false
+    package var libraryLoadFailure: LibraryLoadFailure?
     /// Incremented by the Z shortcut; the preview toggles fit / 2× zoom.
-    var zoomToggleRequest = 0
-    var actualPixelsRequest = 0
+    package var zoomToggleRequest = 0
+    package var actualPixelsRequest = 0
     /// Observed only by thumbnail views; see `ThumbnailCache`.
-    let thumbnailCache = ThumbnailCache()
-    var thumbnails: [UUID: StudioImage] {
+    package let thumbnailCache = ThumbnailCache()
+    package var thumbnails: [UUID: StudioImage] {
         get { thumbnailCache.images }
         set { thumbnailCache.images = newValue }
     }
-    var previewImage: StudioImage? {
+    package var previewImage: StudioImage? {
         // Any new or cleared preview supersedes a sharper zoom render.
         didSet {
             if previewImage !== oldValue {
@@ -168,47 +168,47 @@ final class LibraryStore {
             }
         }
     }
-    private(set) var previewMissingStep: String?
-    var previewAnalysisSource: PreviewSourceIdentity?
+    package private(set) var previewMissingStep: String?
+    package var previewAnalysisSource: PreviewSourceIdentity?
     /// The photo `previewImage` shows. After a selection change the previous
     /// photo's preview stays up until the new one has rendered.
-    private(set) var previewAssetID: UUID?
+    package private(set) var previewAssetID: UUID?
     // Inspector commands can create a mask even when the canvas is empty.
-    var isAwaitingRelinkPreview = false
+    package var isAwaitingRelinkPreview = false
     /// Quarter turns and flip the preview on screen was rendered with.
     @ObservationIgnored private var previewOrientation = FrameOrientation()
     /// False while the preview still shows the previously selected photo,
     /// or this photo before a rotation or flip that has not rendered yet.
     /// Clicks and drags on the picture then point at something else than
     /// the coordinates say and must not edit the photo.
-    var previewShowsSelectedPhoto: Bool {
+    package var previewShowsSelectedPhoto: Bool {
         guard previewImage != nil, previewAssetID == selectedAssetID, let asset = selectedAsset else {
             return false
         }
         return previewOrientation == FrameOrientation(previewRenderVariant(of: asset).asset.adjustments)
     }
     /// Keep 1:1 tied to the displayed frame while the next edit renders.
-    private(set) var detailPixelSize: CGSize = CGSize()
+    package private(set) var detailPixelSize: CGSize = CGSize()
     /// Higher-resolution render of `previewImage` for zoomed inspection.
-    private(set) var detailPreviewImage: StudioImage?
-    var detailRegion: StudioDetailRegion<StudioImage>?
-    var histogram: HistogramData = .empty
-    var metadata = ImageMetadata()
-    var filmBase = FilmBaseColor.fallback
-    var filmAnalysis: FilmAnalysis?
+    package private(set) var detailPreviewImage: StudioImage?
+    package var detailRegion: StudioDetailRegion<StudioImage>?
+    package var histogram: HistogramData = .empty
+    package var metadata = ImageMetadata()
+    package var filmBase = FilmBaseColor.fallback
+    package var filmAnalysis: FilmAnalysis?
     // Original comparison replaces the image but keeps the development analysis.
     private var previewAnalysisIsTemporary = false
     private var renderedAperture: NormalizedRect?
-    var showFilmAnalysisOverlay = false
-    var isEditingFilmAperture = false {
+    package var showFilmAnalysisOverlay = false
+    package var isEditingFilmAperture = false {
         // Aperture editing shows the level frame; entering or leaving it
         // must re-render whenever the photo is straightened.
         didSet { if oldValue != isEditingFilmAperture { refreshPreviewIfGeometryStale() } }
     }
     /// Geometry of the preview currently on screen. Overlays and tools map
     /// against what the user actually sees, even while a re-render is pending.
-    private(set) var renderedPreviewGeometry = PreviewRenderGeometry()
-    var spatialEditingMode: SpatialEditingMode = .none {
+    package private(set) var renderedPreviewGeometry = PreviewRenderGeometry()
+    package var spatialEditingMode: SpatialEditingMode = .none {
         didSet {
             // Switching photos, undo or another tool can end chart mode
             // directly; an in-flight sample must not outlive it.
@@ -228,38 +228,38 @@ final class LibraryStore {
             }
         }
     }
-    var selectedLocalAdjustmentID: UUID?
-    var selectedHealSpotID: UUID?
+    package var selectedLocalAdjustmentID: UUID?
+    package var selectedHealSpotID: UUID?
     /// Spots waiting for their automatic source, drawn as provisional.
-    var pendingHealSpots: [HealSpot] = []
+    package var pendingHealSpots: [HealSpot] = []
     /// Brush radius for new heal spots (fraction of the short source side).
-    var healBrushRadius: Double {
+    package var healBrushRadius: Double {
         didSet {
             let clamped = HealSpot.clampedRadius(healBrushRadius)
             if clamped != healBrushRadius { healBrushRadius = clamped; return }
             platform.defaults.set(healBrushRadius, forKey: Self.healBrushRadiusDefaultsKey)
         }
     }
-    var healSpotMode: HealSpotMode = .heal
-    var dustDetectionSensitivity: Double {
+    package var healSpotMode: HealSpotMode = .heal
+    package var dustDetectionSensitivity: Double {
         didSet { platform.defaults.set(dustDetectionSensitivity, forKey: Self.dustSensitivityDefaultsKey) }
     }
-    var isDetectingDust = false
+    package var isDetectingDust = false
     @ObservationIgnored var dustDetectionTask: Task<Void, Never>?
     @ObservationIgnored var dustDetectionGeneration = 0
     @ObservationIgnored var healSourceTasks: [UUID: Task<Void, Never>] = [:]
-    var isRendering = false
-    var statusMessage = "准备就绪"
-    var showingError: String?
-    var showHistogram = false
-    var isShowingOriginal = false
-    var activeColorGradeRange: TonalRange = .midtones
-    var batchState = BatchOperationState.idle
-    var exportJobs: [ExportJob] = [] {
+    package var isRendering = false
+    package var statusMessage = "准备就绪"
+    package var showingError: String?
+    package var showHistogram = false
+    package var isShowingOriginal = false
+    package var activeColorGradeRange: TonalRange = .midtones
+    package var batchState = BatchOperationState.idle
+    package var exportJobs: [ExportJob] = [] {
         didSet { updateDockBadge() }
     }
-    var isExportQueuePausedForSave = false
-    var exportRecipe = ExportRecipe.standardJPEG {
+    package var isExportQueuePausedForSave = false
+    package var exportRecipe = ExportRecipe.standardJPEG {
         didSet {
             // Settings › 导出 edits must survive a quit without exporting.
             guard oldValue != exportRecipe, !isLoadingExportQueue else { return }
@@ -274,34 +274,34 @@ final class LibraryStore {
             }
         }
     }
-    var exportDestinationFolder: URL? {
+    package var exportDestinationFolder: URL? {
         didSet {
             // QA/diagnostic overrides must never leak into saved preferences.
             guard ProcessInfo.processInfo.environment["JNL_EXPORT_DESTINATION_PATH"] == nil else { return }
             platform.defaults.set(exportDestinationFolder?.path, forKey: Self.exportFolderDefaultsKey)
         }
     }
-    var isShowingExportSetup = false
-    var isShowingExportQueue = false
-    var customDevelopmentPresets: [DevelopmentPreset] = []
-    var customFilmStripTemplates: [FilmStripTemplate] = []
-    var customColorLooks: [ColorLook] = []
+    package var isShowingExportSetup = false
+    package var isShowingExportQueue = false
+    package var customDevelopmentPresets: [DevelopmentPreset] = []
+    package var customFilmStripTemplates: [FilmStripTemplate] = []
+    package var customColorLooks: [ColorLook] = []
     // A preset applied without its missing LUT is still the user's management
     // target. Keep its original ID and filename intact for export and recovery.
-    var partiallyAppliedPresetID: UUID?
-    var activeDevelopmentPresetID: UUID? {
+    package var partiallyAppliedPresetID: UUID?
+    package var activeDevelopmentPresetID: UUID? {
         didSet { partiallyAppliedPresetID = nil }
     }
-    var filmStripSplitDraft: FilmStripSplitDraft?
-    var isAnalyzingFilmStrip = false
-    var isImportingFlatField = false
+    package var filmStripSplitDraft: FilmStripSplitDraft?
+    package var isAnalyzingFilmStrip = false
+    package var isImportingFlatField = false
 
-    let platform: any StudioPlatformServices
-    let pipeline: any StudioImageEngine
-    let exportPipeline: any StudioImageEngine
+    package let platform: any StudioPlatformServices
+    package let pipeline: any StudioImageEngine
+    package let exportPipeline: any StudioImageEngine
     /// Separate actor so a slow full-quality zoom render never delays the
     /// interactive preview behind it.
-    let detailPipeline: any StudioImageEngine
+    package let detailPipeline: any StudioImageEngine
     @ObservationIgnored var detailRegionTask: Task<Void, Never>?
     @ObservationIgnored var detailRegionGeneration = 0
     @ObservationIgnored var pendingRegion: DetailRegionPlan?
@@ -326,8 +326,8 @@ final class LibraryStore {
     @ObservationIgnored private var densityReferenceTask: Task<Void, Never>?
     /// ColorChecker corner handles in displayed-preview coordinates, in
     /// handle order (dark skin, bluish green, black, white).
-    var colorCheckerCorners: [NormalizedPoint] = []
-    var isCalibratingColorChecker = false
+    package var colorCheckerCorners: [NormalizedPoint] = []
+    package var isCalibratingColorChecker = false
     @ObservationIgnored var colorCheckerTask: Task<Void, Never>?
     /// Bumped whenever a calibration starts or is abandoned; only the
     /// current one may end `isCalibratingColorChecker`.
@@ -337,7 +337,7 @@ final class LibraryStore {
     @ObservationIgnored private var pendingThumbnailID: UUID?
     @ObservationIgnored var batchTask: Task<Void, Never>?
     @ObservationIgnored var exportQueueTask: Task<Void, Never>?
-    var exportDraftAssets: [FilmAsset] = []
+    package var exportDraftAssets: [FilmAsset] = []
     @ObservationIgnored var selectionAnchorID: UUID?
     @ObservationIgnored private var previewGeneration = 0
     /// Bumped whenever a roll or album is opened; see `showOpenedCollection`.
@@ -370,7 +370,7 @@ final class LibraryStore {
     /// last change. `flushPendingSave()` runs before the app terminates.
     @ObservationIgnored var pendingSaveTask: Task<Void, Never>?
     @ObservationIgnored var librarySaveGeneration: UInt64 = 0
-    let libraryWriter: LibraryWriter
+    package let libraryWriter: LibraryWriter
     @ObservationIgnored var lastLibraryChange = ContinuousClock.now
     @ObservationIgnored var exportRecipeSaveTask: Task<Void, Never>?
     @ObservationIgnored var hasUnwrittenExportChanges = false
@@ -379,7 +379,7 @@ final class LibraryStore {
     // No safe copy exists. These files must never enter the retry set.
     @ObservationIgnored var protectedSideFiles: [URL: String] = [:]
     /// Edits were made while write-protected and will be lost on quit.
-    var hasUnsavedReadOnlyChanges = false
+    package var hasUnsavedReadOnlyChanges = false
     /// Edits not yet written to `library.json`: a save is pending, or the
     /// last write failed. Cleared only by a successful write.
     @ObservationIgnored var hasUnwrittenLibraryChanges = false
@@ -387,7 +387,7 @@ final class LibraryStore {
     /// session started. False for the whole session after a load failure.
     @ObservationIgnored var didReadLibraryIntact = false
     /// Kept while write-protected so the recovery alert can be reopened.
-    var libraryRecoveryInfo: LibraryLoadFailure?
+    package var libraryRecoveryInfo: LibraryLoadFailure?
     @ObservationIgnored var isLoadingExportQueue = false
     @ObservationIgnored private var assetLocations: [UUID: AssetLocation] = [:]
     @ObservationIgnored private var assetLocationsAreValid = false
@@ -412,10 +412,10 @@ final class LibraryStore {
     /// from the JNL_* overrides when the store is created. A store therefore
     /// keeps saving the files it loaded even if the overrides change later
     /// (the diagnostics run several isolated stores in one process).
-    let storage: LibraryStorageLocations
+    package let storage: LibraryStorageLocations
 
     /// The key window's undo manager, provided by the root view.
-    @ObservationIgnored weak var undoManager: (any StudioUndoManaging)?
+    @ObservationIgnored package weak var undoManager: (any StudioUndoManaging)?
     @ObservationIgnored var isApplyingUndoSnapshot = false
     /// Set when loading turned an upside-down flat-field map upright, so the
     /// launch explains the changed renders once.
@@ -424,12 +424,12 @@ final class LibraryStore {
     @ObservationIgnored var lastUndoCoalescingKey: String?
     @ObservationIgnored var lastUndoRegistration = Date.distantPast
 
-    static let sortOrderDefaultsKey = "JNLSortOrder"
-    static let selectedRollDefaultsKey = "JNLSelectedRoll"
-    static let exportFolderDefaultsKey = "JNLExportFolder"
-    static let pasteGroupsDefaultsKey = "JNLPasteGroups"
+    package static let sortOrderDefaultsKey = "JNLSortOrder"
+    package static let selectedRollDefaultsKey = "JNLSelectedRoll"
+    package static let exportFolderDefaultsKey = "JNLExportFolder"
+    package static let pasteGroupsDefaultsKey = "JNLPasteGroups"
 
-    init(platform: any StudioPlatformServices, makeEngine: () -> any StudioImageEngine) {
+    package init(platform: any StudioPlatformServices, makeEngine: () -> any StudioImageEngine) {
         self.platform = platform
         pipeline = makeEngine()
         exportPipeline = makeEngine()
@@ -460,17 +460,17 @@ final class LibraryStore {
         Task { await bootstrap() }
     }
 
-    var selectedRoll: FilmRoll? {
+    package var selectedRoll: FilmRoll? {
         rolls.first { $0.id == selectedRollID }
     }
 
-    var selectedAsset: FilmAsset? {
+    package var selectedAsset: FilmAsset? {
         guard let selectedAssetID else { return nil }
         return asset(withID: selectedAssetID)
     }
 
     /// The photos actions apply to, in display order. See `effectiveSelectionIDs`.
-    var selectedAssets: [FilmAsset] {
+    package var selectedAssets: [FilmAsset] {
         let ids = effectiveSelectionIDs
         guard !ids.isEmpty else { return [] }
         let visible = filteredAssets.filter { ids.contains($0.id) }
@@ -478,16 +478,16 @@ final class LibraryStore {
         return allAssets.filter { ids.contains($0.id) }
     }
 
-    var selectedAssetCount: Int { selectedAssets.count }
+    package var selectedAssetCount: Int { selectedAssets.count }
 
     /// Read-only lookup of any photo in the library by identity.
-    func asset(id: UUID) -> FilmAsset? {
+    package func asset(id: UUID) -> FilmAsset? {
         asset(withID: id)
     }
 
     /// The roll that owns the selected photo. In cross-roll collections such
     /// as 全部照片 this differs from the last roll opened in the sidebar.
-    var selectedAssetRoll: FilmRoll? {
+    package var selectedAssetRoll: FilmRoll? {
         guard let selectedAssetID, let location = location(of: selectedAssetID) else {
             return selectedRoll
         }
@@ -495,7 +495,7 @@ final class LibraryStore {
     }
 
     /// Automatic film base shared from the selected photo's roll, if any.
-    var activeRollDensityReference: RollDensityReference? {
+    package var activeRollDensityReference: RollDensityReference? {
         guard let selectedAsset else { return nil }
         return rollDensityReference(for: selectedAsset)
     }
@@ -503,7 +503,7 @@ final class LibraryStore {
     /// The density anchors the selected photo renders with (manual samples,
     /// its own border, the roll base or a frame estimate); nil until the
     /// Float32 density analysis exists.
-    var activeDensityProfile: DensityDevelopmentProfile? {
+    package var activeDensityProfile: DensityDevelopmentProfile? {
         guard let selectedAsset, let filmAnalysis, filmAnalysis.densityStatistics != nil else { return nil }
         return DensityDevelopmentProfile(
             analysis: filmAnalysis,
@@ -513,24 +513,24 @@ final class LibraryStore {
         )
     }
 
-    var densityReferencesNeedFlatFieldResampling: Bool {
+    package var densityReferencesNeedFlatFieldResampling: Bool {
         guard let calibration = selectedAsset?.adjustments.densityCalibration else { return false }
         return calibration.hasAnyManualReference
             && !calibration.hasAnyManualReference(for: activeFlatFieldRevision)
     }
 
-    var neutralWhiteBalanceNeedsFlatFieldResampling: Bool {
+    package var neutralWhiteBalanceNeedsFlatFieldResampling: Bool {
         guard let correction = selectedAsset?.adjustments.neutralWhiteBalance else { return false }
         return correction.sourceFlatFieldRevision != activeFlatFieldRevision
     }
 
-    var effectiveFilmAperture: NormalizedRect? {
+    package var effectiveFilmAperture: NormalizedRect? {
         filmAnalysis?.effectiveAperture
     }
 
-    var isSpatialEditing: Bool { spatialEditingMode != .none }
+    package var isSpatialEditing: Bool { spatialEditingMode != .none }
 
-    var previewCoordinateMapper: PreviewCoordinateMapper {
+    package var previewCoordinateMapper: PreviewCoordinateMapper {
         if renderedPreviewGeometry.isOriginal {
             return PreviewCoordinateMapper(
                 quarterTurns: previewOrientation.quarterTurns, horizontallyFlipped: previewOrientation.isFlipped
@@ -560,20 +560,20 @@ final class LibraryStore {
         )
     }
 
-    var canDevelopSelection: Bool {
+    package var canDevelopSelection: Bool {
         selectedSection != .trash
             && selectedAsset.map { !isSourceMissing($0) } == true
     }
 
     /// True when more than one visible photo is selected; batch actions then
     /// apply to the selection instead of the whole collection.
-    var hasMultipleSelection: Bool {
+    package var hasMultipleSelection: Bool {
         effectiveSelectionIDs.count > 1
     }
 
     /// Work a restart would cut short: a batch conversion, queued or running
     /// exports, or edits a write-protected library would ask about on quit.
-    var blocksUpdateRestart: Bool {
+    package var blocksUpdateRestart: Bool {
         isBatchRunning
             || pendingExportCount > 0
             || (isLibraryWriteProtected && hasUnsavedReadOnlyChanges)
@@ -582,7 +582,7 @@ final class LibraryStore {
     /// The ordered photos shown in the contact sheet and filmstrip. Views read
     /// this many times per update, so the result is cached until the library,
     /// collection, search, filter or sort order changes.
-    var filteredAssets: [FilmAsset] {
+    package var filteredAssets: [FilmAsset] {
         _ = visibleAssetsRevision
         if let cachedVisibleAssets { return cachedVisibleAssets }
         let assets = computeVisibleAssets()
@@ -592,7 +592,7 @@ final class LibraryStore {
 
     /// Photos in the current collection before search and attribute filters,
     /// used to tell "empty collection" apart from "everything filtered out".
-    var unfilteredCollectionCount: Int {
+    package var unfilteredCollectionCount: Int {
         collectionAssets().count
     }
 
@@ -671,13 +671,13 @@ final class LibraryStore {
         }
     }
 
-    var allAssetCount: Int { libraryCounts.all }
-    var favoriteCount: Int { libraryCounts.favorites }
-    var editedCount: Int { libraryCounts.edited }
-    var recentImportCount: Int { libraryCounts.recentImports }
-    var trashCount: Int { libraryCounts.trash }
-    var missingOriginalCount: Int { libraryCounts.missing }
-    var unconvertedCount: Int { libraryCounts.unconverted }
+    package var allAssetCount: Int { libraryCounts.all }
+    package var favoriteCount: Int { libraryCounts.favorites }
+    package var editedCount: Int { libraryCounts.edited }
+    package var recentImportCount: Int { libraryCounts.recentImports }
+    package var trashCount: Int { libraryCounts.trash }
+    package var missingOriginalCount: Int { libraryCounts.missing }
+    package var unconvertedCount: Int { libraryCounts.unconverted }
 
     /// Sidebar badges, computed in one pass and cached with the visible list.
     private var libraryCounts: LibraryCounts {
@@ -703,16 +703,16 @@ final class LibraryStore {
         return counts
     }
 
-    var selectedRollActiveCount: Int {
+    package var selectedRollActiveCount: Int {
         selectedRoll?.assets.filter { $0.trashedAt == nil }.count ?? 0
     }
 
-    var collectionTitle: String {
+    package var collectionTitle: String {
         if rolls.isEmpty, selectedSection == .roll { return "图库" }
         return selectedSection == .roll ? (selectedRoll?.name ?? "未选择胶卷") : selectedSection.title
     }
 
-    var allAssets: [FilmAsset] {
+    package var allAssets: [FilmAsset] {
         rolls.flatMap(\.assets)
     }
 
@@ -720,7 +720,7 @@ final class LibraryStore {
         allAssets.filter { $0.trashedAt == nil }
     }
 
-    func selectRoll(_ id: UUID) async {
+    package func selectRoll(_ id: UUID) async {
         guard rolls.contains(where: { $0.id == id }) else { return }
         invalidateWhiteBalanceSampling()
         selectedRollID = id
@@ -764,7 +764,7 @@ final class LibraryStore {
     /// picked meanwhile has rendered its own preview; a multiple selection
     /// that still leads with the first photo (Select All) is kept and only
     /// needs the preview.
-    func previewAfterLoading(_ firstID: UUID) async {
+    package func previewAfterLoading(_ firstID: UUID) async {
         guard selectedAssetID == firstID else { return }
         if selectedAssetIDs == [firstID] {
             await selectAsset(firstID)
@@ -774,7 +774,7 @@ final class LibraryStore {
         }
     }
 
-    func selectSection(_ section: LibrarySection) async {
+    package func selectSection(_ section: LibrarySection) async {
         invalidateWhiteBalanceSampling()
         selectedSection = section
         searchText = ""
@@ -793,14 +793,14 @@ final class LibraryStore {
         )
     }
 
-    func selectAsset(_ id: UUID, mode: AssetSelectionMode = .single) async {
+    package func selectAsset(_ id: UUID, mode: AssetSelectionMode = .single) async {
         guard applySelection(id, mode: mode) else { return }
         await renderSelectedPreview()
     }
 
     /// Selects now and renders the preview in the background, for callers
     /// that act on the selection in the same turn (context menus).
-    func selectAssetWithoutWaiting(_ id: UUID, mode: AssetSelectionMode = .single) {
+    package func selectAssetWithoutWaiting(_ id: UUID, mode: AssetSelectionMode = .single) {
         guard applySelection(id, mode: mode) else { return }
         Task { [weak self] in await self?.renderSelectedPreview() }
     }
@@ -867,20 +867,20 @@ final class LibraryStore {
 
     /// Refuses whole-library edits up front while a batch runs, so no panel
     /// or dialog is filled in only to be discarded.
-    func refuseDuringBatch(_ action: String) -> Bool {
+    package func refuseDuringBatch(_ action: String) -> Bool {
         guard isBatchRunning else { return false }
         showingError = "批量去色罩进行中，请在完成或取消后再\(action)。"
         return true
     }
 
-    func importWithPanel(into rollID: UUID? = nil) {
+    package func importWithPanel(into rollID: UUID? = nil) {
         guard !refuseDuringBatch("导入") else { return }
         let urls = platform.choose(.importPhotos)
         guard !urls.isEmpty else { return }
         Task { await importURLs(urls, into: rollID) }
     }
 
-    func importURLs(_ urls: [URL], into targetRollID: UUID? = nil) async {
+    package func importURLs(_ urls: [URL], into targetRollID: UUID? = nil) async {
         guard !refuseDuringBatch("导入") else { return }
         let files = urls.flatMap(expandURL).filter(isSupported)
         guard !files.isEmpty else {
@@ -933,7 +933,7 @@ final class LibraryStore {
         )
     }
 
-    func convertSelected() {
+    package func convertSelected() {
         guard selectedSection != .trash, selectedAsset != nil else { return }
         invalidateWhiteBalanceSampling()
         isShowingOriginal = false
@@ -952,7 +952,7 @@ final class LibraryStore {
         schedulePreviewRender()
     }
 
-    func reanalyzeSelectedFilm() {
+    package func reanalyzeSelectedFilm() {
         guard let asset = selectedAsset, asset.isConverted, selectedSection != .trash else { return }
         invalidateWhiteBalanceSampling()
         isEditingFilmAperture = false
@@ -968,7 +968,7 @@ final class LibraryStore {
         }
     }
 
-    func resetSelected() {
+    package func resetSelected() {
         let ids = effectiveSelectionIDs
         guard !ids.isEmpty else { return }
         invalidateWhiteBalanceSampling()
@@ -999,23 +999,23 @@ final class LibraryStore {
         }
     }
 
-    func setExposure(_ value: Double) { updateAdjustment(\.exposure, value, actionName: "曝光") }
-    func setContrast(_ value: Double) { updateAdjustment(\.contrast, value, actionName: "对比度") }
-    func setHighlights(_ value: Double) {
+    package func setExposure(_ value: Double) { updateAdjustment(\.exposure, value, actionName: "曝光") }
+    package func setContrast(_ value: Double) { updateAdjustment(\.contrast, value, actionName: "对比度") }
+    package func setHighlights(_ value: Double) {
         // The legacy tone model cannot brighten highlights.
         updateAdjustment(\.highlights, value, actionName: "高光", adoptingToneLevels: value > 0)
     }
-    func setShadows(_ value: Double) { updateAdjustment(\.shadows, value, actionName: "阴影") }
-    func setWhites(_ value: Double) {
+    package func setShadows(_ value: Double) { updateAdjustment(\.shadows, value, actionName: "阴影") }
+    package func setWhites(_ value: Double) {
         updateAdjustment(\.whites, value, actionName: "白色色阶", adoptingToneLevels: true)
     }
-    func setBlacks(_ value: Double) {
+    package func setBlacks(_ value: Double) {
         updateAdjustment(\.blacks, value, actionName: "黑色色阶", adoptingToneLevels: true)
     }
-    func setTemperature(_ value: Double) { updateAdjustment(\.temperature, value, actionName: "色温") }
-    func setTint(_ value: Double) { updateAdjustment(\.tint, value, actionName: "色调") }
+    package func setTemperature(_ value: Double) { updateAdjustment(\.temperature, value, actionName: "色温") }
+    package func setTint(_ value: Double) { updateAdjustment(\.tint, value, actionName: "色调") }
 
-    func setNegativeConversionMethod(_ method: NegativeConversionMethod) {
+    package func setNegativeConversionMethod(_ method: NegativeConversionMethod) {
         guard selectedSection != .trash, let selectedAsset else { return }
         invalidateDensityReferenceSampling()
         invalidateWhiteBalanceSampling()
@@ -1032,11 +1032,11 @@ final class LibraryStore {
         statusMessage = method == .densityV1 ? "已切换为 JNL 密度显影" : "已切换为 0.14 兼容显影"
     }
 
-    func beginDensityFilmBaseSampling() {
+    package func beginDensityFilmBaseSampling() {
         beginDensityReferenceSampling(mode: .densityFilmBase)
     }
 
-    func beginDensityMaximumSampling() {
+    package func beginDensityMaximumSampling() {
         beginDensityReferenceSampling(mode: .densityMaximum)
     }
 
@@ -1066,7 +1066,7 @@ final class LibraryStore {
             : "点选充分曝光的黑色片头或最密区域（Dmax）"
     }
 
-    func requestDensityReferenceSample(at point: NormalizedPoint) {
+    package func requestDensityReferenceSample(at point: NormalizedPoint) {
         guard
             let asset = selectedAsset,
             asset.isConverted,
@@ -1177,7 +1177,7 @@ final class LibraryStore {
         }
     }
 
-    func clearDensityCalibration() {
+    package func clearDensityCalibration() {
         guard selectedAsset?.adjustments.densityCalibration != nil else { return }
         invalidateDensityReferenceSampling()
         isShowingOriginal = false
@@ -1199,7 +1199,7 @@ final class LibraryStore {
         statusMessage = "已恢复自动密度参考"
     }
 
-    func synchronizeDensityCalibrationToCurrentRoll() {
+    package func synchronizeDensityCalibrationToCurrentRoll() {
         guard
             let source = selectedAsset,
             let calibration = source.adjustments.densityCalibration,
@@ -1236,7 +1236,7 @@ final class LibraryStore {
         }
     }
 
-    func beginNeutralWhiteBalanceSampling() {
+    package func beginNeutralWhiteBalanceSampling() {
         guard
             selectedSection != .trash,
             selectedAsset?.isConverted == true,
@@ -1254,7 +1254,7 @@ final class LibraryStore {
         statusMessage = "在主体画幅内点选有细节的中性灰或白色区域"
     }
 
-    func requestNeutralWhiteBalanceSample(at point: NormalizedPoint) {
+    package func requestNeutralWhiteBalanceSample(at point: NormalizedPoint) {
         guard
             let asset = selectedAsset,
             asset.isConverted,
@@ -1340,13 +1340,13 @@ final class LibraryStore {
         }
     }
 
-    func sampleNeutralWhiteBalanceAtApertureCenter() {
+    package func sampleNeutralWhiteBalanceAtApertureCenter() {
         let rect = effectiveFilmAperture ?? NormalizedRect(x: 0, y: 0, width: 1, height: 1)
         let center = NormalizedPoint(x: rect.x + rect.width / 2, y: rect.y + rect.height / 2)
         requestNeutralWhiteBalanceSample(at: center)
     }
 
-    func setNeutralWhiteBalanceStrength(_ value: Double) {
+    package func setNeutralWhiteBalanceStrength(_ value: Double) {
         guard var correction = selectedAsset?.adjustments.neutralWhiteBalance else { return }
         let strength = min(1, max(0, value))
         guard abs(strength - correction.strength) > 0.000_001 else { return }
@@ -1362,7 +1362,7 @@ final class LibraryStore {
         schedulePreviewRender()
     }
 
-    func clearNeutralWhiteBalance() {
+    package func clearNeutralWhiteBalance() {
         guard selectedAsset?.adjustments.neutralWhiteBalance != nil else { return }
         isShowingOriginal = false
         guard registerUndo("移除区域白平衡") else { return }
@@ -1375,7 +1375,7 @@ final class LibraryStore {
         statusMessage = "已移除区域白平衡"
     }
 
-    func setSkinProtection(_ value: Double) {
+    package func setSkinProtection(_ value: Double) {
         guard let selectedAssetID,
               let current = selectedAsset?.adjustments.resolvedSkinProtection,
               abs(min(1, max(0, value)) - current) > 0.000_001 else { return }
@@ -1389,25 +1389,25 @@ final class LibraryStore {
         schedulePreviewRender()
     }
 
-    func setColorGradeHue(_ value: Double, range: TonalRange) {
+    package func setColorGradeHue(_ value: Double, range: TonalRange) {
         updateColorGrading { grading in
             grading[range].hueDegrees = value
         }
     }
 
-    func setColorGradeAmount(_ value: Double, range: TonalRange) {
+    package func setColorGradeAmount(_ value: Double, range: TonalRange) {
         updateColorGrading { grading in
             grading[range].amount = value
         }
     }
 
-    func setColorGrade(_ adjustment: TonalColorAdjustment, range: TonalRange) {
+    package func setColorGrade(_ adjustment: TonalColorAdjustment, range: TonalRange) {
         updateColorGrading { grading in
             grading[range] = adjustment.clamped
         }
     }
 
-    func resetColorGrading() {
+    package func resetColorGrading() {
         guard selectedAsset?.adjustments.resolvedColorGrading.isNeutral == false else { return }
         guard registerUndo("重置三向调色") else { return }
         isShowingOriginal = false
@@ -1419,16 +1419,16 @@ final class LibraryStore {
         schedulePreviewRender()
     }
 
-    func setPreserveSprockets(_ value: Bool) {
+    package func setPreserveSprockets(_ value: Bool) {
         updateAdjustment(\.preserveSprockets, value, actionName: value ? "保留齿孔" : "裁去齿孔")
     }
 
-    func setBorderTone(_ value: BorderTone) {
+    package func setBorderTone(_ value: BorderTone) {
         updateAdjustment(\.borderTone, value, actionName: "边框色调")
     }
 
     // Keep user edits, never the measurements of a fallback preview.
-    func apertureAnalysisToSave(_ analysis: FilmAnalysis, for asset: FilmAsset) -> FilmAnalysis? {
+    package func apertureAnalysisToSave(_ analysis: FilmAnalysis, for asset: FilmAsset) -> FilmAnalysis? {
         guard previewAnalysisIsTemporary, previewAssetID == asset.id else { return analysis }
         var saved = asset.filmAnalysis
         if saved == nil, analysis.manualAperture != nil {
@@ -1440,7 +1440,7 @@ final class LibraryStore {
         return saved
     }
 
-    func toggleOriginalPreview() {
+    package func toggleOriginalPreview() {
         guard selectedAsset != nil else { return }
         if !isShowingOriginal {
             finishSpatialEditing(silent: true)
@@ -1453,7 +1453,7 @@ final class LibraryStore {
         }
     }
 
-    func relinkRollWithPanel(_ id: UUID) {
+    package func relinkRollWithPanel(_ id: UUID) {
         guard !refuseDuringBatch("重新定位原片") else { return }
         guard let rollIndex = rolls.firstIndex(where: { $0.id == id }) else { return }
 
@@ -1462,7 +1462,7 @@ final class LibraryStore {
         Task { await relinkRoll(id, to: folder) }
     }
 
-    func relinkRoll(_ id: UUID, to folder: URL) async {
+    package func relinkRoll(_ id: UUID, to folder: URL) async {
         guard let roll = rolls.first(where: { $0.id == id }) else { return }
         let files = expandURL(folder).filter(isSupported)
         let result = await pipeline.relinkedSources(
@@ -1517,17 +1517,17 @@ final class LibraryStore {
         statusMessage = result.message
     }
 
-    func revealSelectedOriginal() {
+    package func revealSelectedOriginal() {
         guard let url = selectedAsset?.url else { return }
         platform.reveal(url)
     }
 
-    func relinkRollContainingAsset(_ assetID: UUID) {
+    package func relinkRollContainingAsset(_ assetID: UUID) {
         guard let rollID = rolls.first(where: { $0.assets.contains(where: { $0.id == assetID }) })?.id else { return }
         relinkRollWithPanel(rollID)
     }
 
-    func isSourceMissing(_ asset: FilmAsset) -> Bool {
+    package func isSourceMissing(_ asset: FilmAsset) -> Bool {
         _ = sourceAvailabilityRevision
         if let available = sourceAvailability[asset.url] { return !available }
         let available = FileManager.default.fileExists(atPath: asset.url.path)
@@ -1536,14 +1536,14 @@ final class LibraryStore {
     }
 
     /// Forgets cached file availability so offline/online badges refresh.
-    func refreshSourceAvailability() {
+    package func refreshSourceAvailability() {
         guard !sourceAvailability.isEmpty else { return }
         sourceAvailability.removeAll(keepingCapacity: true)
         sourceAvailabilityRevision &+= 1
         invalidateVisibleAssets()
     }
 
-    func selectAllVisible() {
+    package func selectAllVisible() {
         invalidateWhiteBalanceSampling()
         let ids = filteredAssets.map(\.id)
         guard !ids.isEmpty else {
@@ -1565,7 +1565,7 @@ final class LibraryStore {
         }
     }
 
-    func clearSelection() {
+    package func clearSelection() {
         invalidatePreviewRendering()
         selectedAssetIDs.removeAll()
         selectedAssetID = nil
@@ -1573,7 +1573,7 @@ final class LibraryStore {
         clearPreview(message: "已取消选择")
     }
 
-    func renderSelectedPreview(forceAnalysis: Bool = false) async {
+    package func renderSelectedPreview(forceAnalysis: Bool = false) async {
         await enqueuePreview(forceAnalysis: forceAnalysis).value
     }
 
@@ -1740,7 +1740,7 @@ final class LibraryStore {
         }
     }
 
-    func thumbnailIsCurrent(for asset: FilmAsset) -> Bool {
+    package func thumbnailIsCurrent(for asset: FilmAsset) -> Bool {
         thumbnails[asset.id] != nil && thumbnailFingerprints[asset.id] == thumbnailFingerprint(for: asset)
     }
 
@@ -1749,7 +1749,7 @@ final class LibraryStore {
         Task { [weak self] in await self?.loadThumbnail(for: asset) }
     }
 
-    func loadThumbnails(beforePreview: Bool = false) async {
+    package func loadThumbnails(beforePreview: Bool = false) async {
         thumbnailTask?.cancel()
         previewAfterThumbnailsID = beforePreview ? selectedAssetID : nil
         cachedThumbnailTask?.cancel()
@@ -1774,7 +1774,7 @@ final class LibraryStore {
 
     /// Undo and multi-photo edits can reach beyond the first screen. Don't
     /// hold up the selected preview or bring evicted entries back.
-    func refreshCachedThumbnails(excluding prefetched: Set<UUID> = []) {
+    package func refreshCachedThumbnails(excluding prefetched: Set<UUID> = []) {
         cachedThumbnailTask?.cancel()
         let ids = thumbnails.keys.filter { !prefetched.contains($0) }
         guard !ids.isEmpty else { return }
@@ -1790,7 +1790,7 @@ final class LibraryStore {
         }
     }
 
-    func loadThumbnail(for asset: FilmAsset) async {
+    package func loadThumbnail(for asset: FilmAsset) async {
         let assetID = asset.id
         var renderAttempts = 0
 
@@ -1871,13 +1871,13 @@ final class LibraryStore {
         }
     }
 
-    func schedulePreviewRender() {
+    package func schedulePreviewRender() {
         pendingThumbnailID = selectedAssetID
         saveLibrary()
         enqueuePreview(delay: .milliseconds(110))
     }
 
-    func cacheThumbnail(_ image: StudioImage, for asset: FilmAsset, fallback: Bool = false) {
+    package func cacheThumbnail(_ image: StudioImage, for asset: FilmAsset, fallback: Bool = false) {
         // Display a fallback until the next request, but never displace a complete render.
         if fallback && thumbnailIsCurrent(for: asset) { return }
         assert(max(image.width, image.height) <= 240)
@@ -1897,7 +1897,7 @@ final class LibraryStore {
         thumbnailRecency.append(assetID)
     }
 
-    func thumbnailFingerprint(for asset: FilmAsset, original: Bool = false) -> ThumbnailRenderFingerprint {
+    package func thumbnailFingerprint(for asset: FilmAsset, original: Bool = false) -> ThumbnailRenderFingerprint {
         ThumbnailRenderFingerprint(
             url: asset.url,
             isConverted: asset.isConverted,
@@ -1914,7 +1914,7 @@ final class LibraryStore {
     /// `adoptingToneLevels` moves a photo edited before 0.22 to the current
     /// tone model in the same undo step, so the slider being dragged does
     /// what its name says.
-    func updateAdjustment<Value: Equatable>(
+    package func updateAdjustment<Value: Equatable>(
         _ keyPath: WritableKeyPath<FilmAdjustments, Value>,
         _ value: Value,
         actionName: String,
@@ -1954,7 +1954,7 @@ final class LibraryStore {
         schedulePreviewRender()
     }
 
-    func mutateSelectedAsset(_ mutation: (inout FilmAsset) -> Void) {
+    package func mutateSelectedAsset(_ mutation: (inout FilmAsset) -> Void) {
         guard let selectedAssetID else { return }
         mutateAsset(selectedAssetID, mutation)
     }
@@ -1962,7 +1962,7 @@ final class LibraryStore {
     /// Selected photos that are still visible. Actions never reach photos a
     /// search or filter has hidden; the previewed photo stays actionable even
     /// when an edit (e.g. a rating below the filter) just hid it.
-    var effectiveSelectionIDs: Set<UUID> {
+    package var effectiveSelectionIDs: Set<UUID> {
         let base = selectedAssetIDs.isEmpty
             ? Set(selectedAssetID.map { [$0] } ?? [])
             : selectedAssetIDs
@@ -2000,7 +2000,7 @@ final class LibraryStore {
         enqueuePreview(delay: .milliseconds(220))
     }
 
-    func refreshEditedSelection(message: String) {
+    package func refreshEditedSelection(message: String) {
         let ids = effectiveSelectionIDs
         guard !ids.isEmpty else { return }
         isShowingOriginal = false
@@ -2014,7 +2014,7 @@ final class LibraryStore {
         }
     }
 
-    func clearPreview(message: String) {
+    package func clearPreview(message: String) {
         invalidateWhiteBalanceSampling()
         invalidateDensityReferenceSampling()
         invalidatePreviewRendering()
@@ -2034,20 +2034,20 @@ final class LibraryStore {
         statusMessage = message
     }
 
-    func invalidateWhiteBalanceSampling() {
+    package func invalidateWhiteBalanceSampling() {
         whiteBalanceSampleGeneration &+= 1
         whiteBalanceTask?.cancel()
         whiteBalanceTask = nil
     }
 
-    func invalidateDensityReferenceSampling() {
+    package func invalidateDensityReferenceSampling() {
         densityReferenceSampleGeneration &+= 1
         densityReferenceTask?.cancel()
         densityReferenceTask = nil
         isDensityReferencePreviewReady = false
     }
 
-    func invalidatePreviewRendering() {
+    package func invalidatePreviewRendering() {
         previewGeneration &+= 1
         previewTask?.cancel()
         previewTask = nil
@@ -2124,7 +2124,7 @@ final class LibraryStore {
         }
     }
 
-    func mutateAsset(_ id: UUID, _ mutation: (inout FilmAsset) -> Void) {
+    package func mutateAsset(_ id: UUID, _ mutation: (inout FilmAsset) -> Void) {
         guard let location = location(of: id) else { return }
         let contribution = Self.rollDensityContribution(of: rolls[location.roll].assets[location.asset])
         // Editing one asset in place never moves another, so the location
@@ -2137,11 +2137,11 @@ final class LibraryStore {
         }
     }
 
-    func asset(withID id: UUID) -> FilmAsset? {
+    package func asset(withID id: UUID) -> FilmAsset? {
         location(of: id).map { rolls[$0.roll].assets[$0.asset] }
     }
 
-    func location(of id: UUID) -> AssetLocation? {
+    package func location(of id: UUID) -> AssetLocation? {
         if !assetLocationsAreValid {
             #if JNL_STORE_DIAGNOSTICS
             assetLocationRebuilds += 1
@@ -2210,12 +2210,12 @@ final class LibraryStore {
         return leftParent.id.uuidString < rightParent.id.uuidString
     }
 
-    func colorLook(for asset: FilmAsset) -> ColorLook? {
+    package func colorLook(for asset: FilmAsset) -> ColorLook? {
         guard let id = asset.adjustments.colorLookID else { return nil }
         return customColorLooks.first { $0.id == id }
     }
 
-    func flatFieldProfile(for asset: FilmAsset) -> FlatFieldProfile? {
+    package func flatFieldProfile(for asset: FilmAsset) -> FlatFieldProfile? {
         location(of: asset.id).flatMap { rolls[$0.roll].flatFieldProfile }
     }
 
@@ -2234,7 +2234,7 @@ final class LibraryStore {
     /// Automatic film base shared from frames of the same roll and scan
     /// session whose own unexposed border was verified under the current flat
     /// field. Derived on demand and cached per roll; never stored.
-    func rollDensityReference(for asset: FilmAsset) -> RollDensityReference? {
+    package func rollDensityReference(for asset: FilmAsset) -> RollDensityReference? {
         guard let location = location(of: asset.id) else { return nil }
         return rollDensityReference(
             in: rolls[location.roll],
@@ -2246,7 +2246,7 @@ final class LibraryStore {
     /// their own border, a manual Dmin sample or a brighter scan, so a roll
     /// change leaves their thumbnails and exports untouched; a frame that is
     /// about to be (re)analysed receives it in case it turns out borderless.
-    func renderedRollDensityReference(for asset: FilmAsset) -> RollDensityReference? {
+    package func renderedRollDensityReference(for asset: FilmAsset) -> RollDensityReference? {
         guard asset.isConverted,
               asset.adjustments.resolvedNegativeConversionMethod == .densityV1,
               let reference = rollDensityReference(for: asset) else { return nil }
@@ -2318,7 +2318,7 @@ final class LibraryStore {
         return enumerator.compactMap { $0 as? URL }
     }
 
-    func isSupported(_ url: URL) -> Bool {
+    package func isSupported(_ url: URL) -> Bool {
         StudioGeometry.supportedExtensions.contains(url.pathExtension.lowercased())
     }
 }
@@ -2333,14 +2333,14 @@ private struct LibraryCounts {
     var unconverted = 0
 }
 
-struct AssetLocation: Hashable {
-    var roll: Int
-    var asset: Int
+package struct AssetLocation: Hashable {
+    package var roll: Int
+    package var asset: Int
 }
 
 // MARK: - Sharper zoom
 
-extension LibraryStore {
+package extension LibraryStore {
     static let detailPreviewLimit = StudioDetailRegion<StudioImage>.baseLimit
 
     private static func detailPixelSize(metadata: ImageMetadata, asset: FilmAsset, variant: FilmAsset) -> CGSize {

@@ -2,7 +2,7 @@ import JNLCore
 
 // MARK: - Copy and paste development settings
 
-extension LibraryStore {
+package extension LibraryStore {
     var canCopyAdjustments: Bool {
         selectedAsset != nil && selectedSection != .trash
     }
@@ -73,8 +73,8 @@ extension LibraryStore {
 }
 
 /// Copied development settings waiting to be pasted onto other frames.
-struct AdjustmentClipboard: Equatable {
-    var adjustments: FilmAdjustments
-    var sourceWasConverted: Bool
-    var sourceFilename: String
+package struct AdjustmentClipboard: Equatable {
+    package var adjustments: FilmAdjustments
+    package var sourceWasConverted: Bool
+    package var sourceFilename: String
 }

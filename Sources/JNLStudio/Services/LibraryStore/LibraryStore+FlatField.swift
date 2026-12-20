@@ -3,7 +3,7 @@ import JNLCore
 
 // MARK: - Flat-field correction
 
-extension LibraryStore {
+package extension LibraryStore {
     var activeFlatFieldProfile: FlatFieldProfile? {
         guard let selectedAsset else { return nil }
         return flatFieldProfile(for: selectedAsset)
@@ -172,12 +172,12 @@ extension LibraryStore {
 // MARK: - Flat-field maps turned upright
 
 /// What re-measuring after a flat-field map was turned upright achieved.
-struct FlatFieldRowFixSummary: Equatable {
-    var remeasuredPhotoCount = 0
-    var photosNeedingNewSamples = 0
+package struct FlatFieldRowFixSummary: Equatable {
+    package var remeasuredPhotoCount = 0
+    package var photosNeedingNewSamples = 0
 }
 
-extension LibraryStore {
+package extension LibraryStore {
     private enum DensityReferenceKind: CaseIterable {
         case filmBase
         case maximumDensity

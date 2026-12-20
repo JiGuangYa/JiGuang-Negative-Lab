@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - Preferences
 
-extension LibraryStore {
+package extension LibraryStore {
     /// Re-renders the large preview after the preview-quality preference changes.
     func previewQualityDidChange() {
         guard selectedAsset != nil else { return }
@@ -14,7 +14,7 @@ extension LibraryStore {
     }
 }
 
-extension LibraryStore {
+package extension LibraryStore {
     var lastRAWPolicy: RAWOrientationPolicy {
         get {
             platform.defaults.string(forKey: RAWOrientationPolicy.defaultsKey)

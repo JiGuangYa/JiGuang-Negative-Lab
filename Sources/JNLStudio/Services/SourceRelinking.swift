@@ -1,21 +1,21 @@
 import Foundation
 import JNLCore
 
-struct SourceRelinking: Sendable {
-    struct Match: Sendable {
+package struct SourceRelinking: Sendable {
+    package struct Match: Sendable {
         let url: URL
         let info: OriginalFileInfo
         let changed: Bool
     }
 
-    var matches: [UUID: Match] = [:]
-    var ambiguous = 0
-    var mismatched = 0
-    var incompatibleFlatField = 0
-    var unverifiable = 0
-    var missing = 0
+    package var matches: [UUID: Match] = [:]
+    package var ambiguous = 0
+    package var mismatched = 0
+    package var incompatibleFlatField = 0
+    package var unverifiable = 0
+    package var missing = 0
 
-    var message: String {
+    package var message: String {
         var text = "已重新定位 \(matches.count) 张，同名无法确定 \(ambiguous) 张，信息不符跳过 \(mismatched) 张"
         if incompatibleFlatField > 0 { text += "，平场不兼容 \(incompatibleFlatField) 张" }
         if unverifiable > 0 { text += "，无法核对 \(unverifiable) 张" }
@@ -24,7 +24,7 @@ struct SourceRelinking: Sendable {
     }
 }
 
-extension StudioSourceReader {
+package extension StudioSourceReader {
     /// Read tags off the main actor, only for newly linked originals.
     func importSources(_ urls: [URL]) async -> [FilmAsset] {
         var assets: [FilmAsset] = []
@@ -46,7 +46,7 @@ extension StudioSourceReader {
     }
 }
 
-extension ImageMetadata {
+package extension ImageMetadata {
     func oriented(for asset: FilmAsset) -> ImageMetadata {
         var value = self
         if let crop = asset.sourceCrop?.clamped() {
@@ -75,7 +75,7 @@ extension ImageMetadata {
 
 }
 
-extension StudioSourceReader {
+package extension StudioSourceReader {
     /// Read each candidate's tags once, off the main actor. Virtual frames and
     /// duplicate records share their original's decision, including a refusal.
     func relinkedSources(

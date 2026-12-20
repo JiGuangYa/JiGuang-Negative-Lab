@@ -1,8 +1,8 @@
 import Foundation
 import JNLCore
 
-enum StudioGeometry {
-    static let supportedExtensions: Set<String> = [
+package enum StudioGeometry {
+    package static let supportedExtensions: Set<String> = [
         "nef", "nrw", "cr2", "cr3", "arw", "dng", "raf", "rw2", "orf", "pef",
         "jpg", "jpeg", "png", "heic", "heif", "tif", "tiff", "bmp"
     ]
@@ -11,13 +11,13 @@ enum StudioGeometry {
         "nef", "nrw", "cr2", "cr3", "arw", "dng", "raf", "rw2", "orf", "pef"
     ]
 
-    static func isRAW(_ url: URL) -> Bool {
+    package static func isRAW(_ url: URL) -> Bool {
         rawExtensions.contains(url.pathExtension.lowercased())
     }
 
     /// Metadata includes the virtual frame and turns, but the aperture can
     /// change the aspect used by geometry, and a final crop can cut it again.
-    static func detailPixelSize(metadata: ImageMetadata, asset: FilmAsset) -> CGSize {
+    package static func detailPixelSize(metadata: ImageMetadata, asset: FilmAsset) -> CGSize {
         let edits = asset.adjustments
         var width = CGFloat(metadata.orientedPixelWidth)
         var height = CGFloat(metadata.orientedPixelHeight)
@@ -49,7 +49,7 @@ enum StudioGeometry {
     }
 
     /// Cover both fractional edges, including when reporting full-size dimensions.
-    static func frameRect(_ crop: NormalizedRect, in extent: CGRect) -> CGRect? {
+    package static func frameRect(_ crop: NormalizedRect, in extent: CGRect) -> CGRect? {
         guard crop.width > 0, crop.height > 0 else { return nil }
         let rect = CGRect(
             x: extent.minX + extent.width * crop.x,
@@ -62,7 +62,7 @@ enum StudioGeometry {
 
     /// The largest whole-pixel rectangle inside `rect` (with a hair of
     /// tolerance for values that are whole up to rounding error).
-    static func wholePixels(inside rect: CGRect) -> CGRect {
+    package static func wholePixels(inside rect: CGRect) -> CGRect {
         let tolerance: CGFloat = 0.001
         let minX = (rect.minX - tolerance).rounded(.up)
         let minY = (rect.minY - tolerance).rounded(.up)
@@ -73,7 +73,7 @@ enum StudioGeometry {
     }
 
     /// The final top-left normalized crop, rounded to whole output pixels.
-    static func pictureRect(_ crop: NormalizedRect, in extent: CGRect) -> CGRect? {
+    package static func pictureRect(_ crop: NormalizedRect, in extent: CGRect) -> CGRect? {
         let minX = (extent.minX + extent.width * crop.x).rounded()
         let maxX = (extent.minX + extent.width * crop.maxX).rounded()
         let top = (extent.maxY - extent.height * crop.y).rounded()

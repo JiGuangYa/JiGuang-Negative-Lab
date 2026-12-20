@@ -3,7 +3,7 @@ import JNLCore
 
 // MARK: - Rotation and flipping
 
-extension LibraryStore {
+package extension LibraryStore {
     func rotateSelection(clockwise: Bool) {
         guard !effectiveSelectionIDs.isEmpty else { return }
         guard registerUndo(clockwise ? "顺时针旋转" : "逆时针旋转") else { return }
@@ -35,7 +35,7 @@ extension LibraryStore {
 
 // MARK: - Straightening
 
-extension LibraryStore {
+package extension LibraryStore {
     func setStraighten(_ degrees: Double) {
         let value = StraightenGeometry.clampedDegrees(degrees)
         let rounded = (value * 10).rounded() / 10
@@ -82,7 +82,7 @@ extension LibraryStore {
     }
 }
 
-extension LibraryStore {
+package extension LibraryStore {
     /// Re-renders when the on-screen preview's geometry no longer matches
     /// the current mode (original view, aperture editing or straightening).
     func refreshPreviewIfGeometryStale() {
@@ -130,7 +130,7 @@ extension LibraryStore {
 
 // MARK: - Keystone
 
-extension LibraryStore {
+package extension LibraryStore {
     func setKeystoneVertical(_ value: Double) {
         let rounded = (GeometryCorrection.clampedKeystone(value) * 100).rounded() / 100
         updateAdjustment(\.keystoneVertical, rounded == 0 ? nil : rounded, actionName: "垂直梯形校正")

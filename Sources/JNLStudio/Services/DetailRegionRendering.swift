@@ -2,62 +2,62 @@ import Foundation
 import JNLCore
 
 /// Scales are relative to fit. A small scan can reach actual pixels below fit.
-struct PreviewZoom: Equatable {
-    let fittedPixels: CGFloat
-    let nativePixels: CGFloat
-    let actualPixels: CGFloat
+package struct PreviewZoom: Equatable {
+    package let fittedPixels: CGFloat
+    package let nativePixels: CGFloat
+    package let actualPixels: CGFloat
 
-    init(fittedSize: CGSize, displayScale: CGFloat, nativeSize: CGSize) {
+    package init(fittedSize: CGSize, displayScale: CGFloat, nativeSize: CGSize) {
         fittedPixels = max(fittedSize.width, fittedSize.height) * displayScale
         nativePixels = max(nativeSize.width, nativeSize.height)
         actualPixels = fittedPixels > 0 && nativePixels > 0 ? nativePixels / fittedPixels : 1
     }
 
-    var range: ClosedRange<CGFloat> { min(1, actualPixels)...max(6, 2 * actualPixels) }
+    package var range: ClosedRange<CGFloat> { min(1, actualPixels)...max(6, 2 * actualPixels) }
 
-    func label(at scale: CGFloat) -> String {
+    package func label(at scale: CGFloat) -> String {
         scale == 1 ? "适合" : String(format: "%.0f%%", scale / actualPixels * 100)
     }
 }
 
-struct PreviewViewport: Equatable {
-    static func == (lhs: Self, rhs: Self) -> Bool {
+package struct PreviewViewport: Equatable {
+    package static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.fittedSize.width == rhs.fittedSize.width && lhs.fittedSize.height == rhs.fittedSize.height
             && lhs.containerSize.width == rhs.containerSize.width && lhs.containerSize.height == rhs.containerSize.height
             && lhs.panOffset.width == rhs.panOffset.width && lhs.panOffset.height == rhs.panOffset.height
             && lhs.zoomScale == rhs.zoomScale && lhs.isActualPixels == rhs.isActualPixels
     }
 
-    var fittedSize: CGSize = CGSize()
-    var containerSize: CGSize = CGSize()
-    var zoomScale: CGFloat = 1
-    var panOffset: CGSize = CGSize()
-    private(set) var isActualPixels = false
+    package var fittedSize: CGSize = CGSize()
+    package var containerSize: CGSize = CGSize()
+    package var zoomScale: CGFloat = 1
+    package var panOffset: CGSize = CGSize()
+    package private(set) var isActualPixels = false
 
-    var isFit: Bool { zoomScale == 1 && !isActualPixels }
+    package var isFit: Bool { zoomScale == 1 && !isActualPixels }
 
-    func detailTarget(for zoom: PreviewZoom) -> CGFloat? {
+    package func detailTarget(for zoom: PreviewZoom) -> CGFloat? {
         guard zoom.fittedPixels > 0 else { return nil }
         if isActualPixels { return zoom.nativePixels }
         let target = zoom.fittedPixels * zoomScale
         return !isFit || target > StudioDetailRegion<StudioImage>.baseLimit ? target : nil
     }
 
-    mutating func zoomToActualPixels(_ zoom: PreviewZoom) {
+    package mutating func zoomToActualPixels(_ zoom: PreviewZoom) {
         self.zoom(to: zoom.actualPixels, within: zoom.range)
         // Fit can be exactly 100% while the regular preview is still smaller.
         isActualPixels = true
     }
 
     /// Keep the zoomed photo covering its fitted frame.
-    func clampedPan(_ offset: CGSize) -> CGSize {
+    package func clampedPan(_ offset: CGSize) -> CGSize {
         let limit = max(0, zoomScale - 1) / 2
         let x = fittedSize.width * limit
         let y = fittedSize.height * limit
         return CGSize(width: min(x, max(-x, offset.width)), height: min(y, max(-y, offset.height)))
     }
 
-    mutating func zoom(to scale: CGFloat, within range: ClosedRange<CGFloat>,
+    package mutating func zoom(to scale: CGFloat, within range: ClosedRange<CGFloat>,
                        from start: (scale: CGFloat, offset: CGSize)? = nil) {
         let (previous, offset) = start ?? (zoomScale, panOffset)
         isActualPixels = false
@@ -68,7 +68,7 @@ struct PreviewViewport: Equatable {
     }
 
     /// Top-left, normalized to the whole displayed image, excluding letterboxing.
-    var visibleRect: CGRect {
+    package var visibleRect: CGRect {
         let width = fittedSize.width * zoomScale
         let height = fittedSize.height * zoomScale
         guard width > 0, height > 0, containerSize.width > 0, containerSize.height > 0 else { return CGRect() }
@@ -79,31 +79,33 @@ struct PreviewViewport: Equatable {
             width: containerSize.width / width, height: containerSize.height / height
         ).intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
     }
+
+    package init() {}
 }
 
-struct DetailRegionPlan: Equatable {
-    static func == (lhs: Self, rhs: Self) -> Bool {
+package struct DetailRegionPlan: Equatable {
+    package static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.rect.minX == rhs.rect.minX && lhs.rect.minY == rhs.rect.minY
             && lhs.rect.width == rhs.rect.width && lhs.rect.height == rhs.rect.height && lhs.longEdge == rhs.longEdge
     }
 
-    let rect: CGRect
-    let longEdge: CGFloat
+    package let rect: CGRect
+    package let longEdge: CGFloat
 
-    init(visible: CGRect, nativeSize: CGSize, target: CGFloat) {
+    package init(visible: CGRect, nativeSize: CGSize, target: CGFloat) {
         rect = visible.insetBy(dx: -visible.width / 4, dy: -visible.height / 4)
             .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
         longEdge = StudioDetailRegion<StudioImage>.limitedLongEdge(target, size: nativeSize, rect: rect)
     }
 
-    func covers(_ visible: CGRect, required: CGFloat, native: CGFloat) -> Bool {
+    package func covers(_ visible: CGRect, required: CGFloat, native: CGFloat) -> Bool {
         // Keep the usual tolerance when the pixel budget limits the request.
         let minimum = required >= native ? native - 1e-6 : 0.9 * required
         // Normalizing the last pixel at the far edge may lose one ulp.
         return longEdge >= minimum && rect.insetBy(dx: -1e-12, dy: -1e-12).contains(visible)
     }
 
-    init(_ region: StudioDetailRegion<StudioImage>) {
+    package init(_ region: StudioDetailRegion<StudioImage>) {
         rect = region.rect
         longEdge = region.targetLongEdge
     }
@@ -111,16 +113,16 @@ struct DetailRegionPlan: Equatable {
 
 /// The source includes the asset ID, URL, virtual frame and RAW coordinates.
 /// Only the applicable roll base affects pixels, not the contributor count.
-struct PreviewRenderFingerprint: Equatable {
-    let source: PreviewSourceIdentity
-    let isConverted: Bool
-    let adjustments: FilmAdjustments
-    let analysis: FilmAnalysis?
-    let colorLookImportedAt: Date?
-    let flatFieldRevision: UUID?
-    let rollBase: RGBValue?
+package struct PreviewRenderFingerprint: Equatable {
+    package let source: PreviewSourceIdentity
+    package let isConverted: Bool
+    package let adjustments: FilmAdjustments
+    package let analysis: FilmAnalysis?
+    package let colorLookImportedAt: Date?
+    package let flatFieldRevision: UUID?
+    package let rollBase: RGBValue?
 
-    init(source: PreviewSourceIdentity, render: ThumbnailRenderFingerprint) {
+    package init(source: PreviewSourceIdentity, render: ThumbnailRenderFingerprint) {
         self.source = source
         isConverted = render.isConverted
         adjustments = render.adjustments
@@ -137,16 +139,16 @@ struct PreviewRenderFingerprint: Equatable {
 }
 
 /// Both detail layers must belong to this same preview and render variant.
-struct DetailRenderInput {
-    let preview: StudioImage
-    let original: Bool
-    let asset: FilmAsset
-    let look: ColorLook?
-    let flat: FlatFieldProfile?
-    let reference: RollDensityReference?
+package struct DetailRenderInput {
+    package let preview: StudioImage
+    package let original: Bool
+    package let asset: FilmAsset
+    package let look: ColorLook?
+    package let flat: FlatFieldProfile?
+    package let reference: RollDensityReference?
 }
 
-extension LibraryStore {
+package extension LibraryStore {
     func requestDetailRegion(_ input: DetailRenderInput, visible: CGRect, target: CGFloat, nativeSize: CGSize) {
         let plan = DetailRegionPlan(visible: visible, nativeSize: nativeSize, target: target)
         guard plan.longEdge > Self.detailPreviewLimit, !visible.isEmpty else {

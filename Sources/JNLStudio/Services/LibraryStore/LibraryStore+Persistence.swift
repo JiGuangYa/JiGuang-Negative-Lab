@@ -3,7 +3,7 @@ import JNLCore
 
 // MARK: - Library and side files
 
-extension LibraryStore {
+package extension LibraryStore {
     enum SideFile: String {
         case presets = "显影预设"
         case looks = "LUT 目录"
@@ -444,7 +444,7 @@ private enum ColorLookStoreError: LocalizedError {
 
 // MARK: - Recovering from an unreadable library
 
-extension LibraryStore {
+package extension LibraryStore {
     /// Loads the backup after keeping a copy of the unreadable file.
     func restoreLibraryFromBackup() {
         guard canRecoverLibrary, let backup = decodableBackup() else { return }
@@ -499,14 +499,14 @@ extension LibraryStore {
 /// Where a library store keeps its catalog and side files. Each path can be
 /// overridden through the environment (QA and diagnostics); side files
 /// otherwise sit next to the catalog in Application Support.
-struct LibraryStorageLocations {
-    let library: URL
-    let developmentPresets: URL
-    let filmStripTemplates: URL
-    let colorLooks: URL
-    let exportQueue: URL
+package struct LibraryStorageLocations {
+    package let library: URL
+    package let developmentPresets: URL
+    package let filmStripTemplates: URL
+    package let colorLooks: URL
+    package let exportQueue: URL
 
-    init(environment: [String: String] = ProcessInfo.processInfo.environment) {
+    package init(environment: [String: String] = ProcessInfo.processInfo.environment) {
         func override(_ key: String) -> URL? {
             guard let value = environment[key],
                   !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
@@ -526,7 +526,7 @@ struct LibraryStorageLocations {
 }
 
 /// Why the catalog could not be opened, and whether a backup can restore it.
-struct LibraryLoadFailure: Equatable {
-    var message: String
-    var backupDate: Date?
+package struct LibraryLoadFailure: Equatable {
+    package var message: String
+    package var backupDate: Date?
 }

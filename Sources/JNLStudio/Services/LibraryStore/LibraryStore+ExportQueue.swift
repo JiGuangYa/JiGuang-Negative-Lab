@@ -3,7 +3,7 @@ import JNLCore
 
 // MARK: - Export queue
 
-extension LibraryStore {
+package extension LibraryStore {
     var canExportSelection: Bool {
         selectedSection != .trash
             && !selectedAssets.isEmpty
@@ -527,7 +527,7 @@ private enum ExportQueueStoreError: LocalizedError {
 
 // MARK: - Dock feedback
 
-extension LibraryStore {
+package extension LibraryStore {
     /// Shows queued, running and failed exports on the Dock icon so progress
     /// stays visible while JNL is in the background.
     func updateDockBadge() {
@@ -543,7 +543,7 @@ extension LibraryStore {
 
 // MARK: - Export naming and metadata
 
-extension LibraryStore {
+package extension LibraryStore {
     /// Token values for `ExportFilenameTemplate`; `seq` is the photo's
     /// position in this export batch.
     func exportTemplateValues(for asset: FilmAsset, sequence: Int, date: Date) -> [String: String] {

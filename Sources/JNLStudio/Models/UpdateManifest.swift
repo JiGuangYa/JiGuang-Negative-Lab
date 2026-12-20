@@ -2,17 +2,17 @@ import Foundation
 
 /// `update.json` on the update server: the newest build and its signed
 /// archive, which sits in the same folder.
-struct UpdateManifest: Codable, Sendable, Equatable {
-    let version: String
-    let build: Int
-    let minimumSystemVersion: String
-    let archive: String
-    let length: Int64
+package struct UpdateManifest: Codable, Sendable, Equatable {
+    package let version: String
+    package let build: Int
+    package let minimumSystemVersion: String
+    package let archive: String
+    package let length: Int64
     /// Ed25519 signature of every byte of the archive, Base64.
-    let signature: String
-    let notes: String?
+    package let signature: String
+    package let notes: String?
 
-    init(
+    package init(
         version: String,
         build: Int,
         minimumSystemVersion: String,
@@ -32,14 +32,14 @@ struct UpdateManifest: Codable, Sendable, Equatable {
 
     /// The archive must be a plain file name, so a manifest can only point
     /// next to itself.
-    func archiveURL(relativeTo feedURL: URL) -> URL? {
+    package func archiveURL(relativeTo feedURL: URL) -> URL? {
         guard !archive.isEmpty, !archive.hasPrefix("."), !archive.contains("/"), archive.hasSuffix(".zip") else {
             return nil
         }
         return feedURL.deletingLastPathComponent().appendingPathComponent(archive)
     }
 
-    var runsOnThisSystem: Bool {
+    package var runsOnThisSystem: Bool {
         let parts = minimumSystemVersion.split(separator: ".", omittingEmptySubsequences: false).map { part in
             part.allSatisfy { $0.isASCII && $0.isNumber } ? Int(part) : nil
         }

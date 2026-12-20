@@ -3,7 +3,7 @@ import JNLCore
 
 // MARK: - Roll management and trash
 
-extension LibraryStore {
+package extension LibraryStore {
     var selectedFilmStockProfile: FilmStockProfile? {
         guard let name = selectedAssetRoll?.filmStock else { return nil }
         return FilmStockProfileCatalog.profile(named: name)
@@ -228,7 +228,7 @@ extension LibraryStore {
 
 // MARK: - Whole-roll actions
 
-extension LibraryStore {
+package extension LibraryStore {
     /// Opens the roll, selects every visible photo and starts batch conversion.
     func convertRoll(_ id: UUID) async {
         guard !isBatchRunning else { return }

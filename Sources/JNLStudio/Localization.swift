@@ -3,7 +3,7 @@ import Foundation
 /// Keys in Support/Localization/<language>.lproj/Localizable.strings, which
 /// build-app.sh copies into the app. The rest of the interface is still
 /// written in Chinese directly; strings added here need every language.
-enum LocalizationKey: String, CaseIterable {
+package enum LocalizationKey: String, CaseIterable {
     case updateCheck = "update.check"
     case updateReady = "update.ready"
     case updateReadyDetail = "update.readyDetail"
@@ -26,12 +26,12 @@ enum LocalizationKey: String, CaseIterable {
     case updateInstallFailed = "update.installFailed"
 }
 
-enum L10n {
-    static func string(_ key: LocalizationKey) -> String {
+package enum L10n {
+    package static func string(_ key: LocalizationKey) -> String {
         Bundle.main.localizedString(forKey: key.rawValue, value: nil, table: nil)
     }
 
-    static func string(_ key: LocalizationKey, _ arguments: CVarArg...) -> String {
+    package static func string(_ key: LocalizationKey, _ arguments: CVarArg...) -> String {
         String(format: string(key), arguments: arguments)
     }
 }

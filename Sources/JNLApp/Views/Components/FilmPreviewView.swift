@@ -6,7 +6,7 @@ import SwiftUI
 extension DragGesture {
     @MainActor
     func editing<Origin>(
-        _ session: GestureState<DragSession<Origin>?>, in store: LibraryStore,
+        _ session: GestureState<JNLStudio.DragSession<Origin>?>, in store: LibraryStore,
         startingAt origin: @escaping (Value) -> Origin, _ update: @escaping (Value, Origin) -> Void
     ) -> some Gesture {
         updating(session) { value, drag, _ in
@@ -19,8 +19,8 @@ struct FilmPreviewView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(\.displayScale) private var displayScale
     @State private var viewport = PreviewViewport()
-    @GestureState private var maskDrag: DragSession<RadialMask>?
-    @GestureState private var guideDrag: DragSession<NormalizedRect?>?
+    @GestureState private var maskDrag: JNLStudio.DragSession<RadialMask>?
+    @GestureState private var guideDrag: JNLStudio.DragSession<NormalizedRect?>?
     @GestureState private var panStart: CGSize?
     @GestureState private var zoomStart: (scale: CGFloat, offset: CGSize)?
 
@@ -1304,7 +1304,7 @@ private struct HealSpotOverlay: View {
     let zoom: CGFloat
     @State private var hover: CGPoint?
     @State private var stroke: [CGPoint] = []
-    @GestureState private var drag: DragSession<DragKind>?
+    @GestureState private var drag: JNLStudio.DragSession<DragKind>?
 
     private enum DragKind: Equatable {
         case brush
@@ -1559,7 +1559,7 @@ private struct HealSpotOverlay: View {
 private struct CropOverlay: View {
     @Environment(LibraryStore.self) private var store
     let canvas: CGSize
-    @GestureState private var drag: DragSession<CropDrag>?
+    @GestureState private var drag: JNLStudio.DragSession<CropDrag>?
 
     private struct CropDrag {
         let crop: FrameCrop

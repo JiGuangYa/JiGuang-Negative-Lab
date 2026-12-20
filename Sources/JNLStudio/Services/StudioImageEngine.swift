@@ -4,13 +4,13 @@ import JNLCore
 /// A retained native raster. The originating engine and its presentation
 /// adapter agree on the payload type. The store only needs dimensions and
 /// object identity and never copies or converts the pixels.
-final class StudioImage: Sendable {
-    let width: Int
-    let height: Int
-    let storage: any Sendable
-    var size: CGSize { CGSize(width: CGFloat(width), height: CGFloat(height)) }
+package final class StudioImage: Sendable {
+    package let width: Int
+    package let height: Int
+    package let storage: any Sendable
+    package var size: CGSize { CGSize(width: CGFloat(width), height: CGFloat(height)) }
 
-    init(width: Int, height: Int, storage: any Sendable) {
+    package init(width: Int, height: Int, storage: any Sendable) {
         self.width = width
         self.height = height
         self.storage = storage
@@ -18,14 +18,14 @@ final class StudioImage: Sendable {
 }
 
 /// The shared import and relink algorithms require just these two operations.
-protocol StudioSourceReader: Sendable {
+package protocol StudioSourceReader: Sendable {
     func metadata(for url: URL) async -> ImageMetadata
     func validateFlatFieldProfile(
         _ profile: FlatFieldProfile, for sources: Set<FlatFieldSource>, materializationDimension: CGFloat
     ) async throws
 }
 
-protocol StudioImageEngine: StudioSourceReader {
+package protocol StudioImageEngine: StudioSourceReader {
     func thumbnail(
         for asset: FilmAsset,
         colorLook: ColorLook?,
