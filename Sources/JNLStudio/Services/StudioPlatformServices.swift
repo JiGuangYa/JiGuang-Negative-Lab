@@ -26,7 +26,7 @@ package protocol StudioPlatformServices: AnyObject {
     var storage: LibraryStorageLocations { get }
     var defaultExportFolder: URL? { get }
     /// nil means cancellation. Accepting a confirmation returns an empty string.
-    func prompt(_ request: StudioPrompt) -> String?
+    func prompt(_ request: StudioPrompt, reply: @escaping @MainActor (String?) -> Void)
     func choose(_ panel: StudioPanel) -> [URL]
     /// Never replace another recovery copy, even if two saves share a timestamp.
     func preserveCopy(of original: URL, at destination: URL) throws

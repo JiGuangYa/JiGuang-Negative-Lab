@@ -61,7 +61,8 @@ final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
     // jnl-feature: shell.quit
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let store else { return .terminateNow }
-        return store.confirmTermination() ? .terminateNow : .terminateCancel
+        guard let prompt = store.terminationPrompt() else { return .terminateNow }
+        return AppKitPlatformServices.runModal(prompt) == nil ? .terminateCancel : .terminateNow
     }
 
     func applicationWillTerminate(_ notification: Notification) {

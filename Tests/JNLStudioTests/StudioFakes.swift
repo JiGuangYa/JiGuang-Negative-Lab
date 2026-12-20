@@ -26,9 +26,9 @@ final class TestPlatform: StudioPlatformServices {
         defaultExportFolder = storage.exportDestination
     }
 
-    func prompt(_ request: StudioPrompt) -> String? {
+    func prompt(_ request: StudioPrompt, reply: @escaping @MainActor (String?) -> Void) {
         prompts.append(request.kind)
-        return answers.isEmpty ? nil : answers.removeFirst()
+        reply(answers.isEmpty ? nil : answers.removeFirst())
     }
 
     var rejectsRecoveryCopies = false
