@@ -135,28 +135,18 @@ struct ContactSheetView: View {
     @ViewBuilder
     private func contextMenu(for asset: FilmAsset) -> some View {
         if store.selectedSection == .trash {
-            Button("恢复到图库") {
-                ensureSelected(asset)
-                store.restoreSelectionFromTrash()
-            }
+            photoCommand(.restore, asset)
         } else {
-            Button(asset.isFavorite ? "取消收藏" : "收藏") {
-                ensureSelected(asset)
-                store.toggleFavoriteForSelection()
-            }
+            photoCommand(.favorite, asset)
             Menu("评分") {
                 ForEach(StudioOptions.ratings, id: \.self) { value in
-                    Button(value == 0 ? "无评分" : String(repeating: "★", count: value)) {
-                        ensureSelected(asset)
-                        store.setRating(value)
-                    }
+                    photoCommand(.rate(value), asset)
                 }
             }
             Menu("色标") {
                 ForEach(StudioOptions.colorLabels) { label in
                     Button {
-                        ensureSelected(asset)
-                        store.setColorLabel(label)
+                        store.perform(.label(label), source: .photo(asset.id))
                     } label: {
                         Label(label.title, systemImage: label == .none ? "circle.dashed" : "circle.fill")
                     }
@@ -164,60 +154,34 @@ struct ContactSheetView: View {
                 }
             }
             Divider()
-            Button("拷贝显影设置") {
-                store.selectAssetWithoutWaiting(asset.id)
-                store.copyAdjustments()
-            }
-            Button("粘贴显影设置") {
-                ensureSelected(asset)
-                store.pasteAdjustments()
-            }
-            .disabled(store.adjustmentClipboard == nil)
+            photoCommand(.copy, asset)
+            photoCommand(.paste, asset)
             Divider()
-            if store.isSourceMissing(asset) {
-                Button("重新定位所在胶卷…") {
-                    store.relinkRollContainingAsset(asset.id)
-                }
+            if store.canPerform(.relinkPhoto, source: .photo(asset.id)) {
+                photoCommand(.relinkPhoto, asset)
             } else {
-                if !asset.isVirtualFrame {
-                    Button("分割长条底片…") {
-                        ensureSelected(asset)
-                        store.beginFilmStripSplit()
-                    }
+                if store.canPerform(.split, source: .photo(asset.id)) {
+                    photoCommand(.split, asset)
                 }
-                Button("在访达中显示") {
-                    store.selectAssetWithoutWaiting(asset.id)
-                    store.revealSelectedOriginal()
-                }
-                Button("导出…") {
-                    ensureSelected(asset)
-                    store.exportSelection()
-                }
+                photoCommand(.reveal, asset)
+                photoCommand(.exportSelection, asset)
             }
             Divider()
-            Button("移到回收站", role: .destructive) {
-                ensureSelected(asset)
-                store.moveSelectionToTrash()
-            }
+            photoCommand(.trash, asset, role: .destructive)
         }
     }
 
-    /// Context-menu actions apply to the whole selection when the clicked
-    /// photo is part of it, otherwise to the clicked photo alone. The
-    /// selection changes at once and the action follows in the same turn:
-    /// waiting for the clicked photo's preview first let a click on another
-    /// photo meanwhile redirect the action to that one.
-    private func ensureSelected(_ asset: FilmAsset) {
-        if !store.selectedAssetIDs.contains(asset.id) {
-            store.selectAssetWithoutWaiting(asset.id)
+    private func photoCommand(_ command: StudioCommand, _ asset: FilmAsset, role: ButtonRole? = nil) -> some View {
+        let source = StudioCommand.Source.photo(asset.id)
+        return Button(store.title(for: command, source: source), role: role) {
+            store.perform(command, source: source)
         }
+        .disabled(!store.canPerform(command, source: source))
     }
 
     private func currentSelectionMode() -> AssetSelectionMode {
         let modifiers = NSEvent.modifierFlags
-        if modifiers.contains(.shift) { return .range }
-        if modifiers.contains(.command) { return .toggle }
-        return .single
+        return .resolve(shift: modifiers.contains(.shift), command: modifiers.contains(.command))
     }
 
     // MARK: Toolbar menus
@@ -244,8 +208,8 @@ struct ContactSheetView: View {
             }
             Toggle("仅显示收藏", isOn: $store.libraryFilter.favoritesOnly)
             Divider()
-            Button("清除筛选") { store.clearLibraryFilter() }
-                .disabled(!store.libraryFilter.isActive)
+            Button(store.title(for: .clearFilter)) { store.perform(.clearFilter) }
+                .disabled(!store.canPerform(.clearFilter))
         } label: {
             Label(
                 "筛选",

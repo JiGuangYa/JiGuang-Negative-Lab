@@ -54,9 +54,7 @@ struct BottomFilmstripView: View {
 
     private func currentSelectionMode() -> AssetSelectionMode {
         let modifiers = NSEvent.modifierFlags
-        if modifiers.contains(.shift) { return .range }
-        if modifiers.contains(.command) { return .toggle }
-        return .single
+        return .resolve(shift: modifiers.contains(.shift), command: modifiers.contains(.command))
     }
 }
 

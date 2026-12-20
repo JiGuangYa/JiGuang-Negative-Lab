@@ -103,3 +103,20 @@ package extension LibraryStore {
 
     func analysisIsReliable(_ analysis: FilmAnalysis) -> Bool { analysis.confidence >= 0.55 }
 }
+
+package extension LibraryStore {
+    var batchConversionTitle: String {
+        if hasMultipleSelection { return "批量去色罩所选 \(batchConversionCandidates.count) 张" }
+        return selectedSection == .roll
+            ? "批量去色罩本卷 \(batchConversionCandidates.count) 张"
+            : "批量去色罩当前相簿 \(batchConversionCandidates.count) 张"
+    }
+
+    var exportQueueHelp: String {
+        let pending = pendingExportCount
+        let failed = failedExportCount
+        if failed > 0 { return "导出队列：\(failed) 项失败（⇧⌘J）" }
+        if pending > 0 { return "导出队列：\(pending) 项进行中（⇧⌘J）" }
+        return "导出队列（⇧⌘J）"
+    }
+}

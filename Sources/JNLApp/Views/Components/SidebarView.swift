@@ -91,9 +91,9 @@ struct SidebarView: View {
             .contextMenu {
                 if section == .trash {
                     Button("清空回收站…", role: .destructive) {
-                        store.emptyTrashWithConfirmation()
+                        store.perform(.emptyTrash, source: .sidebar)
                     }
-                    .disabled(store.trashCount == 0 || store.isBatchRunning)
+                    .disabled(!store.canPerform(.emptyTrash, source: .sidebar))
                 }
             }
     }
@@ -126,12 +126,11 @@ struct SidebarView: View {
         .accessibilityLabel("胶卷 \(roll.name)，\(activeCount) 张\(hasMissing ? "，部分原片离线" : "")")
         .accessibilityHint("打开胶卷；更多操作请使用快捷菜单")
         .contextMenu {
-            Button("导入照片到本卷…") { store.importWithPanel(into: roll.id) }
-                .disabled(store.isBatchRunning)
+            rollCommand(.importRoll, roll)
             Menu("RAW 方向") {
                 ForEach(StudioOptions.orientationPolicies, id: \.self) { policy in
                     Button {
-                        store.setRAWOrientationPolicy(policy, for: roll.id)
+                        store.perform(.rawPolicy(policy), source: .roll(roll.id))
                     } label: {
                         if roll.resolvedRAWOrientationPolicy == policy {
                             Label(policy.title, systemImage: "checkmark")
@@ -147,30 +146,23 @@ struct SidebarView: View {
                     Text("此前导入的照片保持原方向，可手动旋转。")
                 }
             }
-            .disabled(store.isBatchRunning)
-            Button("批量去色罩本卷") {
-                Task { await store.convertRoll(roll.id) }
-            }
-            .disabled(store.isBatchRunning || !roll.assets.contains { $0.trashedAt == nil && !$0.isConverted })
-            Button("导出整卷…") {
-                Task { await store.exportRoll(roll.id) }
-            }
-            .disabled(store.isBatchRunning || !roll.assets.contains { $0.trashedAt == nil && $0.isConverted })
+            .disabled(!store.canPerform(.rawPolicy(.camera), source: .roll(roll.id)))
+            rollCommand(.convertRoll, roll)
+            rollCommand(.exportRoll, roll)
             Divider()
-            Button("重命名…") { store.renameRollWithPrompt(roll.id) }
-                .disabled(store.isBatchRunning)
-            Button("重新定位原片文件夹…") { store.relinkRollWithPanel(roll.id) }
-                .disabled(store.isBatchRunning)
-            if let folder = roll.sourceFolder {
-                Button("在访达中显示文件夹") {
-                    store.platform.reveal(folder)
-                }
-            }
+            rollCommand(.renameRoll, roll)
+            rollCommand(.relinkRoll, roll)
+            if roll.sourceFolder != nil { rollCommand(.revealRoll, roll) }
             Divider()
-            Button("从图库移除…", role: .destructive) {
-                store.removeRollWithConfirmation(roll.id)
-            }
-            .disabled(store.isBatchRunning)
+            rollCommand(.removeRoll, roll, role: .destructive)
         }
+    }
+
+    private func rollCommand(_ command: StudioCommand, _ roll: FilmRoll, role: ButtonRole? = nil) -> some View {
+        let source = StudioCommand.Source.roll(roll.id)
+        return Button(store.title(for: command, source: source), role: role) {
+            store.perform(command, source: source)
+        }
+        .disabled(!store.canPerform(command, source: source))
     }
 }
