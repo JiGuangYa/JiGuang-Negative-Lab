@@ -145,6 +145,10 @@ jobs:
       - name: Package portable zip and per-user installer
         run: ./packaging/windows/package.ps1
 
+      - name: Exercise real Studio through the packaged WebView2 app
+        working-directory: ui
+        run: pnpm exec playwright test -c e2e-real/playwright.config.ts
+
       - name: Verify portable app, screenshots, installer, upgrade and removal
         run: ./packaging/windows/verify.ps1
 
