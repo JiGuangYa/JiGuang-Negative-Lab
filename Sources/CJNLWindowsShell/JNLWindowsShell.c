@@ -78,11 +78,6 @@ void apply_theme(void) {
     }
     BOOL mica = shell.integrated && useMaterial && SUCCEEDED(hr);
     MARGINS margins = mica ? (MARGINS){-1, -1, -1, -1} : (MARGINS){0};
-    if (shell.overlay && !shell.fullscreen) {
-        // A full negative extension hides caption buttons on some DWM
-        // builds. Reserve an explicit caption band for extended layouts.
-        margins = (MARGINS){0, 0, MulDiv(48, GetDpiForWindow(shell.hwnd), 96), 0};
-    }
     if (FAILED(DwmExtendFrameIntoClientArea(shell.hwnd, &margins))) mica = FALSE;
     shell.theme = (JNLTheme){shell.theme.mode, dark, high, transparent, animations, mica, shell.fullscreen, accent & 0xffffff};
     InvalidateRect(shell.hwnd, NULL, TRUE);
@@ -239,7 +234,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             client->left += x;
             client->right -= x;
             client->bottom -= y;
-            client->top += IsZoomed(hwnd) ? y : 1;
+            client->top += IsZoomed(hwnd) ? y : 0;
             return 0;
         }
         LRESULT result;

@@ -83,7 +83,7 @@ HRESULT capture_window(LPCWSTR path, IStream *preview) {
         !ClientToScreen(shell.hwnd, &offset)) return last_error();
     OffsetRect(&client, offset.x-rect.left, offset.y-rect.top);
     UINT width = rect.right - rect.left, height = rect.bottom - rect.top;
-    if (client.left < 0 || client.top < 1 || client.right > (LONG)width || client.bottom > (LONG)height)
+    if (client.left < 0 || client.top < (shell.overlay ? 0 : 1) || client.right > (LONG)width || client.bottom > (LONG)height)
         return E_UNEXPECTED;
     IWICImagingFactory *factory = NULL;
     HRESULT hr = CoCreateInstance(&CLSID_WICImagingFactory, NULL, CLSCTX_INPROC_SERVER,
