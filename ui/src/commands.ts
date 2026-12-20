@@ -1,0 +1,181 @@
+import {client,get,ui,command,sheet,confirmAction,adjust,current,currentRoll,tool,fail,notice} from './store'
+import {t} from './i18n'
+import type {StudioCommand,FilmAsset,FilmRoll,FrameCrop,CropAspectPreset,RadialLocalAdjustment} from './bridge/generated/studio'
+import {ratios,frame,standard} from './bridge/generated/spec'
+import {clamp} from './design/Controls'
+export const shortcuts:Record<string,string>={
+ 'Ctrl+i':'shell.import','Ctrl+Shift+e':'export.setup','Ctrl+Shift+j':'queue.show','Ctrl+Shift+c':'edit.copy','Ctrl+Shift+v':'edit.paste','Ctrl+Alt+Shift+v':'edit.selective','Ctrl+Alt+s':'shell.sidebar','Ctrl+Alt+i':'shell.inspector','Ctrl+Alt+f':'shell.filmstrip','Ctrl+Alt+0':'preview.detail','Ctrl+Shift+h':'shell.histogram','Ctrl+a':'contact.all','Ctrl+Shift+a':'contact.clear','Ctrl+Shift+r':'contact.reveal','Ctrl+n':'edit.convert','Ctrl+Alt+w':'inspector.local.sample','Ctrl+Alt+m':'inspector.local.add','Ctrl+Shift+s':'preset.save','Ctrl+Shift+n':'edit.batch','Ctrl+.':'edit.cancel','Ctrl+\\':'preview.compare','Ctrl+[':'preview.hud.rotate-left','Ctrl+]':'preview.hud.rotate-right','Ctrl+Alt+l':'inspector.frame.line','Ctrl+/':'shell.help','Ctrl+,':'shell.settings','Ctrl+k':'palette','Ctrl+z':'edit.undo','Ctrl+Shift+z':'edit.redo','Ctrl+y':'edit.redo',
+ ArrowLeft:'preview.hud.previous',ArrowRight:'preview.hud.next','Shift+ArrowLeft':'previousRange','Shift+ArrowRight':'nextRange',Home:'first',End:'last','Shift+Home':'firstRange','Shift+End':'lastRange',
+ '0':'rating0','1':'rating1','2':'rating2','3':'rating3','4':'rating4','5':'rating5','6':'label1','7':'label3','8':'label4','9':'label5','.':'contact.favorite',p:'contact.favorite','\\':'preview.compare',z:'preview.zoom',r:'inspector.frame.crop',q:'heal.brush',x:'inspector.frame.orientation','[':'smaller',']':'larger',Backspace:'contact.trash',Delete:'contact.trash','Ctrl+Backspace':'contact.trash','Ctrl+Delete':'contact.trash',Escape:'edit.finish',Enter:'edit.finish'
+}
+export const menuGroups:Record<string,string[]>={
+ file:['shell.import','export.setup','queue.show','protection.recover','shell.settings'],
+ edit:['edit.undo','edit.redo','edit.copy','edit.paste','edit.selective','contact.all','contact.clear'],
+ view:['shell.sidebar','shell.inspector','shell.filmstrip','shell.histogram','preview.detail','preview.zoom','preview.compare'],
+ photo:['preview.hud.previous','preview.hud.next','contact.rating','contact.label','contact.favorite','inspector.frame.split','contact.reveal','contact.trash','contact.restore','library.empty'],
+ develop:['edit.convert','edit.reset','edit.batch','edit.cancel','inspector.local.sample','inspector.local.add','heal.brush','heal.detect','edit.finish','preset.choose','preset.save','preset.import','preset.export','preset.rename','preset.delete','inspector.frame.reanalyze','inspector.frame.bounds','inspector.frame.manual','inspector.frame.auto','preview.hud.rotate-left','preview.hud.rotate-right','preview.hud.flip','inspector.frame.line','inspector.frame.reset','inspector.frame.crop','inspector.frame.ratio','inspector.frame.clear','inspector.develop.chart'],
+ help:['shell.help','settings.library','update.check','shell.about']
+}
+export const allCommands=Object.values(menuGroups).flat()
+export const keyTitle=(name:string)=>name.split('+').map(k=>k.length===1?k.toUpperCase():k).join('+')
+export function shortcut(e:KeyboardEvent){
+ if(e.defaultPrevented||e.isComposing||e.metaKey)return
+ const el=e.target
+ if(el instanceof HTMLElement&&el.closest('textarea,select,input:not([type=range],[type=checkbox]),[contenteditable=true],dialog'))return
+ if(el instanceof HTMLElement&&el.closest('button,input')&&e.key==='Enter'&&get().tool==='none')return
+ if(el instanceof HTMLInputElement&&/^(Arrow|Home|End)/.test(e.key))return
+ const key=(e.ctrlKey?'Ctrl+':'')+(e.altKey?'Alt+':'')+(e.shiftKey?'Shift+':'')+(e.key.length===1?e.key.toLowerCase():e.key)
+ const name=shortcuts[key]
+ if(e.repeat&&!key.includes('Arrow')&&!['[',']'].includes(key))return
+ if(name==='inspector.frame.orientation'&&get().tool!=='crop'||['smaller','larger'].includes(name)&&get().tool!=='healSpots')return
+ if(name==='contact.trash'&&get().tool==='healSpots')return 'heal.delete'
+ return name
+}
+export function mark(value:Partial<Pick<FilmAsset,'rating'|'colorLabel'|'isFavorite'>>,advance=false){void command({type:'mark',value,advance})}
+export const activeJobs=()=>get().state.exportJobs.some(j=>['queued','running'].includes(j.status))
+export function exportSetup(assets?:FilmAsset[]){
+ const s=get()
+ const input=assets??s.state.selectedAssetIDs.map(id=>s.assets.get(id)!)
+ const ids=input.filter(a=>a.isConverted&&!a.trashedAt&&!s.state.missingOriginals.includes(a.id)).map(a=>a.id)
+ if(!ids.length)return notice(t('noExport'))
+ if(input.length!==ids.length)notice(t('skipped',input.length-ids.length))
+ ui({sheet:'export',exportIDs:ids})
+}
+export function can(name:string){
+ const s=get(),state=s.state,a=current(s),busy=!!state.batch,trash=state.selectedSection==='trash',editable=!!a&&!busy&&!trash&&!state.missingOriginals.includes(a.id)
+ const custom=state.developmentPresets.some(p=>p.id===state.activeDevelopmentPresetID&&!p.isBuiltIn)
+ if(name.startsWith('rating')||name.startsWith('label')||['contact.rating','contact.label','contact.favorite'].includes(name))return !!a&&!trash
+ switch(name){
+ case 'edit.undo':return state.canUndo&&!busy
+ case 'edit.redo':return state.canRedo&&!busy
+ case 'contact.all':return !!state.filteredAssets.length
+ case 'contact.clear':case 'preview.compare':case 'contact.reveal':case 'preview.zoom':case 'preview.detail':return !!a
+ case 'edit.copy':return !!a&&!trash
+ case 'edit.paste':case 'edit.selective':return !!state.adjustmentClipboard&&editable
+ case 'edit.cancel':return busy
+ case 'edit.finish':return s.tool!=='none'
+ case 'edit.batch':return !busy&&!trash&&state.filteredAssets.length>0
+ case 'contact.restore':return !!a&&trash
+ case 'library.empty':return !!state.counts.trash
+ case 'contact.trash':return !!a&&!trash&&!busy&&s.tool==='none'
+ case 'protection.recover':return ['readonly','damaged'].includes(state.protection??'')
+ case 'update.check':return state.update!=='checking'
+ case 'shell.import':case 'preset.import':return !busy
+ case 'export.setup':return !!a&&!trash&&!busy&&state.protection!=='locked'&&state.selectedAssetIDs.some(id=>s.assets.get(id)?.isConverted&&!state.missingOriginals.includes(id))
+ case 'preset.rename':case 'preset.delete':case 'preset.update':return custom&&!busy
+ case 'preset.export':return !!state.activeDevelopmentPresetID&&!busy
+ case 'preview.hud.previous':return state.filteredAssets.indexOf(a?.id??'')>0
+ case 'preview.hud.next':return state.filteredAssets.indexOf(a?.id??'')<state.filteredAssets.length-1
+ case 'inspector.frame.split':return editable&&!a?.sourceAssetID
+ case 'inspector.local.add':return editable&&!!a?.isConverted&&(a.adjustments.localAdjustments?.length??0)<8
+ case 'inspector.local.sample':case 'inspector.develop.chart':case 'inspector.frame.crop':case 'inspector.frame.ratio':case 'inspector.frame.bounds':case 'inspector.frame.manual':case 'inspector.frame.auto':case 'inspector.frame.reanalyze':return editable&&!!a?.isConverted
+ default:return !/^(inspector|edit|preset|heal|preview.hud)\./.test(name)||editable
+ }
+}
+export function pick(kind:'import'|'folder'|'flat'|'preset'|'cube',fn:(path:string,paths:string[])=>void){
+ void client.invoke('host.pick',{kind}).then(paths=>{if(paths.length)fn(paths[0],paths)}).catch(fail)
+}
+export function reveal(url:string){void client.invoke('host.reveal',{url}).catch(fail)}
+export function rollAction(name:string,r:FilmRoll){
+ const update=(action:Extract<StudioCommand,{type:'roll'}>['action'],value?:string)=>command({type:'roll',id:r.id,action,value})
+ switch(name){
+ case 'library.add':pick('import',(_,paths)=>command({type:'import',paths,rollID:r.id}));break
+ case 'library.batch':void command({type:'batch',rollID:r.id});break
+ case 'library.export':exportSetup(r.assets);break
+ case 'library.rename':confirmAction(t(name),v=>update('rename',v),undefined,r.name);break
+ case 'library.relink':pick('folder',v=>update('relink',v));break
+ case 'library.folder':reveal(r.sourceFolder??r.assets[0].url);break
+ case 'library.remove':confirmAction(t(name),()=>update('remove'),t('removeRoll',r.name));break
+ case 'inspector.info.flat':case 'inspector.info.replace':pick('flat',v=>update('flat',v));break
+ case 'inspector.info.remove':confirmAction(t(name),()=>update('clear'),t('safe'));break
+ }
+}
+export function cropFor(a:FilmAsset,aspect:CropAspectPreset,portrait=false):FrameCrop{
+ const ap=a.filmAnalysis?.manualAperture??a.filmAnalysis?.aperture??frame,m=get().state.metadata[a.id]
+ const source=(m.pixelWidth*ap.width)/(m.pixelHeight*ap.height)
+ let ratio=ratios[aspect]||source
+ if(portrait!==!!((a.adjustments.rotationQuarterTurns??0)%2))ratio=1/ratio
+ const width=aspect==='free'?1:Math.min(1,ratio/source),height=aspect==='free'?1:Math.min(1,source/ratio)
+ return {aspect,orientation:portrait?'portrait':'landscape',rect:{x:(1-width)/2,y:(1-height)/2,width,height}}
+}
+export function execute(name:string,keyboard=false){
+ if(!can(name))return
+ const s=get(),state=s.state,a=current(s)!,d=a?.adjustments,ids=state.filteredAssets,index=ids.indexOf(state.selectedAssetID??'')
+ const preset=state.developmentPresets.find(p=>p.id===state.activeDevelopmentPresetID)
+ const simple=(type:'convert'|'undo'|'redo'|'copy'|'empty'|'restore'|'reset'|'trash'|'rotateLeft'|'rotateRight'|'flip'|'cancelBatch'|'checkUpdates'|'reanalyze')=>void command({type})
+ if(/^rating\d/.test(name))return mark({rating:+name.at(-1)!},keyboard)
+ if(/^label\d/.test(name))return mark({colorLabel:Number(name.at(-1))===a.colorLabel?0:+name.at(-1)!},keyboard)
+ if(['preview.hud.previous','preview.hud.next','previousRange','nextRange','first','last','firstRange','lastRange'].includes(name)){
+  const i=name.startsWith('first')?0:name.startsWith('last')?ids.length-1:index+(name.includes('previous')?-1:1)
+  if(ids[i])void command({type:'select',id:ids[i],mode:name.endsWith('Range')?'range':'single'})
+  return
+ }
+ switch(name){
+ case 'shell.import':return pick('import',(_,paths)=>command({type:'import',paths}))
+ case 'shell.sidebar':return ui({sidebar:!s.sidebar})
+ case 'shell.inspector':return ui({inspector:!s.inspector})
+ case 'shell.histogram':return void command({type:'preferences',values:{showHistogram:!state.preferences.showHistogram}})
+ case 'shell.filmstrip':return void command({type:'preferences',values:{showsFilmstrip:!state.preferences.showsFilmstrip}})
+ case 'shell.settings':return sheet('settings')
+ case 'shell.help':return sheet('help')
+ case 'shell.about':return sheet('about')
+ case 'settings.library':return reveal(state.libraryFolderURL)
+ case 'palette':return sheet('palette')
+ case 'update.check':return simple('checkUpdates')
+ case 'protection.recover':return sheet('recover')
+ case 'contact.all':return void command({type:'select',mode:'all'})
+ case 'contact.clear':return void command({type:'select'})
+ case 'contact.reveal':return reveal(a.url)
+ case 'contact.favorite':return mark({isFavorite:!state.selectedAssetIDs.every(id=>s.assets.get(id)?.isFavorite)},keyboard)
+ case 'contact.trash':return simple('trash')
+ case 'contact.restore':return simple('restore')
+ case 'library.empty':return confirmAction(t(name),()=>simple('empty'),t('safe'))
+ case 'library.relink':return rollAction(name,currentRoll(s)!)
+ case 'edit.finish':return ui({tool:'none'})
+ case 'edit.undo':return simple('undo')
+ case 'edit.redo':return simple('redo')
+ case 'edit.convert':ui({compare:false});return simple('convert')
+ case 'edit.reset':ui({tool:'none'});return simple('reset')
+ case 'edit.batch':return void command({type:'batch'})
+ case 'edit.cancel':return simple('cancelBatch')
+ case 'edit.copy':return simple('copy')
+ case 'edit.paste':return void command({type:'paste',groups:standard})
+ case 'edit.selective':return sheet('selective')
+ case 'export.setup':return exportSetup()
+ case 'queue.show':return sheet('queue')
+ case 'preview.hud.rotate-left':return simple('rotateLeft')
+ case 'preview.hud.rotate-right':return simple('rotateRight')
+ case 'preview.hud.flip':return simple('flip')
+ case 'preview.compare':return ui({compare:!s.compare,tool:'none'})
+ case 'preview.zoom':return ui({zoomRequest:{type:'toggle'}})
+ case 'preview.detail':return ui({zoomRequest:{type:'actual'}})
+ case 'preset.save':return confirmAction(t(name),v=>command({type:'preset',action:'save',name:v}),t('presetHint'),'')
+ case 'preset.export':return void command({type:'preset',action:'export',id:preset?.id})
+ case 'preset.import':return pick('preset',v=>command({type:'preset',action:'import',name:v}))
+ case 'preset.rename':return confirmAction(t(name),v=>command({type:'preset',action:'rename',id:preset?.id,name:v}),undefined,preset?.name)
+ case 'preset.update':case 'preset.delete':return confirmAction(t(name),()=>command({type:'preset',action:name==='preset.update'?'update':'delete',id:preset?.id}),preset?.name)
+ case 'inspector.local.add':{
+  const items=d.localAdjustments??[]
+  const mask:RadialLocalAdjustment={id:crypto.randomUUID(),name:t('mask',items.length+1),isEnabled:true,mask:{center:{x:.5,y:.5},radiusX:.24,radiusY:.32,feather:.55},tone:{exposure:0,contrast:0,saturation:0,temperature:0,tint:0,exposureModel:'linearV1'}}
+  adjust({localAdjustments:[...items,mask]});return ui({tool:'radialMask',mask:mask.id,tab:'local',inspector:true,compare:false})
+ }
+ case 'inspector.local.sample':return tool('neutralWhiteBalance','local')
+ case 'inspector.develop.dmin':return tool('densityFilmBase','develop')
+ case 'inspector.develop.dmax':return tool('densityMaximum','develop')
+ case 'inspector.develop.chart':return tool('colorChecker','develop')
+ case 'inspector.frame.manual':return tool('aperture','frame')
+ case 'inspector.frame.auto':return void command({type:'aperture'})
+ case 'inspector.frame.bounds':return ui({overlay:!s.overlay})
+ case 'inspector.frame.reanalyze':return simple('reanalyze')
+ case 'inspector.frame.crop':return tool('crop','frame')
+ case 'inspector.frame.clear':return adjust({crop:undefined})
+ case 'inspector.frame.orientation':return adjust({crop:cropFor(a,d.crop?.aspect??'original',d.crop?.orientation!=='portrait')})
+ case 'inspector.frame.line':return tool('straightenLine','frame')
+ case 'inspector.frame.reset':return adjust({straightenDegrees:0,keystoneHorizontal:0,keystoneVertical:0})
+ case 'inspector.frame.split':return sheet('split')
+ case 'heal.brush':return tool('healSpots','local')
+ case 'heal.detect':case 'heal.infrared':ui({tool:'healSpots',tab:'local',inspector:true,compare:false,spot:undefined});return void command({type:'detect',sensitivity:s.sensitivity})
+ case 'heal.delete':return adjust({healSpots:d.healSpots?.filter(h=>h.id!==s.spot)})
+ case 'smaller':case 'larger':return ui({brush:clamp(s.brush*(name==='larger'?1.2:1/1.2),.001,.08)})
+ }
+}

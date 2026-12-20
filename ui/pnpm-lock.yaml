@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@fluentui/react-icons':
-        specifier: 2.0.308
-        version: 2.0.308(react@19.2.3)
+        specifier: 2.0.348
+        version: 2.0.348(react@19.2.3)
       react:
         specifier: 19.2.3
         version: 19.2.3
@@ -261,10 +261,10 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@fluentui/react-icons@2.0.308':
-    resolution: {integrity: sha512-T8cUCHNNUEzs2WUkPdW7DQznNLdRzoSCVYzVn/niuY+ucxk5E666oMF6OfjlhpePw4WQdyqpmW/rTjSBw5wvvA==}
+  '@fluentui/react-icons@2.0.348':
+    resolution: {integrity: sha512-mSjR0jEWXXf9yp3pqFQ45ArCF8LiQlufOW06orZ2mZ4WS3qg+P/+P6tfYeP2MCy/NPN6LAwVoHAqziycN35GRw==}
     peerDependencies:
-      react: '>=16.8.0 <19.0.0'
+      react: '>=16.8.0 <20.0.0'
 
   '@griffel/core@1.21.4':
     resolution: {integrity: sha512-Pt6tjaBCOYYC76L7U5yl3r+UqOGXEbeskvYuqUsUzaVQR2ueoMErA2+bRjvVPFr8NvvhPVU+QNBqd9Deg5st2A==}
@@ -1044,7 +1044,7 @@ snapshots:
   '@esbuild/win32-x64@0.25.12':
     optional: true
 
-  '@fluentui/react-icons@2.0.308(react@19.2.3)':
+  '@fluentui/react-icons@2.0.348(react@19.2.3)':
     dependencies:
       '@griffel/react': 1.7.8(react@19.2.3)
       react: 19.2.3
