@@ -134,7 +134,7 @@ static BOOL CALLBACK restore_monitor(HMONITOR handle, HDC dc, LPRECT area, LPARA
 
 static void show_window(void) {
     if (shell.mode == SELF_TEST) return;
-    if (shell.mode == SMOKE) {
+    if (shell.mode == SMOKE || shell.review) {
         int w = shell.review ? MulDiv(1440, shell.scale, 100) : 1600;
         int h = shell.review ? MulDiv(900, shell.scale, 100) : 1000;
         SetWindowPos(shell.hwnd, NULL, 0, 0, w, h, SWP_NOZORDER | SWP_SHOWWINDOW | SWP_NOACTIVATE);
@@ -353,9 +353,11 @@ int32_t jnl_run(int32_t mode, int32_t devtools, LPCWSTR output, LPCWSTR paths, v
     shell = (JNLShell){.mode = mode, .devtools = devtools, .scale = 100, .output = output,
                     .context = context, .notify = notify};
     isolated = GetEnvironmentVariableW(L"JNL_DEFAULTS_SUITE", NULL, 0) > 1;
-    // Explicit GPU review is confined to the isolated smoke process. It
-    // never reads persisted placement, preferences or the WebView profile.
-    if (mode == SMOKE) {
+    // Keep monitor tracking for normal launches. An isolated CDP run can
+    // use the same logical window and caption probe as the smoke matrix.
+    WCHAR test[2];
+    if (mode == SMOKE || (mode == NORMAL && isolated && devtools &&
+        GetEnvironmentVariableW(L"JNL_E2E", test, 2) == 1 && test[0] == L'1')) {
         WCHAR value[16];
         if (GetEnvironmentVariableW(L"JNL_REVIEW_SCALE", value, ARRAYSIZE(value)) == 3 &&
             (!wcscmp(value,L"100") || !wcscmp(value,L"125") || !wcscmp(value,L"150"))) {

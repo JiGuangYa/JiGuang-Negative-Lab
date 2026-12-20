@@ -8,7 +8,8 @@
     "windows": "ui/src/Workspace.tsx#Toolbar",
     "windowsEquivalent": "In-window menus and command palette",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/design.spec.ts"
     ]
   },
   {
@@ -19,7 +20,8 @@
     "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
     "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/design.spec.ts"
     ]
   },
   {
@@ -31,7 +33,8 @@
     "windows": "ui/src/Workspace.tsx#Workspace",
     "windowsEquivalent": "Window drop target",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/design.spec.ts"
     ]
   },
   {
@@ -178,7 +181,8 @@
     "mac": "Sources/JNLApp/Views/AppShellView.swift#AppShellView",
     "windows": "ui/src/Workspace.tsx#Workspace",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/design.spec.ts"
     ]
   },
   {
@@ -426,7 +430,8 @@
     "windows": "ui/src/Library.tsx#Contact",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e/workflows.spec.ts"
+      "ui/e2e/workflows.spec.ts",
+      "ui/e2e/design.spec.ts"
     ]
   },
   {
@@ -682,7 +687,8 @@
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
     "windows": "ui/src/Preview.tsx#Preview",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/design.spec.ts"
     ]
   },
   {
@@ -771,7 +777,8 @@
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
     "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/design.spec.ts"
     ]
   },
   {
@@ -3065,7 +3072,8 @@
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportQueueView",
     "windows": "ui/src/Sheets.tsx#Queue",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/design.spec.ts"
     ]
   },
   {

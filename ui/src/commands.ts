@@ -256,6 +256,9 @@ export function can(name: string) {
   )
     return !!a && !trash
   switch (name) {
+    case 'shell.inspector':
+    case 'shell.filmstrip':
+      return state.rolls.length > 0
     case 'edit.undo':
       return state.canUndo && !busy
     case 'edit.redo':

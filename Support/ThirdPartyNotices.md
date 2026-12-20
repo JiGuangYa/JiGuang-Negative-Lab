@@ -309,7 +309,7 @@ The photographs in `ui/public/scans` are [CC0 1.0](https://creativecommons.org/p
 | [11.webp](https://commons.wikimedia.org/wiki/File:Tokyo_Gate_Bridge_at_sunset.jpg) | Shellparakeet | [1920 px](https://upload.wikimedia.org/wikipedia/commons/thumb/9/93/Tokyo_Gate_Bridge_at_sunset.jpg/1920px-Tokyo_Gate_Bridge_at_sunset.jpg) | `e1c706bd5b646727084d1636c285c82928b091dabdf33a9501304db2c2828c52` | `63570dd302101f2eed882e4fc769325305589052fbb0bdfb1af383f88b0dc025` |
 | [12.webp](https://commons.wikimedia.org/wiki/File:Enoden_1101F_seabreeze_color_1991.jpg) | Kirin7739 | [1920 px](https://upload.wikimedia.org/wikipedia/commons/thumb/d/d2/Enoden_1101F_seabreeze_color_1991.jpg/1920px-Enoden_1101F_seabreeze_color_1991.jpg) | `b110429de4ad982059a00087baa1bcb2dcaba2a14f3ca6b475bf28921e262433` | `e5e4f2be93eb134289e2fbba10fe3ae346ac5ded654ce13aab4d0c3e4051da33` |
 
-Pillow 11.3.0 (HPND, [license](https://github.com/python-pillow/Pillow/blob/11.3.0/LICENSE)) was used only to compress Windows QA captures. The [CPython 3.12 Windows x64 wheel](https://pypi.org/project/pillow/11.3.0/#files) has SHA-256 `a6444696fce635783440b7f7a9fc24b3ad10a9ea3f0ab66c5905be1c19ccf17d`. It is not bundled.
+Pillow 11.3.0 (HPND, [license](https://github.com/python-pillow/Pillow/blob/11.3.0/LICENSE)) is used to decode the ten CC0 WebPs for the disposable C-41 review scans, inspect TIFF tags and compress Windows QA captures. The [CPython 3.12 Windows x64 wheel](https://pypi.org/project/pillow/11.3.0/#files) has SHA-256 `a6444696fce635783440b7f7a9fc24b3ad10a9ea3f0ab66c5905be1c19ccf17d`. It is not bundled.
 
 ### Windows image and update services
 

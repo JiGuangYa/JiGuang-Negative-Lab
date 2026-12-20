@@ -470,3 +470,46 @@ svg:active .grip {
     backdrop-filter: none;
   }
 }
+
+html,
+body,
+dialog,
+.acrylic {
+  overscroll-behavior: none;
+}
+canvas {
+  -webkit-user-drag: none;
+}
+progress:indeterminate {
+  background: var(--divider);
+}
+progress:indeterminate::-webkit-progress-bar {
+  background: linear-gradient(to right, transparent 35%, var(--accent) 35% 65%, transparent 65%) 100% 0 / 160% 100% no-repeat;
+  animation: progressSweep 1.35s ease-in-out infinite alternate;
+}
+@keyframes progressSweep {
+  to {
+    background-position: 0 0;
+  }
+}
+:root[data-motion='off'] progress:indeterminate::-webkit-progress-bar {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  progress:indeterminate::-webkit-progress-bar {
+    animation: none;
+  }
+}
+
+[role='tooltip'].acrylic {
+  pointer-events: none;
+  inset: auto;
+  margin: 0;
+  padding: 6px 10px;
+  max-width: min(360px, 90vw);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font: var(--caption);
+  border-radius: var(--control-radius);
+  animation: appear var(--fast) var(--enter);
+}

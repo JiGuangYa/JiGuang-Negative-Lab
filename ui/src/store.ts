@@ -10,7 +10,7 @@ import type {
 } from './bridge/generated/studio'
 import { applyDelta } from './bridge/delta'
 import type { Client } from './bridge/client'
-import { t } from './i18n'
+import { studioText, t } from './i18n'
 export function createStore<T extends object>(initial: T) {
   let current = initial
   const listeners = new Set<() => void>()
@@ -58,6 +58,8 @@ export interface UI {
   compare: boolean
   overlay: boolean
   zoomRequest?: { type: 'actual' | 'toggle' | 'fit' }
+  imports?: number
+  pendingCrop?: FilmAsset['adjustments']['crop']
   toast?: string
   error?: string
   prompt?: {
@@ -143,6 +145,15 @@ export function receive(state: StudioState, delta?: StateDelta) {
         patch.rollFor.set(asset.id, roll)
       }
   }
+  if (prev.pendingCrop) {
+    const selected = (patch.assets ?? prev.assets).get(state.selectedAssetID ?? '')
+    const crop = selected?.adjustments.crop
+    if (
+      prev.state.selectedAssetID !== state.selectedAssetID ||
+      prev.tool !== 'crop' ||
+      (crop?.aspect === prev.pendingCrop.aspect && crop.orientation === prev.pendingCrop.orientation)
+    ) patch.pendingCrop = undefined
+  }
   if (prev.state.selectedAssetID !== state.selectedAssetID)
     Object.assign(patch, {
       compare: false,
@@ -182,17 +193,21 @@ export function connect(c: Client) {
     const respond = (text?: string) => void c.invoke('studio.respond', { id: p.id, text }).catch(fail)
     ui({
       prompt: {
-        title: p.title,
-        message: p.message,
-        confirmLabel: p.accept,
-        cancelLabel: p.cancel,
-        name: p.initialText,
+        title: studioText(p.title),
+        message: studioText(p.message),
+        confirmLabel: studioText(p.accept),
+        cancelLabel: studioText(p.cancel),
+        // Names in rename prompts belong to the user, even when they
+        // match a built-in name or a generated suggestion.
+        name: p.initialText && ['studio.savePreset', 'studio.saveTemplate'].some(id => studioText(p.title) === t(id))
+          ? studioText(p.initialText)
+          : p.initialText,
         accept: respond,
         cancel: () => respond(),
       },
     })
   })
-  c.on('studio.notice', (e) => notice(e.message))
+  c.on('studio.notice', (e) => notice(studioText(e.message)))
 }
 // Foundation returns the key when the host has no localized app bundle.
 // Windows ships these strings in the web catalogue.
@@ -207,13 +222,14 @@ function localizedMessage(message: string) {
     case 'update.restartBusy':
       return t(message)
     default:
-      return message
+      return studioText(message)
   }
 }
 export function fail(e: Error & { code?: string }) {
   // The selected preview and its companion tile share one studio.error.
   if (e.code === 'preview_reported') return
   ui({
+    pendingCrop: undefined,
     error: e.code === 'update.installFailed' ? t(e.code, e.message) : localizedMessage(e.message),
   })
 }
@@ -257,6 +273,14 @@ export function command(params: StudioCommand) {
     return Promise.resolve()
   }
   flush()
+  // Studio can expand a folder and sends no per-file progress. Keep the
+  // indicator indeterminate, including when two drops overlap.
+  if (params.type === 'import') {
+    ui({ imports: (get().imports ?? 0) + 1 })
+    return client.invoke('studio.command', params).catch(fail).finally(() => {
+      ui({ imports: (get().imports ?? 1) - 1 })
+    })
+  }
   return client.invoke('studio.command', params).catch(fail)
 }
 export function sheet(sheet?: Sheet) {
@@ -284,6 +308,9 @@ export function tool(mode: SpatialEditingMode, tab?: Tab) {
 }
 export function adjust(values: Partial<FilmAsset['adjustments']>, group?: string) {
   const id = get().state.selectedAssetID
+  // WebView can deliver the first handle drag before the coalesced
+  // snapshot of a ratio change. Keep that drag on the chosen ratio.
+  if (id && 'crop' in values && !group) ui({ pendingCrop: values.crop })
   if (id)
     void command({
       type: 'adjust',

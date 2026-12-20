@@ -11,7 +11,8 @@ import {
 } from '@fluentui/react-icons'
 import { useState } from 'react'
 import { B, Check, Slider, Pick, Sheet, Tabs, Badge } from './design/Controls'
-import { t } from './i18n'
+import { t, studioText } from './i18n'
+import { displayPath } from './design/paths'
 import { sheet, command, useUI, get, ui, confirmAction, current } from './store'
 import { standard, groups, recipe, sizes, ranges, formats, spaces, depths, tokens } from './bridge/generated/spec'
 import { execute, allCommands, can, keyTitle, shortcuts, pick, reveal, activeJobs } from './commands'
@@ -155,13 +156,13 @@ function Recipe({ settings = false }: { settings?: boolean }) {
       <div className="row">
         <Folder20Regular />
         <strong>{t('export.folder')}</strong>
-        <span className="grow cut" title={folder}>
-          {folder}
+        <span className="grow cut" data-tip={displayPath(folder)}>
+          {displayPath(folder)}
         </span>
         <B data-feature="export.folder" label={t('browse')} onClick={() => pick('folder', setFolder)} />
       </div>
       <p data-feature="export.summary">
-        {!settings && t('frames', ids.length) + ' · '}
+        {!settings && t(ids.length === 1 ? 'frame' : 'frames', ids.length) + ' · '}
         {summary}
       </p>
     </>
@@ -244,19 +245,25 @@ function Queue() {
                 <CheckmarkCircle20Filled className="good" />
               ) : j.status === 'failed' ? (
                 <DismissCircle20Filled className="danger" />
+              ) : j.status === 'cancelled' ? (
+                <DismissCircle20Filled className="dim" />
               ) : j.status === 'running' ? (
-                <ArrowSync20Regular className="accent" />
+                <ArrowSync20Regular className={'accent ' + s.running} />
               ) : (
                 <Clock20Regular />
               )}
-              <div className="stack grow">
-                <strong className="cut">{j.asset.filename}</strong>
-                <small title={j.destinationURL} className="cut">
-                  {j.destinationURL} · {t(j.recipe.colorSpace)} · {t('bitDepth', j.recipe.bitDepth)}
+              <div className={'stack grow ' + s.detail}>
+                <strong data-tip={j.asset.filename} className="cut">{j.asset.filename}</strong>
+                <small className="cut" data-tip={displayPath(j.destinationURL)}>
+                  {displayPath(j.destinationURL)}
                 </small>
+                <small>
+                  {j.recipe.format.toUpperCase()} · {t(j.recipe.colorSpace)} · {t('bitDepth', j.recipe.bitDepth)}
+                </small>
+                {j.status === 'running' && <progress aria-label={t('running') + ' · ' + j.asset.filename} />}
                 {j.failureMessage && (
                   <small data-feature="queue.failed" className="danger">
-                    {j.failureMessage}
+                    {studioText(j.failureMessage)}
                   </small>
                 )}
               </div>
@@ -408,7 +415,7 @@ function Settings() {
           <div className="row">
             <strong>{t('settings.library')}</strong>
             <span style={{ userSelect: 'text' }} className="grow">
-              {state.libraryFolderURL}
+              {displayPath(state.libraryFolderURL)}
             </span>
             <B
               data-feature="settings.library"
@@ -476,7 +483,7 @@ function Palette() {
             select(0)
           }}
           onKeyDown={(e) => {
-            if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
+            if (filtered.length && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
               e.preventDefault()
               select(Math.min(filtered.length - 1, Math.max(0, index + (e.key === 'ArrowDown' ? 1 : -1))))
             }
@@ -484,6 +491,7 @@ function Palette() {
         />
       </label>
       <div className={s.results}>
+        {!filtered.length && <p role="status">{t('noCommands')}</p>}
         {filtered.slice(Math.max(index - 6, 0), Math.max(index + 1, 7)).map((k) => {
           const key = Object.keys(shortcuts).find((key) => shortcuts[key] === k)
           return (
@@ -580,7 +588,7 @@ export function Sheets() {
             <div>
               <h1>{t('app')}</h1>
               <p>
-                {get().state.version} · {t('windows')}
+                {get().state.version} · {t(get().state.enabledCommands ? 'windows' : 'demo')}
               </p>
             </div>
           </div>
@@ -592,12 +600,18 @@ export function Sheets() {
 }
 export function Prompt() {
   const prompt = useUI((s) => s.prompt),
+    error = useUI((s) => s.error),
     [text, set] = useState(prompt?.name ?? '')
   if (!prompt) return null
-  const dismiss = () => { ui({ prompt: undefined }); prompt.cancel?.() }
+  // A failed save during quit can send both a prompt and a write error.
+  // Keep the cause visible with the decision and dismiss them together.
+  const dismiss = () => {
+    ui({ prompt: undefined, error: undefined })
+    prompt.cancel?.()
+  }
   const submit = () => {
     if (prompt.name !== undefined && !text.trim()) return
-    ui({ prompt: undefined })
+    ui({ prompt: undefined, error: undefined })
     prompt.accept(text.trim())
   }
   return (
@@ -618,6 +632,12 @@ export function Prompt() {
         </>
       }
     >
+      {error && (
+        <div role="alert" className={'row danger ' + s.cause}>
+          <DismissCircle20Filled />
+          <span>{error}</span>
+        </div>
+      )}
       {prompt.message && <p>{prompt.message}</p>}
       {prompt.name !== undefined && (
         <input

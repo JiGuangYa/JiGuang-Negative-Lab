@@ -28,7 +28,7 @@
 }
 .split {
   display: grid;
-  grid-template-columns: 1fr 326px;
+  grid-template-columns: minmax(0, 1fr) 326px;
   gap: 20px;
 }
 .photo {
@@ -42,7 +42,7 @@
   border-radius: 8px;
   color: #eee;
 }
-.photo > .row {
+.photo > :global(.row) {
   width: 100%;
 }
 .photo p,
@@ -67,6 +67,11 @@
   touch-action: none;
   cursor: pointer;
   color: white;
+}
+.strip > span[data-active='true'] span {
+  color: var(--ink);
+  background: var(--accent);
+  box-shadow: 0 1px 4px #0006;
 }
 .strip span {
   background: #15191d;
@@ -153,4 +158,36 @@
   height: 16px;
   left: 0;
   position: absolute;
+}
+.detail {
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.detail progress {
+  margin-top: 4px;
+}
+.job > :not(.detail) {
+  flex-shrink: 0;
+}
+.running {
+  animation: rotate 1.5s linear infinite;
+}
+@keyframes rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.results p {
+  padding: 18px 12px;
+  text-align: center;
+}
+.cause {
+  align-items: flex-start;
+  padding: 12px;
+  border-radius: var(--card-radius);
+  background: color-mix(in srgb, var(--danger) 9%, var(--overlay));
+}
+.cause > svg {
+  flex: none;
+  font-size: 20px;
 }

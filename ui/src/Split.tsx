@@ -6,7 +6,7 @@ import { ranges } from './bridge/generated/spec'
 import { at, Handles, resized, type Edge } from './Geometry'
 import { B, Pick, Sheet, Slider, clamp, Badge } from './design/Controls'
 import { Thumbnail } from './Library'
-import { t } from './i18n'
+import { studioText, t } from './i18n'
 import s from './Sheets.module.css'
 export function moveEdge(frames: FilmStripFrame[], index: number, edge: Edge, v: number, vertical: boolean) {
   const before = frames[index - 1]?.crop,
@@ -114,7 +114,7 @@ export function Split() {
       <div className={s.split}>
         <div className={s.photo}>
           <div className="row">
-            <span>{a.filename}</span>
+            <span className="cut" data-tip={a.filename}>{a.filename}</span>
             <span data-feature="split.confidence" className="end">
               <Badge>
                 {automatic
@@ -142,9 +142,10 @@ export function Split() {
                   y={1 - c.y - c.height}
                   width={c.width}
                   height={c.height}
-                  stroke={i === index ? '#72dafa' : 'white'}
-                  strokeWidth=".002"
-                  fill={i === index ? '#77dcff30' : '#10151522'}
+                  vectorEffect="non-scaling-stroke"
+                  stroke={i === index ? 'var(--accent)' : 'white'}
+                  strokeWidth={i === index ? 2.5 : 1}
+                  fill={i === index ? 'transparent' : '#10151544'}
                   onPointerDown={() => select(i)}
                 />
               ))}
@@ -160,6 +161,7 @@ export function Split() {
             {frames.map(({ crop: c }, i) => (
               <span
                 key={i}
+                data-active={index === i}
                 style={{
                   position: 'absolute',
                   top: (1 - c.y - c.height) * 100 + '%',
@@ -198,7 +200,10 @@ export function Split() {
             data-feature="split.templates"
             value={template}
             options={['', ...templates.map((item) => item.id)]}
-            format={(id) => templates.find((item) => item.id === id)?.name ?? t('choose')}
+            format={(id) => {
+              const item = templates.find((item) => item.id === id)
+              return item?.isBuiltIn ? studioText(item.name) : item?.name ?? t('choose')
+            }}
             change={(id) => {
               const temp = templates.find((item) => item.id === id)
               choose(id)

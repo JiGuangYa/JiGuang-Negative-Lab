@@ -109,3 +109,106 @@ test('keyboard users can page through the read-only shortcuts dialog', async ({ 
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
 })
+
+test('command hints, menu toggles and keyboard context actions stay inside the window', async ({ page }) => {
+  await load(page, 'lang=en')
+  const tip = page.getByRole('tooltip')
+  const queue = feature(page, 'queue.show')
+  await queue.hover()
+  await expect(tip).toContainText('Ctrl+Shift+J')
+  await expect(tip).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+  await expect(tip).toHaveCount(0)
+  const menu = page.locator('nav button').first()
+  await menu.click()
+  await expect(menu).toHaveAttribute('aria-expanded', 'true')
+  await menu.click()
+  await expect(menu).toHaveAttribute('aria-expanded', 'false')
+  await click(page, 'inspector.develop')
+  await page.keyboard.press('End')
+  await expect(feature(page, 'inspector.info')).toBeFocused()
+  await page.keyboard.press('Home')
+  await expect(feature(page, 'inspector.develop')).toBeFocused()
+  const cell = feature(page, 'contact.select')
+  await cell.press('Shift+F10')
+  await expect(page.locator('.acrylic[role=group]')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(cell).toBeFocused()
+  await page.keyboard.press('Control+k')
+  await page.getByRole('dialog').getByRole('searchbox').fill('xxxxx-no-command')
+  await expect(page.getByRole('status').filter({ hasText: 'No matching commands' })).toBeVisible()
+})
+
+test('empty roll offers an import and only file drags display the drop target', async ({ page }) => {
+  await load(page, 'lang=en&empty')
+  await expect(feature(page, 'preview.welcome')).toBeVisible()
+  await expect(feature(page.locator('main'), 'shell.import')).toBeEnabled()
+  await expect(feature(page, 'contact.grid')).toHaveCount(0)
+  const text = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer()
+    transfer.setData('text/plain', 'untrusted text')
+    return transfer
+  })
+  const main = page.locator('main')
+  const drop = page.getByRole('status').filter({ hasText: /drop/i })
+  await main.dispatchEvent('dragover', { dataTransfer: text })
+  await expect(drop).toHaveCount(0)
+  const files = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer()
+    transfer.items.add(new File([''], 'film.tif'))
+    return transfer
+  })
+  await main.dispatchEvent('dragover', { dataTransfer: files })
+  await expect(drop).toHaveCount(1)
+  await expect(feature(page, 'preview.welcome').getByRole('status')).toHaveText('Drop files or folders')
+  await main.dispatchEvent('dragleave', { dataTransfer: files })
+  await expect(drop).toHaveCount(0)
+  await expect(feature(page, 'preview.welcome')).toHaveText('Import a roll')
+
+  // A solid selection fill can cover a heading that is still in the DOM.
+  const overlay = page.locator('[data-drop-overlay]')
+  await page.emulateMedia({ forcedColors: 'active' })
+  await main.dispatchEvent('dragover', { dataTransfer: files })
+  // Forced colors uses the system Canvas RGB with zero alpha.
+  const transparent = /^rgba\(\d+, \d+, \d+, 0\)$/
+  await expect(overlay).toHaveCSS('background-color', transparent)
+  await expect(overlay).toHaveCSS('border-top-style', 'solid')
+  await main.dispatchEvent('dragleave', { dataTransfer: files })
+  await page.emulateMedia({ forcedColors: 'none' })
+  await page.keyboard.press('Control+,')
+  await feature(page, 'settings.appearance').selectOption('contrast')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'contrast')
+  await main.dispatchEvent('dragover', { dataTransfer: files })
+  await expect(overlay).toHaveCSS('background-color', transparent)
+  await expect(overlay).toHaveCSS('border-top-style', 'solid')
+})
+
+test('a failed preview stays recoverable after the error dialog closes', async ({ page }) => {
+  await page.addInitScript(() => {
+    const post = Worker.prototype.postMessage
+    let stopped = false
+    Worker.prototype.postMessage = function (
+      this: Worker,
+      message: { request?: { purpose: string }; key: string },
+    ) {
+      if (stopped || message.request?.purpose !== 'preview') return post.call(this, message, {})
+      stopped = true
+      queueMicrotask(() =>
+        this.dispatchEvent(
+          new MessageEvent('message', {
+            data: { id: message.key, error: 'Device unavailable' },
+          }),
+        ),
+      )
+    }
+  })
+  await page.goto('/?mock=1&lang=en')
+  await expect(feature(page, 'workspace.alert')).toContainText('Device unavailable')
+  await page.keyboard.press('Escape')
+  const retry = page.getByRole('button', { name: 'Try again' })
+  await retry.click()
+  await expect(feature(page, 'preview.loading')).toHaveCount(0)
+  await expect(retry).toHaveCount(0)
+  await expect(page.locator('main canvas').first()).toBeVisible()
+})

@@ -4,7 +4,7 @@ import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { click, feature } from '../e2e/helpers'
 
@@ -65,7 +65,7 @@ async function freePort() {
 export async function run(
   root: string,
   imports: string[][],
-  body: (page: Page) => Promise<void>,
+  body: (page: Page, pid: number) => Promise<void>,
   files: string[] = [],
   provider?: 'infrared' | 'updates',
 ) {
@@ -90,8 +90,10 @@ export async function run(
       JNL_E2E_PORT: String(port),
       JNL_E2E_PICKERS: JSON.stringify({
         import: imports,
+        preset: [[join(root, 'portable.jnlpreset.json')]],
+        savePreset: [[join(root, 'portable.jnlpreset.json')]],
         cube: [[join(root, 'proof.cube')]],
-        flat: [[join(root, 'light.bmp')]],
+        flat: [[join(root, existsSync(join(root, 'flat.tif')) ? 'flat.tif' : 'light.bmp')]],
         folder: [[join(root, 'exports')]],
       }),
       WEBVIEW2_USER_DATA_FOLDER: join(root, 'webview-' + port),
@@ -133,14 +135,16 @@ export async function run(
     page.setDefaultTimeout(10000)
     page.on('pageerror', (error) => errors.push(error.stack ?? error.message))
     // Observe even a transient busy state during a fast local export.
-    const coverage = !windows && process.env.JNL_FEATURE_COVERAGE === '1'
+    const coverage = process.env.JNL_FEATURE_COVERAGE === '1'
     if (coverage || provider === 'updates') {
-      await page.addInitScript(() => {
+      const observe = () => {
+        if (window.observedFeatures) return
         const seen = (window.observedFeatures = new Set<string>())
         const visit = (el: Element) => {
           const feature = el.getAttribute('data-feature')
           if (feature) seen.add(feature)
         }
+        document.querySelectorAll('[data-feature]').forEach(visit)
         new MutationObserver((changes) => {
           for (const change of changes) {
             if (change.type === 'attributes' && change.target instanceof Element) visit(change.target)
@@ -156,7 +160,13 @@ export async function run(
           attributes: true,
           attributeFilter: ['data-feature'],
         })
-      })
+      }
+      await page.addInitScript(observe)
+      if (windows) {
+        // CDP can attach to about:blank just before the native navigation.
+        await page.waitForURL('https://app.jnl.local/**', { waitUntil: 'domcontentloaded' })
+        await page.evaluate(observe)
+      }
     }
     if (!windows) await page.goto('http://127.0.0.1:4297/?port=' + port)
     await expect(feature(page, 'workspace.search')).toBeVisible()
@@ -164,7 +174,7 @@ export async function run(
     // Windows acknowledges ui.ready with host.themeChanged.
     await expect(page.locator('html')).toHaveAttribute('data-mode', /.+/)
     if (windows) await expect(page.locator('html')).toHaveAttribute('data-motion', /^(on|off)$/)
-    await body(page)
+    await body(page, child.pid!)
     if (coverage) {
       const features = await page.evaluate(() => [...window.observedFeatures])
       await test.info().attach('features', {
@@ -179,6 +189,7 @@ export async function run(
     await click(page, 'shell.quit')
     if (windows) {
       await expect.poll(() => child.exitCode).toBe(0)
+      if (process.env.JNL_REVIEW_SCALE) console.log(log.trim())
     } else {
       await page.close()
       await delay(200)

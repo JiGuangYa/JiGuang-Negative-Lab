@@ -15,7 +15,7 @@ export function Action(p: ComponentProps<typeof B> & { menu?: boolean }) {
       disabled={!enabled}
       onClick={() => execute(id)}
       {...props}
-      title={label + (key ? '  ' + keyTitle(key) : '')}
+      title={menu ? '' : label + (key ? '  ' + keyTitle(key) : '')}
     >
       {menu ? (
         <>

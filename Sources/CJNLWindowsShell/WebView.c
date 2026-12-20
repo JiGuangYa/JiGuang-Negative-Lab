@@ -339,7 +339,7 @@ static HRESULT configure(void) {
     HRESULT hr = background->lpVtbl->put_DefaultBackgroundColor(background, color);
     RELEASE(background);
     CHECK(hr);
-    if (shell.mode == SMOKE) CHECK(set_scale());
+    if (shell.mode == SMOKE || shell.review) CHECK(set_scale());
     CHECK(configure_settings());
     ICoreWebView2_3 *local = NULL;
     CHECK(QUERY(web, ICoreWebView2_3, local));
@@ -491,7 +491,18 @@ HRESULT start_browser(void) {
     page = shell.mode == SELF_TEST ? ORIGIN L"jnl-bridge-test.html" :
         shell.mode == NORMAL ? ORIGIN L"index.html" :
         hasUI ? ORIGIN L"index.html?mock=1" : ORIGIN L"jnl-bridge-test.html?mock=1";
-    if (workspace && shell.review) {
+    if (workspace && shell.mode == NORMAL) {
+        // Follow the native UI language. A scale review may exercise both
+        // catalogues on a single display without changing any user setting.
+        BOOL english = PRIMARYLANGID(GetUserDefaultUILanguage()) != LANG_CHINESE;
+        WCHAR language[8];
+        if (shell.review && GetEnvironmentVariableW(L"JNL_REVIEW_LANGUAGE", language, ARRAYSIZE(language)) == 2) {
+            if (!wcscmp(language, L"en")) english = TRUE;
+            if (!wcscmp(language, L"zh")) english = FALSE;
+        }
+        if (english) page = ORIGIN L"index.html?lang=en";
+    }
+    if (workspace && shell.mode == SMOKE && shell.review) {
         static WCHAR reviewPage[160];
         WCHAR scene[16];
         DWORD count = GetEnvironmentVariableW(L"JNL_REVIEW_SCENE", scene, ARRAYSIZE(scene));

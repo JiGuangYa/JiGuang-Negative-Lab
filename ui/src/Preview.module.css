@@ -91,7 +91,7 @@
   left: 8px;
   right: 8px;
 }
-.hud > div,
+.hud > :global(.floating),
 .hud > fieldset {
   display: flex;
   align-items: center;
@@ -121,7 +121,7 @@
   top: 64px;
   left: 50%;
   transform: translateX(-50%);
-  width: 390px;
+  width: min(390px, calc(100% - 20px));
   padding: 14px;
 }
 @container (max-width:738px) {
@@ -169,11 +169,86 @@
   backdrop-filter: none;
   background: var(--glass-solid);
 }
-.empty h2:not([data-feature='preview.select']) {
+.empty h1 {
   font: var(--title);
 }
-.empty img {
-  height: 100px;
+.stage[data-empty='true'] {
+  margin-right: 8px;
+  border-radius: var(--card-radius);
+  background:
+    radial-gradient(ellipse at 50% 38%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 62%),
+    var(--pane);
+  box-shadow: inset 0 0 0 var(--line) var(--hair);
+}
+.stage[data-empty='true'] .empty {
+  width: min(380px, 90%);
+  top: 48%;
+  gap: 12px;
+  animation: lift var(--slow) var(--enter);
+}
+.empty p {
+  text-wrap: balance;
+}
+.empty > svg[width='236'] {
+  height: min(160px, 30cqh);
+  filter: drop-shadow(0 8px 10px #0002);
+}
+.empty button {
+  margin-top: 8px;
+  min-height: 36px;
+}
+.stage .notice {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 18px;
+  max-width: calc(100% - 24px);
+  width: max-content;
+  font: var(--body);
+  line-height: 20px;
+  padding: 10px 16px;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.hud > .notice {
+  bottom: calc(100% + 10px);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.stage .importing,
+.stage .decoding {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 180px;
+  padding: 14px 20px;
+  pointer-events: none;
+  text-align: center;
+  z-index: 3;
+}
+.stage .importing {
+  top: 50%;
+  display: grid;
+  gap: 10px;
+}
+.stage[data-empty='true'] .importing {
+  top: auto;
+  bottom: 4%;
+  transform: translateX(-50%);
+}
+.stage .decoding {
+  top: 50%;
+  animation: smoke var(--normal) 120ms backwards;
+}
+.decoding progress {
+  display: block;
+}
+.viewport[aria-busy='true'] .layer {
+  background: var(--pane);
+  box-shadow: inset 0 0 0 1px var(--edge);
+  border-radius: 4px;
 }
 .hud > :global(.floating),
 .top > :global(.floating) {
@@ -226,4 +301,13 @@
   .hud {
     bottom: 6px;
   }
+}
+
+.retry {
+  position: absolute;
+  top: 46%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 16px;
+  gap: 12px;
 }

@@ -23,6 +23,7 @@ import {
   Dismiss20Regular,
 } from '@fluentui/react-icons'
 import { get, useUI, current, ui, command, client, fail, confirmAction, sheet } from './store'
+import { useTooltips } from './design/Tooltips'
 import { t } from './i18n'
 import { Library, Contact } from './Library'
 import { Inspector, Presets, Ratio } from './Inspector'
@@ -95,7 +96,7 @@ function Toolbar() {
     search = useUI((s) => s.state.searchText),
     strip = useUI((s) => s.state.preferences.showsFilmstrip),
     sidebar = useUI((s) => s.sidebar),
-    inspector = useUI((s) => s.inspector),
+    inspector = useUI((s) => s.inspector && s.state.rolls.length > 0),
     compare = useUI((s) => s.compare)
   const failed = jobs.filter((j) => j.status === 'failed').length,
     pending = jobs.filter((j) => ['queued', 'running'].includes(j.status)).length
@@ -146,7 +147,7 @@ function Toolbar() {
               key={name}
               active={name === menu?.name}
               label={t('menu.' + name)}
-              onClick={(e) => open({ name, point: below(e.currentTarget) })}
+              onClick={(e) => open(name === menu?.name ? undefined : { name, point: below(e.currentTarget) })}
             />
           ))}
         </nav>
@@ -169,10 +170,12 @@ function Toolbar() {
             type="search"
             data-feature="workspace.search"
             placeholder={t('workspace.search')}
+            title={t('workspace.search')}
             aria-label={t('workspace.search')}
             value={search}
             onChange={(e) => command({ type: 'browse', values: { searchText: e.target.value } })}
           />
+          <span aria-hidden="true">{t('search')}</span>
         </label>
         <B
           label={t('palette')}
@@ -188,7 +191,7 @@ function Toolbar() {
           <B
             label={t('edit.batch')}
             icon={<ChevronDown20Regular />}
-            onClick={(e) => open({ name: 'develop', point: below(e.currentTarget) })}
+            onClick={(e) => open(menu?.point.trigger === e.currentTarget ? undefined : { name: 'develop', point: below(e.currentTarget) })}
           />
         </div>
         <Action
@@ -200,7 +203,7 @@ function Toolbar() {
         <Action
           data-feature="shell.filmstrip"
           icon={strip ? <PanelBottom20Filled /> : <PanelBottom20Regular />}
-          active={strip}
+          active={strip && can('shell.filmstrip')}
         />
         <span data-feature="shell.badge" className={s.badge}>
           <Action data-feature="queue.show" icon={<Layer20Regular />} />
@@ -233,7 +236,7 @@ function Notices() {
   const busy = state.restartBlocked ?? (!!state.batch || activeJobs())
   return (
     <>
-      {state.protection && (
+      {state.protection && state.rolls.length > 0 && (
         <div role="alert" className={s.notice} data-feature="protection.readonly">
           <Warning20Filled className="warn" />
           <span className="warn">{t(state.protection)}</span>
@@ -335,6 +338,7 @@ function Pane({
   )
 }
 export function Workspace() {
+  useTooltips()
   const side = useUI((s) => s.sidebar),
     inspector = useUI((s) => s.inspector),
     strip = useUI((s) => s.state.preferences.showsFilmstrip)
@@ -342,7 +346,7 @@ export function Workspace() {
     [middle, M] = useState(280),
     [right, R] = useState(344),
     [dropping, drop] = useState(false)
-  const toast = useUI((s) => s.toast),
+  const empty = useUI((s) => !s.state.rolls.length),
     error = useUI((s) => s.error),
     prompt = useUI((s) => s.prompt)
   useEffect(() => {
@@ -369,7 +373,10 @@ export function Workspace() {
       }}
       onDragOver={(e) => {
         e.preventDefault()
-        drop(true)
+        if (e.dataTransfer.types.includes('Files')) {
+          e.dataTransfer.dropEffect = 'copy'
+          drop(true)
+        }
       }}
       onDragLeave={(e) => {
         if (!e.relatedTarget) drop(false)
@@ -389,26 +396,30 @@ export function Workspace() {
             <Library />
           </Pane>
         )}
-        <Pane label="contact.grid" width={middle} min={154} max={640} change={M}>
+        {!empty && <Pane label="contact.grid" width={middle} min={154} max={640} change={M}>
           <Contact />
-        </Pane>
-        <Preview />
-        {inspector && (
+        </Pane>}
+        <Preview dropping={dropping} />
+        {!empty && inspector && (
           <Pane label="shell.inspector" width={right} min={312} max={458} right change={R}>
             <Inspector />
           </Pane>
         )}
       </div>
-      {strip && <Contact strip />}
-      {dropping && <div className={'floating ' + s.drop}>{t('shell.drop')}</div>}
-      {toast && (
-        <div role="status" className={'acrylic ' + s.toast}>
-          {toast}
+      {strip && !empty && <Contact strip />}
+      {dropping && (
+        <div className={s.drop} data-drop-overlay="">
+          {!empty && (
+            <div role="status" className="floating">
+              <ImageAdd20Regular />
+              {t('shell.drop')}
+            </div>
+          )}
         </div>
       )}
       <Sheets />
       {prompt && <Prompt />}
-      {error && (
+      {error && !prompt && (
         <Sheet
           data-feature="workspace.alert"
           title={t('workspace.alert')}
