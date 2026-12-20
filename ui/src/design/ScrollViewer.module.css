@@ -15,6 +15,9 @@
   overflow-anchor: none;
   overscroll-behavior: contain;
 }
+.viewport:focus-visible {
+  outline-offset: -3px;
+}
 .viewer[data-horizontal='true'] .viewport > div {
   height: 100%;
 }

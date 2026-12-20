@@ -36,16 +36,25 @@ export function ScrollViewer({
       handle.style[dimension] = length + 'px'
       handle.style.transform = (horizontal ? 'translateX(' : 'translateY(') + offset + 'px)'
     }
-    const observer = new ResizeObserver(sync)
+    const measure = () => {
+      sync()
+      // Read-only lists (notably the shortcuts dialog) have no tab stop
+      // from which to scroll. Avoid an extra stop on interactive panes.
+      if (props.tabIndex !== undefined) return
+      const readOnly = !el.querySelector('button:enabled,input:enabled,select:enabled,a[href],[tabindex="0"]')
+      if (!handle.hidden && readOnly) el.tabIndex = 0
+      else el.removeAttribute('tabindex')
+    }
+    const observer = new ResizeObserver(measure)
     observer.observe(el)
     observer.observe(el.firstElementChild!)
     el.addEventListener('scroll', sync)
-    sync()
+    measure()
     return () => {
       observer.disconnect()
       el.removeEventListener('scroll', sync)
     }
-  }, [horizontal, ref, client, extent, dimension, scroll])
+  }, [horizontal, ref, client, extent, dimension, scroll, props.tabIndex])
   return (
     <div className={s.viewer} data-horizontal={horizontal}>
       <div {...props} ref={ref} className={s.viewport}>

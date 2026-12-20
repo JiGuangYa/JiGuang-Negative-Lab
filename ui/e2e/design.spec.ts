@@ -95,3 +95,17 @@ test('filmstrip counter stays on one line and reduced motion covers the HUD and 
   await expect(feature(page, 'inspector.develop')).toHaveCSS('transition-duration', '0s')
   await expect(feature(page, 'preview.hud.rating')).toBeInViewport()
 })
+
+test('keyboard users can page through the read-only shortcuts dialog', async ({ page }) => {
+  await load(page, 'lang=en')
+  await page.keyboard.press('Control+/')
+  const dialog = page.getByRole('dialog')
+  const viewport = dialog.locator('[tabindex="0"]')
+  await expect(viewport).toBeVisible()
+  await page.keyboard.press('Tab')
+  await expect(viewport).toBeFocused()
+  await page.keyboard.press('PageDown')
+  await expect.poll(() => viewport.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+})
