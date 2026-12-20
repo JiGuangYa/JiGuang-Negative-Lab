@@ -99,7 +99,7 @@ package enum AutoAdvance {
 
 /// Long edge of the interactive preview render. Higher values stay sharp when
 /// zoomed in, at the cost of decode time and memory.
-package enum PreviewQuality: String, CaseIterable, Identifiable, Sendable {
+package enum PreviewQuality: String, CaseIterable, Identifiable, Sendable, Codable {
     case standard
     case high
     case maximum
@@ -131,13 +131,13 @@ package enum PreviewQuality: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-package enum AssetSelectionMode: Sendable {
+package enum AssetSelectionMode: String, Sendable, Codable {
     case single
     case toggle
     case range
 }
 
-package enum SpatialEditingMode: String, Sendable {
+package enum SpatialEditingMode: String, Sendable, Codable {
     case none
     case neutralWhiteBalance
     case radialMask
@@ -149,7 +149,7 @@ package enum SpatialEditingMode: String, Sendable {
     case crop
 }
 
-package enum AssetSortOrder: String, CaseIterable, Identifiable, Sendable {
+package enum AssetSortOrder: String, CaseIterable, Identifiable, Sendable, Codable {
     case filenameAscending
     case filenameDescending
     case importNewest
@@ -172,7 +172,7 @@ package enum AssetSortOrder: String, CaseIterable, Identifiable, Sendable {
 }
 
 /// Finder-style color labels persisted as `FilmAsset.colorLabel`.
-package enum FilmColorLabel: Int, CaseIterable, Identifiable, Sendable {
+package enum FilmColorLabel: Int, CaseIterable, Identifiable, Sendable, Codable {
     case none = 0
     case red
     case orange
@@ -214,7 +214,7 @@ package enum FilmColorLabel: Int, CaseIterable, Identifiable, Sendable {
     package static let labeled: [FilmColorLabel] = allCases.filter { $0 != .none }
 }
 
-package enum DevelopmentStateFilter: String, CaseIterable, Identifiable, Sendable {
+package enum DevelopmentStateFilter: String, CaseIterable, Identifiable, Sendable, Codable {
     case any
     case converted
     case unconverted
@@ -231,7 +231,7 @@ package enum DevelopmentStateFilter: String, CaseIterable, Identifiable, Sendabl
 }
 
 /// Attribute filters layered on top of the current collection and search.
-package struct LibraryFilter: Equatable, Sendable {
+package struct LibraryFilter: Equatable, Sendable, Codable {
     package var minimumRating = 0
     package var colorLabel: FilmColorLabel?
     package var favoritesOnly = false
@@ -274,7 +274,7 @@ package struct LibraryFilter: Equatable, Sendable {
     package init() {}
 }
 
-package enum BatchOperationKind: String, Sendable {
+package enum BatchOperationKind: String, Sendable, Codable {
     case conversion
 
     package var title: String {
@@ -284,7 +284,7 @@ package enum BatchOperationKind: String, Sendable {
     }
 }
 
-package struct BatchOperationState: Equatable, Sendable {
+package struct BatchOperationState: Equatable, Sendable, Codable {
     package var kind: BatchOperationKind?
     package var total = 0
     package var completed = 0
@@ -767,7 +767,7 @@ package extension FilmAnalysis {
     }
 }
 
-package struct ImageMetadata: Sendable, Equatable {
+package struct ImageMetadata: Sendable, Equatable, Codable {
     package var pixelWidth = 0
     package var pixelHeight = 0
     package var camera = "未知相机"

@@ -99,6 +99,9 @@ jobs:
       - name: Run shared, WIC and bridge tests
         run: swift test
 
+      - name: Verify generated bridge contract
+        run: node scripts/generate-bridge.mjs --check
+
       - name: Build and run verifier CLI
         shell: pwsh
         run: |

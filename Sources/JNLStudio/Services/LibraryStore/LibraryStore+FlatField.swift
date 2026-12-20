@@ -13,14 +13,14 @@ package extension LibraryStore {
         activeFlatFieldProfile?.effectiveRenderRevision
     }
 
-    func importFlatFieldWithPanel() {
+    func importFlatFieldWithPanel(reference: URL? = nil) {
         guard !refuseDuringBatch("导入平场") else { return }
         guard !isImportingFlatField, let asset = selectedAsset,
               let rollIndex = rollIndex(containing: asset.id) else {
             showingError = "请先选择一个胶卷中的照片"
             return
         }
-        guard let referenceURL = platform.choose(.flatField).first else { return }
+        guard let referenceURL = reference ?? platform.choose(.flatField).first else { return }
         guard isSupported(referenceURL) else {
             showingError = "平场图必须是 JNL 支持的 RAW、TIFF、PNG、HEIC 或 JPEG 图像"
             return

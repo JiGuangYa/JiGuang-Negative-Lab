@@ -123,6 +123,8 @@ if [[ "$shared_only" == true ]]; then
   exit 0
 fi
 
+(cd "$project_dir" && node scripts/generate-bridge.mjs --check)
+
 # The app's Core Image kernels ship as a prebuilt metallib. Refuse to test a
 # library that no longer matches its Metal source.
 "$project_dir/scripts/build-metal-kernels.sh" --check

@@ -73,7 +73,7 @@ package extension LibraryStore {
 }
 
 /// Copied development settings waiting to be pasted onto other frames.
-package struct AdjustmentClipboard: Equatable {
+package struct AdjustmentClipboard: Equatable, Codable {
     package var adjustments: FilmAdjustments
     package var sourceWasConverted: Bool
     package var sourceFilename: String

@@ -6,7 +6,7 @@ import { standard, groups, recipe, sizes, ranges } from './bridge/generated/spec
 import { execute, allCommands, can, keyTitle, shortcuts, pick, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
 import { Split } from './Split'
-import { filename, appendToken } from './bridge/generated/helpers'
+import { filename, appendToken } from './bridge/helpers'
 import type { ExportRecipe, Preferences } from './bridge/generated/studio'
 import s from './Sheets.module.css'
 const close = () => sheet()
@@ -557,10 +557,10 @@ export function Prompt() {
   const prompt = useUI((s) => s.prompt),
     [text, set] = useState(prompt?.name ?? '')
   if (!prompt) return null
-  const dismiss = () => ui({ prompt: undefined })
+  const dismiss = () => { ui({ prompt: undefined }); prompt.cancel?.() }
   const submit = () => {
     if (prompt.name !== undefined && !text.trim()) return
-    dismiss()
+    ui({ prompt: undefined })
     prompt.accept(text.trim())
   }
   return (

@@ -32,7 +32,7 @@ func themeInfo() -> Object {
     ]
 }
 
-private func pick(kind: String, name: String) throws -> [String] {
+func pick(kind: String, name: String) throws -> [String] {
     let dialog: Int32
     var filter = ""
     switch kind {

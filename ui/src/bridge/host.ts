@@ -1,0 +1,24 @@
+export interface HostMethods {
+  'host.setTheme': [{ mode: string }, unknown]
+  'host.pick': [{ kind: 'import' | 'folder' | 'flat' | 'preset' | 'savePreset' | 'cube' }, string[]]
+  'host.reveal': [{ url: string }, void]
+  'host.restart': [{}, void]
+  'host.close': [{}, void]
+  'host.badge': [
+    { count: number; failed: number; state?: 'none' | 'normal' | 'error' | 'paused'; percent?: number },
+    void,
+  ]
+}
+export interface HostEvents {
+  'host.themeChanged': {
+    accent?: string
+    dark: boolean
+    highContrast?: boolean
+    reducedTransparency?: boolean
+    reducedMotion?: boolean
+  }
+  'host.filesDropped': { paths: string[] }
+  'host.openRequested': { paths: string[] }
+  'host.closeRequested': {}
+  'ui.ready': {}
+}

@@ -9,7 +9,7 @@ import { Client, binaryFrame, type Receive, type Request, type Pixels } from '..
 import { webview } from '../src/bridge/transports'
 import { mock } from '../src/mock/studio'
 import { paste } from '../src/mock/library'
-import { equalFrames, filename, appendToken } from '../src/bridge/generated/helpers'
+import { equalFrames, filename, appendToken } from '../src/bridge/helpers'
 import { defaults } from '../src/bridge/generated/spec'
 import { moveEdge } from '../src/Split'
 import { resized } from '../src/Geometry'

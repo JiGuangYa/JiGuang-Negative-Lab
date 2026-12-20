@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type {
   StudioState,
   StudioCommand,
-  SpatialEditingMode,
+  SpatialEditingMode as StudioMode,
   UUID,
   FilmRoll,
   FilmAsset,
@@ -30,6 +30,7 @@ export function createStore<T extends object>(initial: T) {
     },
   }
 }
+type SpatialEditingMode = StudioMode | 'aperture'
 export type Sheet =
   | 'settings'
   | 'help'
@@ -56,7 +57,7 @@ export interface UI {
   zoomRequest?: { type: 'actual' | 'toggle' | 'fit' }
   toast?: string
   error?: string
-  prompt?: { title: string; message?: string; name?: string; accept: (text: string) => void }
+  prompt?: { title: string; message?: string; name?: string; cancel?: () => void; accept: (text: string) => void }
   brush: number
   sensitivity: number
   mode: 'heal' | 'clone'
@@ -83,7 +84,25 @@ export const current = (s: UI) => s.assets.get(s.state.selectedAssetID ?? '')
 export const currentRoll = (s: UI) => s.rollFor.get(s.state.selectedAssetID ?? '')
 export function receive(state: StudioState) {
   const prev = get()
+  if (state.revision <= prev.state.revision && state !== prev.state) return
   const patch: Partial<UI> = { state }
+  if (state.enabledCommands && prev.state.rolls) {
+    // Preserve references used as render dependencies. A new JSON snapshot
+    // must not invalidate every visible thumbnail and the full preview.
+    for (const roll of state.rolls) {
+      const oldRoll = prev.rollFor.get(roll.assets[0]?.id)
+      if (oldRoll && JSON.stringify(oldRoll.flatFieldProfile) === JSON.stringify(roll.flatFieldProfile))
+        roll.flatFieldProfile = oldRoll.flatFieldProfile
+      roll.assets = roll.assets.map((asset) => {
+        const old = prev.assets.get(asset.id)
+        if (old && JSON.stringify(asset.adjustments) === JSON.stringify(old.adjustments)) asset.adjustments = old.adjustments
+        if (old && JSON.stringify(asset.filmAnalysis) === JSON.stringify(old.filmAnalysis)) asset.filmAnalysis = old.filmAnalysis
+        return asset
+      })
+    }
+    if (state.stripReady && state.stripReady !== prev.state.stripReady && state.stripReady === state.selectedAssetID)
+      patch.sheet = 'split'
+  }
   if (prev.state.rolls !== state.rolls) {
     patch.assets = new Map()
     patch.rollFor = new Map()
@@ -102,7 +121,12 @@ export let client: Client
 export function connect(c: Client) {
   client = c
   c.on('studio.state', receive)
-  c.on('studio.progress', (batch) => receive({ ...get().state, batch }))
+  c.on('studio.progress', (batch) => ui({ state: { ...get().state, batch } }))
+  c.on('studio.error', (e) => fail(new Error(e.message)))
+  c.on('studio.prompt', (p) => {
+    const respond = (text?: string) => void c.invoke('studio.respond', { id: p.id, text }).catch(fail)
+    ui({ prompt: { title: p.title, message: p.message, name: p.initialText, accept: respond, cancel: () => respond() } })
+  })
   c.on('studio.notice', (e) => notice(e.message))
 }
 export function fail(e: Error) {
@@ -137,6 +161,10 @@ export function command(params: StudioCommand) {
 }
 export function sheet(sheet?: Sheet) {
   ui({ sheet })
+}
+export function studioPrompt(...args: Parameters<typeof confirmAction>) {
+  if (get().state.enabledCommands) args[1]('')
+  else confirmAction(...args)
 }
 export function confirmAction(
   title: string,

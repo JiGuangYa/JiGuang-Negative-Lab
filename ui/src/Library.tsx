@@ -431,7 +431,7 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                 data-feature="contact.color"
                 value={filter.colorLabel === undefined ? 'any' : labels[filter.colorLabel]}
                 options={['any', ...labels]}
-                change={(v) => update({ colorLabel: v === 'any' ? undefined : labels.indexOf(v) })}
+                change={(v) => update({ colorLabel: v === 'any' ? undefined : labels.indexOf(v) as typeof filter.colorLabel })}
               />
               <Pick
                 data-feature="contact.state"

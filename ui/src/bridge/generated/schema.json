@@ -1,0 +1,3087 @@
+{
+  "version": 1,
+  "methods": {
+    "studio.hello": {
+      "params": {
+        "type": "object"
+      },
+      "result": {
+        "$ref": "#/$defs/Hello"
+      }
+    },
+    "studio.state": {
+      "params": {
+        "type": "object"
+      },
+      "result": {
+        "$ref": "#/$defs/StudioState"
+      }
+    },
+    "studio.command": {
+      "params": {
+        "$ref": "#/$defs/StudioCommand"
+      },
+      "result": {
+        "type": "null"
+      }
+    },
+    "studio.preview": {
+      "params": {
+        "$ref": "#/$defs/PixelRequest"
+      },
+      "result": {
+        "type": "null"
+      }
+    },
+    "studio.cancel": {
+      "params": {
+        "$ref": "#/$defs/Cancel"
+      },
+      "result": {
+        "type": "null"
+      }
+    },
+    "studio.respond": {
+      "params": {
+        "$ref": "#/$defs/Answer"
+      },
+      "result": {
+        "type": "null"
+      }
+    },
+    "studio.close": {
+      "params": {
+        "type": "object"
+      },
+      "result": {
+        "type": "boolean"
+      }
+    }
+  },
+  "events": {
+    "studio.state": {
+      "$ref": "#/$defs/StudioState"
+    },
+    "studio.progress": {
+      "$ref": "#/$defs/BatchOperationState"
+    },
+    "studio.notice": {
+      "$ref": "#/$defs/Notice"
+    },
+    "studio.prompt": {
+      "$ref": "#/$defs/Prompt"
+    },
+    "studio.error": {
+      "$ref": "#/$defs/StudioError"
+    }
+  },
+  "$defs": {
+    "SelectCommand": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/Selection"
+        }
+      },
+      "required": []
+    },
+    "Selection": {
+      "enum": [
+        "single",
+        "toggle",
+        "range",
+        "all"
+      ]
+    },
+    "BrowseCommand": {
+      "type": "object",
+      "properties": {
+        "values": {
+          "$ref": "#/$defs/BrowseValues"
+        }
+      },
+      "required": [
+        "values"
+      ]
+    },
+    "BrowseValues": {
+      "type": "object",
+      "properties": {
+        "searchText": {
+          "type": "string"
+        },
+        "sortOrder": {
+          "$ref": "#/$defs/AssetSortOrder"
+        },
+        "selectedRollID": {
+          "type": "string"
+        },
+        "selectedSection": {
+          "$ref": "#/$defs/LibrarySection"
+        },
+        "libraryFilter": {
+          "$ref": "#/$defs/LibraryFilter"
+        }
+      },
+      "required": []
+    },
+    "AssetSortOrder": {
+      "enum": [
+        "filenameAscending",
+        "filenameDescending",
+        "importNewest",
+        "importOldest",
+        "ratingDescending",
+        "colorLabel"
+      ]
+    },
+    "LibrarySection": {
+      "enum": [
+        "roll",
+        "allPhotos",
+        "recentImports",
+        "recentlyEdited",
+        "trash",
+        "favorites",
+        "unconverted",
+        "missingOriginals"
+      ]
+    },
+    "LibraryFilter": {
+      "type": "object",
+      "properties": {
+        "minimumRating": {
+          "type": "integer"
+        },
+        "colorLabel": {
+          "$ref": "#/$defs/FilmColorLabel"
+        },
+        "favoritesOnly": {
+          "type": "boolean"
+        },
+        "developmentState": {
+          "$ref": "#/$defs/DevelopmentStateFilter"
+        }
+      },
+      "required": [
+        "minimumRating",
+        "favoritesOnly",
+        "developmentState"
+      ]
+    },
+    "FilmColorLabel": {
+      "enum": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    "DevelopmentStateFilter": {
+      "enum": [
+        "any",
+        "converted",
+        "unconverted"
+      ]
+    },
+    "MarkCommand": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/MarkValues"
+        },
+        "advance": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "value"
+      ]
+    },
+    "MarkValues": {
+      "type": "object",
+      "properties": {
+        "rating": {
+          "type": "integer"
+        },
+        "colorLabel": {
+          "type": "integer"
+        },
+        "isFavorite": {
+          "type": "boolean"
+        }
+      },
+      "required": []
+    },
+    "AdjustCommand": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "values": {
+          "$ref": "#/$defs/AdjustmentPatch"
+        },
+        "clear": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "group": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "values"
+      ]
+    },
+    "AdjustmentPatch": {
+      "type": "object",
+      "properties": {
+        "exposure": {
+          "type": "number"
+        },
+        "contrast": {
+          "type": "number"
+        },
+        "highlights": {
+          "type": "number"
+        },
+        "shadows": {
+          "type": "number"
+        },
+        "whites": {
+          "type": "number"
+        },
+        "blacks": {
+          "type": "number"
+        },
+        "temperature": {
+          "type": "number"
+        },
+        "tint": {
+          "type": "number"
+        },
+        "preserveSprockets": {
+          "type": "boolean"
+        },
+        "borderTone": {
+          "$ref": "#/$defs/BorderTone"
+        },
+        "colorGrading": {
+          "$ref": "#/$defs/ThreeWayColorGrading"
+        },
+        "neutralWhiteBalance": {
+          "$ref": "#/$defs/NeutralWhiteBalance"
+        },
+        "localAdjustments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RadialLocalAdjustment"
+          }
+        },
+        "skinProtection": {
+          "type": "number"
+        },
+        "negativeConversionMethod": {
+          "$ref": "#/$defs/NegativeConversionMethod"
+        },
+        "densityCalibration": {
+          "$ref": "#/$defs/DensityCalibration"
+        },
+        "straightenDegrees": {
+          "type": "number"
+        },
+        "keystoneVertical": {
+          "type": "number"
+        },
+        "keystoneHorizontal": {
+          "type": "number"
+        },
+        "healSpots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/HealSpot"
+          }
+        },
+        "crop": {
+          "$ref": "#/$defs/FrameCrop"
+        }
+      },
+      "required": []
+    },
+    "BorderTone": {
+      "enum": [
+        "warmWhite",
+        "charcoal",
+        "transparent"
+      ]
+    },
+    "ThreeWayColorGrading": {
+      "type": "object",
+      "properties": {
+        "shadows": {
+          "$ref": "#/$defs/TonalColorAdjustment"
+        },
+        "midtones": {
+          "$ref": "#/$defs/TonalColorAdjustment"
+        },
+        "highlights": {
+          "$ref": "#/$defs/TonalColorAdjustment"
+        }
+      },
+      "required": [
+        "shadows",
+        "midtones",
+        "highlights"
+      ]
+    },
+    "TonalColorAdjustment": {
+      "type": "object",
+      "properties": {
+        "hueDegrees": {
+          "type": "number"
+        },
+        "amount": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "hueDegrees",
+        "amount"
+      ]
+    },
+    "NeutralWhiteBalance": {
+      "type": "object",
+      "properties": {
+        "point": {
+          "$ref": "#/$defs/NormalizedPoint"
+        },
+        "sampledColor": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "gains": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "strength": {
+          "type": "number"
+        },
+        "sampleRadius": {
+          "type": "number"
+        },
+        "sourceFlatFieldRevision": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "point",
+        "sampledColor",
+        "gains",
+        "strength",
+        "sampleRadius"
+      ]
+    },
+    "NormalizedPoint": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ]
+    },
+    "RGBValue": {
+      "type": "object",
+      "properties": {
+        "red": {
+          "type": "number"
+        },
+        "green": {
+          "type": "number"
+        },
+        "blue": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "red",
+        "green",
+        "blue"
+      ]
+    },
+    "RadialLocalAdjustment": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "isEnabled": {
+          "type": "boolean"
+        },
+        "mask": {
+          "$ref": "#/$defs/RadialMask"
+        },
+        "tone": {
+          "$ref": "#/$defs/LocalToneAdjustment"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "isEnabled",
+        "mask",
+        "tone"
+      ]
+    },
+    "RadialMask": {
+      "type": "object",
+      "properties": {
+        "center": {
+          "$ref": "#/$defs/NormalizedPoint"
+        },
+        "radiusX": {
+          "type": "number"
+        },
+        "radiusY": {
+          "type": "number"
+        },
+        "feather": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "center",
+        "radiusX",
+        "radiusY",
+        "feather"
+      ]
+    },
+    "LocalToneAdjustment": {
+      "type": "object",
+      "properties": {
+        "exposure": {
+          "type": "number"
+        },
+        "contrast": {
+          "type": "number"
+        },
+        "saturation": {
+          "type": "number"
+        },
+        "temperature": {
+          "type": "number"
+        },
+        "tint": {
+          "type": "number"
+        },
+        "exposureModel": {
+          "$ref": "#/$defs/LocalExposureModel"
+        }
+      },
+      "required": [
+        "exposure",
+        "contrast",
+        "saturation",
+        "temperature",
+        "tint"
+      ]
+    },
+    "LocalExposureModel": {
+      "enum": [
+        "encodedLegacy",
+        "linearV1"
+      ]
+    },
+    "NegativeConversionMethod": {
+      "enum": [
+        "densityV1",
+        "adaptiveLegacy"
+      ]
+    },
+    "DensityCalibration": {
+      "type": "object",
+      "properties": {
+        "filmBase": {
+          "$ref": "#/$defs/DensityReference"
+        },
+        "maximumDensity": {
+          "$ref": "#/$defs/DensityReference"
+        },
+        "crosstalkMatrix": {
+          "$ref": "#/$defs/DensityCrosstalkMatrix"
+        },
+        "crosstalkStrength": {
+          "type": "number"
+        },
+        "channelSlope": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "colorChart": {
+          "$ref": "#/$defs/ColorChartFit"
+        }
+      },
+      "required": []
+    },
+    "DensityReference": {
+      "type": "object",
+      "properties": {
+        "linearRGB": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "point": {
+          "$ref": "#/$defs/NormalizedPoint"
+        },
+        "sourceAssetID": {
+          "type": "string"
+        },
+        "sourceFlatFieldRevision": {
+          "type": "string"
+        },
+        "sampledAt": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "linearRGB",
+        "sampledAt"
+      ]
+    },
+    "DensityCrosstalkMatrix": {
+      "type": "object",
+      "properties": {
+        "row0": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "row1": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "row2": {
+          "$ref": "#/$defs/RGBValue"
+        }
+      },
+      "required": [
+        "row0",
+        "row1",
+        "row2"
+      ]
+    },
+    "ColorChartFit": {
+      "type": "object",
+      "properties": {
+        "meanDeltaE": {
+          "type": "number"
+        },
+        "maxDeltaE": {
+          "type": "number"
+        },
+        "uncalibratedMeanDeltaE": {
+          "type": "number"
+        },
+        "sourceAssetID": {
+          "type": "string"
+        },
+        "fittedAt": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "meanDeltaE",
+        "maxDeltaE",
+        "uncalibratedMeanDeltaE",
+        "fittedAt"
+      ]
+    },
+    "HealSpot": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NormalizedPoint"
+          }
+        },
+        "radius": {
+          "type": "number"
+        },
+        "source": {
+          "$ref": "#/$defs/NormalizedPoint"
+        },
+        "isSourceManual": {
+          "type": "boolean"
+        },
+        "feather": {
+          "type": "number"
+        },
+        "opacity": {
+          "type": "number"
+        },
+        "mode": {
+          "$ref": "#/$defs/HealSpotMode"
+        },
+        "origin": {
+          "$ref": "#/$defs/HealSpotOrigin"
+        },
+        "isEnabled": {
+          "type": "boolean"
+        },
+        "isPendingReview": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "points",
+        "radius",
+        "source",
+        "isSourceManual",
+        "feather",
+        "opacity",
+        "mode",
+        "origin",
+        "isEnabled"
+      ]
+    },
+    "HealSpotMode": {
+      "enum": [
+        "heal",
+        "clone"
+      ]
+    },
+    "HealSpotOrigin": {
+      "enum": [
+        "manual",
+        "automatic",
+        "infrared"
+      ]
+    },
+    "FrameCrop": {
+      "type": "object",
+      "properties": {
+        "aspect": {
+          "$ref": "#/$defs/CropAspectPreset"
+        },
+        "orientation": {
+          "$ref": "#/$defs/CropOrientation"
+        },
+        "rect": {
+          "$ref": "#/$defs/NormalizedRect"
+        }
+      },
+      "required": [
+        "aspect",
+        "orientation",
+        "rect"
+      ]
+    },
+    "CropAspectPreset": {
+      "enum": [
+        "original",
+        "ratio3x2",
+        "ratio4x3",
+        "ratio5x4",
+        "square",
+        "ratio16x9",
+        "ratio6x7",
+        "free"
+      ]
+    },
+    "CropOrientation": {
+      "enum": [
+        "landscape",
+        "portrait"
+      ]
+    },
+    "NormalizedRect": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ]
+    },
+    "ApertureCommand": {
+      "type": "object",
+      "properties": {
+        "rect": {
+          "$ref": "#/$defs/NormalizedRect"
+        },
+        "group": {
+          "type": "string"
+        }
+      },
+      "required": []
+    },
+    "PasteCommand": {
+      "type": "object",
+      "properties": {
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "groups"
+      ]
+    },
+    "SampleCommand": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/SpatialEditingMode"
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NormalizedPoint"
+          }
+        }
+      },
+      "required": [
+        "mode",
+        "points"
+      ]
+    },
+    "SpatialEditingMode": {
+      "enum": [
+        "none",
+        "neutralWhiteBalance",
+        "radialMask",
+        "densityFilmBase",
+        "densityMaximum",
+        "straightenLine",
+        "colorChecker",
+        "healSpots",
+        "crop"
+      ]
+    },
+    "DetectCommand": {
+      "type": "object",
+      "properties": {
+        "sensitivity": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "sensitivity"
+      ]
+    },
+    "BatchCommand": {
+      "type": "object",
+      "properties": {
+        "rollID": {
+          "type": "string"
+        }
+      },
+      "required": []
+    },
+    "ImportCommand": {
+      "type": "object",
+      "properties": {
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rollID": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "paths"
+      ]
+    },
+    "RollCommand": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "action": {
+          "$ref": "#/$defs/RollAction"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "action"
+      ]
+    },
+    "RollAction": {
+      "enum": [
+        "rename",
+        "remove",
+        "relink",
+        "camera",
+        "ignore",
+        "stock",
+        "flat",
+        "disable",
+        "enable",
+        "clear"
+      ]
+    },
+    "CatalogCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/CatalogAction"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "layout": {
+          "$ref": "#/$defs/Layout"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "CatalogAction": {
+      "enum": [
+        "apply",
+        "save",
+        "rename",
+        "delete",
+        "import",
+        "export",
+        "update"
+      ]
+    },
+    "Layout": {
+      "type": "object",
+      "properties": {
+        "axis": {
+          "$ref": "#/$defs/FilmStripAxis"
+        },
+        "frames": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FilmStripFrame"
+          }
+        }
+      },
+      "required": [
+        "axis",
+        "frames"
+      ]
+    },
+    "FilmStripAxis": {
+      "enum": [
+        "horizontal",
+        "vertical"
+      ]
+    },
+    "FilmStripFrame": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer"
+        },
+        "crop": {
+          "$ref": "#/$defs/NormalizedRect"
+        },
+        "confidence": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "index",
+        "crop",
+        "confidence"
+      ]
+    },
+    "SplitCommand": {
+      "type": "object",
+      "properties": {
+        "frames": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FilmStripFrame"
+          }
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "axis": {
+          "$ref": "#/$defs/FilmStripAxis"
+        }
+      },
+      "required": [
+        "frames",
+        "ids",
+        "axis"
+      ]
+    },
+    "PreferencesCommand": {
+      "type": "object",
+      "properties": {
+        "values": {
+          "$ref": "#/$defs/PreferencePatch"
+        }
+      },
+      "required": [
+        "values"
+      ]
+    },
+    "PreferencePatch": {
+      "type": "object",
+      "properties": {
+        "appearance": {
+          "$ref": "#/$defs/Appearance"
+        },
+        "autoAdvance": {
+          "type": "boolean"
+        },
+        "previewQuality": {
+          "$ref": "#/$defs/PreviewQuality"
+        },
+        "showsFilmstrip": {
+          "type": "boolean"
+        },
+        "showHistogram": {
+          "type": "boolean"
+        }
+      },
+      "required": []
+    },
+    "Appearance": {
+      "enum": [
+        "dark",
+        "light",
+        "system",
+        "contrast"
+      ]
+    },
+    "PreviewQuality": {
+      "enum": [
+        "standard",
+        "high",
+        "maximum"
+      ]
+    },
+    "ExportCommand": {
+      "type": "object",
+      "properties": {
+        "recipe": {
+          "$ref": "#/$defs/ExportRecipe"
+        },
+        "folder": {
+          "type": "string"
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "recipe",
+        "folder",
+        "ids"
+      ]
+    },
+    "ExportRecipe": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "$ref": "#/$defs/ExportFileFormat"
+        },
+        "bitDepth": {
+          "$ref": "#/$defs/ExportBitDepth"
+        },
+        "colorSpace": {
+          "$ref": "#/$defs/ExportColorSpace"
+        },
+        "jpegQuality": {
+          "type": "number"
+        },
+        "filenameSuffix": {
+          "type": "string"
+        },
+        "maxLongEdge": {
+          "type": "integer"
+        },
+        "embedsMetadata": {
+          "type": "boolean"
+        },
+        "filenameTemplate": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "bitDepth",
+        "colorSpace",
+        "jpegQuality",
+        "filenameSuffix"
+      ]
+    },
+    "ExportFileFormat": {
+      "enum": [
+        "jpeg",
+        "tiff"
+      ]
+    },
+    "ExportBitDepth": {
+      "enum": [
+        8,
+        16
+      ]
+    },
+    "ExportColorSpace": {
+      "enum": [
+        "sRGB",
+        "displayP3",
+        "adobeRGB1998"
+      ]
+    },
+    "QueueCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/QueueAction"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "QueueAction": {
+      "enum": [
+        "cancel",
+        "retry",
+        "clear",
+        "resume"
+      ]
+    },
+    "RecoverCommand": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/Recovery"
+        }
+      },
+      "required": [
+        "mode"
+      ]
+    },
+    "Recovery": {
+      "enum": [
+        "new",
+        "backup",
+        "readonly"
+      ]
+    },
+    "StudioCommand": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "select"
+            },
+            "id": {
+              "type": "string"
+            },
+            "mode": {
+              "$ref": "#/$defs/Selection"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "browse"
+            },
+            "values": {
+              "$ref": "#/$defs/BrowseValues"
+            }
+          },
+          "required": [
+            "type",
+            "values"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "mark"
+            },
+            "value": {
+              "$ref": "#/$defs/MarkValues"
+            },
+            "advance": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "adjust"
+            },
+            "id": {
+              "type": "string"
+            },
+            "values": {
+              "$ref": "#/$defs/AdjustmentPatch"
+            },
+            "clear": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "group": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "values"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "aperture"
+            },
+            "rect": {
+              "$ref": "#/$defs/NormalizedRect"
+            },
+            "group": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "convert"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "reanalyze"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "reset"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "undo"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "redo"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "copy"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "trash"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "restore"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "empty"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "cancelBatch"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "syncDensity"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "syncChart"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "recommend"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "rotateLeft"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "rotateRight"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "flip"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "dismissWarning"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "checkUpdates"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "paste"
+            },
+            "groups": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "groups"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "sample"
+            },
+            "mode": {
+              "$ref": "#/$defs/SpatialEditingMode"
+            },
+            "points": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/NormalizedPoint"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "mode",
+            "points"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "detect"
+            },
+            "sensitivity": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "sensitivity"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "batch"
+            },
+            "rollID": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "import"
+            },
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "rollID": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "paths"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "roll"
+            },
+            "id": {
+              "type": "string"
+            },
+            "action": {
+              "$ref": "#/$defs/RollAction"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "preset"
+            },
+            "action": {
+              "$ref": "#/$defs/CatalogAction"
+            },
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "layout": {
+              "$ref": "#/$defs/Layout"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "look"
+            },
+            "action": {
+              "$ref": "#/$defs/CatalogAction"
+            },
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "layout": {
+              "$ref": "#/$defs/Layout"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "template"
+            },
+            "action": {
+              "$ref": "#/$defs/CatalogAction"
+            },
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "layout": {
+              "$ref": "#/$defs/Layout"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "split"
+            },
+            "frames": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/FilmStripFrame"
+              }
+            },
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "axis": {
+              "$ref": "#/$defs/FilmStripAxis"
+            }
+          },
+          "required": [
+            "type",
+            "frames",
+            "ids",
+            "axis"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "preferences"
+            },
+            "values": {
+              "$ref": "#/$defs/PreferencePatch"
+            }
+          },
+          "required": [
+            "type",
+            "values"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "export"
+            },
+            "recipe": {
+              "$ref": "#/$defs/ExportRecipe"
+            },
+            "folder": {
+              "type": "string"
+            },
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "recipe",
+            "folder",
+            "ids"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "queue"
+            },
+            "action": {
+              "$ref": "#/$defs/QueueAction"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "recover"
+            },
+            "mode": {
+              "$ref": "#/$defs/Recovery"
+            }
+          },
+          "required": [
+            "type",
+            "mode"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "analyzeStrip"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ]
+    },
+    "Hello": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "build": {
+          "type": "integer"
+        },
+        "bridgeVersion": {
+          "type": "integer"
+        },
+        "webView2": {
+          "type": "string"
+        },
+        "capabilities": {
+          "$ref": "#/$defs/Capabilities"
+        }
+      },
+      "required": [
+        "version",
+        "build",
+        "bridgeVersion",
+        "webView2",
+        "capabilities"
+      ]
+    },
+    "Capabilities": {
+      "type": "object",
+      "properties": {
+        "studio": {
+          "type": "boolean"
+        },
+        "sharedBuffers": {
+          "type": "boolean"
+        },
+        "pixelURL": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "studio",
+        "sharedBuffers",
+        "pixelURL"
+      ]
+    },
+    "StudioState": {
+      "type": "object",
+      "properties": {
+        "bridgeVersion": {
+          "type": "integer"
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "density": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/DensityStatus"
+          }
+        },
+        "stripReady": {
+          "type": "string"
+        },
+        "stripAnalyses": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/FilmStripSegmentation"
+          }
+        },
+        "rolls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FilmRoll"
+          }
+        },
+        "missingOriginals": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "degraded": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "metadata": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ImageMetadata"
+          }
+        },
+        "selectedAssetID": {
+          "type": "string"
+        },
+        "selectedAssetIDs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "selectedRollID": {
+          "type": "string"
+        },
+        "selectedSection": {
+          "$ref": "#/$defs/LibrarySection"
+        },
+        "searchText": {
+          "type": "string"
+        },
+        "libraryFilter": {
+          "$ref": "#/$defs/LibraryFilter"
+        },
+        "sortOrder": {
+          "$ref": "#/$defs/AssetSortOrder"
+        },
+        "filteredAssets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "counts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        },
+        "preferences": {
+          "$ref": "#/$defs/Preferences"
+        },
+        "developmentPresets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DevelopmentPreset"
+          }
+        },
+        "filmStripTemplates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FilmStripTemplate"
+          }
+        },
+        "colorLooks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LookSummary"
+          }
+        },
+        "activeDevelopmentPresetID": {
+          "type": "string"
+        },
+        "pasteGroups": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "canUndo": {
+          "type": "boolean"
+        },
+        "canRedo": {
+          "type": "boolean"
+        },
+        "adjustmentClipboard": {
+          "$ref": "#/$defs/AdjustmentClipboard"
+        },
+        "exportRecipe": {
+          "$ref": "#/$defs/ExportRecipe"
+        },
+        "exportDestinationFolder": {
+          "type": "string"
+        },
+        "exportJobs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JobSummary"
+          }
+        },
+        "queuePaused": {
+          "type": "boolean"
+        },
+        "batch": {
+          "$ref": "#/$defs/BatchOperationState"
+        },
+        "libraryFolderURL": {
+          "type": "string"
+        },
+        "backupDate": {
+          "type": "number"
+        },
+        "protection": {
+          "$ref": "#/$defs/Protection"
+        },
+        "backupWarning": {
+          "type": "boolean"
+        },
+        "update": {
+          "$ref": "#/$defs/UpdateStatus"
+        },
+        "version": {
+          "type": "string"
+        },
+        "availableVersion": {
+          "type": "string"
+        },
+        "enabledCommands": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "bridgeVersion",
+        "revision",
+        "density",
+        "stripAnalyses",
+        "rolls",
+        "missingOriginals",
+        "degraded",
+        "metadata",
+        "selectedAssetIDs",
+        "selectedSection",
+        "searchText",
+        "libraryFilter",
+        "sortOrder",
+        "filteredAssets",
+        "counts",
+        "preferences",
+        "developmentPresets",
+        "filmStripTemplates",
+        "colorLooks",
+        "pasteGroups",
+        "canUndo",
+        "canRedo",
+        "exportRecipe",
+        "exportDestinationFolder",
+        "exportJobs",
+        "queuePaused",
+        "libraryFolderURL",
+        "backupWarning",
+        "update",
+        "version",
+        "availableVersion"
+      ]
+    },
+    "DensityStatus": {
+      "type": "object",
+      "properties": {
+        "filmBaseOrigin": {
+          "$ref": "#/$defs/DensityFilmBaseOrigin"
+        },
+        "maximumSource": {
+          "$ref": "#/$defs/Maximum"
+        },
+        "densityRange": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "legacyFallback": {
+          "type": "boolean"
+        },
+        "staleReferences": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "filmBaseOrigin",
+        "maximumSource",
+        "densityRange"
+      ]
+    },
+    "DensityFilmBaseOrigin": {
+      "enum": [
+        "manual",
+        "filmBorder",
+        "roll",
+        "frameHighlight"
+      ]
+    },
+    "Maximum": {
+      "enum": [
+        "manual",
+        "automatic",
+        "neutralHighlight",
+        "limited"
+      ]
+    },
+    "FilmStripSegmentation": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer"
+        },
+        "axis": {
+          "$ref": "#/$defs/FilmStripAxis"
+        },
+        "frames": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FilmStripFrame"
+          }
+        },
+        "confidence": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "version",
+        "axis",
+        "frames",
+        "confidence"
+      ]
+    },
+    "FilmRoll": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "number"
+        },
+        "sourceFolder": {
+          "type": "string"
+        },
+        "filmStock": {
+          "type": "string"
+        },
+        "rawOrientationPolicy": {
+          "$ref": "#/$defs/RAWOrientationPolicy"
+        },
+        "flatFieldProfile": {
+          "$ref": "#/$defs/FlatFieldProfile"
+        },
+        "assets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FilmAsset"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "createdAt",
+        "filmStock",
+        "assets"
+      ]
+    },
+    "RAWOrientationPolicy": {
+      "enum": [
+        "camera",
+        "ignore"
+      ]
+    },
+    "FlatFieldProfile": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "renderRevision": {
+          "type": "string"
+        },
+        "domain": {
+          "$ref": "#/$defs/FlatFieldDomain"
+        },
+        "decodeClass": {
+          "$ref": "#/$defs/FlatFieldDecodeClass"
+        },
+        "rawSourceOrientation": {
+          "$ref": "#/$defs/RAWSourceOrientation"
+        },
+        "sourceFilename": {
+          "type": "string"
+        },
+        "sourcePixelWidth": {
+          "type": "integer"
+        },
+        "sourcePixelHeight": {
+          "type": "integer"
+        },
+        "gridWidth": {
+          "type": "integer"
+        },
+        "gridHeight": {
+          "type": "integer"
+        },
+        "log2GainData": {
+          "type": "string"
+        },
+        "captureSignature": {
+          "$ref": "#/$defs/FlatFieldCaptureSignature"
+        },
+        "diagnostics": {
+          "$ref": "#/$defs/FlatFieldDiagnostics"
+        },
+        "isEnabled": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "version",
+        "id",
+        "renderRevision",
+        "domain",
+        "decodeClass",
+        "sourceFilename",
+        "sourcePixelWidth",
+        "sourcePixelHeight",
+        "gridWidth",
+        "gridHeight",
+        "log2GainData",
+        "diagnostics",
+        "isEnabled",
+        "createdAt"
+      ]
+    },
+    "FlatFieldDomain": {
+      "enum": [
+        "linearSRGBPostDecodeV1"
+      ]
+    },
+    "FlatFieldDecodeClass": {
+      "enum": [
+        "legacyUnspecifiedV0",
+        "rawLinearWithLensCorrectionDisabledV1",
+        "renderedImageLinearV1"
+      ]
+    },
+    "RAWSourceOrientation": {
+      "enum": [
+        "sensor"
+      ]
+    },
+    "FlatFieldCaptureSignature": {
+      "type": "object",
+      "properties": {
+        "camera": {
+          "type": "string"
+        },
+        "cameraSerial": {
+          "type": "string"
+        },
+        "lens": {
+          "type": "string"
+        },
+        "lensSerial": {
+          "type": "string"
+        },
+        "focalLengthMM": {
+          "type": "number"
+        },
+        "apertureFNumber": {
+          "type": "number"
+        },
+        "sourceOrientation": {
+          "type": "integer"
+        }
+      },
+      "required": []
+    },
+    "FlatFieldDiagnostics": {
+      "type": "object",
+      "properties": {
+        "centerReference": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "maximumCompensationEV": {
+          "type": "number"
+        },
+        "residualTextureEV": {
+          "type": "number"
+        },
+        "validPixelFraction": {
+          "type": "number"
+        },
+        "clippedPixelFraction": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "centerReference",
+        "maximumCompensationEV",
+        "residualTextureEV",
+        "validPixelFraction",
+        "clippedPixelFraction"
+      ]
+    },
+    "FilmAsset": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "importedAt": {
+          "type": "number"
+        },
+        "capturedAt": {
+          "type": "number"
+        },
+        "isFavorite": {
+          "type": "boolean"
+        },
+        "rating": {
+          "type": "integer"
+        },
+        "colorLabel": {
+          "type": "integer"
+        },
+        "isConverted": {
+          "type": "boolean"
+        },
+        "isEdited": {
+          "type": "boolean"
+        },
+        "adjustments": {
+          "$ref": "#/$defs/FilmAdjustments"
+        },
+        "filmAnalysis": {
+          "$ref": "#/$defs/FilmAnalysis"
+        },
+        "trashedAt": {
+          "type": "number"
+        },
+        "sourceCrop": {
+          "$ref": "#/$defs/NormalizedRect"
+        },
+        "sourceAssetID": {
+          "type": "string"
+        },
+        "sourceFrameIndex": {
+          "type": "integer"
+        },
+        "rawSourceOrientation": {
+          "$ref": "#/$defs/RAWSourceOrientation"
+        },
+        "rawEXIFOrientation": {
+          "type": "integer"
+        },
+        "originalFileInfo": {
+          "$ref": "#/$defs/OriginalFileInfo"
+        }
+      },
+      "required": [
+        "id",
+        "url",
+        "filename",
+        "importedAt",
+        "isFavorite",
+        "rating",
+        "colorLabel",
+        "isConverted",
+        "isEdited",
+        "adjustments"
+      ]
+    },
+    "FilmAdjustments": {
+      "type": "object",
+      "properties": {
+        "exposure": {
+          "type": "number"
+        },
+        "contrast": {
+          "type": "number"
+        },
+        "highlights": {
+          "type": "number"
+        },
+        "shadows": {
+          "type": "number"
+        },
+        "whites": {
+          "type": "number"
+        },
+        "blacks": {
+          "type": "number"
+        },
+        "temperature": {
+          "type": "number"
+        },
+        "tint": {
+          "type": "number"
+        },
+        "saturation": {
+          "type": "number"
+        },
+        "gamma": {
+          "type": "number"
+        },
+        "preserveSprockets": {
+          "type": "boolean"
+        },
+        "borderTone": {
+          "$ref": "#/$defs/BorderTone"
+        },
+        "rotationQuarterTurns": {
+          "type": "integer"
+        },
+        "isHorizontallyFlipped": {
+          "type": "boolean"
+        },
+        "colorGrading": {
+          "$ref": "#/$defs/ThreeWayColorGrading"
+        },
+        "colorLookID": {
+          "type": "string"
+        },
+        "neutralWhiteBalance": {
+          "$ref": "#/$defs/NeutralWhiteBalance"
+        },
+        "localAdjustments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RadialLocalAdjustment"
+          }
+        },
+        "skinProtection": {
+          "type": "number"
+        },
+        "negativeConversionMethod": {
+          "$ref": "#/$defs/NegativeConversionMethod"
+        },
+        "densityCalibration": {
+          "$ref": "#/$defs/DensityCalibration"
+        },
+        "straightenDegrees": {
+          "type": "number"
+        },
+        "keystoneVertical": {
+          "type": "number"
+        },
+        "keystoneHorizontal": {
+          "type": "number"
+        },
+        "healSpots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/HealSpot"
+          }
+        },
+        "crop": {
+          "$ref": "#/$defs/FrameCrop"
+        },
+        "toneModel": {
+          "$ref": "#/$defs/ToneModel"
+        }
+      },
+      "required": [
+        "exposure",
+        "contrast",
+        "highlights",
+        "shadows",
+        "whites",
+        "blacks",
+        "temperature",
+        "tint",
+        "saturation",
+        "gamma",
+        "preserveSprockets",
+        "borderTone"
+      ]
+    },
+    "ToneModel": {
+      "enum": [
+        "offsetLegacy",
+        "levelsV1"
+      ]
+    },
+    "FilmAnalysis": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer"
+        },
+        "aperture": {
+          "$ref": "#/$defs/NormalizedRect"
+        },
+        "low": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "high": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "channelGamma": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "filmBase": {
+          "$ref": "#/$defs/FilmBaseColor"
+        },
+        "confidence": {
+          "type": "number"
+        },
+        "apertureSampleCount": {
+          "type": "integer"
+        },
+        "filmBaseSampleCount": {
+          "type": "integer"
+        },
+        "analyzedAt": {
+          "type": "number"
+        },
+        "manualAperture": {
+          "$ref": "#/$defs/NormalizedRect"
+        },
+        "densityStatistics": {
+          "$ref": "#/$defs/DensityStatistics"
+        },
+        "sourceFlatFieldRevision": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "aperture",
+        "low",
+        "high",
+        "channelGamma",
+        "filmBase",
+        "confidence",
+        "apertureSampleCount",
+        "filmBaseSampleCount",
+        "analyzedAt"
+      ]
+    },
+    "FilmBaseColor": {
+      "type": "object",
+      "properties": {
+        "red": {
+          "type": "number"
+        },
+        "green": {
+          "type": "number"
+        },
+        "blue": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "red",
+        "green",
+        "blue"
+      ]
+    },
+    "DensityStatistics": {
+      "type": "object",
+      "properties": {
+        "filmBaseLinear": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "maximumDensityLinear": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "apertureSampleCount": {
+          "type": "integer"
+        },
+        "filmBaseSampleCount": {
+          "type": "integer"
+        },
+        "filmBaseSource": {
+          "$ref": "#/$defs/DensityFilmBaseSource"
+        },
+        "apertureHighlightLinear": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "maximumDensitySource": {
+          "$ref": "#/$defs/DensityMaximumSource"
+        },
+        "maximumDensityBaseLinear": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "scanSession": {
+          "$ref": "#/$defs/DensityScanSession"
+        }
+      },
+      "required": [
+        "filmBaseLinear",
+        "maximumDensityLinear",
+        "apertureSampleCount",
+        "filmBaseSampleCount"
+      ]
+    },
+    "DensityFilmBaseSource": {
+      "enum": [
+        "filmBorder",
+        "frameHighlight"
+      ]
+    },
+    "DensityMaximumSource": {
+      "enum": [
+        "densestRegion",
+        "neutralHighlight",
+        "chromaLimited"
+      ]
+    },
+    "DensityScanSession": {
+      "type": "object",
+      "properties": {
+        "camera": {
+          "type": "string"
+        },
+        "exposureTimeSeconds": {
+          "type": "number"
+        },
+        "apertureFNumber": {
+          "type": "number"
+        },
+        "isoSpeed": {
+          "type": "number"
+        }
+      },
+      "required": []
+    },
+    "OriginalFileInfo": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        },
+        "byteCount": {
+          "type": "integer"
+        },
+        "modifiedAt": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "width",
+        "height"
+      ]
+    },
+    "ImageMetadata": {
+      "type": "object",
+      "properties": {
+        "pixelWidth": {
+          "type": "integer"
+        },
+        "pixelHeight": {
+          "type": "integer"
+        },
+        "camera": {
+          "type": "string"
+        },
+        "lens": {
+          "type": "string"
+        },
+        "cameraSerial": {
+          "type": "string"
+        },
+        "lensSerial": {
+          "type": "string"
+        },
+        "focalLengthMM": {
+          "type": "number"
+        },
+        "apertureFNumber": {
+          "type": "number"
+        },
+        "exposureTimeSeconds": {
+          "type": "number"
+        },
+        "isoSpeed": {
+          "type": "number"
+        },
+        "sourceOrientation": {
+          "type": "integer"
+        },
+        "capturedAt": {
+          "type": "number"
+        },
+        "mayHaveInfraredChannel": {
+          "type": "boolean"
+        },
+        "orientedPixelWidth": {
+          "type": "integer"
+        },
+        "orientedPixelHeight": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "pixelWidth",
+        "pixelHeight",
+        "camera",
+        "lens",
+        "sourceOrientation",
+        "mayHaveInfraredChannel",
+        "orientedPixelWidth",
+        "orientedPixelHeight"
+      ]
+    },
+    "Preferences": {
+      "type": "object",
+      "properties": {
+        "appearance": {
+          "$ref": "#/$defs/Appearance"
+        },
+        "autoAdvance": {
+          "type": "boolean"
+        },
+        "previewQuality": {
+          "$ref": "#/$defs/PreviewQuality"
+        },
+        "showsFilmstrip": {
+          "type": "boolean"
+        },
+        "showHistogram": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "appearance",
+        "autoAdvance",
+        "previewQuality",
+        "showsFilmstrip",
+        "showHistogram"
+      ]
+    },
+    "DevelopmentPreset": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "adjustments": {
+          "$ref": "#/$defs/FilmAdjustments"
+        },
+        "createdAt": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "number"
+        },
+        "isBuiltIn": {
+          "type": "boolean"
+        },
+        "colorLookSourceFilename": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "id",
+        "name",
+        "summary",
+        "adjustments",
+        "createdAt",
+        "updatedAt",
+        "isBuiltIn"
+      ]
+    },
+    "FilmStripTemplate": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "axis": {
+          "$ref": "#/$defs/FilmStripAxis"
+        },
+        "frames": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FilmStripFrame"
+          }
+        },
+        "rawCoordinates": {
+          "$ref": "#/$defs/FilmStripRAWCoordinates"
+        },
+        "createdAt": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "number"
+        },
+        "isBuiltIn": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "version",
+        "id",
+        "name",
+        "summary",
+        "axis",
+        "frames",
+        "createdAt",
+        "updatedAt",
+        "isBuiltIn"
+      ]
+    },
+    "FilmStripRAWCoordinates": {
+      "enum": [
+        "sensor",
+        "sensorRotated180"
+      ]
+    },
+    "LookSummary": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "sourceFilename": {
+          "type": "string"
+        },
+        "importedAt": {
+          "type": "number"
+        },
+        "cube": {
+          "$ref": "#/$defs/CubeSummary"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "sourceFilename",
+        "importedAt",
+        "cube"
+      ]
+    },
+    "CubeSummary": {
+      "type": "object",
+      "properties": {
+        "size": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "domainMin": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "domainMax": {
+          "$ref": "#/$defs/RGBValue"
+        }
+      },
+      "required": [
+        "size",
+        "title",
+        "domainMin",
+        "domainMax"
+      ]
+    },
+    "AdjustmentClipboard": {
+      "type": "object",
+      "properties": {
+        "adjustments": {
+          "$ref": "#/$defs/FilmAdjustments"
+        },
+        "sourceWasConverted": {
+          "type": "boolean"
+        },
+        "sourceFilename": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "adjustments",
+        "sourceWasConverted",
+        "sourceFilename"
+      ]
+    },
+    "JobSummary": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "asset": {
+          "$ref": "#/$defs/FilmAsset"
+        },
+        "colorLook": {
+          "$ref": "#/$defs/LookSummary"
+        },
+        "flatFieldProfile": {
+          "$ref": "#/$defs/FlatFieldProfile"
+        },
+        "destinationURL": {
+          "type": "string"
+        },
+        "recipe": {
+          "$ref": "#/$defs/ExportRecipe"
+        },
+        "metadata": {
+          "$ref": "#/$defs/ExportMetadata"
+        },
+        "status": {
+          "$ref": "#/$defs/ExportJobStatus"
+        },
+        "createdAt": {
+          "type": "number"
+        },
+        "startedAt": {
+          "type": "number"
+        },
+        "finishedAt": {
+          "type": "number"
+        },
+        "failureMessage": {
+          "type": "string"
+        },
+        "cancellationRequested": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "asset",
+        "destinationURL",
+        "recipe",
+        "status",
+        "createdAt",
+        "cancellationRequested"
+      ]
+    },
+    "ExportMetadata": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "rating": {
+          "type": "integer"
+        },
+        "colorLabel": {
+          "type": "integer"
+        },
+        "filmStock": {
+          "type": "string"
+        },
+        "rollName": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "rating",
+        "colorLabel"
+      ]
+    },
+    "ExportJobStatus": {
+      "enum": [
+        "queued",
+        "running",
+        "completed",
+        "failed",
+        "cancelled"
+      ]
+    },
+    "BatchOperationState": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/BatchOperationKind"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "completed": {
+          "type": "integer"
+        },
+        "failed": {
+          "type": "integer"
+        },
+        "currentFilename": {
+          "type": "string"
+        },
+        "isCancelling": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "total",
+        "completed",
+        "failed",
+        "currentFilename",
+        "isCancelling"
+      ]
+    },
+    "BatchOperationKind": {
+      "enum": [
+        "conversion"
+      ]
+    },
+    "Protection": {
+      "enum": [
+        "locked",
+        "damaged",
+        "readonly",
+        "saveFailed"
+      ]
+    },
+    "UpdateStatus": {
+      "enum": [
+        "idle",
+        "checking",
+        "ready",
+        "failed",
+        "current"
+      ]
+    },
+    "PixelRequest": {
+      "type": "object",
+      "properties": {
+        "assetID": {
+          "type": "string"
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "maxDimension": {
+          "type": "integer"
+        },
+        "original": {
+          "type": "boolean"
+        },
+        "region": {
+          "$ref": "#/$defs/NormalizedRect"
+        },
+        "editing": {
+          "type": "string"
+        },
+        "draft": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "assetID",
+        "purpose",
+        "revision",
+        "maxDimension",
+        "original"
+      ]
+    },
+    "Cancel": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "Answer": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "Notice": {
+      "type": "object",
+      "properties": {
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "message"
+      ]
+    },
+    "Prompt": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "accept": {
+          "type": "string"
+        },
+        "cancel": {
+          "type": "string"
+        },
+        "initialText": {
+          "type": "string"
+        },
+        "warning": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "message",
+        "accept",
+        "cancel",
+        "warning"
+      ]
+    },
+    "StudioError": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ]
+    }
+  }
+}

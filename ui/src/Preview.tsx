@@ -24,7 +24,7 @@ import { upload } from './bridge/client'
 import type { FilmAsset, NormalizedPoint as Point, NormalizedRect as Rect } from './bridge/generated/studio'
 import { quality, frame, full } from './bridge/generated/spec'
 import { at, Handles, resized, relative, within, inset, type Handle } from './Geometry'
-import { spot } from './bridge/generated/helpers'
+import { spot } from './bridge/helpers'
 import { useSize } from './Library'
 import { analyzeHistogram, Ratio } from './Inspector'
 import s from './Preview.module.css'
@@ -497,7 +497,7 @@ function Overlay({
   function start(e: PointerEvent) {
     if (mode === 'none' || e.button !== 0) return
     const p = point(e)
-    if (['densityFilmBase', 'densityMaximum', 'neutralWhiteBalance'].includes(mode)) {
+    if (mode === 'densityFilmBase' || mode === 'densityMaximum' || mode === 'neutralWhiteBalance') {
       if (
         mode === 'neutralWhiteBalance' &&
         (p.x < ap.x || p.x > ap.x + ap.width || p.y < ap.y || p.y > ap.y + ap.height)

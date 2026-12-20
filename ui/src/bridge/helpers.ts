@@ -1,4 +1,4 @@
-import type { FilmStripFrame, NormalizedPoint, HealSpot, FilmAsset, FilmRoll, StudioState } from './studio'
+import type { FilmStripFrame, NormalizedPoint, HealSpot, FilmAsset, FilmRoll, StudioState } from './generated/studio'
 export function equalFrames(
   count: number,
   vertical = false,

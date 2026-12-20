@@ -4,6 +4,12 @@ import JNLCore
 // MARK: - Undo and redo
 
 package extension LibraryStore {
+    func withBridgeGesture(_ group: String?, _ update: () -> Void) {
+        activeDragID = group.flatMap(UUID.init(uuidString:))
+        defer { activeDragID = nil }
+        update()
+    }
+
     /// SwiftUI owns the session lifetime. Scope coalescing to this event so
     /// cancellation needs no callback, even when the view disappears.
     func updateDrag<Origin>(

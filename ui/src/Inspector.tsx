@@ -14,7 +14,7 @@ import {
   DarkTheme20Regular,
 } from '@fluentui/react-icons'
 import { language, t } from './i18n'
-import { ui, useUI, adjust, command, confirmAction, current, currentRoll, get, type Tab } from './store'
+import { ui, useUI, adjust, command, studioPrompt, current, currentRoll, get, type Tab } from './store'
 import { Action } from './Action'
 import { execute, can, mark, pick, rollAction, cropFor } from './commands'
 import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge } from './design/Controls'
@@ -441,7 +441,7 @@ function Color({ a }: Photo) {
             data-feature="inspector.color.delete"
             disabled={!look}
             onClick={() =>
-              confirmAction(
+              studioPrompt(
                 t('inspector.color.delete'),
                 () => command({ type: 'look', action: 'delete', id: look?.id }),
                 t('deleteLut'),

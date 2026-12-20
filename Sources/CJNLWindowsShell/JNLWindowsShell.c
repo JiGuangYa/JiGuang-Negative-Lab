@@ -7,6 +7,14 @@
 JNLShell shell;
 static UINT taskbarCreated;
 static BOOL closing;
+static BOOL isolated;
+
+void jnl_wake(void) { PostMessageW(shell.hwnd, WM_APP + 3, 0, 0); }
+
+void jnl_attention(void) {
+    FLASHWINFO info = { sizeof(info), shell.hwnd, FLASHW_TRAY, 2, 0 };
+    if (GetForegroundWindow() != shell.hwnd) FlashWindowEx(&info);
+}
 
 static DWORD setting(LPCWSTR key, LPCWSTR name, DWORD fallback) {
     DWORD result, size = sizeof(result);
@@ -66,7 +74,7 @@ void apply_theme(void) {
 }
 
 int32_t jnl_set_theme(int32_t mode) {
-    if (shell.mode == NORMAL) {
+    if (shell.mode == NORMAL && !isolated) {
         LSTATUS result = save(SETTINGS, L"Theme", REG_DWORD, &mode, sizeof(mode));
         if (result) return HRESULT_FROM_WIN32(result);
     }
@@ -76,7 +84,7 @@ int32_t jnl_set_theme(int32_t mode) {
 }
 
 static void save_placement(void) {
-    if (shell.mode != NORMAL || shell.fullscreen) return;
+    if (isolated || shell.mode != NORMAL || shell.fullscreen) return;
     WINDOWPLACEMENT placement = {sizeof(placement)};
     MONITORINFOEXW monitor = {sizeof(monitor)};
     if (!GetWindowPlacement(shell.hwnd, &placement) ||
@@ -112,7 +120,7 @@ static void show_window(void) {
     } else {
         WCHAR device[CCHDEVICENAME];
         DWORD size = sizeof(device);
-        if (RegGetValueW(HKEY_CURRENT_USER, SETTINGS, L"Display", RRF_RT_REG_SZ, NULL,
+        if (!isolated && RegGetValueW(HKEY_CURRENT_USER, SETTINGS, L"Display", RRF_RT_REG_SZ, NULL,
                          device, &size) == ERROR_SUCCESS)
             EnumDisplayMonitors(NULL, NULL, restore_monitor, (LPARAM)device);
         if (!IsWindowVisible(shell.hwnd)) {
@@ -266,6 +274,9 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         FillRect((HDC)wp, &r, GetStockObject(DC_BRUSH));
         return TRUE;
     }
+    case WM_APP + 3:
+        if (!closing) shell.notify(shell.context, "drain", NULL, NULL);
+        return 0;
     case WEB_MESSAGE:
         if (!closing) dispatch_browser_message();
         return 0;
@@ -315,6 +326,7 @@ static int forward_paths(LPCWSTR paths) {
 int32_t jnl_run(int32_t mode, int32_t devtools, LPCWSTR output, LPCWSTR paths, void *context, JNLNotify notify) {
     shell = (JNLShell){.mode = mode, .devtools = devtools, .scale = 100, .output = output,
                     .context = context, .notify = notify};
+    isolated = GetEnvironmentVariableW(L"JNL_DEFAULTS_SUITE", NULL, 0) > 1;
     HANDLE mutex = NULL;
     if (!mode) {
         mutex = CreateMutexW(NULL, FALSE, L"Local\\" CLASS_NAME);
@@ -324,7 +336,7 @@ int32_t jnl_run(int32_t mode, int32_t devtools, LPCWSTR output, LPCWSTR paths, v
             CloseHandle(mutex);
             return status;
         }
-        shell.theme.mode = setting(SETTINGS, L"Theme", 0);
+        shell.theme.mode = isolated ? 0 : setting(SETTINGS, L"Theme", 0);
     }
     HRESULT hr = OleInitialize(NULL);
     if (FAILED(hr)) { fail(localized(IDS_COM), hr); return 1; }

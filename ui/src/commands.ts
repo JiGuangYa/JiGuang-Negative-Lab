@@ -5,6 +5,7 @@ import {
   command,
   sheet,
   confirmAction,
+  studioPrompt,
   adjust,
   current,
   currentRoll,
@@ -322,7 +323,7 @@ export function rollAction(name: string, r: FilmRoll) {
       exportSetup(r.assets)
       break
     case 'library.rename':
-      confirmAction(t(name), (v) => update('rename', v), undefined, r.name)
+      studioPrompt(t(name), (v) => update('rename', v), undefined, r.name)
       break
     case 'library.relink':
       pick('folder', (v) => update('relink', v))
@@ -333,14 +334,14 @@ export function rollAction(name: string, r: FilmRoll) {
       break
     }
     case 'library.remove':
-      confirmAction(t(name), () => update('remove'), t('removeRoll', r.name))
+      studioPrompt(t(name), () => update('remove'), t('removeRoll', r.name))
       break
     case 'inspector.frame.flat':
     case 'inspector.frame.replace':
       pick('flat', (v) => update('flat', v))
       break
     case 'inspector.frame.remove':
-      confirmAction(t(name), () => update('clear'), t('safe'))
+      studioPrompt(t(name), () => update('clear'), t('safe'))
       break
   }
 }
@@ -455,7 +456,7 @@ export function execute(name: string, keyboard = false) {
     case 'contact.restore':
       return simple('restore')
     case 'library.empty':
-      return confirmAction(t(name), () => simple('empty'), t('safe'))
+      return studioPrompt(t(name), () => simple('empty'), t('safe'))
     case 'library.relink':
       return rollAction(name, currentRoll(s)!)
     case 'edit.finish':
@@ -498,7 +499,7 @@ export function execute(name: string, keyboard = false) {
     case 'preview.detail':
       return ui({ zoomRequest: { type: 'actual' } })
     case 'preset.save':
-      return confirmAction(
+      return studioPrompt(
         t(name),
         (v) => command({ type: 'preset', action: 'save', name: v }),
         t('presetHint'),
@@ -509,7 +510,7 @@ export function execute(name: string, keyboard = false) {
     case 'preset.import':
       return pick('preset', (v) => command({ type: 'preset', action: 'import', name: v }))
     case 'preset.rename':
-      return confirmAction(
+      return studioPrompt(
         t(name),
         (v) => command({ type: 'preset', action: 'rename', id: preset?.id, name: v }),
         undefined,
@@ -517,7 +518,7 @@ export function execute(name: string, keyboard = false) {
       )
     case 'preset.update':
     case 'preset.delete':
-      return confirmAction(
+      return (name === 'preset.update' ? confirmAction : studioPrompt)(
         t(name),
         () =>
           command({ type: 'preset', action: name === 'preset.update' ? 'update' : 'delete', id: preset?.id }),
@@ -562,7 +563,7 @@ export function execute(name: string, keyboard = false) {
     case 'inspector.frame.reset':
       return adjust({ straightenDegrees: 0, keystoneHorizontal: 0, keystoneVertical: 0 })
     case 'inspector.frame.split':
-      return sheet('split')
+      return state.enabledCommands ? void command({ type: 'analyzeStrip' }) : sheet('split')
     case 'heal.brush':
       return tool('healSpots', 'local')
     case 'heal.detect':

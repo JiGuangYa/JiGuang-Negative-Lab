@@ -1,0 +1,275 @@
+import Foundation
+import Observation
+import JNLCore
+import JNLStudio
+import JNLRender
+
+private struct Request: Decodable {
+    let v: Int
+    let id: String
+    let kind: String
+    let method: String
+}
+
+struct Arguments<T: Decodable>: Decodable {
+    let params: T
+}
+
+private struct Response<T: Encodable>: Encodable {
+    let v = bridgeVersion
+    let kind = "response"
+    let id: String
+    let ok = true
+    let result: T
+}
+
+private struct Failure: Encodable {
+    let v = bridgeVersion
+    let kind = "response"
+    let id: String
+    let ok = false
+    let error: StudioError
+}
+
+private struct Message<T: Encodable>: Encodable {
+    let v = bridgeVersion
+    let kind = "event"
+    let event: Event
+    let payload: T
+}
+
+@MainActor
+package final class StudioBridge {
+    package let store: LibraryStore
+    let platform: WebPlatform
+    let history = StudioUndoHistory()
+    let hello: Hello
+    var revision = 0
+    var saveFailed = false
+    var update: UpdateStatus = .idle
+    var checkUpdates: (() async throws -> UpdateStatus)?
+    private let post: (Data) -> Void
+    private let sendPixels: (PixelRequest, RenderedPixels) throws -> Void
+    private var frames: [String: (UUID, Int, Task<Void, Never>)] = [:]
+    private var newest: [String: Int] = [:]
+    private var pendingState: Task<Void, Never>?
+    private var subscribed = false
+    private var previousBatch = BatchOperationState.idle
+    private var lastStatus = ""
+    private var generation = 0
+    private let encoder = JSONEncoder()
+
+    package init(platform: WebPlatform, version: String, runtime: String = "", sharedBuffers: Bool = false,
+                 makeEngine: () -> any StudioImageEngine, post: @escaping (Data) -> Void,
+                 pixels: @escaping (PixelRequest, RenderedPixels) throws -> Void) {
+        self.platform = platform
+        self.post = post
+        sendPixels = pixels
+        let parts = version.split(separator: ".")
+        hello = .init(version: parts.prefix(3).joined(separator: "."),
+                      build: parts.count > 3 ? Int(parts.last!) ?? 0 : 0, bridgeVersion: bridgeVersion,
+                      webView2: runtime, capabilities: .init(studio: true, sharedBuffers: sharedBuffers, pixelURL: !runtime.isEmpty))
+        store = LibraryStore(platform: platform, makeEngine: makeEngine)
+        store.undoManager = history
+        store.previewDebounce = .milliseconds(65)
+        store.showHistogram = platform.defaults.object(forKey: "JNLShowHistogram") as? Bool ?? true
+        store.exportDestinationFolder = store.storage.exportDestination ?? store.exportDestinationFolder
+        platform.present = { [weak self] in self?.emit(.prompt, $0) }
+        platform.report = { [weak self] in self?.emit(.error, Self.failure($0)) }
+    }
+
+    package func disconnect() {
+        generation &+= 1
+        subscribed = false
+        pendingState?.cancel()
+        pendingState = nil
+        for (_, _, task) in frames.values { task.cancel() }
+        frames.removeAll()
+        newest.removeAll()
+        platform.cancelPrompts()
+    }
+
+    private static func failure(_ error: Error) -> StudioError {
+        if let known = error as? StudioError { return known }
+        if error is DecodingError { return .init(code: "invalid_params", message: String(describing: error)) }
+        if error is CancellationError { return .init(code: "cancelled", message: "Superseded request.") }
+        if error is RenderError { return .init(code: "render_failed", message: String(describing: error)) }
+        return .init(code: "studio_error", message: error.localizedDescription)
+    }
+
+    private func transmit(_ object: some Encodable) {
+        do { post(try encoder.encode(object)) }
+        catch {
+            // Even a corrupt catalog value must not strand a pending RPC.
+            let data = Data(#"{"v":1,"kind":"event","event":"studio.error","payload":{"code":"encode","message":"Invalid Studio response."}}"#.utf8)
+            post(data)
+        }
+    }
+
+    private func emit(_ event: Event, _ value: some Encodable) {
+        transmit(Message(event: event, payload: value))
+    }
+
+    private func trackedSnapshot() -> StudioState {
+        revision += 1
+        return withObservationTracking {
+            _ = store.statusMessage
+            _ = store.showingError
+            return snapshot()
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.invalidate() }
+        }
+    }
+
+    func invalidate() {
+        guard subscribed, pendingState == nil else { return }
+        pendingState = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(17))
+            guard let self, !Task.isCancelled else { return }
+            pendingState = nil
+            publish()
+        }
+    }
+
+    private func publish() {
+        let error = store.showingError
+        store.showingError = nil
+        let state = trackedSnapshot()
+        if previousBatch != store.batchState {
+            previousBatch = store.batchState
+            if previousBatch.isRunning { emit(.progress, previousBatch) }
+        }
+        emit(.state, state)
+        if let error { emit(.error, StudioError(code: "studio_error", message: error)) }
+        let status = store.statusMessage
+        if !status.isEmpty, status != lastStatus {
+            lastStatus = status
+            emit(.notice, Notice(message: status))
+        }
+    }
+
+    /// Always schedule input on the Studio executor. Never hold a transport
+    /// lock across an await: respond, cancel and native close can arrive while
+    /// another request is waiting for a sheet or a raster.
+    package func receive(_ data: Data) async {
+        let session = generation
+        var id = ""
+        do {
+            let request = try JSONDecoder().decode(Request.self, from: data)
+            id = request.id
+            guard let uuid = UUID(uuidString: id), request.kind == "request" else { throw StudioError.invalid }
+            guard request.v == bridgeVersion else { throw StudioError(code: "unsupported_version", message: "Expected bridge version 1.") }
+            guard let method = Method(rawValue: request.method) else {
+                throw StudioError(code: "method_not_found", message: "Unknown Studio method.")
+            }
+            func params<T: Decodable>(_ type: T.Type) throws -> T {
+                try JSONDecoder().decode(Arguments<T>.self, from: data).params
+            }
+            func reply<T: Encodable>(_ value: T) throws {
+                if session == generation { post(try encoder.encode(Response(id: id, result: value))) }
+            }
+            switch method {
+            case .hello: return try reply(hello)
+            case .state:
+                await store.startup?.value
+                guard session == generation else { return }
+                subscribed = true
+                lastStatus = store.statusMessage
+                try reply(trackedSnapshot())
+                if store.showingError != nil { invalidate() }
+                return
+            case .respond: try platform.respond(params(Answer.self))
+            case .close:
+                if let prompt = store.terminationPrompt() {
+                    saveFailed = prompt.kind == .quitWithoutSaving
+                    invalidate()
+                    let result = await withCheckedContinuation { continuation in
+                        platform.prompt(prompt) { continuation.resume(returning: $0 != nil) }
+                    }
+                    return try reply(result)
+                }
+                return try reply(true)
+            case .cancel:
+                let target = try params(Cancel.self).id
+                if let key = frames.first(where: { $0.value.0 == target })?.key { frames.removeValue(forKey: key)?.2.cancel() }
+            case .command:
+                guard subscribed else { throw StudioError.invalid }
+                try await execute(params(CommandHeader.self).type, data: data)
+            case .preview:
+                let p = try params(PixelRequest.self)
+                guard p.revision > (newest[p.purpose] ?? -1), (1...65536).contains(p.maxDimension),
+                      (1...120).contains(p.purpose.count) else { throw StudioError.invalid }
+                newest[p.purpose] = p.revision
+                frames[p.purpose]?.2.cancel()
+                let frame = Task { [weak self] in
+                    guard let self else { return }
+                    defer { if frames[p.purpose]?.0 == uuid { frames[p.purpose] = nil } }
+                    do {
+                        let image = try await pixels(p)
+                        try Task.checkCancellation()
+                        guard frames[p.purpose]?.0 == uuid, let raster = image.storage as? RenderedPixels
+                        else { throw CancellationError() }
+                        try sendPixels(p, raster)
+                        try reply(nil as Bool?)
+                    } catch {
+                        if session == generation { transmit(Failure(id: request.id, error: Self.failure(error))) }
+                    }
+                }
+                frames[p.purpose] = (uuid, p.revision, frame)
+                return
+            }
+            try reply(nil as Bool?)
+        } catch {
+            if session == generation { transmit(Failure(id: id, error: Self.failure(error))) }
+        }
+    }
+
+    private func pixels(_ p: PixelRequest) async throws -> StudioImage {
+        guard var asset = store.asset(id: p.assetID) else { throw StudioError.invalid }
+        if p.purpose.hasPrefix("split"), let draft = store.filmStripSplitDraft,
+           draft.sourceAssetID == p.assetID { return draft.previewImage }
+        let thumbnail = p.purpose.hasPrefix("thumb")
+        if thumbnail, !p.original, store.thumbnailIsCurrent(for: asset), let image = store.thumbnails[asset.id] {
+            return image
+        }
+        if p.original {
+            asset.adjustments = .neutral
+            asset.isConverted = false
+        }
+        // The editable SVG runs in scan coordinates. During spatial editing
+        // the canvas owns orientation and clipping so its handles stay aligned.
+        let overlay = p.editing != nil
+        if overlay {
+            asset.adjustments.rotationQuarterTurns = nil
+            asset.adjustments.isHorizontallyFlipped = nil
+            asset.adjustments.straightenDegrees = nil
+            asset.adjustments.keystoneHorizontal = nil
+            asset.adjustments.keystoneVertical = nil
+            asset.adjustments.crop = nil
+            asset.adjustments.preserveSprockets = true
+        }
+        let look = store.colorLook(for: asset)
+        let flat = p.original ? nil : store.flatFieldProfile(for: asset)
+        let reference = store.renderedRollDensityReference(for: asset)
+        if let region = p.region {
+            guard region.width > 0, region.height > 0 else { throw StudioError.invalid }
+            let rect = CGRect(origin: .init(x: CGFloat(region.x), y: CGFloat(1 - region.y - region.height)),
+                              size: .init(width: CGFloat(region.width), height: CGFloat(region.height)))
+            let tile = try await store.detailPipeline.detailRegion(for: asset, colorLook: look, flatFieldProfile: flat,
+                rollDensityReference: reference, maxDimension: CGFloat(p.maxDimension), rect: rect, allowFallback: false)
+            guard tile.sourceIdentity == PreviewSourceIdentity(asset),
+                  store.previewAnalysisSource.map({ $0 == tile.sourceIdentity }) ?? true else { throw CancellationError() }
+            return tile.image
+        }
+        if p.purpose == "preview", p.draft != true, !p.original, !overlay, asset.id == store.selectedAssetID {
+            await store.awaitPreview()
+            try Task.checkCancellation()
+            if store.previewAssetID == asset.id, !store.renderedPreviewGeometry.isOriginal,
+               !store.isEditingFilmAperture, !store.renderedPreviewGeometry.isCropFrame,
+               let image = store.previewImage { return image }
+        }
+        let edge = p.draft == true ? 320 : min(thumbnail ? 240 : 3600, p.maxDimension)
+        return try await store.pipeline.thumbnail(for: asset, colorLook: look, flatFieldProfile: flat,
+                                                   rollDensityReference: reference, maxDimension: CGFloat(edge))
+    }
+}

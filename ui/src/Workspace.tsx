@@ -74,7 +74,9 @@ function CommandMenu({ name, point, close }: { name: string; point: Position; cl
 }
 export function quit() {
   const end = () => void client.invoke('host.close', {}).catch(fail)
-  if (get().state.protection) confirmAction(t('shell.quit'), end, t('unsaved'))
+  if (get().state.enabledCommands) {
+    void client.invoke('studio.close', {}).then(ok => { if (ok) end() }).catch(fail)
+  } else if (get().state.protection) confirmAction(t('shell.quit'), end, t('unsaved'))
   else end()
 }
 function Toolbar() {

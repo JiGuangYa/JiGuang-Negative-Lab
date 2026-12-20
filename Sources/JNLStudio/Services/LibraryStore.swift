@@ -429,6 +429,15 @@ package final class LibraryStore {
     package static let exportFolderDefaultsKey = "JNLExportFolder"
     package static let pasteGroupsDefaultsKey = "JNLPasteGroups"
 
+    @ObservationIgnored package private(set) var startup: Task<Void, Never>?
+    @ObservationIgnored package var previewDebounce: Duration = .milliseconds(110)
+
+    /// A transport can await the store's existing render instead of duplicating
+    /// development, analysis and thumbnail generation for the same edit.
+    package func awaitPreview() async {
+        while let task = previewTask, !Task.isCancelled { await task.value }
+    }
+
     package init(platform: any StudioPlatformServices, makeEngine: () -> any StudioImageEngine) {
         self.platform = platform
         pipeline = makeEngine()
@@ -457,7 +466,7 @@ package final class LibraryStore {
             self?.updateDockBadge()
         }
         platform.observeSourceChanges { [weak self] in self?.refreshSourceAvailability() }
-        Task { await bootstrap() }
+        startup = Task { [weak self] in await self?.bootstrap() }
     }
 
     package var selectedRoll: FilmRoll? {
@@ -1874,7 +1883,7 @@ package final class LibraryStore {
     package func schedulePreviewRender() {
         pendingThumbnailID = selectedAssetID
         saveLibrary()
-        enqueuePreview(delay: .milliseconds(110))
+        enqueuePreview(delay: previewDebounce)
     }
 
     package func cacheThumbnail(_ image: StudioImage, for asset: FilmAsset, fallback: Bool = false) {

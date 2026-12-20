@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { FilmStripFrame, FilmStripTemplate, NormalizedPoint } from './bridge/generated/studio'
-import { get, useUI, command, sheet, confirmAction, current } from './store'
-import { equalFrames } from './bridge/generated/helpers'
+import { get, useUI, command, sheet, studioPrompt, current } from './store'
+import { equalFrames } from './bridge/helpers'
 import { ranges } from './bridge/generated/spec'
 import { at, Handles, resized, type Edge } from './Geometry'
 import { B, Pick, Sheet, Slider, clamp, Badge } from './design/Controls'
@@ -80,11 +80,11 @@ export function Split() {
     }
   }
   function create() {
-    void command({ type: 'split', ids, frames })
+    void command({ type: 'split', ids, axis, frames })
     sheet()
   }
   const submit = () =>
-    replacing ? confirmAction(t('split.replace'), create, t('replaceCount', replacing)) : create()
+    replacing && !state.state.enabledCommands ? studioPrompt(t('split.replace'), create, t('replaceCount', replacing)) : create()
   return (
     <Sheet
       width={1080}
@@ -215,7 +215,7 @@ export function Split() {
             <B
               data-feature="split.save"
               onClick={() =>
-                confirmAction(
+                studioPrompt(
                   t('split.save'),
                   (name) => command({ type: 'template', action: 'save', name, layout: { axis, frames } }),
                   undefined,
@@ -227,7 +227,7 @@ export function Split() {
               data-feature="split.delete"
               disabled={!custom}
               onClick={() =>
-                confirmAction(t('split.delete'), () => {
+                studioPrompt(t('split.delete'), () => {
                   void command({ type: 'template', action: 'delete', id: template })
                   choose('')
                 })

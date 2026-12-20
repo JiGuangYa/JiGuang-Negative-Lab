@@ -25,7 +25,7 @@ import {
 } from './library'
 import type { Transport, Receive } from '../bridge/client'
 import { t } from '../i18n'
-import { filename, spot } from '../bridge/generated/helpers'
+import { filename, spot } from '../bridge/helpers'
 
 type Snapshot = Pick<
   StudioState,
@@ -69,7 +69,7 @@ export function mock(q: URLSearchParams): Transport {
   const notice = (message: string) =>
     receive({ v: 1, kind: 'event', event: 'studio.notice', payload: { message } })
   function publish(next: StudioState, refresh = false) {
-    state = refresh ? browse(next) : next
+    state = { ...(refresh ? browse(next) : next), revision: state.revision + 1 }
     receive({ v: 1, kind: 'event', event: 'studio.state', payload: state })
   }
   const patch = (p: Partial<StudioState>) => publish({ ...state, ...p })
@@ -642,6 +642,7 @@ export function mock(q: URLSearchParams): Transport {
           ]
         else s.filmStripTemplates = s.filmStripTemplates.filter((temp) => temp.id !== c.id)
         break
+      case 'analyzeStrip': return patch({ stripReady: focus })
       case 'split': {
         const ids: string[] = []
         s.metadata = { ...s.metadata }
@@ -835,6 +836,8 @@ export function mock(q: URLSearchParams): Transport {
             break
           case 'host.setTheme':
             break
+          case 'studio.respond': break
+          case 'studio.close': result = true; break
           case 'studio.state':
             result = state
             break
