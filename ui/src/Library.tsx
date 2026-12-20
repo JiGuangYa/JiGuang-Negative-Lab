@@ -323,6 +323,9 @@ export function Contact({ strip = false }: { strip?: boolean }) {
     if (index < 0) return
     const pos = Math.floor(index / cols) * step,
       view = strip ? size.width : size.height
+    // The very first ResizeObserver callback supplies the actual width.
+    // Scrolling a zero-width strip would hide the preceding selection.
+    if (!view) return
     if (pos < el[direction]) el[direction] = pos
     else if (pos + step > el[direction] + view) el[direction] = pos + step - view
   }, [focus, ids, cols, step, direction, size, strip, ref])

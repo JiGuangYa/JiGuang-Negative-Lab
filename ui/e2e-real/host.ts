@@ -90,6 +90,8 @@ export async function run(
       JNL_E2E_PORT: String(port),
       JNL_E2E_PICKERS: JSON.stringify({
         import: imports,
+        preset: [[join(root, 'portable.jnlpreset.json')]],
+        savePreset: [[join(root, 'portable.jnlpreset.json')]],
         cube: [[join(root, 'proof.cube')]],
         flat: [[join(root, existsSync(join(root, 'flat.tif')) ? 'flat.tif' : 'light.bmp')]],
         folder: [[join(root, 'exports')]],
@@ -136,6 +138,7 @@ export async function run(
     const coverage = process.env.JNL_FEATURE_COVERAGE === '1'
     if (coverage || provider === 'updates') {
       const observe = () => {
+        if (window.observedFeatures) return
         const seen = (window.observedFeatures = new Set<string>())
         const visit = (el: Element) => {
           const feature = el.getAttribute('data-feature')
@@ -159,7 +162,11 @@ export async function run(
         })
       }
       await page.addInitScript(observe)
-      if (windows) await page.evaluate(observe)
+      if (windows) {
+        // CDP can attach to about:blank just before the native navigation.
+        await page.waitForURL('https://app.jnl.local/**', { waitUntil: 'domcontentloaded' })
+        await page.evaluate(observe)
+      }
     }
     if (!windows) await page.goto('http://127.0.0.1:4297/?port=' + port)
     await expect(feature(page, 'workspace.search')).toBeVisible()
