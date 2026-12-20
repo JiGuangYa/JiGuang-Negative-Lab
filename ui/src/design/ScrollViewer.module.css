@@ -1,0 +1,62 @@
+.viewer {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  display: flex;
+}
+.viewport {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: none;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+}
+.viewer[data-horizontal='true'] .viewport > div {
+  height: 100%;
+}
+.thumb {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 12px;
+  touch-action: none;
+}
+.thumb::before {
+  content: '';
+  position: absolute;
+  inset: 2px 3px;
+  background: var(--track-rest);
+  border-radius: 8px;
+  transform: scaleX(0.42);
+  transition:
+    transform var(--fast) var(--enter),
+    background var(--fast);
+}
+.viewer[data-horizontal='true'] .thumb {
+  top: auto;
+  bottom: 0;
+  right: auto;
+  left: 0;
+  height: 12px;
+}
+.viewer[data-horizontal='true'] .thumb::before {
+  transform: scaleY(0.42);
+  inset: 3px 2px;
+}
+.viewer .thumb:is(:hover, :active)::before,
+.viewer[data-horizontal='true'] .thumb:is(:hover, :active)::before {
+  transform: none;
+  background: var(--dim);
+}
+@media (forced-colors: active) {
+  .viewport {
+    scrollbar-width: auto;
+  }
+  .thumb {
+    display: none;
+  }
+}

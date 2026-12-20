@@ -241,11 +241,10 @@ static void configure_caption(void) {
     LRESULT hit = 0;
     LPARAM center = MAKELPARAM(r.right - MulDiv(76,dpi,96), r.top + MulDiv(18,dpi,96));
     DwmDefWindowProc(w, WM_NCHITTEST, 0, center, &hit);
-    // On an inactive HWND DWM may expose button bounds before it handles
-    // the first hit. Keep the native buttons as long as they are present.
+    // Never leave a custom caption in place without a native Snap target.
     RECT buttons = {0};
-    HRESULT bounds = DwmGetWindowAttribute(w, DWMWA_CAPTION_BUTTON_BOUNDS, &buttons, sizeof(buttons));
-    if (hit != HTMAXBUTTON && (FAILED(bounds) || IsRectEmpty(&buttons))) {
+    DwmGetWindowAttribute(w, DWMWA_CAPTION_BUTTON_BOUNDS, &buttons, sizeof(buttons));
+    if (hit != HTMAXBUTTON) {
         shell.overlay = FALSE;
         SetWindowPos(w, NULL, 0, 0, 0, 0, flags);
         apply_theme();
@@ -371,17 +370,25 @@ static HRESULT configure(void) {
     WCHAR script[4096];
     wcscpy_s(script, ARRAYSIZE(script), hooks);
     if (shell.overlay) {
-        // The shared feature marker is stable across CSS module hashes.
+        // WebView2 tracks the monitor in production. During scale review
+        // reserve the physical DWM targets even at a smaller web pixel ratio.
+        if (shell.review) {
+            WCHAR reserve[200];
+            swprintf(reserve, ARRAYSIZE(reserve),
+                L"addEventListener('DOMContentLoaded',()=>document.documentElement.style.setProperty('--caption-width','%dpx'));",
+                MulDiv(14800, GetDpiForWindow(shell.hwnd), 96 * shell.scale));
+            wcscat_s(script, ARRAYSIZE(script), reserve);
+        }
         // The padding is in DIPs. CSS drag regions leave menus and actions live.
         wcscat_s(script, ARRAYSIZE(script),
             L"if(window===top) addEventListener('DOMContentLoaded',()=>{"
             L"const s=document.createElement('style');"
             L"s.textContent='[data-jnl-titlebar]{"
-            L"app-region:drag;padding-right:var(--jnl-caption-inset,144px);min-height:32px}"
+            L"app-region:drag;padding-right:var(--jnl-caption-inset,var(--caption-width,148px));min-height:32px}"
             L"[data-jnl-titlebar] :is(button,nav,label,input,select,a,[role=button]){app-region:no-drag}';"
             L"document.head.append(s);"
             L"chrome.webview.addEventListener('message',({data:d})=>{if(d.event==='host.themeChanged')"
-            L"document.documentElement.style.setProperty('--jnl-caption-inset',d.payload.fullscreen?'0px':'144px')})"
+            L"document.documentElement.style.setProperty('--jnl-caption-inset',d.payload.fullscreen?'0px':'')})"
             L"});");
     } else if (workspace) {
         // The standard caption already shows the app icon and title.

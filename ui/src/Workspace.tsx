@@ -1,5 +1,13 @@
 import { useEffect, useState, useRef, type ReactNode } from 'react'
 import {
+  PanelLeft20Filled,
+  PanelRight20Filled,
+  PanelBottom20Filled,
+  DarkTheme20Filled,
+  WindowConsole20Regular,
+  Info20Filled,
+  Warning20Filled,
+  ArrowSync20Regular,
   PanelLeft20Regular,
   PanelRight20Regular,
   PanelBottom20Regular,
@@ -110,9 +118,8 @@ function Toolbar() {
   }, [pending, failed, protection, paused, jobs.length])
   return (
     <header className={s.title}>
-      <div className="row" data-jnl-titlebar="">
-        <img width="28" height="28" src="./icon.png" alt="" />
-        <strong>{t('app')}</strong>
+      <div className={'row ' + s.bar} data-jnl-titlebar="">
+        <img width="16" height="16" src="./icon.png" alt="" title={t('app')} />
         <nav className="row" data-feature="shell.menu" aria-label={t('shell.menu')}>
           {Object.keys(menuGroups).map((name) => (
             <B
@@ -124,19 +131,19 @@ function Toolbar() {
             />
           ))}
         </nav>
-        <div className="grow" />
-        <B className="ghost" onClick={() => sheet('palette')}>
-          {t('palette')} <kbd>{keyTitle('Ctrl+k')}</kbd>
-        </B>
-      </div>
-      <div className={'row ' + s.bar}>
-        <Action data-feature="shell.sidebar" icon={<PanelLeft20Regular />} active={sidebar} />
+        <i />
+        <Action
+          data-feature="shell.sidebar"
+          icon={sidebar ? <PanelLeft20Filled /> : <PanelLeft20Regular />}
+          active={sidebar}
+        />
         <Action data-feature="shell.import" className="ghost" icon={<ImageAdd20Regular />}>
-          {t('shell.import')}
+          <span>{t('shell.import')}</span>
         </Action>
         <i />
         <Action data-feature="edit.undo" icon={<ArrowUndo20Regular />} />
         <Action data-feature="edit.redo" icon={<ArrowRedo20Regular />} />
+        <span className={'grow ' + s.drag} />
         <label className={s.search}>
           <Search20Regular />
           <input
@@ -148,9 +155,16 @@ function Toolbar() {
             onChange={(e) => command({ type: 'browse', values: { searchText: e.target.value } })}
           />
         </label>
+        <B
+          label={t('palette')}
+          title={t('palette') + '  ' + keyTitle('Ctrl+k')}
+          icon={<WindowConsole20Regular />}
+          onClick={() => sheet('palette')}
+        />
+        <span className="grow" />
         <div className={s.convert}>
           <Action data-feature="edit.convert" icon={<Wand20Regular />}>
-            {t('edit.convert')}
+            <span>{t('edit.convert')}</span>
           </Action>
           <B
             label={t('edit.batch')}
@@ -158,9 +172,17 @@ function Toolbar() {
             onClick={(e) => open({ name: 'develop', point: below(e.currentTarget) })}
           />
         </div>
-        <Action data-feature="preview.compare" icon={<DarkTheme20Regular />} active={compare} />
-        <span className="grow" />
-        <Action data-feature="shell.filmstrip" icon={<PanelBottom20Regular />} active={strip} />
+        <Action
+          data-feature="preview.compare"
+          icon={compare ? <DarkTheme20Filled /> : <DarkTheme20Regular />}
+          active={compare}
+        />
+        <i />
+        <Action
+          data-feature="shell.filmstrip"
+          icon={strip ? <PanelBottom20Filled /> : <PanelBottom20Regular />}
+          active={strip}
+        />
         <span data-feature="shell.badge" className={s.badge}>
           <Action data-feature="queue.show" icon={<Layer20Regular />} />
           {failed + pending > 0 && (
@@ -170,10 +192,14 @@ function Toolbar() {
           )}
         </span>
         <Action data-feature="export.setup" primary icon={<ArrowExport20Regular />}>
-          {t('export')}
+          <span>{t('export')}</span>
         </Action>
         <i />
-        <Action data-feature="shell.inspector" active={inspector} icon={<PanelRight20Regular />} />
+        <Action
+          data-feature="shell.inspector"
+          active={inspector}
+          icon={inspector ? <PanelRight20Filled /> : <PanelRight20Regular />}
+        />
       </div>
       {menu && <CommandMenu {...menu} close={() => open(undefined)} />}
     </header>
@@ -189,13 +215,15 @@ function Notices() {
   return (
     <>
       {state.protection && (
-        <div className={s.notice} data-feature="protection.readonly">
+        <div role="alert" className={s.notice} data-feature="protection.readonly">
+          <Warning20Filled className="warn" />
           <span className="warn">{t(state.protection)}</span>
           {can('protection.recover') && <Action data-feature="protection.recover" />}
         </div>
       )}
       {state.backupWarning && (
-        <div className={s.notice} data-feature="protection.warning">
+        <div role="status" className={s.notice} data-feature="protection.warning">
+          <Info20Filled className="accent" />
           {t('protection.warning')}
           <B
             icon={<Dismiss20Regular />}
@@ -205,7 +233,8 @@ function Notices() {
         </div>
       )}
       {!hidden && state.update !== 'idle' && (
-        <div className={s.notice}>
+        <div role="status" className={s.notice}>
+          <ArrowSync20Regular className="accent" />
           {state.update === 'ready' ? (
             <>
               <strong data-feature="update.ready">{t('update.ready', state.availableVersion)}</strong>
@@ -313,6 +342,12 @@ export function Workspace() {
     <div
       className={s.root}
       data-feature="shell.open"
+      onContextMenu={(e) => {
+        if (!(e.target instanceof HTMLInputElement)) e.preventDefault()
+      }}
+      onDragStart={(e) => {
+        if (!(e.target instanceof HTMLInputElement)) e.preventDefault()
+      }}
       onDragOver={(e) => {
         e.preventDefault()
         drop(true)
@@ -348,7 +383,7 @@ export function Workspace() {
       {strip && <Contact strip />}
       {dropping && <div className={'floating ' + s.drop}>{t('shell.drop')}</div>}
       {toast && (
-        <div role="status" className={'floating ' + s.toast}>
+        <div role="status" className={'acrylic ' + s.toast}>
           {toast}
         </div>
       )}

@@ -5,76 +5,80 @@
   overflow: hidden;
   min-width: 960px;
 }
+/* Tall title bar with commands, 16 DIP app icon and native caption inset.
+   https://learn.microsoft.com/windows/apps/design/basics/titlebar-design */
 .title {
-  padding: 4px 12px 8px;
-  font-size: 13px;
-}
-.title strong {
-  padding-right: 12px;
-  font-weight: 600;
-  letter-spacing: 0.05px;
-}
-.title nav {
-  gap: 0;
-}
-.title nav button {
-  padding: 2px 10px;
-  min-height: 28px;
-}
-.title kbd {
-  padding: 1px 4px;
-  border: 1px solid var(--hair);
-  border-radius: 5px;
-  font-size: 11px;
+  flex: none;
 }
 .bar {
-  margin-top: 6px;
-  gap: 6px;
+  height: 48px;
+  padding: 0 16px;
+  gap: 4px;
+  app-region: drag;
+}
+.bar :is(button, label, input, nav) {
+  app-region: no-drag;
+}
+.bar img {
+  margin-right: 8px;
+}
+.bar nav {
+  gap: 0;
+}
+.bar nav button {
+  padding: 4px 9px;
 }
 .bar i {
-  height: 18px;
+  height: 16px;
   width: 1px;
-  background: var(--hair);
-  margin: 0 6px;
+  background: var(--divider);
+  margin: 0 4px;
+  flex: none;
+}
+.bar .drag {
+  min-width: 64px;
+  height: 100%;
+}
+.bar button {
+  flex-shrink: 0;
 }
 .bar .search {
   position: relative;
-  margin: 0 clamp(8px, 2.5vw, 48px) 0 18px;
-  width: clamp(196px, 20vw, 340px);
   display: flex;
   align-items: center;
+  width: clamp(132px, 18vw, 360px);
+  min-width: 100px;
 }
-.search svg {
+.search > svg {
   position: absolute;
   left: 10px;
-  font-size: 18px;
+  font-size: 16px;
   color: var(--dim);
+  pointer-events: none;
 }
 .search input[type='search'] {
-  padding-left: 36px;
+  padding-left: 34px;
   width: 100%;
-  font-size: 13px;
-  background: var(--hover);
-}
-.search input::placeholder {
-  color: var(--dim);
 }
 .convert {
   display: flex;
 }
 .convert button:first-child {
-  border-radius: 7px 0 0 7px;
+  border-radius: 4px 0 0 4px;
 }
 .convert button:last-child {
-  border-radius: 0 7px 7px 0;
-  border: 1px solid var(--hair);
+  border-radius: 0 4px 4px 0;
+  border: 1px solid var(--stroke);
+  border-bottom-color: var(--edge);
   border-left: none;
   background: var(--raised);
-  width: 26px;
-  min-width: 24px;
+  width: 28px;
+}
+.convert button:last-child:hover {
+  background: var(--raised-hover);
 }
 .bar > button:last-of-type {
-  margin-right: 4px;
+  margin-right: 8px;
 }
 .badge {
   position: relative;
@@ -85,7 +89,7 @@
   right: -2px;
   background: var(--accent);
   color: var(--ink);
-  font-size: 10px;
+  font: var(--caption);
   line-height: 16px;
   text-align: center;
   min-width: 16px;
@@ -117,7 +121,8 @@
   flex: 1 0 290px;
 }
 .handle {
-  width: 7px;
+  width: 8px;
+  flex: none;
   cursor: col-resize;
   touch-action: none;
   position: relative;
@@ -135,14 +140,26 @@
 }
 .notice {
   display: flex;
-  gap: 16px;
+  gap: 12px;
   align-items: center;
-  justify-content: center;
-  padding: 6px 12px;
-  background: var(--hover);
-  margin: 0 8px 8px;
-  border-radius: 10px;
-  font-size: 13px;
+  padding: 8px 16px;
+  background: var(--card);
+  margin: 0 12px 8px;
+  border-radius: var(--control-radius);
+  border: 1px solid var(--hair);
+  animation: appear var(--normal) var(--enter);
+}
+.notice > svg {
+  font-size: 20px;
+}
+.notice button:last-child {
+  margin-left: auto;
+}
+.notice:has(:global(.warn)) {
+  background: color-mix(in srgb, var(--warning) 9%, var(--overlay));
+}
+.notice:has(:global(.danger)) {
+  background: color-mix(in srgb, var(--danger) 10%, var(--overlay));
 }
 .toast,
 .drop {
@@ -163,11 +180,34 @@
   font-size: 24px;
   border: 2px dashed var(--accent);
 }
-@media (max-width: 1160px) {
+@media (max-width: 1350px) {
+  .bar > button span,
+  .convert span {
+    display: none;
+  }
+  .bar > button:has(span),
+  .convert button:first-child {
+    padding-inline: 6px;
+  }
+  .bar nav button {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 1120px) {
   .bar {
-    gap: 3px;
+    gap: 2px;
+    padding-left: 8px;
+  }
+  .bar .drag {
+    min-width: 36px;
+  }
+  .bar i {
+    display: none;
+  }
+  .bar nav button {
+    padding-inline: 4px;
   }
   .bar .search {
-    margin: 0 8px;
+    min-width: 64px;
   }
 }

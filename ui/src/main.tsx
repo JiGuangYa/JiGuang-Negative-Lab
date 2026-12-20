@@ -1,7 +1,7 @@
 import './design/glass.css'
 import { readableAccent } from './design/accent'
 import { createRoot } from 'react-dom/client'
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 import { Workspace, quit } from './Workspace'
 import { language, t } from './i18n'
 import { command, connect, receive, useUI, fail, client } from './store'
@@ -79,7 +79,7 @@ function theme() {
 }
 function App() {
   const mode = useUI((s) => s.state.preferences.appearance)
-  useEffect(() => {
+  useLayoutEffect(() => {
     root.dataset.mode = mode
     theme()
     const mq = matchMedia('(prefers-color-scheme: dark)')

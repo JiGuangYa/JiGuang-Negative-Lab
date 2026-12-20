@@ -1,5 +1,16 @@
+import { ScrollViewer } from './design/ScrollViewer'
 import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
+  Options20Regular,
+  Options20Filled,
+  Color20Regular,
+  Color20Filled,
+  SelectObject20Regular,
+  SelectObject20Filled,
+  Crop20Regular,
+  Crop20Filled,
+  Info20Regular,
+  Info20Filled,
   ArrowCounterclockwise20Regular,
   ArrowDownload20Regular,
   ArrowUpload20Regular,
@@ -63,7 +74,7 @@ function Histogram() {
         for (let j = 0; j < arr.length; j++) ctx.lineTo(j * 4, 134 - Math.min(130, Math.sqrt(arr[j]) * 5))
         ctx.lineTo(512, 136)
         ctx.closePath()
-        ctx.fillStyle = ['#fb4758ab', '#48e28bb0', '#508bffb0'][i]
+        ctx.fillStyle = ['#fb475866', '#48e28b66', '#508bff66'][i]
         ctx.fill()
         ctx.strokeStyle = ['#ff6476', '#66dfa3', '#679afd'][i]
         ctx.stroke()
@@ -120,11 +131,18 @@ export function Inspector() {
       {a && show && !missing && <Histogram />}
       <Tabs
         label="shell.inspector"
+        icons={[
+          tab === 'develop' ? <Options20Filled /> : <Options20Regular />,
+          tab === 'color' ? <Color20Filled /> : <Color20Regular />,
+          tab === 'local' ? <SelectObject20Filled /> : <SelectObject20Regular />,
+          tab === 'frame' ? <Crop20Filled /> : <Crop20Regular />,
+          tab === 'info' ? <Info20Filled /> : <Info20Regular />,
+        ]}
         options={tabs.map((t) => 'inspector.' + t)}
         value={'inspector.' + tab}
         change={(key) => ui({ tab: key.split('.')[1] as Tab, tool: 'none' })}
       />
-      <div className={s.scroll} ref={ref}>
+      <ScrollViewer className={s.scroll} viewport={ref}>
         {!a ? (
           <p>{t('preview.select')}</p>
         ) : (
@@ -132,7 +150,7 @@ export function Inspector() {
             {multi && <p data-feature="inspector.multi">{t('inspector.multi')}</p>}
             {trash && <p data-feature="inspector.trash">{t('inspector.trash')}</p>}
             {missing && <Action data-feature="library.relink" />}
-            <fieldset disabled={(busy || missing || trash) && tab !== 'info'}>
+            <fieldset key={tab} disabled={(busy || missing || trash) && tab !== 'info'}>
               {tab === 'develop' ? (
                 <Develop a={a} />
               ) : tab === 'color' ? (
@@ -147,7 +165,7 @@ export function Inspector() {
             </fieldset>
           </>
         )}
-      </div>
+      </ScrollViewer>
     </aside>
   )
 }
