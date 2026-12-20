@@ -10,9 +10,11 @@ typedef struct {
     uint32_t nativeWidth, nativeHeight, width, height, orientation, infrared;
     char make[256], model[256], lens[256], serial[256], lensSerial[256], date[64];
     double focal, aperture, shutter, iso;
+    char rating[16], label[64];
     void *handle;
 } JNLScan;
 
+void jnl_exif(const uint16_t *path, JNLScan *scan);
 int32_t jnl_scan_open(const uint16_t *path, uint32_t limit, JNLScan *scan);
 int32_t jnl_scan_read(JNLScan *scan, float *pixels, float *infrared);
 void jnl_scan_close(JNLScan *scan);

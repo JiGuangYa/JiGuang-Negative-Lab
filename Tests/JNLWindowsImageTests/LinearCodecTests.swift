@@ -1,3 +1,4 @@
+import CJNLWindowsImage
 import Foundation
 import JNLCore
 import JNLRender
@@ -28,6 +29,15 @@ struct LinearCodecTests {
             #expect(written)
             let packet = try Data(contentsOf: url)
             #expect(packet.range(of: Data("玻璃 &amp; &lt;film&gt;".utf8)) != nil)
+            if ext != "png" {
+                var scan = JNLScan()
+                defer { jnl_scan_close(&scan) }
+                let status = url.path.withCString(encodedAs: UTF16.self) { jnl_scan_open($0, 0, &scan) }
+                #expect(status == 0)
+                let rating = withUnsafeBytes(of: scan.rating) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+                let label = withUnsafeBytes(of: scan.label) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+                #expect(rating == "4" && label == "Red", "WIC XMP \(ext) \(rating) \(label)")
+            }
             let (decoded, tags) = try WindowsImageDecoder.decode(url: url, maxDimension: nil)
             #expect(tags == (try WindowsImageDecoder.metadata(for: url)))
             #expect(decoded.width == 307 && decoded.height == 193)

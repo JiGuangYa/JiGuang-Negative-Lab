@@ -58,6 +58,9 @@ int32_t jnl_raw_open(const uint16_t *path, uint32_t limit, JNLScan *s) {
             strftime(s->date, sizeof s->date, "%Y:%m:%d %H:%M:%S", &wall);
     }
 
+#ifdef _WIN32
+    jnl_exif(path, s);
+#endif
     // LibRaw has no automatic lens profile stage. In particular it never
     // applies vignetting compensation on top of a JNL flat field.
     raw->params.user_flip = 0;

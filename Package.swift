@@ -88,7 +88,7 @@ targets.append(
 targets.append(
     .testTarget(
         name: "JNLWindowsImageTests",
-        dependencies: ["JNLCore", "JNLStudio", "JNLRender", "JNLWindowsImage"],
+        dependencies: ["JNLCore", "JNLStudio", "JNLRender", "JNLWindowsImage", "CJNLWindowsImage"],
         path: "Tests/JNLWindowsImageTests"
     )
 )

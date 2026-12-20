@@ -45,6 +45,32 @@ import UniformTypeIdentifiers
         return result
     }
 
+    // Run the same default density development after each platform decode.
+    // Average the resulting positive, not the negative, to avoid bias from
+    // the log-density curve and to keep native-resolution analysis intact.
+    static func developed(_ image: LinearImage) throws -> [SIMD4<Float>] {
+        var request = RenderRequest(source: image, target: .export(.archivalTIFF))
+        request.healInput = .raw(lensCorrection: false, preview: false)
+        request.rawSourceOrientation = .sensor
+        let curve = (0..<65536).map { RGBColor.decode(Float($0) / 65535) }
+        var result = Array(repeating: SIMD4<Float>.zero, count: 128*96)
+        try Renderer.streamExport(request) { first, band in
+            band.data.withUnsafeBytes { bytes in
+                let rgb = bytes.bindMemory(to: UInt16.self)
+                for y in 0..<band.height {
+                    let row = ((first+y+1)*96-1)/image.height
+                    for x in 0..<band.width {
+                        let i = (y*band.width+x)*4
+                        let linear = RGBColor.linearSRGB(SIMD3(curve[Int(rgb[i])], curve[Int(rgb[i+1])],
+                                                              curve[Int(rgb[i+2])]), from: .displayP3)
+                        result[row*128 + ((x+1)*128-1)/band.width] += SIMD4(linear, 1)
+                    }
+                }
+            }
+        }
+        return result.map { $0 / $0.w }
+    }
+
     static func save(_ pixels: [SIMD4<Float>], _ url: URL) throws {
         try pixels.withUnsafeBytes { try Data($0).write(to: url) }
     }
@@ -71,6 +97,7 @@ import UniformTypeIdentifiers
                 let (image, tags) = try WindowsImageDecoder.decode(url: url, maxDimension: nil)
                 print(file, tags)
                 try save(patches(image), out.appendingPathComponent(file + ".bin"))
+                try save(developed(image), out.appendingPathComponent(file + ".positive"))
                 let (draft, _) = try WindowsImageDecoder.decode(url: url, maxDimension: 800)
                 guard max(draft.width, draft.height) == 800 else { throw RenderError.invalidImage }
             }
@@ -81,6 +108,12 @@ import UniformTypeIdentifiers
             do {
                 let (image, tags) = try WindowsImageDecoder.decode(url: url, maxDimension: nil)
                 print(file, tags)
+                if !file.hasSuffix("webp") && !file.hasSuffix("avif") {
+                    guard tags.camera == "JNL Test", tags.lens == "Prime", tags.cameraSerial == "Body1",
+                          tags.lensSerial == "Lens1", tags.isoSpeed == 100, tags.focalLengthMM == 50,
+                          tags.apertureFNumber == 5.6, tags.exposureTimeSeconds == 0.008, tags.capturedAt != nil
+                    else { throw RenderError.invalidFile }
+                }
                 try save(image.pixels, out.appendingPathComponent(file + ".bin"))
                 if file.hasPrefix("ir") {
                     guard let ir = image.infrared else { throw RenderError.invalidImage }
@@ -184,7 +217,9 @@ import UniformTypeIdentifiers
                 let actual = try Data(contentsOf: path).withUnsafeBytes { Array($0.bindMemory(to: SIMD4<Float>.self)) }
                 if try !compare(file, reference, actual, raw: args[1] == "raw") { failures += 1 }
                 if args[1] == "raw" {
-                    try save(reference, dir.appendingPathComponent(file + ".ci"))
+                    let developedPath = output.appendingPathComponent(file + ".positive")
+                    let positive = try Data(contentsOf: developedPath).withUnsafeBytes { Array($0.bindMemory(to: SIMD4<Float>.self)) }
+                    if try !compare(file + " developed", developed(image), positive, raw: true) { failures += 1 }
                     print("native", image.width, image.height)
                 }
             }

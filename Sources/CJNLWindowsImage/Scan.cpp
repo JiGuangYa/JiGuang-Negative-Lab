@@ -46,6 +46,10 @@ struct Decoder {
         ComPtr<IWICMetadataQueryReader> reader;
         if (FAILED(frame->GetMetadataQueryReader(&reader))) return;
         Property tag;
+        for (auto name : {L"/xmp/xmp:Rating", L"/ifd/xmp/xmp:Rating"})
+            if (tag.get(reader.Get(), name)) tag.copy(s.rating);
+        for (auto name : {L"/xmp/xmp:Label", L"/ifd/xmp/xmp:Label"})
+            if (tag.get(reader.Get(), name)) tag.copy(s.label);
         // JPEG APP1, TIFF and HEIF place the same IFD at different roots.
         for (auto root : {L"/app1/ifd", L"/ifd", L"/heif/ifd", L"/eXIf/ifd"}) {
             auto read = [&](int id, bool exif = true) {
@@ -82,6 +86,8 @@ struct Decoder {
         if (!w || !h || w > INT_MAX / 16 || h > INT_MAX) return WINCODEC_ERR_IMAGESIZEOUTOFRANGE;
         s.orientation = 1;
         metadata(s);
+        if (container == GUID_ContainerFormatPng || container == GUID_ContainerFormatWebp)
+            jnl_exif(reinterpret_cast<const uint16_t *>(path), &s);
         CHECK(frame->GetPixelFormat(&format));
         ComPtr<IWICComponentInfo> component;
         ComPtr<IWICPixelFormatInfo2> info;
