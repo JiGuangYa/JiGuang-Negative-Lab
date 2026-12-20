@@ -277,7 +277,7 @@ export function mock(q:URLSearchParams):Transport{
     case 'studio.command':run(params as StudioCommand);break
     case 'studio.preview':render(params as PixelRequest,key);break
     case 'studio.cancel':worker?.postMessage({cancel:(params as {id:string}).id});break
-    case 'host.pick':result=({import:['Scan_001.tif','Scan_002.tif','Scan_007.tif'],folder:['D:/Studio'],flat:['Lightbox.tif'],preset:['Warm Print'],savePreset:['Preset.json'],cube:['Amber 85']} as Record<string,string[]>)[(params as {kind:string}).kind];break
+    case 'host.pick':if(q.has('pickerError'))throw Error(t('pickError'));result=({import:['Scan_001.tif','Scan_002.tif','Scan_007.tif'],folder:['D:/Studio'],flat:['Lightbox.tif'],preset:['Warm Print'],savePreset:['Preset.json'],cube:['Amber 85']} as Record<string,string[]>)[(params as {kind:string}).kind];break
     case 'host.reveal':notice(t('mockPath',(params as {url:string}).url));break
     case 'host.restart':patch({version:state.availableVersion,update:'idle'});notice(t('mockRestart'));break
     case 'host.badge':document.title='JiGuang Negative Lab'+((params as {count:number}).count?' · '+(params as {count:number}).count:'');break

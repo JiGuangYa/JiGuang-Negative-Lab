@@ -532,6 +532,7 @@
 "windows.smaller" = "缩小画笔";
 "windows.larger" = "放大画笔";
 "windows.maxDelta" = "最大";
+"windows.pickError" = "无法打开文件选取窗口";
 "windows.rating0" = "评分 0";
 "windows.rating1" = "评分 1";
 "windows.rating2" = "评分 2";

@@ -46,8 +46,8 @@ export function Slider(p:SliderProps){
 }
 export function Sheet({title,children,footer,close,width=520,'data-feature':feature,onEnter}:{title:string;children:ReactNode;footer?:ReactNode;close:()=>void;width?:number;onEnter?:()=>void}&Feature){
  const ref=useRef<HTMLDialogElement>(null)
- useLayoutEffect(()=>{const d=ref.current!;d.showModal();return ()=>d.close()},[])
- return createPortal(<dialog ref={ref} style={{width}} aria-label={title} data-feature={feature} onCancel={e=>{e.preventDefault();close()}} onKeyDown={e=>{if(e.key==='Enter'&&!e.defaultPrevented&&!['BUTTON','SELECT'].includes((e.target as HTMLElement).tagName))onEnter?.()}}>
+ useLayoutEffect(()=>{const d=ref.current!;d.showModal();d.querySelector<HTMLInputElement>('input[type=text],input[type=search]')?.focus();return ()=>d.close()},[])
+ return createPortal(<dialog ref={ref} style={{width}} aria-label={title} data-feature={feature} onCancel={e=>{e.preventDefault();close()}} onKeyDown={e=>{if(e.key==='Enter'&&!e.defaultPrevented&&!['BUTTON','SELECT'].includes((e.target as HTMLElement).tagName)){e.preventDefault();onEnter?.()}}}>
  <header><h1 className="grow">{title}</h1><B icon={<Dismiss20Regular/>} label={t('close')} onClick={close}/></header>
  <div className={s.body}>{children}</div>{footer&&<footer>{footer}</footer>}</dialog>,document.body)
 }
@@ -61,7 +61,7 @@ export function Menu({point,children,close,'data-feature':feature}:Feature&{poin
   place();el.querySelector<HTMLElement>('button:enabled,select,input')?.focus()
   const outside=(e:Event)=>{if(!el.contains(e.target as Node))close()}
   document.addEventListener('pointerdown',outside,true)
-  return ()=>{document.removeEventListener('pointerdown',outside,true);if(el.contains(document.activeElement))old?.focus()}
+  return ()=>{document.removeEventListener('pointerdown',outside,true);if(el.contains(document.activeElement))old?.focus({preventScroll:true})}
  },[point])
  return createPortal(<div data-feature={feature} className={'floating '+s.menu} ref={ref} onClick={e=>{if((e.target as Element).closest('button'))close()}} onKeyDown={e=>{
   e.stopPropagation()

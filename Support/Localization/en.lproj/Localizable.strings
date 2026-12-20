@@ -532,6 +532,7 @@
 "windows.smaller" = "Smaller brush";
 "windows.larger" = "Larger brush";
 "windows.maxDelta" = "Maximum";
+"windows.pickError" = "File picker unavailable";
 "windows.rating0" = "Rating 0";
 "windows.rating1" = "Rating 1";
 "windows.rating2" = "Rating 2";

@@ -1,3 +1,4 @@
+import './design/glass.css'
 import {createRoot} from 'react-dom/client'
 import {useEffect} from 'react'
 import {Workspace,quit} from './Workspace'
@@ -6,7 +7,6 @@ import {command,connect,receive,useUI,fail,client} from './store'
 import {Client,type Transport} from './bridge/client'
 import {socket,webview} from './bridge/transports'
 import {mock} from './mock/studio'
-import './design/glass.css'
 
 const q=new URLSearchParams(location.search),host=window.chrome?.webview,root=document.documentElement
 root.lang=language

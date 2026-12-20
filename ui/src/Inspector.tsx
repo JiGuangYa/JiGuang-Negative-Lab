@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState,type ReactNode} from 'react'
+import {useLayoutEffect,useEffect,useRef,useState,type ReactNode} from 'react'
 import {ArrowCounterclockwise20Regular,ArrowDownload20Regular,ArrowUpload20Regular,Delete20Regular,Edit20Regular,Heart20Filled,Heart20Regular,Add20Regular,FlipHorizontal20Regular,ArrowRotateClockwise20Regular,ArrowRotateCounterclockwise20Regular,DarkTheme20Regular} from '@fluentui/react-icons'
 import {language,t} from './i18n'
 import {ui,useUI,adjust,command,confirmAction,current,currentRoll,get,type Tab} from './store'
@@ -45,7 +45,7 @@ function Group({title,extra,children}:{title:string;extra?:ReactNode;children:Re
 export function Inspector(){
  const a=useUI(current),tab=useUI(s=>s.tab),show=useUI(s=>s.state.preferences.showHistogram),tool=useUI(s=>s.tool),trash=useUI(s=>s.state.selectedSection==='trash'),multi=useUI(s=>s.state.selectedAssetIDs.length>1),missing=useUI(s=>s.state.missingOriginals.includes(s.state.selectedAssetID!)),busy=useUI(s=>!!s.state.batch)
  const ref=useRef<HTMLDivElement>(null)
- useEffect(()=>{if(ref.current)ref.current.scrollTop=0},[tab,a?.id])
+ useLayoutEffect(()=>{if(ref.current)ref.current.scrollTop=0},[tab,a?.id])
  useEffect(()=>{
   if(tool==='healSpots'||tool==='crop')ref.current?.querySelector<HTMLElement>('[data-section="'+tool+'"]')?.scrollIntoView({block:'nearest'})
  },[tool])
