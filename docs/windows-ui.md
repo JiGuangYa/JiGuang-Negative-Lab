@@ -12,7 +12,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-The Vite server binds to loopback. The default language is Simplified Chinese. Open the URL printed by Vite with `?mock=1&lang=en&theme=light` for the English light appearance. A plain browser without a host uses the mock by default. Reloading resets the fixture.
+The Vite server binds to loopback. The browser demo defaults to Simplified Chinese. Open the URL printed by Vite with `?mock=1&lang=en&theme=light` for the English light appearance. A plain browser without a host uses the mock by default. Reloading resets the fixture.
 
 `pnpm build` emits `ui/dist/index.html`, the application icon and relative hashed assets including the worker. The shell maps the **contents** of this directory to `https://app.jnl.local/`. Serve it over that secure origin or loopback for workers and UUID generation. The bundle has no remote fonts, icon requests or runtime package downloads.
 
@@ -122,6 +122,49 @@ Each numbered round used a packaged release build on Windows 11 Pro build 26320,
 **What the captures establish.** The tool creates a Windows.Graphics.Capture item for the verified JNL HWND only. The six final shell reports identify the integrated caption and Mica. DWM and the window procedure both returned `HTMAXBUTTON` (9). No pointer hover or flyout was automated. The monitor stayed at 120 DPI. The review varied WebView2 rasterization and outer dimensions, so the native buttons remained at the console DPI. A physical monitor transition and the first frame of startup were not measured.
 
 On the original [dark zoom](../qa/windows-ui/zoom-125-dark.webp) PNG, transparent caption and sidebar points sampled RGB (31, 34, 26), (29, 34, 27) and (31, 33, 27), all with alpha 255. The capture includes the spatially varying native backdrop. Other frames show the solid inactive Mica base (#202020 or #f3f3f3). The script uses SWP_NOACTIVATE and does not force active tint. Mica For Everyone and Windhawk were installed, so stock Windows frame styling in their absence remains unverified.
+
+## Packaged Studio review with real scans
+
+These captures show the staged Swift application on the Windows 11 laptop (Ryzen AI 7 350, RTX 5060, WebView2 160.0.4443.27). The process attached to a disposable library and opened actual files through the Windows decoders. Each WebP contains the JNL window captured by Windows.Graphics.Capture. Both sides of each pair use the same scale, language, appearance, width and compression settings. The first column predates the UI changes in this review.
+
+| Workflow | Before | After |
+| --- | --- | --- |
+| Empty library, 100% | [Separate empty panes](windows-ui/empty-before.webp) | [One import target](windows-ui/empty-after.webp) |
+| Two adjacent frames in a roll of 36, 100% | [Selection and status](windows-ui/multi-before.webp) | [Selection in both views](windows-ui/multi-after.webp) |
+| 1971.ARW during decode, 125% | [Empty canvas](windows-ui/raw-before.webp) | [File and progress](windows-ui/raw-after.webp) |
+| Archive export, 125% | [Queue at enqueue](windows-ui/queue-before.webp) | [Running TIFF job](windows-ui/queue-after.webp) |
+
+### Findings and decisions
+
+1. **First import and a full roll, `0f770d7`.** The contact sheet repeated the empty workspace action. An empty library now keeps the sidebar and uses the full stage for a film illustration and import guidance. The contact sheet and inspector appear with the first roll. A file drag outlines the drop area. The import and decode bars remain indeterminate because Studio does not send file counts during folder expansion or decode percentages.
+2. **English and spatial edits, `ec5d6fb`.** The search hint was cut short, the crop histogram lost its data and a status message covered the floating tools. Short hints now follow the available field width. During spatial editing the histogram can use the displayed canvas sample. Status messages sit above the actual height of the controls, including when they wrap. Preset summaries reserve space so clearing the active preset during a drag keeps the slider in place.
+3. **Mixed roll and services, `ed201b5`.** Four RAWs made the load interval and native URL escaping apparent. Thumbnails indicate work until their own raster arrives. The queue separates the destination from the recipe, shows activity per running job and keeps the batch count visible. Readable paths preserve UNC hosts and literal percent signs. Explorer actions retain the original bridge value. The About sheet now distinguishes the packaged app from a browser demo. An empty read-only library presents one recovery action.
+4. **Contrast and errors, `a20205a`.** Nested dialogs blended together on black and the count could break after the slash. Contrast mode adds an opaque stroke. Counts stay together while long names and failure details wrap. A failed preview offers a retry after the alert closes. Shift+F10 opens a frame or roll menu. Home and End navigate tabs. Top-layer tips clear modal scroll boundaries. The split sheet uses constant-width outlines and marks the active frame with the system accent.
+5. **Fast edits and recovery, `3783d7c`.** A drag just after changing aspect could reuse the previous crop before the next Studio snapshot. Keep the requested aspect through the start of the drag. A pointer release starts refinement without waiting through the quiet period used for continuous input. In the 36-frame capture a newly opened filmstrip scrolled past a neighboring selected frame. Wait for the first nonzero viewport measurement.
+6. **Catalogs and confirmations, `d670f25`.** Verified simultaneous selection in the contact sheet and filmstrip, export and reimport of a named preset, and the split template and replacement prompts. English single-frame removal text and generated preset summaries needed separate treatment. Packaged Studio follows the Windows UI language, using Simplified Chinese for Chinese and English otherwise. Known formatted Studio messages use the paired catalogs. Unrecognized native diagnostics remain verbatim.
+7. **Quit and resume, `cf20978`.** With the queue path still unwritable, a last save attempt put an additional error dialog on top of the unsaved-changes prompt. Display the write error inside the confirmation so the cause and both choices stay visible. The test cancels with one Escape, restores the destination and resumes the queue.
+
+The review used dark and light appearances at 100%, 125% and 150% WebView rasterization, plus the in-app contrast theme. The laptop remained at 168 DPI. The integrated caption reported Mica and both DWM and client hit tests returned `HTMAXBUTTON` (9). The system accent resolved to `#d2a6fe` on dark and `#5f1efb` on light. Mica For Everyone and Windhawk were installed. Actual Snap flyout hover, a physical monitor change, OS contrast switching and an unmodified Windows frame were outside this capture method.
+
+The generated six-frame strip was assigned five automatic frames at 97% confidence. Check boundaries before committing a split. Selecting six manually produced six children. Replacing the layout with four left four persisted children and kept the source. The infrared fixture produced 17 enabled infrared repairs. These results exercise the shared analysis as shipped.
+
+### Repeating the review
+
+Use an isolated Windows test session with the [packaged app](windows.md) and the [window capture tool](../scripts/windows/capture-window/README.md). The generator needs Node, Swift and the pinned [Pillow wheel](../Support/ThirdPartyNotices.md#windows-mock-negatives). Use a fresh test root and run from the checkout.
+
+```powershell
+$root = Join-Path $env:TEMP ('jnl-review-' + [guid]::NewGuid())
+New-Item -ItemType Directory $root | Out-Null
+python Tests\WindowsServices\negatives.py "$root\scans"
+cmd /c scripts\windows\capture-window\build.cmd
+powershell -NoProfile -ExecutionPolicy Bypass -File ui\e2e-real\windows.ps1 $root 125 light matrix en
+```
+
+The [generator](../Tests/WindowsServices/negatives.py) compiles the same [C-41 simulation](../Tests/JNLCoreTests/Support/SimulatedC41Film.swift) used by the core tests. It cycles ten CC0 scenes through three stocks and six exposure offsets, writes 16-bit TIFFs and creates separate strip, infrared, flat-field and 24-patch chart fixtures. The mixed roll uses the four SHA-256-checked originals from [raw.json](../Tests/WindowsServices/raw.json). Generated scans and captures stay outside the application.
+
+The [CDP review](../ui/e2e-real/review.spec.ts) accepts `library`, `tools`, `scans`, `services`, `dialogs` or `banners` for individual passes. `matrix` runs all workflows at the given scale and checks the inventory against the DOM of passing tests. Omitting all arguments after the root runs the regular laptop suite. The harness assigns fresh paths for all six stores, a unique defaults suite and a private WebView profile per session. It records PNGs under `windows/<scale>-<theme>` in the test root. Save a pass before reusing its scale and theme. Only the isolated CDP launch with `--devtools`, `JNL_E2E=1` and a defaults suite can override scale and review language in the real app.
+
+Feature counts measure reachability. Workflow assertions separately check actions, persistence, exported files and recovery. A directory at the test queue path produces a real write failure. A persisted failed job exercises retry. The test supplies file picker answers and a drag payload through the harness. The Windows updater remains disabled in isolation. The banner pass replays offline update fields on a real Studio snapshot in CDP and cancels at the restart prompt. The devhost exercises the shared update controller with its offline provider.
 
 ## Input and layout
 
