@@ -3382,4 +3382,195 @@ final class LibraryStoreTests {
         }
     }
     #endif
+
+    @Test func sideFileProtection() async throws {
+        let image = try writeSampleNegative(to: root.appendingPathComponent("frame.png"))
+        let manager = FileManager.default
+        let encoder = JSONEncoder()
+        let asset = FilmAsset(url: image)
+        let preset = DevelopmentPreset(name: "测试导入", adjustments: asset.adjustments.reusablePresetAdjustments)
+        let input = root.appendingPathComponent("import-preset.json")
+        try encoder.encode(DevelopmentPresetDocument(presets: [preset])).write(to: input)
+        let look = try sampleLook()
+        for partial in [false, true] {
+            let folder = root.appendingPathComponent(partial ? "partial-catalog" : "damaged-side-files")
+            let side = folder.appendingPathComponent("side")
+            let library = folder.appendingPathComponent("library.json")
+            try manager.createDirectory(at: side, withIntermediateDirectories: true)
+            configureEnvironment(root: side, library: library)
+            try encoder.encode([FilmRoll(name: "可写", assets: [asset])]).write(to: library)
+            var originals = ["looks.json": Data("bad looks".utf8)]
+            if partial {
+                let catalog = try encoder.encode(ColorLookDocument(looks: [look]))
+                var json = try JSONSerialization.jsonObject(with: catalog) as! [String: Any]
+                var looks = json["looks"] as! [[String: Any]]
+                looks.append([:])
+                json["looks"] = looks
+                originals["looks.json"] = try JSONSerialization.data(withJSONObject: json)
+            } else {
+                for name in ["presets.json", "templates.json", "queue.json"] {
+                    originals[name] = Data("bad \(name)".utf8)
+                }
+            }
+            for (name, bytes) in originals { try bytes.write(to: side.appendingPathComponent(name)) }
+            let platform = TestPlatform(environment: environment)
+            platform.rejectsRecoveryCopies = true
+            let store = LibraryStore(platform: platform, makeEngine: { TestEngine() })
+            try await waitUntil("载入无法另存的侧文件") { store.selectedAssetID == asset.id }
+            let warning = store.showingError ?? ""
+            try require((store.exportQueueWriteProtection != nil) == !partial, "应只保护无法另存的队列")
+            let names = try manager.contentsOfDirectory(atPath: side.path)
+            try require(!names.contains(where: { $0.contains(".damaged-") }), "副本应确实无法保存")
+            try require(!store.isLibraryWriteProtected && store.customColorLooks.count == (partial ? 1 : 0),
+                        "侧文件损坏不应锁定图库或丢弃可用 LUT")
+            // Restoring permission must not make the next edit overwrite the only copy.
+            platform.rejectsRecoveryCopies = false
+            store.importDevelopmentPresets(from: [input])
+            try store.saveFilmStripTemplate(
+                named: "诊断模板", axis: .horizontal, frames: FilmStripLayout.equalFrames(axis: .horizontal, count: 3)
+            )
+            store.deleteColorLook(look)
+            store.exportRecipe = .archivalTIFF
+            store.setRating(5)
+            try require(store.flushPendingSave() && store.flushPendingSave(), "有意跳过只读文件不应阻止退出")
+            let saved = try savedAssets(in: folder)
+            try require(saved.first?.rating == 5, "图库本身仍应保存")
+            for name in originals.keys.sorted() {
+                let bytes = try Data(contentsOf: side.appendingPathComponent(name))
+                try require(bytes == originals[name], "唯一的原文件被改写：\(name)")
+                try require(warning.contains(name) && warning.contains("副本") && warning.contains("不会保存"),
+                            "提示应说明 \(name) 读取及副本保存失败，修改不会保存：\(warning)")
+            }
+            if partial {
+                let saved = try savedPresets(in: side)
+                let queue = try queueOnDisk(side)
+                let templates = try Data(contentsOf: side.appendingPathComponent("templates.json"))
+                try require(saved.first?.name == preset.name && queue.lastRecipe == .archivalTIFF && !templates.isEmpty,
+                            "只有无法保全的 LUT 目录应只读")
+            }
+        }
+    }
+
+    private func checkCatalogRejection(root: URL, image: URL, mode: String) async throws {
+        let folder = root.appendingPathComponent("catalog-\(mode)")
+        let side = folder.appendingPathComponent("side")
+        let library = folder.appendingPathComponent("library.json")
+        let manager = FileManager.default
+        try manager.createDirectory(at: side, withIntermediateDirectories: true)
+        configureEnvironment(root: side, library: library)
+        let look = try sampleLook()
+        let asset = FilmAsset(url: image, adjustments: FilmAdjustments(colorLookID: look.id))
+        let preset = DevelopmentPreset(name: "原预设", adjustments: asset.adjustments)
+        let encoder = JSONEncoder()
+        try encoder.encode([FilmRoll(name: "保护", assets: [asset])]).write(to: library)
+        let cube = folder.appendingPathComponent("new.cube")
+        try Data(("TITLE \"K\"\nLUT_3D_SIZE 2\n" + String(repeating: "0.1 0.2 0.3\n", count: 8)).utf8).write(to: cube)
+        var originals = [
+            "looks.json": try encoder.encode(ColorLookDocument(looks: [look])),
+            "presets.json": try encoder.encode(DevelopmentPresetDocument(presets: [preset])),
+            "templates.json": try encoder.encode(FilmStripTemplateDocument(templates: []))
+        ]
+        if mode == "protected" {
+            var json = try JSONSerialization.jsonObject(with: originals["looks.json"]!) as! [String: Any]
+            var looks = json["looks"] as! [[String: Any]]
+            looks.append([:])
+            json["looks"] = looks
+            originals["looks.json"] = try JSONSerialization.data(withJSONObject: json)
+            originals["presets.json"] = Data("bad".utf8)
+            originals["templates.json"] = Data("bad".utf8)
+        }
+        for (name, bytes) in originals { try bytes.write(to: side.appendingPathComponent(name)) }
+        let owner = mode == "reader" ? LibraryWriter(url: library) : nil
+        defer { withExtendedLifetime(owner) {} }
+        let platform = TestPlatform(environment: environment)
+        platform.rejectsRecoveryCopies = mode == "protected"
+        let store = LibraryStore(platform: platform, makeEngine: { TestEngine() })
+        try await waitUntil("侧文件载入") { store.previewImage != nil && !store.isRendering }
+        platform.rejectsRecoveryCopies = false
+        if mode == "io" {
+            for name in originals.keys { try blockWrites(to: side.appendingPathComponent(name)) }
+        }
+        let before = store.customDevelopmentPresets
+        store.showingError = nil
+        store.importColorLooks(from: [cube])
+        let refusedImport = store.showingError != nil && !store.statusMessage.contains("已导入")
+            && store.customColorLooks == [look] && store.selectedAsset?.adjustments.colorLookID == look.id
+        store.flushPendingSave()
+        let afterImport = try savedAssets(in: folder)
+        store.showingError = nil
+        store.deleteColorLook(look)
+        let refusedDelete = store.showingError != nil && store.customColorLooks == [look]
+        store.showingError = nil
+        _ = try? store.saveDevelopmentPreset(named: "新预设", adjustments: asset.adjustments)
+        _ = try? store.saveDevelopmentPreset(named: preset.name, adjustments: FilmAdjustments(exposure: 1))
+        store.renameDevelopmentPreset(preset.id, to: "重命名")
+        store.deleteDevelopmentPreset(preset)
+        let refusedPreset = store.showingError != nil && store.customDevelopmentPresets == before
+        store.showingError = nil
+        try store.saveFilmStripTemplate(
+            named: "新模板", axis: .horizontal, frames: FilmStripLayout.equalFrames(axis: .horizontal, count: 3)
+        )
+        let refusedTemplate = store.showingError != nil && store.customFilmStripTemplates.isEmpty
+        store.setRating(3)
+        store.flushPendingSave()
+        let after = try savedAssets(in: folder)
+        for (name, bytes) in originals {
+            if mode == "io" { try restoreWrites(to: side.appendingPathComponent(name)) }
+            let saved = try Data(contentsOf: side.appendingPathComponent(name))
+            try require(bytes == saved, "\(mode) 改写了 \(name)")
+        }
+        try require(refusedImport && refusedDelete && refusedPreset && refusedTemplate
+                    && !store.statusMessage.hasPrefix("已存储") && !store.statusMessage.hasPrefix("已删除")
+                    && afterImport.first?.adjustments.colorLookID == look.id && after.first?.adjustments.colorLookID == look.id
+                    && store.selectedAsset?.adjustments.colorLookID == look.id,
+                    "\(mode) 拒绝导入、删除、预设、模板或引用保护失败：\(refusedImport) \(refusedDelete) \(refusedPreset) \(refusedTemplate)")
+    }
+
+    @Test(arguments: ["protected", "reader", "io"])
+    func catalogRejection(_ mode: String) async throws {
+        let image = try writeSampleNegative(to: root.appendingPathComponent("frame.png"))
+        try await checkCatalogRejection(root: root, image: image, mode: mode)
+    }
+
+    @Test func detailViewport() throws {
+        let fitted = CGSize(width: 800, height: 500)
+        let native = CGSize(width: 12_000, height: 7_500)
+        var viewport = PreviewViewport(fittedSize: fitted, containerSize: CGSize(width: 1_000, height: 600))
+        let unit = studioRect(x: 0, y: 0, width: 1, height: 1)
+        #expect(viewport.visibleRect.origin.x == 0 && viewport.visibleRect.size.width == 1)
+        #expect(viewport.visibleRect.origin.y == 0 && viewport.visibleRect.size.height == 1)
+        let zoom = PreviewZoom(fittedSize: fitted, displayScale: 2, nativeSize: native)
+        #expect(zoom.actualPixels == 7.5 && zoom.range == 1...15)
+        #expect(zoom.label(at: 1) == "适合" && zoom.label(at: 5) == "67%")
+        #expect(zoom.label(at: 7.5) == "100%" && zoom.label(at: 15) == "200%")
+        let small = PreviewZoom(fittedSize: fitted, displayScale: 2, nativeSize: CGSize(width: 500, height: 800))
+        #expect(small.range == 0.5...6 && small.label(at: 0.5) == "100%")
+        viewport.zoom(to: 4, within: zoom.range)
+        let centre = viewport.visibleRect
+        #expect(centre.size.width == 0.3125 && abs(centre.size.height - 0.3) < 1e-10)
+        viewport.panOffset = CGSize(width: 200, height: -130)
+        func middle(_ rect: CGRect) -> CGPoint {
+            CGPoint(x: rect.origin.x + rect.size.width / 2, y: rect.origin.y + rect.size.height / 2)
+        }
+        let panned = middle(viewport.visibleRect)
+        viewport.zoom(to: zoom.actualPixels, within: zoom.range)
+        #expect(abs(middle(viewport.visibleRect).x - panned.x) < 1e-10)
+        #expect(abs(middle(viewport.visibleRect).y - panned.y) < 1e-10)
+        viewport.panOffset = CGSize(width: 99_999, height: -99_999)
+        let clamped = viewport.clampedPan(viewport.panOffset)
+        #expect(clamped.width == 2_600 && clamped.height == -1_625)
+        let edge = DetailRegionPlan(visible: viewport.visibleRect, nativeSize: native, target: 24_000)
+        #expect(edge.rect.studioMinX == 0 && edge.rect.studioMaxY == 1 && edge.longEdge == 12_000)
+        let plan = DetailRegionPlan(visible: centre, nativeSize: native, target: 4_500)
+        #expect(plan.rect.size.width == centre.size.width * 1.5)
+        var shifted = centre
+        shifted.origin.x += 0.02
+        #expect(plan.covers(shifted, required: 5_000, native: native.width))
+        #expect(!plan.covers(centre, required: 5_001, native: native.width))
+        shifted.origin.x -= 0.22
+        #expect(!plan.covers(shifted, required: 4_500, native: native.width))
+        let limited = DetailRegionPlan(visible: unit, nativeSize: native, target: 14_000)
+        let pixels = limited.longEdge * (limited.longEdge * native.height / native.width).rounded(.up)
+        #expect(pixels <= StudioDetailRegion<StudioImage>.pixelBudget && pixels > 16_000_000)
+    }
 }

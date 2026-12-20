@@ -28,9 +28,17 @@ package protocol StudioPlatformServices: AnyObject {
     /// nil means cancellation. Accepting a confirmation returns an empty string.
     func prompt(_ request: StudioPrompt) -> String?
     func choose(_ panel: StudioPanel) -> [URL]
+    /// Never replace another recovery copy, even if two saves share a timestamp.
+    func preserveCopy(of original: URL, at destination: URL) throws
     func reveal(_ url: URL)
     func open(_ url: URL)
     func setExportBadge(_ label: String?)
     func requestAttentionIfInactive()
     func observeSourceChanges(_ refresh: @escaping @MainActor @Sendable () -> Void)
+}
+
+package extension StudioPlatformServices {
+    func preserveCopy(of original: URL, at destination: URL) throws {
+        try FileManager.default.copyItem(at: original, to: destination)
+    }
 }

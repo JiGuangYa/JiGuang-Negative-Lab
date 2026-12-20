@@ -306,7 +306,7 @@ package extension LibraryStore {
         )
         do {
             guard libraryWriter.canWrite() else { return nil }
-            try FileManager.default.copyItem(at: url, to: destination)
+            try platform.preserveCopy(of: url, at: destination)
             return destination
         } catch {
             return nil
@@ -348,7 +348,7 @@ package extension LibraryStore {
             .appendingPathComponent("library.unreadable-\(formatter.string(from: .now)).json")
         do {
             guard libraryWriter.canWrite() else { return nil }
-            try FileManager.default.copyItem(at: url, to: destination)
+            try platform.preserveCopy(of: url, at: destination)
             return destination
         } catch {
             return nil

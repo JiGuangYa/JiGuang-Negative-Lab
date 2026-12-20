@@ -31,6 +31,12 @@ final class TestPlatform: StudioPlatformServices {
         return answers.isEmpty ? nil : answers.removeFirst()
     }
 
+    var rejectsRecoveryCopies = false
+    func preserveCopy(of original: URL, at destination: URL) throws {
+        guard !rejectsRecoveryCopies else { throw CocoaError(.fileWriteNoPermission) }
+        try FileManager.default.copyItem(at: original, to: destination)
+    }
+
     func choose(_ panel: StudioPanel) -> [URL] { urls }
     func reveal(_ url: URL) { revealed = url }
     func open(_ url: URL) { opened = url }
