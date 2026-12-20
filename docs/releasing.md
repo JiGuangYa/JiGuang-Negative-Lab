@@ -63,7 +63,10 @@ These gates demonstrate decoding and pipeline behavior for the tested files and 
 
 `package-release.sh` always requires the pinned public fixtures and an exact
 annotated `v<VERSION>` tag, runs the complete strict preflight, and rebuilds the
-app before creating the zip. `--real-raw PATH` can make the private camera-RAW
+app before creating the zip. It pins the commit of `v<VERSION>` first and refuses
+to run unless HEAD is that commit before and after the preflight; the extracted
+app's `JNLSourceCommit` must name it and `JNLSourceDirty` must be absent.
+`--real-raw PATH` can make the private camera-RAW
 gate mandatory; the old `--with-public-fixtures` and `--require-tag` spellings
 remain accepted but are redundant. Release-weakening `--metadata-only` and
 `--allow-dirty` are rejected. After packaging, it extracts the archive again,

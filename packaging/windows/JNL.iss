@@ -71,6 +71,12 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 ; The UI contains hashed chunks. Never mix chunks from two builds.
 Type: filesandordirs; Name: "{app}\ui"
 
+[UninstallDelete]
+; Caches only: staged and partial update installers and the WebView2 profile.
+; The library, presets, LUTs, templates and exports are never listed here.
+Type: filesandordirs; Name: "{localappdata}\{#AppName}\Updates"
+Type: filesandordirs; Name: "{localappdata}\{#AppName}\WebView2"
+
 [Files]
 Source: "{#GetEnv("JNL_BOOTSTRAP")}"; Flags: dontcopy
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -163,8 +169,9 @@ begin
   if (Step <> usPostUninstall) or UninstallSilent then Exit;
   { Never recurse into the library folder, follow catalog links to photos,
     or delete custom library paths. Silent removal always keeps both files. }
-  Catalog := ExpandConstant('{userappdata}\{#AppName}\library.json');
-  Backup := ExpandConstant('{userappdata}\{#AppName}\library.backup.json');
+  { The app keeps its default library in Local AppData (jnl_path kind 3). }
+  Catalog := ExpandConstant('{localappdata}\{#AppName}\library.json');
+  Backup := ExpandConstant('{localappdata}\{#AppName}\library.backup.json');
   if not (FileExists(Catalog) or FileExists(Backup)) then Exit;
   if MsgBox(CustomMessage('RemoveLibrary'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) <> IDYES then Exit;
   if (FileExists(Catalog) and not DeleteFile(Catalog)) or (FileExists(Backup) and not DeleteFile(Backup)) then

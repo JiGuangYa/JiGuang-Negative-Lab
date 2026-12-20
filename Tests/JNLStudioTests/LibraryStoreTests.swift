@@ -3672,18 +3672,22 @@ final class LibraryStoreTests {
         ] + expired
         let foreign = ".jnl-export-\(UUID().uuidString)-image.jpg"
         let live = ".jnl-export-\(retry.id.uuidString)-\(UUID().uuidString)-image.jpg"
+        // Not JNL output: an unrelated original with a look-alike name survives any age.
+        let unrelated = [".jnl-export-\(UUID().uuidString)-original.dng",
+                         ".jnl-metadata-\(UUID().uuidString)-.jnl-export-\(UUID().uuidString)-original.dng"]
         let preserved = [foreign, ".jnl-metadata-\(cancelled.id.uuidString)-\(foreign)", ".jnl-export-not-a-uuid-photo.jpg",
-                         live, ".jnl-metadata-\(UUID().uuidString)-\(live)"]
+                         live, ".jnl-metadata-\(UUID().uuidString)-\(live)"] + unrelated
         // Advance the cleanup clock instead of relying on the host's
         // timestamp precision or permission to change last-write times.
-        for name in expired { try external.write(to: exports.appendingPathComponent(name)) }
+        for name in expired + unrelated { try external.write(to: exports.appendingPathComponent(name)) }
         ExportFile.removeStaleFiles(for: [retry], now: .now.addingTimeInterval(23 * 3600))
         let recent = try manager.contentsOfDirectory(atPath: exports.path)
         #expect(Set(expired).isSubset(of: recent))
         ExportFile.removeStaleFiles(for: [retry], now: .now.addingTimeInterval(25 * 3600))
         let cleaned = try manager.contentsOfDirectory(atPath: exports.path)
         #expect(Set(expired).intersection(cleaned).isEmpty)
-        for name in fragments + preserved where !expired.contains(name) {
+        #expect(Set(unrelated).isSubset(of: cleaned), "非 JPEG/TIFF 的同名前缀文件不是 JNL 的暂存文件，不应删除")
+        for name in fragments + preserved where !expired.contains(name) && !unrelated.contains(name) {
             try external.write(to: exports.appendingPathComponent(name))
         }
         let document = ExportQueueDocument(schemaVersion: 2, jobs: [cancelled, retry, committed, lateCancel])

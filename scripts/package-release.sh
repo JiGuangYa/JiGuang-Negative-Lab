@@ -55,8 +55,21 @@ while (( $# > 0 )); do
 done
 
 version=$(tr -d '[:space:]' < "$project_dir/VERSION")
+# Pin the tagged commit now. The checkout must not move while the preflight
+# tests and builds, and the packaged app must name exactly this commit.
+release_commit=$(git -C "$project_dir" rev-parse -q --verify "refs/tags/v$version^{commit}") || {
+    print -u2 "没有标签 v$version；请先按 docs/releasing.md 打 annotated tag"
+    exit 1
+}
+require_release_head() {
+    if [[ "$(git -C "$project_dir" rev-parse HEAD)" != "$release_commit" ]]; then
+        print -u2 "HEAD 不在标签 v$version 指向的提交 $release_commit 上（$1）"
+        exit 1
+    fi
+}
+require_release_head "打包前"
 # build-app.sh numbers each build by its commit count.
-build_number=$(git -C "$project_dir" rev-list --count HEAD)
+build_number=$(git -C "$project_dir" rev-list --count "$release_commit")
 app_path="$project_dir/Build/JiGuang Negative Lab.app"
 archive_path="$project_dir/Build/JiGuang-Negative-Lab-$version-macOS.zip"
 checksum_path="$archive_path.sha256"
@@ -74,6 +87,7 @@ trap cleanup EXIT
 # No existing Build app can be packaged: the full preflight always runs the
 # complete test suite and build-app.sh replaces the app bundle before returning.
 "$project_dir/scripts/release-preflight.sh" "${preflight_args[@]}"
+require_release_head "预检之后"
 if [[ ! -d "$app_path" ]]; then
     print -u2 "发布预检未生成 app：$app_path"
     exit 1
@@ -98,6 +112,15 @@ verified_version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString
 verified_build=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$verified_plist")
 if [[ "$verified_version" != "$version" || "$verified_build" != "$build_number" ]]; then
     print -u2 "解压产物版本不一致：$verified_version ($verified_build)"
+    exit 1
+fi
+verified_commit=$(/usr/libexec/PlistBuddy -c "Print :JNLSourceCommit" "$verified_plist" 2>/dev/null || true)
+if [[ "$verified_commit" != "$release_commit" ]]; then
+    print -u2 "解压产物的 JNLSourceCommit（${verified_commit:-缺失}）不是标签 v$version 的提交 $release_commit"
+    exit 1
+fi
+if /usr/libexec/PlistBuddy -c "Print :JNLSourceDirty" "$verified_plist" >/dev/null 2>&1; then
+    print -u2 "解压产物带有 JNLSourceDirty：构建期间工作树有改动，请在干净的检出中重新打包"
     exit 1
 fi
 

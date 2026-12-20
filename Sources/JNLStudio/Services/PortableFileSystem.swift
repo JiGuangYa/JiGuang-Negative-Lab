@@ -616,6 +616,9 @@ struct ExportFile {
                 // The outer XMP UUID is random. Older queues embedded XMP
                 // directly into the destination, before staging was added.
                 let target = parts(of: name, after: ".jnl-metadata-")?.suffix
+                // JNL only ever stages JPEG and TIFF output. Anything else
+                // with a similar name is not ours to delete, however old.
+                guard isStagedOutput(target ?? name) else { continue }
                 let owner = parts(of: target ?? name, after: prefix)
                 let path = folder.appendingPathComponent(name).path
                 guard let modified = regularFileDate(path) else { continue }
@@ -631,6 +634,11 @@ struct ExportFile {
                 removeFile(path)
             }
         }
+    }
+
+    private static func isStagedOutput(_ name: String) -> Bool {
+        let lowered = name.lowercased()
+        return ExportFileFormat.allCases.contains { lowered.hasSuffix("." + $0.fileExtension) }
     }
 
     private static func parts(of name: String, after prefix: String) -> (id: UUID, suffix: String)? {
