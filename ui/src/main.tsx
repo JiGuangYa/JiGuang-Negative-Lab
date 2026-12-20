@@ -50,6 +50,7 @@ async function start() {
     const c = new Client(transport, fail)
     if (!demo) {
       const hello = await c.invoke('studio.hello', {})
+      c.usePixelURLs(hello.capabilities.pixelURL && !hello.capabilities.sharedBuffers)
       demo = !hello.capabilities.studio
     }
     connect(c)

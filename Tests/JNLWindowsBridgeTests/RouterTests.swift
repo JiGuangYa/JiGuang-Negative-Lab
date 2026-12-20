@@ -95,3 +95,16 @@ private func request(_ method: String, version: String = "1") -> Object? {
 private final class MutexBox: Sendable {
     let count = Mutex(0)
 }
+
+@Test func abandonedURLsExpireAndCancelledTilesFreeCapacity() throws {
+    var transfers = PixelTransfers()
+    let now = ContinuousClock.now
+    for i in 0..<100 {
+        let frame = try PixelFrame(data: Data(count: 4), width: 1, height: 1, rowBytes: 4, format: "rgba8",
+                                   colorSpace: "srgb", purpose: "thumb-\(i)", revision: i)
+        try transfers.register(frame, now: now)
+        if i < 92 { transfers.release(frame.id) }
+    }
+    transfers.expire(now: now + .seconds(16))
+    #expect(transfers.isEmpty)
+}

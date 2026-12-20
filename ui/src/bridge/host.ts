@@ -20,4 +20,5 @@ export interface HostEvents {
   'host.openRequested': { paths: string[] }
   'host.closeRequested': {}
   'ui.ready': {}
+  'ui.releasePixels': { bufferId: string }
 }

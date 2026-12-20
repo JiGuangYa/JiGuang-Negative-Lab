@@ -107,25 +107,34 @@ public struct PixelFrame {
     }
 }
 
-// The UI has one outstanding revision per purpose. It ignores older
-// metadata without fetching the URL. Retire those bytes here so a sequence
-// of cancelled slider previews cannot block every subsequent transfer.
+/// Single-use URL ownership lives on the STA. Cancellation normally retires
+/// a transfer immediately. The deadline also covers a lost browser message.
 public struct PixelTransfers {
-    private var pending: [String: PixelFrame] = [:]
+    private var pending: [String: (frame: PixelFrame, expires: ContinuousClock.Instant)] = [:]
     public init() {}
     public var isEmpty: Bool { pending.isEmpty }
 
-    public mutating func register(_ frame: PixelFrame) throws {
+    public mutating func expire(now: ContinuousClock.Instant = .now) {
+        pending = pending.filter { $0.value.expires > now }
+    }
+
+    public mutating func register(_ frame: PixelFrame, now: ContinuousClock.Instant = .now) throws {
+        expire(now: now)
         pending = pending.filter {
-            $0.value.purpose != frame.purpose || $0.value.revision >= frame.revision
+            $0.value.frame.purpose != frame.purpose || $0.value.frame.revision >= frame.revision
         }
         guard pending.count < 8 else {
             throw BridgeError("busy", "Too many pending pixel transfers.")
         }
-        pending[frame.id] = frame
+        pending[frame.id] = (frame, now + .seconds(15))
+    }
+
+    public mutating func release(_ id: String) {
+        pending[id] = nil
     }
 
     public mutating func take(_ id: String) -> Data? {
-        pending.removeValue(forKey: id)?.data
+        expire()
+        return pending.removeValue(forKey: id)?.frame.data
     }
 }

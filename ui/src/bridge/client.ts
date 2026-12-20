@@ -77,11 +77,34 @@ export class Client {
       id: string
       revision: number
       download?: AbortController
+      bufferId?: string
       draw: (p: Pixels, b: ArrayBuffer) => void
       reject: (e: Error) => void
     }
   >()
   private revision = 0
+  private urlFallback = false
+  private active = new Set<string>()
+  private waiting = new Map<string, () => void>()
+  usePixelURLs(enabled: boolean) {
+    this.urlFallback = enabled
+  }
+  private pump() {
+    // Leave capacity for in-flight cancellation and prioritize the canvas
+    // over a scrolling contact sheet. Shared buffers never enter this queue.
+    while (this.active.size < 6 && this.waiting.size) {
+      const [id, start] = this.waiting.entries().next().value!
+      this.waiting.delete(id)
+      this.active.add(id)
+      start()
+    }
+  }
+  private finish(id: string) {
+    if (this.active.delete(id)) this.pump()
+  }
+  private release(bufferId: string) {
+    this.emit('ui.releasePixels', { bufferId })
+  }
   constructor(
     private transport: Transport,
     private report: (error: Error) => void,
@@ -89,7 +112,12 @@ export class Client {
     transport.start(this.receive, (error) => {
       this.pending.forEach((p) => p.reject(error))
       this.pending.clear()
-      this.frames.forEach((p) => p.reject(error))
+      this.waiting.clear()
+      this.active.clear()
+      this.frames.forEach((p) => {
+        p.download?.abort()
+        p.reject(error)
+      })
       this.frames.clear()
       report(error)
     })
@@ -105,8 +133,12 @@ export class Client {
       this.handlers.get(message.event)?.forEach((cb) => cb(message.payload as never))
     } else {
       const f = this.frames.get(message.purpose)
-      if (f?.revision !== message.revision) return
+      if (f?.revision !== message.revision) {
+        if (!data) this.release(message.bufferId)
+        return
+      }
       if (!data) {
+        f.bufferId = message.bufferId
         f.download = new AbortController()
         fetch('https://pixels.jnl.local/' + encodeURIComponent(message.bufferId), {
           signal: f.download.signal,
@@ -118,12 +150,15 @@ export class Client {
           .then((b) => this.receive(message, b))
           .catch((error) => {
             if (this.frames.get(message.purpose) !== f) return
+            this.release(message.bufferId)
             this.frames.delete(message.purpose)
+            this.finish(f.id)
             f.reject(error)
           })
         return
       }
       this.frames.delete(message.purpose)
+      this.finish(f.id)
       try {
         f.draw(message, data)
       } catch (error) {
@@ -169,14 +204,17 @@ export class Client {
       const old = this.frames.get(purpose)
       if (!old) return
       this.frames.delete(purpose)
+      if (this.waiting.delete(old.id)) return
+      if (old.bufferId) this.release(old.bufferId)
       old.download?.abort()
       this.pending.get(old.id)?.resolve(undefined)
       this.pending.delete(old.id)
-      this.invoke('studio.cancel', { id: old.id }).catch(this.report)
+      this.invoke('studio.cancel', { id: old.id }).catch(this.report).finally(() => this.finish(old.id))
     }
     cancel()
     this.frames.set(purpose, { id, revision, draw, reject })
-    this.invoke('studio.preview', { ...params, revision }, id).catch((error) => {
+    const start = () => this.invoke('studio.preview', { ...params, revision }, id).catch((error) => {
+      this.finish(id)
       if (this.frames.get(purpose)?.id === id) {
         this.frames.delete(purpose)
         // A replacement or undo can retire an asset before the next
@@ -184,6 +222,11 @@ export class Client {
         if (error.code !== 'cancelled') reject(error)
       }
     })
+    if (this.urlFallback) {
+      if (purpose.startsWith('thumb')) this.waiting.set(id, start)
+      else this.waiting = new Map([[id, start], ...this.waiting])
+      this.pump()
+    } else void start()
     return () => {
       if (this.frames.get(purpose)?.id === id) cancel()
     }

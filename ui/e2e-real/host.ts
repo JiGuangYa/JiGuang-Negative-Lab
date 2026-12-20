@@ -67,7 +67,7 @@ export async function run(
   imports: string[][],
   body: (page: Page, pid: number) => Promise<void>,
   files: string[] = [],
-  provider?: 'infrared' | 'updates',
+  provider?: 'infrared' | 'updates' | 'pixelURL',
 ) {
   const port = await freePort()
   const executable = join(

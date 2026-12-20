@@ -41,3 +41,28 @@ test('a borderless negative loses its roll reference when a second contributor g
     expect(await tile.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL()) === changed).toBe(true)
   })
 })
+
+test('scrolling with shared buffers disabled leaves room for a new preview', async () => {
+  const root = sandbox()
+  const first = negative(root, 480, 320)
+  const files = Array.from({ length: 90 }, (_, i) => {
+    const file = join(root, String(i).padStart(3, '0') + '.bmp')
+    copyFileSync(first, file)
+    return file
+  })
+  await run(root, [files], async (page) => {
+    await page.keyboard.press('Control+i')
+    const grid = page.locator('[data-feature="contact.grid"]').first()
+    await expect(grid.locator('canvas[data-ready=true]').first()).toBeVisible()
+    for (let i = 0; i < 10; i++) {
+      await grid.evaluate((el, i) => { el.scrollTop = el.scrollHeight * (i + 1) / 10 }, i)
+      await page.waitForTimeout(90)
+    }
+    const last = grid.locator('canvas[aria-label="089.bmp"]')
+    await expect(last).toHaveAttribute('data-ready', 'true')
+    await last.click()
+    await expect(page.locator('[data-feature="preview.status"]')).toContainText('089')
+    await expect(page.locator('[data-feature="preview.loading"]')).toHaveCount(0)
+    await expect(grid.locator('[role=img]')).toHaveCount(0)
+  }, [], 'pixelURL')
+})

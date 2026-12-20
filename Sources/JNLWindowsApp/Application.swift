@@ -50,6 +50,22 @@ final class WindowsHost {
     private var pending: [String] = []
     private var ready = false
     private var fallback = PixelTransfers()
+    private var sharedBuffers: Bool { !forcePixelURLs && jnl_can_share() != 0 }
+    private var forcePixelURLs = false
+    private var expiryScheduled = false
+
+    private func scheduleExpiry() {
+        guard !expiryScheduled, !fallback.isEmpty else { return }
+        expiryScheduled = true
+        let window = session.window
+        DispatchQueue.global().asyncAfter(deadline: .now() + 15) {
+            window.submit { host in
+                host.expiryScheduled = false
+                host.fallback.expire()
+                host.scheduleExpiry()
+            }
+        }
+    }
     private let mode: Int32
     private var runtime = ""
     private var version = ""
@@ -64,6 +80,7 @@ final class WindowsHost {
         self.mode = mode
         let env = ProcessInfo.processInfo.environment
         if env["JNL_E2E"] == "1", env["JNL_DEFAULTS_SUITE"] != nil {
+            forcePixelURLs = env["JNL_E2E_PROVIDER"] == "pixelURL"
             answers = [:]
             if let json = env["JNL_E2E_PICKERS"] {
                 answers = (try? JSONDecoder().decode([String: [[String]]].self, from: Data(json.utf8))) ?? [:]
@@ -80,7 +97,7 @@ final class WindowsHost {
     }
 
     func send(_ frame: PixelFrame, forceURL: Bool = false) throws {
-        if !forceURL && jnl_can_share() != 0 {
+        if !forceURL && sharedBuffers {
             let buffer = try SharedBuffer(frame.data)
             let metadata = try encode(frame.metadata)
             try withExtendedLifetime(buffer) {
@@ -88,6 +105,7 @@ final class WindowsHost {
             }
         } else {
             try fallback.register(frame)
+            scheduleExpiry()
             do { try post(frame.metadata) }
             catch { _ = fallback.take(frame.id); throw error }
         }
@@ -128,6 +146,8 @@ final class WindowsHost {
 
     private func handleEvent(_ name: String, _ payload: Object) throws {
         switch name {
+        case "ui.releasePixels":
+            if let id = payload["bufferId"] as? String { fallback.release(id) }
         case "ui.ready" where !ready:
             ready = true
             try send(event: "host.themeChanged", payload: themeInfo())
@@ -179,7 +199,7 @@ final class WindowsHost {
                 let data = Data(text.utf8)
                 if mode == 0, let envelope = try? JSONSerialization.jsonObject(with: data) as? Object,
                    (envelope["method"] as? String)?.hasPrefix("studio.") == true {
-                    let shared = jnl_can_share() != 0
+                    let shared = sharedBuffers
                     let root = try nativeText { jnl_path(3, $0) }
                     Task { @MainActor [session, version, runtime] in
                         await session.receive(data, version: version, runtime: runtime, shared: shared, root: root)

@@ -238,3 +238,37 @@ it('displays Windows paths without losing UNC hosts or decoding raw picker paths
   expect(displayPath('C:/Roll%20/01.tif')).toBe('C:\\Roll%20\\01.tif')
   expect(displayPath('/tmp/a.tif')).toBe('/tmp/a.tif')
 })
+
+it('bounds scrolling without shared buffers and releases late URL metadata', async () => {
+  let deliver: Receive
+  const requests: Request[] = [], released: string[] = []
+  const report = vi.fn()
+  const client = new Client({
+    start: (f) => (deliver = f),
+    send: (m) => {
+      if (m.kind === 'event') {
+        if (m.event === 'ui.releasePixels') released.push((m.payload as { bufferId: string }).bufferId)
+      } else if (m.method === 'studio.cancel') {
+        deliver({ v: 1, kind: 'response', id: m.id, ok: true, result: null })
+      } else requests.push(m)
+    },
+  }, report)
+  client.usePixelURLs(true)
+  const opts = { renderRevision: 1, assetID: 'a', original: false, maxDimension: 240 }
+  const cancel = Array.from({ length: 100 }, (_, i) =>
+    client.preview({ ...opts, purpose: 'thumb' + i }, vi.fn()))
+  expect(requests).toHaveLength(6)
+  vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+  try {
+    deliver!({ ...pixel, purpose: 'thumb0', bufferId: 'active' })
+    cancel.forEach((stop) => stop())
+    deliver!({ ...pixel, revision: 2, purpose: 'thumb1', bufferId: 'abandoned' })
+    expect(released).toEqual(['active', 'abandoned'])
+    const draw = vi.fn()
+    client.preview({ ...opts, purpose: 'preview' }, draw)
+    await vi.waitFor(() => expect(requests).toHaveLength(7))
+    deliver!({ ...pixel, revision: 101 }, new ArrayBuffer(4))
+    expect(draw).toHaveBeenCalledOnce()
+    expect(report).not.toHaveBeenCalled()
+  } finally { vi.unstubAllGlobals() }
+})
