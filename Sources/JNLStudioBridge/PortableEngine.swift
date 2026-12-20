@@ -231,7 +231,9 @@ package final class PortableEngine: StudioImageEngine {
         let identity = PreviewSourceIdentity(asset)
         let input = try await cache.request(asset, flatFieldProfile, colorLook, rollDensityReference,
                                             .preview(longEdge: Int(maxDimension)), forceAnalysis: forceAnalysis)
+        PreviewTrace.record("raster start \(maxDimension)")
         let frame = try Renderer.render(input)
+        PreviewTrace.record("raster end")
         guard let histogram = frame.histogram, let thumbnail = frame.thumbnail,
               identity == PreviewSourceIdentity(asset) else { throw ImagePipelineError.renderFailed }
         return .init(image: frame.image.studioImage, thumbnail: thumbnail.studioImage,

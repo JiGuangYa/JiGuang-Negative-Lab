@@ -1481,7 +1481,9 @@
     "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e/workflows.spec.ts"
+      "ui/e2e/workflows.spec.ts",
+      "ui/e2e-real/latency.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift"
     ]
   },
   {

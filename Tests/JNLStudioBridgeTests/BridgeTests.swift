@@ -197,6 +197,65 @@ struct BridgeTests {
         #expect(store.selectedAsset?.adjustments.healSpots == [moved])
     }
 
+    @Test func settledPreviewDoesNotWaitForStateOrEditTimers() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let bridge = session.bridge
+        // Simulate both timers being overdue on Windows. Neither deadline
+        // can deliver a revision or start the render during this test.
+        bridge.stateDebounce = .seconds(60)
+        bridge.store.previewDebounce = .seconds(60)
+        let id = try await session.load().uuidString
+        await bridge.store.awaitPreview()
+        let initial = try await session.send("state")
+        let state = try #require(initial?["result"] as? [String: Any])
+        let previous = try #require((state["renderRevisions"] as? [String: Int])?[id])
+        defer { bridge.store.invalidatePreviewRendering() }
+
+        func request(_ revision: Int, _ render: Int, draft: Bool = false) async throws -> [String: Any] {
+            let rpc = UUID()
+            try await session.send("preview", [
+                "assetID": id, "purpose": "preview", "revision": revision, "renderRevision": render,
+                "original": false, "draft": draft, "maxDimension": draft ? 320 : 1800
+            ], id: rpc)
+            for _ in 0..<200 {
+                if let response = session.messages.first(where: { $0["id"] as? String == rpc.uuidString }) {
+                    return response
+                }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            throw StudioError(code: "timeout", message: "Preview was left waiting for a timer")
+        }
+
+        let group = UUID().uuidString
+        for exposure in [0.25, 0.5] {
+            try await session.send("command", ["type": "adjust", "id": id, "group": group, "values": ["exposure": exposure]])
+        }
+        let draft = try await request(1, previous, draft: true)
+        #expect(draft["ok"] as? Bool == true)
+        let asset = try #require(bridge.store.selectedAsset)
+        #expect(!bridge.store.previewIsCurrent(for: asset))
+
+        // Pointer release can precede publication. Reject the stale frame,
+        // but supply the revision needed for the canvas's next request.
+        let stale = try await request(2, previous)
+        #expect((stale["error"] as? [String: Any])?["code"] as? String == "cancelled")
+        let delta = try #require(session.messages.last { $0["event"] as? String == "studio.delta" })
+        let payload = try #require(delta["payload"] as? [String: Any])
+        let update = try #require(payload["state"] as? [String: Any])
+        let current = try #require((update["renderRevisions"] as? [String: Int])?[id])
+        #expect(current != previous)
+        let full = try await request(3, current)
+        #expect(full["ok"] as? Bool == true)
+        #expect(session.frames == [1, 3])
+        #expect(bridge.store.previewIsCurrent(for: asset))
+        #expect(bridge.store.thumbnailIsCurrent(for: asset))
+        let image = try #require(bridge.store.previewImage)
+        let duplicate = try await request(4, current)
+        #expect(duplicate["ok"] as? Bool == true)
+        #expect(bridge.store.previewImage === image)
+    }
+
     @Test func latestWinsAndCoalescedUndo() async throws {
         let session = try Session()
         defer { session.cleanup() }

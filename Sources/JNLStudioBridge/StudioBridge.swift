@@ -67,6 +67,7 @@ package final class StudioBridge {
     private var frames: [String: (UUID, Int, Task<Void, Never>)] = [:]
     private var newest: [String: Int] = [:]
     private var pendingState: Task<Void, Never>?
+    var stateDebounce: Duration = .milliseconds(17)
     private var subscribed = false
     private var startupProgress: StartupProgress?
     private var lastState: StudioState?
@@ -141,6 +142,7 @@ package final class StudioBridge {
     }
 
     private func emit(_ event: Event, _ value: some Encodable) {
+        PreviewTrace.record("event \(event) state=\(revision) render=\(nextRenderRevision)")
         transmit(Message(event: event, payload: value))
     }
 
@@ -157,8 +159,10 @@ package final class StudioBridge {
 
     func invalidate() {
         guard subscribed, pendingState == nil else { return }
-        pendingState = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(17))
+        pendingState = Task { [weak self, stateDebounce] in
+            PreviewTrace.record("state sleep \(stateDebounce)")
+            try? await Task.sleep(for: stateDebounce)
+            PreviewTrace.record("state wake cancelled=\(Task.isCancelled)")
             guard let self, !Task.isCancelled else { return }
             pendingState = nil
             publish()
@@ -201,6 +205,7 @@ package final class StudioBridge {
             guard let method = Method(rawValue: request.method) else {
                 throw StudioError(code: "method_not_found", message: "Unknown Studio method.")
             }
+            PreviewTrace.record("receive \(method.rawValue) \(id.prefix(8))")
             func params<T: Decodable>(_ type: T.Type) throws -> T {
                 try JSONDecoder().decode(Arguments<T>.self, from: data).params
             }
@@ -247,12 +252,14 @@ package final class StudioBridge {
                 return try reply(true)
             case .cancel:
                 let target = try params(Cancel.self).id
+                PreviewTrace.record("cancel request \(target.uuidString.prefix(8))")
                 if let key = frames.first(where: { $0.value.0 == target })?.key { frames.removeValue(forKey: key)?.2.cancel() }
             case .command:
                 guard subscribed else { throw StudioError.invalid }
                 try await execute(params(CommandHeader.self).type, data: data)
             case .preview:
                 let p = try params(PixelRequest.self)
+                PreviewTrace.record("request \(p.purpose) \(p.revision) render=\(p.renderRevision) edge=\(p.maxDimension)")
                 guard subscribed, p.revision > (newest[p.purpose] ?? -1), (1...65536).contains(p.maxDimension),
                       (1...120).contains(p.purpose.count) else { throw StudioError.invalid }
                 // Reject malformed requests before superseding a valid frame.
@@ -266,20 +273,34 @@ package final class StudioBridge {
                     guard let self else { return }
                     defer { if frames[p.purpose]?.0 == uuid { frames[p.purpose] = nil } }
                     do {
+                        try Task.checkCancellation()
                         // Draft input follows its edit on the same transport, ahead
                         // of the coalesced state. Bind it to that live revision.
                         guard let asset = store.asset(id: p.assetID) else { throw CancellationError() }
                         let token = renderRevision(for: asset)
-                        guard p.draft == true || token == p.renderRevision else { throw CancellationError() }
+                        guard p.draft == true || token == p.renderRevision else {
+                            // Pointer release can beat the coalesced edit delta. The
+                            // canvas needs the current revision to retry this request.
+                            if p.purpose == "preview", asset.id == store.selectedAssetID,
+                               lastState?.renderRevisions[asset.id.uuidString] != token {
+                                pendingState?.cancel()
+                                pendingState = nil
+                                publish()
+                            }
+                            throw CancellationError()
+                        }
                         let image = try await pixels(p)
                         guard let current = store.asset(id: p.assetID), renderRevision(for: current) == token
                         else { throw CancellationError() }
                         try Task.checkCancellation()
                         guard frames[p.purpose]?.0 == uuid, let raster = image.storage as? RenderedPixels
                         else { throw CancellationError() }
+                        PreviewTrace.record("sending \(p.purpose) \(p.revision) width=\(raster.width)")
                         try sendPixels(p, raster)
+                        PreviewTrace.record("sent \(p.purpose) \(p.revision)")
                         try reply(nil as Bool?)
                     } catch {
+                        PreviewTrace.record("failed \(p.purpose) \(p.revision) cancelled=\(error is CancellationError)")
                         if session == generation { transmit(Failure(id: request.id, error: Self.failure(error))) }
                     }
                 }
@@ -292,8 +313,10 @@ package final class StudioBridge {
         }
     }
 
-    private func waitForPreview(_ id: UUID) async throws {
-        await store.awaitPreview()
+    private func waitForPreview(_ id: UUID, settlingEdit: Bool = false) async throws {
+        PreviewTrace.record("await preview")
+        await store.awaitPreview(settlingEdit: settlingEdit)
+        PreviewTrace.record("resumed cancelled=\(Task.isCancelled)")
         try Task.checkCancellation()
         // The store reports this generation once through studio.error.
         // Still finish the pixel RPC so the canvas can leave its busy state.
@@ -367,7 +390,7 @@ package final class StudioBridge {
             if [.radialMask, .healSpots, .crop].contains(store.spatialEditingMode) {
                 store.finishSpatialEditing(silent: true)
             }
-            try await waitForPreview(asset.id)
+            try await waitForPreview(asset.id, settlingEdit: true)
             if let latest = store.selectedAsset, latest.id == asset.id, store.previewIsCurrent(for: latest),
                !store.renderedPreviewGeometry.isOriginal,
                !store.isEditingFilmAperture, !store.renderedPreviewGeometry.isCropFrame,

@@ -327,6 +327,15 @@ drafts from 93 slider inputs at 13.3 ms p95 input to the second animation
 frame after canvas upload. The three settled latencies were 122.5, 134.4
 and 120.8 ms, including debounce, IPC and browser scheduling.
 
+To trace a refinement, set `JNL_PREVIEW_TRACE=1` alongside `JNL_LATENCY=1`
+when running `latency.spec.ts`. The real-host harness supplies `JNL_E2E=1`
+and a disposable `JNL_DEFAULTS_SUITE`. Both are required for host tracing.
+In each test directory under `JNL_TEST_ROOT`, merge the lines starting with
+`preview ` in `dom.log` and `preview.log` by the second field (epoch ms).
+The last input before each paint is the latency origin. A stale full-frame
+request can trigger a delta and a retry. Only a current full-frame request
+can end a pending edit delay early, and it joins any render already running.
+
 ## RAW comparison
 
 Reproduce using the [codec diagnostic](../Tests/WindowsServices/README.md#reproduce-the-comparisons).

@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test'
 import { convert, negative, run, sandbox } from './host'
 import { click, feature } from '../e2e/helpers'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 test('input to draft and settled frame on a 24 MP scan', async () => {
   test.skip(process.env.JNL_LATENCY !== '1', 'Requires a physical workstation')
@@ -16,14 +18,17 @@ test('input to draft and settled frame on a 24 MP scan', async () => {
     // Let the initial conversion and its analysis commit before the drag.
     await page.waitForTimeout(1600)
     const slider = feature(page, 'inspector.develop.exposure').locator('input[type=range]')
-    const samples = await page.evaluateHandle(() => {
+    const samples = await page.evaluateHandle((trace) => {
       const times = {
         inputs: 0,
         draft: [] as number[],
         upload: [] as number[],
         displayed: [] as number[],
         full: [] as number[],
+        events: [] as [number, string][],
       }
+      if (trace)
+        document.addEventListener('pointerup', (e) => times.events.push([performance.timeOrigin + e.timeStamp, 'pointerup']))
       const put = CanvasRenderingContext2D.prototype.putImageData
       const main = document.querySelector('main canvas')
       let input = 0,
@@ -38,6 +43,7 @@ test('input to draft and settled frame on a 24 MP scan', async () => {
           )
             return
           input = event.timeStamp
+          if (trace) times.events.push([performance.timeOrigin + input, 'input'])
           times.inputs++
         },
         true,
@@ -59,10 +65,12 @@ test('input to draft and settled frame on a 24 MP scan', async () => {
             requestAnimationFrame(() => times.displayed.push(performance.now() - start))
           })
         } else if (this.canvas.width === 1800) {
+          if (trace) times.events.push([performance.timeOrigin + performance.now(), 'upload'])
           requestAnimationFrame(() => {
             requestAnimationFrame(() => {
               if (input === start) {
                 times.full.push(performance.now() - start)
+                if (trace) times.events.push([performance.timeOrigin + start + times.full.at(-1)!, 'paint'])
                 input = 0
               }
             })
@@ -70,7 +78,7 @@ test('input to draft and settled frame on a 24 MP scan', async () => {
         }
       }
       return times
-    })
+    }, process.env.JNL_PREVIEW_TRACE === '1')
     for (let drag = 0; drag < 3; drag++) {
       // Editing clears the active preset. Its summary can disappear above
       // the slider, moving the target before the following gesture.
@@ -90,6 +98,8 @@ test('input to draft and settled frame on a 24 MP scan', async () => {
       await expect.poll(() => samples.evaluate((t) => t.full.length), { timeout: 10000 }).toBe(drag + 1)
     }
     const data = await samples.jsonValue()
+    if (data.events.length)
+      writeFileSync(join(root, 'dom.log'), data.events.map(([ms, event]) => `preview ${ms} ${event}\n`).join(''))
     const p95 = (a: number[]) => a.sort((x, y) => x - y)[Math.ceil(a.length * 0.95) - 1]
     console.log(
       '24 MP latency (ms)',

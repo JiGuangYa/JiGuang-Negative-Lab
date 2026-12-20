@@ -222,6 +222,7 @@ export async function run(
     if (child.exitCode === null) child.kill()
     await ended
     await browser?.close()
+    if (process.env.JNL_PREVIEW_TRACE === '1') writeFileSync(join(root, 'preview.log'), log)
   }
 }
 

@@ -16,6 +16,7 @@ extension StudioBridge {
     }
 
     func execute(_ name: CommandName, data: Data) async throws {
+        PreviewTrace.record("command \(name)")
         let s = store
         func read<T: Decodable>(_ type: T.Type) throws -> T {
             try JSONDecoder().decode(Arguments<T>.self, from: data).params
