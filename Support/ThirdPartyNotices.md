@@ -66,7 +66,7 @@ See `Tests/Fixtures/manifest.json` and `scripts/png-pixel-digest.py`.
   Library Exception), Windows x64 toolchain installer SHA-256
   `f5158308a937c0e9cbaa538993f7c2e46bd77ce56f271659f7a0629e6037092e`.
 - [Microsoft WebView2 Evergreen bootstrapper](https://developer.microsoft.com/microsoft-edge/webview2/)
-  1.3.329.19 (Microsoft Software License Terms, CI only), SHA-256
+  1.3.329.19 (Microsoft Software License Terms, CI and installer prerequisite), SHA-256
   `8d44f412d5e751fa5b8c894c4454897f575a9be2872d6a50a50df41bf9639309`.
 
 ### Windows runtime files
@@ -310,3 +310,15 @@ The photographs in `ui/public/scans` are [CC0 1.0](https://creativecommons.org/p
 | [12.webp](https://commons.wikimedia.org/wiki/File:Enoden_1101F_seabreeze_color_1991.jpg) | Kirin7739 | [1920 px](https://upload.wikimedia.org/wikipedia/commons/thumb/d/d2/Enoden_1101F_seabreeze_color_1991.jpg/1920px-Enoden_1101F_seabreeze_color_1991.jpg) | `b110429de4ad982059a00087baa1bcb2dcaba2a14f3ca6b475bf28921e262433` | `e5e4f2be93eb134289e2fbba10fe3ae346ac5ded654ce13aab4d0c3e4051da33` |
 
 Pillow 11.3.0 (HPND, [license](https://github.com/python-pillow/Pillow/blob/11.3.0/LICENSE)) was used only to compress Windows QA captures. The [CPython 3.12 Windows x64 wheel](https://pypi.org/project/pillow/11.3.0/#files) has SHA-256 `a6444696fce635783440b7f7a9fc24b3ad10a9ea3f0ab66c5905be1c19ccf17d`. It is not bundled.
+
+### Windows image and update services
+
+* [LibRaw 0.22.3](https://www.libraw.org/data/LibRaw-0.22.3.tar.gz) © 2008–2025 LibRaw LLC. JNL elects **CDDL 1.0**. SHA-256 `789f3c33466210a1a0907f747a97c715d21bbf4af712f257fcbbd90111b227e4`. The installer and portable zip include the complete, unmodified corresponding source, with all upstream and incorporated notices, in `LibRaw-0.22.3.tar.gz` beside the application, plus `LibRaw-LICENSE.txt` and `LibRaw-COPYRIGHT.txt`. Rebuild from a Windows checkout with `packaging/windows/codecs.ps1` (MSVC x64, USE_JPEG and USE_ZLIB).
+* [Little CMS 2.18](https://codeload.github.com/mm2/Little-CMS/tar.gz/refs/tags/lcms2.18), MIT, © 2023 Marti Maria Saguer. SHA-256 `4f52a4459a93ac02b88e49b04dc0679e52fc92d36d3b722e5a1a44dbe8118236`. See LittleCMS-LICENSE.txt.
+* [Monocypher 4.0.3](https://monocypher.org/download/monocypher-4.0.3.tar.gz), BSD-2-Clause option. SHA-256 `8cc9bc341a66249016db9bd70e9142d8d0aef9945973744b1ac05dbc55d8ee66`. Vendor/Monocypher contains the unmodified core and optional Ed25519 C sources and headers. Attribution and terms ship in Monocypher-LICENSE.md.
+* [raw.pixls.us](https://raw.pixls.us/) CC0 camera samples 799 (Canon EOS 6D), 958 (Nikon D7000), 1346 (Canon EOS 5D), 1971 (Sony ILCE-6000). Exact URLs and SHA-256 in Tests/WindowsServices/raw.json. Test only, no redistribution.
+* [Inno Setup Simplified Chinese translation](https://github.com/jrsoftware/issrc/blob/97c4aa92235f44d0ee6617d739eb9ab0bdb404bf/Files/Languages/ChineseSimplified.isl), Zhenghan Yang, Inno Setup License, revision 97c4aa92235f44d0ee6617d739eb9ab0bdb404bf. Original SHA-256 `e6320b32d29054aa9b79ff701569323d78e91169dd7123deb876bf5a18b5f120`. The local copy has normalized whitespace and a UTF-8 BOM for ISCC 6.4.3.
+
+* [Independent JPEG Group 9f](https://www.ijg.org/files/jpegsrc.v9f.tar.gz), IJG License, © 1991–2024 Thomas G. Lane and Guido Vollbeding. SHA-256 `04705c110cb2469caa79fb71fba3d7bf834914706e9641a4589485c1f832565b`. This software is based in part on the work of the Independent JPEG Group. See IJG-README.txt.
+* [zlib 1.4](https://zlib.net/zlib-1.4.tar.gz), zlib License, © 1995–2026 Jean-loup Gailly and Mark Adler. SHA-256 `02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584`. See zlib-LICENSE.txt.
+* Fixture creation only, no binaries redistributed. Homebrew cwebp 1.6.0 (BSD-3-Clause, executable SHA-256 `46f37f040f9f248ab5225a0dea0d92b697d08bdb712c8677f5cea922bde3b8e7`) and FFmpeg 7.1.1 (GPL build, executable SHA-256 `edab6bcbbd5ee1d34be9dd088b52faf6bc75f1bf4d4693506b748f12d5526e81`).

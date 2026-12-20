@@ -1,0 +1,26 @@
+[
+  {
+    "url": "https://raw.pixls.us/getfile.php/799/nice/Canon%20-%20EOS%206D%20-%20RAW.CR2",
+    "sha256": "360842779d08fe4805b4a2fe4979f06fdc6da982c85c3acb181f25bcf4c9f536",
+    "name": "799.CR2",
+    "camera": "Canon EOS 6D"
+  },
+  {
+    "url": "https://raw.pixls.us/getfile.php/958/nice/Nikon%20-%20D7000%20-%2014bit%2014bit%20compressed%20%28Lossless%29%20%283:2%29.NEF",
+    "sha256": "639945753240005d80488c0462c01e73a7ab82c96d3d1cdb6661f02e1b3c1319",
+    "name": "958.NEF",
+    "camera": "Nikon D7000"
+  },
+  {
+    "url": "https://raw.pixls.us/getfile.php/1346/nice/Canon%20-%20EOS%205D%20-%20RAW%20%283:2%29.CR2",
+    "sha256": "b30089172973388d03e192a14a63f750e22914dfc01db5713b6b3bce3c9baeee",
+    "name": "1346.CR2",
+    "camera": "Canon EOS 5D"
+  },
+  {
+    "url": "https://raw.pixls.us/getfile.php/1971/nice/Sony%20-%20ILCE-6000%20-%2012bit%2012bit%20compressed%20%283:2%29.ARW",
+    "sha256": "ce8b4957281a817d52a07a691e2468567b6c78223bd0b514ffc1c65b002b8d89",
+    "name": "1971.ARW",
+    "camera": "Sony ILCE-6000"
+  }
+]

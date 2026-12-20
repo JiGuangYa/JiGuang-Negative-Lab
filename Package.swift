@@ -39,7 +39,24 @@ var targets: [Target] = [
     )
 ]
 
+var updateDependencies: [Target.Dependency] = ["JNLStudio", "CMonocypher"]
+targets.append(.target(name: "CMonocypher", path: "Vendor/Monocypher", exclude: ["LICENCE.md"]))
+
 #if os(Windows)
+updateDependencies.append("CJNLWindowsUpdate")
+targets.append(.target(name: "CJNLWindowsUpdate", linkerSettings: [
+    .linkedLibrary("winhttp"), .linkedLibrary("bcrypt"), .linkedLibrary("version")
+]))
+import Foundation
+let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
+let codecs = "\(root)/.build/windows/codecs"
+products.append(.executable(name: "jnl-update-check", targets: ["JNLUpdateDiagnostic"]))
+targets.append(.executableTarget(name: "JNLUpdateDiagnostic",
+    dependencies: ["JNLStudio", "JNLWindowsUpdate"], path: "Tests/WindowsServices/Update"))
+products.append(.executable(name: "jnl-codec-check", targets: ["JNLCodecDiagnostic"]))
+targets.append(.executableTarget(name: "JNLCodecDiagnostic",
+    dependencies: ["JNLCore", "JNLStudio", "JNLRender", "JNLWindowsImage"],
+    path: "Tests/WindowsServices/Codec"))
 products.append(.library(name: "JNLWindowsImage", targets: ["JNLWindowsImage"]))
 products.append(.executable(name: "JiGuangNegativeLabWindows", targets: ["JNLWindowsApp"]))
 cliDependencies.append("JNLWindowsImage")
@@ -48,23 +65,32 @@ targets.append(
         name: "CJNLWindowsImage",
         path: "Sources/CJNLWindowsImage",
         publicHeadersPath: "include",
+        cSettings: [.unsafeFlags(["-I\(codecs)/LibRaw-0.22.3", "-I\(codecs)/Little-CMS-lcms2.18/include"])],
+        cxxSettings: [.unsafeFlags(["-fexceptions", "-fcxx-exceptions"])],
         linkerSettings: [
             .linkedLibrary("ole32"),
-            .linkedLibrary("windowscodecs")
+            .linkedLibrary("windowscodecs"),
+            .linkedLibrary("ws2_32"),
+            .unsafeFlags([
+                "-Xlinker", "\(codecs)/LibRaw-0.22.3/lib/libraw_static.lib",
+                "-Xlinker", "\(codecs)/jpeg-9f/jpeg.lib",
+                "-Xlinker", "\(codecs)/zlib-1.4/zlib.lib",
+                "-Xlinker", "\(codecs)/Little-CMS-lcms2.18/lcms2.lib"
+            ])
         ]
     )
 )
 targets.append(
     .target(
         name: "JNLWindowsImage",
-        dependencies: ["JNLCore", "CJNLWindowsImage"],
+        dependencies: ["JNLCore", "JNLRender", "JNLStudio", "CJNLWindowsImage"],
         path: "Sources/JNLWindowsImage"
     )
 )
 targets.append(
     .testTarget(
         name: "JNLWindowsImageTests",
-        dependencies: ["JNLWindowsImage"],
+        dependencies: ["JNLCore", "JNLStudio", "JNLRender", "JNLWindowsImage", "CJNLWindowsImage"],
         path: "Tests/JNLWindowsImageTests"
     )
 )
@@ -88,8 +114,6 @@ targets.append(
         ]
     )
 )
-import Foundation
-let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
 targets.append(.target(name: "JNLWindowsBridge", path: "Sources/JNLWindowsApp/Bridge"))
 targets.append(.testTarget(name: "JNLWindowsBridgeTests", dependencies: ["JNLWindowsBridge"]))
 targets.append(
@@ -109,6 +133,8 @@ targets.append(
 )
 #endif
 
+targets.append(.target(name: "JNLWindowsUpdate", dependencies: updateDependencies))
+targets.append(.testTarget(name: "JNLWindowsUpdateTests", dependencies: ["JNLWindowsUpdate", "JNLStudio"]))
 targets.append(
     .executableTarget(
         name: "JNLCoreCLI",

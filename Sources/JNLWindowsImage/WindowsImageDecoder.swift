@@ -25,7 +25,7 @@ public enum WindowsImageDecoder {
 
     public static let extensionCodecCandidates: Set<String> = [
         "arw", "cr2", "cr3", "dng", "heic", "heif", "nef", "orf",
-        "raf", "rw2", "webp"
+        "raf", "rw2", "webp", "nrw", "pef", "avif"
     ]
 
     public static func decode(url: URL) throws -> RGBA8Image {

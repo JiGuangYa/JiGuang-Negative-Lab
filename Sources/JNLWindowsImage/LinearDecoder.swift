@@ -1,0 +1,110 @@
+import CJNLWindowsImage
+import Foundation
+import JNLCore
+import JNLRender
+import JNLStudio
+
+package struct CameraDecodeError: LocalizedError {
+    let code: Int32
+    package var errorDescription: String? { String(cString: jnl_raw_error(code)) }
+}
+
+extension WindowsImageDecoder {
+    static func withScan<T>(_ url: URL, limit: Int?, _ body: (inout JNLScan, Bool) throws -> T) throws -> T {
+        try Task.checkCancellation()
+        let raw = StudioGeometry.isRAW(url)
+        var scan = JNLScan()
+        defer {
+            if raw { jnl_raw_close(&scan) } else { jnl_scan_close(&scan) }
+        }
+        let size = limit.map { UInt32(clamping: max(1, $0)) } ?? 0
+        let result = url.path.withCString(encodedAs: UTF16.self) {
+            raw ? jnl_raw_open($0, size, &scan) : jnl_scan_open($0, size, &scan)
+        }
+        if result != 0 {
+            if raw { throw CameraDecodeError(code: result) }
+            throw WindowsImageDecoderError.windowsImagingFailure(result)
+        }
+        return try body(&scan, raw)
+    }
+
+    /// Header-only path for imports and relinking. Never demosaics or loads a full scan.
+    package static func metadata(for url: URL) throws -> ImageMetadata {
+        try withScan(url, limit: nil) { scan, _ in scan.metadata }
+    }
+
+    /// Pass the asset's optional orientation explicitly when opening a saved
+    /// RAW. nil reproduces the legacy double orientation. New imports use sensor.
+    package static func decode(
+        url: URL, maxDimension: Int?, rawSourceOrientation: RAWSourceOrientation? = .sensor
+    ) throws -> (LinearImage, ImageMetadata) {
+        try withScan(url, limit: maxDimension) { scan, raw in
+            let width = Int(scan.width), height = Int(scan.height)
+            guard width > 0, height > 0, width <= Int.max / 16 / height else {
+                throw WindowsImageDecoderError.invalidDecodedBuffer
+            }
+            let count = width * height
+            // Keep malformed headers from committing more than physical memory.
+            guard UInt64(count) <= ProcessInfo.processInfo.physicalMemory / (scan.infrared == 0 ? 16 : 20) else {
+                throw WindowsImageDecoderError.invalidDecodedBuffer
+            }
+            var infrared = [Float](repeating: 0, count: scan.infrared == 0 ? 0 : count)
+            let pixels = try [SIMD4<Float>](unsafeUninitializedCapacity: count) { pixels, initialized in
+                let result = pixels.withMemoryRebound(to: Float.self) { buffer -> Int32 in
+                    if raw { return jnl_raw_read(&scan, buffer.baseAddress, rawSourceOrientation == nil ? 1 : 0) }
+                    return infrared.withUnsafeMutableBufferPointer { plane in
+                        jnl_scan_read(&scan, buffer.baseAddress, plane.isEmpty ? nil : plane.baseAddress)
+                    }
+                }
+                if result != 0 {
+                    if raw { throw CameraDecodeError(code: result) }
+                    throw WindowsImageDecoderError.windowsImagingFailure(result)
+                }
+                initialized = count
+            }
+            try Task.checkCancellation()
+            return (try LinearImage(width: width, height: height, pixels: pixels,
+                                    infrared: infrared.isEmpty ? nil : infrared), scan.metadata)
+        }
+    }
+
+    package static func configure(
+        _ request: inout RenderRequest, for url: URL, metadata: ImageMetadata,
+        rawSourceOrientation: RAWSourceOrientation?, preview: Bool
+    ) {
+        let raw = StudioGeometry.isRAW(url)
+        let rotated = raw && (5...8).contains(metadata.sourceOrientation)
+        request.nativePixelWidth = rotated ? metadata.pixelHeight : metadata.pixelWidth
+        request.nativePixelHeight = rotated ? metadata.pixelWidth : metadata.pixelHeight
+        request.scanSession = metadata.densityScanSession
+        request.captureSignature = metadata.flatFieldCaptureSignature
+        request.healInput = raw ? .raw(lensCorrection: false, preview: preview) : .scan
+        request.rawSourceOrientation = raw ? rawSourceOrientation : nil
+        request.rawOrientationFlag = raw ? metadata.sourceOrientation : nil
+    }
+}
+
+private extension JNLScan {
+    var metadata: ImageMetadata {
+        func text<T>(_ bytes: T) -> String? {
+            let value = withUnsafeBytes(of: bytes) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return value.isEmpty ? nil : value
+        }
+        func positive(_ n: Double) -> Double? { n.isFinite && n > 0 ? n : nil }
+        let captured = text(date).flatMap { value -> Date? in
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.timeZone = .gmt
+            formatter.dateFormat = "yyyy:MM:dd HH:mm:ss"
+            return formatter.date(from: value)
+        }
+        return ImageMetadata(
+            pixelWidth: Int(nativeWidth), pixelHeight: Int(nativeHeight),
+            camera: [text(make), text(model)].compactMap { $0 }.joined(separator: " "),
+            lens: text(lens) ?? "未知镜头", cameraSerial: text(serial), lensSerial: text(lensSerial),
+            focalLengthMM: positive(focal), apertureFNumber: positive(aperture),
+            exposureTimeSeconds: positive(shutter), isoSpeed: positive(iso),
+            sourceOrientation: Int(orientation), capturedAt: captured, mayHaveInfraredChannel: infrared != 0)
+    }
+}

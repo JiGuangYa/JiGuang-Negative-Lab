@@ -1,0 +1,111 @@
+import CJNLWindowsImage
+import Foundation
+import JNLCore
+import JNLRender
+import JNLStudio
+
+package enum WindowsImageEncoder {
+    /// Write to the queue's exclusively reserved staging path. The queue owns
+    /// publication, cancellation cleanup and the warning for skipped metadata.
+    @discardableResult
+    package static func export(
+        _ request: RenderRequest, to url: URL, recipe: ExportRecipe, metadata: ExportMetadata? = nil,
+        version: String? = nil, sourceURL: URL? = nil
+    ) throws -> Bool {
+        try encode(request, to: url, recipe: recipe.normalized, metadata: metadata, version: version,
+                   kind: recipe.format == .jpeg ? 0 : 1, sourceURL: sourceURL)
+    }
+
+    /// PNG isn't a shared recipe case. Reuse TIFF's depth and gamut policy.
+    @discardableResult
+    package static func png(
+        _ request: RenderRequest, to url: URL, bitDepth: ExportBitDepth, colorSpace: ExportColorSpace,
+        metadata: ExportMetadata? = nil, version: String? = nil
+    ) throws -> Bool {
+        let recipe = ExportRecipe(format: .tiff, bitDepth: bitDepth, colorSpace: colorSpace)
+        return try encode(request, to: url, recipe: recipe, metadata: metadata, version: version, kind: 2)
+    }
+
+    private static func encode(
+        _ input: RenderRequest, to url: URL, recipe: ExportRecipe, metadata: ExportMetadata?,
+        version: String?, kind: Int32, sourceURL: URL? = nil
+    ) throws -> Bool {
+        var request = input
+        request.target = .export(recipe)
+        let profile = ICCProfile.data(for: recipe.colorSpace)
+        let rows = 64
+        var writer: OpaquePointer?
+        let camera = try (kind == 0 ? sourceURL : nil).map { try CameraEXIF(source: $0) }
+        let catalog = recipe.resolvedEmbedsMetadata ? metadata : nil
+        var exif = Data()
+        func check(_ status: Int32) throws {
+            if status < 0 { throw WindowsImageDecoderError.windowsImagingFailure(status) }
+        }
+        func start(_ width: Int, _ height: Int) throws {
+            guard width <= Int(UInt32.max) / 8 / rows, height <= Int(UInt32.max) else {
+                throw RenderError.invalidImage
+            }
+            if let camera {
+                exif = camera.segment(width: width, height: height, catalog: catalog, version: version)
+            }
+            try check(url.path.withCString(encodedAs: UTF16.self) { path in
+                profile.withUnsafeBytes { bytes in
+                    jnl_writer_create(path, kind, UInt32(width), UInt32(height), Int32(recipe.bitDepth.rawValue),
+                                      Float(recipe.jpegQuality), bytes.bindMemory(to: UInt8.self).baseAddress,
+                                      UInt32(bytes.count), &writer)
+                }
+            })
+        }
+        func write(_ data: Data, _ count: Int) throws {
+            try check(data.withUnsafeBytes {
+                jnl_writer_write(writer, $0.bindMemory(to: UInt8.self).baseAddress, UInt32(count))
+            })
+        }
+        do {
+            defer { jnl_writer_close(writer) }
+            let a = input.adjustments
+            if request.sourceCrop == nil && a.crop == nil && !a.hasGeometryCorrection &&
+                (a.preserveSprockets || !request.isConverted) && recipe.maxLongEdge == nil {
+                let turned = (a.rotationQuarterTurns ?? 0) % 2 != 0
+                let height = turned ? input.source.width : input.source.height
+                var next = 0
+                try Renderer.streamExport(request, tileRows: rows) { first, band in
+                    if first == 0 { try start(band.width, height) }
+                    guard first == next, first + band.height <= height else { throw RenderError.invalidImage }
+                    try write(band.data, band.height)
+                    next += band.height
+                }
+                guard next == height else { throw RenderError.invalidImage }
+            } else {
+                // WIC needs height before the first row. When a new aperture or
+                // geometry determines it, streamExport reveals it only on return.
+                // Spool once, with bounded memory and no second development pass.
+                let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                try Data().write(to: file, options: .withoutOverwriting)
+                defer { try? FileManager.default.removeItem(at: file) }
+                let spool = try FileHandle(forUpdating: file)
+                defer { try? spool.close() }
+                let info = try Renderer.streamExport(request, tileRows: rows) { _, band in
+                    try spool.write(contentsOf: band.data)
+                }
+                let size = info.fullSize
+                try start(size.width, size.height)
+                try spool.seek(toOffset: 0)
+                for first in stride(from: 0, to: size.height, by: rows) {
+                    try Task.checkCancellation()
+                    let n = min(rows, size.height - first)
+                    let length = size.width * n * (recipe.bitDepth.rawValue / 2)
+                    guard let data = try spool.read(upToCount: length), data.count == length else {
+                        throw RenderError.invalidImage
+                    }
+                    try write(data, n)
+                }
+            }
+            try check(jnl_writer_commit(writer))
+        }
+        try Task.checkCancellation()
+        let packet = catalog.map { XMP.packet($0, version: version) }
+        guard packet != nil || !exif.isEmpty || kind == 2 else { return true }
+        return try XMP.embed(packet ?? Data(), at: url, kind: kind, exif: exif)
+    }
+}
