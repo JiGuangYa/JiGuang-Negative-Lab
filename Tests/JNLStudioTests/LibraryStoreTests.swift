@@ -3345,10 +3345,17 @@ final class LibraryStoreTests {
         let live = ".jnl-export-\(retry.id.uuidString)-\(UUID().uuidString)-image.jpg"
         let preserved = [foreign, ".jnl-metadata-\(cancelled.id.uuidString)-\(foreign)", ".jnl-export-not-a-uuid-photo.jpg",
                          live, ".jnl-metadata-\(UUID().uuidString)-\(live)"]
-        for name in fragments + preserved { try external.write(to: exports.appendingPathComponent(name)) }
-        for name in expired {
-            try manager.setAttributes([.modificationDate: Date.now.addingTimeInterval(-25 * 3600)],
-                                      ofItemAtPath: exports.appendingPathComponent(name).path)
+        // Advance the cleanup clock instead of relying on the host's
+        // timestamp precision or permission to change last-write times.
+        for name in expired { try external.write(to: exports.appendingPathComponent(name)) }
+        ExportFile.removeStaleFiles(for: [retry], now: .now.addingTimeInterval(23 * 3600))
+        let recent = try manager.contentsOfDirectory(atPath: exports.path)
+        #expect(Set(expired).isSubset(of: recent))
+        ExportFile.removeStaleFiles(for: [retry], now: .now.addingTimeInterval(25 * 3600))
+        let cleaned = try manager.contentsOfDirectory(atPath: exports.path)
+        #expect(Set(expired).intersection(cleaned).isEmpty)
+        for name in fragments + preserved where !expired.contains(name) {
+            try external.write(to: exports.appendingPathComponent(name))
         }
         let document = ExportQueueDocument(schemaVersion: 2, jobs: [cancelled, retry, committed, lateCancel])
         try JSONEncoder().encode(document).write(to: folder.appendingPathComponent("queue.json"))
@@ -3375,7 +3382,7 @@ final class LibraryStoreTests {
                 && disk.jobs[3].status == .completed && !disk.jobs[3].cancellationRequested,
             "已提交成品应保留并记为完成，即使取消请求较晚"
         )
-        try require(files.isDisjoint(with: fragments), "本队列的中断文件及过期孤儿文件应被清理")
+        #expect(files.intersection(fragments).isEmpty, "本队列的中断文件及过期孤儿文件应被清理")
         for name in preserved {
             try require((try? Data(contentsOf: exports.appendingPathComponent(name))) == external,
                         "不应清理其他实例新建的文件或无关文件：\(name)")

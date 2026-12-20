@@ -13,6 +13,16 @@ private enum WindowsFile {
     static func withPath<T>(_ path: String, _ body: (LPCWSTR) -> T) -> T {
         var native = path.replacingOccurrences(of: "/", with: "\\")
         if native.hasPrefix("\\"), native.dropFirst(2).first == ":" { native.removeFirst() }
+        // An attempt plus an XMP sidecar can exceed MAX_PATH even when the
+        // final export name is short. Use the extended Win32 namespace for
+        // absolute paths without depending on the host's longPathAware flag.
+        if native.hasPrefix("\\\\") {
+            if !native.hasPrefix("\\\\?\\") && !native.hasPrefix("\\\\.\\") {
+                native = "\\\\?\\UNC\\" + native.dropFirst(2)
+            }
+        } else if native.dropFirst().hasPrefix(":\\") {
+            native = "\\\\?\\" + native
+        }
         return native.withCString(encodedAs: UTF16.self, body)
     }
 
@@ -591,10 +601,10 @@ struct ExportFile {
     }
 
     /// A different queue may still be rendering into this shared folder.
-    static func removeStaleFiles(for jobs: [ExportJob]) {
+    static func removeStaleFiles(for jobs: [ExportJob], now: Date = .now) {
         let active = StagingClaim.active.withLock { $0 }
         let known = Set(jobs.map(\.id))
-        let cutoff = Date.now.addingTimeInterval(-24 * 3600)
+        let cutoff = now.addingTimeInterval(-24 * 3600)
         let folders = Dictionary(grouping: jobs) { $0.destinationURL.deletingLastPathComponent() }
         for (folder, jobs) in folders {
             let destinations = Set(jobs.map(\.filename))
