@@ -69,8 +69,8 @@ function PasteGroup({'data-feature':id,keys,change}:{'data-feature':string;keys:
  return <Check box data-feature={id} value={keys.includes(k)} change={v=>change(v?[...keys,k]:keys.filter(key=>key!==k))}/>
 }
 function Paste(){
- const [keys,change]=useState(standard),state=useUI(s=>s.state)
- function submit(){if(keys.length){void command({type:'paste',groups:keys});close()}}
+ const state=useUI(s=>s.state),[keys,change]=useState(state.pasteGroups)
+ function submit(){if(keys.length){ui({tool:'none',compare:false});void command({type:'paste',groups:keys});close()}}
  return <Sheet data-feature="edit.selective" title={t('edit.selective')} close={close} onEnter={submit} footer={<>
  <B data-feature="paste.all" onClick={()=>change(groups)}/><B data-feature="paste.standard" onClick={()=>change(standard)}/><div className="grow"/><Cancel/><B primary label={t('edit.paste')} disabled={!keys.length} onClick={submit}/></>}>
  <small>{state.adjustmentClipboard?.sourceFilename} → {t('selected',state.selectedAssetIDs.length)}</small>

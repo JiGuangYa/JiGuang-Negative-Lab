@@ -1,7 +1,7 @@
 import {client,get,ui,command,sheet,confirmAction,adjust,current,currentRoll,tool,fail,notice} from './store'
 import {t} from './i18n'
 import type {StudioCommand,FilmAsset,FilmRoll,FrameCrop,CropAspectPreset,RadialLocalAdjustment} from './bridge/generated/studio'
-import {ratios,frame,standard} from './bridge/generated/spec'
+import {ratios,frame} from './bridge/generated/spec'
 import {clamp} from './design/Controls'
 export const shortcuts:Record<string,string>={
  'Ctrl+i':'shell.import','Ctrl+Shift+e':'export.setup','Ctrl+Shift+j':'queue.show','Ctrl+Shift+c':'edit.copy','Ctrl+Shift+v':'edit.paste','Ctrl+Alt+Shift+v':'edit.selective','Ctrl+Alt+s':'shell.sidebar','Ctrl+Alt+i':'shell.inspector','Ctrl+Alt+f':'shell.filmstrip','Ctrl+Alt+0':'preview.detail','Ctrl+Shift+h':'shell.histogram','Ctrl+a':'contact.all','Ctrl+Shift+a':'contact.clear','Ctrl+Shift+r':'contact.reveal','Ctrl+n':'edit.convert','Ctrl+Alt+w':'inspector.local.sample','Ctrl+Alt+m':'inspector.local.add','Ctrl+Shift+s':'preset.save','Ctrl+Shift+n':'edit.batch','Ctrl+.':'edit.cancel','Ctrl+\\':'preview.compare','Ctrl+[':'preview.hud.rotate-left','Ctrl+]':'preview.hud.rotate-right','Ctrl+Alt+l':'inspector.frame.line','Ctrl+/':'shell.help','Ctrl+,':'shell.settings','Ctrl+k':'palette','Ctrl+z':'edit.undo','Ctrl+Shift+z':'edit.redo','Ctrl+y':'edit.redo',
@@ -69,7 +69,7 @@ export function can(name:string){
  case 'preview.hud.next':return state.filteredAssets.indexOf(a?.id??'')<state.filteredAssets.length-1
  case 'inspector.frame.split':return editable&&!a?.sourceAssetID
  case 'inspector.local.add':return editable&&!!a?.isConverted&&(a.adjustments.localAdjustments?.length??0)<8
- case 'inspector.local.sample':case 'inspector.develop.chart':case 'inspector.frame.crop':case 'inspector.frame.ratio':case 'inspector.frame.bounds':case 'inspector.frame.manual':case 'inspector.frame.auto':case 'inspector.frame.reanalyze':return editable&&!!a?.isConverted
+ case 'inspector.frame.clear':case 'inspector.frame.orientation':case 'inspector.local.sample':case 'inspector.develop.chart':case 'inspector.frame.crop':case 'inspector.frame.ratio':case 'inspector.frame.bounds':case 'inspector.frame.manual':case 'inspector.frame.auto':case 'inspector.frame.reanalyze':return editable&&!!a?.isConverted
  default:return !/^(inspector|edit|preset|heal|preview.hud)\./.test(name)||editable
  }
 }
@@ -85,7 +85,7 @@ export function rollAction(name:string,r:FilmRoll){
  case 'library.export':exportSetup(r.assets);break
  case 'library.rename':confirmAction(t(name),v=>update('rename',v),undefined,r.name);break
  case 'library.relink':pick('folder',v=>update('relink',v));break
- case 'library.folder':reveal(r.sourceFolder??r.assets[0].url);break
+ case 'library.folder':{const folder=r.sourceFolder??r.assets[0]?.url;if(folder)reveal(folder);break}
  case 'library.remove':confirmAction(t(name),()=>update('remove'),t('removeRoll',r.name));break
  case 'inspector.info.flat':case 'inspector.info.replace':pick('flat',v=>update('flat',v));break
  case 'inspector.info.remove':confirmAction(t(name),()=>update('clear'),t('safe'));break
@@ -136,11 +136,11 @@ export function execute(name:string,keyboard=false){
  case 'edit.undo':return simple('undo')
  case 'edit.redo':return simple('redo')
  case 'edit.convert':ui({compare:false});return simple('convert')
- case 'edit.reset':ui({tool:'none'});return simple('reset')
+ case 'edit.reset':ui({tool:'none',compare:false});return simple('reset')
  case 'edit.batch':return void command({type:'batch'})
  case 'edit.cancel':return simple('cancelBatch')
  case 'edit.copy':return simple('copy')
- case 'edit.paste':return void command({type:'paste',groups:standard})
+ case 'edit.paste':ui({compare:false,tool:'none'});return void command({type:'paste',groups:state.pasteGroups})
  case 'edit.selective':return sheet('selective')
  case 'export.setup':return exportSetup()
  case 'queue.show':return sheet('queue')

@@ -10,24 +10,30 @@ import {mock} from './mock/studio'
 
 const q=new URLSearchParams(location.search),host=window.chrome?.webview,root=document.documentElement
 root.lang=language
+document.title=t('app')
 root.dataset.host=String(!!host)
 const react=createRoot(document.getElementById('root')!)
 let dark=matchMedia('(prefers-color-scheme: dark)').matches,contrast=false
 async function start(){
- const studio=mock(q)
  const port=Number(q.get('port'))
- let transport:Transport=studio
  if(host){
+  let studio:Transport|undefined
   const native=webview(host)
   let demo=q.get('mock')==='1'
-  transport={start(receive,fail){native.start(receive,fail);studio.start(receive,fail)},send(m){
-   if(demo&&m.kind==='request'&&m.method!=='studio.hello'&&m.method!=='host.badge'&&m.method!=='host.setTheme')studio.send(m)
-   else native.send(m)
+  let startDemo:()=>Transport
+  const transport:Transport={start(receive,fail){
+   native.start(receive,fail)
+   startDemo=()=>{const local=mock(q);local.start(receive,fail);return local}
+  },send(m){
+   if(demo&&m.kind==='request'&&!['studio.hello','host.badge','host.setTheme','host.close'].includes(m.method)){
+    studio??=startDemo()
+    studio.send(m)
+   }else native.send(m)
   }}
   const c=new Client(transport,fail)
   if(!demo){const hello=await c.invoke('studio.hello',{});demo=!hello.capabilities.studio}
   connect(c)
- }else connect(new Client(port&&!q.has('mock')?socket(port):transport,fail))
+ }else connect(new Client(port&&!q.has('mock')?socket(port):mock(q),fail))
  const files=({paths}:{paths:string[]})=>{void command({type:'import',paths})}
  client.on('host.openRequested',files);client.on('host.filesDropped',files);client.on('host.closeRequested',quit)
  client.on('host.themeChanged',e=>{

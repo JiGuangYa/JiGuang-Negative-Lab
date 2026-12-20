@@ -9,6 +9,7 @@ type Snapshot=Pick<StudioState,'rolls'|'developmentPresets'|'colorLooks'|'filmSt
 const snapshot=({rolls,developmentPresets,colorLooks,filmStripTemplates,selectedAssetIDs,selectedAssetID,activeDevelopmentPresetID,missingOriginals}:StudioState):Snapshot=>({rolls,developmentPresets,colorLooks,filmStripTemplates,selectedAssetIDs,selectedAssetID,activeDevelopmentPresetID,missingOriginals})
 export function mock(q:URLSearchParams):Transport{
  let state:StudioState=browse(makeLibrary(q)),receive:Receive
+ const rendering=new Set<string>()
  let anchor=state.selectedAssetID,group:string|undefined,worker:Worker|undefined
  const undo:Snapshot[]=[],redo:Snapshot[]=[]
  const notice=(message:string)=>receive({v:1,kind:'event',event:'studio.notice',payload:{message}})
@@ -111,7 +112,14 @@ export function mock(q:URLSearchParams):Transport{
    case 'copy':if(a){patch({adjustmentClipboard:{sourceFilename:a.filename,adjustments:a.adjustments,sourceWasConverted:a.isConverted}});notice(t('copied',a.filename))}return
    case 'paste':{
     const cb=s.adjustmentClipboard
-    if(cb)edit(d=>paste(d,cb.adjustments,c.groups),selected,cb.sourceWasConverted&&c.groups.some(k=>!['orientation','border','crop','heal'].includes(k)))
+    if(!cb||!c.groups.length)return
+    s.pasteGroups=c.groups
+    const source={...cb.adjustments}
+    if(c.groups.includes('lut')&&source.colorLookID&&!s.colorLooks.some(l=>l.id===source.colorLookID)){
+     delete source.colorLookID
+     notice(t('preset.missing'))
+    }
+    edit(d=>paste(d,source,c.groups),selected,cb.sourceWasConverted&&c.groups.some(k=>!['orientation','border','crop','heal'].includes(k)))
     break
    }
    case 'undo':case 'redo':{
@@ -129,7 +137,11 @@ export function mock(q:URLSearchParams):Transport{
     choose([r.assets[0].id]);refresh=true;break
    }
    case 'convert':case 'reanalyze':s.degraded={...s.degraded};delete s.degraded[focus!];change(()=>({isConverted:true,isEdited:true,filmAnalysis:analysis()}),current);refresh=true;break
-   case 'reset':change(()=>({adjustments:defaults,filmAnalysis:undefined,isEdited:false,isConverted:false}));s.activeDevelopmentPresetID=undefined;refresh=true;break
+   case 'reset':change(item=>{
+    const policy=s.rolls.find(r=>r.assets.includes(item))?.rawOrientationPolicy
+    const rotation=policy==='ignore'?0:({6:1,3:2,8:3} as Record<number,number>)[item.rawEXIFOrientation??1]
+    return {adjustments:rotation?{...defaults,rotationQuarterTurns:rotation}:defaults,filmAnalysis:undefined,isEdited:false,isConverted:false}
+   });s.activeDevelopmentPresetID=undefined;refresh=true;break
    case 'adjust':{
     edit(()=>({...c.values,...Object.fromEntries((c.clear??[]).map(key=>[key,undefined]))}),new Set([c.id]))
     refresh=!a?.isEdited;break
@@ -269,12 +281,25 @@ export function mock(q:URLSearchParams):Transport{
  function render(request:PixelRequest,key:string){
   if(!worker){
    worker=new Worker(new URL('./render.ts',import.meta.url),{type:'module'})
-   worker.onmessage=({data})=>receive(data.header,data.buffer)
-   worker.onerror=e=>notice(e.message)
+   worker.onmessage=({data})=>{
+    const id=data.header?.bufferId??data.id
+    if(!rendering.delete(id))return
+    if(data.error)receive({v:1,kind:'response',id,ok:false,error:{code:'render',message:data.error}})
+    else{
+     receive({v:1,kind:'response',id,ok:true,result:undefined})
+     receive(data.header,data.buffer)
+    }
+   }
+   worker.onerror=e=>{
+    worker?.terminate();worker=undefined
+    for(const id of rendering)receive({v:1,kind:'response',id,ok:false,error:{code:'worker',message:e.message||t('workspace.alert')}})
+    rendering.clear()
+   }
   }
   const r=state.rolls.find(r=>r.assets.some(a=>a.id===request.assetID))!,a=r.assets.find(a=>a.id===request.assetID)!
   const source=r.assets.find(item=>item.id===a.sourceAssetID)??a
-  worker.postMessage({request,key,asset:a,index:scene(source.filename),mono:r.filmStock===stocks[8],flat:r.flatFieldProfile?.isEnabled,revision:r.flatFieldProfile?.isEnabled?r.flatFieldProfile.renderRevision:undefined,look:state.colorLooks.findIndex(l=>l.id===a.adjustments.colorLookID)})
+  worker.postMessage({request,key,asset:a,index:scene(source.filename),mono:[stocks[8],stocks[9],stocks[11]].includes(r.filmStock),flat:r.flatFieldProfile?.isEnabled,revision:r.flatFieldProfile?.isEnabled?r.flatFieldProfile.renderRevision:undefined,look:state.colorLooks.findIndex(l=>l.id===a.adjustments.colorLookID)})
+  rendering.add(key)
  }
  return {start(fn){receive=fn},send(message){
   if(message.kind==='event'){window.chrome?.webview?.postMessage(message);return}
@@ -286,12 +311,12 @@ export function mock(q:URLSearchParams):Transport{
     case 'host.setTheme':break
     case 'studio.state':result=state;break
     case 'studio.command':run(params as StudioCommand);break
-    case 'studio.preview':render(params as PixelRequest,key);break
-    case 'studio.cancel':worker?.postMessage({cancel:(params as {id:string}).id});break
+    case 'studio.preview':return render(params as PixelRequest,key)
+    case 'studio.cancel':{const {id}=params as {id:string};rendering.delete(id);worker?.postMessage({cancel:id});break}
     case 'host.pick':if(q.has('pickerError'))throw Error(t('pickError'));result=({import:['Scan_001.tif','Scan_002.tif','Scan_007.tif'],folder:['D:/Studio'],flat:['Lightbox.tif'],preset:['Warm Print'],savePreset:['Preset.json'],cube:['Amber 85']} as Record<string,string[]>)[(params as {kind:string}).kind];break
     case 'host.reveal':notice(t('mockPath',(params as {url:string}).url));break
     case 'host.restart':patch({version:state.availableVersion,update:'idle'});notice(t('mockRestart'));break
-    case 'host.badge':document.title='JiGuang Negative Lab'+((params as {count:number}).count?' · '+(params as {count:number}).count:'');break
+    case 'host.badge':document.title=t('app')+((params as {count:number}).count?' · '+(params as {count:number}).count:'');break
     case 'host.close':notice(t('mockClose'));break
     default:{const exhaustive:never=method;throw Error(String(exhaustive))}
    }

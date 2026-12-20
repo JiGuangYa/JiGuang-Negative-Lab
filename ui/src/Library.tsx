@@ -50,7 +50,7 @@ export function Library(){
   <B data-feature="library.export" onClick={()=>rollAction('library.export',r)}/>
   <hr/><B data-feature="library.rename" onClick={()=>rollAction('library.rename',r)}/>
   <B data-feature="library.relink" onClick={()=>rollAction('library.relink',r)}/>
-  <B data-feature="library.folder" onClick={()=>rollAction('library.folder',r)}/>
+  <B data-feature="library.folder" disabled={!r.sourceFolder&&!r.assets.length} onClick={()=>rollAction('library.folder',r)}/>
   <B data-feature="library.remove" className="danger" onClick={()=>rollAction('library.remove',r)}/>
   </>:<Action data-feature="library.empty"/>}</Menu>}
  </aside>
@@ -62,7 +62,7 @@ export function useSize<T extends HTMLElement>(){
 }
 export const Thumbnail=memo(function Thumbnail({a,strip=false,original=false,width=240}:{a:FilmAsset;strip?:boolean;original?:boolean;width?:number}){
  const ref=useRef<HTMLCanvasElement>(null)
- const flat=useUI(s=>s.rollFor.get(a.id)?.flatFieldProfile)
+ const flat=useUI(s=>s.rollFor.get(a.id)?.flatFieldProfile),stock=useUI(s=>s.rollFor.get(a.id)?.filmStock)
  useEffect(()=>{
   const el=ref.current!
   let cancel:(()=>void)|undefined
@@ -70,8 +70,8 @@ export const Thumbnail=memo(function Thumbnail({a,strip=false,original=false,wid
    cancel=client.preview({assetID:a.id,original,maxDimension:width,purpose:(original?'split':strip?'thumbStrip':'thumb')+a.id},(h,b)=>{upload(el,h,b)})
   },original?0:80)
   return ()=>{clearTimeout(timer);cancel?.()}
- },[a.id,a.isConverted,a.adjustments,a.filmAnalysis,strip,original,width,flat])
- return <canvas ref={ref} aria-label={a.filename} style={{transform:original?undefined:'scaleX('+(a.adjustments.isHorizontallyFlipped?-1:1)+') rotate('+(a.adjustments.rotationQuarterTurns??0)*90+'deg)'}}/>
+ },[a.id,a.isConverted,a.adjustments,a.filmAnalysis,strip,original,width,flat,stock])
+ return <canvas ref={ref} aria-label={a.filename}/>
 })
 export function FrameMenu({a}:{a:FilmAsset}){
  const trash=useUI(s=>s.state.selectedSection==='trash')

@@ -19,6 +19,8 @@ function drain(){
   const {purpose,revision}=job.request
   const header={v:1,kind:'pixels',width,height,rowBytes:width*4,bufferId:job.key,format:'rgba8',colorSpace:'srgb',purpose,revision}
   self.postMessage({header,buffer:data.buffer},{transfer:[data.buffer]})
+ }catch(error){
+  self.postMessage({id:job.key,error:String(error)})
  }finally{setTimeout(drain,0)}
 }
 type Context=OffscreenCanvasRenderingContext2D
@@ -236,5 +238,38 @@ function render(job:Work){
    }
   }
  }
- return out
+ return request.purpose.startsWith('thumb')?thumbnail(out,a,ap):out
+}
+
+// Grid cells expect a finished thumbnail. The editable preview instead keeps
+// the full surface so handles and the detail layer can share source coordinates.
+function thumbnail(image:ImageData,asset:FilmAsset,ap:typeof frame){
+ const d=asset.adjustments,turn=d.rotationQuarterTurns??0,flip=d.isHorizontallyFlipped
+ const crop=d.crop?.rect,trim=asset.isConverted&&!d.preserveSprockets
+ const angle=(d.straightenDegrees??0)*Math.PI/180
+ const tiltX=(d.keystoneHorizontal??0)*24*Math.PI/180
+ const tiltY=-(d.keystoneVertical??0)*24*Math.PI/180
+ if(!turn&&!flip&&!trim&&!crop&&!angle&&!tiltX&&!tiltY)return image
+ const source=new OffscreenCanvas(image.width,image.height),ctx=source.getContext('2d')!
+ ctx.putImageData(image,0,0)
+ const x=image.width*ap.x,y=image.height*(1-ap.y-ap.height)
+ const w=image.width*ap.width,h=image.height*ap.height
+ const left=x+(crop?.x??0)*w,top=y+(crop?1-crop.y-crop.height:0)*h
+ const width=w*(crop?.width??1),height=h*(crop?.height??1)
+ if(crop&&!trim&&asset.isConverted){
+  ctx.beginPath();ctx.rect(x,y,w,h);ctx.rect(left,top,width,height);ctx.clip('evenodd')
+  if(d.borderTone==='transparent')ctx.clearRect(x,y,w,h)
+  else{ctx.fillStyle=d.borderTone==='warmWhite'?'#fff4df':'#19191b';ctx.fillRect(x,y,w,h)}
+ }
+ const tw=trim?Math.max(1,Math.round(width)):image.width,th=trim?Math.max(1,Math.round(height)):image.height
+ const output=new OffscreenCanvas(turn%2?th:tw,turn%2?tw:th),c=output.getContext('2d')!
+ c.translate(output.width/2,output.height/2)
+ c.scale(flip?-1:1,1)
+ c.rotate(turn*Math.PI/2)
+ // Orthographic approximation of the perspective layer at thumbnail scale.
+ c.transform(Math.cos(tiltX),Math.sin(tiltX)*Math.sin(tiltY),0,Math.cos(tiltY),0,0)
+ c.rotate(angle)
+ if(trim)c.drawImage(source,left,top,width,height,-tw/2,-th/2,tw,th)
+ else c.drawImage(source,-tw/2,-th/2)
+ return c.getImageData(0,0,output.width,output.height)
 }

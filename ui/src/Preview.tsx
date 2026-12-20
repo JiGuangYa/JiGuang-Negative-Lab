@@ -32,7 +32,7 @@ function Photo({a}:{a:FilmAsset}){
  const [ref,size]=useSize<HTMLDivElement>(),canvas=useRef<HTMLCanvasElement>(null),detail=useRef<HTMLCanvasElement>(null)
  const mode=useUI(s=>s.tool),overlay=useUI(s=>s.overlay),d=a.adjustments,compare=useUI(s=>s.compare)
  const original=compare||mode==='densityFilmBase'||mode==='densityMaximum'||mode==='colorChecker'
- const q=useUI(s=>s.state.preferences.previewQuality),m=useUI(s=>s.state.metadata[a.id]),flat=useUI(currentRoll)?.flatFieldProfile
+ const q=useUI(s=>s.state.preferences.previewQuality),m=useUI(s=>s.state.metadata[a.id]),roll=useUI(currentRoll),flat=roll?.flatFieldProfile,stock=roll?.filmStock
  const degraded=useUI(s=>s.state.degraded[a.id])
  const [loading,load]=useState(true),[view,setView]=useState(fit),[popup,open]=useState<Position>(),[corners,setCorners]=useState(initialCorners)
  const zoom=useUI(s=>s.zoomRequest),turn=compare?0:d.rotationQuarterTurns??0,odd=!!(turn%2)
@@ -67,7 +67,7 @@ function Photo({a}:{a:FilmAsset}){
    },e=>{load(false);fail(e)})
   })
   return ()=>{cancelAnimationFrame(handle);cancel?.()}
- },[a.id,a.isConverted,a.adjustments,a.filmAnalysis,original,q,flat])
+ },[a.id,a.isConverted,a.adjustments,a.filmAnalysis,original,q,flat,stock])
  useLayoutEffect(()=>{
   const el=detail.current!
   el.hidden=true
@@ -85,7 +85,7 @@ function Photo({a}:{a:FilmAsset}){
    })
   },180)
   return ()=>{clearTimeout(timer);cancel?.()}
- },[loading,view,a.adjustments,a.isConverted,original,px,py,flat,q])
+ },[loading,view,a.adjustments,a.isConverted,original,px,py,flat,q,stock,a.filmAnalysis])
  // Reblurring every HUD group across a moving canvas is expensive on
  // software compositors. Keep the rim and a stronger tint during motion.
  const initial=useRef(true)
