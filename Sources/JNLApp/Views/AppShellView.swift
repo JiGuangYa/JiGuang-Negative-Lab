@@ -54,9 +54,13 @@ struct AppShellView: View {
         .searchable(text: $store.searchText, placement: .toolbar, prompt: "搜索文件名、胶卷或型号")
         .background(WindowReader(window: $hostWindow))
         .onChange(of: hostWindow) { _, window in
-            // Stage Manager may report only its miniature to an external
-            // window enumerator. Let isolated QA capture this window by ID.
+            // Keep the isolated window below the desktop, without activating
+            // the app. Stage Manager would otherwise capture a miniature.
             if JNLApplicationDelegate.isBackgroundDiagnostic, let window {
+                window.level = .init(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) - 1)
+                window.collectionBehavior = [.canJoinAllApplications, .ignoresCycle]
+                window.ignoresMouseEvents = true
+                window.setContentSize(NSSize(width: 1440, height: 900))
                 NSLog("JNL background window %d", window.windowNumber)
             }
         }

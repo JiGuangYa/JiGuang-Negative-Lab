@@ -9,7 +9,11 @@ final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
     // neither take focus nor check the production update feed.
     static var isBackgroundDiagnostic: Bool {
         let env = ProcessInfo.processInfo.environment
-        return env["JNL_BACKGROUND_DIAGNOSTIC"] == "1" && env["JNL_DEFAULTS_SUITE"] != nil
+        let keys = [
+            "JNL_DEFAULTS_SUITE", "JNL_LIBRARY_PATH", "JNL_PRESETS_PATH", "JNL_FILM_STRIP_TEMPLATES_PATH",
+            "JNL_COLOR_LOOKS_PATH", "JNL_EXPORT_QUEUE_PATH", "JNL_EXPORT_DESTINATION_PATH"
+        ]
+        return env["JNL_BACKGROUND_DIAGNOSTIC"] == "1" && keys.allSatisfy { env[$0]?.isEmpty == false }
     }
 
     /// Set by the app once the shared store exists.

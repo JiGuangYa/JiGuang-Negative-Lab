@@ -53,7 +53,10 @@ package struct AdjustmentControlSpec: Identifiable {
     package let tab: InspectorTab
     package let section: Section
     package let title: String
-    package var titleKey: String { "inspector." + id.rawValue }
+    package var titleKey: String {
+        if id == .localExposure, format == .signedDecimal { return "inspector.localExposureLegacy" }
+        return "inspector." + id.rawValue
+    }
     package let kind: Kind
     package let keyPath: PartialKeyPath<FilmAdjustments>?
     package let range: ClosedRange<Double>?
@@ -93,39 +96,22 @@ package struct AdjustmentControlSpec: Identifiable {
         return switch id {
         case .chartStrength: store.selectedAsset?.adjustments.densityCalibration?.hasColorChartCalibration == true
         case .neutralStrength: store.selectedAsset?.adjustments.neutralWhiteBalance != nil
-        case .centerX: store.selectedLocalAdjustment != nil
-        case .centerY: store.selectedLocalAdjustment != nil
-        case .radiusX: store.selectedLocalAdjustment != nil
-        case .radiusY: store.selectedLocalAdjustment != nil
-        case .maskFeather: store.selectedLocalAdjustment != nil
-        case .localExposure: store.selectedLocalAdjustment != nil
-        case .localContrast: store.selectedLocalAdjustment != nil
-        case .localSaturation: store.selectedLocalAdjustment != nil
-        case .localTemperature: store.selectedLocalAdjustment != nil
-        case .localTint: store.selectedLocalAdjustment != nil
-        case .spotRadius: store.selectedHealSpot != nil
-        case .spotFeather: store.selectedHealSpot != nil
-        case .spotOpacity: store.selectedHealSpot != nil
-        case .insetLeft: store.isEditingFilmAperture
-        case .insetTop: store.isEditingFilmAperture
-        case .insetRight: store.isEditingFilmAperture
-        case .insetBottom: store.isEditingFilmAperture
+        case .centerX, .centerY, .radiusX, .radiusY, .maskFeather, .maskEnabled,
+             .localExposure, .localContrast, .localSaturation, .localTemperature, .localTint:
+            store.selectedLocalAdjustment != nil
+        case .spotRadius, .spotFeather, .spotOpacity, .spotMode, .spotEnabled: store.selectedHealSpot != nil
+        case .insetLeft, .insetTop, .insetRight, .insetBottom: store.isEditingFilmAperture
         case .negativeMethod: !store.isRendering
         case .stock: store.selectedAssetRoll != nil
-        case .maskEnabled: store.selectedLocalAdjustment != nil
-        case .spotMode: store.selectedHealSpot != nil
-        case .spotEnabled: store.selectedHealSpot != nil
         case .ratio: store.canEditCrop
         case .flatField: store.activeFlatFieldProfile?.isValid == true
-        case .rating: store.selectedSection != .trash
-        case .label: store.selectedSection != .trash
-        case .favorite: store.selectedSection != .trash
+        case .rating, .label, .favorite: store.selectedSection != .trash
         default: true
         }
     }
 
     @MainActor package func reset(in store: LibraryStore) {
-        guard let defaultValue else { return }
+        guard isEnabled(in: store), let defaultValue else { return }
         if id == .localExposure { store.resetLocalExposure() }
         else { set(defaultValue, in: store) }
     }

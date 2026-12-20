@@ -19,7 +19,6 @@ package enum InspectorTab: String, CaseIterable, Identifiable {
         case .info: "信息"
         }
     }
-
 }
 
 package extension TonalRange {
@@ -140,5 +139,79 @@ package struct HealSpotStyle: Equatable {
             case .automatic: .orange
             }
         }
+    }
+}
+
+package extension LibraryStore {
+    struct MetadataLine: Identifiable {
+        package let label: String
+        package let value: String
+        package var id: String { label }
+        init(_ label: String, _ value: String) {
+            self.label = label
+            self.value = value
+        }
+    }
+
+    func metadataLines(for asset: FilmAsset) -> [MetadataLine] {
+        var lines: [MetadataLine] = [
+            .init("胶卷", selectedAssetRoll?.name ?? "—"),
+            .init("型号", selectedAssetRoll.map { $0.filmStock.isEmpty ? "未指定" : $0.filmStock } ?? "—"),
+            .init("格式", asset.url.pathExtension.uppercased()),
+            .init("尺寸", sizeDescription),
+            .init("相机", metadata.camera.isEmpty ? "未知相机" : metadata.camera),
+            .init("镜头", metadata.lens)
+        ]
+        if let focal = metadata.focalLengthMM {
+            lines.append(.init("焦距", String(format: "%.0f mm", focal)))
+        }
+        if let aperture = metadata.apertureFNumber {
+            lines.append(.init("光圈", String(format: "f/%.1f", aperture)))
+        }
+        if let captured = metadata.capturedTimeText { lines.append(.init("翻拍", captured)) }
+        lines.append(.init("导入", asset.importedAt.formatted(date: .abbreviated, time: .shortened)))
+        lines.append(.init("方向", rotationDescription))
+        return lines
+    }
+
+    var detectedSpotCount: Int {
+        selectedAsset?.adjustments.resolvedHealSpots.filter { $0.origin.isDetected }.count ?? 0
+    }
+
+    var shortSide: Int { min(metadata.pixelWidth, metadata.pixelHeight) }
+}
+
+package extension FlatFieldProfile {
+    var gridDescription: String {
+        String(format: "%d×%d 源 · %d×%d 网格 · 最大补偿 %.2f EV",
+               sourcePixelWidth, sourcePixelHeight, gridWidth, gridHeight, diagnostics.maximumCompensationEV)
+    }
+}
+
+package extension ColorChartFit {
+    var meanErrorDescription: String {
+        String(format: "色卡校准 · 平均色差 ΔE %.1f → %.1f", uncalibratedMeanDeltaE, meanDeltaE)
+    }
+
+    var maximumErrorDescription: String {
+        String(format: "拟合后最大色差 ΔE %.1f；只在同一胶片、灯源与相机设置下有效", maxDeltaE)
+    }
+}
+
+package extension TonalColorAdjustment {
+    static func wheelValue(dx: Double, dy: Double, radius: Double) -> Self {
+        var degrees = atan2(dy, dx) * 180 / .pi
+        if degrees < 0 { degrees += 360 }
+        return Self(hueDegrees: degrees, amount: min(1, max(0, sqrt(dx * dx + dy * dy) / max(radius, 1))))
+    }
+
+    func steppingAmount(increasing: Bool) -> Self {
+        var updated = clamped
+        updated.amount = min(1, max(0, updated.amount + (increasing ? 0.05 : -0.05)))
+        return updated
+    }
+
+    var wheelDescription: String {
+        "色相 \(Int(clamped.hueDegrees.rounded())) 度，强度 \(Int((clamped.amount * 100).rounded()))"
     }
 }

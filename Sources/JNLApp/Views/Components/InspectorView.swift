@@ -163,23 +163,23 @@ struct InspectorView: View {
                 if store.selectedSection != .trash {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
-                            Text("评分")
+                            Text(store.control(.rating).title)
                                 .foregroundStyle(AppTheme.secondaryLabel)
                                 .frame(width: 44, alignment: .leading)
                             StarRatingControl(rating: asset.rating, size: 13) { store.perform(.rate($0)) }
                             Spacer()
                             Button {
-                                store.toggleFavoriteForSelection()
+                                store.perform(.favorite)
                             } label: {
                                 Image(systemName: store.selectionIsFavorite ? "heart.fill" : "heart")
                                     .foregroundStyle(store.selectionIsFavorite ? Color.red : AppTheme.secondaryLabel)
                             }
                             .buttonStyle(.plain)
                             .help(store.selectionIsFavorite ? "取消收藏（.）" : "收藏（.）")
-                            .accessibilityLabel(store.selectionIsFavorite ? "取消收藏" : "收藏")
+                            .accessibilityLabel(store.title(for: .favorite))
                         }
                         HStack(spacing: 7) {
-                            Text("色标")
+                            Text(store.control(.label).title)
                                 .foregroundStyle(AppTheme.secondaryLabel)
                                 .frame(width: 44, alignment: .leading)
                             ForEach(StudioOptions.colorLabels) { label in
@@ -194,7 +194,7 @@ struct InspectorView: View {
                                         }
                                 }
                                 .buttonStyle(.plain)
-                                .help(label.title + (label.keyboardDigit.map { "（\(String($0))）" } ?? ""))
+                                .help(store.title(for: .label(label)))
                                 .accessibilityLabel(label.title)
                                 .accessibilityAddTraits(isCurrent ? .isSelected : [])
                             }
@@ -206,23 +206,9 @@ struct InspectorView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 7) {
-                    metadataLine("胶卷", store.selectedAssetRoll?.name ?? "—")
-                    metadataLine("型号", store.selectedAssetRoll.map { $0.filmStock.isEmpty ? "未指定" : $0.filmStock } ?? "—")
-                    metadataLine("格式", asset.url.pathExtension.uppercased())
-                    metadataLine("尺寸", store.sizeDescription)
-                    metadataLine("相机", store.metadata.camera.isEmpty ? "未知相机" : store.metadata.camera)
-                    metadataLine("镜头", store.metadata.lens)
-                    if let focal = store.metadata.focalLengthMM {
-                        metadataLine("焦距", String(format: "%.0f mm", focal))
+                    ForEach(store.metadataLines(for: asset)) { line in
+                        metadataLine(line.label, line.value)
                     }
-                    if let aperture = store.metadata.apertureFNumber {
-                        metadataLine("光圈", String(format: "f/%.1f", aperture))
-                    }
-                    if let captured = store.metadata.capturedTimeText {
-                        metadataLine("翻拍", captured)
-                    }
-                    metadataLine("导入", asset.importedAt.formatted(date: .abbreviated, time: .shortened))
-                    metadataLine("方向", store.rotationDescription)
                 }
                 .padding(10)
                 .jnlPanel(cornerRadius: 11)
@@ -300,16 +286,7 @@ struct InspectorView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Label(profile.sourceFilename, systemImage: "light.overhead.right")
                         .lineLimit(1)
-                    Text(
-                        String(
-                            format: "%d×%d 源 · %d×%d 网格 · 最大补偿 %.2f EV",
-                            profile.sourcePixelWidth,
-                            profile.sourcePixelHeight,
-                            profile.gridWidth,
-                            profile.gridHeight,
-                            profile.diagnostics.maximumCompensationEV
-                        )
-                    )
+                    Text(profile.gridDescription)
                     if let signature = profile.captureSignature {
                         Text(store.flatFieldRigDescription(signature))
                             .lineLimit(2)
@@ -594,12 +571,12 @@ struct InspectorView: View {
         if let calibration, calibrated {
             if let fit = calibration.colorChart {
                 Label(
-                    String(format: "色卡校准 · 平均色差 ΔE %.1f → %.1f", fit.uncalibratedMeanDeltaE, fit.meanDeltaE),
+                    fit.meanErrorDescription,
                     systemImage: "checkmark.seal.fill"
                 )
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(AppTheme.success)
-                .help(String(format: "拟合后最大色差 ΔE %.1f；只在同一胶片、灯源与相机设置下有效", fit.maxDeltaE))
+                .help(fit.maximumErrorDescription)
             }
             AdjustmentSlider(
                 store.control(.chartStrength), value: (calibration.crosstalkStrength ?? 1) * 100,
@@ -718,7 +695,7 @@ struct InspectorView: View {
     private var filmStockSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("胶片型号")
+                Text(store.control(.stock).title)
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Image(systemName: "sparkles")
@@ -917,7 +894,7 @@ struct InspectorView: View {
     private var developmentPresetSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("显影预设")
+                Text(store.control(.preset).title)
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
                 if store.selectedAssetCount > 1 {
@@ -1168,10 +1145,10 @@ struct InspectorView: View {
                 .foregroundStyle(AppTheme.tertiaryLabel)
                 .fixedSize(horizontal: false, vertical: true)
 
-            ApertureInsetSlider(spec: store.control(.insetLeft, insets: insets), value: insets.left, set: store.setManualApertureLeft)
-            ApertureInsetSlider(spec: store.control(.insetTop, insets: insets), value: insets.top, set: store.setManualApertureTop)
-            ApertureInsetSlider(spec: store.control(.insetRight, insets: insets), value: insets.right, set: store.setManualApertureRight)
-            ApertureInsetSlider(spec: store.control(.insetBottom, insets: insets), value: insets.bottom, set: store.setManualApertureBottom)
+            ApertureInsetSlider(spec: store.control(.insetLeft, insets: insets), value: insets.left, store: store)
+            ApertureInsetSlider(spec: store.control(.insetTop, insets: insets), value: insets.top, store: store)
+            ApertureInsetSlider(spec: store.control(.insetRight, insets: insets), value: insets.right, store: store)
+            ApertureInsetSlider(spec: store.control(.insetBottom, insets: insets), value: insets.bottom, store: store)
 
             HStack(spacing: 7) {
                 Button("完成") {
@@ -1318,7 +1295,7 @@ struct InspectorView: View {
             let unavailable = store.selectedColorLookUnavailable
             let lookName = look?.name ?? (unavailable ? "LUT 不可用" : "无 LUT")
             HStack {
-                Text("3D LUT")
+                Text(store.control(.lut).title)
                     .font(.system(size: 12, weight: .semibold))
                 Spacer()
                 Text(look.map { "\($0.cube.size)³" } ?? (unavailable ? "不可用" : "关闭"))
@@ -1739,7 +1716,7 @@ struct InspectorView: View {
     private var dustSection: some View {
         @Bindable var store = store
         let spots = store.selectedAsset?.adjustments.resolvedHealSpots ?? []
-        let detectedCount = spots.filter { $0.origin.isDetected }.count
+        let detectedCount = store.detectedSpotCount
         let isEditing = store.spatialEditingMode == .healSpots
         let hasInfrared = store.metadata.mayHaveInfraredChannel
         return VStack(alignment: .leading, spacing: 9) {
@@ -1788,7 +1765,7 @@ struct InspectorView: View {
             }
 
             AdjustmentSlider(
-                store.control(.brushRadius), value: log(store.healBrushRadius), shortSide: min(store.metadata.pixelWidth, store.metadata.pixelHeight), store: store
+                store.control(.brushRadius), value: log(store.healBrushRadius), shortSide: store.shortSide, store: store
             )
             .help("新除尘点的大小；除尘时按 [ 或 ] 调整")
 
@@ -1906,7 +1883,7 @@ struct InspectorView: View {
             .controlSize(.small)
 
             AdjustmentSlider(
-                store.control(.spotRadius), value: log(spot.radius), shortSide: min(store.metadata.pixelWidth, store.metadata.pixelHeight), store: store
+                store.control(.spotRadius), value: log(spot.radius), shortSide: store.shortSide, store: store
             )
             AdjustmentSlider(
                 store.control(.spotFeather), value: spot.feather, store: store
@@ -2100,15 +2077,7 @@ private struct TonalColorWheel: View {
                             select()
                             let dx = value.location.x - radius
                             let dy = value.location.y - radius
-                            let distance = sqrt(dx * dx + dy * dy)
-                            var degrees = atan2(dy, dx) * 180 / .pi
-                            if degrees < 0 { degrees += 360 }
-                            set(
-                                TonalColorAdjustment(
-                                    hueDegrees: degrees,
-                                    amount: min(1, max(0, distance / max(radius - 5, 1)))
-                                )
-                            )
+                            set(.wheelValue(dx: dx, dy: dy, radius: radius - 5))
                         }
                 )
             }
@@ -2123,14 +2092,14 @@ private struct TonalColorWheel: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title)调色轮")
         .accessibilityValue(
-            "色相 \(Int(adjustment.clamped.hueDegrees.rounded())) 度，强度 \(Int((adjustment.clamped.amount * 100).rounded()))"
+            adjustment.wheelDescription
         )
         .accessibilityAdjustableAction { direction in
-            var updated = adjustment.clamped
+            let updated: TonalColorAdjustment
             switch direction {
-            case .increment: updated.amount = min(1, updated.amount + 0.05)
-            case .decrement: updated.amount = max(0, updated.amount - 0.05)
-            @unknown default: break
+            case .increment: updated = adjustment.steppingAmount(increasing: true)
+            case .decrement: updated = adjustment.steppingAmount(increasing: false)
+            @unknown default: return
             }
             select()
             set(updated)
@@ -2142,7 +2111,7 @@ private struct TonalColorWheel: View {
 private struct ApertureInsetSlider: View {
     let spec: AdjustmentControlSpec
     let value: Double
-    let set: @MainActor @Sendable (Double) -> Void
+    let store: LibraryStore
 
     var body: some View {
         VStack(spacing: 0) {
@@ -2160,7 +2129,7 @@ private struct ApertureInsetSlider: View {
             .font(.system(size: 11))
 
             Slider(
-                value: Binding(get: { value }, set: { set($0) }),
+                value: Binding(get: { value }, set: { spec.set($0, in: store) }),
                 in: spec.sliderRange
             )
             .tint(AppTheme.accent.opacity(0.78))
@@ -2198,7 +2167,7 @@ private struct AdjustmentSlider<S: ShapeStyle>: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2, perform: reset)
-                    .help(spec.defaultValue == nil ? title : "双击“\(title)”恢复默认值")
+                    .help(!spec.resetsOnDoubleClick ? title : "双击“\(title)”恢复默认值")
                 Text(display)
                     .monospacedDigit()
                     .foregroundStyle(AppTheme.label)

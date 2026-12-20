@@ -27,6 +27,13 @@ package enum LocalizationKey: String, CaseIterable {
 }
 
 package enum L10n {
+    /// The existing app uses its original Chinese titles. A host can also
+    /// look up the localized base label before adding dynamic values.
+    package static func catalogueTitle(_ key: String, fallback: String, in bundle: Bundle = .main) -> String {
+        let table = key.hasPrefix("update.") ? nil : "Studio"
+        return bundle.localizedString(forKey: key, value: fallback, table: table)
+    }
+
     package static func string(_ key: LocalizationKey) -> String {
         Bundle.main.localizedString(forKey: key.rawValue, value: nil, table: nil)
     }
