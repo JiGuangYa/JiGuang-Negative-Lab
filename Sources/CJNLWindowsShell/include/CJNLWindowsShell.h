@@ -35,3 +35,4 @@ int32_t jnl_buffer_create(size_t size, void **handle, void **bytes);
 int32_t jnl_buffer_post(void *handle, const uint16_t *metadata);
 void jnl_buffer_release(void *handle);
 int32_t jnl_pixel_response(void *request, const void *data, size_t size);
+int32_t jnl_version(uint16_t **version);

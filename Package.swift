@@ -66,18 +66,37 @@ targets.append(
         path: "Sources/CJNLWindowsShell",
         publicHeadersPath: "include",
         linkerSettings: [
-            .linkedLibrary("comdlg32"),
+            .linkedLibrary("advapi32"),
+            .linkedLibrary("ole32"),
+            .linkedLibrary("oleaut32"),
+            .linkedLibrary("shell32"),
+            .linkedLibrary("shlwapi"),
+            .linkedLibrary("uuid"),
+            .linkedLibrary("version"),
+            .linkedLibrary("windowscodecs"),
             .linkedLibrary("dwmapi"),
             .linkedLibrary("gdi32"),
             .linkedLibrary("user32")
         ]
     )
 )
+import Foundation
+let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
+targets.append(.target(name: "JNLWindowsBridge", path: "Sources/JNLWindowsApp/Bridge"))
+targets.append(.testTarget(name: "JNLWindowsBridgeTests", dependencies: ["JNLWindowsBridge"]))
 targets.append(
     .executableTarget(
         name: "JNLWindowsApp",
-        dependencies: ["JNLCore", "JNLWindowsImage", "CJNLWindowsShell"],
-        path: "Sources/JNLWindowsApp"
+        dependencies: ["JNLCore", "JNLWindowsImage", "CJNLWindowsShell", "JNLWindowsBridge"],
+        path: "Sources/JNLWindowsApp",
+        exclude: ["Bridge"],
+        linkerSettings: [.unsafeFlags([
+            "-Xlinker", "\(root)/Vendor/WebView2/x64/WebView2LoaderStatic.lib",
+            "-Xlinker", "\(root)/.build/windows/JNL.res",
+            "-Xlinker", "/MANIFEST:NO",
+            "-Xlinker", "/SUBSYSTEM:WINDOWS",
+            "-Xlinker", "/ENTRY:mainCRTStartup"
+        ])]
     )
 )
 #endif

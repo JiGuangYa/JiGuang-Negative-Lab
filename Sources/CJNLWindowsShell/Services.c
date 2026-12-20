@@ -198,3 +198,19 @@ int32_t jnl_taskbar(int32_t state, int32_t percent, int32_t count) {
 void refresh_taskbar(void) {
     if (savedState || savedCount) jnl_taskbar(savedState, savedPercent, savedCount);
 }
+
+int32_t jnl_version(WCHAR **version) {
+    WCHAR path[32768];
+    if (!GetModuleFileNameW(NULL, path, ARRAYSIZE(path))) return last_error();
+    DWORD bytes = GetFileVersionInfoSizeW(path, NULL);
+    if (!bytes) return last_error();
+    void *data = malloc(bytes);
+    if (!data) return E_OUTOFMEMORY;
+    WCHAR *value = NULL;
+    UINT count;
+    if (GetFileVersionInfoW(path, 0, bytes, data) &&
+        VerQueryValueW(data, L"\\StringFileInfo\\040904b0\\FileVersion", (void **)&value, &count))
+        *version = _wcsdup(value);
+    free(data);
+    return *version ? S_OK : E_FAIL;
+}
