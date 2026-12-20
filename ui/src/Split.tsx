@@ -6,7 +6,7 @@ import { ranges } from './bridge/generated/spec'
 import { at, Handles, resized, type Edge } from './Geometry'
 import { B, Pick, Sheet, Slider, clamp, Badge } from './design/Controls'
 import { Thumbnail } from './Library'
-import { t } from './i18n'
+import { studioText, t } from './i18n'
 import s from './Sheets.module.css'
 export function moveEdge(frames: FilmStripFrame[], index: number, edge: Edge, v: number, vertical: boolean) {
   const before = frames[index - 1]?.crop,
@@ -198,7 +198,10 @@ export function Split() {
             data-feature="split.templates"
             value={template}
             options={['', ...templates.map((item) => item.id)]}
-            format={(id) => templates.find((item) => item.id === id)?.name ?? t('choose')}
+            format={(id) => {
+              const item = templates.find((item) => item.id === id)
+              return item?.isBuiltIn ? studioText(item.name) : item?.name ?? t('choose')
+            }}
             change={(id) => {
               const temp = templates.find((item) => item.id === id)
               choose(id)

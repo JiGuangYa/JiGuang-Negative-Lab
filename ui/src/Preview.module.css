@@ -169,7 +169,7 @@
   backdrop-filter: none;
   background: var(--glass-solid);
 }
-.empty h2:not([data-feature='preview.select']) {
+.empty h1 {
   font: var(--title);
 }
 .stage[data-empty='true'] {

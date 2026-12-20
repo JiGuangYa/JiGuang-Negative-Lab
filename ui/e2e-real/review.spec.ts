@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { click, feature, tab } from '../e2e/helpers'
 import { confirm, project, run, sandbox, windows } from './host'
 
@@ -224,7 +224,7 @@ test('services', async () => {
     await snap('mixed')
     for (const filename of mixed.slice(1)) {
       await page.getByRole('button', { name: filename.split('\\').at(-1), exact: true }).click()
-      await snap('decode-' + filename.split('.').at(-1), 0)
+      await snap('decode-' + basename(filename), 0)
       await expect(feature(page, 'preview.loading')).toHaveCount(0, {
         timeout: 30000,
       })
@@ -236,7 +236,8 @@ test('services', async () => {
     await use('export.archive')
     await use('export.enqueue')
     await expect(feature(page, 'queue.progress')).toBeVisible()
-    await snap('queue', 100)
+    await expect(page.locator('dialog progress:indeterminate')).toBeVisible()
+    await snap('queue', 50)
     await expect(feature(page, 'queue.reveal')).toBeVisible({
       timeout: 120000,
     })

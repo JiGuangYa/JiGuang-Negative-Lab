@@ -335,7 +335,7 @@ export function Contact({ strip = false }: { strip?: boolean }) {
         <div className={s.header}>
           <div className="grow cut">
             <h1 className="cut" title={title}>{title}</h1>
-            <small>{t('frames', ids.length)}</small>
+            <small>{t(ids.length === 1 ? 'frame' : 'frames', ids.length)}</small>
           </div>
           <B
             data-feature="contact.filter"

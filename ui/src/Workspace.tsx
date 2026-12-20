@@ -169,10 +169,12 @@ function Toolbar() {
             type="search"
             data-feature="workspace.search"
             placeholder={t('workspace.search')}
+            title={t('workspace.search')}
             aria-label={t('workspace.search')}
             value={search}
             onChange={(e) => command({ type: 'browse', values: { searchText: e.target.value } })}
           />
+          <span aria-hidden="true">{t('search')}</span>
         </label>
         <B
           label={t('palette')}

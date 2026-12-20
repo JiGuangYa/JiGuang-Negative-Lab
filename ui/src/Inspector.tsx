@@ -26,7 +26,8 @@ import {
   ArrowRotateCounterclockwise20Regular,
   DarkTheme20Regular,
 } from '@fluentui/react-icons'
-import { language, t } from './i18n'
+import { displayPath } from './design/paths'
+import { language, studioText, t } from './i18n'
 import { ui, useUI, adjust, command, studioPrompt, current, currentRoll, get, type Tab } from './store'
 import { Action } from './Action'
 import { execute, can, mark, pick, rollAction, cropFor } from './commands'
@@ -190,7 +191,10 @@ export function Presets() {
       data-feature="preset.choose"
       options={['', ...presets.map((p) => p.id)]}
       value={active ?? ''}
-      format={(id) => presets.find((p) => p.id === id)?.name ?? t('choose')}
+      format={(id) => {
+        const item = presets.find((p) => p.id === id)
+        return item?.isBuiltIn ? studioText(item.name) : item?.name ?? t('choose')
+      }}
       change={(id) => {
         if (id) void command({ type: 'preset', action: 'apply', id })
       }}
@@ -366,7 +370,9 @@ function Develop({ a }: Photo) {
             {t('preset.missing')}
           </small>
         ) : (
-          preset && <small>{preset.summary}</small>
+          <small className={s.summary}>
+            {preset?.isBuiltIn ? studioText(preset.summary) : preset?.summary || t('customSettings')}
+          </small>
         )}
         <div className="wrap">
           <Action data-feature="preset.save" icon={<Add20Regular />}>
@@ -993,7 +999,7 @@ function Info({ a }: Photo) {
           ))}
         </dl>
         <p data-feature="inspector.info.path" style={{ userSelect: 'text' }}>
-          {a.url}
+          {displayPath(a.url)}
         </p>
         <div className="wrap">
           <Action data-feature="contact.reveal" />

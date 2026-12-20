@@ -97,3 +97,11 @@
   background: var(--select);
   font: var(--caption);
 }
+.summary {
+  line-height: 16px;
+  min-height: 16px;
+  overflow-wrap: anywhere;
+}
+.inspector:lang(en) .summary {
+  min-height: 32px;
+}

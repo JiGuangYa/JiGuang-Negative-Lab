@@ -57,12 +57,12 @@ export function Preview() {
               <FilmMark />
               {protection ? (
                 <>
-                  <h2>{t(protection)}</h2>
+                  <h1>{t(protection)}</h1>
                   {can('protection.recover') && <Action data-feature="protection.recover" primary />}
                 </>
               ) : (
                 <>
-                  <h2 data-feature="preview.welcome">{t('preview.welcome')}</h2>
+                  <h1 data-feature="preview.welcome">{t('preview.welcome')}</h1>
                   <p>{t('welcome')}</p>
                   <Action primary data-feature="shell.import" icon={<ImageAdd20Regular />} disabled={importing || !can('shell.import')}>
                     {t('shell.import')}
@@ -221,6 +221,16 @@ function Photo({ a }: { a: FilmAsset }) {
     if (!real || original) return
     let cancel: (() => void) | undefined
     let timer = 0
+    // The quiet period covers continuous gestures. A released pointer is
+    // already settled, so start the full render on the next paint.
+    const finish = () => {
+      if (!timer) return
+      clearTimeout(timer)
+      timer = 0
+      settle(lastDrag.current)
+    }
+    document.addEventListener('pointerup', finish)
+    document.addEventListener('pointercancel', finish)
     const unsubscribe = subscribeDraft(() => {
       lastDrag.current = performance.now()
       detail.current!.hidden = true
@@ -229,10 +239,12 @@ function Photo({ a }: { a: FilmAsset }) {
         (header, buffer) => upload(canvas.current!, header, buffer),
       )
       clearTimeout(timer)
-      timer = window.setTimeout(() => settle(lastDrag.current), 55)
+      timer = window.setTimeout(finish, 55)
     })
     return () => {
       clearTimeout(timer)
+      document.removeEventListener('pointerup', finish)
+      document.removeEventListener('pointercancel', finish)
       unsubscribe()
       cancel?.()
       lastDrag.current = 0

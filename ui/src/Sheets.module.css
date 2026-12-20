@@ -154,3 +154,25 @@
   left: 0;
   position: absolute;
 }
+.detail {
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.detail progress {
+  margin-top: 4px;
+}
+.job > :not(.detail) {
+  flex-shrink: 0;
+}
+.running {
+  animation: rotate 1.5s linear infinite;
+}
+@keyframes rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.results p {
+  padding: 18px 12px;
+  text-align: center;
+}

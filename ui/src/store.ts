@@ -8,7 +8,7 @@ import type {
   FilmAsset,
 } from './bridge/generated/studio'
 import type { Client } from './bridge/client'
-import { t } from './i18n'
+import { studioText, t } from './i18n'
 export function createStore<T extends object>(initial: T) {
   let current = initial
   const listeners = new Set<() => void>()
@@ -158,17 +158,17 @@ export function connect(c: Client) {
     const respond = (text?: string) => void c.invoke('studio.respond', { id: p.id, text }).catch(fail)
     ui({
       prompt: {
-        title: p.title,
-        message: p.message,
-        confirmLabel: p.accept,
-        cancelLabel: p.cancel,
+        title: studioText(p.title),
+        message: studioText(p.message),
+        confirmLabel: studioText(p.accept),
+        cancelLabel: studioText(p.cancel),
         name: p.initialText,
         accept: respond,
         cancel: () => respond(),
       },
     })
   })
-  c.on('studio.notice', (e) => notice(e.message))
+  c.on('studio.notice', (e) => notice(studioText(e.message)))
 }
 // Foundation returns the key when the host has no localized app bundle.
 // Windows ships these strings in the web catalogue.
@@ -180,7 +180,7 @@ function localizedMessage(message: string) {
     case 'update.restartBusy':
       return t(message)
     default:
-      return message
+      return studioText(message)
   }
 }
 export function fail(e: Error & { code?: string }) {

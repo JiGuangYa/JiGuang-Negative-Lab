@@ -248,3 +248,27 @@
 .bar nav button[aria-pressed='true'] {
   color: var(--text);
 }
+.search {
+  container-type: inline-size;
+}
+.search > span {
+  display: none;
+  pointer-events: none;
+  position: absolute;
+  left: 34px;
+  color: var(--dim);
+}
+@container (max-width: 238px) {
+  .search input::placeholder {
+    color: transparent;
+  }
+}
+@container (92px <= width <= 238px) {
+  .search input:placeholder-shown:not(:focus) + span {
+    display: block;
+  }
+}
+.notice > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

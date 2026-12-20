@@ -1,10 +1,11 @@
+import { displayPath } from '../src/design/paths'
 import { render, fireEvent, cleanup, act } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { readableAccent } from '../src/design/accent'
 import { Slider } from '../src/design/Controls'
 import { createStore, fail, get, ui } from '../src/store'
 import { shortcut } from '../src/commands'
-import { t, translate } from '../src/i18n'
+import { t, translate, studioText } from '../src/i18n'
 import { Client, binaryFrame, type Receive, type Request, type Pixels } from '../src/bridge/client'
 import { webview } from '../src/bridge/transports'
 import { mock } from '../src/mock/studio'
@@ -220,4 +221,17 @@ it('aborts pixel URL fallback when a newer revision replaces it', async () => {
   } finally {
     vi.unstubAllGlobals()
   }
+})
+
+it('localizes complete Studio messages and preserves file names and unknown errors', () => {
+  expect(studioText('重新分割“富士 01.tif”？', 'en')).toBe('Split “富士 01.tif” again?')
+  expect(studioText('画幅识别 72% · 片基取自同卷 6 张', 'en')).toBe('Aperture 72% · Film base from 6 frames')
+  expect(studioText('画幅识别 72% · 色罩已中和', 'zh-Hans')).toBe('画幅识别 72% · 色罩已中和')
+  expect(studioText('EIO 42', 'en')).toBe('EIO 42')
+})
+it('displays Windows paths without losing UNC hosts or decoding raw picker paths', () => {
+  expect(displayPath('file:///C:/Roll%201/%E5%BA%95.tif')).toBe('C:\\Roll 1\\底.tif')
+  expect(displayPath('file://lab/Raw%20Files/01.tif')).toBe('\\\\lab\\Raw Files\\01.tif')
+  expect(displayPath('C:/Roll%20/01.tif')).toBe('C:\\Roll%20\\01.tif')
+  expect(displayPath('/tmp/a.tif')).toBe('/tmp/a.tif')
 })
