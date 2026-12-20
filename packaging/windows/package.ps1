@@ -21,10 +21,7 @@ try {
     } elseif ($env:GITHUB_REF_TYPE -eq 'tag') {
         throw "Tagged builds require the complete UI"
     } else {
-        # One C1 integration run with C2's unmodified Vite output (666754d).
-        $fixture = "$PSScriptRoot/C2-dist.zip"
-        if ((Get-FileHash $fixture).Hash -ne "65d20216a56d8d65ef8eda470f2467c761ba2c39576738a3028e4d73fd09af55") { throw 'UI build checksum' }
-        Expand-Archive $fixture "$stage/ui" -Force
+        Write-Warning "Host-only build. Smoke captures will show the WebView2 diagnostics page."
     }
     Copy-Item packaging/windows/jnl-bridge-test.html "$stage/ui"
     $runtime = (swiftc -print-target-info | ConvertFrom-Json).paths.runtimeLibraryPaths
