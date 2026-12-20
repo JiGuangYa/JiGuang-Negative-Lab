@@ -50,6 +50,10 @@ targets.append(.target(name: "CJNLWindowsUpdate", linkerSettings: [
 import Foundation
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
 let codecs = "\(root)/.build/windows/codecs"
+products.append(.executable(name: "jnl-codec-check", targets: ["JNLCodecDiagnostic"]))
+targets.append(.executableTarget(name: "JNLCodecDiagnostic",
+    dependencies: ["JNLCore", "JNLStudio", "JNLRender", "JNLWindowsImage"],
+    path: "Tests/WindowsServices/Codec"))
 products.append(.library(name: "JNLWindowsImage", targets: ["JNLWindowsImage"]))
 products.append(.executable(name: "JiGuangNegativeLabWindows", targets: ["JNLWindowsApp"]))
 cliDependencies.append("JNLWindowsImage")
