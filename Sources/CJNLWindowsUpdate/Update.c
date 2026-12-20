@@ -1,3 +1,5 @@
+#include <stdlib.h>
+#include <wchar.h>
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <winhttp.h>
@@ -15,9 +17,9 @@ uint32_t jnl_http_open(const uint16_t *address, int timeout, uint32_t offset, ui
     wchar_t host[256], path[4096];
     URL_COMPONENTS url = {sizeof(url)};
     url.lpszHostName = host;
-    url.dwHostNameLength = _countof(host);
+    url.dwHostNameLength = ARRAYSIZE(host);
     url.lpszUrlPath = path;
-    url.dwUrlPathLength = _countof(path);
+    url.dwUrlPathLength = ARRAYSIZE(path);
     REQUIRE(WinHttpCrackUrl((LPCWSTR)address, 0, 0, &url));
     BOOL secure = url.nScheme == INTERNET_SCHEME_HTTPS;
     if (!secure && (url.nScheme != INTERNET_SCHEME_HTTP ||
@@ -36,7 +38,7 @@ uint32_t jnl_http_open(const uint16_t *address, int timeout, uint32_t offset, ui
     REQUIRE(WinHttpSetOption(c->request, WINHTTP_OPTION_DISABLE_FEATURE, &disabled, sizeof(disabled)));
     if (offset) {
         wchar_t range[64];
-        swprintf_s(range, _countof(range), L"Range: bytes=%u-", offset);
+        swprintf_s(range, ARRAYSIZE(range), L"Range: bytes=%u-", offset);
         REQUIRE(WinHttpAddRequestHeaders(c->request, range, -1L, WINHTTP_ADDREQ_FLAG_ADD));
     }
     REQUIRE(WinHttpSendRequest(c->request, NULL, 0, NULL, 0, 0, 0));
@@ -49,7 +51,7 @@ uint32_t jnl_http_open(const uint16_t *address, int timeout, uint32_t offset, ui
         wchar_t range[128], expected[128];
         size = sizeof(range);
         REQUIRE(WinHttpQueryHeaders(c->request, WINHTTP_QUERY_CONTENT_RANGE, NULL, range, &size, NULL));
-        swprintf_s(expected, _countof(expected), L"bytes %u-%u/%u", offset, total-1, total);
+        swprintf_s(expected, ARRAYSIZE(expected), L"bytes %u-%u/%u", offset, total-1, total);
         if (wcscmp(range, expected)) return ERROR_INVALID_DATA;
     }
     return 0;
@@ -118,7 +120,7 @@ uint32_t jnl_install(const uint16_t *path, int restart) {
     // Explicit application path. No shell, no elevation and no force-close
     // of a Studio process which may still be checkpointing the catalog.
     wchar_t arguments[256];
-    swprintf_s(arguments, _countof(arguments),
+    swprintf_s(arguments, ARRAYSIZE(arguments),
         L"setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS "
         L"/NORESTARTAPPLICATIONS /CURRENTUSER /JNLWAIT=%lu /JNLRESTART=%d",
         GetCurrentProcessId(), restart);
