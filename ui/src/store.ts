@@ -105,6 +105,9 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (state.revision <= prev.state.revision && state !== prev.state) return
   const patch: Partial<UI> = { state }
   if (state.updateFailure) state.updateFailure = localizedMessage(state.updateFailure)
+  for (const job of state.exportJobs) {
+    if (job.failureMessage) job.failureMessage = localizedMessage(job.failureMessage)
+  }
   if (state.preferences.brush !== undefined) patch.brush = state.preferences.brush
   if (state.preferences.sensitivity !== undefined) patch.sensitivity = state.preferences.sensitivity
   const pending = state.healProposals && new Set(state.healProposals)

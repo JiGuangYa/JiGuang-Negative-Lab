@@ -19,6 +19,7 @@ it('applies indexed changes immutably, keeps preview dependencies, and rejects a
     metadata: {},
     selectedAssetID: 'first',
     updateFailure: 'old',
+    exportJobs: [],
   } as unknown as StudioState
   receive(previous)
   const delta: StateDelta = {
@@ -28,6 +29,10 @@ it('applies indexed changes immutably, keeps preview dependencies, and rejects a
     state: {
       ...previous,
       updateFailure: undefined,
+      exportJobs: [
+        { failureMessage: 'source.tooLarge|🎞.tif' },
+        { failureMessage: 'source.decode|bad.CR3|data error' },
+      ] as StudioState['exportJobs'],
       revision: 21,
       rolls: [],
       filteredAssets: [],
@@ -62,4 +67,6 @@ it('applies indexed changes immutably, keeps preview dependencies, and rejects a
   expect(next.filteredAssets).toBe(previous.filteredAssets)
   expect(next.missingOriginals).toEqual([])
   expect(next.updateFailure).toBeUndefined()
+  expect(next.exportJobs[0].failureMessage).toMatch(/🎞.tif.*(内存上限|memory limit)/)
+  expect(next.exportJobs[1].failureMessage).toMatch(/(无法读取|Cannot read).*bad.CR3.*data error/)
 })
