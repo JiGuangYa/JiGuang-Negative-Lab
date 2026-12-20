@@ -3065,4 +3065,321 @@ final class LibraryStoreTests {
                     && saved.rollDensityReference?.filmBaseLinear == base && saved.rollDensityReference?.contributingFrameCount == 2,
                     "队列先用了旧片边分析，未采用新原片的同卷片基：\(String(describing: saved.rollDensityReference))")
     }
+
+    @Test func inspectorAndCommandCatalogues() async throws {
+        let frame = FilmAsset(url: try writeSampleNegative(to: root.appendingPathComponent("film.png")))
+        let store = try await openLibrary(at: root, assets: [frame])
+        let controls = store.adjustmentControls
+        #expect(Set(controls.map(\.id)) == Set(AdjustmentControlSpec.ID.allCases))
+        #expect(Set(controls.map(\.titleKey)).count == controls.count)
+        for control in controls where control.kind == .slider {
+            let range = try #require(control.range)
+            #expect(range.lowerBound < range.upperBound)
+            #expect(control.format != .none)
+            if let value = control.defaultValue {
+                #expect(range.contains(value))
+                #expect(!control.isModified(value))
+                #expect(!control.format.display(value).isEmpty)
+            }
+        }
+        #expect(!store.control(.spotRadius).isEnabled(in: store))
+        #expect(!store.control(.localExposure).isEnabled(in: store))
+        let exposure = store.control(.exposure)
+        #expect(exposure.keyPath == \FilmAdjustments.exposure)
+        let history = StudioUndoHistory()
+        store.undoManager = history
+        exposure.set(0.25, in: store)
+        exposure.set(0.5, in: store)
+        exposure.set(8, in: store)
+        exposure.set(.nan, in: store)
+        #expect(store.selectedAsset?.adjustments.exposure == exposure.sliderRange.upperBound)
+        // No explicit undo group. The store coalesces the slider registrations.
+        #expect(store.perform(.undo))
+        #expect(store.selectedAsset?.adjustments.exposure == exposure.defaultValue)
+        #expect(!history.canUndo)
+        #expect(store.perform(.redo))
+        exposure.reset(in: store)
+        #expect(store.selectedAsset?.adjustments.exposure == exposure.defaultValue)
+
+        let entries = store.commands
+        #expect(Set(entries.map(\.id)).count == entries.count)
+        for command in entries {
+            #expect(!store.title(for: command).isEmpty)
+            #expect(!command.titleKey.isEmpty)
+        }
+        for spec in ShortcutSpec.menu + ShortcutSpec.workspace {
+            #expect(entries.contains(spec.command))
+        }
+        #expect(!store.perform(.rate(-1)))
+        #expect(!store.perform(.applyPreset(UUID())))
+        #expect(!store.perform(.favorite, source: .photo(UUID())))
+        #expect(!store.perform(.paste))
+        #expect(store.perform(.chooseStock(StudioOptions.filmStocks[0].id)))
+        #expect(store.selectedFilmStockProfile == StudioOptions.filmStocks[0])
+        #expect(store.perform(.chooseStock(nil)))
+        #expect(store.selectedFilmStockProfile == nil)
+    }
+
+    @Test func keyboardRoutingAndSemanticConfirmations() async throws {
+        let frames = try (1...3).map {
+            FilmAsset(url: try writeSampleNegative(to: root.appendingPathComponent("film-\($0).png")))
+        }
+        let store = try await openLibrary(at: root, assets: frames)
+        let platform = try #require(store.platform as? TestPlatform)
+        platform.defaults.set(true, forKey: AutoAdvance.defaultsKey)
+        #expect(!store.routeShortcut("4", editingText: true))
+        #expect(!store.routeShortcut("p", sheet: true))
+        #expect(!store.routeShortcut("right", adjustable: true))
+        #expect(!store.routeShortcut("q", modifiers: .command))
+        #expect(!store.routeShortcut("x"))
+        #expect(store.routeShortcut("4", repeating: true))
+        #expect(store.selectedAsset?.rating == 0)
+        #expect(store.routeShortcut("4"))
+        try await waitUntil("标记后自动前进") { store.selectedAssetID == frames[1].id }
+        #expect(store.asset(id: frames[0].id)?.rating == 4)
+        #expect(store.routeShortcut("right", modifiers: .shift))
+        try await waitUntil("键盘扩选") { store.selectedAssetCount == 2 }
+        #expect(store.routeShortcut("6"))
+        #expect(store.selectedAssets.allSatisfy { $0.colorLabel == FilmColorLabel.red.rawValue })
+        #expect(store.perform(.favorite, source: .photo(frames[0].id)))
+        #expect(store.selectedAssetIDs == [frames[0].id])
+        #expect(store.selectedAsset?.isFavorite == true)
+        #expect(store.perform(.reveal))
+        #expect(platform.revealed == frames[0].url)
+        #expect(store.routeShortcut("delete", repeating: true))
+        #expect(store.trashCount == 0)
+        #expect(store.routeShortcut("delete"))
+        try await waitUntil("键盘回收") { store.trashCount == 1 }
+        platform.answers = [nil, ""]
+        #expect(store.perform(.emptyTrash))
+        #expect(store.trashCount == 1)
+        #expect(store.perform(.emptyTrash))
+        #expect(store.trashCount == 0)
+        #expect(platform.prompts == [.emptyTrash, .emptyTrash])
+        #expect(FileManager.default.fileExists(atPath: frames[0].url.path))
+    }
+
+    @Test func stripEditorAndCropHandles() async throws {
+        let frame = FilmAsset(url: try writeSampleNegative(to: root.appendingPathComponent("strip.png")))
+        let store = try await openLibrary(at: root, assets: [frame])
+        #expect(store.perform(.split))
+        try await waitUntil("长条分析") { store.filmStripSplitDraft != nil }
+        let draft = try #require(store.filmStripSplitDraft)
+        let state = FilmStripSplitState(draft: draft)
+        #expect(state.mode == .automatic && state.frames.count == 4)
+        state.setFrameCount(70)
+        #expect(state.frameCount == StudioOptions.stripCounts.upperBound)
+        let template = try #require(store.allFilmStripTemplates.first)
+        #expect(store.perform(.applyTemplate(template.id), stripState: state))
+        #expect(state.activeTemplateID == template.id && state.canCommit)
+        state.moveSelectedEdge(.right, to: 0.99)
+        #expect(state.activeTemplateID == nil && state.canCommit)
+        state.selectMode(.automatic, draft: draft)
+        #expect(state.frames.count == 4)
+        let rect = studioRect(x: 10, y: 20, width: 200, height: 120)
+        #expect(store.cropHandle(at: CGPoint(x: 9, y: 56), rect: rect) == .left)
+        #expect(store.cropHandle(at: CGPoint(x: 110, y: 80), rect: rect) == nil)
+        #expect(store.cropHandle(at: CGPoint(x: 10, y: 20), rect: rect)?.isCorner == true)
+    }
+
+    @Test func exportOptionsAndNaming() {
+        var recipe = ExportRecipe.archivalTIFF
+        #expect(recipe.allowsDepthSelection && !recipe.usesJPEGQuality)
+        recipe.format = .jpeg
+        recipe.applyFormatConstraints()
+        #expect(recipe.bitDepth == .eight && recipe.usesJPEGQuality)
+        recipe.editableTemplate = ""
+        #expect(recipe.filenameTemplate == nil)
+        recipe.appendToken("roll")
+        recipe.appendToken("seq")
+        recipe.appendToken("invalid")
+        #expect(recipe.editableTemplate == "{roll}-{seq}")
+        recipe.editableTemplate += "_"
+        recipe.appendToken("name")
+        #expect(recipe.editableTemplate == "{roll}-{seq}_{name}")
+    }
+
+    private func checkLostWriter(root: URL, image: URL, moveFolder: Bool) async throws {
+        let manager = FileManager.default
+        let folder = root.appendingPathComponent(moveFolder ? "move-library" : "replace-lock")
+        let library = folder.appendingPathComponent("library.json")
+        let lock = library.appendingPathExtension("lock")
+        let moved = root.appendingPathComponent("moved-library")
+        let owner = try await openLibrary(at: folder, assets: [FilmAsset(url: image)])
+        try await waitUntil("等待首个预览") { owner.previewImage != nil && !owner.isRendering }
+        owner.setRating(1)
+        try require(owner.flushPendingSave(), "初次保存失败")
+        let original = try Data(contentsOf: library)
+        try manager.removeItem(at: folder.appendingPathComponent("library.backup.json"))
+        let changed = ChangeFlag()
+        withObservationTracking { _ = owner.isLibraryWriteProtected } onChange: { changed.fired = true }
+        if moveFolder {
+            try manager.moveItem(at: folder, to: moved)
+        } else {
+            try manager.moveItem(at: lock, to: folder.appendingPathComponent("old.lock"))
+            try Data().write(to: lock)
+        }
+        owner.setRating(2)
+        owner.exportRecipe = .archivalTIFF
+        owner.flushPendingSave()
+        let oldFolder = moveFolder ? moved : folder
+        let unchanged = try Data(contentsOf: oldFolder.appendingPathComponent("library.json"))
+        try require(unchanged == original && (!moveFolder || !manager.fileExists(atPath: folder.path))
+                    && !manager.fileExists(atPath: oldFolder.appendingPathComponent("library.backup.json").path)
+                    && !manager.fileExists(atPath: oldFolder.appendingPathComponent("queue.json").path),
+                    "丢锁后改写了图库、备份、队列或重建了目录")
+        try await waitUntil("只读横幅刷新") { changed.fired && owner.libraryLockMessage != nil }
+        if moveFolder {
+            try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+            try original.write(to: library)
+        }
+        let next = makeStore()
+        try await waitUntil("替换后重新打开") { next.selectedAssetID != nil }
+        next.setRating(4)
+        try require(!next.isLibraryWriteProtected && next.flushPendingSave(), "新实例不能保存")
+        let current = try Data(contentsOf: library)
+        let written = try savedAssets(in: folder)
+        owner.setRating(5)
+        try owner.saveFilmStripTemplate(
+            named: "旧窗口", axis: .horizontal, frames: FilmStripLayout.equalFrames(axis: .horizontal, count: 3)
+        )
+        owner.flushPendingSave()
+        let final = try Data(contentsOf: library)
+        try require(written.first?.rating == 4 && final == current && owner.hasUnsavedReadOnlyChanges
+                    && !manager.fileExists(atPath: folder.appendingPathComponent("templates.json").path),
+                    "旧实例覆盖了新窗口")
+    }
+
+    @Test func lostWriterCannotResumeSaving() async throws {
+        let image = try writeSampleNegative(to: root.appendingPathComponent("frame.png"))
+        try await checkLostWriter(root: root, image: image, moveFolder: false)
+        #if !os(Windows)
+        // NTFS prevents moving a folder with an open child.
+        try await checkLostWriter(root: root, image: image, moveFolder: true)
+        #endif
+    }
+
+    private func checkPendingAnalysis(root: URL, legacy: Bool) async throws {
+        // v0.22.0 FilmModels.swift:668 and ImagePipeline.swift:1481–1505,
+        // adaptiveLegacy with no flat field or density statistics.
+        func reusedBy022(_ saved: FilmAnalysis) -> Bool {
+            var old = saved
+            if old.version < 2 {
+                old.aperture = old.aperture.verticallyFlipped()
+                if old.manualAperture != nil { old.densityStatistics = nil }
+                old.version = 2
+            }
+            return old.version == 2 && old.sourceFlatFieldRevision == nil
+        }
+        let folder = root.appendingPathComponent(legacy ? "pending-legacy" : "pending")
+        var asset = FilmAsset(url: folder.appendingPathComponent("offline.png"), isConverted: true, filmAnalysis: .fallback)
+        asset.adjustments.negativeConversionMethod = .adaptiveLegacy
+        let manual = NormalizedRect(x: 0.1, y: 0.2, width: 0.72, height: 0.63)
+        asset.filmAnalysis?.manualAperture = manual
+        asset.relink(to: folder.appendingPathComponent("moved.png"), info: nil, changed: true)
+        if legacy { asset.filmAnalysis?.version = -1 }
+        let job = ExportJob(asset: asset, destinationURL: folder.appendingPathComponent("job.jpg"),
+                            recipe: .standardJPEG, status: .failed)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try JSONEncoder().encode(ExportQueueDocument(jobs: [job])).write(to: folder.appendingPathComponent("queue.json"))
+        let store = try await openLibrary(at: folder, assets: [asset])
+        store.setRating(3)
+        try require(store.flushPendingSave(), "待测量画幅保存失败")
+        let saved = try requireValue(try savedAssets(in: folder).first?.filmAnalysis, "待测量画幅丢失")
+        let queued = try queueOnDisk(folder).jobs.first?.asset.filmAnalysis
+        try require(queued == saved && saved.version >= 2 && saved.version != FilmAnalysis.currentVersion && !reusedBy022(saved)
+                    && saved.manualAperture == manual && saved.aperture == asset.filmAnalysis?.aperture,
+                    "0.22 会误复用占位分析或画幅被翻转，写盘版本 \(saved.version)")
+    }
+
+    @Test func pendingAnalysisSurvivesRestart() async throws {
+        try await checkPendingAnalysis(root: root, legacy: false)
+        try await checkPendingAnalysis(root: root, legacy: true)
+    }
+
+    #if os(Windows) || canImport(Darwin)
+    @Test func interruptedExportRecovery() async throws {
+        let folder = root.appendingPathComponent("export-recovery", isDirectory: true)
+        let exports = folder.appendingPathComponent("exports", isDirectory: true)
+        let manager = FileManager.default
+        try manager.createDirectory(at: exports, withIntermediateDirectories: true)
+        let image = try writeSampleNegative(to: folder.appendingPathComponent("frame.png"))
+        let external = Data("someone else's file".utf8)
+        let started = Date.now.addingTimeInterval(-86_400)
+        func interrupted(_ name: String, cancelled: Bool) throws -> ExportJob {
+            let url = exports.appendingPathComponent(name)
+            try external.write(to: url)
+            return ExportJob(
+                asset: FilmAsset(url: image), destinationURL: url, recipe: .standardJPEG,
+                status: .running, startedAt: started, cancellationRequested: cancelled
+            )
+        }
+        let cancelled = try interrupted("cancelled.jpg", cancelled: true)
+        let retry = try interrupted("retry.jpg", cancelled: false)
+        let committed = try interrupted("committed.jpg", cancelled: false)
+        let lateCancel = try interrupted("late.jpg", cancelled: true)
+        let output = try Data(contentsOf: image)
+        func mark(_ job: ExportJob, bytes: Data) throws {
+            try manager.removeItem(at: job.destinationURL)
+            var staging = try ExportFile(for: job)
+            defer { staging.discardIfNeeded() }
+            try bytes.write(to: staging.temporaryURL)
+            #expect(try staging.commit(to: job.destinationURL))
+            #expect(ExportFile.wasCommitted(job))
+        }
+        try mark(committed, bytes: output)
+        try mark(lateCancel, bytes: external)
+        var otherJob = retry
+        otherJob.id = UUID()
+        try mark(otherJob, bytes: external)
+        let temporary = ".jnl-export-\(cancelled.id.uuidString)-cancelled.jpg"
+        let orphan = ".jnl-export-\(UUID().uuidString)-orphan.tif"
+        let abandoned = ".jnl-export-\(retry.id.uuidString)-\(UUID().uuidString)-image.jpg"
+        let expired = [orphan, ".jnl-metadata-\(UUID().uuidString)-\(orphan)",
+                       abandoned, ".jnl-metadata-\(UUID().uuidString)-\(abandoned)"]
+        let fragments = [
+            temporary, ".jnl-metadata-\(UUID().uuidString)-\(temporary)",
+            ".jnl-metadata-\(UUID().uuidString)-retry.jpg"
+        ] + expired
+        let foreign = ".jnl-export-\(UUID().uuidString)-image.jpg"
+        let live = ".jnl-export-\(retry.id.uuidString)-\(UUID().uuidString)-image.jpg"
+        let preserved = [foreign, ".jnl-metadata-\(cancelled.id.uuidString)-\(foreign)", ".jnl-export-not-a-uuid-photo.jpg",
+                         live, ".jnl-metadata-\(UUID().uuidString)-\(live)"]
+        for name in fragments + preserved { try external.write(to: exports.appendingPathComponent(name)) }
+        for name in expired {
+            try manager.setAttributes([.modificationDate: Date.now.addingTimeInterval(-25 * 3600)],
+                                      ofItemAtPath: exports.appendingPathComponent(name).path)
+        }
+        let document = ExportQueueDocument(schemaVersion: 2, jobs: [cancelled, retry, committed, lateCancel])
+        try JSONEncoder().encode(document).write(to: folder.appendingPathComponent("queue.json"))
+        configureEnvironment(root: folder, library: folder.appendingPathComponent("library.json"))
+        let store = makeStore()
+        try await waitUntil("恢复的导出完成", timeout: .seconds(60)) {
+            store.exportJobs.count == 4 && store.exportJobs.allSatisfy { $0.status.isFinished }
+        }
+        let files = Set(try manager.contentsOfDirectory(atPath: exports.path))
+        let disk = try queueOnDisk(folder)
+        try require(disk.schemaVersion == 3 && disk.jobs.count == 4, "旧队列应保留全部任务并升级到 schema 3")
+        try require(
+            (try? Data(contentsOf: cancelled.destinationURL)) == external && disk.jobs[0].status == .cancelled,
+            "重启时不应删除取消后才出现的外部文件"
+        )
+        try require(
+            (try? Data(contentsOf: retry.destinationURL)) == external && disk.jobs[1].filename == "retry-2.jpg"
+                && disk.jobs[1].status == .completed && files.contains("retry-2.jpg"),
+            "其他任务的成品应保留，中断的导出应另取名"
+        )
+        try require(
+            (try? Data(contentsOf: committed.destinationURL)) == output && disk.jobs[2].status == .completed
+                && !files.contains("committed-2.jpg") && (try? Data(contentsOf: lateCancel.destinationURL)) == external
+                && disk.jobs[3].status == .completed && !disk.jobs[3].cancellationRequested,
+            "已提交成品应保留并记为完成，即使取消请求较晚"
+        )
+        try require(files.isDisjoint(with: fragments), "本队列的中断文件及过期孤儿文件应被清理")
+        for name in preserved {
+            try require((try? Data(contentsOf: exports.appendingPathComponent(name))) == external,
+                        "不应清理其他实例新建的文件或无关文件：\(name)")
+        }
+    }
+    #endif
 }

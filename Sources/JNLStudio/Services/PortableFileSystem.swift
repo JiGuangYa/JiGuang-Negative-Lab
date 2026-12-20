@@ -22,9 +22,9 @@ private enum WindowsFile {
 
     static func open(_ path: String, access: DWORD = UInt32(GENERIC_READ),
                      disposition: DWORD = DWORD(OPEN_EXISTING), noFollow: Bool = false,
-                     directory: Bool = false) throws -> HANDLE {
+                     directory: Bool = false, exclusive: Bool = false) throws -> HANDLE {
         // Allow renames, so losing the path is detectable even while we own the lock.
-        let share = DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+        let share = exclusive ? 0 : DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
         var flags = directory ? DWORD(FILE_FLAG_BACKUP_SEMANTICS) : DWORD(FILE_ATTRIBUTE_NORMAL)
         if noFollow { flags |= DWORD(FILE_FLAG_OPEN_REPARSE_POINT) }
         return try withPath(path) { name -> Result<HANDLE, NSError> in
@@ -509,6 +509,13 @@ struct ExportFile {
         return true
     }
 
+    private static func unsupported(_ code: Int32) -> Bool {
+        [ENOTSUP, EOPNOTSUPP, ENOSYS, EINVAL].contains(code)
+    }
+
+    #endif
+
+    #if !os(Windows)
     private static func matches(_ descriptor: Int32, at path: String) throws -> Bool {
         var held = stat(), current = stat()
         guard fstat(descriptor, &held) == 0 else { throw error(errno) }
@@ -519,6 +526,8 @@ struct ExportFile {
         return held.st_dev == current.st_dev && held.st_ino == current.st_ino
     }
 
+    #endif
+
     private static func placeholder(for jobID: UUID) -> Data {
         Data("JNL export placeholder \(jobID.uuidString)\n".utf8)
     }
@@ -526,6 +535,22 @@ struct ExportFile {
     private static func removeInterruptedPlaceholder(for job: ExportJob) {
         let path = job.destinationURL.path
         let marker = placeholder(for: job.id)
+        #if os(Windows)
+        // A library can travel from a Mac using a volume without exclusive
+        // rename. Refuse reparse points and deny writers until the exact
+        // marker has been read and marked for deletion on the same handle.
+        guard let file = try? WindowsFile.open(
+            path, access: UInt32(GENERIC_READ) | UInt32(DELETE), noFollow: true, exclusive: true
+        ) else { return }
+        defer { CloseHandle(file) }
+        var bytes = [UInt8](repeating: 0, count: marker.count + 1)
+        var count: DWORD = 0
+        guard (try? FileIdentity(file, rejectReparsePoint: true)) != nil,
+              ReadFile(file, &bytes, DWORD(marker.count + 1), &count, nil),
+              count == marker.count, bytes.prefix(marker.count).elementsEqual(marker) else { return }
+        var disposition = FILE_DISPOSITION_INFO(DeleteFile: 1)
+        _ = SetFileInformationByHandle(file, FileDispositionInfo, &disposition, DWORD(MemoryLayout<FILE_DISPOSITION_INFO>.size))
+        #else
         var info = stat()
         guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size == marker.count else { return }
         let descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
@@ -537,13 +562,8 @@ struct ExportFile {
               bytes.prefix(marker.count).elementsEqual(marker),
               (try? matches(descriptor, at: path)) == true else { return }
         unlink(path)
+        #endif
     }
-
-    private static func unsupported(_ code: Int32) -> Bool {
-        [ENOTSUP, EOPNOTSUPP, ENOSYS, EINVAL].contains(code)
-    }
-
-    #endif
 
     #if !os(Windows)
     private static func error(_ code: Int32) -> POSIXError {
@@ -579,9 +599,7 @@ struct ExportFile {
         for (folder, jobs) in folders {
             let destinations = Set(jobs.map(\.filename))
             let interrupted = jobs.filter { $0.status == .running && !active.contains($0.id) }
-            #if canImport(Darwin)
             for job in interrupted { removeInterruptedPlaceholder(for: job) }
-            #endif
             let legacyTargets = Set(interrupted.map(\.filename))
             guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { continue }
             for name in names where name.hasPrefix(".jnl-") && !destinations.contains(name) {

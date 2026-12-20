@@ -5,7 +5,7 @@ extension UpdateController {
     convenience init(bundle: Bundle = .main) {
         let host = MacUpdateHost(bundle: bundle)
         // Command-line overrides live in the standard argument domain.
-        let feed = Self.feedOverride(in: .standard) ?? UpdateConfiguration.feedURL
+        let feed = Self.feedOverride(in: AppDefaults.store) ?? UpdateConfiguration.feedURL
         let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent(bundle.bundleIdentifier ?? "com.jiguang.negative-lab", isDirectory: true)
             .appendingPathComponent("Updates", isDirectory: true)
