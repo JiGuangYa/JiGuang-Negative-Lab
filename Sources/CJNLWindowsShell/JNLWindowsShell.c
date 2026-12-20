@@ -4,7 +4,7 @@
 #define COPY_PATHS 0x4a4e4c31
 #define PERSONALIZE L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"
 
-Shell shell;
+JNLShell shell;
 static UINT taskbarCreated;
 static BOOL closing;
 
@@ -247,7 +247,7 @@ static int forward_paths(LPCWSTR paths) {
 }
 
 int32_t jnl_run(int32_t mode, int32_t devtools, LPCWSTR output, LPCWSTR paths, void *context, JNLNotify notify) {
-    shell = (Shell){.mode = mode, .devtools = devtools, .scale = 100, .output = output,
+    shell = (JNLShell){.mode = mode, .devtools = devtools, .scale = 100, .output = output,
                     .context = context, .notify = notify};
     HANDLE mutex = NULL;
     if (!mode) {

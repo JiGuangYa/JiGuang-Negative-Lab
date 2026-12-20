@@ -31,8 +31,8 @@ typedef struct {
     void *context;
     JNLNotify notify;
     JNLTheme theme;
-} Shell;
-extern Shell shell;
+} JNLShell;
+extern JNLShell shell;
 
 void fail(LPCWSTR step, HRESULT hr);
 HRESULT start_browser(void);
