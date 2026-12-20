@@ -1,3 +1,5 @@
+> 已由 [Windows 原生宿主](windows.md) 取代。以下说明仅适用于旧版 GDI 技术预览。
+
 # JNL 0.18.0 Windows 技术预览
 
 这是 JiGuang Negative Lab 的 Windows 原生桌面技术预览，用于验证 Windows 图像输入、共享胶片分析、负片转正和原生窗口链路。它还不是 macOS 版完整功能的移植。

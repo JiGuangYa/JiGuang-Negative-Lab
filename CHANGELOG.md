@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Windows：以 Win32、WebView2 和 Swift 桥接替换 GDI 技术预览。加入 Windows 11 云母背景、系统外观与辅助功能通知、文件对话框、拖放、单实例打开、任务栏进度、便携包与按用户安装程序。共享工作室服务尚未接入。
+
 ## 0.24.0 — 2026-12-19
 
 评审报告见 [docs/reviews/2026-12-19-zoom-export-memory-benchmark-review.md](docs/reviews/2026-12-19-zoom-export-memory-benchmark-review.md)。
