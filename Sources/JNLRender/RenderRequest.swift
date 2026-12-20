@@ -68,6 +68,8 @@ public struct RenderRequest: Sendable {
     public var target: RenderTarget
     public var analysis: FilmAnalysis?
     public var forceAnalysis = false
+    /// A zoom overlay normally refuses any incomplete render.
+    public var allowDetailFallback = false
     public var rollReference: RollDensityReference?
     public var scanSession: DensityScanSession?
     public var sourceCrop: NormalizedRect?
@@ -138,3 +140,45 @@ public struct RenderResult: Sendable {
 /// Stateless and safe to call simultaneously. Task cancellation is propagated
 /// between row bands. Keep the task handle and cancel it when a slider moves.
 public enum Renderer {}
+
+/// Keep one per independently displayed preview. A slider update cancels
+/// its predecessor, and a superseded result cannot replace a newer frame.
+/// The actor stays responsive while the CPU work runs off the UI executor.
+public actor PreviewRenderer {
+    private var pending: Task<RenderResult, Error>?
+
+    public init() {}
+
+    public func cancel() {
+        pending?.cancel()
+        pending = nil
+    }
+
+    public func render(_ request: RenderRequest) async throws -> RenderResult {
+        try Task.checkCancellation()
+        if case .export = request.target { throw RenderError.invalidSettings }
+        pending?.cancel()
+        let task = Task.detached(priority: Task.currentPriority) { try Renderer.render(request) }
+        pending = task
+        defer { if pending == task { pending = nil } }
+        let result = await withTaskCancellationHandler {
+            await task.result
+        } onCancel: {
+            task.cancel()
+        }
+        guard pending == task, !task.isCancelled else { throw CancellationError() }
+        try Task.checkCancellation()
+        return try result.get()
+    }
+}
+
+extension RenderInfo {
+    /// Reuse a detail tile for small pans and zoom changes. Native zoom
+    /// requires full scale to avoid softening dust and grain at 100%.
+    public func covers(_ visible: RenderRect, requiredLongEdge: Double, nativeLongEdge: Double) -> Bool {
+        let minimum = requiredLongEdge >= nativeLongEdge ? nativeLongEdge - 1e-6 : 0.9 * requiredLongEdge
+        return targetLongEdge >= minimum && !visible.isEmpty && rect.x - 1e-12 <= visible.x
+            && rect.y - 1e-12 <= visible.y && rect.maxX + 1e-12 >= visible.maxX
+            && rect.maxY + 1e-12 >= visible.maxY
+    }
+}

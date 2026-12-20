@@ -48,6 +48,20 @@ func benchmark() throws {
             name, bytes, "bytes, median", String(format: "%.2f ms", results.sorted()[2]),
             "samples", results.map { Int($0.rounded()) })
     }
+    if CommandLine.arguments.contains("--roll") {
+        var bytes = 0
+        request.target = .export(.archivalTIFF)
+        for frame in 1...24 {
+            request.adjustments.exposure = Double(frame) / 48
+            try Renderer.streamExport(request) { _, tile in bytes += tile.data.count }
+            #if os(macOS)
+                if frame == 1 || frame.isMultiple(of: 6) {
+                    print("Frame", frame, "peak growth", peakBytes() - baseline, "bytes")
+                }
+            #endif
+        }
+        print("24 streamed frames", bytes, "bytes")
+    }
     #if os(macOS)
         print("Peak RSS growth above resident source", peakBytes() - baseline, "bytes")
     #endif

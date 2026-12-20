@@ -34,6 +34,7 @@ struct Pipeline: Sendable {
         if a.colorLookID != nil && request.colorLook == nil { status.record("LUT") }
         if let step = status.missingStep {
             switch request.target {
+            case .detail where request.allowDetailFallback: break
             case .detail, .export: throw RenderError.missingStep(step)
             default: break
             }
@@ -268,6 +269,7 @@ struct Pipeline: Sendable {
                     }
                 }
             }
+            try Task.checkCancellation()
             try emit(first, tile)
         }
         try Task.checkCancellation()

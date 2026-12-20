@@ -94,26 +94,32 @@ extension Renderer {
         else { throw RenderError.outsideAperture }
         let rect = RenderRect(x: aperture.x, y: aperture.y, width: aperture.width, height: aperture.height)
             .scaled(Double(scan.width), Double(scan.height))
-        let patch = scan.sampleRect(at: p, radius: sampleRadius).intersection(rect)
-        guard patch.width >= 1, patch.height >= 1 else { throw RenderError.invalidSample }
+        let radius = min(0.08, max(0.002, sampleRadius.isFinite ? sampleRadius : 0.012))
+        let patch = scan.sampleRect(at: p, radius: radius).intersection(rect)
+        // CIAreaAverage includes the whole pixels strictly within the
+        // sampling rectangle. A subpixel sliver contributes no colour.
+        let left = Int(ceil(patch.x))
+        let right = Int(floor(patch.maxX))
+        let bottom = Int(ceil(patch.y))
+        let top = Int(floor(patch.maxY))
+        guard right > left, top > bottom else { throw RenderError.invalidSample }
         let repaired = try Repairs(scan, request, spots: request.adjustments.resolvedHealSpots)
         let develop = Developer(analysis, request.adjustments, scan.field?.revision, request.rollReference)
         var sum = SIMD3<Double>.zero
-        for y in Int(floor(patch.y))..<Int(ceil(patch.maxY)) {
+        for y in bottom..<top {
             try Task.checkCancellation()
-            for x in Int(floor(patch.x))..<Int(ceil(patch.maxX)) {
-                let coverage = RenderRect(x: x, y: y, width: 1, height: 1).intersection(patch)
-                sum += SIMD3<Double>(develop.apply(repaired.read(x, y))) * (coverage.width * coverage.height)
+            for x in left..<right {
+                sum += SIMD3<Double>(develop.apply(repaired.read(x, y)))
             }
         }
-        func encoded(_ x: Double) -> Double {
-            (Double(RGBColor.encode(Float(x / (patch.width * patch.height)))) * 255).rounded() / 255
-        }
-        let sampled = RGBValue(red: encoded(sum.x), green: encoded(sum.y), blue: encoded(sum.z))
+        let average = truncateHalf(RGB(sum / Double((right - left) * (top - bottom))))
+        let bytes = (Curve.encode(average).bounded * 255).rounded(.toNearestOrEven)
+        let sampled = RGBValue(
+            red: Double(bytes.x) / 255, green: Double(bytes.y) / 255, blue: Double(bytes.z) / 255)
         guard
             let result = NeutralWhiteBalanceSampler.correction(
                 at: p, sampledColor: sampled,
-                sampleRadius: sampleRadius, sourceFlatFieldRevision: scan.field?.revision)
+                sampleRadius: radius, sourceFlatFieldRevision: scan.field?.revision)
         else { throw RenderError.invalidSample }
         return result
     }

@@ -50,12 +50,14 @@ public struct RenderRect: Equatable, Sendable {
         let longest = Double(max(size.width, size.height))
         if longest <= 0 { return 0 }
         let cap = min(longest, target)
-        let w = Double(size.width) * width * cap / longest
-        let h = Double(size.height) * height * cap / longest
+        let scale = cap / longest
+        let w = Double(size.width) * width * scale
+        let h = Double(size.height) * height * scale
         let budget = 4096.0 * 4096
         if (w + 4) * (h + 4) <= budget { return cap }
         let sum = 2 * (w + h)
-        return floor(cap * (budget - 16) / (sqrt(sum * sum + w * h * (budget - 16)) + sum))
+        let factor = (budget - 16) / (sqrt(sum * sum + w * h * (budget - 16)) + sum)
+        return floor(cap * factor)
     }
 }
 
@@ -222,7 +224,7 @@ struct OutputPlan: Sendable {
             ox = g.originX
             oy = g.originY
         }
-        guard target.isFinite, target > 0 else { throw RenderError.invalidRegion }
+        guard target.isFinite, target >= 1 else { throw RenderError.invalidRegion }
         recipe = export
         scale = min(1, target / longest)
         let w = Double(g.width) * scale

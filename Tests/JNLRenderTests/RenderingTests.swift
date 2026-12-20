@@ -243,3 +243,25 @@ extension RenderingTests {
         #expect(throws: RenderError.invalidSettings) { try Renderer.render(r) }
     }
 }
+
+extension RenderingTests {
+    @Test func previewTaskCancellationAndDetailCoverage() async throws {
+        let renderer = PreviewRenderer()
+        var r = RenderRequest(source: try testScan(), adjustments: .neutral, analysis: testAnalysis())
+        let task = Task { [r] in
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await renderer.render(r)
+        }
+        await #expect(throws: CancellationError.self) { try await task.value }
+        let visible = RenderRect(x: 0.25, y: 0.25, width: 0.5, height: 0.5)
+        r.target = .detail(longEdge: 90, rect: visible.detailWindow)
+        r.adjustments.colorLookID = UUID()
+        r.allowDetailFallback = true
+        let info = try await renderer.render(r).info
+        #expect(info.missingStep == "LUT")
+        #expect(info.covers(visible, requiredLongEdge: 92, nativeLongEdge: 96))
+        #expect(!info.covers(visible, requiredLongEdge: 96, nativeLongEdge: 96))
+        #expect(!info.covers(.unit, requiredLongEdge: 92, nativeLongEdge: 96))
+        await renderer.cancel()
+    }
+}

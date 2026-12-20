@@ -137,3 +137,22 @@ extension MeasurementTests {
         #expect(try r.filmStripCoordinates() == nil)
     }
 }
+
+extension MeasurementTests {
+    @Test func whiteBalanceUsesWholePixels() throws {
+        // At 12.5 ± 2 pixels, only columns 11...13 are fully inside.
+        var pixels = [Pixel](repeating: Pixel(0.08, 0.06, 0.04, 1), count: 25 * 25)
+        for y in 11...13 {
+            for x in 11...13 { pixels[y * 25 + x] = Pixel(0.4, 0.3, 0.2, 1) }
+        }
+        let r = RenderRequest(
+            source: try LinearImage(width: 25, height: 25, pixels: pixels),
+            adjustments: .neutral, analysis: testAnalysis())
+        let wb = try Renderer.sampleNeutralWhiteBalance(r, at: .center, sampleRadius: 0.08)
+        #expect(abs(wb.sampledColor.red - 94.0 / 255) < 1e-6)
+        #expect(wb.gains.red == wb.gains.blue)
+        #expect(throws: RenderError.invalidSample) {
+            try Renderer.sampleNeutralWhiteBalance(r, at: .init(x: 0.48, y: 0.48), sampleRadius: 0.022)
+        }
+    }
+}

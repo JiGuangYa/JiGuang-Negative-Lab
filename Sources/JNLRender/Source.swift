@@ -139,7 +139,7 @@ struct Scan: Sendable {
 /// on first write. Source and destination may be on opposite sides of a scan.
 struct Repairs: HealSurface, Sendable {
     let scan: Scan
-    let raw: Bool
+    private var samplingRaw: Bool
     var bounds: PixelRect { scan.bounds }
     private var tiles = [Int: [RGB]]()
     private var active = false
@@ -147,7 +147,7 @@ struct Repairs: HealSurface, Sendable {
 
     init(_ scan: Scan, _ request: RenderRequest, spots: [HealSpot]) throws {
         self.scan = scan
-        raw = request.raw
+        samplingRaw = request.raw
         guard scan.width > 1, scan.height > 1 else { return }
         for spot in spots where spot.isEnabled {
             active = true
@@ -156,6 +156,9 @@ struct Repairs: HealSurface, Sendable {
                 throw CancellationError()
             }
         }
+        // A RAW repair reads Float32. Unmapped background pages pass
+        // through the same RGBAh intermediate as scanner backgrounds.
+        samplingRaw = false
     }
 
     private func key(_ x: Int, _ y: Int) -> Int { (y >> 5) * scan.width + (x >> 5) }
@@ -163,7 +166,7 @@ struct Repairs: HealSurface, Sendable {
 
     private func original(_ x: Int, _ y: Int) -> RGB {
         let c = scan.read(x, y)
-        if raw { return c }
+        if samplingRaw { return c }
         return truncateHalf(c)
     }
 
