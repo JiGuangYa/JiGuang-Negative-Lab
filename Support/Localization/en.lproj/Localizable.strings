@@ -738,6 +738,16 @@
 "windows.frame" = "%@ frame";
 "windows.noCommands" = "No matching commands";
 "windows.customSettings" = "Custom adjustments";
+"windows.studio.customSummary" = "Custom adjustments";
+"windows.studio.importSummary" = "Imported preset";
+"windows.studio.oneTrash" = "Remove one entry from the library. The original scan stays on disk.";
+"windows.studio.oneRoll" = "This removes the adjustments and library entry. The original file stays on disk.";
+"windows.studio.oneLut" = "One frame and one custom preset will lose this LUT. All other adjustments stay unchanged.";
+"windows.studio.oneLutFrame" = "One frame and %@ custom presets will lose this LUT. All other adjustments stay unchanged.";
+"windows.studio.oneLutPreset" = "This removes the LUT from %@ frames and one custom preset. All other adjustments stay unchanged.";
+"windows.studio.oneFrameOnly" = "This removes the LUT from one frame. All other adjustments stay unchanged.";
+"windows.studio.oneRepair" = "Repaired one infrared spot. You can review or delete it.";
+"windows.studio.oneProposal" = "Found one candidate. Review the orange outline before applying the repair.";
 "windows.studio.smooth" = "JNL Natural Warmth";
 "windows.studio.sun" = "Clear Daylight";
 "windows.studio.portrait" = "Soft Portrait";

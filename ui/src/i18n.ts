@@ -18,8 +18,10 @@ const formats = Object.entries(messages['zh-Hans'])
   .filter(([key]) => key.startsWith('windows.studio.'))
   .map(([key, format]) => {
     const pieces = format.split('%@').map((piece) => piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-    return { key, pattern: new RegExp('^' + pieces.join('(.+?)') + '$', 'u') }
+    return { key, fields: pieces.length - 1, pattern: new RegExp('^' + pieces.join('(.+?)') + '$', 'u') }
   })
+  // Exact and singular phrases take precedence over a generic count.
+  .sort((a, b) => a.fields - b.fields)
 
 export function studioText(text: string, lang = language) {
   if (lang === 'zh-Hans') return text

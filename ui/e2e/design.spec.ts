@@ -138,3 +138,57 @@ test('command hints, menu toggles and keyboard context actions stay inside the w
   await page.getByRole('dialog').getByRole('searchbox').fill('xxxxx-no-command')
   await expect(page.getByRole('status').filter({ hasText: 'No matching commands' })).toBeVisible()
 })
+
+test('empty roll offers an import and only file drags display the drop target', async ({ page }) => {
+  await load(page, 'lang=en&empty')
+  await expect(feature(page, 'preview.welcome')).toBeVisible()
+  await expect(feature(page.locator('main'), 'shell.import')).toBeEnabled()
+  await expect(feature(page, 'contact.grid')).toHaveCount(0)
+  const text = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer()
+    transfer.setData('text/plain', 'untrusted text')
+    return transfer
+  })
+  const main = page.locator('main')
+  const drop = page.getByRole('status').filter({ hasText: /drop/i })
+  await main.dispatchEvent('dragover', { dataTransfer: text })
+  await expect(drop).toHaveCount(0)
+  const files = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer()
+    transfer.items.add(new File([''], 'film.tif'))
+    return transfer
+  })
+  await main.dispatchEvent('dragover', { dataTransfer: files })
+  await expect(drop).toBeVisible()
+  await main.dispatchEvent('dragleave', { dataTransfer: files })
+  await expect(drop).toHaveCount(0)
+})
+
+test('a failed preview stays recoverable after the error dialog closes', async ({ page }) => {
+  await page.addInitScript(() => {
+    const post = Worker.prototype.postMessage
+    let stopped = false
+    Worker.prototype.postMessage = function (
+      this: Worker,
+      message: { request?: { purpose: string }; key: string },
+    ) {
+      if (stopped || message.request?.purpose !== 'preview') return post.call(this, message, {})
+      stopped = true
+      queueMicrotask(() =>
+        this.dispatchEvent(
+          new MessageEvent('message', {
+            data: { id: message.key, error: 'Device unavailable' },
+          }),
+        ),
+      )
+    }
+  })
+  await page.goto('/?mock=1&lang=en')
+  await expect(feature(page, 'workspace.alert')).toContainText('Device unavailable')
+  await page.keyboard.press('Escape')
+  const retry = page.getByRole('button', { name: 'Try again' })
+  await retry.click()
+  await expect(feature(page, 'preview.loading')).toHaveCount(0)
+  await expect(retry).toHaveCount(0)
+  await expect(page.locator('main canvas').first()).toBeVisible()
+})

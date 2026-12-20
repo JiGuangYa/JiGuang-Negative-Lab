@@ -738,6 +738,16 @@
 "windows.frame" = "%@ 张";
 "windows.noCommands" = "未找到匹配的命令";
 "windows.customSettings" = "自定义显影设置";
+"windows.studio.customSummary" = "用户自定义显影参数";
+"windows.studio.importSummary" = "导入的显影预设";
+"windows.studio.oneTrash" = "这会从 JNL 图库中移除 1 条记录，但不会删除磁盘上的原始照片。";
+"windows.studio.oneRoll" = "显影参数和图库记录会被移除，但磁盘上的 1 张原片不会被删除。";
+"windows.studio.oneLut" = "删除后，1 张照片和 1 个自定义预设将改用无 LUT，其他显影参数保持不变。";
+"windows.studio.oneLutFrame" = "删除后，1 张照片和 %@ 个自定义预设将改用无 LUT，其他显影参数保持不变。";
+"windows.studio.oneLutPreset" = "删除后，%@ 张照片和 1 个自定义预设将改用无 LUT，其他显影参数保持不变。";
+"windows.studio.oneFrameOnly" = "删除后，1 张照片和 0 个自定义预设将改用无 LUT，其他显影参数保持不变。";
+"windows.studio.oneRepair" = "红外通道检测并修复了 1 处；可逐个检查或删除";
+"windows.studio.oneProposal" = "可见光检测到 1 处候选（橙色虚线，尚未修复）；检查后点“应用候选”";
 "windows.studio.smooth" = "JNL 自然暖调";
 "windows.studio.sun" = "清透日光";
 "windows.studio.portrait" = "柔和人像";

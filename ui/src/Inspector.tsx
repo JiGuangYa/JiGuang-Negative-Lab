@@ -371,7 +371,7 @@ function Develop({ a }: Photo) {
           </small>
         ) : (
           <small className={s.summary}>
-            {preset?.isBuiltIn ? studioText(preset.summary) : preset?.summary || t('customSettings')}
+            {preset?.summary ? studioText(preset.summary) : t('customSettings')}
           </small>
         )}
         <div className="wrap">

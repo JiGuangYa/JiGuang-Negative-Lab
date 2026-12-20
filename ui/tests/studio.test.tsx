@@ -227,6 +227,9 @@ it('localizes complete Studio messages and preserves file names and unknown erro
   expect(studioText('重新分割“富士 01.tif”？', 'en')).toBe('Split “富士 01.tif” again?')
   expect(studioText('画幅识别 72% · 片基取自同卷 6 张', 'en')).toBe('Aperture 72% · Film base from 6 frames')
   expect(studioText('画幅识别 72% · 色罩已中和', 'zh-Hans')).toBe('画幅识别 72% · 色罩已中和')
+  expect(studioText('导出队列保存失败：EIO 42', 'en')).toBe('Could not save the export queue. EIO 42')
+  expect(studioText('我的 6 格布局 2026-12-20 1930', 'en')).toBe('My 6-frame layout 2026-12-20 1930')
+  expect(studioText('删除后，1 张照片和 0 个自定义预设将改用无 LUT，其他显影参数保持不变。', 'en')).toContain('one frame.')
   expect(studioText('EIO 42', 'en')).toBe('EIO 42')
 })
 it('displays Windows paths without losing UNC hosts or decoding raw picker paths', () => {
