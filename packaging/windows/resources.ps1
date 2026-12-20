@@ -45,3 +45,14 @@ try {
 } finally {
     Pop-Location
 }
+
+# Swift Build 6.4 treats the resource as a linker flag, not a dependency.
+# Invalidate only the generated host so incremental builds pick up VERSIONINFO.
+foreach ($configuration in 'debug','release') {
+    $bin = swift build -c $configuration --show-bin-path
+    if ($LASTEXITCODE) { throw 'Cannot locate Swift products' }
+    $app = Join-Path $bin 'JiGuangNegativeLabWindows.exe'
+    if ((Test-Path $app) -and (Get-Item $app).VersionInfo.FileVersion -ne "$version.$build") {
+        Remove-Item -LiteralPath $app
+    }
+}

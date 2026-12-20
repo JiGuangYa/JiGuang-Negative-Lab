@@ -1,0 +1,44 @@
+import { createServer } from 'node:http'
+import { readFileSync, existsSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { join } from 'node:path'
+import { once } from 'node:events'
+import { makeFeed } from '../../packaging/windows/feed.mjs'
+
+const [installer, probe, installed, build, work, action = 'stage'] = process.argv.slice(2)
+if (!existsSync(installed) || !existsSync(installer)) throw Error('Install the earlier test package first')
+const { manifest, key } = makeFeed(installer, join(work, 'feed'), { test: true, notes: '本地测试' })
+const data = readFileSync(join(work, 'feed', manifest.archive))
+let mode, interrupted, resumed
+const server = createServer((request, response) => {
+  if (request.url === '/update.json') {
+    const entry = JSON.parse(readFileSync(join(work, 'feed', 'update.json')))
+    if (mode === 'bad-sha') entry.sha256 = '0'.repeat(64)
+    if (mode === 'bad-signature') entry.signature = Buffer.alloc(64).toString('base64')
+    response.end(JSON.stringify(entry))
+  } else if (request.url === '/' + manifest.archive) {
+    const start = Number(request.headers.range?.match(/^bytes=(\d+)-$/)?.[1] || 0)
+    response.setHeader('Content-Length', data.length - start)
+    if (start) {
+      response.statusCode = 206
+      response.setHeader('Content-Range', 'bytes ' + start + '-' + (data.length - 1) + '/' + data.length)
+      resumed = true
+    }
+    if (!interrupted) {
+      interrupted = true
+      response.write(data.subarray(0, 262144), () => setTimeout(() => response.destroy(), 100))
+    } else response.end(data.subarray(start))
+  } else { response.writeHead(404); response.end() }
+})
+server.listen(0, '127.0.0.1')
+await once(server, 'listening')
+try {
+  for (mode of ['bad-sha', 'bad-signature', 'tamper', action]) {
+    interrupted = resumed = false
+    const child = spawn(probe, [String(server.address().port), key, installed, build, work, mode],
+      { stdio: 'inherit', windowsHide: true })
+    const [code] = await once(child, 'exit')
+    if (code !== 0 || !resumed) throw Error('Update ' + mode + ' failed, exit=' + code + ' resumed=' + resumed)
+    console.log('Loopback', mode, 'passed with HTTP 206 resume')
+  }
+} finally { server.close() }
