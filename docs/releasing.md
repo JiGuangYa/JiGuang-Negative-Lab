@@ -1,16 +1,13 @@
-# JNL release and macOS CI
+# JNL release and CI (macOS and Windows)
 
 JNL 0.19.0 uses separate gates for portable logic, SDK compatibility and macOS 27 runtime behavior. This is necessary because GitHub's stable `macos-26` image can run the shared Foundation-only core, while the current `xcode-27` public-preview image supplies the macOS 27 SDK on a macOS 26 host. The latter can compile JNL but cannot execute an app whose minimum system is macOS 27.
 
-> **Hosted CI is switched off (since 2026-10-18).** This repository is private,
-> so GitHub-hosted runs draw on paid Actions minutes (macOS minutes count ×10
-> and Windows ×2 against the free plan's 2,000 per month). Both workflows are
-> disabled on GitHub; their files are unchanged. Until they are re-enabled
-> (`gh workflow enable jnl-macos.yml` / `gh workflow enable jnlcore-windows.yml`,
-> free of charge if the repository becomes public), the gate is
-> `./scripts/release-preflight.sh --with-public-fixtures` on a macOS 27 Mac,
-> and the tagged-release steps below that wait for workflow runs or the
-> Windows archive cannot complete: publish a macOS-only release instead.
+JNL ships both platforms from one commit, one version, one annotated tag and one
+GitHub Release. The repository is public, so GitHub-hosted Actions minutes are free.
+The `JNL Windows` workflow runs on every push and pull request. The hosted macOS
+workflow (`jnl-macos.yml`) is still disabled from the private-repository period;
+the macOS gate is `./scripts/release-preflight.sh --with-public-fixtures` on a
+macOS 27 Mac.
 
 ## CI layers
 
@@ -19,7 +16,7 @@ JNL 0.19.0 uses separate gates for portable logic, SDK compatibility and macOS 2
 | Shared core | GitHub-hosted `macos-26`, Swift 6.3.2 | Runs `JNLCoreTests` and `jnl-core-cli self-test` with an explicit macOS 15 deployment triple. No AppKit target is executed. |
 | App SDK build | GitHub-hosted `xcode-27` | Confirms a macOS 27 SDK, builds the release app, validates Info.plist and strict ad-hoc signature, then uploads a short-lived CI artifact. |
 | Full runtime | Optional self-hosted macOS 27 Apple-silicon runner | Runs the complete diagnostic suite with pinned public fixtures and builds the app. Enable with repository variable `JNL_ENABLE_MACOS27_SELF_HOSTED=true`; required labels are `self-hosted`, `macOS`, `ARM64`, `jnl-macos27`. |
-| Windows | GitHub-hosted Windows Server 2022, Swift 6.3.2 | Keeps the existing shared-core/WIC/native-preview build independent from macOS CI. |
+| Windows | GitHub-hosted Windows Server 2025, Swift 6.3.2 (`windows.yml`) | Builds the web UI and every Swift target, runs the shared, Windows and UI tests and the Windows side of the parity check, packages the portable zip and the per-user installer, and on a `v*` tag attaches both to the draft Release. |
 
 The uploaded macOS artifact is ad-hoc signed for CI verification. It is not a Developer ID distribution, is not notarized and should not be described as such.
 
@@ -42,7 +39,9 @@ It verifies:
 2. Git has full history and the worktree is clean. Both preflight (including `--metadata-only`) and update publishing refuse shallow clones because the history boundary changes the count. Use a full clone or fetch the missing history before retrying. `--allow-dirty` only relaxes the worktree check for local diagnostics.
 3. On GitHub tag builds, or when `--require-tag` is supplied, HEAD carries the annotated tag `v<VERSION>`. A lightweight tag with this name on HEAD fails even during a local metadata check.
 4. Shared unit tests, CLI self-test, macOS integration diagnostics, release app build, output Info.plist and strict ad-hoc signature all complete. Both the tests and the app build first check that the committed `JNLKernels.metallib` matches `JNLKernels.ci.metal` (`./scripts/build-metal-kernels.sh --check`); no Metal Toolchain is needed for that.
-5. A clean preflight does not modify tracked or untracked Git state. Ignored scratch/build outputs are allowed.
+5. With `--require-tag` (so always from `package-release.sh`), or with `--require-windows-ci`, a successful `JNL Windows` workflow run exists for the exact HEAD commit. It needs an authenticated GitHub CLI. Inside GitHub Actions this check is skipped, because the workflows are the evidence there.
+6. `node scripts/check-parity.mjs --strict` passes: every feature in `parity/features.json` is marked on macOS and on Windows and has a test reference. A feature present on only one platform blocks the release.
+7. A clean preflight does not modify tracked or untracked Git state. Ignored scratch/build outputs are allowed.
 
 An ordinary branch build does not require a tag. If HEAD also carries an older tag, it is reported but does not block development; the exact release tag becomes mandatory only with `--require-tag` or a GitHub tag event.
 
@@ -174,8 +173,10 @@ the local annotated object. Use this order:
 
 5. Wait for the macOS and Windows workflows triggered by `v$version`. Confirm
    both runs are green, the remote tag resolves to `release_sha`, and the draft
-   now contains both the macOS and Windows zip files plus both `.sha256`
-   companions. Recompute both hashes before publishing. Do not publish merely
+   now contains the macOS zip, the Windows portable zip
+   (`JiGuang-Negative-Lab-<version>-Windows-x64.zip`) and the Windows installer
+   (`JiGuang-Negative-Lab-<version>-Windows-x64-Setup.exe`), each with its
+   `.sha256` companion. Recompute every hash before publishing. Do not publish merely
    because the branch workflows passed.
 6. Publish only after those checks. Cache cleanup comes after all assets have
    been verified, because `clean-dev-cache.sh --all` deletes `Build/`:
