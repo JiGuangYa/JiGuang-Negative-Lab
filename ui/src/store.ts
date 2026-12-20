@@ -126,7 +126,7 @@ export function receive(state: StudioState, delta?: StateDelta) {
       roll.assets.forEach(reconcile)
     }
   }
-  if (state.enabledCommands && prev.state.rolls) {
+  if (prev.state.rolls) {
     if (
       state.stripReady &&
       state.stripRevision !== prev.state.stripRevision &&

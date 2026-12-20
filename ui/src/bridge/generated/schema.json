@@ -1005,8 +1005,8 @@
             "type": "string"
           }
         },
-        "layout": {
-          "$ref": "#/$defs/Layout"
+        "revision": {
+          "type": "integer"
         }
       },
       "required": [
@@ -1024,72 +1024,18 @@
         "update"
       ]
     },
-    "Layout": {
-      "type": "object",
-      "properties": {
-        "axis": {
-          "$ref": "#/$defs/FilmStripAxis"
-        },
-        "frames": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/FilmStripFrame"
-          }
-        }
-      },
-      "required": [
-        "axis",
-        "frames"
-      ]
-    },
-    "FilmStripAxis": {
-      "enum": [
-        "horizontal",
-        "vertical"
-      ]
-    },
-    "FilmStripFrame": {
-      "type": "object",
-      "properties": {
-        "index": {
-          "type": "integer"
-        },
-        "crop": {
-          "$ref": "#/$defs/NormalizedRect"
-        },
-        "confidence": {
-          "type": "number"
-        }
-      },
-      "required": [
-        "index",
-        "crop",
-        "confidence"
-      ]
-    },
     "SplitCommand": {
       "type": "object",
       "properties": {
-        "frames": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/FilmStripFrame"
-          }
+        "revision": {
+          "type": "integer"
         },
-        "ids": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "axis": {
-          "$ref": "#/$defs/FilmStripAxis"
+        "cancel": {
+          "type": "boolean"
         }
       },
       "required": [
-        "frames",
-        "ids",
-        "axis"
+        "revision"
       ]
     },
     "PreferencesCommand": {
@@ -1260,6 +1206,64 @@
         "new",
         "backup",
         "readonly"
+      ]
+    },
+    "EditStripCommand": {
+      "type": "object",
+      "properties": {
+        "revision": {
+          "type": "integer"
+        },
+        "templateID": {
+          "type": "string"
+        },
+        "automatic": {
+          "type": "boolean"
+        },
+        "axis": {
+          "$ref": "#/$defs/FilmStripAxis"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "leading": {
+          "type": "number"
+        },
+        "trailing": {
+          "type": "number"
+        },
+        "gap": {
+          "type": "number"
+        },
+        "cross": {
+          "type": "number"
+        },
+        "edge": {
+          "$ref": "#/$defs/FilmStripFrameEdge"
+        },
+        "frame": {
+          "type": "integer"
+        },
+        "position": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "revision"
+      ]
+    },
+    "FilmStripAxis": {
+      "enum": [
+        "horizontal",
+        "vertical"
+      ]
+    },
+    "FilmStripFrameEdge": {
+      "enum": [
+        "left",
+        "top",
+        "right",
+        "bottom"
       ]
     },
     "StudioCommand": {
@@ -1831,8 +1835,8 @@
                 "type": "string"
               }
             },
-            "layout": {
-              "$ref": "#/$defs/Layout"
+            "revision": {
+              "type": "integer"
             }
           },
           "required": [
@@ -1861,8 +1865,8 @@
                 "type": "string"
               }
             },
-            "layout": {
-              "$ref": "#/$defs/Layout"
+            "revision": {
+              "type": "integer"
             }
           },
           "required": [
@@ -1891,8 +1895,8 @@
                 "type": "string"
               }
             },
-            "layout": {
-              "$ref": "#/$defs/Layout"
+            "revision": {
+              "type": "integer"
             }
           },
           "required": [
@@ -1906,27 +1910,16 @@
             "type": {
               "const": "split"
             },
-            "frames": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/FilmStripFrame"
-              }
+            "revision": {
+              "type": "integer"
             },
-            "ids": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "axis": {
-              "$ref": "#/$defs/FilmStripAxis"
+            "cancel": {
+              "type": "boolean"
             }
           },
           "required": [
             "type",
-            "frames",
-            "ids",
-            "axis"
+            "revision"
           ]
         },
         {
@@ -2012,6 +2005,54 @@
           },
           "required": [
             "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "editStrip"
+            },
+            "revision": {
+              "type": "integer"
+            },
+            "templateID": {
+              "type": "string"
+            },
+            "automatic": {
+              "type": "boolean"
+            },
+            "axis": {
+              "$ref": "#/$defs/FilmStripAxis"
+            },
+            "count": {
+              "type": "integer"
+            },
+            "leading": {
+              "type": "number"
+            },
+            "trailing": {
+              "type": "number"
+            },
+            "gap": {
+              "type": "number"
+            },
+            "cross": {
+              "type": "number"
+            },
+            "edge": {
+              "$ref": "#/$defs/FilmStripFrameEdge"
+            },
+            "frame": {
+              "type": "integer"
+            },
+            "position": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "revision"
           ]
         }
       ]
@@ -2128,6 +2169,9 @@
         },
         "stripReady": {
           "type": "string"
+        },
+        "stripLayout": {
+          "$ref": "#/$defs/StripLayout"
         },
         "stripAnalyses": {
           "type": "object",
@@ -2396,6 +2440,86 @@
         "automatic",
         "neutralHighlight",
         "limited"
+      ]
+    },
+    "StripLayout": {
+      "type": "object",
+      "properties": {
+        "axis": {
+          "$ref": "#/$defs/FilmStripAxis"
+        },
+        "frames": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FilmStripFrame"
+          }
+        },
+        "templateID": {
+          "type": "string"
+        },
+        "orientationWarning": {
+          "type": "boolean"
+        },
+        "automatic": {
+          "type": "boolean"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "leading": {
+          "type": "number"
+        },
+        "trailing": {
+          "type": "number"
+        },
+        "cross": {
+          "type": "number"
+        },
+        "gap": {
+          "type": "number"
+        },
+        "targetCount": {
+          "type": "integer"
+        },
+        "replacing": {
+          "type": "integer"
+        },
+        "canCommit": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "axis",
+        "frames",
+        "orientationWarning",
+        "automatic",
+        "count",
+        "leading",
+        "trailing",
+        "cross",
+        "gap",
+        "targetCount",
+        "replacing",
+        "canCommit"
+      ]
+    },
+    "FilmStripFrame": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer"
+        },
+        "crop": {
+          "$ref": "#/$defs/NormalizedRect"
+        },
+        "confidence": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "index",
+        "crop",
+        "confidence"
       ]
     },
     "FilmStripSegmentation": {

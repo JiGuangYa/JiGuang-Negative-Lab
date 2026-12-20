@@ -12,7 +12,7 @@ import { mock } from '../src/mock/studio'
 import { paste } from '../src/mock/library'
 import { equalFrames, filename, appendToken } from '../src/bridge/helpers'
 import { defaults } from '../src/bridge/generated/spec'
-import { moveEdge } from '../src/Split'
+import { moveEdge } from '../src/mock/strip'
 import { resized } from '../src/Geometry'
 import { readFileSync } from 'node:fs'
 afterEach(cleanup)

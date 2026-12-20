@@ -199,6 +199,7 @@ struct StudioState: Codable {
     let stripRevision: Int?
     let density: [String: DensityStatus]
     let stripReady: UUID?
+    let stripLayout: StripLayout?
     let stripAnalyses: [String: FilmStripSegmentation]
     var rolls: [FilmRoll]
     var missingOriginals: [UUID]
@@ -263,7 +264,7 @@ enum CommandName: String, Codable {
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
-    case export, queue, recover, analyzeStrip
+    case export, queue, recover, analyzeStrip, editStrip
 }
 
 struct CommandHeader: Codable {
@@ -397,9 +398,35 @@ struct RollCommand: Codable {
     let value: String?
 }
 
-struct Layout: Codable {
+struct StripLayout: Codable {
     let axis: FilmStripAxis
     let frames: [FilmStripFrame]
+    let templateID: UUID?
+    let orientationWarning: Bool
+    let automatic: Bool
+    let count: Int
+    let leading: Double
+    let trailing: Double
+    let cross: Double
+    let gap: Double
+    let targetCount: Int
+    let replacing: Int
+    let canCommit: Bool
+}
+
+struct EditStripCommand: Codable {
+    let revision: Int
+    let templateID: UUID?
+    let automatic: Bool?
+    let axis: FilmStripAxis?
+    let count: Int?
+    let leading: Double?
+    let trailing: Double?
+    let gap: Double?
+    let cross: Double?
+    let edge: FilmStripFrameEdge?
+    let frame: Int?
+    let position: Double?
 }
 
 enum CatalogAction: String, Codable {
@@ -411,13 +438,12 @@ struct CatalogCommand: Codable {
     let id: UUID?
     let name: String?
     let paths: [String]?
-    let layout: Layout?
+    let revision: Int?
 }
 
 struct SplitCommand: Codable {
-    let frames: [FilmStripFrame]
-    let ids: [UUID]
-    let axis: FilmStripAxis
+    let revision: Int
+    let cancel: Bool?
 }
 
 struct PreferencesCommand: Codable {

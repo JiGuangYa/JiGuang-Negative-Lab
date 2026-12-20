@@ -608,7 +608,7 @@ export function execute(name: string, keyboard = false) {
     case 'inspector.frame.reset':
       return void command({ type: 'resetGeometry' })
     case 'inspector.frame.split':
-      return state.enabledCommands ? void command({ type: 'analyzeStrip' }) : sheet('split')
+      return void command({ type: 'analyzeStrip' })
     case 'heal.brush':
       return tool('healSpots', 'local')
     case 'heal.detect':

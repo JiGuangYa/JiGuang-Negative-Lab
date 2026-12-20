@@ -46,6 +46,7 @@ package final class StudioBridge {
     let hello: Hello
     var revision = 0
     var stripRevision = 0
+    var splitState: FilmStripSplitState?
     var update: UpdateStatus = .idle
     let updater: UpdateController?
     private let installOnQuit: @MainActor () -> Void

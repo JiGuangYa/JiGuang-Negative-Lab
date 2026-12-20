@@ -323,7 +323,7 @@ package final class PortableEngine: StudioImageEngine {
             previewLongEdge: Int(previewMaxDimension), analysisLongEdge: analysisMaxDimension)
         var coordinates = [UUID: FilmStripRAWCoordinates]()
         coordinates[asset.id] = frame.rawCoordinates
-        for other in batchSources where other.rawSourceOrientation != nil {
+        for other in batchSources where StudioGeometry.isRAW(other.url) {
             coordinates[other.id] = try await request(other).filmStripCoordinates()
         }
         return .init(image: frame.image.studioImage, segmentation: frame.segmentation, rawCoordinates: coordinates)

@@ -24,6 +24,7 @@ import {
   density,
 } from './library'
 import type { Transport, Receive } from '../bridge/client'
+import { simulatedLayout } from './strip'
 import { t } from '../i18n'
 import { filename, spot } from '../bridge/helpers'
 
@@ -679,11 +680,11 @@ export function mock(q: URLSearchParams): Transport {
         break
       }
       case 'template':
-        if (c.layout)
+        if (c.action === 'save' && s.stripLayout)
           s.filmStripTemplates = [
             ...s.filmStripTemplates,
             {
-              ...c.layout,
+              frames: s.stripLayout.frames, axis: s.stripLayout.axis,
               name: c.paths?.[0] ?? c.name!,
               version: 1,
               id: id(),
@@ -695,21 +696,28 @@ export function mock(q: URLSearchParams): Transport {
           ]
         else s.filmStripTemplates = s.filmStripTemplates.filter((temp) => temp.id !== c.id)
         break
-      case 'analyzeStrip': return patch({ stripReady: focus })
+      case 'analyzeStrip':
+        return patch({ stripReady: focus, stripRevision: s.revision + 1, stripLayout: simulatedLayout(s) })
+      case 'editStrip':
+        return patch({ stripLayout: simulatedLayout(s, c) })
       case 'split': {
+        if (c.cancel) return patch({ stripReady: undefined, stripLayout: undefined })
+        const frames = s.stripLayout!.frames
+        s.stripLayout = undefined
+        s.stripReady = undefined
         const ids: string[] = []
         s.metadata = { ...s.metadata }
         s.density = { ...s.density }
         s.rolls = s.rolls.map((r) => ({
           ...r,
           assets: r.assets
-            .filter((a) => !c.ids.includes(a.sourceAssetID ?? ''))
+            .filter((a) => !s.selectedAssetIDs.includes(a.sourceAssetID ?? ''))
             .flatMap((a) =>
-              !c.ids.includes(a.id)
+              !s.selectedAssetIDs.includes(a.id)
                 ? [a]
                 : [
                     a,
-                    ...c.frames.map((f) => {
+                    ...frames.map((f) => {
                       const key = id()
                       ids.push(key)
                       s.density[key] = { ...s.density[a.id], filmBaseOrigin: 'roll' }

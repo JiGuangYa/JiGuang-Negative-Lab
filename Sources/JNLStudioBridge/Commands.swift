@@ -21,7 +21,7 @@ extension StudioBridge {
             guard let action = s.commands.first(where: { $0.id == c.action }),
                   s.canPerform(action, source: source) else { throw StudioError.invalid }
             if action == .split {
-                stripRevision += 1
+                stripRevision += 1; splitState = nil
                 s.filmStripSplitDraft = nil
             }
             try run(action, source)
@@ -157,15 +157,21 @@ extension StudioBridge {
         case .roll: try await roll(read(RollCommand.self))
         case .preset, .look, .template: try catalog(name, read(CatalogCommand.self))
         case .analyzeStrip:
-            stripRevision += 1
+            stripRevision += 1; splitState = nil
             s.filmStripSplitDraft = nil
             try run(.split)
+        case .editStrip: try editStrip(read(EditStripCommand.self))
         case .split:
             let c = try read(SplitCommand.self)
-            guard let draft = s.filmStripSplitDraft, Set(c.ids) == Set(draft.targetSourceAssetIDs),
-                  FilmStripLayout.isUsable(c.frames, axis: c.axis) else { throw StudioError.invalid }
-            s.commitFilmStripFrames(sourceAssetIDs: c.ids, axis: c.axis, frames: c.frames,
-                                     rawCoordinates: draft.previewRAWCoordinates)
+            guard c.revision == stripRevision, let draft = s.filmStripSplitDraft,
+                  let splitState else { throw StudioError.invalid }
+            if c.cancel == true { s.cancelFilmStripSplit() }
+            else {
+                guard splitState.canCommit, draft.sourceAssetID == s.selectedAssetID,
+                      Set(draft.targetSourceAssetIDs) == Set(s.filmStripSplitCandidates.map(\.id))
+                else { throw StudioError.invalid }
+                splitState.commit(draft, in: s)
+            }
         case .preferences:
             let v = try read(PreferencesCommand.self).values
             let d = platform.defaults
@@ -262,8 +268,8 @@ extension StudioBridge {
             guard let id = c.id, id == s.activeColorLook?.id else { throw StudioError.invalid }
             s.deleteActiveColorLookWithConfirmation()
         case (.template, .save):
-            guard let layout = c.layout else { throw StudioError.invalid }
-            s.saveFilmStripTemplateWithPrompt(axis: layout.axis, frames: layout.frames) { _ in }
+            guard let splitState, s.filmStripSplitDraft != nil, c.revision == stripRevision else { throw StudioError.invalid }
+            splitState.saveTemplate(in: s)
         case (.template, .delete):
             guard let id = c.id else { throw StudioError.invalid }
             try run(.deleteTemplate(id))

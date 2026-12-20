@@ -15,7 +15,9 @@ private struct GradientDecoder: ScanDecoder {
             return SIMD4(ramp, 0.7 * ramp, 0.3 * ramp, 1)
         }
         return DecodedScan(try LinearImage(width: 96, height: 64, pixels: pixels),
-                           metadata: .init(pixelWidth: 96, pixelHeight: 64))
+                           metadata: .init(pixelWidth: 96, pixelHeight: 64,
+                                           sourceOrientation: url.lastPathComponent.hasPrefix("6") ? 6 : 8),
+                           input: StudioGeometry.isRAW(url) ? .raw(lensCorrection: false, preview: true) : .scan)
     }
 }
 
@@ -367,7 +369,7 @@ extension BridgeTests {
         store.mutateSelectedAsset { $0.isConverted = true }
         let second = session.root.appendingPathComponent("second.png")
         try Data([2]).write(to: second)
-        try await store.importURLs([second], into: roll)
+        await store.importURLs([second], into: roll)
         store.selectAllVisible()
         try await session.send("command", ["type": "prepareExport"])
         #expect(store.showingError?.contains("1 张尚未去色罩") == true)
@@ -428,5 +430,47 @@ extension BridgeTests {
         for _ in 0..<100 where store.backupStatus.date == nil { try await Task.sleep(for: .milliseconds(10)) }
         #expect(session.bridge.snapshot().backupDate != nil)
         #expect(session.bridge.snapshot().recoveryBackupDate == nil)
+    }
+}
+
+extension BridgeTests {
+    @Test(arguments: [0, 1, 2])
+    func sensorTemplateOnLegacyBatch(primary: Int) async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        try await session.send("state")
+        let store = session.bridge.store
+        let assets = try ["sensor", "6-legacy", "8-legacy"].map { name in
+            let url = session.root.appendingPathComponent(name + ".dng")
+            try Data([1]).write(to: url)
+            return FilmAsset(url: url, rawSourceOrientation: name == "sensor" ? .sensor : nil)
+        }
+        let frames = [
+            FilmStripFrame(index: 1, crop: .init(x: 0.1, y: 0.2, width: 0.2, height: 0.5), confidence: 1),
+            FilmStripFrame(index: 2, crop: .init(x: 0.5, y: 0.1, width: 0.35, height: 0.7), confidence: 1)
+        ]
+        let template = FilmStripTemplate(name: "Sensor", axis: .horizontal, frames: frames, rawCoordinates: .sensor)
+        store.customFilmStripTemplates = [template]
+        store.rolls = [FilmRoll(name: "Mixed", assets: assets)]
+        await store.selectSection(.allPhotos)
+        await store.selectAsset(assets[primary].id)
+        store.selectAllVisible()
+        try await session.send("command", ["type": "analyzeStrip"])
+        for _ in 0..<200 where store.filmStripSplitDraft == nil { try await Task.sleep(for: .milliseconds(10)) }
+        let state = session.bridge.snapshot()
+        let revision = try #require(state.stripRevision)
+        let draft = try #require(store.filmStripSplitDraft)
+        #expect(draft.rawCoordinates.count == 3)
+        try await session.send("command", ["type": "editStrip", "revision": revision, "templateID": template.id.uuidString])
+        let preview = try #require(session.bridge.snapshot().stripLayout)
+        #expect(preview.templateID == template.id)
+        #expect(preview.frames == template.frames(for: primary == 0 ? .sensor : .sensorRotated180))
+        try await session.send("command", ["type": "split", "revision": revision])
+        for (i, asset) in assets.enumerated() {
+            let children = store.rolls[0].assets.filter { $0.sourceAssetID == asset.id }
+            let expected = template.frames(for: i == 0 ? .sensor : .sensorRotated180)
+            #expect(children.compactMap(\.sourceCrop) == expected.map(\.crop))
+            #expect(children.compactMap(\.sourceFrameIndex) == [1, 2])
+        }
     }
 }
