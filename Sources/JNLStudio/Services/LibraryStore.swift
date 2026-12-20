@@ -1616,16 +1616,21 @@ package final class LibraryStore {
     /// Reserve the slot synchronously, including during an edit debounce.
     @discardableResult
     private func enqueuePreview(
-        forceAnalysis: Bool = false, delay: Duration? = nil, refreshingDetail: Bool = false
+        forceAnalysis: Bool = false, delay: Duration? = nil, refreshingDetail: Bool = false,
+        caller: StaticString = #function
     ) -> Task<Void, Never> {
+        if previewTask != nil { PreviewTrace.record("cancel \(previewGeneration)") }
         previewTask?.cancel()
         reportedPreviewFailure = nil
         previewGeneration &+= 1
         let generation = previewGeneration
+        PreviewTrace.record("enqueue \(generation) \(caller) delay=\(delay ?? .zero)")
         let task = Task { [weak self] in
             if let delay { try? await Task.sleep(for: delay) }
             guard let self, generation == previewGeneration else { return }
+            PreviewTrace.record("start \(generation)")
             defer {
+                PreviewTrace.record("end \(generation) cancelled=\(Task.isCancelled)")
                 if generation == previewGeneration { previewTask = nil }
             }
             await performSelectedPreview(forceAnalysis: forceAnalysis, generation: generation,
@@ -1677,6 +1682,7 @@ package final class LibraryStore {
             )
             async let loadedMetadata = pipeline.metadata(for: asset)
             let (frame, metadataValue) = try await (rendered, loadedMetadata)
+            PreviewTrace.record("rendered \(generation)")
             #if JNL_STORE_DIAGNOSTICS
             await beforePreviewCommit?()
             #endif
@@ -1924,10 +1930,10 @@ package final class LibraryStore {
         }
     }
 
-    package func schedulePreviewRender() {
+    package func schedulePreviewRender(caller: StaticString = #function) {
         pendingThumbnailID = selectedAssetID
         saveLibrary()
-        enqueuePreview(delay: previewDebounce)
+        enqueuePreview(delay: previewDebounce, caller: caller)
     }
 
     package func cacheThumbnail(_ image: StudioImage, for asset: FilmAsset, fallback: Bool = false) {
@@ -2115,6 +2121,7 @@ package final class LibraryStore {
     }
 
     package func invalidatePreviewRendering() {
+        if previewTask != nil { PreviewTrace.record("invalidate \(previewGeneration)") }
         reportedPreviewFailure = nil
         previewGeneration &+= 1
         previewTask?.cancel()

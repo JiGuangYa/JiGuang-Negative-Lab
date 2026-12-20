@@ -141,6 +141,7 @@ package final class StudioBridge {
     }
 
     private func emit(_ event: Event, _ value: some Encodable) {
+        PreviewTrace.record("event \(event) state=\(revision) render=\(nextRenderRevision)")
         transmit(Message(event: event, payload: value))
     }
 
@@ -196,6 +197,7 @@ package final class StudioBridge {
         do {
             let request = try JSONDecoder().decode(Request.self, from: data)
             id = request.id
+            PreviewTrace.record("receive \(request.method) \(id.prefix(8))")
             guard let uuid = UUID(uuidString: id), request.kind == "request" else { throw StudioError.invalid }
             guard request.v == bridgeVersion else { throw StudioError(code: "unsupported_version", message: "Expected bridge version 1.") }
             guard let method = Method(rawValue: request.method) else {
@@ -247,12 +249,14 @@ package final class StudioBridge {
                 return try reply(true)
             case .cancel:
                 let target = try params(Cancel.self).id
+                PreviewTrace.record("cancel request \(target.uuidString.prefix(8))")
                 if let key = frames.first(where: { $0.value.0 == target })?.key { frames.removeValue(forKey: key)?.2.cancel() }
             case .command:
                 guard subscribed else { throw StudioError.invalid }
                 try await execute(params(CommandHeader.self).type, data: data)
             case .preview:
                 let p = try params(PixelRequest.self)
+                PreviewTrace.record("request \(p.purpose) \(p.revision) render=\(p.renderRevision) edge=\(p.maxDimension)")
                 guard subscribed, p.revision > (newest[p.purpose] ?? -1), (1...65536).contains(p.maxDimension),
                       (1...120).contains(p.purpose.count) else { throw StudioError.invalid }
                 // Reject malformed requests before superseding a valid frame.
@@ -277,9 +281,12 @@ package final class StudioBridge {
                         try Task.checkCancellation()
                         guard frames[p.purpose]?.0 == uuid, let raster = image.storage as? RenderedPixels
                         else { throw CancellationError() }
+                        PreviewTrace.record("sending \(p.purpose) \(p.revision) width=\(raster.width)")
                         try sendPixels(p, raster)
+                        PreviewTrace.record("sent \(p.purpose) \(p.revision)")
                         try reply(nil as Bool?)
                     } catch {
+                        PreviewTrace.record("failed \(p.purpose) \(p.revision) cancelled=\(error is CancellationError)")
                         if session == generation { transmit(Failure(id: request.id, error: Self.failure(error))) }
                     }
                 }
@@ -293,7 +300,9 @@ package final class StudioBridge {
     }
 
     private func waitForPreview(_ id: UUID) async throws {
+        PreviewTrace.record("await preview")
         await store.awaitPreview()
+        PreviewTrace.record("resumed cancelled=\(Task.isCancelled)")
         try Task.checkCancellation()
         // The store reports this generation once through studio.error.
         // Still finish the pixel RPC so the canvas can leave its busy state.
