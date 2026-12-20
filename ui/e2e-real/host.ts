@@ -65,7 +65,7 @@ async function freePort() {
 export async function run(
   root: string,
   imports: string[][],
-  body: (page: Page) => Promise<void>,
+  body: (page: Page, pid: number) => Promise<void>,
   files: string[] = [],
   provider?: 'infrared' | 'updates',
 ) {
@@ -91,7 +91,7 @@ export async function run(
       JNL_E2E_PICKERS: JSON.stringify({
         import: imports,
         cube: [[join(root, 'proof.cube')]],
-        flat: [[join(root, 'light.bmp')]],
+        flat: [[join(root, process.env.JNL_REVIEW_SCALE ? 'flat.tif' : 'light.bmp')]],
         folder: [[join(root, 'exports')]],
       }),
       WEBVIEW2_USER_DATA_FOLDER: join(root, 'webview-' + port),
@@ -164,7 +164,7 @@ export async function run(
     // Windows acknowledges ui.ready with host.themeChanged.
     await expect(page.locator('html')).toHaveAttribute('data-mode', /.+/)
     if (windows) await expect(page.locator('html')).toHaveAttribute('data-motion', /^(on|off)$/)
-    await body(page)
+    await body(page, child.pid!)
     if (coverage) {
       const features = await page.evaluate(() => [...window.observedFeatures])
       await test.info().attach('features', {
@@ -179,6 +179,7 @@ export async function run(
     await click(page, 'shell.quit')
     if (windows) {
       await expect.poll(() => child.exitCode).toBe(0)
+      if (process.env.JNL_REVIEW_SCALE) console.log(log.trim())
     } else {
       await page.close()
       await delay(200)
