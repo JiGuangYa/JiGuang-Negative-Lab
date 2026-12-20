@@ -265,3 +265,26 @@ extension RenderingTests {
         await renderer.cancel()
     }
 }
+
+extension RenderingTests {
+    @Test func skinProtectionAndOffApertureGrading() throws {
+        var request = RenderRequest(source: try testScan(), adjustments: .neutral, analysis: testAnalysis())
+        request.adjustments.skinProtection = 1
+        request.adjustments.colorGrading = .init(midtones: .init(hueDegrees: 185, amount: 0.7))
+        request.colorLook = try CubeLUT(
+            title: "blue", size: 2,
+            values: Array(repeating: .init(red: 0, green: 0, blue: 1), count: 8))
+        let skin = Curve.decode(RGB(0.72, 0.54, 0.42))
+        let color = try Pipeline(request).processing
+        let protected = color.creative(skin, true)
+        #expect(((protected - skin) * (protected - skin)).sum() < 1e-10)
+        let sky = RGB(0.02, 0.23, 0.43)
+        #expect(color.creative(sky, false) == sky)
+        let transformed = color.creative(sky, true)
+        #expect(transformed.x == 0 && transformed.y == 0 && abs(transformed.z - 1) < 1e-6)
+        let local = Local(RadialLocalAdjustment(tone: .init(exposure: 0, temperature: 0.5, tint: 0.3)))
+        let neutral = local.apply(skin, at: .init(repeating: 0.5), protection: 1)
+        #expect(((neutral - skin) * (neutral - skin)).sum() < 1e-10)
+        #expect(local.apply(skin, at: .init(repeating: 0.5), protection: 0).x > skin.x)
+    }
+}
