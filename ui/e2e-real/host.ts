@@ -57,14 +57,19 @@ async function freePort() {
   return address.port
 }
 
-export async function run(root: string, imports: string[][], body: (page: Page) => Promise<void>) {
+export async function run(
+  root: string,
+  imports: string[][],
+  body: (page: Page) => Promise<void>,
+  files: string[] = [],
+) {
   const port = await freePort()
   const executable = join(
     project,
     '.build',
     windows ? 'windows/stage/JiGuangNegativeLabWindows.exe' : 'release/jnl-devhost',
   )
-  const child = spawn(executable, windows ? ['--devtools'] : [String(port)], {
+  const child = spawn(executable, [windows ? '--devtools' : String(port), ...files], {
     env: {
       ...process.env,
       JNL_LIBRARY_PATH: join(root, 'library.json'),

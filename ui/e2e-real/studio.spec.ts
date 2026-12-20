@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { join } from 'node:path'
-import { readFileSync, readdirSync, writeFileSync, copyFileSync } from 'node:fs'
+import { readFileSync, readdirSync, writeFileSync, copyFileSync, renameSync } from 'node:fs'
 import { convert, negative, project, run, sandbox, windows } from './host'
 import { click, drag, feature, preview, tab } from '../e2e/helpers'
 
@@ -9,6 +9,40 @@ async function name(page: Page, text: string) {
   await field.fill(text)
   await field.press('Enter')
 }
+
+test('open a scan at launch, move it offline, relink it and undo the relink', async () => {
+  const root = sandbox()
+  const file = negative(root)
+  await run(
+    root,
+    [],
+    async (page) => {
+      await expect(feature(page, 'preview.status')).toContainText('01-negative')
+      await expect(feature(page, 'preview.loading')).toHaveCount(0)
+      await page.keyboard.press('3')
+    },
+    [file],
+  )
+  const asset = () => JSON.parse(readFileSync(join(root, 'library.json'), 'utf8'))[0].assets[0]
+  const before = asset()
+  expect(before.rating).toBe(3)
+  renameSync(file, join(root, 'exports', '01-negative.bmp'))
+  await run(root, [], async (page) => {
+    const offline = feature(page, 'preview.offline')
+    await expect(offline).toBeVisible()
+    await page.locator('main [data-feature="library.relink"]').click()
+    await expect(feature(page, 'preview.status')).toContainText('01-negative')
+    await expect(feature(page, 'preview.loading')).toHaveCount(0)
+    await page.keyboard.press('Control+z')
+    await expect(offline).toBeVisible()
+    await page.keyboard.press('Control+Shift+z')
+    await expect(feature(page, 'preview.status')).toContainText('01-negative')
+    await expect(feature(page, 'preview.loading')).toHaveCount(0)
+  })
+  expect(asset()).toMatchObject({ id: before.id, rating: 3 })
+  expect(asset().url).toContain('/exports/01-negative.bmp')
+})
+
 test('real negatives, spatial edits, history, presets, export, virtual frames and recovery', async () => {
   const root = sandbox()
   const library = join(root, 'library.json')
@@ -201,7 +235,11 @@ test('roll actions, culling, sampling, flat field, LUT and batch development', a
   const [roll] = JSON.parse(readFileSync(join(root, 'library.json'), 'utf8'))
   expect(roll.name).toBe('Studio roll')
   expect(roll.flatFieldProfile.isEnabled).toBe(false)
-  expect(roll.assets[0]).toMatchObject({ rating: 4, isFavorite: true, colorLabel: 1 })
+  expect(roll.assets[0]).toMatchObject({
+    rating: 4,
+    isFavorite: true,
+    colorLabel: 1,
+  })
   const edits = roll.assets[0].adjustments
   expect(edits.densityCalibration.filmBase.point.x).toBeCloseTo(0.03, 1)
   expect(edits.neutralWhiteBalance.point.x).toBeCloseTo(0.5)

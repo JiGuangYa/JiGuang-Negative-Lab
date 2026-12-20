@@ -11,6 +11,7 @@ final class DevHost {
     let environment: [String: String]
     let defaults: UserDefaults
     var pickers: [String: [[String]]]
+    var pendingFiles: [String]
     var peer: NWConnection?
     var clipboard = ""
 
@@ -34,8 +35,9 @@ final class DevHost {
             self?.send(bytes, opcode: .binary)
         })
 
-    init(port: UInt16) throws {
+    init(port: UInt16, files: [String]) throws {
         let env = ProcessInfo.processInfo.environment
+        pendingFiles = files.map { URL(fileURLWithPath: $0).standardizedFileURL.path }
         environment = env
         root = FileManager.default.temporaryDirectory.appendingPathComponent("jnl-dev-" + UUID().uuidString)
         defaults = UserDefaults(suiteName: env["JNL_DEFAULTS_SUITE"] ?? root.lastPathComponent)!
@@ -91,7 +93,14 @@ final class DevHost {
                 self.receive(connection)
                 guard let bytes, meta?.opcode == .text else { return }
                 if let message = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any] {
-                    if message["kind"] as? String == "event" { return }
+                    if message["kind"] as? String == "event" {
+                        if message["event"] as? String == "ui.ready", !self.pendingFiles.isEmpty {
+                            self.sendJSON(["v": bridgeVersion, "kind": "event", "event": "host.openRequested",
+                                           "payload": ["paths": self.pendingFiles]])
+                            self.pendingFiles.removeAll()
+                        }
+                        return
+                    }
                     if let name = message["method"] as? String, name.hasPrefix("host.") {
                         self.handle(name, message)
                         return
@@ -126,8 +135,15 @@ final class DevHost {
             response["error"] = ["code": "not_available", "message": method]
         }
         response["result"] = result
-        do { send(try JSONSerialization.data(withJSONObject: response)) }
-        catch { peer?.cancel() }
+        sendJSON(response)
+    }
+
+    func sendJSON(_ object: [String: Any]) {
+        do { send(try JSONSerialization.data(withJSONObject: object)) }
+        catch {
+            FileHandle.standardError.write(Data("\(error)\n".utf8))
+            peer?.cancel()
+        }
     }
 
     func send(_ bytes: Data, opcode: NWProtocolWebSocket.Opcode = .text) {
@@ -138,6 +154,10 @@ final class DevHost {
     }
 }
 
-let port = CommandLine.arguments.dropFirst().first.flatMap(UInt16.init) ?? 54087
-let host = try DevHost(port: port)
+let args = CommandLine.arguments.dropFirst()
+guard let port = UInt16(args.first ?? "54087"), port != 0 else {
+    FileHandle.standardError.write(Data("Usage: jnl-devhost [port [scan ...]]\n".utf8))
+    exit(2)
+}
+let host = try DevHost(port: port, files: Array(args.dropFirst()))
 dispatchMain()

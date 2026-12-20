@@ -32,8 +32,11 @@ test('input to draft and settled frame on a 24 MP scan', async () => {
         'input',
         (event) => {
           const target = event.target
-          if (!(target instanceof HTMLInputElement) ||
-              !target.matches('[data-feature="inspector.develop.exposure"] input[type=range]')) return
+          if (
+            !(target instanceof HTMLInputElement) ||
+            !target.matches('[data-feature="inspector.develop.exposure"] input[type=range]')
+          )
+            return
           input = event.timeStamp
           times.inputs++
         },
@@ -84,9 +87,7 @@ test('input to draft and settled frame on a 24 MP scan', async () => {
       await page.mouse.up()
       const count = await samples.evaluate((t) => t.inputs)
       expect(count - before).toBeGreaterThanOrEqual(28)
-      await expect
-        .poll(() => samples.evaluate((t) => t.full.length), { timeout: 10000 })
-        .toBe(drag + 1)
+      await expect.poll(() => samples.evaluate((t) => t.full.length), { timeout: 10000 }).toBe(drag + 1)
     }
     const data = await samples.jsonValue()
     const p95 = (a: number[]) => a.sort((x, y) => x - y)[Math.ceil(a.length * 0.95) - 1]
