@@ -1,0 +1,196 @@
+#include "WIC.hpp"
+#include <lcms2.h>
+
+namespace {
+struct Decoder {
+    Apartment apartment;
+    ComPtr<IWICImagingFactory> factory;
+    ComPtr<IWICBitmapFrameDecode> frame;
+    GUID format{};
+    UINT adobe = 0;
+
+    void metadata(JNLScan &s) {
+        ComPtr<IWICMetadataQueryReader> reader;
+        if (FAILED(frame->GetMetadataQueryReader(&reader))) return;
+        Property tag;
+        // JPEG APP1, TIFF and HEIF place the same IFD at different roots.
+        for (auto root : {L"/app1/ifd", L"/ifd", L"/heif/ifd", L"/eXIf/ifd"}) {
+            auto read = [&](int id, bool exif = true) {
+                wchar_t name[96];
+                swprintf_s(name, L"%ls%ls/{ushort=%d}", root, exif ? L"/exif" : L"", id);
+                return tag.get(reader.Get(), name);
+            };
+            if (read(274, false) && tag.number() >= 1 && tag.number() <= 8) s.orientation = UINT(tag.number());
+            if (read(271, false)) tag.copy(s.make);
+            if (read(272, false)) tag.copy(s.model);
+            if (read(42036)) tag.copy(s.lens);
+            if (read(42033)) tag.copy(s.serial);
+            if (read(42037)) tag.copy(s.lensSerial);
+            if (read(36867)) tag.copy(s.date);
+            if (read(37386)) s.focal = tag.number();
+            if (read(33437)) s.aperture = tag.number();
+            if (read(33434)) s.shutter = tag.number();
+            if (read(34855)) s.iso = tag.number();
+            if (read(40961)) adobe = tag.number() == 2;
+        }
+    }
+
+    HRESULT open(const wchar_t *path, UINT limit, JNLScan &s) {
+        CHECK(apartment.factory(factory));
+        ComPtr<IWICBitmapDecoder> decoder;
+        CHECK(factory->CreateDecoderFromFilename(path, nullptr, GENERIC_READ,
+                                                WICDecodeMetadataCacheOnDemand, &decoder));
+        CHECK(decoder->GetFrame(0, &frame));
+        UINT w, h;
+        CHECK(frame->GetSize(&w, &h));
+        if (!w || !h || w > INT_MAX / 16 || h > INT_MAX) return WINCODEC_ERR_IMAGESIZEOUTOFRANGE;
+        s.orientation = 1;
+        metadata(s);
+        CHECK(frame->GetPixelFormat(&format));
+        ComPtr<IWICComponentInfo> component;
+        ComPtr<IWICPixelFormatInfo2> info;
+        BOOL alpha = FALSE;
+        if (SUCCEEDED(factory->CreateComponentInfo(format, &component)) && SUCCEEDED(component.As(&info)))
+            info->SupportsTransparency(&alpha);
+        s.infrared = alpha || format == GUID_WICPixelFormat64bpp4Channels ||
+                             format == GUID_WICPixelFormat32bpp4Channels;
+        s.nativeWidth = s.orientation >= 5 ? h : w;
+        s.nativeHeight = s.orientation >= 5 ? w : h;
+        double scale = limit ? std::min(1., double(limit)/std::max(w, h)) : 1.;
+        s.width = std::max(1u, UINT(std::round(s.nativeWidth * scale)));
+        s.height = std::max(1u, UINT(std::round(s.nativeHeight * scale)));
+        return S_OK;
+    }
+
+    // Little CMS produces Float32 directly in linear sRGB. Using a UNORM
+    // intermediate destination would clip wide-gamut scanner negatives.
+    HRESULT profile(std::vector<BYTE> &bytes) {
+        UINT count = 0;
+        HRESULT hr = frame->GetColorContexts(0, nullptr, &count);
+        if (hr == WINCODEC_ERR_UNSUPPORTEDOPERATION || hr == E_NOTIMPL) return S_OK;
+        CHECK(hr);
+        if (!count) return S_OK;
+        if (count > 64) return WINCODEC_ERR_BADMETADATAHEADER;
+        std::vector<ComPtr<IWICColorContext>> contexts(count);
+        std::vector<IWICColorContext *> pointers;
+        for (auto &cc : contexts) {
+            CHECK(factory->CreateColorContext(&cc));
+            pointers.push_back(cc.Get());
+        }
+        CHECK(frame->GetColorContexts(count, pointers.data(), &count));
+        for (auto &cc : contexts) {
+            WICColorContextType type;
+            CHECK(cc->GetType(&type));
+            if (type == WICColorContextExifColorSpace) {
+                UINT value;
+                CHECK(cc->GetExifColorSpace(&value));
+                if (value == 2) adobe = 1;
+            }
+            if (type != WICColorContextProfile) continue;
+            UINT size;
+            CHECK(cc->GetProfileBytes(0, nullptr, &size));
+            if (!size || size > 32 * 1024 * 1024) return WINCODEC_ERR_BADMETADATAHEADER;
+            bytes.resize(size);
+            CHECK(cc->GetProfileBytes(size, bytes.data(), &size));
+            return S_OK;
+        }
+        return S_OK;
+    }
+
+    HRESULT read(const JNLScan &s, float *out, float *ir) {
+        UINT w = s.orientation >= 5 ? s.height : s.width;
+        UINT h = s.orientation >= 5 ? s.width : s.height;
+        ComPtr<IWICBitmapSource> source;
+        CHECK(frame.As(&source));
+        if (s.width != s.nativeWidth || s.height != s.nativeHeight) {
+            // WIC's scaler negotiates native IWICBitmapSourceTransform
+            // scaling (including JPEG DCT reduction) before residual resize.
+            ComPtr<IWICBitmapScaler> scaler;
+            CHECK(factory->CreateBitmapScaler(&scaler));
+            CHECK(scaler->Initialize(frame.Get(), w, h, WICBitmapInterpolationModeFant));
+            CHECK(scaler.As(&source));
+        }
+        std::vector<BYTE> icc;
+        CHECK(profile(icc));
+        cmsCIExyY d65{.3127, .3290, 1};
+        cmsCIExyYTRIPLE primaries{{.64,.33,1},{.30,.60,1},{.15,.06,1}};
+        auto rgbProfile = [&](double gamma, bool wide) {
+            auto colors = primaries;
+            if (wide) colors.Green = {.21,.71,1};
+            auto curve = cmsBuildGamma(nullptr, gamma);
+            if (!curve) return cmsHPROFILE(nullptr);
+            cmsToneCurve *curves[] = {curve, curve, curve};
+            auto p = cmsCreateRGBProfile(&d65, &colors, curves);
+            cmsFreeToneCurve(curve);
+            return p;
+        };
+        using Profile = std::unique_ptr<void, decltype(&cmsCloseProfile)>;
+        Profile input(icc.empty() ? (adobe ? rgbProfile(563./256, true) : cmsCreate_sRGBProfile())
+                                  : cmsOpenProfileFromMem(icc.data(), UINT(icc.size())), cmsCloseProfile);
+        Profile output(rgbProfile(1, false), cmsCloseProfile);
+        if (!input || !output) return WINCODEC_ERR_INVALIDPROFILE;
+        auto space = cmsGetColorSpace(input.get());
+        bool gray = space == cmsSigGrayData;
+        bool cmyk = space == cmsSigCmykData;
+        if (!gray && !cmyk && space != cmsSigRgbData) return WINCODEC_ERR_INVALIDPROFILE;
+        std::unique_ptr<void, decltype(&cmsDeleteTransform)> transform(
+            cmsCreateTransform(input.get(), gray ? TYPE_GRAY_16 : cmyk ? TYPE_CMYK_16 : TYPE_RGBA_16,
+                               output.get(), TYPE_RGBA_FLT, INTENT_RELATIVE_COLORIMETRIC, cmsFLAGS_NOCACHE),
+            cmsDeleteTransform);
+        if (!transform) return WINCODEC_ERR_INVALIDPROFILE;
+        GUID native;
+        CHECK(source->GetPixelFormat(&native));
+        bool extra8 = native == GUID_WICPixelFormat32bpp4Channels;
+        bool extra16 = native == GUID_WICPixelFormat64bpp4Channels;
+        if (!extra8 && !extra16) {
+            ComPtr<IWICFormatConverter> converter;
+            CHECK(factory->CreateFormatConverter(&converter));
+            CHECK(converter->Initialize(source.Get(), cmyk ? GUID_WICPixelFormat64bppCMYK :
+                    GUID_WICPixelFormat64bppRGBA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom));
+            CHECK(converter.As(&source));
+        }
+
+        UINT rows = std::min(h, std::max(1u, (1u<<18)/w));
+        std::vector<USHORT> rgba(size_t(rows)*w*4);
+        std::vector<float> linear(size_t(rows)*w*4);
+        std::vector<USHORT> mono(gray ? size_t(rows)*w : 0);
+        for (UINT top = 0; top < h; top += rows) {
+            UINT n = std::min(rows, h-top), count = n*w;
+            WICRect rect{0, int(top), int(w), int(n)};
+            BYTE *bytes = reinterpret_cast<BYTE *>(rgba.data());
+            UINT stride = w * (extra8 ? 4 : 8);
+            CHECK(source->CopyPixels(&rect, stride, stride*n, bytes));
+            if (extra8) for (UINT i=count*4; i--;) rgba[i] = bytes[i]*257u;
+            if (gray) for (UINT i=0; i<count; ++i) mono[i] = rgba[i*4];
+            cmsDoTransform(transform.get(), gray ? mono.data() : rgba.data(), linear.data(), count);
+            for (UINT i = 0; i < count; ++i) {
+                UINT x = i%w, y = top+i/w;
+                if (s.orientation == 2 || s.orientation == 3 || s.orientation == 7 || s.orientation == 8) x = w-1-x;
+                if (s.orientation == 3 || s.orientation == 4 || s.orientation == 6 || s.orientation == 7) y = h-1-y;
+                size_t j = s.orientation >= 5 ? size_t(x)*h+y : size_t(y)*w+x;
+                memcpy(out+4*j, linear.data()+4*i, 3*sizeof(float));
+                out[4*j+3] = 1;
+                if (ir) ir[j] = rgba[4*i+3]/65535.f;
+            }
+        }
+        return S_OK;
+    }
+};
+}
+
+int32_t jnl_scan_open(const uint16_t *path, uint32_t limit, JNLScan *s) {
+    auto decoder = new(std::nothrow) Decoder;
+    if (!decoder) return E_OUTOFMEMORY;
+    s->handle = decoder;
+    return decoder->open(reinterpret_cast<const wchar_t *>(path), limit, *s);
+}
+
+int32_t jnl_scan_read(JNLScan *s, float *pixels, float *ir) {
+    try { return static_cast<Decoder *>(s->handle)->read(*s, pixels, ir); }
+    catch (...) { return E_OUTOFMEMORY; }
+}
+
+void jnl_scan_close(JNLScan *s) {
+    delete static_cast<Decoder *>(s->handle);
+    s->handle = nullptr;
+}

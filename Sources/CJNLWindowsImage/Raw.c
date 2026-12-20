@@ -1,0 +1,112 @@
+#define LIBRAW_NODLL
+#include <libraw/libraw.h>
+#include "Scan.h"
+#include <time.h>
+
+// dcraw flip bits encode transpose, vertical flip, horizontal flip.
+static const unsigned exif[] = {1, 2, 4, 3, 5, 8, 6, 7};
+
+int32_t jnl_raw_open(const uint16_t *path, uint32_t limit, JNLScan *s) {
+    libraw_data_t *raw = libraw_init(0);
+    if (!raw) return LIBRAW_UNSUFFICIENT_MEMORY;
+    s->handle = raw;
+#ifdef _WIN32
+    int error = libraw_open_wfile(raw, (const wchar_t *)path);
+#else
+    // Standalone macOS comparison tool passes UTF-8.
+    int error = libraw_open_file(raw, (const char *)path);
+#endif
+    if (error) return error;
+    s->orientation = exif[raw->sizes.flip & 7];
+    s->nativeWidth = raw->sizes.width;
+    s->nativeHeight = raw->sizes.height;
+    double longest = fmax(s->nativeWidth, s->nativeHeight);
+    if (!longest || !s->nativeWidth || !s->nativeHeight) return LIBRAW_DATA_ERROR;
+    double scale = limit ? fmin(1, limit / longest) : 1;
+    s->width = (unsigned)fmax(1, round(scale * s->nativeWidth));
+    s->height = (unsigned)fmax(1, round(scale * s->nativeHeight));
+
+#define COPY(field, source) snprintf(s->field, sizeof s->field, "%.*s", (int)sizeof(source), source)
+    COPY(make, raw->idata.make);
+    COPY(model, raw->idata.model);
+    COPY(lens, raw->lens.Lens);
+    COPY(serial, raw->shootinginfo.BodySerial);
+    COPY(lensSerial, raw->lens.LensSerial);
+#undef COPY
+    s->focal = raw->other.focal_len;
+    s->aperture = raw->other.aperture;
+    s->shutter = raw->other.shutter;
+    s->iso = raw->other.iso_speed;
+    if (raw->other.timestamp) {
+        struct tm wall;
+#ifdef _WIN32
+        if (localtime_s(&wall, &raw->other.timestamp) == 0)
+#else
+        if (localtime_r(&raw->other.timestamp, &wall))
+#endif
+            strftime(s->date, sizeof s->date, "%Y:%m:%d %H:%M:%S", &wall);
+    }
+
+    // LibRaw has no automatic lens profile stage. In particular it never
+    // applies vignetting compensation on top of a JNL flat field.
+    raw->params.user_flip = 0;
+    raw->params.use_camera_wb = 1;
+    raw->params.no_auto_bright = 1;
+    raw->params.adjust_maximum_thr = 0;
+    raw->params.gamm[0] = raw->params.gamm[1] = 1;
+    raw->params.output_bps = 16;
+    raw->params.half_size = limit && limit <= 2000 && scale <= .5;
+    if (limit && limit <= 2000) raw->params.user_qual = 0;
+    // Avoid LibRaw's integer RGB conversion, which clamps negative and
+    // super-white components. Retain all the demosaiced camera channels.
+    raw->params.output_color = 0;
+    raw->params.highlight = 1;
+    return 0;
+}
+
+int32_t jnl_raw_read(JNLScan *s, float *out, int legacy) {
+    libraw_data_t *raw = s->handle;
+    int error = libraw_unpack(raw);
+    if (!error) error = libraw_dcraw_process(raw);
+    if (error) return error;
+    unsigned w = raw->sizes.iwidth, h = raw->sizes.iheight;
+    int channels = raw->idata.colors;
+    if (!w || !h || !raw->image || channels < 1 || channels > 4) return LIBRAW_DATA_ERROR;
+    // JNL versions before 0.22 applied EXIF twice. Only
+    // rotations of 90/270 degrees survive that composition (as 180 degrees).
+    int reverse = legacy && (s->orientation == 6 || s->orientation == 8);
+    // highlight=1 normalizes WB to the largest multiplier. Restore green
+    // unity in floating point so a change in WB doesn't change exposure.
+    float gain = 1.f / (65535.f * fmaxf(.0001f, raw->color.pre_mul[1]));
+    for (unsigned y = 0; y < s->height; ++y) {
+        unsigned y0 = (uint64_t)y*h/s->height, y1 = (uint64_t)(y+1)*h/s->height;
+        for (unsigned x = 0; x < s->width; ++x) {
+            unsigned x0 = (uint64_t)x*w/s->width, x1 = (uint64_t)(x+1)*w/s->width;
+            double sums[4] = {0};
+            unsigned count = 0;
+            for (unsigned row = y0; row < y1 || row == y0; ++row) {
+                for (unsigned col = x0; col < x1 || col == x0; ++col) {
+                    const ushort *p = raw->image[(size_t)row*w+col];
+                    for (int k = 0; k < channels; ++k) sums[k] += p[k];
+                    ++count;
+                }
+            }
+            size_t i = (size_t)y*s->width + x;
+            if (reverse) i = (size_t)s->width*s->height - 1 - i;
+            for (int c = 0; c < 3; ++c) {
+                double value = 0;
+                for (int k = 0; k < channels; ++k) value += raw->color.rgb_cam[c][k]*sums[k];
+                out[4*i+c] = (float)(channels == 1 ? sums[0] : value) * gain / count;
+            }
+            out[4*i+3] = 1;
+        }
+    }
+    return 0;
+}
+
+void jnl_raw_close(JNLScan *s) {
+    if (s->handle) libraw_close(s->handle);
+    s->handle = NULL;
+}
+
+const char *jnl_raw_error(int32_t status) { return libraw_strerror(status); }

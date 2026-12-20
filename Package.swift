@@ -40,6 +40,9 @@ var targets: [Target] = [
 ]
 
 #if os(Windows)
+import Foundation
+let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
+let codecs = "\(root)/.build/windows/codecs"
 products.append(.library(name: "JNLWindowsImage", targets: ["JNLWindowsImage"]))
 products.append(.executable(name: "JiGuangNegativeLabWindows", targets: ["JNLWindowsApp"]))
 cliDependencies.append("JNLWindowsImage")
@@ -48,23 +51,30 @@ targets.append(
         name: "CJNLWindowsImage",
         path: "Sources/CJNLWindowsImage",
         publicHeadersPath: "include",
+        cSettings: [.unsafeFlags(["-I\(codecs)/LibRaw-0.22.3", "-I\(codecs)/Little-CMS-lcms2.18/include"])],
+        cxxSettings: [.unsafeFlags(["-fexceptions", "-fcxx-exceptions"])],
         linkerSettings: [
             .linkedLibrary("ole32"),
-            .linkedLibrary("windowscodecs")
+            .linkedLibrary("windowscodecs"),
+            .linkedLibrary("ws2_32"),
+            .unsafeFlags([
+                "-Xlinker", "\(codecs)/LibRaw-0.22.3/lib/libraw_static.lib",
+                "-Xlinker", "\(codecs)/Little-CMS-lcms2.18/lcms2.lib"
+            ])
         ]
     )
 )
 targets.append(
     .target(
         name: "JNLWindowsImage",
-        dependencies: ["JNLCore", "CJNLWindowsImage"],
+        dependencies: ["JNLCore", "JNLRender", "JNLStudio", "CJNLWindowsImage"],
         path: "Sources/JNLWindowsImage"
     )
 )
 targets.append(
     .testTarget(
         name: "JNLWindowsImageTests",
-        dependencies: ["JNLWindowsImage"],
+        dependencies: ["JNLCore", "JNLStudio", "JNLRender", "JNLWindowsImage"],
         path: "Tests/JNLWindowsImageTests"
     )
 )
@@ -88,8 +98,6 @@ targets.append(
         ]
     )
 )
-import Foundation
-let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
 targets.append(.target(name: "JNLWindowsBridge", path: "Sources/JNLWindowsApp/Bridge"))
 targets.append(.testTarget(name: "JNLWindowsBridgeTests", dependencies: ["JNLWindowsBridge"]))
 targets.append(

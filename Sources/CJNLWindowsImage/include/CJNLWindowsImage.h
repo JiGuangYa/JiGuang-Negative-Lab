@@ -26,3 +26,4 @@ void jnl_wic_free(void *buffer);
 #endif
 
 #endif
+#include "Scan.h"
