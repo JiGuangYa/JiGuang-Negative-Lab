@@ -1,12 +1,14 @@
 import { useSyncExternalStore } from 'react'
 import type {
   StudioState,
+  StateDelta,
   StudioCommand,
   SpatialEditingMode as StudioMode,
   UUID,
   FilmRoll,
   FilmAsset,
 } from './bridge/generated/studio'
+import { applyDelta } from './bridge/delta'
 import type { Client } from './bridge/client'
 import { t } from './i18n'
 export function createStore<T extends object>(initial: T) {
@@ -91,39 +93,37 @@ const store = createStore<UI>({
 export const { use: useUI, set: ui, get } = store
 export const current = (s: UI) => s.assets.get(s.state.selectedAssetID ?? '')
 export const currentRoll = (s: UI) => s.rollFor.get(s.state.selectedAssetID ?? '')
-export function receive(state: StudioState) {
+function reuseInputs(old: FilmAsset | undefined, asset: FilmAsset) {
+  if (old && JSON.stringify(asset.adjustments) === JSON.stringify(old.adjustments))
+    asset.adjustments = old.adjustments
+  if (old && JSON.stringify(asset.filmAnalysis) === JSON.stringify(old.filmAnalysis))
+    asset.filmAnalysis = old.filmAnalysis
+}
+
+export function receive(state: StudioState, delta?: StateDelta) {
   const prev = get()
   if (state.revision <= prev.state.revision && state !== prev.state) return
   const patch: Partial<UI> = { state }
   if (state.updateFailure) state.updateFailure = localizedMessage(state.updateFailure)
   if (state.preferences.brush !== undefined) patch.brush = state.preferences.brush
   if (state.preferences.sensitivity !== undefined) patch.sensitivity = state.preferences.sensitivity
-  if (state.healProposals) {
-    const pending = new Set(state.healProposals)
-    for (const roll of state.rolls) {
-      const selected = roll.assets.find((a) => a.id === state.selectedAssetID)
-      if (selected) {
-        for (const spot of selected.adjustments.healSpots ?? []) spot.isPendingReview = pending.has(spot.id)
-        break
-      }
-    }
+  const pending = state.healProposals && new Set(state.healProposals)
+  const reconcile = (asset: FilmAsset) => {
+    if (pending && asset.id === state.selectedAssetID)
+      for (const spot of asset.adjustments.healSpots ?? []) spot.isPendingReview = pending.has(spot.id)
+    reuseInputs(prev.assets.get(asset.id), asset)
   }
-  if (state.enabledCommands && prev.state.rolls) {
-    // Preserve references used as render dependencies. A new JSON snapshot
-    // must not invalidate every visible thumbnail and the full preview.
+  if (delta) {
+    for (const { asset } of delta.replacements) reconcile(asset)
+  } else if (state.enabledCommands) {
     for (const roll of state.rolls) {
       const oldRoll = prev.rollFor.get(roll.assets[0]?.id)
       if (oldRoll && JSON.stringify(oldRoll.flatFieldProfile) === JSON.stringify(roll.flatFieldProfile))
         roll.flatFieldProfile = oldRoll.flatFieldProfile
-      roll.assets = roll.assets.map((asset) => {
-        const old = prev.assets.get(asset.id)
-        if (old && JSON.stringify(asset.adjustments) === JSON.stringify(old.adjustments))
-          asset.adjustments = old.adjustments
-        if (old && JSON.stringify(asset.filmAnalysis) === JSON.stringify(old.filmAnalysis))
-          asset.filmAnalysis = old.filmAnalysis
-        return asset
-      })
+      roll.assets.forEach(reconcile)
     }
+  }
+  if (state.enabledCommands && prev.state.rolls) {
     if (
       state.stripReady &&
       state.stripRevision !== prev.state.stripRevision &&
@@ -141,7 +141,13 @@ export function receive(state: StudioState) {
       }
   }
   if (prev.state.selectedAssetID !== state.selectedAssetID)
-    Object.assign(patch, { compare: false, tool: 'none', overlay: false, mask: undefined, spot: undefined })
+    Object.assign(patch, {
+      compare: false,
+      tool: 'none',
+      overlay: false,
+      mask: undefined,
+      spot: undefined,
+    })
   if (state.protection === 'damaged' && prev.state.protection !== 'damaged') patch.sheet = 'recover'
   ui(patch)
 }
@@ -149,6 +155,22 @@ export let client: Client
 export function connect(c: Client) {
   client = c
   c.on('studio.state', receive)
+  let resyncing = false
+  c.on('studio.delta', (delta) => {
+    const previous = get().state
+    if (delta.state.revision <= previous.revision) return
+    const next = applyDelta(previous, delta)
+    if (next) return receive(next, delta)
+    if (resyncing) return
+    resyncing = true
+    void c
+      .invoke('studio.state', {})
+      .then(receive)
+      .catch(fail)
+      .finally(() => {
+        resyncing = false
+      })
+  })
   c.on('studio.progress', ({ revision, batch }) => {
     if (revision > get().state.revision) ui({ state: { ...get().state, batch } })
   })
@@ -183,7 +205,9 @@ function localizedMessage(message: string) {
   }
 }
 export function fail(e: Error & { code?: string }) {
-  ui({ error: e.code === 'update.installFailed' ? t(e.code, e.message) : localizedMessage(e.message) })
+  ui({
+    error: e.code === 'update.installFailed' ? t(e.code, e.message) : localizedMessage(e.message),
+  })
 }
 let timer = 0
 export function notice(toast: string) {
@@ -244,7 +268,11 @@ export function confirmAction(
 }
 export function tool(mode: SpatialEditingMode, tab?: Tab) {
   const active = get().tool === mode ? 'none' : mode
-  ui({ tool: active, compare: false, ...(tab && active !== 'none' ? { tab, inspector: true } : {}) })
+  ui({
+    tool: active,
+    compare: false,
+    ...(tab && active !== 'none' ? { tab, inspector: true } : {}),
+  })
 }
 export function adjust(values: Partial<FilmAsset['adjustments']>, group?: string) {
   const id = get().state.selectedAssetID

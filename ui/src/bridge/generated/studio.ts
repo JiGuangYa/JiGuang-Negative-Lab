@@ -11,6 +11,7 @@ export interface Methods extends HostMethods {
   "studio.close": [{}, boolean]
 }
 export interface Events extends HostEvents {
+  "studio.delta": StateDelta
   "studio.state": StudioState
   "studio.progress": Progress
   "studio.notice": Notice
@@ -642,6 +643,18 @@ export interface Cancel {
 export interface Answer {
   id: string
   text?: string
+}
+export interface StateDelta {
+  baseRevision: number
+  state: StudioState
+  replacements: AssetReplacement[]
+  reuseFilter: boolean
+  reuseMissing: boolean
+}
+export interface AssetReplacement {
+  roll: number
+  index: number
+  asset: FilmAsset
 }
 export interface Progress {
   revision: number

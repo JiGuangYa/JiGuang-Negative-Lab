@@ -57,6 +57,7 @@ package final class StudioBridge {
     private var newest: [String: Int] = [:]
     private var pendingState: Task<Void, Never>?
     private var subscribed = false
+    private var lastState: StudioState?
     private var previousBatch = BatchOperationState.idle
     private var lastStatus = ""
     private var generation = 0
@@ -93,6 +94,7 @@ package final class StudioBridge {
     package func disconnect() {
         generation &+= 1
         subscribed = false
+        lastState = nil
         pendingState?.cancel()
         pendingState = nil
         for (_, _, task) in frames.values { task.cancel() }
@@ -154,7 +156,12 @@ package final class StudioBridge {
             previousBatch = store.batchState
             emit(.progress, Progress(revision: state.revision, batch: state.batch))
         }
-        emit(.state, state)
+        if let lastState, let delta = state.delta(from: lastState) {
+            emit(.delta, delta)
+        } else {
+            emit(.state, state)
+        }
+        lastState = state
         if let error { emit(.error, StudioError(code: "studio_error", message: error)) }
         let status = store.statusMessage
         if !status.isEmpty, status != lastStatus {
@@ -190,7 +197,9 @@ package final class StudioBridge {
                 guard session == generation else { return }
                 subscribed = true
                 lastStatus = store.statusMessage
-                try reply(trackedSnapshot())
+                let state = trackedSnapshot()
+                try reply(state)
+                lastState = state
                 if store.showingError != nil { invalidate() }
                 return
             case .respond: try platform.respond(params(Answer.self))

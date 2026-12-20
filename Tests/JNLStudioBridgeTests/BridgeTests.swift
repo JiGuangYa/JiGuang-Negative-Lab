@@ -217,3 +217,37 @@ extension BridgeTests {
         #expect(name == url.lastPathComponent)
     }
 }
+
+extension BridgeTests {
+    @Test func incrementalStateRebasesOnStructuralChanges() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        try await session.send("state")
+        let bridge = session.bridge
+        let url = session.root.appendingPathComponent("negative.tif")
+        try Data([1]).write(to: url)
+        let assets = (0..<100).map { FilmAsset(url: url, filename: "Frame \($0)") }
+        bridge.store.rolls = [FilmRoll(name: "Roll", assets: assets)]
+        bridge.publish()
+        let old = bridge.snapshot()
+        #expect(session.messages.last?["event"] as? String == "studio.state")
+        bridge.store.rolls[0].assets[15].rating = 3
+        bridge.publish()
+        let state = bridge.snapshot()
+        let delta = try #require(state.delta(from: old))
+        #expect(session.messages.last?["event"] as? String == "studio.delta")
+        #expect(delta.baseRevision == old.revision)
+        #expect(delta.replacements.map(\.asset.id) == [assets[15].id])
+        #expect(delta.replacements.first?.asset.rating == 3)
+        #expect(delta.state.rolls.isEmpty && delta.state.metadata.isEmpty)
+        #expect(delta.reuseFilter && delta.reuseMissing)
+        bridge.store.rolls[0].assets.swapAt(0, 1)
+        #expect(bridge.snapshot().delta(from: state) == nil)
+        bridge.store.rolls[0].assets.swapAt(0, 1)
+        bridge.store.rolls[0].name = "Changed"
+        #expect(bridge.snapshot().delta(from: state) == nil)
+        bridge.disconnect()
+        try await session.send("state")
+        #expect(session.messages.last?["result"] != nil)
+    }
+}
