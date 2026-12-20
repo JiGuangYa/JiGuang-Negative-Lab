@@ -1,0 +1,129 @@
+import Foundation
+import JNLCore
+
+/// A retained native raster. The originating engine and its presentation
+/// adapter agree on the payload type. The store only needs dimensions and
+/// object identity and never copies or converts the pixels.
+package final class StudioImage: Sendable {
+    package let width: Int
+    package let height: Int
+    package let storage: any Sendable
+    package var size: CGSize { CGSize(width: CGFloat(width), height: CGFloat(height)) }
+
+    package init(width: Int, height: Int, storage: any Sendable) {
+        self.width = width
+        self.height = height
+        self.storage = storage
+    }
+}
+
+/// The shared import and relink algorithms require just these two operations.
+package protocol StudioSourceReader: Sendable {
+    func metadata(for url: URL) async -> ImageMetadata
+    func validateFlatFieldProfile(
+        _ profile: FlatFieldProfile, for sources: Set<FlatFieldSource>, materializationDimension: CGFloat
+    ) async throws
+}
+
+package protocol StudioImageEngine: StudioSourceReader {
+    func thumbnail(
+        for asset: FilmAsset,
+        colorLook: ColorLook?,
+        flatFieldProfile: FlatFieldProfile?,
+        rollDensityReference: RollDensityReference?,
+        maxDimension: CGFloat
+    ) async throws -> StudioImage
+    func thumbnailFrame(
+        for asset: FilmAsset,
+        colorLook: ColorLook?,
+        flatFieldProfile: FlatFieldProfile?,
+        rollDensityReference: RollDensityReference?,
+        maxDimension: CGFloat
+    ) async throws -> StudioThumbnail<StudioImage>
+    func preview(
+        for asset: FilmAsset,
+        colorLook: ColorLook?,
+        flatFieldProfile: FlatFieldProfile?,
+        rollDensityReference: RollDensityReference?,
+        maxDimension: CGFloat,
+        forceAnalysis: Bool
+    ) async throws -> StudioFrame<StudioImage>
+    func detailPreview(
+        for asset: FilmAsset,
+        colorLook: ColorLook?,
+        flatFieldProfile: FlatFieldProfile?,
+        rollDensityReference: RollDensityReference?,
+        maxDimension: CGFloat,
+        allowFallback: Bool
+    ) async throws -> StudioImage
+    func detailRegion(
+        for asset: FilmAsset,
+        colorLook: ColorLook?,
+        flatFieldProfile: FlatFieldProfile?,
+        rollDensityReference: RollDensityReference?,
+        maxDimension: CGFloat,
+        rect: CGRect?,
+        allowFallback: Bool
+    ) async throws -> StudioDetailRegion<StudioImage>
+    func densityAnalysis(
+        for asset: FilmAsset,
+        flatFieldProfile: FlatFieldProfile?,
+        maxDimension: CGFloat
+    ) async throws -> FilmAnalysis
+    func sampleNeutralWhiteBalance(
+        for asset: FilmAsset,
+        at point: NormalizedPoint,
+        flatFieldProfile: FlatFieldProfile?,
+        rollDensityReference: RollDensityReference?,
+        sampleRadius: Double,
+        maxDimension: CGFloat
+    ) async throws -> NeutralWhiteBalance
+    func sampleDensityReference(
+        for asset: FilmAsset,
+        at point: NormalizedPoint,
+        flatFieldProfile: FlatFieldProfile?,
+        sampleRadius: Double,
+        maxDimension: CGFloat
+    ) async throws -> DensityReference
+    func sampleLinearPatches(
+        for asset: FilmAsset,
+        at centers: [NormalizedPoint],
+        matching analysisSource: PreviewSourceIdentity,
+        flatFieldProfile: FlatFieldProfile?,
+        spacingFraction: Double,
+        maxDimension: CGFloat
+    ) async throws -> (samples: [RGBValue], flatFieldRevision: UUID?)
+    func makeFlatFieldProfile(from url: URL) async throws -> FlatFieldProfile
+    func analyzeFilmStrip(
+        for asset: FilmAsset,
+        batchSources: [FilmAsset],
+        flatFieldProfile: FlatFieldProfile?,
+        previewMaxDimension: CGFloat,
+        analysisMaxDimension: Int
+    ) async throws -> StudioStripPreview<StudioImage>
+    func export(
+        asset: FilmAsset,
+        colorLook: ColorLook?,
+        flatFieldProfile: FlatFieldProfile?,
+        rollDensityReference: RollDensityReference?,
+        to destination: URL,
+        recipe: ExportRecipe,
+        metadata: ExportMetadata?
+    ) async throws -> Bool
+    func suggestHealSource(
+        for asset: FilmAsset,
+        spot: HealSpot,
+        otherSpots: [HealSpot],
+        flatFieldProfile: FlatFieldProfile?,
+        allowedArea: NormalizedRect?
+    ) async throws -> NormalizedPoint?
+    func detectDust(
+        for asset: FilmAsset,
+        flatFieldProfile: FlatFieldProfile?,
+        sensitivity: Double,
+        searchArea: NormalizedRect?,
+        existing: [HealSpot],
+        maxDimension: CGFloat
+    ) async throws -> DustDetectionResult
+    func mayHaveInfraredChannel(_ asset: FilmAsset) async -> Bool
+}

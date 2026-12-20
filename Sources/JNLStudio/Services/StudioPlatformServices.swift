@@ -1,0 +1,44 @@
+import Foundation
+
+/// Semantic requests keep the decision, wording and validation in the store.
+/// The host provides only the modal presentation and the user's answer.
+package struct StudioPrompt {
+    package enum Kind {
+        case emptyTrash, renameRoll, removeRoll, deleteLook, savePreset, renamePreset, deletePreset
+        case removeFlatField, replaceStrip, saveTemplate, deleteTemplate, quitWithoutSaving, quitReadOnly
+    }
+    package let kind: Kind
+    package let title: String
+    package var message: String = ""
+    package let accept: String
+    package var cancel = "取消"
+    package var initialText: String? = nil
+    package var warning = false
+}
+
+package enum StudioPanel {
+    case importPhotos, relink(String), exportFolder(URL?), importLooks, importPresets, exportPreset(String), flatField
+}
+
+@MainActor
+package protocol StudioPlatformServices: AnyObject {
+    var defaults: UserDefaults { get }
+    var storage: LibraryStorageLocations { get }
+    var defaultExportFolder: URL? { get }
+    /// nil means cancellation. Accepting a confirmation returns an empty string.
+    func prompt(_ request: StudioPrompt) -> String?
+    func choose(_ panel: StudioPanel) -> [URL]
+    /// Never replace another recovery copy, even if two saves share a timestamp.
+    func preserveCopy(of original: URL, at destination: URL) throws
+    func reveal(_ url: URL)
+    func open(_ url: URL)
+    func setExportBadge(_ label: String?)
+    func requestAttentionIfInactive()
+    func observeSourceChanges(_ refresh: @escaping @MainActor @Sendable () -> Void)
+}
+
+package extension StudioPlatformServices {
+    func preserveCopy(of original: URL, at destination: URL) throws {
+        try FileManager.default.copyItem(at: original, to: destination)
+    }
+}

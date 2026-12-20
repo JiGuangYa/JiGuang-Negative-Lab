@@ -10,9 +10,12 @@ let package = Package(
     platforms: [.macOS("15.0")],
     products: [
         .library(name: "JNLCore", targets: ["JNLCore"]),
+        .library(name: "JNLStudio", targets: ["JNLStudio"]),
         .executable(name: "jnl-core-cli", targets: ["JNLCoreCLI"]),
     ],
     targets: [
+        .target(name: "JNLStudio", dependencies: ["JNLCore"]),
+        .testTarget(name: "JNLStudioTests", dependencies: ["JNLStudio", "JNLCore"]),
         .target(name: "JNLCore"),
         .executableTarget(name: "JNLCoreCLI", dependencies: ["JNLCore"]),
         .testTarget(name: "JNLCoreTests", dependencies: ["JNLCore"]),

@@ -1,3 +1,4 @@
+import JNLStudio
 import AppKit
 import JNLCore
 import SwiftUI
@@ -5,7 +6,7 @@ import SwiftUI
 extension DragGesture {
     @MainActor
     func editing<Origin>(
-        _ session: GestureState<DragSession<Origin>?>, in store: LibraryStore,
+        _ session: GestureState<JNLStudio.DragSession<Origin>?>, in store: LibraryStore,
         startingAt origin: @escaping (Value) -> Origin, _ update: @escaping (Value, Origin) -> Void
     ) -> some Gesture {
         updating(session) { value, drag, _ in
@@ -18,8 +19,8 @@ struct FilmPreviewView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(\.displayScale) private var displayScale
     @State private var viewport = PreviewViewport()
-    @GestureState private var maskDrag: DragSession<RadialMask>?
-    @GestureState private var guideDrag: DragSession<NormalizedRect?>?
+    @GestureState private var maskDrag: JNLStudio.DragSession<RadialMask>?
+    @GestureState private var guideDrag: JNLStudio.DragSession<NormalizedRect?>?
     @GestureState private var panStart: CGSize?
     @GestureState private var zoomStart: (scale: CGFloat, offset: CGSize)?
 
@@ -115,14 +116,14 @@ struct FilmPreviewView: View {
                     Color.black.opacity(0.36)
 
                     ZStack {
-                        Image(nsImage: store.detailPreviewImage ?? image)
+                        Image(nsImage: (store.detailPreviewImage ?? image).nsImage)
                             .resizable()
                             .interpolation(.high)
                             .frame(width: fittedSize.width, height: fittedSize.height)
 
                         if let region = store.detailRegion {
                             let rect = region.rect
-                            Image(decorative: region.image, scale: 1)
+                            Image(decorative: region.image.cgImage, scale: 1)
                                 .resizable()
                                 .interpolation(.high)
                                 .frame(width: rect.width * fittedSize.width, height: rect.height * fittedSize.height)
@@ -133,7 +134,7 @@ struct FilmPreviewView: View {
                                 .allowsHitTesting(false)
                         }
 
-                        if let guide = analysisGuideRect {
+                        if let guide = store.analysisGuideRect {
                             // Straightening and keystone push the frame edge
                             // past the crop; keep the guide on the photo
                             // except while its handles are being dragged.
@@ -210,7 +211,7 @@ struct FilmPreviewView: View {
                         .gesture(magnifyGesture)
                         .simultaneousGesture(panGesture)
                         .onTapGesture { location in
-                            handlePreviewTap(location, canvas: fittedSize)
+                            store.handlePreviewTap(location, canvas: fittedSize)
                         }
                         .onTapGesture(count: 2) {
                             withAnimation(.snappy(duration: 0.22)) {
@@ -266,25 +267,6 @@ struct FilmPreviewView: View {
             ProgressView("正在解码 RAW…")
                 .controlSize(.small)
                 .foregroundStyle(AppTheme.secondaryLabel)
-        }
-    }
-
-    private func handlePreviewTap(_ location: CGPoint, canvas: CGSize) {
-        // Until the selected photo's own preview is up, the picture on
-        // screen is the previous photo's.
-        guard store.previewShowsSelectedPhoto else { return }
-        guard store.spatialEditingMode == .neutralWhiteBalance
-                || store.spatialEditingMode == .densityFilmBase
-                || store.spatialEditingMode == .densityMaximum else { return }
-        let display = NormalizedPoint(
-            x: Double(location.x / max(canvas.width, 1)),
-            y: Double(location.y / max(canvas.height, 1))
-        ).clamped()
-        let source = store.previewCoordinateMapper.sourcePoint(forDisplayPoint: display)
-        if store.spatialEditingMode == .neutralWhiteBalance {
-            store.requestNeutralWhiteBalanceSample(at: source)
-        } else {
-            store.requestDensityReferenceSample(at: source)
         }
     }
 
@@ -391,67 +373,11 @@ struct FilmPreviewView: View {
     ) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .editing($maskDrag, in: store, startingAt: { _ in adjustment.mask }) { value, start in
-                let mapper = store.previewCoordinateMapper
-                let center = mapper.displayPoint(forSourcePoint: start.center)
-                let startRadii = mapper.displayRadii(
-                    forSourceRadii: NormalizedPoint(x: start.radiusX, y: start.radiusY),
-                    at: start.center
+                store.dragLocalMask(
+                    start, startLocation: value.startLocation, location: value.location,
+                    translation: value.translation, canvas: canvas
                 )
-                // Work in points: the ellipse's axes are turned by the
-                // straighten angle (clockwise on screen, y pointing down).
-                let angle = mapper.straightenRadians
-                let cosine = cos(angle)
-                let sine = sin(angle)
-                let centerPoint = CGPoint(x: center.x * canvas.width, y: center.y * canvas.height)
-                let handleOffset = CGPoint(
-                    x: startRadii.x * canvas.width,
-                    y: startRadii.y * canvas.height
-                )
-                let handle = CGPoint(
-                    x: centerPoint.x + handleOffset.x * cosine - handleOffset.y * sine,
-                    y: centerPoint.y + handleOffset.x * sine + handleOffset.y * cosine
-                )
-                let handleDistance = hypot(
-                    value.startLocation.x - handle.x,
-                    value.startLocation.y - handle.y
-                )
-                let isResizing = handleDistance <= 26
-
-                if isResizing {
-                    let vx = value.location.x - centerPoint.x
-                    let vy = value.location.y - centerPoint.y
-                    let alongX = vx * cosine + vy * sine
-                    let alongY = -vx * sine + vy * cosine
-                    let display = NormalizedPoint(
-                        x: max(0.015, abs(Double(alongX / max(canvas.width, 1)))),
-                        y: max(0.015, abs(Double(alongY / max(canvas.height, 1))))
-                    )
-                    store.setLocalMaskRadii(mapper.sourceRadii(forDisplayRadii: display, at: start.center))
-                } else {
-                    let proposedDisplay = NormalizedPoint(
-                        x: center.x + Double(value.translation.width / max(canvas.width, 1)),
-                        y: center.y + Double(value.translation.height / max(canvas.height, 1))
-                    ).clamped()
-                    store.setLocalMaskCenter(mapper.sourcePoint(forDisplayPoint: proposedDisplay))
-                }
             }
-    }
-
-    private var analysisGuideRect: NormalizedRect? {
-        guard
-            store.showFilmAnalysisOverlay,
-            // Drawn on, and dragged against, this photo's own picture.
-            store.previewShowsSelectedPhoto,
-            store.selectedAsset?.adjustments.preserveSprockets == true,
-            let analysis = store.filmAnalysis,
-            let adjustments = store.selectedAsset?.adjustments
-        else { return nil }
-
-        let displayRect = analysis.effectiveAperture.verticallyFlipped()
-        return displayRect.oriented(
-            quarterTurns: adjustments.rotationQuarterTurns ?? 0,
-            horizontallyFlipped: adjustments.isHorizontallyFlipped == true
-        )
     }
 
     /// With keystone the aperture is a quadrilateral on screen; it is drawn
@@ -475,7 +401,7 @@ struct FilmPreviewView: View {
         return ZStack(alignment: .topLeading) {
             outline.fill(AppTheme.accent.opacity(0.055))
             outline.stroke(AppTheme.accent.opacity(0.95), style: StrokeStyle(lineWidth: 1.5, dash: [7, 4]))
-            Text(analysisGuideLabel)
+            Text(store.analysisGuideLabel)
                 .font(.system(size: 9, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 6)
@@ -514,7 +440,7 @@ struct FilmPreviewView: View {
                     )
                 )
                 .allowsHitTesting(false)
-            Text(analysisGuideLabel)
+            Text(store.analysisGuideLabel)
                 .font(.system(size: 9, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 6)
@@ -533,13 +459,6 @@ struct FilmPreviewView: View {
         .rotationEffect(.radians(mapper.straightenRadians))
         .position(x: centerX, y: centerY)
         .accessibilityHidden(!store.isEditingFilmAperture)
-    }
-
-    private var analysisGuideLabel: String {
-        guard let analysis = store.filmAnalysis else { return "画幅" }
-        if store.isEditingFilmAperture { return "拖动四边微调" }
-        if analysis.isManuallyAdjusted { return "手动画幅" }
-        return "自动画幅 \(Int((analysis.confidence * 100).rounded()))%"
     }
 
     private func apertureHandle(
@@ -572,7 +491,7 @@ struct FilmPreviewView: View {
         .contentShape(Rectangle())
         .position(position)
         .gesture(apertureDragGesture(edge, canvas: canvas))
-        .accessibilityLabel("调整\(apertureEdgeTitle(edge))")
+        .accessibilityLabel("调整\(store.apertureEdgeTitle(edge))")
     }
 
     private func apertureDragGesture(
@@ -580,50 +499,9 @@ struct FilmPreviewView: View {
         canvas: CGSize
     ) -> some Gesture {
         DragGesture(minimumDistance: 0)
-            .editing($guideDrag, in: store, startingAt: { _ in analysisGuideRect }) { value, start in
-                guard let start, let adjustments = store.selectedAsset?.adjustments else { return }
-
-                let startInsets = FilmApertureInsets(aperture: start)
-                // The handle lives inside the rotated guide, so the translation
-                // is already along the oriented axes; undo the crop scale.
-                let scale = store.previewCoordinateMapper.straightenScale
-                let horizontalDelta = Double(value.translation.width / max(canvas.width, 1)) * scale
-                let verticalDelta = Double(value.translation.height / max(canvas.height, 1)) * scale
-                let startValue: Double
-                let proposed: Double
-                switch edge {
-                case .left:
-                    startValue = startInsets.left
-                    proposed = startValue + horizontalDelta
-                case .top:
-                    startValue = startInsets.top
-                    proposed = startValue + verticalDelta
-                case .right:
-                    startValue = startInsets.right
-                    proposed = startValue - horizontalDelta
-                case .bottom:
-                    startValue = startInsets.bottom
-                    proposed = startValue - verticalDelta
-                }
-
-                let displayed = startInsets.setting(edge, to: proposed).aperture()
-                let source = displayed
-                    .unoriented(
-                        quarterTurns: adjustments.rotationQuarterTurns ?? 0,
-                        horizontallyFlipped: adjustments.isHorizontallyFlipped == true
-                    )
-                    .verticallyFlipped()
-                store.setManualAperture(source)
+            .editing($guideDrag, in: store, startingAt: { _ in store.analysisGuideRect }) { value, start in
+                store.dragApertureEdge(edge, from: start, translation: value.translation, canvas: canvas)
             }
-    }
-
-    private func apertureEdgeTitle(_ edge: FilmApertureEdge) -> String {
-        switch edge {
-        case .left: "左边界"
-        case .top: "上边界"
-        case .right: "右边界"
-        case .bottom: "下边界"
-        }
     }
 
     private func aspectFit(_ source: CGSize, inside bounds: CGSize) -> CGSize {
@@ -650,7 +528,7 @@ struct FilmPreviewView: View {
 
                     if store.spatialEditingMode != .none || store.isEditingFilmAperture {
                         HStack(spacing: 8) {
-                            Label(spatialEditingTitle, systemImage: "scope")
+                            Label(store.spatialEditingTitle, systemImage: "scope")
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(AppTheme.accent)
                                 .lineLimit(1)
@@ -750,27 +628,12 @@ struct FilmPreviewView: View {
         .disabled(store.isCalibratingColorChecker)
     }
 
-    private var spatialEditingTitle: String {
-        if store.isEditingFilmAperture { return "拖动四边微调画幅" }
-        switch store.spatialEditingMode {
-        case .densityFilmBase: return "点选 Dmin · 透明橙色片基"
-        case .densityMaximum: return "点选 Dmax · 充分曝光的最深区域"
-        case .neutralWhiteBalance: return "点选中性灰或白色区域"
-        case .radialMask: return "拖动蒙版中心与右下控制点"
-        case .straightenLine: return "沿地平线或垂直边缘拖一条线"
-        case .colorChecker: return "四个角对准色卡 1·6·24·19 号色块"
-        case .healSpots: return "点按灰尘 · 拖动涂抹划痕"
-        case .crop: return "裁剪"
-        case .none: return ""
-        }
-    }
-
     @ViewBuilder
     private var cropControls: some View {
         Menu {
-            ForEach(CropAspectPreset.allCases) { preset in
+            ForEach(StudioOptions.cropRatios) { preset in
                 Button {
-                    store.setCropAspect(preset)
+                    store.perform(.cropRatio(preset))
                 } label: {
                     if store.selectedAsset?.adjustments.crop?.aspect == preset {
                         Label(preset.title, systemImage: "checkmark")
@@ -797,7 +660,7 @@ struct FilmPreviewView: View {
         }
         .buttonStyle(.glass)
         .controlSize(.small)
-        .disabled(!(store.selectedAsset?.adjustments.crop.map { $0.aspect != .free && $0.aspect != .square } ?? false))
+        .disabled(!store.cropSupportsOrientation)
         .help("切换横向 / 竖向（X）")
         .accessibilityLabel("切换裁剪方向")
         Button("复位") { store.resetCrop() }
@@ -843,14 +706,6 @@ struct FilmPreviewView: View {
         .frame(maxWidth: .infinity, alignment: .center)
     }
 
-    private var editingLocked: Bool {
-        store.isRendering
-            || store.isBatchRunning
-            || store.selectedSection == .trash
-            || store.isEditingFilmAperture
-            || store.isSpatialEditing
-    }
-
     private func previewControlRow(showSlider: Bool, showGeometry: Bool, showMarks: Bool) -> some View {
         GlassEffectContainer(spacing: 10) {
             HStack(spacing: 10) {
@@ -867,7 +722,7 @@ struct FilmPreviewView: View {
                 .padding(.horizontal, 4)
                 .frame(height: 34)
                 .glassEffect(.regular.interactive(), in: .capsule)
-                .disabled(store.isEditingFilmAperture || store.isSpatialEditing)
+                .disabled(store.previewNavigationLocked)
 
                 if showGeometry {
                     HStack(spacing: 2) {
@@ -887,22 +742,22 @@ struct FilmPreviewView: View {
                     .padding(.horizontal, 4)
                     .frame(height: 34)
                     .glassEffect(.regular.interactive(), in: .capsule)
-                    .disabled(editingLocked)
+                    .disabled(store.previewEditingLocked)
 
                     HStack(spacing: 2) {
                         controlButton("crop", help: "裁剪（R）") {
                             store.toggleCropEditing()
                         }
-                        .disabled(!store.canEditCrop && store.spatialEditingMode != .crop)
+                        .disabled(!store.canPerform(.crop))
                         controlButton("bandage", help: "除尘（Q）") {
                             store.toggleHealSpotEditing()
                         }
-                        .disabled(!store.canEditHealSpots && store.spatialEditingMode != .healSpots)
+                        .disabled(!store.canPerform(.heal))
                     }
                     .padding(.horizontal, 4)
                     .frame(height: 34)
                     .glassEffect(.regular.interactive(), in: .capsule)
-                    .disabled(store.isBatchRunning || store.isEditingFilmAperture || store.selectedSection == .trash)
+                    .disabled(store.previewToolsLocked)
                 }
 
                 HStack(spacing: 2) {
@@ -952,7 +807,7 @@ struct FilmPreviewView: View {
                         .frame(width: 28, height: 26)
                         .help("实际像素（100%，⌥⌘0）")
                         .accessibilityLabel("实际像素（100%）")
-                        .disabled(!store.canRequestDetail || !store.previewShowsSelectedPhoto)
+                        .disabled(!store.canPerform(.actualPixels))
                 }
                 .padding(.horizontal, 4)
                 .frame(height: 34)
@@ -989,15 +844,11 @@ struct FilmPreviewView: View {
     private var colorLabelMenu: some View {
         let current = store.selectionColorLabel ?? .none
         return Menu {
-            ForEach(FilmColorLabel.allCases) { label in
+            ForEach(StudioOptions.colorLabels) { label in
                 Button {
-                    store.setColorLabel(label)
+                    store.perform(.label(label))
                 } label: {
-                    if let digit = label.keyboardDigit {
-                        Text("\(label.title)（\(String(digit))）")
-                    } else {
-                        Text(label.title)
-                    }
+                    Text(store.title(for: .label(label)))
                 }
             }
         } label: {
@@ -1303,30 +1154,16 @@ private struct HealSpotOverlay: View {
     let zoom: CGFloat
     @State private var hover: CGPoint?
     @State private var stroke: [CGPoint] = []
-    @GestureState private var drag: DragSession<DragKind>?
-
-    private enum DragKind: Equatable {
-        case brush
-        case target(id: UUID, startAnchor: CGPoint)
-        case source(id: UUID, startSource: CGPoint)
-    }
-
-    private struct SpotShape {
-        var id: UUID
-        var path: [CGPoint]
-        var source: [CGPoint]
-        var radius: CGFloat
-        var outline: HealSpotOutline
-    }
+    @GestureState private var drag: JNLStudio.DragSession<HealCanvas.DragKind>?
 
     var body: some View {
-        let mapper = store.previewCoordinateMapper
+        let geometry = HealCanvas(canvas: canvas, zoom: zoom, mapper: store.previewCoordinateMapper)
         let spots = store.selectedAsset?.adjustments.resolvedHealSpots ?? []
-        let shapes = spots.map { shape(for: $0, mapper: mapper) }
-        let pending = store.pendingHealSpots.map { shape(for: $0, mapper: mapper) }
+        let shapes = spots.map(geometry.shape)
+        let pending = store.pendingHealSpots.map(geometry.shape)
         let selectedID = store.selectedHealSpotID
-        let brush = brushRadius(mapper: mapper)
-        let unit = 1 / max(zoom, 0.01)
+        let brush = geometry.brushRadius(store.healBrushRadius)
+        let unit = geometry.unit
 
         Canvas { context, _ in
             for shape in shapes where shape.id != selectedID {
@@ -1334,7 +1171,7 @@ private struct HealSpotOverlay: View {
                     shape.path,
                     radius: shape.radius,
                     in: &context,
-                    color: shape.outline.color,
+                    color: HealSpotOutline(shape.outline).color,
                     width: 1.2 * unit,
                     dash: shape.outline.isDashed ? [3 * unit, 2.5 * unit] : []
                 )
@@ -1355,7 +1192,7 @@ private struct HealSpotOverlay: View {
                     selected.path,
                     radius: selected.radius,
                     in: &context,
-                    color: selected.outline.isDashed ? selected.outline.color : AppTheme.accent,
+                    color: selected.outline.isDashed ? HealSpotOutline(selected.outline).color : AppTheme.accent,
                     width: 2.2 * unit,
                     dash: selected.outline.isDashed ? [5 * unit, 3 * unit] : []
                 )
@@ -1371,7 +1208,7 @@ private struct HealSpotOverlay: View {
                     context.stroke(cross, with: .color(.white), lineWidth: 1 * unit)
                 }
             }
-            if drag?.start == .brush, !stroke.isEmpty {
+            if case .brush? = drag?.start, !stroke.isEmpty {
                 var path = Path()
                 path.addLines(stroke)
                 if stroke.count == 1, let point = stroke.first {
@@ -1399,7 +1236,7 @@ private struct HealSpotOverlay: View {
             case .ended: hover = nil
             }
         }
-        .gesture(dragGesture(shapes: shapes, selectedID: selectedID, brush: brush, mapper: mapper))
+        .gesture(dragGesture(geometry, shapes: shapes, brush: brush))
         .onChange(of: drag == nil) { _, ended in
             if ended { stroke = [] }
         }
@@ -1411,111 +1248,26 @@ private struct HealSpotOverlay: View {
     }
 
     private func dragGesture(
-        shapes: [SpotShape],
-        selectedID: UUID?,
-        brush: CGFloat,
-        mapper: PreviewCoordinateMapper
+        _ geometry: HealCanvas, shapes: [HealCanvas.SpotShape], brush: CGFloat
     ) -> some Gesture {
-        let unit = 1 / max(zoom, 0.01)
-        return DragGesture(minimumDistance: 0)
-            .editing($drag, in: store, startingAt: { value -> DragKind in
+        DragGesture(minimumDistance: 0)
+            .editing($drag, in: store, startingAt: { value in
                 let start = value.startLocation
-                stroke = []
-                if let selected = shapes.first(where: { $0.id == selectedID }),
-                   let handle = selected.source.first,
-                   hypot(start.x - handle.x, start.y - handle.y) <= max(selected.radius, 9 * unit) {
-                    return .source(id: selected.id, startSource: handle)
-                } else if let hit = shapes.last(where: { distance(start, to: $0.path) <= max($0.radius, 7 * unit) }),
-                          let anchor = hit.path.first {
-                    store.selectHealSpot(hit.id)
-                    return .target(id: hit.id, startAnchor: anchor)
-                }
-                stroke = [start]
-                return .brush
+                let kind = geometry.hitTest(start, shapes: shapes, selectedID: store.selectedHealSpotID)
+                if case .brush = kind { stroke = [start] } else { stroke = [] }
+                if case .target(let id, _) = kind { store.selectHealSpot(id) }
+                return kind
             }) { value, kind in
-                switch kind {
-                case .brush:
-                    if let last = stroke.last,
-                       hypot(value.location.x - last.x, value.location.y - last.y) >= max(2 * unit, brush * 0.35) {
-                        stroke.append(value.location)
-                    }
-                case .target(let id, let startAnchor):
-                    guard hypot(value.translation.width, value.translation.height) > 2 * unit else { return }
-                    store.moveHealSpot(id, anchor: sourcePoint(
-                        CGPoint(x: startAnchor.x + value.translation.width, y: startAnchor.y + value.translation.height),
-                        mapper: mapper
-                    ))
-                case .source(let id, let startSource):
-                    guard hypot(value.translation.width, value.translation.height) > 1 * unit else { return }
-                    store.setHealSpotSource(id, source: sourcePoint(
-                        CGPoint(x: startSource.x + value.translation.width, y: startSource.y + value.translation.height),
-                        mapper: mapper
-                    ))
-                }
+                geometry.update(
+                    kind, location: value.location, translation: value.translation,
+                    brush: brush, stroke: &stroke, in: store
+                )
             }
             .onEnded { _ in
-                defer { stroke = [] }
-                guard let first = stroke.first else { return }
-                var length: CGFloat = 0
-                for index in stroke.indices.dropFirst() {
-                    length += hypot(stroke[index].x - stroke[index - 1].x, stroke[index].y - stroke[index - 1].y)
-                }
-                if length < max(3 / max(zoom, 0.01), brush * 0.6) {
-                    store.addHealSpot(points: [sourcePoint(first, mapper: mapper)])
-                } else {
-                    store.addHealSpot(points: stroke.map { sourcePoint($0, mapper: mapper) })
-                }
+                let points = geometry.sourceStroke(stroke, brush: brush)
+                if !points.isEmpty { store.addHealSpot(points: points) }
+                stroke = []
             }
-    }
-
-    private func shape(for spot: HealSpot, mapper: PreviewCoordinateMapper) -> SpotShape {
-        let offset = spot.sourceOffset
-        let radii = mapper.displayRadii(
-            forSourceRadii: mapper.sourceRadii(forShortSideFraction: spot.radius),
-            at: spot.anchor
-        )
-        return SpotShape(
-            id: spot.id,
-            path: spot.points.map { displayPoint($0, mapper: mapper) },
-            source: spot.points.map {
-                displayPoint(NormalizedPoint(x: $0.x + offset.x, y: $0.y + offset.y), mapper: mapper)
-            },
-            radius: CGFloat(radii.x) * canvas.width,
-            outline: HealSpotOutline(spot)
-        )
-    }
-
-    private func brushRadius(mapper: PreviewCoordinateMapper) -> CGFloat {
-        let radii = mapper.displayRadii(forSourceRadii: mapper.sourceRadii(forShortSideFraction: store.healBrushRadius))
-        return max(2, CGFloat(radii.x) * canvas.width)
-    }
-
-    private func displayPoint(_ source: NormalizedPoint, mapper: PreviewCoordinateMapper) -> CGPoint {
-        let display = mapper.displayPoint(forSourcePoint: source)
-        return CGPoint(x: display.x * canvas.width, y: display.y * canvas.height)
-    }
-
-    private func sourcePoint(_ point: CGPoint, mapper: PreviewCoordinateMapper) -> NormalizedPoint {
-        mapper.sourcePoint(forDisplayPoint: NormalizedPoint(
-            x: Double(point.x / max(canvas.width, 1)),
-            y: Double(point.y / max(canvas.height, 1))
-        ))
-    }
-
-    private func distance(_ point: CGPoint, to path: [CGPoint]) -> CGFloat {
-        guard let first = path.first else { return .infinity }
-        guard path.count > 1 else { return hypot(point.x - first.x, point.y - first.y) }
-        var best = CGFloat.infinity
-        for index in 1..<path.count {
-            let a = path[index - 1]
-            let b = path[index]
-            let vx = b.x - a.x
-            let vy = b.y - a.y
-            let lengthSquared = vx * vx + vy * vy
-            let t = lengthSquared > 0 ? min(1, max(0, ((point.x - a.x) * vx + (point.y - a.y) * vy) / lengthSquared)) : 0
-            best = min(best, hypot(point.x - (a.x + t * vx), point.y - (a.y + t * vy)))
-        }
-        return best
     }
 
     private func outline(
@@ -1558,16 +1310,10 @@ private struct HealSpotOverlay: View {
 private struct CropOverlay: View {
     @Environment(LibraryStore.self) private var store
     let canvas: CGSize
-    @GestureState private var drag: DragSession<CropDrag>?
-
-    private struct CropDrag {
-        let crop: FrameCrop
-        let handle: CropHandle?
-        let inside: Bool
-    }
+    @GestureState private var drag: JNLStudio.DragSession<CropDrag>?
 
     var body: some View {
-        let crop = currentCrop
+        let crop = store.currentCrop
         let rect = CGRect(
             x: crop.rect.x * canvas.width,
             y: crop.rect.y * canvas.height,
@@ -1617,7 +1363,7 @@ private struct CropOverlay: View {
             }
             .allowsHitTesting(false)
 
-            Text(sizeLabel(for: crop))
+            Text(store.cropSizeLabel(for: crop))
                 .font(.system(size: 10, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(.white)
@@ -1636,77 +1382,17 @@ private struct CropOverlay: View {
         .simultaneousGesture(TapGesture(count: 2).onEnded { store.finishSpatialEditing() })
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("裁剪框")
-        .accessibilityValue(sizeLabel(for: crop))
+        .accessibilityValue(store.cropSizeLabel(for: crop))
         .accessibilityHint("拖动四角或四边调整，拖动框内移动")
         .help("拖动四角或四边调整，拖动框内移动；双击或 ⏎ 完成")
-    }
-
-    /// The crop as it will render: fitted to this picture's exact aspect.
-    private var currentCrop: FrameCrop {
-        let frameAspect = store.cropFrameAspect
-        var crop = store.selectedAsset?.adjustments.crop
-            ?? FrameCrop(aspect: .free, orientation: .matching(aspect: frameAspect))
-        crop.rect = crop.resolvedRect(frameAspect: frameAspect)
-        return crop
-    }
-
-    private func sizeLabel(for crop: FrameCrop) -> String {
-        guard let frame = store.cropFramePixelSize else { return crop.aspect.title }
-        let rect = crop.resolvedRect(frameAspect: store.cropFrameAspect)
-        let width = Int((Double(frame.width) * rect.width).rounded())
-        let height = Int((Double(frame.height) * rect.height).rounded())
-        return "\(crop.aspect.title) · \(width) × \(height)"
-    }
-
-    private func handle(at point: CGPoint, rect: CGRect) -> CropHandle? {
-        let reach: CGFloat = 16
-        var best: (handle: CropHandle, distance: CGFloat)?
-        for handle in CropHandle.allCases {
-            let unit = handle.unitPosition
-            let position = CGPoint(x: rect.minX + rect.width * unit.x, y: rect.minY + rect.height * unit.y)
-            let distance = hypot(point.x - position.x, point.y - position.y)
-            // Corners win ties so small crops stay resizable.
-            let adjusted = handle.isCorner ? distance - 4 : distance
-            if adjusted <= reach, adjusted < (best?.distance ?? .infinity) {
-                best = (handle, adjusted)
-            }
-        }
-        if let best { return best.handle }
-        let edgeReach: CGFloat = 8
-        if point.y >= rect.minY, point.y <= rect.maxY {
-            if abs(point.x - rect.minX) <= edgeReach { return .left }
-            if abs(point.x - rect.maxX) <= edgeReach { return .right }
-        }
-        if point.x >= rect.minX, point.x <= rect.maxX {
-            if abs(point.y - rect.minY) <= edgeReach { return .top }
-            if abs(point.y - rect.maxY) <= edgeReach { return .bottom }
-        }
-        return nil
     }
 
     private func dragGesture(rect: CGRect) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .editing($drag, in: store, startingAt: { value in
-                CropDrag(crop: currentCrop, handle: handle(at: value.startLocation, rect: rect),
-                         inside: rect.contains(value.startLocation))
+                store.cropDrag(at: value.startLocation, rect: rect)
             }) { value, origin in
-                let start = origin.crop
-                let width = max(canvas.width, 1)
-                let height = max(canvas.height, 1)
-                if let handle = origin.handle {
-                    let unit = handle.unitPosition
-                    let origin = start.rect
-                    let point = NormalizedPoint(
-                        x: origin.x + origin.width * unit.x + Double(value.translation.width / width),
-                        y: origin.y + origin.height * unit.y + Double(value.translation.height / height)
-                    )
-                    store.setCrop(start.resizing(from: origin, handle: handle, to: point, frameAspect: store.cropFrameAspect))
-                } else if origin.inside {
-                    store.setCrop(start.moved(
-                        dx: Double(value.translation.width / width),
-                        dy: Double(value.translation.height / height)
-                    ))
-                }
+                store.dragCrop(origin, translation: value.translation, canvas: canvas)
             }
     }
 }

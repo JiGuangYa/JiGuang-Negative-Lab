@@ -1,3 +1,4 @@
+import JNLStudio
 import AppKit
 import JNLCore
 import SwiftUI
@@ -19,7 +20,7 @@ final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
-        NSApp.activate()
+        if !AppKitPlatformServices.isBackgroundDiagnostic { NSApp.activate() }
     }
 
     /// Finder "Open With", Dock drops and `open -a` import the files as a roll.
@@ -58,24 +59,7 @@ final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let store else { return .terminateNow }
-        guard store.flushPendingSave() else {
-            let alert = NSAlert()
-            alert.messageText = "部分修改未能保存"
-            alert.informativeText = "仍要退出可能丢失对图库、显影预设、LUT 目录或分帧模板的修改。导出队列中的新任务可能丢失，已取消或完成的任务也可能再次导出。原片不受影响。建议取消退出，检查磁盘空间和文件夹写入权限后再试。"
-            alert.alertStyle = .warning
-            alert.addButton(withTitle: "取消")
-            alert.addButton(withTitle: "仍要退出")
-            return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
-        }
-        guard store.isLibraryWriteProtected, store.hasUnsavedReadOnlyChanges else { return .terminateNow }
-        let alert = NSAlert()
-        alert.messageText = "图库处于只读状态"
-        alert.informativeText = store.libraryLockMessage
-            ?? "原图库文件无法读取，本次会话中的导入和修改不会保存。可以先“恢复图库…”从备份恢复或开始新图库。"
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "取消")
-        alert.addButton(withTitle: "仍要退出")
-        return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
+        return store.confirmTermination() ? .terminateNow : .terminateCancel
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -111,7 +95,7 @@ struct JiGuangNegativeLabApp: App {
                     appDelegate.attach(store)
                     appDelegate.updater = updater
                     updater.isBusy = { [weak store = store] in store?.blocksUpdateRestart ?? false }
-                    updater.start()
+                    if !AppKitPlatformServices.isBackgroundDiagnostic { updater.start() }
                 }
         }
         .defaultSize(width: 1_440, height: 900)
@@ -148,7 +132,7 @@ private struct UpdateCommands: Commands {
             Button(L10n.string(.updateCheck)) {
                 updater.checkForUpdates()
             }
-            .disabled(!updater.isEnabled || updater.isChecking)
+            .disabled(!updater.canCheck)
         }
     }
 }
@@ -162,52 +146,27 @@ private struct LibraryCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("导入胶片…") {
-                store.importWithPanel()
-            }
-            .keyboardShortcut("i", modifiers: .command)
-            .disabled(store.isBatchRunning)
+            command(.importPhotos)
         }
 
         CommandGroup(after: .saveItem) {
-            Button(store.selectedAssetCount > 1 ? "导出所选 \(store.selectedAssetCount) 张…" : "导出当前照片…") {
-                store.exportSelection()
-            }
-            .keyboardShortcut("e", modifiers: [.command, .shift])
-            .disabled(!store.canExportSelection || store.isBatchRunning)
+            command(.exportSelection)
 
-            Button("显示导出队列") {
-                store.isShowingExportQueue = true
-            }
-            .keyboardShortcut("j", modifiers: [.command, .shift])
+            command(.exportQueue)
 
             if store.canRecoverLibrary {
                 Divider()
-                Button("恢复图库…") {
-                    store.presentLibraryRecovery()
-                }
+                command(.recoverLibrary)
             }
         }
 
         CommandGroup(after: .pasteboard) {
             Divider()
-            Button("拷贝显影设置") {
-                store.copyAdjustments()
-            }
-            .keyboardShortcut("c", modifiers: [.command, .shift])
-            .disabled(!store.canCopyAdjustments)
+            command(.copy)
 
-            Button(pasteTitle) {
-                store.pasteAdjustments()
-            }
-            .keyboardShortcut("v", modifiers: [.command, .shift])
-            .disabled(!store.canPasteAdjustments)
+            command(.paste)
 
-            Button("选择性粘贴显影设置…") {
-                store.pasteAdjustmentsSelectively()
-            }
-            .keyboardShortcut("v", modifiers: [.command, .shift, .option])
-            .disabled(!store.canPasteAdjustments)
+            command(.selectivePaste)
         }
 
         SidebarCommands()
@@ -215,175 +174,81 @@ private struct LibraryCommands: Commands {
         CommandGroup(after: .sidebar) {
             Divider()
 
-            Button(layout?.showsInspector.wrappedValue == false ? "显示检查器" : "隐藏检查器") {
-                layout?.showsInspector.wrappedValue.toggle()
-            }
-            .keyboardShortcut("i", modifiers: [.command, .option])
-            .disabled(layout == nil)
+            command(.inspector)
 
-            Button(layout?.showsFilmstrip.wrappedValue == true ? "隐藏胶片条" : "显示胶片条") {
-                layout?.showsFilmstrip.wrappedValue.toggle()
-            }
-            .keyboardShortcut("f", modifiers: [.command, .option])
-            .disabled(layout == nil)
+            command(.filmstrip)
 
-            Button("实际像素（100%）") {
-                store.actualPixelsRequest &+= 1
-            }
-            .keyboardShortcut("0", modifiers: [.option, .command])
-            .disabled(layout == nil || !store.canRequestDetail || !store.previewShowsSelectedPhoto)
+            command(.actualPixels)
 
-            Toggle("显示直方图", isOn: $store.showHistogram)
-                .keyboardShortcut("h", modifiers: [.command, .shift])
+            Toggle(store.title(for: .histogram), isOn: $store.showHistogram)
+                .keyboardShortcut(StudioCommand.histogram.menuShortcut)
 
             Divider()
         }
 
         CommandMenu("照片") {
-            Button("上一张") {
-                Task { await store.selectAdjacentAsset(offset: -1) }
-            }
-            .disabled(!store.hasPreviousAsset)
+            command(.previous)
 
-            Button("下一张") {
-                Task { await store.selectAdjacentAsset(offset: 1) }
-            }
-            .disabled(!store.hasNextAsset)
+            command(.next)
 
             Divider()
 
-            Button("全选可见照片") {
-                store.selectAllVisible()
-            }
-            .keyboardShortcut("a", modifiers: .command)
-            .disabled(store.filteredAssets.isEmpty)
+            command(.selectAll)
 
-            Button("取消选择") {
-                store.clearSelection()
-            }
-            .keyboardShortcut("a", modifiers: [.command, .shift])
-            .disabled(store.selectedAssetCount == 0)
+            command(.deselect)
 
             Divider()
 
             Menu("评分") {
-                ForEach(0...5, id: \.self) { value in
-                    Button(value == 0 ? "无评分（0）" : String(repeating: "★", count: value) + "（\(value)）") {
-                        store.setRating(value)
-                    }
+                ForEach(StudioOptions.ratings, id: \.self) { value in
+                    command(.rate(value))
                 }
             }
-            .disabled(!canMark)
+            .disabled(!store.canPerform(.favorite))
 
             Menu("色标") {
-                ForEach(FilmColorLabel.allCases) { label in
-                    Button(label.keyboardDigit.map { "\(label.title)（\(String($0))）" } ?? label.title) {
-                        store.setColorLabel(label)
-                    }
+                ForEach(StudioOptions.colorLabels) { label in
+                    command(.label(label))
                 }
             }
-            .disabled(!canMark)
+            .disabled(!store.canPerform(.favorite))
 
-            Button(store.selectionIsFavorite ? "取消收藏" : "收藏") {
-                store.toggleFavoriteForSelection()
-            }
-            .disabled(!canMark)
+            command(.favorite)
 
             Divider()
 
-            Button(
-                store.filmStripSplitCandidates.count > 1
-                    ? "批量分割所选长条…"
-                    : "分割长条底片…"
-            ) {
-                store.beginFilmStripSplit()
-            }
-            .disabled(!store.canSplitSelectedFilmStrip)
+            command(.split)
 
-            Button("在访达中显示原片") {
-                store.revealSelectedOriginal()
-            }
-            .keyboardShortcut("r", modifiers: [.command, .shift])
-            .disabled(store.selectedAsset == nil)
+            command(.reveal)
 
             Divider()
 
             if store.selectedSection == .trash {
-                Button("恢复所选照片") {
-                    store.restoreSelectionFromTrash()
-                }
-                .disabled(store.selectedAssetCount == 0)
+                command(.restore)
 
-                Button("清空回收站…", role: .destructive) {
-                    store.emptyTrashWithConfirmation()
-                }
-                .disabled(store.trashCount == 0)
+                command(.emptyTrash, role: .destructive)
             } else {
-                Button("移到回收站", role: .destructive) {
-                    store.moveSelectionToTrash()
-                }
-                .keyboardShortcut(.delete, modifiers: .command)
-                .disabled(store.selectedAssetCount == 0 || store.isBatchRunning)
+                command(.trash, role: .destructive)
             }
         }
 
         CommandMenu("显影") {
-            Button("一键去色罩") {
-                store.convertSelected()
-            }
-            .keyboardShortcut("n", modifiers: .command)
-            .disabled(!store.canDevelopSelection || store.isBatchRunning)
+            command(.convert)
 
-            Button("重置调整") {
-                store.resetSelected()
-            }
-            .disabled(!store.canDevelopSelection || store.isBatchRunning)
+            command(.reset)
 
             Divider()
 
-            Button("点选中性白平衡") {
-                store.beginNeutralWhiteBalanceSampling()
-            }
-            // ⌥⌘W is File › Close All (an alternate item); use ⌃⌘W.
-            .keyboardShortcut("w", modifiers: [.command, .control])
-            .disabled(
-                store.selectedAsset?.isConverted != true
-                    || !store.canDevelopSelection
-                    || store.isBatchRunning
-            )
+            command(.neutralBalance)
 
-            Button("添加径向蒙版") {
-                store.addRadialLocalAdjustment()
-            }
-            // ⌥⌘M is Window › Minimize All; use ⌃⌘M.
-            .keyboardShortcut("m", modifiers: [.command, .control])
-            .disabled(
-                store.selectedAsset?.isConverted != true
-                    || store.isAwaitingRelinkPreview
-                    || !store.canDevelopSelection
-                    || store.isBatchRunning
-                    || (store.selectedAsset?.adjustments.resolvedLocalAdjustments.count ?? 0)
-                        >= RadialLocalAdjustment.maximumCount
-            )
+            command(.addMask)
 
-            Button(store.spatialEditingMode == .healSpots ? "完成除尘" : "除尘画笔") {
-                store.toggleHealSpotEditing()
-            }
-            .disabled(
-                (!store.canEditHealSpots && store.spatialEditingMode != .healSpots)
-                    || store.isBatchRunning
-            )
+            command(.heal)
 
-            Button(store.metadata.mayHaveInfraredChannel ? "红外除尘" : "自动检测灰尘") {
-                store.detectDust()
-            }
-            .disabled(!store.canEditHealSpots || store.isDetectingDust || store.isBatchRunning)
+            command(.detectDust)
 
             if store.isSpatialEditing {
-                Button("完成局部编辑") {
-                    store.finishSpatialEditing()
-                }
-                .keyboardShortcut(.escape, modifiers: [])
+                command(.finishEditing)
             }
 
             Menu("应用显影预设") {
@@ -401,174 +266,92 @@ private struct LibraryCommands: Commands {
                     }
                 }
             }
-            .disabled(!store.canDevelopSelection || store.isBatchRunning)
+            .disabled(!store.canPerform(.savePreset))
 
-            Button("存储当前显影预设…") {
-                store.saveCurrentDevelopmentPresetWithPrompt()
-            }
-            .keyboardShortcut("s", modifiers: [.command, .shift])
-            .disabled(!store.canDevelopSelection || store.isBatchRunning)
+            command(.savePreset)
 
-            Button("导入显影预设…") {
-                store.importDevelopmentPresetWithPanel()
-            }
-            .disabled(store.isBatchRunning)
+            command(.importPresets)
 
-            Button("导出当前显影预设…") {
-                store.exportActiveDevelopmentPresetWithPanel()
-            }
-            .disabled(!store.canExportActiveDevelopmentPreset || store.isBatchRunning)
+            command(.exportPreset)
 
-            Button("重命名当前自定义预设…") {
-                store.renameActiveDevelopmentPresetWithPrompt()
-            }
-            .disabled(!store.canDeleteActiveDevelopmentPreset || store.isBatchRunning)
+            command(.renamePreset)
 
-            Button("删除当前自定义预设…", role: .destructive) {
-                store.deleteActiveDevelopmentPresetWithConfirmation()
-            }
-            .disabled(!store.canDeleteActiveDevelopmentPreset || store.isBatchRunning)
+            command(.deletePreset, role: .destructive)
 
             Divider()
 
-            Button("重新分析画幅与片基") {
-                store.reanalyzeSelectedFilm()
-            }
-            .disabled(
-                !store.canDevelopSelection
-                    || store.selectedAsset?.isConverted != true
-                    || store.isBatchRunning
-            )
+            command(.reanalyze)
 
-            Toggle("显示画幅边界", isOn: $store.showFilmAnalysisOverlay)
-                .disabled(
-                    store.filmAnalysis == nil
-                        || store.selectedAsset?.adjustments.preserveSprockets != true
-                )
+            Toggle(store.title(for: .overlay), isOn: $store.showFilmAnalysisOverlay)
+                .disabled(!store.canPerform(.overlay))
 
-            Button(store.isEditingFilmAperture ? "完成画幅微调" : "手动微调画幅") {
-                if store.isEditingFilmAperture {
-                    store.finishManualApertureEditing()
-                } else {
-                    store.beginManualApertureEditing()
-                }
-            }
-            .disabled(
-                store.filmAnalysis == nil
-                    || store.selectedAsset?.adjustments.preserveSprockets != true
-                    || store.isBatchRunning
-            )
+            command(.editAperture)
 
-            Button("恢复自动画幅") {
-                store.restoreAutomaticAperture()
-            }
-            .disabled(store.filmAnalysis?.isManuallyAdjusted != true || store.isBatchRunning)
+            command(.automaticAperture)
 
             Divider()
 
-            Button("批量去色罩") {
-                store.startBatchConversion()
-            }
-            .keyboardShortcut("n", modifiers: [.command, .shift])
-            .disabled(store.batchConversionCandidates.isEmpty || store.isBatchRunning)
+            command(.batch)
 
             if store.isBatchRunning {
-                Button("取消批处理") {
-                    store.cancelBatchOperation()
-                }
-                .keyboardShortcut(".", modifiers: .command)
+                command(.cancelBatch)
             }
 
             Divider()
 
-            Button(store.isShowingOriginal ? "返回显影效果" : "对比未调整原片") {
-                store.toggleOriginalPreview()
-            }
-            .keyboardShortcut("\\", modifiers: .command)
-            .disabled(!store.canDevelopSelection || store.isRendering)
+            command(.compare)
 
-            Button("逆时针旋转") {
-                store.rotateSelection(clockwise: false)
-            }
-            .keyboardShortcut("[", modifiers: .command)
-            .disabled(!store.canDevelopSelection || store.isBatchRunning)
+            command(.rotateLeft)
 
-            Button("顺时针旋转") {
-                store.rotateSelection(clockwise: true)
-            }
-            .keyboardShortcut("]", modifiers: .command)
-            .disabled(!store.canDevelopSelection || store.isBatchRunning)
+            command(.rotateRight)
 
-            Button("水平翻转") {
-                store.flipSelectionHorizontally()
-            }
-            .disabled(!store.canDevelopSelection || store.isBatchRunning)
+            command(.flip)
 
-            Button("画线拉直…") {
-                store.beginStraightenLine()
-            }
-            .keyboardShortcut("l", modifiers: [.command, .option])
-            .disabled(!store.canDevelopSelection || store.isBatchRunning || store.previewImage == nil)
+            command(.level)
 
-            Button("清除拉直与梯形校正") {
-                store.resetGeometryCorrection()
-            }
-            .disabled(store.selectedAsset?.adjustments.hasGeometryCorrection != true || store.isBatchRunning)
+            command(.resetGeometry)
 
-            Button(store.spatialEditingMode == .crop ? "完成裁剪" : "裁剪…") {
-                store.toggleCropEditing()
-            }
-            .disabled((!store.canEditCrop && store.spatialEditingMode != .crop) || store.isBatchRunning)
+            command(.crop)
 
             Menu("裁剪比例") {
-                ForEach(CropAspectPreset.allCases) { preset in
-                    Button(preset.title) {
-                        store.setCropAspect(preset)
-                    }
+                ForEach(StudioOptions.cropRatios) { preset in
+                    command(.cropRatio(preset))
                 }
             }
-            .disabled(!store.canEditCrop || store.isBatchRunning)
+            .disabled(!store.canPerform(.cropRatio(.free)))
 
-            Button("清除裁剪") {
-                store.resetCrop()
-            }
-            .disabled(store.selectedAsset?.adjustments.crop == nil || store.isBatchRunning)
+            command(.resetCrop)
 
             Divider()
 
-            Button("色卡校准…") {
-                store.beginColorCheckerCalibration()
-            }
-            .disabled(!store.canCalibrateColorChecker || store.isBatchRunning)
+            command(.calibrate)
         }
 
         CommandGroup(replacing: .help) {
-            Button("JiGuang Negative Lab 快捷键") {
-                openWindow(id: "shortcuts")
-            }
-            .keyboardShortcut("/", modifiers: .command)
+            command(.shortcuts)
 
-            Button("打开图库文件夹") {
-                NSWorkspace.shared.activateFileViewerSelecting([store.libraryFolderURL])
-            }
+            command(.revealLibrary)
         }
     }
 
-    private var canMark: Bool {
-        store.selectedAsset != nil && store.selectedSection != .trash
-    }
-
-    private var pasteTitle: String {
-        guard let clipboard = store.adjustmentClipboard else { return "粘贴显影设置" }
-        let count = store.selectedAssetCount
-        return count > 1
-            ? "粘贴“\(clipboard.sourceFilename)”的设置到 \(count) 张"
-            : "粘贴“\(clipboard.sourceFilename)”的显影设置"
+    private func command(_ command: StudioCommand, role: ButtonRole? = nil) -> some View {
+        let title = store.title(for: command, inspectorVisible: layout?.showsInspector.wrappedValue,
+                                filmstripVisible: layout?.showsFilmstrip.wrappedValue)
+        return Button(title, role: role) {
+            switch command {
+            case .inspector: layout?.showsInspector.wrappedValue.toggle()
+            case .filmstrip: layout?.showsFilmstrip.wrappedValue.toggle()
+            case .shortcuts: openWindow(id: "shortcuts")
+            default: store.perform(command)
+            }
+        }
+        .keyboardShortcut(command.menuShortcut)
+        .disabled(!store.canPerform(command, hasLayout: layout != nil))
     }
 
     private func presetButton(_ preset: DevelopmentPreset) -> some View {
         Button {
-            store.applyDevelopmentPreset(preset.id)
+            store.perform(.applyPreset(preset.id))
         } label: {
             if store.activeDevelopmentPresetID == preset.id {
                 Label(preset.name, systemImage: "checkmark")
@@ -578,5 +361,23 @@ private struct LibraryCommands: Commands {
                 Text(preset.name)
             }
         }
+    }
+}
+
+private extension StudioCommand {
+    var menuShortcut: KeyboardShortcut? {
+        guard let spec = ShortcutSpec.menu.first(where: { $0.command == self }) else { return nil }
+        let key: KeyEquivalent
+        switch spec.key {
+        case "delete": key = .delete
+        case "escape": key = .escape
+        default: key = KeyEquivalent(Character(spec.key))
+        }
+        var modifiers: EventModifiers = []
+        if spec.modifiers.contains(.command) { modifiers.insert(.command) }
+        if spec.modifiers.contains(.shift) { modifiers.insert(.shift) }
+        if spec.modifiers.contains(.option) { modifiers.insert(.option) }
+        if spec.modifiers.contains(.control) { modifiers.insert(.control) }
+        return KeyboardShortcut(key, modifiers: modifiers)
     }
 }

@@ -1,41 +1,8 @@
+import JNLStudio
 import JNLCore
 import SwiftUI
 
 extension AdjustmentSyncGroups {
-    var title: String {
-        switch self {
-        case .negativeConversion: "负片转换"
-        case .tone: "影调"
-        case .whiteBalance: "白平衡"
-        case .colorGrading: "三向调色"
-        case .colorLook: "3D LUT"
-        case .skinProtection: "肤色保护"
-        case .sprocketBorder: "齿孔与边框"
-        case .localAdjustments: "径向蒙版"
-        case .orientation: "方向、拉直与梯形"
-        case .crop: "裁剪"
-        case .healSpots: "除尘点"
-        default: "显影设置"
-        }
-    }
-
-    var detail: String {
-        switch self {
-        case .negativeConversion: "显影方法、伽马、饱和度与 Dmin/Dmax 参考值（不含取样点位置）"
-        case .tone: "曝光、对比度、高光、阴影、白色与黑色色阶"
-        case .whiteBalance: "色温与色调滑杆"
-        case .colorGrading: "阴影、中间调与高光色轮"
-        case .colorLook: "所引用的 Cube LUT，或无 LUT"
-        case .skinProtection: "自动肤色保护强度"
-        case .sprocketBorder: "是否保留齿孔及边框底色"
-        case .localAdjustments: "按相对位置复制；仅适合构图一致的画格"
-        case .orientation: "90° 旋转、水平翻转、拉直角度与梯形校正"
-        case .crop: "裁剪比例与裁剪框；按相同画面内容对应方向"
-        case .healSpots: "同一位置的除尘点；只适合传感器或灯箱上固定不动的灰尘"
-        default: ""
-        }
-    }
-
     var symbol: String {
         switch self {
         case .negativeConversion: "wand.and.stars"
@@ -103,13 +70,12 @@ struct SelectivePasteView: View {
                 Button("取消", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button("粘贴") {
-                    store.pasteGroups = groups
-                    store.pasteAdjustments(groups: groups)
+                    store.pasteSelection(groups)
                     dismiss()
                 }
                 .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
-                .disabled(groups.isEmpty || !store.canPasteAdjustments)
+                .disabled(!store.canPaste(groups))
             }
         }
         .padding(20)

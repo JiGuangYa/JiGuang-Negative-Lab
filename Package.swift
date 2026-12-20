@@ -14,12 +14,15 @@ let supportedPlatforms: [SupportedPlatform]? = nil
 
 var products: [Product] = [
     .library(name: "JNLCore", targets: ["JNLCore"]),
+    .library(name: "JNLStudio", targets: ["JNLStudio"]),
     .executable(name: "jnl-core-cli", targets: ["JNLCoreCLI"])
 ]
 
 var cliDependencies: [Target.Dependency] = ["JNLCore"]
 
 var targets: [Target] = [
+    .target(name: "JNLStudio", dependencies: ["JNLCore"]),
+    .testTarget(name: "JNLStudioTests", dependencies: ["JNLStudio", "JNLCore"]),
     .target(
         name: "JNLCore",
         path: "Sources/JNLCore"
@@ -95,7 +98,7 @@ products.append(.executable(name: "JiGuangNegativeLab", targets: ["JNLApp"]))
 targets.append(
     .executableTarget(
         name: "JNLApp",
-        dependencies: ["JNLCore"],
+        dependencies: ["JNLCore", "JNLStudio"],
         path: "Sources/JNLApp",
         exclude: [
             "Kernels/JNLKernels.ci.metal",

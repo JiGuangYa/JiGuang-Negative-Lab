@@ -1,3 +1,4 @@
+@testable import JNLStudio
 import CryptoKit
 import Foundation
 
@@ -276,13 +277,24 @@ struct JNLUpdateDiagnostics {
     private static func checkLocalizations(projectDirectory: URL) throws {
         let expected = Set(LocalizationKey.allCases.map(\.rawValue))
         var tables: [String: [String: String]] = [:]
+        var catalogueKeys: Set<String>?
+        let controls = Set(AdjustmentControlSpec.ID.allCases.map { "inspector." + $0.rawValue })
+            .union(["inspector.localExposureLegacy"])
         for language in ["zh-Hans", "en"] {
             let url = projectDirectory.appendingPathComponent("Support/Localization/\(language).lproj/Localizable.strings")
             guard let table = NSDictionary(contentsOf: url) as? [String: String] else {
                 throw UpdateDiagnosticFailure.failed("无法读取 \(url.path)")
             }
-            try require(Set(table.keys) == expected, "\(language) 的键与 LocalizationKey 不一致")
+            let updateKeys = Set(table.keys.filter { $0.hasPrefix("update.") })
+            try require(updateKeys == expected, "\(language) 的键与 LocalizationKey 不一致")
             tables[language] = table
+            let keys = Set(table.keys).subtracting(updateKeys)
+            try require(controls == keys.filter { $0.hasPrefix("inspector.") }, "\(language) 的检查器控件键不完整")
+            try require(table.values.allSatisfy { !$0.isEmpty }, "\(language) 的控件或命令名称为空")
+            if let catalogueKeys {
+                try require(catalogueKeys == keys, "\(language) 的控件和命令翻译键不一致")
+            }
+            catalogueKeys = keys
         }
         for key in expected {
             let counts = tables.values.map { $0[key, default: ""].components(separatedBy: "%@").count }

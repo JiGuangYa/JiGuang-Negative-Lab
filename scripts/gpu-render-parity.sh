@@ -109,6 +109,14 @@ build_renderer() {
     -emit-module-path "$out/JNLCore.swiftmodule" \
     -o "$out/libJNLCore.dylib"
 
+  local -a model_sources=()
+  if [[ -d "$sources/JNLStudio" ]]; then
+    "$project_dir/scripts/build-studio-diagnostics.sh" "$sources" "$out" "${warning_flags[@]}"
+    model_sources=(-package-name JNL -lJNLStudio)
+  else
+    model_sources=("$sources/JNLApp/Models/FilmModels.swift" "$sources/JNLApp/Models/ExportQueueModels.swift")
+  fi
+
   local -a kernel_sources=()
   local metallib="$sources/JNLApp/Kernels/JNLKernels.metallib"
   if [[ -f "$metallib" ]]; then
@@ -119,8 +127,7 @@ build_renderer() {
   swiftc \
     -parse-as-library \
     "${warning_flags[@]}" \
-    "$sources/JNLApp/Models/FilmModels.swift" \
-    "$sources/JNLApp/Models/ExportQueueModels.swift" \
+    "${model_sources[@]}" \
     "$sources/JNLApp/Services/ImagePipeline.swift" \
     "${kernel_sources[@]}" \
     "$project_dir/Tests/JNLRenderFixtures.swift" \
