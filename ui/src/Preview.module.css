@@ -17,8 +17,9 @@
 .hud input[type=range]{width:62px}
 .batch{top:64px;left:50%;transform:translateX(-50%);width:390px;padding:14px}
 @container (max-width:738px){.hud .tools{position:absolute;bottom:48px}.hud{bottom:12px}}
-@container (min-width:530px) and (max-width:738px){.hud .tools{bottom:auto;top:auto;bottom:48px}}
+
 
 @container (max-width:525px){.hud input{display:none}.hud button:has(svg){width:24px}}
 @container (max-width:420px){.hud{bottom:6px}.hud>fieldset{display:none}.top{left:6px;right:6px}}
 
+.viewport[data-moving=true]~.hud :global(.floating),.viewport[data-moving=true]~.top :global(.floating){backdrop-filter:none;background:var(--overlay)}

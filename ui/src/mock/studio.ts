@@ -1,6 +1,6 @@
 import type {StudioCommand,StudioState,FilmAsset,FilmRoll,ExportJob,FilmAdjustments,PixelRequest} from '../bridge/generated/studio'
 import {defaults,stocks} from '../bridge/generated/spec'
-import {makeLibrary,browse,analysis,makeRoll,now,paste,id,metadata,look,rgb,scene,strips} from './library'
+import {makeLibrary,browse,analysis,makeRoll,now,paste,id,metadata,look,rgb,scene,strips,density} from './library'
 import type {Transport,Receive} from '../bridge/client'
 import {t} from '../i18n'
 import {filename,spot} from '../bridge/generated/helpers'
@@ -124,11 +124,11 @@ export function mock(q:URLSearchParams):Transport{
     if(!c.paths.length)return
     const r=makeRoll(t('imported',s.rolls.length+1),0,c.paths.length,c.paths)
     s.rolls=c.rollID?s.rolls.map(item=>item.id===c.rollID?{...item,assets:[...item.assets,...r.assets]}:item):[r,...s.rolls]
-    s.metadata={...s.metadata,...metadata(r.assets)};s.stripAnalyses={...s.stripAnalyses,...strips(r.assets)}
+    s.metadata={...s.metadata,...metadata(r.assets)};s.density={...s.density,...density(r.assets)};s.stripAnalyses={...s.stripAnalyses,...strips(r.assets)}
     s.selectedRollID=c.rollID??r.id;s.selectedSection='roll';s.searchText='';s.libraryFilter={minimumRating:0,developmentState:'any',favoritesOnly:false}
     choose([r.assets[0].id]);refresh=true;break
    }
-   case 'convert':case 'reanalyze':change(()=>({isConverted:true,isEdited:true,filmAnalysis:analysis()}),current);refresh=true;break
+   case 'convert':case 'reanalyze':s.degraded={...s.degraded};delete s.degraded[focus!];change(()=>({isConverted:true,isEdited:true,filmAnalysis:analysis()}),current);refresh=true;break
    case 'reset':change(()=>({adjustments:defaults,filmAnalysis:undefined,isEdited:false,isConverted:false}));s.activeDevelopmentPresetID=undefined;refresh=true;break
    case 'adjust':{
     edit(()=>({...c.values,...Object.fromEntries((c.clear??[]).map(key=>[key,undefined]))}),new Set([c.id]))
@@ -190,7 +190,8 @@ export function mock(q:URLSearchParams):Transport{
     notice(t('synced',roll!.name));break
    }
    case 'detect':{
-    const ir=s.metadata[focus!].mayHaveInfraredChannel
+    const ir=s.metadata[focus!].mayHaveInfraredChannel&&!roll?.filmStock.includes('HP5')
+    if(!ir&&s.metadata[focus!].mayHaveInfraredChannel)notice(t('irRejected'))
     const points=Array.from({length:Math.round(4+c.sensitivity*16)},(_,i):HealSpotResult=>({...spot([{x:.15+((i*31)%71)/100,y:.22+((i*19)%56)/100}],.01,'heal'),origin:ir?'infrared':'automatic',isEnabled:ir,isPendingReview:!ir}))
     edit(d=>({healSpots:[...(d.healSpots??[]).filter(p=>p.origin==='manual'),...points]}),current);break
    }
@@ -225,10 +226,10 @@ export function mock(q:URLSearchParams):Transport{
     break
    case 'split':{
     const ids:string[]=[]
-    s.metadata={...s.metadata}
+    s.metadata={...s.metadata};s.density={...s.density}
     s.rolls=s.rolls.map(r=>({...r,assets:r.assets.filter(a=>!c.ids.includes(a.sourceAssetID??'')).flatMap(a=>!c.ids.includes(a.id)?[a]:[a,...c.frames.map(f=>{
      const key=id();ids.push(key)
-     const m=s.metadata[a.id];s.metadata[key]={...m,pixelWidth:Math.round(m.pixelWidth*f.crop.width),pixelHeight:Math.round(m.pixelHeight*f.crop.height)}
+     s.density[key]={...s.density[a.id],filmBaseOrigin:'roll'};const m=s.metadata[a.id];s.metadata[key]={...m,pixelWidth:Math.round(m.pixelWidth*f.crop.width),pixelHeight:Math.round(m.pixelHeight*f.crop.height)}
      return {...a,id:key,filename:a.filename.replace(/(\.[^.]+)$/, '-'+String(f.index).padStart(2,'0')+'$1'),sourceAssetID:a.id,sourceFrameIndex:f.index,sourceCrop:f.crop,adjustments:defaults,filmAnalysis:undefined,isConverted:false,isEdited:false}
     })])}))
     s.searchText='';s.libraryFilter={minimumRating:0,favoritesOnly:false,developmentState:'any'};s.selectedSection='allPhotos';choose(ids,ids[0]);refresh=true;break
@@ -273,7 +274,7 @@ export function mock(q:URLSearchParams):Transport{
   }
   const r=state.rolls.find(r=>r.assets.some(a=>a.id===request.assetID))!,a=r.assets.find(a=>a.id===request.assetID)!
   const source=r.assets.find(item=>item.id===a.sourceAssetID)??a
-  worker.postMessage({request,key,asset:a,index:scene(source.filename),mono:r.filmStock===stocks[8],flat:r.flatFieldProfile?.isEnabled,look:state.colorLooks.findIndex(l=>l.id===a.adjustments.colorLookID)})
+  worker.postMessage({request,key,asset:a,index:scene(source.filename),mono:r.filmStock===stocks[8],flat:r.flatFieldProfile?.isEnabled,revision:r.flatFieldProfile?.isEnabled?r.flatFieldProfile.renderRevision:undefined,look:state.colorLooks.findIndex(l=>l.id===a.adjustments.colorLookID)})
  }
  return {start(fn){receive=fn},send(message){
   if(message.kind==='event'){window.chrome?.webview?.postMessage(message);return}

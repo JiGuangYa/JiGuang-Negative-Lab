@@ -1,6 +1,6 @@
 import type {FilmAsset,PixelRequest} from '../bridge/generated/studio'
 import {frame} from '../bridge/generated/spec'
-type Work={request:PixelRequest;key:string;index:number;asset:FilmAsset;mono:boolean;flat:boolean;look:number}
+type Work={request:PixelRequest;key:string;index:number;asset:FilmAsset;mono:boolean;flat:boolean;look:number;revision?:string}
 const pending=new Map<string,Work>()
 let running=false
 // Yield between frames so cancellation and selection changes can overtake thumbnails.
@@ -179,7 +179,10 @@ function render(job:Work){
  const out=new ImageData(width,height),dst=out.data
  const ap=a.filmAnalysis?.manualAperture??a.filmAnalysis?.aperture??frame
  const legacy=d.negativeConversionMethod==='adaptiveLegacy'
- const wb=d.neutralWhiteBalance,cal=d.densityCalibration
+ const revision=job.revision
+ const wb=d.neutralWhiteBalance?.sourceFlatFieldRevision===revision?d.neutralWhiteBalance:undefined,cal=d.densityCalibration
+ const base=cal?.filmBase?.sourceFlatFieldRevision===revision?cal?.filmBase:undefined
+ const maximum=cal?.maximumDensity?.sourceFlatFieldRevision===revision?cal?.maximumDensity:undefined
  const ev=Math.pow(2,d.exposure*.55)*(legacy?.91:1)
  const grade=d.colorGrading
  const tones=[grade?.shadows,grade?.midtones,grade?.highlights].map(g=>[0,120,240].map(h=>g?Math.cos((g.hueDegrees-h)*Math.PI/180)*g.amount*80:0))
@@ -210,8 +213,8 @@ function render(job:Work){
   const level=(contrast*(l-.5)+d.highlights*l*l*.34+d.shadows*(1-l)**2*.31+d.blacks*(1-l)*.55+d.whites*l*.55)*255
   const tone=tones[l<.34?0:l<.65?1:2],protect=1-(r>g&&g>b?(d.skinProtection??0):0)
   const lut=look<0?0:(look%3-1)*23+7
-  const bias=cal?.filmBase?(cal.filmBase.linearRGB.red-.5)*55:0
-  gain*=1+(cal?.maximumDensity?.linearRGB.red??0)*5
+  const bias=base?(base.linearRGB.red-.5)*55:0
+  gain*=1+(maximum?.linearRGB.red??0)*5
   sat+=(cal?.crosstalkStrength??0)*.22
   r=(r+(r-l*255)*sat)*gain+level+temp+bias+protect*(tone[0]+lut)
   g=(g+(g-l*255)*sat)*gain+level-tint+protect*tone[1]

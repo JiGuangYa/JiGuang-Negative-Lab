@@ -21,7 +21,8 @@ export const keyTitle=(name:string)=>name.split('+').map(k=>k.length===1?k.toUpp
 export function shortcut(e:KeyboardEvent){
  if(e.defaultPrevented||e.isComposing||e.metaKey)return
  const el=e.target
- if(el instanceof HTMLElement&&el.closest('textarea,select,input:not([type=range],[type=checkbox]),[contenteditable=true],dialog'))return
+ if(el instanceof HTMLElement&&el.closest('textarea,input:not([type=range],[type=checkbox]),[contenteditable=true],dialog'))return
+ if(el instanceof HTMLSelectElement&&(!e.ctrlKey||e.key==='ArrowDown'))return
  if(el instanceof HTMLElement&&el.closest('button,input')&&e.key==='Enter'&&get().tool==='none')return
  if(el instanceof HTMLInputElement&&/^(Arrow|Home|End)/.test(e.key))return
  const key=(e.ctrlKey?'Ctrl+':'')+(e.altKey?'Alt+':'')+(e.shiftKey?'Shift+':'')+(e.key.length===1?e.key.toLowerCase():e.key)

@@ -73,21 +73,30 @@ function Develop({a}:Photo){
  const missing=useUI(s=>!!d.colorLookID&&!s.state.colorLooks.some(l=>l.id===d.colorLookID))
  function tone(k:keyof typeof ranges & keyof typeof d){return {value:d[k]??0,reset:defaults[k]??0,range:ranges[k],change:(v:number,g?:string)=>adjust({[k]:v},g)}}
  const legacy=d.negativeConversionMethod!=='densityV1'
+ const status=useUI(s=>s.state.density[a.id])
+ const revision=roll.flatFieldProfile?.isEnabled?roll.flatFieldProfile.renderRevision:undefined
+ const stale=status?.staleReferences||[cal?.filmBase,cal?.maximumDensity,d.neutralWhiteBalance].some(ref=>ref&&ref.sourceFlatFieldRevision!==revision)
+ const base=cal?.filmBase&&!stale?'manual':status?.filmBaseOrigin
+ const max=cal?.maximumDensity&&!stale?'manual':status?.maximumSource
  return <div data-feature="inspector.develop">
  <Group title="conversion" extra={<Badge>{t(a.isConverted?'positive':'contact.negative')}</Badge>}>
  <div className={s.two}><Action primary={!a.isConverted} data-feature="edit.convert" label={t(a.isConverted?'reconvert':'edit.convert')}/>
  <Pick compact data-feature="inspector.develop.method" value={d.negativeConversionMethod??'adaptiveLegacy'} options={['densityV1','adaptiveLegacy'] as const} change={negativeConversionMethod=>adjust({negativeConversionMethod})}/></div>
  {a.isConverted&&!legacy&&<>
  <div className={s.two}><Action data-feature="inspector.develop.dmin" active={tool==='densityFilmBase'}/><Action data-feature="inspector.develop.dmax" active={tool==='densityMaximum'}/></div>
- <div className="row"><small data-feature="inspector.develop.origin" className="good">{t(cal?.filmBase?'manualBase':a.sourceAssetID?'rollBase':'edgeBase')}</small>
- <small className="end" data-feature="inspector.develop.range">{t(cal?.maximumDensity?'manualMax':'autoMax')} · ΔD {cal?.maximumDensity?Math.log10((cal.filmBase?.linearRGB.red??.78)/cal.maximumDensity.linearRGB.red).toFixed(2):'1.64'}</small></div>
+ {status&&<><div className="row"><small data-feature="inspector.develop.origin" className={base==='frameHighlight'?'warn':'good'}>{t('base.'+base)}</small>
+ <small className="end" data-feature="inspector.develop.range" title={'ΔD '+Object.values(status.densityRange).map(n=>n.toFixed(2)).join(' / ')}>{t('maximum.'+max)} · ΔD {cal?.maximumDensity&&!stale?Math.log10((cal.filmBase?.linearRGB.red??.78)/cal.maximumDensity.linearRGB.red).toFixed(2):status.densityRange.red.toFixed(2)}</small></div>
+ {base==='frameHighlight'&&<small data-feature="inspector.develop.estimate" className="warn">{t('inspector.develop.estimate')}</small>}
+ {status.legacyFallback&&<small data-feature="inspector.develop.fallback" className="warn">{t('inspector.develop.fallback')}</small>}
+ {stale&&<small data-feature="inspector.develop.stale" className="warn">{t('inspector.develop.stale')}</small>}
+ </>}
  {(cal?.filmBase||cal?.maximumDensity)&&<div className={s.two}>
  <B data-feature="inspector.develop.sync" onClick={()=>command({type:'syncDensity'})}/>
  <B data-feature="inspector.develop.auto" onClick={()=>adjust({densityCalibration:{...cal,filmBase:undefined,maximumDensity:undefined}})}/></div>}
  <Action data-feature="inspector.develop.chart" active={tool==='colorChecker'}/>
  {cal?.colorChart&&<>
  <small data-feature="inspector.develop.delta">ΔE {cal.colorChart.uncalibratedMeanDeltaE} → {cal.colorChart.meanDeltaE} · {t('maxDelta')} {cal.colorChart.maxDeltaE}</small>
- <Slider data-feature="inspector.develop.strength" value={cal.crosstalkStrength??1} reset={1} change={(v,g)=>adjust({densityCalibration:{...cal,crosstalkStrength:v}},g)}/>
+ <Slider data-feature="inspector.develop.strength" value={(cal.crosstalkStrength??1)*100} range={[0,100,1]} reset={100} change={(v,g)=>adjust({densityCalibration:{...cal,crosstalkStrength:v/100}},g)}/>
  <div className="wrap"><B data-feature="inspector.develop.apply" onClick={()=>command({type:'syncChart'})}/>
  <B data-feature="inspector.develop.clear" onClick={()=>adjust({densityCalibration:{filmBase:cal.filmBase,maximumDensity:cal.maximumDensity}})}/></div></>}
  </>}

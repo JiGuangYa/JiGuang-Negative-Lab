@@ -99,7 +99,21 @@ function Settings(){
 function Palette(){
  const [query,search]=useState(''),[index,select]=useState(0)
  const filtered=allCommands.filter(k=>can(k)&&t(k).toLowerCase().includes(query.toLowerCase()))
- function go(k:string){if(!k)return;close();execute(k)}
+ function go(k:string){
+  if(!k)return
+  close()
+  // Picker commands expose their choices through the appropriate inspector tab.
+  if(['contact.rating','contact.label','preset.choose','inspector.frame.ratio'].includes(k)){
+   ui({inspector:true,tab:k==='preset.choose'?'develop':k==='inspector.frame.ratio'?'frame':'info'})
+   requestAnimationFrame(()=>{
+    const key=k.replace('contact.','inspector.info.')
+    const el=document.querySelector<HTMLElement>('aside [data-feature="'+key+'"]')
+    el?.scrollIntoView({block:'nearest'});(el?.querySelector('button')??el)?.focus()
+   })
+   return
+  }
+  execute(k)
+ }
  return <Sheet title={t('palette')} close={close} onEnter={()=>go(filtered[index])}>
  <input autoFocus type="search" aria-label={t('palette')} placeholder={t('palette')} value={query} onChange={e=>{search(e.target.value);select(0)}} onKeyDown={e=>{
  if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();select(Math.min(filtered.length-1,Math.max(0,index+(e.key==='ArrowDown'?1:-1))))}
@@ -117,7 +131,7 @@ function Recover(){
  </Sheet>
 }
 function Restart(){
- const busy=!!useUI(s=>s.state.batch)||activeJobs()
+ const busy=useUI(s=>!!s.state.batch||activeJobs())
  return <Sheet title={t('update.restart')} close={close} footer={<><Cancel/><B primary disabled={busy} label={t('update.restart')} onClick={()=>{void client.invoke('host.restart',{}).catch(fail);close()}}/></>}><p>{t(busy?'update.restartBusy':'update.readyMessage')}</p></Sheet>
 }
 export function Sheets(){

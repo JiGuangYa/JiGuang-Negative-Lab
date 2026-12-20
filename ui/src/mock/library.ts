@@ -15,7 +15,7 @@ export function makeRoll(name:string,index:number,count:number,paths?:string[]):
   const filename=paths?.[i]?.split(/[\\/]/).pop()||['KAM','ALP','SIL','LAB'][index]+'_'+String(i+1).padStart(3,'0')+'.tif'
   const isConverted=!paths&&i%6!==4&&i%12!==6
   const wide=scene(filename)===7
-  return {id:id(),url:paths?.[i]||sourceFolder+filename,filename,importedAt:816000000-index*86400+i,capturedAt:815903040-index*86400+i*61,isFavorite:!paths&&i%6===0,rating:paths?0:[4,3,0,5,0,2][i%6],colorLabel:paths?0:[1,0,0,5,0,4][i%6],isEdited:isConverted,isConverted,rawEXIFOrientation:/\.(nef|cr3|arw|dng)$/i.test(filename)?6:1,adjustments:/\.(nef|cr3|arw|dng)$/i.test(filename)?{...defaults,rotationQuarterTurns:1}:defaults,filmAnalysis:isConverted?analysis():undefined,originalFileInfo:{width:wide?10800:5400,height:wide?1500:3600}}
+  return {id:id(),url:paths?.[i]||sourceFolder+filename,filename,importedAt:now()-index*4*86400-count+i,capturedAt:815903040-index*86400+i*61,isFavorite:!paths&&i%6===0,rating:paths?0:[4,3,0,5,0,2][i%6],colorLabel:paths?0:[1,0,0,5,0,4][i%6],isEdited:isConverted,isConverted,rawEXIFOrientation:/\.(nef|cr3|arw|dng)$/i.test(filename)?6:1,adjustments:/\.(nef|cr3|arw|dng)$/i.test(filename)?{...defaults,rotationQuarterTurns:1}:defaults,filmAnalysis:isConverted?analysis():undefined,originalFileInfo:{width:wide?10800:5400,height:wide?1500:3600}}
  })
  return {id:id(),name,sourceFolder,assets,createdAt:now(),filmStock:stocks[[2,7,8,0][index]],rawOrientationPolicy:'camera'}
 }
@@ -24,6 +24,13 @@ export function metadata(assets:FilmAsset[]):Record<string,ImageMetadata>{
 }
 
 export function look(name:string):ColorLook{return {id:id(),name,sourceFilename:name+'.cube',importedAt:now(),cube:{title:name,size:2,domainMin:rgb(0,0,0),domainMax:rgb(1,1,1),values:Array.from({length:8},(_,n)=>rgb((n&1)*.96+.04,((n>>1)&1)*.93,((n>>2)&1)*.9))}}}
+export function density(assets:FilmAsset[]):StudioState['density']{
+ return Object.fromEntries(assets.map((a,i)=>[a.id,{
+  filmBaseOrigin:i%8===1?'roll':i%8===2?'frameHighlight':'filmBorder',
+  maximumSource:i%8===3?'neutralHighlight':i%8===4?'limited':'automatic',
+  densityRange:rgb(1.64,1.48,1.39),legacyFallback:i%12===7
+ }]))
+}
 export function strips(assets:FilmAsset[]):StudioState['stripAnalyses']{
  return Object.fromEntries(assets.filter(a=>scene(a.filename)===7).map(a=>[a.id,{axis:'horizontal',frames:equalFrames(6),confidence:.94}]))
 }
@@ -36,7 +43,7 @@ export function makeLibrary(q:URLSearchParams):StudioState{
  }))
  const filmStripTemplates=[6,4,3].map((n):FilmStripTemplate=>({id:id(),version:1,name:(n===3?'120':'35 mm')+' · '+n,summary:'',axis:'horizontal',frames:equalFrames(n),isBuiltIn:true,createdAt:now(),updatedAt:now()}))
  if(first&&q.has('missingLUT'))first.adjustments={...defaults,colorLookID:id()}
- return {rolls,stripAnalyses:strips(assets),metadata:metadata(assets),missingOriginals:assets.length?[assets[8].id,assets.at(-1)!.id]:[],degraded:assets.length?{[assets[9].id]:t('heal.brush')}:{},selectedAssetID:first?.id,selectedAssetIDs:first?[first.id]:[],selectedRollID:rolls[0]?.id,selectedSection:'roll',searchText:'',sortOrder:'filenameAscending',libraryFilter:{minimumRating:0,favoritesOnly:false,developmentState:'any'},filteredAssets:[],counts:{},preferences:{appearance:q.get('theme')==='light'?'light':'dark',autoAdvance:false,previewQuality:'standard',showsFilmstrip:q.has('strip'),showHistogram:true},developmentPresets,filmStripTemplates,colorLooks:[look('Tungsten 80A'),look('Summer Print'),look('Bleach Bypass')],canUndo:false,canRedo:false,exportRecipe:recipe,exportDestinationFolder:'D:/JNL Exports',exportJobs:[],queuePaused:q.has('paused'),libraryFolderURL:'D:/JNL/Library',backupDate:818400000,protection:q.has('locked')?'locked':q.has('damaged')?'damaged':q.has('unsaved')?'saveFailed':undefined,backupWarning:q.has('warning'),update:q.has('update')?'ready':'idle',version:'0.24.0',availableVersion:'0.25.0'}
+ return {rolls,density:density(assets),stripAnalyses:strips(assets),metadata:metadata(assets),missingOriginals:assets.length?[assets[8].id,assets.at(-1)!.id]:[],degraded:assets.length?{[assets[9].id]:t('heal.brush')}:{},selectedAssetID:first?.id,selectedAssetIDs:first?[first.id]:[],selectedRollID:rolls[0]?.id,selectedSection:'roll',searchText:'',sortOrder:'filenameAscending',libraryFilter:{minimumRating:0,favoritesOnly:false,developmentState:'any'},filteredAssets:[],counts:{},preferences:{appearance:q.get('theme')==='light'?'light':'dark',autoAdvance:false,previewQuality:'standard',showsFilmstrip:q.has('strip'),showHistogram:true},developmentPresets,filmStripTemplates,colorLooks:[look('Tungsten 80A'),look('Summer Print'),look('Bleach Bypass')],canUndo:false,canRedo:false,exportRecipe:recipe,exportDestinationFolder:'D:/JNL Exports',exportJobs:[],queuePaused:q.has('paused'),libraryFolderURL:'D:/JNL/Library',backupDate:818400000,protection:q.has('locked')?'locked':q.has('damaged')?'damaged':q.has('unsaved')?'saveFailed':undefined,backupWarning:q.has('warning'),update:q.has('update')?'ready':'idle',version:'0.24.0',availableVersion:'0.25.0'}
 }
 
 export function paste(target:FilmAdjustments,source:FilmAdjustments,groups=standard):FilmAdjustments{
@@ -50,7 +57,7 @@ export function browse(s:StudioState){
  const counts:Record<string,number>={};const visible:FilmAsset[]=[]
  const missing=new Set(s.missingOriginals),filter=s.libraryFilter,text=s.searchText.trim().toLowerCase()
  for(const r of s.rolls)for(const a of r.assets){
-  const entries=a.trashedAt?['trash']:[r.id,'allPhotos',...(r===s.rolls[0]?['recentImports']:[]),...(a.isEdited?['recentlyEdited']:[]),...(a.isFavorite?['favorites']:[]),...(!a.isConverted?['unconverted']:[]),...(missing.has(a.id)?['missingOriginals']:[])]
+  const entries=a.trashedAt?['trash']:[r.id,'allPhotos',...(a.importedAt>=now()-7*86400?['recentImports']:[]),...(a.isEdited?['recentlyEdited']:[]),...(a.isFavorite?['favorites']:[]),...(!a.isConverted?['unconverted']:[]),...(missing.has(a.id)?['missingOriginals']:[])]
   for(const key of entries)counts[key]=(counts[key]||0)+1
   if(!entries.includes(s.selectedSection==='roll'?s.selectedRollID!:s.selectedSection))continue
   if(a.rating<filter.minimumRating||filter.favoritesOnly&&!a.isFavorite||filter.colorLabel!==undefined&&filter.colorLabel!==a.colorLabel||filter.developmentState!=='any'&&(filter.developmentState==='converted')!==a.isConverted)continue

@@ -86,9 +86,19 @@ function Photo({a}:{a:FilmAsset}){
   },180)
   return ()=>{clearTimeout(timer);cancel?.()}
  },[loading,view,a.adjustments,a.isConverted,original,px,py,flat,q])
+ // Reblurring every HUD group across a moving canvas is expensive on
+ // software compositors. Keep the rim and a stronger tint during motion.
+ const initial=useRef(true)
+ useLayoutEffect(()=>{
+  if(initial.current){initial.current=false;return}
+  const el=ref.current!
+  el.dataset.moving='true'
+  const idle=setTimeout(()=>delete el.dataset.moving,140)
+  return ()=>clearTimeout(idle)
+ },[view])
  const active=mode!=='none'
  const angle=original?0:d.straightenDegrees??0,v=original?0:d.keystoneVertical??0,k=original?0:d.keystoneHorizontal??0
- const geometry='perspective('+Math.max(px,py)*2+'px) rotateX('+(-v*24)+'deg) rotateY('+(k*24)+'deg) rotate('+angle+'deg)'
+ const geometry=angle||v||k?'translate(50%,50%) perspective('+Math.max(px,py)*2+'px) rotateX('+(-v*24)+'deg) rotateY('+(k*24)+'deg) rotate('+angle+'deg) translate(-50%,-50%)':''
  return <>
  <div className={s.viewport} ref={ref} data-feature="preview.pan" style={{cursor:active?'crosshair':view.z===1?'zoom-in':'grab'}}
  onDoubleClick={()=>mode==='crop'?ui({tool:'none'}):!active&&execute('preview.zoom')}
@@ -104,7 +114,7 @@ function Photo({a}:{a:FilmAsset}){
  <span className="floating" data-feature="preview.status">{loading?<span data-feature="preview.loading">{t('preview.loading')}</span>:t(original?'originalScan':a.isConverted?'positive':'contact.negative')} · {a.filename}</span>
  {degraded&&<span className="floating warn" data-feature="preview.degraded">{t('preview.degraded')} · {degraded}</span>}
  {active&&<div className="floating wrap">
- {mode==='crop'?<><Ratio a={a}/><Action data-feature="inspector.frame.orientation"/><Action data-feature="inspector.frame.clear"/></>:<span>{t('tool.'+mode)}</span>}
+ {mode==='crop'?<><span data-feature="canvas.dimensions">{Math.round(m.pixelWidth*crop.width)} × {Math.round(m.pixelHeight*crop.height)}</span><Ratio a={a}/><Action data-feature="inspector.frame.orientation"/><Action data-feature="inspector.frame.clear"/></>:<span>{t('tool.'+mode)}</span>}
  {mode==='colorChecker'&&<><B data-feature="inspector.develop.rotate" icon={<ArrowRotateClockwise20Regular/>} onClick={()=>setCorners([...corners.slice(1),corners[0]])}/><B data-feature="inspector.develop.calibrate" primary onClick={()=>{void command({type:'sample',mode,points:corners});ui({tool:'none'})}}/></>}
  <B onClick={()=>ui({tool:'none'})} label={t(['colorChecker','densityFilmBase','densityMaximum','neutralWhiteBalance','straightenLine'].includes(mode)?'cancel':'done')}/>
  </div>}
@@ -138,7 +148,7 @@ function Overlay({a,aperture:ap,corners,setCorners,aspect}:{a:FilmAsset;aperture
   else if(mode==='aperture')capture(e,v=>void command({type:'aperture',rect:resized(ap,key,v,start),group}))
  }
  function start(e:PointerEvent){
-  if(mode==='none')return
+  if(mode==='none'||e.button!==0)return
   const p=point(e)
   if(['densityFilmBase','densityMaximum','neutralWhiteBalance'].includes(mode)){
    if(mode==='neutralWhiteBalance'&&(p.x<ap.x||p.x>ap.x+ap.width||p.y<ap.y||p.y>ap.y+ap.height))return notice(t('inside'))

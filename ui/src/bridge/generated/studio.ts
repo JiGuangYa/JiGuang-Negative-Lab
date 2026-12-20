@@ -51,7 +51,15 @@ export type AssetSortOrder='filenameAscending'|'filenameDescending'|'importNewes
 export type LibrarySection='roll'|'allPhotos'|'recentImports'|'recentlyEdited'|'trash'|'favorites'|'unconverted'|'missingOriginals'
 export interface LibraryFilter{minimumRating:number;colorLabel?:number;favoritesOnly:boolean;developmentState:'any'|'converted'|'unconverted'}
 export type Preferences={appearance:'dark'|'light'|'system'|'contrast';autoAdvance:boolean;previewQuality:'standard'|'high'|'maximum';showsFilmstrip:boolean;showHistogram:boolean}
+export interface DensityStatus {
+ filmBaseOrigin:'manual'|'filmBorder'|'roll'|'frameHighlight'
+ maximumSource:'manual'|'automatic'|'neutralHighlight'|'limited'
+ densityRange:RGBValue
+ legacyFallback?:boolean
+ staleReferences?:boolean
+}
 export interface StudioState {
+ density:Record<UUID,DensityStatus>
  stripAnalyses:Record<UUID,{frames:FilmStripFrame[];axis:FilmStripTemplate['axis'];confidence:number}>
  rolls:FilmRoll[];missingOriginals:UUID[];degraded:Record<UUID,string>;metadata:Record<UUID,ImageMetadata>
  selectedAssetID?:UUID;selectedAssetIDs:UUID[];selectedRollID?:UUID;selectedSection:LibrarySection;searchText:string;libraryFilter:LibraryFilter;sortOrder:AssetSortOrder

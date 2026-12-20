@@ -103,3 +103,46 @@ test('axe desktop workspace and settings',async({page})=>{
  }
 })
 
+
+test('host bootstrap negotiates mock Studio, delivers file-open events and badge after paint',async({page})=>{
+ await page.addInitScript(()=>{
+  const bus=new EventTarget()
+  const sent:string[]=[]
+  const send=(data:unknown)=>bus.dispatchEvent(new MessageEvent('message',{data}))
+  Object.assign(window.chrome??(window.chrome={}),{webview:{
+   addEventListener:bus.addEventListener.bind(bus),
+   postMessage(m:{id:string;method:string;kind:string;event:string}){
+    sent.push(m.method??m.event)
+    if(m.kind==='request')send({v:1,kind:'response',id:m.id,ok:true,result:m.method==='studio.hello'?{capabilities:{studio:false}}:{}})
+    if(m.event==='ui.ready'&&document.querySelector('main')){
+     send({v:1,kind:'event',event:'host.themeChanged',payload:{dark:true,accent:'#8DD7DF'}})
+     send({v:1,kind:'event',event:'host.openRequested',payload:{paths:['Bridge.nef','Example.dng']}})
+    }
+   }
+  }})
+  Object.assign(window,{sent})
+ })
+ await page.goto('/')
+ await expect(feature(page,'preview.status')).toContainText('Bridge.nef')
+ expect(await page.evaluate(()=>Reflect.get(window,'sent'))).toEqual(expect.arrayContaining(['studio.hello','host.badge','ui.ready']))
+})
+test('palette, filter, relink and undo roll removal',async({page})=>{
+ await load(page,'lang=en')
+ await page.keyboard.press('Control+k')
+ const input=page.getByRole('dialog').getByRole('searchbox')
+ await input.fill('Color label')
+ await input.press('Enter')
+ await expect(page.getByRole('tab',{name:'Info'})).toHaveAttribute('aria-selected','true')
+ await click(page,'library.missing')
+ await click(page,'library.relink')
+ await feature(page,'library.roll').click({button:'right'})
+ await click(page,'library.remove')
+ await page.getByRole('dialog').getByRole('button',{name:'Confirm'}).click()
+ await expect(page.locator('[data-feature="library.roll"]')).toHaveCount(3)
+ await page.keyboard.press('Control+z')
+ await expect(page.locator('[data-feature="library.roll"]')).toHaveCount(4)
+ await click(page,'contact.filter')
+ await feature(page,'contact.min').selectOption('5')
+ await page.keyboard.press('Escape')
+ await expect(feature(page,'contact.filter')).toHaveAttribute('aria-pressed','true')
+})

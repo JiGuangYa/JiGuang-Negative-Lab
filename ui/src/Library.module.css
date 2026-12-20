@@ -7,6 +7,7 @@
 .entry{position:relative}
 .item{width:100%;display:flex;justify-content:flex-start;background:none;box-shadow:none;border:none;text-align:left;font-size:13px;height:38px;margin:1px 0;gap:10px}
 .item[aria-pressed=true]::before{content:"";position:absolute;left:0;width:3px;height:18px;border-radius:3px;background:var(--accent)}
+:global(:lang(en)) .item{gap:7px;padding:4px 6px}
 .item>svg{font-size:18px;color:var(--accent)}
 button.more{position:absolute;right:4px;top:5px;opacity:0;padding:3px;width:28px;background:var(--pane)}
 .entry:hover .more,.more:focus-visible{opacity:1}

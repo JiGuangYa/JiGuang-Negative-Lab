@@ -51,7 +51,7 @@
     "area": "shell",
     "titleZh": "任务栏计数",
     "titleEn": "Taskbar count",
-    "mac": "Sources/JNLApp/Views/AppShellView.swift#AppShellView",
+    "mac": "Sources/JNLApp/Services/LibraryStore/LibraryStore+ExportQueue.swift#updateDockBadge",
     "windows": "ui/src/Workspace.tsx#Toolbar",
     "windowsEquivalent": "Taskbar overlay for pending and failed jobs",
     "tests": [
@@ -108,7 +108,7 @@
     "area": "shell",
     "titleZh": "边栏",
     "titleEn": "Sidebar",
-    "mac": "Sources/JNLApp/JNLApp.swift#JiGuangNegativeLabApp",
+    "mac": "Sources/JNLApp/Views/AppShellView.swift#AppShellView",
     "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
       "ui/e2e/parity.spec.ts"
@@ -130,7 +130,7 @@
     "area": "shell",
     "titleZh": "胶片条",
     "titleEn": "Filmstrip",
-    "mac": "Sources/JNLApp/JNLApp.swift#JiGuangNegativeLabApp",
+    "mac": "Sources/JNLApp/Views/Components/BottomFilmstripView.swift#BottomFilmstripView",
     "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
       "ui/e2e/parity.spec.ts"
@@ -902,7 +902,7 @@
     "area": "edit",
     "titleZh": "撤销",
     "titleEn": "Undo",
-    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "mac": "Sources/JNLApp/Services/LibraryStore/LibraryStore+Undo.swift#LibraryStore",
     "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
       "ui/e2e/parity.spec.ts"
@@ -913,7 +913,7 @@
     "area": "edit",
     "titleZh": "重做",
     "titleEn": "Redo",
-    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "mac": "Sources/JNLApp/Services/LibraryStore/LibraryStore+Undo.swift#LibraryStore",
     "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
       "ui/e2e/parity.spec.ts"
@@ -1551,7 +1551,7 @@
     "area": "preset",
     "titleZh": "更新预设",
     "titleEn": "Update preset",
-    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "mac": "Sources/JNLApp/Services/LibraryStore/LibraryStore+Presets.swift#saveCurrentDevelopmentPresetWithPrompt",
     "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
@@ -3405,6 +3405,50 @@
     "titleEn": "Update failed",
     "mac": "Sources/JNLApp/Views/UpdateBanner.swift#UpdateBanner",
     "windows": "ui/src/Workspace.tsx#Notices",
+    "tests": [
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.develop.estimate",
+    "area": "inspector.develop",
+    "titleZh": "未找到片边，请点选 Dmin 或从同卷同步片基。",
+    "titleEn": "No border detected. Sample Dmin or sync a roll reference.",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Develop",
+    "tests": [
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.develop.fallback",
+    "area": "inspector.develop",
+    "titleZh": "动态范围不足，已回退兼容显影。",
+    "titleEn": "Insufficient density range. Using legacy development.",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Develop",
+    "tests": [
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.develop.stale",
+    "area": "inspector.develop",
+    "titleZh": "平场已改变，旧取样已暂停，请重新取样。",
+    "titleEn": "Flat field changed. Resample to restore suspended corrections.",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Develop",
+    "tests": [
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "canvas.dimensions",
+    "area": "canvas",
+    "titleZh": "裁剪尺寸",
+    "titleEn": "Crop dimensions",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]

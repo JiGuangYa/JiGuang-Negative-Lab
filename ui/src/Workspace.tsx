@@ -43,7 +43,7 @@ function Toolbar(){
  const failed=jobs.filter(j=>j.status==='failed').length,pending=jobs.filter(j=>['queued','running'].includes(j.status)).length
  useEffect(()=>{void client.invoke('host.badge',{count:protection==='locked'?0:pending,failed:protection==='locked'?0:failed}).catch(fail)},[pending,failed,protection])
  return <header className={s.title}>
- <div className="row"><img width="28" height="28" src="./icon.png" alt=""/><strong>{t('app')}</strong>
+ <div className="row" data-jnl-titlebar=""><img width="28" height="28" src="./icon.png" alt=""/><strong>{t('app')}</strong>
  <nav className="row" data-feature="shell.menu" aria-label={t('shell.menu')}>
  {Object.keys(menuGroups).map(name=><B className="ghost" key={name} active={name===menu?.name} label={t('menu.'+name)} onClick={e=>open({name,point:below(e.currentTarget)})}/>)}
  </nav><div className="grow"/>
