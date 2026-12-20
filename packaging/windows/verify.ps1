@@ -42,7 +42,11 @@ function Test-HostPackage($path, [switch]$Capture) {
     }
 }
 Test-HostPackage $portable
-Test-HostPackage $portable -Capture
+. "$PSScriptRoot/display.ps1"
+try {
+    [JNLTestDisplay]::Expand()
+    Test-HostPackage $portable -Capture
+} finally { [JNLTestDisplay]::Restore() }
 foreach ($scale in 100,150) {
     foreach ($name in 'window','webview') {
         $path = "$shots/$name-$scale.png"
@@ -51,6 +55,16 @@ foreach ($scale in 100,150) {
             Write-Host "$name $scale% $($picture.Width) x $($picture.Height)"
             if ($name -eq 'window' -and ($picture.Width -ne 1600 -or $picture.Height -ne 1000)) {
                 throw 'Unexpected window dimensions'
+            }
+            if ($name -eq 'window') {
+                # The CI fixture starts in dark mode. Catch an unpainted sheet
+                # behind the translucent toolbar past the virtual monitor edge.
+                $white = 0
+                foreach ($x in 1040..1260) {
+                    $pixel = $picture.GetPixel($x, 54)
+                    if ($pixel.R -gt 245 -and $pixel.G -gt 245 -and $pixel.B -gt 245) { $white++ }
+                }
+                if ($white -gt 200) { throw "Missing backdrop at $scale%" }
             }
             if ((Get-Item $path).Length -lt 12000) { throw "Empty capture $path" }
         } finally { $picture.Dispose() }
