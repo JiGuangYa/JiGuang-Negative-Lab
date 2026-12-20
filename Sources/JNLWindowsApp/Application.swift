@@ -129,7 +129,7 @@ final class WindowsHost {
                     jnl_pixel_response(request, $0.baseAddress, $0.count)
                 } ?? jnl_pixel_response(request, nil, 0)
                 try check(hr, "CreateWebResourceResponse")
-            case "capture100", "capture150": report[event] = text
+            case "caption", "capture100", "capture150": report[event] = text
             case "failure": report["error"] = text
             default: break
             }

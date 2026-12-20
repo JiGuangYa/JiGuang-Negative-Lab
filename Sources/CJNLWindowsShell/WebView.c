@@ -193,6 +193,32 @@ HANDLER(resource, ICoreWebView2WebResourceRequestedEventHandler,
     return hr;
 }
 
+// Query DWM's actual non-client layout. Remote sessions can accept backdrop
+// attributes while lacking a caption provider. In that case leave the entire
+// native frame intact, including keyboard system menu and maximize handling.
+static void configure_caption(void) {
+    HWND w = shell.hwnd;
+    DWORD policy = DWMNCRP_ENABLED;
+    DwmSetWindowAttribute(w, DWMWA_NCRENDERING_POLICY, &policy, sizeof(policy));
+    shell.overlay = TRUE;
+    UINT flags = SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER;
+    SetWindowPos(w, NULL, 0, 0, 0, 0, flags);
+    apply_theme();
+    DwmFlush();
+    RECT r;
+    GetWindowRect(w, &r);
+    UINT dpi = GetDpiForWindow(w);
+    LRESULT hit = 0;
+    LPARAM center = MAKELPARAM(r.right - MulDiv(76,dpi,96), r.top + MulDiv(18,dpi,96));
+    DwmDefWindowProc(w, WM_NCHITTEST, 0, center, &hit);
+    if (hit != HTMAXBUTTON) {
+        shell.overlay = FALSE;
+        SetWindowPos(w, NULL, 0, 0, 0, 0, flags);
+        apply_theme();
+    }
+    shell.notify(shell.context, "caption", shell.overlay ? L"DWM HTMAXBUTTON" : L"System caption", NULL);
+}
+
 static HRESULT configure_settings(void) {
     ICoreWebView2Settings *settings = NULL;
     CHECK(web->lpVtbl->get_Settings(web, &settings));
@@ -206,12 +232,7 @@ static HRESULT configure_settings(void) {
     ICoreWebView2Settings9 *regions = NULL;
     if (SUCCEEDED(hr) && container && SUCCEEDED(QUERY(settings, ICoreWebView2Settings9, regions))) {
         hr = regions->lpVtbl->put_IsNonClientRegionSupportEnabled(regions, TRUE);
-        if (SUCCEEDED(hr)) {
-            shell.overlay = TRUE;
-            SetWindowPos(shell.hwnd, NULL, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOACTIVATE |
-                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER);
-            apply_theme();
-        }
+        if (SUCCEEDED(hr)) configure_caption();
     }
     RELEASE(regions);
     RELEASE(keys);

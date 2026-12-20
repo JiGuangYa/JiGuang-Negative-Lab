@@ -106,7 +106,12 @@ HRESULT capture_window(LPCWSTR path, IStream *preview) {
         BOOL child = printed && has_detail(bits, width, client);
         LPCWSTR source = L"PrintWindow";
         if (!printed || !has_detail(bits, width, caption)) {
+            // WM_PRINT draws a full classic title even on an extended frame.
+            // Clip it to the actual non-client controls or it obscures menus.
+            int saved = SaveDC(dc);
+            IntersectClipRect(dc, caption.left, caption.top, caption.right, caption.bottom);
             SendMessageW(shell.hwnd, WM_PRINT, (WPARAM)dc, PRF_NONCLIENT);
+            RestoreDC(dc, saved);
             GdiFlush();
             source = L"WM_PRINT";
             if (!has_detail(bits, width, caption)) {

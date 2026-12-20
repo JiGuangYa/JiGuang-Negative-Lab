@@ -62,7 +62,7 @@ try {
     Compress-Archive "$stage/*" $archive -Force -CompressionLevel Fastest
     foreach ($file in $archive,"$assets/$base-Setup.exe") {
         $hash = (Get-FileHash $file).Hash.ToLowerInvariant()
-        "$hash *$([IO.Path]::GetFileName($file))" | Set-Content "$file.sha256" -Encoding ascii
+        "$hash *$([IO.Path]::GetFileName($file))`n" | Set-Content "$file.sha256" -Encoding ascii -NoNewline
         Write-Host "$file SHA-256 $hash"
     }
 } finally {

@@ -53,7 +53,7 @@ void apply_theme(void) {
         hr = DwmSetWindowAttribute(shell.hwnd, 1029, &useMaterial, sizeof(useMaterial));
     }
     BOOL mica = shell.integrated && useMaterial && SUCCEEDED(hr);
-    MARGINS margins = {mica ? -1 : 0};
+    MARGINS margins = mica ? (MARGINS){-1, -1, -1, -1} : (MARGINS){0};
     if (!mica && shell.overlay && !shell.fullscreen)
         margins.cyTopHeight = MulDiv(32, GetDpiForWindow(shell.hwnd), 96);
     if (FAILED(DwmExtendFrameIntoClientArea(shell.hwnd, &margins))) mica = FALSE;
