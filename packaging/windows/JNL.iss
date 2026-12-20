@@ -26,7 +26,6 @@ WizardSmallImageFile=Mark.bmp
 DisableWelcomePage=no
 ShowLanguageDialog=auto
 LanguageDetectionMethod=uilanguage
-SetupLogging=yes
 OutputDir={#GetEnv("JNL_INSTALL_OUT")}
 OutputBaseFilename=JiGuang-Negative-Lab-{#Version}-Windows-x64-Setup
 Compression=lzma2/fast
@@ -67,7 +66,13 @@ Name: "{userdesktop}\{#AppName}"; Filename: "{app}\{#Binary}"; WorkingDir: "{app
 
 [Run]
 Filename: "{app}\{#Binary}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+#ifdef JNL_INSTALLATION_PROBE
+; Compiled only in the isolated lifecycle diagnostic. Avoid starting a
+; production workspace, and record completion of the real child process.
+Filename: "{app}\{#Binary}"; Parameters: "--self-test"; Flags: waituntilterminated skipifnotsilent; Check: RestartRequested; AfterInstall: ProbeFinished
+#else
 Filename: "{app}\{#Binary}"; Flags: nowait skipifnotsilent; Check: RestartRequested
+#endif
 
 [Registry]
 Root: HKCU; Subkey: "Software\Classes\{#Product}"; ValueType: string; ValueData: "{#AppName}"; Flags: uninsdeletekey
@@ -86,6 +91,13 @@ begin
     'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Version)
     and (Version <> '') and (Version <> '0.0.0.0');
 end;
+
+#ifdef JNL_INSTALLATION_PROBE
+procedure ProbeFinished;
+begin
+  SaveStringToFile(ExpandConstant('{app}\relaunch.txt'), 'completed', False);
+end;
+#endif
 
 function RestartRequested: Boolean;
 begin

@@ -33,8 +33,11 @@ try {
     Copy-Item packaging/windows/jnl-bridge-test.html "$stage/ui"
     $runtime = (swiftc -print-target-info | ConvertFrom-Json).paths.runtimeLibraryPaths
     foreach ($path in $runtime) {
-        if (Test-Path $path) { Copy-Item "$path/*.dll" $stage -Force }
+        # Swift 6.4 also lists the compiler bin directory. Do not bundle
+        # SourceKit, LLDB, clang or build tools with an end-user install.
+        if (Test-Path "$path/swiftCore.dll") { Copy-Item "$path/*.dll" $stage -Force }
     }
+    if (!(Test-Path "$stage/swiftCore.dll")) { throw 'Missing Swift runtime' }
     $hashes = Get-ChildItem "$stage/*.dll" | Sort-Object Name | ForEach-Object {
         "$((Get-FileHash $_.FullName).Hash.ToLowerInvariant()) *$($_.Name)"
     }

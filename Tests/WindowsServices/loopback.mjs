@@ -35,9 +35,20 @@ await once(server, 'listening')
 try {
   for (mode of ['bad-sha', 'bad-signature', 'tamper', action]) {
     interrupted = resumed = false
+    let active
+    if (mode === 'install') {
+      active = spawn(installed, ['--self-test'], { windowsHide: true, stdio: 'ignore' })
+      await once(active, 'spawn')
+    }
     const child = spawn(probe, [String(server.address().port), key, installed, build, work, mode],
       { stdio: 'inherit', windowsHide: true })
     const [code] = await once(child, 'exit')
+    if (active) {
+      if (active.exitCode !== null) throw Error('Earlier app exited before installer launch')
+      const [oldCode] = await once(active, 'exit')
+      if (oldCode !== 0) throw Error('Earlier app failed to close')
+      console.log('Old app was running at update launch and shut down cleanly')
+    }
     if (code !== 0 || !resumed) throw Error('Update ' + mode + ' failed, exit=' + code + ' resumed=' + resumed)
     console.log('Loopback', mode, 'passed with HTTP 206 resume')
   }
