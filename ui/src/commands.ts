@@ -12,8 +12,8 @@ import {
   tool,
   fail,
   notice,
-} from "./store";
-import { t } from "./i18n";
+} from './store'
+import { t } from './i18n'
 import type {
   StudioCommand,
   FilmAsset,
@@ -21,626 +21,565 @@ import type {
   FrameCrop,
   CropAspectPreset,
   RadialLocalAdjustment,
-} from "./bridge/generated/studio";
-import { ratios, frame, shortcutSpecs } from "./bridge/generated/spec";
-import { clamp } from "./design/Controls";
+} from './bridge/generated/studio'
+import { ratios, frame, shortcutSpecs } from './bridge/generated/spec'
+import { clamp } from './design/Controls'
 // Studio owns the key catalogue. Keep only the Windows presentation names,
 // keyboard aliases and the binding between command IDs and view actions here.
 const features: Record<string, string> = {
-  importPhotos: "shell.import",
-  exportSelection: "export.setup",
-  exportQueue: "queue.show",
-  copy: "edit.copy",
-  paste: "edit.paste",
-  selectivePaste: "edit.selective",
-  sidebar: "shell.sidebar",
-  inspector: "shell.inspector",
-  filmstrip: "shell.filmstrip",
-  actualPixels: "preview.detail",
-  histogram: "shell.histogram",
-  selectAll: "contact.all",
-  deselect: "contact.clear",
-  reveal: "contact.reveal",
-  convert: "edit.convert",
-  neutralBalance: "inspector.local.sample",
-  addMask: "inspector.local.add",
-  savePreset: "preset.save",
-  batch: "edit.batch",
-  cancelBatch: "edit.cancel",
-  compare: "preview.compare",
-  rotateLeft: "preview.hud.rotate-left",
-  rotateRight: "preview.hud.rotate-right",
-  level: "inspector.frame.line",
-  shortcuts: "shell.help",
-  settings: "shell.settings",
-  undo: "edit.undo",
-  redo: "edit.redo",
-  previous: "preview.hud.previous",
-  next: "preview.hud.next",
-  first: "first",
-  last: "last",
-  favorite: "contact.favorite",
-  zoom: "preview.zoom",
-  crop: "inspector.frame.crop",
-  heal: "heal.brush",
-  cropOrientation: "inspector.frame.orientation",
-  brushSmaller: "smaller",
-  brushLarger: "larger",
-  trash: "contact.trash",
-  removeSpot: "heal.delete",
-  finishEditing: "edit.finish",
-  split: "inspector.frame.split",
-  reset: "edit.reset",
-  restore: "contact.restore",
-  exportPreset: "preset.export",
-  importPresets: "preset.import",
-  deletePreset: "preset.delete",
-  renamePreset: "preset.rename",
-  reanalyze: "inspector.frame.reanalyze",
-  editAperture: "inspector.frame.manual",
-  automaticAperture: "inspector.frame.auto",
-  flip: "preview.hud.flip",
-  emptyTrash: "library.empty",
-};
-const commandIDs = new Map(
-  Object.entries(features).map(([id, feature]) => [feature, id]),
-);
+  importPhotos: 'shell.import',
+  exportSelection: 'export.setup',
+  exportQueue: 'queue.show',
+  copy: 'edit.copy',
+  paste: 'edit.paste',
+  selectivePaste: 'edit.selective',
+  sidebar: 'shell.sidebar',
+  inspector: 'shell.inspector',
+  filmstrip: 'shell.filmstrip',
+  actualPixels: 'preview.detail',
+  histogram: 'shell.histogram',
+  selectAll: 'contact.all',
+  deselect: 'contact.clear',
+  reveal: 'contact.reveal',
+  convert: 'edit.convert',
+  neutralBalance: 'inspector.local.sample',
+  addMask: 'inspector.local.add',
+  savePreset: 'preset.save',
+  batch: 'edit.batch',
+  cancelBatch: 'edit.cancel',
+  compare: 'preview.compare',
+  rotateLeft: 'preview.hud.rotate-left',
+  rotateRight: 'preview.hud.rotate-right',
+  level: 'inspector.frame.line',
+  shortcuts: 'shell.help',
+  settings: 'shell.settings',
+  undo: 'edit.undo',
+  redo: 'edit.redo',
+  previous: 'preview.hud.previous',
+  next: 'preview.hud.next',
+  first: 'first',
+  last: 'last',
+  favorite: 'contact.favorite',
+  zoom: 'preview.zoom',
+  crop: 'inspector.frame.crop',
+  heal: 'heal.brush',
+  cropOrientation: 'inspector.frame.orientation',
+  brushSmaller: 'smaller',
+  brushLarger: 'larger',
+  trash: 'contact.trash',
+  removeSpot: 'heal.delete',
+  finishEditing: 'edit.finish',
+  split: 'inspector.frame.split',
+  reset: 'edit.reset',
+  restore: 'contact.restore',
+  exportPreset: 'preset.export',
+  importPresets: 'preset.import',
+  deletePreset: 'preset.delete',
+  renamePreset: 'preset.rename',
+  reanalyze: 'inspector.frame.reanalyze',
+  editAperture: 'inspector.frame.manual',
+  automaticAperture: 'inspector.frame.auto',
+  flip: 'preview.hud.flip',
+  emptyTrash: 'library.empty',
+}
+const commandIDs = new Map(Object.entries(features).map(([id, feature]) => [feature, id]))
 const keyNames: Record<string, string> = {
-  left: "ArrowLeft",
-  right: "ArrowRight",
-  home: "Home",
-  end: "End",
-  escape: "Escape",
-  return: "Enter",
-  delete: "Delete",
-};
-export const shortcuts: Record<string, string> = {};
+  left: 'ArrowLeft',
+  right: 'ArrowRight',
+  home: 'Home',
+  end: 'End',
+  escape: 'Escape',
+  return: 'Enter',
+  delete: 'Delete',
+}
+export const shortcuts: Record<string, string> = {}
 for (const { key, modifiers, id } of shortcutSpecs) {
   const chord =
-    (modifiers & 1 ? "Ctrl+" : "") +
-    (modifiers & 12 ? "Alt+" : "") +
-    (modifiers & 2 ? "Shift+" : "") +
-    (keyNames[key] ?? key);
-  const name = id.startsWith("rate.")
-    ? "rating" + id.slice(5)
-    : id.startsWith("label.")
-      ? "label" + id.slice(6)
-      : modifiers & 2 && ["previous", "next", "first", "last"].includes(id)
-        ? id + "Range"
-        : features[id];
-  if (!name) throw Error("No action for " + id);
-  shortcuts[chord] = name;
+    (modifiers & 1 ? 'Ctrl+' : '') +
+    (modifiers & 12 ? 'Alt+' : '') +
+    (modifiers & 2 ? 'Shift+' : '') +
+    (keyNames[key] ?? key)
+  const name = id.startsWith('rate.')
+    ? 'rating' + id.slice(5)
+    : id.startsWith('label.')
+      ? 'label' + id.slice(6)
+      : modifiers & 2 && ['previous', 'next', 'first', 'last'].includes(id)
+        ? id + 'Range'
+        : features[id]
+  if (!name) throw Error('No action for ' + id)
+  shortcuts[chord] = name
 }
 Object.assign(shortcuts, {
-  "Ctrl+k": "palette",
-  "Ctrl+y": "edit.redo",
+  'Ctrl+k': 'palette',
+  'Ctrl+y': 'edit.redo',
   Backspace: shortcuts.Delete,
-  "Ctrl+Backspace": shortcuts["Ctrl+Delete"],
-});
+  'Ctrl+Backspace': shortcuts['Ctrl+Delete'],
+})
 export const menuGroups: Record<string, string[]> = {
-  file: [
-    "shell.import",
-    "export.setup",
-    "queue.show",
-    "protection.recover",
-    "shell.settings",
-  ],
+  file: ['shell.import', 'export.setup', 'queue.show', 'protection.recover', 'shell.settings'],
   edit: [
-    "edit.undo",
-    "edit.redo",
-    "edit.copy",
-    "edit.paste",
-    "edit.selective",
-    "contact.all",
-    "contact.clear",
+    'edit.undo',
+    'edit.redo',
+    'edit.copy',
+    'edit.paste',
+    'edit.selective',
+    'contact.all',
+    'contact.clear',
   ],
   view: [
-    "shell.sidebar",
-    "shell.inspector",
-    "shell.filmstrip",
-    "shell.histogram",
-    "preview.detail",
-    "preview.zoom",
-    "preview.compare",
+    'shell.sidebar',
+    'shell.inspector',
+    'shell.filmstrip',
+    'shell.histogram',
+    'preview.detail',
+    'preview.zoom',
+    'preview.compare',
   ],
   photo: [
-    "preview.hud.previous",
-    "preview.hud.next",
-    "contact.rating",
-    "contact.label",
-    "contact.favorite",
-    "inspector.frame.split",
-    "contact.reveal",
-    "contact.trash",
-    "contact.restore",
-    "library.empty",
+    'preview.hud.previous',
+    'preview.hud.next',
+    'contact.rating',
+    'contact.label',
+    'contact.favorite',
+    'inspector.frame.split',
+    'contact.reveal',
+    'contact.trash',
+    'contact.restore',
+    'library.empty',
   ],
   develop: [
-    "edit.convert",
-    "edit.reset",
-    "edit.batch",
-    "edit.cancel",
-    "inspector.local.sample",
-    "inspector.local.add",
-    "heal.brush",
-    "heal.detect",
-    "edit.finish",
-    "preset.choose",
-    "preset.save",
-    "preset.import",
-    "preset.export",
-    "preset.rename",
-    "preset.delete",
-    "inspector.frame.reanalyze",
-    "inspector.frame.bounds",
-    "inspector.frame.manual",
-    "inspector.frame.auto",
-    "preview.hud.rotate-left",
-    "preview.hud.rotate-right",
-    "preview.hud.flip",
-    "inspector.frame.line",
-    "inspector.frame.reset",
-    "inspector.frame.crop",
-    "inspector.frame.ratio",
-    "inspector.frame.clear",
-    "inspector.develop.chart",
+    'edit.convert',
+    'edit.reset',
+    'edit.batch',
+    'edit.cancel',
+    'inspector.local.sample',
+    'inspector.local.add',
+    'heal.brush',
+    'heal.detect',
+    'edit.finish',
+    'preset.choose',
+    'preset.save',
+    'preset.import',
+    'preset.export',
+    'preset.rename',
+    'preset.delete',
+    'inspector.frame.reanalyze',
+    'inspector.frame.bounds',
+    'inspector.frame.manual',
+    'inspector.frame.auto',
+    'preview.hud.rotate-left',
+    'preview.hud.rotate-right',
+    'preview.hud.flip',
+    'inspector.frame.line',
+    'inspector.frame.reset',
+    'inspector.frame.crop',
+    'inspector.frame.ratio',
+    'inspector.frame.clear',
+    'inspector.develop.chart',
   ],
-  help: ["shell.help", "settings.library", "update.check", "shell.about"],
-};
-export const allCommands = Object.values(menuGroups).flat();
+  help: ['shell.help', 'settings.library', 'update.check', 'shell.about'],
+}
+export const allCommands = Object.values(menuGroups).flat()
 export const keyTitle = (name: string) =>
   name
-    .split("+")
-    .map((k) => (k.length === 1 ? k.toUpperCase() : t("key." + k)))
-    .join("+");
+    .split('+')
+    .map((k) => (k.length === 1 ? k.toUpperCase() : t('key.' + k)))
+    .join('+')
 export function shortcut(e: KeyboardEvent) {
-  if (e.defaultPrevented || e.isComposing || e.metaKey) return;
-  const el = e.target;
+  if (e.defaultPrevented || e.isComposing || e.metaKey) return
+  const el = e.target
   if (
     el instanceof HTMLElement &&
-    el.closest(
-      "textarea,input:not([type=range],[type=checkbox]),[contenteditable=true],dialog",
-    )
+    el.closest('textarea,input:not([type=range],[type=checkbox]),[contenteditable=true],dialog')
   )
-    return;
-  if (el instanceof HTMLSelectElement && (!e.ctrlKey || e.key === "ArrowDown"))
-    return;
-  if (
-    el instanceof HTMLElement &&
-    el.closest("button,input") &&
-    e.key === "Enter" &&
-    get().tool === "none"
-  )
-    return;
-  if (el instanceof HTMLInputElement && /^(Arrow|Home|End)/.test(e.key)) return;
+    return
+  if (el instanceof HTMLSelectElement && (!e.ctrlKey || e.key === 'ArrowDown')) return
+  if (el instanceof HTMLElement && el.closest('button,input') && e.key === 'Enter' && get().tool === 'none')
+    return
+  if (el instanceof HTMLInputElement && /^(Arrow|Home|End)/.test(e.key)) return
   const key =
-    (e.ctrlKey ? "Ctrl+" : "") +
-    (e.altKey ? "Alt+" : "") +
-    (e.shiftKey ? "Shift+" : "") +
-    (e.key.length === 1 ? e.key.toLowerCase() : e.key);
-  const name = shortcuts[key];
-  if (e.repeat && !key.includes("Arrow") && !["[", "]"].includes(key)) return;
+    (e.ctrlKey ? 'Ctrl+' : '') +
+    (e.altKey ? 'Alt+' : '') +
+    (e.shiftKey ? 'Shift+' : '') +
+    (e.key.length === 1 ? e.key.toLowerCase() : e.key)
+  const name = shortcuts[key]
+  if (e.repeat && !key.includes('Arrow') && !['[', ']'].includes(key)) return
   if (
-    (name === "inspector.frame.orientation" && get().tool !== "crop") ||
-    (["smaller", "larger"].includes(name) && get().tool !== "healSpots")
+    (name === 'inspector.frame.orientation' && get().tool !== 'crop') ||
+    (['smaller', 'larger'].includes(name) && get().tool !== 'healSpots')
   )
-    return;
-  if (name === "contact.trash" && get().tool === "healSpots")
-    return e.ctrlKey ? undefined : "heal.delete";
-  return name;
+    return
+  if (name === 'contact.trash' && get().tool === 'healSpots') return e.ctrlKey ? undefined : 'heal.delete'
+  return name
 }
 export function mark(
-  value: Partial<Pick<FilmAsset, "rating" | "colorLabel" | "isFavorite">>,
+  value: Partial<Pick<FilmAsset, 'rating' | 'colorLabel' | 'isFavorite'>>,
   advance = false,
 ) {
-  void command({ type: "mark", value, advance });
+  void command({ type: 'mark', value, advance })
 }
-export const activeJobs = () =>
-  get().state.exportJobs.some((j) => ["queued", "running"].includes(j.status));
+export const activeJobs = () => get().state.exportJobs.some((j) => ['queued', 'running'].includes(j.status))
 export function exportSetup(assets?: FilmAsset[]) {
-  const s = get();
-  const input =
-    assets ?? s.state.selectedAssetIDs.map((id) => s.assets.get(id)!);
+  const s = get()
+  const input = assets ?? s.state.selectedAssetIDs.map((id) => s.assets.get(id)!)
   const ids = input
-    .filter(
-      (a) =>
-        a.isConverted &&
-        !a.trashedAt &&
-        !s.state.missingOriginals.includes(a.id),
-    )
-    .map((a) => a.id);
-  if (!ids.length) return notice(t("noExport"));
-  if (input.length !== ids.length)
-    notice(t("skipped", input.length - ids.length));
-  ui({ sheet: "export", exportIDs: ids });
+    .filter((a) => a.isConverted && !a.trashedAt && !s.state.missingOriginals.includes(a.id))
+    .map((a) => a.id)
+  if (!ids.length) return notice(t('noExport'))
+  if (input.length !== ids.length) notice(t('skipped', input.length - ids.length))
+  ui({ sheet: 'export', exportIDs: ids })
 }
 export function can(name: string) {
   const s = get(),
     state = s.state,
     a = current(s),
     busy = !!state.batch,
-    trash = state.selectedSection === "trash",
-    editable = !!a && !busy && !trash && !state.missingOriginals.includes(a.id);
-  const id = commandIDs.get(name);
+    trash = state.selectedSection === 'trash',
+    editable = !!a && !busy && !trash && !state.missingOriginals.includes(a.id)
+  const id = commandIDs.get(name)
   // Spatial tools and their Enter/Delete routing belong to the active canvas.
   if (
     state.enabledCommands &&
     id &&
-    ![
-      "finishEditing",
-      "removeSpot",
-      "cropOrientation",
-      "brushSmaller",
-      "brushLarger",
-    ].includes(id) &&
+    !['finishEditing', 'removeSpot', 'cropOrientation', 'brushSmaller', 'brushLarger'].includes(id) &&
     !state.enabledCommands.includes(id)
   )
-    return false;
+    return false
   const custom = state.developmentPresets.some(
     (p) => p.id === state.activeDevelopmentPresetID && !p.isBuiltIn,
-  );
-  if (
-    name.startsWith("rating") ||
-    name.startsWith("label") ||
-    ["contact.rating", "contact.label", "contact.favorite"].includes(name)
   )
-    return !!a && !trash;
+  if (
+    name.startsWith('rating') ||
+    name.startsWith('label') ||
+    ['contact.rating', 'contact.label', 'contact.favorite'].includes(name)
+  )
+    return !!a && !trash
   switch (name) {
-    case "edit.undo":
-      return state.canUndo && !busy;
-    case "edit.redo":
-      return state.canRedo && !busy;
-    case "contact.all":
-      return !!state.filteredAssets.length;
-    case "contact.clear":
-    case "preview.compare":
-    case "contact.reveal":
-    case "preview.zoom":
-    case "preview.detail":
-      return !!a;
-    case "edit.copy":
-      return !!a && !trash;
-    case "edit.paste":
-    case "edit.selective":
-      return !!state.adjustmentClipboard && editable;
-    case "edit.cancel":
-      return busy;
-    case "edit.finish":
-      return s.tool !== "none";
-    case "edit.batch":
-      return !busy && !trash && state.filteredAssets.length > 0;
-    case "contact.restore":
-      return !!a && trash;
-    case "library.empty":
-      return !!state.counts.trash;
-    case "contact.trash":
-      return !!a && !trash && !busy && s.tool === "none";
-    case "protection.recover":
-      return ["readonly", "damaged"].includes(state.protection ?? "");
-    case "update.check":
-      return state.update !== "checking";
-    case "shell.import":
-    case "preset.import":
-      return !busy;
-    case "export.setup":
+    case 'edit.undo':
+      return state.canUndo && !busy
+    case 'edit.redo':
+      return state.canRedo && !busy
+    case 'contact.all':
+      return !!state.filteredAssets.length
+    case 'contact.clear':
+    case 'preview.compare':
+    case 'contact.reveal':
+    case 'preview.zoom':
+    case 'preview.detail':
+      return !!a
+    case 'edit.copy':
+      return !!a && !trash
+    case 'edit.paste':
+    case 'edit.selective':
+      return !!state.adjustmentClipboard && editable
+    case 'edit.cancel':
+      return busy
+    case 'edit.finish':
+      return s.tool !== 'none'
+    case 'edit.batch':
+      return !busy && !trash && state.filteredAssets.length > 0
+    case 'contact.restore':
+      return !!a && trash
+    case 'library.empty':
+      return !!state.counts.trash
+    case 'contact.trash':
+      return !!a && !trash && !busy && s.tool === 'none'
+    case 'protection.recover':
+      return ['readonly', 'damaged'].includes(state.protection ?? '')
+    case 'update.check':
+      return state.update !== 'checking'
+    case 'shell.import':
+    case 'preset.import':
+      return !busy
+    case 'export.setup':
       return (
         !!a &&
         !trash &&
         !busy &&
-        state.protection !== "locked" &&
+        state.protection !== 'locked' &&
         state.selectedAssetIDs.some(
-          (id) =>
-            s.assets.get(id)?.isConverted &&
-            !state.missingOriginals.includes(id),
+          (id) => s.assets.get(id)?.isConverted && !state.missingOriginals.includes(id),
         )
-      );
-    case "preset.rename":
-    case "preset.delete":
-    case "preset.update":
-      return custom && !busy;
-    case "preset.export":
-      return !!state.activeDevelopmentPresetID && !busy;
-    case "preview.hud.previous":
-      return state.filteredAssets.indexOf(a?.id ?? "") > 0;
-    case "preview.hud.next":
-      return (
-        state.filteredAssets.indexOf(a?.id ?? "") <
-        state.filteredAssets.length - 1
-      );
-    case "inspector.frame.split":
-      return editable && !a?.sourceAssetID;
-    case "inspector.local.add":
-      return (
-        editable &&
-        !!a?.isConverted &&
-        (a.adjustments.localAdjustments?.length ?? 0) < 8
-      );
-    case "inspector.frame.clear":
-    case "inspector.frame.orientation":
-    case "inspector.local.sample":
-    case "inspector.develop.chart":
-    case "inspector.frame.crop":
-    case "inspector.frame.ratio":
-    case "inspector.frame.bounds":
-    case "inspector.frame.manual":
-    case "inspector.frame.auto":
-    case "inspector.frame.reanalyze":
-      return editable && !!a?.isConverted;
+      )
+    case 'preset.rename':
+    case 'preset.delete':
+    case 'preset.update':
+      return custom && !busy
+    case 'preset.export':
+      return !!state.activeDevelopmentPresetID && !busy
+    case 'preview.hud.previous':
+      return state.filteredAssets.indexOf(a?.id ?? '') > 0
+    case 'preview.hud.next':
+      return state.filteredAssets.indexOf(a?.id ?? '') < state.filteredAssets.length - 1
+    case 'inspector.frame.split':
+      return editable && !a?.sourceAssetID
+    case 'inspector.local.add':
+      return editable && !!a?.isConverted && (a.adjustments.localAdjustments?.length ?? 0) < 8
+    case 'inspector.frame.clear':
+    case 'inspector.frame.orientation':
+    case 'inspector.local.sample':
+    case 'inspector.develop.chart':
+    case 'inspector.frame.crop':
+    case 'inspector.frame.ratio':
+    case 'inspector.frame.bounds':
+    case 'inspector.frame.manual':
+    case 'inspector.frame.auto':
+    case 'inspector.frame.reanalyze':
+      return editable && !!a?.isConverted
     default:
-      return (
-        !/^(inspector|edit|preset|heal|preview.hud)\./.test(name) || editable
-      );
+      return !/^(inspector|edit|preset|heal|preview.hud)\./.test(name) || editable
   }
 }
 export function pick(
-  kind: "import" | "folder" | "flat" | "preset" | "cube",
+  kind: 'import' | 'folder' | 'flat' | 'preset' | 'cube',
   fn: (path: string, paths: string[]) => void,
 ) {
   void client
-    .invoke("host.pick", { kind })
+    .invoke('host.pick', { kind })
     .then((paths) => {
-      if (paths.length) fn(paths[0], paths);
+      if (paths.length) fn(paths[0], paths)
     })
-    .catch(fail);
+    .catch(fail)
 }
 export function reveal(url: string) {
-  void client.invoke("host.reveal", { url }).catch(fail);
+  void client.invoke('host.reveal', { url }).catch(fail)
 }
 export function rollAction(name: string, r: FilmRoll) {
-  const update = (
-    action: Extract<StudioCommand, { type: "roll" }>["action"],
-    value?: string,
-  ) => command({ type: "roll", id: r.id, action, value });
+  const update = (action: Extract<StudioCommand, { type: 'roll' }>['action'], value?: string) =>
+    command({ type: 'roll', id: r.id, action, value })
   switch (name) {
-    case "library.add":
-      pick("import", (_, paths) =>
-        command({ type: "import", paths, rollID: r.id }),
-      );
-      break;
-    case "library.batch":
-      void command({ type: "batch", rollID: r.id });
-      break;
-    case "library.export":
-      exportSetup(r.assets);
-      break;
-    case "library.rename":
-      studioPrompt(t(name), (v) => update("rename", v), undefined, r.name);
-      break;
-    case "library.relink":
-      pick("folder", (v) => update("relink", v));
-      break;
-    case "library.folder": {
-      const folder = r.sourceFolder ?? r.assets[0]?.url;
-      if (folder) reveal(folder);
-      break;
+    case 'library.add':
+      pick('import', (_, paths) => command({ type: 'import', paths, rollID: r.id }))
+      break
+    case 'library.batch':
+      void command({ type: 'batch', rollID: r.id })
+      break
+    case 'library.export':
+      exportSetup(r.assets)
+      break
+    case 'library.rename':
+      studioPrompt(t(name), (v) => update('rename', v), undefined, r.name)
+      break
+    case 'library.relink':
+      pick('folder', (v) => update('relink', v))
+      break
+    case 'library.folder': {
+      const folder = r.sourceFolder ?? r.assets[0]?.url
+      if (folder) reveal(folder)
+      break
     }
-    case "library.remove":
-      studioPrompt(t(name), () => update("remove"), t("removeRoll", r.name));
-      break;
-    case "inspector.frame.flat":
-    case "inspector.frame.replace":
-      pick("flat", (v) => update("flat", v));
-      break;
-    case "inspector.frame.remove":
-      studioPrompt(t(name), () => update("clear"), t("safe"));
-      break;
+    case 'library.remove':
+      studioPrompt(t(name), () => update('remove'), t('removeRoll', r.name))
+      break
+    case 'inspector.frame.flat':
+    case 'inspector.frame.replace':
+      pick('flat', (v) => update('flat', v))
+      break
+    case 'inspector.frame.remove':
+      studioPrompt(t(name), () => update('clear'), t('safe'))
+      break
   }
 }
-export function cropFor(
-  a: FilmAsset,
-  aspect: CropAspectPreset,
-  portrait = false,
-): FrameCrop {
-  const ap =
-      a.filmAnalysis?.manualAperture ?? a.filmAnalysis?.aperture ?? frame,
-    m = get().state.metadata[a.id];
-  const source = (m.pixelWidth * ap.width) / (m.pixelHeight * ap.height);
-  let ratio = ratios[aspect] || source;
-  if (portrait !== !!((a.adjustments.rotationQuarterTurns ?? 0) % 2))
-    ratio = 1 / ratio;
-  const width = aspect === "free" ? 1 : Math.min(1, ratio / source),
-    height = aspect === "free" ? 1 : Math.min(1, source / ratio);
+export function cropFor(a: FilmAsset, aspect: CropAspectPreset, portrait = false): FrameCrop {
+  const ap = a.filmAnalysis?.manualAperture ?? a.filmAnalysis?.aperture ?? frame,
+    m = get().state.metadata[a.id]
+  const source = (m.pixelWidth * ap.width) / (m.pixelHeight * ap.height)
+  let ratio = ratios[aspect] || source
+  if (portrait !== !!((a.adjustments.rotationQuarterTurns ?? 0) % 2)) ratio = 1 / ratio
+  const width = aspect === 'free' ? 1 : Math.min(1, ratio / source),
+    height = aspect === 'free' ? 1 : Math.min(1, source / ratio)
   return {
     aspect,
-    orientation: portrait ? "portrait" : "landscape",
+    orientation: portrait ? 'portrait' : 'landscape',
     rect: { x: (1 - width) / 2, y: (1 - height) / 2, width, height },
-  };
+  }
 }
 export function execute(name: string, keyboard = false) {
-  if (!can(name)) return;
+  if (!can(name)) return
   const s = get(),
     state = s.state,
     a = current(s)!,
     d = a?.adjustments,
     ids = state.filteredAssets,
-    index = ids.indexOf(state.selectedAssetID ?? "");
-  const preset = state.developmentPresets.find(
-    (p) => p.id === state.activeDevelopmentPresetID,
-  );
+    index = ids.indexOf(state.selectedAssetID ?? '')
+  const preset = state.developmentPresets.find((p) => p.id === state.activeDevelopmentPresetID)
   const simple = (
     type:
-      | "convert"
-      | "undo"
-      | "redo"
-      | "copy"
-      | "empty"
-      | "restore"
-      | "reset"
-      | "trash"
-      | "rotateLeft"
-      | "rotateRight"
-      | "flip"
-      | "cancelBatch"
-      | "checkUpdates"
-      | "reanalyze",
-  ) => void command({ type });
-  if (/^rating\d/.test(name)) return mark({ rating: +name.at(-1)! }, keyboard);
+      | 'convert'
+      | 'undo'
+      | 'redo'
+      | 'copy'
+      | 'empty'
+      | 'restore'
+      | 'reset'
+      | 'trash'
+      | 'rotateLeft'
+      | 'rotateRight'
+      | 'flip'
+      | 'cancelBatch'
+      | 'checkUpdates'
+      | 'reanalyze',
+  ) => void command({ type })
+  if (/^rating\d/.test(name)) return mark({ rating: +name.at(-1)! }, keyboard)
   if (/^label\d/.test(name))
-    return mark(
-      { colorLabel: Number(name.at(-1)) === a.colorLabel ? 0 : +name.at(-1)! },
-      keyboard,
-    );
+    return mark({ colorLabel: Number(name.at(-1)) === a.colorLabel ? 0 : +name.at(-1)! }, keyboard)
   if (
     [
-      "preview.hud.previous",
-      "preview.hud.next",
-      "previousRange",
-      "nextRange",
-      "first",
-      "last",
-      "firstRange",
-      "lastRange",
+      'preview.hud.previous',
+      'preview.hud.next',
+      'previousRange',
+      'nextRange',
+      'first',
+      'last',
+      'firstRange',
+      'lastRange',
     ].includes(name)
   ) {
-    const i = name.startsWith("first")
+    const i = name.startsWith('first')
       ? 0
-      : name.startsWith("last")
+      : name.startsWith('last')
         ? ids.length - 1
-        : index + (name.includes("previous") ? -1 : 1);
+        : index + (name.includes('previous') ? -1 : 1)
     if (ids[i])
       void command({
-        type: "select",
+        type: 'select',
         id: ids[i],
-        mode: name.endsWith("Range") ? "range" : "single",
-      });
-    return;
+        mode: name.endsWith('Range') ? 'range' : 'single',
+      })
+    return
   }
   switch (name) {
-    case "shell.import":
-      return pick("import", (_, paths) => command({ type: "import", paths }));
-    case "shell.sidebar":
-      return ui({ sidebar: !s.sidebar });
-    case "shell.inspector":
-      return ui({ inspector: !s.inspector });
-    case "shell.histogram":
+    case 'shell.import':
+      return pick('import', (_, paths) => command({ type: 'import', paths }))
+    case 'shell.sidebar':
+      return ui({ sidebar: !s.sidebar })
+    case 'shell.inspector':
+      return ui({ inspector: !s.inspector })
+    case 'shell.histogram':
       return void command({
-        type: "preferences",
+        type: 'preferences',
         values: { showHistogram: !state.preferences.showHistogram },
-      });
-    case "shell.filmstrip":
+      })
+    case 'shell.filmstrip':
       return void command({
-        type: "preferences",
+        type: 'preferences',
         values: { showsFilmstrip: !state.preferences.showsFilmstrip },
-      });
-    case "shell.settings":
-      return sheet("settings");
-    case "shell.help":
-      return sheet("help");
-    case "shell.about":
-      return sheet("about");
-    case "settings.library":
-      return reveal(state.libraryFolderURL);
-    case "palette":
-      return sheet("palette");
-    case "update.check":
-      return simple("checkUpdates");
-    case "protection.recover":
-      return sheet("recover");
-    case "contact.all":
-      return void command({ type: "select", mode: "all" });
-    case "contact.clear":
-      return void command({ type: "select" });
-    case "contact.reveal":
-      return reveal(a.url);
-    case "contact.favorite":
+      })
+    case 'shell.settings':
+      return sheet('settings')
+    case 'shell.help':
+      return sheet('help')
+    case 'shell.about':
+      return sheet('about')
+    case 'settings.library':
+      return reveal(state.libraryFolderURL)
+    case 'palette':
+      return sheet('palette')
+    case 'update.check':
+      return simple('checkUpdates')
+    case 'protection.recover':
+      return sheet('recover')
+    case 'contact.all':
+      return void command({ type: 'select', mode: 'all' })
+    case 'contact.clear':
+      return void command({ type: 'select' })
+    case 'contact.reveal':
+      return reveal(a.url)
+    case 'contact.favorite':
       return mark(
         {
-          isFavorite: !state.selectedAssetIDs.every(
-            (id) => s.assets.get(id)?.isFavorite,
-          ),
+          isFavorite: !state.selectedAssetIDs.every((id) => s.assets.get(id)?.isFavorite),
         },
         keyboard,
-      );
-    case "contact.trash":
-      return simple("trash");
-    case "contact.restore":
-      return simple("restore");
-    case "library.empty":
-      return studioPrompt(t(name), () => simple("empty"), t("safe"));
-    case "library.relink":
-      return rollAction(name, currentRoll(s)!);
-    case "edit.finish":
-      return ui({ tool: "none" });
-    case "edit.undo":
-      return simple("undo");
-    case "edit.redo":
-      return simple("redo");
-    case "edit.convert":
-      ui({ compare: false });
-      return simple("convert");
-    case "edit.reset":
-      ui({ tool: "none", compare: false });
-      return simple("reset");
-    case "edit.batch":
-      return void command({ type: "batch" });
-    case "edit.cancel":
-      return simple("cancelBatch");
-    case "edit.copy":
-      return simple("copy");
-    case "edit.paste":
-      ui({ compare: false, tool: "none" });
-      return void command({ type: "paste", groups: state.pasteGroups });
-    case "edit.selective":
-      return sheet("selective");
-    case "export.setup":
-      return exportSetup();
-    case "queue.show":
-      return sheet("queue");
-    case "preview.hud.rotate-left":
-      return simple("rotateLeft");
-    case "preview.hud.rotate-right":
-      return simple("rotateRight");
-    case "preview.hud.flip":
-      return simple("flip");
-    case "preview.compare":
-      return ui({ compare: !s.compare, tool: "none" });
-    case "preview.zoom":
-      return ui({ zoomRequest: { type: "toggle" } });
-    case "preview.detail":
-      return ui({ zoomRequest: { type: "actual" } });
-    case "preset.save":
+      )
+    case 'contact.trash':
+      return simple('trash')
+    case 'contact.restore':
+      return simple('restore')
+    case 'library.empty':
+      return studioPrompt(t(name), () => simple('empty'), t('safe'))
+    case 'library.relink':
+      return rollAction(name, currentRoll(s)!)
+    case 'edit.finish':
+      return ui({ tool: 'none' })
+    case 'edit.undo':
+      return simple('undo')
+    case 'edit.redo':
+      return simple('redo')
+    case 'edit.convert':
+      ui({ compare: false })
+      return simple('convert')
+    case 'edit.reset':
+      ui({ tool: 'none', compare: false })
+      return simple('reset')
+    case 'edit.batch':
+      return void command({ type: 'batch' })
+    case 'edit.cancel':
+      return simple('cancelBatch')
+    case 'edit.copy':
+      return simple('copy')
+    case 'edit.paste':
+      ui({ compare: false, tool: 'none' })
+      return void command({ type: 'paste', groups: state.pasteGroups })
+    case 'edit.selective':
+      return sheet('selective')
+    case 'export.setup':
+      return exportSetup()
+    case 'queue.show':
+      return sheet('queue')
+    case 'preview.hud.rotate-left':
+      return simple('rotateLeft')
+    case 'preview.hud.rotate-right':
+      return simple('rotateRight')
+    case 'preview.hud.flip':
+      return simple('flip')
+    case 'preview.compare':
+      return ui({ compare: !s.compare, tool: 'none' })
+    case 'preview.zoom':
+      return ui({ zoomRequest: { type: 'toggle' } })
+    case 'preview.detail':
+      return ui({ zoomRequest: { type: 'actual' } })
+    case 'preset.save':
       return studioPrompt(
         t(name),
-        (v) => command({ type: "preset", action: "save", name: v }),
-        t("presetHint"),
-        "",
-      );
-    case "preset.export":
-      return void command({ type: "preset", action: "export", id: preset?.id });
-    case "preset.import":
-      return pick("preset", (v) =>
-        command({ type: "preset", action: "import", name: v }),
-      );
-    case "preset.rename":
+        (v) => command({ type: 'preset', action: 'save', name: v }),
+        t('presetHint'),
+        '',
+      )
+    case 'preset.export':
+      return void command({ type: 'preset', action: 'export', id: preset?.id })
+    case 'preset.import':
+      return pick('preset', (v) => command({ type: 'preset', action: 'import', name: v }))
+    case 'preset.rename':
       return studioPrompt(
         t(name),
         (v) =>
           command({
-            type: "preset",
-            action: "rename",
+            type: 'preset',
+            action: 'rename',
             id: preset?.id,
             name: v,
           }),
         undefined,
         preset?.name,
-      );
-    case "preset.update":
-    case "preset.delete":
-      return (name === "preset.update" ? confirmAction : studioPrompt)(
+      )
+    case 'preset.update':
+    case 'preset.delete':
+      return (name === 'preset.update' ? confirmAction : studioPrompt)(
         t(name),
         () =>
           command({
-            type: "preset",
-            action: name === "preset.update" ? "update" : "delete",
+            type: 'preset',
+            action: name === 'preset.update' ? 'update' : 'delete',
             id: preset?.id,
           }),
         preset?.name,
-      );
-    case "inspector.local.add": {
-      const items = d.localAdjustments ?? [];
+      )
+    case 'inspector.local.add': {
+      const items = d.localAdjustments ?? []
       const mask: RadialLocalAdjustment = {
         id: crypto.randomUUID().toUpperCase(),
-        name: t("mask", items.length + 1),
+        name: t('mask', items.length + 1),
         isEnabled: true,
         mask: {
           center: { x: 0.5, y: 0.5 },
@@ -654,80 +593,70 @@ export function execute(name: string, keyboard = false) {
           saturation: 0,
           temperature: 0,
           tint: 0,
-          exposureModel: "linearV1",
+          exposureModel: 'linearV1',
         },
-      };
-      adjust({ localAdjustments: [...items, mask] });
+      }
+      adjust({ localAdjustments: [...items, mask] })
       return ui({
-        tool: "radialMask",
+        tool: 'radialMask',
         mask: mask.id,
-        tab: "local",
+        tab: 'local',
         inspector: true,
         compare: false,
-      });
+      })
     }
-    case "inspector.local.sample":
-      return tool("neutralWhiteBalance", "local");
-    case "inspector.develop.dmin":
-      return tool("densityFilmBase", "develop");
-    case "inspector.develop.dmax":
-      return tool("densityMaximum", "develop");
-    case "inspector.develop.chart":
-      return tool("colorChecker", "develop");
-    case "inspector.frame.manual":
-      return tool("aperture", "frame");
-    case "inspector.frame.auto":
-      return void command({ type: "aperture" });
-    case "inspector.frame.bounds":
-      return ui({ overlay: !s.overlay });
-    case "inspector.frame.reanalyze":
-      return simple("reanalyze");
-    case "inspector.frame.crop":
-      return tool("crop", "frame");
-    case "inspector.frame.clear":
-      return adjust({ crop: undefined });
-    case "inspector.frame.orientation":
+    case 'inspector.local.sample':
+      return tool('neutralWhiteBalance', 'local')
+    case 'inspector.develop.dmin':
+      return tool('densityFilmBase', 'develop')
+    case 'inspector.develop.dmax':
+      return tool('densityMaximum', 'develop')
+    case 'inspector.develop.chart':
+      return tool('colorChecker', 'develop')
+    case 'inspector.frame.manual':
+      return tool('aperture', 'frame')
+    case 'inspector.frame.auto':
+      return void command({ type: 'aperture' })
+    case 'inspector.frame.bounds':
+      return ui({ overlay: !s.overlay })
+    case 'inspector.frame.reanalyze':
+      return simple('reanalyze')
+    case 'inspector.frame.crop':
+      return tool('crop', 'frame')
+    case 'inspector.frame.clear':
+      return adjust({ crop: undefined })
+    case 'inspector.frame.orientation':
       return adjust({
-        crop: cropFor(
-          a,
-          d.crop?.aspect ?? "original",
-          d.crop?.orientation !== "portrait",
-        ),
-      });
-    case "inspector.frame.line":
-      return tool("straightenLine", "frame");
-    case "inspector.frame.reset":
+        crop: cropFor(a, d.crop?.aspect ?? 'original', d.crop?.orientation !== 'portrait'),
+      })
+    case 'inspector.frame.line':
+      return tool('straightenLine', 'frame')
+    case 'inspector.frame.reset':
       return adjust({
         straightenDegrees: 0,
         keystoneHorizontal: 0,
         keystoneVertical: 0,
-      });
-    case "inspector.frame.split":
-      return state.enabledCommands
-        ? void command({ type: "analyzeStrip" })
-        : sheet("split");
-    case "heal.brush":
-      return tool("healSpots", "local");
-    case "heal.detect":
-    case "heal.infrared":
+      })
+    case 'inspector.frame.split':
+      return state.enabledCommands ? void command({ type: 'analyzeStrip' }) : sheet('split')
+    case 'heal.brush':
+      return tool('healSpots', 'local')
+    case 'heal.detect':
+    case 'heal.infrared':
       ui({
-        tool: "healSpots",
-        tab: "local",
+        tool: 'healSpots',
+        tab: 'local',
         inspector: true,
         compare: false,
         spot: undefined,
-      });
-      return void command({ type: "detect", sensitivity: s.sensitivity });
-    case "heal.delete":
-      return adjust({ healSpots: d.healSpots?.filter((h) => h.id !== s.spot) });
-    case "smaller":
-    case "larger":
+      })
+      return void command({ type: 'detect', sensitivity: s.sensitivity })
+    case 'heal.delete':
+      return adjust({ healSpots: d.healSpots?.filter((h) => h.id !== s.spot) })
+    case 'smaller':
+    case 'larger':
       return ui({
-        brush: clamp(
-          s.brush * (name === "larger" ? 1.2 : 1 / 1.2),
-          0.001,
-          0.08,
-        ),
-      });
+        brush: clamp(s.brush * (name === 'larger' ? 1.2 : 1 / 1.2), 0.001, 0.08),
+      })
   }
 }
