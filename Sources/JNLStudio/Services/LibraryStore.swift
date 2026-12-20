@@ -331,6 +331,8 @@ package final class LibraryStore {
     @ObservationIgnored private var detailPreviewLongEdge: CGFloat = 0
 
     @ObservationIgnored private var previewTask: Task<Void, Never>?
+    private enum PreviewDelay { case edit, search }
+    @ObservationIgnored private var pendingPreviewDelay: PreviewDelay?
     /// On-demand clients can request both pixels and the companion tile
     /// after showingError has already been consumed. Keep the failure only
     /// for this render generation so neither request retries a broken scan.
@@ -460,7 +462,13 @@ package final class LibraryStore {
 
     /// A transport can await the store's existing render instead of duplicating
     /// development, analysis and thumbnail generation for the same edit.
-    package func awaitPreview() async {
+    package func awaitPreview(settlingEdit: Bool = false) async {
+        // A full canvas request after a gesture is an explicit end to the
+        // quiet period. Only replace a sleeping edit, never an active render
+        // or the search delay that prevents decoding a RAW on each keystroke.
+        if settlingEdit, !Task.isCancelled, pendingPreviewDelay == .edit {
+            enqueuePreview()
+        }
         while let task = previewTask, !Task.isCancelled { await task.value }
     }
 
@@ -1616,7 +1624,7 @@ package final class LibraryStore {
     /// Reserve the slot synchronously, including during an edit debounce.
     @discardableResult
     private func enqueuePreview(
-        forceAnalysis: Bool = false, delay: Duration? = nil, refreshingDetail: Bool = false,
+        forceAnalysis: Bool = false, delay: PreviewDelay? = nil, refreshingDetail: Bool = false,
         caller: StaticString = #function
     ) -> Task<Void, Never> {
         if previewTask != nil { PreviewTrace.record("cancel \(previewGeneration)") }
@@ -1624,14 +1632,21 @@ package final class LibraryStore {
         reportedPreviewFailure = nil
         previewGeneration &+= 1
         let generation = previewGeneration
-        PreviewTrace.record("enqueue \(generation) \(caller) delay=\(delay ?? .zero)")
+        pendingPreviewDelay = delay
+        let duration: Duration? = switch delay {
+        case .edit: previewDebounce
+        case .search: .milliseconds(220)
+        case nil: nil
+        }
+        PreviewTrace.record("enqueue \(generation) \(caller) delay=\(duration ?? .zero)")
         let task = Task { [weak self] in
-            if let delay {
+            if let duration {
                 PreviewTrace.record("sleep \(generation)")
-                try? await Task.sleep(for: delay)
+                try? await Task.sleep(for: duration)
                 PreviewTrace.record("wake \(generation) cancelled=\(Task.isCancelled)")
             }
             guard let self, generation == previewGeneration else { return }
+            pendingPreviewDelay = nil
             PreviewTrace.record("start \(generation)")
             defer {
                 PreviewTrace.record("end \(generation) cancelled=\(Task.isCancelled)")
@@ -1937,7 +1952,7 @@ package final class LibraryStore {
     package func schedulePreviewRender(caller: StaticString = #function) {
         pendingThumbnailID = selectedAssetID
         saveLibrary()
-        enqueuePreview(delay: previewDebounce, caller: caller)
+        enqueuePreview(delay: .edit, caller: caller)
     }
 
     package func cacheThumbnail(_ image: StudioImage, for asset: FilmAsset, fallback: Bool = false) {
@@ -2074,7 +2089,7 @@ package final class LibraryStore {
         isShowingOriginal = false
         syncActiveDevelopmentPreset()
         // Debounced: typing in the search field must not decode a RAW per key.
-        enqueuePreview(delay: .milliseconds(220))
+        enqueuePreview(delay: .search)
     }
 
     package func refreshEditedSelection(message: StudioMessage) {
@@ -2130,6 +2145,7 @@ package final class LibraryStore {
         previewGeneration &+= 1
         previewTask?.cancel()
         previewTask = nil
+        pendingPreviewDelay = nil
         isRendering = false
     }
 
