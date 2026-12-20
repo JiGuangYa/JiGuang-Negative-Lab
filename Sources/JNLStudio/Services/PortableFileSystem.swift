@@ -548,7 +548,7 @@ struct ExportFile {
         guard (try? FileIdentity(file, rejectReparsePoint: true)) != nil,
               ReadFile(file, &bytes, DWORD(marker.count + 1), &count, nil),
               count == marker.count, bytes.prefix(marker.count).elementsEqual(marker) else { return }
-        var disposition = FILE_DISPOSITION_INFO(DeleteFile: 1)
+        var disposition = FILE_DISPOSITION_INFO(DeleteFileA: 1)
         _ = SetFileInformationByHandle(file, FileDispositionInfo, &disposition, DWORD(MemoryLayout<FILE_DISPOSITION_INFO>.size))
         #else
         var info = stat()

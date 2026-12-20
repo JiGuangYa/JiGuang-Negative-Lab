@@ -53,6 +53,13 @@ struct AppShellView: View {
         .navigationSplitViewStyle(.balanced)
         .searchable(text: $store.searchText, placement: .toolbar, prompt: "搜索文件名、胶卷或型号")
         .background(WindowReader(window: $hostWindow))
+        .onChange(of: hostWindow) { _, window in
+            // Stage Manager may report only its miniature to an external
+            // window enumerator. Let isolated QA capture this window by ID.
+            if JNLApplicationDelegate.isBackgroundDiagnostic, let window {
+                NSLog("JNL background window %d", window.windowNumber)
+            }
+        }
         .modifier(LibraryKeyboardShortcuts(window: hostWindow))
         .onAppear { store.undoManager = undoManager }
         .onChange(of: undoManager) { _, manager in store.undoManager = manager }
