@@ -48,5 +48,11 @@ SOFTWARE.
 - Windows UI build tools only. [Node.js 23.11.1](https://nodejs.org/dist/v23.11.1/)
   (MIT and included notices), win-x64 zip SHA-256
   `d22640060e1911efaede4ecc5820f94b613bc196868289cd34f56d46e4709b71`.
-  [pnpm 10.28.2](https://www.npmjs.com/package/pnpm/v/10.28.2) (MIT), npm tarball SHA-256
-  `afa99b0b4b3d11c1dad2b472f9318ae2c78673829749ded527f89f09071479a7`.
+  [pnpm 10.15.1](https://www.npmjs.com/package/pnpm/v/10.15.1) (MIT), npm tarball SHA-256
+  `8c53af02ae3ec1fb0ae75377f8d4d6217c2d7cbe6f03c16350cabf7493de6eff`.
+- [Swift 6.3.2](https://www.swift.org/install/windows/) (Apache 2.0 with Runtime
+  Library Exception), Windows x64 toolchain installer SHA-256
+  `f5158308a937c0e9cbaa538993f7c2e46bd77ce56f271659f7a0629e6037092e`.
+- [Microsoft WebView2 Evergreen bootstrapper](https://developer.microsoft.com/microsoft-edge/webview2/)
+  1.3.329.19 (Microsoft Software License Terms, CI only), SHA-256
+  `8d44f412d5e751fa5b8c894c4454897f575a9be2872d6a50a50df41bf9639309`.
