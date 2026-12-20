@@ -1,4 +1,11 @@
 #pragma once
+// VS 18.7's STL sets a Clang 22 minimum. Both Windows Swift toolchains
+// (6.3 and 6.4) bundle Clang 21. Only this private adapter uses the STL,
+// limited to C++14 containers, RAII and arithmetic. No STL type crosses
+// the C boundary. Keep the compatibility opt-in local to this header.
+#if defined(__clang__) && __clang_major__ == 21
+#define _ALLOW_COMPILER_AND_STL_VERSION_MISMATCH
+#endif
 #define NOMINMAX
 #include <windows.h>
 #include <wincodec.h>

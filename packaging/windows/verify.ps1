@@ -88,6 +88,11 @@ if (!(Test-Path "$installed/$executable") -or !(Test-Path $command) -or
     throw 'Per-user upgrade or registration failed'
 }
 Test-HostPackage $installed
+Write-Host 'Verifying loopback feed, interrupted downloads and signature rejection'
+$bin = swift build -c release --show-bin-path
+node "$PSScriptRoot/../../Tests/WindowsServices/loopback.mjs" $installer "$bin/jnl-update-check.exe" `
+    "$installed/$executable" 1 "$env:RUNNER_TEMP/feed-probe" stage
+if ($LASTEXITCODE) { throw 'Loopback updater failed' }
 Invoke-SetupTest "$installed/unins000.exe"
 if ((Test-Path "$installed/$executable") -or (Test-Path $command)) { throw 'Uninstall failed' }
 

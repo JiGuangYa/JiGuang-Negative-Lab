@@ -33,7 +33,12 @@ const server = createServer((request, response) => {
 server.listen(0, '127.0.0.1')
 await once(server, 'listening')
 try {
-  for (mode of ['bad-sha', 'bad-signature', 'tamper', action]) {
+  // On CI the installed and staged PE versions match, so restartToUpdate
+  // correctly takes the already-superseded path. Test pre-launch tamper
+  // rejection during the two-version console lifecycle instead.
+  const cases = ['bad-sha', 'bad-signature']
+  if (action === 'install') cases.push('tamper')
+  for (mode of [...cases, action]) {
     interrupted = resumed = false
     let active
     if (mode === 'install') {
