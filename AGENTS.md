@@ -56,7 +56,8 @@ nice -n 10 swift build && nice -n 10 swift test
 node scripts/check-parity.mjs --strict
 ```
 
-Windows (PowerShell 7): `packaging/windows/resources.ps1`, `swift build`, `swift test`,
+Windows (PowerShell 7): `packaging/windows/codecs.ps1`, `packaging/windows/resources.ps1`,
+`swift build`, `swift test`,
 `swift build -c release`, `packaging/windows/package.ps1`, `packaging/windows/verify.ps1`.
 The `JNL Windows` workflow runs all of this on every push and pull request.
 
