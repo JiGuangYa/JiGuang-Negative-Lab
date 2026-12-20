@@ -53,6 +53,17 @@ Only in isolated test mode does `JNL_E2E_PICKERS` supply a FIFO per dialog
 kind, for example `{"import":[["C:\\fixtures\\scan.bmp"]],"folder":[["C:\\out"]]}`.
 An empty answer array for one call simulates cancellation.
 
+On macOS, run the entire suite with
+`JNL_FEATURE_COVERAGE=1 pnpm exec playwright test -c e2e-real/playwright.config.ts`
+to check that every inventory ID reaches the DOM during a passing workflow.
+This measures reachability. The individual tests check behavior and files.
+Two devhost cases explicitly request isolated providers via `JNL_E2E_PROVIDER`.
+The infrared case pairs an ImageIO scan with a generated channel. The update
+case exercises the shared controller with an offline manifest and a three-byte
+archive, recording installation and restart requests as files. Neither
+provider is linked into a shipping app. Real scanner and installer integration
+must also be checked with the Windows platform codecs and updater.
+
 Set `JNL_LATENCY=1` on the physical Windows workstation to include the 24 MP
 exposure-drag test. It measures from the input timestamp through canvas upload,
 the next animation frame and the following animation frame as a proxy for a

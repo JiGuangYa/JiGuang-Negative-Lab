@@ -10,6 +10,8 @@ final class DevHost {
     let root: URL
     let environment: [String: String]
     let defaults: UserDefaults
+    let offlineUpdates: OfflineUpdates?
+    let infraredPlane: URL?
     var pickers: [String: [[String]]]
     var pendingFiles: [String]
     var peer: NWConnection?
@@ -21,7 +23,12 @@ final class DevHost {
             return self?.pick("savePreset").map { URL(fileURLWithPath: $0) } ?? []
         }, reveal: { _ in }, open: { _ in }, badge: { _ in }, attention: { })
     lazy var bridge = StudioBridge(platform: platform, version: environment["JNL_VERSION"] ?? "dev",
-        makeEngine: { PortableEngine(decoder: ImageIODecoder(), encoder: CompositeEncoder(jpeg: compressJPEG)) },
+        updater: offlineUpdates?.controller(),
+        installOnQuit: { [offlineUpdates] in offlineUpdates?.installOnQuit($0) },
+        makeEngine: { [infraredPlane] in
+            PortableEngine(decoder: ImageIODecoder(infraredPlane: infraredPlane),
+                           encoder: CompositeEncoder(jpeg: compressJPEG))
+        },
         post: { [weak self] in self?.send($0) }, pixels: { [weak self] request, pixels in
             let header: [String: Any] = [
                 "v": bridgeVersion, "kind": "pixels", "bufferId": UUID().uuidString,
@@ -41,6 +48,15 @@ final class DevHost {
         environment = env
         root = FileManager.default.temporaryDirectory.appendingPathComponent("jnl-dev-" + UUID().uuidString)
         defaults = UserDefaults(suiteName: env["JNL_DEFAULTS_SUITE"] ?? root.lastPathComponent)!
+        if env["JNL_E2E"] == "1", env["JNL_DEFAULTS_SUITE"]?.isEmpty == false,
+           let library = env["JNL_LIBRARY_PATH"], !library.isEmpty {
+            let directory = URL(fileURLWithPath: library).deletingLastPathComponent()
+            offlineUpdates = env["JNL_E2E_PROVIDER"] == "updates" ? OfflineUpdates(directory: directory) : nil
+            infraredPlane = env["JNL_E2E_PROVIDER"] == "infrared" ? directory.appendingPathComponent("test.ir") : nil
+        } else {
+            offlineUpdates = nil
+            infraredPlane = nil
+        }
         if env["JNL_E2E"] == "1", let answers = env["JNL_E2E_PICKERS"] {
             pickers = try JSONDecoder().decode([String: [[String]]].self, from: Data(answers.utf8))
         } else { pickers = [:] }

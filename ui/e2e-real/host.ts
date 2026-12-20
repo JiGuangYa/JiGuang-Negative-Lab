@@ -1,4 +1,4 @@
-import { chromium, expect, type Browser, type Page } from '@playwright/test'
+import { chromium, expect, test, type Browser, type Page } from '@playwright/test'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { createServer } from 'node:net'
@@ -10,6 +10,11 @@ import { click, feature } from '../e2e/helpers'
 
 export const windows = process.platform === 'win32'
 export const project = resolve('..')
+declare global {
+  interface Window {
+    observedFeatures: Set<string>
+  }
+}
 export function sandbox() {
   const root = mkdtempSync(join(process.env.JNL_TEST_ROOT || tmpdir(), 'jnl-real-'))
   mkdirSync(join(root, 'exports'))
@@ -62,6 +67,7 @@ export async function run(
   imports: string[][],
   body: (page: Page) => Promise<void>,
   files: string[] = [],
+  provider?: 'infrared' | 'updates',
 ) {
   const port = await freePort()
   const executable = join(
@@ -80,6 +86,7 @@ export async function run(
       JNL_EXPORT_DESTINATION_PATH: join(root, 'exports'),
       JNL_DEFAULTS_SUITE: 'jnl.real.' + root.split('jnl-real-').at(-1),
       JNL_E2E: '1',
+      JNL_E2E_PROVIDER: provider,
       JNL_E2E_PORT: String(port),
       JNL_E2E_PICKERS: JSON.stringify({
         import: imports,
@@ -125,6 +132,32 @@ export async function run(
     }
     page.setDefaultTimeout(10000)
     page.on('pageerror', (error) => errors.push(error.stack ?? error.message))
+    // Observe even a transient busy state during a fast local export.
+    const coverage = !windows && process.env.JNL_FEATURE_COVERAGE === '1'
+    if (coverage || provider === 'updates') {
+      await page.addInitScript(() => {
+        const seen = (window.observedFeatures = new Set<string>())
+        const visit = (el: Element) => {
+          const feature = el.getAttribute('data-feature')
+          if (feature) seen.add(feature)
+        }
+        new MutationObserver((changes) => {
+          for (const change of changes) {
+            if (change.type === 'attributes' && change.target instanceof Element) visit(change.target)
+            for (const el of change.addedNodes) {
+              if (!(el instanceof Element)) continue
+              visit(el)
+              el.querySelectorAll('[data-feature]').forEach(visit)
+            }
+          }
+        }).observe(document, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          attributeFilter: ['data-feature'],
+        })
+      })
+    }
     if (!windows) await page.goto('http://127.0.0.1:4297/?port=' + port)
     await expect(feature(page, 'workspace.search')).toBeVisible()
     // The first paint can precede installation of workspace shortcuts.
@@ -132,6 +165,13 @@ export async function run(
     await expect(page.locator('html')).toHaveAttribute('data-mode', /.+/)
     if (windows) await expect(page.locator('html')).toHaveAttribute('data-motion', /^(on|off)$/)
     await body(page)
+    if (coverage) {
+      const features = await page.evaluate(() => [...window.observedFeatures])
+      await test.info().attach('features', {
+        body: JSON.stringify(features),
+        contentType: 'application/json',
+      })
+    }
     expect(errors).toEqual([])
     await expect(page.getByRole('alert')).toHaveCount(0)
     await feature(page, 'shell.menu').getByRole('button').first().click()

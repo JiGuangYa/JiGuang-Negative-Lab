@@ -7,6 +7,8 @@ import JNLStudio
 import JNLStudioBridge
 
 struct ImageIODecoder: ScanDecoder {
+    let infraredPlane: URL?
+
     func decode(_ url: URL, orientation: RAWSourceOrientation?, maxDimension: Int?) throws -> DecodedScan {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
@@ -39,7 +41,7 @@ struct ImageIODecoder: ScanDecoder {
         let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
         let orientationFlag = properties[kCGImagePropertyOrientation] as? Int ?? 1
         let swapped = (5...8).contains(orientationFlag)
-        let metadata = ImageMetadata(pixelWidth: swapped ? height : width, pixelHeight: swapped ? width : height,
+        var metadata = ImageMetadata(pixelWidth: swapped ? height : width, pixelHeight: swapped ? width : height,
             camera: tiff?[kCGImagePropertyTIFFModel] as? String ?? "未知相机",
             lens: exif?[kCGImagePropertyExifLensModel] as? String ?? "未知镜头",
             focalLengthMM: exif?[kCGImagePropertyExifFocalLength] as? Double,
@@ -47,7 +49,12 @@ struct ImageIODecoder: ScanDecoder {
             exposureTimeSeconds: exif?[kCGImagePropertyExifExposureTime] as? Double,
             isoSpeed: (exif?[kCGImagePropertyExifISOSpeedRatings] as? [Double])?.first,
             sourceOrientation: orientationFlag)
-        return try DecodedScan(LinearImage(width: image.width, height: image.height, pixels: pixels), metadata: metadata)
+        // ImageIO supplies the visible channels. In an isolated dust test,
+        // supply the scanner's additional channel from a matching byte plane.
+        let infrared = try infraredPlane.map { try Data(contentsOf: $0).map { Float($0) / 255 } }
+        metadata.mayHaveInfraredChannel = infrared != nil
+        return try DecodedScan(LinearImage(width: image.width, height: image.height, pixels: pixels, infrared: infrared),
+                               metadata: metadata)
     }
 }
 

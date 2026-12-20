@@ -4,7 +4,10 @@ export default defineConfig({
   workers: 1,
   timeout: 180000,
   expect: { timeout: 10000 },
-  reporter: 'list',
+  reporter:
+    process.env.JNL_FEATURE_COVERAGE === '1' && process.platform === 'darwin'
+      ? [['list'], ['./features.ts']]
+      : 'list',
   webServer:
     process.platform === 'win32'
       ? undefined
