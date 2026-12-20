@@ -61,30 +61,23 @@ jobs:
       - name: Check Evergreen Runtime
         run: ./packaging/windows/runtime.ps1
 
-      - name: Check out the C2 interface for integration verification
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          path: peer
-          ref: ef1c1e53d4875c683aa008d282e55b709ec7ee09
-          persist-credentials: false
-
       - name: Use Node 23
-        if: hashFiles('peer/ui/package.json') != ''
+        if: hashFiles('ui/package.json') != ''
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 23.11.1
           package-manager-cache: false
 
       - name: Cache UI dependencies
-        if: hashFiles('peer/ui/package.json') != ''
+        if: hashFiles('ui/package.json') != ''
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ~/.jnl-pnpm-store
-          key: windows-pnpm-10.15.1-${{ hashFiles('peer/ui/pnpm-lock.yaml') }}
+          key: windows-pnpm-10.15.1-${{ hashFiles('ui/pnpm-lock.yaml') }}
 
       - name: Check and build Windows UI
-        if: hashFiles('peer/ui/package.json') != ''
-        working-directory: peer/ui
+        if: hashFiles('ui/package.json') != ''
+        working-directory: ui
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
