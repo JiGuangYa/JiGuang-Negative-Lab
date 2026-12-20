@@ -1773,6 +1773,12 @@
         "revision": {
           "type": "integer"
         },
+        "displayWidth": {
+          "type": "integer"
+        },
+        "displayHeight": {
+          "type": "integer"
+        },
         "density": {
           "type": "object",
           "additionalProperties": {

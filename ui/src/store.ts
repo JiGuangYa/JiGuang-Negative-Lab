@@ -138,6 +138,14 @@ export function notice(toast: string) {
   clearTimeout(timer)
   timer = window.setTimeout(() => ui({ toast: undefined }), 3200)
 }
+// Inputs and draft requests share an ordered transport. A slider must not
+// wait for a React commit and the next coalesced state before drawing.
+let draft: (() => void) | undefined
+export function subscribeDraft(draw: () => void) {
+  draft = draw
+  return () => { if (draft === draw) draft = undefined }
+}
+
 // Coalesce pointer updates from the same gesture. Flush before a discrete
 // command so a rapid release followed by Undo or navigation cannot reorder edits.
 let queued: Extract<StudioCommand, { type: 'adjust' }> | undefined
@@ -151,6 +159,11 @@ function flush() {
 }
 export function command(params: StudioCommand) {
   if (params.type === 'adjust' && params.group) {
+    if (get().state.enabledCommands) {
+      const result = client.invoke('studio.command', params).catch(fail)
+      draft?.()
+      return result
+    }
     if (queued && queued.group !== params.group) flush()
     if (!queued) animation = requestAnimationFrame(flush)
     queued = params

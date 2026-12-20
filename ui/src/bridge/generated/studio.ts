@@ -289,6 +289,8 @@ export interface Capabilities {
 export interface StudioState {
   bridgeVersion: number
   revision: number
+  displayWidth?: number
+  displayHeight?: number
   density: Record<string, DensityStatus>
   stripReady?: string
   stripAnalyses: Record<string, FilmStripSegmentation>

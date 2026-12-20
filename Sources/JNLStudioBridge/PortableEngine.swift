@@ -90,6 +90,12 @@ package final class PortableEngine: StudioImageEngine {
         return input
     }
 
+    func interactive(_ asset: FilmAsset, _ flat: FlatFieldProfile?, _ look: ColorLook?,
+                     _ reference: RollDensityReference?) async throws -> StudioImage {
+        let input = try await request(asset, flat, look, reference, .thumbnail(longEdge: 320))
+        return try Renderer.interactive(input).studioImage
+    }
+
     package func thumbnail(for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
                            rollDensityReference: RollDensityReference?, maxDimension: CGFloat) async throws -> StudioImage {
         try await thumbnailFrame(for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,

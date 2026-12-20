@@ -527,7 +527,7 @@ export function execute(name: string, keyboard = false) {
     case 'inspector.local.add': {
       const items = d.localAdjustments ?? []
       const mask: RadialLocalAdjustment = {
-        id: crypto.randomUUID(),
+        id: crypto.randomUUID().toUpperCase(),
         name: t('mask', items.length + 1),
         isEnabled: true,
         mask: { center: { x: 0.5, y: 0.5 }, radiusX: 0.24, radiusY: 0.32, feather: 0.55 },

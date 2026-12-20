@@ -180,6 +180,7 @@ package final class StudioBridge {
                 return
             case .respond: try platform.respond(params(Answer.self))
             case .close:
+                platform.defaults.synchronize()
                 if let prompt = store.terminationPrompt() {
                     saveFailed = prompt.kind == .quitWithoutSaving
                     invalidate()
@@ -251,6 +252,9 @@ package final class StudioBridge {
         let look = store.colorLook(for: asset)
         let flat = p.original ? nil : store.flatFieldProfile(for: asset)
         let reference = store.renderedRollDensityReference(for: asset)
+        if p.draft == true, let engine = store.pipeline as? PortableEngine {
+            return try await engine.interactive(asset, flat, look, reference)
+        }
         if let region = p.region {
             guard region.width > 0, region.height > 0 else { throw StudioError.invalid }
             let rect = CGRect(origin: .init(x: CGFloat(region.x), y: CGFloat(1 - region.y - region.height)),
@@ -262,6 +266,7 @@ package final class StudioBridge {
             return tile.image
         }
         if p.purpose == "preview", p.draft != true, !p.original, !overlay, asset.id == store.selectedAssetID {
+            store.finishManualApertureEditing()
             await store.awaitPreview()
             try Task.checkCancellation()
             if store.previewAssetID == asset.id, !store.renderedPreviewGeometry.isOriginal,

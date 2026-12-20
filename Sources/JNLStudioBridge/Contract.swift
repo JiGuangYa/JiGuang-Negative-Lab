@@ -179,6 +179,8 @@ struct JobSummary: Codable {
 struct StudioState: Codable {
     let bridgeVersion: Int
     let revision: Int
+    let displayWidth: Int?
+    let displayHeight: Int?
     let density: [String: DensityStatus]
     let stripReady: UUID?
     let stripAnalyses: [String: FilmStripSegmentation]

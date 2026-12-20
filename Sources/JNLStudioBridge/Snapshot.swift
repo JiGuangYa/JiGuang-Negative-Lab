@@ -53,7 +53,10 @@ extension StudioBridge {
             showsFilmstrip: defaults.bool(forKey: "JNLShowsFilmstrip"), showHistogram: s.showHistogram)
         let protection: Protection? = s.libraryLockMessage != nil ? .locked : s.libraryLoadFailure != nil ? .damaged
             : s.isLibraryWriteProtected ? .readonly : saveFailed ? .saveFailed : nil
-        return StudioState(bridgeVersion: bridgeVersion, revision: revision, density: density, stripReady: s.filmStripSplitDraft?.sourceAssetID, stripAnalyses: strips,
+        let size = s.previewAssetID == s.selectedAssetID && s.detailPixelSize.width > 0 ? s.detailPixelSize : nil
+        return StudioState(bridgeVersion: bridgeVersion, revision: revision,
+            displayWidth: size.map { Int($0.width) }, displayHeight: size.map { Int($0.height) },
+            density: density, stripReady: s.filmStripSplitDraft?.sourceAssetID, stripAnalyses: strips,
             rolls: s.rolls, missingOriginals: missing, degraded: degraded, metadata: metadata,
             selectedAssetID: s.selectedAssetID, selectedAssetIDs: s.selectedAssets.map(\.id),
             selectedRollID: s.selectedRollID, selectedSection: s.selectedSection, searchText: s.searchText,
