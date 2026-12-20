@@ -145,6 +145,9 @@ jobs:
       - name: Build release executables
         run: swift build -c release
 
+      - name: Enforce CI engine and bridge budgets
+        run: ./scripts/windows/perf-benchmark.ps1 -CI
+
       - name: Exercise high-precision scan fixtures and streamed exports
         shell: pwsh
         run: |

@@ -53,35 +53,89 @@ package extension ScanEncoder {
 /// the open file identity also invalidates cached bytes after in-place edits.
 private actor ScanCache {
     let decoder: any ScanDecoder
-    private var current: (PreviewSourceIdentity, DecodedScan)?
+    private var current: (key: PreviewSourceIdentity, limit: Int?, scan: DecodedScan)?
     init(_ decoder: any ScanDecoder) { self.decoder = decoder }
 
     func metadata(for url: URL) throws -> ImageMetadata {
         try Task.checkCancellation()
+        if let current, current.key.url == url,
+           let key = PreviewSourceIdentity(FilmAsset(url: url, rawSourceOrientation: current.key.orientation)),
+           matches(key) { return current.scan.metadata }
         if let reader = decoder as? any ScanHeaderReader { return try reader.metadata(for: url) }
-        return try read(FilmAsset(url: url)).metadata
+        return try read(FilmAsset(url: url), edge: 240).metadata
     }
 
-    func read(_ asset: FilmAsset) throws -> DecodedScan {
+    private func matches(_ key: PreviewSourceIdentity) -> Bool {
+        guard let old = current?.key else { return false }
+        return old.url == key.url && old.orientation == key.orientation && old.device == key.device
+            && old.inode == key.inode && old.size == key.size && old.changed == key.changed && old.modified == key.modified
+    }
+
+    // Scale the entire sensor for the displayed portion. A six-frame strip
+    // must still deliver a full preview of each virtual frame. The header
+    // stays in sensor axes even when camera orientation turns the output.
+    private func decodeLimit(_ edge: Int, asset: FilmAsset) throws -> Int? {
+        guard asset.sourceCrop != nil || asset.adjustments.crop != nil ||
+              asset.adjustments.hasGeometryCorrection ||
+              (asset.isConverted && !asset.adjustments.preserveSprockets) else { return edge }
+        let header: ImageMetadata
+        if let current { header = current.scan.metadata }
+        else if let reader = decoder as? any ScanHeaderReader { header = try reader.metadata(for: asset.url) }
+        else { return nil }
+        let size = StudioGeometry.detailPixelSize(metadata: header.oriented(for: asset), asset: asset)
+        let source = max(header.pixelWidth, header.pixelHeight)
+        let fraction = Double(edge) / max(1, Double(max(size.width, size.height)))
+        return fraction >= 1 ? nil : Int(ceil(Double(source) * fraction))
+    }
+
+    private func read(_ asset: FilmAsset, edge: Int?, draft: Bool = false, retain: Bool = true) throws -> DecodedScan {
         try Task.checkCancellation()
         guard let key = PreviewSourceIdentity(asset) else { throw ImagePipelineError.unsupportedImage(asset.url) }
-        if let (old, scan) = current, old.url == key.url, old.orientation == key.orientation,
-           old.device == key.device, old.inode == key.inode, old.size == key.size,
-           old.changed == key.changed, old.modified == key.modified { return scan }
+        if !matches(key) { current = nil }
+        // A draft only lives for a gesture. Never evict a settled preview
+        // for a 320 px drag, or accept draft pixels for the refinement.
+        if draft, let current { return current.scan }
+        let limit = try edge.flatMap { try decodeLimit($0, asset: asset) }
+        if let current, current.limit == limit { return current.scan }
         current = nil
-        let scan = try decoder.decode(asset.url, orientation: asset.rawSourceOrientation, maxDimension: nil)
+        let scan = try decoder.decode(asset.url, orientation: asset.rawSourceOrientation, maxDimension: limit)
         guard PreviewSourceIdentity(asset) == key else { throw ImagePipelineError.colorCheckerPreviewChanged }
-        current = (key, scan)
+        let bytes = scan.image.pixels.count * 16 + (scan.image.infrared?.count ?? 0) * 4
+        if retain && bytes <= 512 * 1024 * 1024 { current = (key, limit, scan) }
         return scan
     }
 
     func request(_ asset: FilmAsset, _ flat: FlatFieldProfile? = nil, _ look: ColorLook? = nil,
-                 _ reference: RollDensityReference? = nil, _ target: RenderTarget = .preview(longEdge: 1800))
-        throws -> RenderRequest {
-        let scan = try read(asset)
+                 _ reference: RollDensityReference? = nil, _ target: RenderTarget? = nil,
+                 forceAnalysis: Bool = false, draft: Bool = false) throws -> RenderRequest {
+        let edge: Int?
+        var retain = true
+        switch target {
+        case .thumbnail(let n), .preview(let n): edge = n
+        case .export: edge = nil; retain = false
+        case .detail, nil: edge = nil
+        }
+        var measured = asset
+        let revision = flat?.upgradedFromMirroredRows().effectiveRenderRevision
+        // ImagePipeline reads scanner aperture (128x96) and density
+        // (256x192) from the untouched linear source. WIC Fant filters
+        // encoded samples, so its display raster cannot feed analysis.
+        // CIRAW, by contrast, scales before measurement at the target edge.
+        let needsMeasurement = asset.isConverted && (forceAnalysis || !Renderer.canReuse(
+            asset.filmAnalysis, adjustments: asset.adjustments, revision: revision, reference: reference))
+        let measureScanner = edge != nil && needsMeasurement && !StudioGeometry.isRAW(asset.url)
+        let identity = measureScanner ? PreviewSourceIdentity(asset) : nil
+        if measureScanner {
+            let native = try request(asset, flat, look, reference)
+            measured.filmAnalysis = try Renderer.analyze(native)
+        }
+        let scan = try read(measured, edge: edge, draft: draft && !measureScanner, retain: retain)
+        if measureScanner && identity != PreviewSourceIdentity(asset) { throw ImagePipelineError.colorCheckerPreviewChanged }
         try Task.checkCancellation()
         var input = RenderRequest(source: scan.image, adjustments: asset.adjustments,
-                                  isConverted: asset.isConverted, analysis: asset.filmAnalysis, target: target)
+                                  isConverted: asset.isConverted, analysis: measured.filmAnalysis,
+                                  target: target ?? .preview(longEdge: 1800))
+        input.forceAnalysis = forceAnalysis && !measureScanner
         input.sourceCrop = asset.sourceCrop
         input.sourceAssetID = asset.id
         input.colorLook = look?.cube
@@ -137,14 +191,14 @@ package final class PortableEngine: StudioImageEngine {
     }
 
     func request(_ asset: FilmAsset, _ flat: FlatFieldProfile? = nil, _ look: ColorLook? = nil,
-                 _ reference: RollDensityReference? = nil, _ target: RenderTarget = .preview(longEdge: 1800))
+                 _ reference: RollDensityReference? = nil, _ target: RenderTarget? = nil)
         async throws -> RenderRequest {
         try await cache.request(asset, flat, look, reference, target)
     }
 
     package func interactive(_ asset: FilmAsset, _ flat: FlatFieldProfile?, _ look: ColorLook?,
                      _ reference: RollDensityReference?) async throws -> StudioImage {
-        let input = try await request(asset, flat, look, reference, .thumbnail(longEdge: 320))
+        let input = try await cache.request(asset, flat, look, reference, .thumbnail(longEdge: 320), draft: true)
         return try Renderer.interactive(input).studioImage
     }
 
@@ -165,9 +219,8 @@ package final class PortableEngine: StudioImageEngine {
                          rollDensityReference: RollDensityReference?, maxDimension: CGFloat, forceAnalysis: Bool)
         async throws -> StudioFrame<StudioImage> {
         let identity = PreviewSourceIdentity(asset)
-        var input = try await request(asset, flatFieldProfile, colorLook, rollDensityReference,
-                                      .preview(longEdge: Int(maxDimension)))
-        input.forceAnalysis = forceAnalysis
+        let input = try await cache.request(asset, flatFieldProfile, colorLook, rollDensityReference,
+                                            .preview(longEdge: Int(maxDimension)), forceAnalysis: forceAnalysis)
         let frame = try Renderer.render(input)
         guard let histogram = frame.histogram, let thumbnail = frame.thumbnail,
               identity == PreviewSourceIdentity(asset) else { throw ImagePipelineError.renderFailed }
