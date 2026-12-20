@@ -183,12 +183,7 @@ final class LibraryStoreTests {
     }
 
     private func checkNoExportFragments(_ folder: URL) throws {
-        guard let directory = opendir(folder.path) else { throw StoreDiagnosticFailure.failed("无法读取导出目录") }
-        defer { closedir(directory) }
-        while let entry = readdir(directory) {
-            let name = withUnsafeBytes(of: entry.pointee.d_name) {
-                String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self)
-            }
+        for name in try FileManager.default.contentsOfDirectory(atPath: folder.path) {
             try require(!name.hasPrefix(".jnl-") && !name.hasPrefix("._"), "导出目录残留文件：\(name)")
         }
     }
@@ -1007,11 +1002,7 @@ final class LibraryStoreTests {
         let looksRoot = root.appendingPathComponent("looks", isDirectory: true)
         try FileManager.default.createDirectory(at: looksRoot, withIntermediateDirectories: true)
         configureEnvironment(root: looksRoot, library: looksRoot.appendingPathComponent("library.json"))
-        let identity = try CubeLUT(
-            title: "Identity",
-            size: 2,
-            values: (0..<8).map { RGBValue(red: Double($0 & 1), green: Double($0 >> 1 & 1), blue: Double($0 >> 2 & 1)) }
-        )
+        let identity = try sampleLook().cube
         let goodLook = ColorLook(name: "Good", sourceFilename: "good.cube", cube: identity)
         var catalog = try JSONSerialization.jsonObject(
             with: JSONEncoder().encode(ColorLookDocument(looks: [goodLook, ColorLook(name: "Bad", sourceFilename: "bad.cube", cube: identity)]))
