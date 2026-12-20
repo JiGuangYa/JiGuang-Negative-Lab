@@ -5,9 +5,8 @@ on:
   push:
     paths:
       - Package.swift
-      - Sources/JNLCore/**
-      - Sources/JNLCoreCLI/**
-      - Sources/JNLApp/**
+      - Sources/**
+      - parity/**
       - Tests/**
       - Support/**
       - scripts/**
@@ -19,9 +18,8 @@ on:
   pull_request:
     paths:
       - Package.swift
-      - Sources/JNLCore/**
-      - Sources/JNLCoreCLI/**
-      - Sources/JNLApp/**
+      - Sources/**
+      - parity/**
       - Tests/**
       - Support/**
       - scripts/**
