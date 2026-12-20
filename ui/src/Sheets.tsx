@@ -1,0 +1,144 @@
+import {useState} from 'react'
+import {B,Check,Slider,Pick,Sheet,Tabs,Badge} from './design/Controls'
+import {t} from './i18n'
+import {sheet,client,command,useUI,get,ui,fail,confirmAction,current} from './store'
+import {standard,groups,recipe,sizes,ranges} from './bridge/generated/spec'
+import {execute,allCommands,can,keyTitle,shortcuts,pick,reveal,activeJobs} from './commands'
+import {date} from './Inspector'
+import {Split} from './Split'
+import {filename} from './mock/library'
+import type {ExportRecipe,Preferences} from './bridge/generated/studio'
+import s from './Sheets.module.css'
+const close=()=>sheet()
+function Cancel(){return <B label={t('cancel')} onClick={close}/>}
+function Done(){return <B primary label={t('done')} onClick={close}/>}
+function Recipe({settings=false}:{settings?:boolean}){
+ const state=useUI(s=>s.state),ids=get().exportIDs??[]
+ const [d,change]=useState(state.exportRecipe),[folder,setFolder]=useState(state.exportDestinationFolder)
+ const a=get().assets.get(ids[0])??current(get()),r=a&&get().rollFor.get(a.id)
+ const update=(v:Partial<ExportRecipe>)=>change({...d,...v})
+ const summary=[d.format.toUpperCase(),d.bitDepth+' bit',t(d.colorSpace),d.maxLongEdge?d.maxLongEdge+' px':t('full')].join(' · ')
+ function save(){
+  void command({type:'export',recipe:d,folder,ids:settings?[]:ids})
+  sheet(settings?undefined:'queue')
+ }
+ const form=<>
+ <div className="wrap"><B data-feature="export.share" onClick={()=>update({...recipe,filenameSuffix:d.filenameSuffix,embedsMetadata:d.embedsMetadata})}/>
+ <B data-feature="export.archive" onClick={()=>update({format:'tiff',bitDepth:16,colorSpace:'displayP3',maxLongEdge:undefined})}/></div>
+ <div className={s.form}>
+ <Pick data-feature="export.format" value={d.format} options={['jpeg','tiff'] as const} change={format=>update({format,bitDepth:format==='jpeg'?8:d.bitDepth})}/>
+ <Pick data-feature="export.depth" value={String(d.bitDepth)} disabled={d.format==='jpeg'} options={['8','16']} format={v=>v+' bit'} change={v=>update({bitDepth:v==='8'?8:16})}/>
+ <Pick data-feature="export.colorspace" value={d.colorSpace} options={['sRGB','displayP3','adobeRGB1998'] as const} change={colorSpace=>update({colorSpace})}/>
+ <Pick data-feature="export.size" value={String(d.maxLongEdge??0)} options={['0',...sizes.map(String)]} format={v=>v==='0'?t('full'):v+' px'} change={v=>update({maxLongEdge:+v||undefined})}/>
+ </div>
+ {d.format==='jpeg'&&<Slider data-feature="export.quality" value={d.jpegQuality} reset={recipe.jpegQuality} range={ranges.quality} change={jpegQuality=>update({jpegQuality})}/>}
+ <Check data-feature="export.xmp" value={d.embedsMetadata??true} change={embedsMetadata=>update({embedsMetadata})}/>
+ <hr/>
+ <label className="row">{t('export.suffix')}<input data-feature="export.suffix" type="text" className="end" value={d.filenameSuffix} onChange={e=>update({filenameSuffix:e.target.value})}/></label>
+ <label className="row">{t('export.template')}<input data-feature="export.template" type="text" className="grow" placeholder="{name}" value={d.filenameTemplate??''} onChange={e=>update({filenameTemplate:e.target.value})}/></label>
+ <div className="wrap" data-feature="export.tokens">{['name','roll','stock','seq','date','rating'].map(k=><B key={k} title={'{'+k+'}'} onClick={()=>update({filenameTemplate:(d.filenameTemplate??'')+'{'+k+'}'})}>{t('token.'+k)}</B>)}</div>
+ {a&&r&&<small data-feature="export.example">{t('export.example')} · {filename(a,r,1,d)}</small>}
+ <hr/><div className="row"><strong>{t('export.folder')}</strong><span className="grow cut" title={folder}>{folder}</span><B data-feature="export.folder" label={t('browse')} onClick={()=>pick('folder',setFolder)}/></div>
+ <p data-feature="export.summary">{!settings&&t('frames',ids.length)+' · '}{summary}</p>
+ </>
+ if(settings)return <>{form}<B primary label={t('save')} onClick={save}/></>
+ return <Sheet data-feature="export.setup" title={t('export.setup')} width={580} close={close} onEnter={save} footer={<><Cancel/><B data-feature="export.enqueue" primary disabled={!ids.length} onClick={save}/></>}>{form}</Sheet>
+}
+function Queue(){
+ const jobs=useUI(s=>s.state.exportJobs),paused=useUI(s=>s.state.queuePaused),locked=useUI(s=>s.state.protection==='locked')
+ const pending=jobs.filter(j=>['running','queued'].includes(j.status)).length
+ return <Sheet data-feature="queue.show" width={720} title={t('queue.show')} close={close} footer={<>
+ <B data-feature="queue.clear" disabled={locked||pending===jobs.length} onClick={()=>command({type:'queue',action:'clear'})}/>
+ <span className="grow"/>
+ {paused&&<B data-feature="queue.resume" onClick={()=>command({type:'queue',action:'resume'})}/>}
+ <B data-feature="queue.all" disabled={!pending||locked} onClick={()=>command({type:'queue',action:'cancel'})}/><Done/></>}>
+ {locked&&<p data-feature="queue.snapshot">{t('queue.snapshot')}</p>}
+ {paused&&<p className="warn" data-feature="queue.paused">{t('queue.paused')}</p>}
+ {!jobs.length?<p data-feature="queue.empty">{t('queue.empty')}</p>:<>
+ <div className="row" data-feature="queue.progress"><progress aria-label={t('queue.progress')} max={jobs.length} value={jobs.length-pending}/><Badge>{jobs.length-pending}/{jobs.length}</Badge></div>
+ {jobs.map(j=><div key={j.id} className={'row '+s.job}>
+ <div className="stack grow"><strong className="cut">{j.asset.filename}</strong><small title={j.destinationURL} className="cut">{j.destinationURL} · {t(j.recipe.colorSpace)} · {j.recipe.bitDepth} bit</small>
+ {j.failureMessage&&<small data-feature="queue.failed" className="danger">{j.failureMessage}</small>}</div>
+ <Badge>{t(j.status)}</Badge>
+ {j.status==='completed'?<><B data-feature="queue.folder" onClick={()=>reveal(j.destinationURL.slice(0,j.destinationURL.lastIndexOf('/')))}/><B data-feature="queue.reveal" onClick={()=>reveal(j.destinationURL)}/></>:j.status==='queued'||j.status==='running'?<B data-feature="queue.cancel" disabled={locked} onClick={()=>command({type:'queue',action:'cancel',id:j.id})}/>:<B data-feature="queue.retry" disabled={locked} onClick={()=>command({type:'queue',action:'retry',id:j.id})}/>}
+ </div>)}</>}
+ </Sheet>
+}
+function Paste(){
+ const [keys,change]=useState(standard),state=useUI(s=>s.state)
+ function submit(){if(keys.length){void command({type:'paste',groups:keys});close()}}
+ return <Sheet data-feature="edit.selective" title={t('edit.selective')} close={close} onEnter={submit} footer={<>
+ <B data-feature="paste.all" onClick={()=>change(groups)}/><B data-feature="paste.standard" onClick={()=>change(standard)}/><div className="grow"/><Cancel/><B primary label={t('edit.paste')} disabled={!keys.length} onClick={submit}/></>}>
+ <small>{state.adjustmentClipboard?.sourceFilename} → {t('selected',state.selectedAssetIDs.length)}</small>
+ <div className={s.groups}>{groups.map(k=><Check box key={k} data-feature={'paste.'+k} value={keys.includes(k)} change={v=>change(v?[...keys,k]:keys.filter(key=>key!==k))}/>)}</div>
+ <p>{t('pasteHint')}</p>
+ </Sheet>
+}
+function Help(){
+ return <div className={s.help}>{Object.entries(shortcuts).map(([key,id])=><div className="row" key={key}><kbd>{keyTitle(key)}</kbd><span>{t(id)}</span></div>)}</div>
+}
+function Settings(){
+ const [tab,select]=useState('settings.general'),state=useUI(s=>s.state),p=state.preferences
+ const set=(values:Partial<Preferences>)=>command({type:'preferences',values})
+ return <Sheet title={t('shell.settings')} width={tab==='settings.help'?820:580} close={close}>
+ <Tabs label="shell.settings" options={['settings.general','settings.export','settings.help']} value={tab} change={select}/>
+ {tab==='settings.general'?<div data-feature="settings.general" className="stack" style={{gap:16}}>
+ <Pick data-feature="settings.appearance" value={p.appearance} options={['dark','light','system','contrast'] as const} change={appearance=>set({appearance})}/>
+ <Check data-feature="settings.advance" value={p.autoAdvance} change={autoAdvance=>set({autoAdvance})}/>
+ <Pick data-feature="settings.quality" value={p.previewQuality} options={['standard','high','maximum'] as const} change={previewQuality=>set({previewQuality})}/>
+ <Check data-feature="settings.strip" value={p.showsFilmstrip} change={showsFilmstrip=>set({showsFilmstrip})}/>
+ <hr/><div className="row"><strong>{t('settings.library')}</strong><span style={{userSelect:'text'}} className="grow">{state.libraryFolderURL}</span><B data-feature="settings.library" label={t('show')} onClick={()=>execute('settings.library')}/></div>
+ <div data-feature="settings.backup" className="row">{t('settings.backup')}<small className="end">{state.backupDate?date(state.backupDate):t('never')}</small></div>
+ <p>{t('safe')}</p><Done/></div>:tab==='settings.export'?<div className="stack" data-feature="settings.export"><Recipe settings/></div>:<div data-feature="settings.help"><Help/></div>}
+ </Sheet>
+}
+function Palette(){
+ const [query,search]=useState(''),[index,select]=useState(0)
+ const filtered=allCommands.filter(k=>can(k)&&t(k).toLowerCase().includes(query.toLowerCase()))
+ function go(k:string){if(!k)return;close();execute(k)}
+ return <Sheet title={t('palette')} close={close} onEnter={()=>go(filtered[index])}>
+ <input autoFocus type="search" aria-label={t('palette')} placeholder={t('palette')} value={query} onChange={e=>{search(e.target.value);select(0)}} onKeyDown={e=>{
+ if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();select(Math.min(filtered.length-1,Math.max(0,index+(e.key==='ArrowDown'?1:-1))))}
+ }}/>
+ <div className="stack">{filtered.slice(Math.max(index-6,0),Math.max(index+1,7)).map(k=><B key={k} label={t(k)} active={k===filtered[index]} onClick={()=>go(k)}/>)}</div>
+ </Sheet>
+}
+function Recover(){
+ const recover=(mode:'new'|'backup'|'readonly')=>{void command({type:'recover',mode});close()}
+ return <Sheet data-feature="protection.recover" title={t('protection.recover')} close={()=>recover('readonly')}>
+ <p>{t('damaged')}</p>
+ {get().state.backupDate&&<B primary data-feature="protection.backup" onClick={()=>recover('backup')}>{t('protection.backup')} · {date(get().state.backupDate!)}</B>}
+ <B data-feature="protection.new" onClick={()=>confirmAction(t('protection.new'),()=>recover('new'),t('safe'))}/>
+ <B data-feature="protection.later" onClick={()=>recover('readonly')}/>
+ </Sheet>
+}
+function Restart(){
+ const busy=!!useUI(s=>s.state.batch)||activeJobs()
+ return <Sheet title={t('update.restart')} close={close} footer={<><Cancel/><B primary disabled={busy} label={t('update.restart')} onClick={()=>{void client.invoke('host.restart',{}).catch(fail);close()}}/></>}><p>{t(busy?'update.restartBusy':'update.readyMessage')}</p></Sheet>
+}
+export function Sheets(){
+ const name=useUI(s=>s.sheet)
+ switch(name){
+ case 'export':return <Recipe/>
+ case 'queue':return <Queue/>
+ case 'settings':return <Settings/>
+ case 'selective':return <Paste/>
+ case 'help':return <Sheet title={t('shell.help')} width={830} close={close}><Help/></Sheet>
+ case 'split':return <Split/>
+ case 'recover':return <Recover/>
+ case 'palette':return <Palette/>
+ case 'restart':return <Restart/>
+ case 'about':return <Sheet title={t('shell.about')} close={close}><div className="row"><img width="80" src="./icon.png" alt=""/><div><h1>{t('app')}</h1><p>{get().state.version} · {t('windows')}</p></div></div><p>{t('notices')}</p><Done/></Sheet>
+ }
+}
+export function Prompt(){
+ const prompt=useUI(s=>s.prompt),[text,set]=useState(prompt?.name??'')
+ if(!prompt)return null
+ const dismiss=()=>ui({prompt:undefined})
+ const submit=()=>{if(prompt.name!==undefined&&!text.trim())return;dismiss();prompt.accept(text.trim())}
+ return <Sheet title={prompt.title} close={dismiss} width={440} onEnter={submit} footer={<><B label={t('cancel')} onClick={dismiss}/><B primary disabled={prompt.name!==undefined&&!text.trim()} label={t('confirm')} onClick={submit}/></>}>
+ {prompt.message&&<p>{prompt.message}</p>}
+ {prompt.name!==undefined&&<input autoFocus type="text" aria-label={prompt.title} value={text} onChange={e=>set(e.target.value)}/>}
+ </Sheet>
+}
+
