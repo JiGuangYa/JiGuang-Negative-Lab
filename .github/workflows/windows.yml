@@ -20,17 +20,20 @@ permissions:
 
 jobs:
   windows-core:
-    name: Swift 6.3.2 / Windows Server 2022
-    runs-on: windows-2022
+    name: Swift 6.3.2 / Windows Server 2025
+    runs-on: windows-2025
     timeout-minutes: 60
 
     steps:
       - name: Check out JNL
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
 
       - name: Install official Swift 6.3.2 toolchain
         uses: compnerd/gha-setup-swift@eeda069c5bc95ac8a9ac5cea7d4f588ae5420ca5
         with:
+          cache: true
           swift-version: swift-6.3.2-release
           swift-build: 6.3.2-RELEASE
 
@@ -51,6 +54,9 @@ jobs:
           $package = swift package dump-package | ConvertFrom-Json
           $targetNames = @($package.targets | ForEach-Object { $_.name })
           if ($targetNames -contains "JNLApp") { throw "JNLApp leaked into the Windows package graph" }
+
+      - name: Compile app resources
+        run: ./packaging/windows/resources.ps1
 
       - name: Run cross-platform and Windows image tests
         run: swift test
@@ -94,7 +100,10 @@ jobs:
 
           swift build --product JiGuangNegativeLabWindows
           $windowsApp = Join-Path (swift build --show-bin-path) "JiGuangNegativeLabWindows.exe"
-          & $windowsApp --self-test
+          $ui = Join-Path (Split-Path $windowsApp) ui
+          New-Item -ItemType Directory -Force $ui
+          Copy-Item packaging/windows/jnl-bridge-test.html $ui
+          & $windowsApp --self-test | Out-Host
           if ($LASTEXITCODE -ne 0) {
             throw "Native Windows shell smoke test failed"
           }
@@ -112,6 +121,7 @@ jobs:
           $releaseBin = swift build -c release --show-bin-path
           Copy-Item (Join-Path $releaseBin "JiGuangNegativeLabWindows.exe") $stage
           Copy-Item (Join-Path $releaseBin "jnl-core-cli.exe") $stage
+          Copy-Item "$releaseBin/../debug/ui" "$stage/ui" -Recurse
           Copy-Item "docs/windows-preview.md" (Join-Path $stage "使用说明.md")
           Copy-Item "Support/ThirdPartyNotices.md" (Join-Path $stage "ThirdPartyNotices.md")
 
@@ -125,7 +135,7 @@ jobs:
 
           $savedPath = $env:PATH
           $env:PATH = "$stage;$env:SystemRoot\System32"
-          & (Join-Path $stage "JiGuangNegativeLabWindows.exe") --self-test
+          & (Join-Path $stage "JiGuangNegativeLabWindows.exe") --self-test | Out-Host
           $smokeResult = $LASTEXITCODE
           $env:PATH = $savedPath
           if ($smokeResult -ne 0) {
@@ -156,7 +166,7 @@ jobs:
     name: Attach tagged Windows preview
     if: startsWith(github.ref, 'refs/tags/v')
     needs: windows-core
-    runs-on: windows-2022
+    runs-on: windows-2025
     permissions:
       contents: write
 

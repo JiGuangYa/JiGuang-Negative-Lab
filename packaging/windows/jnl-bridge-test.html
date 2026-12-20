@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>JiGuang Negative Lab · Windows diagnostics</title>
+<style>
+  :root {color-scheme:dark; font:16px "Segoe UI Variable","Segoe UI",sans-serif;color:#f5f5f5}
+  body {margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(ellipse at top right,#e9925630,transparent 64%)}
+  main {width:min(720px,80vw)}
+  header {display:flex;align-items:center;gap:16px}
+  header b {letter-spacing:.12em;font-size:14px;text-transform:uppercase}
+  h1 {font-size:40px;font-weight:550;letter-spacing:-1px;margin:12px 0 30px}
+  section {border-radius:16px;border:1px solid #ffffff25;padding:4px 24px;background:#ffffff0a}
+  p {display:flex;justify-content:space-between;align-items:center;gap:16px;margin:0;padding:18px 0}
+  p + p {border-top:1px solid #ffffff1c}
+  strong {font-weight:500;color:#9addac}
+  footer {margin:20px 0;color:#ccc;font:14px Consolas,monospace}
+  .error {color:#ff9585}
+  canvas {image-rendering:pixelated;border-radius:5px;width:40px;height:20px}
+</style>
+<main>
+  <header><canvas width="2" height="1"></canvas><b>JiGuang Negative Lab</b></header>
+  <h1>Windows bridge diagnostics</h1>
+  <section></section>
+  <footer></footer>
+</main>
+<script>
+const view = chrome.webview
+const send = (event,payload={}) => view.postMessage({v:1,kind:'event',event,payload})
+const hello = crypto.randomUUID(), missing = crypto.randomUUID(), paths = crypto.randomUUID()
+const checks = {}
+const section = document.querySelector('section'), footer = document.querySelector('footer')
+const labels = {
+  hello:'Studio handshake', missing:'Unavailable method', paths:'Windows known folders',
+  theme:'Theme event', shared:'Read-only shared buffer', url:'Virtual pixel URL'
+}
+for (const [key,label] of Object.entries(labels)) {
+  const row = document.createElement('p')
+  row.textContent = label
+  const status = document.createElement('strong')
+  status.id = key
+  status.textContent = 'Waiting'
+  row.append(status)
+  section.append(row)
+}
+function fail(error) {
+  footer.className = 'error'
+  footer.textContent = String(error)
+  send('ui.testFailed',{message:String(error)})
+}
+window.onerror = message => fail(message)
+window.onunhandledrejection = e => fail(e.reason)
+function verify(key, condition, description) {
+  if (!condition) throw Error('Failed ' + key + ' · ' + description)
+  document.getElementById(key).textContent = description
+  checks[key] = true
+  if (Object.keys(checks).length === Object.keys(labels).length) {
+    footer.textContent = 'WebView2  /  ' + navigator.userAgent.match(/Edg\/[^ ]+/)?.[0] + '  ·  ' + devicePixelRatio*100 + '%'
+    send('ui.testPassed', checks)
+  }
+}
+function pixels(key,d,buffer) {
+  const bytes = new Uint8Array(buffer)
+  verify(key, d.v===1 && d.kind==='pixels' && d.purpose===key && d.width===2 && d.height===1 &&
+    d.rowBytes===8 && d.format==='rgba8' && d.colorSpace==='srgb' && d.revision===42 && d.bufferId &&
+    bytes.join(',')==='240,136,48,255,16,32,64,255', 'RGBA8 · 8 bytes')
+  document.querySelector('canvas').getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(bytes),2,1),0,0)
+}
+view.addEventListener('sharedbufferreceived', e => {
+  const buffer = e.getBuffer()
+  try { pixels('shared', e.additionalData, buffer) } finally { view.releaseBuffer(buffer) }
+})
+view.addEventListener('message', async ({data:d}) => {
+  if (d.v!==1) throw Error('Wrong version')
+  if (d.kind==='response') {
+    if (d.id===hello) verify('hello',d.ok && d.result.bridgeVersion===1 && d.result.build>0 &&
+      d.result.capabilities.sharedBuffers, d.result?.version+' · build '+d.result?.build)
+    if (d.id===missing) verify('missing', !d.ok && d.error.code==='not_available','not_available')
+    if (d.id===paths) verify('paths',d.ok && d.result.appData.endsWith('JiGuang Negative Lab') &&
+      d.result.pictures && d.result.temp, '3 paths')
+  } else if (d.kind==='event' && d.event==='host.themeChanged') {
+    verify('theme', /^#[0-9A-F]{6}$/.test(d.payload.accent), d.payload.mode + ' · '+(d.payload.mica?'Mica requested':'Solid'))
+  } else if (d.kind==='pixels') {
+    const url = 'https://pixels.jnl.local/' + d.bufferId
+    const data = await (await fetch(url)).arrayBuffer()
+    if ((await fetch(url)).status!==404) throw Error('Pixel URL was not retired')
+    pixels('url', d, data)
+  }
+})
+for (const [id,method] of [[hello,'studio.hello'],[missing,'studio.unavailable'],[paths,'host.paths']])
+  view.postMessage({v:1,kind:'request',id,method,params:{}})
+send('ui.ready')
+</script>
+</html>

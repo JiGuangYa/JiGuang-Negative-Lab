@@ -1,128 +1,175 @@
 import CJNLWindowsShell
 import Foundation
-import JNLCore
-import JNLWindowsImage
+import JNLWindowsBridge
 
-private func writeUTF8(
-    _ text: String,
-    to output: UnsafeMutablePointer<CChar>?,
-    capacity: Int
-) {
-    guard let output, capacity > 0 else { return }
-    let bytes = Array(text.utf8.prefix(capacity - 1))
-    for (index, byte) in bytes.enumerated() {
-        output[index] = CChar(bitPattern: byte)
-    }
-    output[bytes.count] = 0
+private func encode(_ object: Any) throws -> String {
+    String(decoding: try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), as: UTF8.self)
 }
 
-private let processFile: @convention(c) (
-    UnsafePointer<CChar>?,
-    UnsafeMutablePointer<CChar>?,
-    Int,
-    UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?,
-    UnsafeMutablePointer<UInt32>?,
-    UnsafeMutablePointer<UInt32>?,
-    UnsafeMutablePointer<Int>?
-) -> Int32 = {
-    pathPointer,
-    output,
-    capacity,
-    previewPixels,
-    previewWidth,
-    previewHeight,
-    previewLength in
-    previewPixels?.pointee = nil
-    previewWidth?.pointee = 0
-    previewHeight?.pointee = 0
-    previewLength?.pointee = 0
+// Owned by the main thread. WebView2 has its own reference after a successful
+// post. JS releases that reference with chrome.webview.releaseBuffer().
+private final class SharedBuffer {
+    let handle: UnsafeMutableRawPointer
 
-    guard let pathPointer else {
-        writeUTF8("没有收到文件路径。", to: output, capacity: capacity)
-        return 1
+    init(_ data: Data) throws {
+        var buffer: UnsafeMutableRawPointer?
+        var bytes: UnsafeMutableRawPointer?
+        try check(jnl_buffer_create(data.count, &buffer, &bytes), "CreateSharedBuffer")
+        guard let buffer, let bytes else { throw BridgeError("native_error", "Missing shared buffer.") }
+        handle = buffer
+        data.copyBytes(to: bytes.assumingMemoryBound(to: UInt8.self), count: data.count)
     }
 
-    let path = String(cString: pathPointer)
-    do {
-        let image = try WindowsImageDecoder.decode(path: path)
-        let analysisImage = try image.resizedToFit(maxDimension: 384)
-        let analysis = FilmFrameAnalyzer.analyze(analysisImage, transferFunction: .sRGB)
-        let previewInput = try image.resizedToFit(maxDimension: 1_600)
-        let settings = NegativeDevelopmentSettings()
-        let developed = try NegativeDeveloper.develop(
-            previewInput,
-            analysis: analysis,
-            settings: settings
-        )
-        guard let previewPixels, let previewWidth, let previewHeight, let previewLength else {
-            writeUTF8("无法向窗口传递预览像素。", to: output, capacity: capacity)
-            return 1
-        }
-        let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: developed.pixels.count)
-        developed.pixels.withUnsafeBufferPointer { source in
-            guard let baseAddress = source.baseAddress else { return }
-            buffer.initialize(from: baseAddress, count: source.count)
-        }
-        previewPixels.pointee = buffer
-        previewWidth.pointee = UInt32(developed.width)
-        previewHeight.pointee = UInt32(developed.height)
-        previewLength.pointee = developed.pixels.count
-
-        let filename = URL(fileURLWithPath: path).lastPathComponent
-        let confidence = Int((analysis.confidence * 100).rounded())
-        let apertureWidth = Int((analysis.aperture.width * 100).rounded())
-        let apertureHeight = Int((analysis.aperture.height * 100).rounded())
-        let summary = """
-        文件：\(filename)
-        尺寸：\(image.width) × \(image.height)
-        解码：Windows Imaging Component · RGBA8
-        预览：\(developed.width) × \(developed.height) · sRGB
-
-        JNL 自动画幅：\(apertureWidth)% × \(apertureHeight)%
-        识别置信度：\(confidence)%
-        画幅采样：\(analysis.apertureSampleCount) 点
-        片基采样：\(analysis.filmBaseSampleCount) 点
-
-        Dmin：R \(String(format: "%.3f", analysis.low.red))  G \(String(format: "%.3f", analysis.low.green))  B \(String(format: "%.3f", analysis.low.blue))
-        Dmax：R \(String(format: "%.3f", analysis.high.red))  G \(String(format: "%.3f", analysis.high.green))  B \(String(format: "%.3f", analysis.high.blue))
-
-        显影：JNLCore 共享 CPU 去色罩引擎
-        齿孔：保留并使用暖白纸基
-
-        当前已打通 Windows 原生文件输入、WIC 解码、自动片基分析和负片转正预览。
-        图库、批量操作和高质量导出仍在迭代中。
-        """
-        writeUTF8(summary, to: output, capacity: capacity)
-        return 0
-    } catch {
-        writeUTF8(
-            "无法分析：\(URL(fileURLWithPath: path).lastPathComponent)\n\n\(String(describing: error))",
-            to: output,
-            capacity: capacity
-        )
-        return 1
-    }
+    deinit { jnl_buffer_release(handle) }
 }
 
-private let releasePreview: @convention(c) (UnsafeMutablePointer<UInt8>?) -> Void = { pixels in
-    pixels?.deallocate()
+final class WindowsHost {
+    private var pending: [String] = []
+    private var ready = false
+    private var fallback: [String: Data] = [:]
+    private let mode: Int32
+    private var runtime = ""
+    private var version = ""
+    private var diagnostic = false
+    private var completed = false
+    private(set) var report: Object = [:]
+
+    init(mode: Int32) { self.mode = mode }
+
+    private func post(_ object: Object) throws {
+        try check(jnl_post(try encode(object).wide), "PostWebMessageAsJson")
+    }
+
+    func send(event: String, payload: Object) throws {
+        try post(Router.event(event, payload: payload))
+    }
+
+    func send(_ frame: PixelFrame, forceURL: Bool = false) throws {
+        if !forceURL && jnl_can_share() != 0 {
+            let buffer = try SharedBuffer(frame.data)
+            try check(jnl_buffer_post(buffer.handle, try encode(frame.metadata).wide), "PostSharedBufferToScript")
+        } else {
+            // Bound unread frames even when the renderer stops fetching.
+            guard fallback.count < 8 else { throw BridgeError("busy", "Too many pending pixel transfers.") }
+            fallback[frame.id] = frame.data
+            do { try post(frame.metadata) }
+            catch { fallback[frame.id] = nil; throw error }
+        }
+    }
+
+    private func deliverOpenRequests() throws {
+        if ready && !pending.isEmpty {
+            try send(event: "host.openRequested", payload: ["paths": pending])
+            pending.removeAll()
+        }
+    }
+
+    private func handleEvent(_ name: String, _ payload: Object) throws {
+        switch name {
+        case "ui.ready" where !ready:
+            ready = true
+            try send(event: "host.themeChanged", payload: themeInfo())
+            try deliverOpenRequests()
+            if diagnostic {
+                guard jnl_can_share() != 0 else { throw BridgeError("missing_api", "Shared buffers unavailable.") }
+                for viaURL in [false, true] {
+                    let frame = try PixelFrame(data: Data([240, 136, 48, 255, 16, 32, 64, 255]),
+                        width: 2, height: 1, rowBytes: 8, format: "rgba8", colorSpace: "srgb",
+                        purpose: viaURL ? "url" : "shared", revision: 42)
+                    try send(frame, forceURL: viaURL)
+                }
+            } else { jnl_ready() }
+        case "ui.testPassed" where diagnostic && ready && !completed:
+            guard fallback.isEmpty else { throw BridgeError("test_failed", "Pixel URL not consumed.") }
+            completed = true
+            report["checks"] = payload
+            jnl_ready()
+            if mode == 1 { jnl_finish(1) }
+        case "ui.testFailed" where diagnostic:
+            throw BridgeError("test_failed", payload["message"] as? String ?? "Browser check failed.")
+        default: break
+        }
+    }
+
+    func receive(_ event: String, _ text: String, _ request: UnsafeMutableRawPointer?) {
+        do {
+            switch event {
+            case "runtime":
+                runtime = text
+                version = try nativeText { jnl_version($0) }
+                report["version"] = version
+                report["runtime"] = text
+            case "page":
+                diagnostic = text.contains("jnl-bridge-test.html")
+                report["page"] = text
+            case "reset":
+                ready = false
+                fallback.removeAll()
+            case "message":
+                var incoming: (String, Object)?
+                let response = Router.route(text, studio: BootstrapEndpoint(version: version, runtime: runtime,
+                    sharedBuffers: jnl_can_share() != 0), host: hostCall, event: { incoming = ($0, $1) })
+                if let response { try post(response) }
+                if let (name, payload) = incoming { try handleEvent(name, payload) }
+            case "open":
+                guard let paths = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String] else { return }
+                pending.append(contentsOf: paths.filter { !$0.isEmpty && !$0.utf16.contains(0) })
+                try deliverOpenRequests()
+            case "drop":
+                try send(event: "host.filesDropped", payload: ["paths": text.components(separatedBy: "\n")])
+            case "theme": try send(event: "host.themeChanged", payload: themeInfo())
+            case "pixel":
+                let hr = fallback.removeValue(forKey: text)?.withUnsafeBytes {
+                    jnl_pixel_response(request, $0.baseAddress, $0.count)
+                } ?? jnl_pixel_response(request, nil, 0)
+                try check(hr, "CreateWebResourceResponse")
+            case "failure": report["error"] = text
+            default: break
+            }
+        } catch {
+            let message = (error as? BridgeError)?.message ?? error.localizedDescription
+            report["error"] = message
+            FileHandle.standardError.write(Data((message + "\n").utf8))
+            jnl_finish(0)
+        }
+    }
 }
 
 @main
 private enum JNLWindowsApplication {
     static func main() {
-        if Array(CommandLine.arguments.dropFirst()) == ["--self-test"] {
-            let result = jnl_windows_shell_smoke_test()
-            guard result == 0 else {
-                fatalError("Native Windows shell smoke test failed with code \(result)")
+        var arguments = Array(CommandLine.arguments.dropFirst())
+        var devtools = arguments.contains("--devtools")
+        #if DEBUG
+        devtools = true
+        #endif
+        arguments.removeAll { $0 == "--devtools" }
+        let mode: Int32 = arguments.first == "--self-test" ? 1 : arguments.first == "--smoke-screenshot" ? 2 : 0
+        let host = WindowsHost(mode: mode)
+        var status: Int32 = 1
+        var report: Object
+        do {
+            var output = ""
+            if mode == 2 {
+                guard arguments.count == 2 else { throw BridgeError("usage", "Expected a screenshot directory.") }
+                output = arguments[1]
+                try FileManager.default.createDirectory(atPath: output, withIntermediateDirectories: true)
             }
-            print("JNL Windows native shell smoke test passed")
-            return
+            let paths = mode == 0 ? arguments.map { URL(fileURLWithPath: $0).standardizedFileURL.path } : []
+            status = jnl_run(mode, devtools ? 1 : 0, output.wide, try encode(paths).wide,
+                             Unmanaged.passUnretained(host).toOpaque()) { context, event, text, request in
+                guard let context, let event else { return }
+                Unmanaged<WindowsHost>.fromOpaque(context).takeUnretainedValue().receive(
+                    String(cString: event), text.map { String(decodingCString: $0, as: UTF16.self) } ?? "", request)
+            }
+            report = host.report
+        } catch {
+            report = ["error": (error as? BridgeError)?.message ?? error.localizedDescription]
         }
-
-        let result = jnl_windows_run(processFile, releasePreview)
-        guard result == 0 else {
-            fatalError("JNL Windows shell exited with code \(result)")
+        if mode != 0 {
+            report["status"] = status == 0 ? "pass" : "fail"
+            print((try? encode(report)) ?? #"{"status":"fail"}"#)
         }
+        exit(status)
     }
 }
