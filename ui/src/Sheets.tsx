@@ -64,13 +64,17 @@ function Queue(){
  </div>)}</>}
  </Sheet>
 }
+function PasteGroup({'data-feature':id,keys,change}:{'data-feature':string;keys:string[];change:(keys:string[])=>void}){
+ const k=id.slice(6)
+ return <Check box data-feature={id} value={keys.includes(k)} change={v=>change(v?[...keys,k]:keys.filter(key=>key!==k))}/>
+}
 function Paste(){
  const [keys,change]=useState(standard),state=useUI(s=>s.state)
  function submit(){if(keys.length){void command({type:'paste',groups:keys});close()}}
  return <Sheet data-feature="edit.selective" title={t('edit.selective')} close={close} onEnter={submit} footer={<>
  <B data-feature="paste.all" onClick={()=>change(groups)}/><B data-feature="paste.standard" onClick={()=>change(standard)}/><div className="grow"/><Cancel/><B primary label={t('edit.paste')} disabled={!keys.length} onClick={submit}/></>}>
  <small>{state.adjustmentClipboard?.sourceFilename} → {t('selected',state.selectedAssetIDs.length)}</small>
- <div className={s.groups}>{groups.map(k=><Check box key={k} data-feature={'paste.'+k} value={keys.includes(k)} change={v=>change(v?[...keys,k]:keys.filter(key=>key!==k))}/>)}</div>
+ <div className={s.groups}><PasteGroup data-feature="paste.conversion" keys={keys} change={change}/><PasteGroup data-feature="paste.tone" keys={keys} change={change}/><PasteGroup data-feature="paste.white" keys={keys} change={change}/><PasteGroup data-feature="paste.grade" keys={keys} change={change}/><PasteGroup data-feature="paste.lut" keys={keys} change={change}/><PasteGroup data-feature="paste.skin" keys={keys} change={change}/><PasteGroup data-feature="paste.border" keys={keys} change={change}/><PasteGroup data-feature="paste.masks" keys={keys} change={change}/><PasteGroup data-feature="paste.orientation" keys={keys} change={change}/><PasteGroup data-feature="paste.crop" keys={keys} change={change}/><PasteGroup data-feature="paste.heal" keys={keys} change={change}/></div>
  <p>{t('pasteHint')}</p>
  </Sheet>
 }

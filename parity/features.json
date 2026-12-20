@@ -5,7 +5,7 @@
     "titleZh": "应用菜单",
     "titleEn": "Application menu",
     "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Workspace.tsx#Toolbar",
     "windowsEquivalent": "In-window menus and command palette",
     "tests": [
       "ui/e2e/parity.spec.ts"
@@ -17,7 +17,7 @@
     "titleZh": "导入胶片",
     "titleEn": "Import film",
     "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -27,7 +27,7 @@
     "area": "shell",
     "titleZh": "拖入文件或文件夹",
     "titleEn": "Drop files or folders",
-    "mac": "Sources/JNLApp/JNLApp.swift#JNLApplicationDelegate",
+    "mac": "Sources/JNLApp/Views/AppShellView.swift#AppShellView",
     "windows": "ui/src/Workspace.tsx#Workspace",
     "windowsEquivalent": "Window drop target",
     "tests": [
@@ -51,8 +51,8 @@
     "area": "shell",
     "titleZh": "任务栏计数",
     "titleEn": "Taskbar count",
-    "mac": "Sources/JNLApp/JNLApp.swift#JNLApplicationDelegate",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "mac": "Sources/JNLApp/Views/AppShellView.swift#AppShellView",
+    "windows": "ui/src/Workspace.tsx#Toolbar",
     "windowsEquivalent": "Taskbar overlay for pending and failed jobs",
     "tests": [
       "ui/e2e/parity.spec.ts"
@@ -64,7 +64,7 @@
     "titleZh": "确认退出",
     "titleEn": "Confirm quit",
     "mac": "Sources/JNLApp/JNLApp.swift#JNLApplicationDelegate",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Workspace.tsx#CommandMenu",
     "windowsEquivalent": "Host close request",
     "tests": [
       "ui/e2e/parity.spec.ts"
@@ -76,7 +76,7 @@
     "titleZh": "关于",
     "titleEn": "About",
     "mac": "Sources/JNLApp/JNLApp.swift#JiGuangNegativeLabApp",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Workspace.tsx#CommandMenu",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -86,8 +86,8 @@
     "area": "shell",
     "titleZh": "快捷键",
     "titleEn": "Keyboard shortcuts",
-    "mac": "Sources/JNLApp/JNLApp.swift#JiGuangNegativeLabApp",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#KeyboardShortcutsView",
+    "windows": "ui/src/Library.tsx#Library",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -97,8 +97,8 @@
     "area": "shell",
     "titleZh": "设置",
     "titleEn": "Settings",
-    "mac": "Sources/JNLApp/JNLApp.swift#JiGuangNegativeLabApp",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#SettingsView",
+    "windows": "ui/src/Library.tsx#Library",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -109,7 +109,7 @@
     "titleZh": "边栏",
     "titleEn": "Sidebar",
     "mac": "Sources/JNLApp/JNLApp.swift#JiGuangNegativeLabApp",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -120,7 +120,7 @@
     "titleZh": "检查器",
     "titleEn": "Inspector",
     "mac": "Sources/JNLApp/JNLApp.swift#JiGuangNegativeLabApp",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -131,7 +131,7 @@
     "titleZh": "胶片条",
     "titleEn": "Filmstrip",
     "mac": "Sources/JNLApp/JNLApp.swift#JiGuangNegativeLabApp",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -142,7 +142,7 @@
     "titleZh": "直方图",
     "titleEn": "Histogram",
     "mac": "Sources/JNLApp/JNLApp.swift#JiGuangNegativeLabApp",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Workspace.tsx#CommandMenu",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -153,7 +153,7 @@
     "titleZh": "搜索文件名、胶卷或型号",
     "titleEn": "Search filename, roll or stock",
     "mac": "Sources/JNLApp/Views/AppShellView.swift#AppShellView",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -164,7 +164,7 @@
     "titleZh": "调整面板宽度",
     "titleEn": "Resize panes",
     "mac": "Sources/JNLApp/Views/AppShellView.swift#AppShellView",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Workspace.tsx#Pane",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -396,7 +396,7 @@
     "titleZh": "接触印样",
     "titleEn": "Contact sheet",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Library.tsx#Library",
+    "windows": "ui/src/Library.tsx#Contact",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -407,7 +407,7 @@
     "titleZh": "缩略图大小",
     "titleEn": "Thumbnail size",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Library.tsx#Library",
+    "windows": "ui/src/Library.tsx#Contact",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -418,7 +418,7 @@
     "titleZh": "选择照片",
     "titleEn": "Select photo",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Library.tsx#Library",
+    "windows": "ui/src/Library.tsx#Contact",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -429,7 +429,7 @@
     "titleZh": "增减选择",
     "titleEn": "Toggle selection",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Library.tsx#Library",
+    "windows": "ui/src/Library.tsx#Contact",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -440,7 +440,7 @@
     "titleZh": "扩展选择",
     "titleEn": "Extend selection",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Library.tsx#Library",
+    "windows": "ui/src/Library.tsx#Contact",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -451,7 +451,7 @@
     "titleZh": "全选可见照片",
     "titleEn": "Select visible",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Library.tsx#Library",
+    "windows": "ui/src/Workspace.tsx#CommandMenu",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -462,7 +462,7 @@
     "titleZh": "取消选择",
     "titleEn": "Deselect",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Library.tsx#Library",
+    "windows": "ui/src/Workspace.tsx#CommandMenu",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -473,7 +473,7 @@
     "titleZh": "照片菜单",
     "titleEn": "Photo menu",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Library.tsx#Library",
+    "windows": "ui/src/Library.tsx#Contact",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -484,7 +484,7 @@
     "titleZh": "评分",
     "titleEn": "Rating",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Library.tsx#Library",
+    "windows": "ui/src/Library.tsx#FrameMenu",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -495,7 +495,7 @@
     "titleZh": "色标",
     "titleEn": "Color label",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Library.tsx#Library",
+    "windows": "ui/src/Library.tsx#FrameMenu",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -506,7 +506,7 @@
     "titleZh": "收藏",
     "titleEn": "Favorite",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Library.tsx#Library",
+    "windows": "ui/src/Library.tsx#FrameMenu",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -517,7 +517,7 @@
     "titleZh": "负片",
     "titleEn": "Negative",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Library.tsx#Library",
+    "windows": "ui/src/Library.tsx#Contact",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -528,7 +528,7 @@
     "titleZh": "原片已离线",
     "titleEn": "Original offline",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Library.tsx#Library",
+    "windows": "ui/src/Library.tsx#Contact",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -539,7 +539,7 @@
     "titleZh": "预览不完整",
     "titleEn": "Incomplete preview",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Library.tsx#Library",
+    "windows": "ui/src/Library.tsx#Contact",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -550,7 +550,7 @@
     "titleZh": "恢复到图库",
     "titleEn": "Restore",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Library.tsx#Library",
+    "windows": "ui/src/Library.tsx#FrameMenu",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -561,7 +561,7 @@
     "titleZh": "移到回收站",
     "titleEn": "Move to trash",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Library.tsx#Library",
+    "windows": "ui/src/Library.tsx#FrameMenu",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -572,7 +572,7 @@
     "titleZh": "显示原片",
     "titleEn": "Reveal original",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Library.tsx#Library",
+    "windows": "ui/src/Library.tsx#FrameMenu",
     "windowsEquivalent": "Show in Explorer",
     "tests": [
       "ui/e2e/parity.spec.ts"
@@ -584,7 +584,7 @@
     "titleZh": "筛选",
     "titleEn": "Filter",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Library.tsx#Library",
+    "windows": "ui/src/Library.tsx#Contact",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -595,7 +595,7 @@
     "titleZh": "最低评分",
     "titleEn": "Minimum rating",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Library.tsx#Library",
+    "windows": "ui/src/Library.tsx#Contact",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -606,7 +606,7 @@
     "titleZh": "色标筛选",
     "titleEn": "Label filter",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Library.tsx#Library",
+    "windows": "ui/src/Library.tsx#Contact",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -617,7 +617,7 @@
     "titleZh": "显影状态",
     "titleEn": "Development",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Library.tsx#Library",
+    "windows": "ui/src/Library.tsx#Contact",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -628,7 +628,7 @@
     "titleZh": "仅显示收藏",
     "titleEn": "Favorites only",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Library.tsx#Library",
+    "windows": "ui/src/Library.tsx#Contact",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -639,7 +639,7 @@
     "titleZh": "清除筛选与搜索",
     "titleEn": "Clear filters and search",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Library.tsx#Library",
+    "windows": "ui/src/Library.tsx#Contact",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -650,7 +650,7 @@
     "titleZh": "排序",
     "titleEn": "Sort",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Library.tsx#Library",
+    "windows": "ui/src/Library.tsx#Contact",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -661,7 +661,7 @@
     "titleZh": "没有照片",
     "titleEn": "No photos",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Library.tsx#Library",
+    "windows": "ui/src/Library.tsx#Contact",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -694,7 +694,7 @@
     "titleZh": "对比原片",
     "titleEn": "Compare original",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -705,7 +705,7 @@
     "titleZh": "平移",
     "titleEn": "Pan",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -716,7 +716,7 @@
     "titleZh": "适合窗口或放大",
     "titleEn": "Fit or zoom",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -727,7 +727,7 @@
     "titleZh": "实际像素",
     "titleEn": "Actual pixels",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -749,7 +749,7 @@
     "titleZh": "缺少显影步骤",
     "titleEn": "Incomplete development",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -760,7 +760,7 @@
     "titleZh": "正在解码",
     "titleEn": "Decoding",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -771,7 +771,7 @@
     "titleZh": "显影状态",
     "titleEn": "Render status",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -782,7 +782,7 @@
     "titleZh": "上一张",
     "titleEn": "Previous",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -793,7 +793,7 @@
     "titleZh": "下一张",
     "titleEn": "Next",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -804,7 +804,7 @@
     "titleZh": "逆时针旋转",
     "titleEn": "Rotate left",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -815,7 +815,7 @@
     "titleZh": "顺时针旋转",
     "titleEn": "Rotate right",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -826,7 +826,7 @@
     "titleZh": "水平翻转",
     "titleEn": "Flip horizontally",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -837,7 +837,7 @@
     "titleZh": "缩放",
     "titleEn": "Zoom",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -848,7 +848,7 @@
     "titleZh": "放大",
     "titleEn": "Zoom in",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -859,7 +859,7 @@
     "titleZh": "缩小",
     "titleEn": "Zoom out",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -870,7 +870,7 @@
     "titleZh": "评分",
     "titleEn": "Rating",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -881,7 +881,7 @@
     "titleZh": "色标",
     "titleEn": "Color label",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -892,7 +892,7 @@
     "titleZh": "收藏",
     "titleEn": "Favorite",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -903,7 +903,7 @@
     "titleZh": "撤销",
     "titleEn": "Undo",
     "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -914,7 +914,7 @@
     "titleZh": "重做",
     "titleEn": "Redo",
     "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -925,7 +925,7 @@
     "titleZh": "拷贝显影设置",
     "titleEn": "Copy adjustments",
     "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Library.tsx#FrameMenu",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -936,7 +936,7 @@
     "titleZh": "粘贴显影设置",
     "titleEn": "Paste adjustments",
     "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Library.tsx#FrameMenu",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -947,7 +947,7 @@
     "titleZh": "选择性粘贴",
     "titleEn": "Selective paste",
     "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Sheets.tsx#Paste",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -958,7 +958,7 @@
     "titleZh": "一键去色罩",
     "titleEn": "Convert",
     "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -969,7 +969,7 @@
     "titleZh": "重置调整",
     "titleEn": "Reset adjustments",
     "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -980,7 +980,7 @@
     "titleZh": "批量去色罩",
     "titleEn": "Batch convert",
     "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Workspace.tsx#CommandMenu",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -991,7 +991,7 @@
     "titleZh": "取消批处理",
     "titleEn": "Cancel batch",
     "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Preview.tsx#Batch",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1002,7 +1002,7 @@
     "titleZh": "完成编辑",
     "titleEn": "Finish editing",
     "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Inspector.tsx#Local",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1013,7 +1013,7 @@
     "titleZh": "批处理进度",
     "titleEn": "Batch progress",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Batch",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1024,7 +1024,7 @@
     "titleZh": "失败数",
     "titleEn": "Failures",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Batch",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1035,7 +1035,7 @@
     "titleZh": "全选",
     "titleEn": "Select all",
     "mac": "Sources/JNLApp/Views/SelectivePasteView.swift#SelectivePasteView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Paste",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1046,7 +1046,7 @@
     "titleZh": "仅全局外观",
     "titleEn": "Global look only",
     "mac": "Sources/JNLApp/Views/SelectivePasteView.swift#SelectivePasteView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Paste",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1057,7 +1057,7 @@
     "titleZh": "负片转换",
     "titleEn": "Conversion",
     "mac": "Sources/JNLApp/Views/SelectivePasteView.swift#SelectivePasteView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Paste",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1068,7 +1068,7 @@
     "titleZh": "影调",
     "titleEn": "Tone",
     "mac": "Sources/JNLApp/Views/SelectivePasteView.swift#SelectivePasteView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Paste",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1079,7 +1079,7 @@
     "titleZh": "白平衡",
     "titleEn": "White balance",
     "mac": "Sources/JNLApp/Views/SelectivePasteView.swift#SelectivePasteView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Paste",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1090,7 +1090,7 @@
     "titleZh": "三向调色",
     "titleEn": "Color grading",
     "mac": "Sources/JNLApp/Views/SelectivePasteView.swift#SelectivePasteView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Paste",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1101,7 +1101,7 @@
     "titleZh": "三维LUT",
     "titleEn": "3D LUT",
     "mac": "Sources/JNLApp/Views/SelectivePasteView.swift#SelectivePasteView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Paste",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1112,7 +1112,7 @@
     "titleZh": "肤色保护",
     "titleEn": "Skin protection",
     "mac": "Sources/JNLApp/Views/SelectivePasteView.swift#SelectivePasteView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Paste",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1123,7 +1123,7 @@
     "titleZh": "齿孔与边框",
     "titleEn": "Sprockets and border",
     "mac": "Sources/JNLApp/Views/SelectivePasteView.swift#SelectivePasteView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Paste",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1134,7 +1134,7 @@
     "titleZh": "径向蒙版",
     "titleEn": "Radial masks",
     "mac": "Sources/JNLApp/Views/SelectivePasteView.swift#SelectivePasteView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Paste",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1145,7 +1145,7 @@
     "titleZh": "方向、拉直与梯形",
     "titleEn": "Orientation and geometry",
     "mac": "Sources/JNLApp/Views/SelectivePasteView.swift#SelectivePasteView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Paste",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1156,7 +1156,7 @@
     "titleZh": "裁剪",
     "titleEn": "Crop",
     "mac": "Sources/JNLApp/Views/SelectivePasteView.swift#SelectivePasteView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Paste",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1167,7 +1167,7 @@
     "titleZh": "除尘点",
     "titleEn": "Heal spots",
     "mac": "Sources/JNLApp/Views/SelectivePasteView.swift#SelectivePasteView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Paste",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1178,7 +1178,7 @@
     "titleZh": "显影",
     "titleEn": "Develop",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1189,7 +1189,7 @@
     "titleZh": "色彩",
     "titleEn": "Color",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Color",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1200,7 +1200,7 @@
     "titleZh": "局部",
     "titleEn": "Local",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Local",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1211,7 +1211,7 @@
     "titleZh": "画幅",
     "titleEn": "Frame",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1222,7 +1222,7 @@
     "titleZh": "信息",
     "titleEn": "Info",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Info",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1233,7 +1233,7 @@
     "titleZh": "RGB直方图",
     "titleEn": "RGB histogram",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Histogram",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1266,7 +1266,7 @@
     "titleZh": "显影方法",
     "titleEn": "Method",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1277,7 +1277,7 @@
     "titleZh": "Dmin片基",
     "titleEn": "Dmin base",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1288,7 +1288,7 @@
     "titleZh": "Dmax片头",
     "titleEn": "Dmax leader",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1299,7 +1299,7 @@
     "titleZh": "有效密度范围",
     "titleEn": "Density range",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1310,7 +1310,7 @@
     "titleZh": "片基来源",
     "titleEn": "Film base origin",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1321,7 +1321,7 @@
     "titleZh": "同步到本卷",
     "titleEn": "Sync to roll",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1332,7 +1332,7 @@
     "titleZh": "恢复自动",
     "titleEn": "Auto",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1343,7 +1343,7 @@
     "titleZh": "色卡校准",
     "titleEn": "ColorChecker",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1354,7 +1354,7 @@
     "titleZh": "校准",
     "titleEn": "Calibrate",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1365,7 +1365,7 @@
     "titleZh": "旋转色卡",
     "titleEn": "Rotate chart",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1376,7 +1376,7 @@
     "titleZh": "校准强度",
     "titleEn": "Calibration strength",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1387,7 +1387,7 @@
     "titleZh": "校准色差",
     "titleEn": "Calibration ΔE",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1398,7 +1398,7 @@
     "titleZh": "同步色卡到本卷",
     "titleEn": "Sync chart to roll",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1409,7 +1409,7 @@
     "titleZh": "清除校准",
     "titleEn": "Clear calibration",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1420,7 +1420,7 @@
     "titleZh": "胶片型号",
     "titleEn": "Film stock",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1431,7 +1431,7 @@
     "titleZh": "应用型号建议",
     "titleEn": "Apply recommendation",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1442,7 +1442,7 @@
     "titleZh": "曝光",
     "titleEn": "Exposure",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1453,7 +1453,7 @@
     "titleZh": "对比度",
     "titleEn": "Contrast",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1464,7 +1464,7 @@
     "titleZh": "高光",
     "titleEn": "Highlights",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1475,7 +1475,7 @@
     "titleZh": "阴影",
     "titleEn": "Shadows",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1486,7 +1486,7 @@
     "titleZh": "白色色阶",
     "titleEn": "Whites",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1497,7 +1497,7 @@
     "titleZh": "黑色色阶",
     "titleEn": "Blacks",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1508,7 +1508,7 @@
     "titleZh": "色温",
     "titleEn": "Temperature",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1519,7 +1519,7 @@
     "titleZh": "色调",
     "titleEn": "Tint",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1530,7 +1530,7 @@
     "titleZh": "显影预设",
     "titleEn": "Presets",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Presets",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1541,7 +1541,7 @@
     "titleZh": "存储当前",
     "titleEn": "Save preset",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1552,7 +1552,7 @@
     "titleZh": "更新预设",
     "titleEn": "Update preset",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1563,7 +1563,7 @@
     "titleZh": "重命名预设",
     "titleEn": "Rename preset",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1574,7 +1574,7 @@
     "titleZh": "导入预设",
     "titleEn": "Import preset",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1585,7 +1585,7 @@
     "titleZh": "导出预设",
     "titleEn": "Export preset",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1596,7 +1596,7 @@
     "titleZh": "删除预设",
     "titleEn": "Delete preset",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1607,7 +1607,7 @@
     "titleZh": "LUT不可用",
     "titleEn": "LUT unavailable",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1618,7 +1618,7 @@
     "titleZh": "阴影",
     "titleEn": "Shadows",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Color",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1629,7 +1629,7 @@
     "titleZh": "中间调",
     "titleEn": "Midtones",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Color",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1640,7 +1640,7 @@
     "titleZh": "高光",
     "titleEn": "Highlights",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Color",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1651,7 +1651,7 @@
     "titleZh": "重置三向调色",
     "titleEn": "Reset grading",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Color",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1662,7 +1662,7 @@
     "titleZh": "精调范围",
     "titleEn": "Range",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Color",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1673,7 +1673,7 @@
     "titleZh": "色相",
     "titleEn": "Hue",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Color",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1684,7 +1684,7 @@
     "titleZh": "强度",
     "titleEn": "Amount",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Color",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1695,7 +1695,7 @@
     "titleZh": "三维LUT",
     "titleEn": "3D LUT",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Color",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1706,7 +1706,7 @@
     "titleZh": "导入.cube",
     "titleEn": "Import .cube",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Color",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1717,7 +1717,7 @@
     "titleZh": "删除LUT",
     "titleEn": "Delete LUT",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Color",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1728,7 +1728,7 @@
     "titleZh": "移除失效引用",
     "titleEn": "Remove missing reference",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Color",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1739,7 +1739,7 @@
     "titleZh": "肤色保护",
     "titleEn": "Skin protection",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Color",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1750,7 +1750,7 @@
     "titleZh": "取样白平衡",
     "titleEn": "Pick neutral",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Local",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1761,7 +1761,7 @@
     "titleZh": "用画幅中心",
     "titleEn": "Sample center",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Local",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1772,7 +1772,7 @@
     "titleZh": "校正强度",
     "titleEn": "WB strength",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Local",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1783,7 +1783,7 @@
     "titleZh": "采样增益",
     "titleEn": "Sample gains",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Local",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1794,7 +1794,7 @@
     "titleZh": "移除白平衡",
     "titleEn": "Clear sample",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Local",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1805,7 +1805,7 @@
     "titleZh": "添加径向蒙版",
     "titleEn": "Add radial mask",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Local",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1816,7 +1816,7 @@
     "titleZh": "选择蒙版",
     "titleEn": "Select mask",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Local",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1827,7 +1827,7 @@
     "titleZh": "启用蒙版",
     "titleEn": "Enable mask",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Local",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1838,7 +1838,7 @@
     "titleZh": "删除蒙版",
     "titleEn": "Delete mask",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Local",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1849,7 +1849,7 @@
     "titleZh": "中心X",
     "titleEn": "Center X",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Local",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1860,7 +1860,7 @@
     "titleZh": "中心Y",
     "titleEn": "Center Y",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Local",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1871,7 +1871,7 @@
     "titleZh": "横向半径",
     "titleEn": "Radius X",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Local",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1882,7 +1882,7 @@
     "titleZh": "纵向半径",
     "titleEn": "Radius Y",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Local",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1893,7 +1893,7 @@
     "titleZh": "羽化",
     "titleEn": "Feather",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Local",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1904,7 +1904,7 @@
     "titleZh": "重置局部影调",
     "titleEn": "Reset local tone",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Local",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1915,7 +1915,7 @@
     "titleZh": "曝光",
     "titleEn": "Exposure",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Local",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1926,7 +1926,7 @@
     "titleZh": "对比度",
     "titleEn": "Contrast",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Local",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1937,7 +1937,7 @@
     "titleZh": "饱和度",
     "titleEn": "Saturation",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Local",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1948,7 +1948,7 @@
     "titleZh": "冷暖",
     "titleEn": "Temperature",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Local",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1959,7 +1959,7 @@
     "titleZh": "绿／洋红",
     "titleEn": "Tint",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Local",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1970,7 +1970,7 @@
     "titleZh": "除尘画笔",
     "titleEn": "Heal brush",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Dust",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1981,7 +1981,7 @@
     "titleZh": "自动检测",
     "titleEn": "Detect dust",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Dust",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1992,7 +1992,7 @@
     "titleZh": "红外除尘",
     "titleEn": "Infrared dust",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Dust",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2003,7 +2003,7 @@
     "titleZh": "画笔大小",
     "titleEn": "Brush size",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Dust",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2014,7 +2014,7 @@
     "titleZh": "新除尘点",
     "titleEn": "New spot",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Dust",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2025,7 +2025,7 @@
     "titleZh": "检测灵敏度",
     "titleEn": "Sensitivity",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Dust",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2036,7 +2036,7 @@
     "titleZh": "应用候选",
     "titleEn": "Apply proposals",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Dust",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2047,7 +2047,7 @@
     "titleZh": "丢弃候选",
     "titleEn": "Discard proposals",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Dust",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2058,7 +2058,7 @@
     "titleZh": "清除自动检测",
     "titleEn": "Clear detected",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Dust",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2069,7 +2069,7 @@
     "titleZh": "清除全部",
     "titleEn": "Clear all",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Dust",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2080,7 +2080,7 @@
     "titleZh": "删除除尘点",
     "titleEn": "Delete spot",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Dust",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2091,7 +2091,7 @@
     "titleZh": "应用此除尘点",
     "titleEn": "Enable spot",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Dust",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2102,7 +2102,7 @@
     "titleZh": "方式",
     "titleEn": "Method",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Dust",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2113,7 +2113,7 @@
     "titleZh": "半径",
     "titleEn": "Radius",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Dust",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2124,7 +2124,7 @@
     "titleZh": "羽化",
     "titleEn": "Feather",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Dust",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2135,7 +2135,7 @@
     "titleZh": "不透明度",
     "titleEn": "Opacity",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Dust",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2146,7 +2146,7 @@
     "titleZh": "自动选源",
     "titleEn": "Auto source",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Dust",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2157,7 +2157,7 @@
     "titleZh": "片基与画幅",
     "titleEn": "Film base and aperture",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2168,7 +2168,7 @@
     "titleZh": "识别置信度",
     "titleEn": "Confidence",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2179,7 +2179,7 @@
     "titleZh": "检查边界",
     "titleEn": "Show boundary",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2190,7 +2190,7 @@
     "titleZh": "手动微调",
     "titleEn": "Edit aperture",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2201,7 +2201,7 @@
     "titleZh": "恢复自动画幅",
     "titleEn": "Auto aperture",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2212,7 +2212,7 @@
     "titleZh": "重新分析",
     "titleEn": "Reanalyze",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2223,7 +2223,7 @@
     "titleZh": "左边",
     "titleEn": "Left",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2234,7 +2234,7 @@
     "titleZh": "上边",
     "titleEn": "Top",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2245,7 +2245,7 @@
     "titleZh": "右边",
     "titleEn": "Right",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2256,7 +2256,7 @@
     "titleZh": "下边",
     "titleEn": "Bottom",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2267,7 +2267,7 @@
     "titleZh": "拉直",
     "titleEn": "Straighten",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2278,7 +2278,7 @@
     "titleZh": "画线拉直",
     "titleEn": "Draw horizon",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2289,7 +2289,7 @@
     "titleZh": "垂直梯形",
     "titleEn": "Vertical",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2300,7 +2300,7 @@
     "titleZh": "水平梯形",
     "titleEn": "Horizontal",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2311,7 +2311,7 @@
     "titleZh": "清除拉直与梯形",
     "titleEn": "Reset geometry",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2322,7 +2322,7 @@
     "titleZh": "裁剪",
     "titleEn": "Crop",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2333,7 +2333,7 @@
     "titleZh": "裁剪比例",
     "titleEn": "Aspect ratio",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Ratio",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2344,7 +2344,7 @@
     "titleZh": "切换横竖",
     "titleEn": "Swap orientation",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2355,7 +2355,7 @@
     "titleZh": "清除裁剪",
     "titleEn": "Reset crop",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2366,7 +2366,7 @@
     "titleZh": "保留齿孔",
     "titleEn": "Keep sprockets",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2377,7 +2377,7 @@
     "titleZh": "边框底色",
     "titleEn": "Border",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2388,7 +2388,7 @@
     "titleZh": "分割长条底片",
     "titleEn": "Split strip",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2399,7 +2399,7 @@
     "titleZh": "移动蒙版",
     "titleEn": "Move mask",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Overlay",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2410,7 +2410,7 @@
     "titleZh": "调整半径",
     "titleEn": "Resize mask",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Overlay",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2421,7 +2421,7 @@
     "titleZh": "裁剪框与网格",
     "titleEn": "Crop handles and grid",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Overlay",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2432,7 +2432,7 @@
     "titleZh": "画幅边界",
     "titleEn": "Aperture handles",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Overlay",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2443,7 +2443,7 @@
     "titleZh": "色卡角点",
     "titleEn": "Chart corners",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Overlay",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2454,7 +2454,7 @@
     "titleZh": "画笔轨迹",
     "titleEn": "Heal stroke",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Overlay",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2465,7 +2465,7 @@
     "titleZh": "手动选源",
     "titleEn": "Move source",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Overlay",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2476,7 +2476,7 @@
     "titleZh": "移动除尘点",
     "titleEn": "Move spot",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Overlay",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2487,7 +2487,7 @@
     "titleZh": "拉直参考线",
     "titleEn": "Horizon",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Overlay",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2498,7 +2498,7 @@
     "titleZh": "取样位置",
     "titleEn": "Sample markers",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
-    "windows": "ui/src/Preview.tsx#Preview",
+    "windows": "ui/src/Preview.tsx#Overlay",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2509,7 +2509,7 @@
     "titleZh": "照片信息",
     "titleEn": "Metadata",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Info",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2520,7 +2520,7 @@
     "titleZh": "评分",
     "titleEn": "Rating",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Info",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2531,7 +2531,7 @@
     "titleZh": "色标",
     "titleEn": "Color label",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Info",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2542,7 +2542,7 @@
     "titleZh": "收藏",
     "titleEn": "Favorite",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Info",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2553,7 +2553,7 @@
     "titleZh": "原片位置",
     "titleEn": "Original",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Info",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2564,7 +2564,7 @@
     "titleZh": "无损虚拟画格",
     "titleEn": "Virtual frame",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Info",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2575,7 +2575,7 @@
     "titleZh": "导入空白灯箱图",
     "titleEn": "Import lightbox",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Info",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2586,7 +2586,7 @@
     "titleZh": "替换平场",
     "titleEn": "Replace flat field",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Info",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2597,7 +2597,7 @@
     "titleZh": "应用于本卷",
     "titleEn": "Enable for roll",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Info",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2608,7 +2608,7 @@
     "titleZh": "移除平场",
     "titleEn": "Remove flat field",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Info",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2619,7 +2619,7 @@
     "titleZh": "平场配置",
     "titleEn": "Flat field profile",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Inspector",
+    "windows": "ui/src/Inspector.tsx#Info",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2850,7 +2850,7 @@
     "titleZh": "导出正片",
     "titleEn": "Export",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2861,7 +2861,7 @@
     "titleZh": "分享JPEG",
     "titleEn": "Share JPEG",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2872,7 +2872,7 @@
     "titleZh": "归档16位TIFF",
     "titleEn": "Archive 16-bit TIFF",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2883,7 +2883,7 @@
     "titleZh": "格式",
     "titleEn": "Format",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2894,7 +2894,7 @@
     "titleZh": "位深",
     "titleEn": "Bit depth",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2905,7 +2905,7 @@
     "titleZh": "输出色域",
     "titleEn": "Color space",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2916,7 +2916,7 @@
     "titleZh": "JPEG品质",
     "titleEn": "JPEG quality",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2927,7 +2927,7 @@
     "titleZh": "输出尺寸",
     "titleEn": "Long edge",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2938,7 +2938,7 @@
     "titleZh": "文件名后缀",
     "titleEn": "Suffix",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2949,7 +2949,7 @@
     "titleZh": "写入评分、色标与胶片信息（XMP）",
     "titleEn": "Embed ratings, labels and film data (XMP)",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2960,7 +2960,7 @@
     "titleZh": "命名模板",
     "titleEn": "Naming template",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2971,7 +2971,7 @@
     "titleZh": "插入字段",
     "titleEn": "Insert token",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2982,7 +2982,7 @@
     "titleZh": "示例",
     "titleEn": "Example",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2993,7 +2993,7 @@
     "titleZh": "保存位置",
     "titleEn": "Destination",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3004,7 +3004,7 @@
     "titleZh": "配方摘要",
     "titleEn": "Summary",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3015,7 +3015,7 @@
     "titleZh": "加入导出队列",
     "titleEn": "Add to queue",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3026,7 +3026,7 @@
     "titleZh": "导出队列",
     "titleEn": "Export queue",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportQueueView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Queue",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3037,7 +3037,7 @@
     "titleZh": "队列进度",
     "titleEn": "Queue progress",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportQueueView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Queue",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3048,7 +3048,7 @@
     "titleZh": "导出队列为空",
     "titleEn": "Export queue is empty",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportQueueView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Queue",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3059,7 +3059,7 @@
     "titleZh": "只读快照",
     "titleEn": "Read-only snapshot",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportQueueView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Queue",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3070,7 +3070,7 @@
     "titleZh": "导出失败",
     "titleEn": "Export failed",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportQueueView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Queue",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3081,7 +3081,7 @@
     "titleZh": "保存失败，队列已暂停",
     "titleEn": "Save failed, queue paused",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportQueueView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Queue",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3092,7 +3092,7 @@
     "titleZh": "继续导出",
     "titleEn": "Resume",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportQueueView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Queue",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3103,7 +3103,7 @@
     "titleZh": "取消",
     "titleEn": "Cancel",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportQueueView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Queue",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3114,7 +3114,7 @@
     "titleZh": "全部取消",
     "titleEn": "Cancel all",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportQueueView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Queue",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3125,7 +3125,7 @@
     "titleZh": "重试",
     "titleEn": "Retry",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportQueueView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Queue",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3136,7 +3136,7 @@
     "titleZh": "打开输出文件夹",
     "titleEn": "Open folder",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportQueueView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Queue",
     "windowsEquivalent": "Explorer folder",
     "tests": [
       "ui/e2e/parity.spec.ts"
@@ -3148,7 +3148,7 @@
     "titleZh": "显示结果",
     "titleEn": "Show result",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportQueueView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Queue",
     "windowsEquivalent": "Select file in Explorer",
     "tests": [
       "ui/e2e/parity.spec.ts"
@@ -3160,7 +3160,7 @@
     "titleZh": "清除已结束项目",
     "titleEn": "Clear finished",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportQueueView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Queue",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3171,7 +3171,7 @@
     "titleZh": "通用",
     "titleEn": "General",
     "mac": "Sources/JNLApp/Views/SettingsView.swift#SettingsView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Settings",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3182,7 +3182,7 @@
     "titleZh": "外观",
     "titleEn": "Appearance",
     "mac": "Sources/JNLApp/Views/SettingsView.swift#SettingsView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Settings",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3193,7 +3193,7 @@
     "titleZh": "标记后自动前进",
     "titleEn": "Auto-advance after keyboard marks",
     "mac": "Sources/JNLApp/Views/SettingsView.swift#SettingsView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Settings",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3204,7 +3204,7 @@
     "titleZh": "大图预览质量",
     "titleEn": "Preview quality",
     "mac": "Sources/JNLApp/Views/SettingsView.swift#SettingsView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Settings",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3215,7 +3215,7 @@
     "titleZh": "始终显示底部胶片条",
     "titleEn": "Show filmstrip",
     "mac": "Sources/JNLApp/Views/SettingsView.swift#SettingsView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Settings",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3226,7 +3226,7 @@
     "titleZh": "图库位置",
     "titleEn": "Library location",
     "mac": "Sources/JNLApp/Views/SettingsView.swift#SettingsView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Settings",
     "windowsEquivalent": "Explorer folder",
     "tests": [
       "ui/e2e/parity.spec.ts"
@@ -3238,7 +3238,7 @@
     "titleZh": "最近备份",
     "titleEn": "Last backup",
     "mac": "Sources/JNLApp/Views/SettingsView.swift#SettingsView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Settings",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3249,7 +3249,7 @@
     "titleZh": "默认导出配方",
     "titleEn": "Default export recipe",
     "mac": "Sources/JNLApp/Views/SettingsView.swift#SettingsView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Settings",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3260,7 +3260,7 @@
     "titleZh": "快捷键",
     "titleEn": "Keyboard shortcuts",
     "mac": "Sources/JNLApp/Views/SettingsView.swift#SettingsView",
-    "windows": "ui/src/Sheets.tsx#Sheets",
+    "windows": "ui/src/Sheets.tsx#Settings",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3271,7 +3271,7 @@
     "titleZh": "图库只读",
     "titleEn": "Read-only library",
     "mac": "Sources/JNLApp/Views/AppShellView.swift#AppShellView",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Workspace.tsx#Notices",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3282,7 +3282,7 @@
     "titleZh": "恢复图库",
     "titleEn": "Recover library",
     "mac": "Sources/JNLApp/Views/AppShellView.swift#AppShellView",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Workspace.tsx#Notices",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3293,7 +3293,7 @@
     "titleZh": "从备份恢复",
     "titleEn": "Restore backup",
     "mac": "Sources/JNLApp/Views/AppShellView.swift#AppShellView",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Sheets.tsx#Recover",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3304,7 +3304,7 @@
     "titleZh": "开始新图库并保留原文件",
     "titleEn": "Start fresh and preserve original",
     "mac": "Sources/JNLApp/Views/AppShellView.swift#AppShellView",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Sheets.tsx#Recover",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3315,7 +3315,7 @@
     "titleZh": "暂不处理（只读）",
     "titleEn": "Continue read-only",
     "mac": "Sources/JNLApp/Views/AppShellView.swift#AppShellView",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Sheets.tsx#Recover",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3326,7 +3326,7 @@
     "titleZh": "备份失败",
     "titleEn": "Backup failed",
     "mac": "Sources/JNLApp/Views/AppShellView.swift#AppShellView",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Workspace.tsx#Notices",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3336,8 +3336,8 @@
     "area": "update",
     "titleZh": "检查更新…",
     "titleEn": "Check for updates…",
-    "mac": "Sources/JNLApp/Views/UpdateBanner.swift#UpdateBanner",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "mac": "Sources/JNLApp/JNLApp.swift#UpdateCommands",
+    "windows": "ui/src/Workspace.tsx#CommandMenu",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3348,7 +3348,7 @@
     "titleZh": "更新已下载",
     "titleEn": "Update ready",
     "mac": "Sources/JNLApp/Views/UpdateBanner.swift#UpdateBanner",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Workspace.tsx#Notices",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3359,7 +3359,7 @@
     "titleZh": "重新启动以更新",
     "titleEn": "Restart to update",
     "mac": "Sources/JNLApp/Views/UpdateBanner.swift#UpdateBanner",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Workspace.tsx#Notices",
     "windowsEquivalent": "Windows host installer",
     "tests": [
       "ui/e2e/parity.spec.ts"
@@ -3371,7 +3371,7 @@
     "titleZh": "隐藏提示",
     "titleEn": "Hide banner",
     "mac": "Sources/JNLApp/Views/UpdateBanner.swift#UpdateBanner",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Workspace.tsx#Notices",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3382,7 +3382,7 @@
     "titleZh": "等待任务完成",
     "titleEn": "Wait for jobs",
     "mac": "Sources/JNLApp/Views/UpdateBanner.swift#UpdateBanner",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Workspace.tsx#Notices",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3393,7 +3393,7 @@
     "titleZh": "已是最新版本",
     "titleEn": "Up to date",
     "mac": "Sources/JNLApp/Views/UpdateBanner.swift#UpdateBanner",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Workspace.tsx#Notices",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -3404,7 +3404,7 @@
     "titleZh": "更新失败",
     "titleEn": "Update failed",
     "mac": "Sources/JNLApp/Views/UpdateBanner.swift#UpdateBanner",
-    "windows": "ui/src/Workspace.tsx#Workspace",
+    "windows": "ui/src/Workspace.tsx#Notices",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]

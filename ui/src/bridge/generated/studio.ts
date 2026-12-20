@@ -82,6 +82,8 @@ export type StudioCommand=
  |{type:'recover';mode:'new'|'backup'|'readonly'}
 export type PixelRequest={assetID:UUID;purpose:string;revision:number;maxDimension:number;original:boolean;region?:NormalizedRect}
 export interface Methods {
+ 'studio.hello':[{}, {capabilities:{studio:boolean}}]
+ 'host.setTheme':[{mode:string},unknown]
  'studio.state':[{},StudioState]
  'studio.command':[StudioCommand,void]
  'studio.preview':[PixelRequest,void]
@@ -94,7 +96,7 @@ export interface Methods {
 }
 export interface Events{
  'studio.state':StudioState;'studio.progress':BatchOperationState;'studio.notice':{message:string}
- 'host.themeChanged':{accent?:string;dark:boolean;highContrast?:boolean}
+ 'host.themeChanged':{accent?:string;dark:boolean;highContrast?:boolean;reducedTransparency?:boolean;reducedMotion?:boolean}
  'host.filesDropped':{paths:string[]};'host.openRequested':{paths:string[]};'host.closeRequested':{}
  'ui.ready':{}
 }

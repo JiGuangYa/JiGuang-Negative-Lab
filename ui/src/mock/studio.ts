@@ -271,6 +271,8 @@ export function mock(q:URLSearchParams):Transport{
   try{
    let result:unknown
    switch(method){
+    case 'studio.hello':result={capabilities:{studio:false}};break
+    case 'host.setTheme':break
     case 'studio.state':result=state;break
     case 'studio.command':run(params as StudioCommand);break
     case 'studio.preview':render(params as PixelRequest,key);break

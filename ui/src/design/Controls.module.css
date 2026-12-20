@@ -21,6 +21,6 @@
 .dot{display:inline-block;height:11px;width:11px;flex:none;border-radius:100%;border:1px solid #fff4;box-shadow:0 0 0 1px #0002}
 .colors button[aria-pressed=true] .dot{outline:1.5px solid var(--text);outline-offset:2px}
 .badge{font-size:12px;line-height:18px;font-variant-numeric:tabular-nums;min-width:20px;padding:0 5px;border-radius:6px;text-align:center;color:var(--dim);background:var(--hover)}
-.wheel{background:radial-gradient(circle,#888,#7770 74%),conic-gradient(from 90deg,#f65b50,#df59c7,#5b64ed,#57dceb,#73d265,#ffed67,#f65b50);border:2px solid var(--hair);border-radius:50%;width:100%;aspect-ratio:1;position:relative;box-shadow:inset 0 1px 6px #0005;touch-action:none}
+button.wheel,button.wheel:hover:not(:disabled){background:radial-gradient(circle,#888,#7770 74%),conic-gradient(from 90deg,#f65b50,#df59c7,#5b64ed,#57dceb,#73d265,#ffed67,#f65b50);border:2px solid var(--hair);border-radius:50%;width:100%;aspect-ratio:1;position:relative;box-shadow:inset 0 1px 6px #0005;touch-action:none}
 .wheel i{position:absolute;width:12px;height:12px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px #000b;transform:translate(-50%,-50%)}
 

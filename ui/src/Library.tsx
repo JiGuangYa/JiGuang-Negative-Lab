@@ -13,7 +13,7 @@ export function Library(){
  const rolls=useUI(s=>s.state.rolls),section=useUI(s=>s.state.selectedSection),counts=useUI(s=>s.state.counts),selected=useUI(s=>s.state.selectedRollID)
  const missing=useUI(s=>s.state.missingOriginals)
  const [menu,open]=useState<{r?:FilmRoll;point:Position}>()
- function row(id:LibrarySection,icon:React.ReactNode,name:string,r?:FilmRoll){
+ function Row({id,icon,r,'data-feature':name}:{id:LibrarySection;icon:React.ReactNode;r?:FilmRoll;'data-feature':string}){
   const label=r?.name??t(name)
   return <div key={r?.id??id} className={s.entry} onContextMenu={e=>{
    if(r||id==='trash'){e.preventDefault();open({r,point:{x:e.clientX,y:e.clientY}})}
@@ -30,17 +30,17 @@ export function Library(){
  const r=menu?.r
  return <aside className={'pane '+s.sidebar} aria-label={t('library')}>
   <div className={s.list}><h3>{t('library')}</h3>
-  {row('allPhotos',<ImageMultiple20Regular/>,'library.all')}
-  {row('recentImports',<History20Regular/>,'library.imports')}
-  {row('recentlyEdited',<Options20Regular/>,'library.edited')}
-  {row('favorites',<Heart20Regular/>,'library.favorites')}
+  {<Row id="allPhotos" icon={<ImageMultiple20Regular/>} data-feature="library.all"/>}
+  {<Row id="recentImports" icon={<History20Regular/>} data-feature="library.imports"/>}
+  {<Row id="recentlyEdited" icon={<Options20Regular/>} data-feature="library.edited"/>}
+  {<Row id="favorites" icon={<Heart20Regular/>} data-feature="library.favorites"/>}
   <h3>{t('library.roll')}<Action data-feature="shell.import" icon={<Add20Regular/>}/></h3>
-  {rolls.map(r=>row('roll',<VideoClip20Regular/>,'library.roll',r))}
+  {rolls.map(r=><Row id="roll" icon={<VideoClip20Regular/>} data-feature="library.roll" r={r} key={r.id}/>)}
   {!rolls.length&&<Action data-feature="shell.import"/>}
   <h3>{t('smart')}</h3>
-  {row('unconverted',<DarkTheme20Regular/>,'library.unconverted')}
-  {row('missingOriginals',<FolderProhibited20Regular/>,'library.missing')}
-  <hr/>{row('trash',<Delete20Regular/>,'library.trash')}
+  {<Row id="unconverted" icon={<DarkTheme20Regular/>} data-feature="library.unconverted"/>}
+  {<Row id="missingOriginals" icon={<FolderProhibited20Regular/>} data-feature="library.missing"/>}
+  <hr/>{<Row id="trash" icon={<Delete20Regular/>} data-feature="library.trash"/>}
   </div>
   <div className={s.bottom}><Action data-feature="shell.settings" className="ghost">{t('shell.settings')}</Action><Action data-feature="shell.help" className="ghost">{t('shell.help')}</Action></div>
   {menu&&<Menu point={menu.point} close={()=>open(undefined)}>{r?<>
@@ -130,8 +130,8 @@ export function Contact({strip=false}:{strip?:boolean}){
  </div></div>
  {!strip&&<div className={s.bottom}><small className="cut grow">{selection.length===1?get().assets.get(focus!)?.filename:t('selected',selection.length)}</small>
  <input data-feature="contact.size" type="range" aria-label={t('contact.size')} value={width} min={ranges.size[0]} max={ranges.size[1]} onChange={e=>setWidth(+e.target.value)}/></div>}
- {menu&&<Menu data-feature={menu.kind==='photo'?'contact.menu':undefined} point={menu.point} close={()=>open(undefined)}>
- {menu.asset?<FrameMenu a={menu.asset}/>:menu.kind==='filter'?<div className="stack" style={{padding:8}}>
+ {menu&&<Menu  point={menu.point} close={()=>open(undefined)}>
+ {menu.asset?<div className="stack" data-feature="contact.menu"><FrameMenu a={menu.asset}/></div>:menu.kind==='filter'?<div className="stack" style={{padding:8}}>
  <Pick data-feature="contact.min" value={String(filter.minimumRating)} options={['0','1','2','3','4','5']} format={v=>+v?'★'.repeat(+v):t('any')} change={v=>update({minimumRating:+v})}/>
  <Pick data-feature="contact.color" value={filter.colorLabel===undefined?'any':labels[filter.colorLabel]} options={['any',...labels]} change={v=>update({colorLabel:v==='any'?undefined:labels.indexOf(v)})}/>
  <Pick data-feature="contact.state" value={filter.developmentState} options={['any','converted','unconverted'] as const} change={developmentState=>update({developmentState})}/>

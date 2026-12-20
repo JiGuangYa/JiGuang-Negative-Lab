@@ -73,3 +73,4 @@ kbd{font:12px "Segoe UI Variable",sans-serif;color:var(--dim);white-space:nowrap
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media(forced-colors:active){button,dialog,.floating,.pane{border:1px solid CanvasText}button[aria-selected=true],button.primary{border:2px solid Highlight}input[type=range]{appearance:auto}}
 
+:root[data-transparency=off]{--pane:Canvas;--raised:Canvas;--floating:Canvas;--overlay:Canvas;--well:Canvas}:root[data-motion=off] *{animation:none!important;transition:none!important}

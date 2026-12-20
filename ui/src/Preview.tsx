@@ -57,7 +57,7 @@ function Photo({a}:{a:FilmAsset}){
   }
   el.addEventListener('wheel',wheel,{passive:false});return ()=>el.removeEventListener('wheel',wheel)
  },[view.z,max])
- useEffect(()=>{if(zoom)zoomTo(zoom.type==='actual'?actual:zoom.type==='fit'||view.z!==1?1:2)},[zoom])
+ useEffect(()=>{if(zoom){zoomTo(zoom.type==='actual'?actual:zoom.type==='fit'||view.z!==1?1:2);ui({zoomRequest:undefined})}},[zoom])
  useLayoutEffect(()=>{setView(fit)},[mode,turn])
  useEffect(()=>{
   let cancel:(()=>void)|undefined

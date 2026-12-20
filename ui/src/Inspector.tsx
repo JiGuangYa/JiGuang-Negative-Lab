@@ -86,7 +86,7 @@ function Develop({a}:Photo){
  <B data-feature="inspector.develop.auto" onClick={()=>adjust({densityCalibration:{...cal,filmBase:undefined,maximumDensity:undefined}})}/></div>}
  <Action data-feature="inspector.develop.chart" active={tool==='colorChecker'}/>
  {cal?.colorChart&&<>
- <small data-feature="inspector.develop.delta">ΔE {cal.colorChart.uncalibratedMeanDeltaE} → {cal.colorChart.meanDeltaE} · {t('maximum')} {cal.colorChart.maxDeltaE}</small>
+ <small data-feature="inspector.develop.delta">ΔE {cal.colorChart.uncalibratedMeanDeltaE} → {cal.colorChart.meanDeltaE} · {t('maxDelta')} {cal.colorChart.maxDeltaE}</small>
  <Slider data-feature="inspector.develop.strength" value={cal.crosstalkStrength??1} reset={1} change={(v,g)=>adjust({densityCalibration:{...cal,crosstalkStrength:v}},g)}/>
  <div className="wrap"><B data-feature="inspector.develop.apply" onClick={()=>command({type:'syncChart'})}/>
  <B data-feature="inspector.develop.clear" onClick={()=>adjust({densityCalibration:{filmBase:cal.filmBase,maximumDensity:cal.maximumDensity}})}/></div></>}
@@ -197,13 +197,13 @@ function Frame({a}:Photo){
  void command({type:'aperture',rect,group})
  }}
  }
- return <div data-feature="inspector.frame">
+ return <div data-feature="inspector.frame"><div data-feature="inspector.frame.analysis">
  <Group title="inspector.frame.analysis" extra={analysis&&<span className="good" data-feature="inspector.frame.confidence">{Math.round(analysis.confidence*100)}%</span>}>
  {analysis&&<small>{t('samples',analysis.filmBaseSampleCount)} · RGB {Object.values(analysis.filmBase).map(v=>Math.round(v*255)).join(' / ')} · {analysis.low.red.toFixed(3)} – {analysis.high.red.toFixed(3)}</small>}
  <div className={s.two}><Action data-feature="inspector.frame.bounds" active={overlay}/><Action data-feature="inspector.frame.manual" active={tool==='aperture'}/><Action data-feature="inspector.frame.auto"/><Action data-feature="inspector.frame.reanalyze"/></div>
  {tool==='aperture'&&<>
  <Slider data-feature="inspector.frame.left" {...inset('left')}/><Slider data-feature="inspector.frame.top" {...inset('top')}/><Slider data-feature="inspector.frame.right" {...inset('right')}/><Slider data-feature="inspector.frame.bottom" {...inset('bottom')}/>
- </>}</Group>
+ </>}</Group></div>
  <Group title="geometry" extra={<B data-feature="inspector.frame.reset" icon={<ArrowCounterclockwise20Regular/>} onClick={()=>execute('inspector.frame.reset')}/>}>
  <div className="row"><Action data-feature="preview.hud.rotate-left" icon={<ArrowRotateCounterclockwise20Regular/>}/><Action data-feature="preview.hud.rotate-right" icon={<ArrowRotateClockwise20Regular/>}/><Action data-feature="preview.hud.flip" icon={<FlipHorizontal20Regular/>}/><Action data-feature="preview.compare" icon={<DarkTheme20Regular/>}/><Action data-feature="inspector.frame.line" active={tool==='straightenLine'}/></div>
  <Slider data-feature="inspector.frame.straighten" value={d.straightenDegrees??0} range={ranges.straightenDegrees} change={(straightenDegrees,g)=>adjust({straightenDegrees},g)}/>
