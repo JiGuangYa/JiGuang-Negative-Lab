@@ -49,8 +49,17 @@ export function Tabs({
   change: (key: string) => void
   label: string
 }) {
+  const tabs = useRef<HTMLDivElement>(null)
+  // A workspace shortcut can select a different inspector tab while focus
+  // is still on the old tab. Keep the keyboard focus and selection together.
+  useLayoutEffect(() => {
+    const list = tabs.current!
+    if (list.contains(document.activeElement))
+      list.querySelector<HTMLElement>('[aria-selected=true]')?.focus({ preventScroll: true })
+  }, [value])
   return (
     <div
+      ref={tabs}
       role="tablist"
       className={s.tabs}
       aria-label={t(label)}
@@ -60,7 +69,6 @@ export function Tabs({
           let i =
             (options.indexOf(value) + (e.key === 'ArrowLeft' ? -1 : 1) + options.length) % options.length
           change(options[i])
-          ;(e.currentTarget.children[i] as HTMLElement).focus()
         }
       }}
     >

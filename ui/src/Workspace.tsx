@@ -80,6 +80,7 @@ export function quit() {
 function Toolbar() {
   const [menu, open] = useState<{ name: string; point: Position }>()
   const jobs = useUI((s) => s.state.exportJobs),
+    paused = useUI((s) => s.state.queuePaused),
     protection = useUI((s) => s.state.protection),
     search = useUI((s) => s.state.searchText),
     strip = useUI((s) => s.state.preferences.showsFilmstrip),
@@ -92,10 +93,21 @@ function Toolbar() {
     void client
       .invoke('host.badge', {
         count: protection === 'locked' ? 0 : pending,
+        state:
+          protection === 'locked'
+            ? 'none'
+            : failed
+              ? 'error'
+              : pending
+                ? paused
+                  ? 'paused'
+                  : 'normal'
+                : 'none',
+        percent: jobs.length ? Math.round((100 * (jobs.length - pending)) / jobs.length) : 0,
         failed: protection === 'locked' ? 0 : failed,
       })
       .catch(fail)
-  }, [pending, failed, protection])
+  }, [pending, failed, protection, paused, jobs.length])
   return (
     <header className={s.title}>
       <div className="row" data-jnl-titlebar="">
@@ -151,7 +163,11 @@ function Toolbar() {
         <Action data-feature="shell.filmstrip" icon={<PanelBottom20Regular />} active={strip} />
         <span data-feature="shell.badge" className={s.badge}>
           <Action data-feature="queue.show" icon={<Layer20Regular />} />
-          {(failed || pending) > 0 && <b>{failed || pending}</b>}
+          {failed + pending > 0 && (
+            <b style={failed ? { background: 'var(--danger)' } : undefined}>
+              {failed + pending > 99 ? '99+' : failed + pending}
+            </b>
+          )}
         </span>
         <Action data-feature="export.setup" primary icon={<ArrowExport20Regular />}>
           {t('export')}

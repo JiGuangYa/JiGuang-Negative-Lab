@@ -1,4 +1,4 @@
-import { test } from '@playwright/test'
+import { test, expect } from '@playwright/test'
 import { load, tab, click, feature, preview, drag, shot } from './helpers'
 for (const [width, height] of [
   [1440, 900],
@@ -17,7 +17,11 @@ for (const [width, height] of [
       await save('filmstrip')
       await page.keyboard.press('Control+Alt+f')
       await page.keyboard.press('Control+Alt+i')
-      await drag(page, page.getByRole('separator').nth(1), 288, 0)
+      await drag(page, page.locator('[data-feature="workspace.resize"]').nth(1), 308, 0)
+      await expect
+        .poll(() => feature(page, 'contact.grid').evaluate((el) => el.clientWidth))
+        .toBeGreaterThan(500)
+      await expect(page.locator('[data-feature="contact.grid"] canvas:not([width])')).toHaveCount(0)
       await save('contact')
       await load(page, q)
       await page.keyboard.press('z')

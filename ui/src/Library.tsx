@@ -25,84 +25,99 @@ import { labels, ranges } from './bridge/generated/spec'
 import type { LibrarySection, FilmAsset, FilmRoll, LibraryFilter } from './bridge/generated/studio'
 import { mark, rollAction } from './commands'
 import s from './Library.module.css'
-export function Library() {
-  const rolls = useUI((s) => s.state.rolls),
-    section = useUI((s) => s.state.selectedSection),
+type RollMenu = { r?: FilmRoll; point: Position }
+function Row({
+  open,
+  id,
+  icon,
+  r,
+  'data-feature': name,
+}: {
+  open: (menu: RollMenu) => void
+  id: LibrarySection
+  icon: React.ReactNode
+  r?: FilmRoll
+  'data-feature': string
+}) {
+  const section = useUI((s) => s.state.selectedSection),
     counts = useUI((s) => s.state.counts),
     selected = useUI((s) => s.state.selectedRollID)
   const missing = useUI((s) => s.state.missingOriginals)
-  const [menu, open] = useState<{ r?: FilmRoll; point: Position }>()
-  function Row({
-    id,
-    icon,
-    r,
-    'data-feature': name,
-  }: {
-    id: LibrarySection
-    icon: React.ReactNode
-    r?: FilmRoll
-    'data-feature': string
-  }) {
-    const label = r?.name ?? t(name)
-    return (
-      <div
-        key={r?.id ?? id}
-        className={s.entry}
-        onContextMenu={(e) => {
-          if (r || id === 'trash') {
-            e.preventDefault()
-            open({ r, point: { x: e.clientX, y: e.clientY } })
-          }
-        }}
+  const label = r?.name ?? t(name)
+  return (
+    <div
+      key={r?.id ?? id}
+      className={s.entry}
+      onContextMenu={(e) => {
+        if (r || id === 'trash') {
+          e.preventDefault()
+          open({ r, point: { x: e.clientX, y: e.clientY } })
+        }
+      }}
+    >
+      <B
+        data-feature={name}
+        label={label}
+        className={s.item}
+        active={section === id && (!r || r.id === selected)}
+        onClick={() => command({ type: 'browse', values: { selectedSection: id, selectedRollID: r?.id } })}
       >
+        {icon}
+        <span className="cut grow">{label}</span>
+        {r?.flatFieldProfile?.isEnabled && <i className="good">◉</i>}
+        {r?.assets.some((a) => missing.includes(a.id)) && <Warning16Regular className="warn" />}
+        <span data-feature="library.counts">
+          <Badge>{counts[r?.id ?? id] ?? 0}</Badge>
+        </span>
+      </B>
+      {(r || id === 'trash') && (
         <B
-          data-feature={name}
-          label={label}
-          className={s.item}
-          active={section === id && (!r || r.id === selected)}
-          onClick={() => command({ type: 'browse', values: { selectedSection: id, selectedRollID: r?.id } })}
-        >
-          {icon}
-          <span className="cut grow">{label}</span>
-          {r?.flatFieldProfile?.isEnabled && <i className="good">◉</i>}
-          {r?.assets.some((a) => missing.includes(a.id)) && <Warning16Regular className="warn" />}
-          <span data-feature="library.counts">
-            <Badge>{counts[r?.id ?? id] ?? 0}</Badge>
-          </span>
-        </B>
-        {(r || id === 'trash') && (
-          <B
-            className={s.more}
-            data-feature="library.roll-menu"
-            icon={<MoreHorizontal20Regular />}
-            onClick={(e) => open({ r, point: below(e.currentTarget) })}
-          />
-        )}
-      </div>
-    )
-  }
+          className={s.more}
+          data-feature="library.roll-menu"
+          icon={<MoreHorizontal20Regular />}
+          onClick={(e) => open({ r, point: below(e.currentTarget) })}
+        />
+      )}
+    </div>
+  )
+}
+export function Library() {
+  const rolls = useUI((s) => s.state.rolls)
+  const [menu, open] = useState<RollMenu>()
   const r = menu?.r
   return (
     <aside className={'pane ' + s.sidebar} aria-label={t('library')}>
       <div className={s.list}>
         <h3>{t('library')}</h3>
-        {<Row id="allPhotos" icon={<ImageMultiple20Regular />} data-feature="library.all" />}
-        {<Row id="recentImports" icon={<History20Regular />} data-feature="library.imports" />}
-        {<Row id="recentlyEdited" icon={<Options20Regular />} data-feature="library.edited" />}
-        {<Row id="favorites" icon={<Heart20Regular />} data-feature="library.favorites" />}
+        <Row open={open} id="allPhotos" icon={<ImageMultiple20Regular />} data-feature="library.all" />
+        <Row open={open} id="recentImports" icon={<History20Regular />} data-feature="library.imports" />
+        <Row open={open} id="recentlyEdited" icon={<Options20Regular />} data-feature="library.edited" />
+        <Row open={open} id="favorites" icon={<Heart20Regular />} data-feature="library.favorites" />
         <h3>
           {t('library.roll')}
           <Action data-feature="shell.import" icon={<Add20Regular />} />
         </h3>
         {rolls.map((r) => (
-          <Row id="roll" icon={<VideoClip20Regular />} data-feature="library.roll" r={r} key={r.id} />
+          <Row
+            open={open}
+            id="roll"
+            icon={<VideoClip20Regular />}
+            data-feature="library.roll"
+            r={r}
+            key={r.id}
+          />
         ))}
         {!rolls.length && <Action data-feature="shell.import" />}
         <h3>{t('smart')}</h3>
-        {<Row id="unconverted" icon={<DarkTheme20Regular />} data-feature="library.unconverted" />}
-        {<Row id="missingOriginals" icon={<FolderProhibited20Regular />} data-feature="library.missing" />}
+        <Row open={open} id="unconverted" icon={<DarkTheme20Regular />} data-feature="library.unconverted" />
+        <Row
+          open={open}
+          id="missingOriginals"
+          icon={<FolderProhibited20Regular />}
+          data-feature="library.missing"
+        />
         <hr />
-        {<Row id="trash" icon={<Delete20Regular />} data-feature="library.trash" />}
+        <Row open={open} id="trash" icon={<Delete20Regular />} data-feature="library.trash" />
       </div>
       <div className={s.bottom}>
         <Action data-feature="shell.settings" className="ghost">

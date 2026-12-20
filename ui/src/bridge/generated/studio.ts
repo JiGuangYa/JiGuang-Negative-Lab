@@ -419,7 +419,10 @@ export interface Methods {
   'host.reveal': [{ url: string }, void]
   'host.restart': [{}, void]
   'host.close': [{}, void]
-  'host.badge': [{ count: number; failed: number }, void]
+  'host.badge': [
+    { count: number; failed: number; state?: 'none' | 'normal' | 'error' | 'paused'; percent?: number },
+    void,
+  ]
 }
 export interface Events {
   'studio.state': StudioState
