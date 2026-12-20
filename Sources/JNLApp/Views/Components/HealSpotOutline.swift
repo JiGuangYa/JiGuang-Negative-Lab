@@ -7,7 +7,10 @@ struct HealSpotOutline: Equatable {
     let isDashed: Bool
 
     init(_ spot: HealSpot) {
-        let style = HealSpotStyle(spot)
+        self.init(HealSpotStyle(spot))
+    }
+
+    init(_ style: HealSpotStyle) {
         isDashed = style.isDashed
         color = switch style.color {
         case .orange: .orange

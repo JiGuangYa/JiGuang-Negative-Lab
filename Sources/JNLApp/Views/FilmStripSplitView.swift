@@ -204,13 +204,7 @@ struct FilmStripSplitView: View {
                 .accessibilityLabel(activeTemplateName.map { "当前分帧模板，\($0)" } ?? "选择分帧模板")
 
                 Button {
-                    if let template = store.saveFilmStripTemplateWithPrompt(
-                        axis: state.axis,
-                        frames: state.frames
-                    ) {
-                        state.activeTemplateID = template.id
-                        state.layoutCoordinates = template.rawCoordinates
-                    }
+                    state.saveTemplate(in: store)
                 } label: {
                     Image(systemName: "plus.square.on.square")
                         .frame(width: 28, height: 28)
@@ -221,7 +215,7 @@ struct FilmStripSplitView: View {
                 .disabled(!canCommit)
             }
 
-            if let activeTemplate, activeTemplate.rawCoordinates == nil, !draft.rawCoordinates.isEmpty {
+            if state.needsOrientationWarning(for: draft, in: store.allFilmStripTemplates) {
                 Text("此模板未记录 RAW 方向，首尾可能相反，请核对预览中的画格边界。")
                     .font(.caption)
                     .foregroundStyle(AppTheme.secondaryLabel)
@@ -319,7 +313,7 @@ struct FilmStripSplitView: View {
             HStack {
                 Text(title)
                 Spacer()
-                Text(String(format: "%.1f%%", value * 100))
+                Text(AdjustmentControlSpec.Format.fraction.display(value))
                     .fontDesign(.monospaced)
                     .foregroundStyle(AppTheme.secondaryLabel)
             }
@@ -370,7 +364,7 @@ struct FilmStripSplitView: View {
             HStack {
                 Text(edge.title)
                 Spacer()
-                Text(String(format: "%.1f%%", value * 100))
+                Text(AdjustmentControlSpec.Format.fraction.display(value))
                     .fontDesign(.monospaced)
                     .foregroundStyle(AppTheme.secondaryLabel)
             }
@@ -380,12 +374,12 @@ struct FilmStripSplitView: View {
                     get: { state.edgeValue(edge) },
                     set: { state.moveSelectedEdge(edge, to: $0) }
                 ),
-                in: 0...1,
-                step: 0.001
+                in: StudioOptions.stripEdges,
+                step: StudioOptions.stripEdgeStep
             )
             .tint(AppTheme.accent)
             .accessibilityLabel("第 \(state.selectedFrameNumber) 格\(edge.title)")
-            .accessibilityValue(String(format: "%.1f%%", value * 100))
+            .accessibilityValue(AdjustmentControlSpec.Format.fraction.display(value))
         }
     }
 
@@ -408,18 +402,10 @@ struct FilmStripSplitView: View {
             .keyboardShortcut(.cancelAction)
 
             Button {
-                // Map the original rectangles once per target in a mixed batch.
-                let template = activeTemplate
-                store.commitFilmStripFrames(
-                    sourceAssetIDs: draft.targetSourceAssetIDs,
-                    axis: state.axis,
-                    frames: template?.frames ?? state.frames,
-                    rawCoordinates: template?.rawCoordinates ?? state.layoutCoordinates
-                )
+                state.commit(draft, in: store)
             } label: {
-                let total = state.frames.count * draft.targetCount
                 Label(
-                    draft.isBatch ? "创建 \(total) 个画格" : "创建 \(state.frames.count) 个画格",
+                    state.commitTitle(for: draft),
                     systemImage: "rectangle.stack.badge.plus"
                 )
                 .frame(minWidth: 126)
@@ -468,7 +454,7 @@ private struct FilmStripOverlayPreview: View {
                     .accessibilityLabel("长条底片分帧预览")
 
                 ForEach(frames) { frame in
-                    let rect = displayRect(frame.crop, imageSize: imageSize, origin: origin)
+                    let rect = FilmStripSplitState.displayRect(frame.crop, imageSize: imageSize, origin: origin)
                     Button {
                         selectedFrameNumber = frame.index
                     } label: {
@@ -499,7 +485,7 @@ private struct FilmStripOverlayPreview: View {
                 }
 
                 if let selected = frames.first(where: { $0.index == selectedFrameNumber }) {
-                    let rect = displayRect(selected.crop, imageSize: imageSize, origin: origin)
+                    let rect = FilmStripSplitState.displayRect(selected.crop, imageSize: imageSize, origin: origin)
                     ForEach(FilmStripFrameEdge.allCases) { edge in
                         resizeHandle(
                             edge: edge,
@@ -549,33 +535,13 @@ private struct FilmStripOverlayPreview: View {
         .gesture(
             DragGesture(minimumDistance: 2, coordinateSpace: .named(Self.coordinateSpaceName))
                 .onChanged { value in
-                    let normalized: Double
-                    switch edge {
-                    case .left, .right:
-                        normalized = (value.location.x - origin.x) / max(1, imageSize.width)
-                    case .top, .bottom:
-                        normalized = 1 - (value.location.y - origin.y) / max(1, imageSize.height)
-                    }
+                    let normalized = edge.position(at: value.location, imageSize: imageSize, origin: origin)
                     onMoveEdge(frameNumber, edge, normalized)
                 }
         )
         .help("拖动第 \(frameNumber) 格\(edge.title)")
         .accessibilityLabel("第 \(frameNumber) 格\(edge.title)拖动柄")
         .accessibilityHint("可拖动，也可使用右侧\(edge.title)滑杆精确调整")
-    }
-
-    private func displayRect(
-        _ crop: NormalizedRect,
-        imageSize: CGSize,
-        origin: CGPoint
-    ) -> CGRect {
-        let displayCrop = crop.verticallyFlipped()
-        return CGRect(
-            x: origin.x + imageSize.width * displayCrop.x,
-            y: origin.y + imageSize.height * displayCrop.y,
-            width: imageSize.width * displayCrop.width,
-            height: imageSize.height * displayCrop.height
-        )
     }
 
     private func fittedSize(source: CGSize, inside available: CGSize) -> CGSize {

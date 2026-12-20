@@ -328,3 +328,130 @@ private extension RadialLocalAdjustment {
             && nearlyEqual(mask.feather, other.mask.feather)
     }
 }
+
+// MARK: - Pointer input in preview coordinates
+
+package extension LibraryStore {
+    func handlePreviewTap(_ location: CGPoint, canvas: CGSize) {
+        // Until the selected photo's own preview is up, the picture on
+        // screen is the previous photo's.
+        guard previewShowsSelectedPhoto else { return }
+        guard spatialEditingMode == .neutralWhiteBalance
+                || spatialEditingMode == .densityFilmBase
+                || spatialEditingMode == .densityMaximum else { return }
+        let display = NormalizedPoint(
+            x: Double(location.x / max(canvas.width, 1)),
+            y: Double(location.y / max(canvas.height, 1))
+        ).clamped()
+        let source = previewCoordinateMapper.sourcePoint(forDisplayPoint: display)
+        if spatialEditingMode == .neutralWhiteBalance {
+            requestNeutralWhiteBalanceSample(at: source)
+        } else {
+            requestDensityReferenceSample(at: source)
+        }
+    }
+
+    var analysisGuideRect: NormalizedRect? {
+        guard
+            showFilmAnalysisOverlay,
+            // Drawn on, and dragged against, this photo's own picture.
+            previewShowsSelectedPhoto,
+            selectedAsset?.adjustments.preserveSprockets == true,
+            let analysis = filmAnalysis,
+            let adjustments = selectedAsset?.adjustments
+        else { return nil }
+
+        let displayRect = analysis.effectiveAperture.verticallyFlipped()
+        return displayRect.oriented(
+            quarterTurns: adjustments.rotationQuarterTurns ?? 0,
+            horizontallyFlipped: adjustments.isHorizontallyFlipped == true
+        )
+    }
+
+    func dragLocalMask(
+        _ start: RadialMask, startLocation: CGPoint, location: CGPoint,
+        translation: CGSize, canvas: CGSize
+    ) {
+        let mapper = previewCoordinateMapper
+        let center = mapper.displayPoint(forSourcePoint: start.center)
+        let startRadii = mapper.displayRadii(
+            forSourceRadii: NormalizedPoint(x: start.radiusX, y: start.radiusY),
+            at: start.center
+        )
+        // Work in points: the ellipse's axes are turned by the
+        // straighten angle (clockwise on screen, y pointing down).
+        let angle = mapper.straightenRadians
+        let cosine = cos(angle)
+        let sine = sin(angle)
+        let centerPoint = CGPoint(x: center.x * canvas.width, y: center.y * canvas.height)
+        let handleOffset = CGPoint(
+            x: startRadii.x * canvas.width,
+            y: startRadii.y * canvas.height
+        )
+        let handle = CGPoint(
+            x: centerPoint.x + handleOffset.x * cosine - handleOffset.y * sine,
+            y: centerPoint.y + handleOffset.x * sine + handleOffset.y * cosine
+        )
+        let handleDistance = hypot(
+            startLocation.x - handle.x,
+            startLocation.y - handle.y
+        )
+        let isResizing = handleDistance <= 26
+
+        if isResizing {
+            let vx = location.x - centerPoint.x
+            let vy = location.y - centerPoint.y
+            let alongX = vx * cosine + vy * sine
+            let alongY = -vx * sine + vy * cosine
+            let display = NormalizedPoint(
+                x: max(0.015, abs(Double(alongX / max(canvas.width, 1)))),
+                y: max(0.015, abs(Double(alongY / max(canvas.height, 1))))
+            )
+            setLocalMaskRadii(mapper.sourceRadii(forDisplayRadii: display, at: start.center))
+        } else {
+            let proposedDisplay = NormalizedPoint(
+                x: center.x + Double(translation.width / max(canvas.width, 1)),
+                y: center.y + Double(translation.height / max(canvas.height, 1))
+            ).clamped()
+            setLocalMaskCenter(mapper.sourcePoint(forDisplayPoint: proposedDisplay))
+        }
+    }
+
+    func dragApertureEdge(
+        _ edge: FilmApertureEdge, from start: NormalizedRect?, translation: CGSize, canvas: CGSize
+    ) {
+        guard let start, let adjustments = selectedAsset?.adjustments else { return }
+
+        let startInsets = FilmApertureInsets(aperture: start)
+        // The handle lives inside the rotated guide, so the translation
+        // is already along the oriented axes; undo the crop scale.
+        let scale = previewCoordinateMapper.straightenScale
+        let horizontalDelta = Double(translation.width / max(canvas.width, 1)) * scale
+        let verticalDelta = Double(translation.height / max(canvas.height, 1)) * scale
+        let startValue: Double
+        let proposed: Double
+        switch edge {
+        case .left:
+            startValue = startInsets.left
+            proposed = startValue + horizontalDelta
+        case .top:
+            startValue = startInsets.top
+            proposed = startValue + verticalDelta
+        case .right:
+            startValue = startInsets.right
+            proposed = startValue - horizontalDelta
+        case .bottom:
+            startValue = startInsets.bottom
+            proposed = startValue - verticalDelta
+        }
+
+        let displayed = startInsets.setting(edge, to: proposed).aperture()
+        let source = displayed
+            .unoriented(
+                quarterTurns: adjustments.rotationQuarterTurns ?? 0,
+                horizontallyFlipped: adjustments.isHorizontallyFlipped == true
+            )
+            .verticallyFlipped()
+        setManualAperture(source)
+    }
+}

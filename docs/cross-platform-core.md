@@ -13,6 +13,8 @@ package. The Windows graph never includes `JNLApp`.
 - `LibraryStore` owns rolls, virtual frames, RAW orientation, selection, sort and
   filtering, culling, undo grouping, clipboard and selective paste, editing and
   sampling, strip templates, density references, flat fields, presets and looks.
+  Pass pointer locations in fitted preview coordinates for sampling and drag
+  operations. `HealCanvas` resolves zoom-dependent hit targets and brush strokes.
 - The store runs preview and zoom requests, resolves original files and relinks
   offline rolls. It manages the export queue from naming and snapshots through
   cancellation, crash recovery and final publication. Catalog, side-file, backup
@@ -33,7 +35,9 @@ package. The Windows graph never includes `JNLApp`.
   Keep a strong reference to `StudioUndoHistory` or the host undo manager and
   assign it to the store's weak `undoManager`.
 - Resolve `store.adjustmentControls` against the active frame for dynamic ranges,
-  formats, reset and enablement. Use `StudioOptions` for ordered choices and
+  formats, reset and enablement. Both control and command title keys resolve
+  through `Support/Localization/*.lproj/Localizable.strings`.
+  Use `StudioOptions` for ordered choices and
   `FilmStripSplitState` for the split sheet. `store.commands` includes dynamic
   menu entries. Call `title(for:source:)`, `canPerform(_:source:)` and
   `perform(_:source:)` with the same context. The host handles window and

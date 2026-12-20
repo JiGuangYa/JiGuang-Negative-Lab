@@ -24,6 +24,8 @@ package enum StudioOptions {
     package static let filmStocks = FilmStockProfileCatalog.builtIn
     package static let builtInPresets = DevelopmentPresetCatalog.builtIn
     package static let stripTemplates = FilmStripTemplateCatalog.builtIn
+    package static let stripEdges = 0.0...1.0
+    package static let stripEdgeStep = 0.001
     package static let stripCounts = 2...24
     package static let stripInsets = 0.0...0.18
     package static let stripCrossInsets = 0.0...0.16

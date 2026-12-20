@@ -2550,10 +2550,15 @@ final class LibraryStoreTests {
         try require(disk.jobs == [running], "继续后应先保存正在导出的任务")
         try blockWrites()
         try await waitUntil("任务结束时写入失败") { store.exportJobs.first?.status.isFinished == true }
+        let exported = try Data(contentsOf: running.destinationURL)
+        let expected = try Data(contentsOf: running.asset.url)
         try require(
-            store.exportJobs.first?.status == .completed && ExportFile.wasCommitted(running),
+            store.exportJobs.first?.status == .completed && exported == expected,
             "继续导出后应生成成品，记录写入失败不应删除它"
         )
+        #if os(Windows) || canImport(Darwin)
+        #expect(ExportFile.wasCommitted(running))
+        #endif
         try checkAndRestore("任务结束")
         let data = try Data(contentsOf: queue)
         try require(!data.contains(0x0A), "队列应使用紧凑 JSON")
@@ -3103,6 +3108,18 @@ final class LibraryStoreTests {
 
         let entries = store.commands
         #expect(Set(entries.map(\.id)).count == entries.count)
+        // The bridge consumes this same table, including actions that only
+        // appear once the user has created a custom template.
+        let localization = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Support/Localization")
+        let keys = Set((entries + [.deleteTemplate(UUID())]).map(\.titleKey) + controls.map(\.titleKey))
+        for language in ["zh-Hans", "en"] {
+            let url = localization.appendingPathComponent("\(language).lproj/Localizable.strings")
+            let contents = try String(contentsOf: url, encoding: .utf8)
+            for key in keys {
+                #expect(contents.contains("\"\(key)\" = "), "缺少 \(language) 标题 \(key)")
+            }
+        }
         for command in entries {
             #expect(!store.title(for: command).isEmpty)
             #expect(!command.titleKey.isEmpty)
@@ -3159,6 +3176,85 @@ final class LibraryStoreTests {
         #expect(FileManager.default.fileExists(atPath: frames[0].url.path))
     }
 
+    @Test func previewInputUsesDisplayedCoordinates() async throws {
+        var frame = FilmAsset(url: try writeSampleNegative(to: root.appendingPathComponent("pointer.png")))
+        frame.isConverted = true
+        frame.adjustments.preserveSprockets = true
+        frame.adjustments.rotationQuarterTurns = 1
+        let store = try await openLibrary(at: root, assets: [frame])
+        try await waitUntil("旋转预览") { store.previewShowsSelectedPhoto && !store.isRendering }
+        let canvas = CGSize(width: 600, height: 900)
+        let mapper = store.previewCoordinateMapper
+        let point = mapper.sourcePoint(forDisplayPoint: NormalizedPoint(x: 0.25, y: 0.5))
+        store.beginNeutralWhiteBalanceSampling()
+        store.handlePreviewTap(CGPoint(x: 150, y: 450), canvas: canvas)
+        try await waitUntil("白平衡取样") { store.selectedAsset?.adjustments.neutralWhiteBalance != nil }
+        #expect(store.selectedAsset?.adjustments.neutralWhiteBalance?.point == point)
+
+        store.addRadialLocalAdjustment()
+        let mask = try #require(store.selectedLocalAdjustment?.mask)
+        let center = mapper.displayPoint(forSourcePoint: mask.center)
+        let from = CGPoint(x: center.x * canvas.width, y: center.y * canvas.height)
+        store.dragLocalMask(mask, startLocation: from, location: CGPoint(x: from.x + 60, y: from.y),
+                            translation: CGSize(width: 60, height: 0), canvas: canvas)
+        let moved = try #require(store.selectedLocalAdjustment?.mask)
+        let display = mapper.displayPoint(forSourcePoint: moved.center)
+        #expect(abs(display.x - center.x - 0.1) < 1e-6 && abs(display.y - center.y) < 1e-6)
+        let radii = mapper.displayRadii(forSourceRadii: .init(x: moved.radiusX, y: moved.radiusY), at: moved.center)
+        let handle = CGPoint(x: (display.x + radii.x) * canvas.width, y: (display.y + radii.y) * canvas.height)
+        store.dragLocalMask(moved, startLocation: handle, location: CGPoint(x: handle.x - 30, y: handle.y),
+                            translation: CGSize(width: -30, height: 0), canvas: canvas)
+        let resized = try #require(store.selectedLocalAdjustment?.mask)
+        #expect(resized.center == moved.center)
+        #expect(resized.radiusX < moved.radiusX || resized.radiusY < moved.radiusY)
+
+        store.beginManualApertureEditing()
+        try await waitUntil("画幅边界") { store.analysisGuideRect != nil }
+        let original = try #require(store.analysisGuideRect)
+        store.dragApertureEdge(.left, from: original, translation: CGSize(width: 0, height: 0), canvas: canvas)
+        #expect(store.filmAnalysis?.isManuallyAdjusted == false)
+        store.dragApertureEdge(.left, from: original, translation: CGSize(width: 30, height: 0), canvas: canvas)
+        let changed = try #require(store.analysisGuideRect)
+        #expect(abs(changed.x - original.x - 0.05) < 1e-6)
+        #expect(abs(changed.width - original.width + 0.05) < 1e-6)
+        #expect(store.filmAnalysis?.isManuallyAdjusted == true)
+    }
+
+    @Test func healingHitPriorityAndStrokeThresholds() async throws {
+        let frame = FilmAsset(url: try writeSampleNegative(to: root.appendingPathComponent("brush.png")))
+        let store = try await openLibrary(at: root, assets: [frame])
+        let geometry = HealCanvas(canvas: CGSize(width: 600, height: 400), zoom: 2, mapper: store.previewCoordinateMapper)
+        let start = NormalizedPoint(x: 0.2, y: 0.3)
+        let end = NormalizedPoint(x: 0.5, y: 0.3)
+        let spot = HealSpot(points: [start, end], source: end)
+        let shape = geometry.shape(for: spot)
+        let first = try #require(shape.path.first)
+        let last = try #require(shape.path.last)
+        let middle = CGPoint(x: (first.x + last.x) / 2, y: (first.y + last.y) / 2)
+        if case .source(let id, _) = geometry.hitTest(last, shapes: [shape], selectedID: spot.id) {
+            #expect(id == spot.id)
+        } else { Issue.record("所选取样圈应优先于目标路径") }
+        if case .target(let id, _) = geometry.hitTest(middle, shapes: [shape], selectedID: nil) {
+            #expect(id == spot.id)
+        } else { Issue.record("线段中点应命中目标") }
+        if case .brush = geometry.hitTest(CGPoint(x: 20, y: 10), shapes: [shape], selectedID: nil) {
+            var stroke = [first]
+            let zero = CGSize(width: 0, height: 0)
+            geometry.update(.brush, location: CGPoint(x: first.x + 2, y: first.y),
+                            translation: zero, brush: 10, stroke: &stroke, in: store)
+            #expect(stroke.count == 1)
+            geometry.update(.brush, location: CGPoint(x: first.x + 4, y: first.y),
+                            translation: zero, brush: 10, stroke: &stroke, in: store)
+            #expect(stroke.count == 2)
+            #expect(geometry.sourceStroke(stroke, brush: 10).count == 1)
+            geometry.update(.brush, location: last, translation: zero, brush: 10, stroke: &stroke, in: store)
+            let points = geometry.sourceStroke(stroke, brush: 10)
+            #expect(points.count == 3)
+            let anchor = try #require(points.first)
+            #expect(abs(anchor.x - start.x) < 1e-6 && abs(anchor.y - start.y) < 1e-6)
+        } else { Issue.record("空白位置应开始笔刷") }
+    }
+
     @Test func stripEditorAndCropHandles() async throws {
         let frame = FilmAsset(url: try writeSampleNegative(to: root.appendingPathComponent("strip.png")))
         let store = try await openLibrary(at: root, assets: [frame])
@@ -3176,6 +3272,13 @@ final class LibraryStoreTests {
         #expect(state.activeTemplateID == nil && state.canCommit)
         state.selectMode(.automatic, draft: draft)
         #expect(state.frames.count == 4)
+        let origin = CGPoint(x: 10, y: 20)
+        let size = CGSize(width: 200, height: 120)
+        let crop = NormalizedRect(x: 0.1, y: 0.25, width: 0.75, height: 0.5)
+        let box = FilmStripSplitState.displayRect(crop, imageSize: size, origin: origin)
+        #expect(FilmStripFrameEdge.top.position(at: box.origin, imageSize: size, origin: origin) == 0.75)
+        #expect(FilmStripFrameEdge.left.position(at: box.origin, imageSize: size, origin: origin) == crop.x)
+        #expect(state.commitTitle(for: draft) == "创建 4 个画格")
         let rect = studioRect(x: 10, y: 20, width: 200, height: 120)
         #expect(store.cropHandle(at: CGPoint(x: 9, y: 56), rect: rect) == .left)
         #expect(store.cropHandle(at: CGPoint(x: 110, y: 80), rect: rect) == nil)

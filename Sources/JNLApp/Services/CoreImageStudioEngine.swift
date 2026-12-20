@@ -39,7 +39,10 @@ struct CoreImageStudioEngine: StudioImageEngine {
         rollDensityReference: RollDensityReference?,
         maxDimension: CGFloat
     ) async throws -> StudioImage {
-        StudioImage(try await pipeline.thumbnail(for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile, rollDensityReference: rollDensityReference, maxDimension: maxDimension))
+        StudioImage(try await pipeline.thumbnail(
+            for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
+            rollDensityReference: rollDensityReference, maxDimension: maxDimension
+        ))
     }
 
     func thumbnailFrame(
@@ -49,7 +52,10 @@ struct CoreImageStudioEngine: StudioImageEngine {
         rollDensityReference: RollDensityReference?,
         maxDimension: CGFloat
     ) async throws -> StudioThumbnail<StudioImage> {
-        let result = try await pipeline.thumbnailFrame(for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile, rollDensityReference: rollDensityReference, maxDimension: maxDimension)
+        let result = try await pipeline.thumbnailFrame(
+            for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
+            rollDensityReference: rollDensityReference, maxDimension: maxDimension
+        )
         return .init(image: StudioImage(result.image), analysis: result.analysis, missingStep: result.missingStep)
     }
 
@@ -61,7 +67,11 @@ struct CoreImageStudioEngine: StudioImageEngine {
         maxDimension: CGFloat,
         forceAnalysis: Bool
     ) async throws -> StudioFrame<StudioImage> {
-        let result = try await pipeline.preview(for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile, rollDensityReference: rollDensityReference, maxDimension: maxDimension, forceAnalysis: forceAnalysis)
+        let result = try await pipeline.preview(
+            for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
+            rollDensityReference: rollDensityReference, maxDimension: maxDimension,
+            forceAnalysis: forceAnalysis
+        )
         return .init(image: StudioImage(result.image), thumbnail: StudioImage(result.thumbnail),
                      histogram: result.histogram, filmBase: result.filmBase, analysis: result.analysis,
                      sourceIdentity: result.sourceIdentity, missingStep: result.missingStep, crop: result.crop)
@@ -75,7 +85,11 @@ struct CoreImageStudioEngine: StudioImageEngine {
         maxDimension: CGFloat,
         allowFallback: Bool
     ) async throws -> StudioImage {
-        StudioImage(try await pipeline.detailPreview(for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile, rollDensityReference: rollDensityReference, maxDimension: maxDimension, allowFallback: allowFallback))
+        StudioImage(try await pipeline.detailPreview(
+            for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
+            rollDensityReference: rollDensityReference, maxDimension: maxDimension,
+            allowFallback: allowFallback
+        ))
     }
 
     func detailRegion(
@@ -87,7 +101,11 @@ struct CoreImageStudioEngine: StudioImageEngine {
         rect: CGRect?,
         allowFallback: Bool
     ) async throws -> StudioDetailRegion<StudioImage> {
-        let result = try await pipeline.detailRegion(for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile, rollDensityReference: rollDensityReference, maxDimension: maxDimension, rect: rect, allowFallback: allowFallback)
+        let result = try await pipeline.detailRegion(
+            for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
+            rollDensityReference: rollDensityReference, maxDimension: maxDimension, rect: rect,
+            allowFallback: allowFallback
+        )
         return .init(image: StudioImage(result.image), rect: result.rect, fullSize: result.fullSize,
                      targetLongEdge: result.targetLongEdge, sourceIdentity: result.sourceIdentity)
     }
@@ -97,7 +115,9 @@ struct CoreImageStudioEngine: StudioImageEngine {
         flatFieldProfile: FlatFieldProfile?,
         maxDimension: CGFloat
     ) async throws -> FilmAnalysis {
-        try await pipeline.densityAnalysis(for: asset, flatFieldProfile: flatFieldProfile, maxDimension: maxDimension)
+        try await pipeline.densityAnalysis(
+            for: asset, flatFieldProfile: flatFieldProfile, maxDimension: maxDimension
+        )
     }
 
     func sampleNeutralWhiteBalance(
@@ -108,7 +128,11 @@ struct CoreImageStudioEngine: StudioImageEngine {
         sampleRadius: Double,
         maxDimension: CGFloat
     ) async throws -> NeutralWhiteBalance {
-        try await pipeline.sampleNeutralWhiteBalance(for: asset, at: point, flatFieldProfile: flatFieldProfile, rollDensityReference: rollDensityReference, sampleRadius: sampleRadius, maxDimension: maxDimension)
+        try await pipeline.sampleNeutralWhiteBalance(
+            for: asset, at: point, flatFieldProfile: flatFieldProfile,
+            rollDensityReference: rollDensityReference, sampleRadius: sampleRadius,
+            maxDimension: maxDimension
+        )
     }
 
     func sampleDensityReference(
@@ -118,7 +142,10 @@ struct CoreImageStudioEngine: StudioImageEngine {
         sampleRadius: Double,
         maxDimension: CGFloat
     ) async throws -> DensityReference {
-        try await pipeline.sampleDensityReference(for: asset, at: point, flatFieldProfile: flatFieldProfile, sampleRadius: sampleRadius, maxDimension: maxDimension)
+        try await pipeline.sampleDensityReference(
+            for: asset, at: point, flatFieldProfile: flatFieldProfile, sampleRadius: sampleRadius,
+            maxDimension: maxDimension
+        )
     }
 
     func sampleLinearPatches(
@@ -129,7 +156,10 @@ struct CoreImageStudioEngine: StudioImageEngine {
         spacingFraction: Double,
         maxDimension: CGFloat
     ) async throws -> (samples: [RGBValue], flatFieldRevision: UUID?) {
-        try await pipeline.sampleLinearPatches(for: asset, at: centers, matching: analysisSource, flatFieldProfile: flatFieldProfile, spacingFraction: spacingFraction, maxDimension: maxDimension)
+        try await pipeline.sampleLinearPatches(
+            for: asset, at: centers, matching: analysisSource, flatFieldProfile: flatFieldProfile,
+            spacingFraction: spacingFraction, maxDimension: maxDimension
+        )
     }
 
     func makeFlatFieldProfile(from url: URL) async throws -> FlatFieldProfile {
@@ -141,7 +171,9 @@ struct CoreImageStudioEngine: StudioImageEngine {
         for sources: Set<FlatFieldSource>,
         materializationDimension: CGFloat
     ) async throws {
-        try await pipeline.validateFlatFieldProfile(profile, for: sources, materializationDimension: materializationDimension)
+        try await pipeline.validateFlatFieldProfile(
+            profile, for: sources, materializationDimension: materializationDimension
+        )
     }
 
     func analyzeFilmStrip(
@@ -151,7 +183,10 @@ struct CoreImageStudioEngine: StudioImageEngine {
         previewMaxDimension: CGFloat,
         analysisMaxDimension: Int
     ) async throws -> StudioStripPreview<StudioImage> {
-        let result = try await pipeline.analyzeFilmStrip(for: asset, batchSources: batchSources, flatFieldProfile: flatFieldProfile, previewMaxDimension: previewMaxDimension, analysisMaxDimension: analysisMaxDimension)
+        let result = try await pipeline.analyzeFilmStrip(
+            for: asset, batchSources: batchSources, flatFieldProfile: flatFieldProfile,
+            previewMaxDimension: previewMaxDimension, analysisMaxDimension: analysisMaxDimension
+        )
         return .init(image: StudioImage(result.image), segmentation: result.segmentation,
                      rawCoordinates: result.rawCoordinates)
     }
@@ -165,7 +200,11 @@ struct CoreImageStudioEngine: StudioImageEngine {
         recipe: ExportRecipe,
         metadata: ExportMetadata?
     ) async throws -> Bool {
-        try await pipeline.export(asset: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile, rollDensityReference: rollDensityReference, to: destination, recipe: recipe, metadata: metadata)
+        try await pipeline.export(
+            asset: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
+            rollDensityReference: rollDensityReference, to: destination, recipe: recipe,
+            metadata: metadata
+        )
     }
 
     func suggestHealSource(
@@ -175,7 +214,10 @@ struct CoreImageStudioEngine: StudioImageEngine {
         flatFieldProfile: FlatFieldProfile?,
         allowedArea: NormalizedRect?
     ) async throws -> NormalizedPoint? {
-        try await pipeline.suggestHealSource(for: asset, spot: spot, otherSpots: otherSpots, flatFieldProfile: flatFieldProfile, allowedArea: allowedArea)
+        try await pipeline.suggestHealSource(
+            for: asset, spot: spot, otherSpots: otherSpots, flatFieldProfile: flatFieldProfile,
+            allowedArea: allowedArea
+        )
     }
 
     func detectDust(
@@ -186,7 +228,10 @@ struct CoreImageStudioEngine: StudioImageEngine {
         existing: [HealSpot],
         maxDimension: CGFloat
     ) async throws -> DustDetectionResult {
-        try await pipeline.detectDust(for: asset, flatFieldProfile: flatFieldProfile, sensitivity: sensitivity, searchArea: searchArea, existing: existing, maxDimension: maxDimension)
+        try await pipeline.detectDust(
+            for: asset, flatFieldProfile: flatFieldProfile, sensitivity: sensitivity,
+            searchArea: searchArea, existing: existing, maxDimension: maxDimension
+        )
     }
 
     func mayHaveInfraredChannel(_ asset: FilmAsset) async -> Bool {

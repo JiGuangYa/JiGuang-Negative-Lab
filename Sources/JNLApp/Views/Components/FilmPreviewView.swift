@@ -134,7 +134,7 @@ struct FilmPreviewView: View {
                                 .allowsHitTesting(false)
                         }
 
-                        if let guide = analysisGuideRect {
+                        if let guide = store.analysisGuideRect {
                             // Straightening and keystone push the frame edge
                             // past the crop; keep the guide on the photo
                             // except while its handles are being dragged.
@@ -211,7 +211,7 @@ struct FilmPreviewView: View {
                         .gesture(magnifyGesture)
                         .simultaneousGesture(panGesture)
                         .onTapGesture { location in
-                            handlePreviewTap(location, canvas: fittedSize)
+                            store.handlePreviewTap(location, canvas: fittedSize)
                         }
                         .onTapGesture(count: 2) {
                             withAnimation(.snappy(duration: 0.22)) {
@@ -267,25 +267,6 @@ struct FilmPreviewView: View {
             ProgressView("正在解码 RAW…")
                 .controlSize(.small)
                 .foregroundStyle(AppTheme.secondaryLabel)
-        }
-    }
-
-    private func handlePreviewTap(_ location: CGPoint, canvas: CGSize) {
-        // Until the selected photo's own preview is up, the picture on
-        // screen is the previous photo's.
-        guard store.previewShowsSelectedPhoto else { return }
-        guard store.spatialEditingMode == .neutralWhiteBalance
-                || store.spatialEditingMode == .densityFilmBase
-                || store.spatialEditingMode == .densityMaximum else { return }
-        let display = NormalizedPoint(
-            x: Double(location.x / max(canvas.width, 1)),
-            y: Double(location.y / max(canvas.height, 1))
-        ).clamped()
-        let source = store.previewCoordinateMapper.sourcePoint(forDisplayPoint: display)
-        if store.spatialEditingMode == .neutralWhiteBalance {
-            store.requestNeutralWhiteBalanceSample(at: source)
-        } else {
-            store.requestDensityReferenceSample(at: source)
         }
     }
 
@@ -392,67 +373,11 @@ struct FilmPreviewView: View {
     ) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .editing($maskDrag, in: store, startingAt: { _ in adjustment.mask }) { value, start in
-                let mapper = store.previewCoordinateMapper
-                let center = mapper.displayPoint(forSourcePoint: start.center)
-                let startRadii = mapper.displayRadii(
-                    forSourceRadii: NormalizedPoint(x: start.radiusX, y: start.radiusY),
-                    at: start.center
+                store.dragLocalMask(
+                    start, startLocation: value.startLocation, location: value.location,
+                    translation: value.translation, canvas: canvas
                 )
-                // Work in points: the ellipse's axes are turned by the
-                // straighten angle (clockwise on screen, y pointing down).
-                let angle = mapper.straightenRadians
-                let cosine = cos(angle)
-                let sine = sin(angle)
-                let centerPoint = CGPoint(x: center.x * canvas.width, y: center.y * canvas.height)
-                let handleOffset = CGPoint(
-                    x: startRadii.x * canvas.width,
-                    y: startRadii.y * canvas.height
-                )
-                let handle = CGPoint(
-                    x: centerPoint.x + handleOffset.x * cosine - handleOffset.y * sine,
-                    y: centerPoint.y + handleOffset.x * sine + handleOffset.y * cosine
-                )
-                let handleDistance = hypot(
-                    value.startLocation.x - handle.x,
-                    value.startLocation.y - handle.y
-                )
-                let isResizing = handleDistance <= 26
-
-                if isResizing {
-                    let vx = value.location.x - centerPoint.x
-                    let vy = value.location.y - centerPoint.y
-                    let alongX = vx * cosine + vy * sine
-                    let alongY = -vx * sine + vy * cosine
-                    let display = NormalizedPoint(
-                        x: max(0.015, abs(Double(alongX / max(canvas.width, 1)))),
-                        y: max(0.015, abs(Double(alongY / max(canvas.height, 1))))
-                    )
-                    store.setLocalMaskRadii(mapper.sourceRadii(forDisplayRadii: display, at: start.center))
-                } else {
-                    let proposedDisplay = NormalizedPoint(
-                        x: center.x + Double(value.translation.width / max(canvas.width, 1)),
-                        y: center.y + Double(value.translation.height / max(canvas.height, 1))
-                    ).clamped()
-                    store.setLocalMaskCenter(mapper.sourcePoint(forDisplayPoint: proposedDisplay))
-                }
             }
-    }
-
-    private var analysisGuideRect: NormalizedRect? {
-        guard
-            store.showFilmAnalysisOverlay,
-            // Drawn on, and dragged against, this photo's own picture.
-            store.previewShowsSelectedPhoto,
-            store.selectedAsset?.adjustments.preserveSprockets == true,
-            let analysis = store.filmAnalysis,
-            let adjustments = store.selectedAsset?.adjustments
-        else { return nil }
-
-        let displayRect = analysis.effectiveAperture.verticallyFlipped()
-        return displayRect.oriented(
-            quarterTurns: adjustments.rotationQuarterTurns ?? 0,
-            horizontallyFlipped: adjustments.isHorizontallyFlipped == true
-        )
     }
 
     /// With keystone the aperture is a quadrilateral on screen; it is drawn
@@ -574,40 +499,8 @@ struct FilmPreviewView: View {
         canvas: CGSize
     ) -> some Gesture {
         DragGesture(minimumDistance: 0)
-            .editing($guideDrag, in: store, startingAt: { _ in analysisGuideRect }) { value, start in
-                guard let start, let adjustments = store.selectedAsset?.adjustments else { return }
-
-                let startInsets = FilmApertureInsets(aperture: start)
-                // The handle lives inside the rotated guide, so the translation
-                // is already along the oriented axes; undo the crop scale.
-                let scale = store.previewCoordinateMapper.straightenScale
-                let horizontalDelta = Double(value.translation.width / max(canvas.width, 1)) * scale
-                let verticalDelta = Double(value.translation.height / max(canvas.height, 1)) * scale
-                let startValue: Double
-                let proposed: Double
-                switch edge {
-                case .left:
-                    startValue = startInsets.left
-                    proposed = startValue + horizontalDelta
-                case .top:
-                    startValue = startInsets.top
-                    proposed = startValue + verticalDelta
-                case .right:
-                    startValue = startInsets.right
-                    proposed = startValue - horizontalDelta
-                case .bottom:
-                    startValue = startInsets.bottom
-                    proposed = startValue - verticalDelta
-                }
-
-                let displayed = startInsets.setting(edge, to: proposed).aperture()
-                let source = displayed
-                    .unoriented(
-                        quarterTurns: adjustments.rotationQuarterTurns ?? 0,
-                        horizontallyFlipped: adjustments.isHorizontallyFlipped == true
-                    )
-                    .verticallyFlipped()
-                store.setManualAperture(source)
+            .editing($guideDrag, in: store, startingAt: { _ in store.analysisGuideRect }) { value, start in
+                store.dragApertureEdge(edge, from: start, translation: value.translation, canvas: canvas)
             }
     }
 
@@ -1261,30 +1154,16 @@ private struct HealSpotOverlay: View {
     let zoom: CGFloat
     @State private var hover: CGPoint?
     @State private var stroke: [CGPoint] = []
-    @GestureState private var drag: JNLStudio.DragSession<DragKind>?
-
-    private enum DragKind: Equatable {
-        case brush
-        case target(id: UUID, startAnchor: CGPoint)
-        case source(id: UUID, startSource: CGPoint)
-    }
-
-    private struct SpotShape {
-        var id: UUID
-        var path: [CGPoint]
-        var source: [CGPoint]
-        var radius: CGFloat
-        var outline: HealSpotOutline
-    }
+    @GestureState private var drag: JNLStudio.DragSession<HealCanvas.DragKind>?
 
     var body: some View {
-        let mapper = store.previewCoordinateMapper
+        let geometry = HealCanvas(canvas: canvas, zoom: zoom, mapper: store.previewCoordinateMapper)
         let spots = store.selectedAsset?.adjustments.resolvedHealSpots ?? []
-        let shapes = spots.map { shape(for: $0, mapper: mapper) }
-        let pending = store.pendingHealSpots.map { shape(for: $0, mapper: mapper) }
+        let shapes = spots.map(geometry.shape)
+        let pending = store.pendingHealSpots.map(geometry.shape)
         let selectedID = store.selectedHealSpotID
-        let brush = brushRadius(mapper: mapper)
-        let unit = 1 / max(zoom, 0.01)
+        let brush = geometry.brushRadius(store.healBrushRadius)
+        let unit = geometry.unit
 
         Canvas { context, _ in
             for shape in shapes where shape.id != selectedID {
@@ -1292,7 +1171,7 @@ private struct HealSpotOverlay: View {
                     shape.path,
                     radius: shape.radius,
                     in: &context,
-                    color: shape.outline.color,
+                    color: HealSpotOutline(shape.outline).color,
                     width: 1.2 * unit,
                     dash: shape.outline.isDashed ? [3 * unit, 2.5 * unit] : []
                 )
@@ -1313,7 +1192,7 @@ private struct HealSpotOverlay: View {
                     selected.path,
                     radius: selected.radius,
                     in: &context,
-                    color: selected.outline.isDashed ? selected.outline.color : AppTheme.accent,
+                    color: selected.outline.isDashed ? HealSpotOutline(selected.outline).color : AppTheme.accent,
                     width: 2.2 * unit,
                     dash: selected.outline.isDashed ? [5 * unit, 3 * unit] : []
                 )
@@ -1329,7 +1208,7 @@ private struct HealSpotOverlay: View {
                     context.stroke(cross, with: .color(.white), lineWidth: 1 * unit)
                 }
             }
-            if drag?.start == .brush, !stroke.isEmpty {
+            if case .brush? = drag?.start, !stroke.isEmpty {
                 var path = Path()
                 path.addLines(stroke)
                 if stroke.count == 1, let point = stroke.first {
@@ -1357,7 +1236,7 @@ private struct HealSpotOverlay: View {
             case .ended: hover = nil
             }
         }
-        .gesture(dragGesture(shapes: shapes, selectedID: selectedID, brush: brush, mapper: mapper))
+        .gesture(dragGesture(geometry, shapes: shapes, brush: brush))
         .onChange(of: drag == nil) { _, ended in
             if ended { stroke = [] }
         }
@@ -1369,111 +1248,26 @@ private struct HealSpotOverlay: View {
     }
 
     private func dragGesture(
-        shapes: [SpotShape],
-        selectedID: UUID?,
-        brush: CGFloat,
-        mapper: PreviewCoordinateMapper
+        _ geometry: HealCanvas, shapes: [HealCanvas.SpotShape], brush: CGFloat
     ) -> some Gesture {
-        let unit = 1 / max(zoom, 0.01)
-        return DragGesture(minimumDistance: 0)
-            .editing($drag, in: store, startingAt: { value -> DragKind in
+        DragGesture(minimumDistance: 0)
+            .editing($drag, in: store, startingAt: { value in
                 let start = value.startLocation
-                stroke = []
-                if let selected = shapes.first(where: { $0.id == selectedID }),
-                   let handle = selected.source.first,
-                   hypot(start.x - handle.x, start.y - handle.y) <= max(selected.radius, 9 * unit) {
-                    return .source(id: selected.id, startSource: handle)
-                } else if let hit = shapes.last(where: { distance(start, to: $0.path) <= max($0.radius, 7 * unit) }),
-                          let anchor = hit.path.first {
-                    store.selectHealSpot(hit.id)
-                    return .target(id: hit.id, startAnchor: anchor)
-                }
-                stroke = [start]
-                return .brush
+                let kind = geometry.hitTest(start, shapes: shapes, selectedID: store.selectedHealSpotID)
+                if case .brush = kind { stroke = [start] } else { stroke = [] }
+                if case .target(let id, _) = kind { store.selectHealSpot(id) }
+                return kind
             }) { value, kind in
-                switch kind {
-                case .brush:
-                    if let last = stroke.last,
-                       hypot(value.location.x - last.x, value.location.y - last.y) >= max(2 * unit, brush * 0.35) {
-                        stroke.append(value.location)
-                    }
-                case .target(let id, let startAnchor):
-                    guard hypot(value.translation.width, value.translation.height) > 2 * unit else { return }
-                    store.moveHealSpot(id, anchor: sourcePoint(
-                        CGPoint(x: startAnchor.x + value.translation.width, y: startAnchor.y + value.translation.height),
-                        mapper: mapper
-                    ))
-                case .source(let id, let startSource):
-                    guard hypot(value.translation.width, value.translation.height) > 1 * unit else { return }
-                    store.setHealSpotSource(id, source: sourcePoint(
-                        CGPoint(x: startSource.x + value.translation.width, y: startSource.y + value.translation.height),
-                        mapper: mapper
-                    ))
-                }
+                geometry.update(
+                    kind, location: value.location, translation: value.translation,
+                    brush: brush, stroke: &stroke, in: store
+                )
             }
             .onEnded { _ in
-                defer { stroke = [] }
-                guard let first = stroke.first else { return }
-                var length: CGFloat = 0
-                for index in stroke.indices.dropFirst() {
-                    length += hypot(stroke[index].x - stroke[index - 1].x, stroke[index].y - stroke[index - 1].y)
-                }
-                if length < max(3 / max(zoom, 0.01), brush * 0.6) {
-                    store.addHealSpot(points: [sourcePoint(first, mapper: mapper)])
-                } else {
-                    store.addHealSpot(points: stroke.map { sourcePoint($0, mapper: mapper) })
-                }
+                let points = geometry.sourceStroke(stroke, brush: brush)
+                if !points.isEmpty { store.addHealSpot(points: points) }
+                stroke = []
             }
-    }
-
-    private func shape(for spot: HealSpot, mapper: PreviewCoordinateMapper) -> SpotShape {
-        let offset = spot.sourceOffset
-        let radii = mapper.displayRadii(
-            forSourceRadii: mapper.sourceRadii(forShortSideFraction: spot.radius),
-            at: spot.anchor
-        )
-        return SpotShape(
-            id: spot.id,
-            path: spot.points.map { displayPoint($0, mapper: mapper) },
-            source: spot.points.map {
-                displayPoint(NormalizedPoint(x: $0.x + offset.x, y: $0.y + offset.y), mapper: mapper)
-            },
-            radius: CGFloat(radii.x) * canvas.width,
-            outline: HealSpotOutline(spot)
-        )
-    }
-
-    private func brushRadius(mapper: PreviewCoordinateMapper) -> CGFloat {
-        let radii = mapper.displayRadii(forSourceRadii: mapper.sourceRadii(forShortSideFraction: store.healBrushRadius))
-        return max(2, CGFloat(radii.x) * canvas.width)
-    }
-
-    private func displayPoint(_ source: NormalizedPoint, mapper: PreviewCoordinateMapper) -> CGPoint {
-        let display = mapper.displayPoint(forSourcePoint: source)
-        return CGPoint(x: display.x * canvas.width, y: display.y * canvas.height)
-    }
-
-    private func sourcePoint(_ point: CGPoint, mapper: PreviewCoordinateMapper) -> NormalizedPoint {
-        mapper.sourcePoint(forDisplayPoint: NormalizedPoint(
-            x: Double(point.x / max(canvas.width, 1)),
-            y: Double(point.y / max(canvas.height, 1))
-        ))
-    }
-
-    private func distance(_ point: CGPoint, to path: [CGPoint]) -> CGFloat {
-        guard let first = path.first else { return .infinity }
-        guard path.count > 1 else { return hypot(point.x - first.x, point.y - first.y) }
-        var best = CGFloat.infinity
-        for index in 1..<path.count {
-            let a = path[index - 1]
-            let b = path[index]
-            let vx = b.x - a.x
-            let vy = b.y - a.y
-            let lengthSquared = vx * vx + vy * vy
-            let t = lengthSquared > 0 ? min(1, max(0, ((point.x - a.x) * vx + (point.y - a.y) * vy) / lengthSquared)) : 0
-            best = min(best, hypot(point.x - (a.x + t * vx), point.y - (a.y + t * vy)))
-        }
-        return best
     }
 
     private func outline(

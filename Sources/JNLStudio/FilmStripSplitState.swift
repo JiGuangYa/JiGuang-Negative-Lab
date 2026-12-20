@@ -17,6 +17,14 @@ package enum FilmStripSplitMode: String, CaseIterable, Identifiable {
 }
 
 package extension FilmStripFrameEdge {
+    /// View coordinates grow downwards, while strip crops start at the lower left.
+    func position(at point: CGPoint, imageSize: CGSize, origin: CGPoint) -> Double {
+        switch self {
+        case .left, .right: Double((point.x - origin.x) / max(1, imageSize.width))
+        case .top, .bottom: 1 - Double((point.y - origin.y) / max(1, imageSize.height))
+        }
+    }
+
     var title: String {
         switch self {
         case .left: "左边界"
@@ -153,5 +161,47 @@ package extension FilmStripSplitState {
     func activeTemplate(in templates: [FilmStripTemplate]) -> FilmStripTemplate? {
         guard let id = activeTemplateID else { return nil }
         return templates.first { $0.id == id }
+    }
+
+    nonisolated static func displayRect(
+        _ crop: NormalizedRect,
+        imageSize: CGSize,
+        origin: CGPoint
+    ) -> CGRect {
+        let displayCrop = crop.verticallyFlipped()
+        return studioRect(
+            x: origin.x + imageSize.width * displayCrop.x,
+            y: origin.y + imageSize.height * displayCrop.y,
+            width: imageSize.width * displayCrop.width,
+            height: imageSize.height * displayCrop.height
+        )
+    }
+
+    func needsOrientationWarning(for draft: FilmStripSplitDraft, in templates: [FilmStripTemplate]) -> Bool {
+        guard let template = activeTemplate(in: templates) else { return false }
+        return template.rawCoordinates == nil && !draft.rawCoordinates.isEmpty
+    }
+
+    func saveTemplate(in store: LibraryStore) {
+        guard canCommit, let template = store.saveFilmStripTemplateWithPrompt(axis: axis, frames: frames) else { return }
+        activeTemplateID = template.id
+        layoutCoordinates = template.rawCoordinates
+    }
+
+    func commitTitle(for draft: FilmStripSplitDraft) -> String {
+        let total = frames.count * max(1, draft.targetCount)
+        return "创建 \(total) 个画格"
+    }
+
+    func commit(_ draft: FilmStripSplitDraft, in store: LibraryStore) {
+        guard canCommit else { return }
+        // Map the original rectangles once per target in a mixed batch.
+        let template = activeTemplate(in: store.allFilmStripTemplates)
+        store.commitFilmStripFrames(
+            sourceAssetIDs: draft.targetSourceAssetIDs,
+            axis: axis,
+            frames: template?.frames ?? frames,
+            rawCoordinates: template?.rawCoordinates ?? layoutCoordinates
+        )
     }
 }

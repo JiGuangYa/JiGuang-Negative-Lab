@@ -63,6 +63,7 @@ if [[ "$shared_only" == true ]]; then
   /usr/bin/ditto "$project_dir/Tests/JNLCoreTests" "$portable_package/Tests/JNLCoreTests"
   /usr/bin/ditto "$project_dir/Sources/JNLStudio" "$portable_package/Sources/JNLStudio"
   /usr/bin/ditto "$project_dir/Tests/JNLStudioTests" "$portable_package/Tests/JNLStudioTests"
+  /usr/bin/ditto "$project_dir/Support/Localization" "$portable_package/Support/Localization"
   cp "$project_dir/scripts/JNLCorePortable.Package.swift" "$portable_package/Package.swift"
   package_under_test="$portable_package"
 fi
