@@ -269,7 +269,7 @@ package final class StudioBridge {
             // The selected preview produces its own companion thumbnail.
             if asset.id == store.selectedAssetID { await store.awaitPreview() }
             try Task.checkCancellation()
-            await store.loadThumbnail(for: asset)
+            try await store.loadThumbnailReportingFailure(for: asset)
             try Task.checkCancellation()
             guard let current = store.asset(id: asset.id), !store.isSourceMissing(current) else { throw CancellationError() }
             guard store.thumbnailIsCurrent(for: current), let image = store.thumbnails[asset.id] else {

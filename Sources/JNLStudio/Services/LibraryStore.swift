@@ -1811,6 +1811,13 @@ package final class LibraryStore {
     }
 
     package func loadThumbnail(for asset: FilmAsset) async {
+        // Background prefetch and SwiftUI use the existing flat-field
+        // warning below. A bridge pixel request also needs the decoder's
+        // original failure so it cannot overwrite a specific preview error.
+        try? await loadThumbnailReportingFailure(for: asset)
+    }
+
+    package func loadThumbnailReportingFailure(for asset: FilmAsset) async throws {
         let assetID = asset.id
         var renderAttempts = 0
 
@@ -1886,7 +1893,7 @@ package final class LibraryStore {
             } catch {
                 thumbnailRequestsInFlight.remove(assetID)
                 reportFlatFieldThumbnailError(error, for: currentAsset)
-                return
+                throw error
             }
         }
     }
