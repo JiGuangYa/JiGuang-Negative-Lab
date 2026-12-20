@@ -75,6 +75,7 @@ enum XMP {
         }
 
         let offset: UInt64
+        var remove: UInt64 = 0
         var chunk: Data
         if kind == 0 {
             offset = 2
@@ -83,6 +84,24 @@ enum XMP {
             chunk = Data([255, 225]) + bytes(UInt16(app.count+2).bigEndian) + app
         } else {
             offset = 33 // PNG signature and IHDR
+            // WIC derives redundant gAMA/cHRM values from the profile's
+            // D50 PCS. ColorSync can reject an otherwise intact P3 iCCP
+            // because those are not native D65 chromaticities. Keep iCCP.
+            let head = try read(offset, 68)
+            if head[4..<8] == Data("gAMA".utf8), head[20..<24] == Data("cHRM".utf8),
+               head[64..<68] == Data("iCCP".utf8) { remove = 60 }
+            if packet.isEmpty {
+                guard remove > 0 else { return true }
+                var cursor = offset + remove
+                while cursor < end {
+                    try Task.checkCancellation()
+                    let n = min(1 << 20, end - cursor)
+                    try write(cursor-remove, read(cursor, Int(n)))
+                    cursor += n
+                }
+                try file.truncate(atOffset: end-remove)
+                return true
+            }
             let text = Data("iTXtXML:com.adobe.xmp\0\0\0\0\0".utf8) + packet
             var crc = UInt32.max
             for byte in text {
@@ -92,11 +111,11 @@ enum XMP {
             chunk = bytes(UInt32(text.count-4).bigEndian) + text + bytes((~crc).bigEndian)
         }
         var cursor = end
-        while cursor > offset {
+        while cursor > offset + remove {
             try Task.checkCancellation()
-            let length = min(1 << 20, cursor-offset)
+            let length = min(1 << 20, cursor-offset-remove)
             cursor -= length
-            try write(cursor + UInt64(chunk.count), read(cursor, Int(length)))
+            try write(cursor + UInt64(chunk.count) - remove, read(cursor, Int(length)))
         }
         try write(offset, chunk)
         return true

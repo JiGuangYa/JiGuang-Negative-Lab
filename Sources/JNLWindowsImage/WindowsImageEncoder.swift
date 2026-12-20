@@ -98,8 +98,8 @@ package enum WindowsImageEncoder {
             try check(jnl_writer_commit(writer))
         }
         try Task.checkCancellation()
-        guard recipe.resolvedEmbedsMetadata, let metadata else { return true }
-        let packet = XMP.packet(metadata, version: version)
-        return try XMP.embed(packet, at: url, kind: kind)
+        let packet = recipe.resolvedEmbedsMetadata ? metadata.map { XMP.packet($0, version: version) } : nil
+        guard packet != nil || kind == 2 else { return true }
+        return try XMP.embed(packet ?? Data(), at: url, kind: kind)
     }
 }

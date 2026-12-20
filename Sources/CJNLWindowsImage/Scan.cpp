@@ -3,12 +3,44 @@
 #include <lcms2.h>
 
 namespace {
+// The Microsoft HEIF codec decodes HEVC with BT.709 coefficients even
+// when the primary image specifies BT.601. Read only bounded ISO BMFF
+// container boxes, never scan encoded image bytes for a marker.
+bool heif601(const wchar_t *path) {
+    FILE *file = nullptr;
+    if (_wfopen_s(&file, path, L"rb") || !file) return false;
+    std::unique_ptr<FILE, decltype(&fclose)> close(file, fclose);
+    if (_fseeki64(file, 0, SEEK_END)) return false;
+    __int64 start = 0, end = _ftelli64(file);
+    for (auto type : {"meta", "iprp", "ipco", "colr"}) {
+        bool found = false;
+        for (int i = 0; i < 4096 && start <= end-8; ++i) {
+            BYTE header[8];
+            if (_fseeki64(file, start, SEEK_SET) || fread(header, 1, 8, file) != 8) return false;
+            UINT size = (UINT(header[0]) << 24) | (header[1] << 16) | (header[2] << 8) | header[3];
+            if (size < 8 || size > end-start) return false;
+            if (!memcmp(header+4, type, 4)) {
+                end = start + size;
+                start += !strcmp(type, "meta") ? 12 : 8;
+                found = true;
+                break;
+            }
+            start += size;
+        }
+        if (!found) return false;
+    }
+    BYTE color[11];
+    return end-start >= 11 && fread(color, 1, 11, file) == 11 && !memcmp(color, "nclx", 4)
+           && color[8] == 0 && (color[9] == 5 || color[9] == 6);
+}
+
 struct Decoder {
     Apartment apartment;
     ComPtr<IWICImagingFactory> factory;
     ComPtr<IWICBitmapFrameDecode> frame;
     GUID format{};
     UINT adobe = 0;
+    bool rec601 = false;
 
     void metadata(JNLScan &s) {
         ComPtr<IWICMetadataQueryReader> reader;
@@ -42,6 +74,9 @@ struct Decoder {
         CHECK(factory->CreateDecoderFromFilename(path, nullptr, GENERIC_READ,
                                                 WICDecodeMetadataCacheOnDemand, &decoder));
         CHECK(decoder->GetFrame(0, &frame));
+        GUID container{};
+        CHECK(decoder->GetContainerFormat(&container));
+        if (container == GUID_ContainerFormatHeif) rec601 = heif601(path);
         UINT w, h;
         CHECK(frame->GetSize(&w, &h));
         if (!w || !h || w > INT_MAX / 16 || h > INT_MAX) return WINCODEC_ERR_IMAGESIZEOUTOFRANGE;
@@ -162,6 +197,17 @@ struct Decoder {
             UINT stride = w * (extra8 ? 4 : 8);
             CHECK(source->CopyPixels(&rect, stride, stride*n, bytes));
             if (extra8) for (UINT i=count*4; i--;) rgba[i] = bytes[i]*257u;
+            if (rec601 && !gray && !cmyk) {
+                // M_601 * inverse(M_709) in encoded RGB before the ICC TRC.
+                auto sample = [](double n) { return USHORT(std::max(0., std::min(65535., n + .5))); };
+                for (UINT i=0; i<count; ++i) {
+                    USHORT *p = &rgba[4*i];
+                    double r=p[0], g=p[1], b=p[2];
+                    p[0] = sample(.9136*r + .07847762*g + .00792238*b);
+                    p[1] = sample(-.10503972*r + 1.1721668*g - .06712707*b);
+                    p[2] = sample(.00957823*r + .03222177*g + .9582*b);
+                }
+            }
             if (gray) for (UINT i=0; i<count; ++i) mono[i] = rgba[i*4];
             cmsDoTransform(transform.get(), gray ? mono.data() : rgba.data(), linear.data(), count);
             for (UINT i = 0; i < count; ++i) {

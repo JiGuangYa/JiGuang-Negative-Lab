@@ -171,7 +171,16 @@ import UniformTypeIdentifiers
                 if !FileManager.default.fileExists(atPath: path.path) && ["photo.heic","photo.avif","photo.webp"].contains(file) { continue }
                 let url = dir.appendingPathComponent(file)
                 let image = try await pipeline.decodeFixture(FilmAsset(url: url, rawSourceOrientation: .sensor))
-                let reference = args[1] == "raw" ? patches(image) : image.pixels
+                var reference = args[1] == "raw" ? patches(image) : image.pixels
+                if file.hasSuffix(".avif") {
+                    // macOS 27.3's Metal-backed CIImage(contentsOf:) interprets
+                    // identity-matrix GBR planes as YUV. Use ImageIO's decoded
+                    // CGImage, which honours the matrix in this AVIF.
+                    let source = CGImageSourceCreateWithURL(url as CFURL, nil)!
+                    let frame = CIImage(cgImage: CGImageSourceCreateImageAtIndex(source, 0, nil)!)
+                    CIContext().render(frame, toBitmap: &reference, rowBytes: image.width * 16, bounds: frame.extent,
+                        format: .RGBAf, colorSpace: CGColorSpace(name: CGColorSpace.linearSRGB)!)
+                }
                 let actual = try Data(contentsOf: path).withUnsafeBytes { Array($0.bindMemory(to: SIMD4<Float>.self)) }
                 if try !compare(file, reference, actual, raw: args[1] == "raw") { failures += 1 }
                 if args[1] == "raw" {
@@ -182,7 +191,7 @@ import UniformTypeIdentifiers
             if args[1] == "raw" { break }
             let asset = FilmAsset(url: dir.appendingPathComponent("rgb16.tif"))
             try await recipes { file, recipe, png in
-                let reference = dir.appendingPathComponent(file + ".mac." + recipe.fileExtension)
+                let reference = output.appendingPathComponent(file + ".mac." + recipe.fileExtension)
                 guard try await pipeline.export(asset: asset, to: reference, recipe: recipe, metadata: metadata) else {
                     throw RenderError.invalidFile
                 }
