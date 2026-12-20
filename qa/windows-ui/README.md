@@ -1,14 +1,29 @@
-# Windows workspace visual review
+# JNL on Windows 11
 
-These headless Chromium captures use the mock library, Simplified Chinese and the browser Mica approximation. The procedural scans show layout, glass contrast and editing feedback. They are unsuitable for color comparisons. Native caption buttons, actual Mica and Windows font rasterization need a host capture.
+These are full-size Windows.Graphics.Capture images from the packaged x64 app on Windows 11 Pro build 26320 with WebView2 160.0.4443.27 and an RX 6750 XT. All windows used the isolated Simplified Chinese simulation. The pictures, paths, update and export jobs are fixtures. For the five rounds of critique and Microsoft and Mac comparison sources, see [the review notes](../../docs/windows-ui.md#real-windows-design-review).
 
-| Viewport and theme | Selected views |
+[![JNL zoomed preview, 125% dark](zoom-125-dark.webp)](zoom-125-dark.webp)
+
+## Scale and theme
+
+| WebView2 scale | Captured pixels | Dark | Light |
+| --- | --- | --- | --- |
+| 100% | 1424 × 892 | [Develop](develop-100-dark.webp) | [Develop](develop-100-light.webp) |
+| 125% | 1784 × 1117 | [Develop](develop-125-dark.webp) | [Develop](develop-125-light.webp) |
+| 150% | 2144 × 1342 | [Develop](develop-150-dark.webp) | [Develop](develop-150-light.webp) |
+
+Each test used a 1440 × 900 logical outer window scaled to the target. DWM omits the invisible resize border. The physical monitor remained at 125% throughout, so the system caption glyphs retain their native pixel dimensions. The script never changes the system scale or foreground window.
+
+## Interaction states
+
+| Area | Windows captures |
 | --- | --- |
-| 1440 × 900 dark | [Develop](1440-dark-develop.webp) · [Color](1440-dark-color.webp) · [Crop](1440-dark-crop.webp) · [Queue](1440-dark-queue.webp) · [Update](1440-dark-update.webp) |
-| 1440 × 900 light | [Expanded contact sheet](1440-light-contact.webp) · [Heal](1440-light-heal.webp) · [Mask](1440-light-mask.webp) · [Export](1440-light-export.webp) · [Settings](1440-light-settings.webp) |
-| 1920 × 1080 dark | [Filmstrip](1920-dark-filmstrip.webp) · [Split](1920-dark-split.webp) |
-| 1920 × 1080 light | [Zoomed HUD](1920-light-hud.webp) |
+| First run and library | [Empty and TeachingTip](empty-100-dark.webp) · [Filmstrip](strip-150-dark.webp) · [Update notice](update-100-light.webp) |
+| Glass and editing | [Dark zoom](zoom-125-dark.webp) · [Light zoom](zoom-150-light.webp) · [Color](color-100-dark.webp) · [Crop](crop-150-light.webp) · [Mask](mask-100-dark.webp) |
+| Menus and dialogs | [Palette](palette-150-dark.webp) · [Settings](settings-125-light.webp) · [Split](split-125-dark.webp) · [Export](export-125-dark.webp) · [Queue](queue-125-light.webp) |
 
-Run `cd ui && pnpm screenshots` after [setup](../../docs/windows-ui.md). The suite writes 72 PNGs under `ui/output/screenshots/` with names like `1440-light-contact.png`. Each size and theme covers empty, develop, filmstrip, contact, hud, color, local, frame, info, crop, heal, mask, export, queue, split, settings, shortcuts and update. The curated copies retain screen dimensions and use `cwebp -q 86 -m 5`. Mock export progress and import times vary with capture timing.
+The [capture tool](../../scripts/windows/capture-window/README.md) binds to one verified JNL window. PNGs were compressed with Pillow 11.3.0 as WebP at quality 89, method 5, without cropping or resizing. The dark zoom capture shows spatially varying Mica in the title bar and sidebar. Most inactive frames show the solid material color. Mica For Everyone and Windhawk were installed. The Develop matrix and the last five dialog captures plus Crop and Mask use build `4fdb316`. The remaining six non-modal scenes use `c8b4b59`, before the change to the dialog Smoke boundary.
 
-Review against the Mac glass, crop, wheel and strip references in the parent directory led to a second HUD row in narrow previews, shorter zoom tracks, independent color-wheel surfaces, clearer crop dimensions and stable popup positioning. The grid capture verifies the widened contact sheet and loaded thumbnails. The four-job queue illustrates completed, running and waiting states together.
+## Headless coverage
+
+From `ui/`, run `pnpm screenshots` after [setup](../../docs/windows-ui.md#verification-and-feature-changes). The suite writes 72 PNGs to `ui/output/screenshots/` across 1440 × 900 and 1920 × 1080 in both themes. Each combination covers empty, develop, filmstrip, expanded contact sheet, zoomed HUD, color, local, frame, info, crop, heal, mask, export, queue, split, settings, shortcuts and update. These browser checks use a solid background. Review the native frame and material in the Windows captures above.
