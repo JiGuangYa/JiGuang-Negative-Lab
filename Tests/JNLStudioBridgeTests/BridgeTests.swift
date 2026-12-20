@@ -1,0 +1,108 @@
+import Foundation
+import Testing
+import JNLCore
+import JNLRender
+import JNLStudio
+@testable import JNLStudioBridge
+
+private struct GradientDecoder: ScanDecoder {
+    func decode(_ url: URL, orientation: RAWSourceOrientation?, maxDimension: Int?) throws -> DecodedScan {
+        let pixels = (0..<6144).map { i -> SIMD4<Float> in
+            let ramp = Float(i % 96) / 100
+            return SIMD4(ramp, 0.7 * ramp, 0.3 * ramp, 1)
+        }
+        return DecodedScan(try LinearImage(width: 96, height: 64, pixels: pixels),
+                           metadata: .init(pixelWidth: 96, pixelHeight: 64))
+    }
+}
+
+@MainActor
+private final class Session {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    var messages = [[String: Any]]()
+    var frames = [Int]()
+    lazy var platform = WebPlatform(environment: [:], root: root, defaults: UserDefaults(suiteName: root.lastPathComponent)!,
+        choose: { _ in [] }, reveal: { _ in }, open: { _ in }, badge: { _ in }, attention: {})
+    lazy var bridge = StudioBridge(platform: platform, version: "1.2.3.42",
+        makeEngine: { PortableEngine(decoder: GradientDecoder(), encoder: PortableTIFF()) },
+        post: { [weak self] data in self?.messages.append(try! JSONSerialization.jsonObject(with: data) as! [String: Any]) },
+        pixels: { [weak self] p, frame in
+            #expect(frame.data.count == frame.rowBytes * frame.height)
+            self?.frames.append(p.revision)
+        })
+
+    init() throws { try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
+
+    @discardableResult
+    func send(_ method: String, _ params: [String: Any] = [:], version: Int = 1, id: UUID = UUID()) async throws -> [String: Any]? {
+        let input: [String: Any] = ["v": version, "id": id.uuidString, "kind": "request", "method": "studio." + method, "params": params]
+        await bridge.receive(try JSONSerialization.data(withJSONObject: input))
+        return messages.first { $0["id"] as? String == id.uuidString }
+    }
+
+    func load() async throws -> UUID {
+        try await send("state")
+        let url = root.appendingPathComponent("Negative 01.png")
+        try Data([1]).write(to: url)
+        try await send("command", ["type": "import", "paths": [url.path]])
+        return try #require(bridge.store.selectedAssetID)
+    }
+
+    func cleanup() {
+        bridge.disconnect()
+        _ = bridge.store.flushPendingSave()
+        platform.defaults.removePersistentDomain(forName: root.lastPathComponent)
+        try? FileManager.default.removeItem(at: root)
+    }
+}
+
+@MainActor
+struct BridgeTests {
+    @Test func handshakeAndErrors() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let response = try await session.send("hello")
+        let hello = response?["result"] as? [String: Any]
+        #expect(hello?["build"] as? Int == 42)
+        let bad = try await session.send("hello", version: 2)
+        #expect((bad?["error"] as? [String: Any])?["code"] as? String == "unsupported_version")
+        let missing = try await session.send("unknown")
+        #expect(missing?["ok"] as? Bool == false)
+    }
+
+    @Test func deferredPromptCannotBeReplayed() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let id = try #require(session.bridge.store.selectedRollID)
+        try await session.send("command", ["type": "roll", "id": id.uuidString, "action": "rename"])
+        let event = try #require(session.messages.first { $0["event"] as? String == "studio.prompt" })
+        let payload = try #require(event["payload"] as? [String: Any])
+        let promptID = try #require(payload["id"] as? String)
+        try await session.send("respond", ["id": promptID, "text": "Night"])
+        let replay = try await session.send("respond", ["id": promptID, "text": "Day"])
+        #expect(replay?["ok"] as? Bool == false)
+        #expect(session.bridge.store.selectedRoll?.name == "Night")
+    }
+
+    @Test func latestWinsAndCoalescedUndo() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load().uuidString
+        let group = UUID().uuidString
+        let store = session.bridge.store
+        let before = store.selectedAsset?.adjustments.exposure
+        for revision in 1...5 {
+            try await session.send("command", ["type": "adjust", "id": id, "group": group, "values": ["exposure": Double(revision)/10]])
+            try await session.send("preview", ["assetID": id, "purpose": "preview", "revision": revision,
+                                               "maxDimension": 1800, "original": false])
+        }
+        for _ in 0..<200 where session.frames.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(session.frames == [5])
+        #expect(store.selectedAsset?.adjustments.exposure == 0.5)
+        try await session.send("command", ["type": "undo"])
+        #expect(store.selectedAsset?.adjustments.exposure == before)
+        try await session.send("command", ["type": "redo"])
+        #expect(store.selectedAsset?.adjustments.exposure == 0.5)
+    }
+}
