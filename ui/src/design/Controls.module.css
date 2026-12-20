@@ -192,3 +192,18 @@ button.wheel:hover:not(:disabled) {
   box-shadow: 0 1px 4px #000b;
   transform: translate(-50%, -50%);
 }
+
+@media (forced-colors: active) {
+  /* Swatches and wheels encode the edited colors themselves. Keep system
+     colors for the surrounding buttons and their selection outlines. */
+  .dot,
+  button.wheel {
+    forced-color-adjust: none;
+  }
+  .check input[role='switch'] {
+    appearance: auto;
+  }
+  .check input[role='switch']::after {
+    display: none;
+  }
+}

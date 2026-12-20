@@ -430,8 +430,13 @@ kbd {
     border: 1px solid CanvasText;
   }
   button[aria-selected='true'],
+  button[aria-pressed='true'],
   button.primary {
-    border: 2px solid Highlight;
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+  button:focus-visible {
+    border: 2px dashed ButtonText;
   }
   input[type='range'] {
     appearance: auto;

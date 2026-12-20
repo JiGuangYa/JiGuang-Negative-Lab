@@ -258,3 +258,18 @@ test('WebSocket host receives the ready event and delivers padded binary pixels'
   ).toEqual([37, 142, 2, 255])
   await expect.poll(() => ready).toBe(true)
 })
+
+test('forced colors keep the focus, selected tab and grading controls distinct', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' })
+  await load(page, 'lang=en')
+  const selected = page.getByRole('tab', { name: 'Info' })
+  await selected.click()
+  await page.keyboard.press('r')
+  const frame = page.getByRole('tab', { name: 'Frame' })
+  await expect(frame).toBeFocused()
+  await expect(frame).toHaveCSS('outline-style', 'solid')
+  await expect(feature(page, 'inspector.frame.sprockets').locator('input')).toHaveCSS('appearance', 'auto')
+  await tab(page, 'color')
+  await expect(feature(page, 'inspector.color.shadows')).toHaveCSS('forced-color-adjust', 'none')
+  await expect(feature(page, 'preview.status')).toHaveCSS('backdrop-filter', 'none')
+})
