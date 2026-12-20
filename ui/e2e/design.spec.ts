@@ -164,6 +164,24 @@ test('empty roll offers an import and only file drags display the drop target', 
   await main.dispatchEvent('dragleave', { dataTransfer: files })
   await expect(drop).toHaveCount(0)
   await expect(feature(page, 'preview.welcome')).toHaveText('Import a roll')
+
+  // A solid selection fill can cover a heading that is still in the DOM.
+  const overlay = page.locator('[data-drop-overlay]')
+  await page.emulateMedia({ forcedColors: 'active' })
+  await main.dispatchEvent('dragover', { dataTransfer: files })
+  // Forced colors uses the system Canvas RGB with zero alpha.
+  const transparent = /^rgba\(\d+, \d+, \d+, 0\)$/
+  await expect(overlay).toHaveCSS('background-color', transparent)
+  await expect(overlay).toHaveCSS('border-top-style', 'solid')
+  await main.dispatchEvent('dragleave', { dataTransfer: files })
+  await page.emulateMedia({ forcedColors: 'none' })
+  await page.keyboard.press('Control+,')
+  await feature(page, 'settings.appearance').selectOption('contrast')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'contrast')
+  await main.dispatchEvent('dragover', { dataTransfer: files })
+  await expect(overlay).toHaveCSS('background-color', transparent)
+  await expect(overlay).toHaveCSS('border-top-style', 'solid')
 })
 
 test('a failed preview stays recoverable after the error dialog closes', async ({ page }) => {

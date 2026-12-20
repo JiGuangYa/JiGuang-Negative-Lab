@@ -408,7 +408,7 @@ export function Workspace() {
       </div>
       {strip && !empty && <Contact strip />}
       {dropping && (
-        <div className={s.drop}>
+        <div className={s.drop} data-drop-overlay="">
           {!empty && (
             <div role="status" className="floating">
               <ImageAdd20Regular />

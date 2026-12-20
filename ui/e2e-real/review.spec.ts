@@ -104,6 +104,8 @@ test('library', async () => {
     const stage = page.locator('main')
     await stage.dispatchEvent('dragover', { dataTransfer })
     await expect(feature(stage, 'preview.welcome').getByRole('status')).toBeVisible()
+    if (theme === 'contrast')
+      await expect(page.locator('[data-drop-overlay]')).toHaveCSS('background-color', /^rgba\(\d+, \d+, \d+, 0\)$/)
     await snap('drop')
     await stage.dispatchEvent('dragleave', { dataTransfer })
     await key('Control+i')
