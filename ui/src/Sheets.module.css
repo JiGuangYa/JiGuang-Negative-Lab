@@ -181,3 +181,13 @@
   padding: 18px 12px;
   text-align: center;
 }
+.cause {
+  align-items: flex-start;
+  padding: 12px;
+  border-radius: var(--card-radius);
+  background: color-mix(in srgb, var(--danger) 9%, var(--overlay));
+}
+.cause > svg {
+  flex: none;
+  font-size: 20px;
+}

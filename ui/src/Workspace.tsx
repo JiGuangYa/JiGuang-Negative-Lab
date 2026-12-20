@@ -414,7 +414,7 @@ export function Workspace() {
       )}
       <Sheets />
       {prompt && <Prompt />}
-      {error && (
+      {error && !prompt && (
         <Sheet
           data-feature="workspace.alert"
           title={t('workspace.alert')}

@@ -600,12 +600,18 @@ export function Sheets() {
 }
 export function Prompt() {
   const prompt = useUI((s) => s.prompt),
+    error = useUI((s) => s.error),
     [text, set] = useState(prompt?.name ?? '')
   if (!prompt) return null
-  const dismiss = () => { ui({ prompt: undefined }); prompt.cancel?.() }
+  // A failed save during quit can send both a prompt and a write error.
+  // Keep the cause visible with the decision and dismiss them together.
+  const dismiss = () => {
+    ui({ prompt: undefined, error: undefined })
+    prompt.cancel?.()
+  }
   const submit = () => {
     if (prompt.name !== undefined && !text.trim()) return
-    ui({ prompt: undefined })
+    ui({ prompt: undefined, error: undefined })
     prompt.accept(text.trim())
   }
   return (
@@ -626,6 +632,12 @@ export function Prompt() {
         </>
       }
     >
+      {error && (
+        <div role="alert" className={'row danger ' + s.cause}>
+          <DismissCircle20Filled />
+          <span>{error}</span>
+        </div>
+      )}
       {prompt.message && <p>{prompt.message}</p>}
       {prompt.name !== undefined && (
         <input
