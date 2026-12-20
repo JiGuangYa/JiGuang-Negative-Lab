@@ -1,6 +1,6 @@
 import {upload} from './bridge/client'
 import {useEffect,useRef,useState,memo,type MouseEvent} from 'react'
-import {ImageMultiple20Regular,History20Regular,Options20Regular,Heart20Regular,Heart16Filled,DarkTheme20Regular,Delete20Regular,FolderOff20Regular,VideoClip20Regular,MoreHorizontal20Regular,Filter20Regular,ArrowSort20Regular,Warning16Regular,ChevronDown20Regular,Add20Regular} from '@fluentui/react-icons'
+import {ImageMultiple20Regular,History20Regular,Options20Regular,Heart20Regular,Heart16Filled,DarkTheme20Regular,Delete20Regular,FolderProhibited20Regular,VideoClip20Regular,MoreHorizontal20Regular,Filter20Regular,ArrowSort20Regular,Warning16Regular,ChevronDown20Regular,Add20Regular} from '@fluentui/react-icons'
 import {t} from './i18n'
 import {get,useUI,command,client} from './store'
 import {Action} from './Action'
@@ -39,7 +39,7 @@ export function Library(){
   {!rolls.length&&<Action data-feature="shell.import"/>}
   <h3>{t('smart')}</h3>
   {row('unconverted',<DarkTheme20Regular/>,'library.unconverted')}
-  {row('missingOriginals',<FolderOff20Regular/>,'library.missing')}
+  {row('missingOriginals',<FolderProhibited20Regular/>,'library.missing')}
   <hr/>{row('trash',<Delete20Regular/>,'library.trash')}
   </div>
   <div className={s.bottom}><Action data-feature="shell.settings" className="ghost">{t('shell.settings')}</Action><Action data-feature="shell.help" className="ghost">{t('shell.help')}</Action></div>
@@ -121,7 +121,7 @@ export function Contact({strip=false}:{strip?:boolean}){
  onClick={e=>choose(e,id)} onContextMenu={e=>{e.preventDefault();if(!selection.includes(id))choose(e,id);open({kind:'photo',point:{x:e.clientX,y:e.clientY},asset:a})}}>
  <span className={s.image} data-feature="contact.toggle">
  {!missing&&<Thumbnail a={a} strip={strip}/>}
- {missing?<span data-feature="contact.offline" title={t('contact.offline')}><FolderOff20Regular/></span>:!a.isConverted&&<small data-feature="contact.negative">{t('contact.negative')}</small>}
+ {missing?<span data-feature="contact.offline" title={t('contact.offline')}><FolderProhibited20Regular/></span>:!a.isConverted&&<small data-feature="contact.negative">{t('contact.negative')}</small>}
  {get().state.degraded[id]&&<span data-feature="contact.degraded" className="warn" title={t('contact.degraded')}><Warning16Regular/></span>}
  {a.isFavorite&&<Heart16Filled className={s.heart}/>}</span>
  {!strip&&<span className={s.caption}>{String(i+1).padStart(3,'0')}<span className="grow">{'★'.repeat(a.rating)}</span>{a.colorLabel>0&&<Dot n={a.colorLabel}/>}</span>}
