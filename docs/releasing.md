@@ -5,9 +5,9 @@ JNL 0.19.0 uses separate gates for portable logic, SDK compatibility and macOS 2
 JNL ships both platforms from one commit, one version, one annotated tag and one
 GitHub Release. The repository is public, so GitHub-hosted Actions minutes are free.
 The `JNL Windows` workflow runs on every push and pull request. The hosted macOS
-workflow (`jnl-macos.yml`) is still disabled from the private-repository period;
-the macOS gate is `./scripts/release-preflight.sh --with-public-fixtures` on a
-macOS 27 Mac.
+workflow (`jnl-macos.yml`) runs on pushes and pull requests that change the Swift
+package, sources, tests, scripts, docs or the parity registry. The full macOS 27 runtime gate is
+still `./scripts/release-preflight.sh --with-public-fixtures` on a macOS 27 Mac.
 
 ## CI layers
 
@@ -126,6 +126,40 @@ place and checks what the server serves. Publishing there is independent of the
 GitHub Release. How updates install, testing against another feed and backing
 up the signing key are in [Automatic updates](auto-update.md).
 
+## Publishing the Windows update
+
+Installed Windows copies update themselves from
+`https://apps.jiguang.fun/updates/negative-lab-windows/update.json`. The feed
+serves the signed Inno installer that the tag workflow built and attached to the
+Release, never a local build. Run the offline checks first:
+
+```bash
+./scripts/publish-windows-update.sh --check-only [release-notes.txt]
+```
+
+They download `JiGuang-Negative-Lab-<version>-Windows-x64-Setup.exe`, the
+portable zip and both `.sha256` files from the Release `v<version>` (draft or
+published), and require:
+
+- an annotated `v<VERSION>` tag and a successful `JNL Windows` run for its commit;
+- both files matching their checksums;
+- the installer's version resource matching `VERSION`, and its build matching the
+  tag commit's full-history count (the macOS build number for the same commit);
+- the Windows key, the macOS key and the release Keychain key agreeing, and that
+  key being compiled into the packaged `JiGuangNegativeLabWindows.exe`.
+
+Check-only mode stops there without signing, contacting the update server or
+uploading. Without the flag the script also requires a higher build than the one
+published, signs the installer with the same Keychain Ed25519 key as the macOS
+update (`packaging/windows/feed.mjs`), uploads it as
+`JiGuang-Negative-Lab-<version>-<build>-Windows-x64.exe` to
+`root@64.81.112.34:/var/www/updates/negative-lab-windows/`, renames `update.json`
+into place and checks what the server serves. `--installer PATH` uses a local
+installer with the same file name instead of the Release download, and
+`UPDATE_SSH_TARGET`, `UPDATE_REMOTE_DIR` and `UPDATE_FEED_URL` point the script at
+a test feed such as `/var/www/updates/negative-lab-windows-e2e/` (delete it after
+the test).
+
 ## Strict tagged-release order
 
 The Windows tag job only attaches its verified archive to an existing Release.
@@ -178,11 +212,14 @@ the local annotated object. Use this order:
    (`JiGuang-Negative-Lab-<version>-Windows-x64-Setup.exe`), each with its
    `.sha256` companion. Recompute every hash before publishing. Do not publish merely
    because the branch workflows passed.
-6. Publish only after those checks. Cache cleanup comes after all assets have
-   been verified, because `clean-dev-cache.sh --all` deletes `Build/`:
+6. Publish only after those checks, then publish both update feeds from the
+   same tag. Cache cleanup comes last, because `clean-dev-cache.sh --all` deletes
+   `Build/`:
 
    ```bash
    gh release edit "v$version" --draft=false --latest
+   ./scripts/publish-update.sh /absolute/path/to/update-notes.txt
+   ./scripts/publish-windows-update.sh /absolute/path/to/update-notes.txt
    ./scripts/clean-dev-cache.sh --all
    ```
 
