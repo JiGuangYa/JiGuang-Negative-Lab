@@ -19,7 +19,11 @@ public struct LinearImage: Sendable {
 
     public init(width: Int, height: Int, pixels: [SIMD4<Float>], infrared: [Float]? = nil) throws {
         guard width > 0, height > 0, width <= Int.max / 16 / height,
-              pixels.count == width * height, infrared == nil || infrared?.count == pixels.count
+            pixels.count == width * height, infrared == nil || infrared?.count == pixels.count
+        else { throw RenderError.invalidImage }
+        // Validate once at the decoder boundary, never in a slider pass.
+        guard pixels.allSatisfy({ $0.x.isFinite && $0.y.isFinite && $0.z.isFinite && $0.w.isFinite }),
+            infrared?.allSatisfy(\.isFinite) != false
         else { throw RenderError.invalidImage }
         self.width = width
         self.height = height
@@ -29,7 +33,8 @@ public struct LinearImage: Sendable {
 
     public init(width: Int, height: Int, rgba: [Float], rowOrder: RGBA8RowOrder) throws {
         guard width > 0, height > 0, width <= Int.max / 16 / height,
-              rgba.count == width * height * 4 else { throw RenderError.invalidImage }
+            rgba.count == width * height * 4
+        else { throw RenderError.invalidImage }
         let pixels = rgba.withUnsafeBytes { bytes in
             (0..<(width * height)).map { i in
                 let index = rowOrder == .topToBottom ? i : (height - 1 - i / width) * width + i % width
@@ -77,8 +82,10 @@ public struct RenderRequest: Sendable {
     public var nativePixelWidth: Int?
     public var nativePixelHeight: Int?
 
-    public init(source: LinearImage, adjustments: FilmAdjustments = FilmAdjustments(), isConverted: Bool = true,
-                analysis: FilmAnalysis? = nil, target: RenderTarget = .preview(longEdge: 1800)) {
+    public init(
+        source: LinearImage, adjustments: FilmAdjustments = FilmAdjustments(), isConverted: Bool = true,
+        analysis: FilmAnalysis? = nil, target: RenderTarget = .preview(longEdge: 1800)
+    ) {
         self.source = source
         self.adjustments = adjustments
         self.isConverted = isConverted
@@ -129,5 +136,5 @@ public struct RenderResult: Sendable {
 }
 
 /// Stateless and safe to call simultaneously. Task cancellation is propagated
-/// to row workers. Keep the task handle and cancel it when a slider moves.
+/// between row bands. Keep the task handle and cancel it when a slider moves.
 public enum Renderer {}

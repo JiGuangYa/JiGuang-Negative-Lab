@@ -8,74 +8,86 @@ struct Developer: Sendable {
     let grade: Double
     let denseLimit: RGB
     let legacy: Bool
-    let r,g,b: Curve
+    let r, g, b: Curve
     let saturation: Float
 
     init(_ analysis: FilmAnalysis, _ a: FilmAdjustments, _ revision: UUID?, _ roll: RollDensityReference?) {
-        let profile = DensityDevelopmentProfile(analysis: analysis, calibration: a.densityCalibration,
-                                               sourceFlatFieldRevision: revision, rollReference: roll)
-        let settings = NegativeDevelopmentSettings(gammaScale: a.gamma,conversionMethod: a.resolvedNegativeConversionMethod)
+        let profile = DensityDevelopmentProfile(
+            analysis: analysis, calibration: a.densityCalibration,
+            sourceFlatFieldRevision: revision, rollReference: roll)
+        let settings = NegativeDevelopmentSettings(
+            gammaScale: a.gamma, conversionMethod: a.resolvedNegativeConversionMethod)
         let useDensity = a.resolvedNegativeConversionMethod == .densityV1 && profile.isValid
         legacy = !useDensity
         denseLimit = useDensity ? RGB(profile.denseLinear) : .zero
         grade = a.gamma
         saturation = Float(settings.saturation)
         density = useDensity && profile.crosstalkStrength != 0 ? profile : nil
-        let base = RGB(profile.baseLinear), range = RGB(profile.densityRange)
-        let high = RGB(analysis.high), low = RGB(analysis.low), gamma = RGB(analysis.channelGamma)
+        let base = RGB(profile.baseLinear)
+        let range = RGB(profile.densityRange)
+        let high = RGB(analysis.high)
+        let low = RGB(analysis.low)
+        let gamma = RGB(analysis.channelGamma)
         func curve(_ j: Int) -> Curve {
             if useDensity {
-                let anchor = max(0.000001,base[j]), span = max(0.025,range[j])
-                let grade = min(8,max(0.001,Float(a.gamma)))
-                let denominator = pow(10,grade)-1
-                return Curve(4096,upper: sqrt(anchor)) { x in
-                    let d = min(1,max(0,log10(anchor/max(0.000001,x*x))/span))
-                    return (pow(10,d*grade)-1)/denominator
+                let anchor = max(0.000001, base[j])
+                let span = max(0.025, range[j])
+                let grade = min(8, max(0.001, Float(a.gamma)))
+                let denominator = pow(10, grade) - 1
+                return Curve(4096, upper: sqrt(anchor)) { x in
+                    let d = min(1, max(0, log10(anchor / max(0.000001, x * x)) / span))
+                    return (pow(10, d * grade) - 1) / denominator
                 }
             }
-            let span = max(0.001,high[j]-low[j])
-            return Curve(4096,upper: 2) { x in
-                let v = pow(min(1,max(0,(high[j]-RGBColor.encode(x*x))/span)),gamma[j]*Float(a.gamma))
-                return v*v*(3-2*v)
+            let span = max(0.001, high[j] - low[j])
+            return Curve(4096, upper: 2) { x in
+                let v = pow(min(1, max(0, (high[j] - RGBColor.encode(x * x)) / span)), gamma[j] * Float(a.gamma))
+                return v * v * (3 - 2 * v)
             }
         }
-        r = curve(0); g = curve(1); b = curve(2)
+        r = curve(0)
+        g = curve(1)
+        b = curve(2)
     }
 
     @inline(__always) func apply(_ raw: RGB) -> RGB {
         if let density {
             let d = density.normalizedDensity(forLinearRGB: raw.value)
-            func paper(_ value: Double) -> Float { Float(DensityDevelopmentProfile.paperCurve(value,grade: grade)) }
-            return RGB(paper(d.red),paper(d.green),paper(d.blue))
+            func paper(_ value: Double) -> Float {
+                Float(DensityDevelopmentProfile.paperCurve(value, grade: grade))
+            }
+            return RGB(paper(d.red), paper(d.green), paper(d.blue))
         }
-        func sample(_ x: Float,_ curve: Curve,_ dense: Float) -> Float {
+        func sample(_ x: Float, _ curve: Curve, _ dense: Float) -> Float {
             if !legacy && x <= dense { return 1 }
-            let t = sqrt(max(0,x))*curve.scale
+            let t = sqrt(max(0, x)) * curve.scale
             if t >= 4096 { return curve.samples[4096] }
             let i = Int(t)
-            return curve.samples[i]+(curve.samples[i+1]-curve.samples[i])*(t-Float(i))
+            return curve.samples[i] + (curve.samples[i + 1] - curve.samples[i]) * (t - Float(i))
         }
-        let c = RGB(sample(raw.x,r,denseLimit.x),sample(raw.y,g,denseLimit.y),sample(raw.z,b,denseLimit.z))
+        let c = RGB(sample(raw.x, r, denseLimit.x), sample(raw.y, g, denseLimit.y), sample(raw.z, b, denseLimit.z))
         if !legacy { return c }
         let y = c.luma
-        return Curve.decode((y+(c-y)*saturation).bounded)
+        return Curve.decode((y + (c - y) * saturation).bounded)
     }
 }
 
 struct Grade: Sendable {
-    let dark,mid,light: RGB
+    let dark, mid, light: RGB
     init?(_ grade: ThreeWayColorGrading) {
         if grade.isNeutral { return nil }
         func tint(_ control: TonalColorAdjustment) -> RGB {
-            RGB(ThreeWayColorGrader.tintVector(for: control.clamped)) * Float(0.18*control.clamped.amount)
+            RGB(ThreeWayColorGrader.tintVector(for: control.clamped)) * Float(0.18 * control.clamped.amount)
         }
-        dark = tint(grade.shadows); mid = tint(grade.midtones); light = tint(grade.highlights)
+        dark = tint(grade.shadows)
+        mid = tint(grade.midtones)
+        light = tint(grade.highlights)
     }
     func apply(_ color: RGB) -> RGB {
-        let encoded = Curve.encode(color.clamped(lowerBound: .zero,upperBound: RGB(repeating: .infinity)))
-        let l = min(1,encoded.luma)
-        let tint = dark*((1-l)*(1-l))+mid*(4*l*(1-l))+light*(l*l)
-        return Curve.decode((encoded+tint).bounded)
+        let encoded = Curve.encode(color.clamped(lowerBound: .zero, upperBound: RGB(repeating: .infinity)))
+        let l = min(1, encoded.luma)
+        let tint = dark * ((1 - l) * (1 - l)) + mid * (4 * l * (1 - l)) + light * (l * l)
+        return Curve.decode((encoded + tint).bounded)
     }
 }
 
@@ -85,32 +97,40 @@ struct Local: Sendable {
     let feather, ev, contrast, saturation: Float
     let shift: RGB
     init(_ entry: RadialLocalAdjustment) {
-        let safe = entry.clamped, m = safe.mask, t = safe.tone
-        center = SIMD2(Float(m.center.x),Float(m.center.y))
-        radii = SIMD2(Float(m.radiusX),Float(m.radiusY))
+        let safe = entry.clamped
+        let m = safe.mask
+        let t = safe.tone
+        center = SIMD2(Float(m.center.x), Float(m.center.y))
+        radii = SIMD2(Float(m.radiusX), Float(m.radiusY))
         linear = t.resolvedExposureModel == .linearV1
         feather = Float(m.feather)
-        ev = Float(t.exposure); contrast = Float(t.contrast); saturation = Float(t.saturation)
-        let warmth = Float(t.temperature)*0.12, tint = Float(t.tint)*0.08
-        shift = RGB(warmth+tint*0.5,-tint,-warmth+tint*0.5)
+        ev = Float(t.exposure)
+        contrast = Float(t.contrast)
+        saturation = Float(t.saturation)
+        let warmth = Float(t.temperature) * 0.12
+        let tint = Float(t.tint) * 0.08
+        shift = RGB(warmth + tint * 0.5, -tint, -warmth + tint * 0.5)
     }
 
     func apply(_ c: RGB, at point: SIMD2<Float>, protection: Float) -> RGB {
-        let delta = (point-center)/radii
-        let d = (delta*delta).sum()
+        let delta = (point - center) / radii
+        let d = (delta * delta).sum()
         if d >= 1 { return c }
-        let t = feather <= 0.000001 ? 1 : min(1,(1-sqrt(d))/feather)
-        let weight = t*t*(3-2*t)
+        let t = feather <= 0.000001 ? 1 : min(1, (1 - sqrt(d)) / feather)
+        let weight = t * t * (3 - 2 * t)
         var colorWeight = weight
         if protection > 0 {
-            colorWeight *= 1-protection*Float(SkinToneProtection.confidence(for: Curve.encode(c.bounded).value))
+            colorWeight *=
+                1 - protection * Float(SkinToneProtection.confidence(for: Curve.encode(c.bounded).value))
         }
-        let gain = exp2(ev*weight)
-        var encoded = linear ? Curve.encode(c*gain)
-            : Curve.encode(c.clamped(lowerBound: .zero,upperBound: RGB(repeating: .infinity)))*gain
-        encoded = (encoded-0.5)*(1+contrast*weight) + 0.5 + shift*colorWeight
+        let gain = exp2(ev * weight)
+        var encoded =
+            linear
+            ? Curve.encode(c * gain)
+            : Curve.encode(c.clamped(lowerBound: .zero, upperBound: RGB(repeating: .infinity))) * gain
+        encoded = (encoded - 0.5) * (1 + contrast * weight) + 0.5 + shift * colorWeight
         let y = encoded.luma
-        encoded = y+(encoded-y)*(1+saturation*colorWeight)
+        encoded = y + (encoded - y) * (1 + saturation * colorWeight)
         return Curve.decode(linear ? encoded : encoded.bounded)
     }
 }
@@ -129,49 +149,62 @@ struct Processing: Sendable {
     let border, paper: RGB
     let edge, finalMatte: Bool
     let window: CropWindow?
-    let width,height: Float
+    let width, height: Float
 
     init(_ request: RenderRequest, scan: Scan, analysis: FilmAnalysis?, aperture: NormalizedRect) {
-        let a = request.adjustments, revision = scan.field?.revision
-        width = Float(scan.width); height = Float(scan.height)
-        apertureMin = SIMD2(Float(aperture.x),Float(aperture.y))
-        apertureMax = apertureMin + SIMD2(Float(aperture.width),Float(aperture.height))
-        development = analysis.map { Developer($0,a,revision,request.rollReference) }
+        let a = request.adjustments
+        let revision = scan.field?.revision
+        width = Float(scan.width)
+        height = Float(scan.height)
+        apertureMin = SIMD2(Float(aperture.x), Float(aperture.y))
+        apertureMax = apertureMin + SIMD2(Float(aperture.width), Float(aperture.height))
+        development = analysis.map { Developer($0, a, revision, request.rollReference) }
         if let balance = a.neutralWhiteBalance, analysis != nil, balance.sourceFlatFieldRevision == revision {
             wb = RGB(balance.effectiveGains)
-        } else { wb = nil }
+        } else {
+            wb = nil
+        }
         tone = GlobalTone(a)
-        masks = analysis == nil ? [] : a.resolvedLocalAdjustments.filter { $0.isEnabled && !$0.tone.isNeutral }.map(Local.init)
+        masks =
+            analysis == nil
+            ? [] : a.resolvedLocalAdjustments.filter { $0.isEnabled && !$0.tone.isNeutral }.map(Local.init)
         protection = analysis == nil ? 0 : Float(a.resolvedSkinProtection)
         grade = Grade(a.resolvedColorGrading)
         look = request.colorLook.map(ColorCube.init)
         let color = NegativeBorderTone(rawValue: a.borderTone.rawValue)!
-        border = RGB(color.linearBorderColor); paper = RGB(color.linearPaperColor)
+        border = RGB(color.linearBorderColor)
+        paper = RGB(color.linearPaperColor)
         edge = a.preserveSprockets && analysis != nil
         finalMatte = edge && a.resolvedNegativeConversionMethod == .densityV1
-        window = edge ? CropWindow(scan,a,aperture) : nil
+        window = edge ? CropWindow(scan, a, aperture) : nil
     }
 
     func matte(_ raw: RGB) -> RGB {
-        let c = Curve.encode(raw.clamped(lowerBound: .zero,upperBound: RGB(repeating: .infinity)))
-        return c.luma > 0.90 && c.max()-c.min() < 0.14 ? paper : border
+        let c = Curve.encode(raw.clamped(lowerBound: .zero, upperBound: RGB(repeating: .infinity)))
+        return c.luma > 0.90 && c.max() - c.min() < 0.14 ? paper : border
     }
 
-    @inline(__always) func apply(_ raw: RGB, _ x: Float,_ y: Float) -> RGB {
-        let uv = SIMD2((x+0.5)/width,(y+0.5)/height)
-        let inside = uv.x >= apertureMin.x && uv.y >= apertureMin.y && uv.x <= apertureMax.x && uv.y <= apertureMax.y
-        if let window, window.masks(x,y) { return border }
+    @inline(__always) func apply(_ raw: RGB, _ x: Float, _ y: Float) -> RGB {
+        if let window, window.masks(x, y) { return border }
+        return picture(raw, x, y)
+    }
+
+    @inline(__always) func picture(_ raw: RGB, _ x: Float, _ y: Float) -> RGB {
+        let uv = SIMD2((x + 0.5) / width, (y + 0.5) / height)
+        let inside =
+            uv.x >= apertureMin.x && uv.y >= apertureMin.y && uv.x <= apertureMax.x && uv.y <= apertureMax.y
         if !inside && finalMatte { return matte(raw) }
-        return creative(base(raw,x,y),inside)
+        return creative(base(raw, x, y), inside)
     }
 
-    func base(_ raw: RGB,_ x: Float,_ y: Float) -> RGB {
-        let uv = SIMD2((Float(x)+0.5)/width,(Float(y)+0.5)/height)
-        let inside = uv.x >= apertureMin.x && uv.y >= apertureMin.y && uv.x <= apertureMax.x && uv.y <= apertureMax.y
+    func base(_ raw: RGB, _ x: Float, _ y: Float) -> RGB {
+        let uv = SIMD2((Float(x) + 0.5) / width, (Float(y) + 0.5) / height)
+        let inside =
+            uv.x >= apertureMin.x && uv.y >= apertureMin.y && uv.x <= apertureMax.x && uv.y <= apertureMax.y
         var c = !inside && edge && development?.legacy == true ? matte(raw) : development?.apply(raw) ?? raw
-        if inside, let wb { c = Curve.decode((Curve.encode(c)*wb).bounded) }
+        if inside, let wb { c = Curve.decode((Curve.encode(c) * wb).bounded) }
         c = tone.apply(c)
-        if inside { for mask in masks { c = mask.apply(c,at: uv,protection: protection) } }
+        if inside { for mask in masks { c = mask.apply(c, at: uv, protection: protection) } }
         return c
     }
 
@@ -183,7 +216,7 @@ struct Processing: Sendable {
             if let look { c = Curve.decode(look.sample(Curve.encode(c))) }
             if inside && protection > 0 {
                 let skin = SkinToneProtection.confidence(for: Curve.encode(original.bounded).value)
-                c += (original-c)*(protection*Float(skin))
+                c += (original - c) * (protection * Float(skin))
             }
         }
         return c
@@ -195,24 +228,26 @@ struct Processing: Sendable {
 struct ColorCube: Sendable {
     let size: Int
     let cells: [RGB]
-    let offset,scale: RGB
+    let offset, scale: RGB
     init(_ cube: CubeLUT) {
         size = cube.size
         offset = RGB(cube.domainMin)
-        scale = Float(size-1)/(RGB(cube.domainMax)-offset)
+        scale = Float(size - 1) / (RGB(cube.domainMax) - offset)
         let bounded = cube.values.allSatisfy { $0 == $0.clamped }
-        cells = cube.values.map { bounded ? (RGB($0)*255).rounded(.toNearestOrEven)/255 : RGB($0) }
+        cells = cube.values.map { bounded ? (RGB($0) * 255).rounded(.toNearestOrEven) / 255 : RGB($0) }
     }
 
     func sample(_ color: RGB) -> RGB {
-        let position: RGB = (color-offset)*scale
-        let bounded = position.clamped(lowerBound: .zero,upperBound: RGB(repeating: Float(size-1)))
-        let p: RGB = (bounded*256).rounded(.toNearestOrEven)/256
-        let x = min(size-2,Int(p.x)), y = min(size-2,Int(p.y)), z = min(size-2,Int(p.z))
-        let d = p-RGB(Float(x),Float(y),Float(z))
-        let index = x+size*(y+size*z)
-        func row(_ i: Int) -> RGB { cells[i]+(cells[i+1]-cells[i])*d.x }
-        func plane(_ i: Int) -> RGB { row(i)*(1-d.y)+row(i+size)*d.y }
-        return plane(index)*(1-d.z)+plane(index+size*size)*d.z
+        let position: RGB = (color - offset) * scale
+        let bounded = position.clamped(lowerBound: .zero, upperBound: RGB(repeating: Float(size - 1)))
+        let p: RGB = (bounded * 256).rounded(.toNearestOrEven) / 256
+        let x = min(size - 2, Int(p.x))
+        let y = min(size - 2, Int(p.y))
+        let z = min(size - 2, Int(p.z))
+        let d = p - RGB(Float(x), Float(y), Float(z))
+        let index = x + size * (y + size * z)
+        func row(_ i: Int) -> RGB { cells[i] + (cells[i + 1] - cells[i]) * d.x }
+        func plane(_ i: Int) -> RGB { row(i) * (1 - d.y) + row(i + size) * d.y }
+        return plane(index) * (1 - d.z) + plane(index + size * size) * d.z
     }
 }

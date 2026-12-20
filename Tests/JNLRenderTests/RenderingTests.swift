@@ -1,44 +1,56 @@
 import Foundation
-import Testing
 import JNLCore
+import Testing
+
 @testable import JNLRender
 
-func testScan(_ w: Int = 96,_ h: Int = 64) throws -> LinearImage {
+func testScan(_ w: Int = 96, _ h: Int = 64) throws -> LinearImage {
     var pixels = [Pixel]()
     for y in 0..<h {
         for x in 0..<w {
-            let r = 0.12+Float(x)/Float(w)*0.66, g = 0.08+Float(y)/Float(h)*0.41
-            pixels.append(Pixel(r,g,0.17,1))
+            let r = 0.12 + Float(x) / Float(w) * 0.66
+            let g = 0.08 + Float(y) / Float(h) * 0.41
+            pixels.append(Pixel(r, g, 0.17, 1))
         }
     }
-    return try LinearImage(width: w,height: h,pixels: pixels)
+    return try LinearImage(width: w, height: h, pixels: pixels)
 }
 
 func testAnalysis() -> FilmAnalysis {
     var a = FilmAnalysis.fallback
-    a.aperture = NormalizedRect(x: 0.125,y: 0.125,width: 0.75,height: 0.75)
+    a.aperture = NormalizedRect(x: 0.125, y: 0.125, width: 0.75, height: 0.75)
     a.confidence = 1
-    a.densityStatistics = DensityStatistics(filmBaseLinear: RGBValue(red: 0.8,green: 0.6,blue: 0.4),
-        maximumDensityLinear: RGBValue(red: 0.08,green: 0.06,blue: 0.04),apertureSampleCount: 1024,filmBaseSampleCount: 100)
+    a.densityStatistics = DensityStatistics(
+        filmBaseLinear: RGBValue(red: 0.8, green: 0.6, blue: 0.4),
+        maximumDensityLinear: RGBValue(red: 0.08, green: 0.06, blue: 0.04), apertureSampleCount: 1024,
+        filmBaseSampleCount: 100)
     return a
 }
 
 @Suite struct RenderingTests {
     @Test func bottomLeftAndOrientation() throws {
-        let input = try LinearImage(width: 2,height: 2,rgba: [0,0,1,1,1,1,1,1,1,0,0,1,0,1,0,1],rowOrder: .bottomToTop)
-        var r = RenderRequest(source: input,adjustments: .neutral,isConverted: false,target: .export(.standardJPEG))
-        let red = [255,0,0,255], blue = [0,0,255,255], white = [255,255,255,255], green = [0,255,0,255]
-        for (i,order) in [[red,green,blue,white],[blue,red,white,green],[white,blue,green,red],[green,white,red,blue]].enumerated() {
+        let input = try LinearImage(
+            width: 2, height: 2, rgba: [0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 0, 1, 0, 1], rowOrder: .bottomToTop)
+        var r = RenderRequest(
+            source: input, adjustments: .neutral, isConverted: false, target: .export(.standardJPEG))
+        let red = [255, 0, 0, 255]
+        let blue = [0, 0, 255, 255]
+        let white = [255, 255, 255, 255]
+        let green = [0, 255, 0, 255]
+        for (i, order) in [
+            [red, green, blue, white], [blue, red, white, green], [white, blue, green, red],
+            [green, white, red, blue]
+        ].enumerated() {
             r.adjustments.rotationQuarterTurns = i
             r.adjustments.isHorizontallyFlipped = false
             #expect(try Renderer.render(r).image.data.map(Int.init) == order.flatMap { $0 })
             r.adjustments.isHorizontallyFlipped = true
-            #expect(try Renderer.render(r).image.data.map(Int.init) == [1,0,3,2].flatMap { order[$0] })
+            #expect(try Renderer.render(r).image.data.map(Int.init) == [1, 0, 3, 2].flatMap { order[$0] })
         }
     }
 
     @Test func geometryAndDetail() throws {
-        var r = RenderRequest(source: try testScan(),adjustments: .neutral,analysis: testAnalysis())
+        var r = RenderRequest(source: try testScan(), adjustments: .neutral, analysis: testAnalysis())
         r.adjustments.preserveSprockets = false
         r.adjustments.rotationQuarterTurns = 1
         let rotated = try Renderer.render(r)
@@ -48,93 +60,103 @@ func testAnalysis() -> FilmAnalysis {
         r.adjustments.crop = nil
         r.adjustments.keystoneHorizontal = 0.15
         r.adjustments.straightenDegrees = -4
-        let size = r.adjustments.geometryCorrection(aspect: 48.0/72).cropScale
+        let size = r.adjustments.geometryCorrection(aspect: 48.0 / 72).cropScale
         let full = try Renderer.render(r)
-        #expect(full.image.width == Int(48*size) && full.image.height == Int(72*size))
-        r.target = .detail(longEdge: 8000,rect: RenderRect(x: 0.25,y: 0.25,width: 0.5,height: 0.5))
+        #expect(full.image.width == Int(48 * size) && full.image.height == Int(72 * size))
+        r.target = .detail(longEdge: 8000, rect: RenderRect(x: 0.25, y: 0.25, width: 0.5, height: 0.5))
         let patch = try Renderer.render(r)
-        let x = full.image.width/4,y = full.image.height/4
+        let x = full.image.width / 4
+        let y = full.image.height / 4
         for j in 0..<patch.image.height {
-            let start = (j+y)*full.image.rowBytes+x*4
-            #expect(full.image.data[start..<start+patch.image.rowBytes] ==
-                patch.image.data[j*patch.image.rowBytes..<(j+1)*patch.image.rowBytes])
+            let start = (j + y) * full.image.rowBytes + x * 4
+            #expect(
+                full.image.data[start..<start + patch.image.rowBytes]
+                    == patch.image.data[j * patch.image.rowBytes..<(j + 1) * patch.image.rowBytes])
         }
-        #expect(RenderRect.unit.limitedLongEdge(10000,size: .init(width: 10000,height: 10000)) == 4092)
+        #expect(RenderRect.unit.limitedLongEdge(10000, size: .init(width: 10000, height: 10000)) == 4092)
     }
 
     @Test func developmentAndEdges() throws {
         let scan = try testScan()
-        var r = RenderRequest(source: scan,adjustments: .neutral,analysis: testAnalysis())
-        let developer = Developer(testAnalysis(),r.adjustments,nil,nil)
-        let c = developer.apply(RGB(0.4,0.12,0.04))
-        #expect(abs(c.x-1/9) < 1e-5 && abs(c.y-4/9) < 1e-5 && abs(c.z-1) < 1e-5)
+        var r = RenderRequest(source: scan, adjustments: .neutral, analysis: testAnalysis())
+        let developer = Developer(testAnalysis(), r.adjustments, nil, nil)
+        let c = developer.apply(RGB(0.4, 0.12, 0.04))
+        #expect(abs(c.x - 1 / 9) < 1e-5 && abs(c.y - 4 / 9) < 1e-5 && abs(c.z - 1) < 1e-5)
         r.adjustments.exposure = 2
         r.adjustments.borderTone = .charcoal
         let process = try Pipeline(r).processing
-        #expect(process.apply(.one,0,0) == RGB(NegativeBorderTone.charcoal.linearPaperColor))
-        #expect(process.apply(.zero,0,0) == RGB(NegativeBorderTone.charcoal.linearBorderColor))
+        #expect(process.apply(.one, 0, 0) == RGB(NegativeBorderTone.charcoal.linearPaperColor))
+        #expect(process.apply(.zero, 0, 0) == RGB(NegativeBorderTone.charcoal.linearBorderColor))
         r.adjustments.negativeConversionMethod = .adaptiveLegacy
-        let legacy = Developer(testAnalysis(),r.adjustments,nil,nil)
+        let legacy = Developer(testAnalysis(), r.adjustments, nil, nil)
         #expect(legacy.apply(.one) == .zero)
-        #expect(abs(legacy.apply(.zero).min()-1) < 1e-5)
-        #expect(try Pipeline(r).processing.apply(.one,0,0).x > 2)
+        #expect(abs(legacy.apply(.zero).min() - 1) < 1e-5)
+        #expect(try Pipeline(r).processing.apply(.one, 0, 0).x > 2)
     }
 
     @Test func recoveryAndTone() {
-        let recovery = Recovery(highlights: -0.2,shadows: 0.15)
-        let c = recovery.apply(RGB(0.1,0.25,0.5))
-        #expect(abs(c.x-0.088404) < 0.001 && abs(c.y-0.234107) < 0.001 && abs(c.z-0.488452) < 0.001)
+        let recovery = Recovery(highlights: -0.2, shadows: 0.15)
+        let c = recovery.apply(RGB(0.1, 0.25, 0.5))
+        #expect(abs(c.x - 0.088404) < 0.001 && abs(c.y - 0.234107) < 0.001 && abs(c.z - 0.488452) < 0.001)
         var a = FilmAdjustments.neutral
         a.temperature = 200
-        #expect(abs(GlobalTone(a).apply(.one).z-1.028927) < 1e-5)
-        a.temperature = 0; a.saturation = -1
-        #expect(abs(GlobalTone(a).apply(RGB(1,0,0)).z-0.2125) < 1e-5)
-        a.saturation = 0; a.whites = 1
-        #expect(abs(GlobalTone(a).apply(.one).x-RGBColor.decode(1.2)) < 1e-5)
+        #expect(abs(GlobalTone(a).apply(.one).z - 1.028927) < 1e-5)
+        a.temperature = 0
+        a.saturation = -1
+        #expect(abs(GlobalTone(a).apply(RGB(1, 0, 0)).z - 0.2125) < 1e-5)
+        a.saturation = 0
+        a.whites = 1
+        #expect(abs(GlobalTone(a).apply(.one).x - RGBColor.decode(1.2)) < 1e-5)
         a.toneModel = .offsetLegacy
-        #expect(abs(GlobalTone(a).apply(.one).x-1.035) < 1e-5)
+        #expect(abs(GlobalTone(a).apply(.one).x - 1.035) < 1e-5)
     }
 
     @Test func maskAndCreativeLook() throws {
         let c = RGB(repeating: 0.18)
         var tone = LocalToneAdjustment(exposure: 1)
         let linear = Local(RadialLocalAdjustment(tone: tone))
-        #expect(abs(linear.apply(c,at: .init(repeating: 0.5),protection: 1).x-0.36) < 1e-5)
-        #expect(linear.apply(c,at: .zero,protection: 0) == c)
+        #expect(abs(linear.apply(c, at: .init(repeating: 0.5), protection: 1).x - 0.36) < 1e-5)
+        #expect(linear.apply(c, at: .zero, protection: 0) == c)
         tone.exposureModel = nil
         let legacy = Local(RadialLocalAdjustment(tone: tone))
-        #expect(abs(legacy.apply(c,at: .init(repeating: 0.5),protection: 0).x-RGBColor.decode(2*RGBColor.encode(0.18))) < 1e-5)
-        var r = RenderRequest(source: try testScan(),adjustments: .neutral,analysis: testAnalysis())
-        r.colorLook = try CubeLUT(title: "constant",size: 2,values: Array(repeating: RGBValue(red: 1,green: 0,blue: 0),count: 8))
+        #expect(
+            abs(
+                legacy.apply(c, at: .init(repeating: 0.5), protection: 0).x
+                    - RGBColor.decode(2 * RGBColor.encode(0.18))) < 1e-5)
+        var r = RenderRequest(source: try testScan(), adjustments: .neutral, analysis: testAnalysis())
+        r.colorLook = try CubeLUT(
+            title: "constant", size: 2, values: Array(repeating: RGBValue(red: 1, green: 0, blue: 0), count: 8))
         let process = try Pipeline(r).processing
-        #expect(abs(process.apply(c,48,32).x-1) < 1e-5)
-        #expect(process.apply(c,0,0) == RGB(NegativeBorderTone.warmWhite.linearBorderColor))
-        let grade = Grade(.init(shadows: .init(hueDegrees: 40,amount: 0.7)))!
+        #expect(abs(process.apply(c, 48, 32).x - 1) < 1e-5)
+        #expect(process.apply(c, 0, 0) == RGB(NegativeBorderTone.warmWhite.linearBorderColor))
+        let grade = Grade(.init(shadows: .init(hueDegrees: 40, amount: 0.7)))!
         #expect(grade.apply(c).x > grade.apply(c).z)
     }
 
     @Test func streamedExport() throws {
-        var r = RenderRequest(source: try testScan(320,180),adjustments: .neutral,analysis: testAnalysis())
-        r.adjustments.healSpots = [HealSpot(points: [.center,.init(x: 0.55,y: 0.55)],source: .init(x: 0.3,y: 0.2))]
-        for edge in [nil,256,6000] as [Int?] {
-            r.target = .export(.init(format: .tiff,bitDepth: .sixteen,maxLongEdge: edge))
+        var r = RenderRequest(source: try testScan(320, 180), adjustments: .neutral, analysis: testAnalysis())
+        r.adjustments.healSpots = [
+            HealSpot(points: [.center, .init(x: 0.55, y: 0.55)], source: .init(x: 0.3, y: 0.2))
+        ]
+        for edge in [nil, 256, 6000] as [Int?] {
+            r.target = .export(.init(format: .tiff, bitDepth: .sixteen, maxLongEdge: edge))
             var rows = 0
             var data = Data()
-            try Renderer.streamExport(r,tileRows: 11) { start,tile in
+            try Renderer.streamExport(r, tileRows: 11) { start, tile in
                 #expect(start == rows && tile.height <= 11)
-                #expect(tile.data.count <= 320*11*8)
+                #expect(tile.data.count <= 320 * 11 * 8)
                 rows += tile.height
                 data.append(tile.data)
             }
             #expect(rows == (edge == 256 ? 144 : 180))
             var one = Data()
-            try Renderer.streamExport(r,tileRows: 200) { _,tile in one.append(tile.data) }
+            try Renderer.streamExport(r, tileRows: 200) { _, tile in one.append(tile.data) }
             #expect(data == one)
         }
     }
 
     @Test func missingStepAndCancellation() async throws {
-        var r = RenderRequest(source: try testScan(),adjustments: .neutral,analysis: testAnalysis())
+        var r = RenderRequest(source: try testScan(), adjustments: .neutral, analysis: testAnalysis())
         r.adjustments.colorLookID = UUID()
         let preview = try Renderer.render(r)
         #expect(preview.info.analysisToSave == nil && preview.info.missingStep == "LUT")
@@ -144,7 +166,7 @@ func testAnalysis() -> FilmAnalysis {
         let task = Task { [r] in
             var calls = 0
             do {
-                try Renderer.streamExport(r,tileRows: 1) { _,_ in
+                try Renderer.streamExport(r, tileRows: 1) { _, _ in
                     calls += 1
                     withUnsafeCurrentTask { $0?.cancel() }
                 }
@@ -152,5 +174,72 @@ func testAnalysis() -> FilmAnalysis {
             } catch is CancellationError { return calls == 1 }
         }
         #expect(try await task.value)
+    }
+}
+
+extension RenderingTests {
+    @Test func encodedHistogramAndQuantization() throws {
+        let gray = Pixel(RGB(repeating: RGBColor.decode(129.0 / 255)), 1)
+        let source = try LinearImage(width: 256, height: 160, pixels: Array(repeating: gray, count: 256 * 160))
+        var r = RenderRequest(source: source, adjustments: .neutral, isConverted: false)
+        let preview = try Renderer.render(r)
+        let hist = try #require(preview.histogram)
+        #expect(hist.red == hist.blue && hist.green == hist.red)
+        #expect(hist.red[32] == 1 && hist.red.reduce(0, +) == 1)
+        #expect(preview.thumbnail?.width == 240 && preview.thumbnail?.height == 150)
+        r.source = try LinearImage(width: 1, height: 1, pixels: [Pixel(0.18, 0.5, 1, 1)])
+        r.target = .export(.init(format: .tiff, bitDepth: .sixteen, colorSpace: .sRGB))
+        let bytes = try Renderer.render(r).image.data
+        #expect(Array(bytes) == [0x1b, 0x76, 0x40, 0xbc, 0xff, 0xff, 0xff, 0xff])
+        r.target = .export(.standardJPEG)
+        #expect(try Array(Renderer.render(r).image.data) == [118, 188, 255, 255])
+    }
+
+    @Test func manualWhiteBalanceAndRevision() throws {
+        var r = RenderRequest(source: try testScan(), adjustments: .neutral, analysis: testAnalysis())
+        r.adjustments.neutralWhiteBalance = .init(
+            point: .center,
+            sampledColor: .init(red: 0.5, green: 0.4, blue: 0.6), gains: .init(red: 1.1, green: 1, blue: 0.8))
+        let raw = RGB(0.4, 0.3, 0.2)
+        let p = try Pipeline(r).processing
+        let corrected = p.apply(raw, 48, 32)
+        #expect(abs(corrected.x - RGBColor.decode(1.1 * RGBColor.encode(1 / 9))) < 1e-5)
+        #expect(corrected.y > corrected.z)
+        r.adjustments.neutralWhiteBalance?.sourceFlatFieldRevision = UUID()
+        let stale = try Pipeline(r).processing
+        #expect(stale.wb == nil && p.wb != nil)
+        #expect(p.apply(raw, 0, 0) == stale.apply(raw, 0, 0))
+    }
+
+    @Test func thumbnailSamplesBeforeReduction() throws {
+        // Noisy black/paper transitions and very dark negatives must not
+        // be flattened by the fast path for smooth blocks.
+        let pixels = (0..<64 * 32).map { i -> Pixel in
+            let value: Float = i % 4 < 2 ? 0.08 : 0.8
+            return Pixel(value, value * 0.75, value * 0.5, 1)
+        }
+        let image = try LinearImage(width: 64, height: 32, pixels: pixels)
+        var r = RenderRequest(
+            source: image, adjustments: .neutral, analysis: testAnalysis(), target: .thumbnail(longEdge: 8))
+        let pipeline = try Pipeline(r)
+        #expect(abs(pipeline.mip(2, 2, 8).x - 0.5) < 1e-5)
+        r.adjustments.isHorizontallyFlipped = true
+        #expect(abs(try Pipeline(r).mip(2, 2, 8).x - 0.5) < 1e-5)
+    }
+
+    @Test func malformedInputsAndStrictDetail() throws {
+        #expect(throws: RenderError.invalidImage) {
+            try LinearImage(width: 1, height: 1, pixels: [Pixel(.nan, 1, 1, 1)])
+        }
+        var r = RenderRequest(source: try testScan(), target: .detail(longEdge: 200, rect: nil))
+        r.adjustments.colorLookID = UUID()
+        #expect(throws: RenderError.missingStep("LUT")) { try Renderer.render(r) }
+        r.colorLook = try CubeLUT(title: "bad", size: 2, values: Array(repeating: RGB.zero.value, count: 8))
+        r.colorLook?.size = 4
+        #expect(throws: RenderError.invalidSettings) { try Renderer.render(r) }
+        r.colorLook = nil
+        r.adjustments = .neutral
+        r.adjustments.tint = .nan
+        #expect(throws: RenderError.invalidSettings) { try Renderer.render(r) }
     }
 }

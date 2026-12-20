@@ -7,204 +7,268 @@ struct Pipeline: Sendable {
     let geometry: Geometry
     let plan: OutputPlan
     let info: RenderInfo
-    let horizontal,vertical: Lanczos?
+    let horizontal, vertical: Lanczos?
     let direct: Bool
 
     init(_ request: RenderRequest) throws {
         let a = request.adjustments
-        guard [a.gamma,a.exposure,a.contrast,a.saturation,a.shadows,a.highlights,a.whites,a.blacks,a.temperature,a.tint]
-            .allSatisfy({ $0.isFinite }) else { throw RenderError.invalidSettings }
+        guard
+            [
+                a.gamma, a.exposure, a.contrast, a.saturation, a.shadows, a.highlights, a.whites, a.blacks,
+                a.temperature, a.tint
+            ]
+            .allSatisfy({ Float($0).isFinite }), exp2(Float(a.exposure)).isFinite
+        else { throw RenderError.invalidSettings }
+        // A CubeLUT can be mutated after parsing. Recheck its layout
+        // before setting up the unchecked inner sampling loop.
+        if let cube = request.colorLook {
+            let span = RGB(cube.domainMax) - RGB(cube.domainMin)
+            guard (2...65).contains(cube.size), cube.values.count == cube.size * cube.size * cube.size,
+                span.min() > 0, span.max().isFinite,
+                cube.values.allSatisfy({
+                    Float($0.red).isFinite && Float($0.green).isFinite && Float($0.blue).isFinite
+                })
+            else { throw RenderError.invalidSettings }
+        }
         var status = RenderStatus()
         if a.colorLookID != nil && request.colorLook == nil { status.record("LUT") }
         if let step = status.missingStep {
             switch request.target {
-            case .detail,.export: throw RenderError.missingStep(step)
+            case .detail, .export: throw RenderError.missingStep(step)
             default: break
             }
         }
         let scan = try Scan(request)
-        repairs = try Repairs(scan,request,spots: a.resolvedHealSpots)
-        let analysis = request.isConverted ? try Renderer.analyze(request,scan: scan,refresh: false) : nil
-        let aperture = analysis?.effectiveAperture ?? NormalizedRect(x: 0,y: 0,width: 1,height: 1)
-        guard aperture.width > 0 && aperture.height > 0 else { throw RenderError.invalidSettings }
-        processing = Processing(request,scan: scan,analysis: analysis,aperture: aperture)
-        geometry = Geometry(scan,a,aperture,converted: analysis != nil)
-        direct = repairs.unmodified && geometry.turns == 0 && !geometry.flip && geometry.correction.isIdentity &&
-            processing.look == nil && processing.window == nil
-        plan = try OutputPlan(geometry,request.target)
-        info = RenderInfo(analysis: analysis,crop: geometry.crop,status: status,fullSize: plan.full,
-                          rect: plan.rect,targetLongEdge: plan.target,flatFieldRevision: scan.field?.revision)
+        repairs = try Repairs(scan, request, spots: a.resolvedHealSpots)
+        let analysis = request.isConverted ? try Renderer.analyze(request, scan: scan, refresh: false) : nil
+        let aperture = analysis?.effectiveAperture ?? NormalizedRect(x: 0, y: 0, width: 1, height: 1)
+        guard aperture.width > 0, aperture.height > 0, aperture.x >= 0, aperture.y >= 0,
+            aperture.maxX <= 1.000001, aperture.maxY <= 1.000001
+        else { throw RenderError.invalidSettings }
+        processing = Processing(request, scan: scan, analysis: analysis, aperture: aperture)
+        geometry = Geometry(scan, a, aperture, converted: analysis != nil)
+        direct =
+            repairs.unmodified && geometry.turns == 0 && !geometry.flip && geometry.correction.isIdentity
+            && processing.look == nil && processing.window == nil
+        plan = try OutputPlan(geometry, request.target)
+        info = RenderInfo(
+            analysis: analysis, crop: geometry.crop, status: status, fullSize: plan.full,
+            rect: plan.rect, targetLongEdge: plan.target, flatFieldRevision: scan.field?.revision)
         if plan.recipe != nil && plan.scale < 1 {
-            horizontal = Lanczos(input: geometry.width,output: plan.width,scale: plan.scale)
-            vertical = Lanczos(input: geometry.height,output: plan.height,scale: plan.scale,shift: plan.shiftY)
-        } else { horizontal = nil; vertical = nil }
+            horizontal = Lanczos(input: geometry.width, output: plan.width, scale: plan.scale)
+            vertical = Lanczos(input: geometry.height, output: plan.height, scale: plan.scale, shift: plan.shiftY)
+        } else {
+            horizontal = nil
+            vertical = nil
+        }
     }
 
-    @inline(__always) func process(_ x: Int,_ y: Int) -> RGB {
-        processing.apply(repairs.read(x,y),Float(x),Float(y))
+    @inline(__always) func process(_ x: Int, _ y: Int) -> RGB {
+        processing.apply(repairs.read(x, y), Float(x), Float(y))
     }
 
-    func native(_ x: Int,_ y: Int) -> RGB {
+    func native(_ x: Int, _ y: Int) -> RGB {
         let g = geometry
         if g.turns == 0 && !g.flip && g.correction.isIdentity {
-            return process(Int(g.source.x+g.offsetX)+x,Int(g.source.maxY-g.offsetY)-1-y)
+            return process(Int(g.source.x + g.offsetX) + x, Int(g.source.maxY - g.offsetY) - 1 - y)
         }
-        let (u,v) = g.inverse(Double(x)+0.5,Double(y)+0.5)
-        if g.correction.isIdentity { return process(Int(u),Int(v)) }
-        let sx = min(g.source.maxX-1,max(g.source.x,u))
-        let sy = min(g.source.maxY-1,max(g.source.y,v))
-        if processing.window != nil { return bilinear(sx,sy) { process($0,$1) } }
-        return processing.apply(bilinear(sx,sy,repairs.read),Float(sx),Float(sy))
+        let (u, v) = g.inverse(Double(x) + 0.5, Double(y) + 0.5)
+        if g.correction.isIdentity { return process(Int(u), Int(v)) }
+        let sx = min(g.source.maxX - 1, max(g.source.x, u))
+        let sy = min(g.source.maxY - 1, max(g.source.y, v))
+        if processing.window != nil { return masked(sx, sy) }
+        return processing.apply(bilinear(sx, sy, repairs.read), Float(sx), Float(sy))
     }
 
-    func preview(_ x: Int,_ y: Int) -> RGB {
-        if plan.scale == 1 { return native(x,y) }
+    func preview(_ x: Int, _ y: Int) -> RGB {
+        if plan.scale == 1 { return native(x, y) }
         // Core Image fuses the affine preview scale into the source
         // sampler. Evaluate colour and aperture tests at that sample's
         // continuous image coordinate, including fractional crop origins.
         var factor = 1
-        while Double(factor*2)*plan.scale <= 1 { factor *= 2 }
-        let sx = (Double(x)+0.5+plan.shiftX)/(plan.scale*Double(factor))-0.5
-        let sy = (Double(y)+0.5+plan.shiftY)/(plan.scale*Double(factor))-0.5
+        while Double(factor * 2) * plan.scale <= 1 { factor *= 2 }
+        let sx = (Double(x) + 0.5 + plan.shiftX) / (plan.scale * Double(factor)) - 0.5
+        let sy = (Double(y) + 0.5 + plan.shiftY) / (plan.scale * Double(factor)) - 0.5
         if factor == 1 {
-            let (u,v) = geometry.inverse(sx+0.5,sy+0.5)
-            let color = bilinear(u,v) { i,j in
-                repairs.read(min(repairs.scan.width-1,max(0,i)), min(repairs.scan.height-1,max(0,j)))
+            let (u, v) = geometry.inverse(sx + 0.5, sy + 0.5)
+            let color = bilinear(u, v) { i, j in
+                repairs.read(min(repairs.scan.width - 1, max(0, i)), min(repairs.scan.height - 1, max(0, j)))
             }
-            return sampled(color,u,v)
+            return sampled(color, u, v)
         }
-        let bottom = (Double(plan.full.height-1-y)+0.5)/(plan.scale*Double(factor))-0.5
-        return bilinear(sx,bottom) { i,j in mip(i,j,factor) }
+        let bottom = (Double(plan.full.height - 1 - y) + 0.5) / (plan.scale * Double(factor)) - 0.5
+        return bilinear(sx, bottom) { i, j in mip(i, j, factor) }
+    }
+
+    // The perspective window remains a separate mask until after the
+    // affine transform. Interpolating a pre-matted raster softens its edge.
+    func masked(_ u: Double, _ v: Double) -> RGB {
+        if processing.window?.masks(Float(u), Float(v)) == true { return processing.border }
+        return bilinear(u, v) { x, y in
+            let i = min(repairs.scan.width - 1, max(0, x))
+            let j = min(repairs.scan.height - 1, max(0, y))
+            return processing.picture(repairs.read(i, j), Float(i), Float(j))
+        }
     }
 
     func sampled(_ raw: RGB, _ u: Double, _ v: Double) -> RGB {
         let p = processing
-        if p.window != nil {
-            return bilinear(u,v) { x,y in
-                process(min(repairs.scan.width-1,max(0,x)),min(repairs.scan.height-1,max(0,y)))
-            }
-        }
-        if p.look == nil { return p.apply(raw,Float(u),Float(v)) }
-        let uv = SIMD2((Float(u)+0.5)/p.width,(Float(v)+0.5)/p.height)
-        let inside = uv.x >= p.apertureMin.x && uv.y >= p.apertureMin.y && uv.x <= p.apertureMax.x && uv.y <= p.apertureMax.y
+        if p.window != nil { return masked(u, v) }
+        if p.look == nil { return p.apply(raw, Float(u), Float(v)) }
+        let uv = SIMD2((Float(u) + 0.5) / p.width, (Float(v) + 0.5) / p.height)
+        let inside =
+            uv.x >= p.apertureMin.x && uv.y >= p.apertureMin.y && uv.x <= p.apertureMax.x
+            && uv.y <= p.apertureMax.y
         if !inside && p.finalMatte { return p.matte(raw) }
-        let color = bilinear(u,v) { x,y in
-            let i = min(repairs.scan.width-1,max(0,x)), j = min(repairs.scan.height-1,max(0,y))
-            return truncateHalf(p.base(repairs.read(i,j),Float(i),Float(j)))
+        let color = bilinear(u, v) { x, y in
+            let i = min(repairs.scan.width - 1, max(0, x))
+            let j = min(repairs.scan.height - 1, max(0, y))
+            return truncateHalf(p.base(repairs.read(i, j), Float(i), Float(j)))
         }
-        let graded = bilinear(u,v) { x,y in
-            let i = min(repairs.scan.width-1,max(0,x)), j = min(repairs.scan.height-1,max(0,y))
-            let base = p.base(repairs.read(i,j),Float(i),Float(j))
-            let point = SIMD2((Float(i)+0.5)/p.width,(Float(j)+0.5)/p.height)
-            if p.edge && (point.x < p.apertureMin.x || point.y < p.apertureMin.y ||
-                point.x > p.apertureMax.x || point.y > p.apertureMax.y) { return truncateHalf(base) }
+        let graded = bilinear(u, v) { x, y in
+            let i = min(repairs.scan.width - 1, max(0, x))
+            let j = min(repairs.scan.height - 1, max(0, y))
+            let base = p.base(repairs.read(i, j), Float(i), Float(j))
+            let point = SIMD2((Float(i) + 0.5) / p.width, (Float(j) + 0.5) / p.height)
+            if p.edge
+                && (point.x < p.apertureMin.x || point.y < p.apertureMin.y || point.x > p.apertureMax.x
+                    || point.y > p.apertureMax.y)
+            {
+                return truncateHalf(base)
+            }
             return truncateHalf(p.grade?.apply(base) ?? base)
         }
-        return p.creative(color,inside,graded: graded)
+        return p.creative(color, inside, graded: graded)
     }
 
-    func mip(_ i: Int,_ j: Int,_ factor: Int) -> RGB {
+    func mip(_ i: Int, _ j: Int, _ factor: Int) -> RGB {
         var result = RGB.zero
         let g = geometry
-        if direct && i >= 0 && j >= 0 && (i+1)*factor <= g.width && (j+1)*factor <= g.height {
+        if direct && i >= 0 && j >= 0 && (i + 1) * factor <= g.width && (j + 1) * factor <= g.height {
             let scan = repairs.scan
-            let x = Int(g.source.x+g.offsetX) + i*factor
-            let y = Int(g.source.maxY-g.offsetY)-g.height + j*factor
-            let stride = scan.image.width
-            let index = scan.index(x,y)
+            let x = Int(g.source.x + g.offsetX) + i * factor
+            let y = Int(g.source.maxY - g.offsetY) - g.height + j * factor
+            let pitch = scan.image.width
+            let index = scan.index(x, y)
             let pixels = scan.image.pixels
             if factor == 2 {
-                let lo = pixels[index]+pixels[index+1]
-                let hi = pixels[index-stride]+pixels[index-stride+1]
-                let avg = (lo+hi)*0.25
-                return processing.apply(RGB(avg.x,avg.y,avg.z),Float(x)+0.5,Float(y)+0.5)
+                let lo = pixels[index] + pixels[index + 1]
+                let hi = pixels[index - pitch] + pixels[index - pitch + 1]
+                let avg = (lo + hi) * 0.25
+                return processing.apply(RGB(avg.x, avg.y, avg.z), Float(x) + 0.5, Float(y) + 0.5)
             }
             // Avoid evaluating a nonlinear look at a single average across
             // edges. Only collapse deep, smooth blocks without spatial edits.
-            if factor >= 8, processing.masks.isEmpty, processing.grade == nil {
-                let left = Float(x)/processing.width, right = Float(x+factor)/processing.width
-                let bottom = Float(y)/processing.height, top = Float(y+factor)/processing.height
-                let a = processing.apertureMin, b = processing.apertureMax
-                if (left >= a.x && right <= b.x && bottom >= a.y && top <= b.y) ||
-                    left >= b.x || right <= a.x || bottom >= b.y || top <= a.y {
+            if factor >= 8, processing.masks.isEmpty, processing.grade == nil,
+                processing.development?.density == nil
+            {
+                let left = Float(x) / processing.width
+                let right = Float(x + factor) / processing.width
+                let bottom = Float(y) / processing.height
+                let top = Float(y + factor) / processing.height
+                let a = processing.apertureMin
+                let b = processing.apertureMax
+                if (left >= a.x && right <= b.x && bottom >= a.y && top <= b.y) || left >= b.x || right <= a.x
+                    || bottom >= b.y || top <= a.y
+                {
                     var sum = Pixel.zero
-                    var minValue = pixels[index], maxValue = minValue
+                    var minValue = pixels[index]
+                    var maxValue = minValue
                     for row in 0..<factor {
-                        let start = index-row*stride
+                        let start = index - row * pitch
                         var line = Pixel.zero
                         for col in 0..<factor {
-                            let p = pixels[start+col]
+                            let p = pixels[start + col]
                             line += p
                             minValue.replace(with: p, where: p .< minValue)
                             maxValue.replace(with: p, where: p .> maxValue)
                         }
                         sum += line
                     }
-                    let spread = maxValue-minValue
-                    if spread.max() < 0.024 {
-                        let avg = sum / Float(factor*factor)
-                        return processing.apply(RGB(avg.x,avg.y,avg.z),Float(x)+Float(factor-1)/2,Float(y)+Float(factor-1)/2)
+                    let spread = maxValue - minValue
+                    // A small absolute spread can still span many stops
+                    // near black. Bound the relative spread there as well.
+                    if spread.max() < 0.024 && (spread - minValue * 0.4).max() <= 0 {
+                        let avg = sum / Float(factor * factor)
+                        return processing.apply(
+                            RGB(avg.x, avg.y, avg.z), Float(x) + Float(factor - 1) / 2,
+                            Float(y) + Float(factor - 1) / 2)
                     }
                 }
             }
-        }
-        for row in stride(from: 0,to: factor,by: 2) {
-            for col in stride(from: 0,to: factor,by: 2) {
-                let x = min(g.width-1,max(0,i*factor+col)),y = min(g.height-1,max(0,g.height-(j*factor+row+2)))
-                let (u,v) = g.inverse(Double(x+1),Double(y+1))
-                let raw = bilinear(u,v) { a,b in
-                    repairs.read(min(repairs.scan.width-1,max(0,a)),min(repairs.scan.height-1,max(0,b)))
+            for row in stride(from: 0, to: factor, by: 2) {
+                let start = index - row * pitch
+                for col in stride(from: 0, to: factor, by: 2) {
+                    let i = start + col
+                    let avg = ((pixels[i] + pixels[i + 1]) + (pixels[i - pitch] + pixels[i - pitch + 1])) * 0.25
+                    result += processing.apply(
+                        RGB(avg.x, avg.y, avg.z), Float(x + col) + 0.5, Float(y + row) + 0.5)
                 }
-                result += sampled(raw,u,v)
+            }
+            return result / Float(factor * factor / 4)
+        }
+        for row in stride(from: 0, to: factor, by: 2) {
+            for col in stride(from: 0, to: factor, by: 2) {
+                let x = min(g.width - 1, max(0, i * factor + col))
+                let y = min(g.height - 1, max(0, g.height - (j * factor + row + 2)))
+                let (u, v) = g.inverse(Double(x + 1), Double(y + 1))
+                let raw = bilinear(u, v) { a, b in
+                    repairs.read(min(repairs.scan.width - 1, max(0, a)), min(repairs.scan.height - 1, max(0, b)))
+                }
+                result += sampled(raw, u, v)
             }
         }
-        return result/Float(factor*factor/4)
+        return result / Float(factor * factor / 4)
     }
 
-    func stream(rows: Int,_ emit: (Int,RenderedPixels) throws -> Void) throws {
+    func stream(rows: Int, _ emit: (Int, RenderedPixels) throws -> Void) throws {
         let w = plan.width
         let space = plan.recipe?.colorSpace ?? .displayP3
         let depth = plan.recipe?.bitDepth ?? .eight
         guard rows > 0 else { throw RenderError.invalidRegion }
-        for first in stride(from: 0,to: plan.height,by: rows) {
+        for first in stride(from: 0, to: plan.height, by: rows) {
             try Task.checkCancellation()
-            let count = min(rows,plan.height-first)
+            let count = min(rows, plan.height - first)
             let strip: [Pixel]?
             if let horizontal, let vertical {
-                strip = try Lanczos.strip(horizontal,vertical,first: first,count: count) { x,y in Pixel(native(x,y),1) }
-            } else { strip = nil }
-            var tile = try Renderer.encode(w,count,space,depth) { x,y in
-                if let strip {
-                    let v = strip[y*w+x]
-                    return RGB(v.x,v.y,v.z)
+                strip = try Lanczos.strip(horizontal, vertical, first: first, count: count) { x, y in
+                    Pixel(native(x, y), 1)
                 }
-                return preview(x+plan.startX,y+plan.startY+first)
+            } else {
+                strip = nil
+            }
+            var tile = try Renderer.encode(w, count, space, depth) { x, y in
+                if let strip {
+                    let v = strip[y * w + x]
+                    return RGB(v.x, v.y, v.z)
+                }
+                return preview(x + plan.startX, y + plan.startY + first)
             }
             // A fractional preview extent is drawn into its enclosing raster.
             // Coverage is one source pixel wide, before affine scaling.
             if plan.recipe == nil && plan.scale < 1 {
                 tile.data.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) in
                     for row in 0..<count {
-                        let y = row+first+plan.startY
-                        let v = (Double(y)+0.5+plan.shiftY)/plan.scale
-                        let dy = min(1,max(0,min(v,Double(geometry.height)-v)+0.5))
+                        let y = row + first + plan.startY
+                        let v = (Double(y) + 0.5 + plan.shiftY) / plan.scale
+                        let dy = min(1, max(0, min(v, Double(geometry.height) - v) + 0.5))
                         func cover(_ col: Int) {
-                            let x = col+plan.startX
-                            let u = (Double(x)+0.5+plan.shiftX)/plan.scale
-                            let dx = min(1,max(0,min(u,Double(geometry.width)-u)+0.5))
-                            let i = (row*w+col)*4
-                            for k in 0..<4 { bytes[i+k] = UInt8((Double(bytes[i+k])*dx*dy).rounded()) }
+                            let x = col + plan.startX
+                            let u = (Double(x) + 0.5 + plan.shiftX) / plan.scale
+                            let dx = min(1, max(0, min(u, Double(geometry.width) - u) + 0.5))
+                            let i = (row * w + col) * 4
+                            for k in 0..<4 { bytes[i + k] = UInt8((Double(bytes[i + k]) * dx * dy).rounded()) }
                         }
                         if dy < 1 {
                             for col in 0..<w { cover(col) }
                         } else {
                             cover(0)
-                            if w > 1 { cover(w-1) }
+                            if w > 1 { cover(w - 1) }
                         }
                     }
                 }
             }
-            try emit(first,tile)
+            try emit(first, tile)
         }
         try Task.checkCancellation()
     }
@@ -214,92 +278,69 @@ extension Renderer {
     /// The consumer receives successive top-first row bands and may release
     /// each after writing. Errors abort the stream before any further callback.
     @discardableResult
-    public static func streamExport(_ request: RenderRequest, tileRows: Int = 128,
-                                    _ consume: (Int,RenderedPixels) throws -> Void) throws -> RenderInfo {
+    public static func streamExport(
+        _ request: RenderRequest, tileRows: Int = 128,
+        _ consume: (Int, RenderedPixels) throws -> Void
+    ) throws -> RenderInfo {
         guard case .export = request.target else { throw RenderError.invalidSettings }
         let pipeline = try Pipeline(request)
-        try pipeline.stream(rows: tileRows,consume)
+        try pipeline.stream(rows: tileRows, consume)
         return pipeline.info
     }
 
     public static func render(_ request: RenderRequest) throws -> RenderResult {
-        let pipeline = try Pipeline(request), plan = pipeline.plan
+        let pipeline = try Pipeline(request)
+        let plan = pipeline.plan
         var data = Data()
         let depth = plan.recipe?.bitDepth ?? .eight
-        data.reserveCapacity(plan.width*plan.height*(depth.rawValue/2))
-        try pipeline.stream(rows: 128) { _,tile in data.append(tile.data) }
-        let image = RenderedPixels(width: plan.width,height: plan.height,colorSpace: plan.recipe?.colorSpace ?? .displayP3,
-                                   bitDepth: depth,data: data)
-        var histogram: RenderHistogram?, thumbnail: RenderedPixels?
+        data.reserveCapacity(plan.width * plan.height * (depth.rawValue / 2))
+        try pipeline.stream(rows: 128) { _, tile in data.append(tile.data) }
+        let image = RenderedPixels(
+            width: plan.width, height: plan.height, colorSpace: plan.recipe?.colorSpace ?? .displayP3,
+            bitDepth: depth, data: data)
+        var histogram: RenderHistogram?
+        var thumbnail: RenderedPixels?
         if case .preview = request.target {
-            let display = try materialize(image)
-            histogram = try Self.histogram(display)
-            let scale = min(1,240/Double(max(image.width,image.height)))
-            thumbnail = scale == 1 ? image : try scaledPreview(display,width: Int(ceil(Double(image.width)*scale)),
-                                                                height: Int(ceil(Double(image.height)*scale)))
+            let display = Display(image)
+            histogram = try display.histogram()
+            let scale = min(1, 240 / Double(max(image.width, image.height)))
+            thumbnail =
+                scale == 1
+                ? image
+                : try display.resized(
+                    width: Int(ceil(Double(image.width) * scale)),
+                    height: Int(ceil(Double(image.height) * scale)), scale: scale)
         }
-        return RenderResult(image: image,info: pipeline.info,histogram: histogram,thumbnail: thumbnail)
+        return RenderResult(image: image, info: pipeline.info, histogram: histogram, thumbnail: thumbnail)
     }
 
-    static func encode(_ w: Int,_ h: Int,_ space: ExportColorSpace,_ depth: ExportBitDepth,
-                       read: @Sendable (Int,Int) -> RGB) throws -> RenderedPixels {
+    static func encode(
+        _ w: Int, _ h: Int, _ space: ExportColorSpace, _ depth: ExportBitDepth,
+        read: @Sendable (Int, Int) -> RGB
+    ) throws -> RenderedPixels {
         let curve = space == .adobeRGB1998 ? Curve.adobe : Curve.encoding
         @Sendable func channel(_ x: Float) -> Float {
-            if space == .adobeRGB1998 && x < 1/1024 { return RGBColor.encode(x,space: space) }
+            if space == .adobeRGB1998 && x < 1 / 1024 { return RGBColor.encode(x, space: space) }
             return curve.at(x)
         }
-        @Sendable func encoded(_ x: Int,_ y: Int) -> RGB {
-            let c = RGBColor.fromLinearSRGB(read(x,y),to: space).bounded
-            return RGB(channel(c.x),channel(c.y),channel(c.z))
+        @Sendable func encoded(_ x: Int, _ y: Int) -> RGB {
+            let c = RGBColor.fromLinearSRGB(read(x, y), to: space).bounded
+            return RGB(channel(c.x), channel(c.y), channel(c.z))
         }
         let data: Data
         if depth == .eight {
-            let pixels = try parallelRows(w,h) { x,y -> SIMD4<UInt8> in
-                let v = (encoded(x,y)*255).rounded(.toNearestOrEven)
-                return SIMD4(UInt8(v.x),UInt8(v.y),UInt8(v.z),255)
+            let pixels = try parallelRows(w, h) { x, y -> SIMD4<UInt8> in
+                let v = (encoded(x, y) * 255).rounded(.toNearestOrEven)
+                return SIMD4(UInt8(v.x), UInt8(v.y), UInt8(v.z), 255)
             }
             data = pixels.withUnsafeBytes { Data($0) }
         } else {
-            let pixels = try parallelRows(w,h) { x,y -> SIMD4<UInt16> in
-                let v = (encoded(x,y)*65535).rounded(.toNearestOrEven)
-                return SIMD4(UInt16(v.x).littleEndian,UInt16(v.y).littleEndian,UInt16(v.z).littleEndian,65535)
+            let pixels = try parallelRows(w, h) { x, y -> SIMD4<UInt16> in
+                let v = (encoded(x, y) * 65535).rounded(.toNearestOrEven)
+                return SIMD4(UInt16(v.x).littleEndian, UInt16(v.y).littleEndian, UInt16(v.z).littleEndian, 65535)
             }
             data = pixels.withUnsafeBytes { Data($0) }
         }
-        return RenderedPixels(width: w,height: h,colorSpace: space,bitDepth: depth,data: data)
-    }
-
-    private static func materialize(_ image: RenderedPixels) throws -> Scan {
-        let bytes = [UInt8](image.data)
-        let lut = (0...255).map { RGBColor.decode(Float($0)/255) }
-        let pixels = try parallelRows(image.width,image.height) { x,y in
-            let i = (y*image.width+x)*4
-            let p = RGB(lut[Int(bytes[i])],lut[Int(bytes[i+1])],lut[Int(bytes[i+2])])
-            return Pixel(p,1)
-        }
-        // These temporary samples are already in display primaries. Keep the
-        // matrix outside the linear interpolation to avoid two gamut changes.
-        return try Scan(RenderRequest(source: LinearImage(width: image.width,height: image.height,pixels: pixels)))
-    }
-
-    private static func scaledPreview(_ display: Scan,width: Int,height: Int) throws -> RenderedPixels {
-        let small = try display.resized(width: width,height: height)
-        return try encode(width,height,.displayP3,.eight) { x,y in
-            let p = small[y*width+x]
-            return RGBColor.linearSRGB(RGB(p.x,p.y,p.z),from: .displayP3)
-        }
-    }
-
-    private static func histogram(_ display: Scan) throws -> RenderHistogram {
-        let pixels = try scaledPreview(display,width: 256,height: 160)
-        var counts = [Int](repeating: 0,count: 192)
-        pixels.data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
-            for i in stride(from: 0,to: bytes.count,by: 4) {
-                for j in 0..<3 { counts[j*64+Int(bytes[i+j])/4] += 1 }
-            }
-        }
-        let maximum = Double(counts.max()!)
-        func channel(_ start: Int) -> [Double] { counts[start..<start+64].map { sqrt(Double($0)/maximum) } }
-        return RenderHistogram(red: channel(0),green: channel(64),blue: channel(128))
+        return RenderedPixels(width: w, height: h, colorSpace: space, bitDepth: depth, data: data)
     }
 }
