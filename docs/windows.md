@@ -196,55 +196,34 @@ from the detail engine. The contact sheet requests thumbnails on demand.
 
 - `ScanDecoder.decode(_:orientation:maxDimension:)` returns a `DecodedScan`
   with a top-first Float32 linear sRGB `LinearImage`, original `ImageMetadata`
-  and `HealInput`. A nil limit requests native resolution. Supply RAW
-  orientation and infrared data here. The interim Windows adapter linearizes
-  the existing 8-bit WIC decoder output. Adopt `ScanHeaderReader` when a
-  metadata query can avoid decoding. For sensor RAW, the engine uses the
-  EXIF flag to orient the native dimensions and sets the healing preview
-  flag per request, so the decoder can reuse one image across targets.
+  and `HealInput`. A nil limit requests native resolution. `ScanHeaderReader`
+  adds a metadata query that never decodes pixels. For sensor RAW, the engine
+  uses the EXIF flag to orient the native dimensions and sets the healing
+  preview flag per request, so one decoded image serves every target.
 - `ScanEncoder.encode(to:recipe:metadata:rows:)` consumes the renderer stream
-  by calling `rows` with a throwing closure taking the first row index and
-  a `RenderedPixels` strip. Preserve the queue's exclusively created file
-  identity. Throw on failure and return false only for metadata loss. The
-  default `CompositeEncoder` writes uncompressed TIFF in strips or uses a
-  full-frame WIC JPEG compressor. Both include ICC and optional XMP.
-- A native writer that manages its own row loop implements `ScanExporter`
-  directly. It receives the full request, normalized recipe and source URL
-  for EXIF. The Windows codec adapters can then be written as follows.
+  in strips. `CompositeEncoder` (uncompressed TIFF strips or a full-frame JPEG
+  callback) serves the macOS devhost. A native writer that owns its row loop
+  implements `ScanExporter` directly and receives the full request, the
+  normalized recipe and the source URL for EXIF. Preserve the queue's
+  exclusively created file identity, throw on failure and return false only
+  for lost metadata.
 
-```swift
-struct WindowsScanDecoder: ScanHeaderReader {
-    func metadata(for url: URL) throws -> ImageMetadata {
-        try WindowsImageDecoder.metadata(for: url)
-    }
+On Windows, `Sources/JNLWindowsApp/WindowsCodecs.swift` adapts
+`JNLWindowsImage`: `WindowsScanDecoder` uses WIC, Little CMS and LibRaw
+(16-bit scans, ICC conversion, infrared planes, RAW orientation and capture
+metadata) and `WindowsScanExporter` streams TIFF and JPEG through WIC with ICC
+profiles, catalog XMP and, for JPEG, the original's capture EXIF.
 
-    func decode(_ url: URL, orientation: RAWSourceOrientation?, maxDimension: Int?) throws -> DecodedScan {
-        let (image, metadata) = try WindowsImageDecoder.decode(
-            url: url, maxDimension: maxDimension, rawSourceOrientation: orientation)
-        return DecodedScan(image, metadata: metadata, input: StudioGeometry.isRAW(url)
-            ? .raw(lensCorrection: false, preview: true) : .scan)
-    }
-}
-
-struct WindowsScanExporter: ScanExporter {
-    let version: String
-    func export(_ request: RenderRequest, to file: URL, recipe: ExportRecipe,
-                metadata: ExportMetadata?, sourceURL: URL) throws -> Bool {
-        try WindowsImageEncoder.export(request, to: file, recipe: recipe,
-            metadata: metadata, version: version, sourceURL: sourceURL)
-    }
-}
-```
-
-- Pass an `UpdateController` as `updater:` to `StudioBridge` and start the
-  controller from the platform host when its installer and verified feed are
-  available. Pass `installOnQuit: updateHost.installOnQuit` to avoid relaunching
-  after an ordinary quit. The Windows host translates the signed installer
-  feed to the shared controller's archive cache key. Keep its download and
-  verification methods together. `checkUpdates` reports failures without native dialogs. The
-  `restartUpdate` command rechecks pending work and flushes edits. A confirmed
-  quit applies an eligible staged update. Builds without a provider disable
-  the check command.
+`WindowsStudio` creates the signed installer updater only for an Inno
+installation (`unins000.exe` beside the executable) and never under
+`JNL_E2E` or `JNL_DEFAULTS_SUITE`. It passes the `UpdateController` and
+`WindowsUpdateHost.installOnQuit` to `StudioBridge` and starts periodic
+checks. The web UI confirms restarts and reports results, so the native
+notice and confirmation callbacks present nothing. Staged installers live in
+`%LOCALAPPDATA%\JiGuang Negative Lab\Updates\Staged`, partial downloads in
+the sibling `Partial` folder. After an upgrade Inno relaunches the app; the
+host reopens it itself only when an already superseding build is installed.
+Builds without the updater disable the check command.
 
 ## CI, artifacts and limitations
 
@@ -284,6 +263,4 @@ Check physical monitor transitions, Mica, startup flash and Snap Layouts on a Wi
 
 The job also checks both platforms’ feature markers and the generated bridge
 files and drives the staged app through WebView2 CDP. Physical latency checks
-are opt-in. These builds are unsigned. High-precision decoding, RAW, infrared,
-full metadata support and the Windows installer update provider require the
-platform services integration.
+are opt-in. These builds are unsigned.

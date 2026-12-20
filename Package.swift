@@ -119,16 +119,14 @@ targets.append(
         ]
     )
 )
-targets.append(.target(name: "CJNLJPEG", path: "Sources/JNLWindowsApp/JPEG",
-                       linkerSettings: [.linkedLibrary("windowscodecs"), .linkedLibrary("ole32")]))
 targets.append(.target(name: "JNLWindowsBridge", path: "Sources/JNLWindowsApp/Bridge"))
 targets.append(.testTarget(name: "JNLWindowsBridgeTests", dependencies: ["JNLWindowsBridge"]))
 targets.append(
     .executableTarget(
         name: "JNLWindowsApp",
-        dependencies: ["JNLCore", "JNLWindowsImage", "CJNLWindowsShell", "CJNLJPEG", "JNLWindowsBridge", "JNLStudioBridge", "JNLStudio", "JNLRender"],
+        dependencies: ["JNLCore", "JNLWindowsImage", "CJNLWindowsShell", "JNLWindowsBridge", "JNLStudioBridge", "JNLStudio", "JNLRender", "JNLWindowsUpdate"],
         path: "Sources/JNLWindowsApp",
-        exclude: ["Bridge", "JPEG"],
+        exclude: ["Bridge"],
         linkerSettings: [.unsafeFlags([
             "-Xlinker", "\(root)/Vendor/WebView2/x64/WebView2LoaderStatic.lib",
             "-Xlinker", "\(root)/.build/windows/JNL.res",
