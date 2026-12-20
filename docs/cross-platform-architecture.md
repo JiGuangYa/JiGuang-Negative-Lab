@@ -88,6 +88,19 @@ Swift code that compiles for macOS and Windows.
   mapped to a virtual host). Glass panels use `backdrop-filter` over the photo, with
   specular rims and depth matching the macOS Liquid Glass hierarchy (sidebar, contact
   sheet, preview with floating glass HUD, inspector with five tabs, sheets, popovers).
+- Design bar (owner requirement: the most beautiful and most current Windows UI). The
+  base is the newest Windows 11 design language as Microsoft ships it in 2026: Fluent 2
+  as implemented by WinUI 3 in the redesigned inbox apps (Photos, Settings, File
+  Explorer). Use its exact vocabulary and metrics — Mica / Mica Alt window and title
+  areas, Acrylic for flyouts, menus and context menus, Fluent 2 control shapes (4 px
+  control radius, 8 px overlay/window radius), elevation shadows, Segoe UI Variable
+  type ramp, the current Fluent UI System Icons, system accent colour, Fluent motion
+  curves and durations. On top of that base, the photo-facing layers (preview HUD, tool
+  palettes, on-canvas controls) are floating liquid glass, matching the macOS Liquid
+  Glass hierarchy. Nothing may look like a generic web page or an older Windows (no
+  Windows 10 / Metro flatness, no Bootstrap-like controls). Every UI change is judged on
+  real Windows 11 screenshots (jiguang-desktop) side by side with current inbox apps
+  and with the macOS app, and goes through a dedicated design-critique pass.
 - The bridge is in-process: JSON messages through `postMessage`, pixel buffers through
   WebView2 shared buffers (or a custom scheme) — never base64 for previews.
 - The same UI runs on macOS for development and tests: `jnl-studio-devhost` (a Swift
