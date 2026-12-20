@@ -3289,6 +3289,10 @@ final class LibraryStoreTests {
         #expect(store.cropHandle(at: CGPoint(x: 9, y: 56), rect: rect) == .left)
         #expect(store.cropHandle(at: CGPoint(x: 110, y: 80), rect: rect) == nil)
         #expect(store.cropHandle(at: CGPoint(x: 10, y: 20), rect: rect)?.isCorner == true)
+        // Corner reach includes a four-point priority adjustment. Keep
+        // fractional pointer coordinates on either side of its boundary.
+        #expect(store.cropHandle(at: CGPoint(x: -10, y: 20), rect: rect)?.isCorner == true)
+        #expect(store.cropHandle(at: CGPoint(x: -10.125, y: 20), rect: rect) == nil)
     }
 
     @Test func exportOptionsAndNaming() {
