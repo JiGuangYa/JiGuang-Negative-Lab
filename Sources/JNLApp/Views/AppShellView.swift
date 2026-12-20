@@ -97,17 +97,17 @@ struct AppShellView: View {
     private var detailToolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
             Menu {
-                Button("一键去色罩当前照片") { store.convertSelected() }
-                    .disabled(!store.canDevelopSelection || store.isBatchRunning)
-                Button(store.batchConversionTitle) { store.startBatchConversion() }
-                    .disabled(store.batchConversionCandidates.isEmpty || store.isBatchRunning)
+                Button("一键去色罩当前照片") { store.perform(.convert) }
+                    .disabled(!store.canPerform(.convert))
+                Button(store.batchConversionTitle) { store.perform(.batch) }
+                    .disabled(!store.canPerform(.batch))
                 Divider()
-                Button("重新分析画幅与片基") { store.reanalyzeSelectedFilm() }
-                    .disabled(!store.canDevelopSelection || store.selectedAsset?.isConverted != true || store.isBatchRunning)
+                Button("重新分析画幅与片基") { store.perform(.reanalyze) }
+                    .disabled(!store.canPerform(.reanalyze))
             } label: {
                 Label("去色罩", systemImage: "wand.and.stars")
             } primaryAction: {
-                store.convertSelected()
+                store.perform(.convert)
             }
             .help("一键去色罩（⌘N）；展开可批量处理")
             .disabled(store.selectedAsset == nil && store.batchConversionCandidates.isEmpty)

@@ -476,7 +476,7 @@ struct FilmPreviewView: View {
         return ZStack(alignment: .topLeading) {
             outline.fill(AppTheme.accent.opacity(0.055))
             outline.stroke(AppTheme.accent.opacity(0.95), style: StrokeStyle(lineWidth: 1.5, dash: [7, 4]))
-            Text(analysisGuideLabel)
+            Text(store.analysisGuideLabel)
                 .font(.system(size: 9, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 6)
@@ -515,7 +515,7 @@ struct FilmPreviewView: View {
                     )
                 )
                 .allowsHitTesting(false)
-            Text(analysisGuideLabel)
+            Text(store.analysisGuideLabel)
                 .font(.system(size: 9, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 6)
@@ -534,13 +534,6 @@ struct FilmPreviewView: View {
         .rotationEffect(.radians(mapper.straightenRadians))
         .position(x: centerX, y: centerY)
         .accessibilityHidden(!store.isEditingFilmAperture)
-    }
-
-    private var analysisGuideLabel: String {
-        guard let analysis = store.filmAnalysis else { return "画幅" }
-        if store.isEditingFilmAperture { return "拖动四边微调" }
-        if analysis.isManuallyAdjusted { return "手动画幅" }
-        return "自动画幅 \(Int((analysis.confidence * 100).rounded()))%"
     }
 
     private func apertureHandle(
@@ -573,7 +566,7 @@ struct FilmPreviewView: View {
         .contentShape(Rectangle())
         .position(position)
         .gesture(apertureDragGesture(edge, canvas: canvas))
-        .accessibilityLabel("调整\(apertureEdgeTitle(edge))")
+        .accessibilityLabel("调整\(store.apertureEdgeTitle(edge))")
     }
 
     private func apertureDragGesture(
@@ -618,15 +611,6 @@ struct FilmPreviewView: View {
             }
     }
 
-    private func apertureEdgeTitle(_ edge: FilmApertureEdge) -> String {
-        switch edge {
-        case .left: "左边界"
-        case .top: "上边界"
-        case .right: "右边界"
-        case .bottom: "下边界"
-        }
-    }
-
     private func aspectFit(_ source: CGSize, inside bounds: CGSize) -> CGSize {
         guard source.width > 0, source.height > 0 else { return bounds }
         let scale = min(bounds.width / source.width, bounds.height / source.height)
@@ -651,7 +635,7 @@ struct FilmPreviewView: View {
 
                     if store.spatialEditingMode != .none || store.isEditingFilmAperture {
                         HStack(spacing: 8) {
-                            Label(spatialEditingTitle, systemImage: "scope")
+                            Label(store.spatialEditingTitle, systemImage: "scope")
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(AppTheme.accent)
                                 .lineLimit(1)
@@ -751,27 +735,12 @@ struct FilmPreviewView: View {
         .disabled(store.isCalibratingColorChecker)
     }
 
-    private var spatialEditingTitle: String {
-        if store.isEditingFilmAperture { return "拖动四边微调画幅" }
-        switch store.spatialEditingMode {
-        case .densityFilmBase: return "点选 Dmin · 透明橙色片基"
-        case .densityMaximum: return "点选 Dmax · 充分曝光的最深区域"
-        case .neutralWhiteBalance: return "点选中性灰或白色区域"
-        case .radialMask: return "拖动蒙版中心与右下控制点"
-        case .straightenLine: return "沿地平线或垂直边缘拖一条线"
-        case .colorChecker: return "四个角对准色卡 1·6·24·19 号色块"
-        case .healSpots: return "点按灰尘 · 拖动涂抹划痕"
-        case .crop: return "裁剪"
-        case .none: return ""
-        }
-    }
-
     @ViewBuilder
     private var cropControls: some View {
         Menu {
             ForEach(StudioOptions.cropRatios) { preset in
                 Button {
-                    store.setCropAspect(preset)
+                    store.perform(.cropRatio(preset))
                 } label: {
                     if store.selectedAsset?.adjustments.crop?.aspect == preset {
                         Label(preset.title, systemImage: "checkmark")
@@ -844,14 +813,6 @@ struct FilmPreviewView: View {
         .frame(maxWidth: .infinity, alignment: .center)
     }
 
-    private var editingLocked: Bool {
-        store.isRendering
-            || store.isBatchRunning
-            || store.selectedSection == .trash
-            || store.isEditingFilmAperture
-            || store.isSpatialEditing
-    }
-
     private func previewControlRow(showSlider: Bool, showGeometry: Bool, showMarks: Bool) -> some View {
         GlassEffectContainer(spacing: 10) {
             HStack(spacing: 10) {
@@ -888,7 +849,7 @@ struct FilmPreviewView: View {
                     .padding(.horizontal, 4)
                     .frame(height: 34)
                     .glassEffect(.regular.interactive(), in: .capsule)
-                    .disabled(editingLocked)
+                    .disabled(store.previewEditingLocked)
 
                     HStack(spacing: 2) {
                         controlButton("crop", help: "裁剪（R）") {
@@ -992,13 +953,9 @@ struct FilmPreviewView: View {
         return Menu {
             ForEach(StudioOptions.colorLabels) { label in
                 Button {
-                    store.setColorLabel(label)
+                    store.perform(.label(label))
                 } label: {
-                    if let digit = label.keyboardDigit {
-                        Text("\(label.title)（\(String(digit))）")
-                    } else {
-                        Text(label.title)
-                    }
+                    Text(store.title(for: .label(label)))
                 }
             }
         } label: {

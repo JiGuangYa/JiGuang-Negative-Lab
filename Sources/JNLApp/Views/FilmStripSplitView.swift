@@ -186,9 +186,9 @@ struct FilmStripSplitView: View {
                         } else {
                             ForEach(store.customFilmStripTemplates) { template in
                                 Menu(template.name) {
-                                    Button("应用模板") { state.apply(template, to: draft) }
+                                    Button("应用模板") { store.perform(.applyTemplate(template.id), stripState: state) }
                                     Button("删除模板…", role: .destructive) {
-                                        store.deleteFilmStripTemplateWithConfirmation(template.id)
+                                        store.perform(.deleteTemplate(template.id))
                                     }
                                 }
                             }
@@ -232,7 +232,7 @@ struct FilmStripSplitView: View {
 
     private func templateButton(_ template: FilmStripTemplate) -> some View {
         Button {
-            state.apply(template, to: draft)
+            store.perform(.applyTemplate(template.id), stripState: state)
         } label: {
             Label(
                 template.name,

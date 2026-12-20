@@ -58,6 +58,10 @@ package enum StudioCommand: Hashable, Sendable {
     case histogram
     case overlay
     case applyPreset(UUID)
+    case chooseStock(String?)
+    case applyLook(UUID?)
+    case applyTemplate(UUID)
+    case deleteTemplate(UUID)
     case first
     case last
     case zoom
@@ -81,7 +85,7 @@ package enum StudioCommand: Hashable, Sendable {
     case settings
     case checkUpdates
 
-    package var id: String {
+    private var action: String {
         switch self {
         case .importPhotos: "importPhotos"
         case .exportSelection: "exportSelection"
@@ -137,6 +141,10 @@ package enum StudioCommand: Hashable, Sendable {
         case .histogram: "histogram"
         case .overlay: "overlay"
         case .applyPreset: "applyPreset"
+        case .chooseStock: "chooseStock"
+        case .applyLook: "applyLook"
+        case .applyTemplate: "applyTemplate"
+        case .deleteTemplate: "deleteTemplate"
         case .first: "first"
         case .last: "last"
         case .zoom: "zoom"
@@ -162,7 +170,21 @@ package enum StudioCommand: Hashable, Sendable {
         }
     }
 
-    package var titleKey: String { "command." + id }
+    /// Dynamic menu items have distinct stable ids, but share the same title key.
+    package var id: String {
+        switch self {
+        case .rate(let rating): action + "." + String(rating)
+        case .label(let label): action + "." + String(label.rawValue)
+        case .cropRatio(let preset): action + "." + preset.rawValue
+        case .rawPolicy(let policy): action + "." + policy.rawValue
+        case .applyPreset(let id), .applyTemplate(let id), .deleteTemplate(let id): action + "." + id.uuidString
+        case .chooseStock(let id): action + "." + (id ?? "none")
+        case .applyLook(let id): action + "." + (id?.uuidString ?? "none")
+        default: action
+        }
+    }
+
+    package var titleKey: String { self == .checkUpdates ? LocalizationKey.updateCheck.rawValue : "command." + action }
 
     package enum Source: Equatable, Sendable {
         case menu, keyboard, sidebar, photo(UUID), roll(UUID)
@@ -191,6 +213,11 @@ package extension LibraryStore {
         result += StudioOptions.cropRatios.map(StudioCommand.cropRatio)
         result += StudioOptions.orientationPolicies.map(StudioCommand.rawPolicy)
         result += allDevelopmentPresets.map { .applyPreset($0.id) }
+        result += [.chooseStock(nil), .applyLook(nil)]
+        result += filmStockProfiles.map { .chooseStock($0.id) }
+        result += customColorLooks.map { .applyLook($0.id) }
+        result += allFilmStripTemplates.map { .applyTemplate($0.id) }
+        result += customFilmStripTemplates.map { .deleteTemplate($0.id) }
         return result
     }
 
@@ -275,6 +302,10 @@ package extension LibraryStore {
         case .revealLibrary: "打开图库文件夹"
         case .histogram: "显示直方图"
         case .overlay: "显示画幅边界"
+        case .chooseStock(let id): filmStockProfiles.first { $0.id == id }?.name ?? "未指定"
+        case .applyLook(let id): customColorLooks.first { $0.id == id }?.name ?? "无 LUT"
+        case .applyTemplate(let id): builtInFilmStripTemplates.first { $0.id == id }?.name ?? "应用模板"
+        case .deleteTemplate: "删除模板…"
         case .applyPreset(let id): allDevelopmentPresets.first { $0.id == id }?.name ?? "应用显影预设"
         case .first: "第一张"
         case .last: "最后一张"
@@ -345,39 +376,47 @@ package extension LibraryStore {
         case .trash: selectedSection != .trash && selectedAssetCount > 0 && !isBatchRunning
         case .convert: canDevelopSelection && !isBatchRunning
         case .reset: canDevelopSelection && !isBatchRunning
-        case .neutralBalance: !(selectedAsset?.isConverted != true || !canDevelopSelection || isBatchRunning)
+        case .neutralBalance: selectedAsset?.isConverted == true && canDevelopSelection && !isBatchRunning
         case .addMask:
             selectedAsset?.isConverted == true && !isAwaitingRelinkPreview && canDevelopSelection
                 && !isBatchRunning
                 && (selectedAsset?.adjustments.resolvedLocalAdjustments.count ?? 0) < RadialLocalAdjustment.maximumCount
         case .heal: (canEditHealSpots || spatialEditingMode == .healSpots) && !isBatchRunning
-        case .detectDust: !(!canEditHealSpots || isDetectingDust || isBatchRunning)
+        case .detectDust: canEditHealSpots && !isDetectingDust && !isBatchRunning
         case .finishEditing: isSpatialEditing
         case .savePreset: canDevelopSelection && !isBatchRunning
         case .importPresets: !isBatchRunning
         case .exportPreset: canExportActiveDevelopmentPreset && !isBatchRunning
         case .renamePreset: canDeleteActiveDevelopmentPreset && !isBatchRunning
         case .deletePreset: canDeleteActiveDevelopmentPreset && !isBatchRunning
-        case .reanalyze: !(!canDevelopSelection || selectedAsset?.isConverted != true || isBatchRunning)
-        case .editAperture: !(filmAnalysis == nil || selectedAsset?.adjustments.preserveSprockets != true || isBatchRunning)
-        case .automaticAperture: !(filmAnalysis?.isManuallyAdjusted != true || isBatchRunning)
-        case .batch: !(batchConversionCandidates.isEmpty || isBatchRunning)
+        case .reanalyze: canDevelopSelection && selectedAsset?.isConverted == true && !isBatchRunning
+        case .editAperture: filmAnalysis != nil && selectedAsset?.adjustments.preserveSprockets == true && !isBatchRunning
+        case .automaticAperture: filmAnalysis?.isManuallyAdjusted == true && !isBatchRunning
+        case .batch: !batchConversionCandidates.isEmpty && !isBatchRunning
         case .cancelBatch: isBatchRunning
         case .compare: !isRendering && (source == .keyboard ? selectedAsset != nil : canDevelopSelection)
         case .rotateLeft: canDevelopSelection && !isBatchRunning
         case .rotateRight: canDevelopSelection && !isBatchRunning
         case .flip: canDevelopSelection && !isBatchRunning
-        case .level: !(!canDevelopSelection || isBatchRunning || previewImage == nil)
-        case .resetGeometry: !(selectedAsset?.adjustments.hasGeometryCorrection != true || isBatchRunning)
-        case .crop: !((!canEditCrop && spatialEditingMode != .crop) || isBatchRunning)
+        case .level: canDevelopSelection && !isBatchRunning && previewImage != nil
+        case .resetGeometry: selectedAsset?.adjustments.hasGeometryCorrection == true && !isBatchRunning
+        case .crop: (canEditCrop || spatialEditingMode == .crop) && !isBatchRunning
         case .cropRatio: canEditCrop && !isBatchRunning
-        case .resetCrop: !(selectedAsset?.adjustments.crop == nil || isBatchRunning)
+        case .resetCrop: selectedAsset?.adjustments.crop != nil && !isBatchRunning
         case .calibrate: canCalibrateColorChecker && !isBatchRunning
         case .shortcuts: true
         case .revealLibrary: true
         case .histogram: true
         case .overlay: filmAnalysis != nil && selectedAsset?.adjustments.preserveSprockets == true
-        case .applyPreset: canDevelopSelection && !isBatchRunning
+        case .applyPreset(let id):
+            canDevelopSelection && !isBatchRunning && allDevelopmentPresets.contains { $0.id == id }
+        case .chooseStock(let id):
+            control(.stock).isEnabled(in: self) && (id == nil || filmStockProfiles.contains { $0.id == id })
+        case .applyLook(let id):
+            control(.lut).isEnabled(in: self) && (id == nil || customColorLooks.contains { $0.id == id })
+        case .applyTemplate(let id):
+            filmStripSplitDraft != nil && allFilmStripTemplates.contains { $0.id == id && $0.hasUsableLayout }
+        case .deleteTemplate(let id): customFilmStripTemplates.contains { $0.id == id }
         case .first: true
         case .last: true
         case .zoom: previewImage != nil
@@ -408,7 +447,7 @@ package extension LibraryStore {
     /// later click cannot redirect the command to another photo.
     @discardableResult
     func perform(_ command: StudioCommand, source: StudioCommand.Source = .menu,
-                 extending: Bool = false) -> Bool {
+                 extending: Bool = false, stripState: FilmStripSplitState? = nil) -> Bool {
         guard canPerform(command, source: source) else { return false }
         var photo: UUID?
         var roll: FilmRoll?
@@ -482,6 +521,14 @@ package extension LibraryStore {
         case .histogram: showHistogram.toggle()
         case .overlay: showFilmAnalysisOverlay.toggle()
         case .applyPreset(let id): applyDevelopmentPreset(id)
+        case .chooseStock(let id):
+            if let id { setSelectedFilmStock(id) } else { clearSelectedFilmStock() }
+        case .applyLook(let id): applyColorLook(id)
+        case .applyTemplate(let id):
+            guard let stripState, let draft = filmStripSplitDraft,
+                  let template = allFilmStripTemplates.first(where: { $0.id == id }) else { return false }
+            stripState.apply(template, to: draft)
+        case .deleteTemplate(let id): deleteFilmStripTemplateWithConfirmation(id)
         case .first: Task { await self.selectBoundaryAsset(last: false) }
         case .last: Task { await self.selectBoundaryAsset(last: true) }
         case .zoom: zoomToggleRequest &+= 1

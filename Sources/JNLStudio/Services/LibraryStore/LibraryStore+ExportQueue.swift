@@ -588,3 +588,39 @@ package extension LibraryStore {
         )
     }
 }
+
+package extension LibraryStore {
+    var exportQueueSummary: String {
+        let failed = failedExportCount
+        return failed == 0
+            ? "共 \(exportJobs.count) 项"
+            : "共 \(exportJobs.count) 项，\(failed) 项失败"
+    }
+
+    func isExportSnapshot(_ job: ExportJob) -> Bool {
+        libraryLockMessage != nil && !job.status.isFinished && activeExportJob?.id != job.id
+    }
+
+    func exportStatusTitle(_ job: ExportJob) -> String {
+        if isExportSnapshot(job) { return job.status == .running ? "只读快照 · 导出中" : "只读快照 · 排队中" }
+        if job.cancellationRequested { return "正在取消" }
+        return switch job.status {
+        case .queued: "等待中"
+        case .running: "正在导出"
+        case .completed: "已完成"
+        case .failed: "失败"
+        case .cancelled: "已取消"
+        }
+    }
+
+    var canClearFinishedExports: Bool { finishedExportCount > 0 && exportQueueWriteProtection == nil }
+    var canManagePendingExports: Bool { pendingExportCount > 0 && exportQueueWriteProtection == nil }
+
+    func canCancelExport(_ job: ExportJob) -> Bool {
+        !job.status.isFinished && !job.cancellationRequested && exportQueueWriteProtection == nil
+    }
+
+    func canRetryExport(_ job: ExportJob) -> Bool {
+        job.canRetry && exportQueueWriteProtection == nil
+    }
+}

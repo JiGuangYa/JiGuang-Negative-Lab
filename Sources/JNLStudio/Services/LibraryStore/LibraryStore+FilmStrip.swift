@@ -361,6 +361,7 @@ package struct FilmStripSplitDraft: Identifiable {
         }
         let long = max(previewPixelSize.width, previewPixelSize.height)
         let short = max(1, min(previewPixelSize.width, previewPixelSize.height))
-        return min(24, max(2, Int((long / short / 1.45).rounded())))
+        let counts = StudioOptions.stripCounts
+        return min(counts.upperBound, max(counts.lowerBound, Int((long / short / 1.45).rounded())))
     }
 }

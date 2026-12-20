@@ -70,13 +70,12 @@ struct SelectivePasteView: View {
                 Button("取消", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button("粘贴") {
-                    store.pasteGroups = groups
-                    store.pasteAdjustments(groups: groups)
+                    store.pasteSelection(groups)
                     dismiss()
                 }
                 .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
-                .disabled(groups.isEmpty || !store.canPasteAdjustments)
+                .disabled(!store.canPaste(groups))
             }
         }
         .padding(20)

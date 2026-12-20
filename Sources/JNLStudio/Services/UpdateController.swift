@@ -107,6 +107,7 @@ package final class UpdateController {
     deinit { periodicCheck?.cancel() }
 
     package var isEnabled: Bool { currentBuild != nil }
+    package var canCheck: Bool { isEnabled && !isChecking }
     package var needsPassword: Bool { host.needsPassword }
 
     package func start() {
@@ -173,7 +174,7 @@ package final class UpdateController {
 
     /// Automatic checks fail silently; only 检查更新… reports anything.
     package func check(userInitiated: Bool) async {
-        guard isEnabled, !isChecking, let currentBuild else { return }
+        guard canCheck, let currentBuild else { return }
         isChecking = true
         defer { isChecking = false }
 

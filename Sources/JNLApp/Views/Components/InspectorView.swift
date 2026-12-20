@@ -166,7 +166,7 @@ struct InspectorView: View {
                             Text("评分")
                                 .foregroundStyle(AppTheme.secondaryLabel)
                                 .frame(width: 44, alignment: .leading)
-                            StarRatingControl(rating: asset.rating, size: 13) { store.setRating($0) }
+                            StarRatingControl(rating: asset.rating, size: 13) { store.perform(.rate($0)) }
                             Spacer()
                             Button {
                                 store.toggleFavoriteForSelection()
@@ -185,7 +185,7 @@ struct InspectorView: View {
                             ForEach(StudioOptions.colorLabels) { label in
                                 let isCurrent = FilmColorLabel(storedValue: asset.colorLabel) == label
                                 Button {
-                                    store.setColorLabel(label)
+                                    store.perform(.label(label))
                                 } label: {
                                     ColorLabelDot(label: label, size: 15)
                                         .padding(2)
@@ -440,7 +440,7 @@ struct InspectorView: View {
                 .labelsHidden()
                 .pickerStyle(.segmented)
                 .controlSize(.small)
-                .disabled(store.selectedAsset == nil || store.isRendering)
+                .disabled(!store.control(.negativeMethod).isEnabled(in: store))
             }
 
             if store.selectedAsset?.adjustments.resolvedNegativeConversionMethod == .densityV1 {
@@ -729,18 +729,18 @@ struct InspectorView: View {
 
             Menu {
                 Section("彩色负片") {
-                    ForEach(store.filmStockProfiles.filter { $0.family == .colorNegative }) { profile in
+                    ForEach(store.stocks(in: .colorNegative)) { profile in
                         filmStockButton(profile)
                     }
                 }
                 Section("黑白负片") {
-                    ForEach(store.filmStockProfiles.filter { $0.family == .blackAndWhiteNegative }) { profile in
+                    ForEach(store.stocks(in: .blackAndWhiteNegative)) { profile in
                         filmStockButton(profile)
                     }
                 }
                 Divider()
                 Button {
-                    store.clearSelectedFilmStock()
+                    store.perform(.chooseStock(nil))
                 } label: {
                     Label(
                         "未指定",
@@ -752,11 +752,7 @@ struct InspectorView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "film.stack")
                         .foregroundStyle(AppTheme.accent)
-                    Text(
-                        store.selectedFilmStockProfile?.name
-                            ?? store.selectedAssetRoll.flatMap { $0.filmStock.isEmpty ? nil : $0.filmStock }
-                            ?? "选择胶片型号"
-                    )
+                    Text(store.filmStockTitle)
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(AppTheme.label)
                         .lineLimit(1)
@@ -770,7 +766,7 @@ struct InspectorView: View {
                 .jnlGlass(cornerRadius: 9, interactive: true)
             }
             .menuStyle(.borderlessButton)
-            .disabled(store.selectedAssetRoll == nil)
+            .disabled(!store.control(.stock).isEnabled(in: store))
             .accessibilityLabel("当前胶片型号：\(store.selectedFilmStockProfile?.name ?? "未指定")")
 
             if let profile = store.selectedFilmStockProfile {
@@ -800,7 +796,7 @@ struct InspectorView: View {
 
     private func filmStockButton(_ profile: FilmStockProfile) -> some View {
         Button {
-            store.setSelectedFilmStock(profile.id)
+            store.perform(.chooseStock(profile.id))
         } label: {
             Label(
                 profile.name,
@@ -954,7 +950,7 @@ struct InspectorView: View {
                 if store.canDeleteActiveDevelopmentPreset {
                     Divider()
                     Button("重命名当前自定义预设…", systemImage: "pencil") {
-                        store.renameActiveDevelopmentPresetWithPrompt()
+                        store.perform(.renamePreset)
                     }
                 }
             } label: {
@@ -984,7 +980,7 @@ struct InspectorView: View {
                 .jnlGlass(cornerRadius: 9, interactive: true)
             }
             .menuStyle(.borderlessButton)
-            .disabled(store.selectedAsset == nil)
+            .disabled(!store.control(.preset).isEnabled(in: store))
             .accessibilityLabel("显影预设：\(store.activeDevelopmentPreset?.name ?? "未选择")")
 
             HStack(spacing: 7) {
@@ -1039,7 +1035,7 @@ struct InspectorView: View {
 
     private func developmentPresetButton(_ preset: DevelopmentPreset) -> some View {
         Button {
-            store.applyDevelopmentPreset(preset.id)
+            store.perform(.applyPreset(preset.id))
         } label: {
             Label(
                 preset.name,
@@ -1332,7 +1328,7 @@ struct InspectorView: View {
 
             Menu {
                 Button {
-                    store.applyColorLook(nil)
+                    store.perform(.applyLook(nil))
                 } label: {
                     Label(
                         "无 LUT",
@@ -1345,7 +1341,7 @@ struct InspectorView: View {
                 } else {
                     ForEach(store.customColorLooks) { look in
                         Button {
-                            store.applyColorLook(look.id)
+                            store.perform(.applyLook(look.id))
                         } label: {
                             Label(
                                 look.name,
@@ -1380,7 +1376,7 @@ struct InspectorView: View {
                 .jnlGlass(cornerRadius: 9, interactive: true)
             }
             .menuStyle(.borderlessButton)
-            .disabled(store.selectedAsset == nil)
+            .disabled(!store.control(.lut).isEnabled(in: store))
             .accessibilityLabel("3D LUT：\(lookName)")
 
             if unavailable {
@@ -1451,11 +1447,7 @@ struct InspectorView: View {
                 }
                 .buttonStyle(.glassProminent)
                 .controlSize(.small)
-                .disabled(
-                    store.selectedAsset?.isConverted != true || store.isAwaitingRelinkPreview
-                        || (store.selectedAsset?.adjustments.resolvedLocalAdjustments.count ?? 0)
-                            >= RadialLocalAdjustment.maximumCount
-                )
+                .disabled(!store.canPerform(.addMask))
                 .help("添加一个可羽化的椭圆局部蒙版")
             }
 
@@ -1681,7 +1673,7 @@ struct InspectorView: View {
                 ForEach(StudioOptions.cropRatios) { preset in
                     let isSelected = crop?.aspect == preset
                     Button {
-                        store.setCropAspect(preset)
+                        store.perform(.cropRatio(preset))
                     } label: {
                         Text(preset.shortTitle)
                             .font(.system(size: 11, weight: .semibold))
@@ -1718,7 +1710,7 @@ struct InspectorView: View {
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)
-                .disabled(!store.canEditCrop || crop == nil || crop?.aspect == .free || crop?.aspect == .square)
+                .disabled(!store.canToggleCropOrientation)
                 .help("切换横向 / 竖向（X）")
                 .accessibilityLabel("切换裁剪方向")
 

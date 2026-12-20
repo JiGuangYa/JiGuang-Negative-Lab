@@ -139,7 +139,7 @@ private struct UpdateCommands: Commands {
             Button(L10n.string(.updateCheck)) {
                 updater.checkForUpdates()
             }
-            .disabled(!updater.isEnabled || updater.isChecking)
+            .disabled(!updater.canCheck)
         }
     }
 }

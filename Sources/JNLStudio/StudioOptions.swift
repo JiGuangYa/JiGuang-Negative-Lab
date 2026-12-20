@@ -107,3 +107,34 @@ package extension AdjustmentSyncGroups {
         }
     }
 }
+
+package extension ExportFileFormat {
+    var title: String {
+        switch self {
+        case .jpeg: "JPEG"
+        case .tiff: "TIFF"
+        }
+    }
+}
+
+package extension ExportBitDepth {
+    var title: String { "\(rawValue)-bit" }
+}
+
+package extension ExportColorSpace {
+    var title: String {
+        switch self {
+        case .sRGB: "sRGB"
+        case .displayP3: "Display P3"
+        case .adobeRGB1998: "Adobe RGB (1998)"
+        }
+    }
+}
+
+package extension ExportRecipe {
+    var summary: String {
+        let depth = format == .tiff ? " · \(bitDepth.rawValue)-bit" : ""
+        let size = normalized.maxLongEdge.map { " · 长边 \($0) px" } ?? ""
+        return "\(format.title)\(depth) · \(colorSpace.title)\(size)"
+    }
+}

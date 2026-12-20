@@ -57,20 +57,13 @@ struct ContactSheetView: View {
         }
         .navigationSplitViewColumnWidth(min: 280, ideal: AppTheme.contactSheetIdealWidth, max: 900)
         .navigationTitle(store.collectionTitle)
-        .navigationSubtitle(subtitle)
+        .navigationSubtitle(store.collectionSubtitle)
         .toolbar {
             ToolbarItemGroup {
                 filterMenu
                 sortMenu
             }
         }
-    }
-
-    private var subtitle: String {
-        let visible = store.filteredAssets.count
-        let total = store.unfilteredCollectionCount
-        if visible != total { return "\(visible) / \(total) 张" }
-        return "\(visible) 张"
     }
 
     // MARK: Grid
@@ -117,19 +110,9 @@ struct ContactSheetView: View {
         // Selection, not keyboard focus, is the meaningful state here; the
         // arrow keys move the selection through the window key monitor.
         .focusEffectDisabled()
-        .accessibilityLabel(accessibilityLabel(asset, index: index))
+        .accessibilityLabel(store.assetDescription(asset, index: index))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .contextMenu { contextMenu(for: asset) }
-    }
-
-    private func accessibilityLabel(_ asset: FilmAsset, index: Int) -> String {
-        var parts = ["第 \(index + 1) 张", asset.filename]
-        if asset.rating > 0 { parts.append("\(asset.rating) 星") }
-        if asset.isFavorite { parts.append("已收藏") }
-        let label = FilmColorLabel(storedValue: asset.colorLabel)
-        if label != .none { parts.append("\(label.title)色标") }
-        parts.append(asset.isConverted ? "已去色罩" : "原始负片")
-        return parts.joined(separator: "，")
     }
 
     @ViewBuilder
@@ -266,7 +249,7 @@ struct ContactSheetView: View {
 
     private var footer: some View {
         HStack(spacing: 10) {
-            Text(selectionSummary)
+            Text(store.selectionSummary)
                 .font(.callout)
                 .foregroundStyle(AppTheme.secondaryLabel)
                 .lineLimit(1)
@@ -288,13 +271,6 @@ struct ContactSheetView: View {
         .background(.bar)
     }
 
-    private var selectionSummary: String {
-        let count = store.selectedAssetCount
-        if count > 1 { return "已选择 \(count) 张" }
-        if let asset = store.selectedAsset { return asset.filename }
-        return "未选择"
-    }
-
     @ViewBuilder
     private var emptyState: some View {
         if store.unfilteredCollectionCount > 0 {
@@ -304,16 +280,15 @@ struct ContactSheetView: View {
                 Text("当前搜索或筛选条件隐藏了这个相簿中的 \(store.unfilteredCollectionCount) 张照片。")
             } actions: {
                 Button("清除筛选与搜索") {
-                    store.clearLibraryFilter()
-                    store.searchText = ""
+                    store.clearFilterAndSearch()
                 }
                 .buttonStyle(.glassProminent)
             }
         } else {
             ContentUnavailableView {
-                Label(emptyStateTitle, systemImage: emptyStateSymbol)
+                Label(store.emptyStateTitle, systemImage: emptyStateSymbol)
             } description: {
-                Text(emptyStateDescription)
+                Text(store.emptyStateDescription)
             } actions: {
                 if store.selectedSection != .trash {
                     Button("导入胶片…") { store.importWithPanel() }
@@ -321,17 +296,6 @@ struct ContactSheetView: View {
                         .disabled(store.isBatchRunning)
                 }
             }
-        }
-    }
-
-    private var emptyStateTitle: String {
-        switch store.selectedSection {
-        case .trash: "回收站为空"
-        case .missingOriginals: "所有原片都在线"
-        case .unconverted: "所有负片都已校正"
-        case .favorites: "还没有收藏"
-        case .recentlyEdited: "最近没有编辑"
-        default: store.rolls.isEmpty ? "欢迎使用 JiGuang Negative Lab" : "没有胶片"
         }
     }
 
@@ -345,15 +309,6 @@ struct ContactSheetView: View {
         }
     }
 
-    private var emptyStateDescription: String {
-        switch store.selectedSection {
-        case .trash: "移到回收站的照片会显示在这里，原片不会被删除。"
-        case .missingOriginals: "当前图库没有需要重新定位的文件。"
-        case .unconverted: "当前图库没有待去色罩的负片。"
-        case .favorites: "选中照片后按 . 或 P 即可收藏。"
-        default: "把 RAW、TIFF、JPEG 或整个翻拍文件夹拖到窗口中，或点按“导入胶片”。JNL 只链接原片，不复制也不修改它们。"
-        }
-    }
 }
 
 private struct ContactSheetCell: View {
