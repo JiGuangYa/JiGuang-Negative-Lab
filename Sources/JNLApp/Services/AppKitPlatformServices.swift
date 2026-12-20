@@ -1,0 +1,141 @@
+import JNLStudio
+import AppKit
+import UniformTypeIdentifiers
+
+extension LibraryStore {
+    convenience init() {
+        self.init(platform: AppKitPlatformServices(), makeEngine: CoreImageStudioEngine.init)
+    }
+}
+
+@MainActor
+final class AppKitPlatformServices: StudioPlatformServices {
+    let storage = LibraryStorageLocations()
+    var defaults: UserDefaults { AppDefaults.store }
+    var defaultExportFolder: URL? {
+        FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask)
+            .first?.appendingPathComponent("JNL Exports", isDirectory: true)
+    }
+
+    func prompt(_ request: StudioPrompt) -> String? {
+        let alert = NSAlert()
+        alert.messageText = request.title
+        alert.informativeText = request.message
+        if request.warning { alert.alertStyle = .warning }
+        let field = request.initialText.map { NSTextField(string: $0) }
+        field?.frame = NSRect(x: 0, y: 0, width: request.kind == .renameRoll ? 280 : 300, height: 24)
+        alert.accessoryView = field
+        alert.addButton(withTitle: request.accept)
+        alert.addButton(withTitle: request.cancel)
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        return field?.stringValue ?? ""
+    }
+
+    func choose(_ request: StudioPanel) -> [URL] {
+        switch request {
+        case .exportFolder(let exportDestinationFolder):
+            let panel = NSOpenPanel()
+            panel.title = "选择导出文件夹"
+            panel.prompt = "选择"
+            panel.directoryURL = exportDestinationFolder
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.allowsMultipleSelection = false
+            panel.canCreateDirectories = true
+            return panel.runModal() == .OK ? panel.urls : []
+        case .flatField:
+            let panel = NSOpenPanel()
+            panel.title = "导入空白灯箱平场图"
+            panel.prompt = "生成平场"
+            panel.message = "请保持相机位置、镜头、光圈、焦距和灯箱不变，取下胶片后拍摄均匀的参考图。"
+            panel.canChooseDirectories = false
+            panel.canChooseFiles = true
+            panel.allowsMultipleSelection = false
+            panel.resolvesAliases = true
+            return panel.runModal() == .OK ? panel.urls : []
+        case .importLooks:
+            let panel = NSOpenPanel()
+            panel.title = "导入 3D Cube LUT"
+            panel.prompt = "导入"
+            panel.allowedContentTypes = [UTType(filenameExtension: "cube") ?? .data]
+            panel.canChooseDirectories = false
+            panel.canChooseFiles = true
+            panel.allowsMultipleSelection = true
+            return panel.runModal() == .OK ? panel.urls : []
+        case .importPresets:
+            let panel = NSOpenPanel()
+            panel.title = "导入 JNL 显影预设"
+            panel.prompt = "导入"
+            panel.allowedContentTypes = [.json]
+            panel.canChooseDirectories = false
+            panel.canChooseFiles = true
+            panel.allowsMultipleSelection = true
+            return panel.runModal() == .OK ? panel.urls : []
+        case .exportPreset(let filename):
+            let panel = NSSavePanel()
+            panel.title = "导出 JNL 显影预设"
+            panel.prompt = "导出"
+            panel.allowedContentTypes = [.json]
+            panel.canCreateDirectories = true
+            panel.nameFieldStringValue = filename
+            return panel.runModal() == .OK ? panel.url.map { [$0] } ?? [] : []
+        case .importPhotos:
+            let panel = NSOpenPanel()
+            panel.title = "导入胶片翻拍文件"
+            panel.prompt = "导入"
+            panel.allowsMultipleSelection = true
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = true
+            panel.resolvesAliases = true
+            return panel.runModal() == .OK ? panel.urls : []
+        case .relink(let rollName):
+            let panel = NSOpenPanel()
+            panel.title = "重新定位“\(rollName)”的原片文件夹"
+            panel.prompt = "重新定位"
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.allowsMultipleSelection = false
+            panel.resolvesAliases = true
+            return panel.runModal() == .OK ? panel.urls : []
+        }
+    }
+
+    func reveal(_ url: URL) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+    func open(_ url: URL) { NSWorkspace.shared.open(url) }
+    func setExportBadge(_ label: String?) {
+        guard let app = NSApp as NSApplication?, app.dockTile.badgeLabel != label else { return }
+        app.dockTile.badgeLabel = label
+    }
+
+    func requestAttentionIfInactive() {
+        guard let app = NSApp as NSApplication?, !app.isActive else { return }
+        app.requestUserAttention(.informationalRequest)
+    }
+
+    private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+
+    func observeSourceChanges(_ refresh: @escaping @MainActor @Sendable () -> Void) {
+        let workspace = NSWorkspace.shared.notificationCenter
+        let events: [(NotificationCenter, Notification.Name)] = [
+            (.default, NSApplication.didBecomeActiveNotification),
+            (workspace, NSWorkspace.didMountNotification),
+            (workspace, NSWorkspace.didUnmountNotification),
+            (workspace, NSWorkspace.didWakeNotification)
+        ]
+        observers = events.map { center, name in
+            (center, center.addObserver(forName: name, object: nil, queue: .main) { _ in
+                Task { @MainActor in refresh() }
+            })
+        }
+    }
+
+    isolated deinit {
+        for (center, observer) in observers { center.removeObserver(observer) }
+    }
+}
+
+extension UndoManager: StudioUndoManaging {
+    func record(_ store: LibraryStore, action: @escaping @MainActor (LibraryStore) -> Void) {
+        registerUndo(withTarget: store) { target in MainActor.assumeIsolated { action(target) } }
+    }
+}

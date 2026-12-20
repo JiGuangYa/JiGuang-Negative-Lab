@@ -1,4 +1,3 @@
-import AppKit
 import Observation
 import Foundation
 import JNLCore
@@ -32,7 +31,7 @@ struct ThumbnailRenderFingerprint: Equatable {
 @MainActor
 @Observable
 final class ThumbnailCache {
-    var images: [UUID: NSImage] = [:]
+    var images: [UUID: StudioImage] = [:]
 }
 
 /// How the on-screen preview was rendered.
@@ -84,7 +83,7 @@ final class LibraryStore {
         didSet {
             guard oldValue != selectedRollID else { return }
             invalidateVisibleAssets()
-            AppDefaults.store.set(selectedRollID?.uuidString, forKey: Self.selectedRollDefaultsKey)
+            platform.defaults.set(selectedRollID?.uuidString, forKey: Self.selectedRollDefaultsKey)
         }
     }
     var selectedAssetID: UUID? {
@@ -130,7 +129,7 @@ final class LibraryStore {
         didSet {
             guard oldValue != sortOrder else { return }
             invalidateVisibleAssets()
-            AppDefaults.store.set(sortOrder.rawValue, forKey: Self.sortOrderDefaultsKey)
+            platform.defaults.set(sortOrder.rawValue, forKey: Self.sortOrderDefaultsKey)
         }
     }
     var libraryFilter = LibraryFilter() {
@@ -142,7 +141,7 @@ final class LibraryStore {
     }
     var adjustmentClipboard: AdjustmentClipboard?
     var pasteGroups: AdjustmentSyncGroups = .standard {
-        didSet { AppDefaults.store.set(pasteGroups.rawValue, forKey: Self.pasteGroupsDefaultsKey) }
+        didSet { platform.defaults.set(pasteGroups.rawValue, forKey: Self.pasteGroupsDefaultsKey) }
     }
     var isShowingSelectivePaste = false
     var libraryLoadFailure: LibraryLoadFailure?
@@ -151,11 +150,11 @@ final class LibraryStore {
     var actualPixelsRequest = 0
     /// Observed only by thumbnail views; see `ThumbnailCache`.
     let thumbnailCache = ThumbnailCache()
-    var thumbnails: [UUID: NSImage] {
+    var thumbnails: [UUID: StudioImage] {
         get { thumbnailCache.images }
         set { thumbnailCache.images = newValue }
     }
-    var previewImage: NSImage? {
+    var previewImage: StudioImage? {
         // Any new or cleared preview supersedes a sharper zoom render.
         didSet {
             if previewImage !== oldValue {
@@ -163,7 +162,7 @@ final class LibraryStore {
                 clearDetailPreview()
             }
             if previewImage == nil {
-                detailPixelSize = .zero
+                detailPixelSize = CGSize()
                 previewMissingStep = nil
                 previewAnalysisSource = nil
             }
@@ -189,10 +188,10 @@ final class LibraryStore {
         return previewOrientation == FrameOrientation(previewRenderVariant(of: asset).asset.adjustments)
     }
     /// Keep 1:1 tied to the displayed frame while the next edit renders.
-    private(set) var detailPixelSize: CGSize = .zero
+    private(set) var detailPixelSize: CGSize = CGSize()
     /// Higher-resolution render of `previewImage` for zoomed inspection.
-    private(set) var detailPreviewImage: NSImage?
-    var detailRegion: RenderedDetailRegion?
+    private(set) var detailPreviewImage: StudioImage?
+    var detailRegion: StudioDetailRegion<StudioImage>?
     var histogram: HistogramData = .empty
     var metadata = ImageMetadata()
     var filmBase = FilmBaseColor.fallback
@@ -234,16 +233,16 @@ final class LibraryStore {
     /// Spots waiting for their automatic source, drawn as provisional.
     var pendingHealSpots: [HealSpot] = []
     /// Brush radius for new heal spots (fraction of the short source side).
-    var healBrushRadius: Double = LibraryStore.storedHealBrushRadius {
+    var healBrushRadius: Double {
         didSet {
             let clamped = HealSpot.clampedRadius(healBrushRadius)
             if clamped != healBrushRadius { healBrushRadius = clamped; return }
-            AppDefaults.store.set(healBrushRadius, forKey: Self.healBrushRadiusDefaultsKey)
+            platform.defaults.set(healBrushRadius, forKey: Self.healBrushRadiusDefaultsKey)
         }
     }
     var healSpotMode: HealSpotMode = .heal
-    var dustDetectionSensitivity: Double = LibraryStore.storedDustSensitivity {
-        didSet { AppDefaults.store.set(dustDetectionSensitivity, forKey: Self.dustSensitivityDefaultsKey) }
+    var dustDetectionSensitivity: Double {
+        didSet { platform.defaults.set(dustDetectionSensitivity, forKey: Self.dustSensitivityDefaultsKey) }
     }
     var isDetectingDust = false
     @ObservationIgnored var dustDetectionTask: Task<Void, Never>?
@@ -279,7 +278,7 @@ final class LibraryStore {
         didSet {
             // QA/diagnostic overrides must never leak into saved preferences.
             guard ProcessInfo.processInfo.environment["JNL_EXPORT_DESTINATION_PATH"] == nil else { return }
-            AppDefaults.store.set(exportDestinationFolder?.path, forKey: Self.exportFolderDefaultsKey)
+            platform.defaults.set(exportDestinationFolder?.path, forKey: Self.exportFolderDefaultsKey)
         }
     }
     var isShowingExportSetup = false
@@ -297,11 +296,12 @@ final class LibraryStore {
     var isAnalyzingFilmStrip = false
     var isImportingFlatField = false
 
-    let pipeline = ImagePipeline()
-    let exportPipeline = ImagePipeline()
+    let platform: any StudioPlatformServices
+    let pipeline: any StudioImageEngine
+    let exportPipeline: any StudioImageEngine
     /// Separate actor so a slow full-quality zoom render never delays the
     /// interactive preview behind it.
-    let detailPipeline = ImagePipeline()
+    let detailPipeline: any StudioImageEngine
     @ObservationIgnored var detailRegionTask: Task<Void, Never>?
     @ObservationIgnored var detailRegionGeneration = 0
     @ObservationIgnored var pendingRegion: DetailRegionPlan?
@@ -407,16 +407,15 @@ final class LibraryStore {
     /// `sourceAvailabilityRevision` instead.
     @ObservationIgnored private var sourceAvailability: [URL: Bool] = [:]
     private var sourceAvailabilityRevision = 0
-    @ObservationIgnored private var notificationObservers: [NSObjectProtocol] = []
 
     /// The catalog and side files this store reads and writes, resolved once
     /// from the JNL_* overrides when the store is created. A store therefore
     /// keeps saving the files it loaded even if the overrides change later
     /// (the diagnostics run several isolated stores in one process).
-    let storage = LibraryStorageLocations()
+    let storage: LibraryStorageLocations
 
     /// The key window's undo manager, provided by the root view.
-    @ObservationIgnored weak var undoManager: UndoManager?
+    @ObservationIgnored weak var undoManager: (any StudioUndoManaging)?
     @ObservationIgnored var isApplyingUndoSnapshot = false
     /// Set when loading turned an upside-down flat-field map upright, so the
     /// launch explains the changed renders once.
@@ -430,9 +429,16 @@ final class LibraryStore {
     static let exportFolderDefaultsKey = "JNLExportFolder"
     static let pasteGroupsDefaultsKey = "JNLPasteGroups"
 
-    init() {
+    init(platform: any StudioPlatformServices, makeEngine: () -> any StudioImageEngine) {
+        self.platform = platform
+        pipeline = makeEngine()
+        exportPipeline = makeEngine()
+        detailPipeline = makeEngine()
+        storage = platform.storage
+        healBrushRadius = Self.storedHealBrushRadius(platform.defaults)
+        dustDetectionSensitivity = Self.storedDustSensitivity(platform.defaults)
         libraryWriter = LibraryWriter(url: storage.library)
-        let defaults = AppDefaults.store
+        let defaults = platform.defaults
         if let raw = defaults.string(forKey: Self.sortOrderDefaultsKey),
            let order = AssetSortOrder(rawValue: raw) {
             sortOrder = order
@@ -450,7 +456,7 @@ final class LibraryStore {
             self?.exportQueueTask?.cancel()
             self?.updateDockBadge()
         }
-        observeEnvironmentChanges()
+        platform.observeSourceChanges { [weak self] in self?.refreshSourceAvailability() }
         Task { await bootstrap() }
     }
 
@@ -538,7 +544,7 @@ final class LibraryStore {
         } else {
             viewport = NormalizedRect(x: 0, y: 0, width: 1, height: 1)
         }
-        let size = previewImage?.size ?? .zero
+        let size = previewImage?.size ?? CGSize()
         let renderedAspect = size.height > 0 ? Double(size.width / size.height) : 1
         return PreviewCoordinateMapper(
             sourceViewport: viewport,
@@ -869,16 +875,9 @@ final class LibraryStore {
 
     func importWithPanel(into rollID: UUID? = nil) {
         guard !refuseDuringBatch("导入") else { return }
-        let panel = NSOpenPanel()
-        panel.title = "导入胶片翻拍文件"
-        panel.prompt = "导入"
-        panel.allowsMultipleSelection = true
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = true
-        panel.resolvesAliases = true
-
-        guard panel.runModal() == .OK else { return }
-        Task { await importURLs(panel.urls, into: rollID) }
+        let urls = platform.choose(.importPhotos)
+        guard !urls.isEmpty else { return }
+        Task { await importURLs(urls, into: rollID) }
     }
 
     func importURLs(_ urls: [URL], into targetRollID: UUID? = nil) async {
@@ -897,7 +896,7 @@ final class LibraryStore {
             let profile = rolls.first { $0.id == targetRollID }?.flatFieldProfile
             if let profile, profile.isEnabled {
                 do {
-                    try await pipeline.validateFlatFieldProfile(profile, for: Set(assets.map(FlatFieldSource.init)))
+                    try await pipeline.validateFlatFieldProfile(profile, for: Set(assets.map(FlatFieldSource.init)), materializationDimension: 96)
                 } catch {
                     showingError = error.localizedDescription
                     return
@@ -912,7 +911,7 @@ final class LibraryStore {
             rolls[index].appendImportedSources(assets)
             selectedRollID = targetRollID
         } else {
-            var roll = FilmRoll(name: rollName, sourceFolder: sourceFolder, rawOrientationPolicy: .lastSelection)
+            var roll = FilmRoll(name: rollName, sourceFolder: sourceFolder, rawOrientationPolicy: lastRAWPolicy)
             roll.appendImportedSources(assets)
             guard registerUndo("导入胶片") else { return }
             rolls.append(roll)
@@ -1119,7 +1118,7 @@ final class LibraryStore {
             let reference = try await pipeline.sampleDensityReference(
                 for: asset,
                 at: point,
-                flatFieldProfile: flatFieldProfileSnapshot
+                flatFieldProfile: flatFieldProfileSnapshot, sampleRadius: 0.012, maxDimension: 2_400
             )
             guard reference.sourceFlatFieldRevision == expectedFlatFieldRevision,
                   isCurrentDensityReferenceSample(
@@ -1304,7 +1303,7 @@ final class LibraryStore {
                 for: asset,
                 at: point,
                 flatFieldProfile: flatFieldProfileSnapshot,
-                rollDensityReference: rollDensityReferenceSnapshot
+                rollDensityReference: rollDensityReferenceSnapshot, sampleRadius: 0.012, maxDimension: 1_800
             )
             guard correction.sourceFlatFieldRevision == expectedFlatFieldRevision,
                   isCurrentWhiteBalanceSample(
@@ -1458,14 +1457,7 @@ final class LibraryStore {
         guard !refuseDuringBatch("重新定位原片") else { return }
         guard let rollIndex = rolls.firstIndex(where: { $0.id == id }) else { return }
 
-        let panel = NSOpenPanel()
-        panel.title = "重新定位“\(rolls[rollIndex].name)”的原片文件夹"
-        panel.prompt = "重新定位"
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.resolvesAliases = true
-        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        guard let folder = platform.choose(.relink(rolls[rollIndex].name)).first else { return }
 
         Task { await relinkRoll(id, to: folder) }
     }
@@ -1527,7 +1519,7 @@ final class LibraryStore {
 
     func revealSelectedOriginal() {
         guard let url = selectedAsset?.url else { return }
-        NSWorkspace.shared.activateFileViewerSelecting([url])
+        platform.reveal(url)
     }
 
     func relinkRollContainingAsset(_ assetID: UUID) {
@@ -1549,20 +1541,6 @@ final class LibraryStore {
         sourceAvailability.removeAll(keepingCapacity: true)
         sourceAvailabilityRevision &+= 1
         invalidateVisibleAssets()
-    }
-
-    private func observeEnvironmentChanges() {
-        let center = NotificationCenter.default
-        let workspace = NSWorkspace.shared.notificationCenter
-        let refresh: @Sendable (Notification) -> Void = { [weak self] _ in
-            Task { @MainActor in self?.refreshSourceAvailability() }
-        }
-        notificationObservers = [
-            center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main, using: refresh),
-            workspace.addObserver(forName: NSWorkspace.didMountNotification, object: nil, queue: .main, using: refresh),
-            workspace.addObserver(forName: NSWorkspace.didUnmountNotification, object: nil, queue: .main, using: refresh),
-            workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main, using: refresh)
-        ]
     }
 
     func selectAllVisible() {
@@ -1651,12 +1629,13 @@ final class LibraryStore {
             let look = colorLook(for: renderAsset)
             let flatField = isShowingOriginal ? nil : flatFieldProfile(for: asset)
             let rollReference = renderedFingerprint.rollDensityReference
+            let previewDimension = PreviewQuality.current(in: platform.defaults).maxDimension
             async let rendered = pipeline.preview(
                 for: renderAsset,
                 colorLook: look,
                 flatFieldProfile: flatField,
                 rollDensityReference: rollReference,
-                maxDimension: PreviewQuality.current.maxDimension,
+                maxDimension: previewDimension,
                 forceAnalysis: forceAnalysis
             )
             async let loadedMetadata = pipeline.metadata(for: asset)
@@ -1685,7 +1664,7 @@ final class LibraryStore {
                 }
             }
             if let analysis = frame.analysisToSave { renderedFingerprint.analysis = analysis }
-            previewImage = NSImage(cgImage: frame.image, size: .zero)
+            previewImage = frame.image
             previewFingerprint = frame.sourceIdentity.map {
                 PreviewRenderFingerprint(source: $0, render: renderedFingerprint)
             }
@@ -1850,7 +1829,7 @@ final class LibraryStore {
                     for: currentAsset,
                     colorLook: colorLook(for: currentAsset),
                     flatFieldProfile: flatFieldProfile(for: currentAsset),
-                    rollDensityReference: renderedRollDensityReference(for: currentAsset)
+                    rollDensityReference: renderedRollDensityReference(for: currentAsset), maxDimension: 240
                 )
                 thumbnailRequestsInFlight.remove(assetID)
                 guard !Task.isCancelled, let latestAsset = self.asset(withID: assetID) else { return }
@@ -1882,7 +1861,7 @@ final class LibraryStore {
                 }
                 // The photo changed while rendering. Drop this materialized
                 // image before one bounded retry so slider drags cannot build
-                // an unbounded chain of retained CGImages.
+                // an unbounded chain of retained StudioImages.
                 renderAttempts += 1
             } catch {
                 thumbnailRequestsInFlight.remove(assetID)
@@ -1898,12 +1877,12 @@ final class LibraryStore {
         enqueuePreview(delay: .milliseconds(110))
     }
 
-    func cacheThumbnail(_ image: CGImage, for asset: FilmAsset, fallback: Bool = false) {
+    func cacheThumbnail(_ image: StudioImage, for asset: FilmAsset, fallback: Bool = false) {
         // Display a fallback until the next request, but never displace a complete render.
         if fallback && thumbnailIsCurrent(for: asset) { return }
         assert(max(image.width, image.height) <= 240)
         if pendingThumbnailID == asset.id { pendingThumbnailID = nil }
-        thumbnails[asset.id] = NSImage(cgImage: image, size: .zero)
+        thumbnails[asset.id] = image
         thumbnailFingerprints[asset.id] = fallback ? nil : thumbnailFingerprint(for: asset)
         touchThumbnail(asset.id)
         while thumbnailRecency.count > thumbnailCacheLimit {
@@ -2340,7 +2319,7 @@ final class LibraryStore {
     }
 
     func isSupported(_ url: URL) -> Bool {
-        ImagePipeline.supportedExtensions.contains(url.pathExtension.lowercased())
+        StudioGeometry.supportedExtensions.contains(url.pathExtension.lowercased())
     }
 }
 
@@ -2362,7 +2341,7 @@ struct AssetLocation: Hashable {
 // MARK: - Sharper zoom
 
 extension LibraryStore {
-    static let detailPreviewLimit = RenderedDetailRegion.baseLimit
+    static let detailPreviewLimit = StudioDetailRegion<StudioImage>.baseLimit
 
     private static func detailPixelSize(metadata: ImageMetadata, asset: FilmAsset, variant: FilmAsset) -> CGSize {
         var tags = metadata
@@ -2372,7 +2351,7 @@ extension LibraryStore {
             tags.orientedPixelWidth = tags.orientedPixelHeight
             tags.orientedPixelHeight = width
         }
-        return ImagePipeline.detailPixelSize(metadata: tags, asset: variant)
+        return StudioGeometry.detailPixelSize(metadata: tags, asset: variant)
     }
 
     var canRequestDetail: Bool {
@@ -2428,7 +2407,7 @@ extension LibraryStore {
     }
 
     /// Pan requests can share an in-flight base even when they need different regions.
-    func requestDetailPreview(targetLongEdge: CGFloat, visibleRect: CGRect = .zero) {
+    func requestDetailPreview(targetLongEdge: CGFloat, visibleRect: CGRect = CGRect()) {
         guard let input = currentDetailInput() else { return }
         let preview = input.preview
         let nativeSize = detailPixelSize
@@ -2462,18 +2441,18 @@ extension LibraryStore {
             defer {
                 if generation == detailPreviewGeneration {
                     detailPreviewTask = nil
-                    let size = detailPreviewImage?.size ?? .zero
+                    let size = detailPreviewImage?.size ?? CGSize()
                     detailPreviewLongEdge = max(size.width, size.height)
                 }
             }
             do {
                 let base = try await detailPipeline.detailRegion(
                     for: input.asset, colorLook: input.look, flatFieldProfile: input.flat,
-                    rollDensityReference: input.reference, maxDimension: target, rect: nil
+                    rollDensityReference: input.reference, maxDimension: target, rect: nil, allowFallback: false
                 )
                 guard !Task.isCancelled, generation == detailPreviewGeneration,
                       acceptsDetail(input, source: base.sourceIdentity) else { return }
-                detailPreviewImage = NSImage(cgImage: base.image, size: .zero)
+                detailPreviewImage = base.image
             } catch {
                 // The regular preview stays visible; nothing to report.
             }

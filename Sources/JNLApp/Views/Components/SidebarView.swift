@@ -1,3 +1,4 @@
+import JNLStudio
 import SwiftUI
 
 /// Identity of one row in the source list.
@@ -162,7 +163,7 @@ struct SidebarView: View {
                 .disabled(store.isBatchRunning)
             if let folder = roll.sourceFolder {
                 Button("在访达中显示文件夹") {
-                    NSWorkspace.shared.activateFileViewerSelecting([folder])
+                    store.platform.reveal(folder)
                 }
             }
             Divider()

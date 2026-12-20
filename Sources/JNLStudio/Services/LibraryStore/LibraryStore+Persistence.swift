@@ -24,7 +24,7 @@ extension LibraryStore {
         loadExportQueue()
         loadLibrary()
         if !rolls.isEmpty {
-            let remembered = AppDefaults.store.string(forKey: Self.selectedRollDefaultsKey)
+            let remembered = platform.defaults.string(forKey: Self.selectedRollDefaultsKey)
                 .flatMap(UUID.init(uuidString:))
             selectedRollID = selectedRollID
                 ?? remembered.flatMap { id in rolls.contains(where: { $0.id == id }) ? id : nil }

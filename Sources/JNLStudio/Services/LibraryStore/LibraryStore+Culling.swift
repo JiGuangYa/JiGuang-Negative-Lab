@@ -133,10 +133,8 @@ extension LibraryStore {
         guard !isApplyingUndoSnapshot, let undoManager else { return }
         lastUndoCoalescingKey = nil
         let before = currentMarks(for: ids)
-        undoManager.registerUndo(withTarget: self) { store in
-            MainActor.assumeIsolated {
-                store.applyMarks(before, actionName: actionName)
-            }
+        undoManager.record(self) { store in
+            store.applyMarks(before, actionName: actionName)
         }
         undoManager.setActionName(actionName)
     }
@@ -152,10 +150,8 @@ extension LibraryStore {
     private func applyMarks(_ marks: [UUID: AssetMarks], actionName: String) {
         let isUndoing = undoManager?.isUndoing == true
         let current = currentMarks(for: Set(marks.keys))
-        undoManager?.registerUndo(withTarget: self) { store in
-            MainActor.assumeIsolated {
-                store.applyMarks(current, actionName: actionName)
-            }
+        undoManager?.record(self) { store in
+            store.applyMarks(current, actionName: actionName)
         }
         undoManager?.setActionName(actionName)
         lastUndoCoalescingKey = nil

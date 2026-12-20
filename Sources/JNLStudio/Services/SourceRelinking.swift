@@ -24,12 +24,63 @@ struct SourceRelinking: Sendable {
     }
 }
 
-extension ImagePipeline {
+extension StudioSourceReader {
+    /// Read tags off the main actor, only for newly linked originals.
+    func importSources(_ urls: [URL]) async -> [FilmAsset] {
+        var assets: [FilmAsset] = []
+        for url in urls {
+            let tags = await metadata(for: url)
+            let raw = StudioGeometry.isRAW(url)
+            let flag = tags.sourceOrientation
+            assets.append(FilmAsset(
+                url: url, capturedAt: tags.capturedAt, rawSourceOrientation: raw ? .sensor : nil,
+                rawEXIFOrientation: raw ? ((1...8).contains(flag) ? flag : 1) : nil,
+                originalFileInfo: OriginalFileInfo(url: url, metadata: tags)
+            ))
+        }
+        return assets
+    }
+
+    func metadata(for asset: FilmAsset) async -> ImageMetadata {
+        await metadata(for: asset.url).oriented(for: asset)
+    }
+}
+
+extension ImageMetadata {
+    func oriented(for asset: FilmAsset) -> ImageMetadata {
+        var value = self
+        if let crop = asset.sourceCrop?.clamped() {
+            let extent = CGRect(x: 0, y: 0, width: CGFloat(value.pixelWidth), height: CGFloat(value.pixelHeight))
+            if let frame = StudioGeometry.frameRect(crop, in: extent) {
+                value.pixelWidth = Int(frame.width)
+                value.pixelHeight = Int(frame.height)
+            }
+        }
+        let turns = FrameOrientation(asset.adjustments).quarterTurns
+        if turns % 2 == 1 {
+            swap(&value.pixelWidth, &value.pixelHeight)
+        }
+        value.orientedPixelWidth = value.pixelWidth
+        value.orientedPixelHeight = value.pixelHeight
+        if asset.adjustments.hasGeometryCorrection, value.pixelWidth > 0, value.pixelHeight > 0 {
+            let scale = asset.adjustments.geometryCorrection(
+                aspect: Double(value.pixelWidth) / Double(value.pixelHeight)
+            ).cropScale
+            value.pixelWidth = max(1, Int((Double(value.pixelWidth) * scale).rounded(.down)))
+            value.pixelHeight = max(1, Int((Double(value.pixelHeight) * scale).rounded(.down)))
+        }
+        return value
+    }
+
+
+}
+
+extension StudioSourceReader {
     /// Read each candidate's tags once, off the main actor. Virtual frames and
     /// duplicate records share their original's decision, including a refusal.
     func relinkedSources(
         for assets: [FilmAsset], among files: [URL], flatFieldProfile: FlatFieldProfile? = nil
-    ) -> SourceRelinking {
+    ) async -> SourceRelinking {
         let parents = Dictionary(assets.map { ($0.id, $0.url) }, uniquingKeysWith: { first, _ in first })
         let records = Dictionary(grouping: assets) { asset in
             let parent = asset.isVirtualFrame ? asset.sourceAssetID.flatMap { parents[$0] } : nil
@@ -39,10 +90,11 @@ extension ImagePipeline {
         var result = SourceRelinking()
         for (name, originals) in Dictionary(grouping: records.keys, by: { $0.lastPathComponent.lowercased() }) {
             let files = byName[name] ?? []
-            let candidates = files.compactMap { url -> RelinkCandidate? in
-                let tags = metadata(for: url)
-                guard let info = OriginalFileInfo(url: url, metadata: tags) else { return nil }
-                return RelinkCandidate(url: url, tags: tags, info: info)
+            var candidates: [RelinkCandidate] = []
+            for url in files {
+                let tags = await metadata(for: url)
+                guard let info = OriginalFileInfo(url: url, metadata: tags) else { continue }
+                candidates.append(RelinkCandidate(url: url, tags: tags, info: info))
             }
             var pairs: [RelinkPair] = []
             for original in originals {
@@ -53,7 +105,7 @@ extension ImagePipeline {
                 }
                 var previous = group.compactMap(\.originalFileInfo).first
                 if previous == nil, FileManager.default.fileExists(atPath: original.path) {
-                    previous = OriginalFileInfo(url: original, metadata: metadata(for: original))
+                    previous = OriginalFileInfo(url: original, metadata: await metadata(for: original))
                 }
                 let byteCount = group.lazy.compactMap { $0.originalFileInfo?.byteCount }.first ?? previous?.byteCount
                 let available = (
@@ -101,7 +153,7 @@ extension ImagePipeline {
                             return source
                         })
                         do {
-                            try validateFlatFieldProfile(profile, for: sources)
+                            try await validateFlatFieldProfile(profile, for: sources, materializationDimension: 96)
                         } catch ImagePipelineError.incompatibleFlatFieldReference {
                             result.incompatibleFlatField += group.count
                             continue

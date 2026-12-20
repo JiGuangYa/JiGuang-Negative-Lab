@@ -13,3 +13,13 @@ extension LibraryStore {
         storage.library.deletingLastPathComponent()
     }
 }
+
+extension LibraryStore {
+    var lastRAWPolicy: RAWOrientationPolicy {
+        get {
+            platform.defaults.string(forKey: RAWOrientationPolicy.defaultsKey)
+                .flatMap(RAWOrientationPolicy.init(rawValue:)) ?? .camera
+        }
+        set { platform.defaults.set(newValue.rawValue, forKey: RAWOrientationPolicy.defaultsKey) }
+    }
+}

@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import JNLCore
 
 // MARK: - Flat-field correction
@@ -20,15 +20,7 @@ extension LibraryStore {
             showingError = "请先选择一个胶卷中的照片"
             return
         }
-        let panel = NSOpenPanel()
-        panel.title = "导入空白灯箱平场图"
-        panel.prompt = "生成平场"
-        panel.message = "请保持相机位置、镜头、光圈、焦距和灯箱不变，取下胶片后拍摄均匀的参考图。"
-        panel.canChooseDirectories = false
-        panel.canChooseFiles = true
-        panel.allowsMultipleSelection = false
-        panel.resolvesAliases = true
-        guard panel.runModal() == .OK, let referenceURL = panel.url else { return }
+        guard let referenceURL = platform.choose(.flatField).first else { return }
         guard isSupported(referenceURL) else {
             showingError = "平场图必须是 JNL 支持的 RAW、TIFF、PNG、HEIC 或 JPEG 图像"
             return
@@ -50,7 +42,7 @@ extension LibraryStore {
                     // every original. Nothing is persisted before it succeeds.
                     try await pipeline.validateFlatFieldProfile(
                         profile,
-                        for: sourcesToValidate
+                        for: sourcesToValidate, materializationDimension: 96
                     )
                     guard let currentIndex = rolls.firstIndex(where: { $0.id == targetRollID }) else {
                         throw ImagePipelineError.flatFieldSourceSetChanged
@@ -111,13 +103,13 @@ extension LibraryStore {
         guard let asset = selectedAsset,
               let index = rollIndex(containing: asset.id),
               let profile = rolls[index].flatFieldProfile else { return }
-        let alert = NSAlert()
-        alert.messageText = "移除本卷平场校正？"
-        alert.informativeText = "将移除由“\(profile.sourceFilename)”生成的校正网格，不会删除任何原片或参考图。"
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "移除平场")
-        alert.addButton(withTitle: "取消")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard platform.prompt(.init(
+            kind: .removeFlatField,
+            title: "移除本卷平场校正？",
+            message: "将移除由“\(profile.sourceFilename)”生成的校正网格，不会删除任何原片或参考图。",
+            accept: "移除平场",
+            warning: true
+        )) != nil else { return }
         let rollID = rolls[index].id
         invalidateDensityReferenceSampling()
         invalidateWhiteBalanceSampling()
@@ -231,7 +223,7 @@ extension LibraryStore {
                           let measured = try? await exportPipeline.sampleDensityReference(
                             for: asset,
                             at: point,
-                            flatFieldProfile: profile
+                            flatFieldProfile: profile, sampleRadius: 0.012, maxDimension: 2_400
                           ),
                           measured.sourceFlatFieldRevision == revision,
                           self.asset(withID: assetID)?.url == asset.url
@@ -273,7 +265,7 @@ extension LibraryStore {
                         at: balance.point,
                         flatFieldProfile: profile,
                         rollDensityReference: renderedRollDensityReference(for: asset),
-                        sampleRadius: balance.sampleRadius
+                        sampleRadius: balance.sampleRadius, maxDimension: 1_800
                       ),
                       measured.sourceFlatFieldRevision == revision,
                       self.asset(withID: assetID)?.url == asset.url,

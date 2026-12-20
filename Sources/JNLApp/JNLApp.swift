@@ -1,3 +1,4 @@
+import JNLStudio
 import AppKit
 import JNLCore
 import SwiftUI
@@ -549,7 +550,7 @@ private struct LibraryCommands: Commands {
             .keyboardShortcut("/", modifiers: .command)
 
             Button("打开图库文件夹") {
-                NSWorkspace.shared.activateFileViewerSelecting([store.libraryFolderURL])
+                store.platform.reveal(store.libraryFolderURL)
             }
         }
     }

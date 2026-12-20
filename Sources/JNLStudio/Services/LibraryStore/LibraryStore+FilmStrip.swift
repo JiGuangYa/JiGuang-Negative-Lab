@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import JNLCore
 
 // MARK: - Film strip splitting and templates
@@ -42,15 +42,15 @@ extension LibraryStore {
             $0.sourceAssetID.map(sourceIDSet.contains) == true
         }.count
         if existingCount > 0 {
-            let alert = NSAlert()
-            alert.messageText = sources.count > 1
+            guard platform.prompt(.init(
+                kind: .replaceStrip,
+                title: sources.count > 1
                 ? "重新分割所选 \(sources.count) 张长条？"
-                : "重新分割“\(asset.filename)”？"
-            alert.informativeText = "现有 \(existingCount) 个虚拟画格会在确认新结果时被替换，链接的原片文件不会修改。"
-            alert.alertStyle = .warning
-            alert.addButton(withTitle: "继续分割")
-            alert.addButton(withTitle: "取消")
-            guard alert.runModal() == .alertFirstButtonReturn else { return }
+                : "重新分割“\(asset.filename)”？",
+                message: "现有 \(existingCount) 个虚拟画格会在确认新结果时被替换，链接的原片文件不会修改。",
+                accept: "继续分割",
+                warning: true
+            )) != nil else { return }
         }
 
         isAnalyzingFilmStrip = true
@@ -62,15 +62,15 @@ extension LibraryStore {
                 let analyzed = try await pipeline.analyzeFilmStrip(
                     for: asset,
                     batchSources: sources.filter { $0.id != asset.id },
-                    flatFieldProfile: flatFieldProfile(for: asset)
+                    flatFieldProfile: flatFieldProfile(for: asset), previewMaxDimension: 1_600, analysisMaxDimension: 1_000
                 )
                 guard sources.allSatisfy({ self.asset(withID: $0.id)?.url == $0.url }) else { return }
                 filmStripSplitDraft = FilmStripSplitDraft(
                     sourceAssetID: asset.id,
                     targetSourceAssetIDs: sourceIDs,
                     sourceFilename: asset.filename,
-                    previewImage: NSImage(cgImage: analyzed.image, size: .zero),
-                    previewPixelSize: CGSize(width: analyzed.image.width, height: analyzed.image.height),
+                    previewImage: analyzed.image,
+                    previewPixelSize: CGSize(width: CGFloat(analyzed.image.width), height: CGFloat(analyzed.image.height)),
                     automaticSegmentation: analyzed.segmentation,
                     rawCoordinates: analyzed.rawCoordinates,
                     replacingFrameCount: existingCount
@@ -216,19 +216,17 @@ extension LibraryStore {
             return nil
         }
 
-        let field = NSTextField(string: suggestedFilmStripTemplateName(frameCount: frames.count))
-        field.frame = NSRect(x: 0, y: 0, width: 300, height: 24)
-        let alert = NSAlert()
-        alert.messageText = "存储当前分帧模板"
-        alert.informativeText = "模板保存所有已微调边界，可快速应用到同一翻拍机位的其他长条。"
-        alert.accessoryView = field
-        alert.addButton(withTitle: "存储")
-        alert.addButton(withTitle: "取消")
-        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        guard let input = platform.prompt(.init(
+            kind: .saveTemplate,
+            title: "存储当前分帧模板",
+            message: "模板保存所有已微调边界，可快速应用到同一翻拍机位的其他长条。",
+            accept: "存储",
+            initialText: suggestedFilmStripTemplateName(frameCount: frames.count)
+        )) else { return nil }
 
         do {
             guard case .saved(let template) = try saveFilmStripTemplate(
-                named: field.stringValue,
+                named: input,
                 axis: axis,
                 frames: frames
             ) else { return nil }
@@ -243,13 +241,13 @@ extension LibraryStore {
     func deleteFilmStripTemplateWithConfirmation(_ id: UUID) {
         guard canEditSideFile(.templates) else { return }
         guard let template = customFilmStripTemplates.first(where: { $0.id == id }) else { return }
-        let alert = NSAlert()
-        alert.messageText = "删除分帧模板“\(template.name)”？"
-        alert.informativeText = "已使用该模板创建的虚拟画格不会改变。"
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "删除模板")
-        alert.addButton(withTitle: "取消")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard platform.prompt(.init(
+            kind: .deleteTemplate,
+            title: "删除分帧模板“\(template.name)”？",
+            message: "已使用该模板创建的虚拟画格不会改变。",
+            accept: "删除模板",
+            warning: true
+        )) != nil else { return }
 
         deleteFilmStripTemplate(id)
     }
@@ -343,7 +341,7 @@ struct FilmStripSplitDraft: Identifiable {
     var sourceAssetID: UUID
     var targetSourceAssetIDs: [UUID]
     var sourceFilename: String
-    var previewImage: NSImage
+    var previewImage: StudioImage
     var previewPixelSize: CGSize
     var automaticSegmentation: FilmStripSegmentation
     var rawCoordinates: [UUID: FilmStripRAWCoordinates]

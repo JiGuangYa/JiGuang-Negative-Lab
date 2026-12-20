@@ -86,7 +86,7 @@ extension LibraryStore {
                     for: asset,
                     at: sourceCenters,
                     matching: source,
-                    flatFieldProfile: flatField
+                    flatFieldProfile: flatField, spacingFraction: 0.22, maxDimension: 2_400
                 )
                 guard sampled.flatFieldRevision == analysis.sourceFlatFieldRevision else {
                     throw ImagePipelineError.colorCheckerPreviewChanged

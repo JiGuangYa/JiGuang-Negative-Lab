@@ -1,3 +1,4 @@
+import JNLStudio
 import AppKit
 import JNLCore
 import SwiftUI

@@ -1,6 +1,5 @@
-import AppKit
+import Foundation
 import JNLCore
-import UniformTypeIdentifiers
 
 // MARK: - Development presets and color looks
 
@@ -71,16 +70,10 @@ extension LibraryStore {
 
     func importColorLookWithPanel() {
         guard canEditSideFile(.looks) else { return }
-        let panel = NSOpenPanel()
-        panel.title = "导入 3D Cube LUT"
-        panel.prompt = "导入"
-        panel.allowedContentTypes = [UTType(filenameExtension: "cube") ?? .data]
-        panel.canChooseDirectories = false
-        panel.canChooseFiles = true
-        panel.allowsMultipleSelection = true
-        guard panel.runModal() == .OK else { return }
+        let urls = platform.choose(.importLooks)
+        guard !urls.isEmpty else { return }
 
-        importColorLooks(from: panel.urls)
+        importColorLooks(from: urls)
     }
 
     func importColorLooks(from urls: [URL]) {
@@ -105,13 +98,13 @@ extension LibraryStore {
         guard let look = activeColorLook else { return }
         let affectedCount = allAssets.filter { $0.adjustments.colorLookID == look.id }.count
         let presetCount = customDevelopmentPresets.filter { $0.adjustments.colorLookID == look.id }.count
-        let alert = NSAlert()
-        alert.messageText = "删除 LUT“\(look.name)”？"
-        alert.informativeText = "删除后，\(affectedCount) 张照片和 \(presetCount) 个自定义预设将改用无 LUT，其他显影参数保持不变。"
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "删除 LUT")
-        alert.addButton(withTitle: "取消")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard platform.prompt(.init(
+            kind: .deleteLook,
+            title: "删除 LUT“\(look.name)”？",
+            message: "删除后，\(affectedCount) 张照片和 \(presetCount) 个自定义预设将改用无 LUT，其他显影参数保持不变。",
+            accept: "删除 LUT",
+            warning: true
+        )) != nil else { return }
         deleteColorLook(look)
     }
 
@@ -197,20 +190,17 @@ extension LibraryStore {
         guard canEditSideFile(.presets) else { return }
         guard let asset = selectedAsset, selectedSection != .trash else { return }
 
-        let field = NSTextField(string: suggestedDevelopmentPresetName)
-        field.frame = NSRect(x: 0, y: 0, width: 300, height: 24)
-
-        let alert = NSAlert()
-        alert.messageText = "存储当前显影预设"
-        alert.informativeText = "保存去色罩、明暗、白平衡与齿孔设置；不保存每张照片的旋转和翻转。"
-        alert.accessoryView = field
-        alert.addButton(withTitle: "存储")
-        alert.addButton(withTitle: "取消")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard let input = platform.prompt(.init(
+            kind: .savePreset,
+            title: "存储当前显影预设",
+            message: "保存去色罩、明暗、白平衡与齿孔设置；不保存每张照片的旋转和翻转。",
+            accept: "存储",
+            initialText: suggestedDevelopmentPresetName
+        )) else { return }
 
         do {
             guard let preset = try saveDevelopmentPreset(
-                named: field.stringValue,
+                named: input,
                 adjustments: asset.adjustments
             ) else { return }
             activeDevelopmentPresetID = preset.id
@@ -222,17 +212,10 @@ extension LibraryStore {
 
     func importDevelopmentPresetWithPanel() {
         guard canEditSideFile(.presets) else { return }
-        let panel = NSOpenPanel()
-        panel.title = "导入 JNL 显影预设"
-        panel.prompt = "导入"
-        panel.allowedContentTypes = [.json]
-        panel.canChooseDirectories = false
-        panel.canChooseFiles = true
-        panel.allowsMultipleSelection = true
+        let urls = platform.choose(.importPresets)
+        guard !urls.isEmpty else { return }
 
-        guard panel.runModal() == .OK else { return }
-
-        importDevelopmentPresets(from: panel.urls)
+        importDevelopmentPresets(from: urls)
     }
 
     func importDevelopmentPresets(from urls: [URL]) {
@@ -266,13 +249,7 @@ extension LibraryStore {
     func exportActiveDevelopmentPresetWithPanel() {
         guard let preset = activeDevelopmentPreset else { return }
 
-        let panel = NSSavePanel()
-        panel.title = "导出 JNL 显影预设"
-        panel.prompt = "导出"
-        panel.allowedContentTypes = [.json]
-        panel.canCreateDirectories = true
-        panel.nameFieldStringValue = safePresetFilename(preset.name) + ".jnlpreset.json"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let url = platform.choose(.exportPreset(safePresetFilename(preset.name) + ".jnlpreset.json")).first else { return }
 
         exportDevelopmentPreset(preset, to: url)
     }
@@ -296,15 +273,13 @@ extension LibraryStore {
     func renameActiveDevelopmentPresetWithPrompt() {
         guard canEditSideFile(.presets) else { return }
         guard let preset = activeDevelopmentPreset, !preset.isBuiltIn else { return }
-        let field = NSTextField(string: preset.name)
-        field.frame = NSRect(x: 0, y: 0, width: 300, height: 24)
-        let alert = NSAlert()
-        alert.messageText = "重命名显影预设"
-        alert.accessoryView = field
-        alert.addButton(withTitle: "重命名")
-        alert.addButton(withTitle: "取消")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        renameDevelopmentPreset(preset.id, to: field.stringValue)
+        guard let input = platform.prompt(.init(
+            kind: .renamePreset,
+            title: "重命名显影预设",
+            accept: "重命名",
+            initialText: preset.name
+        )) else { return }
+        renameDevelopmentPreset(preset.id, to: input)
     }
 
     func renameDevelopmentPreset(_ id: UUID, to rawName: String) {
@@ -332,13 +307,13 @@ extension LibraryStore {
         guard canEditSideFile(.presets) else { return }
         guard let preset = activeDevelopmentPreset, !preset.isBuiltIn else { return }
 
-        let alert = NSAlert()
-        alert.messageText = "删除显影预设“\(preset.name)”？"
-        alert.informativeText = "已套用到照片上的非破坏性参数不会改变。"
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "删除预设")
-        alert.addButton(withTitle: "取消")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard platform.prompt(.init(
+            kind: .deletePreset,
+            title: "删除显影预设“\(preset.name)”？",
+            message: "已套用到照片上的非破坏性参数不会改变。",
+            accept: "删除预设",
+            warning: true
+        )) != nil else { return }
 
         deleteDevelopmentPreset(preset)
     }

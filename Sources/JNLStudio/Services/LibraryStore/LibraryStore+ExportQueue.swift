@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import JNLCore
 
 // MARK: - Export queue
@@ -62,10 +62,7 @@ extension LibraryStore {
                 exportDestinationFolder = URL(fileURLWithPath: override, isDirectory: true)
                     .standardizedFileURL
             } else {
-                exportDestinationFolder = FileManager.default.urls(
-                    for: .picturesDirectory,
-                    in: .userDomainMask
-                ).first?.appendingPathComponent("JNL Exports", isDirectory: true)
+                exportDestinationFolder = platform.defaultExportFolder
             }
         }
         isShowingExportSetup = true
@@ -74,15 +71,7 @@ extension LibraryStore {
     var exportDraftAssetCount: Int { exportDraftAssets.count }
 
     func chooseExportDestinationFolder() {
-        let panel = NSOpenPanel()
-        panel.title = "选择导出文件夹"
-        panel.prompt = "选择"
-        panel.directoryURL = exportDestinationFolder
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.canCreateDirectories = true
-        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        guard let folder = platform.choose(.exportFolder(exportDestinationFolder)).first else { return }
         exportDestinationFolder = folder.standardizedFileURL
     }
 
@@ -226,9 +215,9 @@ extension LibraryStore {
     func revealExportJob(_ id: UUID) {
         guard let job = exportJobs.first(where: { $0.id == id }) else { return }
         if FileManager.default.fileExists(atPath: job.destinationURL.path) {
-            NSWorkspace.shared.activateFileViewerSelecting([job.destinationURL])
+            platform.reveal(job.destinationURL)
         } else {
-            NSWorkspace.shared.open(job.destinationURL.deletingLastPathComponent())
+            platform.open(job.destinationURL.deletingLastPathComponent())
         }
     }
 
@@ -400,7 +389,7 @@ extension LibraryStore {
             if Task.isCancelled { return }
             guard let analysis = try? await exportPipeline.densityAnalysis(
                 for: asset,
-                flatFieldProfile: roll.flatFieldProfile
+                flatFieldProfile: roll.flatFieldProfile, maxDimension: 240
             ), let current = self.asset(withID: asset.id),
                current.filmAnalysis == asset.filmAnalysis,
                current.url == asset.url,
@@ -542,17 +531,13 @@ extension LibraryStore {
     /// Shows queued, running and failed exports on the Dock icon so progress
     /// stays visible while JNL is in the background.
     func updateDockBadge() {
-        guard let app = NSApp as NSApplication? else { return }
         let attention = pendingExportCount + failedExportCount
         let label = attention > 0 ? "\(attention)" : nil
-        if app.dockTile.badgeLabel != label {
-            app.dockTile.badgeLabel = label
-        }
+        platform.setExportBadge(label)
     }
 
     fileprivate func requestAttentionIfInactive() {
-        guard let app = NSApp as NSApplication?, !app.isActive else { return }
-        app.requestUserAttention(.informationalRequest)
+        platform.requestAttentionIfInactive()
     }
 }
 

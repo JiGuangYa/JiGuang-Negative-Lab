@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import JNLCore
 
@@ -107,8 +106,10 @@ enum PreviewQuality: String, CaseIterable, Identifiable, Sendable {
 
     static let defaultsKey = "JNLPreviewQuality"
 
-    static var current: PreviewQuality {
-        AppDefaults.store.string(forKey: defaultsKey).flatMap(PreviewQuality.init(rawValue:)) ?? .standard
+    static var current: PreviewQuality { current(in: AppDefaults.store) }
+
+    static func current(in defaults: UserDefaults) -> PreviewQuality {
+        defaults.string(forKey: defaultsKey).flatMap(PreviewQuality.init(rawValue:)) ?? .standard
     }
 
     var id: String { rawValue }
@@ -684,7 +685,7 @@ struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
     var resolvedRAWOrientationPolicy: RAWOrientationPolicy { rawOrientationPolicy ?? .camera }
 
     var containsLegacyRAW: Bool {
-        assets.contains { $0.rawSourceOrientation == nil && ImagePipeline.isRAW($0.url) }
+        assets.contains { $0.rawSourceOrientation == nil && StudioGeometry.isRAW($0.url) }
     }
 
     mutating func appendImportedSources(_ sources: [FilmAsset]) {

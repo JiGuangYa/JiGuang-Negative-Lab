@@ -1,3 +1,4 @@
+import JNLStudio
 import AppKit
 import JNLCore
 import SwiftUI
@@ -115,14 +116,14 @@ struct FilmPreviewView: View {
                     Color.black.opacity(0.36)
 
                     ZStack {
-                        Image(nsImage: store.detailPreviewImage ?? image)
+                        Image(nsImage: (store.detailPreviewImage ?? image).nsImage)
                             .resizable()
                             .interpolation(.high)
                             .frame(width: fittedSize.width, height: fittedSize.height)
 
                         if let region = store.detailRegion {
                             let rect = region.rect
-                            Image(decorative: region.image, scale: 1)
+                            Image(decorative: region.image.cgImage, scale: 1)
                                 .resizable()
                                 .interpolation(.high)
                                 .frame(width: rect.width * fittedSize.width, height: rect.height * fittedSize.height)

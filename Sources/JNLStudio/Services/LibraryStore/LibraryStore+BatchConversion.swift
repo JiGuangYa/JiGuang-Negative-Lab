@@ -54,7 +54,7 @@ extension LibraryStore {
                     for: asset,
                     colorLook: colorLook(for: asset),
                     flatFieldProfile: flatFieldProfile(for: asset),
-                    rollDensityReference: renderedRollDensityReference(for: asset)
+                    rollDensityReference: renderedRollDensityReference(for: asset), maxDimension: 240
                 )
                 if Task.isCancelled { break }
                 if let step = frame.missingStep {

@@ -7,14 +7,14 @@ extension LibraryStore {
     static let healBrushRadiusDefaultsKey = "JNLHealBrushRadius"
     static let dustSensitivityDefaultsKey = "JNLDustSensitivity"
 
-    static var storedHealBrushRadius: Double {
-        let stored = AppDefaults.store.double(forKey: healBrushRadiusDefaultsKey)
+    static func storedHealBrushRadius(_ defaults: UserDefaults) -> Double {
+        let stored = defaults.double(forKey: healBrushRadiusDefaultsKey)
         return stored > 0 ? HealSpot.clampedRadius(stored) : HealSpot.defaultRadius
     }
 
-    static var storedDustSensitivity: Double {
-        guard AppDefaults.store.object(forKey: dustSensitivityDefaultsKey) != nil else { return 0.5 }
-        return min(1, max(0, AppDefaults.store.double(forKey: dustSensitivityDefaultsKey)))
+    static func storedDustSensitivity(_ defaults: UserDefaults) -> Double {
+        guard defaults.object(forKey: dustSensitivityDefaultsKey) != nil else { return 0.5 }
+        return min(1, max(0, defaults.double(forKey: dustSensitivityDefaultsKey)))
     }
 
     var selectedHealSpot: HealSpot? {
@@ -274,7 +274,7 @@ extension LibraryStore {
                     flatFieldProfile: flatField,
                     sensitivity: sensitivity,
                     searchArea: area,
-                    existing: existing
+                    existing: existing, maxDimension: 3_000
                 )
                 #if JNL_STORE_DIAGNOSTICS
                 await beforeDustCommit?(result.spots.count)

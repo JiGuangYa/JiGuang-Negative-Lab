@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import JNLCore
 
 /// Scales are relative to fit. A small scan can reach actual pixels below fit.
@@ -21,10 +21,17 @@ struct PreviewZoom: Equatable {
 }
 
 struct PreviewViewport: Equatable {
-    var fittedSize: CGSize = .zero
-    var containerSize: CGSize = .zero
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.fittedSize.width == rhs.fittedSize.width && lhs.fittedSize.height == rhs.fittedSize.height
+            && lhs.containerSize.width == rhs.containerSize.width && lhs.containerSize.height == rhs.containerSize.height
+            && lhs.panOffset.width == rhs.panOffset.width && lhs.panOffset.height == rhs.panOffset.height
+            && lhs.zoomScale == rhs.zoomScale && lhs.isActualPixels == rhs.isActualPixels
+    }
+
+    var fittedSize: CGSize = CGSize()
+    var containerSize: CGSize = CGSize()
     var zoomScale: CGFloat = 1
-    var panOffset: CGSize = .zero
+    var panOffset: CGSize = CGSize()
     private(set) var isActualPixels = false
 
     var isFit: Bool { zoomScale == 1 && !isActualPixels }
@@ -33,7 +40,7 @@ struct PreviewViewport: Equatable {
         guard zoom.fittedPixels > 0 else { return nil }
         if isActualPixels { return zoom.nativePixels }
         let target = zoom.fittedPixels * zoomScale
-        return !isFit || target > RenderedDetailRegion.baseLimit ? target : nil
+        return !isFit || target > StudioDetailRegion<StudioImage>.baseLimit ? target : nil
     }
 
     mutating func zoomToActualPixels(_ zoom: PreviewZoom) {
@@ -64,7 +71,7 @@ struct PreviewViewport: Equatable {
     var visibleRect: CGRect {
         let width = fittedSize.width * zoomScale
         let height = fittedSize.height * zoomScale
-        guard width > 0, height > 0, containerSize.width > 0, containerSize.height > 0 else { return .zero }
+        guard width > 0, height > 0, containerSize.width > 0, containerSize.height > 0 else { return CGRect() }
         let pan = clampedPan(panOffset)
         return CGRect(
             x: 0.5 - (containerSize.width / 2 + pan.width) / width,
@@ -75,13 +82,18 @@ struct PreviewViewport: Equatable {
 }
 
 struct DetailRegionPlan: Equatable {
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.rect.minX == rhs.rect.minX && lhs.rect.minY == rhs.rect.minY
+            && lhs.rect.width == rhs.rect.width && lhs.rect.height == rhs.rect.height && lhs.longEdge == rhs.longEdge
+    }
+
     let rect: CGRect
     let longEdge: CGFloat
 
     init(visible: CGRect, nativeSize: CGSize, target: CGFloat) {
         rect = visible.insetBy(dx: -visible.width / 4, dy: -visible.height / 4)
             .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
-        longEdge = RenderedDetailRegion.limitedLongEdge(target, size: nativeSize, rect: rect)
+        longEdge = StudioDetailRegion<StudioImage>.limitedLongEdge(target, size: nativeSize, rect: rect)
     }
 
     func covers(_ visible: CGRect, required: CGFloat, native: CGFloat) -> Bool {
@@ -91,7 +103,7 @@ struct DetailRegionPlan: Equatable {
         return longEdge >= minimum && rect.insetBy(dx: -1e-12, dy: -1e-12).contains(visible)
     }
 
-    init(_ region: RenderedDetailRegion) {
+    init(_ region: StudioDetailRegion<StudioImage>) {
         rect = region.rect
         longEdge = region.targetLongEdge
     }
@@ -126,7 +138,7 @@ struct PreviewRenderFingerprint: Equatable {
 
 /// Both detail layers must belong to this same preview and render variant.
 struct DetailRenderInput {
-    let preview: NSImage
+    let preview: StudioImage
     let original: Bool
     let asset: FilmAsset
     let look: ColorLook?
@@ -162,7 +174,7 @@ extension LibraryStore {
             do {
                 let region = try await detailPipeline.detailRegion(
                     for: input.asset, colorLook: input.look, flatFieldProfile: input.flat,
-                    rollDensityReference: input.reference, maxDimension: plan.longEdge, rect: plan.rect
+                    rollDensityReference: input.reference, maxDimension: plan.longEdge, rect: plan.rect, allowFallback: false
                 )
                 #if JNL_STORE_DIAGNOSTICS
                 await beforeDetailRegionCommit?()

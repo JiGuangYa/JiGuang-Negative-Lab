@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import JNLCore
 
 // MARK: - Roll management and trash
@@ -16,14 +16,14 @@ extension LibraryStore {
     func setRAWOrientationPolicy(_ policy: RAWOrientationPolicy, for rollID: UUID) {
         guard let index = rolls.firstIndex(where: { $0.id == rollID }) else { return }
         guard rolls[index].resolvedRAWOrientationPolicy != policy else {
-            RAWOrientationPolicy.lastSelection = policy
+            lastRAWPolicy = policy
             return
         }
         guard registerUndo("更改本卷 RAW 方向", remembersRAWPolicy: true) else { return }
         let active = selectedAssetRoll?.id == rollID && selectedAsset?.rawSourceOrientation == .sensor
             && selectedAsset?.rawEXIFOrientation != 1
         rolls[index].setRAWOrientationPolicy(policy)
-        RAWOrientationPolicy.lastSelection = policy
+        lastRAWPolicy = policy
         if active {
             invalidatePreviewRendering()
             invalidateDensityReferenceSampling()
@@ -125,13 +125,13 @@ extension LibraryStore {
     func emptyTrashWithConfirmation() {
         guard trashCount > 0, !isBatchRunning else { return }
 
-        let alert = NSAlert()
-        alert.messageText = "清空回收站？"
-        alert.informativeText = "这会从 JNL 图库中移除 \(trashCount) 条记录，但不会删除磁盘上的原始照片。"
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "从图库移除")
-        alert.addButton(withTitle: "取消")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard platform.prompt(.init(
+            kind: .emptyTrash,
+            title: "清空回收站？",
+            message: "这会从 JNL 图库中移除 \(trashCount) 条记录，但不会删除磁盘上的原始照片。",
+            accept: "从图库移除",
+            warning: true
+        )) != nil else { return }
 
         let removedIDs = Set(allAssets.filter { $0.trashedAt != nil }.map(\.id))
         guard registerUndo("清空回收站") else { return }
@@ -150,18 +150,15 @@ extension LibraryStore {
         guard !refuseDuringBatch("重命名胶卷") else { return }
         guard let index = rolls.firstIndex(where: { $0.id == id }) else { return }
 
-        let field = NSTextField(string: rolls[index].name)
-        field.frame = NSRect(x: 0, y: 0, width: 280, height: 24)
+        guard let input = platform.prompt(.init(
+            kind: .renameRoll,
+            title: "重命名胶卷",
+            message: "只修改 JNL 中的名称，不会重命名磁盘文件夹。",
+            accept: "重命名",
+            initialText: rolls[index].name
+        )) else { return }
 
-        let alert = NSAlert()
-        alert.messageText = "重命名胶卷"
-        alert.informativeText = "只修改 JNL 中的名称，不会重命名磁盘文件夹。"
-        alert.accessoryView = field
-        alert.addButton(withTitle: "重命名")
-        alert.addButton(withTitle: "取消")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-
-        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else {
             showingError = "胶卷名称不能为空。"
             return
@@ -176,13 +173,13 @@ extension LibraryStore {
         guard let index = rolls.firstIndex(where: { $0.id == id }), !isBatchRunning else { return }
         let roll = rolls[index]
 
-        let alert = NSAlert()
-        alert.messageText = "从 JNL 中移除“\(roll.name)”？"
-        alert.informativeText = "显影参数和图库记录会被移除，但磁盘上的 \(roll.assets.count) 张原片不会被删除。"
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "从图库移除")
-        alert.addButton(withTitle: "取消")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard platform.prompt(.init(
+            kind: .removeRoll,
+            title: "从 JNL 中移除“\(roll.name)”？",
+            message: "显影参数和图库记录会被移除，但磁盘上的 \(roll.assets.count) 张原片不会被删除。",
+            accept: "从图库移除",
+            warning: true
+        )) != nil else { return }
 
         let removedIDs = Set(roll.assets.map(\.id))
         guard registerUndo("移除胶卷") else { return }

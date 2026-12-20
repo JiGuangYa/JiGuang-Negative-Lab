@@ -1,3 +1,4 @@
+import JNLStudio
 import AppKit
 import JNLCore
 import SwiftUI
@@ -70,7 +71,7 @@ private struct GeneralSettingsView: View {
                             .truncationMode(.middle)
                             .textSelection(.enabled)
                         Button("显示") {
-                            NSWorkspace.shared.activateFileViewerSelecting([store.libraryFolderURL])
+                            store.platform.reveal(store.libraryFolderURL)
                         }
                     }
                 }

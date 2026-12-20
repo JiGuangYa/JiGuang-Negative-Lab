@@ -49,11 +49,9 @@ extension LibraryStore {
         lastUndoRegistration = now
         var snapshot = makeUndoSnapshot()
         if let snapshotRolls { snapshot.rolls = snapshotRolls }
-        if remembersRAWPolicy { snapshot.lastRAWPolicy = .lastSelection }
-        undoManager.registerUndo(withTarget: self) { store in
-            MainActor.assumeIsolated {
-                store.applyUndoSnapshot(snapshot, actionName: actionName)
-            }
+        if remembersRAWPolicy { snapshot.lastRAWPolicy = lastRAWPolicy }
+        undoManager.record(self) { store in
+            store.applyUndoSnapshot(snapshot, actionName: actionName)
         }
         undoManager.setActionName(actionName)
         return true
@@ -75,14 +73,12 @@ extension LibraryStore {
     private func applyUndoSnapshot(_ snapshot: LibraryUndoSnapshot, actionName: String) {
         var current = makeUndoSnapshot()
         if let policy = snapshot.lastRAWPolicy {
-            current.lastRAWPolicy = .lastSelection
-            RAWOrientationPolicy.lastSelection = policy
+            current.lastRAWPolicy = lastRAWPolicy
+            lastRAWPolicy = policy
         }
         let isUndoing = undoManager?.isUndoing == true
-        undoManager?.registerUndo(withTarget: self) { store in
-            MainActor.assumeIsolated {
-                store.applyUndoSnapshot(current, actionName: actionName)
-            }
+        undoManager?.record(self) { store in
+            store.applyUndoSnapshot(current, actionName: actionName)
         }
         undoManager?.setActionName(actionName)
 
