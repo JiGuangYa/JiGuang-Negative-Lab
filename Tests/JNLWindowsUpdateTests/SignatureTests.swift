@@ -7,6 +7,16 @@ import CryptoKit
 #endif
 
 @Suite struct SignatureTests {
+    @Test func macSignedBytesOnWindows() {
+        // Captured with scripts/update-signing.swift's sign case on macOS.
+        // Only the key lookup was replaced, using a throwaway CryptoKit key.
+        let verifier = WindowsUpdateVerifier(publicKey: "Vb5IiZr5V/YikHXf050zYFxCt2GhLwNBpXPrskBrU4o=")
+        let signature = "VGsB3yrHBlEmQDNCwKRq7F8wp5ue7kF3ETup/CXl9HZ8YXxb3SWrETgRVZDX4qxU9c7LvjDb+kHmE5EtyMQNBA=="
+        let bytes = Data("JNL Windows setup".utf8) + Data([0, 1, 2, 3])
+        #expect(verifier.verify(signature: signature, data: bytes))
+        #expect(!verifier.verify(signature: signature, data: bytes.dropLast()))
+    }
+
     @Test func rfc8032() {
         func base64(_ hex: String) -> String {
             Data(stride(from: 0, to: hex.count, by: 2).map { UInt8(hex.dropFirst($0).prefix(2), radix: 16)! })

@@ -70,6 +70,25 @@ struct LinearCodecTests {
         #expect(try Data(contentsOf: url).range(of: Data("xmp:Rating".utf8)) == nil)
     }
 
+    @Test func turnedSensorAndLegacyCoordinates() throws {
+        // 16-bit RGGB ramp. Non-centered DefaultCropOrigin (4,6) within
+        // a 128x96 sensor, turned 90° clockwise in the photo metadata.
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("WindowsServices/Fixtures/turned.dng")
+        let (image, tags) = try WindowsImageDecoder.decode(url: url, maxDimension: nil)
+        #expect(tags.sourceOrientation == 6 && tags.pixelWidth == 112 && tags.pixelHeight == 80)
+        #expect(image.width == 112 && image.height == 80 && image.infrared == nil)
+        #expect(abs(image.pixels[0].y - 6320.0 / 65535) < 0.002)
+        let (legacy, _) = try WindowsImageDecoder.decode(url: url, maxDimension: nil, rawSourceOrientation: nil)
+        #expect(legacy.pixels.elementsEqual(image.pixels.reversed()))
+        let (draft, native) = try WindowsImageDecoder.decode(url: url, maxDimension: 56)
+        #expect(native == tags && draft.width == 56 && draft.height == 40)
+        var request = RenderRequest(source: draft)
+        WindowsImageDecoder.configure(&request, for: url, metadata: tags, rawSourceOrientation: .sensor, preview: true)
+        #expect(request.nativePixelWidth == 80 && request.nativePixelHeight == 112 && request.rawOrientationFlag == 6)
+        #expect(try request.filmStripCoordinates() == .sensor)
+    }
+
     @Test func invalidRaw() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).CR3")
         try Data([1, 2, 3]).write(to: url)

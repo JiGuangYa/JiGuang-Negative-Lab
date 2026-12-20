@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Windows：新增高精度 WIC 扫描图和 LibRaw 相机 RAW 解码、ICC 色彩管理、红外除尘通道、分块 TIFF/JPEG/PNG 导出与 XMP 写入。提供带断点续传和签名校验的更新服务，以及支持简体中文和英文的按用户安装程序。
 - 开发：把图库、胶卷、筛选、编辑与撤销、分帧、原片重定位、导出队列和更新检查移入跨平台 Swift 模块 `JNLStudio`。macOS 与 Windows 共用检查器参数、菜单命令与快捷键规则。新增跨平台存储与恢复测试，原有图库、预设和导出队列无需迁移。
 - 新增跨平台 Swift 渲染器 JNLRender，支持负片显影、局部调整、除尘、全分辨率细节预览和分块导出。新增与 macOS Core Image 渲染结果的逐像素对比及性能基准，详见 [渲染一致性报告](docs/render-parity.md)。
 - Windows：以 Win32、WebView2 和 Swift 桥接替换 GDI 技术预览。加入 Windows 11 云母背景、系统外观与辅助功能通知、文件对话框、拖放、单实例打开、任务栏进度、便携包与按用户安装程序。共享工作室服务尚未接入。
