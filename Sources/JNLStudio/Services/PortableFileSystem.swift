@@ -130,12 +130,13 @@ package struct PreviewSourceIdentity: Equatable, Sendable {
 final class LibraryWriteLock: @unchecked Sendable {
     @MainActor @Observable
     final class Status {
-        var message: String?
+        var notice: StudioMessage?
+        var message: String? { notice?.text }
         @ObservationIgnored var onLoss: (() -> Void)?
 
         func lost() {
             guard message == nil else { return }
-            message = "图库文件夹已被移动、替换，或锁文件被删除。本窗口的修改不会再保存，请退出后重新打开 JNL。"
+            notice = StudioMessage("studio.lost", "图库文件夹已被移动、替换，或锁文件被删除。本窗口的修改不会再保存，请退出后重新打开 JNL。")
             onLoss?()
         }
     }
@@ -169,7 +170,7 @@ final class LibraryWriteLock: @unchecked Sendable {
     #endif
     // Only this latch changes after initialization. Both the writer queue
     // and the main actor must refuse writes even if the old path reappears.
-    private static let conflict = "图库正被另一个 JNL 窗口或进程使用。本窗口的修改不会保存，导出队列不会启动。"
+    private static let conflict = StudioMessage("studio.conflict", "图库正被另一个 JNL 窗口或进程使用。本窗口的修改不会保存，导出队列不会启动。")
     private let mutex = NSLock()
     private var invalid = false
 
@@ -190,7 +191,7 @@ final class LibraryWriteLock: @unchecked Sendable {
                 let code = GetLastError()
                 if code == ERROR_LOCK_VIOLATION {
                     invalid = true
-                    status.message = Self.conflict
+                    status.notice = Self.conflict
                     return
                 }
                 throw WindowsFile.error(code)
@@ -226,14 +227,14 @@ final class LibraryWriteLock: @unchecked Sendable {
             if code == ENOTSUP || code == EOPNOTSUPP { return }
             if code == EWOULDBLOCK {
                 invalid = true
-                status.message = Self.conflict
+                status.notice = Self.conflict
                 return
             }
             throw NSError(domain: NSPOSIXErrorDomain, code: Int(code))
             #endif
         } catch {
             invalid = true
-            status.message = "无法锁定图库（\(error.localizedDescription)）。本窗口的修改不会保存，导出队列不会启动。"
+            status.notice = StudioMessage("studio.lockFailed", "无法锁定图库（%@）。本窗口的修改不会保存，导出队列不会启动。", error.localizedDescription)
         }
     }
 

@@ -1,3 +1,5 @@
+import Dispatch
+import Synchronization
 import Foundation
 import JNLWindowsBridge
 import Testing
@@ -67,4 +69,42 @@ private func request(_ method: String, version: String = "1") -> Object? {
     #expect(transfers.isEmpty)
     for i in 1...8 { try transfers.register(make(i, "panel-\(i)")) }
     #expect(throws: BridgeError.self) { try transfers.register(make(1)) }
+}
+
+@Test func failingBadgeDoesNotDiscardLaterActionsOrWaiters() async throws {
+    let (events, wake) = AsyncStream<Void>.makeStream()
+    var iterator = events.makeAsyncIterator()
+    let mailbox = WindowMailbox<MutexBox> { wake.yield(()) }
+    let host = MutexBox()
+    mailbox.submit { _ in throw BridgeError("native_error", "host.badge") }
+    mailbox.submit { host in host.count.withLock { $0 += 1 } }
+    let response = Task.detached { try mailbox.onWindow { $0.count.withLock { $0 } } }
+    for _ in 0..<3 { _ = await iterator.next() }
+    var errors = [String]()
+    mailbox.drain(host) { errors.append(($0 as? BridgeError)?.message ?? "") }
+    #expect(errors == ["host.badge"])
+    #expect(try await response.value == 1)
+
+    let pending = Task.detached { try mailbox.onWindow { _ in 42 } }
+    _ = await iterator.next()
+    mailbox.stop()
+    await #expect(throws: CancellationError.self) { try await pending.value }
+    #expect(throws: CancellationError.self) { try mailbox.onWindow { _ in 42 } }
+}
+
+private final class MutexBox: Sendable {
+    let count = Mutex(0)
+}
+
+@Test func abandonedURLsExpireAndCancelledTilesFreeCapacity() throws {
+    var transfers = PixelTransfers()
+    let now = ContinuousClock.now
+    for i in 0..<100 {
+        let frame = try PixelFrame(data: Data(count: 4), width: 1, height: 1, rowBytes: 4, format: "rgba8",
+                                   colorSpace: "srgb", purpose: "thumb-\(i)", revision: i)
+        try transfers.register(frame, now: now)
+        if i < 92 { transfers.release(frame.id) }
+    }
+    transfers.expire(now: now + .seconds(16))
+    #expect(transfers.isEmpty)
 }

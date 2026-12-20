@@ -35,6 +35,8 @@ private func generate() throws {
         [bounds.lowerBound, bounds.upperBound, step]
     }
     var values: [String: Any] = [
+        "presetKeys": Dictionary(uniqueKeysWithValues: options.presetKeys.map { ($0.key.uuidString, $0.value) }),
+        "stripFormats": Dictionary(uniqueKeysWithValues: options.stripFormats.map { ($0.key.uuidString, $0.value) }),
         "spotLimit": HealSpot.maximumCount, "strokeLimit": HealSpot.maximumPathPoints,
         "maskLimit": RadialLocalAdjustment.maximumCount, "brushDefault": HealSpot.defaultRadius,
         "controls": controls, "commands": store.commands.map { ["id": $0.id, "title": $0.titleKey] },
@@ -46,6 +48,7 @@ private func generate() throws {
         "depths": options.bitDepths.map(\.rawValue), "spaces": options.colorSpaces.map(\.rawValue),
         "tokens": options.namingTokens.map(\.key), "groups": pasteOptions.map { $0.0 },
         "standard": pasteOptions.compactMap { AdjustmentSyncGroups.standard.contains($0.1) ? $0.0 : nil },
+        "stripCounts": Array(options.stripCounts),
         "stripRanges": ["inset": limits(options.stripInsets), "gap": limits(options.stripGaps),
                         "cross": limits(options.stripCrossInsets), "quality": limits(options.quality, step: options.qualityStep)]
     ]

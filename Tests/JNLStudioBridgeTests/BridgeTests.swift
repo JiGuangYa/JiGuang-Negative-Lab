@@ -15,7 +15,9 @@ private struct GradientDecoder: ScanDecoder {
             return SIMD4(ramp, 0.7 * ramp, 0.3 * ramp, 1)
         }
         return DecodedScan(try LinearImage(width: 96, height: 64, pixels: pixels),
-                           metadata: .init(pixelWidth: 96, pixelHeight: 64))
+                           metadata: .init(pixelWidth: 96, pixelHeight: 64,
+                                           sourceOrientation: url.lastPathComponent.hasPrefix("6") ? 6 : 8),
+                           input: StudioGeometry.isRAW(url) ? .raw(lensCorrection: false, preview: true) : .scan)
     }
 }
 
@@ -38,6 +40,10 @@ private final class Session {
 
     @discardableResult
     func send(_ method: String, _ params: [String: Any] = [:], version: Int = 1, id: UUID = UUID()) async throws -> [String: Any]? {
+        var params = params
+        if method == "preview", let key = params["assetID"] as? String, params["renderRevision"] == nil {
+            params["renderRevision"] = bridge.snapshot().renderRevisions[key]
+        }
         let input: [String: Any] = ["v": version, "id": id.uuidString, "kind": "request", "method": "studio." + method, "params": params]
         await bridge.receive(try JSONSerialization.data(withJSONObject: input))
         return messages.first { $0["id"] as? String == id.uuidString }
@@ -82,10 +88,20 @@ struct BridgeTests {
         let event = try #require(session.messages.first { $0["event"] as? String == "studio.prompt" })
         let payload = try #require(event["payload"] as? [String: Any])
         let promptID = try #require(payload["id"] as? String)
-        try await session.send("respond", ["id": promptID, "text": "Night"])
+        let prompt = try JSONDecoder().decode(Prompt.self, from: JSONSerialization.data(withJSONObject: payload))
+        #expect(prompt.title.first?.key == "studio.renameRoll")
+        #expect(prompt.cancel.first?.key == "studio.cancel")
+        #expect(prompt.initialText?.first?.key == "studio.literal")
+        let name = "取消“%@” 01"
+        try await session.send("respond", ["id": promptID, "text": name])
+        session.bridge.publish()
+        let eventData = try #require(session.messages.last { $0["event"] as? String == "studio.notice" }?["payload"])
+        let notice = try JSONDecoder().decode(Notice.self, from: JSONSerialization.data(withJSONObject: eventData))
+        #expect(notice.message.first?.key == "studio.renamed")
+        #expect(notice.message.first?.arguments == [name])
         let replay = try await session.send("respond", ["id": promptID, "text": "Day"])
         #expect(replay?["ok"] as? Bool == false)
-        #expect(session.bridge.store.selectedRoll?.name == "Night")
+        #expect(session.bridge.store.selectedRoll?.name == name)
     }
 
     @Test func failedPreviewAndThumbnailShareOneAlertUntilSelectionChanges() async throws {
@@ -280,5 +296,264 @@ extension BridgeTests {
         bridge.disconnect()
         try await session.send("state")
         #expect(session.messages.last?["result"] != nil)
+    }
+}
+
+extension BridgeTests {
+    @Test func photoSourceAndSelectionLabel() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let first = try await session.load()
+        let store = session.bridge.store
+        let secondFile = session.root.appendingPathComponent("second.png")
+        try Data([2]).write(to: secondFile)
+        try await session.send("command", ["type": "import", "paths": [secondFile.path]])
+        let second = try #require(store.selectedAssetID)
+        await store.selectSection(.allPhotos)
+        await store.selectAsset(second)
+        store.setColorLabel(.blue)
+        await store.selectAsset(first)
+        store.setColorLabel(.red)
+        store.selectAllVisible()
+        #expect(store.selectedAssetID == first)
+        for expected in [1, 0] {
+            try await session.send("command", ["type": "mark", "value": ["colorLabel": 1], "advance": true])
+            #expect(store.selectedAssets.map(\.colorLabel) == [expected, expected])
+        }
+        func photo(_ action: String) async throws {
+            try await session.send("command", ["type": "photo", "id": second.uuidString, "action": action])
+        }
+        try await photo("copy")
+        #expect(store.adjustmentClipboard?.sourceFilename == secondFile.lastPathComponent)
+        await store.selectAsset(first)
+        store.selectAllVisible()
+        var revealed: URL?
+        session.platform.revealFile = { revealed = $0 }
+        try await photo("reveal")
+        #expect(revealed == secondFile)
+        await store.selectAsset(first)
+        store.selectAllVisible()
+        try FileManager.default.removeItem(at: secondFile)
+        store.refreshSourceAvailability()
+        var relink: String?
+        session.platform.choosePanel = { if case .relink(let name) = $0 { relink = name }; return [] }
+        try await photo("relinkPhoto")
+        #expect(relink == store.rolls.first { $0.assets.contains { $0.id == second } }?.name)
+        #expect(store.selectedAssetID == first)
+    }
+
+    @Test func stalePhotoMenuCannotRestoreAFrameOutsideTrash() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let live = try await session.load()
+        let store = session.bridge.store
+        let other = session.root.appendingPathComponent("trash.png")
+        try Data([2]).write(to: other)
+        await store.importURLs([other], into: store.selectedRollID)
+        let trashed = try #require(store.filteredAssets.first { $0.id != live }?.id)
+        await store.selectAsset(trashed)
+        try await session.send("command", ["type": "trash"])
+        await store.selectSection(.trash)
+        #expect(store.filteredAssets.map(\.id) == [trashed])
+
+        // A menu can be requested for the last painted tile while a browse
+        // command has already switched Studio to a different collection.
+        let stale = try await session.send("photoMenu", ["id": live.uuidString])
+        let result = try #require(stale?["result"] as? [String: Any])
+        #expect(result["commands"] as? [String] == [])
+        let attempt = try await session.send("command", ["type": "photo", "id": live.uuidString, "action": "restore"])
+        #expect(attempt?["ok"] as? Bool == false)
+        #expect(store.selectedAssetID == trashed)
+        try await session.send("command", ["type": "photo", "id": trashed.uuidString, "action": "restore"])
+        #expect(store.trashCount == 0)
+    }
+
+    @Test func oneStepGeometryResetAndComposition() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load().uuidString
+        let store = session.bridge.store
+        store.mutateSelectedAsset { $0.isConverted = true }
+        let geometry = ["straightenDegrees": 3, "keystoneHorizontal": 0.15, "keystoneVertical": 0.2]
+        try await session.send("command", ["type": "adjust", "id": id, "values": geometry])
+        let before = try #require(store.selectedAsset?.adjustments)
+        #expect(before.hasGeometryCorrection)
+        try await session.send("command", ["type": "resetGeometry"])
+        #expect(store.selectedAsset?.adjustments.hasGeometryCorrection == false)
+        try await session.send("command", ["type": "undo"])
+        #expect(store.selectedAsset?.adjustments == before)
+        try await session.send("command", ["type": "redo"])
+        #expect(store.selectedAsset?.adjustments.hasGeometryCorrection == false)
+        await store.awaitPreview()
+        let rect = NormalizedRect(x: 0.05, y: 0.10, width: 0.30, height: 0.45)
+        let crop = FrameCrop(aspect: .free, orientation: .landscape, rect: rect)
+        store.mutateSelectedAsset { $0.adjustments.crop = crop }
+        try await session.send("command", ["type": "crop", "id": id, "aspect": "ratio3x2"])
+        let changed = try #require(store.selectedAsset?.adjustments.crop)
+        #expect(changed.aspect == .ratio3x2)
+        #expect(changed.rect.x < 0.2)
+        try await session.send("command", ["type": "crop", "id": id])
+        let flipped = try #require(store.selectedAsset?.adjustments.crop)
+        #expect(flipped.orientation != changed.orientation)
+        #expect(flipped.rect.x < 0.2)
+        try await session.send("command", ["type": "crop", "id": id, "aspect": "free"])
+        #expect(store.selectedAsset?.adjustments.crop?.rect == flipped.rect)
+    }
+
+    @Test func mixedSelectionAndWholeRollExports() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        let roll = try #require(store.selectedRollID)
+        store.mutateSelectedAsset { $0.isConverted = true }
+        let second = session.root.appendingPathComponent("second.png")
+        try Data([2]).write(to: second)
+        await store.importURLs([second], into: roll)
+        store.selectAllVisible()
+        try await session.send("command", ["type": "prepareExport"])
+        #expect(store.showingError?.contains("1 张尚未去色罩") == true)
+        #expect(store.alert?.parts.first?.key == "studio.unconverted")
+        #expect(store.alert?.parts.first?.arguments == ["1"])
+        #expect(session.bridge.snapshot().exportDraftIDs == nil)
+        try await session.send("command", ["type": "prepareExport", "rollID": roll.uuidString])
+        #expect(session.bridge.snapshot().exportDraftIDs == [id])
+    }
+
+    @Test func transactionalImports() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        for type in ["look", "preset"] {
+            let files = ["A", "B"].map { session.root.appendingPathComponent($0 + (type == "look" ? ".cube" : ".json")) }
+            func writeValid(_ file: URL) throws {
+                let preset = DevelopmentPreset(name: file.lastPathComponent, adjustments: .neutral)
+                let cube = "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n"
+                let data = try type == "look" ? Data(cube.utf8) : JSONEncoder().encode(DevelopmentPresetDocument(presets: [preset]))
+                try data.write(to: file)
+            }
+            try writeValid(files[0])
+            try Data("invalid".utf8).write(to: files[1])
+            let store = session.bridge.store
+            let params: [String: Any] = ["type": type, "action": "import", "paths": files.map(\.path)]
+            try await session.send("command", params)
+            #expect(store.showingError?.contains("导入失败") == true)
+            #expect(store.alert?.parts.first?.key == (type == "look" ? "studio.lutImport" : "studio.importPresetError"))
+            if type == "look" { #expect(store.alert?.parts.last?.key == "studio.lutSample") }
+            #expect(type == "look" ? store.customColorLooks.isEmpty : store.customDevelopmentPresets.isEmpty)
+            store.showingError = nil
+            try writeValid(files[1])
+            try await session.send("command", params)
+            #expect(type == "look" ? store.customColorLooks.count == 2 : store.customDevelopmentPresets.count == 2)
+        }
+    }
+
+    @Test func backupAndRecoveredWrites() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        let manager = FileManager.default
+        let catalog = store.storage.library
+        let queue = store.storage.exportQueue
+        for path in [catalog, queue] {
+            if manager.fileExists(atPath: path.path) { try manager.removeItem(at: path) }
+            try manager.createDirectory(at: path, withIntermediateDirectories: false)
+        }
+        store.exportRecipe = .archivalTIFF
+        store.setRating(4)
+        #expect(store.terminationPrompt()?.kind == .quitWithoutSaving)
+        #expect(session.bridge.snapshot().protection == .saveFailed)
+        try manager.removeItem(at: catalog)
+        store.setRating(5)
+        #expect(!store.flushPendingSave())
+        #expect(session.bridge.snapshot().protection == .saveFailed)
+        try manager.removeItem(at: queue)
+        #expect(store.flushPendingSave())
+        #expect(session.bridge.snapshot().protection == nil)
+        for _ in 0..<100 where store.backupStatus.date == nil { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(session.bridge.snapshot().backupDate != nil)
+        #expect(session.bridge.snapshot().recoveryBackupDate == nil)
+    }
+}
+
+extension BridgeTests {
+    @Test(arguments: [0, 1, 2])
+    func sensorTemplateOnLegacyBatch(primary: Int) async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        try await session.send("state")
+        let store = session.bridge.store
+        let assets = try ["sensor", "6-legacy", "8-legacy"].map { name in
+            let url = session.root.appendingPathComponent(name + ".dng")
+            try Data([1]).write(to: url)
+            return FilmAsset(url: url, rawSourceOrientation: name == "sensor" ? .sensor : nil)
+        }
+        let frames = [
+            FilmStripFrame(index: 1, crop: .init(x: 0.1, y: 0.2, width: 0.2, height: 0.5), confidence: 1),
+            FilmStripFrame(index: 2, crop: .init(x: 0.5, y: 0.1, width: 0.35, height: 0.7), confidence: 1)
+        ]
+        let template = FilmStripTemplate(name: "Sensor", axis: .horizontal, frames: frames, rawCoordinates: .sensor)
+        store.customFilmStripTemplates = [template]
+        store.rolls = [FilmRoll(name: "Mixed", assets: assets)]
+        await store.selectSection(.allPhotos)
+        await store.selectAsset(assets[primary].id)
+        store.selectAllVisible()
+        try await session.send("command", ["type": "analyzeStrip"])
+        for _ in 0..<200 where store.filmStripSplitDraft == nil { try await Task.sleep(for: .milliseconds(10)) }
+        let state = session.bridge.snapshot()
+        let revision = try #require(state.stripRevision)
+        let draft = try #require(store.filmStripSplitDraft)
+        #expect(draft.rawCoordinates.count == 3)
+        try await session.send("command", ["type": "editStrip", "revision": revision, "templateID": template.id.uuidString])
+        let preview = try #require(session.bridge.snapshot().stripLayout)
+        #expect(preview.templateID == template.id)
+        #expect(preview.frames == template.frames(for: primary == 0 ? .sensor : .sensorRotated180))
+        try await session.send("command", ["type": "split", "revision": revision])
+        for (i, asset) in assets.enumerated() {
+            let children = store.rolls[0].assets.filter { $0.sourceAssetID == asset.id }
+            let expected = template.frames(for: i == 0 ? .sensor : .sensorRotated180)
+            #expect(children.compactMap(\.sourceCrop) == expected.map(\.crop))
+            #expect(children.compactMap(\.sourceFrameIndex) == [1, 2])
+        }
+    }
+}
+
+extension BridgeTests {
+    @Test func renderRevisionTracksSourceAndLUTWithoutCatalogReplacement() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        await store.awaitPreview()
+        let file = session.root.appendingPathComponent("test.cube")
+        let cube = "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n"
+        try Data(cube.utf8).write(to: file)
+        store.importColorLooks(from: [file])
+        await store.awaitPreview()
+        let before = session.bridge.snapshot()
+        store.customColorLooks.removeAll()
+        let missing = session.bridge.snapshot()
+        let key = id.uuidString
+        let change = try #require(missing.delta(from: before))
+        #expect(change.replacements.isEmpty)
+        #expect(change.state.renderRevisions[key] != before.renderRevisions[key])
+        let url = try #require(store.selectedAsset?.url)
+        try Data([2, 3]).write(to: url)
+        store.refreshSourceAvailability()
+        let updated = session.bridge.snapshot()
+        #expect(updated.renderRevisions[key] != missing.renderRevisions[key])
+        #expect(updated.delta(from: missing)?.state.renderRevisions[key] == updated.renderRevisions[key])
+        store.setRating(3)
+        #expect(session.bridge.snapshot().renderRevisions == updated.renderRevisions)
+        let rpc = UUID()
+        try await session.send("preview", ["assetID": key, "purpose": "detail", "revision": 1,
+            "maxDimension": 96, "original": false, "renderRevision": try #require(before.renderRevisions[key])], id: rpc)
+        for _ in 0..<50 where !session.messages.contains(where: { $0["id"] as? String == rpc.uuidString }) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let message = session.messages.first { $0["id"] as? String == rpc.uuidString }
+        #expect((message?["error"] as? [String: Any])?["code"] as? String == "cancelled")
+        #expect(session.frames.isEmpty)
     }
 }

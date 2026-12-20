@@ -1,4 +1,5 @@
 export interface HostMethods {
+  'host.theme': [{}, HostEvents['host.themeChanged']]
   'host.setTheme': [{ mode: string }, unknown]
   'host.pick': [{ kind: 'import' | 'folder' | 'flat' | 'preset' | 'savePreset' | 'cube' }, string[]]
   'host.reveal': [{ url: string }, void]
@@ -19,5 +20,7 @@ export interface HostEvents {
   'host.filesDropped': { paths: string[] }
   'host.openRequested': { paths: string[] }
   'host.closeRequested': {}
+  'ui.browserReady': {}
   'ui.ready': {}
+  'ui.releasePixels': { bufferId: string }
 }

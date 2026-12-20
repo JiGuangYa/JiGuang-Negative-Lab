@@ -5,12 +5,18 @@ import JNLStudio
 import JNLStudioBridge
 import JNLWindowsImage
 
-/// The shared store forwards localizedDescription in both the selection
-/// failure and the request error. Resolve the key in the web catalog, where
-/// the selected language is known. Windows file names cannot contain '|'.
-private struct SourceFailure: LocalizedError {
+/// Preserve the existing on-disk queue diagnostic while new alerts carry
+/// structured arguments, including the decoder's unmodified detail.
+private struct SourceFailure: StudioMessageError {
     let url: URL
     let underlying: Error
+
+    var notice: StudioMessage {
+        if underlying as? WindowsImageDecoderError == .imageTooLarge {
+            return StudioMessage("source.tooLarge", "%@", url.lastPathComponent)
+        }
+        return StudioMessage("source.decode", "%@ %@", url.lastPathComponent, underlying.localizedDescription)
+    }
 
     var errorDescription: String? {
         if underlying as? WindowsImageDecoderError == .imageTooLarge {
@@ -30,6 +36,10 @@ package struct WindowsScanDecoder: ScanHeaderReader {
     }
 
     package func decode(_ url: URL, orientation: RAWSourceOrientation?, maxDimension: Int?) throws -> DecodedScan {
+        // Exercise the first remembered preview before the web workspace is ready.
+        let env = ProcessInfo.processInfo.environment
+        if env["JNL_E2E"] == "1", env["JNL_DEFAULTS_SUITE"] != nil, env["JNL_E2E_PROVIDER"] == "slowDecode",
+           maxDimension != 240 { Thread.sleep(forTimeInterval: 63) }
         // Saved assets pass their own orientation: nil keeps a legacy RAW's
         // double orientation, new imports carry .sensor.
         do {

@@ -44,6 +44,9 @@ var targets: [Target] = [
     )
 ]
 
+targets.append(.target(name: "JNLWindowsBridge", path: "Sources/JNLWindowsApp/Bridge"))
+targets.append(.testTarget(name: "JNLWindowsBridgeTests", dependencies: ["JNLWindowsBridge"]))
+
 var updateDependencies: [Target.Dependency] = ["JNLStudio", "CMonocypher"]
 targets.append(.target(name: "CMonocypher", path: "Vendor/Monocypher", exclude: ["LICENCE.md"]))
 
@@ -125,8 +128,6 @@ targets.append(
         ]
     )
 )
-targets.append(.target(name: "JNLWindowsBridge", path: "Sources/JNLWindowsApp/Bridge"))
-targets.append(.testTarget(name: "JNLWindowsBridgeTests", dependencies: ["JNLWindowsBridge"]))
 targets.append(
     .executableTarget(
         name: "JNLWindowsApp",

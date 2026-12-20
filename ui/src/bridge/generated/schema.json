@@ -9,6 +9,14 @@
         "$ref": "#/$defs/Hello"
       }
     },
+    "studio.photoMenu": {
+      "params": {
+        "$ref": "#/$defs/PhotoTarget"
+      },
+      "result": {
+        "$ref": "#/$defs/PhotoMenu"
+      }
+    },
     "studio.state": {
       "params": {
         "type": "object"
@@ -68,6 +76,9 @@
     "studio.progress": {
       "$ref": "#/$defs/Progress"
     },
+    "studio.startup": {
+      "$ref": "#/$defs/StartupProgress"
+    },
     "studio.notice": {
       "$ref": "#/$defs/Notice"
     },
@@ -79,6 +90,56 @@
     }
   },
   "$defs": {
+    "PhotoCommand": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "action"
+      ]
+    },
+    "CropCommand": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "aspect": {
+          "$ref": "#/$defs/CropAspectPreset"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "CropAspectPreset": {
+      "enum": [
+        "original",
+        "ratio3x2",
+        "ratio4x3",
+        "ratio5x4",
+        "square",
+        "ratio16x9",
+        "ratio6x7",
+        "free"
+      ]
+    },
+    "PrepareExportCommand": {
+      "type": "object",
+      "properties": {
+        "rollID": {
+          "type": "string"
+        }
+      },
+      "required": []
+    },
     "SelectCommand": {
       "type": "object",
       "properties": {
@@ -624,18 +685,6 @@
         "rect"
       ]
     },
-    "CropAspectPreset": {
-      "enum": [
-        "original",
-        "ratio3x2",
-        "ratio4x3",
-        "ratio5x4",
-        "square",
-        "ratio16x9",
-        "ratio6x7",
-        "free"
-      ]
-    },
     "CropOrientation": {
       "enum": [
         "landscape",
@@ -953,8 +1002,14 @@
         "name": {
           "type": "string"
         },
-        "layout": {
-          "$ref": "#/$defs/Layout"
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "revision": {
+          "type": "integer"
         }
       },
       "required": [
@@ -972,72 +1027,18 @@
         "update"
       ]
     },
-    "Layout": {
-      "type": "object",
-      "properties": {
-        "axis": {
-          "$ref": "#/$defs/FilmStripAxis"
-        },
-        "frames": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/FilmStripFrame"
-          }
-        }
-      },
-      "required": [
-        "axis",
-        "frames"
-      ]
-    },
-    "FilmStripAxis": {
-      "enum": [
-        "horizontal",
-        "vertical"
-      ]
-    },
-    "FilmStripFrame": {
-      "type": "object",
-      "properties": {
-        "index": {
-          "type": "integer"
-        },
-        "crop": {
-          "$ref": "#/$defs/NormalizedRect"
-        },
-        "confidence": {
-          "type": "number"
-        }
-      },
-      "required": [
-        "index",
-        "crop",
-        "confidence"
-      ]
-    },
     "SplitCommand": {
       "type": "object",
       "properties": {
-        "frames": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/FilmStripFrame"
-          }
+        "revision": {
+          "type": "integer"
         },
-        "ids": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "axis": {
-          "$ref": "#/$defs/FilmStripAxis"
+        "cancel": {
+          "type": "boolean"
         }
       },
       "required": [
-        "frames",
-        "ids",
-        "axis"
+        "revision"
       ]
     },
     "PreferencesCommand": {
@@ -1210,8 +1211,139 @@
         "readonly"
       ]
     },
+    "EditStripCommand": {
+      "type": "object",
+      "properties": {
+        "revision": {
+          "type": "integer"
+        },
+        "templateID": {
+          "type": "string"
+        },
+        "automatic": {
+          "type": "boolean"
+        },
+        "axis": {
+          "$ref": "#/$defs/FilmStripAxis"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "leading": {
+          "type": "number"
+        },
+        "trailing": {
+          "type": "number"
+        },
+        "gap": {
+          "type": "number"
+        },
+        "cross": {
+          "type": "number"
+        },
+        "edge": {
+          "$ref": "#/$defs/FilmStripFrameEdge"
+        },
+        "frame": {
+          "type": "integer"
+        },
+        "position": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "revision"
+      ]
+    },
+    "FilmStripAxis": {
+      "enum": [
+        "horizontal",
+        "vertical"
+      ]
+    },
+    "FilmStripFrameEdge": {
+      "enum": [
+        "left",
+        "top",
+        "right",
+        "bottom"
+      ]
+    },
     "StudioCommand": {
       "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "photo"
+            },
+            "id": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "crop"
+            },
+            "id": {
+              "type": "string"
+            },
+            "aspect": {
+              "$ref": "#/$defs/CropAspectPreset"
+            }
+          },
+          "required": [
+            "type",
+            "id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "resetGeometry"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "prepareExport"
+            },
+            "rollID": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "cancelExport"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
         {
           "type": "object",
           "properties": {
@@ -1700,8 +1832,14 @@
             "name": {
               "type": "string"
             },
-            "layout": {
-              "$ref": "#/$defs/Layout"
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "revision": {
+              "type": "integer"
             }
           },
           "required": [
@@ -1724,8 +1862,14 @@
             "name": {
               "type": "string"
             },
-            "layout": {
-              "$ref": "#/$defs/Layout"
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "revision": {
+              "type": "integer"
             }
           },
           "required": [
@@ -1748,8 +1892,14 @@
             "name": {
               "type": "string"
             },
-            "layout": {
-              "$ref": "#/$defs/Layout"
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "revision": {
+              "type": "integer"
             }
           },
           "required": [
@@ -1763,27 +1913,16 @@
             "type": {
               "const": "split"
             },
-            "frames": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/FilmStripFrame"
-              }
+            "revision": {
+              "type": "integer"
             },
-            "ids": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "axis": {
-              "$ref": "#/$defs/FilmStripAxis"
+            "cancel": {
+              "type": "boolean"
             }
           },
           "required": [
             "type",
-            "frames",
-            "ids",
-            "axis"
+            "revision"
           ]
         },
         {
@@ -1870,6 +2009,54 @@
           "required": [
             "type"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "editStrip"
+            },
+            "revision": {
+              "type": "integer"
+            },
+            "templateID": {
+              "type": "string"
+            },
+            "automatic": {
+              "type": "boolean"
+            },
+            "axis": {
+              "$ref": "#/$defs/FilmStripAxis"
+            },
+            "count": {
+              "type": "integer"
+            },
+            "leading": {
+              "type": "number"
+            },
+            "trailing": {
+              "type": "number"
+            },
+            "gap": {
+              "type": "number"
+            },
+            "cross": {
+              "type": "number"
+            },
+            "edge": {
+              "$ref": "#/$defs/FilmStripFrameEdge"
+            },
+            "frame": {
+              "type": "integer"
+            },
+            "position": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "revision"
+          ]
         }
       ]
     },
@@ -1919,6 +2106,31 @@
         "pixelURL"
       ]
     },
+    "PhotoTarget": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "PhotoMenu": {
+      "type": "object",
+      "properties": {
+        "commands": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "commands"
+      ]
+    },
     "StudioState": {
       "type": "object",
       "properties": {
@@ -1961,6 +2173,9 @@
         "stripReady": {
           "type": "string"
         },
+        "stripLayout": {
+          "$ref": "#/$defs/StripLayout"
+        },
         "stripAnalyses": {
           "type": "object",
           "additionalProperties": {
@@ -1983,6 +2198,12 @@
           "type": "object",
           "additionalProperties": {
             "type": "string"
+          }
+        },
+        "renderRevisions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
           }
         },
         "metadata": {
@@ -2066,6 +2287,12 @@
         "adjustmentClipboard": {
           "$ref": "#/$defs/AdjustmentClipboard"
         },
+        "exportDraftIDs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "exportRecipe": {
           "$ref": "#/$defs/ExportRecipe"
         },
@@ -2086,6 +2313,9 @@
         },
         "libraryFolderURL": {
           "type": "string"
+        },
+        "recoveryBackupDate": {
+          "type": "number"
         },
         "backupDate": {
           "type": "number"
@@ -2126,6 +2356,7 @@
         "rolls",
         "missingOriginals",
         "degraded",
+        "renderRevisions",
         "metadata",
         "selectedAssetIDs",
         "selectedSection",
@@ -2219,6 +2450,86 @@
         "automatic",
         "neutralHighlight",
         "limited"
+      ]
+    },
+    "StripLayout": {
+      "type": "object",
+      "properties": {
+        "axis": {
+          "$ref": "#/$defs/FilmStripAxis"
+        },
+        "frames": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FilmStripFrame"
+          }
+        },
+        "templateID": {
+          "type": "string"
+        },
+        "orientationWarning": {
+          "type": "boolean"
+        },
+        "automatic": {
+          "type": "boolean"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "leading": {
+          "type": "number"
+        },
+        "trailing": {
+          "type": "number"
+        },
+        "cross": {
+          "type": "number"
+        },
+        "gap": {
+          "type": "number"
+        },
+        "targetCount": {
+          "type": "integer"
+        },
+        "replacing": {
+          "type": "integer"
+        },
+        "canCommit": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "axis",
+        "frames",
+        "orientationWarning",
+        "automatic",
+        "count",
+        "leading",
+        "trailing",
+        "cross",
+        "gap",
+        "targetCount",
+        "replacing",
+        "canCommit"
+      ]
+    },
+    "FilmStripFrame": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer"
+        },
+        "crop": {
+          "$ref": "#/$defs/NormalizedRect"
+        },
+        "confidence": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "index",
+        "crop",
+        "confidence"
       ]
     },
     "FilmStripSegmentation": {
@@ -3187,6 +3498,9 @@
         "assetID": {
           "type": "string"
         },
+        "renderRevision": {
+          "type": "integer"
+        },
         "purpose": {
           "type": "string"
         },
@@ -3211,6 +3525,7 @@
       },
       "required": [
         "assetID",
+        "renderRevision",
         "purpose",
         "revision",
         "maxDimension",
@@ -3305,15 +3620,66 @@
         "revision"
       ]
     },
+    "StartupProgress": {
+      "type": "object",
+      "properties": {
+        "phase": {
+          "$ref": "#/$defs/StartupPhase"
+        },
+        "current": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "phase"
+      ]
+    },
+    "StartupPhase": {
+      "enum": [
+        "library",
+        "preview",
+        "migration"
+      ]
+    },
     "Notice": {
       "type": "object",
       "properties": {
         "message": {
-          "type": "string"
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
         }
       },
       "required": [
         "message"
+      ]
+    },
+    "StudioPhrase": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "arguments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "argumentKeys": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "key",
+        "arguments"
       ]
     },
     "Prompt": {
@@ -3323,19 +3689,34 @@
           "type": "string"
         },
         "title": {
-          "type": "string"
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
         },
         "message": {
-          "type": "string"
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
         },
         "accept": {
-          "type": "string"
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
         },
         "cancel": {
-          "type": "string"
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
         },
         "initialText": {
-          "type": "string"
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
         },
         "warning": {
           "type": "boolean"
@@ -3358,6 +3739,12 @@
         },
         "message": {
           "type": "string"
+        },
+        "details": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
         }
       },
       "required": [

@@ -45,10 +45,10 @@ package extension LibraryStore {
             platform.prompt(.init(
                 kind: .replaceStrip,
                 title: sources.count > 1
-                ? "重新分割所选 \(sources.count) 张长条？"
-                : "重新分割“\(asset.filename)”？",
-                message: "现有 \(existingCount) 个虚拟画格会在确认新结果时被替换，链接的原片文件不会修改。",
-                accept: "继续分割",
+                ? StudioMessage("studio.splitMany", "重新分割所选 %@ 张长条？", sources.count)
+                : StudioMessage("studio.splitAgain", "重新分割“%@”？", asset.filename),
+                message: StudioMessage("studio.replaceText", "现有 %@ 个虚拟画格会在确认新结果时被替换，链接的原片文件不会修改。", existingCount),
+                accept: StudioMessage("studio.continue", "继续分割"),
                 warning: true
             )) { [weak self] answer in
                 guard let self, answer != nil, !isAnalyzingFilmStrip, !isBatchRunning,
@@ -63,7 +63,7 @@ package extension LibraryStore {
     private func analyzeStrip(_ asset: FilmAsset, sources: [FilmAsset], existingCount: Int) {
         let sourceIDs = sources.map(\.id)
         isAnalyzingFilmStrip = true
-        statusMessage = "正在识别长条底片画格…"
+        statusNotice = StudioMessage("studio.analyzingStrip", "正在识别长条底片画格…")
         Task { [weak self] in
             guard let self else { return }
             defer { isAnalyzingFilmStrip = false }
@@ -84,20 +84,20 @@ package extension LibraryStore {
                     rawCoordinates: analyzed.rawCoordinates,
                     replacingFrameCount: existingCount
                 )
-                let scope = sources.count > 1 ? "，将应用到 \(sources.count) 张长条" : ""
-                statusMessage = analyzed.segmentation.hasUsableFrames
-                    ? "自动识别到 \(analyzed.segmentation.frames.count) 个画格\(scope)"
-                    : "未找到稳定间隔，请手动设置画格\(scope)"
+                let scope = sources.count > 1 ? StudioMessage("studio.stripScope", "，将应用到 %@ 张长条", sources.count) : .empty
+                statusNotice = analyzed.segmentation.hasUsableFrames
+                    ? StudioMessage("studio.frames", "自动识别到 %@ 个画格", analyzed.segmentation.frames.count) + scope
+                    : StudioMessage("studio.manual", "未找到稳定间隔，请手动设置画格") + scope
             } catch {
-                showingError = error.localizedDescription
-                statusMessage = "长条底片识别失败"
+                alert = .failure(error)
+                statusNotice = StudioMessage("studio.stripFailure", "长条底片识别失败")
             }
         }
     }
 
     func cancelFilmStripSplit() {
         filmStripSplitDraft = nil
-        statusMessage = "已取消分割"
+        statusNotice = StudioMessage("studio.cancelStrip", "已取消分割")
     }
 
     func commitFilmStripFrames(
@@ -117,7 +117,7 @@ package extension LibraryStore {
             sources.count == uniqueSourceIDs.count,
             sources.allSatisfy({ !$0.isVirtualFrame && !isSourceMissing($0) })
         else {
-            showingError = "分割结果无效，请检查画格数量与边界。"
+            alert = StudioMessage("studio.invalidStrip", "分割结果无效，请检查画格数量与边界。")
             return
         }
 
@@ -183,13 +183,13 @@ package extension LibraryStore {
         selectedSection = affectedRollIDs.count == 1 ? .roll : .allPhotos
         let hidden = (libraryFilter.isActive || !searchText.isEmpty)
             && !childIDs.isSubset(of: Set(filteredAssets.map(\.id)))
-        var notice = ""
+        var notice = StudioMessage.empty
         if hidden {
             let filter = libraryFilter.revealing(createdChildren)
-            let cleared = searchText.isEmpty ? "筛选" : filter == libraryFilter ? "搜索" : "搜索和筛选"
+            notice = searchText.isEmpty ? StudioMessage("studio.filters", "已清除筛选以显示新画格。")
+                : filter == libraryFilter ? StudioMessage("studio.search", "已清除搜索以显示新画格。") : StudioMessage("studio.filtersSearch", "已清除搜索和筛选以显示新画格。")
             searchText = ""
             libraryFilter = filter
-            notice = "已清除\(cleared)以显示新画格。"
         }
         selectedAssetID = createdChildren.first?.id
         selectedAssetIDs = childIDs
@@ -199,10 +199,10 @@ package extension LibraryStore {
         isShowingOriginal = false
         saveLibrary()
         let summary = uniqueSourceIDs.count > 1
-            ? "已将 \(uniqueSourceIDs.count) 张长条创建为 \(createdChildren.count) 个无损画格"
-            : "已创建 \(createdChildren.count) 个无损虚拟画格"
+            ? StudioMessage("studio.strips", "已将 %@ 张长条创建为 %@ 个无损画格", uniqueSourceIDs.count, createdChildren.count)
+            : StudioMessage("studio.virtual", "已创建 %@ 个无损虚拟画格", createdChildren.count)
         let completion = notice + summary
-        statusMessage = completion
+        statusNotice = completion
 
         let primaryID = selectedAssetID
         Task { [weak self] in
@@ -210,7 +210,7 @@ package extension LibraryStore {
             await loadThumbnails(beforePreview: true)
             guard selectedAssetID == primaryID else { return }
             await renderSelectedPreview()
-            if selectedAssetID == primaryID && selectedAssetIDs == childIDs { statusMessage = completion }
+            if selectedAssetID == primaryID && selectedAssetIDs == childIDs { statusNotice = completion }
         }
     }
 
@@ -221,15 +221,15 @@ package extension LibraryStore {
     ) {
         guard canEditSideFile(.templates) else { return }
         guard FilmStripLayout.isUsable(frames, axis: axis) else {
-            showingError = "当前分帧边界无效，无法存储为模板。"
+            alert = StudioMessage("studio.invalidLayout", "当前分帧边界无效，无法存储为模板。")
             return
         }
 
         platform.prompt(.init(
             kind: .saveTemplate,
-            title: "存储当前分帧模板",
-            message: "模板保存所有已微调边界，可快速应用到同一翻拍机位的其他长条。",
-            accept: "存储",
+            title: StudioMessage("studio.saveTemplate", "存储当前分帧模板"),
+            message: StudioMessage("studio.templateText", "模板保存所有已微调边界，可快速应用到同一翻拍机位的其他长条。"),
+            accept: StudioMessage("studio.save", "存储"),
             initialText: suggestedFilmStripTemplateName(frameCount: frames.count)
         )) { [weak self] input in
             guard let self, let input else { return }
@@ -240,10 +240,10 @@ package extension LibraryStore {
                     axis: axis,
                     frames: frames
                 ) else { return }
-                statusMessage = "已存储分帧模板“\(template.name)”"
+                statusNotice = StudioMessage("studio.savedLayout", "已存储分帧模板“%@”", template.name)
                 onSave(template)
             } catch {
-                showingError = error.localizedDescription
+                alert = .failure(error)
                 return
             }
         }
@@ -254,9 +254,9 @@ package extension LibraryStore {
         guard let template = customFilmStripTemplates.first(where: { $0.id == id }) else { return }
         platform.prompt(.init(
             kind: .deleteTemplate,
-            title: "删除分帧模板“\(template.name)”？",
-            message: "已使用该模板创建的虚拟画格不会改变。",
-            accept: "删除模板",
+            title: StudioMessage("studio.removeTemplate", "删除分帧模板“%@”？", template.name),
+            message: StudioMessage("studio.removeTemplateText", "已使用该模板创建的虚拟画格不会改变。"),
+            accept: StudioMessage("studio.deleteTemplate", "删除模板"),
             warning: true
         )) { [weak self] input in
             guard let self, input != nil else { return }
@@ -270,7 +270,7 @@ package extension LibraryStore {
               let template = customFilmStripTemplates.first(where: { $0.id == id }) else { return }
         let staged = (pendingTemplates ?? customFilmStripTemplates).filter { $0.id != id }
         guard saveFilmStripTemplates(staged) else { return }
-        statusMessage = "已删除分帧模板“\(template.name)”"
+        statusNotice = StudioMessage("studio.removedLayout", "已删除分帧模板“%@”", template.name)
     }
 
     @discardableResult
@@ -318,34 +318,36 @@ package extension LibraryStore {
         guard libraryLockMessage == nil else { return .rejected }
         // Preserve quit-time retry without advertising a template that is not on disk.
         pendingTemplates = staged
-        if let showingError { reportSideFileFailure(showingError + " 下次保存或退出时会重试。") }
+        if let alert { reportSideFileFailure(alert + StudioMessage("studio.retry", " 下次保存或退出时会重试。")) }
         unwrittenSideFiles.insert(.templates)
         return .pending(template.id)
     }
 
-    private func suggestedFilmStripTemplateName(frameCount: Int) -> String {
+    private func suggestedFilmStripTemplateName(frameCount: Int) -> StudioMessage {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd HHmm"
-        return "我的 \(frameCount) 格布局 \(formatter.string(from: .now))"
+        return StudioMessage("studio.suggestTemplate", "我的 %@ 格布局 %@", frameCount, formatter.string(from: .now))
     }
 }
 
-package enum FilmStripTemplateStoreError: LocalizedError {
+package enum FilmStripTemplateStoreError: StudioMessageError {
     case emptyName
     case reservedName(String)
     case invalidLayout
     case unsupportedSchema(Int)
 
-    package var errorDescription: String? {
+    package var errorDescription: String? { notice.text }
+
+    package var notice: StudioMessage {
         switch self {
         case .emptyName:
-            "分帧模板名称不能为空。"
+            StudioMessage("studio.emptyLayout", "分帧模板名称不能为空。")
         case let .reservedName(name):
-            "“\(name)”是内置分帧模板名称，请换一个名称。"
+            StudioMessage("studio.reservedLayout", "“%@”是内置分帧模板名称，请换一个名称。", name)
         case .invalidLayout:
-            "分帧边界重叠或过小，无法存储为模板。"
+            StudioMessage("studio.badLayout", "分帧边界重叠或过小，无法存储为模板。")
         case let .unsupportedSchema(version):
-            "分帧模板文件版本 \(version) 新于当前 JNL，请先升级软件。"
+            StudioMessage("studio.layoutVersion", "分帧模板文件版本 %@ 新于当前 JNL，请先升级软件。", version)
         }
     }
 }

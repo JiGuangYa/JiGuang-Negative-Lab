@@ -203,7 +203,13 @@ int32_t jnl_taskbar(int32_t state, int32_t percent, int32_t count) {
 }
 
 void refresh_taskbar(void) {
-    if (savedState || savedCount) jnl_taskbar(savedState, savedPercent, savedCount);
+    if (!savedState && !savedCount) return;
+    HRESULT hr = jnl_taskbar(savedState, savedPercent, savedCount);
+    if (FAILED(hr)) {
+        WCHAR detail[80];
+        swprintf(detail, ARRAYSIZE(detail), L"host.badge (HRESULT 0x%08lX)", (unsigned long)hr);
+        shell.notify(shell.context, "shellError", detail, NULL);
+    }
 }
 
 int32_t jnl_version(WCHAR **version) {

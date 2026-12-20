@@ -12,7 +12,7 @@ package extension LibraryStore {
             asset.isEdited = true
         }
         syncActiveDevelopmentPreset()
-        refreshEditedSelection(message: clockwise ? "已顺时针旋转" : "已逆时针旋转")
+        refreshEditedSelection(message: clockwise ? StudioMessage("studio.clockwise", "已顺时针旋转") : StudioMessage("studio.counterclockwise", "已逆时针旋转"))
     }
 
     func flipSelectionHorizontally() {
@@ -23,7 +23,7 @@ package extension LibraryStore {
             asset.isEdited = true
         }
         syncActiveDevelopmentPreset()
-        refreshEditedSelection(message: "已水平翻转")
+        refreshEditedSelection(message: StudioMessage("studio.flipped", "已水平翻转"))
     }
 
     private func updateSelectedAssets(_ mutation: (inout FilmAsset) -> Void) {
@@ -53,7 +53,7 @@ package extension LibraryStore {
         refreshPreviewIfGeometryStale()
         selectedLocalAdjustmentID = nil
         spatialEditingMode = .straightenLine
-        statusMessage = "沿地平线或垂直边缘拖一条线，松开即拉直"
+        statusNotice = StudioMessage("studio.straighten", "沿地平线或垂直边缘拖一条线，松开即拉直")
     }
 
     /// Applies the angle that makes the drawn line level (or plumb). `dx`/`dy`
@@ -64,7 +64,7 @@ package extension LibraryStore {
         // The line was drawn on the preview as rendered; correct relative to
         // that, never to a stored angle that is not yet on screen.
         guard !renderedPreviewGeometry.isOriginal else {
-            statusMessage = "预览尚未更新，请再画一次"
+            statusNotice = StudioMessage("studio.previewChanged", "预览尚未更新，请再画一次")
             return
         }
         guard hypot(dx, dy) >= 12,
@@ -74,11 +74,12 @@ package extension LibraryStore {
                 dy: dy
               )
         else {
-            statusMessage = "线段太短，未拉直"
+            statusNotice = StudioMessage("studio.short", "线段太短，未拉直")
             return
         }
         setStraighten(degrees)
-        statusMessage = String(format: "已拉直 %+.1f°", (degrees * 10).rounded() / 10)
+        let angle = String(format: "%+.1f", (degrees * 10).rounded() / 10)
+        statusNotice = StudioMessage("studio.straightened", "已拉直 %@°", angle)
     }
 }
 
@@ -153,6 +154,6 @@ package extension LibraryStore {
             asset.isEdited = true
         }
         schedulePreviewRender()
-        statusMessage = "已清除拉直与梯形校正"
+        statusNotice = StudioMessage("studio.geometry", "已清除拉直与梯形校正")
     }
 }

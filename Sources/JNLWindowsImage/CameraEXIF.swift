@@ -1,6 +1,7 @@
 import CJNLWindowsImage
 import Foundation
 import JNLStudio
+import JNLCore
 
 /// CIContext's JPEG writer carries capture EXIF forward independently
 /// of the recipe's catalog XMP switch. Rebuild the two directories so
@@ -36,7 +37,7 @@ final class CameraEXIF {
     ]
     private var capture: [UInt16: Field] = [
         36864: .undefined(Data("0221".utf8)), 37121: .undefined(Data([1, 2, 3, 0])),
-        40960: .undefined(Data("0100".utf8)), 40961: .short(1), 41990: .short(0)
+        40960: .undefined(Data("0100".utf8)), 41990: .short(0)
     ]
 
     private func add(_ field: Field, tag: UInt16, exif: Bool) {
@@ -53,8 +54,8 @@ final class CameraEXIF {
         // offset-bearing subdirectories, GPS or private camera blobs.
         switch tag {
         case 33434, 33437, 34850, 34855, 34864...34869, 36864, 36867, 36868, 36880...36882,
-             37121, 37122, 37377...37386, 37396, 37520...37522, 37888...37893, 40960, 40961,
-             40962, 40963, 41483, 41484, 41486...41488, 41492, 41493, 41495, 41728, 41729,
+             37121, 37122, 37377...37386, 37396, 37520...37522, 37888...37893, 40960,
+             41483, 41484, 41486...41488, 41492, 41493, 41495, 41728, 41729,
              41985...41994, 41996, 42016, 42032...42037, 42240:
             capture[tag] = field
         default: break
@@ -90,13 +91,17 @@ final class CameraEXIF {
         }
     }
 
-    func segment(width: Int, height: Int, catalog: ExportMetadata?, version: String?) -> Data {
+    func segment(width: Int, height: Int, colorSpace: ExportColorSpace, catalog: ExportMetadata?, version: String?) -> Data {
         if let catalog {
             image[305] = .text("JiGuang Negative Lab" + (version.map { " \($0)" } ?? ""))
             if !catalog.summary.isEmpty { image[270] = .text(catalog.summary) }
         }
-        capture[40962] = capture[40962] ?? .long(UInt32(width))
-        capture[40963] = capture[40963] ?? .long(UInt32(height))
+        // Orientation is baked into the raster. For non-sRGB output the
+        // embedded ICC profile describes the primaries and transfer curve.
+        image[274] = .short(1)
+        capture[40961] = .short(colorSpace == .sRGB ? 1 : 0xffff)
+        capture[40962] = .long(UInt32(width))
+        capture[40963] = .long(UInt32(height))
         let second = 8 + 6 + 12 * (image.count + 1)
         image[34665] = .long(UInt32(second))
         let start = second + 6 + 12 * capture.count

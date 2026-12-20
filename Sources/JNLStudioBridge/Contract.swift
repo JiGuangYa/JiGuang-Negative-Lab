@@ -6,6 +6,7 @@ package let bridgeVersion = 1
 
 enum Method: String, Codable {
     case hello = "studio.hello"
+    case photoMenu = "studio.photoMenu"
     case state = "studio.state"
     case command = "studio.command"
     case preview = "studio.preview"
@@ -18,6 +19,7 @@ enum Event: String, Codable {
     case delta = "studio.delta"
     case state = "studio.state"
     case progress = "studio.progress"
+    case startup = "studio.startup"
     case notice = "studio.notice"
     case prompt = "studio.prompt"
     case error = "studio.error"
@@ -39,11 +41,11 @@ struct Hello: Codable {
 
 struct Prompt: Codable {
     let id: UUID
-    let title: String
-    let message: String
-    let accept: String
-    let cancel: String
-    let initialText: String?
+    let title: [StudioPhrase]
+    let message: [StudioPhrase]
+    let accept: [StudioPhrase]
+    let cancel: [StudioPhrase]
+    let initialText: [StudioPhrase]?
     let warning: Bool
 }
 
@@ -53,7 +55,7 @@ struct Progress: Codable {
 }
 
 struct Notice: Codable {
-    let message: String
+    let message: [StudioPhrase]
 }
 
 struct Answer: Codable {
@@ -68,7 +70,12 @@ struct Cancel: Codable {
 struct StudioError: Codable, LocalizedError {
     let code: String
     let message: String
+    var details: [StudioPhrase]?
     var errorDescription: String? { message }
+
+    static func localized(_ code: String, _ notice: StudioMessage) -> Self {
+        Self(code: code, message: code, details: notice.parts)
+    }
 
     static let invalid = Self(code: "invalid_params", message: "Invalid or stale Studio request.")
     static let unavailable = Self(code: "not_available", message: "This operation is unavailable.")
@@ -76,6 +83,7 @@ struct StudioError: Codable, LocalizedError {
 
 package struct PixelRequest: Codable, Sendable {
     package let assetID: UUID
+    package let renderRevision: Int
     package let purpose: String
     package let revision: Int
     package let maxDimension: Int
@@ -198,10 +206,12 @@ struct StudioState: Codable {
     let stripRevision: Int?
     let density: [String: DensityStatus]
     let stripReady: UUID?
+    let stripLayout: StripLayout?
     let stripAnalyses: [String: FilmStripSegmentation]
     var rolls: [FilmRoll]
     var missingOriginals: [UUID]
     let degraded: [String: String]
+    var renderRevisions: [String: Int]
     var metadata: [String: ImageMetadata]
     let selectedAssetID: UUID?
     let selectedAssetIDs: [UUID]
@@ -221,12 +231,14 @@ struct StudioState: Codable {
     let canUndo: Bool
     let canRedo: Bool
     let adjustmentClipboard: AdjustmentClipboard?
+    let exportDraftIDs: [UUID]?
     let exportRecipe: ExportRecipe
     let exportDestinationFolder: String
     let exportJobs: [JobSummary]
     let queuePaused: Bool
     let batch: BatchOperationState?
     let libraryFolderURL: URL
+    let recoveryBackupDate: Date?
     let backupDate: Date?
     let protection: Protection?
     let backupWarning: Bool
@@ -245,7 +257,7 @@ struct AssetReplacement: Codable {
 }
 
 /// The small state fields are replaced together, including absent optionals.
-/// Only the four library-sized collections have incremental semantics.
+/// Only the library-sized collections have incremental semantics.
 struct StateDelta: Codable {
     let baseRevision: Int
     let state: StudioState
@@ -255,11 +267,12 @@ struct StateDelta: Codable {
 }
 
 enum CommandName: String, Codable {
+    case photo, crop, resetGeometry, prepareExport, cancelExport
     case select, browse, mark, adjust, aperture, convert, reanalyze, reset, undo, redo
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
-    case export, queue, recover, analyzeStrip
+    case export, queue, recover, analyzeStrip, editStrip
 }
 
 struct CommandHeader: Codable {
@@ -268,6 +281,29 @@ struct CommandHeader: Codable {
 
 enum Selection: String, Codable {
     case single, toggle, range, all
+}
+
+struct PhotoTarget: Codable {
+    let id: UUID
+}
+
+struct PhotoMenu: Codable {
+    let commands: [String]
+}
+
+struct PhotoCommand: Codable {
+    let id: UUID
+    let action: String
+}
+
+struct CropCommand: Codable {
+    let id: UUID
+    /// Omit the preset to toggle orientation.
+    let aspect: CropAspectPreset?
+}
+
+struct PrepareExportCommand: Codable {
+    let rollID: UUID?
 }
 
 struct SelectCommand: Codable {
@@ -370,9 +406,35 @@ struct RollCommand: Codable {
     let value: String?
 }
 
-struct Layout: Codable {
+struct StripLayout: Codable {
     let axis: FilmStripAxis
     let frames: [FilmStripFrame]
+    let templateID: UUID?
+    let orientationWarning: Bool
+    let automatic: Bool
+    let count: Int
+    let leading: Double
+    let trailing: Double
+    let cross: Double
+    let gap: Double
+    let targetCount: Int
+    let replacing: Int
+    let canCommit: Bool
+}
+
+struct EditStripCommand: Codable {
+    let revision: Int
+    let templateID: UUID?
+    let automatic: Bool?
+    let axis: FilmStripAxis?
+    let count: Int?
+    let leading: Double?
+    let trailing: Double?
+    let gap: Double?
+    let cross: Double?
+    let edge: FilmStripFrameEdge?
+    let frame: Int?
+    let position: Double?
 }
 
 enum CatalogAction: String, Codable {
@@ -383,13 +445,13 @@ struct CatalogCommand: Codable {
     let action: CatalogAction
     let id: UUID?
     let name: String?
-    let layout: Layout?
+    let paths: [String]?
+    let revision: Int?
 }
 
 struct SplitCommand: Codable {
-    let frames: [FilmStripFrame]
-    let ids: [UUID]
-    let axis: FilmStripAxis
+    let revision: Int
+    let cancel: Bool?
 }
 
 struct PreferencesCommand: Codable {

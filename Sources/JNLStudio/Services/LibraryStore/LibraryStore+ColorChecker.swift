@@ -35,7 +35,7 @@ package extension LibraryStore {
             colorCheckerCorners = Self.defaultColorCheckerCorners
         }
         spatialEditingMode = .colorChecker
-        statusMessage = "把四个角对准色卡 1、6、24、19 号色块中心，然后点“校准”"
+        statusNotice = StudioMessage("studio.chart", "把四个角对准色卡 1、6、24、19 号色块中心，然后点“校准”")
     }
 
     /// Turns the handle assignment by a quarter, for charts photographed
@@ -56,7 +56,7 @@ package extension LibraryStore {
               !isCalibratingColorChecker else { return }
         let displayCenters = ColorChecker.patchCenters(corners: colorCheckerCorners)
         guard displayCenters.allSatisfy({ (0...1).contains($0.x) && (0...1).contains($0.y) }) else {
-            showingError = "有色块超出了画面，请把四个角都放在画面内对应色块的中心"
+            alert = StudioMessage("studio.chartOutside", "有色块超出了画面，请把四个角都放在画面内对应色块的中心")
             return
         }
         let mapper = previewCoordinateMapper
@@ -66,11 +66,11 @@ package extension LibraryStore {
         guard previewMissingStep == nil, let source = previewAnalysisSource,
               let analysis = filmAnalysis, analysis.densityStatistics != nil,
               analysis.sourceFlatFieldRevision == flatFieldRevision else {
-            showingError = ImagePipelineError.colorCheckerPreviewChanged.localizedDescription
+            alert = .failure(ImagePipelineError.colorCheckerPreviewChanged)
             return
         }
         guard let anchors = colorChartAnchors(for: asset, analysis: analysis) else {
-            showingError = Self.colorCheckerMessage(for: ColorCheckerCalibrationError.invalidSamples)
+            alert = Self.colorCheckerMessage(for: ColorCheckerCalibrationError.invalidSamples)
             return
         }
         let grade = asset.adjustments.gamma
@@ -78,7 +78,7 @@ package extension LibraryStore {
         colorCheckerGeneration &+= 1
         let generation = colorCheckerGeneration
         isCalibratingColorChecker = true
-        statusMessage = "正在读取色卡 24 个色块…"
+        statusNotice = StudioMessage("studio.readingChart", "正在读取色卡 24 个色块…")
         let pipeline = pipeline
         colorCheckerTask = Task { [weak self] in
             do {
@@ -120,8 +120,8 @@ package extension LibraryStore {
                 isCalibratingColorChecker = false
                 guard !(error is CancellationError), !Task.isCancelled, selectedAssetID == asset.id,
                       selectedAsset?.url == asset.url else { return }
-                showingError = Self.colorCheckerMessage(for: error)
-                statusMessage = "色卡校准未应用"
+                alert = Self.colorCheckerMessage(for: error)
+                statusNotice = StudioMessage("studio.noChart", "色卡校准未应用")
             }
         }
     }
@@ -175,11 +175,9 @@ package extension LibraryStore {
         syncActiveDevelopmentPreset()
         saveLibrary()
         schedulePreviewRender()
-        statusMessage = String(
-            format: "色卡校准完成：平均色差 ΔE %.1f → %.1f",
-            result.fit.uncalibratedMeanDeltaE,
-            result.fit.meanDeltaE
-        )
+        let before = String(format: "%.1f", result.fit.uncalibratedMeanDeltaE)
+        let after = String(format: "%.1f", result.fit.meanDeltaE)
+        statusNotice = StudioMessage("studio.calibrated", "色卡校准完成：平均色差 ΔE %@ → %@", before, after)
     }
 
     func setColorChartStrength(_ value: Double) {
@@ -210,7 +208,7 @@ package extension LibraryStore {
         }
         syncActiveDevelopmentPreset()
         schedulePreviewRender()
-        statusMessage = "已清除色卡校准"
+        statusNotice = StudioMessage("studio.removedChart", "已清除色卡校准")
     }
 
     /// Copies only the chart calibration to every frame of the roll; each
@@ -238,23 +236,23 @@ package extension LibraryStore {
         }
         saveLibrary()
         Task { [weak self] in await self?.loadThumbnails() }
-        statusMessage = "已将色卡校准同步到本卷 \(ids.count + 1) 张（同一胶片、灯源与相机）"
+        statusNotice = StudioMessage("studio.syncedChart", "已将色卡校准同步到本卷 %@ 张（同一胶片、灯源与相机）", ids.count + 1)
     }
 
-    static func colorCheckerMessage(for error: Error) -> String {
+    static func colorCheckerMessage(for error: Error) -> StudioMessage {
         switch error as? ColorCheckerCalibrationError {
         case .invalidSamples:
-            return "色块读数无效：请确认照片已去色罩、色卡完整位于画面内"
+            return StudioMessage("studio.chartInvalid", "色块读数无效：请确认照片已去色罩、色卡完整位于画面内")
         case .grayRampReversed:
-            return "白色与黑色色块对调了：请把 19 号角放在白色块、24 号角放在黑色块上"
+            return StudioMessage("studio.chartReversed", "白色与黑色色块对调了：请把 19 号角放在白色块、24 号角放在黑色块上")
         case .grayRampNotMonotonic:
-            return "灰阶色块读数不连续：四个角可能没有对准色块中心，或色卡方向不对（可点旋转按钮）"
+            return StudioMessage("studio.chartRamp", "灰阶色块读数不连续：四个角可能没有对准色块中心，或色卡方向不对（可点旋转按钮）")
         case .insufficientContrast:
-            return "色卡反差太低，无法校准：请检查该帧是否严重过曝或欠曝"
+            return StudioMessage("studio.chartContrast", "色卡反差太低，无法校准：请检查该帧是否严重过曝或欠曝")
         case .poorFit:
-            return "校准没有改善色彩：请检查四个角是否对准、色卡是否被遮挡或反光"
+            return StudioMessage("studio.chartFit", "校准没有改善色彩：请检查四个角是否对准、色卡是否被遮挡或反光")
         case nil:
-            return error.localizedDescription
+            return .failure(error)
         }
     }
 }

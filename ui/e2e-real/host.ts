@@ -67,7 +67,7 @@ export async function run(
   imports: string[][],
   body: (page: Page, pid: number) => Promise<void>,
   files: string[] = [],
-  provider?: 'infrared' | 'updates',
+  provider?: 'infrared' | 'updates' | 'pixelURL' | 'slowDecode',
 ) {
   const port = await freePort()
   const executable = join(
@@ -168,8 +168,18 @@ export async function run(
         await page.evaluate(observe)
       }
     }
-    if (!windows) await page.goto('http://127.0.0.1:4297/?port=' + port)
-    await expect(feature(page, 'workspace.search')).toBeVisible()
+    // Exercise the English presentation with a real Studio on the dev host.
+    if (!windows) await page.goto('http://127.0.0.1:4297/?port=' + port + '&lang=en')
+    if (provider === 'slowDecode') {
+      const phase = page.locator('[role=status][data-phase=preview]')
+      await expect(phase).toBeVisible()
+      await expect(page.getByRole('progressbar')).toBeVisible()
+      if (windows && process.env.JNL_CAPTURE_STARTUP) {
+        const { execFileSync } = await import('node:child_process')
+        execFileSync(join(project, '.build/windows/capture.exe'), [String(child.pid), join(root, 'startup.png')])
+      }
+    }
+    await expect(feature(page, 'workspace.search')).toBeVisible({ timeout: provider === 'slowDecode' ? 80000 : 10000 })
     // The first paint can precede installation of workspace shortcuts.
     // Windows acknowledges ui.ready with host.themeChanged.
     await expect(page.locator('html')).toHaveAttribute('data-mode', /.+/)

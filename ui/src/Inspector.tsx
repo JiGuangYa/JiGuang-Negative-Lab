@@ -27,10 +27,10 @@ import {
   DarkTheme20Regular,
 } from '@fluentui/react-icons'
 import { displayPath } from './design/paths'
-import { language, studioText, t } from './i18n'
+import { language, presetText, t } from './i18n'
 import { ui, useUI, adjust, command, studioPrompt, current, currentRoll, get, type Tab } from './store'
 import { Action } from './Action'
-import { execute, can, mark, pick, rollAction, cropFor } from './commands'
+import { execute, can, mark, pick, rollAction } from './commands'
 import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge } from './design/Controls'
 import { defaults, ranges, frame, ratios, stocks, brushDefault } from './bridge/generated/spec'
 import type {
@@ -193,7 +193,7 @@ export function Presets() {
       value={active ?? ''}
       format={(id) => {
         const item = presets.find((p) => p.id === id)
-        return item?.isBuiltIn ? studioText(item.name) : item?.name ?? t('choose')
+        return item ? presetText(item) : t('choose')
       }}
       change={(id) => {
         if (id) void command({ type: 'preset', action: 'apply', id })
@@ -371,7 +371,7 @@ function Develop({ a }: Photo) {
           </small>
         ) : (
           <small className={s.summary}>
-            {preset?.summary ? studioText(preset.summary) : t('customSettings')}
+            {preset?.summary ? presetText(preset, true) : t('customSettings')}
           </small>
         )}
         <div className="wrap">
@@ -480,7 +480,7 @@ function Color({ a }: Photo) {
           <B
             data-feature="inspector.color.import"
             icon={<ArrowDownload20Regular />}
-            onClick={() => pick('cube', (name) => command({ type: 'look', action: 'import', name }))}
+            onClick={() => pick('cube', (_, paths) => command({ type: 'look', action: 'import', paths }))}
           >
             {t('inspector.color.import')}
           </B>
@@ -579,13 +579,13 @@ function Local({ a }: Photo) {
         {m && (
           <>
             <div className="wrap" data-feature="inspector.local.select">
-              {masks.map((item) => (
+              {masks.map((item, index) => (
                 <B
                   key={item.id}
                   active={m === item}
                   onClick={() => ui({ mask: item.id, tool: 'radialMask' })}
                 >
-                  {/^局部 [0-9]+$/.test(item.name) ? studioText(item.name) : item.name}
+                  {t('studio.maskName', index + 1)}
                 </B>
               ))}
             </div>
@@ -760,7 +760,7 @@ function Dust({ a }: Photo) {
   )
 }
 export function Ratio({ a }: Photo) {
-  const crop = useUI((s) => s.pendingCrop) ?? a.adjustments.crop
+  const crop = a.adjustments.crop
   return (
     <Pick
       data-feature="inspector.frame.ratio"
@@ -768,7 +768,7 @@ export function Ratio({ a }: Photo) {
       options={Object.keys(ratios) as CropAspectPreset[]}
       value={crop?.aspect ?? 'original'}
       change={(aspect) => {
-        adjust({ crop: cropFor(a, aspect, crop?.orientation === 'portrait') })
+        void command({ type: 'crop', id: a.id, aspect })
         ui({ tool: 'crop', compare: false })
       }}
     />
@@ -985,8 +985,8 @@ function Info({ a }: Photo) {
             'inspector.develop.stock': r.filmStock || t('unknown'),
             format: a.filename.split('.').pop()?.toUpperCase(),
             dimensions: m.pixelWidth + ' × ' + m.pixelHeight,
-            body: m.camera ? studioText(m.camera) : t('unknown'),
-            lens: m.lens ? studioText(m.lens) : t('unknown'),
+            body: m.camera || t('studio.camera'),
+            lens: m.lens || t('studio.lens'),
             focal: m.focalLengthMM ? t('millimeters', m.focalLengthMM) : '—',
             aperture: m.apertureFNumber ? 'ƒ/' + m.apertureFNumber : '—',
             ISO: m.isoSpeed ?? '—',

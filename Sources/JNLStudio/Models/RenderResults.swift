@@ -1,7 +1,7 @@
 import Foundation
 import JNLCore
 
-package enum ImagePipelineError: LocalizedError {
+package enum ImagePipelineError: StudioMessageError {
     case unsupportedImage(URL)
     case renderFailed
     case whiteBalanceRequiresConversion
@@ -18,23 +18,25 @@ package enum ImagePipelineError: LocalizedError {
     case colorCheckerSampleInvalid
     case colorCheckerPreviewChanged
 
-    package var errorDescription: String? {
+    package var errorDescription: String? { notice.text }
+
+    package var notice: StudioMessage {
         switch self {
-        case .unsupportedImage(let url): "无法读取图像：\(url.lastPathComponent)"
-        case .renderFailed: "图像渲染失败"
-        case .whiteBalanceRequiresConversion: "请先完成一键去色罩，再取样白平衡"
-        case .invalidWhiteBalanceSample: "该区域过暗或已过曝，请选择有细节的中性区域"
-        case .whiteBalanceSampleOutsideAperture: "白平衡只能在主体画幅内取样"
-        case .invalidDensityReferenceSample: "该区域信号过低、过曝或无效，请改选均匀片基区域"
-        case .incompatibleFlatFieldReference: "平场图与当前胶卷不兼容，请核对图像类型、原始尺寸、相机、镜头、光圈和焦距。旧版 RAW 或已渲染图像还需核对方向标记。"
-        case .invalidFlatFieldProfile: "平场校正数据已损坏，请移除后重新导入参考图"
-        case .flatFieldRendererUnavailable: "当前设备无法初始化平场渲染器，请重新启动软件或关闭平场校正"
-        case .flatFieldRenderFailed: "平场校正渲染失败，未输出未经校正的替代图像"
-        case .flatFieldSourceSetChanged: "验证平场时胶卷内容发生变化，请重新导入参考图"
-        case .missingRenderStep(let step): "无法应用\(step)，未导出缺少该步骤的替代图像；请重新启动软件"
-        case .metadataWriteFailed: "图像已导出，但无法写入评分与胶片元数据"
-        case .colorCheckerSampleInvalid: "色卡色块超出画面或信号无效，请把四个角对准色卡角上的色块中心"
-        case .colorCheckerPreviewChanged: "请等待完整预览后再校准"
+        case .unsupportedImage(let url): StudioMessage("studio.unsupported", "无法读取图像：%@", url.lastPathComponent)
+        case .renderFailed: StudioMessage("studio.render", "图像渲染失败")
+        case .whiteBalanceRequiresConversion: StudioMessage("studio.balanceFirst", "请先完成一键去色罩，再取样白平衡")
+        case .invalidWhiteBalanceSample: StudioMessage("studio.badSample", "该区域过暗或已过曝，请选择有细节的中性区域")
+        case .whiteBalanceSampleOutsideAperture: StudioMessage("studio.outside", "白平衡只能在主体画幅内取样")
+        case .invalidDensityReferenceSample: StudioMessage("studio.badDensity", "该区域信号过低、过曝或无效，请改选均匀片基区域")
+        case .incompatibleFlatFieldReference: StudioMessage("studio.incompatibleFlat", "平场图与当前胶卷不兼容，请核对图像类型、原始尺寸、相机、镜头、光圈和焦距。旧版 RAW 或已渲染图像还需核对方向标记。")
+        case .invalidFlatFieldProfile: StudioMessage("studio.badFlat", "平场校正数据已损坏，请移除后重新导入参考图")
+        case .flatFieldRendererUnavailable: StudioMessage("studio.noFlat", "当前设备无法初始化平场渲染器，请重新启动软件或关闭平场校正")
+        case .flatFieldRenderFailed: StudioMessage("studio.flatRender", "平场校正渲染失败，未输出未经校正的替代图像")
+        case .flatFieldSourceSetChanged: StudioMessage("studio.flatChanged", "验证平场时胶卷内容发生变化，请重新导入参考图")
+        case .missingRenderStep(let step): StudioMessage("studio.missingRender", "无法应用%@，未导出缺少该步骤的替代图像；请重新启动软件", step)
+        case .metadataWriteFailed: StudioMessage("studio.metadata", "图像已导出，但无法写入评分与胶片元数据")
+        case .colorCheckerSampleInvalid: StudioMessage("studio.chartSignal", "色卡色块超出画面或信号无效，请把四个角对准色卡角上的色块中心")
+        case .colorCheckerPreviewChanged: StudioMessage("studio.chartWait", "请等待完整预览后再校准")
         }
     }
 }

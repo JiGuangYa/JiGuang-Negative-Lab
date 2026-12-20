@@ -7,7 +7,7 @@ import type {
   FilmAdjustments,
   PixelRequest,
 } from '../bridge/generated/studio'
-import { defaults, stocks } from '../bridge/generated/spec'
+import { defaults, frame, full, ratios, stocks } from '../bridge/generated/spec'
 import {
   makeLibrary,
   browse,
@@ -24,6 +24,7 @@ import {
   density,
 } from './library'
 import type { Transport, Receive } from '../bridge/client'
+import { simulatedLayout } from './strip'
 import { t } from '../i18n'
 import { filename, spot } from '../bridge/helpers'
 
@@ -67,9 +68,18 @@ export function mock(q: URLSearchParams): Transport {
   const undo: Snapshot[] = [],
     redo: Snapshot[] = []
   const notice = (message: string) =>
-    receive({ v: 1, kind: 'event', event: 'studio.notice', payload: { message } })
+    receive({ v: 1, kind: 'event', event: 'studio.notice', payload: { message: [{ key: 'studio.literal', arguments: [message] }] } })
   function publish(next: StudioState, refresh = false) {
-    state = { ...(refresh ? browse(next) : next), revision: state.revision + 1 }
+    const renderRevisions = { ...state.renderRevisions }
+    for (const r of next.rolls) {
+      const prior = state.rolls.find((old) => old.id === r.id)
+      if (r === prior) continue
+      r.assets.forEach((asset, i) => {
+        if (asset !== prior?.assets[i] || r.filmStock !== prior?.filmStock || r.flatFieldProfile !== prior.flatFieldProfile)
+          renderRevisions[asset.id] = state.revision + 1
+      })
+    }
+    state = { ...(refresh ? browse(next) : next), revision: state.revision + 1, renderRevisions }
     receive({ v: 1, kind: 'event', event: 'studio.state', payload: state })
   }
   const patch = (p: Partial<StudioState>) => publish({ ...state, ...p })
@@ -217,6 +227,38 @@ export function mock(q: URLSearchParams): Transport {
           } else choose([c.id])
         }
         return publish(s)
+      }
+      case 'photo':
+        throw Error('Photo menus require Studio')
+      case 'prepareExport': {
+        const ids = c.rollID
+          ? s.rolls.find((r) => r.id === c.rollID)?.assets.filter((item) => item.isConverted).map((item) => item.id)
+          : s.selectedAssetIDs
+        return patch({ exportDraftIDs: ids })
+      }
+      case 'cancelExport':
+        return patch({ exportDraftIDs: undefined })
+      case 'resetGeometry':
+        edit(() => ({ straightenDegrees: 0, keystoneHorizontal: 0, keystoneVertical: 0 }), current)
+        break
+      case 'crop': {
+        if (!a || a.id !== c.id) return
+        // The simulated scan includes borders. Its thumbnail renderer crops
+        // within the aperture, whose aspect differs from the full bitmap.
+        const ap = a.filmAnalysis?.manualAperture ?? a.filmAnalysis?.aperture ?? frame
+        const { pixelWidth, pixelHeight } = s.metadata[a.id]
+        const base = (pixelWidth * ap.width) / (pixelHeight * ap.height)
+        const surface = (a.adjustments.rotationQuarterTurns ?? 0) % 2 ? 1 / base : base
+        const previous = a.adjustments.crop
+        const aspect = c.aspect ?? previous?.aspect ?? 'original'
+        const vertical = previous ? previous.orientation === 'portrait' : surface < 1
+        const portrait = c.aspect ? vertical : !vertical
+        const ratio = ratios[aspect] || Math.max(surface, 1 / surface)
+        const scale = (portrait ? 1 / ratio : ratio) / surface
+        const width = Math.min(1, scale), height = Math.min(1, 1 / scale)
+        const rect = aspect === 'free' ? previous?.rect ?? full : { x: (1 - width) / 2, y: (1 - height) / 2, width, height }
+        edit(() => ({ crop: { aspect, orientation: portrait ? 'portrait' : 'landscape', rect } }), current)
+        break
       }
       case 'mark': {
         change(() => c.value)
@@ -592,7 +634,7 @@ export function mock(q: URLSearchParams): Transport {
           const item = {
             version: 1,
             id: id(),
-            name: c.name!,
+            name: c.paths?.[0] ?? c.name!,
             summary: t('custom'),
             adjustments: imported ? { ...defaults, contrast: 0.19 } : paste(defaults, a!.adjustments),
             createdAt: now(),
@@ -632,7 +674,7 @@ export function mock(q: URLSearchParams): Transport {
       case 'look': {
         let colorLookID = c.id
         if (c.action === 'import') {
-          const item = look(c.name!)
+          const item = look(c.paths![0])
           s.colorLooks = [...s.colorLooks, item]
           colorLookID = item.id
         }
@@ -655,12 +697,12 @@ export function mock(q: URLSearchParams): Transport {
         break
       }
       case 'template':
-        if (c.layout)
+        if (c.action === 'save' && s.stripLayout)
           s.filmStripTemplates = [
             ...s.filmStripTemplates,
             {
-              ...c.layout,
-              name: c.name!,
+              frames: s.stripLayout.frames, axis: s.stripLayout.axis,
+              name: c.paths?.[0] ?? c.name!,
               version: 1,
               id: id(),
               summary: '',
@@ -671,21 +713,28 @@ export function mock(q: URLSearchParams): Transport {
           ]
         else s.filmStripTemplates = s.filmStripTemplates.filter((temp) => temp.id !== c.id)
         break
-      case 'analyzeStrip': return patch({ stripReady: focus })
+      case 'analyzeStrip':
+        return patch({ stripReady: focus, stripRevision: s.revision + 1, stripLayout: simulatedLayout(s) })
+      case 'editStrip':
+        return patch({ stripLayout: simulatedLayout(s, c) })
       case 'split': {
+        if (c.cancel) return patch({ stripReady: undefined, stripLayout: undefined })
+        const frames = s.stripLayout!.frames
+        s.stripLayout = undefined
+        s.stripReady = undefined
         const ids: string[] = []
         s.metadata = { ...s.metadata }
         s.density = { ...s.density }
         s.rolls = s.rolls.map((r) => ({
           ...r,
           assets: r.assets
-            .filter((a) => !c.ids.includes(a.sourceAssetID ?? ''))
+            .filter((a) => !s.selectedAssetIDs.includes(a.sourceAssetID ?? ''))
             .flatMap((a) =>
-              !c.ids.includes(a.id)
+              !s.selectedAssetIDs.includes(a.id)
                 ? [a]
                 : [
                     a,
-                    ...c.frames.map((f) => {
+                    ...frames.map((f) => {
                       const key = id()
                       ids.push(key)
                       s.density[key] = { ...s.density[a.id], filmBaseOrigin: 'roll' }
@@ -752,6 +801,7 @@ export function mock(q: URLSearchParams): Transport {
           })
         }
         patch({
+          exportDraftIDs: undefined,
           exportRecipe: c.recipe,
           exportDestinationFolder: c.folder,
           exportJobs: [...s.exportJobs, ...jobs],
@@ -863,8 +913,12 @@ export function mock(q: URLSearchParams): Transport {
       try {
         let result: unknown
         switch (method) {
+          case 'studio.photoMenu': result = { commands: [] }; break
           case 'studio.hello':
             result = { capabilities: { studio: false } }
+            break
+          case 'host.theme':
+            result = { dark: document.documentElement.dataset.theme === 'dark' }
             break
           case 'host.setTheme':
             break

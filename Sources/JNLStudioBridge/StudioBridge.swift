@@ -45,8 +45,19 @@ package final class StudioBridge {
     let history = StudioUndoHistory()
     let hello: Hello
     var revision = 0
+    var fingerprints = [UUID: (ThumbnailRenderFingerprint, Int)]()
+    private var nextRenderRevision = 0
+
+    func renderRevision(for asset: FilmAsset) -> Int {
+        let fingerprint = store.thumbnailFingerprint(for: asset)
+        if let (previous, revision) = fingerprints[asset.id], previous == fingerprint { return revision }
+        nextRenderRevision += 1
+        fingerprints[asset.id] = (fingerprint, nextRenderRevision)
+        return nextRenderRevision
+    }
+
     var stripRevision = 0
-    var saveFailed = false
+    var splitState: FilmStripSplitState?
     var update: UpdateStatus = .idle
     let updater: UpdateController?
     private let installOnQuit: @MainActor () -> Void
@@ -57,9 +68,10 @@ package final class StudioBridge {
     private var newest: [String: Int] = [:]
     private var pendingState: Task<Void, Never>?
     private var subscribed = false
+    private var startupProgress: StartupProgress?
     private var lastState: StudioState?
     private var previousBatch = BatchOperationState.idle
-    private var lastStatus = ""
+    private var lastStatus: StudioMessage?
     private var generation = 0
     private let encoder = JSONEncoder()
 
@@ -81,6 +93,10 @@ package final class StudioBridge {
                       webView2: runtime, capabilities: .init(studio: true, sharedBuffers: sharedBuffers, pixelURL: !runtime.isEmpty))
         store = LibraryStore(platform: platform, makeEngine: makeEngine)
         updater?.isBusy = { [weak store] in store?.blocksUpdateRestart ?? true }
+        store.onStartupProgress = { [weak self] progress in
+            self?.startupProgress = progress
+            self?.emit(.startup, progress)
+        }
         store.undoManager = history
         store.thumbnailsOnDemand = true
         store.previewDebounce = .milliseconds(65)
@@ -105,6 +121,7 @@ package final class StudioBridge {
 
     private static func failure(_ error: Error) -> StudioError {
         if let known = error as? StudioError { return known }
+        if let failure = error as? StudioMessageError { return .localized("studio_error", failure.notice) }
         if case StudioUpdateError.installFailed(let detail) = error {
             return .init(code: "update.installFailed", message: detail)
         }
@@ -130,7 +147,7 @@ package final class StudioBridge {
     private func trackedSnapshot() -> StudioState {
         revision += 1
         return withObservationTracking {
-            _ = store.statusMessage
+            _ = store.statusNotice
             _ = store.showingError
             return snapshot()
         } onChange: { [weak self] in
@@ -149,7 +166,7 @@ package final class StudioBridge {
     }
 
     package func publish() {
-        let error = store.showingError
+        let error = store.alert
         store.showingError = nil
         let state = trackedSnapshot()
         if previousBatch != store.batchState {
@@ -162,11 +179,11 @@ package final class StudioBridge {
             emit(.state, state)
         }
         lastState = state
-        if let error { emit(.error, StudioError(code: "studio_error", message: error)) }
-        let status = store.statusMessage
-        if !status.isEmpty, status != lastStatus {
+        if let error { emit(.error, StudioError.localized("studio_error", error)) }
+        let status = store.statusNotice
+        if !status.parts.isEmpty, status != lastStatus {
             lastStatus = status
-            emit(.notice, Notice(message: status))
+            emit(.notice, Notice(message: status.parts))
         }
     }
 
@@ -191,16 +208,25 @@ package final class StudioBridge {
                 if session == generation { post(try encoder.encode(Response(id: id, result: value))) }
             }
             switch method {
+            case .photoMenu:
+                let target = try params(PhotoTarget.self)
+                guard subscribed else { throw StudioError.invalid }
+                guard let source = photoSource(target.id) else { return try reply(PhotoMenu(commands: [])) }
+                return try reply(PhotoMenu(commands: store.commands.filter {
+                    store.canPerform($0, source: source)
+                }.map(\.id)))
             case .hello: return try reply(hello)
             case .state:
+                if let startupProgress { emit(.startup, startupProgress) }
                 await store.startup?.value
+                startupProgress = nil
                 guard session == generation else { return }
                 if !subscribed, store.showingError == nil, let message = store.reportedPreviewFailure {
                     // A reloaded page missed the previous connection's alert.
-                    store.showingError = message
+                    store.alert = message
                 }
                 subscribed = true
-                lastStatus = store.statusMessage
+                lastStatus = store.statusNotice
                 let state = trackedSnapshot()
                 try reply(state)
                 lastState = state
@@ -210,7 +236,6 @@ package final class StudioBridge {
             case .close:
                 platform.defaults.synchronize()
                 if let prompt = store.terminationPrompt() {
-                    saveFailed = prompt.kind == .quitWithoutSaving
                     invalidate()
                     let result = await withCheckedContinuation { continuation in
                         platform.prompt(prompt) { continuation.resume(returning: $0 != nil) }
@@ -241,7 +266,14 @@ package final class StudioBridge {
                     guard let self else { return }
                     defer { if frames[p.purpose]?.0 == uuid { frames[p.purpose] = nil } }
                     do {
+                        // Draft input follows its edit on the same transport, ahead
+                        // of the coalesced state. Bind it to that live revision.
+                        guard let asset = store.asset(id: p.assetID) else { throw CancellationError() }
+                        let token = renderRevision(for: asset)
+                        guard p.draft == true || token == p.renderRevision else { throw CancellationError() }
                         let image = try await pixels(p)
+                        guard let current = store.asset(id: p.assetID), renderRevision(for: current) == token
+                        else { throw CancellationError() }
                         try Task.checkCancellation()
                         guard frames[p.purpose]?.0 == uuid, let raster = image.storage as? RenderedPixels
                         else { throw CancellationError() }
@@ -266,7 +298,7 @@ package final class StudioBridge {
         // The store reports this generation once through studio.error.
         // Still finish the pixel RPC so the canvas can leave its busy state.
         if store.selectedAssetID == id, let message = store.reportedPreviewFailure {
-            throw StudioError(code: "preview_reported", message: message)
+            throw StudioError.localized("preview_reported", message)
         }
     }
 
@@ -332,7 +364,7 @@ package final class StudioBridge {
             store.finishManualApertureEditing()
             // Leaving a mask restores the actual-pixels command. Sampling
             // modes finish themselves asynchronously after committing.
-            if store.spatialEditingMode == .radialMask || store.spatialEditingMode == .healSpots {
+            if [.radialMask, .healSpots, .crop].contains(store.spatialEditingMode) {
                 store.finishSpatialEditing(silent: true)
             }
             try await waitForPreview(asset.id)

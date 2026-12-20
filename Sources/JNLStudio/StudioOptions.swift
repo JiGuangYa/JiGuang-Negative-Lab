@@ -23,6 +23,12 @@ package enum StudioOptions {
     package static let orientationPolicies = RAWOrientationPolicy.allCases
     package static let filmStocks = FilmStockProfileCatalog.builtIn
     package static let builtInPresets = DevelopmentPresetCatalog.builtIn
+    package static let presetKeys = Dictionary(uniqueKeysWithValues: zip(
+        builtInPresets.map(\.id), ["studio.smooth", "studio.sun", "studio.portrait", "studio.street", "studio.scan"]
+    ))
+    package static let stripFormats = Dictionary(uniqueKeysWithValues: zip(
+        FilmStripTemplateCatalog.builtIn.map(\.id), ["35mm", "35mm", "120"]
+    ))
     package static let stripTemplates = FilmStripTemplateCatalog.builtIn
     package static let stripEdges = 0.0...1.0
     package static let stripEdgeStep = 0.001
@@ -60,16 +66,16 @@ package extension LibraryStore {
     func terminationPrompt() -> StudioPrompt? {
         guard flushPendingSave() else {
             return .init(
-                kind: .quitWithoutSaving, title: "部分修改未能保存",
-                message: "仍要退出可能丢失对图库、显影预设、LUT 目录或分帧模板的修改。导出队列中的新任务可能丢失，已取消或完成的任务也可能再次导出。原片不受影响。建议取消退出，检查磁盘空间和文件夹写入权限后再试。",
-                accept: "仍要退出", warning: true
+                kind: .quitWithoutSaving, title: StudioMessage("studio.quitFailed", "部分修改未能保存"),
+                message: StudioMessage("studio.quitFailedMessage", "仍要退出可能丢失对图库、显影预设、LUT 目录或分帧模板的修改。导出队列中的新任务可能丢失，已取消或完成的任务也可能再次导出。原片不受影响。建议取消退出，检查磁盘空间和文件夹写入权限后再试。"),
+                accept: StudioMessage("studio.quit", "仍要退出"), warning: true
             )
         }
         guard isLibraryWriteProtected, hasUnsavedReadOnlyChanges else { return nil }
         return .init(
-            kind: .quitReadOnly, title: "图库处于只读状态",
-            message: libraryLockMessage ?? "原图库文件无法读取，本次会话中的导入和修改不会保存。可以先“恢复图库…”从备份恢复或开始新图库。",
-            accept: "仍要退出", warning: true
+            kind: .quitReadOnly, title: StudioMessage("studio.quitReadOnly", "图库处于只读状态"),
+            message: libraryWriter.lockNotice ?? StudioMessage("studio.quitReadOnlyMessage", "原图库文件无法读取，本次会话中的导入和修改不会保存。可以先“恢复图库…”从备份恢复或开始新图库。"),
+            accept: StudioMessage("studio.quit", "仍要退出"), warning: true
         )
     }
 }

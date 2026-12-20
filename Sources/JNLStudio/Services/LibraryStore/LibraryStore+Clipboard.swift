@@ -21,7 +21,7 @@ package extension LibraryStore {
             sourceWasConverted: asset.isConverted,
             sourceFilename: asset.filename
         )
-        statusMessage = "已拷贝“\(asset.filename)”的显影设置"
+        statusNotice = StudioMessage("studio.copy", "已拷贝“%@”的显影设置", asset.filename)
     }
 
     /// Pastes the copied settings onto every selected frame. `groups` defaults
@@ -44,7 +44,7 @@ package extension LibraryStore {
             && !groups.isSubset(of: [.orientation, .sprocketBorder, .crop, .healSpots])
         var source = clipboard.adjustments
         if groups.contains(.colorLook), source.removeUnavailableColorLook(in: customColorLooks) {
-            showingError = "“\(clipboard.sourceFilename)”的显影设置引用的 LUT 不在此图库中，已按无 LUT 套用"
+            alert = StudioMessage("studio.pasteMissing", "“%@”的显影设置引用的 LUT 不在此图库中，已按无 LUT 套用", clipboard.sourceFilename)
         }
         for id in ids {
             mutateAsset(id) { asset in
@@ -63,7 +63,7 @@ package extension LibraryStore {
             filmAnalysis = selectedAsset.filmAnalysis ?? filmAnalysis
         }
         syncActiveDevelopmentPreset()
-        refreshEditedSelection(message: "已粘贴“\(clipboard.sourceFilename)”的显影设置")
+        refreshEditedSelection(message: StudioMessage("studio.paste", "已粘贴“%@”的显影设置", clipboard.sourceFilename))
     }
 
     func pasteAdjustmentsSelectively() {

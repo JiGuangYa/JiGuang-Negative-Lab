@@ -11,6 +11,7 @@ it('applies indexed changes immutably, keeps preview dependencies, and rejects a
   }))
   const previous = {
     revision: 20,
+    renderRevisions: { first: 4, second: 5 },
     rolls: [{ id: 'r', assets }],
     filteredAssets: ['first', 'second'],
     missingOriginals: ['first'],
@@ -34,6 +35,7 @@ it('applies indexed changes immutably, keeps preview dependencies, and rejects a
         { failureMessage: 'source.decode|bad.CR3|data error' },
       ] as StudioState['exportJobs'],
       revision: 21,
+      renderRevisions: { first: 6 },
       rolls: [],
       filteredAssets: [],
       missingOriginals: [],
@@ -59,6 +61,7 @@ it('applies indexed changes immutably, keeps preview dependencies, and rejects a
   ).toBeUndefined()
   const next = applyDelta(previous, delta)!
   receive(next, delta)
+  expect(next.renderRevisions).toEqual({ first: 6, second: 5 })
   expect(get().assets.get('first')).toBe(assets[0])
   expect(get().assets.get('second')?.rating).toBe(4)
   expect(get().assets.get('second')?.adjustments).toBe(assets[1].adjustments)

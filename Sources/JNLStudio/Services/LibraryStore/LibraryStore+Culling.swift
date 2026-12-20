@@ -18,7 +18,7 @@ package extension LibraryStore {
         for id in ids {
             mutateAsset(id) { $0.rating = rating }
         }
-        statusMessage = rating == 0 ? "已清除评分" : "已评为 \(rating) 星"
+        statusNotice = rating == 0 ? StudioMessage("studio.noStars", "已清除评分") : StudioMessage("studio.stars", "已评为 %@ 星", rating)
         saveLibrary()
     }
 }
@@ -46,7 +46,7 @@ package extension LibraryStore {
             mutateAsset(id) { $0.isFavorite = makeFavorite }
         }
         saveLibrary()
-        statusMessage = makeFavorite ? "已收藏 \(ids.count) 张" : "已取消收藏 \(ids.count) 张"
+        statusNotice = makeFavorite ? StudioMessage("studio.favorited", "已收藏 %@ 张", ids.count) : StudioMessage("studio.unfavorited", "已取消收藏 %@ 张", ids.count)
     }
 
     /// Applies a color label to the selection; applying the label every
@@ -61,7 +61,7 @@ package extension LibraryStore {
             mutateAsset(id) { $0.colorLabel = target.rawValue }
         }
         saveLibrary()
-        statusMessage = target == .none ? "已清除色标" : "已标记为\(target.title)"
+        statusNotice = target == .none ? StudioMessage("studio.noLabel", "已清除色标") : StudioMessage("studio.labeled", "已标记为%@", target.title, keys: ["0": String(describing: target)])
     }
 
     /// The visible photo after the primary selection. Culling captures it
@@ -163,6 +163,6 @@ package extension LibraryStore {
             }
         }
         saveLibrary()
-        statusMessage = (isUndoing ? "已撤销：" : "已重做：") + actionName
+        statusNotice = StudioMessage.history(isUndoing, actionName)
     }
 }

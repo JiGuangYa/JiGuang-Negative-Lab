@@ -12,7 +12,7 @@ import { mock } from '../src/mock/studio'
 import { paste } from '../src/mock/library'
 import { equalFrames, filename, appendToken } from '../src/bridge/helpers'
 import { defaults } from '../src/bridge/generated/spec'
-import { moveEdge } from '../src/Split'
+import { moveEdge } from '../src/mock/strip'
 import { resized } from '../src/Geometry'
 import { readFileSync } from 'node:fs'
 afterEach(cleanup)
@@ -92,7 +92,7 @@ it('discards superseded frames and forwards structured errors', async () => {
     },
     vi.fn(),
   )
-  const opts = { original: false, purpose: 'preview', maxDimension: 10, assetID: 'abc' }
+  const opts = { renderRevision: 1, original: false, purpose: 'preview', maxDimension: 10, assetID: 'abc' }
   client.preview(opts, draw)
   client.preview(opts, draw)
   expect(requests[1].method).toBe('studio.cancel')
@@ -203,7 +203,7 @@ it('aborts pixel URL fallback when a newer revision replaces it', async () => {
   const draw = vi.fn(),
     fail = vi.fn()
   const client = new Client({ start: (f) => (deliver = f), send: vi.fn() }, fail)
-  const opts = { original: false, purpose: 'preview', maxDimension: 10, assetID: 'a' }
+  const opts = { renderRevision: 1, original: false, purpose: 'preview', maxDimension: 10, assetID: 'a' }
   const fetchMock = vi.fn(
     (_url: string, { signal }: { signal: AbortSignal }) =>
       new Promise((_, reject) => signal.addEventListener('abort', () => reject(Error('aborted')))),
@@ -223,18 +223,55 @@ it('aborts pixel URL fallback when a newer revision replaces it', async () => {
   }
 })
 
-it('localizes complete Studio messages and preserves file names and unknown errors', () => {
-  expect(studioText('重新分割“富士 01.tif”？', 'en')).toBe('Split “富士 01.tif” again?')
-  expect(studioText('画幅识别 72% · 片基取自同卷 6 张', 'en')).toBe('Aperture 72% · Film base from 6 frames')
-  expect(studioText('画幅识别 72% · 色罩已中和', 'zh-Hans')).toBe('画幅识别 72% · 色罩已中和')
-  expect(studioText('导出队列保存失败：EIO 42', 'en')).toBe('Could not save the export queue. EIO 42')
-  expect(studioText('我的 6 格布局 2026-12-20 1930', 'en')).toBe('My 6-frame layout 2026-12-20 1930')
-  expect(studioText('删除后，1 张照片和 0 个自定义预设将改用无 LUT，其他显影参数保持不变。', 'en')).toContain('one frame.')
-  expect(studioText('EIO 42', 'en')).toBe('EIO 42')
+it('formats Studio keys with opaque arguments, including literal names that look like commands', () => {
+  const phrase = (key: string, ...args: string[]) => [{ key: 'studio.' + key, arguments: args }]
+  expect(studioText(phrase('splitAgain', '富士 “%@” 01.tif'), 'en')).toBe('Split “富士 “%@” 01.tif” again?')
+  expect(studioText(phrase('roll', '72', '6'), 'en')).toBe('Aperture 72% · Film base from 6 frames')
+  expect(studioText(phrase('border', '72'), 'zh-Hans')).toBe('画幅识别 72% · 色罩已中和')
+  expect(studioText(phrase('queueSave', 'EIO 42'), 'en')).toBe('Could not save the export queue. EIO 42')
+  expect(studioText(phrase('suggestTemplate', '6', '2026-12-20 1930'), 'en')).toBe('My 6-frame layout 2026-12-20 1930')
+  expect(studioText(phrase('removeLUTText', '1', '0'), 'en')).toContain('one frame.')
+  expect(studioText(phrase('literal', '取消'), 'en')).toBe('取消')
+  expect(studioText(phrase('cancel'), 'en')).toBe('Cancel')
+  expect(studioText([{ key: 'studio.labeled', arguments: [''], argumentKeys: { 0: 'red' } }], 'en')).toBe('Set label to Red')
 })
 it('displays Windows paths without losing UNC hosts or decoding raw picker paths', () => {
   expect(displayPath('file:///C:/Roll%201/%E5%BA%95.tif')).toBe('C:\\Roll 1\\底.tif')
   expect(displayPath('file://lab/Raw%20Files/01.tif')).toBe('\\\\lab\\Raw Files\\01.tif')
   expect(displayPath('C:/Roll%20/01.tif')).toBe('C:\\Roll%20\\01.tif')
   expect(displayPath('/tmp/a.tif')).toBe('/tmp/a.tif')
+})
+
+it('bounds scrolling without shared buffers and releases late URL metadata', async () => {
+  let deliver: Receive
+  const requests: Request[] = [], released: string[] = []
+  const report = vi.fn()
+  const client = new Client({
+    start: (f) => (deliver = f),
+    send: (m) => {
+      if (m.kind === 'event') {
+        if (m.event === 'ui.releasePixels') released.push((m.payload as { bufferId: string }).bufferId)
+      } else if (m.method === 'studio.cancel') {
+        deliver({ v: 1, kind: 'response', id: m.id, ok: true, result: null })
+      } else requests.push(m)
+    },
+  }, report)
+  client.usePixelURLs(true)
+  const opts = { renderRevision: 1, assetID: 'a', original: false, maxDimension: 240 }
+  const cancel = Array.from({ length: 100 }, (_, i) =>
+    client.preview({ ...opts, purpose: 'thumb' + i }, vi.fn()))
+  expect(requests).toHaveLength(6)
+  vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+  try {
+    deliver!({ ...pixel, purpose: 'thumb0', bufferId: 'active' })
+    cancel.forEach((stop) => stop())
+    deliver!({ ...pixel, revision: 2, purpose: 'thumb1', bufferId: 'abandoned' })
+    expect(released).toEqual(['active', 'abandoned'])
+    const draw = vi.fn()
+    client.preview({ ...opts, purpose: 'preview' }, draw)
+    await vi.waitFor(() => expect(requests).toHaveLength(7))
+    deliver!({ ...pixel, revision: 101 }, new ArrayBuffer(4))
+    expect(draw).toHaveBeenCalledOnce()
+    expect(report).not.toHaveBeenCalled()
+  } finally { vi.unstubAllGlobals() }
 })

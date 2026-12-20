@@ -46,7 +46,8 @@ package enum WindowsImageEncoder {
                 throw RenderError.invalidImage
             }
             if let camera {
-                exif = camera.segment(width: width, height: height, catalog: catalog, version: version)
+                exif = camera.segment(width: width, height: height, colorSpace: recipe.colorSpace,
+                                      catalog: catalog, version: version)
             }
             try check(url.path.withCString(encodedAs: UTF16.self) { path in
                 profile.withUnsafeBytes { bytes in

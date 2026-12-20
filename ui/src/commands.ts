@@ -11,18 +11,15 @@ import {
   currentRoll,
   tool,
   fail,
-  notice,
 } from './store'
 import { t } from './i18n'
 import type {
   StudioCommand,
   FilmAsset,
   FilmRoll,
-  FrameCrop,
-  CropAspectPreset,
   RadialLocalAdjustment,
 } from './bridge/generated/studio'
-import { ratios, frame, shortcutSpecs, ranges, maskLimit } from './bridge/generated/spec'
+import { shortcutSpecs, ranges, maskLimit } from './bridge/generated/spec'
 import { clamp } from './design/Controls'
 // Studio owns the key catalogue. Keep only the Windows presentation names,
 // keyboard aliases and the binding between command IDs and view actions here.
@@ -63,6 +60,7 @@ const features: Record<string, string> = {
   favorite: 'contact.favorite',
   zoom: 'preview.zoom',
   crop: 'inspector.frame.crop',
+  resetGeometry: 'inspector.frame.reset',
   heal: 'heal.brush',
   cropOrientation: 'inspector.frame.orientation',
   brushSmaller: 'smaller',
@@ -220,16 +218,6 @@ export function mark(
   void command({ type: 'mark', value, advance })
 }
 export const activeJobs = () => get().state.exportJobs.some((j) => ['queued', 'running'].includes(j.status))
-export function exportSetup(assets?: FilmAsset[]) {
-  const s = get()
-  const input = assets ?? s.state.selectedAssetIDs.map((id) => s.assets.get(id)!)
-  const ids = input
-    .filter((a) => a.isConverted && !a.trashedAt && !s.state.missingOriginals.includes(a.id))
-    .map((a) => a.id)
-  if (!ids.length) return notice(t('noExport'))
-  if (input.length !== ids.length) notice(t('skipped', input.length - ids.length))
-  ui({ sheet: 'export', exportIDs: ids })
-}
 export function can(name: string) {
   const s = get(),
     state = s.state,
@@ -301,9 +289,7 @@ export function can(name: string) {
         !trash &&
         !busy &&
         state.protection !== 'locked' &&
-        state.selectedAssetIDs.some(
-          (id) => s.assets.get(id)?.isConverted && !state.missingOriginals.includes(id),
-        )
+        state.selectedAssetIDs.length > 0
       )
     case 'preset.rename':
     case 'preset.delete':
@@ -359,7 +345,7 @@ export function rollAction(name: string, r: FilmRoll) {
       void command({ type: 'batch', rollID: r.id })
       break
     case 'library.export':
-      exportSetup(r.assets)
+      void command({ type: 'prepareExport', rollID: r.id })
       break
     case 'library.rename':
       studioPrompt(t(name), (v) => update('rename', v), undefined, r.name)
@@ -382,21 +368,6 @@ export function rollAction(name: string, r: FilmRoll) {
     case 'inspector.frame.remove':
       studioPrompt(t(name), () => update('clear'), t('safe'))
       break
-  }
-}
-export function cropFor(a: FilmAsset, aspect: CropAspectPreset, portrait = false): FrameCrop {
-  const ap = a.filmAnalysis?.manualAperture ?? a.filmAnalysis?.aperture ?? frame,
-    m = get().state.metadata[a.id]
-  const {cropWidth, cropHeight} = get().state
-  const source = cropWidth && cropHeight ? cropWidth / cropHeight : (m.pixelWidth * ap.width) / (m.pixelHeight * ap.height)
-  let ratio = ratios[aspect] || source
-  if (portrait !== (!cropWidth && !!((a.adjustments.rotationQuarterTurns ?? 0) % 2))) ratio = 1 / ratio
-  const width = aspect === 'free' ? 1 : Math.min(1, ratio / source),
-    height = aspect === 'free' ? 1 : Math.min(1, source / ratio)
-  return {
-    aspect,
-    orientation: portrait ? 'portrait' : 'landscape',
-    rect: { x: (1 - width) / 2, y: (1 - height) / 2, width, height },
   }
 }
 export function execute(name: string, keyboard = false) {
@@ -427,7 +398,7 @@ export function execute(name: string, keyboard = false) {
   ) => void command({ type })
   if (/^rating\d/.test(name)) return mark({ rating: +name.at(-1)! }, keyboard)
   if (/^label\d/.test(name))
-    return mark({ colorLabel: Number(name.at(-1)) === a.colorLabel ? 0 : +name.at(-1)! }, keyboard)
+    return mark({ colorLabel: +name.at(-1)! }, keyboard)
   if (
     [
       'preview.hud.previous',
@@ -529,7 +500,7 @@ export function execute(name: string, keyboard = false) {
     case 'edit.selective':
       return sheet('selective')
     case 'export.setup':
-      return exportSetup()
+      return void command({ type: 'prepareExport' })
     case 'queue.show':
       return sheet('queue')
     case 'preview.hud.rotate-left':
@@ -554,7 +525,7 @@ export function execute(name: string, keyboard = false) {
     case 'preset.export':
       return void command({ type: 'preset', action: 'export', id: preset?.id })
     case 'preset.import':
-      return pick('preset', (v) => command({ type: 'preset', action: 'import', name: v }))
+      return pick('preset', (_, paths) => command({ type: 'preset', action: 'import', paths }))
     case 'preset.rename':
       return studioPrompt(
         t(name),
@@ -631,19 +602,13 @@ export function execute(name: string, keyboard = false) {
     case 'inspector.frame.clear':
       return adjust({ crop: undefined })
     case 'inspector.frame.orientation':
-      return adjust({
-        crop: cropFor(a, d.crop?.aspect ?? 'original', d.crop?.orientation !== 'portrait'),
-      })
+      return void command({ type: 'crop', id: a.id })
     case 'inspector.frame.line':
       return tool('straightenLine', 'frame')
     case 'inspector.frame.reset':
-      return adjust({
-        straightenDegrees: 0,
-        keystoneHorizontal: 0,
-        keystoneVertical: 0,
-      })
+      return void command({ type: 'resetGeometry' })
     case 'inspector.frame.split':
-      return state.enabledCommands ? void command({ type: 'analyzeStrip' }) : sheet('split')
+      return void command({ type: 'analyzeStrip' })
     case 'heal.brush':
       return tool('healSpots', 'local')
     case 'heal.detect':

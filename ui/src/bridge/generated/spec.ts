@@ -1110,6 +1110,13 @@ export const labels = [
   "purple"
 ]
 export const maskLimit = 8
+export const presetKeys = {
+  "9A000001-4A4E-4C42-9000-000000000001": "studio.smooth",
+  "9A000002-4A4E-4C42-9000-000000000002": "studio.sun",
+  "9A000003-4A4E-4C42-9000-000000000003": "studio.portrait",
+  "9A000004-4A4E-4C42-9000-000000000004": "studio.street",
+  "9A000005-4A4E-4C42-9000-000000000005": "studio.scan"
+}
 export const quality = {
   "high": 2600,
   "maximum": 3600,
@@ -1643,6 +1650,36 @@ export const stocks = [
   "通用彩色负片",
   "通用黑白负片"
 ]
+export const stripCounts = [
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19,
+  20,
+  21,
+  22,
+  23,
+  24
+]
+export const stripFormats = {
+  "9B000001-4A4E-4C42-9000-000000000001": "35mm",
+  "9B000002-4A4E-4C42-9000-000000000002": "35mm",
+  "9B000003-4A4E-4C42-9000-000000000003": "120"
+}
 export const strokeLimit = 256
 export const tokens = [
   "name",

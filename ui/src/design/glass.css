@@ -513,3 +513,25 @@ progress:indeterminate::-webkit-progress-bar {
   border-radius: var(--control-radius);
   animation: appear var(--fast) var(--enter);
 }
+
+.startup {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: var(--inset);
+}
+.startup-titlebar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--caption-height);
+}
+.startup h1 {
+  margin: 0 0 var(--gap);
+  font: var(--subtitle);
+}
+.startup progress {
+  width: 240px;
+  margin-bottom: var(--inset);
+}

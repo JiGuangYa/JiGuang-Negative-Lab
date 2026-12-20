@@ -11,7 +11,7 @@ import {
 } from '@fluentui/react-icons'
 import { useState } from 'react'
 import { B, Check, Slider, Pick, Sheet, Tabs, Badge } from './design/Controls'
-import { t, studioText } from './i18n'
+import { t } from './i18n'
 import { displayPath } from './design/paths'
 import { sheet, command, useUI, get, ui, confirmAction, current } from './store'
 import { standard, groups, recipe, sizes, ranges, formats, spaces, depths, tokens } from './bridge/generated/spec'
@@ -30,7 +30,7 @@ function Done() {
 }
 function Recipe({ settings = false }: { settings?: boolean }) {
   const state = useUI((s) => s.state),
-    ids = get().exportIDs ?? []
+    ids = state.exportDraftIDs ?? []
   const [d, change] = useState(state.exportRecipe),
     [folder, setFolder] = useState(state.exportDestinationFolder)
   const a = get().assets.get(ids[0]) ?? current(get()),
@@ -263,7 +263,7 @@ function Queue() {
                 {j.status === 'running' && <progress aria-label={t('running') + ' · ' + j.asset.filename} />}
                 {j.failureMessage && (
                   <small data-feature="queue.failed" className="danger">
-                    {studioText(j.failureMessage)}
+                    {j.failureMessage}
                   </small>
                 )}
               </div>
@@ -517,9 +517,9 @@ function Recover() {
       close={() => recover('readonly')}
     >
       <p>{t('damaged')}</p>
-      {get().state.backupDate && (
+      {get().state.recoveryBackupDate && (
         <B primary data-feature="protection.backup" onClick={() => recover('backup')}>
-          {t('protection.backup')} · {date(get().state.backupDate!)}
+          {t('protection.backup')} · {date(get().state.recoveryBackupDate!)}
         </B>
       )}
       <B

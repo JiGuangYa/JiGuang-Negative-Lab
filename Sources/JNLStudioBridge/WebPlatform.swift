@@ -35,8 +35,8 @@ package final class WebPlatform: StudioPlatformServices {
     }
 
     package func prompt(_ request: StudioPrompt, reply: @escaping @MainActor (String?) -> Void) {
-        let dto = Prompt(id: UUID(), title: request.title, message: request.message, accept: request.accept,
-                         cancel: request.cancel, initialText: request.initialText, warning: request.warning)
+        let dto = Prompt(id: UUID(), title: request.title.parts, message: request.message.parts, accept: request.accept.parts,
+                         cancel: request.cancel.parts, initialText: request.initialText?.parts, warning: request.warning)
         prompts.append((dto, reply))
         if prompts.count == 1 { present?(dto) }
     }

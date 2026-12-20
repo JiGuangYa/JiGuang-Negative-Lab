@@ -58,7 +58,8 @@
     "windows": "ui/src/Workspace.tsx#Toolbar",
     "windowsEquivalent": "Toolbar export count and Windows taskbar overlay for the Dock badge",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLWindowsBridgeTests/RouterTests.swift"
     ]
   },
   {
@@ -70,7 +71,8 @@
     "windows": "ui/src/Workspace.tsx#CommandMenu",
     "windowsEquivalent": "Host close request",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLWindowsBridgeTests/RouterTests.swift"
     ]
   },
   {
@@ -182,7 +184,8 @@
     "windows": "ui/src/Workspace.tsx#Workspace",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e/design.spec.ts"
+      "ui/e2e/design.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift"
     ]
   },
   {
@@ -349,7 +352,8 @@
     "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
     "windows": "ui/src/Library.tsx#Library",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e-real/studio.spec.ts"
     ]
   },
   {
@@ -407,7 +411,8 @@
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
     "windows": "ui/src/Library.tsx#Contact",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e-real/revisions.spec.ts"
     ]
   },
   {
@@ -486,7 +491,9 @@
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
     "windows": "ui/src/Library.tsx#Contact",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift",
+      "ui/e2e-real/revisions.spec.ts"
     ]
   },
   {
@@ -508,7 +515,9 @@
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
     "windows": "ui/src/Library.tsx#FrameMenu",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift",
+      "ui/e2e-real/revisions.spec.ts"
     ]
   },
   {
@@ -586,7 +595,9 @@
     "windows": "ui/src/Library.tsx#FrameMenu",
     "windowsEquivalent": "Show in Explorer",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift",
+      "Tests/JNLWindowsBridgeTests/RouterTests.swift"
     ]
   },
   {
@@ -744,7 +755,8 @@
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
     "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e-real/revisions.spec.ts"
     ]
   },
   {
@@ -778,7 +790,8 @@
     "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e/design.spec.ts"
+      "ui/e2e/design.spec.ts",
+      "ui/e2e-real/revisions.spec.ts"
     ]
   },
   {
@@ -790,7 +803,8 @@
     "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e/workflows.spec.ts"
+      "ui/e2e/workflows.spec.ts",
+      "ui/e2e-real/revisions.spec.ts"
     ]
   },
   {
@@ -944,7 +958,8 @@
     "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
     "windows": "ui/src/Library.tsx#FrameMenu",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e-real/revisions.spec.ts"
     ]
   },
   {
@@ -1566,7 +1581,8 @@
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
     "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift"
     ]
   },
   {
@@ -1599,7 +1615,8 @@
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
     "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift"
     ]
   },
   {
@@ -1731,7 +1748,8 @@
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
     "windows": "ui/src/Inspector.tsx#Color",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift"
     ]
   },
   {
@@ -2339,7 +2357,8 @@
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
     "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift"
     ]
   },
   {
@@ -2350,7 +2369,8 @@
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
     "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift"
     ]
   },
   {
@@ -2362,7 +2382,8 @@
     "windows": "ui/src/Inspector.tsx#Ratio",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e/workflows.spec.ts"
+      "ui/e2e/workflows.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift"
     ]
   },
   {
@@ -2373,7 +2394,8 @@
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
     "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift"
     ]
   },
   {
@@ -2758,7 +2780,8 @@
     "windows": "ui/src/Split.tsx#Split",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e/workflows.spec.ts"
+      "ui/e2e/workflows.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift"
     ]
   },
   {
@@ -2870,7 +2893,8 @@
     "mac": "Sources/JNLApp/Views/FilmStripSplitView.swift#FilmStripSplitView",
     "windows": "ui/src/Split.tsx#Split",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift"
     ]
   },
   {
@@ -2882,7 +2906,8 @@
     "windows": "ui/src/Split.tsx#Split",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e/workflows.spec.ts"
+      "ui/e2e/workflows.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift"
     ]
   },
   {
@@ -2893,7 +2918,9 @@
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
     "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift",
+      "ui/e2e-real/revisions.spec.ts"
     ]
   },
   {
@@ -2927,7 +2954,8 @@
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
     "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLWindowsImageTests/LinearCodecTests.swift"
     ]
   },
   {
@@ -2950,7 +2978,8 @@
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
     "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLWindowsImageTests/LinearCodecTests.swift"
     ]
   },
   {
@@ -2972,7 +3001,8 @@
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
     "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLWindowsImageTests/LinearCodecTests.swift"
     ]
   },
   {
@@ -3130,7 +3160,8 @@
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportQueueView",
     "windows": "ui/src/Sheets.tsx#Queue",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e-real/diagnostics.spec.ts"
     ]
   },
   {
@@ -3141,7 +3172,8 @@
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportQueueView",
     "windows": "ui/src/Sheets.tsx#Queue",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e-real/diagnostics.spec.ts"
     ]
   },
   {
@@ -3290,7 +3322,8 @@
     "mac": "Sources/JNLApp/Views/SettingsView.swift#SettingsView",
     "windows": "ui/src/Sheets.tsx#Settings",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift"
     ]
   },
   {
@@ -3323,7 +3356,9 @@
     "mac": "Sources/JNLApp/Views/AppShellView.swift#AppShellView",
     "windows": "ui/src/Workspace.tsx#Notices",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift",
+      "ui/e2e-real/diagnostics.spec.ts"
     ]
   },
   {

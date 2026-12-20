@@ -17,6 +17,9 @@ export function applyDelta(previous: StudioState, delta: StateDelta): StudioStat
   return {
     ...state,
     rolls,
+    renderRevisions: Object.keys(state.renderRevisions).length
+      ? { ...previous.renderRevisions, ...state.renderRevisions }
+      : previous.renderRevisions,
     metadata: Object.keys(state.metadata).length
       ? { ...previous.metadata, ...state.metadata }
       : previous.metadata,

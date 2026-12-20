@@ -10,6 +10,7 @@ import type {
 } from './bridge/generated/studio'
 import { applyDelta } from './bridge/delta'
 import type { Client } from './bridge/client'
+import type { StudioPhrase } from './bridge/generated/studio'
 import { studioText, t } from './i18n'
 export function createStore<T extends object>(initial: T) {
   let current = initial
@@ -59,7 +60,6 @@ export interface UI {
   overlay: boolean
   zoomRequest?: { type: 'actual' | 'toggle' | 'fit' }
   imports?: number
-  pendingCrop?: FilmAsset['adjustments']['crop']
   toast?: string
   error?: string
   prompt?: {
@@ -76,7 +76,6 @@ export interface UI {
   mode: 'heal' | 'clone'
   mask?: UUID
   spot?: UUID
-  exportIDs?: UUID[]
 }
 const store = createStore<UI>({
   state: {} as StudioState,
@@ -128,7 +127,7 @@ export function receive(state: StudioState, delta?: StateDelta) {
       roll.assets.forEach(reconcile)
     }
   }
-  if (state.enabledCommands && prev.state.rolls) {
+  if (prev.state.rolls) {
     if (
       state.stripReady &&
       state.stripRevision !== prev.state.stripRevision &&
@@ -145,15 +144,7 @@ export function receive(state: StudioState, delta?: StateDelta) {
         patch.rollFor.set(asset.id, roll)
       }
   }
-  if (prev.pendingCrop) {
-    const selected = (patch.assets ?? prev.assets).get(state.selectedAssetID ?? '')
-    const crop = selected?.adjustments.crop
-    if (
-      prev.state.selectedAssetID !== state.selectedAssetID ||
-      prev.tool !== 'crop' ||
-      (crop?.aspect === prev.pendingCrop.aspect && crop.orientation === prev.pendingCrop.orientation)
-    ) patch.pendingCrop = undefined
-  }
+  if (state.exportDraftIDs?.length && !prev.state.exportDraftIDs) patch.sheet = 'export'
   if (prev.state.selectedAssetID !== state.selectedAssetID)
     Object.assign(patch, {
       compare: false,
@@ -188,7 +179,7 @@ export function connect(c: Client) {
   c.on('studio.progress', ({ revision, batch }) => {
     if (revision > get().state.revision) ui({ state: { ...get().state, batch } })
   })
-  c.on('studio.error', (e) => fail(new Error(e.message)))
+  c.on('studio.error', (e) => fail(Object.assign(new Error(e.message), e)))
   c.on('studio.prompt', (p) => {
     const respond = (text?: string) => void c.invoke('studio.respond', { id: p.id, text }).catch(fail)
     ui({
@@ -197,11 +188,7 @@ export function connect(c: Client) {
         message: studioText(p.message),
         confirmLabel: studioText(p.accept),
         cancelLabel: studioText(p.cancel),
-        // Names in rename prompts belong to the user, even when they
-        // match a built-in name or a generated suggestion.
-        name: p.initialText && ['studio.savePreset', 'studio.saveTemplate'].some(id => studioText(p.title) === t(id))
-          ? studioText(p.initialText)
-          : p.initialText,
+        name: p.initialText && studioText(p.initialText),
         accept: respond,
         cancel: () => respond(),
       },
@@ -222,15 +209,15 @@ function localizedMessage(message: string) {
     case 'update.restartBusy':
       return t(message)
     default:
-      return studioText(message)
+      return message
   }
 }
-export function fail(e: Error & { code?: string }) {
+export function fail(e: Error & { code?: string; details?: StudioPhrase[] }) {
   // The selected preview and its companion tile share one studio.error.
   if (e.code === 'preview_reported') return
   ui({
-    pendingCrop: undefined,
-    error: e.code === 'update.installFailed' ? t(e.code, e.message) : localizedMessage(e.message),
+    error: e.code === 'update.installFailed' ? t(e.code, e.message)
+      : localizedMessage(Array.isArray(e.details) ? studioText(e.details) : e.message),
   })
 }
 let timer = 0
@@ -284,6 +271,7 @@ export function command(params: StudioCommand) {
   return client.invoke('studio.command', params).catch(fail)
 }
 export function sheet(sheet?: Sheet) {
+  if (get().sheet === 'export' && !sheet) void command({ type: 'cancelExport' })
   ui({ sheet })
 }
 export function studioPrompt(...args: Parameters<typeof confirmAction>) {
@@ -308,9 +296,6 @@ export function tool(mode: SpatialEditingMode, tab?: Tab) {
 }
 export function adjust(values: Partial<FilmAsset['adjustments']>, group?: string) {
   const id = get().state.selectedAssetID
-  // WebView can deliver the first handle drag before the coalesced
-  // snapshot of a ratio change. Keep that drag on the chosen ratio.
-  if (id && 'crop' in values && !group) ui({ pendingCrop: values.crop })
   if (id)
     void command({
       type: 'adjust',

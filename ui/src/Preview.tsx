@@ -20,7 +20,7 @@ import {
   ImageMultiple20Regular,
   FolderProhibited20Regular,
 } from '@fluentui/react-icons'
-import { get, ui, useUI, client, current, currentRoll, command, adjust, fail, notice, subscribeDraft } from './store'
+import { get, ui, useUI, client, current, command, adjust, fail, notice, subscribeDraft } from './store'
 import { mark, execute, can } from './commands'
 import { Action } from './Action'
 import { t } from './i18n'
@@ -139,9 +139,7 @@ function Photo({ a }: { a: FilmAsset }) {
     compare || mode === 'densityFilmBase' || mode === 'densityMaximum' || mode === 'colorChecker'
   const q = useUI((s) => s.state.preferences.previewQuality),
     m = useUI((s) => s.state.metadata[a.id]),
-    roll = useUI(currentRoll),
-    flat = roll?.flatFieldProfile,
-    stock = roll?.filmStock
+    renderRevision = useUI((s) => s.state.renderRevisions[a.id])
   const degraded = useUI((s) => s.state.degraded[a.id])
   const [loading, load] = useState(true),
     [failed, setFailed] = useState(false),
@@ -240,7 +238,7 @@ function Photo({ a }: { a: FilmAsset }) {
       lastDrag.current = performance.now()
       detail.current!.hidden = true
       cancel = client.preview(
-        { assetID: a.id, original, purpose: 'preview', editing, draft: true, maxDimension: 320 },
+        { assetID: a.id, renderRevision: get().state.renderRevisions[a.id], original, purpose: 'preview', editing, draft: true, maxDimension: 320 },
         (header, buffer) => upload(canvas.current!, header, buffer),
       )
       clearTimeout(timer)
@@ -260,7 +258,7 @@ function Photo({ a }: { a: FilmAsset }) {
     const handle = requestAnimationFrame(() => {
       if (lastDrag.current && lastDrag.current !== settled) return
       cancel = client.preview(
-        { assetID: a.id, original, purpose: 'preview', editing, maxDimension: quality[q] },
+        { assetID: a.id, renderRevision, original, purpose: 'preview', editing, maxDimension: quality[q] },
         (header, buffer) => {
           upload(canvas.current!, header, buffer)
           // The real backend sends its own histogram; the canvas sample then only tints the glass.
@@ -280,7 +278,7 @@ function Photo({ a }: { a: FilmAsset }) {
       cancelAnimationFrame(handle)
       cancel?.()
     }
-  }, [a.id, a.url, a.isConverted, a.adjustments, a.filmAnalysis, original, q, flat, stock, editing, rendered, settled, attempt])
+  }, [a.id, renderRevision, original, q, editing, rendered, settled, attempt])
   useLayoutEffect(() => {
     const el = detail.current!
     el.hidden = true
@@ -300,6 +298,7 @@ function Photo({ a }: { a: FilmAsset }) {
       cancel = client.preview(
         {
           assetID: a.id,
+          renderRevision,
           original,
           region,
           editing,
@@ -325,7 +324,7 @@ function Photo({ a }: { a: FilmAsset }) {
       clearTimeout(timer)
       cancel?.()
     }
-  }, [loading, failed, view, a.adjustments, a.isConverted, original, px, py, flat, q, stock, a.filmAnalysis, editing, settled])
+  }, [loading, failed, view, a.id, renderRevision, original, px, py, q, editing, settled])
   // Reblurring every HUD group across a moving canvas is expensive on
   // software compositors. Keep the rim and a stronger tint during motion.
   const previousView = useRef(view)
@@ -609,7 +608,7 @@ function Overlay({
   function handle(key: Handle, e: PointerEvent) {
     const start = point(e),
       group = crypto.randomUUID(),
-      crop = get().pendingCrop ?? d.crop ?? { aspect: 'free', orientation: 'landscape', rect: full }
+      crop = d.crop ?? { aspect: 'free', orientation: 'landscape', rect: full }
     if (mode === 'crop')
       capture(e, (v) => {
         const rect = resized(
@@ -673,7 +672,7 @@ function Overlay({
   }
   const real = useUI((s) => !!s.state.enabledCommands)
   const corrected = real && mode === 'crop'
-  const selectedCrop = useUI((s) => s.pendingCrop) ?? d.crop
+  const selectedCrop = d.crop
   const rect = within(ap, corrected && selectedCrop ? flipY(selectedCrop.rect) : selectedCrop?.rect ?? full)
   const rendered = real && mode === 'none' && !overlay
   const showCrop = mode === 'crop',

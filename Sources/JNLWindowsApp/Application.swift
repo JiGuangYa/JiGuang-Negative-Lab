@@ -1,6 +1,7 @@
 import CJNLWindowsShell
 import Foundation
 import Dispatch
+import Synchronization
 import JNLWindowsBridge
 
 private func encode(_ object: Any) throws -> String {
@@ -49,6 +50,22 @@ final class WindowsHost {
     private var pending: [String] = []
     private var ready = false
     private var fallback = PixelTransfers()
+    private var sharedBuffers: Bool { !forcePixelURLs && jnl_can_share() != 0 }
+    private var forcePixelURLs = false
+    private var expiryScheduled = false
+
+    private func scheduleExpiry() {
+        guard !expiryScheduled, !fallback.isEmpty else { return }
+        expiryScheduled = true
+        let window = session.window
+        DispatchQueue.global().asyncAfter(deadline: .now() + 15) {
+            window.submit { host in
+                host.expiryScheduled = false
+                host.fallback.expire()
+                host.scheduleExpiry()
+            }
+        }
+    }
     private let mode: Int32
     private var runtime = ""
     private var version = ""
@@ -63,6 +80,7 @@ final class WindowsHost {
         self.mode = mode
         let env = ProcessInfo.processInfo.environment
         if env["JNL_E2E"] == "1", env["JNL_DEFAULTS_SUITE"] != nil {
+            forcePixelURLs = env["JNL_E2E_PROVIDER"] == "pixelURL"
             answers = [:]
             if let json = env["JNL_E2E_PICKERS"] {
                 answers = (try? JSONDecoder().decode([String: [[String]]].self, from: Data(json.utf8))) ?? [:]
@@ -79,7 +97,7 @@ final class WindowsHost {
     }
 
     func send(_ frame: PixelFrame, forceURL: Bool = false) throws {
-        if !forceURL && jnl_can_share() != 0 {
+        if !forceURL && sharedBuffers {
             let buffer = try SharedBuffer(frame.data)
             let metadata = try encode(frame.metadata)
             try withExtendedLifetime(buffer) {
@@ -87,8 +105,35 @@ final class WindowsHost {
             }
         } else {
             try fallback.register(frame)
+            scheduleExpiry()
             do { try post(frame.metadata) }
             catch { _ = fallback.take(frame.id); throw error }
+        }
+    }
+
+    // Also covers a failed WebView, a closed window during bootstrap,
+    // shutdown by Windows and an unexpected end of the native message loop.
+    func flush(terminating: Bool) -> Bool {
+        session.window.stop()
+        defer { if !terminating { session.window.resume() } }
+        let done = DispatchSemaphore(value: 0)
+        let saved = Mutex(false)
+        Task { @MainActor [session] in
+            let success = session.flush(terminating: terminating)
+            saved.withLock { $0 = success }
+            done.signal()
+        }
+        done.wait()
+        return saved.withLock { $0 }
+    }
+
+    private func recoverable(_ error: Error) {
+        let message = (error as? BridgeError)?.message ?? error.localizedDescription
+        do { try send(event: "studio.error", payload: ["code": "shell_service", "message": message]) }
+        catch {
+            // Reporting a failed web post must not recursively post another error.
+            report["deliveryError"] = message
+            FileHandle.standardError.write(Data((message + "\n").utf8))
         }
     }
 
@@ -101,6 +146,10 @@ final class WindowsHost {
 
     private func handleEvent(_ name: String, _ payload: Object) throws {
         switch name {
+        case "ui.releasePixels":
+            if let id = payload["bufferId"] as? String { fallback.release(id) }
+        case "ui.browserReady" where mode == 0:
+            jnl_browser_ready()
         case "ui.ready" where !ready:
             ready = true
             try send(event: "host.themeChanged", payload: themeInfo())
@@ -140,7 +189,10 @@ final class WindowsHost {
             case "page":
                 diagnostic = text.contains("jnl-bridge-test.html")
                 report["page"] = text
-            case "drain": try session.window.drain(self)
+            case "drain": session.window.drain(self, report: recoverable)
+            case "shutdownQuery":
+                request?.assumingMemoryBound(to: Int32.self).pointee = flush(terminating: false) ? 1 : 0
+            case "shellError": recoverable(BridgeError("shell_service", text))
             case "reset":
                 Task { @MainActor [session] in session.disconnect() }
                 ready = false
@@ -149,7 +201,7 @@ final class WindowsHost {
                 let data = Data(text.utf8)
                 if mode == 0, let envelope = try? JSONSerialization.jsonObject(with: data) as? Object,
                    (envelope["method"] as? String)?.hasPrefix("studio.") == true {
-                    let shared = jnl_can_share() != 0
+                    let shared = sharedBuffers
                     let root = try nativeText { jnl_path(3, $0) }
                     Task { @MainActor [session, version, runtime] in
                         await session.receive(data, version: version, runtime: runtime, shared: shared, root: root)
@@ -165,7 +217,9 @@ final class WindowsHost {
                 pending.append(contentsOf: paths.filter { !$0.isEmpty && !$0.utf16.contains(0) })
                 try deliverOpenRequests()
             case "drop":
-                try send(event: "host.filesDropped", payload: ["paths": text.components(separatedBy: "\n")])
+                let paths = text.components(separatedBy: "\n")
+                if ready { try send(event: "host.filesDropped", payload: ["paths": paths]) }
+                else { pending.append(contentsOf: paths) }
             case "close": try send(event: "host.closeRequested", payload: [:])
             case "theme": try send(event: "host.themeChanged", payload: themeInfo())
             case "pixel":
@@ -220,6 +274,10 @@ private enum JNLWindowsApplication {
             report = host.report
         } catch {
             report = ["error": (error as? BridgeError)?.message ?? error.localizedDescription]
+        }
+        if !host.flush(terminating: true) {
+            report["saveFailed"] = true
+            FileHandle.standardError.write(Data("Studio could not flush pending writes at exit.\n".utf8))
         }
         if mode != 0 || ProcessInfo.processInfo.environment["JNL_E2E"] == "1" {
             report["status"] = status == 0 ? "pass" : "fail"

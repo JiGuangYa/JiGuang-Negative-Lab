@@ -67,9 +67,9 @@ function schema(name) {
   }
   return {$ref:'#/$defs/'+name}
 }
-const methods = {hello:[null,'Hello'],state:[null,'StudioState'],command:['StudioCommand',null],
+const methods = {photoMenu:['PhotoTarget','PhotoMenu'],hello:[null,'Hello'],state:[null,'StudioState'],command:['StudioCommand',null],
   preview:['PixelRequest',null],cancel:['Cancel',null],respond:['Answer',null],close:[null,'Bool']}
-const events = {delta:'StateDelta',state:'StudioState',progress:'Progress',notice:'Notice',prompt:'Prompt',error:'StudioError'}
+const events = {startup:'StartupProgress',delta:'StateDelta',state:'StudioState',progress:'Progress',notice:'Notice',prompt:'Prompt',error:'StudioError'}
 const commands = cases('CommandName').map(type => {
   let payload = type[0].toUpperCase()+type.slice(1)+'Command'
   if (['preset','look','template'].includes(type)) payload = 'CatalogCommand'

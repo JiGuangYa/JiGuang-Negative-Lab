@@ -22,6 +22,7 @@ extension StudioBridge {
             "trash": s.trashCount
         ]
         var density = [String: DensityStatus]()
+        var revisions = [String: Int]()
         var metadata = [String: ImageMetadata]()
         var missing = [UUID]()
         var degraded = [String: String]()
@@ -30,8 +31,15 @@ extension StudioBridge {
             for asset in roll.assets {
                 if s.isSourceMissing(asset) { missing.append(asset.id) }
                 let id = asset.id.uuidString
+                revisions[id] = renderRevision(for: asset)
                 if s.previewAssetID == asset.id {
-                    metadata[id] = s.metadata
+                    var tags = s.metadata
+                    // Missing tags have native display placeholders. Send the absence
+                    // to the web host so it can label them in its current language.
+                    let signature = tags.flatFieldCaptureSignature
+                    if signature.camera == nil { tags.camera = "" }
+                    if signature.lens == nil { tags.lens = "" }
+                    metadata[id] = tags
                     degraded[id] = s.previewMissingStep
                 } else {
                     metadata[id] = ImageMetadata(pixelWidth: max(1, asset.originalFileInfo?.width ?? 1),
@@ -39,6 +47,9 @@ extension StudioBridge {
                 }
                 if missingLook(for: asset) { degraded[id] = "LUT" }
             }
+        }
+        if fingerprints.count > revisions.count || fingerprints.keys.contains(where: { revisions[$0.uuidString] == nil }) {
+            fingerprints = fingerprints.filter { revisions[$0.key.uuidString] != nil }
         }
         if let id = s.selectedAssetID, let p = s.activeDensityProfile {
             let source = s.filmAnalysis?.densityStatistics?.maximumDensitySource
@@ -58,7 +69,7 @@ extension StudioBridge {
             showsFilmstrip: defaults.bool(forKey: "JNLShowsFilmstrip"), showHistogram: s.showHistogram,
             brush: s.healBrushRadius, sensitivity: s.dustDetectionSensitivity)
         let protection: Protection? = s.libraryLockMessage != nil ? .locked : s.libraryLoadFailure != nil ? .damaged
-            : s.isLibraryWriteProtected ? .readonly : saveFailed ? .saveFailed : nil
+            : s.isLibraryWriteProtected ? .readonly : s.hasFailedWrites ? .saveFailed : nil
         let size = s.previewAssetID == s.selectedAssetID && s.detailPixelSize.width > 0 ? s.detailPixelSize : nil
         let crop = s.previewAssetID == s.selectedAssetID ? s.cropFramePixelSize : nil
         return StudioState(bridgeVersion: bridgeVersion, revision: revision,
@@ -67,8 +78,9 @@ extension StudioBridge {
             histogram: size != nil && s.showHistogram ? s.histogram : nil,
             healProposals: s.selectedAsset?.adjustments.resolvedHealSpots.filter(\.needsReview).map(\.id),
             stripRevision: s.filmStripSplitDraft != nil ? stripRevision : nil,
-            density: density, stripReady: s.filmStripSplitDraft?.sourceAssetID, stripAnalyses: strips,
-            rolls: s.rolls, missingOriginals: missing, degraded: degraded, metadata: metadata,
+            density: density, stripReady: s.filmStripSplitDraft?.sourceAssetID,
+            stripLayout: stripLayout(), stripAnalyses: strips,
+            rolls: s.rolls, missingOriginals: missing, degraded: degraded, renderRevisions: revisions, metadata: metadata,
             selectedAssetID: s.selectedAssetID, selectedAssetIDs: s.selectedAssets.map(\.id),
             selectedRollID: s.selectedRollID, selectedSection: s.selectedSection, searchText: s.searchText,
             libraryFilter: s.libraryFilter, sortOrder: s.sortOrder, filteredAssets: s.filteredAssets.map(\.id),
@@ -77,10 +89,11 @@ extension StudioBridge {
             activeDevelopmentPresetID: s.activeDevelopmentPresetID,
             pasteGroups: pasteOptions.compactMap { s.pasteGroups.contains($0.1) ? $0.0 : nil },
             canUndo: history.canUndo, canRedo: history.canRedo, adjustmentClipboard: s.adjustmentClipboard,
+            exportDraftIDs: s.isShowingExportSetup ? s.exportDraftAssets.map(\.id) : nil,
             exportRecipe: s.exportRecipe, exportDestinationFolder: (s.exportDestinationFolder ?? platform.defaultExportFolder)?.path ?? "",
             exportJobs: s.exportJobs.map(JobSummary.init), queuePaused: s.isExportQueuePausedForSave,
             batch: s.isBatchRunning ? s.batchState : nil, libraryFolderURL: s.libraryFolderURL,
-            backupDate: s.libraryRecoveryInfo?.backupDate, protection: protection,
+            recoveryBackupDate: s.libraryRecoveryInfo?.backupDate, backupDate: s.backupStatus.date, protection: protection,
             backupWarning: s.backupStatus.warning != nil,
             update: updater?.readyUpdate == nil || update == .checking ? update : .ready,
             updateFailure: updateFailure, restartBlocked: s.blocksUpdateRestart,
@@ -113,6 +126,8 @@ extension StudioState {
         }
         var state = self
         state.rolls = []
+        // A sibling can change the roll base without replacing this asset.
+        state.renderRevisions = renderRevisions.filter { old.renderRevisions[$0.key] != $0.value }
         state.metadata = metadata.filter { old.metadata[$0.key] != $0.value }
         let reuseFilter = filteredAssets == old.filteredAssets
         let reuseMissing = missingOriginals == old.missingOriginals

@@ -34,7 +34,7 @@ import {
   Add20Regular,
 } from '@fluentui/react-icons'
 import { t } from './i18n'
-import { get, useUI, command, client } from './store'
+import { get, useUI, command, client, fail } from './store'
 import { Action } from './Action'
 import { Badge, B, Menu, below, type Position, Pick, Check, Rating, Colors, Dot } from './design/Controls'
 import { labels, ranges } from './bridge/generated/spec'
@@ -218,8 +218,7 @@ export const Thumbnail = memo(function Thumbnail({
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const [error, setError] = useState<string>()
-  const flat = useUI((s) => s.rollFor.get(a.id)?.flatFieldProfile),
-    stock = useUI((s) => s.rollFor.get(a.id)?.filmStock)
+  const renderRevision = useUI((s) => s.state.renderRevisions[a.id])
   useEffect(() => {
     const el = ref.current!
     let cancel: (() => void) | undefined
@@ -228,6 +227,7 @@ export const Thumbnail = memo(function Thumbnail({
         cancel = client.preview(
           {
             assetID: a.id,
+            renderRevision,
             original,
             maxDimension: width,
             purpose: (original ? 'split' : strip ? 'thumbStrip' : 'thumb') + a.id,
@@ -246,7 +246,7 @@ export const Thumbnail = memo(function Thumbnail({
       clearTimeout(timer)
       cancel?.()
     }
-  }, [a.id, a.url, a.isConverted, a.adjustments, a.filmAnalysis, strip, original, width, flat, stock])
+  }, [a.id, renderRevision, strip, original, width])
   return (
     <>
       <canvas ref={ref} hidden={!!error} aria-label={a.filename} />
@@ -256,34 +256,47 @@ export const Thumbnail = memo(function Thumbnail({
 })
 export function FrameMenu({ a }: { a: FilmAsset }) {
   const trash = useUI((s) => s.state.selectedSection === 'trash')
+  const studio = useUI((s) => !!s.state.enabledCommands)
+  const [enabled, setEnabled] = useState<string[]>([])
+  useEffect(() => {
+    if (!studio) return
+    let live = true
+    void client.invoke('studio.photoMenu', { id: a.id }).then(({ commands }) => {
+      if (live) setEnabled(commands)
+    }).catch(fail)
+    return () => { live = false }
+  }, [studio, a.id])
+  const perform = (action: string) => void command({ type: 'photo', id: a.id, action })
+  const target = (action: string) =>
+    studio ? { disabled: !enabled.includes(action), onClick: () => perform(action) } : {}
   return (
     <>
       {trash ? (
-        <Action data-feature="contact.restore" />
+        <Action data-feature="contact.restore" {...target('restore')} />
       ) : (
         <>
-          <Action menu data-feature="contact.favorite" />
+          <Action menu data-feature="contact.favorite" {...target('favorite')} />
           <div className="row">
             {t('contact.rating')}
-            <Rating data-feature="contact.rating" value={a.rating} change={(rating) => mark({ rating })} />
+            <Rating data-feature="contact.rating" value={a.rating} change={(rating) => studio ? perform(`rate.${rating}`) : mark({ rating })} />
           </div>
           <div className="row">
             {t('contact.label')}
             <Colors
               data-feature="contact.label"
               value={a.colorLabel}
-              change={(colorLabel) => mark({ colorLabel })}
+              change={(colorLabel) => studio ? perform(`label.${colorLabel}`) : mark({ colorLabel })}
             />
           </div>
           <hr />
-          <Action menu data-feature="edit.copy" />
-          <Action menu data-feature="edit.paste" />
-          <Action data-feature="library.relink" />
-          <Action data-feature="inspector.frame.split" />
-          <Action menu data-feature="contact.reveal" />
-          <Action menu data-feature="export.setup" />
+          <Action menu data-feature="edit.copy" {...target('copy')} />
+          <Action menu data-feature="edit.paste" {...target('paste')} />
+          <Action data-feature="library.relink" {...target('relinkPhoto')} />
+          <Action data-feature="inspector.frame.split" {...target('split')} />
+          <Action menu data-feature="contact.reveal" {...target('reveal')} />
+          <Action menu data-feature="export.setup" {...target('exportSelection')} />
           <hr />
-          <Action menu data-feature="contact.trash" className="danger" />
+          <Action menu data-feature="contact.trash" {...target('trash')} className="danger" />
         </>
       )}
     </>
@@ -310,6 +323,9 @@ export function Contact({ strip = false }: { strip?: boolean }) {
   const [width, setWidth] = useState(110),
     [ref, size] = useSize<HTMLDivElement>()
   const [menu, open] = useState<{ kind: 'filter' | 'sort' | 'photo'; point: Position; asset?: FilmAsset }>()
+  useLayoutEffect(() => {
+    if (menu?.asset && !ids.includes(menu.asset.id)) open(undefined)
+  }, [ids, menu])
   const [offset, scroll] = useState(0)
   const cols = strip ? 1 : Math.max(1, Math.floor(size.width / width)),
     cell = strip ? 102 : Math.floor(size.width / cols),
@@ -417,14 +433,16 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                 onKeyDown={(e) => {
                   if (e.shiftKey && e.key === 'F10') {
                     e.preventDefault()
-                    if (!selection.includes(id)) void command({ type: 'select', id, mode: 'single' })
+                    if (!get().state.enabledCommands && !selection.includes(id))
+                      void command({ type: 'select', id, mode: 'single' })
                     const { left, bottom } = e.currentTarget.getBoundingClientRect()
                     open({ kind: 'photo', point: { x: left, y: bottom }, asset: a })
                   }
                 }}
                 onContextMenu={(e) => {
                   e.preventDefault()
-                  if (!selection.includes(id)) choose(e, id)
+                  // Studio resolves the clicked frame when the action runs.
+                  if (!get().state.enabledCommands && !selection.includes(id)) choose(e, id)
                   open({ kind: 'photo', point: { x: e.clientX, y: e.clientY }, asset: a })
                 }}
               >

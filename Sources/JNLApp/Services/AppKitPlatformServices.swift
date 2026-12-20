@@ -34,19 +34,19 @@ final class AppKitPlatformServices: StudioPlatformServices {
 
     static func runModal(_ request: StudioPrompt) -> String? {
         let alert = NSAlert()
-        alert.messageText = request.title
-        alert.informativeText = request.message
+        alert.messageText = request.title.text
+        alert.informativeText = request.message.text
         if request.warning { alert.alertStyle = .warning }
-        let field = request.initialText.map { NSTextField(string: $0) }
+        let field = request.initialText.map { NSTextField(string: $0.text) }
         field?.frame = NSRect(x: 0, y: 0, width: request.kind == .renameRoll ? 280 : 300, height: 24)
         alert.accessoryView = field
         if request.kind == .quitWithoutSaving || request.kind == .quitReadOnly {
-            alert.addButton(withTitle: request.cancel)
-            alert.addButton(withTitle: request.accept)
+            alert.addButton(withTitle: request.cancel.text)
+            alert.addButton(withTitle: request.accept.text)
             return alert.runModal() == .alertSecondButtonReturn ? "" : nil
         }
-        alert.addButton(withTitle: request.accept)
-        alert.addButton(withTitle: request.cancel)
+        alert.addButton(withTitle: request.accept.text)
+        alert.addButton(withTitle: request.cancel.text)
         guard alert.runModal() == .alertFirstButtonReturn else { return nil }
         return field?.stringValue ?? ""
     }

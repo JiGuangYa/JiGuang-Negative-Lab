@@ -180,6 +180,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
   return {
     bridgeVersion: 1,
     revision: 0,
+    renderRevisions: Object.fromEntries(assets.map((a) => [a.id, 0])),
     rolls,
     density: density(assets),
     stripAnalyses: strips(assets),
@@ -214,6 +215,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     queuePaused: q.has('paused'),
     libraryFolderURL: 'D:/JNL/Library',
     backupDate: 818400000,
+    recoveryBackupDate: 818400000,
     protection: q.has('locked')
       ? 'locked'
       : q.has('damaged')

@@ -3,6 +3,7 @@ import type { HostMethods, HostEvents } from '../host'
 export type UUID = string
 export interface Methods extends HostMethods {
   "studio.hello": [{}, Hello]
+  "studio.photoMenu": [PhotoTarget, PhotoMenu]
   "studio.state": [{}, StudioState]
   "studio.command": [StudioCommand, void]
   "studio.preview": [PixelRequest, void]
@@ -14,9 +15,22 @@ export interface Events extends HostEvents {
   "studio.delta": StateDelta
   "studio.state": StudioState
   "studio.progress": Progress
+  "studio.startup": StartupProgress
   "studio.notice": Notice
   "studio.prompt": Prompt
   "studio.error": StudioError
+}
+export interface PhotoCommand {
+  id: string
+  action: string
+}
+export interface CropCommand {
+  id: string
+  aspect?: CropAspectPreset
+}
+export type CropAspectPreset = "original" | "ratio3x2" | "ratio4x3" | "ratio5x4" | "square" | "ratio16x9" | "ratio6x7" | "free"
+export interface PrepareExportCommand {
+  rollID?: string
 }
 export interface SelectCommand {
   id?: string
@@ -162,7 +176,6 @@ export interface FrameCrop {
   orientation: CropOrientation
   rect: NormalizedRect
 }
-export type CropAspectPreset = "original" | "ratio3x2" | "ratio4x3" | "ratio5x4" | "square" | "ratio16x9" | "ratio6x7" | "free"
 export type CropOrientation = "landscape" | "portrait"
 export interface NormalizedRect {
   x: number
@@ -239,23 +252,13 @@ export interface CatalogCommand {
   action: CatalogAction
   id?: string
   name?: string
-  layout?: Layout
+  paths?: string[]
+  revision?: number
 }
 export type CatalogAction = "apply" | "save" | "rename" | "delete" | "import" | "export" | "update"
-export interface Layout {
-  axis: FilmStripAxis
-  frames: FilmStripFrame[]
-}
-export type FilmStripAxis = "horizontal" | "vertical"
-export interface FilmStripFrame {
-  index: number
-  crop: NormalizedRect
-  confidence: number
-}
 export interface SplitCommand {
-  frames: FilmStripFrame[]
-  ids: string[]
-  axis: FilmStripAxis
+  revision: number
+  cancel?: boolean
 }
 export interface PreferencesCommand {
   values: PreferencePatch
@@ -298,6 +301,22 @@ export interface RecoverCommand {
   mode: Recovery
 }
 export type Recovery = "new" | "backup" | "readonly"
+export interface EditStripCommand {
+  revision: number
+  templateID?: string
+  automatic?: boolean
+  axis?: FilmStripAxis
+  count?: number
+  leading?: number
+  trailing?: number
+  gap?: number
+  cross?: number
+  edge?: FilmStripFrameEdge
+  frame?: number
+  position?: number
+}
+export type FilmStripAxis = "horizontal" | "vertical"
+export type FilmStripFrameEdge = "left" | "top" | "right" | "bottom"
 export interface Hello {
   version: string
   build: number
@@ -309,6 +328,12 @@ export interface Capabilities {
   studio: boolean
   sharedBuffers: boolean
   pixelURL: boolean
+}
+export interface PhotoTarget {
+  id: string
+}
+export interface PhotoMenu {
+  commands: string[]
 }
 export interface StudioState {
   bridgeVersion: number
@@ -322,10 +347,12 @@ export interface StudioState {
   stripRevision?: number
   density: Record<string, DensityStatus>
   stripReady?: string
+  stripLayout?: StripLayout
   stripAnalyses: Record<string, FilmStripSegmentation>
   rolls: FilmRoll[]
   missingOriginals: string[]
   degraded: Record<string, string>
+  renderRevisions: Record<string, number>
   metadata: Record<string, ImageMetadata>
   selectedAssetID?: string
   selectedAssetIDs: string[]
@@ -345,12 +372,14 @@ export interface StudioState {
   canUndo: boolean
   canRedo: boolean
   adjustmentClipboard?: AdjustmentClipboard
+  exportDraftIDs?: string[]
   exportRecipe: ExportRecipe
   exportDestinationFolder: string
   exportJobs: JobSummary[]
   queuePaused: boolean
   batch?: BatchOperationState
   libraryFolderURL: string
+  recoveryBackupDate?: number
   backupDate?: number
   protection?: Protection
   backupWarning: boolean
@@ -375,6 +404,26 @@ export interface DensityStatus {
 }
 export type DensityFilmBaseOrigin = "manual" | "filmBorder" | "roll" | "frameHighlight"
 export type Maximum = "manual" | "automatic" | "neutralHighlight" | "limited"
+export interface StripLayout {
+  axis: FilmStripAxis
+  frames: FilmStripFrame[]
+  templateID?: string
+  orientationWarning: boolean
+  automatic: boolean
+  count: number
+  leading: number
+  trailing: number
+  cross: number
+  gap: number
+  targetCount: number
+  replacing: number
+  canCommit: boolean
+}
+export interface FilmStripFrame {
+  index: number
+  crop: NormalizedRect
+  confidence: number
+}
 export interface FilmStripSegmentation {
   version: number
   axis: FilmStripAxis
@@ -629,6 +678,7 @@ export type Protection = "locked" | "damaged" | "readonly" | "saveFailed"
 export type UpdateStatus = "idle" | "checking" | "ready" | "failed" | "current"
 export interface PixelRequest {
   assetID: string
+  renderRevision: number
   purpose: string
   revision: number
   maxDimension: number
@@ -660,25 +710,42 @@ export interface Progress {
   revision: number
   batch?: BatchOperationState
 }
+export interface StartupProgress {
+  phase: StartupPhase
+  current?: number
+  total?: number
+}
+export type StartupPhase = "library" | "preview" | "migration"
 export interface Notice {
-  message: string
+  message: StudioPhrase[]
+}
+export interface StudioPhrase {
+  key: string
+  arguments: string[]
+  argumentKeys?: Record<string, string>
 }
 export interface Prompt {
   id: string
-  title: string
-  message: string
-  accept: string
-  cancel: string
-  initialText?: string
+  title: StudioPhrase[]
+  message: StudioPhrase[]
+  accept: StudioPhrase[]
+  cancel: StudioPhrase[]
+  initialText?: StudioPhrase[]
   warning: boolean
 }
 export interface StudioError {
   code: string
   message: string
+  details?: StudioPhrase[]
 }
 export type ColorLook = LookSummary
 export type ExportJob = JobSummary
 export type StudioCommand =
+  | ({ type: "photo" } & PhotoCommand)
+  | ({ type: "crop" } & CropCommand)
+  | ({ type: "resetGeometry" })
+  | ({ type: "prepareExport" } & PrepareExportCommand)
+  | ({ type: "cancelExport" })
   | ({ type: "select" } & SelectCommand)
   | ({ type: "browse" } & BrowseCommand)
   | ({ type: "mark" } & MarkCommand)
@@ -720,3 +787,4 @@ export type StudioCommand =
   | ({ type: "queue" } & QueueCommand)
   | ({ type: "recover" } & RecoverCommand)
   | ({ type: "analyzeStrip" })
+  | ({ type: "editStrip" } & EditStripCommand)

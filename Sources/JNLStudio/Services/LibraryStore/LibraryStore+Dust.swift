@@ -42,7 +42,7 @@ package extension LibraryStore {
         selectedLocalAdjustmentID = nil
         spatialEditingMode = .healSpots
         refreshPreviewIfGeometryStale()
-        statusMessage = "点按灰尘或拖动涂抹划痕；拖动取样圈可手动选源"
+        statusNotice = StudioMessage("studio.brush", "点按灰尘或拖动涂抹划痕；拖动取样圈可手动选源")
     }
 
     func toggleHealSpotEditing() {
@@ -59,7 +59,7 @@ package extension LibraryStore {
         guard spatialEditingMode == .healSpots, previewShowsSelectedPhoto,
               let asset = selectedAsset, !points.isEmpty else { return }
         guard asset.adjustments.resolvedHealSpots.count + pendingHealSpots.count < HealSpot.maximumCount else {
-            statusMessage = "每张最多 \(HealSpot.maximumCount) 处除尘"
+            statusNotice = StudioMessage("studio.healLimit", "每张最多 %@ 处除尘", HealSpot.maximumCount)
             return
         }
         var spot = HealSpot(
@@ -73,7 +73,7 @@ package extension LibraryStore {
         let existing = asset.adjustments.resolvedHealSpots
         let flatField = flatFieldProfile(for: asset)
         let area = healSourceArea
-        statusMessage = "正在寻找取样区域…"
+        statusNotice = StudioMessage("studio.finding", "正在寻找取样区域…")
         let request = UUID()
         healSourceTasks[request] = Task { [weak self] in
             guard let self else { return }
@@ -89,7 +89,7 @@ package extension LibraryStore {
                 guard !(error is CancellationError), !Task.isCancelled,
                       selectedAssetID == asset.id, selectedAsset?.url == asset.url,
                       selectedAsset?.sourceCrop == asset.sourceCrop else { return }
-                statusMessage = "除尘读取失败，请重试"
+                statusNotice = StudioMessage("studio.readFailed", "除尘读取失败，请重试")
                 return
             }
             // Undo/redo and switching photos clear pending clicks
@@ -115,9 +115,9 @@ package extension LibraryStore {
             }
             selectedHealSpotID = spot.id
             schedulePreviewRender()
-            statusMessage = suggested == nil
-                ? "附近没有理想的取样区域，已就近取样；可拖动取样圈调整"
-                : "已修复；拖动取样圈可手动更换来源"
+            statusNotice = suggested == nil
+                ? StudioMessage("studio.near", "附近没有理想的取样区域，已就近取样；可拖动取样圈调整")
+                : StudioMessage("studio.healed", "已修复；拖动取样圈可手动更换来源")
         }
     }
 
@@ -173,7 +173,7 @@ package extension LibraryStore {
         let others = asset.adjustments.resolvedHealSpots.filter { $0.id != spot.id }
         let flatField = flatFieldProfile(for: asset)
         let area = healSourceArea
-        statusMessage = "正在重新寻找取样区域…"
+        statusNotice = StudioMessage("studio.refinding", "正在重新寻找取样区域…")
         let request = UUID()
         healSourceTasks[request] = Task { [weak self] in
             guard let self else { return }
@@ -187,13 +187,13 @@ package extension LibraryStore {
                 guard !(error is CancellationError), !Task.isCancelled,
                       selectedAssetID == asset.id, selectedAsset?.url == asset.url,
                       selectedAsset?.sourceCrop == asset.sourceCrop, selectedHealSpot == spot else { return }
-                statusMessage = "除尘读取失败，请重试"
+                statusNotice = StudioMessage("studio.readFailed", "除尘读取失败，请重试")
                 return
             }
             guard !Task.isCancelled, selectedAssetID == asset.id,
                   selectedAsset?.url == asset.url, selectedAsset?.sourceCrop == asset.sourceCrop else { return }
             guard let suggested else {
-                statusMessage = "附近没有更合适的取样区域"
+                statusNotice = StudioMessage("studio.best", "附近没有更合适的取样区域")
                 return
             }
             // The spot was moved, resized, given a source by hand, undone or
@@ -205,7 +205,7 @@ package extension LibraryStore {
                 stored.source = suggested
                 stored.isSourceManual = false
             }
-            statusMessage = "已自动更换取样区域"
+            statusNotice = StudioMessage("studio.changedSource", "已自动更换取样区域")
         }
     }
 
@@ -223,7 +223,7 @@ package extension LibraryStore {
         let remaining = selectedAsset?.adjustments.resolvedHealSpots ?? []
         selectedHealSpotID = remaining.isEmpty ? nil : remaining[min(index, remaining.count - 1)].id
         schedulePreviewRender()
-        statusMessage = "已删除除尘点"
+        statusNotice = StudioMessage("studio.removedSpot", "已删除除尘点")
     }
 
     /// Removes all spots, or only the detected ones.
@@ -241,9 +241,9 @@ package extension LibraryStore {
             self.selectedHealSpotID = nil
         }
         schedulePreviewRender()
-        statusMessage = detectedOnly
-            ? "已清除 \(spots.count - remaining.count) 处自动检测的除尘点"
-            : "已清除全部除尘点"
+        statusNotice = detectedOnly
+            ? StudioMessage("studio.removedDetected", "已清除 %@ 处自动检测的除尘点", spots.count - remaining.count)
+            : StudioMessage("studio.cleared", "已清除全部除尘点")
     }
 
     /// Detects dust automatically. With a trustworthy infrared channel the
@@ -254,7 +254,7 @@ package extension LibraryStore {
         guard !refuseDuringBatch("自动除尘") else { return }
         let existing = asset.adjustments.resolvedHealSpots
         guard existing.count < HealSpot.maximumCount else {
-            statusMessage = "每张最多 \(HealSpot.maximumCount) 处除尘"
+            statusNotice = StudioMessage("studio.healLimit", "每张最多 %@ 处除尘", HealSpot.maximumCount)
             return
         }
         let flatField = flatFieldProfile(for: asset)
@@ -262,7 +262,7 @@ package extension LibraryStore {
         let sensitivity = dustDetectionSensitivity
         let sourceAspect = previewCoordinateMapper.sourceAspect
         isDetectingDust = true
-        statusMessage = metadata.mayHaveInfraredChannel ? "正在读取红外通道检测灰尘…" : "正在检测灰尘与划痕…"
+        statusNotice = metadata.mayHaveInfraredChannel ? StudioMessage("studio.readingIR", "正在读取红外通道检测灰尘…") : StudioMessage("studio.detecting", "正在检测灰尘与划痕…")
         dustDetectionTask?.cancel()
         dustDetectionGeneration &+= 1
         let generation = dustDetectionGeneration
@@ -291,9 +291,9 @@ package extension LibraryStore {
                 }
                 let added = Array(fresh.prefix(max(0, HealSpot.maximumCount - currentSpots.count)))
                 guard !added.isEmpty else {
-                    statusMessage = result.infraredShowsPicture
-                        ? "红外通道显示的是画面本身（黑白银盐胶片），可见光未发现明显灰尘"
-                        : result.channel == .infrared ? "红外通道未发现新的灰尘" : "未发现明显灰尘"
+                    statusNotice = result.infraredShowsPicture
+                        ? StudioMessage("studio.irImage", "红外通道显示的是画面本身（黑白银盐胶片），可见光未发现明显灰尘")
+                        : result.channel == .infrared ? StudioMessage("studio.noIR", "红外通道未发现新的灰尘") : StudioMessage("studio.noDust", "未发现明显灰尘")
                     return
                 }
                 let actionName = result.channel == .infrared ? "红外除尘" : "检测灰尘候选"
@@ -308,18 +308,18 @@ package extension LibraryStore {
                 selectedHealSpotID = nil
                 schedulePreviewRender()
                 if result.channel == .infrared {
-                    statusMessage = "红外通道检测并修复了 \(added.count) 处；可逐个检查或删除"
+                    statusNotice = StudioMessage("studio.infrared", "红外通道检测并修复了 %@ 处；可逐个检查或删除", added.count)
                 } else if result.infraredShowsPicture {
-                    statusMessage = "红外通道显示的是画面本身（黑白银盐胶片不透红外），已改用可见光检测：\(added.count) 处候选待确认"
+                    statusNotice = StudioMessage("studio.rejectedIR", "红外通道显示的是画面本身（黑白银盐胶片不透红外），已改用可见光检测：%@ 处候选待确认", added.count)
                 } else {
-                    statusMessage = "可见光检测到 \(added.count) 处候选（橙色虚线，尚未修复）；检查后点“应用候选”"
+                    statusNotice = StudioMessage("studio.visible", "可见光检测到 %@ 处候选（橙色虚线，尚未修复）；检查后点“应用候选”", added.count)
                 }
             } catch {
                 if error is CancellationError || Task.isCancelled { return }
                 guard generation == dustDetectionGeneration, selectedAssetID == asset.id,
                       selectedAsset?.url == asset.url else { return }
-                showingError = error.localizedDescription
-                statusMessage = "自动除尘失败"
+                alert = .failure(error)
+                statusNotice = StudioMessage("studio.dustFailed", "自动除尘失败")
             }
         }
     }
@@ -344,7 +344,7 @@ package extension LibraryStore {
             asset.isEdited = true
         }
         schedulePreviewRender()
-        statusMessage = "已应用 \(count) 处除尘候选"
+        statusNotice = StudioMessage("studio.accepted", "已应用 %@ 处除尘候选", count)
     }
 
     /// Discards every proposed spot.
@@ -360,7 +360,7 @@ package extension LibraryStore {
             selectedHealSpotID = nil
         }
         schedulePreviewRender()
-        statusMessage = "已丢弃 \(count) 处除尘候选"
+        statusNotice = StudioMessage("studio.discarded", "已丢弃 %@ 处除尘候选", count)
     }
 
     /// Applies or withdraws the selected spot (proposals start withdrawn).

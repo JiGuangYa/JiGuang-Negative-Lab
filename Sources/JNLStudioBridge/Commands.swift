@@ -3,6 +3,12 @@ import JNLCore
 import JNLStudio
 
 extension StudioBridge {
+    // A context menu can arrive one publication behind a section change.
+    // Resolve its tile against the live grid both on open and on dispatch.
+    func photoSource(_ id: UUID) -> StudioCommand.Source? {
+        store.filteredAssets.contains { $0.id == id } ? .photo(id) : nil
+    }
+
     private func run(_ command: StudioCommand, _ source: StudioCommand.Source = .menu) throws {
         guard store.perform(command, source: source) else {
             throw StudioError(code: "disabled", message: store.title(for: command, source: source))
@@ -15,6 +21,29 @@ extension StudioBridge {
             try JSONDecoder().decode(Arguments<T>.self, from: data).params
         }
         switch name {
+        case .photo:
+            let c = try read(PhotoCommand.self)
+            guard let source = photoSource(c.id),
+                  let action = s.commands.first(where: { $0.id == c.action }),
+                  s.canPerform(action, source: source) else { throw StudioError.invalid }
+            if action == .split {
+                stripRevision += 1; splitState = nil
+                s.filmStripSplitDraft = nil
+            }
+            try run(action, source)
+        case .crop:
+            let c = try read(CropCommand.self)
+            await s.awaitPreview()
+            guard c.id == s.selectedAssetID, s.canEditCrop, !s.isBatchRunning else { throw StudioError.invalid }
+            if let aspect = c.aspect { s.setCropAspect(aspect) }
+            else { s.toggleCropOrientation() }
+            // Supply the resolved rectangle before the first pointer drag.
+            publish()
+        case .resetGeometry: try run(.resetGeometry)
+        case .prepareExport:
+            if let id = try read(PrepareExportCommand.self).rollID { await s.exportRoll(id) }
+            else { try run(.exportSelection) }
+        case .cancelExport: s.cancelExportSetup()
         case .select:
             let c = try read(SelectCommand.self)
             if c.mode == .all { try run(.selectAll) }
@@ -35,7 +64,7 @@ extension StudioBridge {
             let next = advance ? s.nextVisibleAssetID : nil
             if let value = c.value.colorLabel, FilmColorLabel(rawValue: value) == nil { throw StudioError.invalid }
             if let rating = c.value.rating { try run(.rate(rating)) }
-            if let value = c.value.colorLabel, let label = FilmColorLabel(rawValue: value), s.selectionColorLabel != label {
+            if let value = c.value.colorLabel, let label = FilmColorLabel(rawValue: value) {
                 try run(.label(label))
             }
             if let value = c.value.isFavorite, value != s.selectionIsFavorite { try run(.favorite) }
@@ -83,7 +112,7 @@ extension StudioBridge {
                 throw StudioError(code: "busy", message: L10n.string(.updateRestartBusy))
             }
             if let prompt = s.terminationPrompt() {
-                throw StudioError(code: "save_failed", message: prompt.message)
+                throw StudioError.localized("save_failed", prompt.message)
             }
             platform.defaults.synchronize()
             try updater.restartAfterConfirmation()
@@ -134,15 +163,21 @@ extension StudioBridge {
         case .roll: try await roll(read(RollCommand.self))
         case .preset, .look, .template: try catalog(name, read(CatalogCommand.self))
         case .analyzeStrip:
-            stripRevision += 1
+            stripRevision += 1; splitState = nil
             s.filmStripSplitDraft = nil
             try run(.split)
+        case .editStrip: try editStrip(read(EditStripCommand.self))
         case .split:
             let c = try read(SplitCommand.self)
-            guard let draft = s.filmStripSplitDraft, Set(c.ids) == Set(draft.targetSourceAssetIDs),
-                  FilmStripLayout.isUsable(c.frames, axis: c.axis) else { throw StudioError.invalid }
-            s.commitFilmStripFrames(sourceAssetIDs: c.ids, axis: c.axis, frames: c.frames,
-                                     rawCoordinates: draft.previewRAWCoordinates)
+            guard c.revision == stripRevision, let draft = s.filmStripSplitDraft,
+                  let splitState else { throw StudioError.invalid }
+            if c.cancel == true { s.cancelFilmStripSplit() }
+            else {
+                guard splitState.canCommit, draft.sourceAssetID == s.selectedAssetID,
+                      Set(draft.targetSourceAssetIDs) == Set(s.filmStripSplitCandidates.map(\.id))
+                else { throw StudioError.invalid }
+                splitState.commit(draft, in: s)
+            }
         case .preferences:
             let v = try read(PreferencesCommand.self).values
             let d = platform.defaults
@@ -162,7 +197,7 @@ extension StudioBridge {
             let assets = c.ids.compactMap(s.asset(id:))
             guard assets.count == c.ids.count, assets.allSatisfy({ $0.isConverted && $0.trashedAt == nil && !s.isSourceMissing($0) })
             else { throw StudioError.invalid }
-            if let reason = s.exportQueueWriteProtection { throw StudioError(code: "readonly", message: reason) }
+            if let reason = s.exportQueueProtectionNotice { throw StudioError.localized("readonly", reason) }
             s.exportDestinationFolder = try path(c.folder)
             s.exportRecipe = c.recipe.normalized
             if !assets.isEmpty { s.exportDraftAssets = assets; s.enqueueExportDraft() }
@@ -224,20 +259,23 @@ extension StudioBridge {
         case (.preset, .save): try run(.savePreset)
         case (.preset, .rename): try run(.renamePreset)
         case (.preset, .delete): try run(.deletePreset)
-        case (.preset, .import): try s.importDevelopmentPresets(from: [path(c.name)])
+        case (.preset, .import), (.look, .import):
+            guard let paths = c.paths, !paths.isEmpty else { throw StudioError.invalid }
+            let urls = try paths.map(path)
+            if type == .preset { s.importDevelopmentPresets(from: urls) }
+            else { s.importColorLooks(from: urls) }
         case (.preset, .export): try run(.exportPreset)
         case (.preset, .update):
             guard let preset = s.customDevelopmentPresets.first(where: { $0.id == c.id }),
                   let asset = s.selectedAsset else { throw StudioError.invalid }
             s.activeDevelopmentPresetID = try s.saveDevelopmentPreset(named: preset.name, adjustments: asset.adjustments)?.id
         case (.look, .apply): try run(.applyLook(c.id))
-        case (.look, .import): try s.importColorLooks(from: [path(c.name)])
         case (.look, .delete):
             guard let id = c.id, id == s.activeColorLook?.id else { throw StudioError.invalid }
             s.deleteActiveColorLookWithConfirmation()
         case (.template, .save):
-            guard let layout = c.layout else { throw StudioError.invalid }
-            s.saveFilmStripTemplateWithPrompt(axis: layout.axis, frames: layout.frames) { _ in }
+            guard let splitState, s.filmStripSplitDraft != nil, c.revision == stripRevision else { throw StudioError.invalid }
+            splitState.saveTemplate(in: s)
         case (.template, .delete):
             guard let id = c.id else { throw StudioError.invalid }
             try run(.deleteTemplate(id))

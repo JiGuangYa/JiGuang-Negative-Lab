@@ -17,14 +17,14 @@ package extension LibraryStore {
         guard !batchState.isRunning else { return }
         let assets = batchConversionCandidates
         guard !assets.isEmpty else {
-            statusMessage = "当前范围没有待处理负片"
+            statusNotice = StudioMessage("studio.nonePending", "当前范围没有待处理负片")
             return
         }
 
         let ids = assets.map(\.id)
         guard registerUndo("批量去色罩") else { return }
         batchState = BatchOperationState(kind: .conversion, total: ids.count)
-        statusMessage = "正在批量分析 \(ids.count) 张负片…"
+        statusNotice = StudioMessage("studio.batch", "正在批量分析 %@ 张负片…", ids.count)
         batchTask = Task { [weak self] in
             await self?.runBatchConversion(ids: ids)
         }
@@ -96,14 +96,14 @@ package extension LibraryStore {
         batchState = .idle
         batchTask = nil
 
-        let completionMessage: String
+        let completionMessage: StudioMessage
         if wasCancelled {
-            completionMessage = "已取消，已处理 \(completed) 张"
+            completionMessage = StudioMessage("studio.cancelled", "已取消，已处理 %@ 张", completed)
         } else if failures > 0 {
-            let reason = missingStep.map { "，无法应用\($0)，请恢复后重试" } ?? ""
-            completionMessage = "批量处理完成，\(failures) 张失败" + reason
+            let reason = missingStep.map { StudioMessage("studio.batchMissing", "，无法应用%@，请恢复后重试", $0) } ?? .empty
+            completionMessage = StudioMessage("studio.batchFailures", "批量处理完成，%@ 张失败", failures) + reason
         } else {
-            completionMessage = "已批量去色罩 \(completed) 张"
+            completionMessage = StudioMessage("studio.converted", "已批量去色罩 %@ 张", completed)
         }
 
         if let selectedAssetID, ids.contains(selectedAssetID) {
@@ -111,6 +111,6 @@ package extension LibraryStore {
         }
         // Later frames can change the roll base used by earlier thumbnails.
         if !isBatchRunning { refreshCachedThumbnails() }
-        statusMessage = completionMessage
+        statusNotice = completionMessage
     }
 }
