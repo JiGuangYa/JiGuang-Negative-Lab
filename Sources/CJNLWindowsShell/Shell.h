@@ -1,0 +1,51 @@
+#pragma once
+#define COBJMACROS
+#define UNICODE
+#define _UNICODE
+#define WIN32_LEAN_AND_MEAN
+#define _WIN32_WINNT 0x0A00
+#include <windows.h>
+#include <windowsx.h>
+#include <shlobj.h>
+#include <shlwapi.h>
+#include <dwmapi.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include "CJNLWindowsShell.h"
+
+#define APP L"JiGuang Negative Lab"
+#define SETTINGS L"Software\\JiGuang\\Negative Lab"
+#define WEB_MESSAGE (WM_APP + 1)
+#define WEB_EXIT (WM_APP + 2)
+#define CAPTURE_TIMER 1
+#define TIMEOUT_TIMER 2
+enum { NORMAL, SELF_TEST, SMOKE };
+
+// One HWND and a single STA for the lifetime of this process.
+typedef struct {
+    HWND hwnd;
+    int mode, devtools, scale;
+    BOOL fullscreen, integrated, ready;
+    WINDOWPLACEMENT prior;
+    LPCWSTR output;
+    void *context;
+    JNLNotify notify;
+    JNLTheme theme;
+} Shell;
+extern Shell shell;
+
+void fail(LPCWSTR step, HRESULT hr);
+HRESULT start_browser(void);
+void close_browser(void);
+void resize_browser(void);
+void move_browser(void);
+void focus_browser(void);
+void capture_browser(void);
+HRESULT capture_window(LPCWSTR destination);
+void apply_theme(void);
+void refresh_taskbar(void);
+
+static inline HRESULT last_error(void) {
+    DWORD error = GetLastError();
+    return error ? HRESULT_FROM_WIN32(error) : E_FAIL;
+}
