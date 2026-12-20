@@ -154,9 +154,19 @@ test('real negatives, spatial edits, history, presets, export, virtual frames an
     jpeg = data('.jpg')
   expect(tif.readUInt32LE(0)).toBe(0x2a4949)
   const ifd = tif.readUInt32LE(4)
-  expect(tif.readUInt32LE(ifd + 10)).toBeGreaterThan(100)
-  expect(tif.readUInt32LE(ifd + 22)).toBeGreaterThan(100)
-  expect(tif.readUInt16LE(tif.readUInt32LE(ifd + 34))).toBe(16)
+  // WIC and the portable writer may include different optional tags.
+  const entries = Array.from({ length: tif.readUInt16LE(ifd) }, (_, i) => ifd + 2 + i * 12)
+  const tag = (id: number) => {
+    const entry = entries.find((e) => tif.readUInt16LE(e) === id)
+    if (entry === undefined) throw Error('Missing TIFF tag ' + id)
+    const size = tif.readUInt16LE(entry + 2) === 3 ? 2 : 4
+    const count = tif.readUInt32LE(entry + 4)
+    const offset = size * count > 4 ? tif.readUInt32LE(entry + 8) : entry + 8
+    return Array.from({ length: count }, (_, i) => tif.readUIntLE(offset + size * i, size))
+  }
+  expect(tag(256)[0]).toBeGreaterThan(100)
+  expect(tag(257)[0]).toBeGreaterThan(100)
+  expect(tag(258).slice(0, 3)).toEqual([16, 16, 16])
   expect(jpeg.readUInt16BE(0)).toBe(0xffd8)
   expect(jpeg.readUInt16BE(jpeg.length - 2)).toBe(0xffd9)
   for (const image of [tif, jpeg]) {
