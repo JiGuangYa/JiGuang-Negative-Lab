@@ -1,4 +1,4 @@
-#define AppName "JiGuang Negative Lab"
+﻿#define AppName "JiGuang Negative Lab"
 #define Binary "JiGuangNegativeLabWindows.exe"
 #define Version GetEnv("JNL_INSTALL_VERSION")
 #define Stage GetEnv("JNL_INSTALL_STAGE")
@@ -21,21 +21,53 @@ SetupIconFile=JNL.ico
 UninstallDisplayIcon={app}\{#Binary}
 ChangesAssociations=yes
 WizardStyle=modern
+WizardImageFile=Wizard.bmp
+WizardSmallImageFile=Mark.bmp
+DisableWelcomePage=no
+ShowLanguageDialog=auto
+LanguageDetectionMethod=uilanguage
+SetupLogging=yes
 OutputDir={#GetEnv("JNL_INSTALL_OUT")}
 OutputBaseFilename=JiGuang-Negative-Lab-{#Version}-Windows-x64-Setup
 Compression=lzma2/fast
 SolidCompression=yes
 CloseApplications=yes
+RestartApplications=no
+UsePreviousTasks=yes
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "zhHans"; MessagesFile: "ChineseSimplified.isl"
+
+[CustomMessages]
+english.RuntimeError=WebView2 Evergreen could not be installed. Connect to the Internet and run Setup again.
+zhHans.RuntimeError=无法安装 WebView2 Evergreen。请连接网络后重新运行安装程序。
+english.CloseError=JiGuang Negative Lab is still saving. Close it and retry the update.
+zhHans.CloseError=JiGuang Negative Lab 仍在保存。请关闭应用后重新更新。
+english.RemoveLibrary=Also delete your local JNL catalog and its backup? This removes edits, ratings and rolls. Original photos are kept. Choose No to keep your library.
+zhHans.RemoveLibrary=同时删除 JNL 默认图库和备份吗？这会删除编辑记录、评分和胶卷，保留所有原片。选择“否”可保留图库。
+english.RemovalError=The catalog could not be removed. Close JNL and check the library folder.
+zhHans.RemovalError=无法移除图库。请关闭 JNL 并检查图库文件夹。
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [InstallDelete]
 ; The UI contains hashed chunks. Never mix chunks from two builds.
 Type: filesandordirs; Name: "{app}\ui"
 
 [Files]
+Source: "{#GetEnv("JNL_BOOTSTRAP")}"; Flags: dontcopy
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{userprograms}\{#AppName}"; Filename: "{app}\{#Binary}"; WorkingDir: "{app}"
+
+Name: "{userdesktop}\{#AppName}"; Filename: "{app}\{#Binary}"; WorkingDir: "{app}"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\{#Binary}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#Binary}"; Flags: nowait skipifnotsilent; Check: RestartRequested
 
 [Registry]
 Root: HKCU; Subkey: "Software\Classes\{#Product}"; ValueType: string; ValueData: "{#AppName}"; Flags: uninsdeletekey
@@ -55,16 +87,58 @@ begin
     and (Version <> '') and (Version <> '0.0.0.0');
 end;
 
+function RestartRequested: Boolean;
+begin
+  Result := ExpandConstant('{param:JNLRESTART|0}') = '1';
+end;
+
+function OpenProcess(Access: LongWord; Inherit: Boolean; PID: LongWord): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(Handle: THandle; Milliseconds: LongWord): LongWord;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
-  Code: Integer;
+  Code, PID: Integer;
+  Process: THandle;
 begin
   Result := '';
-  if not (HasRuntime(HKLM32) or HasRuntime(HKCU)) then begin
-    Result := 'Install the Microsoft Edge WebView2 Evergreen Runtime before installing JiGuang Negative Lab.';
-    if SuppressibleMsgBox(Result + #13#10 + 'Download the installer from Microsoft?',
-      mbConfirmation, MB_YESNO, IDNO) = IDYES then
-      ShellExec('open', 'https://go.microsoft.com/fwlink/p/?LinkId=2124703', '', '', SW_SHOWNORMAL,
-        ewNoWait, Code);
+  PID := StrToIntDef(ExpandConstant('{param:JNLWAIT|0}'), 0);
+  if PID > 0 then begin
+    Process := OpenProcess($00100000, False, PID);
+    if Process <> 0 then begin
+      try
+        if WaitForSingleObject(Process, 90000) <> 0 then begin
+          Result := CustomMessage('CloseError');
+          Exit;
+        end;
+      finally
+        CloseHandle(Process);
+      end;
+    end;
   end;
+  if not (HasRuntime(HKLM32) or HasRuntime(HKCU)) then begin
+    ExtractTemporaryFile('MicrosoftEdgeWebview2Setup.exe');
+    if not Exec(ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe'), '/silent /install',
+      '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) or
+      not (HasRuntime(HKLM32) or HasRuntime(HKCU)) then
+      Result := CustomMessage('RuntimeError');
+  end;
+end;
+
+procedure CurUninstallStepChanged(Step: TUninstallStep);
+var
+  Catalog, Backup: String;
+begin
+  if (Step <> usPostUninstall) or UninstallSilent then Exit;
+  { Never recurse into the library folder, follow catalog links to photos,
+    or delete custom library paths. Silent removal always keeps both files. }
+  Catalog := ExpandConstant('{userappdata}\{#AppName}\library.json');
+  Backup := ExpandConstant('{userappdata}\{#AppName}\library.backup.json');
+  if not (FileExists(Catalog) or FileExists(Backup)) then Exit;
+  if MsgBox(CustomMessage('RemoveLibrary'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) <> IDYES then Exit;
+  if (FileExists(Catalog) and not DeleteFile(Catalog)) or (FileExists(Backup) and not DeleteFile(Backup)) then
+    MsgBox(CustomMessage('RemovalError'), mbError, MB_OK);
 end;
