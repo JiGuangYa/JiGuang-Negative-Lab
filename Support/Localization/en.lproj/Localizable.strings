@@ -1,3 +1,20 @@
+/* Native Windows shell */
+"windows.shell.images" = "Images";
+"windows.shell.files" = "All files";
+"windows.shell.cube" = "Cube LUT";
+"windows.shell.preset" = "JSON preset";
+"windows.shell.load" = "Could not load the bundled UI";
+"windows.shell.configure" = "Cannot configure WebView2. Update the Evergreen Runtime.";
+"windows.shell.browser" = "Cannot start WebView2";
+"windows.shell.runtime" = "JiGuang Negative Lab requires the Microsoft Edge WebView2 Runtime. Download the Evergreen installer from Microsoft? Run it and then reopen the app.";
+"windows.shell.download" = "Cannot open the WebView2 download";
+"windows.shell.missing" = "The bundled UI is missing. Install the complete application.";
+"windows.shell.timeout" = "Timed out waiting for the UI or capture";
+"windows.shell.forward" = "The running window did not accept the file request.";
+"windows.shell.startup" = "Cannot start the application";
+"windows.shell.com" = "Cannot initialize COM";
+"windows.shell.window" = "Cannot create the application window";
+
 /* Automatic updates */
 "update.check" = "Check for Updates…";
 "update.ready" = "JiGuang Negative Lab %@ is ready";

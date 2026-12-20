@@ -1,39 +1,39 @@
-#ifndef CJNL_WINDOWS_SHELL_H
-#define CJNL_WINDOWS_SHELL_H
-
-#include <stddef.h>
+#pragma once
 #include <stdint.h>
+#include <stddef.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+// All calls (including callbacks) run on the window STA. Text is UTF-16.
+// The callback borrows its arguments until return. Never pump a modal
+// loop from WebView2 Invoke: interactive requests are posted to the HWND.
+typedef void (*JNLNotify)(void *context, const char *event, const uint16_t *text, void *request);
+int32_t jnl_run(int32_t mode, int32_t devtools, const uint16_t *output,
+                const uint16_t *openPathsJSON, void *context, JNLNotify notify);
+int32_t jnl_post(const uint16_t *json);
+void jnl_ready(void);
+void jnl_report_error(const uint16_t *message);
+void jnl_finish(int32_t success);
+void jnl_free(void *memory);
 
-typedef int32_t (*JNLProcessFileCallback)(
-    const char *utf8_path,
-    char *utf8_summary,
-    size_t summary_capacity,
-    uint8_t **preview_rgba,
-    uint32_t *preview_width,
-    uint32_t *preview_height,
-    size_t *preview_length
-);
-
-typedef void (*JNLReleasePreviewCallback)(uint8_t *preview_rgba);
-
-/// Runs the native Win32 JNL shell and blocks until its main window is closed.
-/// Swift owns decoding/development; the shell copies the returned RGBA preview
-/// into a GDI bitmap before invoking the supplied release callback.
-int32_t jnl_windows_run(
-    JNLProcessFileCallback callback,
-    JNLReleasePreviewCallback release_preview
-);
-
-/// Creates and destroys the native window without showing it. This is used by
-/// Windows CI to exercise class registration and child-control creation.
-int32_t jnl_windows_shell_smoke_test(void);
-
-#ifdef __cplusplus
-}
-#endif
-
-#endif
+typedef struct {
+    int32_t mode, dark, highContrast, transparency, animations, mica, fullscreen;
+    uint32_t accent;
+} JNLTheme;
+JNLTheme jnl_theme(void);
+int32_t jnl_set_theme(int32_t mode);
+int32_t jnl_window(int32_t action);
+int32_t jnl_taskbar(int32_t state, int32_t percent, int32_t count);
+int32_t jnl_reveal(const uint16_t *path);
+int32_t jnl_external(const uint16_t *url);
+int32_t jnl_clipboard_write(const uint16_t *text);
+// The following return owned strings. Free with jnl_free. Dialog results
+// are double-NUL-terminated lists, NULL on cancellation.
+int32_t jnl_clipboard_read(uint16_t **text);
+int32_t jnl_path(int32_t kind, uint16_t **path);
+int32_t jnl_dialog(int32_t kind, const uint16_t *name, const uint16_t *filter,
+                   uint16_t **paths);
+int32_t jnl_can_share(void);
+int32_t jnl_buffer_create(size_t size, void **handle, void **bytes);
+int32_t jnl_buffer_post(void *handle, const uint16_t *metadata);
+void jnl_buffer_release(void *handle);
+int32_t jnl_pixel_response(void *request, const void *data, size_t size);
+int32_t jnl_version(uint16_t **version);

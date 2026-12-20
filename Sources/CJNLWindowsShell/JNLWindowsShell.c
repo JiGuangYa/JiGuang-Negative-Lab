@@ -1,494 +1,362 @@
-#define UNICODE
-#define _UNICODE
+#include "Shell.h"
 
-#include "CJNLWindowsShell.h"
+#define CLASS_NAME L"JiGuang.NegativeLab.Shell.v1"
+#define COPY_PATHS 0x4a4e4c31
+#define PERSONALIZE L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"
 
-#include <limits.h>
-#include <stdlib.h>
-#include <windows.h>
-#include <commdlg.h>
-#include <dwmapi.h>
+JNLShell shell;
+static UINT taskbarCreated;
+static BOOL closing;
 
-#ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
-#define DWMWA_USE_IMMERSIVE_DARK_MODE 20
-#endif
-
-#define JNL_OPEN_BUTTON 1001
-
-static const wchar_t JNL_WINDOW_CLASS[] = L"JiGuangNegativeLabWindowsShell";
-static JNLProcessFileCallback jnl_process_callback = NULL;
-static JNLReleasePreviewCallback jnl_release_preview = NULL;
-static HWND jnl_title = NULL;
-static HWND jnl_subtitle = NULL;
-static HWND jnl_open_button = NULL;
-static HWND jnl_output = NULL;
-static HWND jnl_status = NULL;
-static HFONT jnl_title_font = NULL;
-static HFONT jnl_body_font = NULL;
-static HBITMAP jnl_preview_bitmap = NULL;
-static uint32_t jnl_preview_width = 0;
-static uint32_t jnl_preview_height = 0;
-static RECT jnl_preview_bounds = {0};
-
-static wchar_t *jnl_utf8_to_wide(const char *source) {
-    if (source == NULL) {
-        return NULL;
-    }
-    int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, source, -1, NULL, 0);
-    if (count == 0) {
-        return NULL;
-    }
-    wchar_t *wide = (wchar_t *)malloc((size_t)count * sizeof(wchar_t));
-    if (wide == NULL) {
-        return NULL;
-    }
-    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, source, -1, wide, count) == 0) {
-        free(wide);
-        return NULL;
-    }
-    return wide;
+static DWORD setting(LPCWSTR key, LPCWSTR name, DWORD fallback) {
+    DWORD result, size = sizeof(result);
+    return RegGetValueW(HKEY_CURRENT_USER, key, name, RRF_RT_REG_DWORD, NULL,
+                        &result, &size) == ERROR_SUCCESS ? result : fallback;
 }
 
-static char *jnl_wide_to_utf8(const wchar_t *source) {
-    if (source == NULL) {
-        return NULL;
-    }
-    int count = WideCharToMultiByte(CP_UTF8, 0, source, -1, NULL, 0, NULL, NULL);
-    if (count == 0) {
-        return NULL;
-    }
-    char *utf8 = (char *)malloc((size_t)count);
-    if (utf8 == NULL) {
-        return NULL;
-    }
-    if (WideCharToMultiByte(CP_UTF8, 0, source, -1, utf8, count, NULL, NULL) == 0) {
-        free(utf8);
-        return NULL;
-    }
-    return utf8;
+static LSTATUS save(LPCWSTR key, LPCWSTR name, DWORD type, const void *data, DWORD bytes) {
+    return RegSetKeyValueW(HKEY_CURRENT_USER, key, name, type, data, bytes);
 }
 
-static void jnl_apply_font(HWND control, HFONT font) {
-    if (control != NULL && font != NULL) {
-        SendMessageW(control, WM_SETFONT, (WPARAM)font, TRUE);
+JNLTheme jnl_theme(void) { return shell.theme; }
+
+void apply_theme(void) {
+    HIGHCONTRASTW contrast = {sizeof(contrast)};
+    SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast), &contrast, 0);
+    BOOL high = !!(contrast.dwFlags & HCF_HIGHCONTRASTON);
+    BOOL animations = TRUE;
+    SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animations, 0);
+    BOOL dark = shell.theme.mode == 2 ? !setting(PERSONALIZE, L"AppsUseLightTheme", 1) : shell.theme.mode == 0;
+    if (high) {
+        COLORREF color = GetSysColor(COLOR_WINDOW);
+        dark = GetRValue(color) + GetGValue(color) + GetBValue(color) < 384;
     }
+    DWORD accent = 0;
+    BOOL opaque;
+    if (FAILED(DwmGetColorizationColor(&accent, &opaque)) || high) {
+        COLORREF color = GetSysColor(COLOR_HIGHLIGHT);
+        accent = RGB(GetBValue(color), GetGValue(color), GetRValue(color));
+    }
+    BOOL transparent = !high && setting(PERSONALIZE, L"EnableTransparency", 1);
+    // Numeric attributes keep this buildable on the Windows 10 SDK.
+    int corners = shell.fullscreen ? 1 : 2; // DWMWCP_DONOTROUND / ROUND
+    DwmSetWindowAttribute(shell.hwnd, 20, &dark, sizeof(dark));
+    shell.integrated = SUCCEEDED(DwmSetWindowAttribute(shell.hwnd, 33, &corners, sizeof(corners)));
+    // DWM cannot supply material outside the virtual desktop. Even a
+    // successful PrintWindow would show white in the off-screen portion.
+    BOOL offscreen = shell.mode == SMOKE &&
+        (GetSystemMetrics(SM_CXSCREEN) < 1600 || GetSystemMetrics(SM_CYSCREEN) < 1000);
+    BOOL useMaterial = transparent && !offscreen;
+    int backdrop = useMaterial ? 2 : 1; // DWMSBT_MAINWINDOW / NONE
+    HRESULT hr = DwmSetWindowAttribute(shell.hwnd, 38, &backdrop, sizeof(backdrop));
+    if (shell.integrated && FAILED(hr)) { // Windows 11 build 22000
+        hr = DwmSetWindowAttribute(shell.hwnd, 1029, &useMaterial, sizeof(useMaterial));
+    }
+    BOOL mica = shell.integrated && useMaterial && SUCCEEDED(hr);
+    MARGINS margins = mica ? (MARGINS){-1, -1, -1, -1} : (MARGINS){0};
+    if (shell.overlay && !shell.fullscreen) {
+        // A full negative extension hides caption buttons on some DWM
+        // builds. Reserve an explicit caption band for extended layouts.
+        margins = (MARGINS){0, 0, MulDiv(36, GetDpiForWindow(shell.hwnd), 96), 0};
+    }
+    if (FAILED(DwmExtendFrameIntoClientArea(shell.hwnd, &margins))) mica = FALSE;
+    shell.theme = (JNLTheme){shell.theme.mode, dark, high, transparent, animations, mica, shell.fullscreen, accent & 0xffffff};
+    InvalidateRect(shell.hwnd, NULL, TRUE);
+    if (shell.ready) shell.notify(shell.context, "theme", NULL, NULL);
 }
 
-static void jnl_layout_controls(HWND window) {
-    RECT client;
-    GetClientRect(window, &client);
-    int width = client.right - client.left;
-    int height = client.bottom - client.top;
-    int margin = 32;
-    int button_width = 148;
-    int title_width = width - margin * 2 - button_width - 16;
-    int content_top = 112;
-    int content_bottom = height - 64;
-    int content_height = max(80, content_bottom - content_top);
-    int summary_width = min(380, max(300, width / 3));
-    int preview_right = max(margin + 120, width - margin - summary_width - 18);
-
-    MoveWindow(jnl_title, margin, 26, title_width, 38, TRUE);
-    MoveWindow(jnl_subtitle, margin, 67, title_width, 24, TRUE);
-    MoveWindow(jnl_open_button, width - margin - button_width, 34, button_width, 38, TRUE);
-    MoveWindow(
-        jnl_output,
-        preview_right + 18,
-        content_top,
-        width - margin - preview_right - 18,
-        content_height,
-        TRUE
-    );
-    MoveWindow(jnl_status, margin, height - 48, width - margin * 2, 22, TRUE);
-
-    jnl_preview_bounds.left = margin;
-    jnl_preview_bounds.top = content_top;
-    jnl_preview_bounds.right = preview_right;
-    jnl_preview_bounds.bottom = content_bottom;
+int32_t jnl_set_theme(int32_t mode) {
+    if (shell.mode == NORMAL) {
+        LSTATUS result = save(SETTINGS, L"Theme", REG_DWORD, &mode, sizeof(mode));
+        if (result) return HRESULT_FROM_WIN32(result);
+    }
+    shell.theme.mode = mode;
+    apply_theme();
+    return S_OK;
 }
 
-static void jnl_clear_preview(void) {
-    if (jnl_preview_bitmap != NULL) {
-        DeleteObject(jnl_preview_bitmap);
-        jnl_preview_bitmap = NULL;
-    }
-    jnl_preview_width = 0;
-    jnl_preview_height = 0;
+static void save_placement(void) {
+    if (shell.mode != NORMAL || shell.fullscreen) return;
+    WINDOWPLACEMENT placement = {sizeof(placement)};
+    MONITORINFOEXW monitor = {sizeof(monitor)};
+    if (!GetWindowPlacement(shell.hwnd, &placement) ||
+        !GetMonitorInfoW(MonitorFromWindow(shell.hwnd, MONITOR_DEFAULTTONEAREST), (MONITORINFO *)&monitor)) return;
+    if (placement.showCmd == SW_SHOWMINIMIZED)
+        placement.showCmd = placement.flags & WPF_RESTORETOMAXIMIZED ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL;
+    save(SETTINGS, L"Display", REG_SZ, monitor.szDevice, (DWORD)(wcslen(monitor.szDevice) + 1)*sizeof(WCHAR));
+    save(SETTINGS L"\\Placement", monitor.szDevice, REG_BINARY, &placement, sizeof(placement));
 }
 
-static BOOL jnl_set_preview_rgba(
-    const uint8_t *rgba,
-    uint32_t width,
-    uint32_t height,
-    size_t length
-) {
-    if (rgba == NULL || width == 0 || height == 0 ||
-        width > INT_MAX || height > INT_MAX ||
-        (size_t)width > SIZE_MAX / (size_t)height / 4u ||
-        length != (size_t)width * (size_t)height * 4u) {
-        return FALSE;
+static BOOL CALLBACK restore_monitor(HMONITOR handle, HDC dc, LPRECT area, LPARAM target) {
+    MONITORINFOEXW monitor = {sizeof(monitor)};
+    if (!GetMonitorInfoW(handle, (MONITORINFO *)&monitor) || wcscmp(monitor.szDevice, (LPCWSTR)target))
+        return TRUE;
+    WINDOWPLACEMENT placement;
+    DWORD bytes = sizeof(placement);
+    RECT intersection;
+    if (RegGetValueW(HKEY_CURRENT_USER, SETTINGS L"\\Placement", monitor.szDevice, RRF_RT_REG_BINARY,
+                     NULL, &placement, &bytes) == ERROR_SUCCESS && bytes == sizeof(placement) &&
+        IntersectRect(&intersection, &placement.rcNormalPosition, area)) {
+        placement.length = sizeof(placement);
+        placement.flags = 0;
+        placement.showCmd = placement.showCmd == SW_SHOWMAXIMIZED ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL;
+        if (SetWindowPlacement(shell.hwnd, &placement)) return FALSE;
     }
-
-    BITMAPINFO bitmap_info = {0};
-    bitmap_info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    bitmap_info.bmiHeader.biWidth = (LONG)width;
-    bitmap_info.bmiHeader.biHeight = -(LONG)height;
-    bitmap_info.bmiHeader.biPlanes = 1;
-    bitmap_info.bmiHeader.biBitCount = 32;
-    bitmap_info.bmiHeader.biCompression = BI_RGB;
-
-    void *bitmap_pixels = NULL;
-    HBITMAP bitmap = CreateDIBSection(
-        NULL,
-        &bitmap_info,
-        DIB_RGB_COLORS,
-        &bitmap_pixels,
-        NULL,
-        0
-    );
-    if (bitmap == NULL || bitmap_pixels == NULL) {
-        if (bitmap != NULL) {
-            DeleteObject(bitmap);
-        }
-        return FALSE;
-    }
-
-    uint8_t *bgra = (uint8_t *)bitmap_pixels;
-    size_t pixel_count = (size_t)width * (size_t)height;
-    for (size_t index = 0; index < pixel_count; ++index) {
-        size_t offset = index * 4u;
-        bgra[offset] = rgba[offset + 2u];
-        bgra[offset + 1u] = rgba[offset + 1u];
-        bgra[offset + 2u] = rgba[offset];
-        bgra[offset + 3u] = 255;
-    }
-
-    jnl_clear_preview();
-    jnl_preview_bitmap = bitmap;
-    jnl_preview_width = width;
-    jnl_preview_height = height;
     return TRUE;
 }
 
-static void jnl_paint_preview(HWND window) {
-    PAINTSTRUCT paint;
-    HDC destination = BeginPaint(window, &paint);
-    if (destination == NULL) {
-        return;
-    }
-
-    HBRUSH background = CreateSolidBrush(RGB(21, 24, 26));
-    FillRect(destination, &jnl_preview_bounds, background);
-    DeleteObject(background);
-
-    int available_width = jnl_preview_bounds.right - jnl_preview_bounds.left;
-    int available_height = jnl_preview_bounds.bottom - jnl_preview_bounds.top;
-    if (jnl_preview_bitmap != NULL && available_width > 0 && available_height > 0) {
-        double scale_x = (double)available_width / (double)jnl_preview_width;
-        double scale_y = (double)available_height / (double)jnl_preview_height;
-        double scale = min(scale_x, scale_y);
-        int draw_width = max(1, (int)((double)jnl_preview_width * scale));
-        int draw_height = max(1, (int)((double)jnl_preview_height * scale));
-        int draw_x = jnl_preview_bounds.left + (available_width - draw_width) / 2;
-        int draw_y = jnl_preview_bounds.top + (available_height - draw_height) / 2;
-
-        HDC source = CreateCompatibleDC(destination);
-        if (source != NULL) {
-            HGDIOBJ previous = SelectObject(source, jnl_preview_bitmap);
-            SetStretchBltMode(destination, HALFTONE);
-            StretchBlt(
-                destination,
-                draw_x,
-                draw_y,
-                draw_width,
-                draw_height,
-                source,
-                0,
-                0,
-                (int)jnl_preview_width,
-                (int)jnl_preview_height,
-                SRCCOPY
-            );
-            SelectObject(source, previous);
-            DeleteDC(source);
+static void show_window(void) {
+    if (shell.mode == SELF_TEST) return;
+    if (shell.mode == SMOKE) {
+        SetWindowPos(shell.hwnd, NULL, 0, 0, 1600, 1000, SWP_NOZORDER | SWP_SHOWWINDOW);
+    } else {
+        WCHAR device[CCHDEVICENAME];
+        DWORD size = sizeof(device);
+        if (RegGetValueW(HKEY_CURRENT_USER, SETTINGS, L"Display", RRF_RT_REG_SZ, NULL,
+                         device, &size) == ERROR_SUCCESS)
+            EnumDisplayMonitors(NULL, NULL, restore_monitor, (LPARAM)device);
+        if (!IsWindowVisible(shell.hwnd)) {
+            // Fit the initial rectangle to the working area, including on
+            // smaller laptops where the default 1440 x 920 would hide controls.
+            MONITORINFO info = {sizeof(info)};
+            if (GetMonitorInfoW(MonitorFromWindow(shell.hwnd, MONITOR_DEFAULTTONEAREST), &info)) {
+                RECT r = info.rcWork;
+                int width = r.right - r.left, height = r.bottom - r.top;
+                UINT dpi = GetDpiForWindow(shell.hwnd);
+                int w = min(width, MulDiv(1440, dpi, 96));
+                int h = min(height, MulDiv(920, dpi, 96));
+                SetWindowPos(shell.hwnd, NULL, r.left + (width-w)/2, r.top + (height-h)/2,
+                             w, h, SWP_NOACTIVATE | SWP_NOZORDER);
+            }
+            ShowWindow(shell.hwnd, SW_SHOWNORMAL);
         }
-    } else {
-        SetBkMode(destination, TRANSPARENT);
-        SetTextColor(destination, RGB(176, 181, 184));
-        DrawTextW(
-            destination,
-            L"打开一张底片以查看共享显影器预览",
-            -1,
-            &jnl_preview_bounds,
-            DT_CENTER | DT_VCENTER | DT_SINGLELINE
-        );
     }
-
-    HBRUSH frame = CreateSolidBrush(RGB(66, 70, 73));
-    FrameRect(destination, &jnl_preview_bounds, frame);
-    DeleteObject(frame);
-    EndPaint(window, &paint);
+    UpdateWindow(shell.hwnd);
 }
 
-static void jnl_open_image(HWND owner) {
-    wchar_t path[32768] = {0};
-    static const wchar_t filters[] =
-        L"胶片与图像\0*.bmp;*.jpg;*.jpeg;*.png;*.tif;*.tiff;*.dng;*.nef;*.cr2;*.cr3;*.arw;*.raf;*.rw2;*.orf;*.heic;*.heif;*.webp\0"
-        L"所有文件\0*.*\0\0";
-
-    OPENFILENAMEW dialog = {0};
-    dialog.lStructSize = sizeof(dialog);
-    dialog.hwndOwner = owner;
-    dialog.lpstrFilter = filters;
-    dialog.lpstrFile = path;
-    dialog.nMaxFile = (DWORD)(sizeof(path) / sizeof(path[0]));
-    dialog.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
-    dialog.lpstrTitle = L"打开底片或扫描图像";
-
-    if (!GetOpenFileNameW(&dialog)) {
-        return;
+int32_t jnl_window(int32_t action) {
+    HWND w = shell.hwnd;
+    if (action == 3) {
+        // host.close is the UI's acknowledgement after its protection check.
+        // Sending WM_CLOSE here would ask it to confirm again.
+        if (shell.mode != NORMAL) return E_ACCESSDENIED;
+        jnl_finish(1);
+        return S_OK;
     }
-    if (jnl_process_callback == NULL) {
-        SetWindowTextW(jnl_status, L"显影回调尚未连接");
-        return;
+    if (action == 4 || (shell.fullscreen && (action == 1 || action == 2))) {
+        MONITORINFO info = {sizeof(info)};
+        if (!GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &info)) return last_error();
+        if (!shell.fullscreen) {
+            shell.prior.length = sizeof(shell.prior);
+            if (!GetWindowPlacement(w, &shell.prior)) return last_error();
+            shell.fullscreen = TRUE;
+            SetWindowLongPtrW(w, GWL_STYLE, GetWindowLongPtrW(w, GWL_STYLE) & ~WS_OVERLAPPEDWINDOW);
+            RECT r = info.rcMonitor;
+            SetWindowPos(w, HWND_TOP, r.left, r.top, r.right-r.left, r.bottom-r.top, SWP_FRAMECHANGED);
+        } else {
+            // WM_NCCALCSIZE must see the restored caption layout while
+            // SetWindowPlacement recalculates the client rectangle.
+            shell.fullscreen = FALSE;
+            SetWindowLongPtrW(w, GWL_STYLE, GetWindowLongPtrW(w, GWL_STYLE) | WS_OVERLAPPEDWINDOW);
+            SetWindowPlacement(w, &shell.prior);
+            SetWindowPos(w, NULL, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_FRAMECHANGED);
+        }
+        apply_theme();
     }
-
-    char *utf8_path = jnl_wide_to_utf8(path);
-    if (utf8_path == NULL) {
-        SetWindowTextW(jnl_status, L"无法读取所选文件名");
-        return;
-    }
-
-    char summary[8192] = {0};
-    uint8_t *preview_rgba = NULL;
-    uint32_t preview_width = 0;
-    uint32_t preview_height = 0;
-    size_t preview_length = 0;
-    SetWindowTextW(jnl_status, L"正在通过 WIC 解码并运行 JNLCore 去色罩显影…");
-    int32_t result = jnl_process_callback(
-        utf8_path,
-        summary,
-        sizeof(summary),
-        &preview_rgba,
-        &preview_width,
-        &preview_height,
-        &preview_length
-    );
-    free(utf8_path);
-
-    BOOL preview_ready = FALSE;
-    if (result == 0) {
-        preview_ready = jnl_set_preview_rgba(
-            preview_rgba,
-            preview_width,
-            preview_height,
-            preview_length
-        );
-    } else {
-        jnl_clear_preview();
-    }
-    if (preview_rgba != NULL && jnl_release_preview != NULL) {
-        jnl_release_preview(preview_rgba);
-    }
-
-    wchar_t *wide_summary = jnl_utf8_to_wide(summary);
-    if (wide_summary != NULL) {
-        SetWindowTextW(jnl_output, wide_summary);
-        free(wide_summary);
-    }
-    SetWindowTextW(
-        jnl_status,
-        result == 0 && preview_ready
-            ? L"去色罩显影完成 · Windows 共享核心预览"
-            : (result == 0 ? L"分析完成，但无法创建预览" : L"无法显影该文件")
-    );
-    InvalidateRect(owner, &jnl_preview_bounds, TRUE);
+    if (action != 4) ShowWindow(w, action == 0 ? SW_MINIMIZE : action == 1 ? SW_MAXIMIZE : SW_RESTORE);
+    return S_OK;
 }
 
-static LRESULT CALLBACK jnl_window_proc(
-    HWND window,
-    UINT message,
-    WPARAM wparam,
-    LPARAM lparam
-) {
-    switch (message) {
-    case WM_CREATE:
-        jnl_title_font = CreateFontW(
-            -28, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
-            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-            CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI"
-        );
-        jnl_body_font = CreateFontW(
-            -18, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
-            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-            CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI"
-        );
-        jnl_title = CreateWindowExW(
-            0, L"STATIC", L"JiGuang Negative Lab",
-            WS_CHILD | WS_VISIBLE | SS_LEFT,
-            0, 0, 0, 0, window, NULL, NULL, NULL
-        );
-        jnl_subtitle = CreateWindowExW(
-            0, L"STATIC", L"Windows 技术预览 · WIC 解码 + JNLCore 共享显影",
-            WS_CHILD | WS_VISIBLE | SS_LEFT,
-            0, 0, 0, 0, window, NULL, NULL, NULL
-        );
-        jnl_open_button = CreateWindowExW(
-            0, L"BUTTON", L"打开底片…",
-            WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
-            0, 0, 0, 0, window, (HMENU)(INT_PTR)JNL_OPEN_BUTTON, NULL, NULL
-        );
-        jnl_output = CreateWindowExW(
-            WS_EX_CLIENTEDGE, L"EDIT",
-            L"选择一张 JPEG、PNG、TIFF 或系统已安装编解码器支持的 RAW 文件。\r\n\r\n"
-            L"JNL 将在左侧显示一键去色罩结果，并保留齿孔和画面主体。\r\n\r\n"
-            L"完整图库、批量操作与高质量导出仍在迭代中。",
-            WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_LEFT | ES_MULTILINE |
-                ES_AUTOVSCROLL | ES_READONLY,
-            0, 0, 0, 0, window, NULL, NULL, NULL
-        );
-        jnl_status = CreateWindowExW(
-            0, L"STATIC", L"准备就绪",
-            WS_CHILD | WS_VISIBLE | SS_LEFT,
-            0, 0, 0, 0, window, NULL, NULL, NULL
-        );
-        jnl_apply_font(jnl_title, jnl_title_font);
-        jnl_apply_font(jnl_subtitle, jnl_body_font);
-        jnl_apply_font(jnl_open_button, jnl_body_font);
-        jnl_apply_font(jnl_output, jnl_body_font);
-        jnl_apply_font(jnl_status, jnl_body_font);
-        return 0;
+void fail(LPCWSTR step, HRESULT hr) {
+    if (closing) return;
+    WCHAR text[1024];
+    swprintf(text, ARRAYSIZE(text), L"%ls (HRESULT 0x%08lX)", step, (unsigned long)hr);
+    if (shell.mode == NORMAL) MessageBoxW(shell.hwnd, text, APP, MB_ICONERROR);
+    else shell.notify(shell.context, "failure", text, NULL);
+    jnl_finish(0);
+}
 
-    case WM_SIZE:
-        jnl_layout_controls(window);
-        InvalidateRect(window, &jnl_preview_bounds, TRUE);
-        return 0;
+void jnl_report_error(LPCWSTR message) {
+    if (shell.mode == NORMAL) MessageBoxW(shell.hwnd, message, APP, MB_ICONERROR);
+    jnl_finish(0);
+}
 
-    case WM_PAINT:
-        jnl_paint_preview(window);
-        return 0;
+void jnl_finish(int32_t success) {
+    closing = TRUE;
+    if (shell.hwnd) PostMessageW(shell.hwnd, WEB_EXIT, !success, 0);
+}
 
-    case WM_COMMAND:
-        if (LOWORD(wparam) == JNL_OPEN_BUTTON && HIWORD(wparam) == BN_CLICKED) {
-            jnl_open_image(window);
+void jnl_ready(void) {
+    if (shell.ready) return;
+    shell.ready = TRUE;
+    KillTimer(shell.hwnd, TIMEOUT_TIMER);
+    if (shell.mode == SMOKE) {
+        SetTimer(shell.hwnd, TIMEOUT_TIMER, 45000, NULL);
+        SetTimer(shell.hwnd, CAPTURE_TIMER, 1200, NULL);
+    }
+}
+
+static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (shell.overlay && !shell.fullscreen) {
+        // Keep the system resize border, remove the caption inset only. DWM
+        // owns the original caption controls, including HTMAXBUTTON and Snap.
+        if (msg == WM_NCCALCSIZE && wp) {
+            RECT *client = &((NCCALCSIZE_PARAMS *)lp)->rgrc[0];
+            UINT dpi = GetDpiForWindow(hwnd);
+            int pad = GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+            int x = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + pad;
+            int y = GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + pad;
+            client->left += x;
+            client->right -= x;
+            client->bottom -= y;
+            client->top += IsZoomed(hwnd) ? y : 1;
             return 0;
         }
-        break;
-
-    case WM_DESTROY:
-        jnl_clear_preview();
-        if (jnl_title_font != NULL) {
-            DeleteObject(jnl_title_font);
-            jnl_title_font = NULL;
+        LRESULT result;
+        if (DwmDefWindowProc(hwnd, msg, wp, lp, &result)) return result;
+        if (msg == WM_NCHITTEST && !IsZoomed(hwnd)) {
+            POINT point = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+            ScreenToClient(hwnd, &point);
+            if (point.y >= 0 && point.y < MulDiv(4, GetDpiForWindow(hwnd), 96)) return HTTOP;
         }
-        if (jnl_body_font != NULL) {
-            DeleteObject(jnl_body_font);
-            jnl_body_font = NULL;
-        }
-        jnl_title = NULL;
-        jnl_subtitle = NULL;
-        jnl_open_button = NULL;
-        jnl_output = NULL;
-        jnl_status = NULL;
-        PostQuitMessage(0);
-        return 0;
     }
-
-    return DefWindowProcW(window, message, wparam, lparam);
-}
-
-static BOOL jnl_register_window_class(HINSTANCE instance) {
-    WNDCLASSEXW window_class = {0};
-    window_class.cbSize = sizeof(window_class);
-    window_class.style = CS_HREDRAW | CS_VREDRAW;
-    window_class.lpfnWndProc = jnl_window_proc;
-    window_class.hInstance = instance;
-    window_class.hCursor = LoadCursorW(NULL, IDC_ARROW);
-    window_class.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
-    window_class.lpszClassName = JNL_WINDOW_CLASS;
-
-    if (RegisterClassExW(&window_class) != 0) {
+    switch (msg) {
+    case WM_COPYDATA: {
+        const COPYDATASTRUCT *data = (COPYDATASTRUCT *)lp;
+        if (shell.mode || data->dwData != COPY_PATHS || data->cbData < 4 || data->cbData > 1024*1024 ||
+            data->cbData % 2 || !data->lpData || ((WCHAR *)data->lpData)[data->cbData/2-1]) return FALSE;
+        shell.notify(shell.context, "open", data->lpData, NULL);
+        if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+        SetForegroundWindow(hwnd);
         return TRUE;
     }
-    return GetLastError() == ERROR_CLASS_ALREADY_EXISTS;
+    case WM_GETMINMAXINFO:
+        // Hosted runners often have a 1024x768 virtual display. Allow the
+        // diagnostic HWND to extend beyond it without changing the desktop.
+        if (shell.mode == SMOKE) ((MINMAXINFO *)lp)->ptMaxTrackSize = (POINT){4096, 4096};
+        ((MINMAXINFO *)lp)->ptMinTrackSize = (POINT){MulDiv(980, GetDpiForWindow(hwnd), 96),
+                                                    MulDiv(480, GetDpiForWindow(hwnd), 96)};
+        return 0;
+    case WM_DPICHANGED: {
+        RECT *r = (RECT *)lp;
+        SetWindowPos(hwnd, NULL, r->left, r->top, r->right-r->left, r->bottom-r->top,
+                     SWP_NOZORDER | SWP_NOACTIVATE);
+        if (shell.hwnd) apply_theme();
+        resize_browser();
+        return 0;
+    }
+    case WM_SIZE: resize_browser(); break;
+    case WM_MOVE: move_browser(); break;
+    case WM_SETFOCUS: focus_browser(); break;
+    case WM_EXITSIZEMOVE: save_placement(); break;
+    case WM_SETTINGCHANGE:
+    case WM_THEMECHANGED:
+    case WM_SYSCOLORCHANGE:
+    case WM_DWMCOLORIZATIONCOLORCHANGED:
+    case WM_DWMCOMPOSITIONCHANGED:
+        if (shell.hwnd) apply_theme();
+        break;
+    case WM_ERASEBKGND: {
+        RECT r;
+        GetClientRect(hwnd, &r);
+        COLORREF background = shell.theme.mica ? RGB(0,0,0) :
+            shell.theme.highContrast ? GetSysColor(COLOR_WINDOW) :
+            shell.theme.dark ? RGB(32,32,32) : RGB(243,243,243);
+        SetDCBrushColor((HDC)wp, background);
+        FillRect((HDC)wp, &r, GetStockObject(DC_BRUSH));
+        return TRUE;
+    }
+    case WEB_MESSAGE:
+        if (!closing) dispatch_browser_message();
+        return 0;
+    case WM_TIMER:
+        if (wp == TIMEOUT_TIMER) fail(localized(IDS_TIMEOUT), E_ABORT);
+        if (wp == CAPTURE_TIMER) {
+            KillTimer(hwnd, CAPTURE_TIMER);
+            capture_browser();
+        }
+        return 0;
+    case WM_CLOSE:
+        if (shell.ready && shell.mode == NORMAL)
+            shell.notify(shell.context, "close", NULL, NULL);
+        else jnl_finish(shell.mode == NORMAL);
+        return 0;
+    case WEB_EXIT:
+        if (!closing) return 0;
+        save_placement();
+        close_browser();
+        DestroyWindow(hwnd);
+        PostQuitMessage((int)wp);
+        return 0;
+    }
+    if (msg == taskbarCreated && taskbarCreated) refresh_taskbar();
+    return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
-static HWND jnl_create_window(HINSTANCE instance) {
-    HWND window = CreateWindowExW(
-        0,
-        JNL_WINDOW_CLASS,
-        L"JiGuang Negative Lab · Windows Preview",
-        WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
-        CW_USEDEFAULT,
-        CW_USEDEFAULT,
-        1200,
-        760,
-        NULL,
-        NULL,
-        instance,
-        NULL
-    );
-    if (window != NULL) {
-        BOOL dark_title_bar = TRUE;
-        DwmSetWindowAttribute(
-            window,
-            DWMWA_USE_IMMERSIVE_DARK_MODE,
-            &dark_title_bar,
-            sizeof(dark_title_bar)
-        );
+static int forward_paths(LPCWSTR paths) {
+    // The primary process may still be between CreateMutex and CreateWindow.
+    HWND window = NULL;
+    for (int i = 0; i < 100 && !window; i++) {
+        window = FindWindowW(CLASS_NAME, NULL);
+        if (!window) Sleep(50);
     }
-    return window;
+    DWORD pid = 0;
+    if (window && GetWindowThreadProcessId(window, &pid)) {
+        AllowSetForegroundWindow(pid);
+        COPYDATASTRUCT data = {COPY_PATHS, (DWORD)((wcslen(paths)+1)*sizeof(WCHAR)), (void *)paths};
+        DWORD_PTR ack = 0;
+        if (SendMessageTimeoutW(window, WM_COPYDATA, 0, (LPARAM)&data, SMTO_ABORTIFHUNG, 5000, &ack) && ack)
+            return 0;
+    }
+    MessageBoxW(NULL, localized(IDS_FORWARD), APP, MB_ICONERROR);
+    return 1;
 }
 
-int32_t jnl_windows_run(
-    JNLProcessFileCallback callback,
-    JNLReleasePreviewCallback release_preview
-) {
-    jnl_process_callback = callback;
-    jnl_release_preview = release_preview;
-    HINSTANCE instance = GetModuleHandleW(NULL);
-    if (instance == NULL || !jnl_register_window_class(instance)) {
-        return (int32_t)GetLastError();
+int32_t jnl_run(int32_t mode, int32_t devtools, LPCWSTR output, LPCWSTR paths, void *context, JNLNotify notify) {
+    shell = (JNLShell){.mode = mode, .devtools = devtools, .scale = 100, .output = output,
+                    .context = context, .notify = notify};
+    HANDLE mutex = NULL;
+    if (!mode) {
+        mutex = CreateMutexW(NULL, FALSE, L"Local\\" CLASS_NAME);
+        if (!mutex) { fail(localized(IDS_STARTUP), last_error()); return 1; }
+        if (GetLastError() == ERROR_ALREADY_EXISTS) {
+            int status = forward_paths(paths);
+            CloseHandle(mutex);
+            return status;
+        }
+        shell.theme.mode = setting(SETTINGS, L"Theme", 0);
     }
-
-    HWND window = jnl_create_window(instance);
-    if (window == NULL) {
-        return (int32_t)GetLastError();
+    HRESULT hr = OleInitialize(NULL);
+    if (FAILED(hr)) { fail(localized(IDS_COM), hr); return 1; }
+    WNDCLASSEXW wc = {sizeof(wc)};
+    wc.hInstance = GetModuleHandleW(NULL);
+    wc.hIcon = LoadIconW(wc.hInstance, MAKEINTRESOURCEW(101));
+    wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
+    wc.lpfnWndProc = window_proc;
+    wc.lpszClassName = mode ? CLASS_NAME L".Diagnostics" : CLASS_NAME;
+    taskbarCreated = RegisterWindowMessageW(L"TaskbarButtonCreated");
+    if (RegisterClassExW(&wc)) {
+        shell.hwnd = CreateWindowExW(0, wc.lpszClassName, APP, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+            CW_USEDEFAULT, CW_USEDEFAULT, 1440, 920, NULL, NULL, wc.hInstance, NULL);
     }
-    ShowWindow(window, SW_SHOWDEFAULT);
-    UpdateWindow(window);
-
-    MSG message;
-    while (GetMessageW(&message, NULL, 0, 0) > 0) {
-        TranslateMessage(&message);
-        DispatchMessageW(&message);
+    int status = 1;
+    if (!shell.hwnd) fail(localized(IDS_WINDOW), last_error());
+    else {
+        apply_theme();
+        show_window();
+        notify(context, "open", paths, NULL);
+        SetTimer(shell.hwnd, TIMEOUT_TIMER, 60000, NULL);
+        hr = start_browser();
+        if (FAILED(hr) && !closing) fail(localized(IDS_BROWSER), hr);
+        MSG msg;
+        int result;
+        while ((result = GetMessageW(&msg, NULL, 0, 0)) > 0) {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+        if (!result) status = (int)msg.wParam;
     }
-    UnregisterClassW(JNL_WINDOW_CLASS, instance);
-    return (int32_t)message.wParam;
-}
-
-int32_t jnl_windows_shell_smoke_test(void) {
-    jnl_process_callback = NULL;
-    jnl_release_preview = NULL;
-    HINSTANCE instance = GetModuleHandleW(NULL);
-    if (instance == NULL || !jnl_register_window_class(instance)) {
-        return (int32_t)GetLastError();
-    }
-
-    HWND window = jnl_create_window(instance);
-    if (window == NULL) {
-        return (int32_t)GetLastError();
-    }
-    const uint8_t fixture[] = {
-        255, 0, 0, 255,
-        0, 255, 0, 255,
-        0, 0, 255, 255,
-        255, 255, 255, 255
-    };
-    BOOL preview_created = jnl_set_preview_rgba(fixture, 2, 2, sizeof(fixture));
-    BOOL controls_created = jnl_title != NULL && jnl_subtitle != NULL &&
-        jnl_open_button != NULL && jnl_output != NULL && jnl_status != NULL;
-    DestroyWindow(window);
-    UnregisterClassW(JNL_WINDOW_CLASS, instance);
-    return controls_created && preview_created ? 0 : 1;
+    OleUninitialize();
+    if (mutex) CloseHandle(mutex);
+    return status;
 }
