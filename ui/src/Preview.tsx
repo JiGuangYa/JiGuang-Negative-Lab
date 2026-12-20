@@ -141,6 +141,8 @@ function Photo({ a }: { a: FilmAsset }) {
     stock = roll?.filmStock
   const degraded = useUI((s) => s.state.degraded[a.id])
   const [loading, load] = useState(true),
+    [failed, setFailed] = useState(false),
+    [attempt, retry] = useState(0),
     [view, setView] = useState(fit),
     [popup, open] = useState<Position>(),
     [corners, setCorners] = useState(initialCorners)
@@ -261,9 +263,11 @@ function Photo({ a }: { a: FilmAsset }) {
           // The real backend sends its own histogram; the canvas sample then only tints the glass.
           sample.current = rendered && !cropFrame ? samplePreview(canvas.current!) : analyzeHistogram(canvas.current!)
           if (!ref.current!.dataset.moving) tintGlass(ref.current!, sample.current, viewport)
+          setFailed(false)
           load(false)
         },
         (e) => {
+          setFailed(true)
           load(false)
           fail(e)
         },
@@ -273,11 +277,11 @@ function Photo({ a }: { a: FilmAsset }) {
       cancelAnimationFrame(handle)
       cancel?.()
     }
-  }, [a.id, a.url, a.isConverted, a.adjustments, a.filmAnalysis, original, q, flat, stock, editing, rendered, settled])
+  }, [a.id, a.url, a.isConverted, a.adjustments, a.filmAnalysis, original, q, flat, stock, editing, rendered, settled, attempt])
   useLayoutEffect(() => {
     const el = detail.current!
     el.hidden = true
-    if (loading || view.z <= 1 || Math.max(px, py) * view.z * devicePixelRatio <= quality[q]) return
+    if (loading || failed || view.z <= 1 || Math.max(px, py) * view.z * devicePixelRatio <= quality[q]) return
     let cancel: (() => void) | undefined
     const timer = setTimeout(() => {
       // Map the visible window back into source space, including rotation and mirror.
@@ -318,7 +322,7 @@ function Photo({ a }: { a: FilmAsset }) {
       clearTimeout(timer)
       cancel?.()
     }
-  }, [loading, view, a.adjustments, a.isConverted, original, px, py, flat, q, stock, a.filmAnalysis, editing, settled])
+  }, [loading, failed, view, a.adjustments, a.isConverted, original, px, py, flat, q, stock, a.filmAnalysis, editing, settled])
   // Reblurring every HUD group across a moving canvas is expensive on
   // software compositors. Keep the rim and a stronger tint during motion.
   const previousView = useRef(view)
@@ -365,6 +369,7 @@ function Photo({ a }: { a: FilmAsset }) {
         className={s.viewport}
         ref={ref}
         data-feature="preview.pan"
+        hidden={failed}
         aria-busy={loading}
         style={{ cursor: active ? 'crosshair' : view.z === 1 ? 'zoom-in' : 'grab' }}
         onDoubleClick={() => (mode === 'crop' ? ui({ tool: 'none' }) : !active && execute('preview.zoom'))}
@@ -415,6 +420,16 @@ function Photo({ a }: { a: FilmAsset }) {
           />
         </div>
       </div>
+      {failed && (
+        <div className={'acrylic stack ' + s.retry}>
+          <strong>{t('unavailable')}</strong>
+          <B label={t('tryAgain')} onClick={() => {
+            setFailed(false)
+            load(true)
+            retry(attempt + 1)
+          }} />
+        </div>
+      )}
       {loading && (
         <div className={'floating ' + s.decoding} role="status">
           <progress aria-label={t('preview.loading')} />
@@ -425,7 +440,7 @@ function Photo({ a }: { a: FilmAsset }) {
           {loading ? (
             <span data-feature="preview.loading">{t('preview.loading')}</span>
           ) : (
-            t(original ? 'originalScan' : a.isConverted ? 'positive' : 'contact.negative')
+            failed ? t('unavailable') : t(original ? 'originalScan' : a.isConverted ? 'positive' : 'contact.negative')
           )}{' '}
           · {a.filename}
         </span>
@@ -591,7 +606,7 @@ function Overlay({
   function handle(key: Handle, e: PointerEvent) {
     const start = point(e),
       group = crypto.randomUUID(),
-      crop = d.crop ?? { aspect: 'free', orientation: 'landscape', rect: full }
+      crop = get().pendingCrop ?? d.crop ?? { aspect: 'free', orientation: 'landscape', rect: full }
     if (mode === 'crop')
       capture(e, (v) => {
         const rect = resized(
@@ -655,7 +670,8 @@ function Overlay({
   }
   const real = useUI((s) => !!s.state.enabledCommands)
   const corrected = real && mode === 'crop'
-  const rect = within(ap, corrected && d.crop ? flipY(d.crop.rect) : d.crop?.rect ?? full)
+  const selectedCrop = useUI((s) => s.pendingCrop) ?? d.crop
+  const rect = within(ap, corrected && selectedCrop ? flipY(selectedCrop.rect) : selectedCrop?.rect ?? full)
   const rendered = real && mode === 'none' && !overlay
   const showCrop = mode === 'crop',
     guide = mode === 'aperture' || (overlay && !compare && mode === 'none')

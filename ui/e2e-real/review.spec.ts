@@ -181,7 +181,9 @@ test('tools', async () => {
     await esc()
     await key('Control+Shift+c')
     await key('ArrowRight')
+    await expect(feature(page, 'preview.status')).toContainText('04-C41')
     await key('Control+Alt+Shift+v')
+    await expect(feature(page, 'paste.all')).toBeVisible()
     await snap('paste')
     await esc()
   })
@@ -358,11 +360,14 @@ test('dialogs, failed queue and pending dust', async () => {
     await expect(feature(page, 'preview.status')).toBeVisible()
     await tab(page, 'local')
     await expect(feature(page, 'heal.accept')).toBeVisible()
+    await key('q')
+    await expect(feature(page, 'canvas.spot')).toBeVisible()
     await snap('dust-review')
     await use('heal.accept')
     await expect(feature(page, 'heal.accept')).toHaveCount(0)
     await use('queue.show')
     await expect(feature(page, 'queue.failed')).toBeVisible()
+    await expect(feature(page, 'queue.progress').locator('span')).toHaveCSS('white-space', 'nowrap')
     await snap('failed')
     await use('queue.retry')
     await expect(feature(page, 'queue.reveal')).toBeVisible()
@@ -407,6 +412,7 @@ test('banners using offline status replay on a real Studio snapshot', async () =
     await page.addInitScript(() => {
       const host = window.chrome!.webview!
       const listen = host.addEventListener.bind(host)
+      let revision = 0
       Object.defineProperty(host, 'addEventListener', {
         value(type: 'message' | 'sharedbufferreceived', callback: (event: MessageEvent) => void) {
           if (type !== 'message') return listen(type, callback as never)
@@ -414,10 +420,11 @@ test('banners using offline status replay on a real Studio snapshot', async () =
             const msg = event.data
             const state = msg.event === 'studio.state' ? msg.payload : msg.result
             if (state?.update !== undefined && state.enabledCommands) {
+              revision = Math.max(revision, state.revision)
               window.reviewUpdate = (update, busy = false) => {
                 const payload = {
                   ...state,
-                  revision: ++state.revision,
+                  revision: ++revision,
                   update,
                   restartBlocked: busy,
                   availableVersion: '1.2.0',

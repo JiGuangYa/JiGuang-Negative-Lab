@@ -817,3 +817,13 @@
 "windows.studio.unsaved" = "The queue paused because it could not be saved. Resume when the folder is writable.";
 "windows.studio.suggestPreset" = "My development %@";
 "windows.studio.suggestTemplate" = "My %@-frame layout %@";
+"windows.studio.queueSave" = "Could not save the export queue. %@";
+"windows.studio.presetSave" = "Could not save presets. %@";
+"windows.studio.templateSave" = "Could not save strip templates. %@";
+"windows.studio.lutSave" = "Could not save the LUT catalog. %@";
+"windows.studio.lens" = "Unknown lens";
+"windows.studio.camera" = "Unknown camera";
+"windows.studio.maskName" = "Mask %@";
+"windows.showDust" = "Show proposals";
+"windows.unavailable" = "Preview unavailable";
+"windows.tryAgain" = "Try again";

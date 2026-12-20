@@ -287,6 +287,8 @@
   outline-offset: 2px;
 }
 .badge {
+  white-space: nowrap;
+  flex: none;
   font-size: 12px;
   line-height: 18px;
   font-variant-numeric: tabular-nums;

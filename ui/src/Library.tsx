@@ -217,6 +217,7 @@ export const Thumbnail = memo(function Thumbnail({
   width?: number
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const [error, setError] = useState<string>()
   const flat = useUI((s) => s.rollFor.get(a.id)?.flatFieldProfile),
     stock = useUI((s) => s.rollFor.get(a.id)?.filmStock)
   useEffect(() => {
@@ -234,7 +235,9 @@ export const Thumbnail = memo(function Thumbnail({
           (h, b) => {
             upload(el, h, b)
             el.dataset.ready = 'true'
+            setError(undefined)
           },
+          (error) => setError(error.message),
         )
       },
       original ? 0 : 80,
@@ -244,7 +247,12 @@ export const Thumbnail = memo(function Thumbnail({
       cancel?.()
     }
   }, [a.id, a.url, a.isConverted, a.adjustments, a.filmAnalysis, strip, original, width, flat, stock])
-  return <canvas ref={ref} aria-label={a.filename} />
+  return (
+    <>
+      <canvas ref={ref} hidden={!!error} aria-label={a.filename} />
+      {error && <span data-tip={error} role="img" aria-label={t('unavailable')}><Warning16Regular /></span>}
+    </>
+  )
 })
 export function FrameMenu({ a }: { a: FilmAsset }) {
   const trash = useUI((s) => s.state.selectedSection === 'trash')

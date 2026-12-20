@@ -585,7 +585,7 @@ function Local({ a }: Photo) {
                   active={m === item}
                   onClick={() => ui({ mask: item.id, tool: 'radialMask' })}
                 >
-                  {item.name}
+                  {/^局部 [0-9]+$/.test(item.name) ? studioText(item.name) : item.name}
                 </B>
               ))}
             </div>
@@ -685,7 +685,11 @@ function Dust({ a }: Photo) {
         />
         {spots.some((h) => h.isPendingReview) && (
           <>
-            <small className="warn">{t('review')}</small>
+            {editing ? (
+              <small className="warn">{t('review')}</small>
+            ) : (
+              <Action data-feature="heal.brush" label={t('showDust')} />
+            )}
             <div className={s.two}>
               <B
                 data-feature="heal.accept"
@@ -756,14 +760,15 @@ function Dust({ a }: Photo) {
   )
 }
 export function Ratio({ a }: Photo) {
+  const crop = useUI((s) => s.pendingCrop) ?? a.adjustments.crop
   return (
     <Pick
       data-feature="inspector.frame.ratio"
       compact
       options={Object.keys(ratios) as CropAspectPreset[]}
-      value={a.adjustments.crop?.aspect ?? 'original'}
+      value={crop?.aspect ?? 'original'}
       change={(aspect) => {
-        adjust({ crop: cropFor(a, aspect, a.adjustments.crop?.orientation === 'portrait') })
+        adjust({ crop: cropFor(a, aspect, crop?.orientation === 'portrait') })
         ui({ tool: 'crop', compare: false })
       }}
     />
@@ -810,7 +815,7 @@ function Frame({ a }: Photo) {
           title="inspector.frame.analysis"
           extra={
             analysis && (
-              <span className="good" data-feature="inspector.frame.confidence">
+              <span className={analysis.confidence > 0 ? 'dim' : 'warn'} data-feature="inspector.frame.confidence">
                 {Math.round(analysis.confidence * 100)}%
               </span>
             )
@@ -956,7 +961,7 @@ function Info({ a }: Photo) {
           />
         }
       >
-        <strong className="cut">{a.filename}</strong>
+        <strong className="cut" data-tip={a.filename}>{a.filename}</strong>
         {a.sourceAssetID && (
           <small data-feature="inspector.info.virtual">
             {t('inspector.info.virtual')} {a.sourceFrameIndex} · {get().assets.get(a.sourceAssetID)?.filename}
@@ -980,8 +985,8 @@ function Info({ a }: Photo) {
             'inspector.develop.stock': r.filmStock || t('unknown'),
             format: a.filename.split('.').pop()?.toUpperCase(),
             dimensions: m.pixelWidth + ' × ' + m.pixelHeight,
-            body: m.camera,
-            lens: m.lens,
+            body: m.camera ? studioText(m.camera) : t('unknown'),
+            lens: m.lens ? studioText(m.lens) : t('unknown'),
             focal: m.focalLengthMM ? t('millimeters', m.focalLengthMM) : '—',
             aperture: m.apertureFNumber ? 'ƒ/' + m.apertureFNumber : '—',
             ISO: m.isoSpeed ?? '—',

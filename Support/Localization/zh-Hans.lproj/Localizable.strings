@@ -817,3 +817,13 @@
 "windows.studio.unsaved" = "导出队列保存失败，已暂停。恢复可写后请点按“继续导出”。";
 "windows.studio.suggestPreset" = "我的显影 %@";
 "windows.studio.suggestTemplate" = "我的 %@ 格布局 %@";
+"windows.studio.queueSave" = "导出队列保存失败：%@";
+"windows.studio.presetSave" = "显影预设保存失败：%@";
+"windows.studio.templateSave" = "分帧模板保存失败：%@";
+"windows.studio.lutSave" = "LUT 目录保存失败：%@";
+"windows.studio.lens" = "未知镜头";
+"windows.studio.camera" = "未知相机";
+"windows.studio.maskName" = "局部 %@";
+"windows.showDust" = "查看候选";
+"windows.unavailable" = "无法载入预览";
+"windows.tryAgain" = "重试";

@@ -57,6 +57,7 @@ export interface UI {
   overlay: boolean
   zoomRequest?: { type: 'actual' | 'toggle' | 'fit' }
   imports?: number
+  pendingCrop?: FilmAsset['adjustments']['crop']
   toast?: string
   error?: string
   prompt?: {
@@ -141,6 +142,15 @@ export function receive(state: StudioState) {
         patch.rollFor.set(asset.id, roll)
       }
   }
+  if (prev.pendingCrop) {
+    const selected = (patch.assets ?? prev.assets).get(state.selectedAssetID ?? '')
+    const crop = selected?.adjustments.crop
+    if (
+      prev.state.selectedAssetID !== state.selectedAssetID ||
+      prev.tool !== 'crop' ||
+      (crop?.aspect === prev.pendingCrop.aspect && crop.orientation === prev.pendingCrop.orientation)
+    ) patch.pendingCrop = undefined
+  }
   if (prev.state.selectedAssetID !== state.selectedAssetID)
     Object.assign(patch, { compare: false, tool: 'none', overlay: false, mask: undefined, spot: undefined })
   if (state.protection === 'damaged' && prev.state.protection !== 'damaged') patch.sheet = 'recover'
@@ -188,7 +198,7 @@ function localizedMessage(message: string) {
   }
 }
 export function fail(e: Error & { code?: string }) {
-  ui({ error: e.code === 'update.installFailed' ? t(e.code, e.message) : localizedMessage(e.message) })
+  ui({ pendingCrop: undefined, error: e.code === 'update.installFailed' ? t(e.code, e.message) : localizedMessage(e.message) })
 }
 let timer = 0
 export function notice(toast: string) {
@@ -261,6 +271,9 @@ export function tool(mode: SpatialEditingMode, tab?: Tab) {
 }
 export function adjust(values: Partial<FilmAsset['adjustments']>, group?: string) {
   const id = get().state.selectedAssetID
+  // WebView can deliver the first handle drag before the coalesced
+  // snapshot of a ratio change. Keep that drag on the chosen ratio.
+  if (id && 'crop' in values && !group) ui({ pendingCrop: values.crop })
   if (id)
     void command({
       type: 'adjust',

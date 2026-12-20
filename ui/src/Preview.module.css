@@ -121,7 +121,7 @@
   top: 64px;
   left: 50%;
   transform: translateX(-50%);
-  width: 390px;
+  width: min(390px, calc(100% - 20px));
   padding: 14px;
 }
 @container (max-width:738px) {
@@ -229,9 +229,14 @@
   z-index: 3;
 }
 .stage .importing {
-  top: 84%;
+  top: 50%;
   display: grid;
   gap: 10px;
+}
+.stage[data-empty='true'] .importing {
+  top: auto;
+  bottom: 4%;
+  transform: translateX(-50%);
 }
 .stage .decoding {
   top: 50%;
@@ -296,4 +301,13 @@
   .hud {
     bottom: 6px;
   }
+}
+
+.retry {
+  position: absolute;
+  top: 46%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 16px;
+  gap: 12px;
 }
