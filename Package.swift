@@ -13,6 +13,8 @@ let supportedPlatforms: [SupportedPlatform]? = nil
 #endif
 
 var products: [Product] = [
+    .library(name: "JNLRender", targets: ["JNLRender"]),
+    .executable(name: "jnl-render-bench", targets: ["JNLRenderBench"]),
     .library(name: "JNLCore", targets: ["JNLCore"]),
     .library(name: "JNLStudio", targets: ["JNLStudio"]),
     .executable(name: "jnl-core-cli", targets: ["JNLCoreCLI"])
@@ -23,6 +25,9 @@ var cliDependencies: [Target.Dependency] = ["JNLCore"]
 var targets: [Target] = [
     .target(name: "JNLStudio", dependencies: ["JNLCore"]),
     .testTarget(name: "JNLStudioTests", dependencies: ["JNLStudio", "JNLCore"]),
+    .target(name: "JNLRender", dependencies: ["JNLCore"]),
+    .testTarget(name: "JNLRenderTests", dependencies: ["JNLRender", "JNLCore"]),
+    .executableTarget(name: "JNLRenderBench", dependencies: ["JNLRender", "JNLCore"]),
     .target(
         name: "JNLCore",
         path: "Sources/JNLCore"
