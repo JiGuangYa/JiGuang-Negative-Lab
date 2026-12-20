@@ -123,6 +123,7 @@ final class WindowsHost {
                 try deliverOpenRequests()
             case "drop":
                 try send(event: "host.filesDropped", payload: ["paths": text.components(separatedBy: "\n")])
+            case "close": try send(event: "host.closeRequested", payload: [:])
             case "theme": try send(event: "host.themeChanged", payload: themeInfo())
             case "pixel":
                 let hr = fallback.removeValue(forKey: text)?.withUnsafeBytes {

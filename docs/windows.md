@@ -122,7 +122,10 @@ The page posts `{v:1,kind:"event",event:"ui.ready",payload:{}}` after its first
 paint, including in mock mode. The host sends `host.themeChanged` on readiness
 and system changes with mode, dark, accent (#RRGGBB), highContrast,
 reducedTransparency, reducedMotion and mica. `host.filesDropped` and
-`host.openRequested` carry `{paths:string[]}`. The injected drop handler uses
+`host.openRequested` carry `{paths:string[]}`. After readiness the native close button sends
+`host.closeRequested`. The UI checks for unsaved work and confirms via
+`host.close`, which must reach the native transport in mock mode too.
+The injected drop handler uses
 `postMessageWithAdditionalObjects` to obtain actual file paths from WebView2.
 
 Pass a validated `PixelFrame` to `WindowsHost.send(_:forceURL:)` on the STA.

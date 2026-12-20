@@ -122,7 +122,13 @@ static void show_window(void) {
 
 int32_t jnl_window(int32_t action) {
     HWND w = shell.hwnd;
-    if (action == 3) return PostMessageW(w, WM_CLOSE, 0, 0) ? S_OK : last_error();
+    if (action == 3) {
+        // host.close is the UI's acknowledgement after its protection check.
+        // Sending WM_CLOSE here would ask it to confirm again.
+        if (shell.mode != NORMAL) return E_ACCESSDENIED;
+        jnl_finish(1);
+        return S_OK;
+    }
     if (action == 4 || (shell.fullscreen && (action == 1 || action == 2))) {
         MONITORINFO info = {sizeof(info)};
         if (!GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &info)) return last_error();
@@ -255,7 +261,9 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         return 0;
     case WM_CLOSE:
-        jnl_finish(shell.mode == NORMAL);
+        if (shell.ready && shell.mode == NORMAL)
+            shell.notify(shell.context, "close", NULL, NULL);
+        else jnl_finish(shell.mode == NORMAL);
         return 0;
     case WEB_EXIT:
         save_placement();
