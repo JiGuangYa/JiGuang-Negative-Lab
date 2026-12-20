@@ -1,0 +1,284 @@
+.root {
+  display: flex;
+  height: 100vh;
+  flex-direction: column;
+  overflow: hidden;
+  min-width: 960px;
+}
+/* Tall title bar with commands, 16 DIP app icon and native caption inset.
+   https://learn.microsoft.com/windows/apps/design/basics/titlebar-design */
+.title {
+  flex: none;
+}
+.bar {
+  height: var(--caption-height);
+  padding: 0 var(--gutter);
+  gap: var(--unit);
+  app-region: drag;
+}
+.bar :is(button, label, input, nav) {
+  app-region: no-drag;
+}
+.bar img {
+  margin-right: 8px;
+}
+.bar nav {
+  flex: none;
+  gap: 0;
+}
+.bar nav button {
+  padding: 4px 8px;
+}
+.bar i {
+  height: 16px;
+  width: 1px;
+  background: var(--divider);
+  margin: 0 4px;
+  flex: none;
+}
+.bar .drag {
+  min-width: 52px;
+  height: 100%;
+}
+.bar button {
+  flex-shrink: 0;
+}
+.bar .search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: clamp(132px, 17vw, 360px);
+  min-width: 92px;
+}
+.search > svg {
+  position: absolute;
+  left: 10px;
+  font-size: 16px;
+  color: var(--dim);
+  pointer-events: none;
+}
+.search input[type='search'] {
+  padding-left: 34px;
+  width: 100%;
+}
+.convert {
+  display: flex;
+}
+.convert button:first-child {
+  border-radius: 4px 0 0 4px;
+}
+.convert button:last-child {
+  border-radius: 0 4px 4px 0;
+  border: 1px solid var(--stroke);
+  border-bottom-color: var(--edge);
+  border-left: none;
+  background: var(--raised);
+  width: 28px;
+}
+.convert button:last-child:hover {
+  background: var(--raised-hover);
+}
+.bar > button:last-of-type {
+  margin-right: 8px;
+}
+.badge {
+  position: relative;
+}
+.badge b {
+  position: absolute;
+  top: -4px;
+  right: -2px;
+  background: var(--accent);
+  color: var(--ink);
+  font: var(--caption);
+  line-height: 16px;
+  text-align: center;
+  min-width: 16px;
+  border-radius: 9px;
+  pointer-events: none;
+}
+.content {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+.pane {
+  display: flex;
+  min-width: 0;
+  flex-shrink: 1;
+  position: relative;
+}
+.pane:first-child {
+  max-width: 32vw;
+}
+.pane:last-child {
+  min-width: 310px;
+}
+.pane > section,
+.pane > div:not(.handle) {
+  flex: 1;
+}
+.content main {
+  flex: 1 0 290px;
+}
+.handle {
+  width: 8px;
+  flex: none;
+  cursor: col-resize;
+  touch-action: none;
+  position: relative;
+}
+.handle:hover::after,
+.handle:active::after {
+  content: '';
+  position: absolute;
+  inset: 44% 2px;
+  background: var(--accent);
+  border-radius: 6px;
+}
+.pane:has(> section) > .handle {
+  width: 4px;
+}
+.notice {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 16px;
+  background: var(--card);
+  margin: 0 12px 8px;
+  border-radius: var(--control-radius);
+  border: 1px solid var(--hair);
+  animation: appear var(--normal) var(--enter);
+}
+.notice > svg {
+  font-size: 20px;
+}
+.notice button:last-child {
+  margin-left: auto;
+}
+.notice:has(:global(.warn)) {
+  background: color-mix(in srgb, var(--warning) 9%, var(--overlay));
+}
+.notice:has(:global(.danger)) {
+  background: color-mix(in srgb, var(--danger) 10%, var(--overlay));
+}
+.drop {
+  position: fixed;
+  inset: calc(var(--caption-height) + 8px) 12px 12px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  background: var(--select);
+  border: 3px solid var(--accent);
+  border-radius: 12px;
+  z-index: 5;
+}
+/* Contrast selections are opaque. Keep the underlying drop instruction
+   visible and use a real border, which survives forced colors. */
+:root[data-theme='contrast'] .drop {
+  background: transparent;
+}
+@media (forced-colors: active), (prefers-reduced-transparency: reduce) {
+  .drop {
+    background: transparent;
+  }
+}
+.drop > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 22px;
+  animation: appear var(--fast) var(--enter);
+  font: var(--strong);
+}
+.drop svg {
+  font-size: 24px;
+  color: var(--accent);
+}
+/* Preserve the full search hint alongside the real caption buttons. */
+@media (max-width: 1450px) {
+  :root[data-host='true'] .bar [data-feature='shell.import'] {
+    padding-inline: 6px;
+  }
+  :root[data-host='true'] .bar [data-feature='shell.import'] span {
+    display: none;
+  }
+}
+@media (max-width: 1380px) {
+  .bar > button span,
+  .convert span {
+    display: none;
+  }
+  .bar > button:has(span),
+  .convert button:first-child {
+    padding-inline: 6px;
+  }
+  .bar nav button {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 1120px) {
+  .bar {
+    gap: 2px;
+    padding-left: 8px;
+  }
+  .bar .drag {
+    min-width: 36px;
+  }
+  .bar i {
+    display: none;
+  }
+  .bar nav button {
+    padding-inline: 4px;
+  }
+  .bar .search {
+    min-width: 64px;
+  }
+}
+@media (max-width: 1030px) {
+  .bar > button:global(.icon),
+  .bar .badge button {
+    width: 28px;
+    padding: 3px;
+  }
+  .bar .search {
+    min-width: 48px;
+  }
+  .bar nav button {
+    padding-inline: 3px;
+  }
+  .bar img {
+    margin-right: 2px;
+  }
+}
+.bar button:global(.ghost)[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--hover);
+}
+.bar nav button[aria-pressed='true'] {
+  color: var(--text);
+}
+.search {
+  container-type: inline-size;
+}
+.search > span {
+  display: none;
+  pointer-events: none;
+  position: absolute;
+  left: 34px;
+  color: var(--dim);
+}
+@container (max-width: 238px) {
+  .search input::placeholder {
+    color: transparent;
+  }
+}
+@container (92px <= width <= 238px) {
+  .search input:placeholder-shown:not(:focus) + span {
+    display: block;
+  }
+}
+.notice > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

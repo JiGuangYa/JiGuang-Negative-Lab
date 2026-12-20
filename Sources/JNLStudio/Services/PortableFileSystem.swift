@@ -1,0 +1,652 @@
+import Dispatch
+import Foundation
+import JNLCore
+import Observation
+import Synchronization
+#if canImport(Darwin)
+import Darwin
+#elseif os(Windows)
+import WinSDK
+import struct Foundation.UUID
+
+private enum WindowsFile {
+    static func withPath<T>(_ path: String, _ body: (LPCWSTR) -> T) -> T {
+        var native = path.replacingOccurrences(of: "/", with: "\\")
+        if native.hasPrefix("\\"), native.dropFirst(2).first == ":" { native.removeFirst() }
+        // An attempt plus an XMP sidecar can exceed MAX_PATH even when the
+        // final export name is short. Use the extended Win32 namespace for
+        // absolute paths without depending on the host's longPathAware flag.
+        if native.hasPrefix("\\\\") {
+            if !native.hasPrefix("\\\\?\\") && !native.hasPrefix("\\\\.\\") {
+                native = "\\\\?\\UNC\\" + native.dropFirst(2)
+            }
+        } else if native.dropFirst().hasPrefix(":\\") {
+            native = "\\\\?\\" + native
+        }
+        return native.withCString(encodedAs: UTF16.self, body)
+    }
+
+    static func error(_ code: DWORD = GetLastError()) -> NSError {
+        NSError(domain: "Win32", code: Int(code))
+    }
+
+    static func open(_ path: String, access: DWORD = UInt32(GENERIC_READ),
+                     disposition: DWORD = DWORD(OPEN_EXISTING), noFollow: Bool = false,
+                     directory: Bool = false, exclusive: Bool = false) throws -> HANDLE {
+        // Allow renames, so losing the path is detectable even while we own the lock.
+        let share = exclusive ? 0 : DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+        var flags = directory ? DWORD(FILE_FLAG_BACKUP_SEMANTICS) : DWORD(FILE_ATTRIBUTE_NORMAL)
+        if noFollow { flags |= DWORD(FILE_FLAG_OPEN_REPARSE_POINT) }
+        return try withPath(path) { name -> Result<HANDLE, NSError> in
+            guard let file = CreateFileW(name, access, share, nil, disposition, flags, nil),
+                  file != INVALID_HANDLE_VALUE else { return .failure(error()) }
+            return .success(file)
+        }.get()
+    }
+
+    static func hasNamedStreams(_ path: String) -> Bool {
+        var root = [WCHAR](repeating: 0, count: 32_768)
+        var flags: DWORD = 0
+        guard withPath(path, { GetVolumePathNameW($0, &root, 32_768) }),
+              GetVolumeInformationW(root, nil, 0, nil, nil, &flags, nil, 0) else { return false }
+        return flags & DWORD(FILE_NAMED_STREAMS) != 0
+    }
+}
+
+private struct FileIdentity: Equatable {
+    let volume: DWORD
+    let index: UInt64
+
+    init(path: String, directory: Bool) throws {
+        let file = try WindowsFile.open(path, access: DWORD(FILE_READ_ATTRIBUTES),
+                                        noFollow: !directory, directory: directory)
+        defer { CloseHandle(file) }
+        try self.init(file, rejectReparsePoint: !directory)
+    }
+
+    init(_ file: HANDLE, rejectReparsePoint: Bool = false) throws {
+        var info = BY_HANDLE_FILE_INFORMATION()
+        guard GetFileInformationByHandle(file, &info) else { throw WindowsFile.error() }
+        if rejectReparsePoint && info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+            throw CocoaError(.fileWriteNoPermission)
+        }
+        volume = info.dwVolumeSerialNumber
+        index = UInt64(info.nFileIndexHigh) << 32 | UInt64(info.nFileIndexLow)
+    }
+}
+#else
+import Glibc
+#endif
+
+/// A file can be replaced without changing the library asset or its URL.
+package struct PreviewSourceIdentity: Equatable, Sendable {
+    package let id: UUID
+    package let url: URL
+    package let device: UInt64
+    package let inode: UInt64
+    package let size: Int64
+    package let modified: SIMD2<Int>
+    package let changed: SIMD2<Int>
+    package let orientation: RAWSourceOrientation?
+    package let crop: NormalizedRect?
+
+    package init?(_ asset: FilmAsset) {
+        id = asset.id
+        url = asset.url
+        #if os(Windows)
+        guard let fd = try? WindowsFile.open(url.path, access: DWORD(FILE_READ_ATTRIBUTES)) else { return nil }
+        defer { CloseHandle(fd) }
+        guard let identity = try? FileIdentity(fd) else { return nil }
+        var sizeOnDisk = LARGE_INTEGER()
+        var basic = FILE_BASIC_INFO()
+        guard GetFileInformationByHandleEx(fd, FileBasicInfo, &basic, DWORD(MemoryLayout<FILE_BASIC_INFO>.size)),
+              GetFileSizeEx(fd, &sizeOnDisk) else { return nil }
+        device = UInt64(identity.volume)
+        inode = identity.index
+        size = sizeOnDisk.QuadPart
+        modified = SIMD2(Int(basic.LastWriteTime.QuadPart), 0)
+        changed = SIMD2(Int(basic.ChangeTime.QuadPart), 0)
+        #else
+        var info = stat()
+        guard stat(asset.url.path, &info) == 0 else { return nil }
+        device = UInt64(truncatingIfNeeded: info.st_dev)
+        inode = UInt64(info.st_ino)
+        size = Int64(info.st_size)
+        #if canImport(Darwin)
+        modified = SIMD2(info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec)
+        changed = SIMD2(info.st_ctimespec.tv_sec, info.st_ctimespec.tv_nsec)
+        #else
+        modified = SIMD2(info.st_mtim.tv_sec, info.st_mtim.tv_nsec)
+        changed = SIMD2(info.st_ctim.tv_sec, info.st_ctim.tv_nsec)
+        #endif
+        #endif
+        orientation = asset.rawSourceOrientation
+        crop = asset.sourceCrop
+    }
+}
+
+/// Lock a stable sibling: atomic catalog writes replace the catalog inode.
+/// Never unlink it on close, or a new writer could lock a different inode.
+final class LibraryWriteLock: @unchecked Sendable {
+    @MainActor @Observable
+    final class Status {
+        var notice: StudioMessage?
+        var message: String? { notice?.text }
+        @ObservationIgnored var onLoss: (() -> Void)?
+
+        func lost() {
+            guard message == nil else { return }
+            notice = StudioMessage("studio.lost", "图库文件夹已被移动、替换，或锁文件被删除。本窗口的修改不会再保存，请退出后重新打开 JNL。")
+            onLoss?()
+        }
+    }
+
+    #if os(Windows)
+    private var handle: HANDLE?
+    private var identity: FileIdentity?
+    private var folderIdentity: FileIdentity?
+    #else
+    private struct Identity: Equatable {
+        let device: dev_t
+        let inode: ino_t
+
+        init(_ info: stat) {
+            device = info.st_dev
+            inode = info.st_ino
+        }
+    }
+
+    private var folderIdentity: Identity?
+    private var descriptor: Int32 = -1
+    private var identity: Identity?
+    #endif
+    let status: Status
+    private let path: String
+    private let folder: String
+    #if canImport(Darwin)
+    private var watchers: [DispatchSourceFileSystemObject] = []
+    #else
+    private var watcher: DispatchSourceTimer?
+    #endif
+    // Only this latch changes after initialization. Both the writer queue
+    // and the main actor must refuse writes even if the old path reappears.
+    private static let conflict = StudioMessage("studio.conflict", "图库正被另一个 JNL 窗口或进程使用。本窗口的修改不会保存，导出队列不会启动。")
+    private let mutex = NSLock()
+    private var invalid = false
+
+    @MainActor
+    init(library: URL) {
+        status = Status()
+        path = library.appendingPathExtension("lock").path
+        folder = library.deletingLastPathComponent().path
+        do {
+            try FileManager.default.createDirectory(at: library.deletingLastPathComponent(), withIntermediateDirectories: true)
+            #if os(Windows)
+            let fd = try WindowsFile.open(path, access: UInt32(GENERIC_READ) | UInt32(GENERIC_WRITE),
+                                          disposition: UInt32(OPEN_ALWAYS), noFollow: true)
+            handle = fd
+            var overlap = OVERLAPPED()
+            let flags = DWORD(LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY)
+            guard LockFileEx(fd, flags, 0, 1, 0, &overlap) else {
+                let code = GetLastError()
+                if code == ERROR_LOCK_VIOLATION {
+                    invalid = true
+                    status.notice = Self.conflict
+                    return
+                }
+                throw WindowsFile.error(code)
+            }
+            // Compare the held object with the current path on every commit.
+            identity = try FileIdentity(fd, rejectReparsePoint: true)
+            folderIdentity = try FileIdentity(path: folder, directory: true)
+            watch()
+            _ = checkAccess()
+            #else
+            let fd = open(path, O_CREAT | O_RDONLY | O_CLOEXEC | O_NOFOLLOW, 0o644)
+            guard fd >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+            guard let code = Self.lockError(fd) else {
+                descriptor = fd
+                var info = stat()
+                guard fstat(fd, &info) == 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+                identity = Identity(info)
+                // Moving the same lock inode into a replacement folder must
+                // not authorize a snapshot loaded from the original folder.
+                guard stat(folder, &info) == 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+                folderIdentity = Identity(info)
+                #if canImport(Darwin)
+                watch(path)
+                watch(folder)
+                #else
+                watch()
+                #endif
+                _ = checkAccess()
+                return
+            }
+            close(fd)
+            // Some network volumes offer no advisory locks.
+            if code == ENOTSUP || code == EOPNOTSUPP { return }
+            if code == EWOULDBLOCK {
+                invalid = true
+                status.notice = Self.conflict
+                return
+            }
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(code))
+            #endif
+        } catch {
+            invalid = true
+            status.notice = StudioMessage("studio.lockFailed", "无法锁定图库（%@）。本窗口的修改不会保存，导出队列不会启动。", error.localizedDescription)
+        }
+    }
+
+    #if canImport(Darwin)
+    // Show a loss even while idle. A separate event descriptor lets deinit
+    // release flock immediately, without waiting for dispatch cancellation.
+    @MainActor
+    private func watch(_ path: String) {
+        let fd = open(path, O_EVTONLY | O_CLOEXEC)
+        guard fd >= 0 else { return }
+        let source = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: fd, eventMask: [.delete, .rename, .revoke], queue: .main
+        )
+        source.setEventHandler { [weak self] in
+            MainActor.assumeIsolated { _ = self?.checkAccess() }
+        }
+        source.setCancelHandler { close(fd) }
+        watchers.append(source)
+        source.resume()
+    }
+
+    #else
+    // Dispatch file system sources are Darwin-only. Poll for idle UI updates,
+    // independently of the mandatory synchronous validation before writes.
+    private func watch() {
+        let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+        timer.schedule(deadline: .now() + 1, repeating: .seconds(1))
+        timer.setEventHandler { [weak self] in _ = self?.isValid() }
+        watcher = timer
+        timer.resume()
+    }
+    #endif
+
+    @MainActor
+    func checkAccess() -> Bool {
+        if isValid() { return true }
+        status.lost()
+        return false
+    }
+
+    func isValid() -> Bool {
+        mutex.withLock {
+            guard !invalid else { return false }
+            guard let identity else { return true } // No flock support.
+            #if os(Windows)
+            let intact = identity == (try? FileIdentity(path: path, directory: false))
+                && folderIdentity == (try? FileIdentity(path: folder, directory: true))
+            #else
+            var info = stat()
+            let intact = lstat(path, &info) == 0 && identity == Identity(info)
+                && stat(folder, &info) == 0 && folderIdentity == Identity(info)
+            #endif
+            guard !intact else { return true }
+            invalid = true
+            DispatchQueue.main.async { [status] in status.lost() }
+            return false
+        }
+    }
+
+    #if !os(Windows)
+    private static func lockError(_ fd: Int32) -> Int32? {
+        #if JNL_STORE_DIAGNOSTICS
+        if let code = LibraryWriter.simulatedLockError { return code }
+        #endif
+        return flock(fd, LOCK_EX | LOCK_NB) == 0 ? nil : errno
+    }
+
+    #endif
+
+    deinit {
+        #if canImport(Darwin)
+        for source in watchers { source.cancel() }
+        #else
+        watcher?.cancel()
+        #endif
+        #if os(Windows)
+        if let handle {
+            var overlap = OVERLAPPED()
+            _ = UnlockFileEx(handle, 0, 1, 0, &overlap)
+            CloseHandle(handle)
+        }
+        #else
+        if descriptor >= 0 { close(descriptor) }
+        #endif
+    }
+}
+
+/// Even a destination selected a moment ago may already belong to another process.
+struct ExportFile {
+    private static let ownerAttribute = "com.jiguang.negative-lab.export-job"
+    private static let prefix = ".jnl-export-"
+    #if JNL_STORE_DIAGNOSTICS
+    @TaskLocal static var markerWriteError: Int32?
+    @TaskLocal static var exclusiveRenameError: Int32?
+    @TaskLocal static var hardLinkError: Int32?
+    @TaskLocal static var beforeFallbackRename: (@Sendable (URL) throws -> Void)?
+    #endif
+    private let jobID: UUID
+    let temporaryURL: URL
+    private var claim: StagingClaim?
+
+    // ImageIO may replace the staging inode. Track the job across that change
+    // so a second worker cannot mistake an active export for a crashed one.
+    private final class StagingClaim {
+        static let active = Mutex(Set<UUID>())
+        let id: UUID
+
+        init(_ id: UUID) throws {
+            guard Self.active.withLock({ $0.insert(id).inserted }) else { throw POSIXError(.EEXIST) }
+            self.id = id
+        }
+
+        deinit {
+            _ = Self.active.withLock { $0.remove(id) }
+        }
+    }
+
+    init(for job: ExportJob, attemptID: UUID = UUID()) throws {
+        let folder = job.destinationURL.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        jobID = job.id
+        // A new writer may recover this job while the old encoder is still running.
+        let stem = "\(Self.prefix)\(job.id.uuidString)-"
+        let image = "image.\(job.recipe.fileExtension)"
+        temporaryURL = folder.appendingPathComponent("\(stem)\(attemptID.uuidString)-\(image)")
+        claim = try StagingClaim(jobID)
+        // Startup may have missed the pre-attempt layout on an offline volume.
+        let legacy = folder.appendingPathComponent(stem + image).path
+        if Self.regularFileDate(legacy) != nil { Self.removeFile(legacy) }
+        #if os(Windows)
+        let handle = try WindowsFile.open(temporaryURL.path, access: UInt32(GENERIC_WRITE), disposition: UInt32(CREATE_NEW))
+        CloseHandle(handle)
+        #else
+        let descriptor = open(temporaryURL.path, O_WRONLY | O_CREAT | O_EXCL, 0o666)
+        guard descriptor >= 0 else { throw Self.error(errno) }
+        close(descriptor)
+        #endif
+    }
+
+    private static func removeFile(_ path: String) {
+        #if os(Windows)
+        _ = WindowsFile.withPath(path) { DeleteFileW($0) }
+        #else
+        unlink(path)
+        #endif
+    }
+
+    private static func regularFileDate(_ path: String) -> Date? {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+              attributes[.type] as? FileAttributeType == .typeRegular else { return nil }
+        return attributes[.modificationDate] as? Date
+    }
+
+    func discardIfNeeded() {
+        if claim != nil { Self.removeFile(temporaryURL.path) }
+    }
+
+    /// False means the caller must reserve and persist another destination.
+    mutating func commit(to destination: URL, canPublish: () -> Bool = { true }) throws -> Bool {
+        try Self.checkPublication(canPublish)
+        // Embedding XMP may replace the staging inode, so mark it afterwards.
+        // A missing marker only costs crash recovery. Storage errors still
+        // put the integrity of the image itself in doubt.
+        #if os(Windows)
+        if WindowsFile.hasNamedStreams(temporaryURL.path) {
+            let path = temporaryURL.path + ":" + Self.ownerAttribute
+            let stream = try WindowsFile.open(path, access: UInt32(GENERIC_WRITE), disposition: UInt32(CREATE_ALWAYS))
+            defer { CloseHandle(stream) }
+            let bytes = Array(jobID.uuidString.utf8)
+            var count: DWORD = 0
+            guard WriteFile(stream, bytes, DWORD(bytes.count), &count, nil), count == bytes.count else {
+                throw WindowsFile.error()
+            }
+        }
+        try Self.checkPublication(canPublish)
+        // Same-directory staging. Never allow a cross-volume copy or replacement.
+        let result = WindowsFile.withPath(temporaryURL.path) { from in
+            WindowsFile.withPath(destination.path) { to in
+                MoveFileExW(from, to, 0) ? DWORD(0) : GetLastError()
+            }
+        }
+        if result == ERROR_ALREADY_EXISTS || result == ERROR_FILE_EXISTS { return false }
+        guard result == 0 else { throw WindowsFile.error(result) }
+        #elseif canImport(Darwin)
+        if let code = writeOwnerMarker(), [ENOSPC, EDQUOT, EIO, EROFS, ENXIO, ENODEV, ESTALE].contains(code) {
+            throw Self.error(code)
+        }
+        try Self.checkPublication(canPublish)
+        if let code = renameExclusively(to: destination) {
+            if code == EEXIST { return false }
+            guard Self.unsupported(code) else { throw Self.error(code) }
+            guard try publishWithoutExclusiveRename(to: destination, canPublish: canPublish) else { return false }
+        }
+        #else
+        // A hard link publishes the complete inode in a single exclusive step.
+        guard link(temporaryURL.path, destination.path) == 0 else {
+            if errno == EEXIST { return false }
+            throw Self.error(errno)
+        }
+        unlink(temporaryURL.path)
+        #endif
+        claim = nil
+        return true
+    }
+
+    // File-system notifications can be queued behind this synchronous commit.
+    private static func checkPublication(_ canPublish: () -> Bool) throws {
+        try Task.checkCancellation()
+        guard canPublish() else { throw CancellationError() }
+    }
+
+    #if canImport(Darwin)
+    private func writeOwnerMarker() -> Int32? {
+        #if JNL_STORE_DIAGNOSTICS
+        if let code = Self.markerWriteError { return code }
+        #endif
+        // FAT emulates xattrs with AppleDouble files visible on other systems.
+        var volume = statfs()
+        if statfs(temporaryURL.path, &volume) == 0 {
+            let type = withUnsafeBytes(of: volume.f_fstypename) {
+                String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self)
+            }
+            if type == "exfat" || type == "msdos" { return nil }
+        }
+        let owner = jobID.uuidString
+        return owner.withCString {
+            setxattr(temporaryURL.path, Self.ownerAttribute, $0, owner.utf8.count, 0, XATTR_NOFOLLOW) == 0 ? nil : errno
+        }
+    }
+
+    private func renameExclusively(to destination: URL) -> Int32? {
+        #if JNL_STORE_DIAGNOSTICS
+        if let code = Self.exclusiveRenameError { return code }
+        #endif
+        return renamex_np(temporaryURL.path, destination.path, UInt32(RENAME_EXCL)) == 0 ? nil : errno
+    }
+
+    private func linkError(to destination: URL) -> Int32? {
+        #if JNL_STORE_DIAGNOSTICS
+        if let code = Self.hardLinkError { return code }
+        #endif
+        return link(temporaryURL.path, destination.path) == 0 ? nil : errno
+    }
+
+    private func publishWithoutExclusiveRename(to destination: URL, canPublish: () -> Bool) throws -> Bool {
+        try Self.checkPublication(canPublish)
+        guard let code = linkError(to: destination) else {
+            // The destination is complete even if orphan cleanup has to wait.
+            unlink(temporaryURL.path)
+            return true
+        }
+        if code == EEXIST { return false }
+        guard Self.unsupported(code) || code == EPERM || code == EACCES else { throw Self.error(code) }
+
+        // Reserve the name against exclusive creators without copying the image
+        // over the network again. A non-exclusive writer can still overwrite
+        // the placeholder or replace it between the identity check and rename.
+        try Self.checkPublication(canPublish)
+        let path = destination.path
+        let descriptor = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+        guard descriptor >= 0 else {
+            if errno == EEXIST { return false }
+            throw Self.error(errno)
+        }
+        var published = false
+        defer {
+            if !published, (try? Self.matches(descriptor, at: path)) == true { unlink(path) }
+            close(descriptor)
+        }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
+        try handle.write(contentsOf: Self.placeholder(for: jobID))
+        guard fsync(descriptor) == 0 else { throw Self.error(errno) }
+        #if JNL_STORE_DIAGNOSTICS
+        try Self.beforeFallbackRename?(destination)
+        #endif
+        try Self.checkPublication(canPublish)
+        guard try Self.matches(descriptor, at: path) else { return false }
+        guard rename(temporaryURL.path, path) == 0 else {
+            if errno == EEXIST { return false }
+            throw Self.error(errno)
+        }
+        published = true
+        return true
+    }
+
+    private static func unsupported(_ code: Int32) -> Bool {
+        [ENOTSUP, EOPNOTSUPP, ENOSYS, EINVAL].contains(code)
+    }
+
+    #endif
+
+    #if !os(Windows)
+    private static func matches(_ descriptor: Int32, at path: String) throws -> Bool {
+        var held = stat(), current = stat()
+        guard fstat(descriptor, &held) == 0 else { throw error(errno) }
+        guard lstat(path, &current) == 0 else {
+            if errno == ENOENT { return false }
+            throw error(errno)
+        }
+        return held.st_dev == current.st_dev && held.st_ino == current.st_ino
+    }
+
+    #endif
+
+    private static func placeholder(for jobID: UUID) -> Data {
+        Data("JNL export placeholder \(jobID.uuidString)\n".utf8)
+    }
+
+    private static func removeInterruptedPlaceholder(for job: ExportJob) {
+        let path = job.destinationURL.path
+        let marker = placeholder(for: job.id)
+        #if os(Windows)
+        // A library can travel from a Mac using a volume without exclusive
+        // rename. Refuse reparse points and deny writers until the exact
+        // marker has been read and marked for deletion on the same handle.
+        guard let file = try? WindowsFile.open(
+            path, access: UInt32(GENERIC_READ) | UInt32(DELETE), noFollow: true, exclusive: true
+        ) else { return }
+        defer { CloseHandle(file) }
+        var bytes = [UInt8](repeating: 0, count: marker.count + 1)
+        var count: DWORD = 0
+        guard (try? FileIdentity(file, rejectReparsePoint: true)) != nil,
+              ReadFile(file, &bytes, DWORD(marker.count + 1), &count, nil),
+              count == marker.count, bytes.prefix(marker.count).elementsEqual(marker) else { return }
+        var disposition = FILE_DISPOSITION_INFO(DeleteFileA: 1)
+        _ = SetFileInformationByHandle(file, FileDispositionInfo, &disposition, DWORD(MemoryLayout<FILE_DISPOSITION_INFO>.size))
+        #else
+        var info = stat()
+        guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size == marker.count else { return }
+        let descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        guard descriptor >= 0 else { return }
+        defer { close(descriptor) }
+        // Read one extra byte so a file with only a matching prefix survives.
+        var bytes = [UInt8](repeating: 0, count: marker.count + 1)
+        guard read(descriptor, &bytes, marker.count + 1) == marker.count,
+              bytes.prefix(marker.count).elementsEqual(marker),
+              (try? matches(descriptor, at: path)) == true else { return }
+        unlink(path)
+        #endif
+    }
+
+    #if !os(Windows)
+    private static func error(_ code: Int32) -> POSIXError {
+        POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+    }
+
+    #endif
+
+    static func wasCommitted(_ job: ExportJob) -> Bool {
+        let owner = job.id.uuidString
+        var bytes = [UInt8](repeating: 0, count: owner.utf8.count)
+        #if os(Windows)
+        guard let stream = try? WindowsFile.open(job.destinationURL.path + ":" + ownerAttribute) else { return false }
+        defer { CloseHandle(stream) }
+        var count: DWORD = 0
+        let capacity = DWORD(bytes.count)
+        return GetFileSize(stream, nil) == capacity && ReadFile(stream, &bytes, capacity, &count, nil)
+            && count == capacity && bytes.elementsEqual(owner.utf8)
+        #elseif canImport(Darwin)
+        let count = getxattr(job.destinationURL.path, ownerAttribute, &bytes, owner.utf8.count, 0, XATTR_NOFOLLOW)
+        return count == bytes.count && bytes.elementsEqual(owner.utf8)
+        #else
+        return false
+        #endif
+    }
+
+    /// A different queue may still be rendering into this shared folder.
+    static func removeStaleFiles(for jobs: [ExportJob], now: Date = .now) {
+        let active = StagingClaim.active.withLock { $0 }
+        let known = Set(jobs.map(\.id))
+        let cutoff = now.addingTimeInterval(-24 * 3600)
+        let folders = Dictionary(grouping: jobs) { $0.destinationURL.deletingLastPathComponent() }
+        for (folder, jobs) in folders {
+            let destinations = Set(jobs.map(\.filename))
+            let interrupted = jobs.filter { $0.status == .running && !active.contains($0.id) }
+            for job in interrupted { removeInterruptedPlaceholder(for: job) }
+            let legacyTargets = Set(interrupted.map(\.filename))
+            guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { continue }
+            for name in names where name.hasPrefix(".jnl-") && !destinations.contains(name) {
+                // The outer XMP UUID is random. Older queues embedded XMP
+                // directly into the destination, before staging was added.
+                let target = parts(of: name, after: ".jnl-metadata-")?.suffix
+                // JNL only ever stages JPEG and TIFF output. Anything else
+                // with a similar name is not ours to delete, however old.
+                guard isStagedOutput(target ?? name) else { continue }
+                let owner = parts(of: target ?? name, after: prefix)
+                let path = folder.appendingPathComponent(name).path
+                guard let modified = regularFileDate(path) else { continue }
+                if let owner {
+                    // Only a legacy name belongs to the job alone. Another
+                    // process may still be writing its own attempt or XMP.
+                    let legacy = parts(of: owner.suffix, after: "") == nil
+                    guard !active.contains(owner.id),
+                          (legacy && known.contains(owner.id)) || modified < cutoff else { continue }
+                } else {
+                    guard let target, legacyTargets.contains(target) else { continue }
+                }
+                removeFile(path)
+            }
+        }
+    }
+
+    private static func isStagedOutput(_ name: String) -> Bool {
+        let lowered = name.lowercased()
+        return ExportFileFormat.allCases.contains { lowered.hasSuffix("." + $0.fileExtension) }
+    }
+
+    private static func parts(of name: String, after prefix: String) -> (id: UUID, suffix: String)? {
+        guard name.hasPrefix(prefix) else { return nil }
+        let tail = name.dropFirst(prefix.count)
+        guard let id = UUID(uuidString: String(tail.prefix(36))),
+              tail.dropFirst(36).first == "-", !tail.dropFirst(37).isEmpty else { return nil }
+        return (id, String(tail.dropFirst(37)))
+    }
+}

@@ -1,3 +1,4 @@
+import JNLStudio
 import AppKit
 import CoreImage
 import CoreImage.CIFilterBuiltins
@@ -7,113 +8,10 @@ import Metal
 import OSLog
 import UniformTypeIdentifiers
 
-enum ImagePipelineError: LocalizedError {
-    case unsupportedImage(URL)
-    case renderFailed
-    case whiteBalanceRequiresConversion
-    case invalidWhiteBalanceSample
-    case whiteBalanceSampleOutsideAperture
-    case invalidDensityReferenceSample
-    case incompatibleFlatFieldReference
-    case invalidFlatFieldProfile
-    case flatFieldRendererUnavailable
-    case flatFieldRenderFailed
-    case flatFieldSourceSetChanged
-    case missingRenderStep(String)
-    case metadataWriteFailed
-    case colorCheckerSampleInvalid
-    case colorCheckerPreviewChanged
-
-    var errorDescription: String? {
-        switch self {
-        case .unsupportedImage(let url): "无法读取图像：\(url.lastPathComponent)"
-        case .renderFailed: "图像渲染失败"
-        case .whiteBalanceRequiresConversion: "请先完成一键去色罩，再取样白平衡"
-        case .invalidWhiteBalanceSample: "该区域过暗或已过曝，请选择有细节的中性区域"
-        case .whiteBalanceSampleOutsideAperture: "白平衡只能在主体画幅内取样"
-        case .invalidDensityReferenceSample: "该区域信号过低、过曝或无效，请改选均匀片基区域"
-        case .incompatibleFlatFieldReference: "平场图与当前胶卷不兼容，请核对图像类型、原始尺寸、相机、镜头、光圈和焦距。旧版 RAW 或已渲染图像还需核对方向标记。"
-        case .invalidFlatFieldProfile: "平场校正数据已损坏，请移除后重新导入参考图"
-        case .flatFieldRendererUnavailable: "当前设备无法初始化平场渲染器，请重新启动软件或关闭平场校正"
-        case .flatFieldRenderFailed: "平场校正渲染失败，未输出未经校正的替代图像"
-        case .flatFieldSourceSetChanged: "验证平场时胶卷内容发生变化，请重新导入参考图"
-        case .missingRenderStep(let step): "无法应用\(step)，未导出缺少该步骤的替代图像；请重新启动软件"
-        case .metadataWriteFailed: "图像已导出，但无法写入评分与胶片元数据"
-        case .colorCheckerSampleInvalid: "色卡色块超出画面或信号无效，请把四个角对准色卡角上的色块中心"
-        case .colorCheckerPreviewChanged: "请等待完整预览后再校准"
-        }
-    }
-}
-
-struct RenderedFrame: @unchecked Sendable {
-    var image: CGImage
-    var thumbnail: CGImage
-    var histogram: HistogramData
-    var filmBase: FilmBaseColor
-    var analysis: FilmAnalysis?
-    var sourceIdentity: PreviewSourceIdentity?
-    var missingStep: String?
-    var analysisToSave: FilmAnalysis? { missingStep == nil ? analysis : nil }
-    /// The picture crop the output was cut to (top-left, normalized to the
-    /// corrected picture), so overlays can map through it.
-    var crop: NormalizedRect? = nil
-}
-
-struct RenderedDetailRegion: Sendable {
-    static let baseLimit: CGFloat = 4_096
-    let image: CGImage
-    /// Top-left coordinates of the pixels actually drawn, relative to the full raster.
-    let rect: CGRect
-    let fullSize: CGSize
-    /// Integral raster bounds can hide a fractional downsample.
-    let targetLongEdge: CGFloat
-    let sourceIdentity: PreviewSourceIdentity?
-
-    // One RGBA8 overlay, at most 64 MiB. Leave room for rounding both
-    // the scaled extent and the two region edges outward.
-    static let pixelBudget: CGFloat = 4_096 * 4_096
-    // Full-resolution diagnostic references can exceed the 4096 px UI base.
-    // Bound their RGBA8 destination to 256 MiB, including integral rounding.
-    static let fullPixelBudget: CGFloat = 64 * 1_024 * 1_024
-
-    static func limitedLongEdge(_ target: CGFloat, size: CGSize, rect: CGRect) -> CGFloat {
-        let longest = max(size.width, size.height)
-        guard longest > 0 else { return 0 }
-        let capped = min(longest, target)
-        let scale = capped / longest
-        let width = size.width * rect.width * scale
-        let height = size.height * rect.height * scale
-        let pixels = (width + 4) * (height + 4)
-        guard pixels > pixelBudget else { return capped }
-        // Solve (width * factor + 4) * (height * factor + 4) == budget.
-        let sum = 2 * (width + height)
-        let factor = (pixelBudget - 16) / (sqrt(sum * sum + width * height * (pixelBudget - 16)) + sum)
-        return (capped * factor).rounded(.down)
-    }
-}
-
-/// Dust found by `ImagePipeline.detectDust`, with sources already chosen.
-/// Infrared finds are applied; visible-light finds are proposals.
-struct DustDetectionResult: Sendable {
-    var spots: [HealSpot]
-    var channel: DustDetectionChannel
-    /// The file has an infrared channel, but it shows the picture (silver
-    /// black-and-white film), so the visible-light search was used.
-    var infraredShowsPicture = false
-}
-
-struct RenderedThumbnail: @unchecked Sendable {
-    var image: CGImage
-    var analysis: FilmAnalysis?
-    var missingStep: String?
-    var analysisToSave: FilmAnalysis? { missingStep == nil ? analysis : nil }
-}
-
-struct FilmStripAnalysisPreview: @unchecked Sendable {
-    var image: CGImage
-    var segmentation: FilmStripSegmentation
-    var rawCoordinates: [UUID: FilmStripRAWCoordinates]
-}
+typealias RenderedFrame = StudioFrame<CGImage>
+typealias RenderedDetailRegion = StudioDetailRegion<CGImage>
+typealias RenderedThumbnail = StudioThumbnail<CGImage>
+typealias FilmStripAnalysisPreview = StudioStripPreview<CGImage>
 
 private struct NegativeProfile: Sendable {
     var low: SIMD3<Double>
@@ -165,33 +63,6 @@ private struct SourceRequest {
     let previewSource: PreviewSourceIdentity?
 }
 
-/// A file can be replaced without changing the library asset or its URL.
-struct PreviewSourceIdentity: Equatable, Sendable {
-    let id: UUID
-    let url: URL
-    let device: dev_t
-    let inode: ino_t
-    let size: off_t
-    let modified: SIMD2<Int>
-    let changed: SIMD2<Int>
-    let orientation: RAWSourceOrientation?
-    let crop: NormalizedRect?
-
-    init?(_ asset: FilmAsset) {
-        var info = stat()
-        guard stat(asset.url.path, &info) == 0 else { return nil }
-        id = asset.id
-        url = asset.url
-        device = info.st_dev
-        inode = info.st_ino
-        size = info.st_size
-        modified = SIMD2(info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec)
-        changed = SIMD2(info.st_ctimespec.tv_sec, info.st_ctimespec.tv_nsec)
-        orientation = asset.rawSourceOrientation
-        crop = asset.sourceCrop
-    }
-}
-
 /// Only upstream changes invalidate linear repairs.
 private struct HealPreviewKey: Equatable {
     let source: PreviewSourceIdentity
@@ -210,17 +81,6 @@ private struct HealPreviewKey: Equatable {
     }
 }
 
-/// The same original may back both old and sensor-coordinate frames in a roll.
-struct FlatFieldSource: Hashable, Sendable {
-    var url: URL
-    var rawSourceOrientation: RAWSourceOrientation?
-
-    init(_ asset: FilmAsset) {
-        url = asset.url
-        rawSourceOrientation = asset.rawSourceOrientation
-    }
-}
-
 private struct DecodedSource {
     var image: CIImage
     var decodeClass: FlatFieldDecodeClass
@@ -232,32 +92,10 @@ private struct DecodedSource {
     var hasLensCorrection = false
 }
 
-actor ImagePipeline {
-    static let supportedExtensions: Set<String> = [
-        "nef", "nrw", "cr2", "cr3", "arw", "dng", "raf", "rw2", "orf", "pef",
-        "jpg", "jpeg", "png", "heic", "heif", "tif", "tiff", "bmp"
-    ]
-
-    private static let rawExtensions: Set<String> = [
-        "nef", "nrw", "cr2", "cr3", "arw", "dng", "raf", "rw2", "orf", "pef"
-    ]
-
-    static func isRAW(_ url: URL) -> Bool {
-        rawExtensions.contains(url.pathExtension.lowercased())
-    }
-
-    /// Read tags off the main actor, only for newly linked originals.
-    func importSources(_ urls: [URL]) -> [FilmAsset] {
-        urls.map { url in
-            let tags = metadata(for: url)
-            let raw = Self.isRAW(url)
-            let flag = tags.sourceOrientation
-            return FilmAsset(
-                url: url, capturedAt: tags.capturedAt, rawSourceOrientation: raw ? .sensor : nil,
-                rawEXIFOrientation: raw ? ((1...8).contains(flag) ? flag : 1) : nil,
-                originalFileInfo: OriginalFileInfo(url: url, metadata: tags)
-            )
-        }
+actor ImagePipeline: StudioSourceReader {
+    static let supportedExtensions = StudioGeometry.supportedExtensions
+    static func detailPixelSize(metadata: ImageMetadata, asset: FilmAsset) -> CGSize {
+        StudioGeometry.detailPixelSize(metadata: metadata, asset: asset)
     }
 
     private let context: CIContext
@@ -487,8 +325,8 @@ actor ImagePipeline {
         // RAW scaling happens before the aperture, geometry and picture crop.
         // A native-size request for the finished crop still needs the full RAW.
         var decodeDimension = maxDimension
-        if Self.isRAW(asset.url) {
-            let tags = metadata(for: asset)
+        if StudioGeometry.isRAW(asset.url) {
+            let tags = metadata(for: asset.url).oriented(for: asset)
             let size = Self.detailPixelSize(metadata: tags, asset: asset)
             let input = CGFloat(max(tags.orientedPixelWidth, tags.orientedPixelHeight))
             decodeDimension = max(maxDimension, input * min(1, maxDimension / max(1, size.width, size.height)))
@@ -534,7 +372,7 @@ actor ImagePipeline {
             throw ImagePipelineError.renderFailed
         }
         let image: CGImage
-        if !Self.isRAW(asset.url), max(bounds.width, bounds.height) > RenderedDetailRegion.baseLimit {
+        if !StudioGeometry.isRAW(asset.url), max(bounds.width, bounds.height) > RenderedDetailRegion.baseLimit {
             image = try drawDetailTiles(output, bounds: bounds, draw: draw)
         } else {
             image = try drawPreview(output, from: rect == nil ? output.extent : draw)
@@ -990,7 +828,7 @@ actor ImagePipeline {
         let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
         // Both RAW source models keep sensor axes. Photo orientation comes
         // after the virtual-frame crop in metadata(for: asset).
-        if (5...8).contains(orientation), !Self.isRAW(url) {
+        if (5...8).contains(orientation), !StudioGeometry.isRAW(url) {
             swap(&width, &height)
         }
         let make = tiff?[kCGImagePropertyTIFFMake] as? String ?? ""
@@ -1016,67 +854,9 @@ actor ImagePipeline {
             isoSpeed: iso,
             sourceOrientation: orientation,
             capturedAt: (exif?[kCGImagePropertyExifDateTimeOriginal] as? String).flatMap(Self.exifTimestamp.date),
-            mayHaveInfraredChannel: !Self.isRAW(url)
+            mayHaveInfraredChannel: !StudioGeometry.isRAW(url)
                 && (properties[kCGImagePropertyHasAlpha] as? Bool) == true
         )
-    }
-
-    func metadata(for asset: FilmAsset) -> ImageMetadata {
-        var value = metadata(for: asset.url)
-        if let crop = asset.sourceCrop?.clamped() {
-            let extent = CGRect(x: 0, y: 0, width: value.pixelWidth, height: value.pixelHeight)
-            if let frame = Self.frameRect(crop, in: extent) {
-                value.pixelWidth = Int(frame.width)
-                value.pixelHeight = Int(frame.height)
-            }
-        }
-        let turns = FrameOrientation(asset.adjustments).quarterTurns
-        if turns % 2 == 1 {
-            swap(&value.pixelWidth, &value.pixelHeight)
-        }
-        value.orientedPixelWidth = value.pixelWidth
-        value.orientedPixelHeight = value.pixelHeight
-        if asset.adjustments.hasGeometryCorrection, value.pixelWidth > 0, value.pixelHeight > 0 {
-            let scale = asset.adjustments.geometryCorrection(
-                aspect: Double(value.pixelWidth) / Double(value.pixelHeight)
-            ).cropScale
-            value.pixelWidth = max(1, Int((Double(value.pixelWidth) * scale).rounded(.down)))
-            value.pixelHeight = max(1, Int((Double(value.pixelHeight) * scale).rounded(.down)))
-        }
-        return value
-    }
-
-    /// Metadata includes the virtual frame and turns, but the aperture can
-    /// change the aspect used by geometry, and a final crop can cut it again.
-    static func detailPixelSize(metadata: ImageMetadata, asset: FilmAsset) -> CGSize {
-        let edits = asset.adjustments
-        var width = CGFloat(metadata.orientedPixelWidth)
-        var height = CGFloat(metadata.orientedPixelHeight)
-        guard width > 0, height > 0 else {
-            return CGSize(width: metadata.pixelWidth, height: metadata.pixelHeight)
-        }
-        let aperture = asset.isConverted ? asset.filmAnalysis?.effectiveAperture : nil
-        if !edits.preserveSprockets, let aperture {
-            let turned = FrameOrientation(edits).quarterTurns % 2 == 1
-            let w = turned ? height : width
-            let h = turned ? width : height
-            let pixels = wholePixels(inside: CGRect(
-                x: w * aperture.x, y: h * aperture.y, width: w * aperture.width, height: h * aperture.height
-            ))
-            width = turned ? pixels.height : pixels.width
-            height = turned ? pixels.width : pixels.height
-        }
-        if edits.hasGeometryCorrection {
-            let scale = edits.geometryCorrection(aspect: width / height).cropScale
-            width = max(1, (width * scale).rounded(.down))
-            height = max(1, (height * scale).rounded(.down))
-        }
-        let frame = CGRect(x: 0, y: 0, width: width, height: height)
-        if !(edits.preserveSprockets && aperture != nil),
-           let crop = edits.effectiveCrop(frameAspect: width / height) {
-            return pictureRect(crop, in: frame)?.size ?? frame.size
-        }
-        return frame.size
     }
 
     func analyzeFilmStrip(
@@ -1147,7 +927,7 @@ actor ImagePipeline {
         var coordinates = [UUID: FilmStripRAWCoordinates]()
         // Legacy assets have no saved flag. Match the decoder, including for
         // strips in the same batch that aren't shown in the editor.
-        for strip in [asset] + batchSources where Self.isRAW(strip.url) {
+        for strip in [asset] + batchSources where StudioGeometry.isRAW(strip.url) {
             try Task.checkCancellation()
             if strip.rawSourceOrientation == .sensor {
                 coordinates[strip.id] = .sensor
@@ -1387,7 +1167,7 @@ actor ImagePipeline {
         disableAutomaticLensCorrection: Bool = false,
         frame: NormalizedRect? = nil
     ) throws -> DecodedSource {
-        if Self.isRAW(url) {
+        if StudioGeometry.isRAW(url) {
             guard let raw = CIRAWFilter(imageURL: url) else {
                 throw ImagePipelineError.unsupportedImage(url)
             }
@@ -1523,14 +1303,14 @@ actor ImagePipeline {
             prepared.healKey = healKey
             prepared.healKey?.hasLensCorrection = decoded.hasLensCorrection
         }
-        if Self.isRAW(asset.url) {
+        if StudioGeometry.isRAW(asset.url) {
             prepared.healInput = .raw(lensCorrection: decoded.hasLensCorrection, preview: maxDimension != nil)
         }
         prepared.request = SourceRequest(
             asset: asset, flatFieldProfile: flatFieldProfile, maxDimension: maxDimension,
             forPreview: forPreview, previewSource: previewSource
         )
-        guard let frame, let cropRect = Self.frameRect(frame, in: prepared.image.extent) else { return prepared }
+        guard let frame, let cropRect = StudioGeometry.frameRect(frame, in: prepared.image.extent) else { return prepared }
         prepared.image = prepared.image
             .cropped(to: cropRect)
             .transformed(
@@ -1540,18 +1320,6 @@ actor ImagePipeline {
                 )
             )
         return prepared
-    }
-
-    /// Cover both fractional edges, including when reporting full-size dimensions.
-    private static func frameRect(_ crop: NormalizedRect, in extent: CGRect) -> CGRect? {
-        guard crop.width > 0, crop.height > 0 else { return nil }
-        let rect = CGRect(
-            x: extent.minX + extent.width * crop.x,
-            y: extent.minY + extent.height * crop.y,
-            width: extent.width * crop.width,
-            height: extent.height * crop.height
-        ).integral.intersection(extent)
-        return rect.width >= 1 && rect.height >= 1 ? rect : nil
     }
 
     private func applyingFlatFieldIfCompatible(
@@ -1867,7 +1635,7 @@ actor ImagePipeline {
             // partly transparent column: transparent in a TIFF, a dark line
             // in a JPEG, and Lanczos rings on it. Round inward so no film
             // edge is pulled in either.
-            image = image.cropped(to: Self.wholePixels(inside: crop))
+            image = image.cropped(to: StudioGeometry.wholePixels(inside: crop))
         }
 
         switch quarterTurns {
@@ -1910,7 +1678,7 @@ actor ImagePipeline {
     /// Camera RAW did not show it (two ARWs, 40 first measurements) and a
     /// second RAW decode costs about a quarter second, so RAW keeps one source.
     private func measurementSource(for prepared: PreparedSource) throws -> CIImage {
-        guard let request = prepared.request, !Self.isRAW(request.asset.url) else { return prepared.image }
+        guard let request = prepared.request, !StudioGeometry.isRAW(request.asset.url) else { return prepared.image }
         return try preparedSource(
             for: request.asset,
             flatFieldProfile: request.flatFieldProfile,
@@ -1968,35 +1736,8 @@ actor ImagePipeline {
         return refreshed
     }
 
-    /// The largest whole-pixel rectangle inside `rect` (with a hair of
-    /// tolerance for values that are whole up to rounding error).
-    static func wholePixels(inside rect: CGRect) -> CGRect {
-        let tolerance: CGFloat = 0.001
-        let minX = (rect.minX - tolerance).rounded(.up)
-        let minY = (rect.minY - tolerance).rounded(.up)
-        let maxX = (rect.maxX + tolerance).rounded(.down)
-        let maxY = (rect.maxY + tolerance).rounded(.down)
-        guard maxX - minX >= 1, maxY - minY >= 1 else { return rect.integral }
-        return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
-    }
-
-    /// The final top-left normalized crop, rounded to whole output pixels.
-    private static func pictureRect(_ crop: NormalizedRect, in extent: CGRect) -> CGRect? {
-        let minX = (extent.minX + extent.width * crop.x).rounded()
-        let maxX = (extent.minX + extent.width * crop.maxX).rounded()
-        let top = (extent.maxY - extent.height * crop.y).rounded()
-        let bottom = (extent.maxY - extent.height * crop.maxY).rounded()
-        let rect = CGRect(
-            x: minX,
-            y: bottom,
-            width: max(1, maxX - minX),
-            height: max(1, top - bottom)
-        ).intersection(extent)
-        return rect.width >= 1 && rect.height >= 1 ? rect : nil
-    }
-
     private func croppedOutput(_ image: CIImage, to crop: NormalizedRect) -> CIImage {
-        guard let rect = Self.pictureRect(crop, in: image.extent) else { return image }
+        guard let rect = StudioGeometry.pictureRect(crop, in: image.extent) else { return image }
         return image
             .cropped(to: rect)
             .transformed(by: CGAffineTransform(translationX: -rect.minX, y: -rect.minY))
@@ -2888,7 +2629,7 @@ extension ImagePipeline {
     /// Whether the source file has a fourth channel that may hold infrared
     /// dust data (scanner TIFF/PNG). RAW files never do.
     func mayHaveInfraredChannel(_ asset: FilmAsset) -> Bool {
-        guard !Self.isRAW(asset.url),
+        guard !StudioGeometry.isRAW(asset.url),
               let source = CGImageSourceCreateWithURL(asset.url as CFURL, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         else { return false }

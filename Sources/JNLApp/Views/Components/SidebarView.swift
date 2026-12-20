@@ -1,3 +1,4 @@
+import JNLStudio
 import SwiftUI
 
 /// Identity of one row in the source list.
@@ -34,9 +35,13 @@ struct SidebarView: View {
     var body: some View {
         List(selection: selection) {
             Section("图库") {
+                // jnl-feature: library.all
                 libraryRow(.allPhotos, count: store.allAssetCount)
+                // jnl-feature: library.imports
                 libraryRow(.recentImports, count: store.recentImportCount)
+                // jnl-feature: library.edited
                 libraryRow(.recentlyEdited, count: store.editedCount)
+                // jnl-feature: library.favorites
                 libraryRow(.favorites, count: store.favoriteCount)
             }
 
@@ -56,11 +61,14 @@ struct SidebarView: View {
             }
 
             Section("智能相簿") {
+                // jnl-feature: library.unconverted
                 libraryRow(.unconverted, count: store.unconvertedCount)
+                // jnl-feature: library.missing
                 libraryRow(.missingOriginals, count: store.missingOriginalCount)
             }
 
             Section {
+                // jnl-feature: library.trash
                 libraryRow(.trash, count: store.trashCount)
             }
         }
@@ -82,6 +90,7 @@ struct SidebarView: View {
         }
     }
 
+    // jnl-feature: library.counts
     private func libraryRow(_ section: LibrarySection, count: Int) -> some View {
         Label(section.title, systemImage: section.symbol)
             .badge(count)
@@ -89,14 +98,16 @@ struct SidebarView: View {
             .accessibilityLabel("\(section.title)，\(count) 张")
             .contextMenu {
                 if section == .trash {
+                    // jnl-feature: library.empty
                     Button("清空回收站…", role: .destructive) {
-                        store.emptyTrashWithConfirmation()
+                        store.perform(.emptyTrash, source: .sidebar)
                     }
-                    .disabled(store.trashCount == 0 || store.isBatchRunning)
+                    .disabled(!store.canPerform(.emptyTrash, source: .sidebar))
                 }
             }
     }
 
+    // jnl-feature: library.roll
     private func rollRow(_ roll: FilmRoll) -> some View {
         let activeCount = roll.assets.filter { $0.trashedAt == nil }.count
         let hasMissing = roll.assets.contains(where: store.isSourceMissing)
@@ -125,12 +136,14 @@ struct SidebarView: View {
         .accessibilityLabel("胶卷 \(roll.name)，\(activeCount) 张\(hasMissing ? "，部分原片离线" : "")")
         .accessibilityHint("打开胶卷；更多操作请使用快捷菜单")
         .contextMenu {
-            Button("导入照片到本卷…") { store.importWithPanel(into: roll.id) }
-                .disabled(store.isBatchRunning)
+            // jnl-feature: library.roll-menu
+            // jnl-feature: library.add
+            rollCommand(.importRoll, roll)
             Menu("RAW 方向") {
-                ForEach(RAWOrientationPolicy.allCases, id: \.self) { policy in
+                ForEach(StudioOptions.orientationPolicies, id: \.self) { policy in
                     Button {
-                        store.setRAWOrientationPolicy(policy, for: roll.id)
+                        // jnl-feature: library.orientation
+                        store.perform(.rawPolicy(policy), source: .roll(roll.id))
                     } label: {
                         if roll.resolvedRAWOrientationPolicy == policy {
                             Label(policy.title, systemImage: "checkmark")
@@ -146,30 +159,29 @@ struct SidebarView: View {
                     Text("此前导入的照片保持原方向，可手动旋转。")
                 }
             }
-            .disabled(store.isBatchRunning)
-            Button("批量去色罩本卷") {
-                Task { await store.convertRoll(roll.id) }
-            }
-            .disabled(store.isBatchRunning || !roll.assets.contains { $0.trashedAt == nil && !$0.isConverted })
-            Button("导出整卷…") {
-                Task { await store.exportRoll(roll.id) }
-            }
-            .disabled(store.isBatchRunning || !roll.assets.contains { $0.trashedAt == nil && $0.isConverted })
+            .disabled(!store.canPerform(.rawPolicy(.camera), source: .roll(roll.id)))
+            // jnl-feature: library.batch
+            rollCommand(.convertRoll, roll)
+            // jnl-feature: library.export
+            rollCommand(.exportRoll, roll)
             Divider()
-            Button("重命名…") { store.renameRollWithPrompt(roll.id) }
-                .disabled(store.isBatchRunning)
-            Button("重新定位原片文件夹…") { store.relinkRollWithPanel(roll.id) }
-                .disabled(store.isBatchRunning)
-            if let folder = roll.sourceFolder {
-                Button("在访达中显示文件夹") {
-                    NSWorkspace.shared.activateFileViewerSelecting([folder])
-                }
-            }
+            // jnl-feature: library.rename
+            rollCommand(.renameRoll, roll)
+            // jnl-feature: library.relink
+            rollCommand(.relinkRoll, roll)
+            // jnl-feature: library.folder
+            if roll.sourceFolder != nil { rollCommand(.revealRoll, roll) }
             Divider()
-            Button("从图库移除…", role: .destructive) {
-                store.removeRollWithConfirmation(roll.id)
-            }
-            .disabled(store.isBatchRunning)
+            // jnl-feature: library.remove
+            rollCommand(.removeRoll, roll, role: .destructive)
         }
+    }
+
+    private func rollCommand(_ command: StudioCommand, _ roll: FilmRoll, role: ButtonRole? = nil) -> some View {
+        let source = StudioCommand.Source.roll(roll.id)
+        return Button(store.title(for: command, source: source), role: role) {
+            store.perform(command, source: source)
+        }
+        .disabled(!store.canPerform(command, source: source))
     }
 }

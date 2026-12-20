@@ -1,3 +1,4 @@
+@testable import JNLStudio
 import AppKit
 import CoreGraphics
 import CoreImage
@@ -1419,7 +1420,7 @@ struct JNLStoreDiagnostics {
 
     @MainActor
     private static func closeForRestart(_ store: inout LibraryStore?) async throws {
-        let closed = { [weak store] in store == nil }
+        let closed: @MainActor @Sendable () -> Bool = { [weak store] in store == nil }
         store = nil
         try await waitUntil("重启前关闭原图库", closed)
     }
@@ -2207,7 +2208,7 @@ struct JNLStoreDiagnostics {
                         && abs(point.x - back.x) < 1e-8 && abs(point.y - back.y) < 1e-8, "降级坐标往返错误")
             await store.loadThumbnail(for: photo)
             let thumb = try requireValue(
-                store.thumbnails[photo.id]?.cgImage(forProposedRect: nil, context: nil, hints: nil), "缺少降级缩略图"
+                store.thumbnails[photo.id]?.nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil), "缺少降级缩略图"
             )
             try require(!store.thumbnailIsCurrent(for: photo) && samePixels(thumb, reference.image),
                         "降级缩略图应按实际画幅显示且不作为正常平场命中")
@@ -2220,7 +2221,7 @@ struct JNLStoreDiagnostics {
             return store
         }
         await store.loadThumbnail(for: photo)
-        let actual = try requireValue(store.thumbnails[photo.id]?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+        let actual = try requireValue(store.thumbnails[photo.id]?.nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil),
                                       "恢复平场后缺少缩略图")
         let fresh = try await ImagePipeline().thumbnail(for: photo, flatFieldProfile: profile)
         try require(store.thumbnailIsCurrent(for: photo) && samePixels(actual, fresh)
@@ -2822,7 +2823,7 @@ struct JNLStoreDiagnostics {
         await store.loadThumbnails()
         func pixels() throws -> Data {
             let image = try requireValue(store.thumbnails[first.id], "缺少 A 的缩略图")
-            let cg = try requireValue(image.cgImage(forProposedRect: nil, context: nil, hints: nil), "缩略图无法解码")
+            let cg = try requireValue(image.nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil), "缩略图无法解码")
             var bytes = [UInt8](repeating: 0, count: 32 * 24 * 4)
             try bytes.withUnsafeMutableBytes { buffer in
                 let context = try requireValue(CGContext(
@@ -3403,7 +3404,7 @@ struct JNLStoreDiagnostics {
         undo.groupsByEvent = false
         store.undoManager = undo
         let initial = try requireValue(store.selectedLocalAdjustment?.mask, "缺少蒙版")
-        var drag: DragSession<RadialMask>?
+        var drag: JNLStudio.DragSession<RadialMask>?
         func move(_ dx: Double) {
             store.updateDrag(&drag, startingAt: store.selectedLocalAdjustment!.mask) { start in
                 store.setLocalMaskCenter(NormalizedPoint(x: start.center.x + dx, y: start.center.y))
@@ -4585,7 +4586,7 @@ struct JNLStoreDiagnostics {
         let previousThumbnail = store.thumbnails[thumbnailID]
         try require(
             !invalidates(contactSheetAndSidebar) {
-                store.thumbnails[thumbnailID] = NSImage(size: NSSize(width: 1, height: 1))
+                store.thumbnails[thumbnailID] = StudioImage(width: 1, height: 1, storage: Data())
             },
             "缩略图完成不应让接触印样与侧栏重绘"
         )
@@ -5563,6 +5564,15 @@ extension JNLStoreDiagnostics {
     }
 
     private static func compareDetail(
+        _ region: StudioDetailRegion<StudioImage>, full: CGImage, requested: CGRect
+    ) throws -> (different: Int, maximum: Int) {
+        try compareDetail(RenderedDetailRegion(
+            image: region.image.cgImage, rect: region.rect, fullSize: region.fullSize,
+            targetLongEdge: region.targetLongEdge, sourceIdentity: region.sourceIdentity
+        ), full: full, requested: requested)
+    }
+
+    private static func compareDetail(
         _ region: RenderedDetailRegion, full: CGImage, requested: CGRect
     ) throws -> (different: Int, maximum: Int) {
         let size = CGSize(width: full.width, height: full.height)
@@ -5933,7 +5943,7 @@ extension JNLStoreDiagnostics {
             try await waitUntil("更新\(change)细节") { store.detailRegion != nil && store.detailPreviewImage != nil }
             let current = try requireValue(store.detailRegion, "更新后无区域图")
             if change == "曝光" {
-                try require(!samePixels(first.image, current.image), "曝光调整后区域图仍是旧像素")
+                try require(!samePixels(first.image.cgImage, current.image.cgImage), "曝光调整后区域图仍是旧像素")
             } else {
                 try require(current.fullSize == CGSize(width: 6_000, height: 4_000), "原片或新照片沿用了前一张的裁剪")
             }
@@ -5967,7 +5977,7 @@ extension JNLStoreDiagnostics {
                 rollDensityReference: store.renderedRollDensityReference(for: current), maxDimension: plan.longEdge, rect: plan.rect
             )
             let image = try requireValue(store.detailRegion?.image, "更新后没有区域图")
-            try require(samePixels(image, expected.image), "\(change)后的区域像素与独立渲染不同")
+            try require(samePixels(image.cgImage, expected.image), "\(change)后的区域像素与独立渲染不同")
         }
         store.clearDetailPreview()
         try await checkDuringThumbnails("LUT") { store.applyColorLook(look.id) }
@@ -6025,7 +6035,7 @@ extension JNLStoreDiagnostics {
             for: asset, colorLook: look, flatFieldProfile: flat, rollDensityReference: reference,
             maxDimension: PreviewQuality.current.maxDimension
         )
-        let preview = try requireValue(store.previewImage?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+        let preview = try requireValue(store.previewImage?.nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil),
                                        "\(label)后无普通预览")
         try require(samePixels(preview, fresh.image), "\(label)后普通预览与当前输入的独立渲染不同")
         store.requestDetailPreview(targetLongEdge: 9_000, visibleRect: visible)
@@ -6036,14 +6046,14 @@ extension JNLStoreDiagnostics {
             maxDimension: plan.longEdge, rect: plan.rect
         )
         let region = try requireValue(store.detailRegion, "\(label)后无区域")
-        let base = try requireValue(store.detailPreviewImage?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+        let base = try requireValue(store.detailPreviewImage?.nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil),
                                     "\(label)后无底图")
         let expectedBase = try await pipeline.detailPreview(
             for: asset, colorLook: look, flatFieldProfile: flat, rollDensityReference: reference,
             maxDimension: 4_096, allowFallback: false
         )
         try require(region.sourceIdentity == fresh.sourceIdentity && region.rect == expected.rect
-                    && samePixels(region.image, expected.image) && samePixels(base, expectedBase),
+                    && samePixels(region.image.cgImage, expected.image) && samePixels(base, expectedBase),
                     "\(label)后底图或区域像素与独立渲染不同")
     }
 
@@ -6052,7 +6062,7 @@ extension JNLStoreDiagnostics {
         _ store: LibraryStore, folder: URL, visible: CGRect, label: String, changedPixels: Bool
     ) async throws {
         let old = try requireValue(store.previewImage, "\(label)前无预览")
-        let previous = try requireValue(old.cgImage(forProposedRect: nil, context: nil, hints: nil), "无旧像素")
+        let previous = try requireValue(old.nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil), "无旧像素")
         let saved = try savedAssets(in: folder)
         var commits = 0
         var keptPreviewOnly = false
@@ -6074,7 +6084,7 @@ extension JNLStoreDiagnostics {
         if changedPixels || commits > 0 {
             try require(commits == 1 && keptPreviewOnly && store.previewImage !== old,
                         "\(label)混用了新旧像素、清空了预览或重复刷新")
-            let current = try requireValue(store.previewImage?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+            let current = try requireValue(store.previewImage?.nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil),
                                            "\(label)后无预览")
             try require(samePixels(previous, current) != changedPixels, "\(label)后普通预览像素变化不符")
         }
@@ -6181,7 +6191,7 @@ extension JNLStoreDiagnostics {
             let plan = DetailRegionPlan(visible: visible, nativeSize: store.detailPixelSize, target: native)
             let diff = try compareDetail(actual, full: full, requested: plan.rect)
             try require(actual.targetLongEdge == native && actual.image !== reduced.image && diff.different == 0
-                        && !samePixels(reduced.image, actual.image), "1:1 未按原生像素重新采样")
+                        && !samePixels(reduced.image.cgImage, actual.image.cgImage), "1:1 未按原生像素重新采样")
         }
         let far = visible.offsetBy(dx: 0.3, dy: 0)
         store.requestDetailPreview(targetLongEdge: native - 1, visibleRect: far)
@@ -6235,7 +6245,7 @@ extension JNLStoreDiagnostics {
         try require(saved.filmAnalysis?.densityStatistics?.maximumDensityBaseLinear == reference.filmBaseLinear
                     && store.activeDensityProfile?.filmBaseOrigin == .roll, "刷新后的测量没有采用卷片基")
         let unshared = try await pipeline.preview(for: saved)
-        let shown = try requireValue(store.previewImage?.cgImage(forProposedRect: nil, context: nil, hints: nil), "未显示卷片基预览")
+        let shown = try requireValue(store.previewImage?.nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil), "未显示卷片基预览")
         try require(!samePixels(shown, unshared.image), "无卷片基的对照渲染与卷片基渲染没有区别")
         try await checkExportBeforePreview(folder: folder, asset: asset, visible: visible)
     }
@@ -6341,7 +6351,7 @@ extension JNLStoreDiagnostics {
         let reference = try await ImagePipeline().detailRegion(
             for: FilmAsset(url: url, adjustments: .neutral), maxDimension: 6_000, rect: plan.rect
         )
-        try require(result.rect == reference.rect && samePixels(result.image, reference.image),
+        try require(result.rect == reference.rect && samePixels(result.image.cgImage, reference.image),
                     "同卷转换影响了原片平移后的细节像素")
         try require(store.flushPendingSave(), "同卷转换未落盘")
         print("✓ 显示原片时批量转换同卷其他照片，片基改变后仍可平移查看原片")
@@ -6403,7 +6413,7 @@ extension JNLStoreDiagnostics {
                     "适合窗口和 1:1 未区分")
         store.requestDetailPreview(targetLongEdge: target, visibleRect: viewport.visibleRect)
         try await waitUntil("同倍率下补齐底图") { store.detailPreviewImage != nil }
-        let base = try requireValue(store.detailPreviewImage?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+        let base = try requireValue(store.detailPreviewImage?.nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil),
                                     "没有实际像素底图")
         let fresh = try await ImagePipeline().detailPreview(for: selected, maxDimension: 2_400)
         try require(base.width == 2_400 && base.height == 1_600 && samePixels(base, fresh),

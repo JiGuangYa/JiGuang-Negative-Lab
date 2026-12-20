@@ -1,0 +1,148 @@
+import Foundation
+import JNLCore
+
+/// Option order is part of the UI contract. Keep schema-owned choices tied
+/// to the corresponding JNLCore catalogues.
+package enum StudioOptions {
+    package static let cropRatios = CropAspectPreset.allCases
+    package static let formats = ExportFileFormat.allCases
+    package static let bitDepths = ExportBitDepth.allCases
+    package static let colorSpaces = ExportColorSpace.allCases
+    package static let longEdges = ExportRecipe.longEdgePresets
+    package static let namingTokens = ExportFilenameTemplate.tokens
+    package static let quality = 0.5...1
+    package static let qualityStep = 0.01
+    package static let sortOrders = AssetSortOrder.allCases
+    package static let developmentStates = DevelopmentStateFilter.allCases
+    package static let colorLabels = FilmColorLabel.allCases
+    package static let ratings = 0...5
+    package static let minimumRatings = 1...5
+    package static let borderTones = BorderTone.allCases
+    package static let conversionMethods = NegativeConversionMethod.allCases
+    package static let tonalRanges = TonalRange.allCases
+    package static let orientationPolicies = RAWOrientationPolicy.allCases
+    package static let filmStocks = FilmStockProfileCatalog.builtIn
+    package static let builtInPresets = DevelopmentPresetCatalog.builtIn
+    package static let presetKeys = Dictionary(uniqueKeysWithValues: zip(
+        builtInPresets.map(\.id), ["studio.smooth", "studio.sun", "studio.portrait", "studio.street", "studio.scan"]
+    ))
+    package static let stripFormats = Dictionary(uniqueKeysWithValues: zip(
+        FilmStripTemplateCatalog.builtIn.map(\.id), ["35mm", "35mm", "120"]
+    ))
+    package static let stripTemplates = FilmStripTemplateCatalog.builtIn
+    package static let stripEdges = 0.0...1.0
+    package static let stripEdgeStep = 0.001
+    package static let stripCounts = 2...24
+    package static let stripInsets = 0.0...0.18
+    package static let stripCrossInsets = 0.0...0.16
+    package static let stripGaps = 0.0...0.08
+}
+
+package extension ExportRecipe {
+    var usesJPEGQuality: Bool { format == .jpeg }
+    var allowsDepthSelection: Bool { !usesJPEGQuality }
+    var qualityText: String { "\(Int((jpegQuality * 100).rounded()))%" }
+
+    var editableTemplate: String {
+        get { filenameTemplate ?? "" }
+        set { filenameTemplate = newValue.isEmpty ? nil : newValue }
+    }
+
+    mutating func appendToken(_ key: String) {
+        guard StudioOptions.namingTokens.contains(where: { $0.key == key }) else { return }
+        let current = editableTemplate
+        let separator = current.isEmpty || current.hasSuffix("-") || current.hasSuffix("_") ? "" : "-"
+        filenameTemplate = current + separator + "{\(key)}"
+    }
+
+    mutating func applyFormatConstraints() {
+        if !allowsDepthSelection { bitDepth = .eight }
+    }
+}
+
+package extension LibraryStore {
+    var canEnqueueExportDraft: Bool { exportDestinationFolder != nil && exportDraftAssetCount > 0 }
+
+    func terminationPrompt() -> StudioPrompt? {
+        guard flushPendingSave() else {
+            return .init(
+                kind: .quitWithoutSaving, title: StudioMessage("studio.quitFailed", "部分修改未能保存"),
+                message: StudioMessage("studio.quitFailedMessage", "仍要退出可能丢失对图库、显影预设、LUT 目录或分帧模板的修改。导出队列中的新任务可能丢失，已取消或完成的任务也可能再次导出。原片不受影响。建议取消退出，检查磁盘空间和文件夹写入权限后再试。"),
+                accept: StudioMessage("studio.quit", "仍要退出"), warning: true
+            )
+        }
+        guard isLibraryWriteProtected, hasUnsavedReadOnlyChanges else { return nil }
+        return .init(
+            kind: .quitReadOnly, title: StudioMessage("studio.quitReadOnly", "图库处于只读状态"),
+            message: libraryWriter.lockNotice ?? StudioMessage("studio.quitReadOnlyMessage", "原图库文件无法读取，本次会话中的导入和修改不会保存。可以先“恢复图库…”从备份恢复或开始新图库。"),
+            accept: StudioMessage("studio.quit", "仍要退出"), warning: true
+        )
+    }
+}
+
+package extension AdjustmentSyncGroups {
+    var title: String {
+        switch self {
+        case .negativeConversion: "负片转换"
+        case .tone: "影调"
+        case .whiteBalance: "白平衡"
+        case .colorGrading: "三向调色"
+        case .colorLook: "3D LUT"
+        case .skinProtection: "肤色保护"
+        case .sprocketBorder: "齿孔与边框"
+        case .localAdjustments: "径向蒙版"
+        case .orientation: "方向、拉直与梯形"
+        case .crop: "裁剪"
+        case .healSpots: "除尘点"
+        default: "显影设置"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .negativeConversion: "显影方法、伽马、饱和度与 Dmin/Dmax 参考值（不含取样点位置）"
+        case .tone: "曝光、对比度、高光、阴影、白色与黑色色阶"
+        case .whiteBalance: "色温与色调滑杆"
+        case .colorGrading: "阴影、中间调与高光色轮"
+        case .colorLook: "所引用的 Cube LUT，或无 LUT"
+        case .skinProtection: "自动肤色保护强度"
+        case .sprocketBorder: "是否保留齿孔及边框底色"
+        case .localAdjustments: "按相对位置复制；仅适合构图一致的画格"
+        case .orientation: "90° 旋转、水平翻转、拉直角度与梯形校正"
+        case .crop: "裁剪比例与裁剪框；按相同画面内容对应方向"
+        case .healSpots: "同一位置的除尘点；只适合传感器或灯箱上固定不动的灰尘"
+        default: ""
+        }
+    }
+}
+
+package extension ExportFileFormat {
+    var title: String {
+        switch self {
+        case .jpeg: "JPEG"
+        case .tiff: "TIFF"
+        }
+    }
+}
+
+package extension ExportBitDepth {
+    var title: String { "\(rawValue)-bit" }
+}
+
+package extension ExportColorSpace {
+    var title: String {
+        switch self {
+        case .sRGB: "sRGB"
+        case .displayP3: "Display P3"
+        case .adobeRGB1998: "Adobe RGB (1998)"
+        }
+    }
+}
+
+package extension ExportRecipe {
+    var summary: String {
+        let depth = format == .tiff ? " · \(bitDepth.rawValue)-bit" : ""
+        let size = normalized.maxLongEdge.map { " · 长边 \($0) px" } ?? ""
+        return "\(format.title)\(depth) · \(colorSpace.title)\(size)"
+    }
+}

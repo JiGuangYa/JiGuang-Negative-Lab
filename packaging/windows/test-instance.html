@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Windows instance test</title>
+<script>
+// CI only. This file replaces index.html in a disposable copy. The real
+// executable runs without diagnostic flags, including the normal mutex.
+const view = chrome.webview
+const replies = new Map()
+function request(method, params = {}) {
+  const id = crypto.randomUUID()
+  return new Promise((resolve,reject) => {
+    replies.set(id, data => data.ok ? resolve(data.result) : reject(Error(method + ': ' + data.error.message)))
+    view.postMessage({v:1, kind:'request', id, method, params})
+  })
+}
+const paths = []
+const write = text => request('host.writeClipboard', {text})
+async function checkLaunch() {
+  const ends = ['/first/底片 1.nef', '/second/frame 2.jpg', '/second/frame 3.bmp']
+  if (paths.length !== ends.length || !paths.every((path,i) => /^[A-Za-z]:\//.test(path) && path.endsWith(ends[i])))
+    throw Error('Incorrect command-line paths ' + JSON.stringify(paths))
+  const text = 'JNL 剪贴板 · 🎞'
+  await write(text)
+  if (await request('host.readClipboard') !== text) throw Error('Clipboard round trip')
+  for (const mode of ['light','system','dark']) {
+    const theme = await request('host.setTheme', {mode})
+    if (theme.mode !== mode) throw Error('Appearance ' + mode)
+  }
+  for (const fullscreen of [true,false]) {
+    await request('host.window', {action:'toggleFullscreen'})
+    if ((await request('host.theme')).fullscreen !== fullscreen) throw Error('Fullscreen state')
+  }
+  await write('JNL ready to close')
+}
+view.addEventListener('message', async ({data}) => {
+  if (data.kind === 'response') {
+    replies.get(data.id)?.(data)
+    replies.delete(data.id)
+  } else if (data.event === 'host.openRequested') {
+    paths.push(...data.payload.paths.map(p => p.replaceAll('\\','/')))
+    if (paths.length >= 3) await checkLaunch().catch(e => write('JNL error ' + e.message))
+  } else if (data.event === 'host.closeRequested') {
+    await write('JNL close acknowledged')
+    await request('host.close')
+  }
+})
+view.postMessage({v:1, kind:'event', event:'ui.ready', payload:{}})
+</script>

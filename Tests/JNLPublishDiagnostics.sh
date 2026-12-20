@@ -7,8 +7,13 @@ fixture=$(mktemp -d /tmp/jnl-publish-diagnostics.XXXXXX)
 trap 'find "$fixture" -depth -delete' EXIT
 cd "$fixture"
 mkdir -p scripts Sources/JNLApp/Services Support bin
-cp "$project_dir"/scripts/{publish-update,release-preflight,build-app,build-metal-kernels,make-dmg}.sh scripts/
+cp "$project_dir"/scripts/{release-preflight,build-app,build-metal-kernels,make-dmg}.sh scripts/
 cp -R "$project_dir/packaging" .
+# Test the exact local gates without putting any publishing code in the fixture.
+sed '/^# 5\. Installed copies/,$d' "$project_dir/scripts/publish-update.sh" > scripts/check-local-update.sh
+grep -q '^if .*check_only' scripts/check-local-update.sh
+! grep -Eq '^(ssh|scp|curl) ' scripts/check-local-update.sh || exit 1
+chmod +x scripts/check-local-update.sh
 cp -R "$project_dir/Sources/JNLApp/Kernels" Sources/JNLApp/
 cp "$project_dir/Support/Info.plist" Support/
 plutil -replace CFBundleShortVersionString -string 0.2.0 Support/Info.plist
@@ -76,7 +81,7 @@ check_result() {
 check_publish() {
   local expected=$1 pattern=$2
   shift 2
-  check_result "$expected" "$pattern" scripts/publish-update.sh --check-only "$@"
+  check_result "$expected" "$pattern" scripts/check-local-update.sh --check-only "$@"
 }
 
 # Keep the external app intact. Each negative case has a valid signature and checksum.

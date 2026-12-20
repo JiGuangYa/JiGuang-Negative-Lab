@@ -5,6 +5,7 @@ project_dir="${0:A:h:h}"
 plist_path="$project_dir/Support/Info.plist"
 allow_dirty=false
 require_tag=false
+require_windows_ci=false
 with_public_fixtures=false
 metadata_only=false
 real_raw=""
@@ -25,6 +26,9 @@ runs the complete macOS core/diagnostic suite and builds the release app.
   --with-public-fixtures  Download pinned CC0 fixtures and require both checks.
   --real-raw PATH         Require the optional real camera-RAW integration gate.
   --require-tag           Require the annotated v<VERSION> tag on HEAD.
+                          Implies --require-windows-ci outside GitHub Actions.
+  --require-windows-ci    Require a successful "JNL Windows" workflow run for
+                          the exact HEAD commit (needs an authenticated gh).
   --allow-dirty           Explicitly allow a dirty tree (local/CI diagnostics).
   --metadata-only         Only validate metadata, Git state and tag policy.
   --help                  Show this help.
@@ -49,6 +53,10 @@ while (( $# > 0 )); do
       ;;
     --require-tag)
       require_tag=true
+      shift
+      ;;
+    --require-windows-ci)
+      require_windows_ci=true
       shift
       ;;
     --allow-dirty)
@@ -174,6 +182,38 @@ if [[ "$metadata_only" == true ]]; then
   print "✓ 元数据/Git 预检完成"
   exit 0
 fi
+
+# One commit, one tag, one Release for both platforms: a release candidate is
+# only valid if the Windows workflow built and tested this exact commit too.
+# Inside GitHub Actions the workflows themselves are that evidence.
+if [[ "$require_tag" == true && "${GITHUB_ACTIONS:-}" != true ]]; then
+  require_windows_ci=true
+fi
+if [[ "$require_windows_ci" == true ]]; then
+  if ! command -v gh >/dev/null 2>&1; then
+    print -u2 "需要 GitHub CLI (gh) 核对 Windows 工作流"
+    exit 1
+  fi
+  head_sha=$(git rev-parse HEAD)
+  windows_runs=$(gh run list --workflow windows.yml --commit "$head_sha" --status success \
+    --json databaseId --jq 'length') || {
+    print -u2 "无法查询 JNL Windows 工作流（gh 是否已登录？）"
+    exit 1
+  }
+  if [[ "$windows_runs" != <-> || "$windows_runs" == 0 ]]; then
+    print -u2 "提交 ${head_sha:0:12} 没有成功的 JNL Windows 工作流运行；先推送该提交并等待 Windows 构建通过"
+    exit 1
+  fi
+  print "✓ JNL Windows 工作流已在 ${head_sha:0:12} 上通过"
+fi
+
+# Every user-facing feature must exist on both platforms before a release.
+if ! command -v node >/dev/null 2>&1; then
+  print -u2 "需要 Node.js 运行两端功能对齐检查 scripts/check-parity.mjs"
+  exit 1
+fi
+node "$project_dir/scripts/check-parity.mjs" --strict
+print "✓ macOS 与 Windows 功能对齐检查通过"
 
 if [[ "$with_public_fixtures" == true ]]; then
   "$project_dir/scripts/fetch-public-fixtures.sh"

@@ -1,0 +1,139 @@
+import Foundation
+import JNLCore
+import JNLStudio
+
+package let pasteOptions: [(String, AdjustmentSyncGroups)] = [
+    ("conversion", .negativeConversion), ("tone", .tone), ("white", .whiteBalance),
+    ("grade", .colorGrading), ("lut", .colorLook), ("skin", .skinProtection),
+    ("border", .sprocketBorder), ("masks", .localAdjustments), ("orientation", .orientation),
+    ("crop", .crop), ("heal", .healSpots)
+]
+
+extension StudioBridge {
+    func missingLook(for asset: FilmAsset) -> Bool {
+        asset.adjustments.colorLookID != nil && store.colorLook(for: asset) == nil
+    }
+
+    func snapshot() -> StudioState {
+        let s = store
+        var counts = [
+            "allPhotos": s.allAssetCount, "recentImports": s.recentImportCount, "recentlyEdited": s.editedCount,
+            "favorites": s.favoriteCount, "unconverted": s.unconvertedCount, "missingOriginals": s.missingOriginalCount,
+            "trash": s.trashCount
+        ]
+        var density = [String: DensityStatus]()
+        var revisions = [String: Int]()
+        var metadata = [String: ImageMetadata]()
+        var missing = [UUID]()
+        var degraded = [String: String]()
+        for roll in s.rolls {
+            counts[roll.id.uuidString] = roll.assets.lazy.filter { $0.trashedAt == nil }.count
+            for asset in roll.assets {
+                if s.isSourceMissing(asset) { missing.append(asset.id) }
+                let id = asset.id.uuidString
+                revisions[id] = renderRevision(for: asset)
+                if s.previewAssetID == asset.id {
+                    var tags = s.metadata
+                    // Missing tags have native display placeholders. Send the absence
+                    // to the web host so it can label them in its current language.
+                    let signature = tags.flatFieldCaptureSignature
+                    if signature.camera == nil { tags.camera = "" }
+                    if signature.lens == nil { tags.lens = "" }
+                    metadata[id] = tags
+                    degraded[id] = s.previewMissingStep
+                } else {
+                    metadata[id] = ImageMetadata(pixelWidth: max(1, asset.originalFileInfo?.width ?? 1),
+                                                 pixelHeight: max(1, asset.originalFileInfo?.height ?? 1)).oriented(for: asset)
+                }
+                if missingLook(for: asset) { degraded[id] = "LUT" }
+            }
+        }
+        if fingerprints.count > revisions.count || fingerprints.keys.contains(where: { revisions[$0.uuidString] == nil }) {
+            fingerprints = fingerprints.filter { revisions[$0.key.uuidString] != nil }
+        }
+        if let id = s.selectedAssetID, let p = s.activeDensityProfile {
+            let source = s.filmAnalysis?.densityStatistics?.maximumDensitySource
+            density[id.uuidString] = .init(filmBaseOrigin: p.filmBaseOrigin,
+                maximumSource: p.usesManualMaximumDensity ? .manual : source == .neutralHighlight ? .neutralHighlight
+                    : source == .chromaLimited ? .limited : .automatic,
+                densityRange: p.densityRange, legacyFallback: !p.isValid,
+                staleReferences: s.densityReferencesNeedFlatFieldResampling || s.neutralWhiteBalanceNeedsFlatFieldResampling)
+        }
+        var strips = [String: FilmStripSegmentation]()
+        if let draft = s.filmStripSplitDraft, draft.automaticSegmentation.hasUsableFrames {
+            strips[draft.sourceAssetID.uuidString] = draft.automaticSegmentation
+        }
+        let defaults = platform.defaults
+        let prefs = Preferences(appearance: Appearance(rawValue: defaults.string(forKey: "JNLAppearance") ?? "") ?? .dark,
+            autoAdvance: defaults.bool(forKey: AutoAdvance.defaultsKey), previewQuality: PreviewQuality.current(in: defaults),
+            showsFilmstrip: defaults.bool(forKey: "JNLShowsFilmstrip"), showHistogram: s.showHistogram,
+            brush: s.healBrushRadius, sensitivity: s.dustDetectionSensitivity)
+        let protection: Protection? = s.libraryLockMessage != nil ? .locked : s.libraryLoadFailure != nil ? .damaged
+            : s.isLibraryWriteProtected ? .readonly : s.hasFailedWrites ? .saveFailed : nil
+        let size = s.previewAssetID == s.selectedAssetID && s.detailPixelSize.width > 0 ? s.detailPixelSize : nil
+        let crop = s.previewAssetID == s.selectedAssetID ? s.cropFramePixelSize : nil
+        return StudioState(bridgeVersion: bridgeVersion, revision: revision,
+            displayWidth: size.map { Int($0.width) }, displayHeight: size.map { Int($0.height) },
+            cropWidth: crop.map { Int($0.width) }, cropHeight: crop.map { Int($0.height) },
+            histogram: size != nil && s.showHistogram ? s.histogram : nil,
+            healProposals: s.selectedAsset?.adjustments.resolvedHealSpots.filter(\.needsReview).map(\.id),
+            stripRevision: s.filmStripSplitDraft != nil ? stripRevision : nil,
+            density: density, stripReady: s.filmStripSplitDraft?.sourceAssetID,
+            stripLayout: stripLayout(), stripAnalyses: strips,
+            rolls: s.rolls, missingOriginals: missing, degraded: degraded, renderRevisions: revisions, metadata: metadata,
+            selectedAssetID: s.selectedAssetID, selectedAssetIDs: s.selectedAssets.map(\.id),
+            selectedRollID: s.selectedRollID, selectedSection: s.selectedSection, searchText: s.searchText,
+            libraryFilter: s.libraryFilter, sortOrder: s.sortOrder, filteredAssets: s.filteredAssets.map(\.id),
+            counts: counts, preferences: prefs, developmentPresets: s.allDevelopmentPresets,
+            filmStripTemplates: s.allFilmStripTemplates, colorLooks: s.customColorLooks.map(LookSummary.init),
+            activeDevelopmentPresetID: s.activeDevelopmentPresetID,
+            pasteGroups: pasteOptions.compactMap { s.pasteGroups.contains($0.1) ? $0.0 : nil },
+            canUndo: history.canUndo, canRedo: history.canRedo, adjustmentClipboard: s.adjustmentClipboard,
+            exportDraftIDs: s.isShowingExportSetup ? s.exportDraftAssets.map(\.id) : nil,
+            exportRecipe: s.exportRecipe, exportDestinationFolder: (s.exportDestinationFolder ?? platform.defaultExportFolder)?.path ?? "",
+            exportJobs: s.exportJobs.map(JobSummary.init), queuePaused: s.isExportQueuePausedForSave,
+            batch: s.isBatchRunning ? s.batchState : nil, libraryFolderURL: s.libraryFolderURL,
+            recoveryBackupDate: s.libraryRecoveryInfo?.backupDate, backupDate: s.backupStatus.date, protection: protection,
+            backupWarning: s.backupStatus.warning != nil,
+            update: updater?.readyUpdate == nil || update == .checking ? update : .ready,
+            updateFailure: updateFailure, restartBlocked: s.blocksUpdateRestart,
+            version: hello.version, availableVersion: updater?.readyUpdate?.manifest.version ?? "",
+            enabledCommands: s.commands.filter { s.canPerform($0, updatesEnabled: updater?.canCheck == true) }.map(\.id))
+    }
+}
+
+extension StudioState {
+    /// Keep one copy-on-write baseline per connection. Roll header or
+    /// membership changes rebase the client, so indices never cross a
+    /// reorder, an undo that replaces a roll, or a navigation.
+    func delta(from old: StudioState) -> StateDelta? {
+        guard rolls.count == old.rolls.count else { return nil }
+        var changes = [AssetReplacement]()
+        for r in rolls.indices {
+            var before = old.rolls[r], after = rolls[r]
+            let previous = before.assets, current = after.assets
+            before.assets = []
+            after.assets = []
+            guard before == after, previous.count == current.count else { return nil }
+            for i in current.indices {
+                // The client restores review flags missing in older catalogs
+                // from the selected frame's proposal list on selection.
+                let selected = current[i].id == selectedAssetID && old.selectedAssetID != selectedAssetID
+                guard previous[i] != current[i] || selected else { continue }
+                guard previous[i].id == current[i].id else { return nil }
+                changes.append(.init(roll: r, index: i, asset: current[i]))
+            }
+        }
+        var state = self
+        state.rolls = []
+        // A sibling can change the roll base without replacing this asset.
+        state.renderRevisions = renderRevisions.filter { old.renderRevisions[$0.key] != $0.value }
+        state.metadata = metadata.filter { old.metadata[$0.key] != $0.value }
+        let reuseFilter = filteredAssets == old.filteredAssets
+        let reuseMissing = missingOriginals == old.missingOriginals
+        if reuseFilter { state.filteredAssets = [] }
+        if reuseMissing { state.missingOriginals = [] }
+        return StateDelta(baseRevision: old.revision, state: state, replacements: changes,
+                          reuseFilter: reuseFilter, reuseMissing: reuseMissing)
+    }
+}

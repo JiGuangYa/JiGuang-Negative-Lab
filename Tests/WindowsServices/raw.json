@@ -1,0 +1,74 @@
+[
+  {
+    "url": "https://raw.pixls.us/getfile.php/799/nice/Canon%20-%20EOS%206D%20-%20RAW.CR2",
+    "sha256": "360842779d08fe4805b4a2fe4979f06fdc6da982c85c3acb181f25bcf4c9f536",
+    "name": "799.CR2",
+    "camera": "Canon EOS 6D"
+  },
+  {
+    "url": "https://raw.pixls.us/getfile.php/958/nice/Nikon%20-%20D7000%20-%2014bit%2014bit%20compressed%20%28Lossless%29%20%283:2%29.NEF",
+    "sha256": "639945753240005d80488c0462c01e73a7ab82c96d3d1cdb6661f02e1b3c1319",
+    "name": "958.NEF",
+    "camera": "Nikon D7000"
+  },
+  {
+    "url": "https://raw.pixls.us/getfile.php/1346/nice/Canon%20-%20EOS%205D%20-%20RAW%20%283:2%29.CR2",
+    "sha256": "b30089172973388d03e192a14a63f750e22914dfc01db5713b6b3bce3c9baeee",
+    "name": "1346.CR2",
+    "camera": "Canon EOS 5D"
+  },
+  {
+    "url": "https://raw.pixls.us/getfile.php/1971/nice/Sony%20-%20ILCE-6000%20-%2012bit%2012bit%20compressed%20%283:2%29.ARW",
+    "sha256": "ce8b4957281a817d52a07a691e2468567b6c78223bd0b514ffc1c65b002b8d89",
+    "name": "1971.ARW",
+    "camera": "Sony ILCE-6000"
+  },
+  {
+    "url": "https://raw.pixls.us/getfile.php/828/nice/Pentax%20-%20K-7%20-%2012bit%20%283:2%29.PEF",
+    "sha256": "b4adf98edf20c98222b80fe6a6523d7a65bdb7a704360351c3b2c0a0317bb4de",
+    "name": "828.PEF",
+    "camera": "Pentax K-7"
+  },
+  {
+    "url": "https://raw.pixls.us/getfile.php/865/nice/Fujifilm%20-%20X-T2%20-%2014bit%2014bit%20compressed%20%283:2%29.RAF",
+    "sha256": "f756ad5be551a8b3e1b503a8a6f7e8e637fba519c0b0f8c79dd58e94b0287602",
+    "name": "865.RAF",
+    "camera": "Fujifilm X-T2"
+  },
+  {
+    "url": "https://raw.pixls.us/getfile.php/880/nice/Panasonic%20-%20DMC-GF1%20-%204:3.rw2",
+    "sha256": "c660fac3f9e4a3e03c1496db62abbe50a73ed3bd6a11056c41badf87cd0b7841",
+    "name": "880.rw2",
+    "camera": "Panasonic DMC-GF1"
+  },
+  {
+    "url": "https://raw.pixls.us/getfile.php/912/nice/Nikon%20-%20Coolpix%20P330%20-%2012bit%2012bit%20compressed%20%28%287%29%29%20%284:3%29.NRW",
+    "sha256": "bff89a1a985c834f894b6bb2c7989ed265ab96c5f5a2e981a713d6fe836df3f0",
+    "name": "912.NRW",
+    "camera": "Nikon Coolpix P330"
+  },
+  {
+    "url": "https://raw.pixls.us/getfile.php/939/nice/Apple%20-%20iPhone%207%20Plus%20-%2016bit%20%284:3%29.DNG",
+    "sha256": "e8c7ebd8f22f7281d165496b91c8fea8a8e79c8113172fb499e1d66d6045332e",
+    "name": "939.DNG",
+    "camera": "Apple iPhone 7 Plus"
+  },
+  {
+    "url": "https://raw.pixls.us/getfile.php/1084/nice/Olympus%20-%20E-M5%20-%2016bit%20%284:3%29.ORF",
+    "sha256": "b2221977cbc6eba0d3b363351072092e5647eaa0d02a5d8432b5d985b29f669f",
+    "name": "1084.ORF",
+    "camera": "Olympus E-M5"
+  },
+  {
+    "url": "https://raw.pixls.us/getfile.php/2663/nice/Canon%20-%20EOS%20M50%20-%20CRAW%20%283:2%29.CR3",
+    "sha256": "15384b775867ec4c42b11882837f1e368cedc0561832ffab271221e6bb80be4c",
+    "name": "2663.CR3",
+    "camera": "Canon EOS M50"
+  },
+  {
+    "url": "https://raw.pixls.us/getfile.php/4272/nice/Plustek%20-%20OpticFilm%208200i%20SE%20-%2016bit%20%283:2%29.dng",
+    "sha256": "2190b2d35dfd9a5a8d182854edb5ff522a6a041feb7d14ccaab12617bc8a73c9",
+    "name": "4272.dng",
+    "camera": "Plustek OpticFilm 8200i SE"
+  }
+]

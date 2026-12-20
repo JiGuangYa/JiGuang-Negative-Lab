@@ -1,0 +1,482 @@
+import Foundation
+import JNLCore
+import JNLStudio
+
+package let bridgeVersion = 1
+
+enum Method: String, Codable {
+    case hello = "studio.hello"
+    case photoMenu = "studio.photoMenu"
+    case state = "studio.state"
+    case command = "studio.command"
+    case preview = "studio.preview"
+    case cancel = "studio.cancel"
+    case respond = "studio.respond"
+    case close = "studio.close"
+}
+
+enum Event: String, Codable {
+    case delta = "studio.delta"
+    case state = "studio.state"
+    case progress = "studio.progress"
+    case startup = "studio.startup"
+    case notice = "studio.notice"
+    case prompt = "studio.prompt"
+    case error = "studio.error"
+}
+
+struct Capabilities: Codable {
+    let studio: Bool
+    let sharedBuffers: Bool
+    let pixelURL: Bool
+}
+
+struct Hello: Codable {
+    let version: String
+    let build: Int
+    let bridgeVersion: Int
+    let webView2: String
+    let capabilities: Capabilities
+}
+
+struct Prompt: Codable {
+    let id: UUID
+    let title: [StudioPhrase]
+    let message: [StudioPhrase]
+    let accept: [StudioPhrase]
+    let cancel: [StudioPhrase]
+    let initialText: [StudioPhrase]?
+    let warning: Bool
+}
+
+struct Progress: Codable {
+    let revision: Int
+    let batch: BatchOperationState?
+}
+
+struct Notice: Codable {
+    let message: [StudioPhrase]
+}
+
+struct Answer: Codable {
+    let id: UUID
+    let text: String?
+}
+
+struct Cancel: Codable {
+    let id: UUID
+}
+
+struct StudioError: Codable, LocalizedError {
+    let code: String
+    let message: String
+    var details: [StudioPhrase]?
+    var errorDescription: String? { message }
+
+    static func localized(_ code: String, _ notice: StudioMessage) -> Self {
+        Self(code: code, message: code, details: notice.parts)
+    }
+
+    static let invalid = Self(code: "invalid_params", message: "Invalid or stale Studio request.")
+    static let unavailable = Self(code: "not_available", message: "This operation is unavailable.")
+}
+
+package struct PixelRequest: Codable, Sendable {
+    package let assetID: UUID
+    package let renderRevision: Int
+    package let purpose: String
+    package let revision: Int
+    package let maxDimension: Int
+    package let original: Bool
+    package let region: NormalizedRect?
+    package let editing: String?
+    package let draft: Bool?
+}
+
+enum Appearance: String, Codable {
+    case dark, light, system, contrast
+}
+
+struct Preferences: Codable {
+    var appearance: Appearance
+    var autoAdvance: Bool
+    var previewQuality: PreviewQuality
+    var showsFilmstrip: Bool
+    var showHistogram: Bool
+    var brush: Double?
+    var sensitivity: Double?
+}
+
+struct PreferencePatch: Codable {
+    let appearance: Appearance?
+    let autoAdvance: Bool?
+    let previewQuality: PreviewQuality?
+    let showsFilmstrip: Bool?
+    let showHistogram: Bool?
+    let brush: Double?
+    let sensitivity: Double?
+}
+
+enum Maximum: String, Codable {
+    case manual, automatic, neutralHighlight, limited
+}
+
+struct DensityStatus: Codable {
+    let filmBaseOrigin: DensityFilmBaseOrigin
+    let maximumSource: Maximum
+    let densityRange: RGBValue
+    let legacyFallback: Bool?
+    let staleReferences: Bool?
+}
+
+enum Protection: String, Codable {
+    case locked, damaged, readonly, saveFailed
+}
+
+enum UpdateStatus: String, Codable {
+    case idle, checking, ready, failed, current
+}
+
+// Never transmit a 65³ LUT or duplicate one for each queued export.
+struct CubeSummary: Codable {
+    let size: Int
+    let title: String
+    let domainMin: RGBValue
+    let domainMax: RGBValue
+}
+
+struct LookSummary: Codable {
+    let id: UUID
+    let name: String
+    let sourceFilename: String
+    let importedAt: Date
+    let cube: CubeSummary
+
+    init(_ look: ColorLook) {
+        id = look.id
+        name = look.name
+        sourceFilename = look.sourceFilename
+        importedAt = look.importedAt
+        cube = CubeSummary(size: look.cube.size, title: look.cube.title,
+                           domainMin: look.cube.domainMin, domainMax: look.cube.domainMax)
+    }
+}
+
+struct JobSummary: Codable {
+    let id: UUID
+    let asset: FilmAsset
+    let colorLook: LookSummary?
+    let flatFieldProfile: FlatFieldProfile?
+    let destinationURL: URL
+    let recipe: ExportRecipe
+    let metadata: ExportMetadata?
+    let status: ExportJobStatus
+    let createdAt: Date
+    let startedAt: Date?
+    let finishedAt: Date?
+    let failureMessage: String?
+    let cancellationRequested: Bool
+
+    init(_ job: ExportJob) {
+        id = job.id
+        asset = job.asset
+        colorLook = job.colorLook.map(LookSummary.init)
+        flatFieldProfile = job.flatFieldProfile
+        destinationURL = job.destinationURL
+        recipe = job.recipe
+        metadata = job.metadata
+        status = job.status
+        createdAt = job.createdAt
+        startedAt = job.startedAt
+        finishedAt = job.finishedAt
+        failureMessage = job.failureMessage
+        cancellationRequested = job.cancellationRequested
+    }
+}
+
+struct StudioState: Codable {
+    let bridgeVersion: Int
+    let revision: Int
+    let displayWidth: Int?
+    let displayHeight: Int?
+    let cropWidth: Int?
+    let cropHeight: Int?
+    let histogram: HistogramData?
+    let healProposals: [UUID]?
+    let stripRevision: Int?
+    let density: [String: DensityStatus]
+    let stripReady: UUID?
+    let stripLayout: StripLayout?
+    let stripAnalyses: [String: FilmStripSegmentation]
+    var rolls: [FilmRoll]
+    var missingOriginals: [UUID]
+    let degraded: [String: String]
+    var renderRevisions: [String: Int]
+    var metadata: [String: ImageMetadata]
+    let selectedAssetID: UUID?
+    let selectedAssetIDs: [UUID]
+    let selectedRollID: UUID?
+    let selectedSection: LibrarySection
+    let searchText: String
+    let libraryFilter: LibraryFilter
+    let sortOrder: AssetSortOrder
+    var filteredAssets: [UUID]
+    let counts: [String: Int]
+    let preferences: Preferences
+    let developmentPresets: [DevelopmentPreset]
+    let filmStripTemplates: [FilmStripTemplate]
+    let colorLooks: [LookSummary]
+    let activeDevelopmentPresetID: UUID?
+    let pasteGroups: [String]
+    let canUndo: Bool
+    let canRedo: Bool
+    let adjustmentClipboard: AdjustmentClipboard?
+    let exportDraftIDs: [UUID]?
+    let exportRecipe: ExportRecipe
+    let exportDestinationFolder: String
+    let exportJobs: [JobSummary]
+    let queuePaused: Bool
+    let batch: BatchOperationState?
+    let libraryFolderURL: URL
+    let recoveryBackupDate: Date?
+    let backupDate: Date?
+    let protection: Protection?
+    let backupWarning: Bool
+    let update: UpdateStatus
+    let updateFailure: String?
+    let restartBlocked: Bool?
+    let version: String
+    let availableVersion: String
+    let enabledCommands: [String]?
+}
+
+struct AssetReplacement: Codable {
+    let roll: Int
+    let index: Int
+    let asset: FilmAsset
+}
+
+/// The small state fields are replaced together, including absent optionals.
+/// Only the library-sized collections have incremental semantics.
+struct StateDelta: Codable {
+    let baseRevision: Int
+    let state: StudioState
+    let replacements: [AssetReplacement]
+    let reuseFilter: Bool
+    let reuseMissing: Bool
+}
+
+enum CommandName: String, Codable {
+    case photo, crop, resetGeometry, prepareExport, cancelExport
+    case select, browse, mark, adjust, aperture, convert, reanalyze, reset, undo, redo
+    case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
+    case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, restartUpdate, paste, sample
+    case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
+    case export, queue, recover, analyzeStrip, editStrip
+}
+
+struct CommandHeader: Codable {
+    let type: CommandName
+}
+
+enum Selection: String, Codable {
+    case single, toggle, range, all
+}
+
+struct PhotoTarget: Codable {
+    let id: UUID
+}
+
+struct PhotoMenu: Codable {
+    let commands: [String]
+}
+
+struct PhotoCommand: Codable {
+    let id: UUID
+    let action: String
+}
+
+struct CropCommand: Codable {
+    let id: UUID
+    /// Omit the preset to toggle orientation.
+    let aspect: CropAspectPreset?
+}
+
+struct PrepareExportCommand: Codable {
+    let rollID: UUID?
+}
+
+struct SelectCommand: Codable {
+    let id: UUID?
+    let mode: Selection?
+}
+
+struct BrowseValues: Codable {
+    let searchText: String?
+    let sortOrder: AssetSortOrder?
+    let selectedRollID: UUID?
+    let selectedSection: LibrarySection?
+    let libraryFilter: LibraryFilter?
+}
+
+struct BrowseCommand: Codable {
+    let values: BrowseValues
+}
+
+struct MarkValues: Codable {
+    let rating: Int?
+    let colorLabel: Int?
+    let isFavorite: Bool?
+}
+
+struct MarkCommand: Codable {
+    let value: MarkValues
+    let advance: Bool?
+}
+
+struct AdjustCommand: Codable {
+    let id: UUID
+    let values: AdjustmentPatch
+    let clear: [String]?
+    let group: String?
+}
+
+struct ApertureCommand: Codable {
+    let rect: NormalizedRect?
+    let group: String?
+}
+
+struct PasteCommand: Codable {
+    let groups: [String]
+}
+
+struct SampleCommand: Codable {
+    let mode: SpatialEditingMode
+    let points: [NormalizedPoint]
+}
+
+enum HealAction: String, Codable {
+    case add, move, source, properties, repick, remove, accept, discard, removeDetected, clear
+}
+
+struct HealProperties: Codable {
+    let isEnabled: Bool?
+    let mode: HealSpotMode?
+    let radius: Double?
+    let feather: Double?
+    let opacity: Double?
+}
+
+struct HealCommand: Codable {
+    let values: HealProperties?
+    let assetID: UUID
+    let action: HealAction
+    let id: UUID?
+    let spot: HealSpot?
+    let point: NormalizedPoint?
+    let group: String?
+}
+
+struct LevelCommand: Codable {
+    let assetID: UUID
+    let dx: Double
+    let dy: Double
+}
+
+struct DetectCommand: Codable {
+    let sensitivity: Double
+}
+
+struct BatchCommand: Codable {
+    let rollID: UUID?
+}
+
+struct ImportCommand: Codable {
+    let paths: [String]
+    let rollID: UUID?
+}
+
+enum RollAction: String, Codable {
+    case rename, remove, relink, camera, ignore, stock, flat, disable, enable, clear
+}
+
+struct RollCommand: Codable {
+    let id: UUID
+    let action: RollAction
+    let value: String?
+}
+
+struct StripLayout: Codable {
+    let axis: FilmStripAxis
+    let frames: [FilmStripFrame]
+    let templateID: UUID?
+    let orientationWarning: Bool
+    let automatic: Bool
+    let count: Int
+    let leading: Double
+    let trailing: Double
+    let cross: Double
+    let gap: Double
+    let targetCount: Int
+    let replacing: Int
+    let canCommit: Bool
+}
+
+struct EditStripCommand: Codable {
+    let revision: Int
+    let templateID: UUID?
+    let automatic: Bool?
+    let axis: FilmStripAxis?
+    let count: Int?
+    let leading: Double?
+    let trailing: Double?
+    let gap: Double?
+    let cross: Double?
+    let edge: FilmStripFrameEdge?
+    let frame: Int?
+    let position: Double?
+}
+
+enum CatalogAction: String, Codable {
+    case apply, save, rename, delete, `import`, export, update
+}
+
+struct CatalogCommand: Codable {
+    let action: CatalogAction
+    let id: UUID?
+    let name: String?
+    let paths: [String]?
+    let revision: Int?
+}
+
+struct SplitCommand: Codable {
+    let revision: Int
+    let cancel: Bool?
+}
+
+struct PreferencesCommand: Codable {
+    let values: PreferencePatch
+}
+
+struct ExportCommand: Codable {
+    let recipe: ExportRecipe
+    let folder: String
+    let ids: [UUID]
+}
+
+enum QueueAction: String, Codable {
+    case cancel, retry, clear, resume
+}
+
+struct QueueCommand: Codable {
+    let action: QueueAction
+    let id: UUID?
+}
+
+enum Recovery: String, Codable {
+    case new, backup, readonly
+}
+
+struct RecoverCommand: Codable {
+    let mode: Recovery
+}

@@ -1,0 +1,60 @@
+import Foundation
+import JNLCore
+import JNLStudio
+import JNLStudioBridge
+
+// Read exactly the catalogues the native inspector and menu resolve. Never
+// bootstrap a real library just to emit presentation data.
+private struct NoSources: ScanDecoder {
+    func decode(_ url: URL, orientation: RAWSourceOrientation?, maxDimension: Int?) throws -> DecodedScan {
+        throw CocoaError(.fileReadNoSuchFile)
+    }
+}
+
+@MainActor
+private func generate() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let platform = WebPlatform(environment: [:], root: root, defaults: UserDefaults(suiteName: root.lastPathComponent)!,
+        choose: { _ in [] }, reveal: { _ in }, open: { _ in }, badge: { _ in }, attention: {})
+    let store = LibraryStore(platform: platform) { PortableEngine(decoder: NoSources(), encoder: PortableTIFF()) }
+    let controls: [[String: Any]] = store.adjustmentControls.map { control in
+        var spec: [String: Any] = ["id": control.id.rawValue, "tab": control.tab.rawValue,
+            "kind": control.kind.rawValue, "section": control.section.rawValue, "title": control.titleKey,
+            "format": control.format.rawValue]
+        spec["defaultValue"] = control.defaultValue
+        spec["step"] = control.step
+        spec["range"] = control.range.map { [$0.lowerBound, $0.upperBound] }
+        return spec
+    }
+    let shortcuts: [[String: Any]] = (ShortcutSpec.menu + ShortcutSpec.workspace).map {
+        ["id": $0.command.id, "key": $0.key, "modifiers": $0.modifiers.rawValue, "scope": String(describing: $0.scope)]
+    }
+    let options = StudioOptions.self
+    func limits(_ bounds: ClosedRange<Double>, step: Double = StudioOptions.stripEdgeStep) -> [Double] {
+        [bounds.lowerBound, bounds.upperBound, step]
+    }
+    var values: [String: Any] = [
+        "presetKeys": Dictionary(uniqueKeysWithValues: options.presetKeys.map { ($0.key.uuidString, $0.value) }),
+        "stripFormats": Dictionary(uniqueKeysWithValues: options.stripFormats.map { ($0.key.uuidString, $0.value) }),
+        "spotLimit": HealSpot.maximumCount, "strokeLimit": HealSpot.maximumPathPoints,
+        "maskLimit": RadialLocalAdjustment.maximumCount, "brushDefault": HealSpot.defaultRadius,
+        "controls": controls, "commands": store.commands.map { ["id": $0.id, "title": $0.titleKey] },
+        "shortcutSpecs": shortcuts, "bridgeVersion": bridgeVersion,
+        "sizes": options.longEdges, "labels": options.colorLabels.map { String(describing: $0) },
+        "ratios": Dictionary(uniqueKeysWithValues: options.cropRatios.map { ($0.rawValue, $0.longToShort ?? 0) }),
+        "quality": Dictionary(uniqueKeysWithValues: PreviewQuality.allCases.map { ($0.rawValue, Int($0.maxDimension)) }),
+        "stocks": options.filmStocks.map(\.name), "formats": options.formats.map(\.rawValue),
+        "depths": options.bitDepths.map(\.rawValue), "spaces": options.colorSpaces.map(\.rawValue),
+        "tokens": options.namingTokens.map(\.key), "groups": pasteOptions.map { $0.0 },
+        "standard": pasteOptions.compactMap { AdjustmentSyncGroups.standard.contains($0.1) ? $0.0 : nil },
+        "stripCounts": Array(options.stripCounts),
+        "stripRanges": ["inset": limits(options.stripInsets), "gap": limits(options.stripGaps),
+                        "cross": limits(options.stripCrossInsets), "quality": limits(options.quality, step: options.qualityStep)]
+    ]
+    values["defaults"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(FilmAdjustments()))
+    values["recipe"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(ExportRecipe.standardJPEG))
+    FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: values, options: .sortedKeys))
+}
+
+try generate()

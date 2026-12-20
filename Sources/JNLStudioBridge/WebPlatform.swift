@@ -1,0 +1,79 @@
+import Foundation
+import JNLStudio
+
+@MainActor
+package final class WebPlatform: StudioPlatformServices {
+    package let defaults: UserDefaults
+    package let storage: LibraryStorageLocations
+    package let defaultExportFolder: URL?
+    package var choosePanel: (StudioPanel) throws -> [URL]
+    package var revealFile: (URL) -> Void
+    package var openURL: (URL) -> Void
+    package var badge: (String?) -> Void
+    package var attention: () -> Void
+    private var refreshTask: Task<Void, Never>?
+    var report: ((Error) -> Void)?
+    var present: ((Prompt) -> Void)?
+    private var prompts: [(Prompt, (String?) -> Void)] = []
+
+    package init(environment: [String: String], root: URL, defaults: UserDefaults,
+                 choose: @escaping (StudioPanel) throws -> [URL],
+                 reveal: @escaping (URL) -> Void, open: @escaping (URL) -> Void,
+                 badge: @escaping (String?) -> Void, attention: @escaping () -> Void) {
+        var paths = environment
+        if paths["JNL_LIBRARY_PATH"]?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false {
+            paths["JNL_LIBRARY_PATH"] = root.appendingPathComponent("library.json").path
+        }
+        storage = LibraryStorageLocations(environment: paths)
+        self.defaults = defaults
+        defaultExportFolder = storage.exportDestination ?? root.appendingPathComponent("Exports", isDirectory: true)
+        choosePanel = choose
+        revealFile = reveal
+        openURL = open
+        self.badge = badge
+        self.attention = attention
+    }
+
+    package func prompt(_ request: StudioPrompt, reply: @escaping @MainActor (String?) -> Void) {
+        let dto = Prompt(id: UUID(), title: request.title.parts, message: request.message.parts, accept: request.accept.parts,
+                         cancel: request.cancel.parts, initialText: request.initialText?.parts, warning: request.warning)
+        prompts.append((dto, reply))
+        if prompts.count == 1 { present?(dto) }
+    }
+
+    func respond(_ answer: Answer) throws {
+        guard let first = prompts.first, first.0.id == answer.id else { throw StudioError.invalid }
+        prompts.removeFirst()
+        // A reply may enqueue its own confirmation. Only present an existing
+        // successor here, as prompt() already presents a new first item.
+        let next = prompts.first
+        first.1(answer.text)
+        if let next { present?(next.0) }
+    }
+
+    func cancelPrompts() {
+        let pending = prompts
+        prompts.removeAll()
+        for (_, reply) in pending { reply(nil) }
+    }
+
+    package func choose(_ panel: StudioPanel) -> [URL] {
+        do { return try choosePanel(panel) }
+        catch { report?(error); return [] }
+    }
+    package func reveal(_ url: URL) { revealFile(url) }
+    package func open(_ url: URL) { openURL(url) }
+    package func setExportBadge(_ label: String?) { badge(label) }
+    package func requestAttentionIfInactive() { attention() }
+
+    package func observeSourceChanges(_ refresh: @escaping @MainActor @Sendable () -> Void) {
+        refreshTask?.cancel()
+        refreshTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                guard self != nil, !Task.isCancelled else { return }
+                refresh()
+            }
+        }
+    }
+}

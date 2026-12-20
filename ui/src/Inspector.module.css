@@ -1,0 +1,107 @@
+.inspector {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 12px 0 0;
+  margin: 0 8px 8px 0;
+  gap: var(--gap);
+  overflow: hidden;
+}
+.hist {
+  margin-inline: 12px;
+  width: calc(100% - 24px);
+  min-height: 64px;
+  max-height: 86px;
+  background: #101115;
+  border-radius: 8px;
+  border: 1px solid var(--hair);
+}
+.scroll {
+  min-height: 0;
+  padding: 2px 10px 16px;
+}
+.inspector fieldset {
+  padding: 0;
+  margin: 0;
+  border: none;
+  min-width: 0;
+}
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  background: var(--card);
+  border: 1px solid var(--hair);
+  border-radius: var(--card-radius);
+  padding: var(--inset);
+  margin-bottom: 4px;
+}
+.group h2 {
+  font-size: 14px;
+}
+.inspector > [role='tablist'] {
+  margin: 0 8px;
+}
+.scroll > fieldset {
+  animation: appear var(--normal) var(--enter);
+}
+.group > :global(.row),
+.group > :global(.wrap) {
+  flex-wrap: wrap;
+}
+.group button:not(:global(.icon)) {
+  white-space: normal;
+}
+.inspector:lang(en) .group button:where(:not([tabindex='-1'], :global(.icon))) {
+  padding-inline: 6px;
+}
+.group button:where(:not([tabindex='-1'], :global(.icon))) {
+  padding-inline: 8px;
+}
+.group select {
+  max-width: 100%;
+}
+.two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.two button {
+  white-space: normal;
+}
+.group dl {
+  margin: 0;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--pane);
+}
+.group dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  line-height: 22px;
+}
+.group dt {
+  color: var(--dim);
+  flex: none;
+}
+.group dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.scroll > p {
+  margin: 2px 2px 10px;
+  padding: 8px 10px;
+  border-radius: var(--control-radius);
+  background: var(--select);
+  font: var(--caption);
+}
+.summary {
+  line-height: 16px;
+  min-height: 16px;
+  overflow-wrap: anywhere;
+}
+.inspector:lang(en) .summary {
+  min-height: 32px;
+}

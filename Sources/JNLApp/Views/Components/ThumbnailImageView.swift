@@ -1,3 +1,4 @@
+import JNLStudio
 import AppKit
 import SwiftUI
 
@@ -15,7 +16,7 @@ struct ThumbnailImageView: View {
         ZStack {
             AppTheme.mat
             if let image {
-                Image(nsImage: image)
+                Image(nsImage: image.nsImage)
                     .resizable()
                     .interpolation(.high)
                     .scaledToFit()

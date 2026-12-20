@@ -1,3 +1,4 @@
+import JNLStudio
 import AppKit
 import CryptoKit
 import Darwin
@@ -9,31 +10,18 @@ enum UpdateConfiguration {
     /// Public half of the key kept by scripts/update-signing.swift;
     /// publish-update.sh refuses to publish when they differ.
     static let publicKey = "XxKfJyK8rnKVd7RqGaKFTLkd3HMSvM3pEGlcVM//Q1k="
-    static let checkInterval: Duration = .seconds(4 * 60 * 60)
 }
 
-/// A verified copy of the next build, unpacked and waiting to be swapped in.
-struct StagedUpdate: Sendable, Equatable {
-    let manifest: UpdateManifest
-    let bundleURL: URL
+struct CryptoKitUpdateVerifier: UpdateSignatureVerifying {
+    let publicKey: String
+
+    func verify(signature: String, data: Data) -> Bool {
+        UpdateInstaller.isValidSignature(signature, of: data, publicKey: publicKey)
+    }
 }
 
 enum UpdateInstaller {
-    enum UpdateError: LocalizedError {
-        case invalidManifest
-        case invalidSignature
-        case invalidArchive
-        case installFailed(String)
-
-        var errorDescription: String? {
-            switch self {
-            case .invalidManifest: L10n.string(.updateInvalidManifest)
-            case .invalidSignature: L10n.string(.updateInvalidSignature)
-            case .invalidArchive: L10n.string(.updateInvalidArchive)
-            case .installFailed(let message): L10n.string(.updateInstallFailed, message)
-            }
-        }
-    }
+    typealias UpdateError = StudioUpdateError
 
     static func isValidSignature(_ signature: String, of data: Data, publicKey: String) -> Bool {
         guard let signatureData = Data(base64Encoded: signature),
@@ -57,12 +45,19 @@ enum UpdateInstaller {
         currentBuild: Int,
         teamIdentifier: String?
     ) throws -> StagedUpdate {
-        let data = try Data(contentsOf: archive, options: .mappedIfSafe)
-        guard Int64(data.count) == manifest.length else { throw UpdateError.invalidArchive }
-        guard isValidSignature(manifest.signature, of: data, publicKey: publicKey) else {
-            throw UpdateError.invalidSignature
-        }
+        let verified = try VerifiedUpdateArchive(
+            url: archive, manifest: manifest, verifier: CryptoKitUpdateVerifier(publicKey: publicKey)
+        )
+        return try stage(verified, into: directory, bundleIdentifier: bundleIdentifier,
+                         currentBuild: currentBuild, teamIdentifier: teamIdentifier)
+    }
 
+    static func stage(
+        _ verified: VerifiedUpdateArchive, into directory: URL,
+        bundleIdentifier: String, currentBuild: Int, teamIdentifier: String?
+    ) throws -> StagedUpdate {
+        let archive = verified.url
+        let manifest = verified.manifest
         let fileManager = FileManager.default
         try? fileManager.removeItem(at: directory)
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)

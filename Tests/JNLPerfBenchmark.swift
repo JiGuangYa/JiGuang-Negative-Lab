@@ -1,3 +1,4 @@
+@testable import JNLStudio
 import AppKit
 import Foundation
 import ImageIO
@@ -185,7 +186,7 @@ struct JNLPerfBenchmark {
             samples.append(.init(iteration: plan.previews, memory: preview.after))
             for sample in samples { preview.peak.include(sample.memory) }
             preview.previewSamples = samples
-            guard let image = store.previewImage?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            guard let image = store.previewImage?.nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
                 throw BenchmarkError("缺少预览像素")
             }
             try checkPixels(image)

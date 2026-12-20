@@ -1,0 +1,403 @@
+import Foundation
+import Observation
+import JNLCore
+import JNLStudio
+import JNLRender
+
+private struct Request: Decodable {
+    let v: Int
+    let id: String
+    let kind: String
+    let method: String
+}
+
+struct Arguments<T: Decodable>: Decodable {
+    let params: T
+}
+
+private struct Response<T: Encodable>: Encodable {
+    let v = bridgeVersion
+    let kind = "response"
+    let id: String
+    let ok = true
+    let result: T
+}
+
+private struct Failure: Encodable {
+    let v = bridgeVersion
+    let kind = "response"
+    let id: String
+    let ok = false
+    let error: StudioError
+}
+
+private struct Message<T: Encodable>: Encodable {
+    let v = bridgeVersion
+    let kind = "event"
+    let event: Event
+    let payload: T
+}
+
+@MainActor
+package final class StudioBridge {
+    package let store: LibraryStore
+    let platform: WebPlatform
+    let history = StudioUndoHistory()
+    let hello: Hello
+    var revision = 0
+    var fingerprints = [UUID: (ThumbnailRenderFingerprint, Int)]()
+    private var nextRenderRevision = 0
+
+    func renderRevision(for asset: FilmAsset) -> Int {
+        let fingerprint = store.thumbnailFingerprint(for: asset)
+        if let (previous, revision) = fingerprints[asset.id], previous == fingerprint { return revision }
+        nextRenderRevision += 1
+        fingerprints[asset.id] = (fingerprint, nextRenderRevision)
+        return nextRenderRevision
+    }
+
+    var stripRevision = 0
+    var splitState: FilmStripSplitState?
+    var update: UpdateStatus = .idle
+    let updater: UpdateController?
+    private let installOnQuit: @MainActor () -> Void
+    var updateFailure: String?
+    private let post: (Data) -> Void
+    private let sendPixels: (PixelRequest, RenderedPixels) throws -> Void
+    private var frames: [String: (UUID, Int, Task<Void, Never>)] = [:]
+    private var newest: [String: Int] = [:]
+    private var pendingState: Task<Void, Never>?
+    var stateDebounce: Duration = .milliseconds(17)
+    private var subscribed = false
+    private var startupProgress: StartupProgress?
+    private var lastState: StudioState?
+    private var previousBatch = BatchOperationState.idle
+    private var lastStatus: StudioMessage?
+    private var generation = 0
+    private let encoder = JSONEncoder()
+
+    package init(platform: WebPlatform, version: String, runtime: String = "", sharedBuffers: Bool = false,
+                 updater: UpdateController? = nil,
+                 installOnQuit: @escaping @MainActor (UpdateController) -> Void = { $0.installReadyUpdateOnQuit() },
+                 makeEngine: () -> any StudioImageEngine, post: @escaping (Data) -> Void,
+                 pixels: @escaping (PixelRequest, RenderedPixels) throws -> Void) {
+        self.updater = updater
+        // A platform installer may normally relaunch the app. Only the
+        // explicit restart command should do that after an upgrade.
+        self.installOnQuit = { if let updater { installOnQuit(updater) } }
+        self.platform = platform
+        self.post = post
+        sendPixels = pixels
+        let parts = version.split(separator: ".")
+        hello = .init(version: parts.prefix(3).joined(separator: "."),
+                      build: parts.count > 3 ? Int(parts.last!) ?? 0 : 0, bridgeVersion: bridgeVersion,
+                      webView2: runtime, capabilities: .init(studio: true, sharedBuffers: sharedBuffers, pixelURL: !runtime.isEmpty))
+        store = LibraryStore(platform: platform, makeEngine: makeEngine)
+        updater?.isBusy = { [weak store] in store?.blocksUpdateRestart ?? true }
+        store.onStartupProgress = { [weak self] progress in
+            self?.startupProgress = progress
+            self?.emit(.startup, progress)
+        }
+        store.undoManager = history
+        store.thumbnailsOnDemand = true
+        store.previewDebounce = .milliseconds(65)
+        store.showHistogram = platform.defaults.object(forKey: "JNLShowHistogram") as? Bool ?? true
+        store.exportDestinationFolder = store.storage.exportDestination ?? store.exportDestinationFolder
+        encoder.outputFormatting = [.sortedKeys]
+        platform.present = { [weak self] in self?.emit(.prompt, $0) }
+        platform.report = { [weak self] in self?.emit(.error, Self.failure($0)) }
+    }
+
+    package func disconnect() {
+        generation &+= 1
+        subscribed = false
+        lastState = nil
+        pendingState?.cancel()
+        pendingState = nil
+        for (_, _, task) in frames.values { task.cancel() }
+        frames.removeAll()
+        newest.removeAll()
+        platform.cancelPrompts()
+    }
+
+    private static func failure(_ error: Error) -> StudioError {
+        if let known = error as? StudioError { return known }
+        if let failure = error as? StudioMessageError { return .localized("studio_error", failure.notice) }
+        if case StudioUpdateError.installFailed(let detail) = error {
+            return .init(code: "update.installFailed", message: detail)
+        }
+        if error is DecodingError { return .init(code: "invalid_params", message: String(describing: error)) }
+        if error is CancellationError { return .init(code: "cancelled", message: "Superseded request.") }
+        if error is RenderError { return .init(code: "render_failed", message: String(describing: error)) }
+        return .init(code: "studio_error", message: error.localizedDescription)
+    }
+
+    private func transmit(_ object: some Encodable) {
+        do { post(try encoder.encode(object)) }
+        catch {
+            // Events do not have an RPC id. Report encoding failures separately.
+            let data = Data(#"{"v":1,"kind":"event","event":"studio.error","payload":{"code":"encode","message":"Invalid Studio response."}}"#.utf8)
+            post(data)
+        }
+    }
+
+    private func emit(_ event: Event, _ value: some Encodable) {
+        PreviewTrace.record("event \(event) state=\(revision) render=\(nextRenderRevision)")
+        transmit(Message(event: event, payload: value))
+    }
+
+    private func trackedSnapshot() -> StudioState {
+        revision += 1
+        return withObservationTracking {
+            _ = store.statusNotice
+            _ = store.showingError
+            return snapshot()
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.invalidate() }
+        }
+    }
+
+    func invalidate() {
+        guard subscribed, pendingState == nil else { return }
+        pendingState = Task { [weak self, stateDebounce] in
+            PreviewTrace.record("state sleep \(stateDebounce)")
+            try? await Task.sleep(for: stateDebounce)
+            PreviewTrace.record("state wake cancelled=\(Task.isCancelled)")
+            guard let self, !Task.isCancelled else { return }
+            pendingState = nil
+            publish()
+        }
+    }
+
+    package func publish() {
+        let error = store.alert
+        store.showingError = nil
+        let state = trackedSnapshot()
+        if previousBatch != store.batchState {
+            previousBatch = store.batchState
+            emit(.progress, Progress(revision: state.revision, batch: state.batch))
+        }
+        if let lastState, let delta = state.delta(from: lastState) {
+            emit(.delta, delta)
+        } else {
+            emit(.state, state)
+        }
+        lastState = state
+        if let error { emit(.error, StudioError.localized("studio_error", error)) }
+        let status = store.statusNotice
+        if !status.parts.isEmpty, status != lastStatus {
+            lastStatus = status
+            emit(.notice, Notice(message: status.parts))
+        }
+    }
+
+    /// Always schedule input on the Studio executor. Never hold a transport
+    /// lock across an await: respond, cancel and native close can arrive while
+    /// another request is waiting for a sheet or a raster.
+    package func receive(_ data: Data) async {
+        let session = generation
+        var id = ""
+        do {
+            let request = try JSONDecoder().decode(Request.self, from: data)
+            id = request.id
+            guard let uuid = UUID(uuidString: id), request.kind == "request" else { throw StudioError.invalid }
+            guard request.v == bridgeVersion else { throw StudioError(code: "unsupported_version", message: "Expected bridge version 1.") }
+            guard let method = Method(rawValue: request.method) else {
+                throw StudioError(code: "method_not_found", message: "Unknown Studio method.")
+            }
+            PreviewTrace.record("receive \(method.rawValue) \(id.prefix(8))")
+            func params<T: Decodable>(_ type: T.Type) throws -> T {
+                try JSONDecoder().decode(Arguments<T>.self, from: data).params
+            }
+            func reply<T: Encodable>(_ value: T) throws {
+                if session == generation { post(try encoder.encode(Response(id: id, result: value))) }
+            }
+            switch method {
+            case .photoMenu:
+                let target = try params(PhotoTarget.self)
+                guard subscribed else { throw StudioError.invalid }
+                guard let source = photoSource(target.id) else { return try reply(PhotoMenu(commands: [])) }
+                return try reply(PhotoMenu(commands: store.commands.filter {
+                    store.canPerform($0, source: source)
+                }.map(\.id)))
+            case .hello: return try reply(hello)
+            case .state:
+                if let startupProgress { emit(.startup, startupProgress) }
+                await store.startup?.value
+                startupProgress = nil
+                guard session == generation else { return }
+                if !subscribed, store.showingError == nil, let message = store.reportedPreviewFailure {
+                    // A reloaded page missed the previous connection's alert.
+                    store.alert = message
+                }
+                subscribed = true
+                lastStatus = store.statusNotice
+                let state = trackedSnapshot()
+                try reply(state)
+                lastState = state
+                if store.showingError != nil { invalidate() }
+                return
+            case .respond: try platform.respond(params(Answer.self))
+            case .close:
+                platform.defaults.synchronize()
+                if let prompt = store.terminationPrompt() {
+                    invalidate()
+                    let result = await withCheckedContinuation { continuation in
+                        platform.prompt(prompt) { continuation.resume(returning: $0 != nil) }
+                    }
+                    if result, session == generation { installOnQuit() }
+                    return try reply(result)
+                }
+                installOnQuit()
+                return try reply(true)
+            case .cancel:
+                let target = try params(Cancel.self).id
+                PreviewTrace.record("cancel request \(target.uuidString.prefix(8))")
+                if let key = frames.first(where: { $0.value.0 == target })?.key { frames.removeValue(forKey: key)?.2.cancel() }
+            case .command:
+                guard subscribed else { throw StudioError.invalid }
+                try await execute(params(CommandHeader.self).type, data: data)
+            case .preview:
+                let p = try params(PixelRequest.self)
+                PreviewTrace.record("request \(p.purpose) \(p.revision) render=\(p.renderRevision) edge=\(p.maxDimension)")
+                guard subscribed, p.revision > (newest[p.purpose] ?? -1), (1...65536).contains(p.maxDimension),
+                      (1...120).contains(p.purpose.count) else { throw StudioError.invalid }
+                // Reject malformed requests before superseding a valid frame.
+                if let r = p.region {
+                    guard r.x >= 0, r.y >= 0, r.width > 0, r.height > 0,
+                          r.x + r.width <= 1, r.y + r.height <= 1 else { throw StudioError.invalid }
+                }
+                newest[p.purpose] = p.revision
+                frames[p.purpose]?.2.cancel()
+                let frame = Task { [weak self] in
+                    guard let self else { return }
+                    defer { if frames[p.purpose]?.0 == uuid { frames[p.purpose] = nil } }
+                    do {
+                        try Task.checkCancellation()
+                        // Draft input follows its edit on the same transport, ahead
+                        // of the coalesced state. Bind it to that live revision.
+                        guard let asset = store.asset(id: p.assetID) else { throw CancellationError() }
+                        let token = renderRevision(for: asset)
+                        guard p.draft == true || token == p.renderRevision else {
+                            // Pointer release can beat the coalesced edit delta. The
+                            // canvas needs the current revision to retry this request.
+                            if p.purpose == "preview", asset.id == store.selectedAssetID,
+                               lastState?.renderRevisions[asset.id.uuidString] != token {
+                                pendingState?.cancel()
+                                pendingState = nil
+                                publish()
+                            }
+                            throw CancellationError()
+                        }
+                        let image = try await pixels(p)
+                        guard let current = store.asset(id: p.assetID), renderRevision(for: current) == token
+                        else { throw CancellationError() }
+                        try Task.checkCancellation()
+                        guard frames[p.purpose]?.0 == uuid, let raster = image.storage as? RenderedPixels
+                        else { throw CancellationError() }
+                        PreviewTrace.record("sending \(p.purpose) \(p.revision) width=\(raster.width)")
+                        try sendPixels(p, raster)
+                        PreviewTrace.record("sent \(p.purpose) \(p.revision)")
+                        try reply(nil as Bool?)
+                    } catch {
+                        PreviewTrace.record("failed \(p.purpose) \(p.revision) cancelled=\(error is CancellationError)")
+                        if session == generation { transmit(Failure(id: request.id, error: Self.failure(error))) }
+                    }
+                }
+                frames[p.purpose] = (uuid, p.revision, frame)
+                return
+            }
+            try reply(nil as Bool?)
+        } catch {
+            if session == generation { transmit(Failure(id: id, error: Self.failure(error))) }
+        }
+    }
+
+    private func waitForPreview(_ id: UUID, settlingEdit: Bool = false) async throws {
+        PreviewTrace.record("await preview")
+        await store.awaitPreview(settlingEdit: settlingEdit)
+        PreviewTrace.record("resumed cancelled=\(Task.isCancelled)")
+        try Task.checkCancellation()
+        // The store reports this generation once through studio.error.
+        // Still finish the pixel RPC so the canvas can leave its busy state.
+        if store.selectedAssetID == id, let message = store.reportedPreviewFailure {
+            throw StudioError.localized("preview_reported", message)
+        }
+    }
+
+    private func pixels(_ p: PixelRequest) async throws -> StudioImage {
+        // A tile can still be visible for one publication interval after
+        // Undo, replacing a strip, or removing a roll has retired its asset.
+        guard var asset = store.asset(id: p.assetID) else { throw CancellationError() }
+        if p.purpose.hasPrefix("split"), let draft = store.filmStripSplitDraft,
+           draft.sourceAssetID == p.assetID { return draft.previewImage }
+        let thumbnail = p.purpose.hasPrefix("thumb")
+        // A missing LUT deliberately produces an uncached image. Render
+        // that tile directly and expose its warning in the snapshot.
+        if thumbnail, !p.original, !missingLook(for: asset) {
+            // The selected preview produces its own companion thumbnail.
+            if asset.id == store.selectedAssetID { try await waitForPreview(asset.id) }
+            try Task.checkCancellation()
+            try await store.loadThumbnailReportingFailure(for: asset)
+            try Task.checkCancellation()
+            guard let current = store.asset(id: asset.id), !store.isSourceMissing(current) else { throw CancellationError() }
+            guard store.thumbnailIsCurrent(for: current), let image = store.thumbnails[asset.id] else {
+                if current != asset { throw CancellationError() }
+                throw ImagePipelineError.renderFailed
+            }
+            return image
+        }
+        if p.original {
+            asset.adjustments = .neutral
+            asset.isConverted = false
+        }
+        // The editable SVG runs in scan coordinates. During spatial editing
+        // the canvas owns orientation and clipping so its handles stay aligned.
+        let overlay = p.editing != nil
+        if p.editing == "crop" {
+            // FrameCrop uses the already oriented and corrected picture,
+            // independently of whether the final print keeps the film edge.
+            asset.adjustments.crop = nil
+            asset.adjustments.preserveSprockets = false
+        } else if overlay {
+            asset.adjustments.rotationQuarterTurns = nil
+            asset.adjustments.isHorizontallyFlipped = nil
+            asset.adjustments.straightenDegrees = nil
+            asset.adjustments.keystoneHorizontal = nil
+            asset.adjustments.keystoneVertical = nil
+            asset.adjustments.crop = nil
+            asset.adjustments.preserveSprockets = true
+        }
+        let look = store.colorLook(for: asset)
+        let flat = p.original ? nil : store.flatFieldProfile(for: asset)
+        let reference = store.renderedRollDensityReference(for: asset)
+        if p.draft == true, let engine = store.pipeline as? PortableEngine {
+            return try await engine.interactive(asset, flat, look, reference)
+        }
+        if let region = p.region {
+            let rect = CGRect(origin: .init(x: CGFloat(region.x), y: CGFloat(1 - region.y - region.height)),
+                              size: .init(width: CGFloat(region.width), height: CGFloat(region.height)))
+            let tile = try await store.detailPipeline.detailRegion(for: asset, colorLook: look, flatFieldProfile: flat,
+                rollDensityReference: reference, maxDimension: CGFloat(p.maxDimension), rect: rect, allowFallback: false)
+            guard tile.sourceIdentity == PreviewSourceIdentity(asset),
+                  store.previewAnalysisSource.map({ $0 == tile.sourceIdentity }) ?? true else { throw CancellationError() }
+            return tile.image
+        }
+        if p.purpose == "preview", p.draft != true, !p.original, !overlay, asset.id == store.selectedAssetID {
+            store.finishManualApertureEditing()
+            // Leaving a mask restores the actual-pixels command. Sampling
+            // modes finish themselves asynchronously after committing.
+            if [.radialMask, .healSpots, .crop].contains(store.spatialEditingMode) {
+                store.finishSpatialEditing(silent: true)
+            }
+            try await waitForPreview(asset.id, settlingEdit: true)
+            if let latest = store.selectedAsset, latest.id == asset.id, store.previewIsCurrent(for: latest),
+               !store.renderedPreviewGeometry.isOriginal,
+               !store.isEditingFilmAperture, !store.renderedPreviewGeometry.isCropFrame,
+               let image = store.previewImage { return image }
+        }
+        let edge = p.draft == true ? 320 : min(thumbnail ? 240 : 3600, p.maxDimension)
+        return try await store.pipeline.thumbnail(for: asset, colorLook: look, flatFieldProfile: flat,
+                                                   rollDensityReference: reference, maxDimension: CGFloat(edge))
+    }
+}

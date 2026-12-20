@@ -1,0 +1,209 @@
+import Foundation
+import JNLCore
+import Observation
+
+package enum FilmStripSplitMode: String, CaseIterable, Identifiable {
+    case automatic
+    case manual
+
+    package var id: String { rawValue }
+
+    package var title: String {
+        switch self {
+        case .automatic: "自动识别"
+        case .manual: "手动调整"
+        }
+    }
+}
+
+package extension FilmStripFrameEdge {
+    /// View coordinates grow downwards, while strip crops start at the lower left.
+    func position(at point: CGPoint, imageSize: CGSize, origin: CGPoint) -> Double {
+        switch self {
+        case .left, .right: Double((point.x - origin.x) / max(1, imageSize.width))
+        case .top, .bottom: 1 - Double((point.y - origin.y) / max(1, imageSize.height))
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .left: "左边界"
+        case .top: "上边界"
+        case .right: "右边界"
+        case .bottom: "下边界"
+        }
+    }
+}
+
+@MainActor
+@Observable
+package final class FilmStripSplitState {
+    package var mode: FilmStripSplitMode
+    package var axis: FilmStripAxis
+    package var frameCount: Int
+    package var leadingInset = 0.02
+    package var trailingInset = 0.02
+    package var crossInset = 0.0
+    package var gap = 0.012
+    package var frames: [FilmStripFrame]
+    package var selectedFrameNumber = 1
+    package var activeTemplateID: UUID?
+    // Keep the preview axes when an edge edit detaches the layout from its template.
+    package var layoutCoordinates: FilmStripRAWCoordinates?
+
+    package init(draft: FilmStripSplitDraft) {
+        let segmentation = draft.automaticSegmentation
+        mode = segmentation.hasUsableFrames ? .automatic : .manual
+        axis = segmentation.axis
+        frameCount = draft.suggestedFrameCount
+        frames = segmentation.hasUsableFrames
+            ? FilmStripLayout.reindexed(segmentation.frames, axis: segmentation.axis)
+            : FilmStripLayout.equalFrames(axis: segmentation.axis, count: draft.suggestedFrameCount)
+    }
+
+    package func selectMode(_ newMode: FilmStripSplitMode, draft: FilmStripSplitDraft) {
+        guard mode != newMode else { return }
+        mode = newMode
+        activeTemplateID = nil
+        if newMode == .automatic, draft.automaticSegmentation.hasUsableFrames {
+            layoutCoordinates = nil
+            axis = draft.automaticSegmentation.axis
+            frames = FilmStripLayout.reindexed(
+                draft.automaticSegmentation.frames,
+                axis: axis
+            )
+            frameCount = frames.count
+            selectedFrameNumber = min(selectedFrameNumber, frames.count)
+        } else if frames.isEmpty {
+            regenerateEqualFrames()
+        }
+    }
+
+    package func setAxis(_ value: FilmStripAxis) {
+        guard axis != value else { return }
+        axis = value
+        mode = .manual
+        activeTemplateID = nil
+        regenerateEqualFrames()
+    }
+
+    package func setFrameCount(_ value: Int) {
+        let counts = StudioOptions.stripCounts
+        frameCount = min(counts.upperBound, max(counts.lowerBound, value))
+        mode = .manual
+        activeTemplateID = nil
+        selectedFrameNumber = min(selectedFrameNumber, frameCount)
+        regenerateEqualFrames()
+    }
+
+    package func setEqualLayoutParameter(_ keyPath: ReferenceWritableKeyPath<FilmStripSplitState, Double>, to value: Double) {
+        self[keyPath: keyPath] = value
+        mode = .manual
+        activeTemplateID = nil
+        regenerateEqualFrames()
+    }
+
+    package func apply(_ template: FilmStripTemplate, to draft: FilmStripSplitDraft) {
+        guard template.hasUsableLayout else { return }
+        mode = .manual
+        axis = template.axis
+        frameCount = template.frames.count
+        frames = template.frames(for: draft.previewRAWCoordinates)
+        layoutCoordinates = template.rawCoordinates.map { draft.previewRAWCoordinates ?? $0 }
+        selectedFrameNumber = min(selectedFrameNumber, frames.count)
+        activeTemplateID = template.id
+    }
+
+    package func moveSelectedEdge(_ edge: FilmStripFrameEdge, to position: Double) {
+        move(edge, of: selectedFrameNumber, to: position)
+    }
+
+    package func move(_ edge: FilmStripFrameEdge, of frameNumber: Int, to position: Double) {
+        selectedFrameNumber = min(frames.count, max(1, frameNumber))
+        mode = .manual
+        activeTemplateID = nil
+        frames = FilmStripLayout.movingEdge(
+            in: frames,
+            axis: axis,
+            frameNumber: selectedFrameNumber,
+            edge: edge,
+            to: position,
+            minimumGap: 0.002
+        )
+    }
+
+    package func edgeValue(_ edge: FilmStripFrameEdge) -> Double {
+        guard let frame = frames.first(where: { $0.index == selectedFrameNumber }) else { return 0 }
+        return switch edge {
+        case .left: frame.crop.x
+        case .top: frame.crop.maxY
+        case .right: frame.crop.maxX
+        case .bottom: frame.crop.y
+        }
+    }
+
+    private func regenerateEqualFrames() {
+        layoutCoordinates = nil
+        frames = FilmStripLayout.equalFrames(
+            axis: axis,
+            count: frameCount,
+            leadingInset: leadingInset,
+            trailingInset: trailingInset,
+            crossInset: crossInset,
+            gap: gap
+        )
+    }
+}
+
+package extension FilmStripSplitState {
+    var canCommit: Bool { FilmStripLayout.isUsable(frames, axis: axis) }
+
+    func activeTemplate(in templates: [FilmStripTemplate]) -> FilmStripTemplate? {
+        guard let id = activeTemplateID else { return nil }
+        return templates.first { $0.id == id }
+    }
+
+    nonisolated static func displayRect(
+        _ crop: NormalizedRect,
+        imageSize: CGSize,
+        origin: CGPoint
+    ) -> CGRect {
+        let displayCrop = crop.verticallyFlipped()
+        return studioRect(
+            x: origin.x + imageSize.width * displayCrop.x,
+            y: origin.y + imageSize.height * displayCrop.y,
+            width: imageSize.width * displayCrop.width,
+            height: imageSize.height * displayCrop.height
+        )
+    }
+
+    func needsOrientationWarning(for draft: FilmStripSplitDraft, in templates: [FilmStripTemplate]) -> Bool {
+        guard let template = activeTemplate(in: templates) else { return false }
+        return template.rawCoordinates == nil && !draft.rawCoordinates.isEmpty
+    }
+
+    func saveTemplate(in store: LibraryStore) {
+        guard canCommit else { return }
+        store.saveFilmStripTemplateWithPrompt(axis: axis, frames: frames) { [weak self] template in
+            self?.activeTemplateID = template.id
+            self?.layoutCoordinates = template.rawCoordinates
+        }
+    }
+
+    func commitTitle(for draft: FilmStripSplitDraft) -> String {
+        let total = frames.count * max(1, draft.targetCount)
+        return "创建 \(total) 个画格"
+    }
+
+    func commit(_ draft: FilmStripSplitDraft, in store: LibraryStore) {
+        guard canCommit else { return }
+        // Map the original rectangles once per target in a mixed batch.
+        let template = activeTemplate(in: store.allFilmStripTemplates)
+        store.commitFilmStripFrames(
+            sourceAssetIDs: draft.targetSourceAssetIDs,
+            axis: axis,
+            frames: template?.frames ?? frames,
+            rawCoordinates: template?.rawCoordinates ?? layoutCoordinates
+        )
+    }
+}

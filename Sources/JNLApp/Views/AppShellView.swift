@@ -1,3 +1,4 @@
+import JNLStudio
 import AppKit
 import JNLCore
 import SwiftUI
@@ -9,9 +10,11 @@ struct AppShellView: View {
     @Environment(\.undoManager) private var undoManager
     @AppStorage("JNLShowsInspector") private var showsInspector = true
     @AppStorage("JNLShowsFilmstrip") private var showsFilmstrip = false
+    // jnl-feature: shell.sidebar
     @State private var columnVisibility = NavigationSplitViewVisibility.all
     @State private var hostWindow: NSWindow?
 
+    // jnl-feature: workspace.resize
     var body: some View {
         @Bindable var store = store
         NavigationSplitView(columnVisibility: $columnVisibility) {
@@ -21,6 +24,9 @@ struct AppShellView: View {
         } detail: {
             DetailWorkspaceView(showsFilmstrip: showsFilmstrip)
                 .toolbar { detailToolbar }
+                // jnl-feature: protection.readonly
+                // jnl-feature: protection.recover
+                // jnl-feature: protection.warning
                 .alert(
                     "无法读取图库",
                     isPresented: Binding(
@@ -32,13 +38,16 @@ struct AppShellView: View {
                     presenting: store.libraryLoadFailure
                 ) { failure in
                     if let date = failure.backupDate {
+                        // jnl-feature: protection.backup
                         Button("从 \(date.formatted(date: .abbreviated, time: .shortened)) 的备份恢复") {
                             store.restoreLibraryFromBackup()
                         }
                     }
+                    // jnl-feature: protection.new
                     Button("开始新的空图库（保留原文件副本）") {
                         store.startNewLibraryAfterLoadFailure()
                     }
+                    // jnl-feature: protection.later
                     Button("暂不处理（只读）", role: .cancel) {
                         store.keepLibraryReadOnly()
                     }
@@ -50,10 +59,24 @@ struct AppShellView: View {
                 }
         }
         .navigationSplitViewStyle(.balanced)
+        // jnl-feature: workspace.search
         .searchable(text: $store.searchText, placement: .toolbar, prompt: "搜索文件名、胶卷或型号")
         .background(WindowReader(window: $hostWindow))
+        .onChange(of: hostWindow) { _, window in
+            // Keep the isolated window below the desktop, without activating
+            // the app. Stage Manager would otherwise capture a miniature.
+            if AppKitPlatformServices.isBackgroundDiagnostic, let window {
+                window.level = .init(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) - 1)
+                window.collectionBehavior = [.canJoinAllApplications, .ignoresCycle]
+                window.ignoresMouseEvents = true
+                window.setContentSize(NSSize(width: 1440, height: 900))
+                NSLog("JNL background window %d", window.windowNumber)
+            }
+        }
         .modifier(LibraryKeyboardShortcuts(window: hostWindow))
         .onAppear { store.undoManager = undoManager }
+        // jnl-feature: edit.undo
+        // jnl-feature: edit.redo
         .onChange(of: undoManager) { _, manager in store.undoManager = manager }
         .focusedSceneValue(\.workspaceLayout, WorkspaceLayout(
             showsInspector: $showsInspector,
@@ -76,6 +99,7 @@ struct AppShellView: View {
             SelectivePasteView()
                 .environment(store)
         }
+        // jnl-feature: workspace.alert
         .alert(
             "JiGuang Negative Lab",
             isPresented: Binding(
@@ -87,6 +111,7 @@ struct AppShellView: View {
         } message: {
             Text(store.showingError ?? "")
         }
+        // jnl-feature: shell.drop
         .dropDestination(for: URL.self, isEnabled: !store.isBatchRunning) { urls, _ in
             Task { await store.importURLs(urls) }
         }
@@ -96,20 +121,20 @@ struct AppShellView: View {
     private var detailToolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
             Menu {
-                Button("一键去色罩当前照片") { store.convertSelected() }
-                    .disabled(!store.canDevelopSelection || store.isBatchRunning)
-                Button(batchConversionTitle) { store.startBatchConversion() }
-                    .disabled(store.batchConversionCandidates.isEmpty || store.isBatchRunning)
+                Button("一键去色罩当前照片") { store.perform(.convert) }
+                    .disabled(!store.canPerform(.convert))
+                Button(store.batchConversionTitle) { store.perform(.batch) }
+                    .disabled(!store.canPerform(.batch))
                 Divider()
-                Button("重新分析画幅与片基") { store.reanalyzeSelectedFilm() }
-                    .disabled(!store.canDevelopSelection || store.selectedAsset?.isConverted != true || store.isBatchRunning)
+                Button("重新分析画幅与片基") { store.perform(.reanalyze) }
+                    .disabled(!store.canPerform(.reanalyze))
             } label: {
                 Label("去色罩", systemImage: "wand.and.stars")
             } primaryAction: {
-                store.convertSelected()
+                store.perform(.convert)
             }
             .help("一键去色罩（⌘N）；展开可批量处理")
-            .disabled(store.selectedAsset == nil && store.batchConversionCandidates.isEmpty)
+            .disabled(!store.showsConversionActions)
 
             Button {
                 store.toggleOriginalPreview()
@@ -120,7 +145,7 @@ struct AppShellView: View {
                 )
             }
             .help(store.isShowingOriginal ? "返回显影效果（\\）" : "对比未调整原片（\\）")
-            .disabled(store.selectedAsset == nil || store.isRendering)
+            .disabled(!store.canCompareSelected)
         }
 
         ToolbarSpacer(.fixed, placement: .primaryAction)
@@ -139,7 +164,7 @@ struct AppShellView: View {
                     )
                 }
             }
-            .help(exportQueueHelp)
+            .help(store.exportQueueHelp)
 
             Button {
                 store.exportSelection()
@@ -147,7 +172,7 @@ struct AppShellView: View {
                 Label("导出", systemImage: "square.and.arrow.up")
             }
             .help(store.selectedAssetCount > 1 ? "导出所选 \(store.selectedAssetCount) 张（⇧⌘E）" : "导出（⇧⌘E）")
-            .disabled(!store.canExportSelection || store.isBatchRunning)
+            .disabled(!store.canPerform(.exportSelection))
         }
 
         ToolbarSpacer(.fixed, placement: .primaryAction)
@@ -162,20 +187,7 @@ struct AppShellView: View {
         }
     }
 
-    private var batchConversionTitle: String {
-        if store.hasMultipleSelection { return "批量去色罩所选 \(store.batchConversionCandidates.count) 张" }
-        return store.selectedSection == .roll
-            ? "批量去色罩本卷 \(store.batchConversionCandidates.count) 张"
-            : "批量去色罩当前相簿 \(store.batchConversionCandidates.count) 张"
-    }
 
-    private var exportQueueHelp: String {
-        let pending = store.pendingExportCount
-        let failed = store.failedExportCount
-        if failed > 0 { return "导出队列：\(failed) 项失败（⇧⌘J）" }
-        if pending > 0 { return "导出队列：\(pending) 项进行中（⇧⌘J）" }
-        return "导出队列（⇧⌘J）"
-    }
 }
 
 /// Preview canvas plus the optional filmstrip.
@@ -196,6 +208,7 @@ private struct DetailWorkspaceView: View {
 }
 
 /// SF Symbol with a small count badge, used inside toolbar buttons.
+// jnl-feature: shell.badge
 private struct BadgedSymbol: View {
     let systemName: String
     let count: Int
@@ -305,122 +318,25 @@ private struct LibraryKeyboardShortcuts: ViewModifier {
     private static func handle(_ event: NSEvent, store: LibraryStore, window: NSWindow?) -> Bool {
         guard let window,
               let eventWindow = event.window,
-              eventWindow === window,
-              eventWindow.attachedSheet == nil,
-              !Self.isEditingText(in: eventWindow)
-        else { return false }
+              eventWindow === window else { return false }
 
-        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             .subtracting([.numericPad, .function, .capsLock])
-        guard modifiers.isEmpty || modifiers == .shift else { return false }
-        let extending = modifiers == .shift
-
+        guard flags.isEmpty || flags == .shift else { return false }
+        let key: String
         switch event.keyCode {
-        case 123: // ←
-            guard !Self.focusIsAdjustable(in: eventWindow) else { return false }
-            Task { await store.selectAdjacentAsset(offset: -1, extendingSelection: extending) }
-            return true
-        case 124: // →
-            guard !Self.focusIsAdjustable(in: eventWindow) else { return false }
-            Task { await store.selectAdjacentAsset(offset: 1, extendingSelection: extending) }
-            return true
-        case 115: // Home
-            Task { await store.selectBoundaryAsset(last: false) }
-            return true
-        case 119: // End
-            Task { await store.selectBoundaryAsset(last: true) }
-            return true
-        case 51, 117: // ⌫ / ⌦ — soft delete; undoable and never touches the original
-            // While removing dust it deletes the selected spot instead.
-            if store.spatialEditingMode == .healSpots {
-                if !event.isARepeat, !extending, store.selectedHealSpotID != nil {
-                    store.removeSelectedHealSpot()
-                }
-                return true
-            }
-            // Holding the key must not walk through the roll trashing photos.
-            if event.isARepeat { return true }
-            guard !extending, store.selectedSection != .trash, store.selectedAssetCount > 0,
-                  !store.isBatchRunning, !store.isSpatialEditing, !store.isEditingFilmAperture
-            else { return false }
-            store.moveSelectionToTrash()
-            return true
+        case 123: key = "left"
+        case 124: key = "right"
+        case 115: key = "home"
+        case 119: key = "end"
+        case 51, 117: key = "delete"
         default:
-            break
+            guard let character = event.charactersIgnoringModifiers?.lowercased().first else { return false }
+            key = String(character)
         }
-
-        guard !extending, let key = event.charactersIgnoringModifiers?.lowercased().first else { return false }
-        // Marks have field-scoped undo, so culling continues during a batch.
-        let canMark = store.selectedAsset != nil && store.selectedSection != .trash
-        // Labels and favorites toggle, and auto-advance would walk the roll:
-        // a held mark key acts once.
-        let isMarkKey = "0123456789.p".contains(key)
-        if isMarkKey, canMark, event.isARepeat { return true }
-        let next = isMarkKey && canMark ? Self.autoAdvanceTarget(store) : nil
-        switch key {
-        case "0", "1", "2", "3", "4", "5":
-            guard canMark, let value = key.wholeNumberValue else { return false }
-            store.setRating(value)
-            Self.advance(to: next, store)
-            return true
-        case "6", "7", "8", "9":
-            guard canMark,
-                  let label = FilmColorLabel.allCases.first(where: { $0.keyboardDigit == key })
-            else { return false }
-            store.setColorLabel(label)
-            Self.advance(to: next, store)
-            return true
-        case ".", "p":
-            guard canMark else { return false }
-            store.toggleFavoriteForSelection()
-            Self.advance(to: next, store)
-            return true
-        case "\\":
-            guard store.selectedAsset != nil, !store.isRendering else { return false }
-            store.toggleOriginalPreview()
-            return true
-        case "z":
-            guard store.previewImage != nil else { return false }
-            store.zoomToggleRequest &+= 1
-            return true
-        case "r":
-            // Lightroom's crop key.
-            guard store.canEditCrop || store.spatialEditingMode == .crop, !store.isBatchRunning else { return false }
-            store.toggleCropEditing()
-            return true
-        case "q":
-            // Lightroom's spot-removal key.
-            guard store.canEditHealSpots || store.spatialEditingMode == .healSpots, !store.isBatchRunning else { return false }
-            store.toggleHealSpotEditing()
-            return true
-        case "x":
-            guard store.spatialEditingMode == .crop else { return false }
-            store.toggleCropOrientation()
-            return true
-        case "[", "]":
-            guard store.spatialEditingMode == .healSpots else { return false }
-            store.stepHealBrushRadius(larger: key == "]")
-            return true
-        default:
-            return false
-        }
-    }
-
-    /// Culling mode (Settings › 通用 › 标记后自动前进): the photo after a
-    /// single marked one, captured before the mark so a rating sort or
-    /// filter that moves or hides the marked photo cannot skip frames.
-    @MainActor
-    private static func autoAdvanceTarget(_ store: LibraryStore) -> FilmAsset.ID? {
-        guard AppDefaults.store.bool(forKey: AutoAdvance.defaultsKey),
-              store.selectedAssetCount == 1
-        else { return nil }
-        return store.nextVisibleAssetID
-    }
-
-    @MainActor
-    private static func advance(to next: FilmAsset.ID?, _ store: LibraryStore) {
-        guard let next, store.filteredAssets.contains(where: { $0.id == next }) else { return }
-        Task { await store.selectAsset(next) }
+        return store.routeShortcut(key, modifiers: flags == .shift ? .shift : [], repeating: event.isARepeat,
+                                   editingText: isEditingText(in: eventWindow), adjustable: focusIsAdjustable(in: eventWindow),
+                                   sheet: eventWindow.attachedSheet != nil)
     }
 
     private static func isEditingText(in window: NSWindow) -> Bool {

@@ -1,3 +1,4 @@
+@testable import JNLStudio
 import Darwin
 import Foundation
 

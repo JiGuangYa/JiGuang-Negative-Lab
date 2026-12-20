@@ -1,0 +1,382 @@
+import Foundation
+import JNLCore
+
+// MARK: - Film strip splitting and templates
+
+package extension LibraryStore {
+    var builtInFilmStripTemplates: [FilmStripTemplate] {
+        StudioOptions.stripTemplates
+    }
+
+    var allFilmStripTemplates: [FilmStripTemplate] {
+        builtInFilmStripTemplates + customFilmStripTemplates
+    }
+
+    var canSplitSelectedFilmStrip: Bool {
+        let candidates = filmStripSplitCandidates
+        return selectedSection != .trash
+            && !candidates.isEmpty
+            && candidates.count == selectedAssets.count
+            && !isBatchRunning
+            && !isAnalyzingFilmStrip
+    }
+
+    var filmStripSplitCandidates: [FilmAsset] {
+        guard selectedSection != .trash else { return [] }
+        return selectedAssets.filter {
+            !$0.isVirtualFrame && !isSourceMissing($0)
+        }
+    }
+
+    func beginFilmStripSplit() {
+        let sources = filmStripSplitCandidates
+        guard
+            canSplitSelectedFilmStrip,
+            let asset = selectedAsset.flatMap({ selected in
+                sources.first(where: { $0.id == selected.id })
+            }) ?? sources.first
+        else { return }
+        let sourceIDs = sources.map(\.id)
+        let sourceIDSet = Set(sourceIDs)
+        let existingCount = allAssets.filter {
+            $0.sourceAssetID.map(sourceIDSet.contains) == true
+        }.count
+        if existingCount > 0 {
+            platform.prompt(.init(
+                kind: .replaceStrip,
+                title: sources.count > 1
+                ? StudioMessage("studio.splitMany", "重新分割所选 %@ 张长条？", sources.count)
+                : StudioMessage("studio.splitAgain", "重新分割“%@”？", asset.filename),
+                message: StudioMessage("studio.replaceText", "现有 %@ 个虚拟画格会在确认新结果时被替换，链接的原片文件不会修改。", existingCount),
+                accept: StudioMessage("studio.continue", "继续分割"),
+                warning: true
+            )) { [weak self] answer in
+                guard let self, answer != nil, !isAnalyzingFilmStrip, !isBatchRunning,
+                      filmStripSplitCandidates.map(\.id) == sourceIDs else { return }
+                analyzeStrip(asset, sources: sources, existingCount: existingCount)
+            }
+        } else {
+            analyzeStrip(asset, sources: sources, existingCount: 0)
+        }
+    }
+
+    private func analyzeStrip(_ asset: FilmAsset, sources: [FilmAsset], existingCount: Int) {
+        let sourceIDs = sources.map(\.id)
+        isAnalyzingFilmStrip = true
+        statusNotice = StudioMessage("studio.analyzingStrip", "正在识别长条底片画格…")
+        Task { [weak self] in
+            guard let self else { return }
+            defer { isAnalyzingFilmStrip = false }
+            do {
+                let analyzed = try await pipeline.analyzeFilmStrip(
+                    for: asset,
+                    batchSources: sources.filter { $0.id != asset.id },
+                    flatFieldProfile: flatFieldProfile(for: asset), previewMaxDimension: 1_600, analysisMaxDimension: 1_000
+                )
+                guard sources.allSatisfy({ self.asset(withID: $0.id)?.url == $0.url }) else { return }
+                filmStripSplitDraft = FilmStripSplitDraft(
+                    sourceAssetID: asset.id,
+                    targetSourceAssetIDs: sourceIDs,
+                    sourceFilename: asset.filename,
+                    previewImage: analyzed.image,
+                    previewPixelSize: CGSize(width: CGFloat(analyzed.image.width), height: CGFloat(analyzed.image.height)),
+                    automaticSegmentation: analyzed.segmentation,
+                    rawCoordinates: analyzed.rawCoordinates,
+                    replacingFrameCount: existingCount
+                )
+                let scope = sources.count > 1 ? StudioMessage("studio.stripScope", "，将应用到 %@ 张长条", sources.count) : .empty
+                statusNotice = analyzed.segmentation.hasUsableFrames
+                    ? StudioMessage("studio.frames", "自动识别到 %@ 个画格", analyzed.segmentation.frames.count) + scope
+                    : StudioMessage("studio.manual", "未找到稳定间隔，请手动设置画格") + scope
+            } catch {
+                alert = .failure(error)
+                statusNotice = StudioMessage("studio.stripFailure", "长条底片识别失败")
+            }
+        }
+    }
+
+    func cancelFilmStripSplit() {
+        filmStripSplitDraft = nil
+        statusNotice = StudioMessage("studio.cancelStrip", "已取消分割")
+    }
+
+    func commitFilmStripFrames(
+        sourceAssetIDs: [UUID],
+        axis: FilmStripAxis,
+        frames: [FilmStripFrame],
+        rawCoordinates: FilmStripRAWCoordinates? = nil
+    ) {
+        let safeFrames = FilmStripLayout.reindexed(frames, axis: axis, preservingNumbers: rawCoordinates != nil)
+        let uniqueSourceIDs = sourceAssetIDs.reduce(into: [UUID]()) { result, id in
+            if !result.contains(id) { result.append(id) }
+        }
+        let sources = uniqueSourceIDs.compactMap { asset(withID: $0) }
+        guard
+            FilmStripLayout.isUsable(safeFrames, axis: axis),
+            !sources.isEmpty,
+            sources.count == uniqueSourceIDs.count,
+            sources.allSatisfy({ !$0.isVirtualFrame && !isSourceMissing($0) })
+        else {
+            alert = StudioMessage("studio.invalidStrip", "分割结果无效，请检查画格数量与边界。")
+            return
+        }
+
+        var removedIDs = Set<UUID>()
+        var createdChildren: [FilmAsset] = []
+        var affectedRollIDs = Set<UUID>()
+        guard registerUndo("分割长条底片") else { return }
+
+        for sourceID in uniqueSourceIDs {
+            guard
+                let rollIndex = rolls.firstIndex(where: { roll in
+                    roll.assets.contains(where: { $0.id == sourceID })
+                }),
+                let source = rolls[rollIndex].assets.first(where: { $0.id == sourceID })
+            else { continue }
+
+            removedIDs.formUnion(
+                rolls[rollIndex].assets
+                    .filter { $0.sourceAssetID == sourceID }
+                    .map(\.id)
+            )
+            rolls[rollIndex].assets.removeAll { $0.sourceAssetID == sourceID }
+            guard let sourceIndex = rolls[rollIndex].assets.firstIndex(where: { $0.id == sourceID }) else {
+                continue
+            }
+
+            let sourceExtension = source.url.pathExtension
+            let targetFrames = FilmStripLayout.mapped(
+                safeFrames, from: rawCoordinates, to: filmStripSplitDraft?.rawCoordinates[sourceID]
+            )
+            let children = targetFrames.enumerated().map { offset, frame in
+                let frameNumber = offset + 1
+                let displayName = "\(source.filenameStem)-帧\(String(format: "%02d", frameNumber))"
+                    + (sourceExtension.isEmpty ? "" : ".\(sourceExtension)")
+                return FilmAsset(
+                    url: source.url,
+                    filename: displayName,
+                    importedAt: source.importedAt,
+                    capturedAt: source.capturedAt,
+                    isFavorite: source.isFavorite,
+                    rating: source.rating,
+                    colorLabel: source.colorLabel,
+                    isConverted: source.isConverted,
+                    isEdited: source.isEdited,
+                    adjustments: source.adjustments.adjustmentsForVirtualFrame,
+                    filmAnalysis: nil,
+                    sourceCrop: frame.crop,
+                    sourceAssetID: source.id,
+                    sourceFrameIndex: frameNumber,
+                    rawSourceOrientation: source.rawSourceOrientation,
+                    rawEXIFOrientation: source.rawEXIFOrientation,
+                    originalFileInfo: source.originalFileInfo
+                )
+            }
+            rolls[rollIndex].assets.insert(contentsOf: children, at: sourceIndex + 1)
+            createdChildren.append(contentsOf: children)
+            affectedRollIDs.insert(rolls[rollIndex].id)
+        }
+
+        thumbnails = thumbnails.filter { !removedIDs.contains($0.key) }
+        let childIDs = Set(createdChildren.map(\.id))
+        selectedRollID = affectedRollIDs.count == 1 ? affectedRollIDs.first : selectedRollID
+        selectedSection = affectedRollIDs.count == 1 ? .roll : .allPhotos
+        let hidden = (libraryFilter.isActive || !searchText.isEmpty)
+            && !childIDs.isSubset(of: Set(filteredAssets.map(\.id)))
+        var notice = StudioMessage.empty
+        if hidden {
+            let filter = libraryFilter.revealing(createdChildren)
+            notice = searchText.isEmpty ? StudioMessage("studio.filters", "已清除筛选以显示新画格。")
+                : filter == libraryFilter ? StudioMessage("studio.search", "已清除搜索以显示新画格。") : StudioMessage("studio.filtersSearch", "已清除搜索和筛选以显示新画格。")
+            searchText = ""
+            libraryFilter = filter
+        }
+        selectedAssetID = createdChildren.first?.id
+        selectedAssetIDs = childIDs
+        selectionAnchorID = createdChildren.first?.id
+        syncActiveDevelopmentPreset()
+        filmStripSplitDraft = nil
+        isShowingOriginal = false
+        saveLibrary()
+        let summary = uniqueSourceIDs.count > 1
+            ? StudioMessage("studio.strips", "已将 %@ 张长条创建为 %@ 个无损画格", uniqueSourceIDs.count, createdChildren.count)
+            : StudioMessage("studio.virtual", "已创建 %@ 个无损虚拟画格", createdChildren.count)
+        let completion = notice + summary
+        statusNotice = completion
+
+        let primaryID = selectedAssetID
+        Task { [weak self] in
+            guard let self else { return }
+            await loadThumbnails(beforePreview: true)
+            guard selectedAssetID == primaryID else { return }
+            await renderSelectedPreview()
+            if selectedAssetID == primaryID && selectedAssetIDs == childIDs { statusNotice = completion }
+        }
+    }
+
+    func saveFilmStripTemplateWithPrompt(
+        axis: FilmStripAxis,
+        frames: [FilmStripFrame],
+        onSave: @escaping @MainActor (FilmStripTemplate) -> Void
+    ) {
+        guard canEditSideFile(.templates) else { return }
+        guard FilmStripLayout.isUsable(frames, axis: axis) else {
+            alert = StudioMessage("studio.invalidLayout", "当前分帧边界无效，无法存储为模板。")
+            return
+        }
+
+        platform.prompt(.init(
+            kind: .saveTemplate,
+            title: StudioMessage("studio.saveTemplate", "存储当前分帧模板"),
+            message: StudioMessage("studio.templateText", "模板保存所有已微调边界，可快速应用到同一翻拍机位的其他长条。"),
+            accept: StudioMessage("studio.save", "存储"),
+            initialText: suggestedFilmStripTemplateName(frameCount: frames.count)
+        )) { [weak self] input in
+            guard let self, let input else { return }
+
+            do {
+                guard case .saved(let template) = try saveFilmStripTemplate(
+                    named: input,
+                    axis: axis,
+                    frames: frames
+                ) else { return }
+                statusNotice = StudioMessage("studio.savedLayout", "已存储分帧模板“%@”", template.name)
+                onSave(template)
+            } catch {
+                alert = .failure(error)
+                return
+            }
+        }
+    }
+
+    func deleteFilmStripTemplateWithConfirmation(_ id: UUID) {
+        guard canEditSideFile(.templates) else { return }
+        guard let template = customFilmStripTemplates.first(where: { $0.id == id }) else { return }
+        platform.prompt(.init(
+            kind: .deleteTemplate,
+            title: StudioMessage("studio.removeTemplate", "删除分帧模板“%@”？", template.name),
+            message: StudioMessage("studio.removeTemplateText", "已使用该模板创建的虚拟画格不会改变。"),
+            accept: StudioMessage("studio.deleteTemplate", "删除模板"),
+            warning: true
+        )) { [weak self] input in
+            guard let self, input != nil else { return }
+
+            deleteFilmStripTemplate(id)
+        }
+    }
+
+    func deleteFilmStripTemplate(_ id: UUID) {
+        guard canEditSideFile(.templates),
+              let template = customFilmStripTemplates.first(where: { $0.id == id }) else { return }
+        let staged = (pendingTemplates ?? customFilmStripTemplates).filter { $0.id != id }
+        guard saveFilmStripTemplates(staged) else { return }
+        statusNotice = StudioMessage("studio.removedLayout", "已删除分帧模板“%@”", template.name)
+    }
+
+    @discardableResult
+    func saveFilmStripTemplate(
+        named rawName: String,
+        axis: FilmStripAxis,
+        frames: [FilmStripFrame],
+        now: Date = .now
+    ) throws -> FilmStripTemplateSaveResult {
+        guard canEditSideFile(.templates) else { return .rejected }
+        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { throw FilmStripTemplateStoreError.emptyName }
+        guard !builtInFilmStripTemplates.contains(where: {
+            $0.name.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+        }) else {
+            throw FilmStripTemplateStoreError.reservedName(name)
+        }
+
+        let coordinates = filmStripSplitDraft?.previewRAWCoordinates
+        let reusableFrames = FilmStripLayout.reindexed(frames, axis: axis, preservingNumbers: coordinates != nil).map {
+            FilmStripFrame(index: $0.index, crop: $0.crop, confidence: 1)
+        }
+        guard FilmStripLayout.isUsable(reusableFrames, axis: axis) else {
+            throw FilmStripTemplateStoreError.invalidLayout
+        }
+
+        var staged = pendingTemplates ?? customFilmStripTemplates
+        let index = staged.firstIndex {
+            $0.name.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+        }
+        let existing = index.map { staged[$0] }
+        let template = FilmStripTemplate(
+            version: existing?.version ?? FilmStripTemplate.currentVersion,
+            id: existing?.id ?? UUID(),
+            name: name,
+            summary: "用户自定义 \(reusableFrames.count) 格分帧边界",
+            axis: axis,
+            frames: reusableFrames,
+            rawCoordinates: coordinates,
+            createdAt: existing?.createdAt ?? now,
+            updatedAt: now
+        )
+        if let index { staged[index] = template } else { staged.append(template) }
+        if saveFilmStripTemplates(staged) { return .saved(template) }
+        guard libraryLockMessage == nil else { return .rejected }
+        // Preserve quit-time retry without advertising a template that is not on disk.
+        pendingTemplates = staged
+        if let alert { reportSideFileFailure(alert + StudioMessage("studio.retry", " 下次保存或退出时会重试。")) }
+        unwrittenSideFiles.insert(.templates)
+        return .pending(template.id)
+    }
+
+    private func suggestedFilmStripTemplateName(frameCount: Int) -> StudioMessage {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd HHmm"
+        return StudioMessage("studio.suggestTemplate", "我的 %@ 格布局 %@", frameCount, formatter.string(from: .now))
+    }
+}
+
+package enum FilmStripTemplateStoreError: StudioMessageError {
+    case emptyName
+    case reservedName(String)
+    case invalidLayout
+    case unsupportedSchema(Int)
+
+    package var errorDescription: String? { notice.text }
+
+    package var notice: StudioMessage {
+        switch self {
+        case .emptyName:
+            StudioMessage("studio.emptyLayout", "分帧模板名称不能为空。")
+        case let .reservedName(name):
+            StudioMessage("studio.reservedLayout", "“%@”是内置分帧模板名称，请换一个名称。", name)
+        case .invalidLayout:
+            StudioMessage("studio.badLayout", "分帧边界重叠或过小，无法存储为模板。")
+        case let .unsupportedSchema(version):
+            StudioMessage("studio.layoutVersion", "分帧模板文件版本 %@ 新于当前 JNL，请先升级软件。", version)
+        }
+    }
+}
+
+package struct FilmStripSplitDraft: Identifiable {
+    package var sourceAssetID: UUID
+    package var targetSourceAssetIDs: [UUID]
+    package var sourceFilename: String
+    package var previewImage: StudioImage
+    package var previewPixelSize: CGSize
+    package var automaticSegmentation: FilmStripSegmentation
+    package var rawCoordinates: [UUID: FilmStripRAWCoordinates]
+    package var replacingFrameCount: Int
+
+    package var id: UUID { sourceAssetID }
+
+    package var targetCount: Int { targetSourceAssetIDs.count }
+
+    package var isBatch: Bool { targetCount > 1 }
+
+    package var previewRAWCoordinates: FilmStripRAWCoordinates? { rawCoordinates[sourceAssetID] }
+
+    package var suggestedFrameCount: Int {
+        if automaticSegmentation.hasUsableFrames {
+            return automaticSegmentation.frames.count
+        }
+        let long = max(previewPixelSize.width, previewPixelSize.height)
+        let short = max(1, min(previewPixelSize.width, previewPixelSize.height))
+        let counts = StudioOptions.stripCounts
+        return min(counts.upperBound, max(counts.lowerBound, Int((long / short / 1.45).rounded())))
+    }
+}

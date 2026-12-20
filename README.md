@@ -1,6 +1,6 @@
 # JiGuang Negative Lab (JNL)
 
-JNL 是一款面向数码相机胶片翻拍的跨平台图库与负片显影工具。当前版本为 `0.24.0`：放大查看可达到原片分辨率（停下后按需渲染可见区域，⌥⌘0 查看实际像素），细节层只来自与当前预览相同的原片与显影输入；整卷导出内存不再持续上涨（24 张 6000×4000 导出的峰值从 5.7 GB 降到 1.5 GB，也更快），TIFF 文件与 0.23 逐字节相同；补上可重复的性能基准，以及用模拟彩负、独立色卡参考值和 CIEDE2000 标准数据校验的色彩准确性测试。0.23.0：大图除尘按实际碰到的区域分块，内存大幅下降，拉直后跨块的笔迹不再漏修；同一图库只由一个 JNL 保存，图库文件夹被移动或替换后停止写入，备份状态可见，LUT、预设和模板写入成功才生效；导出所需的显影步骤失败时停止并点名，不再写出少一步的成品；重新定位核对拍摄时间、相机和平场，无法确定的保持离线；发布核对构建提交、应用标识和更新公钥。0.22.0：白色色阶、黑色色阶与正向高光成为真正独立的色阶控件（旧照片渲染不变，调整这些滑杆时才改用新曲线），直方图按显示编码值统计；新导入的相机 RAW 按方向标记只转正一次，每卷可改为忽略方向标记（翻拍台）；新的径向蒙版在线性光下调整曝光；导出先写临时文件再独占提交，不再覆盖或误删同名文件，并支持 exFAT/FAT32 与网络共享；修正右键与选择落到别的照片、保存失败后丢失修改、读不出的预设/模板/LUT 目录被覆盖、导出队列与重新定位、除尘分组互相覆盖、RAW 长条虚拟画格分辨率、平场边缘、色卡透视等一批问题；此前已有自动画幅与平场的方向修正、Swift Observation 数据流（只重绘读取变化数据的视图）、从 apps.jiguang.fun 自动更新、原生 Liquid Glass 界面、全图库撤销/重做、拷贝粘贴显影设置、色标与筛选、单键快捷键、分享尺寸导出、除尘与按比例裁剪；Windows 继续共享密度显影、平场、设置同步与导出配方的数据模型和持久化契约。
+JNL 是一款面向数码相机胶片翻拍的跨平台图库与负片显影工具。当前版本为 `0.25.0`：首个 Windows 11 版本与 macOS 同步发布，同一版本号、同一个 GitHub Release，两端 313 项功能逐项对齐，共用图库格式、显影引擎和导出配方；Windows 版采用 Fluent 2 界面与云母、玻璃材质，支持 WIC/LibRaw 高精度解码与 ICC 色彩管理、按用户安装和签名自动更新，Mac 发布页另提供带安装说明的 DMG。0.24.0：放大查看可达到原片分辨率（停下后按需渲染可见区域，⌥⌘0 查看实际像素），细节层只来自与当前预览相同的原片与显影输入；整卷导出内存不再持续上涨（24 张 6000×4000 导出的峰值从 5.7 GB 降到 1.5 GB，也更快），TIFF 文件与 0.23 逐字节相同；补上可重复的性能基准，以及用模拟彩负、独立色卡参考值和 CIEDE2000 标准数据校验的色彩准确性测试。0.23.0：大图除尘按实际碰到的区域分块，内存大幅下降，拉直后跨块的笔迹不再漏修；同一图库只由一个 JNL 保存，图库文件夹被移动或替换后停止写入，备份状态可见，LUT、预设和模板写入成功才生效；导出所需的显影步骤失败时停止并点名，不再写出少一步的成品；重新定位核对拍摄时间、相机和平场，无法确定的保持离线；发布核对构建提交、应用标识和更新公钥。0.22.0：白色色阶、黑色色阶与正向高光成为真正独立的色阶控件（旧照片渲染不变，调整这些滑杆时才改用新曲线），直方图按显示编码值统计；新导入的相机 RAW 按方向标记只转正一次，每卷可改为忽略方向标记（翻拍台）；新的径向蒙版在线性光下调整曝光；导出先写临时文件再独占提交，不再覆盖或误删同名文件，并支持 exFAT/FAT32 与网络共享；修正右键与选择落到别的照片、保存失败后丢失修改、读不出的预设/模板/LUT 目录被覆盖、导出队列与重新定位、除尘分组互相覆盖、RAW 长条虚拟画格分辨率、平场边缘、色卡透视等一批问题；此前已有自动画幅与平场的方向修正、Swift Observation 数据流（只重绘读取变化数据的视图）、从 apps.jiguang.fun 自动更新、原生 Liquid Glass 界面、全图库撤销/重做、拷贝粘贴显影设置、色标与筛选、单键快捷键、分享尺寸导出、除尘与按比例裁剪；Windows 继续共享密度显影、平场、设置同步与导出配方的数据模型和持久化契约。
 
 ## 已实现
 
@@ -15,6 +15,21 @@ JNL 是一款面向数码相机胶片翻拍的跨平台图库与负片显影工�
 - 单键快捷键：← → 浏览、0–5 评分、6–9 色标、. 或 P 收藏、`\` 对比原片、Z 缩放、R 裁剪、Q 除尘，输入文字时不拦截；完整列表见“帮助 › 快捷键”（⌘/）。
 - 访达“打开方式”、拖到程序坞图标导入；程序坞图标显示导出队列待处理/失败数。
 - 自动更新：启动 5 秒后和每 4 小时检查 apps.jiguang.fun，下载并核对 Ed25519 签名、bundle ID、build 与代码签名后，在接触印样上方提示“已下载 · 退出时自动安装”，退出时原子替换，也可“重新启动以更新”；菜单“JNL › 检查更新…”可手动检查。详见 [自动更新](docs/auto-update.md)。
+
+### Windows 11 工作区
+
+- 与 macOS 版功能一致：图库、胶卷、智能相簿、接触印样、五页检查器、除尘、蒙版、裁剪拉直、色卡校准、长条分帧、预设、LUT、平场、选择性粘贴、导出队列和自动更新都在 Windows 上可用。`parity/features.json` 登记的 313 项功能在两个平台上逐项标记并有测试覆盖，缺一边就不能发布。
+- 按 Windows 11 自带应用的新设计实现：Fluent 2 控件与间距、Mica 窗口背景、Acrylic 弹出层、Segoe UI Variable、Fluent 系统图标、跟随系统强调色与深浅色，标题栏与菜单、常用命令合为一行并保留系统贴靠布局；照片上方的控制条是随画面明暗调整的浮动液态玻璃。支持高分辨率缩放与键盘操作。
+- 与 macOS 共用同一份 Swift 图库与编辑逻辑（`JNLStudio`）和便携渲染器（`JNLRender`），界面由 Win32 宿主、WebView2 与 React 呈现；同一编辑在两端的画面差异受色差预算约束（平均 ΔE00 ≤ 1.0，p99 ≤ 3.0）。
+- 高精度读取：WIC、Little CMS 与 LibRaw 解码 8/16-bit TIFF、PNG、JPEG、HEIF、AVIF、WebP 与相机 RAW，转换内嵌 ICC，读取红外除尘通道、RAW 方向与拍摄信息。
+- 流式导出：TIFF、JPEG 与 PNG 分块写出，可选 sRGB、Display P3 或 Adobe RGB 并内嵌 ICC、目录 XMP，JPEG 保留原片拍摄 EXIF。
+- 按用户安装（无需管理员权限）或使用便携 zip；安装包注册“打开方式”而不改默认程序，卸载时保留图库。已安装的副本从 apps.jiguang.fun 下载经 Ed25519 签名核对的安装包自动更新。
+
+### 两个平台同步
+
+- 一次提交、一个版本号、一个标签、一个 GitHub Release 同时发布 macOS 与 Windows 版。功能逻辑、选项列表、撤销、导出队列和更新流程写在共享 Swift 模块里，两端只负责呈现。
+- 新功能必须在同一个 PR 里同时落地两端：在 `parity/features.json` 登记，在 macOS 与 Windows 代码中标记并引用测试；`scripts/check-parity.mjs --strict` 在 CI 与发布预检中把关。Windows 界面使用的 TypeScript 接口由 Swift 类型生成，不手写。
+- 每次推送都由 GitHub Actions 分别在 macOS 与 Windows 上构建和测试；发布前要求同一提交的 Windows 工作流通过。贡献规则见 [AGENTS.md](AGENTS.md)，架构约定见 [跨平台架构](docs/cross-platform-architecture.md)。
 
 ### 显影与图库
 
@@ -65,13 +80,11 @@ JNL 是一款面向数码相机胶片翻拍的跨平台图库与负片显影工�
 - 后台导出队列：单张和多选使用同一输出设置，可在独立渲染管线连续执行；任务固定保存当时的调整和 LUT 快照（相同快照只存一份）。成品先写入目标文件夹的临时文件再独占提交，重名自动另取名，意外退出后按任务标记认领，不覆盖或删除其他文件。
 - 可靠任务状态：队列持久化到 `export-queue.json`，支持逐项/全部取消、失败重试、显示结果、清理历史，并在异常退出后自动恢复未完成任务。
 - 图库安全：只链接原片；`library.json` 无法读取时保持原文件不动并进入写保护，可从每日 `library.backup.json` 恢复、开始新图库（先保留原文件副本）或只读打开；编辑合并为原子写入并在退出前落盘。
-- 已验证的跨平台核心：`JNLCore` 不依赖 AppKit、SwiftUI 或 Core Image，同一份画幅/片基算法已在 macOS 与 Windows Server 2022 上编译和运行通过。
-- Windows 图像输入：WIC 原生读取 JPEG、PNG、TIFF 等内置格式，并自动使用系统已安装的 DNG/相机 RAW/HEIF/WebP 扩展。
+- 已验证的跨平台核心：`JNLCore` 不依赖 AppKit、SwiftUI 或 Core Image，同一份画幅/片基算法在 macOS、Windows Server 2025 与 Windows 11 上编译和运行通过。
 - 确定性共享显影器：纯 Swift CPU 实现同一密度归一化、可选去串扰矩阵、相纸曲线与旧版兼容路径。
 - 统一图像坐标：显式区分 Core Image 与 WIC/PPM 的上下行顺序，所有画幅与齿孔区域都按左下角原点传递。
-- Windows 桌面技术预览：原生 Win32 窗口左侧显示共享显影器的一键去色罩结果，右侧显示自动画幅、置信度、片基采样与 Dmin/Dmax。
 - 交互内存边界：预览取消采用 latest-wins，Core Image 不保留跨帧中间纹理；缩略图真实降采样至 240 像素并使用 384 项 LRU；照片位置索引、可见列表、侧栏计数与原片在线状态均有缓存。
-- 跨平台验证器：`jnl-core-cli` 可运行自检和输出 PPM 转正图；180 项共享测试包含色彩准确性矩阵（4 类模拟彩负 × 6 档曝光 × 3 种光源）与独立的色卡参考值、CIEDE2000 标准数据，以及色阶曲线、线性局部曝光、传感器坐标平场与分帧模板坐标、裁剪比例与拖柄几何、除尘修复/自动选源/红外与可见光检测、色卡校准、梯形与拉直几何、导出命名模板、设置同步、平场校准/量化/行序/兼容性、密度显影、Float32 分析、非循环 C-41 模拟下的片边校验/同卷片基/无色卡渐变/彩色高光白点、旧 JSON 兼容、局部调整、导出配方与长边、调色/LUT（含解码校验与 Resolve 输入范围）、平场方向迁移与分帧几何；Windows 再加 3 项 WIC 测试。macOS 另有无界面的图库存储诊断，覆盖撤销/重做、拷贝粘贴、筛选、导航、回收站、延迟保存、同卷片基共享、除尘点与裁剪编辑、损坏图库恢复、渲染与取样的时序、导出中断恢复、旧平场迁移、选择与右键操作的对象、保存失败与读不出的侧文件、重新定位、导出文件归属与 exFAT/FAT32 磁盘映像上的实际导出、后台保存、RAW 方向选项、单写者锁与锁失效、必要渲染步骤逐个失效、分块除尘的取消/读回失败/补丁接缝、拖动取消，可见区域细节与同比例整图的逐像素一致、细节与预览的渲染指纹和原片身份、整卷导出的内存增长，以及哪些图库变化会让哪些视图重绘（Observation）。`scripts/perf-benchmark.sh` 另可测量整卷导出、连续预览、大图库、超大图除尘与放大的耗时和内存（见[性能基准](docs/performance.md)）。
+- 跨平台验证器：`jnl-core-cli` 可运行自检和输出 PPM 转正图；180 项共享测试包含色彩准确性矩阵（4 类模拟彩负 × 6 档曝光 × 3 种光源）与独立的色卡参考值、CIEDE2000 标准数据，以及色阶曲线、线性局部曝光、传感器坐标平场与分帧模板坐标、裁剪比例与拖柄几何、除尘修复/自动选源/红外与可见光检测、色卡校准、梯形与拉直几何、导出命名模板、设置同步、平场校准/量化/行序/兼容性、密度显影、Float32 分析、非循环 C-41 模拟下的片边校验/同卷片基/无色卡渐变/彩色高光白点、旧 JSON 兼容、局部调整、导出配方与长边、调色/LUT（含解码校验与 Resolve 输入范围）、平场方向迁移与分帧几何；Windows 另有 WIC/LibRaw 解码、流式导出、更新签名与宿主桥接测试。macOS 另有无界面的图库存储诊断，覆盖撤销/重做、拷贝粘贴、筛选、导航、回收站、延迟保存、同卷片基共享、除尘点与裁剪编辑、损坏图库恢复、渲染与取样的时序、导出中断恢复、旧平场迁移、选择与右键操作的对象、保存失败与读不出的侧文件、重新定位、导出文件归属与 exFAT/FAT32 磁盘映像上的实际导出、后台保存、RAW 方向选项、单写者锁与锁失效、必要渲染步骤逐个失效、分块除尘的取消/读回失败/补丁接缝、拖动取消，可见区域细节与同比例整图的逐像素一致、细节与预览的渲染指纹和原片身份、整卷导出的内存增长，以及哪些图库变化会让哪些视图重绘（Observation）。`scripts/perf-benchmark.sh` 另可测量整卷导出、连续预览、大图库、超大图除尘与放大的耗时和内存（见[性能基准](docs/performance.md)）。
 
 ## 运行与构建
 
@@ -120,7 +133,17 @@ xcodebuild -downloadComponent MetalToolchain
 
 当前构建是供本机使用的 ad-hoc 签名版本。面向其他 Mac 分发时，还需使用完整 Xcode、Apple Developer 证书和 notarization。
 
-Windows 技术预览由 GitHub Actions 在 Windows Server 2022 上构建。解压后运行 `JiGuangNegativeLabWindows.exe`；当前已可验证原生文件输入、WIC 解码、JNLCore 分析和负片转正预览，但尚不等同于 macOS 完整图库/调整/导出界面。详见 [Windows 技术预览](docs/windows-preview.md)。
+Windows 版由 GitHub Actions 在 Windows Server 2025 上构建、测试并打包；标签构建把安装包 `JiGuang-Negative-Lab-<版本>-Windows-x64-Setup.exe` 与便携版 `JiGuang-Negative-Lab-<版本>-Windows-x64.zip`（各带 `.sha256`）附到同一个 GitHub Release，`publish-windows-update.sh` 再把这个安装包发布到 Windows 更新源。需要 Windows 10 1809 或更新版本与 WebView2 运行时（安装包会自动补装）。在 Windows 上构建（PowerShell 7、Swift 6.3 或更新、Visual Studio C++ 生成工具与 Windows 11 SDK、Node 与 pnpm）：
+
+```powershell
+./packaging/windows/codecs.ps1
+./packaging/windows/resources.ps1
+(cd ui; pnpm install --frozen-lockfile; pnpm build)
+swift build -c release
+./packaging/windows/package.ps1
+```
+
+完整说明见 [Windows 版](docs/windows.md) 与 [Windows 界面开发](docs/windows-ui.md)。当前 Windows 构建未做 Authenticode 签名，首次运行时 SmartScreen 可能提示。
 
 macOS GitHub Actions 使用两层托管门禁：`macos-26` 运行可移植核心，`xcode-27` 使用 macOS 27 SDK 编译 app。由于 `xcode-27` 当前宿主仍是 macOS 26，完整 AppKit/Core Image 运行诊断只在本地 macOS 27，或开启仓库变量 `JNL_ENABLE_MACOS27_SELF_HOSTED=true` 后的自托管门禁中执行。
 
@@ -144,15 +167,13 @@ macOS GitHub Actions 使用两层托管门禁：`macos-26` 运行可移植核心
 ## 路线图
 
 1. 分帧模板导入/导出、按扫描机位自动推荐，以及批量中逐条自动识别模式。
-2. 为 Windows 技术预览接入原生图库、长条分帧 UI、非破坏调整与高质量导出。
+2. Windows 版 Authenticode 代码签名与 ARM64 构建。
 3. 继续加强非 35mm 翻拍机位的自动画幅分析。
 4. 根据[色彩准确性测试](docs/colour-accuracy.md)的发现，改进过期胶片欠曝暗部与多光源下整卷色卡校准的迁移，并用实拍色卡负片验证。
 5. 降低超大扫描密集除尘与放大查看的内存占用（见[性能基准](docs/performance.md)）。
-
-> Windows 当前已具备 WIC 图像/可选 RAW 输入、共享负片显影预览和原生窗口，但尚未达到可日常使用的完整图库与导出软件。
 
 ## 第三方资产
 
 应用图标是 JNL 原创的分层 Liquid Glass 图标（`Support/AppIcon.icon`，可用 Xcode 的 Icon Composer 编辑，完整 Xcode 构建时由 actool 编译，仅有命令行工具时使用预渲染的 `JNLIcon.icns`）；密度归一化与指数相纸曲线参考了 MIT 许可的 `simple-inversion`。完整声明见 [Support/ThirdPartyNotices.md](Support/ThirdPartyNotices.md)。
 
-跨平台边界与当前限制见 [docs/cross-platform-core.md](docs/cross-platform-core.md)。
+跨平台架构与当前限制见 [docs/cross-platform-architecture.md](docs/cross-platform-architecture.md) 与 [docs/cross-platform-core.md](docs/cross-platform-core.md)；Windows 版用到的第三方组件（LibRaw、Little CMS、Monocypher、WebView2、Fluent UI 图标等）及许可同样列在 ThirdPartyNotices 中。

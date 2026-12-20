@@ -1,0 +1,557 @@
+import Foundation
+import JNLCore
+
+/// Payloads are typed, so ratings, labels, crop ratios, preset identifiers
+/// and orientation policies cannot be confused when crossing the UI boundary.
+package enum StudioCommand: Hashable, Sendable {
+    case importPhotos
+    case exportSelection
+    case exportQueue
+    case recoverLibrary
+    case copy
+    case paste
+    case selectivePaste
+    case inspector
+    case filmstrip
+    case actualPixels
+    case previous
+    case next
+    case selectAll
+    case deselect
+    case rate(Int)
+    case label(FilmColorLabel)
+    case favorite
+    case split
+    case reveal
+    case restore
+    case emptyTrash
+    case trash
+    case convert
+    case reset
+    case neutralBalance
+    case addMask
+    case heal
+    case detectDust
+    case finishEditing
+    case savePreset
+    case importPresets
+    case exportPreset
+    case renamePreset
+    case deletePreset
+    case reanalyze
+    case editAperture
+    case automaticAperture
+    case batch
+    case cancelBatch
+    case compare
+    case rotateLeft
+    case rotateRight
+    case flip
+    case level
+    case resetGeometry
+    case crop
+    case cropRatio(CropAspectPreset)
+    case resetCrop
+    case calibrate
+    case shortcuts
+    case revealLibrary
+    case histogram
+    case overlay
+    case applyPreset(UUID)
+    case chooseStock(String?)
+    case applyLook(UUID?)
+    case applyTemplate(UUID)
+    case deleteTemplate(UUID)
+    case first
+    case last
+    case zoom
+    case cropOrientation
+    case brushSmaller
+    case brushLarger
+    case removeSpot
+    case relinkPhoto
+    case importRoll
+    case rawPolicy(RAWOrientationPolicy)
+    case convertRoll
+    case exportRoll
+    case renameRoll
+    case relinkRoll
+    case revealRoll
+    case removeRoll
+    case clearFilter
+    case undo
+    case redo
+    case sidebar
+    case settings
+    case checkUpdates
+
+    private var action: String {
+        switch self {
+        case .importPhotos: "importPhotos"
+        case .exportSelection: "exportSelection"
+        case .exportQueue: "exportQueue"
+        case .recoverLibrary: "recoverLibrary"
+        case .copy: "copy"
+        case .paste: "paste"
+        case .selectivePaste: "selectivePaste"
+        case .inspector: "inspector"
+        case .filmstrip: "filmstrip"
+        case .actualPixels: "actualPixels"
+        case .previous: "previous"
+        case .next: "next"
+        case .selectAll: "selectAll"
+        case .deselect: "deselect"
+        case .rate: "rate"
+        case .label: "label"
+        case .favorite: "favorite"
+        case .split: "split"
+        case .reveal: "reveal"
+        case .restore: "restore"
+        case .emptyTrash: "emptyTrash"
+        case .trash: "trash"
+        case .convert: "convert"
+        case .reset: "reset"
+        case .neutralBalance: "neutralBalance"
+        case .addMask: "addMask"
+        case .heal: "heal"
+        case .detectDust: "detectDust"
+        case .finishEditing: "finishEditing"
+        case .savePreset: "savePreset"
+        case .importPresets: "importPresets"
+        case .exportPreset: "exportPreset"
+        case .renamePreset: "renamePreset"
+        case .deletePreset: "deletePreset"
+        case .reanalyze: "reanalyze"
+        case .editAperture: "editAperture"
+        case .automaticAperture: "automaticAperture"
+        case .batch: "batch"
+        case .cancelBatch: "cancelBatch"
+        case .compare: "compare"
+        case .rotateLeft: "rotateLeft"
+        case .rotateRight: "rotateRight"
+        case .flip: "flip"
+        case .level: "level"
+        case .resetGeometry: "resetGeometry"
+        case .crop: "crop"
+        case .cropRatio: "cropRatio"
+        case .resetCrop: "resetCrop"
+        case .calibrate: "calibrate"
+        case .shortcuts: "shortcuts"
+        case .revealLibrary: "revealLibrary"
+        case .histogram: "histogram"
+        case .overlay: "overlay"
+        case .applyPreset: "applyPreset"
+        case .chooseStock: "chooseStock"
+        case .applyLook: "applyLook"
+        case .applyTemplate: "applyTemplate"
+        case .deleteTemplate: "deleteTemplate"
+        case .first: "first"
+        case .last: "last"
+        case .zoom: "zoom"
+        case .cropOrientation: "cropOrientation"
+        case .brushSmaller: "brushSmaller"
+        case .brushLarger: "brushLarger"
+        case .removeSpot: "removeSpot"
+        case .relinkPhoto: "relinkPhoto"
+        case .importRoll: "importRoll"
+        case .rawPolicy: "rawPolicy"
+        case .convertRoll: "convertRoll"
+        case .exportRoll: "exportRoll"
+        case .renameRoll: "renameRoll"
+        case .relinkRoll: "relinkRoll"
+        case .revealRoll: "revealRoll"
+        case .removeRoll: "removeRoll"
+        case .clearFilter: "clearFilter"
+        case .undo: "undo"
+        case .redo: "redo"
+        case .sidebar: "sidebar"
+        case .settings: "settings"
+        case .checkUpdates: "checkUpdates"
+        }
+    }
+
+    /// Dynamic menu items have distinct stable ids, but share the same title key.
+    package var id: String {
+        switch self {
+        case .rate(let rating): action + "." + String(rating)
+        case .label(let label): action + "." + String(label.rawValue)
+        case .cropRatio(let preset): action + "." + preset.rawValue
+        case .rawPolicy(let policy): action + "." + policy.rawValue
+        case .applyPreset(let id), .applyTemplate(let id), .deleteTemplate(let id): action + "." + id.uuidString
+        case .chooseStock(let id): action + "." + (id ?? "none")
+        case .applyLook(let id): action + "." + (id?.uuidString ?? "none")
+        default: action
+        }
+    }
+
+    package var titleKey: String { self == .checkUpdates ? LocalizationKey.updateCheck.rawValue : "command." + action }
+
+    package enum Source: Equatable, Sendable {
+        case menu, keyboard, sidebar, photo(UUID), roll(UUID)
+    }
+}
+
+package extension LibraryStore {
+    /// Dynamic menus are expanded from the library's live catalogue.
+    var commands: [StudioCommand] {
+        var result: [StudioCommand] = [
+            .importPhotos, .exportSelection, .exportQueue, .recoverLibrary, .copy, .paste,
+            .selectivePaste, .inspector, .filmstrip, .actualPixels, .previous, .next,
+            .selectAll, .deselect, .favorite, .split, .reveal, .restore,
+            .emptyTrash, .trash, .convert, .reset, .neutralBalance, .addMask,
+            .heal, .detectDust, .finishEditing, .savePreset, .importPresets, .exportPreset,
+            .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
+            .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .level,
+            .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .revealLibrary,
+            .histogram, .overlay, .first, .last, .zoom, .cropOrientation,
+            .brushSmaller, .brushLarger, .removeSpot, .relinkPhoto, .importRoll, .convertRoll,
+            .exportRoll, .renameRoll, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
+            .undo, .redo, .sidebar, .settings, .checkUpdates,
+        ]
+        result += StudioOptions.ratings.map(StudioCommand.rate)
+        result += StudioOptions.colorLabels.map(StudioCommand.label)
+        result += StudioOptions.cropRatios.map(StudioCommand.cropRatio)
+        result += StudioOptions.orientationPolicies.map(StudioCommand.rawPolicy)
+        result += allDevelopmentPresets.map { .applyPreset($0.id) }
+        result += [.chooseStock(nil), .applyLook(nil)]
+        result += filmStockProfiles.map { .chooseStock($0.id) }
+        result += customColorLooks.map { .applyLook($0.id) }
+        result += allFilmStripTemplates.map { .applyTemplate($0.id) }
+        result += customFilmStripTemplates.map { .deleteTemplate($0.id) }
+        return result
+    }
+
+    private var canMark: Bool {
+        selectedAsset != nil && selectedSection != .trash
+    }
+
+    private var pasteTitle: String {
+        guard let clipboard = adjustmentClipboard else { return "粘贴显影设置" }
+        let count = selectedAssetCount
+        return count > 1
+            ? "粘贴“\(clipboard.sourceFilename)”的设置到 \(count) 张"
+            : "粘贴“\(clipboard.sourceFilename)”的显影设置"
+    }
+
+    func title(for command: StudioCommand, source: StudioCommand.Source = .menu,
+               inspectorVisible: Bool? = nil, filmstripVisible: Bool? = nil) -> String {
+        if case .photo(let id) = source {
+            switch command {
+            case .restore: return "恢复到图库"
+            case .favorite: return asset(withID: id)?.isFavorite == true ? "取消收藏" : "收藏"
+            case .rate(let rating): return rating == 0 ? "无评分" : String(repeating: "★", count: min(5, max(0, rating)))
+            case .label(let label): return label.title
+            case .paste: return "粘贴显影设置"
+            case .split: return "分割长条底片…"
+            case .reveal: return "在访达中显示"
+            case .exportSelection: return "导出…"
+            default: break
+            }
+        }
+        return switch command {
+        case .importPhotos: "导入胶片…"
+        case .exportSelection: selectedAssetCount > 1 ? "导出所选 \(selectedAssetCount) 张…" : "导出当前照片…"
+        case .exportQueue: "显示导出队列"
+        case .recoverLibrary: "恢复图库…"
+        case .copy: "拷贝显影设置"
+        case .paste: pasteTitle
+        case .selectivePaste: "选择性粘贴显影设置…"
+        case .inspector: inspectorVisible == false ? "显示检查器" : "隐藏检查器"
+        case .filmstrip: filmstripVisible == true ? "隐藏胶片条" : "显示胶片条"
+        case .actualPixels: "实际像素（100%）"
+        case .previous: "上一张"
+        case .next: "下一张"
+        case .selectAll: "全选可见照片"
+        case .deselect: "取消选择"
+        case .rate(let value): value == 0 ? "无评分（0）" : String(repeating: "★", count: min(5, max(0, value))) + "（\(value)）"
+        case .label(let label): label.keyboardDigit.map { "\(label.title)（\(String($0))）" } ?? label.title
+        case .favorite: selectionIsFavorite ? "取消收藏" : "收藏"
+        case .split: filmStripSplitCandidates.count > 1 ? "批量分割所选长条…" : "分割长条底片…"
+        case .reveal: "在访达中显示原片"
+        case .restore: "恢复所选照片"
+        case .emptyTrash: "清空回收站…"
+        case .trash: "移到回收站"
+        case .convert: "一键去色罩"
+        case .reset: "重置调整"
+        case .neutralBalance: "点选中性白平衡"
+        case .addMask: "添加径向蒙版"
+        case .heal: spatialEditingMode == .healSpots ? "完成除尘" : "除尘画笔"
+        case .detectDust: metadata.mayHaveInfraredChannel ? "红外除尘" : "自动检测灰尘"
+        case .finishEditing: "完成局部编辑"
+        case .savePreset: "存储当前显影预设…"
+        case .importPresets: "导入显影预设…"
+        case .exportPreset: "导出当前显影预设…"
+        case .renamePreset: "重命名当前自定义预设…"
+        case .deletePreset: "删除当前自定义预设…"
+        case .reanalyze: "重新分析画幅与片基"
+        case .editAperture: isEditingFilmAperture ? "完成画幅微调" : "手动微调画幅"
+        case .automaticAperture: "恢复自动画幅"
+        case .batch: "批量去色罩"
+        case .cancelBatch: "取消批处理"
+        case .compare: isShowingOriginal ? "返回显影效果" : "对比未调整原片"
+        case .rotateLeft: "逆时针旋转"
+        case .rotateRight: "顺时针旋转"
+        case .flip: "水平翻转"
+        case .level: "画线拉直…"
+        case .resetGeometry: "清除拉直与梯形校正"
+        case .crop: spatialEditingMode == .crop ? "完成裁剪" : "裁剪…"
+        case .cropRatio(let preset): preset.title
+        case .resetCrop: "清除裁剪"
+        case .calibrate: "色卡校准…"
+        case .shortcuts: "JiGuang Negative Lab 快捷键"
+        case .revealLibrary: "打开图库文件夹"
+        case .histogram: "显示直方图"
+        case .overlay: "显示画幅边界"
+        case .chooseStock(let id): filmStockProfiles.first { $0.id == id }?.name ?? "未指定"
+        case .applyLook(let id): customColorLooks.first { $0.id == id }?.name ?? "无 LUT"
+        case .applyTemplate(let id): builtInFilmStripTemplates.first { $0.id == id }?.name ?? "应用模板"
+        case .deleteTemplate: "删除模板…"
+        case .applyPreset(let id): allDevelopmentPresets.first { $0.id == id }?.name ?? "应用显影预设"
+        case .first: "第一张"
+        case .last: "最后一张"
+        case .zoom: "适合窗口 / 2× 放大"
+        case .cropOrientation: "切换横竖"
+        case .brushSmaller: "缩小画笔"
+        case .brushLarger: "放大画笔"
+        case .removeSpot: "删除所选除尘点"
+        case .relinkPhoto: "重新定位所在胶卷…"
+        case .importRoll: "导入照片到本卷…"
+        case .rawPolicy(let policy): policy.title
+        case .convertRoll: "批量去色罩本卷"
+        case .exportRoll: "导出整卷…"
+        case .renameRoll: "重命名…"
+        case .relinkRoll: "重新定位原片文件夹…"
+        case .revealRoll: "在访达中显示文件夹"
+        case .removeRoll: "从图库移除…"
+        case .clearFilter: "清除筛选"
+        case .undo: "撤销"
+        case .redo: "重做"
+        case .sidebar: "边栏"
+        case .settings: "设置"
+        case .checkUpdates: L10n.string(.updateCheck)
+        }
+    }
+
+    func canPerform(_ command: StudioCommand, source: StudioCommand.Source = .menu,
+                    hasLayout: Bool = true, updatesEnabled: Bool = false) -> Bool {
+        var roll: FilmRoll? {
+            guard case .roll(let id) = source else { return nil }
+            return rolls.first { $0.id == id }
+        }
+        if case .photo(let id) = source {
+            guard let asset = asset(withID: id) else { return false }
+            if selectedSection == .trash { return command == .restore }
+            switch command {
+            case .paste: return adjustmentClipboard != nil
+            case .rate(let value): return StudioOptions.ratings.contains(value)
+            case .label, .favorite, .copy, .trash: return true
+            case .relinkPhoto: return isSourceMissing(asset)
+            case .split: return !asset.isVirtualFrame && !isSourceMissing(asset)
+            case .reveal, .exportSelection: return !isSourceMissing(asset)
+            default: return false
+            }
+        }
+        return switch command {
+        case .importPhotos: !isBatchRunning
+        case .exportSelection: canExportSelection && !isBatchRunning
+        case .exportQueue: true
+        case .recoverLibrary: canRecoverLibrary
+        case .copy: canCopyAdjustments
+        case .paste: canPasteAdjustments
+        case .selectivePaste: canPasteAdjustments
+        case .inspector: hasLayout
+        case .filmstrip: hasLayout
+        case .actualPixels: hasLayout && canRequestDetail && previewShowsSelectedPhoto
+        case .previous: source == .keyboard || hasPreviousAsset
+        case .next: source == .keyboard || hasNextAsset
+        case .selectAll: !filteredAssets.isEmpty
+        case .deselect: selectedAssetCount > 0
+        case .rate(let value): canMark && StudioOptions.ratings.contains(value)
+        case .label: canMark
+        case .favorite: canMark
+        case .split: canSplitSelectedFilmStrip
+        case .reveal: selectedAsset != nil
+        case .restore: selectedSection == .trash && selectedAssetCount > 0
+        case .emptyTrash: trashCount > 0 && (source != .sidebar || !isBatchRunning)
+        case .trash: selectedSection != .trash && selectedAssetCount > 0 && !isBatchRunning
+        case .convert: canDevelopSelection && !isBatchRunning
+        case .reset: canDevelopSelection && !isBatchRunning
+        case .neutralBalance: selectedAsset?.isConverted == true && canDevelopSelection && !isBatchRunning
+        case .addMask:
+            selectedAsset?.isConverted == true && !isAwaitingRelinkPreview && canDevelopSelection
+                && !isBatchRunning
+                && (selectedAsset?.adjustments.resolvedLocalAdjustments.count ?? 0) < RadialLocalAdjustment.maximumCount
+        case .heal: (canEditHealSpots || spatialEditingMode == .healSpots) && !isBatchRunning
+        case .detectDust: canEditHealSpots && !isDetectingDust && !isBatchRunning
+        case .finishEditing: isSpatialEditing
+        case .savePreset: canDevelopSelection && !isBatchRunning
+        case .importPresets: !isBatchRunning
+        case .exportPreset: canExportActiveDevelopmentPreset && !isBatchRunning
+        case .renamePreset: canDeleteActiveDevelopmentPreset && !isBatchRunning
+        case .deletePreset: canDeleteActiveDevelopmentPreset && !isBatchRunning
+        case .reanalyze: canDevelopSelection && selectedAsset?.isConverted == true && !isBatchRunning
+        case .editAperture: filmAnalysis != nil && selectedAsset?.adjustments.preserveSprockets == true && !isBatchRunning
+        case .automaticAperture: filmAnalysis?.isManuallyAdjusted == true && !isBatchRunning
+        case .batch: !batchConversionCandidates.isEmpty && !isBatchRunning
+        case .cancelBatch: isBatchRunning
+        case .compare: !isRendering && (source == .keyboard ? selectedAsset != nil : canDevelopSelection)
+        case .rotateLeft: canDevelopSelection && !isBatchRunning
+        case .rotateRight: canDevelopSelection && !isBatchRunning
+        case .flip: canDevelopSelection && !isBatchRunning
+        case .level: canDevelopSelection && !isBatchRunning && previewImage != nil
+        case .resetGeometry: selectedAsset?.adjustments.hasGeometryCorrection == true && !isBatchRunning
+        case .crop: (canEditCrop || spatialEditingMode == .crop) && !isBatchRunning
+        case .cropRatio: canEditCrop && !isBatchRunning
+        case .resetCrop: selectedAsset?.adjustments.crop != nil && !isBatchRunning
+        case .calibrate: canCalibrateColorChecker && !isBatchRunning
+        case .shortcuts: true
+        case .revealLibrary: true
+        case .histogram: true
+        case .overlay: filmAnalysis != nil && selectedAsset?.adjustments.preserveSprockets == true
+        case .applyPreset(let id):
+            canDevelopSelection && !isBatchRunning && allDevelopmentPresets.contains { $0.id == id }
+        case .chooseStock(let id):
+            control(.stock).isEnabled(in: self) && (id == nil || filmStockProfiles.contains { $0.id == id })
+        case .applyLook(let id):
+            control(.lut).isEnabled(in: self) && (id == nil || customColorLooks.contains { $0.id == id })
+        case .applyTemplate(let id):
+            filmStripSplitDraft != nil && allFilmStripTemplates.contains { $0.id == id && $0.hasUsableLayout }
+        case .deleteTemplate(let id): customFilmStripTemplates.contains { $0.id == id }
+        case .first: true
+        case .last: true
+        case .zoom: previewImage != nil
+        case .cropOrientation: spatialEditingMode == .crop
+        case .brushSmaller: spatialEditingMode == .healSpots
+        case .brushLarger: spatialEditingMode == .healSpots
+        case .removeSpot: spatialEditingMode == .healSpots && selectedHealSpotID != nil
+        case .relinkPhoto: false
+        case .importRoll: roll != nil && !isBatchRunning
+        case .rawPolicy: roll != nil && !isBatchRunning
+        case .convertRoll: !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil && !$0.isConverted } == true
+        case .exportRoll: !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil && $0.isConverted } == true
+        case .renameRoll: roll != nil && !isBatchRunning
+        case .relinkRoll: roll != nil && !isBatchRunning
+        case .revealRoll: roll?.sourceFolder != nil
+        case .removeRoll: roll != nil && !isBatchRunning
+        case .clearFilter: libraryFilter.isActive
+        case .undo: undoManager?.canUndo == true
+        case .redo: undoManager?.canRedo == true
+        case .sidebar: hasLayout
+        case .settings: true
+        case .checkUpdates: updatesEnabled
+        }
+    }
+
+    /// Single entry point for store actions. Host-only commands return false.
+    /// Resolve the context target immediately so an asynchronous preview or a
+    /// later click cannot redirect the command to another photo.
+    @discardableResult
+    func perform(_ command: StudioCommand, source: StudioCommand.Source = .menu,
+                 extending: Bool = false, stripState: FilmStripSplitState? = nil) -> Bool {
+        guard canPerform(command, source: source) else { return false }
+        var photo: UUID?
+        var roll: FilmRoll?
+        switch source {
+        case .photo(let id):
+            photo = id
+            if command != .relinkPhoto,
+               command == .copy || command == .reveal || !selectedAssetIDs.contains(id) {
+                selectAssetWithoutWaiting(id)
+            }
+        case .roll(let id): roll = rolls.first { $0.id == id }
+        default: break
+        }
+        switch command {
+        case .importPhotos: importWithPanel()
+        case .exportSelection: exportSelection()
+        case .exportQueue: isShowingExportQueue = true
+        case .recoverLibrary: presentLibraryRecovery()
+        case .copy: copyAdjustments()
+        case .paste: pasteAdjustments()
+        case .selectivePaste: pasteAdjustmentsSelectively()
+        case .inspector: return false // Host UI
+        case .filmstrip: return false // Host UI
+        case .actualPixels: actualPixelsRequest &+= 1
+        case .previous: Task { await self.selectAdjacentAsset(offset: -1, extendingSelection: extending) }
+        case .next: Task { await self.selectAdjacentAsset(offset: 1, extendingSelection: extending) }
+        case .selectAll: selectAllVisible()
+        case .deselect: clearSelection()
+        case .rate(let value): setRating(value)
+        case .label(let label): setColorLabel(label)
+        case .favorite: toggleFavoriteForSelection()
+        case .split: beginFilmStripSplit()
+        case .reveal: revealSelectedOriginal()
+        case .restore: restoreSelectionFromTrash()
+        case .emptyTrash: emptyTrashWithConfirmation()
+        case .trash: moveSelectionToTrash()
+        case .convert: convertSelected()
+        case .reset: resetSelected()
+        case .neutralBalance: beginNeutralWhiteBalanceSampling()
+        case .addMask: addRadialLocalAdjustment()
+        case .heal: toggleHealSpotEditing()
+        case .detectDust: detectDust()
+        case .finishEditing: finishSpatialEditing()
+        case .savePreset: saveCurrentDevelopmentPresetWithPrompt()
+        case .importPresets: importDevelopmentPresetWithPanel()
+        case .exportPreset: exportActiveDevelopmentPresetWithPanel()
+        case .renamePreset: renameActiveDevelopmentPresetWithPrompt()
+        case .deletePreset: deleteActiveDevelopmentPresetWithConfirmation()
+        case .reanalyze: reanalyzeSelectedFilm()
+        case .editAperture:
+            if isEditingFilmAperture {
+                finishManualApertureEditing()
+            } else {
+                beginManualApertureEditing()
+            }
+        case .automaticAperture: restoreAutomaticAperture()
+        case .batch: startBatchConversion()
+        case .cancelBatch: cancelBatchOperation()
+        case .compare: toggleOriginalPreview()
+        case .rotateLeft: rotateSelection(clockwise: false)
+        case .rotateRight: rotateSelection(clockwise: true)
+        case .flip: flipSelectionHorizontally()
+        case .level: beginStraightenLine()
+        case .resetGeometry: resetGeometryCorrection()
+        case .crop: toggleCropEditing()
+        case .cropRatio(let preset): setCropAspect(preset)
+        case .resetCrop: resetCrop()
+        case .calibrate: beginColorCheckerCalibration()
+        case .shortcuts: return false // Host UI
+        case .revealLibrary: platform.reveal(libraryFolderURL)
+        case .histogram: showHistogram.toggle()
+        case .overlay: showFilmAnalysisOverlay.toggle()
+        case .applyPreset(let id): applyDevelopmentPreset(id)
+        case .chooseStock(let id):
+            if let id { setSelectedFilmStock(id) } else { clearSelectedFilmStock() }
+        case .applyLook(let id): applyColorLook(id)
+        case .applyTemplate(let id):
+            guard let stripState, let draft = filmStripSplitDraft,
+                  let template = allFilmStripTemplates.first(where: { $0.id == id }) else { return false }
+            stripState.apply(template, to: draft)
+        case .deleteTemplate(let id): deleteFilmStripTemplateWithConfirmation(id)
+        case .first: Task { await self.selectBoundaryAsset(last: false) }
+        case .last: Task { await self.selectBoundaryAsset(last: true) }
+        case .zoom: zoomToggleRequest &+= 1
+        case .cropOrientation: toggleCropOrientation()
+        case .brushSmaller: stepHealBrushRadius(larger: false)
+        case .brushLarger: stepHealBrushRadius(larger: true)
+        case .removeSpot: removeSelectedHealSpot()
+        case .relinkPhoto: if let photo { relinkRollContainingAsset(photo) }
+        case .importRoll: if let roll { importWithPanel(into: roll.id) }
+        case .rawPolicy(let policy): if let roll { setRAWOrientationPolicy(policy, for: roll.id) }
+        case .convertRoll: if let roll { Task { await self.convertRoll(roll.id) } }
+        case .exportRoll: if let roll { Task { await self.exportRoll(roll.id) } }
+        case .renameRoll: if let roll { renameRollWithPrompt(roll.id) }
+        case .relinkRoll: if let roll { relinkRollWithPanel(roll.id) }
+        case .revealRoll: if let folder = roll?.sourceFolder { platform.reveal(folder) }
+        case .removeRoll: if let roll { removeRollWithConfirmation(roll.id) }
+        case .clearFilter: clearLibraryFilter()
+        case .undo: undoManager?.undo()
+        case .redo: undoManager?.redo()
+        case .sidebar: return false // Host UI
+        case .settings: return false // Host UI
+        case .checkUpdates: return false // Host UI
+        }
+        return true
+    }
+}

@@ -1,25 +1,8 @@
+import JNLStudio
 import JNLCore
 import SwiftUI
 
-enum InspectorTab: String, CaseIterable, Identifiable {
-    case develop
-    case color
-    case local
-    case frame
-    case info
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .develop: "显影"
-        case .color: "色彩"
-        case .local: "局部"
-        case .frame: "画幅"
-        case .info: "信息"
-        }
-    }
-
+extension InspectorTab {
     var symbol: String {
         switch self {
         case .develop: "wand.and.stars"
@@ -37,6 +20,7 @@ struct InspectorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // jnl-feature: inspector.histogram
             if store.showHistogram {
                 HistogramView(data: store.histogram)
                     .frame(height: 78)
@@ -82,43 +66,44 @@ struct InspectorView: View {
         .inspectorColumnWidth(min: 280, ideal: AppTheme.inspectorIdealWidth, max: 400)
     }
 
-    private var editingDisabled: Bool {
-        store.isBatchRunning || store.selectedSection == .trash || selectedSourceMissing
-    }
-
     @ViewBuilder
     private var tabContent: some View {
         switch tab {
+        // jnl-feature: inspector.develop
         case .develop:
             sourceBanner
             conversionSection
             Divider()
-            filmStockSection.disabled(editingDisabled)
+            filmStockSection.disabled(store.inspectorEditingDisabled)
             Divider()
-            developmentPresetSection.disabled(editingDisabled)
+            developmentPresetSection.disabled(store.inspectorEditingDisabled)
             Divider()
-            adjustmentSection.disabled(editingDisabled)
+            adjustmentSection.disabled(store.inspectorEditingDisabled)
+        // jnl-feature: inspector.color
         case .color:
             sourceBanner
-            colorLabSection.disabled(editingDisabled)
+            colorLabSection.disabled(store.inspectorEditingDisabled)
             Divider()
-            skinProtectionSection.disabled(editingDisabled)
+            skinProtectionSection.disabled(store.inspectorEditingDisabled)
+        // jnl-feature: inspector.local
         case .local:
             sourceBanner
-            localCorrectionSection.disabled(editingDisabled)
+            localCorrectionSection.disabled(store.inspectorEditingDisabled)
             Divider()
-            dustSection.disabled(editingDisabled)
+            dustSection.disabled(store.inspectorEditingDisabled)
+        // jnl-feature: inspector.frame
         case .frame:
             sourceBanner
-            filmAnalysisSection.disabled(editingDisabled)
+            filmAnalysisSection.disabled(store.inspectorEditingDisabled)
             Divider()
-            geometrySection.disabled(editingDisabled)
+            geometrySection.disabled(store.inspectorEditingDisabled)
             Divider()
-            cropSection.disabled(editingDisabled)
+            cropSection.disabled(store.inspectorEditingDisabled)
             Divider()
-            sprocketSection.disabled(editingDisabled)
+            sprocketSection.disabled(store.inspectorEditingDisabled)
             Divider()
-            flatFieldSection.disabled(editingDisabled)
+            flatFieldSection.disabled(store.inspectorEditingDisabled)
+        // jnl-feature: inspector.info
         case .info:
             infoSection
         }
@@ -126,8 +111,10 @@ struct InspectorView: View {
 
     /// Explains why controls are unavailable instead of silently greying out.
     @ViewBuilder
+    // jnl-feature: inspector.multi
+    // jnl-feature: inspector.trash
     private var sourceBanner: some View {
-        if selectedSourceMissing, let asset = store.selectedAsset {
+        if store.selectedSourceMissing, let asset = store.selectedAsset {
             VStack(alignment: .leading, spacing: 8) {
                 Label("原片已离线", systemImage: "externaldrive.badge.exclamationmark")
                     .font(.system(size: 13, weight: .semibold))
@@ -163,6 +150,7 @@ struct InspectorView: View {
         }
     }
 
+    // jnl-feature: inspector.info.metadata
     private var infoSection: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let asset = store.selectedAsset {
@@ -174,6 +162,7 @@ struct InspectorView: View {
                     Text(asset.isConverted ? "已去色罩" : "原始负片")
                         .font(.system(size: 12))
                         .foregroundStyle(asset.isConverted ? AppTheme.success : AppTheme.secondaryLabel)
+                    // jnl-feature: inspector.info.virtual
                     if asset.isVirtualFrame {
                         Label("无损虚拟画格 \(asset.sourceFrameIndex ?? 0) · 来自 \(asset.sourceFilename)", systemImage: "rectangle.inset.filled")
                             .font(.system(size: 12, weight: .medium))
@@ -184,29 +173,32 @@ struct InspectorView: View {
                 if store.selectedSection != .trash {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
-                            Text("评分")
+                            Text(store.control(.rating).title)
                                 .foregroundStyle(AppTheme.secondaryLabel)
                                 .frame(width: 44, alignment: .leading)
-                            StarRatingControl(rating: asset.rating, size: 13) { store.setRating($0) }
+                            // jnl-feature: inspector.info.rating
+                            StarRatingControl(rating: asset.rating, size: 13) { store.perform(.rate($0)) }
                             Spacer()
                             Button {
-                                store.toggleFavoriteForSelection()
+                                // jnl-feature: inspector.info.favorite
+                                store.perform(.favorite)
                             } label: {
                                 Image(systemName: store.selectionIsFavorite ? "heart.fill" : "heart")
                                     .foregroundStyle(store.selectionIsFavorite ? Color.red : AppTheme.secondaryLabel)
                             }
                             .buttonStyle(.plain)
                             .help(store.selectionIsFavorite ? "取消收藏（.）" : "收藏（.）")
-                            .accessibilityLabel(store.selectionIsFavorite ? "取消收藏" : "收藏")
+                            .accessibilityLabel(store.title(for: .favorite))
                         }
                         HStack(spacing: 7) {
-                            Text("色标")
+                            Text(store.control(.label).title)
                                 .foregroundStyle(AppTheme.secondaryLabel)
                                 .frame(width: 44, alignment: .leading)
-                            ForEach(FilmColorLabel.allCases) { label in
+                            ForEach(StudioOptions.colorLabels) { label in
                                 let isCurrent = FilmColorLabel(storedValue: asset.colorLabel) == label
                                 Button {
-                                    store.setColorLabel(label)
+                                    // jnl-feature: inspector.info.label
+                                    store.perform(.label(label))
                                 } label: {
                                     ColorLabelDot(label: label, size: 15)
                                         .padding(2)
@@ -215,7 +207,7 @@ struct InspectorView: View {
                                         }
                                 }
                                 .buttonStyle(.plain)
-                                .help(label.title + (label.keyboardDigit.map { "（\(String($0))）" } ?? ""))
+                                .help(store.title(for: .label(label)))
                                 .accessibilityLabel(label.title)
                                 .accessibilityAddTraits(isCurrent ? .isSelected : [])
                             }
@@ -227,23 +219,9 @@ struct InspectorView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 7) {
-                    metadataLine("胶卷", store.selectedAssetRoll?.name ?? "—")
-                    metadataLine("型号", store.selectedAssetRoll.map { $0.filmStock.isEmpty ? "未指定" : $0.filmStock } ?? "—")
-                    metadataLine("格式", asset.url.pathExtension.uppercased())
-                    metadataLine("尺寸", sizeDescription)
-                    metadataLine("相机", store.metadata.camera.isEmpty ? "未知相机" : store.metadata.camera)
-                    metadataLine("镜头", store.metadata.lens)
-                    if let focal = store.metadata.focalLengthMM {
-                        metadataLine("焦距", String(format: "%.0f mm", focal))
+                    ForEach(store.metadataLines(for: asset)) { line in
+                        metadataLine(line.label, line.value)
                     }
-                    if let aperture = store.metadata.apertureFNumber {
-                        metadataLine("光圈", String(format: "f/%.1f", aperture))
-                    }
-                    if let captured = store.metadata.capturedTimeText {
-                        metadataLine("翻拍", captured)
-                    }
-                    metadataLine("导入", asset.importedAt.formatted(date: .abbreviated, time: .shortened))
-                    metadataLine("方向", rotationDescription)
                 }
                 .padding(10)
                 .jnlPanel(cornerRadius: 11)
@@ -254,12 +232,13 @@ struct InspectorView: View {
                         .foregroundStyle(AppTheme.secondaryLabel)
                     Text(asset.url.path)
                         .font(.system(size: 12, design: .monospaced))
-                        .foregroundStyle(selectedSourceMissing ? Color.orange : AppTheme.secondaryLabel)
+                        .foregroundStyle(store.selectedSourceMissing ? Color.orange : AppTheme.secondaryLabel)
                         .lineLimit(4)
                         .truncationMode(.middle)
                         .textSelection(.enabled)
                     HStack {
-                        if selectedSourceMissing {
+                        if store.selectedSourceMissing {
+                            // jnl-feature: inspector.info.path
                             Button("重新定位所在胶卷…") {
                                 store.relinkRollContainingAsset(asset.id)
                             }
@@ -280,6 +259,8 @@ struct InspectorView: View {
         }
     }
 
+    // jnl-feature: inspector.frame.flat
+    // jnl-feature: inspector.frame.profile
     private var flatFieldSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -308,7 +289,8 @@ struct InspectorView: View {
 
             if let profile = store.activeFlatFieldProfile {
                 Toggle(
-                    "应用于本卷全部画格",
+                    // jnl-feature: inspector.frame.enable
+                    store.control(.flatField).title,
                     isOn: Binding(
                         get: { profile.isEnabled },
                         set: store.setFlatFieldEnabled
@@ -316,23 +298,14 @@ struct InspectorView: View {
                 )
                 .toggleStyle(.switch)
                 .controlSize(.small)
-                .disabled(!profile.isValid)
+                .disabled(!store.control(.flatField).isEnabled(in: store))
 
                 VStack(alignment: .leading, spacing: 4) {
                     Label(profile.sourceFilename, systemImage: "light.overhead.right")
                         .lineLimit(1)
-                    Text(
-                        String(
-                            format: "%d×%d 源 · %d×%d 网格 · 最大补偿 %.2f EV",
-                            profile.sourcePixelWidth,
-                            profile.sourcePixelHeight,
-                            profile.gridWidth,
-                            profile.gridHeight,
-                            profile.diagnostics.maximumCompensationEV
-                        )
-                    )
+                    Text(profile.gridDescription)
                     if let signature = profile.captureSignature {
-                        Text(flatFieldRigDescription(signature))
+                        Text(store.flatFieldRigDescription(signature))
                             .lineLimit(2)
                     }
                 }
@@ -353,12 +326,14 @@ struct InspectorView: View {
                 }
 
                 HStack(spacing: 6) {
+                    // jnl-feature: inspector.frame.replace
                     Button("替换…") {
                         store.importFlatFieldWithPanel()
                     }
                     .buttonStyle(.glass)
                     .controlSize(.mini)
 
+                    // jnl-feature: inspector.frame.remove
                     Button("移除", role: .destructive) {
                         store.removeFlatFieldWithConfirmation()
                     }
@@ -386,7 +361,7 @@ struct InspectorView: View {
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)
-                .disabled(store.selectedAsset == nil || store.isImportingFlatField)
+                .disabled(!store.canImportFlatField)
             }
 
             Text("请保持相机位置、镜头、光圈、焦距、灯箱和片夹不变，拍摄参考图时取下胶片。")
@@ -396,21 +371,7 @@ struct InspectorView: View {
         }
     }
 
-    private func flatFieldRigDescription(_ signature: FlatFieldCaptureSignature) -> String {
-        var components: [String] = []
-        if let camera = signature.camera { components.append(camera) }
-        if let lens = signature.lens { components.append(lens) }
-        if let focalLength = signature.focalLengthMM {
-            components.append(String(format: "%.0f mm", focalLength))
-        }
-        if let aperture = signature.apertureFNumber {
-            components.append(String(format: "f/%.1f", aperture))
-        }
-        if let orientation = signature.sourceOrientation {
-            components.append("参考图 EXIF 方向 \(orientation)")
-        }
-        return components.isEmpty ? "未读取到拍摄装置元数据" : components.joined(separator: " · ")
-    }
+
 
     private var conversionSection: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -433,13 +394,7 @@ struct InspectorView: View {
             }
             .buttonStyle(.glassProminent)
             .controlSize(.small)
-            .disabled(
-                store.selectedAsset == nil
-                    || store.isRendering
-                    || store.isBatchRunning
-                    || store.selectedSection == .trash
-                    || selectedSourceMissing
-            )
+            .disabled(!store.control(.negativeMethod).isEnabled(in: store))
 
             HStack {
                 Text("状态")
@@ -454,12 +409,13 @@ struct InspectorView: View {
             .font(.system(size: 12, weight: .medium))
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("显影方法")
+                // jnl-feature: inspector.develop.method
+                Text(store.control(.negativeMethod).title)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(AppTheme.secondaryLabel)
 
                 Picker(
-                    "显影方法",
+                    store.control(.negativeMethod).title,
                     selection: Binding(
                         get: {
                             store.selectedAsset?.adjustments.resolvedNegativeConversionMethod
@@ -468,14 +424,14 @@ struct InspectorView: View {
                         set: store.setNegativeConversionMethod
                     )
                 ) {
-                    ForEach(NegativeConversionMethod.allCases) { method in
+                    ForEach(StudioOptions.conversionMethods) { method in
                         Text(method.title).tag(method)
                     }
                 }
                 .labelsHidden()
                 .pickerStyle(.segmented)
                 .controlSize(.small)
-                .disabled(store.selectedAsset == nil || store.isRendering)
+                .disabled(!store.control(.negativeMethod).isEnabled(in: store))
             }
 
             if store.selectedAsset?.adjustments.resolvedNegativeConversionMethod == .densityV1 {
@@ -484,11 +440,12 @@ struct InspectorView: View {
         }
     }
 
+    // jnl-feature: inspector.develop.dmin
+    // jnl-feature: inspector.develop.fallback
+    // jnl-feature: inspector.develop.stale
     private var densityCalibrationPanel: some View {
         let calibration = store.selectedAsset?.adjustments.densityCalibration
-        let profile = store.activeDensityProfile
-        let twoPoint = profile?.usesManualBase == true && profile?.usesManualMaximumDensity == true
-        let statistics = store.filmAnalysis?.densityStatistics
+        let density = store.densityInspector
         return VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
                 Button {
@@ -506,12 +463,13 @@ struct InspectorView: View {
                 } label: {
                     Label("Dmax 片头", systemImage: "eyedropper")
                         .frame(maxWidth: .infinity)
+                // jnl-feature: inspector.develop.dmax
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)
                 .help("点选充分曝光的最深色片头；没有时可保持自动")
             }
-            .disabled(store.selectedAsset?.isConverted != true)
+            .disabled(!store.canSampleConvertedFrame)
 
             if store.spatialEditingMode == .densityFilmBase
                 || store.spatialEditingMode == .densityMaximum {
@@ -523,38 +481,42 @@ struct InspectorView: View {
                 )
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(AppTheme.accent)
+            // jnl-feature: inspector.develop.range
             }
 
             HStack(spacing: 8) {
-                densityBaseStatus(profile?.filmBaseOrigin)
-                densityMaximumStatus(
-                    isManual: profile?.usesManualMaximumDensity == true,
-                    source: statistics?.maximumDensitySource
-                )
+                densityBaseStatus(density)
+                Label(density.maximumTitle, systemImage: density.manualMaximum ? "checkmark.circle.fill" : "wand.and.stars")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(density.manualMaximum ? AppTheme.success : AppTheme.secondaryLabel)
+                    .help(density.maximumHelp)
                 Spacer()
-                Text(twoPoint ? "双锚点" : "自动补全")
+                Text(density.anchorTitle)
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(
-                        twoPoint
+                        density.twoPoint
                             ? AppTheme.success
                             : AppTheme.tertiaryLabel
                     )
             }
 
-            densityAnchorNotes(profile: profile, statistics: statistics)
+            if let warning = density.baseWarning {
+                Label(warning, systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.orange)
+            }
+            ForEach(density.notes, id: \.self) { note in
+                Text(note)
+                    .font(.system(size: 10))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
-            if let profile, profile.isValid {
-                Text(
-                    String(
-                        format: "有效 ΔD  %.2f / %.2f / %.2f",
-                        profile.densityRange.red,
-                        profile.densityRange.green,
-                        profile.densityRange.blue
-                    )
-                )
-                .font(.system(size: 10, design: .monospaced))
-                .foregroundStyle(AppTheme.tertiaryLabel)
-            } else if store.selectedAsset?.isConverted == true, profile != nil {
+            if let range = density.rangeDescription {
+                Text(range)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+            } else if density.usesCompatibilityFallback {
                 Label("动态范围不足 · 已回退兼容显影", systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.orange)
@@ -567,8 +529,9 @@ struct InspectorView: View {
                     .foregroundStyle(AppTheme.tertiaryLabel)
             }
 
-            if calibration?.hasAnyManualReference(for: store.activeFlatFieldRevision) == true {
+            if density.canSynchronize {
                 HStack(spacing: 6) {
+                    // jnl-feature: inspector.develop.sync
                     Button("同步到本卷 \(store.selectedAssetRoll?.assets.count ?? 0) 张") {
                         store.synchronizeDensityCalibrationToCurrentRoll()
                     }
@@ -578,6 +541,7 @@ struct InspectorView: View {
 
                     Spacer()
 
+                    // jnl-feature: inspector.develop.auto
                     Button("恢复自动") {
                         store.clearDensityCalibration()
                     }
@@ -588,14 +552,8 @@ struct InspectorView: View {
 
             colorChartSection(calibration)
 
-            if store.densityReferencesNeedFlatFieldResampling,
-               profile?.usesManualBase != true, profile?.usesManualMaximumDensity != true {
-                Label(
-                    store.flatFieldRowFixNeedsResampling
-                        ? "平场方向已更正，旧 Dmin/Dmax 需要重新取样，当前使用自动参考"
-                        : "旧 Dmin/Dmax 属于其他平场状态，当前使用自动参考",
-                    systemImage: "arrow.clockwise.circle"
-                )
+            if let warning = density.resamplingWarning {
+                Label(warning, systemImage: "arrow.clockwise.circle")
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.orange)
             }
@@ -611,6 +569,10 @@ struct InspectorView: View {
     /// ColorChecker calibration: fits channel crosstalk and per-channel
     /// contrast from a chart shot on the same roll.
     @ViewBuilder
+    // jnl-feature: inspector.develop.chart
+    // jnl-feature: inspector.develop.calibrate
+    // jnl-feature: inspector.develop.rotate
+    // jnl-feature: inspector.develop.delta
     private func colorChartSection(_ calibration: DensityCalibration?) -> some View {
         let calibrated = calibration?.hasColorChartCalibration == true
         Divider()
@@ -623,29 +585,26 @@ struct InspectorView: View {
         }
         .buttonStyle(.glass)
         .controlSize(.small)
-        .disabled(!store.canCalibrateColorChecker || store.spatialEditingMode == .colorChecker)
+        .disabled(!store.canStartChartCalibration)
         .help("用本卷上拍摄的 24 色 ColorChecker 色卡，校准串色与三通道反差；结果可同步到整卷")
 
         if let calibration, calibrated {
             if let fit = calibration.colorChart {
                 Label(
-                    String(format: "色卡校准 · 平均色差 ΔE %.1f → %.1f", fit.uncalibratedMeanDeltaE, fit.meanDeltaE),
+                    fit.meanErrorDescription,
                     systemImage: "checkmark.seal.fill"
                 )
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(AppTheme.success)
-                .help(String(format: "拟合后最大色差 ΔE %.1f；只在同一胶片、灯源与相机设置下有效", fit.maxDeltaE))
+                .help(fit.maximumErrorDescription)
             }
             AdjustmentSlider(
-                title: "校准强度",
-                value: (calibration.crosstalkStrength ?? 1) * 100,
-                range: 0...100,
-                display: String(format: "%.0f%%", (calibration.crosstalkStrength ?? 1) * 100),
-                tint: AppTheme.accent,
-                defaultValue: 100,
-                set: { store.setColorChartStrength($0 / 100) }
+                // jnl-feature: inspector.develop.strength
+                store.control(.chartStrength), value: (calibration.crosstalkStrength ?? 1) * 100,
+                tint: AppTheme.accent, store: store
             )
             HStack(spacing: 6) {
+                // jnl-feature: inspector.develop.apply
                 Button("同步到本卷 \(store.selectedAssetRoll?.assets.count ?? 0) 张") {
                     store.synchronizeColorChartToCurrentRoll()
                 }
@@ -653,6 +612,7 @@ struct InspectorView: View {
                 .controlSize(.mini)
                 .help("只复制色卡校准并切换到 JNL 密度显影，各帧保留自己的 Dmin/Dmax")
                 Spacer()
+                // jnl-feature: inspector.develop.clear
                 Button("清除") {
                     store.clearColorChartCalibration()
                 }
@@ -667,98 +627,25 @@ struct InspectorView: View {
         }
     }
 
-    private func densityBaseStatus(_ origin: DensityFilmBaseOrigin?) -> some View {
-        let (title, symbol, color): (String, String, Color) = switch origin {
-        case .manual: ("Dmin 手动", "checkmark.circle.fill", AppTheme.success)
-        case .filmBorder: ("Dmin 片边", "wand.and.stars", AppTheme.secondaryLabel)
-        case .roll: ("Dmin 同卷", "film.stack", AppTheme.accent)
-        case .frameHighlight: ("Dmin 估计", "exclamationmark.triangle.fill", .orange)
-        case nil: ("Dmin 自动", "wand.and.stars", AppTheme.secondaryLabel)
+    // jnl-feature: inspector.develop.origin
+    // jnl-feature: inspector.develop.estimate
+    private func densityBaseStatus(_ density: DensityInspectorState) -> some View {
+        let (symbol, color): (String, Color) = switch density.profile?.filmBaseOrigin {
+        case .manual: ("checkmark.circle.fill", AppTheme.success)
+        case .filmBorder, nil: ("wand.and.stars", AppTheme.secondaryLabel)
+        case .roll: ("film.stack", AppTheme.accent)
+        case .frameHighlight: ("exclamationmark.triangle.fill", .orange)
         }
-        return Label(title, systemImage: symbol)
+        return Label(density.baseTitle, systemImage: symbol)
             .font(.system(size: 10, weight: .medium))
             .foregroundStyle(color)
     }
 
-    private func densityMaximumStatus(isManual: Bool, source: DensityMaximumSource?) -> some View {
-        let corrected = !isManual && (source == .neutralHighlight || source == .chromaLimited)
-        return Label(
-            isManual ? "Dmax 手动" : (corrected ? "Dmax 去偏色" : "Dmax 自动"),
-            systemImage: isManual ? "checkmark.circle.fill" : "wand.and.stars"
-        )
-        .font(.system(size: 10, weight: .medium))
-        .foregroundStyle(isManual ? AppTheme.success : AppTheme.secondaryLabel)
-        .help(
-            corrected
-                ? "画面最亮处是彩色高光（如晚霞），已改用中性高光或限制其偏色，避免整张偏色"
-                : "画面中密度最高的区域作为白点"
-        )
-    }
-
-    /// Explains where the automatic anchors came from and, without a film
-    /// border, asks for a Dmin sample instead of silently guessing.
-    @ViewBuilder
-    private func densityAnchorNotes(
-        profile: DensityDevelopmentProfile?,
-        statistics: DensityStatistics?
-    ) -> some View {
-        // An invalid profile renders with the 0.14 fallback; its anchors
-        // explain nothing on screen.
-        if let profile, profile.isValid {
-            densityAnchorDetails(profile: profile, statistics: statistics)
-        }
-    }
-
-    @ViewBuilder
-    private func densityAnchorDetails(
-        profile: DensityDevelopmentProfile,
-        statistics: DensityStatistics?
-    ) -> some View {
-        switch profile.filmBaseOrigin {
-        case .frameHighlight:
-            Label("未找到片边，片基按画面最亮处估计", systemImage: "exclamationmark.triangle.fill")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.orange)
-            Text("暗部可能偏色或偏暗。请用“Dmin 片基”点选片边；本帧没有片边时，可在同卷带片边的画格取样后同步到本卷。")
-                .font(.system(size: 10))
-                .foregroundStyle(AppTheme.tertiaryLabel)
-                .fixedSize(horizontal: false, vertical: true)
-        case .roll:
-            Text("本帧没有片边，片基取自同卷 \(store.activeRollDensityReference?.contributingFrameCount ?? 0) 张带片边画格（自动参考，不写入手动标定）")
-                .font(.system(size: 10))
-                .foregroundStyle(AppTheme.tertiaryLabel)
-                .fixedSize(horizontal: false, vertical: true)
-        case .manual, .filmBorder:
-            EmptyView()
-        }
-        if !profile.usesManualMaximumDensity {
-            switch statistics?.maximumDensitySource {
-            case .neutralHighlight:
-                Text("最亮处是彩色高光，白点已改用同样明亮的中性高光")
-                    .font(.system(size: 10))
-                    .foregroundStyle(AppTheme.tertiaryLabel)
-                    .fixedSize(horizontal: false, vertical: true)
-            case .chromaLimited:
-                Text("最亮处是彩色高光且没有中性高光，已限制它对整张色彩的影响；可用“Dmax 片头”取样获得准确白点")
-                    .font(.system(size: 10))
-                    .foregroundStyle(AppTheme.tertiaryLabel)
-                    .fixedSize(horizontal: false, vertical: true)
-            default:
-                EmptyView()
-            }
-        }
-        if statistics != nil, statistics?.filmBaseSource == nil, profile.filmBaseOrigin != .manual {
-            Text("旧版分析：点“重新分析色罩”可校验片边并识别彩色高光")
-                .font(.system(size: 10))
-                .foregroundStyle(AppTheme.tertiaryLabel)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
+    // jnl-feature: inspector.develop.stock
     private var filmStockSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("胶片型号")
+                Text(store.control(.stock).title)
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Image(systemName: "sparkles")
@@ -769,18 +656,18 @@ struct InspectorView: View {
 
             Menu {
                 Section("彩色负片") {
-                    ForEach(store.filmStockProfiles.filter { $0.family == .colorNegative }) { profile in
+                    ForEach(store.stocks(in: .colorNegative)) { profile in
                         filmStockButton(profile)
                     }
                 }
                 Section("黑白负片") {
-                    ForEach(store.filmStockProfiles.filter { $0.family == .blackAndWhiteNegative }) { profile in
+                    ForEach(store.stocks(in: .blackAndWhiteNegative)) { profile in
                         filmStockButton(profile)
                     }
                 }
                 Divider()
                 Button {
-                    store.clearSelectedFilmStock()
+                    store.perform(.chooseStock(nil))
                 } label: {
                     Label(
                         "未指定",
@@ -792,11 +679,7 @@ struct InspectorView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "film.stack")
                         .foregroundStyle(AppTheme.accent)
-                    Text(
-                        store.selectedFilmStockProfile?.name
-                            ?? store.selectedAssetRoll.flatMap { $0.filmStock.isEmpty ? nil : $0.filmStock }
-                            ?? "选择胶片型号"
-                    )
+                    Text(store.filmStockTitle)
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(AppTheme.label)
                         .lineLimit(1)
@@ -810,7 +693,8 @@ struct InspectorView: View {
                 .jnlGlass(cornerRadius: 9, interactive: true)
             }
             .menuStyle(.borderlessButton)
-            .disabled(store.selectedAssetRoll == nil)
+            // jnl-feature: inspector.develop.recommend
+            .disabled(!store.control(.stock).isEnabled(in: store))
             .accessibilityLabel("当前胶片型号：\(store.selectedFilmStockProfile?.name ?? "未指定")")
 
             if let profile = store.selectedFilmStockProfile {
@@ -823,9 +707,7 @@ struct InspectorView: View {
                     store.applySelectedFilmStockRecommendation()
                 } label: {
                     Label(
-                        store.selectedAssetCount > 1
-                            ? "应用建议到 \(store.selectedAssetCount) 张"
-                            : "应用型号建议",
+                        store.stockRecommendationTitle,
                         systemImage: "wand.and.stars"
                     )
                     .frame(maxWidth: .infinity)
@@ -840,7 +722,7 @@ struct InspectorView: View {
 
     private func filmStockButton(_ profile: FilmStockProfile) -> some View {
         Button {
-            store.setSelectedFilmStock(profile.id)
+            store.perform(.chooseStock(profile.id))
         } label: {
             Label(
                 profile.name,
@@ -852,13 +734,15 @@ struct InspectorView: View {
         .help(profile.summary)
     }
 
+    // jnl-feature: inspector.frame.line
+    // jnl-feature: inspector.frame.reset
     private var geometrySection: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
                 Text("方向与预览")
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
-                Text(rotationDescription)
+                Text(store.rotationDescription)
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
                     .foregroundStyle(AppTheme.tertiaryLabel)
             }
@@ -879,21 +763,14 @@ struct InspectorView: View {
                 ) {
                     store.toggleOriginalPreview()
                 }
-                .disabled(store.selectedAsset == nil || store.isRendering)
+                .disabled(!store.canCompareSelected)
             }
 
             if let adjustments = store.selectedAsset?.adjustments {
                 HStack(alignment: .bottom, spacing: 8) {
-                    // ±15° covers typical scans; the level tool can reach
-                    // ±45°, so the slider widens to keep the value in range.
-                    let straightenLimit = max(15, (abs(adjustments.resolvedStraightenDegrees) / 5).rounded(.up) * 5)
                     AdjustmentSlider(
-                        title: "拉直",
-                        value: adjustments.resolvedStraightenDegrees,
-                        range: -straightenLimit...straightenLimit,
-                        display: String(format: "%+.1f°", adjustments.resolvedStraightenDegrees),
-                        defaultValue: 0,
-                        set: store.setStraighten
+                        // jnl-feature: inspector.frame.straighten
+                        store.control(.straighten), value: adjustments.resolvedStraightenDegrees, store: store
                     )
                     Button {
                         store.beginStraightenLine()
@@ -903,26 +780,18 @@ struct InspectorView: View {
                     }
                     .buttonStyle(.glass)
                     .controlSize(.small)
-                    .disabled(store.previewImage == nil || store.isRendering)
+                    .disabled(!store.canDrawStraightenLine)
                     .help("沿地平线或垂直边缘画线自动拉直")
                     .accessibilityLabel("画线拉直")
                 }
                 AdjustmentSlider(
-                    title: "垂直梯形",
-                    value: adjustments.resolvedKeystoneVertical,
-                    range: -1...1,
-                    display: String(format: "%+.0f", adjustments.resolvedKeystoneVertical * 100),
-                    defaultValue: 0,
-                    set: store.setKeystoneVertical
+                    // jnl-feature: inspector.frame.vertical
+                    store.control(.keystoneVertical), value: adjustments.resolvedKeystoneVertical, store: store
                 )
                 .help("正值加宽顶部，校正向上汇聚的竖线（相机未与底片平行）")
                 AdjustmentSlider(
-                    title: "水平梯形",
-                    value: adjustments.resolvedKeystoneHorizontal,
-                    range: -1...1,
-                    display: String(format: "%+.0f", adjustments.resolvedKeystoneHorizontal * 100),
-                    defaultValue: 0,
-                    set: store.setKeystoneHorizontal
+                    // jnl-feature: inspector.frame.horizontal
+                    store.control(.keystoneHorizontal), value: adjustments.resolvedKeystoneHorizontal, store: store
                 )
                 .help("正值加高左侧，校正左右两边高度不一")
                 Text("拉直顺时针为正；梯形校正修正翻拍时相机与底片不平行。校正后自动裁去空白区域，局部蒙版、取样点与画幅会一起变换。")
@@ -932,6 +801,7 @@ struct InspectorView: View {
             }
 
             Button {
+                // jnl-feature: inspector.frame.split
                 store.beginFilmStripSplit()
             } label: {
                 HStack(spacing: 7) {
@@ -976,10 +846,14 @@ struct InspectorView: View {
         }
     }
 
+    // jnl-feature: preset.choose
+    // jnl-feature: preset.import
+    // jnl-feature: preset.export
+    // jnl-feature: preset.missing
     private var developmentPresetSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("显影预设")
+                Text(store.control(.preset).title)
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
                 if store.selectedAssetCount > 1 {
@@ -1011,8 +885,9 @@ struct InspectorView: View {
                 }
                 if store.canDeleteActiveDevelopmentPreset {
                     Divider()
+                    // jnl-feature: preset.rename
                     Button("重命名当前自定义预设…", systemImage: "pencil") {
-                        store.renameActiveDevelopmentPresetWithPrompt()
+                        store.perform(.renamePreset)
                     }
                 }
             } label: {
@@ -1042,11 +917,13 @@ struct InspectorView: View {
                 .jnlGlass(cornerRadius: 9, interactive: true)
             }
             .menuStyle(.borderlessButton)
-            .disabled(store.selectedAsset == nil)
+            .disabled(!store.control(.preset).isEnabled(in: store))
             .accessibilityLabel("显影预设：\(store.activeDevelopmentPreset?.name ?? "未选择")")
 
             HStack(spacing: 7) {
                 Button {
+                    // jnl-feature: preset.save
+                    // jnl-feature: preset.update
                     store.saveCurrentDevelopmentPresetWithPrompt()
                 } label: {
                     Label("存储当前", systemImage: "plus")
@@ -1074,6 +951,7 @@ struct InspectorView: View {
                 .accessibilityLabel("导出当前显影预设")
 
                 Button(role: .destructive) {
+                    // jnl-feature: preset.delete
                     store.deleteActiveDevelopmentPresetWithConfirmation()
                 } label: {
                     Image(systemName: "trash")
@@ -1097,7 +975,7 @@ struct InspectorView: View {
 
     private func developmentPresetButton(_ preset: DevelopmentPreset) -> some View {
         Button {
-            store.applyDevelopmentPreset(preset.id)
+            store.perform(.applyPreset(preset.id))
         } label: {
             Label(
                 preset.name,
@@ -1109,6 +987,8 @@ struct InspectorView: View {
         .help(preset.summary)
     }
 
+    // jnl-feature: inspector.frame.analysis
+    // jnl-feature: inspector.frame.confidence
     private var filmAnalysisSection: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
@@ -1117,7 +997,7 @@ struct InspectorView: View {
                 Spacer()
                 if let analysis = store.filmAnalysis {
                     Label(
-                        analysis.isManuallyAdjusted ? "手动画幅" : analysisHealth(analysis),
+                        analysis.isManuallyAdjusted ? "手动画幅" : store.analysisHealth(analysis),
                         systemImage: analysis.isManuallyAdjusted ? "hand.draw.fill" : analysisHealthSymbol(analysis)
                     )
                         .font(.system(size: 11, weight: .medium))
@@ -1177,6 +1057,7 @@ struct InspectorView: View {
                 } else {
                     HStack(spacing: 7) {
                         Button {
+                            // jnl-feature: inspector.frame.bounds
                             store.showFilmAnalysisOverlay.toggle()
                         } label: {
                             Label(
@@ -1187,24 +1068,27 @@ struct InspectorView: View {
                         }
                         .buttonStyle(.glass)
                         .controlSize(.small)
-                        .disabled(store.selectedAsset?.adjustments.preserveSprockets != true)
+                        .disabled(!store.canPerform(.overlay))
 
+                        // jnl-feature: inspector.frame.manual
                         Button(analysis.isManuallyAdjusted ? "继续微调" : "手动微调") {
                             store.beginManualApertureEditing()
                         }
                         .buttonStyle(.glassProminent)
                         .controlSize(.small)
-                        .disabled(store.selectedAsset?.adjustments.preserveSprockets != true)
+                        .disabled(!store.canPerform(.overlay))
                     }
 
                     HStack(spacing: 7) {
+                        // jnl-feature: inspector.frame.auto
                         Button("恢复自动") {
                             store.restoreAutomaticAperture()
                         }
                         .buttonStyle(.glass)
                         .controlSize(.small)
-                        .disabled(!analysis.isManuallyAdjusted)
+                        .disabled(!store.canPerform(.automaticAperture))
 
+                        // jnl-feature: inspector.frame.reanalyze
                         Button("重新分析") {
                             store.reanalyzeSelectedFilm()
                         }
@@ -1230,30 +1114,14 @@ struct InspectorView: View {
                 .foregroundStyle(AppTheme.tertiaryLabel)
                 .fixedSize(horizontal: false, vertical: true)
 
-            ApertureInsetSlider(
-                title: "左边",
-                value: insets.left,
-                upperBound: max(insets.left, 1 - insets.right - FilmApertureInsets.minimumExtent),
-                set: store.setManualApertureLeft
-            )
-            ApertureInsetSlider(
-                title: "上边",
-                value: insets.top,
-                upperBound: max(insets.top, 1 - insets.bottom - FilmApertureInsets.minimumExtent),
-                set: store.setManualApertureTop
-            )
-            ApertureInsetSlider(
-                title: "右边",
-                value: insets.right,
-                upperBound: max(insets.right, 1 - insets.left - FilmApertureInsets.minimumExtent),
-                set: store.setManualApertureRight
-            )
-            ApertureInsetSlider(
-                title: "下边",
-                value: insets.bottom,
-                upperBound: max(insets.bottom, 1 - insets.top - FilmApertureInsets.minimumExtent),
-                set: store.setManualApertureBottom
-            )
+            // jnl-feature: inspector.frame.left
+            ApertureInsetSlider(spec: store.control(.insetLeft, insets: insets), value: insets.left, store: store)
+            // jnl-feature: inspector.frame.top
+            ApertureInsetSlider(spec: store.control(.insetTop, insets: insets), value: insets.top, store: store)
+            // jnl-feature: inspector.frame.right
+            ApertureInsetSlider(spec: store.control(.insetRight, insets: insets), value: insets.right, store: store)
+            // jnl-feature: inspector.frame.bottom
+            ApertureInsetSlider(spec: store.control(.insetBottom, insets: insets), value: insets.bottom, store: store)
 
             HStack(spacing: 7) {
                 Button("完成") {
@@ -1267,7 +1135,7 @@ struct InspectorView: View {
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)
-                .disabled(!analysis.isManuallyAdjusted)
+                .disabled(!store.canPerform(.automaticAperture))
             }
         }
         .padding(8)
@@ -1295,52 +1163,28 @@ struct InspectorView: View {
 
             if let adjustments = store.selectedAsset?.adjustments {
                 AdjustmentSlider(
-                    title: "曝光",
-                    value: adjustments.exposure,
-                    range: -2...2,
-                    display: String(format: "%+.2f", adjustments.exposure),
-                    defaultValue: FilmAdjustments().exposure,
-                    set: store.setExposure
+                    // jnl-feature: inspector.develop.exposure
+                    store.control(.exposure), value: adjustments.exposure, store: store
                 )
                 AdjustmentSlider(
-                    title: "对比度",
-                    value: adjustments.contrast,
-                    range: -0.5...0.5,
-                    display: String(format: "%+.0f", adjustments.contrast * 100),
-                    defaultValue: FilmAdjustments().contrast,
-                    set: store.setContrast
+                    // jnl-feature: inspector.develop.contrast
+                    store.control(.contrast), value: adjustments.contrast, store: store
                 )
                 AdjustmentSlider(
-                    title: "高光",
-                    value: adjustments.highlights,
-                    range: -1...1,
-                    display: String(format: "%+.0f", adjustments.highlights * 100),
-                    defaultValue: FilmAdjustments().highlights,
-                    set: store.setHighlights
+                    // jnl-feature: inspector.develop.highlights
+                    store.control(.highlights), value: adjustments.highlights, store: store
                 )
                 AdjustmentSlider(
-                    title: "阴影",
-                    value: adjustments.shadows,
-                    range: -1...1,
-                    display: String(format: "%+.0f", adjustments.shadows * 100),
-                    defaultValue: FilmAdjustments().shadows,
-                    set: store.setShadows
+                    // jnl-feature: inspector.develop.shadows
+                    store.control(.shadows), value: adjustments.shadows, store: store
                 )
                 AdjustmentSlider(
-                    title: "白色色阶",
-                    value: adjustments.whites,
-                    range: -1...1,
-                    display: String(format: "%+.0f", adjustments.whites * 100),
-                    defaultValue: FilmAdjustments().whites,
-                    set: store.setWhites
+                    // jnl-feature: inspector.develop.whites
+                    store.control(.whites), value: adjustments.whites, store: store
                 )
                 AdjustmentSlider(
-                    title: "黑色色阶",
-                    value: adjustments.blacks,
-                    range: -1...1,
-                    display: String(format: "%+.0f", adjustments.blacks * 100),
-                    defaultValue: FilmAdjustments().blacks,
-                    set: store.setBlacks
+                    // jnl-feature: inspector.develop.blacks
+                    store.control(.blacks), value: adjustments.blacks, store: store
                 )
 
                 Text("白平衡")
@@ -1348,27 +1192,23 @@ struct InspectorView: View {
                     .padding(.top, 3)
 
                 AdjustmentSlider(
-                    title: "色温",
-                    value: adjustments.temperature,
-                    range: -2_000...2_000,
-                    display: String(format: "%+.0f", adjustments.temperature),
-                    tint: LinearGradient(colors: [.blue, .white, .orange], startPoint: .leading, endPoint: .trailing),
-                    defaultValue: FilmAdjustments().temperature,
-                    set: store.setTemperature
+                    // jnl-feature: inspector.develop.temperature
+                    store.control(.temperature), value: adjustments.temperature,
+                    tint: LinearGradient(colors: [.blue, .white, .orange], startPoint: .leading, endPoint: .trailing), store: store
                 )
                 AdjustmentSlider(
-                    title: "色调",
-                    value: adjustments.tint,
-                    range: -100...100,
-                    display: String(format: "%+.0f", adjustments.tint),
-                    tint: LinearGradient(colors: [.green, .white, .pink], startPoint: .leading, endPoint: .trailing),
-                    defaultValue: FilmAdjustments().tint,
-                    set: store.setTint
+                    // jnl-feature: inspector.develop.tint
+                    store.control(.tint), value: adjustments.tint,
+                    tint: LinearGradient(colors: [.green, .white, .pink], startPoint: .leading, endPoint: .trailing), store: store
                 )
             }
         }
     }
 
+    // jnl-feature: inspector.color.shadows
+    // jnl-feature: inspector.color.midtones
+    // jnl-feature: inspector.color.highlights
+    // jnl-feature: inspector.color.reset
     private var colorLabSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -1382,7 +1222,7 @@ struct InspectorView: View {
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)
-                .disabled(store.selectedAsset?.adjustments.resolvedColorGrading.isNeutral != false)
+                .disabled(!store.canResetColorGrading)
                 .help("重置三向调色")
                 .accessibilityLabel("重置三向调色")
             }
@@ -1390,7 +1230,7 @@ struct InspectorView: View {
             if let adjustments = store.selectedAsset?.adjustments {
                 let grading = adjustments.resolvedColorGrading
                 HStack(spacing: 8) {
-                    ForEach(TonalRange.allCases) { range in
+                    ForEach(StudioOptions.tonalRanges) { range in
                         TonalColorWheel(
                             title: range.title,
                             adjustment: grading[range],
@@ -1412,34 +1252,28 @@ struct InspectorView: View {
                         set: { store.activeColorGradeRange = $0 }
                     )
                 ) {
-                    ForEach(TonalRange.allCases) { range in
+                    ForEach(StudioOptions.tonalRanges) { range in
                         Text(range.shortTitle).tag(range)
                     }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .controlSize(.small)
-                .accessibilityLabel("三向调色精调范围")
+                // jnl-feature: inspector.color.range
+                .accessibilityLabel(store.control(.gradeRange).title)
 
                 AdjustmentSlider(
-                    title: "色相",
-                    value: grading[store.activeColorGradeRange].hueDegrees,
-                    range: 0...360,
-                    display: String(format: "%.0f°", grading[store.activeColorGradeRange].hueDegrees),
+                    // jnl-feature: inspector.color.hue
+                    store.control(.gradeHue), value: grading[store.activeColorGradeRange].hueDegrees,
                     tint: LinearGradient(
                         colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red],
                         startPoint: .leading,
                         endPoint: .trailing
-                    ),
-                    set: { store.setColorGradeHue($0, range: store.activeColorGradeRange) }
+                    ), store: store
                 )
                 AdjustmentSlider(
-                    title: "强度",
-                    value: grading[store.activeColorGradeRange].amount,
-                    range: 0...1,
-                    display: String(format: "%.0f", grading[store.activeColorGradeRange].amount * 100),
-                    defaultValue: 0,
-                    set: { store.setColorGradeAmount($0, range: store.activeColorGradeRange) }
+                    // jnl-feature: inspector.color.amount
+                    store.control(.gradeAmount), value: grading[store.activeColorGradeRange].amount, store: store
                 )
             }
 
@@ -1449,7 +1283,8 @@ struct InspectorView: View {
             let unavailable = store.selectedColorLookUnavailable
             let lookName = look?.name ?? (unavailable ? "LUT 不可用" : "无 LUT")
             HStack {
-                Text("3D LUT")
+                // jnl-feature: inspector.color.lut
+                Text(store.control(.lut).title)
                     .font(.system(size: 12, weight: .semibold))
                 Spacer()
                 Text(look.map { "\($0.cube.size)³" } ?? (unavailable ? "不可用" : "关闭"))
@@ -1459,7 +1294,7 @@ struct InspectorView: View {
 
             Menu {
                 Button {
-                    store.applyColorLook(nil)
+                    store.perform(.applyLook(nil))
                 } label: {
                     Label(
                         "无 LUT",
@@ -1472,7 +1307,7 @@ struct InspectorView: View {
                 } else {
                     ForEach(store.customColorLooks) { look in
                         Button {
-                            store.applyColorLook(look.id)
+                            store.perform(.applyLook(look.id))
                         } label: {
                             Label(
                                 look.name,
@@ -1507,10 +1342,12 @@ struct InspectorView: View {
                 .jnlGlass(cornerRadius: 9, interactive: true)
             }
             .menuStyle(.borderlessButton)
-            .disabled(store.selectedAsset == nil)
+            // jnl-feature: inspector.color.import
+            .disabled(!store.control(.lut).isEnabled(in: store))
             .accessibilityLabel("3D LUT：\(lookName)")
 
             if unavailable {
+                // jnl-feature: inspector.color.unlink
                 Button("移除当前照片的失效引用") { store.removeUnavailableColorLook() }
                     .controlSize(.small)
                     .disabled(store.selectedSection == .trash)
@@ -1526,6 +1363,7 @@ struct InspectorView: View {
                 .help("导入 2 到 65 网格的 3D Cube LUT")
 
                 Button(role: .destructive) {
+                    // jnl-feature: inspector.color.delete
                     store.deleteActiveColorLookWithConfirmation()
                 } label: {
                     Image(systemName: "trash")
@@ -1545,6 +1383,9 @@ struct InspectorView: View {
         }
     }
 
+    // jnl-feature: inspector.local.sample
+    // jnl-feature: inspector.local.gains
+    // jnl-feature: inspector.local.clear
     private var localCorrectionSection: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
@@ -1567,7 +1408,7 @@ struct InspectorView: View {
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)
-                .disabled(store.selectedAsset?.isConverted != true)
+                .disabled(!store.canSampleConvertedFrame)
                 .help("在大图主体画幅中点选有细节的中性灰或白色区域")
 
                 Button {
@@ -1578,11 +1419,7 @@ struct InspectorView: View {
                 }
                 .buttonStyle(.glassProminent)
                 .controlSize(.small)
-                .disabled(
-                    store.selectedAsset?.isConverted != true || store.isAwaitingRelinkPreview
-                        || (store.selectedAsset?.adjustments.resolvedLocalAdjustments.count ?? 0)
-                            >= RadialLocalAdjustment.maximumCount
-                )
+                .disabled(!store.canPerform(.addMask))
                 .help("添加一个可羽化的椭圆局部蒙版")
             }
 
@@ -1616,12 +1453,8 @@ struct InspectorView: View {
                     .font(.system(size: 11, weight: .medium))
 
                     AdjustmentSlider(
-                        title: "校正强度",
-                        value: correction.strength,
-                        range: 0...1,
-                        display: String(format: "%.0f", correction.strength * 100),
-                        defaultValue: 1,
-                        set: store.setNeutralWhiteBalanceStrength
+                        // jnl-feature: inspector.local.wb
+                        store.control(.neutralStrength), value: correction.strength, store: store
                     )
 
                     Text(
@@ -1645,6 +1478,7 @@ struct InspectorView: View {
                     Image(systemName: "scope")
                     Text("请在中央大图内点选中性区域")
                     Spacer()
+                    // jnl-feature: inspector.local.center
                     Button("用画幅中心") {
                         store.sampleNeutralWhiteBalanceAtApertureCenter()
                     }
@@ -1659,6 +1493,7 @@ struct InspectorView: View {
 
             let entries = store.selectedAsset?.adjustments.resolvedLocalAdjustments ?? []
             if entries.isEmpty,
+               // jnl-feature: inspector.local.add
                store.selectedAsset?.adjustments.neutralWhiteBalance == nil,
                store.spatialEditingMode == .none {
                 VStack(alignment: .leading, spacing: 8) {
@@ -1699,6 +1534,7 @@ struct InspectorView: View {
                                     .lineLimit(1)
                                 Spacer()
                                 Text(String(
+                                    // jnl-feature: inspector.local.select
                                     format: entry.tone.resolvedExposureModel == .linearV1 ? "%+.2f EV" : "旧版 %+.2f",
                                     entry.tone.exposure
                                 ))
@@ -1725,7 +1561,9 @@ struct InspectorView: View {
             if let entry = store.selectedLocalAdjustment {
                 VStack(alignment: .leading, spacing: 7) {
                     HStack {
-                        Toggle("启用当前蒙版", isOn: Binding(
+                        // jnl-feature: inspector.local.enable
+                        // jnl-feature: inspector.local.delete
+                        Toggle(store.control(.maskEnabled).title, isOn: Binding(
                             get: { entry.isEnabled },
                             set: store.setLocalAdjustmentEnabled
                         ))
@@ -1745,94 +1583,57 @@ struct InspectorView: View {
                     Text("蒙版几何")
                         .font(.system(size: 12, weight: .semibold))
                     AdjustmentSlider(
-                        title: "中心 X",
-                        value: entry.mask.center.x,
-                        range: 0...1,
-                        display: String(format: "%.0f", entry.mask.center.x * 100),
-                        set: store.setLocalMaskCenterX
+                        // jnl-feature: inspector.local.x
+                        store.control(.centerX), value: entry.mask.center.x, store: store
                     )
                     AdjustmentSlider(
-                        title: "中心 Y",
-                        value: entry.mask.center.y,
-                        range: 0...1,
-                        display: String(format: "%.0f", entry.mask.center.y * 100),
-                        set: store.setLocalMaskCenterY
+                        // jnl-feature: inspector.local.y
+                        store.control(.centerY), value: entry.mask.center.y, store: store
                     )
                     AdjustmentSlider(
-                        title: "横向半径",
-                        value: entry.mask.radiusX,
-                        range: 0.015...1,
-                        display: String(format: "%.0f", entry.mask.radiusX * 100),
-                        set: store.setLocalMaskRadiusX
+                        // jnl-feature: inspector.local.rx
+                        store.control(.radiusX), value: entry.mask.radiusX, store: store
                     )
                     AdjustmentSlider(
-                        title: "纵向半径",
-                        value: entry.mask.radiusY,
-                        range: 0.015...1,
-                        display: String(format: "%.0f", entry.mask.radiusY * 100),
-                        set: store.setLocalMaskRadiusY
+                        // jnl-feature: inspector.local.ry
+                        store.control(.radiusY), value: entry.mask.radiusY, store: store
                     )
                     AdjustmentSlider(
-                        title: "羽化",
-                        value: entry.mask.feather,
-                        range: 0...1,
-                        display: String(format: "%.0f", entry.mask.feather * 100),
-                        defaultValue: RadialMask().feather,
-                        set: store.setLocalMaskFeather
+                        // jnl-feature: inspector.local.feather
+                        store.control(.maskFeather), value: entry.mask.feather, store: store
                     )
 
                     HStack {
                         Text("蒙版内调整")
                             .font(.system(size: 12, weight: .semibold))
                         Spacer()
+                        // jnl-feature: inspector.local.reset
                         Button("重置", action: store.resetLocalTone)
                             .controlSize(.small)
-                            .disabled(entry.tone == LocalToneAdjustment())
+                            .disabled(!store.canResetLocalTone)
                             .help("恢复默认影调并使用线性曝光，保留蒙版形状和位置")
                     }
-                    let linear = entry.tone.resolvedExposureModel == .linearV1
                     AdjustmentSlider(
-                        title: linear ? "曝光" : "曝光（旧版）",
-                        value: entry.tone.exposure,
-                        range: entry.tone.exposureRange,
-                        display: String(format: linear ? "%+.2f EV" : "%+.2f", entry.tone.exposure),
-                        defaultValue: LocalToneAdjustment().exposure,
-                        onReset: store.resetLocalExposure,
-                        set: store.setLocalExposure
+                        // jnl-feature: inspector.local.exposure
+                        store.control(.localExposure), value: entry.tone.exposure, store: store
                     )
                     AdjustmentSlider(
-                        title: "对比度",
-                        value: entry.tone.contrast,
-                        range: -1...1,
-                        display: String(format: "%+.0f", entry.tone.contrast * 100),
-                        defaultValue: LocalToneAdjustment().contrast,
-                        set: store.setLocalContrast
+                        // jnl-feature: inspector.local.contrast
+                        store.control(.localContrast), value: entry.tone.contrast, store: store
                     )
                     AdjustmentSlider(
-                        title: "饱和度",
-                        value: entry.tone.saturation,
-                        range: -1...1,
-                        display: String(format: "%+.0f", entry.tone.saturation * 100),
-                        defaultValue: LocalToneAdjustment().saturation,
-                        set: store.setLocalSaturation
+                        // jnl-feature: inspector.local.saturation
+                        store.control(.localSaturation), value: entry.tone.saturation, store: store
                     )
                     AdjustmentSlider(
-                        title: "冷暖",
-                        value: entry.tone.temperature,
-                        range: -1...1,
-                        display: String(format: "%+.0f", entry.tone.temperature * 100),
-                        tint: LinearGradient(colors: [.blue, .white, .orange], startPoint: .leading, endPoint: .trailing),
-                        defaultValue: LocalToneAdjustment().temperature,
-                        set: store.setLocalTemperature
+                        // jnl-feature: inspector.local.temperature
+                        store.control(.localTemperature), value: entry.tone.temperature,
+                        tint: LinearGradient(colors: [.blue, .white, .orange], startPoint: .leading, endPoint: .trailing), store: store
                     )
                     AdjustmentSlider(
-                        title: "绿 / 洋红",
-                        value: entry.tone.tint,
-                        range: -1...1,
-                        display: String(format: "%+.0f", entry.tone.tint * 100),
-                        tint: LinearGradient(colors: [.green, .white, .pink], startPoint: .leading, endPoint: .trailing),
-                        defaultValue: LocalToneAdjustment().tint,
-                        set: store.setLocalTint
+                        // jnl-feature: inspector.local.tint
+                        store.control(.localTint), value: entry.tone.tint,
+                        tint: LinearGradient(colors: [.green, .white, .pink], startPoint: .leading, endPoint: .trailing), store: store
                     )
                 }
                 .padding(8)
@@ -1844,6 +1645,9 @@ struct InspectorView: View {
 
     // MARK: - Crop
 
+    // jnl-feature: inspector.frame.crop
+    // jnl-feature: inspector.frame.orientation
+    // jnl-feature: inspector.frame.clear
     private var cropSection: some View {
         let crop = store.selectedAsset?.adjustments.crop
         let isEditing = store.spatialEditingMode == .crop
@@ -1852,16 +1656,17 @@ struct InspectorView: View {
                 Text("裁剪")
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
-                Text(cropSummary)
+                Text(store.cropSummary)
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
                     .foregroundStyle(store.selectedCropIsEffective ? AppTheme.accent : AppTheme.tertiaryLabel)
             }
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
-                ForEach(CropAspectPreset.allCases) { preset in
+                ForEach(StudioOptions.cropRatios) { preset in
                     let isSelected = crop?.aspect == preset
                     Button {
-                        store.setCropAspect(preset)
+                        // jnl-feature: inspector.frame.ratio
+                        store.perform(.cropRatio(preset))
                     } label: {
                         Text(preset.shortTitle)
                             .font(.system(size: 11, weight: .semibold))
@@ -1871,7 +1676,7 @@ struct InspectorView: View {
                     .buttonStyle(.glass)
                     .tint(isSelected ? AppTheme.accent : nil)
                     .controlSize(.small)
-                    .disabled(!store.canEditCrop)
+                    .disabled(!store.control(.ratio).isEnabled(in: store))
                     .help(preset == .original ? "保持画幅原有比例" : preset == .free ? "任意比例" : "裁剪为 \(preset.title)")
                     .accessibilityLabel("裁剪比例 \(preset.title)")
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -1887,7 +1692,7 @@ struct InspectorView: View {
                 }
                 .buttonStyle(.glassProminent)
                 .controlSize(.small)
-                .disabled(!store.canEditCrop && !isEditing)
+                .disabled(!store.canPerform(.crop))
                 .help("在预览上拖动裁剪框（R）")
 
                 Button {
@@ -1898,7 +1703,7 @@ struct InspectorView: View {
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)
-                .disabled(!store.canEditCrop || crop == nil || crop?.aspect == .free || crop?.aspect == .square)
+                .disabled(!store.canToggleCropOrientation)
                 .help("切换横向 / 竖向（X）")
                 .accessibilityLabel("切换裁剪方向")
 
@@ -1910,41 +1715,26 @@ struct InspectorView: View {
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)
-                .disabled(crop == nil)
+                .disabled(!store.canPerform(.resetCrop))
                 .help("清除裁剪")
                 .accessibilityLabel("清除裁剪")
             }
 
-            Text(cropNote)
+            Text(store.cropNote)
                 .font(.system(size: 10.5))
                 .foregroundStyle(AppTheme.tertiaryLabel)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    private var cropSummary: String {
-        guard let crop = store.selectedAsset?.adjustments.crop, store.selectedCropIsEffective else { return "未裁剪" }
-        guard let frame = store.cropFramePixelSize else { return crop.aspect.title }
-        let rect = crop.resolvedRect(frameAspect: store.cropFrameAspect)
-        return "\(crop.aspect.title) · \(Int((Double(frame.width) * rect.width).rounded())) × \(Int((Double(frame.height) * rect.height).rounded()))"
-    }
-
-    private var cropNote: String {
-        guard let asset = store.selectedAsset, asset.isConverted else {
-            return "一键去色罩后即可裁剪；裁剪框位于识别出的画幅内。"
-        }
-        if asset.adjustments.preserveSprockets {
-            return "保留齿孔时，裁去的画面以边框色遮挡、片边与齿孔保留；关闭“保留齿孔”即输出裁剪后的画面。裁剪在拉直与梯形校正之后，导出一致。"
-        }
-        return "裁剪在拉直与梯形校正之后生效，导出与缩略图一致。按 R 进入裁剪，⏎ 完成，X 切换横竖。"
-    }
-
     // MARK: - Dust removal
 
+    // jnl-feature: heal.brush
+    // jnl-feature: heal.detect
+    // jnl-feature: heal.infrared
     private var dustSection: some View {
         @Bindable var store = store
         let spots = store.selectedAsset?.adjustments.resolvedHealSpots ?? []
-        let detectedCount = spots.filter { $0.origin.isDetected }.count
         let isEditing = store.spatialEditingMode == .healSpots
         let hasInfrared = store.metadata.mayHaveInfraredChannel
         return VStack(alignment: .leading, spacing: 9) {
@@ -1968,7 +1758,7 @@ struct InspectorView: View {
                 }
                 .buttonStyle(.glassProminent)
                 .controlSize(.small)
-                .disabled(!store.canEditHealSpots && !isEditing)
+                .disabled(!store.canPerform(.heal))
                 .help("点按灰尘或拖动涂抹划痕（Q）")
 
                 Button {
@@ -1986,28 +1776,25 @@ struct InspectorView: View {
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)
-                .disabled(!store.canEditHealSpots || store.isDetectingDust)
+                .disabled(!store.canPerform(.detectDust))
                 .help(hasInfrared
                     ? "用扫描文件的红外通道定位灰尘与划痕（类似 ICE），逐个修复为可编辑的除尘点"
                     : "在负片上检测明显的灰尘斑点；没有红外通道时较保守，请检查结果")
             }
 
             AdjustmentSlider(
-                title: "画笔大小",
-                value: log(store.healBrushRadius),
-                range: log(0.001)...log(0.08),
-                display: brushSizeDisplay(store.healBrushRadius),
-                defaultValue: log(HealSpot.defaultRadius),
-                set: { store.healBrushRadius = HealSpot.clampedRadius(exp($0)) }
+                // jnl-feature: heal.size
+                store.control(.brushRadius), value: log(store.healBrushRadius), shortSide: store.shortSide, store: store
             )
             .help("新除尘点的大小；除尘时按 [ 或 ] 调整")
 
             HStack {
-                Text("新除尘点")
+                // jnl-feature: heal.mode
+                Text(store.control(.brushMode).title)
                     .font(.system(size: 12))
                     .foregroundStyle(AppTheme.secondaryLabel)
                 Spacer()
-                Picker("新除尘点", selection: $store.healSpotMode) {
+                Picker(store.control(.brushMode).title, selection: $store.healSpotMode) {
                     Text("修复").tag(HealSpotMode.heal)
                     Text("仿制").tag(HealSpotMode.clone)
                 }
@@ -2019,12 +1806,8 @@ struct InspectorView: View {
             .help("修复会匹配周围的明暗与颜色；仿制原样复制取样区域")
 
             AdjustmentSlider(
-                title: "检测灵敏度",
-                value: store.dustDetectionSensitivity,
-                range: 0...1,
-                display: String(format: "%.0f", store.dustDetectionSensitivity * 100),
-                defaultValue: 0.5,
-                set: { store.dustDetectionSensitivity = $0 }
+                // jnl-feature: heal.sensitivity
+                store.control(.dustSensitivity), value: store.dustDetectionSensitivity, store: store
             )
 
             if store.healProposalCount > 0 {
@@ -2037,9 +1820,11 @@ struct InspectorView: View {
                         .foregroundStyle(AppTheme.tertiaryLabel)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 7) {
+                        // jnl-feature: heal.accept
                         Button("应用候选") { store.acceptHealProposals() }
                             .buttonStyle(.glassProminent)
                             .controlSize(.small)
+                        // jnl-feature: heal.discard
                         Button("丢弃候选") { store.discardHealProposals() }
                             .buttonStyle(.glass)
                             .controlSize(.small)
@@ -2056,12 +1841,14 @@ struct InspectorView: View {
 
             if !spots.isEmpty {
                 HStack(spacing: 7) {
+                    // jnl-feature: heal.automatic
                     Button("清除自动检测") {
                         store.removeHealSpots(detectedOnly: true)
                     }
                     .buttonStyle(.glass)
                     .controlSize(.small)
-                    .disabled(detectedCount == 0)
+                    .disabled(store.detectedSpotCount == 0)
+                    // jnl-feature: heal.all
                     Button("清除全部", role: .destructive) {
                         store.removeHealSpots(detectedOnly: false)
                     }
@@ -2077,6 +1864,8 @@ struct InspectorView: View {
         }
     }
 
+    // jnl-feature: heal.delete
+    // jnl-feature: heal.source
     private func selectedHealSpotPanel(_ spot: HealSpot) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
@@ -2101,7 +1890,8 @@ struct InspectorView: View {
                 .accessibilityLabel("删除所选除尘点")
             }
 
-            Toggle("应用此除尘点", isOn: Binding(
+            // jnl-feature: heal.enable
+            Toggle(store.control(.spotEnabled).title, isOn: Binding(
                 get: { spot.isEnabled },
                 set: { store.setSelectedHealSpotEnabled($0) }
             ))
@@ -2109,7 +1899,8 @@ struct InspectorView: View {
             .controlSize(.small)
             .font(.system(size: 11, weight: .medium))
 
-            Picker("方式", selection: Binding(
+            // jnl-feature: heal.method
+            Picker(store.control(.spotMode).title, selection: Binding(
                 get: { spot.mode },
                 set: { store.setSelectedHealSpotMode($0) }
             )) {
@@ -2121,27 +1912,16 @@ struct InspectorView: View {
             .controlSize(.small)
 
             AdjustmentSlider(
-                title: "半径",
-                value: log(spot.radius),
-                range: log(HealSpot.minimumRadius)...log(HealSpot.maximumRadius),
-                display: brushSizeDisplay(spot.radius),
-                set: { store.setSelectedHealSpotRadius(exp($0)) }
+                // jnl-feature: heal.radius
+                store.control(.spotRadius), value: log(spot.radius), shortSide: store.shortSide, store: store
             )
             AdjustmentSlider(
-                title: "羽化",
-                value: spot.feather,
-                range: 0...1,
-                display: String(format: "%.0f", spot.feather * 100),
-                defaultValue: HealSpot.defaultFeather,
-                set: store.setSelectedHealSpotFeather
+                // jnl-feature: heal.feather
+                store.control(.spotFeather), value: spot.feather, store: store
             )
             AdjustmentSlider(
-                title: "不透明度",
-                value: spot.opacity,
-                range: 0...1,
-                display: String(format: "%.0f", spot.opacity * 100),
-                defaultValue: 1,
-                set: store.setSelectedHealSpotOpacity
+                // jnl-feature: heal.opacity
+                store.control(.spotOpacity), value: spot.opacity, store: store
             )
             Button {
                 store.repickSelectedHealSource()
@@ -2157,25 +1937,14 @@ struct InspectorView: View {
         .jnlPanel(cornerRadius: 9)
     }
 
-    /// Brush radius as an approximate pixel size on the full-resolution scan.
-    private func brushSizeDisplay(_ radius: Double) -> String {
-        let shortSide = Double(min(store.metadata.pixelWidth, store.metadata.pixelHeight))
-        guard shortSide > 0 else { return String(format: "%.1f%%", radius * 100) }
-        return "≈ \(max(1, Int((radius * shortSide).rounded()))) px"
-    }
-
+    // jnl-feature: inspector.color.skin
     private var skinProtectionSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("肤色保护")
                 .font(.system(size: 13, weight: .semibold))
             if let adjustments = store.selectedAsset?.adjustments {
                 AdjustmentSlider(
-                    title: "自动肤色保护",
-                    value: adjustments.resolvedSkinProtection,
-                    range: 0...1,
-                    display: String(format: "%.0f", adjustments.resolvedSkinProtection * 100),
-                    defaultValue: 0,
-                    set: store.setSkinProtection
+                    store.control(.skinProtection), value: adjustments.resolvedSkinProtection, store: store
                 )
                 Text("肤色保护只在本机按像素色域判断，不做人脸识别；它保护局部色彩、三向调色和 LUT，不削弱局部曝光与对比度。")
                     .font(.system(size: 10.5))
@@ -2188,11 +1957,12 @@ struct InspectorView: View {
     private var sprocketSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("保留齿孔")
+                // jnl-feature: inspector.frame.sprockets
+                Text(store.control(.sprockets).title)
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Toggle(
-                    "保留齿孔",
+                    store.control(.sprockets).title,
                     isOn: Binding(
                         get: { store.selectedAsset?.adjustments.preserveSprockets ?? true },
                         set: store.setPreserveSprockets
@@ -2209,11 +1979,12 @@ struct InspectorView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack {
-                Text("边框底色")
+                // jnl-feature: inspector.frame.border
+                Text(store.control(.border).title)
                     .font(.system(size: 12))
                     .foregroundStyle(AppTheme.secondaryLabel)
                 Spacer()
-                ForEach(BorderTone.allCases) { tone in
+                ForEach(StudioOptions.borderTones) { tone in
                     Button {
                         store.setBorderTone(tone)
                     } label: {
@@ -2233,25 +2004,6 @@ struct InspectorView: View {
                 }
             }
         }
-    }
-
-    private var sizeDescription: String {
-        guard store.metadata.pixelWidth > 0 else { return "—" }
-        return "\(store.metadata.pixelWidth) × \(store.metadata.pixelHeight) (\(store.metadata.megapixels))"
-    }
-
-    private var selectedSourceMissing: Bool {
-        guard let asset = store.selectedAsset else { return false }
-        return store.isSourceMissing(asset)
-    }
-
-    private var rotationDescription: String {
-        let turns = store.selectedAsset?.adjustments.rotationQuarterTurns ?? 0
-        let degrees = ((turns % 4 + 4) % 4) * 90
-        let flipped = store.selectedAsset?.adjustments.isHorizontallyFlipped == true ? " · 已翻转" : ""
-        let straighten = store.selectedAsset?.adjustments.resolvedStraightenDegrees ?? 0
-        let fine = straighten == 0 ? "" : String(format: " %+.1f°", straighten)
-        return "\(degrees)°\(fine)\(flipped)"
     }
 
     private func geometryButton(
@@ -2291,42 +2043,18 @@ struct InspectorView: View {
         }
     }
 
-    private func analysisHealth(_ analysis: FilmAnalysis) -> String {
-        if analysis.confidence >= 0.55 { return "可靠 \(Int((analysis.confidence * 100).rounded()))%" }
-        if analysis.confidence >= 0.18 { return "可用 \(Int((analysis.confidence * 100).rounded()))%" }
-        return "安全回退"
-    }
-
     private func analysisHealthSymbol(_ analysis: FilmAnalysis) -> String {
-        analysis.confidence >= 0.55 ? "checkmark.circle.fill" : "exclamationmark.circle.fill"
+        store.analysisIsReliable(analysis) ? "checkmark.circle.fill" : "exclamationmark.circle.fill"
     }
 
     private func analysisHealthColor(_ analysis: FilmAnalysis) -> Color {
-        analysis.confidence >= 0.55 ? AppTheme.success : .orange
-    }
-}
-
-private extension TonalRange {
-    var title: String {
-        switch self {
-        case .shadows: "阴影"
-        case .midtones: "中间调"
-        case .highlights: "高光"
-        }
-    }
-
-    var shortTitle: String {
-        switch self {
-        case .shadows: "阴影"
-        case .midtones: "中调"
-        case .highlights: "高光"
-        }
+        store.analysisIsReliable(analysis) ? AppTheme.success : .orange
     }
 }
 
 private struct TonalColorWheel: View {
     @Environment(LibraryStore.self) private var store
-    @GestureState private var drag: DragSession<Void>?
+    @GestureState private var drag: JNLStudio.DragSession<Void>?
     let title: String
     let adjustment: TonalColorAdjustment
     let isSelected: Bool
@@ -2384,15 +2112,7 @@ private struct TonalColorWheel: View {
                             select()
                             let dx = value.location.x - radius
                             let dy = value.location.y - radius
-                            let distance = sqrt(dx * dx + dy * dy)
-                            var degrees = atan2(dy, dx) * 180 / .pi
-                            if degrees < 0 { degrees += 360 }
-                            set(
-                                TonalColorAdjustment(
-                                    hueDegrees: degrees,
-                                    amount: min(1, max(0, distance / max(radius - 5, 1)))
-                                )
-                            )
+                            set(.wheelValue(dx: dx, dy: dy, radius: radius - 5))
                         }
                 )
             }
@@ -2407,14 +2127,14 @@ private struct TonalColorWheel: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title)调色轮")
         .accessibilityValue(
-            "色相 \(Int(adjustment.clamped.hueDegrees.rounded())) 度，强度 \(Int((adjustment.clamped.amount * 100).rounded()))"
+            adjustment.wheelDescription
         )
         .accessibilityAdjustableAction { direction in
-            var updated = adjustment.clamped
+            let updated: TonalColorAdjustment
             switch direction {
-            case .increment: updated.amount = min(1, updated.amount + 0.05)
-            case .decrement: updated.amount = max(0, updated.amount - 0.05)
-            @unknown default: break
+            case .increment: updated = adjustment.steppingAmount(increasing: true)
+            case .decrement: updated = adjustment.steppingAmount(increasing: false)
+            @unknown default: return
             }
             select()
             set(updated)
@@ -2424,18 +2144,17 @@ private struct TonalColorWheel: View {
 }
 
 private struct ApertureInsetSlider: View {
-    let title: String
+    let spec: AdjustmentControlSpec
     let value: Double
-    let upperBound: Double
-    let set: @MainActor @Sendable (Double) -> Void
+    let store: LibraryStore
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(title)
+                Text(spec.title)
                     .foregroundStyle(AppTheme.secondaryLabel)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text(String(format: "%.1f%%", value * 100))
+                Text(spec.format.display(value))
                     .fontDesign(.monospaced)
                     .foregroundStyle(AppTheme.label)
                     .padding(.horizontal, 6)
@@ -2445,8 +2164,8 @@ private struct ApertureInsetSlider: View {
             .font(.system(size: 11))
 
             Slider(
-                value: Binding(get: { value }, set: { set($0) }),
-                in: 0...max(0.001, upperBound)
+                value: Binding(get: { value }, set: { spec.set($0, in: store) }),
+                in: spec.sliderRange
             )
             .tint(AppTheme.accent.opacity(0.78))
             .controlSize(.mini)
@@ -2456,45 +2175,24 @@ private struct ApertureInsetSlider: View {
 }
 
 private struct AdjustmentSlider<S: ShapeStyle>: View {
-    let title: String
+    let spec: AdjustmentControlSpec
     let value: Double
-    let range: ClosedRange<Double>
-    let display: String
-    var tint: S
-    /// Double-clicking the title restores this value, as in other photo apps.
-    var defaultValue: Double?
-    let onReset: (@MainActor @Sendable () -> Void)?
-    let set: @MainActor @Sendable (Double) -> Void
+    let tint: S
+    let shortSide: Int
+    let store: LibraryStore
 
-    init(
-        title: String,
-        value: Double,
-        range: ClosedRange<Double>,
-        display: String,
-        tint: S,
-        defaultValue: Double? = nil,
-        onReset: (@MainActor @Sendable () -> Void)? = nil,
-        set: @escaping @MainActor @Sendable (Double) -> Void
-    ) {
-        self.title = title
+    init(_ spec: AdjustmentControlSpec, value: Double, tint: S, shortSide: Int = 0, store: LibraryStore) {
+        self.spec = spec
         self.value = value
-        self.range = range
-        self.display = display
         self.tint = tint
-        self.defaultValue = defaultValue
-        self.onReset = onReset
-        self.set = set
+        self.shortSide = shortSide
+        self.store = store
     }
 
-    private var isModified: Bool {
-        guard let defaultValue else { return false }
-        return abs(value - defaultValue) > 0.0001
-    }
-
-    private func reset() {
-        if let onReset { onReset() }
-        else if let defaultValue { set(defaultValue) }
-    }
+    private var title: String { spec.title }
+    private var display: String { spec.format.display(value, shortSide: shortSide) }
+    private var isModified: Bool { spec.isModified(value) }
+    private func reset() { spec.reset(in: store) }
 
     var body: some View {
         VStack(spacing: 1) {
@@ -2504,7 +2202,7 @@ private struct AdjustmentSlider<S: ShapeStyle>: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2, perform: reset)
-                    .help(defaultValue == nil ? title : "双击“\(title)”恢复默认值")
+                    .help(!spec.resetsOnDoubleClick ? title : "双击“\(title)”恢复默认值")
                 Text(display)
                     .monospacedDigit()
                     .foregroundStyle(AppTheme.label)
@@ -2517,8 +2215,8 @@ private struct AdjustmentSlider<S: ShapeStyle>: View {
             .frame(maxWidth: .infinity)
 
             Slider(
-                value: Binding(get: { value }, set: { newValue in set(newValue) }),
-                in: range
+                value: Binding(get: { value }, set: { spec.set($0, in: store) }),
+                in: spec.sliderRange
             )
             .tint(tint)
             .controlSize(.small)
@@ -2529,25 +2227,8 @@ private struct AdjustmentSlider<S: ShapeStyle>: View {
 }
 
 private extension AdjustmentSlider where S == Color {
-    init(
-        title: String,
-        value: Double,
-        range: ClosedRange<Double>,
-        display: String,
-        defaultValue: Double? = nil,
-        onReset: (@MainActor @Sendable () -> Void)? = nil,
-        set: @escaping @MainActor @Sendable (Double) -> Void
-    ) {
-        self.init(
-            title: title,
-            value: value,
-            range: range,
-            display: display,
-            tint: Color.accentColor,
-            defaultValue: defaultValue,
-            onReset: onReset,
-            set: set
-        )
+    init(_ spec: AdjustmentControlSpec, value: Double, shortSide: Int = 0, store: LibraryStore) {
+        self.init(spec, value: value, tint: Color.accentColor, shortSide: shortSide, store: store)
     }
 }
 

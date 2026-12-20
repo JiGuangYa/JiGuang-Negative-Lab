@@ -1,3 +1,4 @@
+@testable import JNLStudio
 import AppKit
 import JNLCore
 
@@ -23,7 +24,7 @@ extension JNLPerfBenchmark {
         func request(_ rect: CGRect) {
             store.requestDetailPreview(targetLongEdge: target, visibleRect: rect)
         }
-        func render(_ rect: CGRect) async throws -> (RenderedDetailRegion, Double) {
+        func render(_ rect: CGRect) async throws -> (StudioDetailRegion<StudioImage>, Double) {
             let start = ContinuousClock.now
             request(rect)
             guard let task = store.detailRegionTask else { throw BenchmarkError("没有启动区域任务") }
@@ -104,15 +105,15 @@ extension JNLPerfBenchmark {
             }
         }
         guard let stats, let region = store.detailRegion,
-              let ordinary = preview.cgImage(forProposedRect: nil, context: nil, hints: nil),
-              let base = store.detailPreviewImage?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+              let ordinary = preview.nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let base = store.detailPreviewImage?.nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil)
         else { throw BenchmarkError("无法读取三层预览") }
         measurement.region = stats
         measurement.peak.include(stats.layers)
         measurement.peak.include(stats.overlap)
         try checkPixels(ordinary)
         try checkPixels(base)
-        try checkPixels(region.image)
+        try checkPixels(region.image.cgImage)
 
         // Re-render outside the measurement. A cancelled task must not have replaced the pixels.
         let expected = DetailRegionPlan(visible: across, nativeSize: size, target: target)
@@ -121,7 +122,7 @@ extension JNLPerfBenchmark {
         )
         guard region.rect == reference.rect, region.image.width == reference.image.width,
               region.image.height == reference.image.height,
-              let pixels = region.image.dataProvider?.data, pixels == reference.image.dataProvider?.data else {
+              let pixels = region.image.cgImage.dataProvider?.data, pixels == reference.image.dataProvider?.data else {
             throw BenchmarkError("取消后区域与独立渲染的像素不同")
         }
         return measurement
