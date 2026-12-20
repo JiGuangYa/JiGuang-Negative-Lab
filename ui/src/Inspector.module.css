@@ -1,0 +1,78 @@
+.inspector {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 12px 10px 0;
+  margin: 0 8px 8px 0;
+  gap: 10px;
+  overflow: hidden;
+  font-size: 13px;
+}
+.hist {
+  width: 100%;
+  min-height: 64px;
+  max-height: 98px;
+  background: #101115;
+  border-radius: 8px;
+  border: 1px solid var(--hair);
+}
+.scroll {
+  overflow: auto;
+  min-height: 0;
+  padding: 0 4px 24px;
+}
+.inspector fieldset {
+  padding: 0;
+  margin: 0;
+  border: none;
+  min-width: 0;
+}
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-bottom: 1px solid var(--hair);
+  padding: 14px 0;
+}
+.group h2 {
+  font-size: 14px;
+}
+.group:first-child {
+  padding-top: 6px;
+}
+.group button {
+  font-size: 13px;
+  padding-inline: 8px;
+}
+.group select {
+  max-width: 100%;
+}
+.two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.two button {
+  white-space: normal;
+}
+.group dl {
+  margin: 0;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--hover);
+}
+.group dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  line-height: 24px;
+}
+.group dt {
+  color: var(--dim);
+  flex: none;
+}
+.group dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}

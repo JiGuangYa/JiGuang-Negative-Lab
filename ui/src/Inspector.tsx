@@ -1,0 +1,975 @@
+import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  ArrowCounterclockwise20Regular,
+  ArrowDownload20Regular,
+  ArrowUpload20Regular,
+  Delete20Regular,
+  Edit20Regular,
+  Heart20Filled,
+  Heart20Regular,
+  Add20Regular,
+  FlipHorizontal20Regular,
+  ArrowRotateClockwise20Regular,
+  ArrowRotateCounterclockwise20Regular,
+  DarkTheme20Regular,
+} from '@fluentui/react-icons'
+import { language, t } from './i18n'
+import { ui, useUI, adjust, command, confirmAction, current, currentRoll, get, type Tab } from './store'
+import { Action } from './Action'
+import { execute, can, mark, pick, rollAction, cropFor } from './commands'
+import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge } from './design/Controls'
+import { defaults, ranges, frame, ratios, stocks } from './bridge/generated/spec'
+import type {
+  FilmAsset,
+  ThreeWayColorGrading,
+  CropAspectPreset,
+  HealSpot,
+  NormalizedRect,
+  RadialLocalAdjustment,
+} from './bridge/generated/studio'
+import s from './Inspector.module.css'
+const tabs = ['develop', 'color', 'local', 'frame', 'info']
+export const histogram = new EventTarget()
+let channels: number[][] = []
+export function analyzeHistogram(canvas: HTMLCanvasElement) {
+  const mini = document.createElement('canvas')
+  mini.width = 192
+  mini.height = 128
+  const ctx = mini.getContext('2d')!
+  ctx.drawImage(canvas, 0, 0, 192, 128)
+  const pixels = ctx.getImageData(0, 0, 192, 128).data
+  channels = Array.from({ length: 3 }, () => Array(128).fill(0))
+  for (let i = 0; i < pixels.length; i += 4) for (let c = 0; c < 3; c++) channels[c][pixels[i + c] >> 1]++
+  histogram.dispatchEvent(new Event('draw'))
+}
+function Histogram() {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    function draw() {
+      const ctx = ref.current!.getContext('2d')!
+      ctx.clearRect(0, 0, 512, 136)
+      ctx.strokeStyle = '#fff2'
+      ctx.lineWidth = 1
+      for (let x = 64; x < 512; x += 64) {
+        ctx.beginPath()
+        ctx.moveTo(x, 0)
+        ctx.lineTo(x, 136)
+        ctx.stroke()
+      }
+      ctx.globalCompositeOperation = 'screen'
+      channels.forEach((arr, i) => {
+        ctx.beginPath()
+        ctx.moveTo(0, 136)
+        for (let j = 0; j < arr.length; j++) ctx.lineTo(j * 4, 134 - Math.min(130, Math.sqrt(arr[j]) * 5))
+        ctx.lineTo(512, 136)
+        ctx.closePath()
+        ctx.fillStyle = ['#fb4758ab', '#48e28bb0', '#508bffb0'][i]
+        ctx.fill()
+        ctx.strokeStyle = ['#ff6476', '#66dfa3', '#679afd'][i]
+        ctx.stroke()
+      })
+    }
+    draw()
+    histogram.addEventListener('draw', draw)
+    return () => histogram.removeEventListener('draw', draw)
+  }, [])
+  return (
+    <canvas
+      className={s.hist}
+      data-feature="inspector.histogram"
+      role="img"
+      ref={ref}
+      aria-label={t('inspector.histogram')}
+      width="512"
+      height="136"
+    />
+  )
+}
+function Group({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
+  return (
+    <section className={s.group}>
+      <div className="row">
+        <h2 className="grow">{t(title)}</h2>
+        {extra}
+      </div>
+      {children}
+    </section>
+  )
+}
+export function Inspector() {
+  const a = useUI(current),
+    tab = useUI((s) => s.tab),
+    show = useUI((s) => s.state.preferences.showHistogram),
+    tool = useUI((s) => s.tool),
+    trash = useUI((s) => s.state.selectedSection === 'trash'),
+    multi = useUI((s) => s.state.selectedAssetIDs.length > 1),
+    missing = useUI((s) => s.state.missingOriginals.includes(s.state.selectedAssetID!)),
+    busy = useUI((s) => !!s.state.batch)
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (ref.current) ref.current.scrollTop = 0
+  }, [tab, a?.id])
+  useEffect(() => {
+    if (tool === 'healSpots' || tool === 'crop')
+      ref.current
+        ?.querySelector<HTMLElement>('[data-section="' + tool + '"]')
+        ?.scrollIntoView({ block: 'nearest' })
+  }, [tool])
+  return (
+    <aside className={'pane ' + s.inspector} aria-label={t('shell.inspector')}>
+      {a && show && !missing && <Histogram />}
+      <Tabs
+        label="shell.inspector"
+        options={tabs.map((t) => 'inspector.' + t)}
+        value={'inspector.' + tab}
+        change={(key) => ui({ tab: key.split('.')[1] as Tab, tool: 'none' })}
+      />
+      <div className={s.scroll} ref={ref}>
+        {!a ? (
+          <p>{t('preview.select')}</p>
+        ) : (
+          <>
+            {multi && <p data-feature="inspector.multi">{t('inspector.multi')}</p>}
+            {trash && <p data-feature="inspector.trash">{t('inspector.trash')}</p>}
+            {missing && <Action data-feature="library.relink" />}
+            <fieldset disabled={(busy || missing || trash) && tab !== 'info'}>
+              {tab === 'develop' ? (
+                <Develop a={a} />
+              ) : tab === 'color' ? (
+                <Color a={a} />
+              ) : tab === 'local' ? (
+                <Local a={a} />
+              ) : tab === 'frame' ? (
+                <Frame a={a} />
+              ) : (
+                <Info a={a} />
+              )}
+            </fieldset>
+          </>
+        )}
+      </div>
+    </aside>
+  )
+}
+type Photo = { a: FilmAsset }
+export function Presets() {
+  const presets = useUI((s) => s.state.developmentPresets),
+    active = useUI((s) => s.state.activeDevelopmentPresetID)
+  return (
+    <Pick
+      compact
+      data-feature="preset.choose"
+      options={['', ...presets.map((p) => p.id)]}
+      value={active ?? ''}
+      format={(id) => presets.find((p) => p.id === id)?.name ?? t('choose')}
+      change={(id) => {
+        if (id) void command({ type: 'preset', action: 'apply', id })
+      }}
+    />
+  )
+}
+function Develop({ a }: Photo) {
+  const d = a.adjustments,
+    cal = d.densityCalibration,
+    roll = useUI(currentRoll)!,
+    tool = useUI((s) => s.tool)
+  const preset = useUI((s) =>
+    s.state.developmentPresets.find((p) => p.id === s.state.activeDevelopmentPresetID),
+  )
+  const missing = useUI((s) => !!d.colorLookID && !s.state.colorLooks.some((l) => l.id === d.colorLookID))
+  function tone(k: keyof typeof ranges & keyof typeof d) {
+    return {
+      value: d[k] ?? 0,
+      reset: defaults[k] ?? 0,
+      range: ranges[k],
+      change: (v: number, g?: string) => adjust({ [k]: v }, g),
+    }
+  }
+  const legacy = d.negativeConversionMethod !== 'densityV1'
+  const status = useUI((s) => s.state.density[a.id])
+  const revision = roll.flatFieldProfile?.isEnabled ? roll.flatFieldProfile.renderRevision : undefined
+  const stale =
+    status?.staleReferences ||
+    [cal?.filmBase, cal?.maximumDensity, d.neutralWhiteBalance].some(
+      (ref) => ref && ref.sourceFlatFieldRevision !== revision,
+    )
+  const base = cal?.filmBase && !stale ? 'manual' : status?.filmBaseOrigin
+  const max = cal?.maximumDensity && !stale ? 'manual' : status?.maximumSource
+  return (
+    <div data-feature="inspector.develop">
+      <Group title="conversion" extra={<Badge>{t(a.isConverted ? 'positive' : 'contact.negative')}</Badge>}>
+        <div className={s.two}>
+          <Action
+            primary={!a.isConverted}
+            data-feature="edit.convert"
+            label={t(a.isConverted ? 'reconvert' : 'edit.convert')}
+          />
+          <Pick
+            compact
+            data-feature="inspector.develop.method"
+            value={d.negativeConversionMethod ?? 'adaptiveLegacy'}
+            options={['densityV1', 'adaptiveLegacy'] as const}
+            change={(negativeConversionMethod) => adjust({ negativeConversionMethod })}
+          />
+        </div>
+        {a.isConverted && !legacy && (
+          <>
+            <div className={s.two}>
+              <Action data-feature="inspector.develop.dmin" active={tool === 'densityFilmBase'} />
+              <Action data-feature="inspector.develop.dmax" active={tool === 'densityMaximum'} />
+            </div>
+            {status && (
+              <>
+                <div className="row">
+                  <small
+                    data-feature="inspector.develop.origin"
+                    className={base === 'frameHighlight' ? 'warn' : 'good'}
+                  >
+                    {t('base.' + base)}
+                  </small>
+                  <small
+                    className="end"
+                    data-feature="inspector.develop.range"
+                    title={
+                      'ΔD ' +
+                      Object.values(status.densityRange)
+                        .map((n) => n.toFixed(2))
+                        .join(' / ')
+                    }
+                  >
+                    {t('maximum.' + max)} · ΔD{' '}
+                    {cal?.maximumDensity && !stale
+                      ? Math.log10(
+                          (cal.filmBase?.linearRGB.red ?? 0.78) / cal.maximumDensity.linearRGB.red,
+                        ).toFixed(2)
+                      : status.densityRange.red.toFixed(2)}
+                  </small>
+                </div>
+                {base === 'frameHighlight' && (
+                  <small data-feature="inspector.develop.estimate" className="warn">
+                    {t('inspector.develop.estimate')}
+                  </small>
+                )}
+                {status.legacyFallback && (
+                  <small data-feature="inspector.develop.fallback" className="warn">
+                    {t('inspector.develop.fallback')}
+                  </small>
+                )}
+                {stale && (
+                  <small data-feature="inspector.develop.stale" className="warn">
+                    {t('inspector.develop.stale')}
+                  </small>
+                )}
+              </>
+            )}
+            {(cal?.filmBase || cal?.maximumDensity) && (
+              <div className={s.two}>
+                <B data-feature="inspector.develop.sync" onClick={() => command({ type: 'syncDensity' })} />
+                <B
+                  data-feature="inspector.develop.auto"
+                  onClick={() =>
+                    adjust({ densityCalibration: { ...cal, filmBase: undefined, maximumDensity: undefined } })
+                  }
+                />
+              </div>
+            )}
+            <Action data-feature="inspector.develop.chart" active={tool === 'colorChecker'} />
+            {cal?.colorChart && (
+              <>
+                <small data-feature="inspector.develop.delta">
+                  ΔE {cal.colorChart.uncalibratedMeanDeltaE} → {cal.colorChart.meanDeltaE} · {t('maxDelta')}{' '}
+                  {cal.colorChart.maxDeltaE}
+                </small>
+                <Slider
+                  data-feature="inspector.develop.strength"
+                  value={(cal.crosstalkStrength ?? 1) * 100}
+                  range={[0, 100, 1]}
+                  reset={100}
+                  change={(v, g) => adjust({ densityCalibration: { ...cal, crosstalkStrength: v / 100 } }, g)}
+                />
+                <div className="wrap">
+                  <B data-feature="inspector.develop.apply" onClick={() => command({ type: 'syncChart' })} />
+                  <B
+                    data-feature="inspector.develop.clear"
+                    onClick={() =>
+                      adjust({
+                        densityCalibration: { filmBase: cal.filmBase, maximumDensity: cal.maximumDensity },
+                      })
+                    }
+                  />
+                </div>
+              </>
+            )}
+          </>
+        )}
+      </Group>
+      <Group title="inspector.develop.stock">
+        <Pick
+          compact
+          data-feature="inspector.develop.stock"
+          options={['', ...stocks]}
+          format={(v) => (!v ? t('unknown') : v.startsWith('generic') ? t(v) : v)}
+          value={roll.filmStock}
+          change={(value) => command({ type: 'roll', id: roll.id, action: 'stock', value })}
+        />
+        <B
+          data-feature="inspector.develop.recommend"
+          disabled={!roll.filmStock}
+          onClick={() => command({ type: 'recommend' })}
+        />
+      </Group>
+      <Group title="preset.choose">
+        <Presets />
+        {missing ? (
+          <small data-feature="preset.missing" className="warn">
+            {t('preset.missing')}
+          </small>
+        ) : (
+          preset && <small>{preset.summary}</small>
+        )}
+        <div className="wrap">
+          <Action data-feature="preset.save" icon={<Add20Regular />}>
+            {t('preset.save')}
+          </Action>
+          <Action data-feature="preset.import" icon={<ArrowDownload20Regular />} />
+          <Action data-feature="preset.export" icon={<ArrowUpload20Regular />} />
+          {preset && !preset.isBuiltIn && (
+            <>
+              <Action data-feature="preset.rename" icon={<Edit20Regular />} />
+              <Action data-feature="preset.update" />
+              <Action data-feature="preset.delete" icon={<Delete20Regular />} />
+            </>
+          )}
+        </div>
+      </Group>
+      <Group title="tone" extra={<Action className="ghost" data-feature="edit.reset" />}>
+        <Slider data-feature="inspector.develop.exposure" {...tone('exposure')} />
+        <Slider data-feature="inspector.develop.contrast" {...tone('contrast')} />
+        <Slider data-feature="inspector.develop.highlights" {...tone('highlights')} />
+        <Slider data-feature="inspector.develop.shadows" {...tone('shadows')} />
+        <Slider data-feature="inspector.develop.whites" {...tone('whites')} />
+        <Slider data-feature="inspector.develop.blacks" {...tone('blacks')} />
+      </Group>
+      <Group title="white">
+        <Slider
+          data-feature="inspector.develop.temperature"
+          track="linear-gradient(90deg,#60aaff,#ffc171)"
+          {...tone('temperature')}
+        />
+        <Slider
+          data-feature="inspector.develop.tint"
+          track="linear-gradient(90deg,#6bd5a9,#e97bcc)"
+          {...tone('tint')}
+        />
+      </Group>
+    </div>
+  )
+}
+function Color({ a }: Photo) {
+  const d = a.adjustments,
+    looks = useUI((s) => s.state.colorLooks),
+    [range, setRange] = useState<keyof ThreeWayColorGrading>('shadows')
+  const zero = { amount: 0, hueDegrees: 0 },
+    grading = d.colorGrading ?? { shadows: zero, midtones: zero, highlights: zero }
+  function wheel(name: keyof ThreeWayColorGrading) {
+    return {
+      value: grading[name],
+      active: range === name,
+      select: () => setRange(name),
+      change: (v: typeof zero, g?: string) => adjust({ colorGrading: { ...grading, [name]: v } }, g),
+    }
+  }
+  const look = looks.find((l) => l.id === d.colorLookID)
+  return (
+    <div data-feature="inspector.color">
+      <Group
+        title="grade"
+        extra={
+          <B
+            data-feature="inspector.color.reset"
+            icon={<ArrowCounterclockwise20Regular />}
+            onClick={() => adjust({ colorGrading: undefined })}
+          />
+        }
+      >
+        <div className="row" style={{ gap: 16, padding: '8px 0' }}>
+          <Wheel data-feature="inspector.color.shadows" {...wheel('shadows')} />
+          <Wheel data-feature="inspector.color.midtones" {...wheel('midtones')} />
+          <Wheel data-feature="inspector.color.highlights" {...wheel('highlights')} />
+        </div>
+        <Pick
+          data-feature="inspector.color.range"
+          value={range}
+          options={['shadows', 'midtones', 'highlights'] as const}
+          format={(v) => t('inspector.color.' + v)}
+          change={setRange}
+        />
+        <Slider
+          data-feature="inspector.color.hue"
+          value={grading[range].hueDegrees}
+          range={ranges.hue}
+          track="linear-gradient(90deg,#f66,#fe8,#8d8,#8df,#88f,#f8f,#f66)"
+          change={(v, g) => wheel(range).change({ ...grading[range], hueDegrees: v }, g)}
+        />
+        <Slider
+          data-feature="inspector.color.amount"
+          value={grading[range].amount}
+          change={(v, g) => wheel(range).change({ ...grading[range], amount: v }, g)}
+        />
+      </Group>
+      <Group title="inspector.color.lut" extra={look && <Badge>{look.cube.size}³</Badge>}>
+        <Pick
+          compact
+          data-feature="inspector.color.lut"
+          value={look?.id ?? ''}
+          options={['', ...looks.map((l) => l.id)]}
+          format={(v) => looks.find((l) => l.id === v)?.name ?? t('noLut')}
+          change={(id) => command({ type: 'look', action: 'apply', id: id || undefined })}
+        />
+        {d.colorLookID && !look && (
+          <B data-feature="inspector.color.unlink" onClick={() => adjust({ colorLookID: undefined })} />
+        )}
+        <div className="row">
+          <B
+            data-feature="inspector.color.import"
+            icon={<ArrowDownload20Regular />}
+            onClick={() => pick('cube', (name) => command({ type: 'look', action: 'import', name }))}
+          >
+            {t('inspector.color.import')}
+          </B>
+          <B
+            data-feature="inspector.color.delete"
+            disabled={!look}
+            onClick={() =>
+              confirmAction(
+                t('inspector.color.delete'),
+                () => command({ type: 'look', action: 'delete', id: look?.id }),
+                t('deleteLut'),
+              )
+            }
+          />
+        </div>
+      </Group>
+      <Group title="inspector.color.skin">
+        <Slider
+          data-feature="inspector.color.skin"
+          value={d.skinProtection ?? 0}
+          change={(skinProtection, g) => adjust({ skinProtection }, g)}
+        />
+        <p>{t('skinHint')}</p>
+      </Group>
+    </div>
+  )
+}
+function Local({ a }: Photo) {
+  const d = a.adjustments,
+    w = d.neutralWhiteBalance,
+    masks = d.localAdjustments ?? [],
+    maskID = useUI((s) => s.mask),
+    m = masks.find((m) => m.id === maskID) ?? masks[0],
+    mode = useUI((s) => s.tool)
+  function update(values: Partial<RadialLocalAdjustment>, g?: string) {
+    adjust({ localAdjustments: masks.map((item) => (item === m ? { ...m, ...values } : item)) }, g)
+  }
+  function geometry(key: 'x' | 'y' | 'radiusX' | 'radiusY' | 'feather') {
+    const center = key === 'x' || key === 'y',
+      radius = key.startsWith('radius')
+    return {
+      value: center ? m.mask.center[key] : m.mask[key],
+      reset: center ? 0.5 : key === 'radiusX' ? 0.24 : key === 'radiusY' ? 0.32 : 0.55,
+      range: radius ? ranges.localRadius : ranges.amount,
+      change: (v: number, g?: string) =>
+        update(
+          { mask: { ...m.mask, ...(center ? { center: { ...m.mask.center, [key]: v } } : { [key]: v }) } },
+          g,
+        ),
+    }
+  }
+  function tone(key: 'exposure' | 'contrast' | 'saturation' | 'temperature' | 'tint') {
+    return {
+      value: m.tone[key],
+      range: key === 'exposure' && m.tone.exposureModel === 'linearV1' ? ranges.localEV : ranges.highlights,
+      change: (v: number, g?: string) => update({ tone: { ...m.tone, [key]: v } }, g),
+    }
+  }
+  return (
+    <div data-feature="inspector.local">
+      <Group title="local" extra={mode !== 'none' && <Action data-feature="edit.finish" />}>
+        <div className={s.two}>
+          <Action data-feature="inspector.local.sample" active={mode === 'neutralWhiteBalance'} />
+          <Action data-feature="inspector.local.add" />
+        </div>
+        {!a.isConverted && <small>{t('convertFirst')}</small>}
+        {mode === 'neutralWhiteBalance' && (
+          <B
+            data-feature="inspector.local.center"
+            onClick={() => {
+              void command({ type: 'sample', mode, points: [{ x: 0.5, y: 0.5 }] })
+              ui({ tool: 'none' })
+            }}
+          />
+        )}
+        {w && (
+          <>
+            <small data-feature="inspector.local.gains">
+              X {w.point.x.toFixed(2)} · Y {w.point.y.toFixed(2)} · RGB{' '}
+              {Object.values(w.gains)
+                .map((v) => v.toFixed(2))
+                .join(' / ')}
+            </small>
+            <Slider
+              data-feature="inspector.local.wb"
+              value={w.strength}
+              reset={1}
+              change={(strength, g) => adjust({ neutralWhiteBalance: { ...w, strength } }, g)}
+            />
+            <B
+              data-feature="inspector.local.clear"
+              onClick={() => adjust({ neutralWhiteBalance: undefined })}
+            />
+          </>
+        )}
+        {m && (
+          <>
+            <div className="wrap" data-feature="inspector.local.select">
+              {masks.map((item) => (
+                <B
+                  key={item.id}
+                  active={m === item}
+                  onClick={() => ui({ mask: item.id, tool: 'radialMask' })}
+                >
+                  {item.name}
+                </B>
+              ))}
+            </div>
+            <div className="row">
+              <Check
+                data-feature="inspector.local.enable"
+                value={m.isEnabled}
+                change={(isEnabled) => update({ isEnabled })}
+              />
+              <B
+                data-feature="inspector.local.delete"
+                icon={<Delete20Regular />}
+                onClick={() => {
+                  adjust({ localAdjustments: masks.filter((item) => item !== m) })
+                  ui({ mask: undefined, tool: masks.length > 1 ? 'radialMask' : 'none' })
+                }}
+              />
+            </div>
+            <Slider data-feature="inspector.local.x" {...geometry('x')} />
+            <Slider data-feature="inspector.local.y" {...geometry('y')} />
+            <Slider data-feature="inspector.local.rx" {...geometry('radiusX')} />
+            <Slider data-feature="inspector.local.ry" {...geometry('radiusY')} />
+            <Slider data-feature="inspector.local.feather" {...geometry('feather')} />
+            <hr />
+            <div className="row">
+              <h3 className="grow">{t('maskTone')}</h3>
+              <B
+                data-feature="inspector.local.reset"
+                icon={<ArrowCounterclockwise20Regular />}
+                onClick={() =>
+                  update({
+                    tone: {
+                      exposure: 0,
+                      contrast: 0,
+                      temperature: 0,
+                      tint: 0,
+                      saturation: 0,
+                      exposureModel: 'linearV1',
+                    },
+                  })
+                }
+              />
+            </div>
+            <Slider data-feature="inspector.local.exposure" {...tone('exposure')} />
+            <Slider data-feature="inspector.local.contrast" {...tone('contrast')} />
+            <Slider data-feature="inspector.local.saturation" {...tone('saturation')} />
+            <Slider data-feature="inspector.local.temperature" {...tone('temperature')} />
+            <Slider data-feature="inspector.local.tint" {...tone('tint')} />
+          </>
+        )}
+      </Group>
+      <Dust a={a} />
+    </div>
+  )
+}
+function Dust({ a }: Photo) {
+  const spots = a.adjustments.healSpots ?? [],
+    id = useUI((s) => s.spot),
+    h = spots.find((p) => p.id === id),
+    brush = useUI((s) => s.brush),
+    mode = useUI((s) => s.mode),
+    sensitivity = useUI((s) => s.sensitivity),
+    ir = useUI((s) => s.state.metadata[a.id].mayHaveInfraredChannel),
+    editing = useUI((s) => s.tool === 'healSpots')
+  const update = (v: Partial<HealSpot>, g?: string) =>
+    adjust({ healSpots: spots.map((item) => (item === h ? { ...item, ...v } : item)) }, g)
+  return (
+    <div data-section="healSpots">
+      <Group title="dust" extra={<Badge>{spots.length}</Badge>}>
+        <div className={s.two}>
+          <Action
+            data-feature="heal.brush"
+            active={editing}
+            label={t(editing ? 'edit.finish' : 'heal.brush')}
+          />
+          {ir ? <Action data-feature="heal.infrared" /> : <Action data-feature="heal.detect" />}
+        </div>
+        <Slider
+          data-feature="heal.size"
+          value={brush}
+          logarithmic
+          range={ranges.brush}
+          reset={0.012}
+          change={(brush) => ui({ brush })}
+        />
+        <Pick
+          data-feature="heal.mode"
+          options={['heal', 'clone'] as const}
+          value={mode}
+          change={(mode) => ui({ mode })}
+        />
+        <Slider
+          data-feature="heal.sensitivity"
+          value={sensitivity}
+          reset={0.5}
+          change={(sensitivity) => ui({ sensitivity })}
+        />
+        {spots.some((h) => h.isPendingReview) && (
+          <>
+            <small className="warn">{t('review')}</small>
+            <div className={s.two}>
+              <B
+                data-feature="heal.accept"
+                onClick={() =>
+                  adjust({
+                    healSpots: spots.map((p) =>
+                      p.isPendingReview ? { ...p, isPendingReview: false, isEnabled: true } : p,
+                    ),
+                  })
+                }
+              />
+              <B
+                data-feature="heal.discard"
+                onClick={() => adjust({ healSpots: spots.filter((p) => !p.isPendingReview) })}
+              />
+            </div>
+          </>
+        )}
+        {h && (
+          <>
+            <hr />
+            <div className="row">
+              <Check
+                data-feature="heal.enable"
+                value={h.isEnabled}
+                change={(isEnabled) => update({ isEnabled, isPendingReview: false })}
+              />
+              <Action data-feature="heal.delete" icon={<Delete20Regular />} />
+            </div>
+            <Pick
+              data-feature="heal.method"
+              options={['heal', 'clone'] as const}
+              value={h.mode}
+              change={(mode) => update({ mode })}
+            />
+            <Slider
+              data-feature="heal.radius"
+              logarithmic
+              range={ranges.radius}
+              reset={0.012}
+              value={h.radius}
+              change={(radius, g) => update({ radius }, g)}
+            />
+            <Slider
+              data-feature="heal.feather"
+              value={h.feather}
+              reset={0.35}
+              change={(feather, g) => update({ feather }, g)}
+            />
+            <Slider
+              data-feature="heal.opacity"
+              value={h.opacity}
+              reset={1}
+              change={(opacity, g) => update({ opacity }, g)}
+            />
+            <B
+              data-feature="heal.source"
+              onClick={() =>
+                update({
+                  source: { ...h.points[0], y: h.points[0].y + (h.points[0].y > 0.5 ? -1 : 1) * 0.08 },
+                  isSourceManual: false,
+                })
+              }
+            />
+          </>
+        )}
+        {spots.length > 0 && (
+          <div className={s.two}>
+            <B
+              data-feature="heal.automatic"
+              onClick={() => adjust({ healSpots: spots.filter((p) => p.origin === 'manual') })}
+            />
+            <B data-feature="heal.all" onClick={() => adjust({ healSpots: [] })} />
+          </div>
+        )}
+        <p>{t('healHint')}</p>
+      </Group>
+    </div>
+  )
+}
+export function Ratio({ a }: Photo) {
+  return (
+    <Pick
+      data-feature="inspector.frame.ratio"
+      compact
+      options={Object.keys(ratios) as CropAspectPreset[]}
+      value={a.adjustments.crop?.aspect ?? 'original'}
+      change={(aspect) => {
+        adjust({ crop: cropFor(a, aspect, a.adjustments.crop?.orientation === 'portrait') })
+        ui({ tool: 'crop', compare: false })
+      }}
+    />
+  )
+}
+function Frame({ a }: Photo) {
+  const r = useUI(currentRoll)!,
+    p = r.flatFieldProfile
+  const d = a.adjustments,
+    analysis = a.filmAnalysis,
+    ap = analysis?.manualAperture ?? analysis?.aperture ?? frame,
+    tool = useUI((s) => s.tool),
+    overlay = useUI((s) => s.overlay)
+  function inset(edge: 'left' | 'top' | 'right' | 'bottom') {
+    const { x, y, width: w, height: h } = ap,
+      values = { left: x, right: 1 - x - w, top: 1 - y - h, bottom: y }
+    return {
+      value: values[edge],
+      range: [
+        0,
+        1 - values[({ left: 'right', right: 'left', top: 'bottom', bottom: 'top' } as const)[edge]] - 0.06,
+        0.001,
+      ] as const,
+      reset: edge === 'left' || edge === 'right' ? frame.x : frame.y,
+      change: (v: number, group?: string) => {
+        const rect: NormalizedRect = {
+          ...ap,
+          ...(edge === 'left'
+            ? { x: v, width: w + x - v }
+            : edge === 'right'
+              ? { width: 1 - x - v }
+              : edge === 'bottom'
+                ? { y: v, height: h + y - v }
+                : { height: 1 - y - v }),
+        }
+        void command({ type: 'aperture', rect, group })
+      },
+    }
+  }
+  return (
+    <div data-feature="inspector.frame">
+      <div data-feature="inspector.frame.analysis">
+        <Group
+          title="inspector.frame.analysis"
+          extra={
+            analysis && (
+              <span className="good" data-feature="inspector.frame.confidence">
+                {Math.round(analysis.confidence * 100)}%
+              </span>
+            )
+          }
+        >
+          {analysis && (
+            <small>
+              {t('samples', analysis.filmBaseSampleCount)} · RGB{' '}
+              {Object.values(analysis.filmBase)
+                .map((v) => Math.round(v * 255))
+                .join(' / ')}{' '}
+              · {analysis.low.red.toFixed(3)} – {analysis.high.red.toFixed(3)}
+            </small>
+          )}
+          <div className={s.two}>
+            <Action data-feature="inspector.frame.bounds" active={overlay} />
+            <Action data-feature="inspector.frame.manual" active={tool === 'aperture'} />
+            <Action data-feature="inspector.frame.auto" />
+            <Action data-feature="inspector.frame.reanalyze" />
+          </div>
+          {tool === 'aperture' && (
+            <>
+              <Slider data-feature="inspector.frame.left" {...inset('left')} />
+              <Slider data-feature="inspector.frame.top" {...inset('top')} />
+              <Slider data-feature="inspector.frame.right" {...inset('right')} />
+              <Slider data-feature="inspector.frame.bottom" {...inset('bottom')} />
+            </>
+          )}
+        </Group>
+      </div>
+      <Group
+        title="geometry"
+        extra={
+          <B
+            data-feature="inspector.frame.reset"
+            icon={<ArrowCounterclockwise20Regular />}
+            onClick={() => execute('inspector.frame.reset')}
+          />
+        }
+      >
+        <div className="row">
+          <Action data-feature="preview.hud.rotate-left" icon={<ArrowRotateCounterclockwise20Regular />} />
+          <Action data-feature="preview.hud.rotate-right" icon={<ArrowRotateClockwise20Regular />} />
+          <Action data-feature="preview.hud.flip" icon={<FlipHorizontal20Regular />} />
+          <Action data-feature="preview.compare" icon={<DarkTheme20Regular />} />
+          <Action data-feature="inspector.frame.line" active={tool === 'straightenLine'} />
+        </div>
+        <Slider
+          data-feature="inspector.frame.straighten"
+          value={d.straightenDegrees ?? 0}
+          range={ranges.straightenDegrees}
+          change={(straightenDegrees, g) => adjust({ straightenDegrees }, g)}
+        />
+        <Slider
+          data-feature="inspector.frame.vertical"
+          value={d.keystoneVertical ?? 0}
+          range={ranges.keystoneVertical}
+          change={(keystoneVertical, g) => adjust({ keystoneVertical }, g)}
+        />
+        <Slider
+          data-feature="inspector.frame.horizontal"
+          value={d.keystoneHorizontal ?? 0}
+          range={ranges.keystoneHorizontal}
+          change={(keystoneHorizontal, g) => adjust({ keystoneHorizontal }, g)}
+        />
+        <Action data-feature="inspector.frame.split" />
+      </Group>
+      <div data-section="crop">
+        <Group title="inspector.frame.crop" extra={can('inspector.frame.crop') && <Ratio a={a} />}>
+          <div className="wrap">
+            <Action
+              data-feature="inspector.frame.crop"
+              active={tool === 'crop'}
+              label={t(tool === 'crop' ? 'edit.finish' : 'inspector.frame.crop')}
+            />
+            <Action data-feature="inspector.frame.orientation" />
+            <Action data-feature="inspector.frame.clear" />
+          </div>
+          <Check
+            data-feature="inspector.frame.sprockets"
+            value={d.preserveSprockets}
+            change={(preserveSprockets) => adjust({ preserveSprockets })}
+          />
+          <Pick
+            data-feature="inspector.frame.border"
+            value={d.borderTone}
+            options={['warmWhite', 'charcoal', 'transparent'] as const}
+            change={(borderTone) => adjust({ borderTone })}
+          />
+          <p>{t('cropHint')}</p>
+        </Group>
+      </div>
+      <Group title="flat">
+        {p ? (
+          <>
+            <small data-feature="inspector.frame.profile">
+              {p.sourceFilename} · {p.sourcePixelWidth}×{p.sourcePixelHeight} · {p.gridWidth}×{p.gridHeight} ·{' '}
+              {p.diagnostics.maximumCompensationEV} EV
+            </small>
+            <Check
+              data-feature="inspector.frame.enable"
+              value={p.isEnabled}
+              change={(v) => command({ type: 'roll', id: r.id, action: v ? 'enable' : 'disable' })}
+            />
+            <div className={s.two}>
+              <B
+                data-feature="inspector.frame.replace"
+                onClick={() => rollAction('inspector.frame.replace', r)}
+              />
+              <B
+                data-feature="inspector.frame.remove"
+                onClick={() => rollAction('inspector.frame.remove', r)}
+              />
+            </div>
+          </>
+        ) : (
+          <B data-feature="inspector.frame.flat" onClick={() => rollAction('inspector.frame.flat', r)} />
+        )}
+        <p>{t('flatHint')}</p>
+      </Group>
+    </div>
+  )
+}
+export const date = (seconds: number) =>
+  new Date((seconds + 978307200) * 1000).toLocaleString(language === 'en' ? 'en-GB' : 'zh-CN', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'UTC',
+  })
+function Info({ a }: Photo) {
+  const r = useUI(currentRoll)!,
+    m = useUI((s) => s.state.metadata[a.id])
+  return (
+    <div data-feature="inspector.info">
+      <Group
+        title="inspector.info.metadata"
+        extra={
+          <Action
+            data-feature="inspector.info.favorite"
+            disabled={!can('contact.favorite')}
+            icon={a.isFavorite ? <Heart20Filled /> : <Heart20Regular />}
+            onClick={() => execute('contact.favorite')}
+          />
+        }
+      >
+        <strong className="cut">{a.filename}</strong>
+        {a.sourceAssetID && (
+          <small data-feature="inspector.info.virtual">
+            {t('inspector.info.virtual')} {a.sourceFrameIndex} · {get().assets.get(a.sourceAssetID)?.filename}
+          </small>
+        )}
+        <fieldset disabled={!can('contact.favorite')}>
+          <Rating
+            data-feature="inspector.info.rating"
+            value={a.rating}
+            change={(rating) => mark({ rating })}
+          />
+          <Colors
+            data-feature="inspector.info.label"
+            value={a.colorLabel}
+            change={(colorLabel) => mark({ colorLabel })}
+          />
+        </fieldset>
+        <dl data-feature="inspector.info.metadata">
+          {Object.entries({
+            'library.roll': r.name,
+            'inspector.develop.stock': r.filmStock || t('unknown'),
+            format: a.filename.split('.').pop()?.toUpperCase(),
+            dimensions: m.pixelWidth + ' × ' + m.pixelHeight,
+            body: m.camera,
+            lens: m.lens,
+            focal: m.focalLengthMM ? t('millimeters', m.focalLengthMM) : '—',
+            aperture: m.apertureFNumber ? 'ƒ/' + m.apertureFNumber : '—',
+            ISO: m.isoSpeed ?? '—',
+            captured: a.capturedAt ? date(a.capturedAt) : '—',
+            importDate: date(a.importedAt),
+            geometry:
+              (a.adjustments.rotationQuarterTurns ?? 0) * 90 +
+              '°' +
+              (a.adjustments.isHorizontallyFlipped ? ' · ' + t('preview.hud.flip') : ''),
+          }).map(([k, v]) => (
+            <div key={k}>
+              <dt>{t(k)}</dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+        </dl>
+        <p data-feature="inspector.info.path" style={{ userSelect: 'text' }}>
+          {a.url}
+        </p>
+        <div className="wrap">
+          <Action data-feature="contact.reveal" />
+          <Action data-feature="library.relink" />
+        </div>
+      </Group>
+    </div>
+  )
+}

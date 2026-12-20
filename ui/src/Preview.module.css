@@ -1,0 +1,163 @@
+.stage {
+  background: radial-gradient(ellipse at center, #232428, var(--photo) 82%);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-width: 0;
+  margin: 0 0 8px;
+  border-radius: 0 12px 12px 0;
+  container-type: inline-size;
+}
+.viewport {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+}
+.layer {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform-origin: 0 0;
+  will-change: transform;
+  background: #08090a;
+}
+.layer canvas,
+.overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.overlay {
+  touch-action: none;
+  color: white;
+}
+.empty {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  text-align: center;
+  gap: 16px;
+  width: min(340px, 85%);
+  color: #e6e7ea;
+}
+.empty p {
+  color: #b5bac3;
+}
+.empty svg {
+  font-size: 44px;
+}
+.top,
+.hud,
+.batch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  z-index: 2;
+  position: absolute;
+  max-width: calc(100% - 20px);
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.top {
+  left: 14px;
+  right: 14px;
+  top: 14px;
+  justify-content: flex-start;
+  pointer-events: none;
+}
+.top > span {
+  padding: 6px 12px;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.top > div {
+  pointer-events: auto;
+  padding: 4px 8px;
+  gap: 6px;
+}
+.hud {
+  bottom: 16px;
+  left: 8px;
+  right: 8px;
+  gap: 6px;
+}
+.hud > div,
+.hud > fieldset {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border: 0;
+  margin: 0;
+  min-width: 0;
+}
+.hud button {
+  font-weight: 500;
+  min-width: 0;
+  padding: 2px 5px;
+}
+.hud button:has(svg) {
+  width: 29px;
+}
+.hud button:not(:has(svg)) {
+  padding: 2px 7px;
+}
+.hud button[aria-label*='★'] {
+  width: 20px;
+}
+.hud input[type='range'] {
+  width: 62px;
+}
+.batch {
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 390px;
+  padding: 14px;
+}
+@container (max-width:738px) {
+  .hud .tools {
+    position: absolute;
+    bottom: 48px;
+  }
+  .hud {
+    bottom: 12px;
+  }
+}
+
+@container (max-width:525px) {
+  .hud input {
+    display: none;
+  }
+  .hud button:has(svg) {
+    width: 24px;
+  }
+}
+@container (max-width:420px) {
+  .hud {
+    bottom: 6px;
+  }
+  .hud > fieldset {
+    display: none;
+  }
+  .top {
+    left: 6px;
+    right: 6px;
+  }
+}
+
+.viewport[data-moving='true'] ~ .hud :global(.floating),
+.viewport[data-moving='true'] ~ .top :global(.floating) {
+  backdrop-filter: none;
+  background: var(--overlay);
+}

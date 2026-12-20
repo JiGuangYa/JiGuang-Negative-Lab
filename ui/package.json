@@ -1,0 +1,32 @@
+{
+  "name": "jnl-studio-ui",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.15.1",
+  "scripts": {
+    "dev": "node scripts/localize.mjs && vite",
+    "build": "node scripts/localize.mjs && vite build",
+    "typecheck": "node scripts/localize.mjs && tsc --noEmit",
+    "test": "node scripts/localize.mjs && vitest run",
+    "e2e": "playwright test --grep-invert @screenshots",
+    "screenshots": "playwright test --grep @screenshots"
+  },
+  "dependencies": {
+    "@fluentui/react-icons": "2.0.348",
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.10.2",
+    "@playwright/test": "1.56.1",
+    "@testing-library/react": "16.3.0",
+    "@types/node": "22.15.30",
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "jsdom": "26.1.0",
+    "prettier": "3.6.2",
+    "typescript": "5.9.3",
+    "vite": "6.4.3",
+    "vitest": "3.2.6"
+  }
+}
