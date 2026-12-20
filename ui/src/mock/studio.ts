@@ -1,0 +1,288 @@
+import type {StudioCommand,StudioState,FilmAsset,FilmRoll,ExportJob,FilmAdjustments,PixelRequest} from '../bridge/generated/studio'
+import {defaults,stocks} from '../bridge/generated/spec'
+import {makeLibrary,browse,analysis,makeRoll,now,paste,id,metadata,look,filename,rgb,spot,scene} from './library'
+import type {Transport,Receive} from '../bridge/client'
+import {t} from '../i18n'
+
+type Snapshot=Pick<StudioState,'rolls'|'developmentPresets'|'colorLooks'|'filmStripTemplates'|'selectedAssetIDs'|'selectedAssetID'|'activeDevelopmentPresetID'|'missingOriginals'>
+const snapshot=({rolls,developmentPresets,colorLooks,filmStripTemplates,selectedAssetIDs,selectedAssetID,activeDevelopmentPresetID,missingOriginals}:StudioState):Snapshot=>({rolls,developmentPresets,colorLooks,filmStripTemplates,selectedAssetIDs,selectedAssetID,activeDevelopmentPresetID,missingOriginals})
+export function mock(q:URLSearchParams):Transport{
+ let state:StudioState=browse(makeLibrary(q)),receive:Receive
+ let anchor=state.selectedAssetID,group:string|undefined,worker:Worker|undefined
+ const undo:Snapshot[]=[],redo:Snapshot[]=[]
+ const notice=(message:string)=>receive({v:1,kind:'event',event:'studio.notice',payload:{message}})
+ function publish(next:StudioState,refresh=false){
+  state=refresh?browse(next):next
+  receive({v:1,kind:'event',event:'studio.state',payload:state})
+ }
+ const patch=(p:Partial<StudioState>)=>publish({...state,...p})
+ let failedOnce=false,queueTimer=0
+ function pump(){
+  if(queueTimer||state.queuePaused||state.protection==='locked')return
+  const job=state.exportJobs.find(j=>j.status==='queued')
+  if(!job)return
+  const update=(values:Partial<ExportJob>)=>patch({exportJobs:state.exportJobs.map(j=>j.id===job.id?{...j,...values}:j)})
+  update({status:'running',startedAt:now()})
+  queueTimer=window.setTimeout(()=>{
+   queueTimer=0
+   if(state.exportJobs.find(j=>j.id===job.id)?.status==='running'){
+    const failed=q.has('fail')&&!failedOnce||state.missingOriginals.includes(job.asset.id)
+    if(failed)failedOnce=true
+    update({status:failed?'failed':'completed',finishedAt:now(),failureMessage:failed?t('writeFailed'):undefined})
+   }
+   pump()
+  },q.has('slow')?8000:800)
+ }
+ function batch(rollID?:string){
+  if(state.batch)return
+  const scope=rollID?state.rolls.find(r=>r.id===rollID)?.assets.filter(a=>!a.trashedAt).map(a=>a.id):state.selectedAssetIDs.length>1?state.selectedAssetIDs:state.filteredAssets
+  const ids=new Set(scope),items=state.rolls.flatMap(r=>r.assets).filter(a=>!a.isConverted&&ids.has(a.id))
+  if(!items.length)return notice(t('noWork'))
+  let completed=0,failed=0
+  const tick=()=>{
+   const asset=items[completed]
+   if(!asset||state.batch?.isCancelling){
+    patch({batch:undefined});notice(t('batchDone',completed,failed));return
+   }
+   patch({batch:{kind:'conversion',completed,total:items.length,currentFilename:asset.filename,failed,isCancelling:false}})
+   setTimeout(()=>{
+    if(!state.batch?.isCancelling){
+     if(state.missingOriginals.includes(asset.id)||state.degraded[asset.id])failed++
+     else publish({...state,rolls:state.rolls.map(r=>({...r,assets:r.assets.map(a=>a.id===asset.id?{...a,isConverted:true,isEdited:true,filmAnalysis:analysis()}:a)}))},true)
+     completed++
+    }
+    tick()
+   },300)
+  }
+  tick()
+ }
+ function run(c:StudioCommand){
+  const s={...state}
+  const selected=new Set(s.selectedAssetIDs),focus=s.selectedAssetID
+  const roll=s.rolls.find(r=>r.assets.some(a=>a.id===focus))
+  const a=roll?.assets.find(a=>a.id===focus)
+  let refresh=false,record=true
+  function change(fn:(a:FilmAsset)=>Partial<FilmAsset>,ids=selected){
+   s.rolls=s.rolls.map(r=>r.assets.some(item=>ids.has(item.id))?{...r,assets:r.assets.map(item=>ids.has(item.id)?{...item,...fn(item)}:item)}:r)
+  }
+  function edit(fn:(d:FilmAdjustments)=>Partial<FilmAdjustments>,ids=selected,develop=false){
+   change(item=>({adjustments:{...item.adjustments,...fn(item.adjustments)},isEdited:true,...(develop?{isConverted:true,filmAnalysis:item.filmAnalysis??analysis()}:{})}),ids)
+   s.activeDevelopmentPresetID=undefined
+   refresh=true
+  }
+  function choose(ids:string[],primary=ids.at(-1)){
+   s.selectedAssetIDs=ids;s.selectedAssetID=primary
+   if(primary!==focus)s.activeDevelopmentPresetID=undefined
+  }
+  const current=new Set(focus?[focus]:[])
+  switch(c.type){
+   case 'browse':{
+    const reset=!!c.values.selectedSection
+    const next=browse({...s,...c.values})
+    if(reset||!next.selectedAssetID){
+     anchor=next.filteredAssets[0];next.selectedAssetIDs=anchor?[anchor]:[];next.selectedAssetID=anchor
+     next.activeDevelopmentPresetID=undefined
+    }
+    return publish(next)
+   }
+   case 'select':{
+    if(c.mode==='all')choose(s.filteredAssets,focus??s.filteredAssets[0])
+    else if(!c.id)choose([])
+    else if(c.mode==='range'&&anchor&&s.filteredAssets.includes(anchor)){
+     const x=s.filteredAssets.indexOf(anchor),y=s.filteredAssets.indexOf(c.id)
+     choose(s.filteredAssets.slice(Math.min(x,y),Math.max(x,y)+1),c.id)
+    }else{
+     anchor=c.id
+     if(c.mode==='toggle'){
+      if(selected.has(c.id))selected.delete(c.id);else selected.add(c.id)
+      choose([...selected])
+     }else choose([c.id])
+    }
+    return publish(s)
+   }
+   case 'mark':{
+    change(()=>c.value);refresh=true
+    const next=focus&&s.filteredAssets[s.filteredAssets.indexOf(focus)+1]
+    if(next&&c.advance&&selected.size===1&&s.preferences.autoAdvance)choose([next])
+    break
+   }
+   case 'preferences':return patch({preferences:{...s.preferences,...c.values}})
+   case 'copy':if(a){patch({adjustmentClipboard:{sourceFilename:a.filename,adjustments:a.adjustments,sourceWasConverted:a.isConverted}});notice(t('copied',a.filename))}return
+   case 'paste':{
+    const cb=s.adjustmentClipboard
+    if(cb)edit(d=>paste(d,cb.adjustments,c.groups),selected,cb.sourceWasConverted&&c.groups.some(k=>!['orientation','border','crop','heal'].includes(k)))
+    break
+   }
+   case 'undo':case 'redo':{
+    const [from,to]=c.type==='undo'?[undo,redo]:[redo,undo]
+    const entry=from.pop();if(!entry)return
+    to.push(snapshot(state));Object.assign(s,entry);refresh=true;record=false
+    break
+   }
+   case 'import':{
+    if(!c.paths.length)return
+    const r=makeRoll(t('imported',s.rolls.length+1),0,c.paths.length,c.paths)
+    s.rolls=c.rollID?s.rolls.map(item=>item.id===c.rollID?{...item,assets:[...item.assets,...r.assets]}:item):[r,...s.rolls]
+    s.metadata={...s.metadata,...metadata(r.assets)}
+    s.selectedRollID=c.rollID??r.id;s.selectedSection='roll';s.searchText='';s.libraryFilter={minimumRating:0,developmentState:'any',favoritesOnly:false}
+    choose([r.assets[0].id]);refresh=true;break
+   }
+   case 'convert':case 'reanalyze':change(()=>({isConverted:true,isEdited:true,filmAnalysis:analysis()}),current);refresh=true;break
+   case 'reset':change(()=>({adjustments:defaults,filmAnalysis:undefined,isEdited:false,isConverted:false}));s.activeDevelopmentPresetID=undefined;refresh=true;break
+   case 'adjust':{
+    edit(()=>({...c.values,...Object.fromEntries((c.clear??[]).map(key=>[key,undefined]))}),new Set([c.id]))
+    refresh=!a?.isEdited;break
+   }
+   case 'aperture':change(item=>({filmAnalysis:{...(item.filmAnalysis??analysis()),manualAperture:c.rect}}),current);break
+   case 'rotateLeft':case 'rotateRight':edit(d=>({rotationQuarterTurns:((d.rotationQuarterTurns??0)+(c.type==='rotateRight'?1:3))%4}));break
+   case 'flip':edit(d=>({isHorizontallyFlipped:!d.isHorizontallyFlipped}));break
+   case 'trash':case 'restore':change(()=>({trashedAt:c.type==='trash'?now():undefined}));choose([]);refresh=true;break
+   case 'empty':s.rolls=s.rolls.map(r=>({...r,assets:r.assets.filter(a=>!a.trashedAt)}));refresh=true;break
+   case 'batch':undo.push(snapshot(s));redo.length=0;patch({canUndo:true,canRedo:false});return batch(c.rollID)
+   case 'cancelBatch':if(s.batch)patch({batch:{...s.batch,isCancelling:true}});return
+   case 'roll':{
+    const r=s.rolls.find(item=>item.id===c.id)!
+    const result:FilmRoll={...r}
+    switch(c.action){
+     case 'remove':s.rolls=s.rolls.filter(item=>item.id!==c.id);if(s.selectedRollID===r.id)s.selectedSection='allPhotos';break
+     case 'rename':result.name=c.value!;break
+     case 'camera':case 'ignore':result.rawOrientationPolicy=c.action;break
+     case 'stock':result.filmStock=c.value!;break
+     case 'relink':
+      result.sourceFolder=c.value
+      result.assets=r.assets.map(item=>({...item,url:c.value+'/'+item.filename}))
+      s.missingOriginals=s.missingOriginals.filter(key=>!r.assets.some(item=>item.id===key))
+      notice(t('linked',r.name));break
+     case 'clear':result.flatFieldProfile=undefined;break
+     case 'enable':case 'disable':result.flatFieldProfile={...r.flatFieldProfile!,isEnabled:c.action==='enable'};break
+     case 'flat':result.flatFieldProfile={version:1,id:id(),renderRevision:id(),domain:'linearSRGBPostDecodeV1',decodeClass:'renderedImageLinearV1',sourceFilename:c.value!,sourcePixelWidth:5400,sourcePixelHeight:3600,gridWidth:32,gridHeight:24,log2GainData:'',diagnostics:{centerReference:rgb(.7,.7,.7),maximumCompensationEV:.47,residualTextureEV:.01,validPixelFraction:.99,clippedPixelFraction:0},isEnabled:true,createdAt:now()};break
+    }
+    s.rolls=s.rolls.map(item=>item===r?result:item);refresh=true;break
+   }
+   case 'recommend':{
+    const n=stocks.indexOf(roll!.filmStock)
+    const [temperature,tint,contrast,highlights]=[[220,5,.06,-.18],[120,7,-.02,-.28],[180,8,.01,-.24],[260,5,.09,-.14],[120,3,.13,-.16],[-80,-2,.04,-.17],[-100,-3,.12,-.15],[-420,6,.1,-.22],[0,0,.07,-.2],[0,0,.18,-.12],[0,0,.04,-.18],[0,0,.08,-.18]][n]
+    edit(()=>({temperature,tint,contrast,highlights,saturation:[8,9,11].includes(n)?-1:0}),selected,true);break
+   }
+   case 'sample':{
+    const point=c.points[0],sample={point,linearRGB:rgb(.65+point.x*.15,.36+point.y*.1,.22),sampledAt:now(),sourceAssetID:focus,sourceFlatFieldRevision:roll?.flatFieldProfile?.isEnabled?roll.flatFieldProfile.renderRevision:undefined}
+    if(c.mode==='neutralWhiteBalance')edit(()=>({neutralWhiteBalance:{point,gains:rgb(.95+point.x*.15,1,.96+point.y*.2),strength:1,sampledColor:sample.linearRGB,sampleRadius:.01,sourceFlatFieldRevision:sample.sourceFlatFieldRevision}}),current)
+    else if(c.mode==='colorChecker'){
+     const [p,b,d,e]=c.points
+     if(Math.abs((b.x-p.x)*(e.y-p.y)-(e.x-p.x)*(b.y-p.y))<.01||!d)throw Error(t('invalidChart'))
+     edit(v=>({negativeConversionMethod:'densityV1',densityCalibration:{...v.densityCalibration,crosstalkStrength:1,channelSlope:rgb(1.05,1,.94),crosstalkMatrix:{row0:rgb(1.1,-.1,0),row1:rgb(0,1,0),row2:rgb(-.04,0,1.04)},colorChart:{meanDeltaE:2.4,maxDeltaE:4.2,uncalibratedMeanDeltaE:7.8,fittedAt:now(),sourceAssetID:focus}}}),current)
+    }else edit(v=>({densityCalibration:{...v.densityCalibration,...(c.mode==='densityFilmBase'?{filmBase:sample}:{maximumDensity:{...sample,linearRGB:rgb(.01+point.x*.02,.01,.006)}})}}),current)
+    break
+   }
+   case 'syncChart':case 'syncDensity':{
+    const {filmBase,maximumDensity,...chart}=paste(defaults,a!.adjustments).densityCalibration??{}
+    edit(v=>({negativeConversionMethod:'densityV1',densityCalibration:{...v.densityCalibration,...(c.type==='syncChart'?chart:{filmBase,maximumDensity})}}),new Set(roll!.assets.filter(item=>item.id!==focus&&!item.trashedAt).map(item=>item.id)))
+    notice(t('synced',roll!.name));break
+   }
+   case 'detect':{
+    const ir=s.metadata[focus!].mayHaveInfraredChannel
+    const points=Array.from({length:Math.round(4+c.sensitivity*16)},(_,i):HealSpotResult=>({...spot([{x:.15+((i*31)%71)/100,y:.22+((i*19)%56)/100}],.01,'heal'),origin:ir?'infrared':'automatic',isEnabled:ir,isPendingReview:!ir}))
+    edit(d=>({healSpots:[...(d.healSpots??[]).filter(p=>p.origin==='manual'),...points]}),current);break
+   }
+   case 'preset':{
+    const preset=s.developmentPresets.find(p=>p.id===c.id)
+    if(c.action==='apply'&&preset){edit(d=>paste(d,preset.adjustments),selected,true);s.activeDevelopmentPresetID=c.id}
+    if(c.action==='save'||c.action==='import'){
+     const imported=c.action==='import'
+     const item={version:1,id:id(),name:c.name!,summary:t('custom'),adjustments:imported?{...defaults,contrast:.19}:paste(defaults,a!.adjustments),createdAt:now(),updatedAt:now(),isBuiltIn:false}
+     s.developmentPresets=[...s.developmentPresets,item];if(!imported)s.activeDevelopmentPresetID=item.id
+    }
+    if(c.action==='delete'){s.developmentPresets=s.developmentPresets.filter(p=>p!==preset);s.activeDevelopmentPresetID=undefined}
+    if(c.action==='rename'||c.action==='update')s.developmentPresets=s.developmentPresets.map(p=>p===preset?{...p,updatedAt:now(),name:c.name??p.name,adjustments:c.action==='update'?paste(defaults,a!.adjustments):p.adjustments}:p)
+    if(c.action==='export'&&preset){
+     const link=document.createElement('a');link.download=preset.name+'.json';link.href=URL.createObjectURL(new Blob([JSON.stringify({schemaVersion:1,presets:[preset]})],{type:'application/json'}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),500);return
+    }
+    break
+   }
+   case 'look':{
+    let colorLookID=c.id
+    if(c.action==='import'){const item=look(c.name!);s.colorLooks=[...s.colorLooks,item];colorLookID=item.id}
+    if(c.action==='delete'){
+     s.colorLooks=s.colorLooks.filter(l=>l.id!==c.id)
+     s.developmentPresets=s.developmentPresets.map(p=>p.adjustments.colorLookID===c.id?{...p,adjustments:{...p.adjustments,colorLookID:undefined}}:p)
+     edit(()=>({colorLookID:undefined}),new Set(s.rolls.flatMap(r=>r.assets.filter(a=>a.adjustments.colorLookID===c.id).map(a=>a.id))))
+    }else edit(()=>({colorLookID}))
+    break
+   }
+   case 'template':
+    if(c.layout)s.filmStripTemplates=[...s.filmStripTemplates,{...c.layout,name:c.name!,version:1,id:id(),summary:'',createdAt:now(),updatedAt:now(),isBuiltIn:false}]
+    else s.filmStripTemplates=s.filmStripTemplates.filter(temp=>temp.id!==c.id)
+    break
+   case 'split':{
+    const ids:string[]=[]
+    s.metadata={...s.metadata}
+    s.rolls=s.rolls.map(r=>({...r,assets:r.assets.filter(a=>!c.ids.includes(a.sourceAssetID??'')).flatMap(a=>!c.ids.includes(a.id)?[a]:[a,...c.frames.map(f=>{
+     const key=id();ids.push(key)
+     const m=s.metadata[a.id];s.metadata[key]={...m,pixelWidth:Math.round(m.pixelWidth*f.crop.width),pixelHeight:Math.round(m.pixelHeight*f.crop.height)}
+     return {...a,id:key,filename:a.filename.replace(/(\.[^.]+)$/, '-'+String(f.index).padStart(2,'0')+'$1'),sourceAssetID:a.id,sourceFrameIndex:f.index,sourceCrop:f.crop,adjustments:defaults,filmAnalysis:undefined,isConverted:false,isEdited:false}
+    })])}))
+    s.searchText='';s.libraryFilter={minimumRating:0,favoritesOnly:false,developmentState:'any'};s.selectedSection='allPhotos';choose(ids,ids[0]);refresh=true;break
+   }
+   case 'export':{
+    const jobs:ExportJob[]=[],used=new Set(s.exportJobs.map(j=>j.destinationURL))
+    for(const key of c.ids){
+     const r=s.rolls.find(r=>r.assets.some(a=>a.id===key))!,asset=r.assets.find(a=>a.id===key)!
+     const base=c.folder+'/'+filename(asset,r,jobs.length+1,c.recipe)
+     let url=base,n=2;while(used.has(url))url=base.replace(/(\.[^.]+)$/,'-'+n+++'$1')
+     used.add(url)
+     jobs.push({id:id(),asset,recipe:c.recipe,destinationURL:url,metadata:{title:asset.filename,rating:asset.rating,colorLabel:asset.colorLabel,rollName:r.name,filmStock:r.filmStock},colorLook:s.colorLooks.find(l=>l.id===asset.adjustments.colorLookID),flatFieldProfile:r.flatFieldProfile,status:'queued',createdAt:now(),cancellationRequested:false})
+    }
+    patch({exportRecipe:c.recipe,exportDestinationFolder:c.folder,exportJobs:[...s.exportJobs,...jobs]});pump();return
+   }
+   case 'queue':{
+    const jobs=s.exportJobs.map((j):ExportJob=>{
+     if(c.id&&c.id!==j.id)return j
+     if(c.action==='retry')return {...j,status:'queued',failureMessage:undefined}
+     if(c.action==='cancel'&&['running','queued'].includes(j.status))return {...j,status:'cancelled',finishedAt:now()}
+     return j
+    })
+    patch({queuePaused:s.queuePaused&&c.action!=='resume',exportJobs:c.action==='clear'?jobs.filter(j=>['running','queued'].includes(j.status)):jobs});pump();return
+   }
+   case 'recover':if(c.mode==='new'){undo.length=redo.length=0;return publish(makeLibrary(new URLSearchParams('empty')),true)}
+    return patch({protection:c.mode==='readonly'?'readonly':undefined})
+   case 'dismissWarning':return patch({backupWarning:false})
+   case 'checkUpdates':patch({update:'checking'});setTimeout(()=>patch({update:q.has('current')?'current':q.has('invalid')?'failed':'ready'}),450);return
+   default:{const exhaustive:never=c;throw Error(String(exhaustive))}
+  }
+  const nextGroup='group' in c?c.group:undefined
+  if(record&&(!nextGroup||nextGroup!==group)){undo.push(snapshot(state));redo.length=0;if(undo.length>80)undo.shift()}
+  group=nextGroup
+  publish({...s,canUndo:undo.length>0,canRedo:redo.length>0},refresh)
+ }
+ type HealSpotResult=NonNullable<FilmAdjustments['healSpots']>[number]
+ function render(request:PixelRequest,key:string){
+  if(!worker){
+   worker=new Worker(new URL('./render.ts',import.meta.url),{type:'module'})
+   worker.onmessage=({data})=>receive(data.header,data.buffer)
+   worker.onerror=e=>notice(e.message)
+  }
+  const r=state.rolls.find(r=>r.assets.some(a=>a.id===request.assetID))!,a=r.assets.find(a=>a.id===request.assetID)!
+  const source=r.assets.find(item=>item.id===a.sourceAssetID)??a
+  worker.postMessage({request,key,asset:a,index:scene(source.filename),mono:r.filmStock===stocks[8],flat:r.flatFieldProfile?.isEnabled,look:state.colorLooks.findIndex(l=>l.id===a.adjustments.colorLookID)})
+ }
+ return {start(fn){receive=fn},send(message){
+  if(message.kind==='event'){window.chrome?.webview?.postMessage(message);return}
+  const {id:key,method,params}=message
+  try{
+   let result:unknown
+   switch(method){
+    case 'studio.state':result=state;break
+    case 'studio.command':run(params as StudioCommand);break
+    case 'studio.preview':render(params as PixelRequest,key);break
+    case 'studio.cancel':worker?.postMessage({cancel:(params as {id:string}).id});break
+    case 'host.pick':result=({import:['Scan_001.tif','Scan_002.tif','Scan_007.tif'],folder:['D:/Studio'],flat:['Lightbox.tif'],preset:['Warm Print'],savePreset:['Preset.json'],cube:['Amber 85']} as Record<string,string[]>)[(params as {kind:string}).kind];break
+    case 'host.reveal':notice(t('mockPath',(params as {url:string}).url));break
+    case 'host.restart':patch({version:state.availableVersion,update:'idle'});notice(t('mockRestart'));break
+    case 'host.badge':document.title='JiGuang Negative Lab'+((params as {count:number}).count?' · '+(params as {count:number}).count:'');break
+    case 'host.close':notice(t('mockClose'));break
+    default:{const exhaustive:never=method;throw Error(String(exhaustive))}
+   }
+   receive({v:1,kind:'response',id:key,ok:true,result})
+  }catch(error){receive({v:1,kind:'response',id:key,ok:false,error:{code:'mock',message:String(error)}})}
+ }}
+}

@@ -26,7 +26,7 @@ export function upload(canvas:HTMLCanvasElement,frame:Pixels,data:ArrayBuffer){
  const ctx=canvas.getContext('2d',{colorSpace})
  if(!ctx)throw Error('Canvas unavailable')
  const pixels=format==='rgba8'?new ImageData(new Uint8ClampedArray(bytes.buffer),width,height,{colorSpace}):
-   new ImageData(new Float16Array(bytes.buffer),width,height,{colorSpace,pixelFormat:'rgba-float16'})
+   new (ImageData as unknown as new (pixels:Float16Array,w:number,h:number,options:{colorSpace:string;pixelFormat:string})=>ImageData)(new Float16Array(bytes.buffer),width,height,{colorSpace,pixelFormat:'rgba-float16'})
  ctx.putImageData(pixels,0,0)
 }
 export class Client{

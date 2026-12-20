@@ -56,7 +56,7 @@ export interface StudioState {
  selectedAssetID?:UUID;selectedAssetIDs:UUID[];selectedRollID?:UUID;selectedSection:LibrarySection;searchText:string;libraryFilter:LibraryFilter;sortOrder:AssetSortOrder
  filteredAssets:UUID[];counts:Record<string,number>;preferences:Preferences
  developmentPresets:DevelopmentPreset[];filmStripTemplates:FilmStripTemplate[];colorLooks:ColorLook[];activeDevelopmentPresetID?:UUID
- canUndo:boolean;canRedo:boolean;adjustmentClipboard?:{sourceFilename:string;adjustments:FilmAdjustments}
+ canUndo:boolean;canRedo:boolean;adjustmentClipboard?:{sourceFilename:string;sourceWasConverted:boolean;adjustments:FilmAdjustments}
  exportRecipe:ExportRecipe;exportDestinationFolder:string;exportJobs:ExportJob[];queuePaused:boolean;batch?:BatchOperationState
  libraryFolderURL:string;backupDate?:number;protection?:'locked'|'damaged'|'readonly'|'saveFailed';backupWarning:boolean
  update:'idle'|'checking'|'ready'|'failed'|'current';version:string;availableVersion:string
