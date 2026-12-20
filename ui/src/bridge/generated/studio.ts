@@ -332,6 +332,8 @@ export interface StudioState {
   protection?: Protection
   backupWarning: boolean
   update: UpdateStatus
+  updateFailure?: string
+  restartBlocked?: boolean
   version: string
   availableVersion: string
   enabledCommands?: string[]
@@ -665,6 +667,7 @@ export type StudioCommand =
   | ({ type: "flip" })
   | ({ type: "dismissWarning" })
   | ({ type: "checkUpdates" })
+  | ({ type: "restartUpdate" })
   | ({ type: "paste" } & PasteCommand)
   | ({ type: "sample" } & SampleCommand)
   | ({ type: "detect" } & DetectCommand)

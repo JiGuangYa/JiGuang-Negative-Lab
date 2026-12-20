@@ -75,7 +75,10 @@ extension StudioBridge {
             exportJobs: s.exportJobs.map(JobSummary.init), queuePaused: s.isExportQueuePausedForSave,
             batch: s.isBatchRunning ? s.batchState : nil, libraryFolderURL: s.libraryFolderURL,
             backupDate: s.libraryRecoveryInfo?.backupDate, protection: protection,
-            backupWarning: s.backupStatus.warning != nil, update: update, version: hello.version, availableVersion: "",
-            enabledCommands: s.commands.filter { s.canPerform($0) }.map(\.id))
+            backupWarning: s.backupStatus.warning != nil,
+            update: updater?.readyUpdate == nil || update == .checking ? update : .ready,
+            updateFailure: updateFailure, restartBlocked: s.blocksUpdateRestart,
+            version: hello.version, availableVersion: updater?.readyUpdate?.manifest.version ?? "",
+            enabledCommands: s.commands.filter { s.canPerform($0, updatesEnabled: updater?.canCheck == true) }.map(\.id))
     }
 }

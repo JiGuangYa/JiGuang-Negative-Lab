@@ -89,7 +89,7 @@ test_args=(
   test
   --package-path "$package_under_test"
   --scratch-path "$portable_scratch"
-  --filter 'JNL(Core|Studio)Tests'
+  --filter 'JNL(Core|Studio|StudioBridge)Tests'
   "${swiftpm_platform_args[@]}"
 )
 

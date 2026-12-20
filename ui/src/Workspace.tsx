@@ -185,9 +185,9 @@ function Notices() {
   const state = useUI((s) => s.state),
     [hidden, hide] = useState(false)
   useEffect(() => {
-    if (state.update === 'checking') hide(false)
-  }, [state.update])
-  const busy = !!state.batch || activeJobs()
+    if (state.update !== 'idle') hide(false)
+  }, [state.update, state.availableVersion])
+  const busy = state.restartBlocked ?? (!!state.batch || activeJobs())
   return (
     <>
       {state.protection && (
@@ -220,7 +220,7 @@ function Notices() {
             </>
           ) : state.update === 'failed' ? (
             <span className="danger" data-feature="update.failed">
-              {t('update.invalidSignature')}
+              {state.updateFailure ?? t('update.invalidSignature')}
             </span>
           ) : state.update === 'current' ? (
             <span data-feature="update.current">{t('update.upToDateTitle')}</span>

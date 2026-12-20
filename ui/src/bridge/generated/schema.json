@@ -1428,6 +1428,17 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "restartUpdate"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "paste"
             },
             "groups": {
@@ -1943,6 +1954,12 @@
         },
         "update": {
           "$ref": "#/$defs/UpdateStatus"
+        },
+        "updateFailure": {
+          "type": "string"
+        },
+        "restartBlocked": {
+          "type": "boolean"
         },
         "version": {
           "type": "string"

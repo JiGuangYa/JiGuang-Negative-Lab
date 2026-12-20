@@ -85,6 +85,34 @@ struct BridgeTests {
         #expect(session.bridge.store.selectedRoll?.name == "Night")
     }
 
+    @Test func invalidDetailDoesNotConsumeRevision() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load().uuidString
+        var params: [String: Any] = ["assetID": id, "purpose": "detail", "revision": 7,
+                                     "maxDimension": 96, "original": false]
+        params["region"] = ["x": -0.2, "y": 0, "width": 1, "height": 1]
+        let invalid = try await session.send("preview", params)
+        #expect((invalid?["error"] as? [String: Any])?["code"] as? String == "invalid_params")
+        params["region"] = ["x": 0.25, "y": 0.25, "width": 0.5, "height": 0.5]
+        try await session.send("preview", params)
+        for _ in 0..<200 where session.frames.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(session.frames == [7])
+        let stale = try await session.send("preview", params)
+        #expect(stale?["ok"] as? Bool == false)
+    }
+
+    @Test func noUpdaterDisablesChecks() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        try await session.send("state")
+        #expect(session.bridge.snapshot().enabledCommands?.contains("checkUpdates") == false)
+        for command in ["checkUpdates", "restartUpdate"] {
+            let result = try await session.send("command", ["type": command])
+            #expect((result?["error"] as? [String: Any])?["code"] as? String == "not_available")
+        }
+    }
+
     @Test func latestWinsAndCoalescedUndo() async throws {
         let session = try Session()
         defer { session.cleanup() }

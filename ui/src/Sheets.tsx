@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { B, Check, Slider, Pick, Sheet, Tabs, Badge } from './design/Controls'
 import { t } from './i18n'
-import { sheet, client, command, useUI, get, ui, fail, confirmAction, current } from './store'
+import { sheet, command, useUI, get, ui, confirmAction, current } from './store'
 import { standard, groups, recipe, sizes, ranges, formats, spaces, depths, tokens } from './bridge/generated/spec'
 import { execute, allCommands, can, keyTitle, shortcuts, pick, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
@@ -486,7 +486,7 @@ function Recover() {
   )
 }
 function Restart() {
-  const busy = useUI((s) => !!s.state.batch || activeJobs())
+  const busy = useUI((s) => s.state.restartBlocked ?? (!!s.state.batch || activeJobs()))
   return (
     <Sheet
       title={t('update.restart')}
@@ -499,7 +499,7 @@ function Restart() {
             disabled={busy}
             label={t('update.restart')}
             onClick={() => {
-              void client.invoke('host.restart', {}).catch(fail)
+              void command({ type: 'restartUpdate' })
               close()
             }}
           />

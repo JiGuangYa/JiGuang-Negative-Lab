@@ -63,14 +63,29 @@ extension StudioBridge {
         case .flip: try run(.flip)
         case .dismissWarning: s.backupStatus.warning = nil
         case .checkUpdates:
-            guard let checkUpdates else {
-                throw StudioError(code: "not_available", message: "No update provider is installed in this build.")
-            }
+            guard let updater, updater.canCheck else { throw StudioError.unavailable }
             update = .checking
+            updateFailure = nil
             invalidate()
             defer { invalidate() }
-            do { update = try await checkUpdates() }
-            catch { update = .failed; throw error }
+            do {
+                try await updater.checkWithoutDialogs()
+                update = updater.readyUpdate == nil ? .current : .idle
+            } catch {
+                update = .failed
+                updateFailure = error.localizedDescription
+                throw error
+            }
+        case .restartUpdate:
+            guard let updater, updater.readyUpdate != nil else { throw StudioError.unavailable }
+            guard !s.blocksUpdateRestart else {
+                throw StudioError(code: "busy", message: L10n.string(.updateRestartBusy))
+            }
+            if let prompt = s.terminationPrompt() {
+                throw StudioError(code: "save_failed", message: prompt.message)
+            }
+            platform.defaults.synchronize()
+            try updater.restartAfterConfirmation()
         case .paste:
             let keys = try read(PasteCommand.self).groups
             let groups = pasteOptions.filter { keys.contains($0.0) }.reduce(AdjustmentSyncGroups()) { $0.union($1.1) }

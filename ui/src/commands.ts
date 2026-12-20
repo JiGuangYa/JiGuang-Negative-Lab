@@ -53,6 +53,7 @@ const features: Record<string, string> = {
   level: 'inspector.frame.line',
   shortcuts: 'shell.help',
   settings: 'shell.settings',
+  checkUpdates: 'update.check',
   undo: 'edit.undo',
   redo: 'edit.redo',
   previous: 'preview.hud.previous',

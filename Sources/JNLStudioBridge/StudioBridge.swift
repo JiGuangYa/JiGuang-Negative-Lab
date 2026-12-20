@@ -48,7 +48,8 @@ package final class StudioBridge {
     var stripRevision = 0
     var saveFailed = false
     var update: UpdateStatus = .idle
-    var checkUpdates: (() async throws -> UpdateStatus)?
+    let updater: UpdateController?
+    var updateFailure: String?
     private let post: (Data) -> Void
     private let sendPixels: (PixelRequest, RenderedPixels) throws -> Void
     private var frames: [String: (UUID, Int, Task<Void, Never>)] = [:]
@@ -61,8 +62,9 @@ package final class StudioBridge {
     private let encoder = JSONEncoder()
 
     package init(platform: WebPlatform, version: String, runtime: String = "", sharedBuffers: Bool = false,
-                 makeEngine: () -> any StudioImageEngine, post: @escaping (Data) -> Void,
+                 updater: UpdateController? = nil, makeEngine: () -> any StudioImageEngine, post: @escaping (Data) -> Void,
                  pixels: @escaping (PixelRequest, RenderedPixels) throws -> Void) {
+        self.updater = updater
         self.platform = platform
         self.post = post
         sendPixels = pixels
@@ -71,6 +73,7 @@ package final class StudioBridge {
                       build: parts.count > 3 ? Int(parts.last!) ?? 0 : 0, bridgeVersion: bridgeVersion,
                       webView2: runtime, capabilities: .init(studio: true, sharedBuffers: sharedBuffers, pixelURL: !runtime.isEmpty))
         store = LibraryStore(platform: platform, makeEngine: makeEngine)
+        updater?.isBusy = { [weak store] in store?.blocksUpdateRestart ?? true }
         store.undoManager = history
         store.thumbnailsOnDemand = true
         store.previewDebounce = .milliseconds(65)
@@ -190,8 +193,10 @@ package final class StudioBridge {
                     let result = await withCheckedContinuation { continuation in
                         platform.prompt(prompt) { continuation.resume(returning: $0 != nil) }
                     }
+                    if result, session == generation { updater?.installReadyUpdateOnQuit() }
                     return try reply(result)
                 }
+                updater?.installReadyUpdateOnQuit()
                 return try reply(true)
             case .cancel:
                 let target = try params(Cancel.self).id
@@ -201,8 +206,13 @@ package final class StudioBridge {
                 try await execute(params(CommandHeader.self).type, data: data)
             case .preview:
                 let p = try params(PixelRequest.self)
-                guard p.revision > (newest[p.purpose] ?? -1), (1...65536).contains(p.maxDimension),
+                guard subscribed, p.revision > (newest[p.purpose] ?? -1), (1...65536).contains(p.maxDimension),
                       (1...120).contains(p.purpose.count) else { throw StudioError.invalid }
+                // Reject malformed requests before superseding a valid frame.
+                if let r = p.region {
+                    guard r.x >= 0, r.y >= 0, r.width > 0, r.height > 0,
+                          r.x + r.width <= 1, r.y + r.height <= 1 else { throw StudioError.invalid }
+                }
                 newest[p.purpose] = p.revision
                 frames[p.purpose]?.2.cancel()
                 let frame = Task { [weak self] in
@@ -271,7 +281,6 @@ package final class StudioBridge {
             return try await engine.interactive(asset, flat, look, reference)
         }
         if let region = p.region {
-            guard region.width > 0, region.height > 0 else { throw StudioError.invalid }
             let rect = CGRect(origin: .init(x: CGFloat(region.x), y: CGFloat(1 - region.y - region.height)),
                               size: .init(width: CGFloat(region.width), height: CGFloat(region.height)))
             let tile = try await store.detailPipeline.detailRegion(for: asset, colorLook: look, flatFieldProfile: flat,

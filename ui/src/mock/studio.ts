@@ -754,6 +754,9 @@ export function mock(q: URLSearchParams): Transport {
         return patch({ protection: c.mode === 'readonly' ? 'readonly' : undefined })
       case 'dismissWarning':
         return patch({ backupWarning: false })
+      case 'restartUpdate':
+        patch({ version: state.availableVersion, update: 'idle' })
+        return notice(t('mockRestart'))
       case 'checkUpdates':
         patch({ update: 'checking' })
         setTimeout(
@@ -867,10 +870,6 @@ export function mock(q: URLSearchParams): Transport {
             break
           case 'host.reveal':
             notice(t('mockPath', (params as { url: string }).url))
-            break
-          case 'host.restart':
-            patch({ version: state.availableVersion, update: 'idle' })
-            notice(t('mockRestart'))
             break
           case 'host.badge':
             document.title =

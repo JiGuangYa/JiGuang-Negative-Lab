@@ -229,6 +229,8 @@ struct StudioState: Codable {
     let protection: Protection?
     let backupWarning: Bool
     let update: UpdateStatus
+    let updateFailure: String?
+    let restartBlocked: Bool?
     let version: String
     let availableVersion: String
     let enabledCommands: [String]?
@@ -237,7 +239,7 @@ struct StudioState: Codable {
 enum CommandName: String, Codable {
     case select, browse, mark, adjust, aperture, convert, reanalyze, reset, undo, redo
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
-    case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, paste, sample
+    case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, restartUpdate, paste, sample
     case detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip
 }
