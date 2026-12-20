@@ -72,7 +72,10 @@ buttons and resize strip. The host gives
 [DwmDefWindowProc](https://learn.microsoft.com/windows/win32/api/dwmapi/nf-dwmapi-dwmdefwindowproc)
 first refusal and checks that DWM reports HTMAXBUTTON before enabling the
 overlay. If the session has no native hit target it restores standard chrome.
-This leaves the native system menu and maximize hover for Snap Layouts intact.
+This retains the native system menu and the maximize hit target for
+[Snap Layouts](https://learn.microsoft.com/windows/apps/desktop/modernize/ui/apply-snap-layout-menu).
+The workspace requires 960 CSS pixels across. Its 980-DIP minimum outer
+width excludes narrower snap zones.
 The injected style reserves the button inset on the header row containing
 the stable `shell.menu` feature marker or an explicit `data-jnl-titlebar`.
 On recent runtimes

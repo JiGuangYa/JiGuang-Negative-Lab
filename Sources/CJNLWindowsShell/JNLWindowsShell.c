@@ -115,7 +115,21 @@ static void show_window(void) {
         if (RegGetValueW(HKEY_CURRENT_USER, SETTINGS, L"Display", RRF_RT_REG_SZ, NULL,
                          device, &size) == ERROR_SUCCESS)
             EnumDisplayMonitors(NULL, NULL, restore_monitor, (LPARAM)device);
-        if (!IsWindowVisible(shell.hwnd)) ShowWindow(shell.hwnd, SW_SHOWNORMAL);
+        if (!IsWindowVisible(shell.hwnd)) {
+            // Fit the initial rectangle to the working area, including on
+            // smaller laptops where the default 1440 x 920 would hide controls.
+            MONITORINFO info = {sizeof(info)};
+            if (GetMonitorInfoW(MonitorFromWindow(shell.hwnd, MONITOR_DEFAULTTONEAREST), &info)) {
+                RECT r = info.rcWork;
+                int width = r.right - r.left, height = r.bottom - r.top;
+                UINT dpi = GetDpiForWindow(shell.hwnd);
+                int w = min(width, MulDiv(1440, dpi, 96));
+                int h = min(height, MulDiv(920, dpi, 96));
+                SetWindowPos(shell.hwnd, NULL, r.left + (width-w)/2, r.top + (height-h)/2,
+                             w, h, SWP_NOACTIVATE | SWP_NOZORDER);
+            }
+            ShowWindow(shell.hwnd, SW_SHOWNORMAL);
+        }
     }
     UpdateWindow(shell.hwnd);
 }

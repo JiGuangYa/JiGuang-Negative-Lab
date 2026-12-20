@@ -346,11 +346,13 @@ static HRESULT configure(void) {
     CHECK(web->lpVtbl->add_WebResourceRequested(web, &resource, &token));
     resize_browser();
     // Use File objects, never paths supplied as text by a drag source.
+    // Let the UI receive the DOM event too, so it can dismiss its drop
+    // indicator. Only the native host imports files in WebView2.
     LPCWSTR hooks =
         L"if (window === top && location.origin === 'https://app.jnl.local') {"
         L" addEventListener('dragover', e => {if(e.dataTransfer.types.includes('Files')) e.preventDefault()}, true);"
         L" addEventListener('drop', e => {const files=Array.from(e.dataTransfer.files);"
-        L" if(files.length){e.preventDefault();e.stopImmediatePropagation();"
+        L" if(files.length){e.preventDefault();"
         L" chrome.webview.postMessageWithAdditionalObjects({v:1,kind:'event',event:'ui.drop',payload:{}},files)}}"
         L" ,true);}";
     WCHAR script[4096];
