@@ -71,6 +71,9 @@ actor TestEngine: StudioImageEngine {
         }
         var analysis = FilmAnalysis.fallback
         analysis.aperture = NormalizedRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8)
+        // A new analysis must keep the user's aperture override even when
+        // density statistics need refreshing for a different roll reference.
+        analysis.manualAperture = asset.filmAnalysis?.manualAperture
         analysis.densityStatistics = DensityStatistics(
             filmBaseLinear: RGBValue(red: 0.35, green: 0.2, blue: 0.12),
             maximumDensityLinear: RGBValue(red: 0.02, green: 0.012, blue: 0.008),
