@@ -1,7 +1,58 @@
 #define LIBRAW_NODLL
 #include <libraw/libraw.h>
 #include "Scan.h"
+#include <math.h>
+#include <string.h>
 #include <time.h>
+
+// Residual linear camera profiles relative to LibRaw's as-shot transforms.
+// Measured in extended linear sRGB against the unboosted Apple decoder
+// (Tests/WindowsServices/raw.json). These are fixed per sensor, never a
+// scene-dependent auto-level or tone curve. DNGs carry
+// their own matrices and black level, including when converted from CR2.
+typedef struct {
+    const char *make, *model;
+    float matrix[3][3], black[3];
+} CameraProfile;
+
+static const CameraProfile profiles[] = {
+    {"Canon", "EOS 6D", {{1.091f,-.028f,-.029f},{.001f,1.060f,-.029f},{.005f,.025f,.997f}},
+        {.00349f,.00340f,.00329f}},
+    {"Canon", "EOS 5D", {{1.084f,-.056f,.003f},{-.048f,1.126f,-.047f},{-.009f,-.036f,1.072f}},
+        {.00429f,.00362f,.00376f}},
+    {"Nikon", "D7000", {{.996f,.036f,-.064f},{.029f,.858f,.081f},{.015f,.060f,.892f}},
+        {.00323f,.00319f,.00323f}},
+    {"Sony", "ILCE-6000", {{1.233f,-.107f,-.013f},{-.051f,1.144f,.016f},{.021f,-.055f,1.145f}},
+        {.00357f,.00349f,.00364f}}
+};
+
+// A matrix alone exaggerates saturated blues (negative red) and yellows
+// in these early Canon profiles. Compress chroma only in the two affected
+// hue sectors, leaving the neutral axis, WB and midtone scale unchanged.
+// The measured white limit models CIRAW's zero extended dynamic range.
+// This is specific to these sensors. Do not clamp arbitrary camera data.
+static void canon_gamut(float *p) {
+    float r = p[0], g = p[1], b = p[2];
+    if (b > g && b > r && b > 0) {
+        float d = b - fmaxf(0, r);
+        float w = fminf(1, fmaxf(0, .90f - 2*r/b)) * fminf(1, 4*(b-g)/b);
+        float c = w*d*d / (d + 1.02f);
+        float hue = fminf(1, fmaxf(0, g/b));
+        p[0] += c * fminf(.45f, fmaxf(0, 2*hue - .09f)) * fminf(1, .37f/fmaxf(.01f, hue));
+        p[1] -= c * (hue - .27f) * .9f;
+        p[2] -= c * (1.25f - .9f*hue);
+    }
+    if (r > g && g > b && g > 0) {
+        float w = fminf(1, fmaxf(0, 3*(g/r - .28f))) * fminf(1, fmaxf(0, 1 - 6*b/g));
+        p[1] += .06f * g*w;
+        p[2] -= .009f * g*w;
+    }
+    float peak = fmaxf(r, fmaxf(g, b));
+    if (peak > 1.025f) {
+        float excess = peak - 1.025f;
+        for (int j = 0; j < 3; ++j) p[j] = fminf(1.025f, p[j] - excess*(j == 0 ? .085f : .24f));
+    }
+}
 
 // dcraw flip bits encode transpose, vertical flip, horizontal flip.
 static const unsigned exif[] = {1, 2, 4, 3, 5, 8, 6, 7};
@@ -22,11 +73,11 @@ int32_t jnl_raw_open(const uint16_t *path, uint32_t limit, JNLScan *s) {
     s->nativeHeight = raw->sizes.height;
     // Use the active photo, excluding the demosaic guard pixels that
     // dcraw retains. Older NEFs omit DefaultCropSize. The D7000's 4948
-    // by 3280 readout has a centered 4928 by 3264 recording area.
+    // by 3280 readout has a 4928 by 3264 recording area at (8,8).
     libraw_raw_inset_crop_t crop = raw->sizes.raw_inset_crops[0];
     if (crop.cwidth && crop.cheight && crop.cwidth <= s->nativeWidth && crop.cheight <= s->nativeHeight) {
         s->nativeWidth = crop.cwidth;
-        s->nativeHeight = crop.cheight + (crop.cheight & 1 && crop.cheight < s->nativeHeight);
+        s->nativeHeight = crop.cheight + (!raw->idata.dng_version && (crop.cheight & 1) && crop.cheight < s->nativeHeight);
     } else if (s->nativeWidth == 4948 && s->nativeHeight == 3280 && strstr(raw->idata.model, "D7000")) {
         s->nativeWidth = 4928;
         s->nativeHeight = 3264;
@@ -97,6 +148,24 @@ int32_t jnl_raw_read(JNLScan *s, float *out, int legacy) {
     float ev = raw->color.dng_levels.baseline_exposure;
     if (!raw->idata.dng_version || !(ev >= -8 && ev <= 8)) ev = .2f;
     float gain = exp2f(ev) / (65535.f * fmaxf(.0001f, raw->color.pre_mul[1]));
+    int canon = 0;
+    float matrix[3][4], black[3] = {0};
+    memcpy(matrix, raw->color.rgb_cam, sizeof matrix);
+    if (!raw->idata.dng_version && channels == 3) {
+        for (unsigned i = 0; i < sizeof profiles / sizeof *profiles; ++i) {
+            const CameraProfile *p = &profiles[i];
+            if (strcmp(raw->idata.normalized_make, p->make) || strcmp(raw->idata.normalized_model, p->model)) continue;
+            canon = !strcmp(p->make, "Canon");
+            for (int c = 0; c < 3; ++c) {
+                black[c] = p->black[c];
+                for (int k = 0; k < 3; ++k) {
+                    matrix[c][k] = 0;
+                    for (int j = 0; j < 3; ++j) matrix[c][k] += p->matrix[c][j] * raw->color.rgb_cam[j][k];
+                }
+            }
+            break;
+        }
+    }
     unsigned pitch = w;
     unsigned divisor = raw->params.half_size ? 2 : 1;
     unsigned cw = (s->nativeWidth + divisor-1)/divisor, ch = (s->nativeHeight + divisor-1)/divisor;
@@ -104,6 +173,17 @@ int32_t jnl_raw_read(JNLScan *s, float *out, int legacy) {
     if (cw <= w && ch <= h) {
         left = (w-cw)/2;
         top = (h-ch)/2;
+        const libraw_raw_inset_crop_t crop = raw->sizes.raw_inset_crops[0];
+        if (crop.cwidth && crop.cheight) {
+            int x = (int)crop.cleft - raw->sizes.left_margin;
+            int y = (int)crop.ctop - raw->sizes.top_margin;
+            // Some CR2 DefaultCrop values use an inclusive bottom edge.
+            if (s->nativeHeight > crop.cheight) --y;
+            if (x >= 0 && x/divisor <= w-cw) left = x/divisor;
+            if (y >= 0 && y/divisor <= h-ch) top = y/divisor;
+        } else if (s->nativeWidth == 4928 && w == 4948/divisor && strstr(raw->idata.model, "D7000")) {
+            left = 8/divisor;
+        }
         w = cw;
         h = ch;
     }
@@ -124,9 +204,10 @@ int32_t jnl_raw_read(JNLScan *s, float *out, int legacy) {
             if (reverse) i = (size_t)s->width*s->height - 1 - i;
             for (int c = 0; c < 3; ++c) {
                 double value = 0;
-                for (int k = 0; k < channels; ++k) value += raw->color.rgb_cam[c][k]*sums[k];
-                out[4*i+c] = (float)(channels == 1 ? sums[0] : value) * gain / count;
+                for (int k = 0; k < channels; ++k) value += matrix[c][k]*sums[k];
+                out[4*i+c] = (float)(channels == 1 ? sums[0] : value) * gain / count - black[c];
             }
+            if (canon) canon_gamut(out + 4*i);
             out[4*i+3] = 1;
         }
     }
