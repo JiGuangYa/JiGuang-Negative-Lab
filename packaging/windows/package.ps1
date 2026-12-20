@@ -19,6 +19,8 @@ try {
     Copy-Item "$out/codecs/LibRaw-0.22.3/LICENSE.CDDL" "$stage/LibRaw-LICENSE.txt"
     Copy-Item "$out/codecs/LibRaw-0.22.3/COPYRIGHT" "$stage/LibRaw-COPYRIGHT.txt"
     Copy-Item "$out/codecs/Little-CMS-lcms2.18/LICENSE" "$stage/LittleCMS-LICENSE.txt"
+    Copy-Item "$out/codecs/jpeg-9f/README" "$stage/IJG-README.txt"
+    Copy-Item "$out/codecs/zlib-1.4/LICENSE" "$stage/zlib-LICENSE.txt"
     Copy-Item "Vendor/Monocypher/LICENCE.md" "$stage/Monocypher-LICENSE.md"
     Copy-Item "Vendor/Swift/*-LICENSE.txt" $stage
     Copy-Item "Vendor/WebView2/LICENSE.txt" "$stage/WebView2-LICENSE.txt"

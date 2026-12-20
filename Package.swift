@@ -73,6 +73,8 @@ targets.append(
             .linkedLibrary("ws2_32"),
             .unsafeFlags([
                 "-Xlinker", "\(codecs)/LibRaw-0.22.3/lib/libraw_static.lib",
+                "-Xlinker", "\(codecs)/jpeg-9f/jpeg.lib",
+                "-Xlinker", "\(codecs)/zlib-1.4/zlib.lib",
                 "-Xlinker", "\(codecs)/Little-CMS-lcms2.18/lcms2.lib"
             ])
         ]
