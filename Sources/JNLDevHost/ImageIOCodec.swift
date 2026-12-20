@@ -10,6 +10,10 @@ struct ImageIODecoder: ScanDecoder {
     let infraredPlane: URL?
 
     func decode(_ url: URL, orientation: RAWSourceOrientation?, maxDimension: Int?) throws -> DecodedScan {
+        // Exercise the first remembered preview before the web workspace is ready.
+        let env = ProcessInfo.processInfo.environment
+        if env["JNL_E2E"] == "1", env["JNL_DEFAULTS_SUITE"] != nil, env["JNL_E2E_PROVIDER"] == "slowDecode",
+           maxDimension != 240 { Thread.sleep(forTimeInterval: 2) }
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Int,

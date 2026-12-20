@@ -860,3 +860,7 @@
 "windows.studio.invalidStrip" = "分割结果无效，请检查画格数量与边界。";
 "windows.studio.invalidLayout" = "当前分帧边界无效，无法存储为模板。";
 "windows.split.orientationWarning" = "此模板未记录 RAW 方向。分割前请核对画格位置。";
+"windows.startup.library" = "正在打开图库…";
+"windows.startup.preview" = "正在载入第一张预览…";
+"windows.startup.migration" = "正在更新平场取样（第 %@ 卷，共 %@ 卷）…";
+"windows.startup.retry" = "重试";

@@ -19,6 +19,7 @@ enum Event: String, Codable {
     case delta = "studio.delta"
     case state = "studio.state"
     case progress = "studio.progress"
+    case startup = "studio.startup"
     case notice = "studio.notice"
     case prompt = "studio.prompt"
     case error = "studio.error"

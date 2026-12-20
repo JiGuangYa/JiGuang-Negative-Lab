@@ -76,6 +76,9 @@
     "studio.progress": {
       "$ref": "#/$defs/Progress"
     },
+    "studio.startup": {
+      "$ref": "#/$defs/StartupProgress"
+    },
     "studio.notice": {
       "$ref": "#/$defs/Notice"
     },
@@ -3615,6 +3618,30 @@
       },
       "required": [
         "revision"
+      ]
+    },
+    "StartupProgress": {
+      "type": "object",
+      "properties": {
+        "phase": {
+          "$ref": "#/$defs/StartupPhase"
+        },
+        "current": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "phase"
+      ]
+    },
+    "StartupPhase": {
+      "enum": [
+        "library",
+        "preview",
+        "migration"
       ]
     },
     "Notice": {

@@ -9,6 +9,7 @@ typedef void (*JNLNotify)(void *context, const char *event, const uint16_t *text
 int32_t jnl_run(int32_t mode, int32_t devtools, const uint16_t *output,
                 const uint16_t *openPathsJSON, void *context, JNLNotify notify);
 int32_t jnl_post(const uint16_t *json);
+void jnl_browser_ready(void);
 void jnl_ready(void);
 void jnl_report_error(const uint16_t *message);
 void jnl_finish(int32_t success);

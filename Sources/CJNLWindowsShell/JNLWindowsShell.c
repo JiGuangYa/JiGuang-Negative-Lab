@@ -31,6 +31,7 @@ static BOOL system_accent(BOOL dark, DWORD *rgb) {
 JNLShell shell;
 static UINT taskbarCreated;
 static BOOL closing;
+static BOOL browserReady;
 static BOOL isolated;
 
 void jnl_wake(void) { PostMessageW(shell.hwnd, WM_APP + 3, 0, 0); }
@@ -216,6 +217,13 @@ void jnl_finish(int32_t success) {
     if (shell.hwnd) PostMessageW(shell.hwnd, WEB_EXIT, !success, 0);
 }
 
+// The watchdog guards WebView2 startup alone. Keep shell.ready false
+// until Studio can receive imports, drops and interactive close requests.
+void jnl_browser_ready(void) {
+    browserReady = TRUE;
+    KillTimer(shell.hwnd, TIMEOUT_TIMER);
+}
+
 void jnl_ready(void) {
     if (shell.ready) return;
     shell.ready = TRUE;
@@ -307,7 +315,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (!closing) dispatch_browser_message();
         return 0;
     case WM_TIMER:
-        if (wp == TIMEOUT_TIMER) fail(localized(IDS_TIMEOUT), E_ABORT);
+        if (wp == TIMEOUT_TIMER && !browserReady) fail(localized(IDS_TIMEOUT), E_ABORT);
         if (wp == CAPTURE_TIMER) {
             KillTimer(hwnd, CAPTURE_TIMER);
             capture_browser();

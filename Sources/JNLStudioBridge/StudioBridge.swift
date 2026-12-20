@@ -68,6 +68,7 @@ package final class StudioBridge {
     private var newest: [String: Int] = [:]
     private var pendingState: Task<Void, Never>?
     private var subscribed = false
+    private var startupProgress: StartupProgress?
     private var lastState: StudioState?
     private var previousBatch = BatchOperationState.idle
     private var lastStatus = ""
@@ -92,6 +93,10 @@ package final class StudioBridge {
                       webView2: runtime, capabilities: .init(studio: true, sharedBuffers: sharedBuffers, pixelURL: !runtime.isEmpty))
         store = LibraryStore(platform: platform, makeEngine: makeEngine)
         updater?.isBusy = { [weak store] in store?.blocksUpdateRestart ?? true }
+        store.onStartupProgress = { [weak self] progress in
+            self?.startupProgress = progress
+            self?.emit(.startup, progress)
+        }
         store.undoManager = history
         store.thumbnailsOnDemand = true
         store.previewDebounce = .milliseconds(65)
@@ -210,7 +215,9 @@ package final class StudioBridge {
                 }.map(\.id)))
             case .hello: return try reply(hello)
             case .state:
+                if let startupProgress { emit(.startup, startupProgress) }
                 await store.startup?.value
+                startupProgress = nil
                 guard session == generation else { return }
                 if !subscribed, store.showingError == nil, let message = store.reportedPreviewFailure {
                     // A reloaded page missed the previous connection's alert.

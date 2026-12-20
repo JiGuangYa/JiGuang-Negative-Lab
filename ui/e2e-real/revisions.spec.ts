@@ -66,3 +66,12 @@ test('scrolling with shared buffers disabled leaves room for a new preview', asy
     await expect(grid.locator('[role=img]')).toHaveCount(0)
   }, [], 'pixelURL')
 })
+
+test('the browser remains ready during a slow first decode', async () => {
+  const root = sandbox()
+  await run(root, [[negative(root)]], convert)
+  await run(root, [], async (page) => {
+    await expect(page.locator('[data-feature="preview.status"]')).toContainText('01-negative')
+    await expect(page.locator('[data-feature="preview.loading"]')).toHaveCount(0)
+  }, [], 'slowDecode')
+})

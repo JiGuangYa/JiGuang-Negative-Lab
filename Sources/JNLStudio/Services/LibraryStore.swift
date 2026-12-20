@@ -443,6 +443,7 @@ package final class LibraryStore {
     package static let exportFolderDefaultsKey = "JNLExportFolder"
     package static let pasteGroupsDefaultsKey = "JNLPasteGroups"
 
+    @ObservationIgnored package var onStartupProgress: ((StartupProgress) -> Void)?
     @ObservationIgnored package private(set) var startup: Task<Void, Never>?
     // Virtualized clients request just their visible cells. Prefetching the
     // first 36 full scans would delay opening a roll on a cold decoder.

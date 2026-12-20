@@ -19,6 +19,7 @@ export interface HostEvents {
   'host.filesDropped': { paths: string[] }
   'host.openRequested': { paths: string[] }
   'host.closeRequested': {}
+  'ui.browserReady': {}
   'ui.ready': {}
   'ui.releasePixels': { bufferId: string }
 }

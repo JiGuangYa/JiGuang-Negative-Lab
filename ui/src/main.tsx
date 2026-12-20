@@ -8,6 +8,7 @@ import { language, t } from './i18n'
 import { command, connect, receive, ui, useUI, fail, client } from './store'
 import { Client, type Transport } from './bridge/client'
 import { socket, webview } from './bridge/transports'
+import type { StartupProgress } from './bridge/generated/studio'
 import { mock } from './mock/studio'
 
 const q = new URLSearchParams(location.search),
@@ -20,7 +21,22 @@ const react = createRoot(document.getElementById('root')!)
 let hostAccent = ''
 let dark = matchMedia('(prefers-color-scheme: dark)').matches,
   contrast = false
+function Loading({ phase, current, total }: StartupProgress) {
+  const label = t('startup.' + phase, current ?? '', total ?? '')
+  return (
+    <main className="startup" data-jnl-titlebar="">
+      <img src="./icon.png" width="56" height="56" alt="" />
+      <h1>{t('app')}</h1>
+      <span role="status" aria-live="polite" data-phase={phase}>{label}</span>
+      <progress aria-label={label} value={current === undefined ? undefined : current - 1} max={total} />
+      {host && <button onClick={() => void client.invoke('host.close', {}).catch(fail)}>{t('cancel')}</button>}
+    </main>
+  )
+}
+
 async function start() {
+  root.dataset.theme = dark ? 'dark' : 'light'
+  react.render(<Loading phase="library" />)
   const port = Number(q.get('port'))
   if (host) {
     let studio: Transport | undefined
@@ -48,12 +64,13 @@ async function start() {
       },
     }
     const c = new Client(transport, fail)
+    connect(c)
     if (!demo) {
+      c.emit('ui.browserReady', {})
       const hello = await c.invoke('studio.hello', {})
       c.usePixelURLs(hello.capabilities.pixelURL && !hello.capabilities.sharedBuffers)
       demo = !hello.capabilities.studio
     }
-    connect(c)
   } else connect(new Client(port && !q.has('mock') ? socket(port) : mock(q), fail))
   const files = ({ paths }: { paths: string[] }) => {
     void command({ type: 'import', paths })
@@ -69,7 +86,9 @@ async function start() {
     root.dataset.transparency = e.reducedTransparency ? 'off' : 'on'
     theme()
   })
+  const stopLoading = client.on('studio.startup', (progress) => react.render(<Loading {...progress} />))
   const state = await client.invoke('studio.state', {})
+  stopLoading()
   receive(state)
   // Only the explicitly requested simulator accepts QA presentation
   // scenarios. No desktop automation or access to a real Studio is needed.
@@ -125,9 +144,10 @@ function App() {
 }
 start().catch((e) =>
   react.render(
-    <main role="alert">
+    <main role="alert" className="startup">
       <h1>{t('workspace.alert')}</h1>
       <p>{String(e)}</p>
+      <button onClick={() => location.reload()}>{t('startup.retry')}</button>
     </main>,
   ),
 )

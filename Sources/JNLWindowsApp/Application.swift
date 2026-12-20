@@ -148,6 +148,8 @@ final class WindowsHost {
         switch name {
         case "ui.releasePixels":
             if let id = payload["bufferId"] as? String { fallback.release(id) }
+        case "ui.browserReady" where mode == 0:
+            jnl_browser_ready()
         case "ui.ready" where !ready:
             ready = true
             try send(event: "host.themeChanged", payload: themeInfo())
@@ -215,7 +217,9 @@ final class WindowsHost {
                 pending.append(contentsOf: paths.filter { !$0.isEmpty && !$0.utf16.contains(0) })
                 try deliverOpenRequests()
             case "drop":
-                try send(event: "host.filesDropped", payload: ["paths": text.components(separatedBy: "\n")])
+                let paths = text.components(separatedBy: "\n")
+                if ready { try send(event: "host.filesDropped", payload: ["paths": paths]) }
+                else { pending.append(contentsOf: paths) }
             case "close": try send(event: "host.closeRequested", payload: [:])
             case "theme": try send(event: "host.themeChanged", payload: themeInfo())
             case "pixel":

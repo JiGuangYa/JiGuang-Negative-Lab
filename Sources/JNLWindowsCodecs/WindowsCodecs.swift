@@ -30,6 +30,10 @@ package struct WindowsScanDecoder: ScanHeaderReader {
     }
 
     package func decode(_ url: URL, orientation: RAWSourceOrientation?, maxDimension: Int?) throws -> DecodedScan {
+        // Exercise the first remembered preview before the web workspace is ready.
+        let env = ProcessInfo.processInfo.environment
+        if env["JNL_E2E"] == "1", env["JNL_DEFAULTS_SUITE"] != nil, env["JNL_E2E_PROVIDER"] == "slowDecode",
+           maxDimension != 240 { Thread.sleep(forTimeInterval: 63) }
         // Saved assets pass their own orientation: nil keeps a legacy RAW's
         // double orientation, new imports carry .sensor.
         do {

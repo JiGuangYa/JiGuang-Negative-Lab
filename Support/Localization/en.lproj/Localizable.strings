@@ -860,3 +860,7 @@
 "windows.studio.invalidStrip" = "Check the frame count and boundaries before splitting.";
 "windows.studio.invalidLayout" = "Check the frame boundaries before saving this template.";
 "windows.split.orientationWarning" = "This template has no RAW orientation information. Check the frame positions before splitting.";
+"windows.startup.library" = "Opening your library…";
+"windows.startup.preview" = "Loading the first preview…";
+"windows.startup.migration" = "Updating flat-field samples for roll %@ of %@…";
+"windows.startup.retry" = "Try again";

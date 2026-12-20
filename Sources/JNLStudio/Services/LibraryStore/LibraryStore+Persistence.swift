@@ -1,6 +1,16 @@
 import Foundation
 import JNLCore
 
+package enum StartupPhase: String, Codable, Sendable {
+    case library, preview, migration
+}
+
+package struct StartupProgress: Codable, Sendable {
+    package let phase: StartupPhase
+    package var current: Int? = nil
+    package var total: Int? = nil
+}
+
 // MARK: - Library and side files
 
 package extension LibraryStore {
@@ -17,6 +27,7 @@ package extension LibraryStore {
     var isLibraryWriteProtected: Bool { libraryLockMessage != nil || libraryRecoveryInfo != nil }
 
     func bootstrap() async {
+        onStartupProgress?(.init(phase: .library))
         searchText = ""
         loadDevelopmentPresets()
         loadFilmStripTemplates()
@@ -44,6 +55,7 @@ package extension LibraryStore {
         }
 
         if let firstID = selectedAssetID {
+            onStartupProgress?(.init(phase: .preview))
             await selectAsset(firstID)
         }
         await loadThumbnails()

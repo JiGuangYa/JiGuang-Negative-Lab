@@ -15,6 +15,7 @@ export interface Events extends HostEvents {
   "studio.delta": StateDelta
   "studio.state": StudioState
   "studio.progress": Progress
+  "studio.startup": StartupProgress
   "studio.notice": Notice
   "studio.prompt": Prompt
   "studio.error": StudioError
@@ -709,6 +710,12 @@ export interface Progress {
   revision: number
   batch?: BatchOperationState
 }
+export interface StartupProgress {
+  phase: StartupPhase
+  current?: number
+  total?: number
+}
+export type StartupPhase = "library" | "preview" | "migration"
 export interface Notice {
   message: string
 }

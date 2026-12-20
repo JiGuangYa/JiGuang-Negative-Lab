@@ -206,7 +206,7 @@ package extension LibraryStore {
     func remeasureSamplesAfterFlatFieldRowFix() async -> FlatFieldRowFixSummary {
         var summary = FlatFieldRowFixSummary()
         var changedIDs = Set<UUID>()
-        for rollID in rolls.map(\.id) {
+        for (index, rollID) in rolls.map(\.id).enumerated() {
             guard let roll = rolls.first(where: { $0.id == rollID }),
                   let profile = roll.flatFieldProfile,
                   let revision = profile.effectiveRenderRevision else { continue }
@@ -214,6 +214,7 @@ package extension LibraryStore {
             let assetIDs = roll.assets.filter { Self.hasSample(keyedTo: oldRevision, in: $0) }.map(\.id)
             guard !assetIDs.isEmpty else { continue }
 
+            onStartupProgress?(.init(phase: .migration, current: index + 1, total: rolls.count))
             // Dmin/Dmax taken on the frame itself.
             var remeasured: [String: (old: DensityReference, new: DensityReference)] = [:]
             for assetID in assetIDs {
