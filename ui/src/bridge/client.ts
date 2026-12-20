@@ -179,7 +179,9 @@ export class Client {
     this.invoke('studio.preview', { ...params, revision }, id).catch((error) => {
       if (this.frames.get(purpose)?.id === id) {
         this.frames.delete(purpose)
-        reject(error)
+        // A replacement or undo can retire an asset before the next
+        // coalesced state unmounts its tile. Still surface render errors.
+        if (error.code !== 'cancelled') reject(error)
       }
     })
     return () => {

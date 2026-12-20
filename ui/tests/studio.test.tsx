@@ -93,6 +93,20 @@ it('discards superseded frames and forwards structured errors', async () => {
   expect(draw).not.toHaveBeenCalled()
   deliver!({ ...pixel, revision: 2 }, new ArrayBuffer(4))
   expect(draw).toHaveBeenCalledOnce()
+  const report = vi.fn()
+  for (const code of ['cancelled', 'render_failed']) {
+    client.preview(opts, draw, report)
+    deliver!({
+      v: 1,
+      kind: 'response',
+      id: requests.at(-1)!.id,
+      ok: false,
+      error: { code, message: 'thumbnail' },
+    })
+    await Promise.resolve()
+  }
+  expect(report).toHaveBeenCalledOnce()
+  expect(report).toHaveBeenCalledWith(expect.objectContaining({ code: 'render_failed' }))
   const promise = client.invoke('studio.state', {})
   deliver!({
     v: 1,

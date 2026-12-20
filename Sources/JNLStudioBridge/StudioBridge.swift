@@ -239,18 +239,25 @@ package final class StudioBridge {
     }
 
     private func pixels(_ p: PixelRequest) async throws -> StudioImage {
-        guard var asset = store.asset(id: p.assetID) else { throw StudioError.invalid }
+        // A tile can still be visible for one publication interval after
+        // Undo, replacing a strip, or removing a roll has retired its asset.
+        guard var asset = store.asset(id: p.assetID) else { throw CancellationError() }
         if p.purpose.hasPrefix("split"), let draft = store.filmStripSplitDraft,
            draft.sourceAssetID == p.assetID { return draft.previewImage }
         let thumbnail = p.purpose.hasPrefix("thumb")
-        if thumbnail, !p.original {
+        // A missing LUT deliberately produces an uncached image. Render
+        // that tile directly and expose its warning in the snapshot.
+        if thumbnail, !p.original, !missingLook(for: asset) {
             // The selected preview produces its own companion thumbnail.
             if asset.id == store.selectedAssetID { await store.awaitPreview() }
             try Task.checkCancellation()
             await store.loadThumbnail(for: asset)
             try Task.checkCancellation()
-            guard let current = store.asset(id: asset.id), store.thumbnailIsCurrent(for: current),
-                  let image = store.thumbnails[asset.id] else { throw ImagePipelineError.renderFailed }
+            guard let current = store.asset(id: asset.id), !store.isSourceMissing(current) else { throw CancellationError() }
+            guard store.thumbnailIsCurrent(for: current), let image = store.thumbnails[asset.id] else {
+                if current != asset { throw CancellationError() }
+                throw ImagePipelineError.renderFailed
+            }
             return image
         }
         if p.original {

@@ -84,9 +84,12 @@ test('real negatives, spatial edits, history, presets, export, virtual frames an
     await page.keyboard.press('Escape')
     await expect(feature(page, 'preview.detail')).toBeEnabled()
     await click(page, 'inspector.frame.line')
-    await drag(page, preview(page), 160, 10)
+    // Keep both points inside the preview even on the compact CI desktop.
+    await drag(page, preview(page), 80, 5, 0.25, 0.5)
     await tab(page, 'frame')
-    await expect(feature(page, 'inspector.frame.straighten').locator('input[type=number]')).toHaveValue('-3.6')
+    await expect(feature(page, 'inspector.frame.straighten').locator('input[type=number]')).toHaveValue(
+      '-3.6',
+    )
     await page.keyboard.press('r')
     await feature(page, 'inspector.frame.ratio').selectOption('ratio3x2')
     await drag(page, page.locator('[data-edge=rt]'), -55, 46)
@@ -257,4 +260,99 @@ test('roll actions, culling, sampling, flat field, LUT and batch development', a
   expect(edits.neutralWhiteBalance.point.x).toBeCloseTo(0.5)
   expect(edits.colorLookID).toBeTruthy()
   expect(roll.assets[1].adjustments.colorLookID).toBe(edits.colorLookID)
+})
+
+test('batch split, replace and undo', async () => {
+  const root = sandbox()
+  const files = [negative(root), join(root, '02-negative.bmp')]
+  copyFileSync(files[0], files[1])
+  await run(root, [files], async (page) => {
+    await convert(page)
+    await page.keyboard.press('Shift+ArrowRight')
+    await tab(page, 'frame')
+    await click(page, 'inspector.frame.split')
+    await expect(feature(page, 'split.batch')).toBeVisible()
+    await feature(page, 'split.count').selectOption('2')
+    await click(page, 'split.create')
+    const cards = page.locator('[data-feature="contact.select"]')
+    await expect(cards).toHaveCount(6)
+    await page.getByRole('button', { name: '01-negative.bmp', exact: true }).click()
+    await click(page, 'inspector.frame.split')
+    await page.getByRole('dialog').getByRole('button').last().click()
+    await expect(feature(page, 'split.replace')).toBeVisible()
+    await feature(page, 'split.count').selectOption('3')
+    await click(page, 'split.create')
+    await expect(cards).toHaveCount(7)
+    await page.keyboard.press('Control+z')
+    await expect(cards).toHaveCount(6)
+  })
+})
+
+// Reopen persisted records that a new import cannot produce, including
+// proposals made before the isPendingReview flag was added.
+test('retry a failed export, review legacy dust and unlink a missing LUT', async () => {
+  const root = sandbox()
+  const file = negative(root)
+  await run(root, [[file]], async (page) => {
+    await convert(page)
+    await page.keyboard.press('Control+Shift+e')
+    await click(page, 'export.share')
+    await click(page, 'export.enqueue')
+    await expect(feature(page, 'queue.reveal')).toBeVisible()
+    await page.keyboard.press('Escape')
+  })
+  const lib = join(root, 'library.json')
+  const data = JSON.parse(readFileSync(lib, 'utf8'))
+  const adj = data[0].assets[0].adjustments
+  adj.colorLookID = crypto.randomUUID()
+  adj.healSpots = [
+    {
+      id: crypto.randomUUID(),
+      points: [{ x: 0.2, y: 0.3 }],
+      source: { x: 0.25, y: 0.45 },
+      feather: 0.35,
+      opacity: 1,
+      radius: 0.012,
+      origin: 'automatic',
+      isEnabled: false,
+      isSourceManual: false,
+      mode: 'heal',
+    },
+  ]
+  writeFileSync(lib, JSON.stringify(data))
+  const q = join(root, 'queue.json')
+  const queue = JSON.parse(readFileSync(q, 'utf8'))
+  queue.jobs[0].status = 'failed'
+  queue.jobs[0].failureMessage = 'I/O'
+  writeFileSync(q, JSON.stringify(queue))
+  await run(root, [], async (page) => {
+    await expect(feature(page, 'preview.status')).toBeVisible()
+    await expect(feature(page, 'preview.loading')).toHaveCount(0)
+    await expect(feature(page, 'preset.missing')).toBeVisible()
+    await expect(feature(page, 'preview.degraded')).toContainText('LUT')
+    await expect(feature(page, 'contact.degraded')).toBeVisible()
+    await expect
+      .poll(() =>
+        feature(page, 'contact.select')
+          .locator('canvas')
+          .evaluate((c) => (c as HTMLCanvasElement).width),
+      )
+      .toBe(240)
+    await tab(page, 'color')
+    await click(page, 'inspector.color.unlink')
+    await expect(feature(page, 'preview.degraded')).toHaveCount(0)
+    await tab(page, 'local')
+    await click(page, 'heal.accept')
+    await expect(feature(page, 'heal.accept')).toHaveCount(0)
+    await page.keyboard.press('Control+z')
+    await click(page, 'heal.discard')
+    await expect(feature(page, 'heal.accept')).toHaveCount(0)
+    await click(page, 'queue.show')
+    await expect(feature(page, 'queue.failed')).toBeVisible()
+    await click(page, 'queue.retry')
+    await expect(feature(page, 'queue.reveal')).toBeVisible()
+    await page.keyboard.press('Escape')
+  })
+  expect(JSON.parse(readFileSync(lib, 'utf8'))[0].assets[0].adjustments.healSpots ?? []).toHaveLength(0)
+  expect(readdirSync(join(root, 'exports')).length).toBe(2)
 })

@@ -127,6 +127,10 @@ export async function run(
     page.on('pageerror', (error) => errors.push(error.stack ?? error.message))
     if (!windows) await page.goto('http://127.0.0.1:4297/?port=' + port)
     await expect(feature(page, 'workspace.search')).toBeVisible()
+    // The first paint can precede installation of workspace shortcuts.
+    // Windows acknowledges ui.ready with host.themeChanged.
+    await expect(page.locator('html')).toHaveAttribute('data-mode', /.+/)
+    if (windows) await expect(page.locator('html')).toHaveAttribute('data-motion', /^(on|off)$/)
     await body(page)
     expect(errors).toEqual([])
     await expect(page.getByRole('alert')).toHaveCount(0)

@@ -10,6 +10,10 @@ package let pasteOptions: [(String, AdjustmentSyncGroups)] = [
 ]
 
 extension StudioBridge {
+    func missingLook(for asset: FilmAsset) -> Bool {
+        asset.adjustments.colorLookID != nil && store.colorLook(for: asset) == nil
+    }
+
     func snapshot() -> StudioState {
         let s = store
         var counts = [
@@ -33,6 +37,7 @@ extension StudioBridge {
                     metadata[id] = ImageMetadata(pixelWidth: max(1, asset.originalFileInfo?.width ?? 1),
                                                  pixelHeight: max(1, asset.originalFileInfo?.height ?? 1)).oriented(for: asset)
                 }
+                if missingLook(for: asset) { degraded[id] = "LUT" }
             }
         }
         if let id = s.selectedAssetID, let p = s.activeDensityProfile {
