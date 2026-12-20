@@ -21,7 +21,7 @@ self.onmessage = ({ data }) => {
     setTimeout(drain, 0)
   }
 }
-function drain() {
+async function drain() {
   const jobs = [...pending.values()]
   const job = jobs.find((j) => !j.request.purpose.startsWith('thumb')) ?? jobs[0]
   if (!job) {
@@ -30,6 +30,7 @@ function drain() {
   }
   pending.delete(job.key)
   try {
+    await prepare(job.index)
     const { width, height, data } = render(job)
     const { purpose, revision } = job.request
     const header = {
@@ -52,220 +53,28 @@ function drain() {
   }
 }
 type Context = OffscreenCanvasRenderingContext2D
-function landscape(c: Context, index: number) {
-  let seed = 1287 + index * 911
-  function rand() {
-    seed = (1664525 * seed + 1013904223) >>> 0
-    return seed / 4294967296
+// Resolve against the page's virtual host even in the hashed worker bundle.
+// Decode once per scene, off the UI thread. Keep the transparent failures in
+// the normal preview error path so missing packaged assets are diagnosable.
+const exposures = new Map<number, ImageBitmap>()
+async function prepare(index: number) {
+  if (index === 8 || index === 9 || exposures.has(index)) return
+  if (index === 7) {
+    await Promise.all([1, 2, 3, 4, 5, 12].map(prepare))
+    return
   }
-  const palette = [
-    ['#0c3744', '#4ca299', '#ffdb81', '#22575c', '#062931'],
-    ['#164767', '#fa8470', '#ffce89', '#934955', '#132f3b'],
-    ['#00577f', '#73b4c1', '#feefd0', '#3f798b', '#113746'],
-    ['#241d51', '#c6698b', '#ed9680', '#743b67', '#20223b'],
-    ['#7b9391', '#d8c8a1', '#ffefc8', '#8a755d', '#3a3831'],
-  ][index % 5]
-  const [top, mid, glow, hill, dark] = palette
-  const sky = c.createLinearGradient(0, 0, 0, 880)
-  for (const [i, color] of [top, mid, glow, mid, dark].entries())
-    sky.addColorStop([0, 0.34, 0.57, 0.73, 1][i], color)
-  c.fillStyle = sky
-  c.fillRect(0, 0, 1500, 900)
-  if (index === 8) return
-  const sunX = 310 + ((index * 727) % 930),
-    sunY = 310 + rand() * 130
-  const light = c.createRadialGradient(sunX, sunY, 10, sunX, sunY, 460)
-  light.addColorStop(0, '#fffaaf')
-  light.addColorStop(0.25, glow + '99')
-  light.addColorStop(1, glow + '00')
-  c.fillStyle = light
-  c.fillRect(0, 0, 1500, 900)
-  c.fillStyle = '#fff6cd'
-  c.beginPath()
-  c.arc(sunX, sunY, 52, 0, 7)
-  c.fill()
-  function path(points: number[][], color: string) {
-    c.fillStyle = color
-    c.beginPath()
-    for (const [x, y] of points) c.lineTo(x, y)
-    c.closePath()
-    c.fill()
-  }
-  function line(x: number, y: number, x2: number, y2: number, color: string, w = 1) {
-    c.beginPath()
-    c.moveTo(x, y)
-    c.lineTo(x2, y2)
-    c.strokeStyle = color
-    c.lineWidth = w
-    c.stroke()
-  }
-  for (let j = 0; j < 30; j++) {
-    const x = rand() * 1700 - 100,
-      y = rand() * 380 + 12
-    for (let i = 0; i < 25; i++) {
-      c.fillStyle = rand() > 0.5 ? '#ffe6ba18' : '#ffe6ba0c'
-      c.beginPath()
-      c.ellipse(x + rand() * 240 - 120, y + rand() * 10, rand() * 170, rand() * 5, 0, 0, 7)
-      c.fill()
-    }
-  }
-  function ridge(base: number, depth: number, color: string, peak = false) {
-    const center = 300 + ((index * 181) % 900),
-      profile = []
-    let noise = 0
-    for (let x = 0; x <= 1500; x++) {
-      noise = noise * 0.986 + rand() * 3.4 - 1.7
-      const y =
-        base -
-        depth *
-          (peak
-            ? Math.exp(-Math.pow(Math.abs(x - center) / 275, 1.36))
-            : 0.5 + 0.29 * Math.sin(x * 0.01 + base) + 0.16 * Math.sin(x * 0.027)) +
-        noise
-      profile.push([x, y])
-    }
-    path([[0, base + 100], ...profile, [1500, base + 100]], color)
-    if (peak) {
-      for (const [x, y] of profile) {
-        const dx = x - center,
-          len = rand() * Math.max(0, 135 - Math.abs(dx) * 0.53)
-        line(x, y + 1, x + dx * 0.48 + len * 0.15, y + len, dx < 0 ? '#ffddba94' : '#ffcbac44', 1.3)
-        if (rand() < 0.1) line(x, y, x + dx * 0.6, y + 120, '#222b461c', rand() * 9)
-      }
-    }
-  }
-  ridge(515, 240, hill + 'ba', index % 3 !== 0)
-  ridge(540, 85, hill)
-  ridge(553, 48, dark)
-  c.fillStyle = sky
-  c.fillRect(0, 547, 1500, 353)
-  for (let i = 0; i < 11000; i++) {
-    const y = rand() * 356,
-      x = rand() * 1500
-    c.fillStyle =
-      Math.abs(x - sunX) < rand() * (130 + y * 0.2) ? '#fff1b178' : rand() > 0.45 ? dark + '22' : '#ffdca825'
-    c.fillRect(x, 547 + y, rand() * (10 + y * 0.16), rand() * 3)
-  }
-  function pine(x: number, y: number, h: number, color: string) {
-    line(x, y, x, y - h, color, h * 0.014)
-    for (let i = 0; i < 75; i++) {
-      const p = rand() * 0.8
-      const w = (rand() - 0.5) * h * p * 0.58
-      path(
-        [
-          [x, y - h + p * h],
-          [x + w, y - h + p * h + Math.abs(w * 0.64)],
-          [x, y - h + p * h + h * 0.077],
-        ],
-        color,
-      )
-    }
-  }
-  if (index % 2) {
-    path(
-      [
-        [0, 470],
-        [200, 565],
-        [520, 604],
-        [800, 645],
-        [0, 702],
-      ],
-      dark,
-    )
-    for (let i = 0; i < 160; i++) {
-      const x = rand() * 640
-      pine(x, 565 + x * 0.14, (1 - x / 640) * rand() * 255, dark)
-    }
-  } else {
-    for (let i = 0; i < 90; i++) {
-      const x = rand() * 1500,
-        y = 580 + rand() * 80
-      c.fillStyle = dark
-      c.fillRect(x, y - 80, 48, 180)
-      for (let j = 0; j < 15; j++) {
-        c.fillStyle = rand() > 0.7 ? glow : hill
-        c.fillRect(x + rand() * 38, y - 70 + rand() * 90, 7, 4)
-      }
-    }
-  }
-  const boat = 780 + ((index * 93) % 420)
-  path(
-    [
-      [boat, 627],
-      [boat + 94, 627],
-      [boat + 76, 638],
-      [boat + 13, 638],
-    ],
-    dark,
-  )
-  line(boat + 42, 628, boat + 42, 490, dark, 3)
-  path(
-    [
-      [boat + 46, 497],
-      [boat + 46, 618],
-      [boat + 97, 618],
-    ],
-    '#fff2c3',
-  )
-  path(
-    [
-      [boat + 38, 529],
-      [boat + 38, 618],
-      [boat - 2, 618],
-    ],
-    glow,
-  )
-  for (let i = 0; i < 24; i++) {
-    const x = rand() * 1400,
-      y = rand() * 260 + 90,
-      z = rand() * 12 + 4
-    line(x - z, y - 3, x, y, dark, 1.6)
-    line(x, y, x + z, y - 5, dark, 1.5)
-  }
-  c.fillStyle = dark
-  c.fillRect(0, 822, 1500, 78)
-  if (index % 3 === 1) {
-    // A commuter train, silhouetted against the inland sea.
-    for (let i = 0; i < 4; i++) {
-      const x = i * 542 - 245
-      c.fillStyle = '#382b37'
-      c.fillRect(x, 695, 538, 123)
-      c.fillStyle = '#b95039'
-      c.fillRect(x + 2, 709, 532, 83)
-      c.fillStyle = '#ffd295'
-      c.fillRect(x, 767, 538, 6)
-      for (let j = 0; j < 11; j++) {
-        c.fillStyle = rand() > 0.3 ? '#ffde92' : '#522e32'
-        c.fillRect(x + 9 + j * 48, 722, 36, 35)
-        c.fillStyle = '#382b37'
-        c.beginPath()
-        c.arc(x + 22 + j * 48, 756, rand() * 10, 0, 7)
-        c.fill()
-      }
-      c.fillStyle = dark
-      c.fillRect(x + 110, 682, 250, 13)
-      c.fillRect(x + 80, 807, 357, 25)
-    }
-    for (let i = 0; i < 3; i++) {
-      const x = 165 + i * 835
-      c.fillStyle = dark
-      c.fillRect(x, 316, 14, 540)
-      c.fillRect(x - 44, 348, 106, 7)
-      for (const y of [351, 365, 665]) {
-        c.beginPath()
-        c.moveTo(x - 835, y)
-        c.quadraticCurveTo(x - 436, y + 125, x, y)
-        c.strokeStyle = dark
-        c.lineWidth = 2.5
-        c.stroke()
-      }
-    }
-  }
-  for (let i = 0; i < 2400; i++) {
-    const x = rand() * 1500,
-      y = 820 - rand() ** 3 * (40 + 90 * (x / 1500) ** 5)
-    line(x, 885, x + rand() * 54, y, dark, rand() * 4)
-  }
+  const response = await fetch('/scans/' + index + '.webp')
+  if (!response.ok) throw Error(response.url + ' (' + response.status + ')')
+  exposures.set(index, await createImageBitmap(await response.blob()))
+}
+function landscape(c: Context, index: number, strip: boolean) {
+  const bitmap = exposures.get(index)!
+  // The mock aperture dimensions differ from the raw file aspect. Cover
+  // the mask without stretching mountains, wheels or faces.
+  const aspect = ((strip ? 1.2 : 1.5) * frame.width) / frame.height
+  const w = Math.min(bitmap.width, bitmap.height * aspect)
+  const h = w / aspect
+  c.drawImage(bitmap, (bitmap.width - w) / 2, (bitmap.height - h) / 2, w, h, 0, 0, 1500, 900)
   if (index === 6) {
     const colors =
       '754f44 c79580 6380a0 586d42 8b81ae 66bba9 d77d2c 5059a4 c25562 603c6c 9eb547 e7a538 303c91 479449 b22c39 f1d127 b05291 0086a9 f3f3f2 c8c8c8 a0a0a0 797979 555555 343434'.split(
@@ -290,20 +99,24 @@ function source(job: Work) {
   if (prior) return prior
   const canvas = new OffscreenCanvas(width, height),
     c = canvas.getContext('2d', { willReadFrequently: true })!
-  c.fillStyle = '#28100d'
+  c.fillStyle = '#1e1210'
   c.fillRect(0, 0, width, height)
   const n = wide ? 6 : 1
   for (let i = 0; i < n; i++) {
     c.save()
     c.translate((i * width) / n, 0)
     c.scale(width / n / 1600, height / 1150)
-    c.fillStyle = '#fff7dd'
-    for (let x = 35; x < 1590; x += 99)
-      for (const y of [23, 1037]) {
+    c.fillStyle = '#e7decf'
+    for (let x = 70; x < 1550; x += 180)
+      for (const y of [28, 1048]) {
         c.beginPath()
-        c.roundRect(x, y, 61, 90, 11)
+        c.roundRect(x, y, 66, 74, 10)
         c.fill()
       }
+    c.fillStyle = '#dc9b52'
+    c.font = 'bold 22px monospace'
+    c.fillText('J N L    3 5', 325, 124)
+    c.fillText(String(i + job.index).padStart(2, '0') + ' ▸', 1160, 1041)
     c.translate(56, 132)
     c.scale(0.992, 0.984)
     c.beginPath()
@@ -312,7 +125,7 @@ function source(job: Work) {
     if (job.index === 9 || job.index === 8) {
       c.fillStyle = '#fff7e7'
       c.fillRect(0, 0, 1500, 900)
-    } else landscape(c, wide ? i + 1 : job.index)
+    } else landscape(c, wide ? (i === 5 ? 12 : i + 1) : job.index, wide)
     c.restore()
   }
   const image = c.getImageData(0, 0, width, height)

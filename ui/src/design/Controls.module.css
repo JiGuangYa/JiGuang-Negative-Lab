@@ -1,77 +1,170 @@
+/* Base-select exposes the real top-layer picker, including in a modal.
+   Keep the native form value, type-ahead, keyboard and assistive tech paths. */
+.combo {
+  max-width: 100%;
+  padding-right: 8px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.combo,
+.combo::picker(select) {
+  appearance: base-select;
+}
+.combo::picker-icon {
+  content: none;
+}
+.combo::picker(select) {
+  padding: 4px;
+  max-height: min(50vh, 400px);
+  min-width: anchor-size(width);
+  margin-block: 4px;
+  overflow: auto;
+  animation: reveal var(--fast) var(--enter);
+}
+.combo option {
+  padding: 6px 12px;
+  position: relative;
+  min-height: 32px;
+  font: var(--body);
+  border-radius: var(--control-radius);
+  color: var(--text);
+}
+.combo option::checkmark {
+  display: none;
+}
+.combo option:checked,
+.combo option:hover {
+  background: var(--hover);
+}
+.combo option:checked::before {
+  position: absolute;
+  content: '';
+  left: 0;
+  height: 16px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.combo option:focus-visible {
+  outline-offset: -2px;
+}
 .slider {
   display: grid;
   align-items: center;
-  grid-template-columns: minmax(70px, auto) 1fr 64px;
-  gap: 10px;
-  min-height: 27px;
-  font-size: 13px;
+  grid-template-columns: minmax(64px, auto) minmax(56px, 1fr) 68px;
+  gap: 8px;
+  min-height: 32px;
 }
-.slider input[type='number'] {
-  font-variant-numeric: tabular-nums;
+.slider > span {
+  overflow-wrap: anywhere;
+}
+.number {
+  position: relative;
+  display: flex;
+}
+.number input[type='number'] {
+  width: 100%;
   appearance: textfield;
-  width: 64px;
-  min-height: 24px;
+  min-height: 28px;
+  padding: 2px 6px;
   text-align: right;
-  padding: 1px 6px;
-  background: var(--hover);
-  border-color: transparent;
+  font: var(--caption);
+  font-variant-numeric: tabular-nums;
 }
-.slider input::-webkit-inner-spin-button {
+.number input::-webkit-inner-spin-button {
   appearance: none;
 }
-.tabs {
-  padding: 3px;
+.number:is(:hover, :focus-within) input {
+  padding-right: 20px;
+}
+.number > span {
+  display: none;
+  position: absolute;
+  inset: 0 1px 1px auto;
+  flex-direction: column;
+}
+.number:is(:hover, :focus-within) > span {
   display: flex;
-  background: var(--well);
-  border-radius: 10px;
-  gap: 2px;
+}
+.number button {
+  flex: 1;
+  padding: 0;
+  min-height: 0;
+  border: none;
+  width: 18px;
+  height: 12px;
+}
+.number button svg {
+  font-size: 16px;
+}
+.tabs {
+  display: flex;
+  gap: 4px;
+  position: relative;
+  padding-bottom: 4px;
 }
 .tabs button {
   flex: 1;
-  padding: 4px 5px;
-  border: none;
+  flex-direction: column;
+  min-width: 0;
+  padding: 6px 2px;
   background: none;
-  box-shadow: none;
-  font-size: 13px;
+  border: none;
+  gap: 4px;
+  color: var(--dim);
+}
+.tabs button:has(svg) {
+  font: var(--caption);
 }
 .tabs button[aria-selected='true'] {
-  background: var(--raised);
-  box-shadow: var(--raised-shadow);
-  position: relative;
   color: var(--text);
-  font-weight: 600;
 }
-.tabs button[aria-selected='true']::after {
-  content: '';
+.tabs button[aria-selected='true'] svg {
+  color: var(--accent);
+}
+.tabs::after {
   position: absolute;
+  content: '';
   bottom: 0;
-  left: 32%;
-  right: 32%;
+  left: calc((100% + 4px) * var(--tab) - 2px);
+  transform: translateX(-50%);
+  width: 20px;
   height: 3px;
+  border-radius: 2px;
   background: var(--accent);
-  border-radius: 4px;
+  transition: left var(--normal) var(--travel);
 }
+/* ToggleSwitch_themeresources.xaml: 40x20 track, 12px knob. */
 .check {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 28px;
-  font-size: 13px;
+  min-height: 32px;
 }
 .check input {
+  appearance: none;
   flex: none;
-  width: 17px;
-  height: 17px;
+  position: relative;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--track-rest);
+  border-radius: 4px;
+  background: var(--pressed);
+}
+.check input:hover {
+  background: var(--hover);
+}
+.check input:checked {
+  background: var(--accent);
+  border-color: transparent;
+}
+.check input:checked:hover {
+  background: color-mix(in srgb, var(--accent) 90%, var(--ink));
 }
 .check input[role='switch'] {
-  appearance: none;
-  position: relative;
-  border: 1px solid var(--dim);
-  height: 20px;
-  width: 36px;
+  width: 40px;
   border-radius: 10px;
-  background: var(--well);
 }
 .check input[role='switch']::after {
   content: '';
@@ -80,21 +173,39 @@
   top: 3px;
   width: 12px;
   height: 12px;
-  border-radius: 100%;
+  border-radius: 10px;
   background: var(--dim);
-  transition: transform 0.14s;
+  transition:
+    transform var(--fast) var(--travel),
+    width var(--fast);
 }
-.check input[role='switch']:checked {
-  background: var(--accent);
-  border-color: var(--accent);
+.check input[role='switch']:hover::after {
+  scale: 1.15;
+}
+.check input[role='switch']:active::after {
+  width: 15px;
 }
 .check input[role='switch']:checked::after {
   background: var(--ink);
-  transform: translateX(14px);
+  transform: translateX(18px);
+}
+.check input[role='switch']:checked:active::after {
+  transform: translateX(15px);
+}
+.check span {
+  display: flex;
+  position: relative;
+  flex: none;
+}
+.check span svg {
+  position: absolute;
+  inset: 2px;
+  font-size: 16px;
+  color: var(--ink);
+  pointer-events: none;
 }
 .body {
-  padding: 20px 22px;
-  overflow: auto;
+  padding: 16px 24px 24px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -102,18 +213,26 @@
 .menu {
   position: fixed;
   z-index: 100;
-  max-height: 80vh;
+  max-height: calc(100vh - 24px);
   overflow: auto;
-  min-width: 200px;
-  max-width: min(360px, 95vw);
-  padding: 6px;
+  min-width: 208px;
+  max-width: min(400px, 95vw);
+  padding: 4px;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 13px;
-  animation: appear 0.13s ease-out;
 }
-.menu > button {
+.menu:global(.acrylic) {
+  animation: reveal var(--fast) var(--enter);
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+.menu > button,
+.menu > div > button {
   justify-content: flex-start;
   background: none;
   border: none;
@@ -122,8 +241,15 @@
   min-height: 32px;
   flex: none;
 }
-.menu > button kbd {
+.menu :is(button, option):enabled:hover {
+  background-color: var(--hover);
+}
+.menu button kbd {
   margin-left: auto;
+}
+.menu > :global(.row),
+.menu > label {
+  padding: 4px 12px;
 }
 .rate {
   display: flex;
@@ -139,7 +265,7 @@
   box-shadow: none;
 }
 .rate svg {
-  font-size: 17px;
+  font-size: 20px;
 }
 .colors {
   display: flex;
@@ -200,10 +326,50 @@ button.wheel:hover:not(:disabled) {
   button.wheel {
     forced-color-adjust: none;
   }
-  .check input[role='switch'] {
+  .check input[type='checkbox'] {
     appearance: auto;
   }
-  .check input[role='switch']::after {
+  .check input[type='checkbox']::after,
+  .check span svg {
     display: none;
   }
+}
+.comboBox {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+}
+.comboBox .combo {
+  width: 100%;
+  padding-right: 32px;
+}
+.comboBox > svg {
+  position: absolute;
+  right: 10px;
+  top: calc(50% - 8px);
+  font-size: 16px;
+  pointer-events: none;
+}
+
+.tip {
+  display: flex;
+  align-items: center;
+  text-align: start;
+  gap: 8px;
+  padding: 12px 12px 12px 16px;
+  position: relative;
+  animation: reveal var(--normal) var(--enter);
+}
+.tip::before {
+  content: '';
+  position: absolute;
+  left: calc(50% - 6px);
+  top: -7px;
+  width: 12px;
+  height: 12px;
+  transform: rotate(45deg);
+  background: var(--overlay);
+  border: solid var(--acrylic-stroke);
+  border-width: 1px 0 0 1px;
 }

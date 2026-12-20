@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright'
 import { test, expect } from '@playwright/test'
 import { load, tab, click, feature, preview, drag, shot } from './helpers'
 for (const [width, height] of [
@@ -6,9 +7,19 @@ for (const [width, height] of [
 ])
   for (const theme of ['dark', 'light']) {
     test('@screenshots ' + width + ' ' + theme, async ({ page }) => {
+      test.setTimeout(120000)
       await page.setViewportSize({ width, height })
       const q = 'theme=' + theme,
-        save = (key: string) => shot(page, width + '-' + theme + '-' + key)
+        save = async (key: string) => {
+          await shot(page, width + '-' + theme + '-' + key)
+          const { violations } = await new AxeBuilder({ page }).analyze()
+          expect
+            .soft(
+              violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
+              key,
+            )
+            .toEqual([])
+        }
       await load(page, q + '&empty')
       await save('empty')
       await load(page, q)

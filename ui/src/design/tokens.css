@@ -1,0 +1,166 @@
+/* Windows 11, WinUI 3. Values below are CSS RGBA (XAML stores alpha first).
+   Resource names refer to https://github.com/microsoft/microsoft-ui-xaml/tree/main/controls/dev/CommonStyles
+   and the WinUI 3 Gallery Design / Colors and Typography pages
+   https://github.com/microsoft/WinUI-Gallery/tree/main/WinUIGallery/Assets/Design
+   https://github.com/microsoft/WinUI-Gallery/tree/main/WinUIGallery/Samples/Color */
+:root {
+  /* https://learn.microsoft.com/windows/apps/design/signature-experiences/typography
+     Caption, Body, Body Strong, Subtitle and Title, with their line boxes. */
+  --family:
+    'Segoe UI Variable', 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', sans-serif;
+  --caption: 400 12px/16px var(--family);
+  --body: 400 14px/20px var(--family);
+  --strong: 600 14px/20px var(--family);
+  --subtitle: 600 20px/28px var(--family);
+  --title: 600 28px/36px var(--family);
+  font: var(--body);
+  font-optical-sizing: auto;
+
+  /* https://learn.microsoft.com/windows/apps/design/layout/spacing
+     Four effective pixel grid. CornerRadius_themeresources.xaml:
+     ControlCornerRadius and OverlayCornerRadius. */
+  --unit: 4px;
+  --gap: 8px;
+  --inset: 12px;
+  --gutter: 16px;
+  --control-radius: 4px;
+  --card-radius: 8px;
+  --caption-height: 48px; /* Tall title bar, learn.microsoft.com/windows/apps/design/basics/titlebar-design */
+  --control-height: 32px; /* Button_themeresources, MinHeight */
+  /* Blink snaps 1px borders to a device pixel at 125% and 150%. For
+     shadows, which don't snap, use the reciprocal rasterization scale. */
+  --line: 1px;
+
+  /* https://learn.microsoft.com/windows/apps/design/motion/timing-and-easing
+     ControlFast, ControlNormal, and a 20-frame JNL entrance at 60 Hz.
+     Point-to-point follows Fluent 2's ease-in-out, see fluent2.microsoft.design/motion */
+  --fast: 167ms;
+  --normal: 250ms;
+  --slow: 333ms;
+  --enter: cubic-bezier(0, 0, 0, 1);
+  --travel: cubic-bezier(0.8, 0, 0.2, 1);
+  --spring: cubic-bezier(0.15, 0.9, 0.26, 1.14); /* JNL HUD only */
+
+  /* WinUI dark TextFillColorPrimary/Secondary, Control[Strong]FillColor,
+     SubtleFillColor and ControlStrokeColor, CardStrokeColorDefault. */
+  color-scheme: dark;
+  --text: #fff;
+  --dim: #ffffffc9;
+  --raised: #ffffff0f;
+  --raised-hover: #ffffff15;
+  --hover: #ffffff0f;
+  --pressed: #ffffff0b;
+  --track-rest: #ffffff8b;
+  --stroke: #ffffff12;
+  --edge: #ffffff18;
+  --hair: #0000001a;
+  --divider: #ffffff15;
+  --well: #1e1e1eb3;
+  --thumb: #454545;
+  /* SolidBackgroundFillColorBase, LayerFillColorDefault,
+     CardBackgroundFillColorDefault, SmokeFillColorDefault.
+     https://learn.microsoft.com/windows/apps/design/signature-experiences/materials */
+  --mica: #202020;
+  --pane: #3a3a3a4d;
+  --card: #ffffff0d;
+  --overlay: #2c2c2c;
+  --smoke: #0000004d;
+  /* SystemFillColorSuccess/Caution/Critical and AccentFillColorDefault.
+     Host UISettings provides the user's shade, Windows default blue offline. */
+  --good: #6ccb5f;
+  --warning: #fce100;
+  --danger: #ff99a4;
+  --accent: var(--host, #60cdff);
+  --ink: #000;
+  --select: color-mix(in srgb, var(--accent) 14%, transparent);
+  /* https://fluent2.microsoft.design/elevation/ shadow 2, 16 and 64. */
+  --contact: 0 0 2px #0000001f, 0 1px 2px #00000024;
+  --flyout: 0 0 2px #0000003d, 0 8px 16px #00000047;
+  --modal: 0 0 8px #0000003d, 0 32px 64px #00000047;
+  /* JNL WebView approximation of in-app Acrylic. Photo-facing surfaces
+     use a separate translucent optical rim to keep edges visible on scans. */
+  --acrylic: #2c2c2ce8;
+  --acrylic-stroke: #0000003d;
+  --glass: #222329a8;
+  --glass-solid: #26272c;
+  --glass-contrast: #15151acc;
+  --glass-depth: 0 6px 16px #0004, 0 2px 4px #0003, inset 0 2px 5px #ffffff09;
+  --rim: linear-gradient(155deg, #ffffff80, #ffffff2b 28%, #ffffff14 58%, #ffffff52);
+  --photo: #09090b;
+  --stage: #0c0c0ed9;
+  --stars: #ffcc65;
+}
+@media (resolution: 1.25dppx) {
+  :root {
+    --line: 0.8px;
+  }
+}
+@media (resolution: 1.5dppx) {
+  :root {
+    --line: 0.666667px;
+  }
+}
+@media (min-resolution: 2dppx) {
+  :root {
+    --line: 0.5px;
+  }
+}
+/* Same WinUI theme keys as above, Light resource dictionary. */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --text: #000000e4;
+  --dim: #0000009e;
+  --raised: #ffffffb3;
+  --raised-hover: #ffffff80;
+  --hover: #00000009;
+  --pressed: #00000006;
+  --track-rest: #00000072;
+  --stroke: #0000000f;
+  --edge: #00000029;
+  --hair: #0000000f;
+  --divider: #00000014;
+  --well: #fff;
+  --thumb: #fff;
+  --mica: #f3f3f3;
+  --pane: #ffffff80;
+  --card: #ffffffb3;
+  --overlay: #f9f9f9;
+  --good: #0f7b0f;
+  --warning: #895000;
+  --danger: #c42b1c;
+  --accent: var(--host, #005fb8);
+  --ink: #fff;
+  --flyout: 0 0 2px #0000001f, 0 8px 16px #00000024;
+  --modal: 0 0 8px #0000001f, 0 32px 64px #00000024;
+  --acrylic: #fcfcfce8;
+  --acrylic-stroke: #0000000f;
+  --glass: #fafbffc4;
+  --glass-solid: #f7f7fa;
+  --glass-contrast: #fcfcffd9;
+  --glass-depth: 0 6px 18px #0002, 0 2px 4px #0002, inset 0 1px 4px #fffc;
+  --rim: linear-gradient(155deg, #fff, #ffffff90 28%, #00000012 60%, #fffd);
+  --stage: #b7b7b9a6;
+  --stars: #884909;
+}
+:root[data-theme='contrast'] {
+  color-scheme: dark;
+  --text: white;
+  --dim: white;
+  --mica: black;
+  --overlay: black;
+  --glass-solid: black;
+  --glass-contrast: black;
+  --stage: black;
+  --track-rest: white;
+  --stroke: white;
+  --edge: white;
+  --divider: white;
+  --hair: white;
+  --accent: #ffef53;
+  --ink: black;
+  --select: #12628b;
+  --hover: #333;
+  --pressed: #444;
+  --good: white;
+  --stars: yellow;
+}

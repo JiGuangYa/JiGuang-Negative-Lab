@@ -1,3 +1,4 @@
+import { ScrollViewer } from './ScrollViewer'
 import {
   useRef,
   useLayoutEffect,
@@ -8,7 +9,14 @@ import {
   type PointerEvent,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { Dismiss20Regular, Star20Filled, Star20Regular } from '@fluentui/react-icons'
+import {
+  Dismiss20Regular,
+  Star20Filled,
+  Star20Regular,
+  ChevronDown16Regular,
+  ChevronUp16Regular,
+  Checkmark16Filled,
+} from '@fluentui/react-icons'
 import { t } from '../i18n'
 import { labels } from '../bridge/generated/spec'
 import type { TonalColorAdjustment } from '../bridge/generated/studio'
@@ -43,7 +51,9 @@ export function Tabs({
   value,
   change,
   label,
+  icons,
 }: {
+  icons?: ReactNode[]
   options: string[]
   value: string
   change: (key: string) => void
@@ -62,6 +72,7 @@ export function Tabs({
       ref={tabs}
       role="tablist"
       className={s.tabs}
+      style={{ '--tab': (options.indexOf(value) + 0.5) / options.length } as CSSProperties}
       aria-label={t(label)}
       onKeyDown={(e) => {
         if (['ArrowLeft', 'ArrowRight'].includes(e.key)) {
@@ -72,7 +83,7 @@ export function Tabs({
         }
       }}
     >
-      {options.map((k) => (
+      {options.map((k, i) => (
         <button
           type="button"
           role="tab"
@@ -82,6 +93,7 @@ export function Tabs({
           tabIndex={value === k ? 0 : -1}
           onClick={() => change(k)}
         >
+          {icons?.[i]}
           {t(k)}
         </button>
       ))}
@@ -101,13 +113,16 @@ export function Check(
   return (
     <label title={p.title} className={s.check} data-feature={p['data-feature']}>
       {p.label ?? t(p['data-feature']!)}
-      <input
-        type="checkbox"
-        role={p.box ? undefined : 'switch'}
-        checked={p.value}
-        disabled={p.disabled}
-        onChange={(e) => p.change(e.target.checked)}
-      />
+      <span>
+        <input
+          type="checkbox"
+          role={p.box ? undefined : 'switch'}
+          checked={p.value}
+          disabled={p.disabled}
+          onChange={(e) => p.change(e.target.checked)}
+        />
+        {p.box && p.value && <Checkmark16Filled />}
+      </span>
     </label>
   )
 }
@@ -124,19 +139,29 @@ export function Pick<T extends string>(
 ) {
   const label = p.label ?? t(p['data-feature']!)
   const select = (
-    <select
-      data-feature={p['data-feature']}
-      aria-label={label}
-      disabled={p.disabled}
-      value={p.value}
-      onChange={(e) => p.change(e.target.value as T)}
-    >
-      {p.options.map((k) => (
-        <option value={k} key={k}>
-          {p.format ? p.format(k) : t(k)}
-        </option>
-      ))}
-    </select>
+    <span className={s.comboBox}>
+      <select
+        className={s.combo}
+        onKeyDown={(event) => {
+          // The customizable picker dispatches keys from its focused option.
+          // Keep Escape, arrow navigation and type-ahead inside that layer.
+          if (event.target instanceof HTMLOptionElement || event.currentTarget.matches(':open'))
+            event.stopPropagation()
+        }}
+        data-feature={p['data-feature']}
+        aria-label={label}
+        disabled={p.disabled}
+        value={p.value}
+        onChange={(e) => p.change(e.target.value as T)}
+      >
+        {p.options.map((k) => (
+          <option value={k} key={k}>
+            {p.format ? p.format(k) : t(k)}
+          </option>
+        ))}
+      </select>
+      <ChevronDown16Regular />
+    </span>
   )
   return p.compact ? (
     select
@@ -181,7 +206,7 @@ export function Slider(p: SliderProps) {
       className={s.slider}
       data-feature={p['data-feature']}
       onDoubleClick={(e) => {
-        if ((e.target as HTMLInputElement).type !== 'number') set(p.reset ?? clamp(0, min, max))
+        if (!(e.target as Element).closest('.' + s.number)) set(p.reset ?? clamp(0, min, max))
       }}
     >
       <span title={label}>{label}</span>
@@ -232,26 +257,48 @@ export function Slider(p: SliderProps) {
           if (!fineDrag.current) set(fromPosition(+e.target.value))
         }}
       />
-      <input
-        type="number"
-        step={step}
-        min={min}
-        max={max}
-        aria-label={t('value', label)}
-        value={draft ?? v}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault()
-            e.currentTarget.blur()
-          }
-          if (e.key === 'Escape') {
-            e.stopPropagation()
-            setDraft(undefined)
-          }
-        }}
-      />
+      <span className={s.number}>
+        <input
+          type="number"
+          step={step}
+          min={min}
+          max={max}
+          aria-label={t('value', label)}
+          value={draft ?? v}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              e.currentTarget.blur()
+            }
+            if (e.key === 'Escape') {
+              e.stopPropagation()
+              setDraft(undefined)
+            }
+          }}
+        />
+        <span>
+          {[1, -1].map((dir) => (
+            <button
+              type="button"
+              key={dir}
+              tabIndex={-1}
+              className="ghost"
+              aria-label={label + (dir === 1 ? ' +' : ' −')}
+              disabled={dir === 1 ? v >= max : v <= min}
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => {
+                const base = draft?.trim() && Number.isFinite(+draft) ? +draft : v
+                setDraft(undefined)
+                set(base + step * dir)
+              }}
+            >
+              {dir === 1 ? <ChevronUp16Regular /> : <ChevronDown16Regular />}
+            </button>
+          ))}
+        </span>
+      </span>
     </div>
   )
 }
@@ -274,7 +321,14 @@ export function Sheet({
   const ref = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
     const d = ref.current!
+    // Start at the invoking control, retaining native modal focus and Escape.
+    const origin = document.activeElement?.getBoundingClientRect()
     d.showModal()
+    if (origin?.width && document.activeElement !== document.body) {
+      const rect = d.getBoundingClientRect()
+      d.style.transformOrigin =
+        clamp(origin.x - rect.x, 0, rect.width) + 'px ' + clamp(origin.y - rect.y, 0, rect.height) + 'px'
+    }
     d.querySelector<HTMLInputElement>('input[type=text],input[type=search]')?.focus()
     return () => d.close()
   }, [])
@@ -303,7 +357,7 @@ export function Sheet({
         <h1 className="grow">{title}</h1>
         <B icon={<Dismiss20Regular />} label={t('close')} onClick={close} />
       </header>
-      <div className={s.body}>{children}</div>
+      <ScrollViewer className={s.body}>{children}</ScrollViewer>
       {footer && <footer>{footer}</footer>}
     </dialog>,
     document.body,
@@ -335,8 +389,10 @@ export function Menu({
     const outside = (e: Event) => {
       if (!el.contains(e.target as Node)) close()
     }
+    window.addEventListener('resize', place)
     document.addEventListener('pointerdown', outside, true)
     return () => {
+      window.removeEventListener('resize', place)
       document.removeEventListener('pointerdown', outside, true)
       if (el.contains(document.activeElement)) old?.focus({ preventScroll: true })
     }
@@ -346,7 +402,7 @@ export function Menu({
       role="group"
       aria-label={t('shell.menu')}
       data-feature={feature}
-      className={'floating ' + s.menu}
+      className={'acrylic ' + s.menu}
       ref={ref}
       onClick={(e) => {
         if ((e.target as Element).closest('button')) close()
@@ -377,6 +433,16 @@ export function Menu({
     </div>,
     document.body,
   )
+}
+// A dismissible, anchored hint. Do not steal focus from its target.
+export function TeachingTip({ children }: { children: ReactNode }) {
+  const [shown, show] = useState(true)
+  return shown ? (
+    <aside role="note" className={'acrylic ' + s.tip}>
+      <p>{children}</p>
+      <B icon={<Dismiss20Regular />} label={t('close')} onClick={() => show(false)} />
+    </aside>
+  ) : null
 }
 export function Badge({ children }: { children: ReactNode }) {
   return <span className={s.badge}>{children}</span>

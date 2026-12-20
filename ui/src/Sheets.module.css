@@ -3,11 +3,10 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px 28px;
-  font-size: 13px;
 }
 .help > div {
   justify-content: space-between;
-  border-bottom: 1px solid var(--hair);
+  border-bottom: 1px solid var(--divider);
   padding-bottom: 6px;
 }
 .help kbd {
@@ -21,15 +20,16 @@
 }
 .job {
   padding: 12px;
-  background: var(--hover);
-  border-radius: 10px;
+  background: var(--card);
+  border: 1px solid var(--hair);
+  border-radius: var(--card-radius);
+  gap: 12px;
   flex: none;
 }
 .split {
   display: grid;
   grid-template-columns: 1fr 326px;
   gap: 20px;
-  font-size: 13px;
 }
 .photo {
   display: flex;
@@ -39,7 +39,7 @@
   gap: 24px;
   background: #121418;
   padding: 18px;
-  border-radius: 12px;
+  border-radius: 8px;
   color: #eee;
 }
 .photo > .row {
@@ -66,10 +66,91 @@
   inset: 0;
   touch-action: none;
   cursor: pointer;
-  color: #7addee;
+  color: white;
 }
 .strip span {
   background: #15191d;
   color: white;
   border-radius: 4px;
+}
+.form,
+.groups {
+  background: var(--card);
+  border: 1px solid var(--hair);
+  border-radius: var(--card-radius);
+  padding: 12px 16px;
+  gap: 12px 20px;
+}
+.job > svg,
+.find svg,
+.settings p svg {
+  font-size: 20px;
+  flex: none;
+}
+.job:has(:global(.danger)) {
+  border-color: var(--danger);
+}
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.settings > :is(div, label) {
+  padding: 8px 16px;
+  min-height: 52px;
+  background: var(--card);
+  border: 1px solid var(--hair);
+  border-radius: var(--card-radius);
+  overflow-wrap: anywhere;
+}
+.settings hr {
+  border: 0;
+}
+.settings p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: var(--caption);
+  margin: 12px 0;
+}
+.settings p svg {
+  color: var(--accent);
+}
+.find {
+  display: flex;
+  position: relative;
+  align-items: center;
+}
+.find svg {
+  position: absolute;
+  left: 12px;
+  color: var(--dim);
+}
+.find input[type='search'] {
+  padding-left: 44px;
+  width: 100%;
+  height: 40px;
+}
+.results {
+  display: grid;
+  gap: 2px;
+}
+.results button {
+  position: relative;
+  justify-content: flex-start;
+  min-height: 36px;
+  max-width: 100%;
+}
+.results button[aria-pressed='true'] {
+  background: var(--hover);
+  color: var(--text);
+}
+.results button[aria-pressed='true']::before {
+  content: '';
+  background: var(--accent);
+  width: 3px;
+  border-radius: 3px;
+  height: 16px;
+  left: 0;
+  position: absolute;
 }

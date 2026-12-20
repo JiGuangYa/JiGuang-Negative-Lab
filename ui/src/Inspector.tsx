@@ -1,5 +1,18 @@
+import { ScrollViewer } from './design/ScrollViewer'
 import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
+  Eyedropper20Regular,
+  Eyedropper20Filled,
+  Options20Regular,
+  Options20Filled,
+  Color20Regular,
+  Color20Filled,
+  SelectObject20Regular,
+  SelectObject20Filled,
+  Crop20Regular,
+  Crop20Filled,
+  Info20Regular,
+  Info20Filled,
   ArrowCounterclockwise20Regular,
   ArrowDownload20Regular,
   ArrowUpload20Regular,
@@ -37,10 +50,12 @@ export function analyzeHistogram(canvas: HTMLCanvasElement) {
   mini.height = 128
   const ctx = mini.getContext('2d')!
   ctx.drawImage(canvas, 0, 0, 192, 128)
-  const pixels = ctx.getImageData(0, 0, 192, 128).data
+  const sample = ctx.getImageData(0, 0, 192, 128)
+  const pixels = sample.data
   channels = Array.from({ length: 3 }, () => Array(128).fill(0))
   for (let i = 0; i < pixels.length; i += 4) for (let c = 0; c < 3; c++) channels[c][pixels[i + c] >> 1]++
   histogram.dispatchEvent(new Event('draw'))
+  return sample
 }
 function Histogram() {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -63,7 +78,7 @@ function Histogram() {
         for (let j = 0; j < arr.length; j++) ctx.lineTo(j * 4, 134 - Math.min(130, Math.sqrt(arr[j]) * 5))
         ctx.lineTo(512, 136)
         ctx.closePath()
-        ctx.fillStyle = ['#fb4758ab', '#48e28bb0', '#508bffb0'][i]
+        ctx.fillStyle = ['#fb475866', '#48e28b66', '#508bff66'][i]
         ctx.fill()
         ctx.strokeStyle = ['#ff6476', '#66dfa3', '#679afd'][i]
         ctx.stroke()
@@ -116,15 +131,22 @@ export function Inspector() {
         ?.scrollIntoView({ block: 'nearest' })
   }, [tool])
   return (
-    <aside className={'pane ' + s.inspector} aria-label={t('shell.inspector')}>
+    <div className={'pane ' + s.inspector}>
       {a && show && !missing && <Histogram />}
       <Tabs
         label="shell.inspector"
+        icons={[
+          tab === 'develop' ? <Options20Filled /> : <Options20Regular />,
+          tab === 'color' ? <Color20Filled /> : <Color20Regular />,
+          tab === 'local' ? <SelectObject20Filled /> : <SelectObject20Regular />,
+          tab === 'frame' ? <Crop20Filled /> : <Crop20Regular />,
+          tab === 'info' ? <Info20Filled /> : <Info20Regular />,
+        ]}
         options={tabs.map((t) => 'inspector.' + t)}
         value={'inspector.' + tab}
         change={(key) => ui({ tab: key.split('.')[1] as Tab, tool: 'none' })}
       />
-      <div className={s.scroll} ref={ref}>
+      <ScrollViewer className={s.scroll} viewport={ref}>
         {!a ? (
           <p>{t('preview.select')}</p>
         ) : (
@@ -132,7 +154,7 @@ export function Inspector() {
             {multi && <p data-feature="inspector.multi">{t('inspector.multi')}</p>}
             {trash && <p data-feature="inspector.trash">{t('inspector.trash')}</p>}
             {missing && <Action data-feature="library.relink" />}
-            <fieldset disabled={(busy || missing || trash) && tab !== 'info'}>
+            <fieldset key={tab} disabled={(busy || missing || trash) && tab !== 'info'}>
               {tab === 'develop' ? (
                 <Develop a={a} />
               ) : tab === 'color' ? (
@@ -147,8 +169,8 @@ export function Inspector() {
             </fieldset>
           </>
         )}
-      </div>
-    </aside>
+      </ScrollViewer>
+    </div>
   )
 }
 type Photo = { a: FilmAsset }
@@ -215,8 +237,20 @@ function Develop({ a }: Photo) {
         {a.isConverted && !legacy && (
           <>
             <div className={s.two}>
-              <Action data-feature="inspector.develop.dmin" active={tool === 'densityFilmBase'} />
-              <Action data-feature="inspector.develop.dmax" active={tool === 'densityMaximum'} />
+              <Action
+                data-feature="inspector.develop.dmin"
+                active={tool === 'densityFilmBase'}
+                icon={tool === 'densityFilmBase' ? <Eyedropper20Filled /> : <Eyedropper20Regular />}
+              >
+                {t('inspector.develop.dmin')}
+              </Action>
+              <Action
+                data-feature="inspector.develop.dmax"
+                active={tool === 'densityMaximum'}
+                icon={tool === 'densityMaximum' ? <Eyedropper20Filled /> : <Eyedropper20Regular />}
+              >
+                {t('inspector.develop.dmax')}
+              </Action>
             </div>
             {status && (
               <>

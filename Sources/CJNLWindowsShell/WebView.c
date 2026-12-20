@@ -229,9 +229,11 @@ static void configure_caption(void) {
     DWORD policy = DWMNCRP_ENABLED;
     DwmSetWindowAttribute(w, DWMWA_NCRENDERING_POLICY, &policy, sizeof(policy));
     shell.overlay = TRUE;
+    // DWM must know the extended top margin before the non-client layout
+    // changes, otherwise the first hit test can see the previous caption.
+    apply_theme();
     UINT flags = SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER;
     SetWindowPos(w, NULL, 0, 0, 0, 0, flags);
-    apply_theme();
     DwmFlush();
     RECT r;
     GetWindowRect(w, &r);
@@ -239,12 +241,22 @@ static void configure_caption(void) {
     LRESULT hit = 0;
     LPARAM center = MAKELPARAM(r.right - MulDiv(76,dpi,96), r.top + MulDiv(18,dpi,96));
     DwmDefWindowProc(w, WM_NCHITTEST, 0, center, &hit);
+    // Never leave a custom caption in place without a native Snap target.
+    RECT buttons = {0};
+    DwmGetWindowAttribute(w, DWMWA_CAPTION_BUTTON_BOUNDS, &buttons, sizeof(buttons));
     if (hit != HTMAXBUTTON) {
         shell.overlay = FALSE;
         SetWindowPos(w, NULL, 0, 0, 0, 0, flags);
         apply_theme();
     }
-    shell.notify(shell.context, "caption", shell.overlay ? L"DWM HTMAXBUTTON" : L"System caption", NULL);
+    if (shell.review) {
+        WCHAR status[160];
+        LRESULT probe = SendMessageW(w, WM_NCHITTEST, 0, center);
+        swprintf(status, ARRAYSIZE(status),
+            L"overlay=%d DWM=%ld hit=%ld buttons=%ld,%ld,%ld,%ld dpi=%u mica=%d", shell.overlay,
+            (long)hit, (long)probe, buttons.left, buttons.top, buttons.right, buttons.bottom, dpi, shell.theme.mica);
+        shell.notify(shell.context, "caption", status, NULL);
+    } else shell.notify(shell.context, "caption", shell.overlay ? L"DWM HTMAXBUTTON" : L"System caption", NULL);
 }
 
 static HRESULT configure_settings(void) {
@@ -320,7 +332,7 @@ static HRESULT configure(void) {
     ICoreWebView2Controller2 *background = NULL;
     CHECK(QUERY(controller, ICoreWebView2Controller2, background));
     COREWEBVIEW2_COLOR color = {0};
-    if (shell.mode == SMOKE && !shell.theme.mica) {
+    if (shell.mode == SMOKE && !shell.review && !shell.theme.mica) {
         BYTE value = shell.theme.dark ? 32 : 243;
         color = (COREWEBVIEW2_COLOR){255, value, value, value};
     }
@@ -358,24 +370,32 @@ static HRESULT configure(void) {
     WCHAR script[4096];
     wcscpy_s(script, ARRAYSIZE(script), hooks);
     if (shell.overlay) {
-        // The shared feature marker is stable across CSS module hashes.
+        // WebView2 tracks the monitor in production. During scale review
+        // reserve the physical DWM targets even at a smaller web pixel ratio.
+        if (shell.review) {
+            WCHAR reserve[200];
+            swprintf(reserve, ARRAYSIZE(reserve),
+                L"addEventListener('DOMContentLoaded',()=>document.documentElement.style.setProperty('--caption-width','%dpx'));",
+                MulDiv(14800, GetDpiForWindow(shell.hwnd), 96 * shell.scale));
+            wcscat_s(script, ARRAYSIZE(script), reserve);
+        }
         // The padding is in DIPs. CSS drag regions leave menus and actions live.
         wcscat_s(script, ARRAYSIZE(script),
             L"if(window===top) addEventListener('DOMContentLoaded',()=>{"
             L"const s=document.createElement('style');"
-            L"s.textContent='header > :has(> [data-feature=\"shell.menu\"]),[data-jnl-titlebar]{"
-            L"app-region:drag;padding-right:var(--jnl-caption-inset,144px);min-height:32px}"
-            L"header :is(button,nav,input,select,a,[role=button]){app-region:no-drag}';"
+            L"s.textContent='[data-jnl-titlebar]{"
+            L"app-region:drag;padding-right:var(--jnl-caption-inset,var(--caption-width,148px));min-height:32px}"
+            L"[data-jnl-titlebar] :is(button,nav,label,input,select,a,[role=button]){app-region:no-drag}';"
             L"document.head.append(s);"
             L"chrome.webview.addEventListener('message',({data:d})=>{if(d.event==='host.themeChanged')"
-            L"document.documentElement.style.setProperty('--jnl-caption-inset',d.payload.fullscreen?'0px':'144px')})"
+            L"document.documentElement.style.setProperty('--jnl-caption-inset',d.payload.fullscreen?'0px':'')})"
             L"});");
     } else if (workspace) {
         // The standard caption already shows the app icon and title.
         wcscat_s(script, ARRAYSIZE(script),
             L"if(window===top) addEventListener('DOMContentLoaded',()=>{"
             L"const s=document.createElement('style');"
-            L"s.textContent='header > :has(> [data-feature=\"shell.menu\"]) > :is(img:first-child,strong:nth-child(2))"
+            L"s.textContent='[data-jnl-titlebar] > :is(img:first-child,strong:nth-child(2))"
             L"{display:none}'; document.head.append(s)});");
     }
     return web->lpVtbl->AddScriptToExecuteOnDocumentCreated(web, script, &scriptReady);
@@ -440,6 +460,19 @@ HRESULT start_browser(void) {
     page = shell.mode == SELF_TEST ? ORIGIN L"jnl-bridge-test.html" :
         shell.mode == NORMAL ? ORIGIN L"index.html" :
         hasUI ? ORIGIN L"index.html?mock=1" : ORIGIN L"jnl-bridge-test.html?mock=1";
+    if (workspace && shell.review) {
+        static WCHAR reviewPage[160];
+        WCHAR scene[16];
+        DWORD count = GetEnvironmentVariableW(L"JNL_REVIEW_SCENE", scene, ARRAYSIZE(scene));
+        if (!count || count >= ARRAYSIZE(scene) || (wcscmp(scene, L"strip") &&
+            wcscmp(scene, L"update") && wcscmp(scene, L"empty") && wcscmp(scene, L"zoom") &&
+            wcscmp(scene, L"color") && wcscmp(scene, L"crop") && wcscmp(scene, L"mask") &&
+            wcscmp(scene, L"queue") && wcscmp(scene, L"split") && wcscmp(scene, L"palette") &&
+            wcscmp(scene, L"settings") && wcscmp(scene, L"export"))) scene[0] = 0;
+        swprintf(reviewPage, ARRAYSIZE(reviewPage), ORIGIN L"index.html?mock=1&theme=%ls&%ls",
+                 shell.theme.dark ? L"dark" : L"light", scene);
+        page = reviewPage;
+    }
     shell.notify(shell.context, "page", page, NULL);
 
     WCHAR data[32768];
@@ -456,7 +489,7 @@ HRESULT start_browser(void) {
     }
     // Set before controller creation to cover its very first composition.
     SetEnvironmentVariableW(L"WEBVIEW2_DEFAULT_BACKGROUND_COLOR", L"00000000");
-    if (shell.mode) SetEnvironmentVariableW(L"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+    if (shell.mode && !shell.review) SetEnvironmentVariableW(L"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
         L"--disable-gpu --disable-backgrounding-occluded-windows --disable-renderer-backgrounding");
     return CreateCoreWebView2EnvironmentWithOptions(NULL, data, NULL, &available);
 }

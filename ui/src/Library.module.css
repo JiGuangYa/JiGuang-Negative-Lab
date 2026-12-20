@@ -6,23 +6,23 @@
   min-height: 0;
 }
 .sidebar {
-  margin: 0 0 8px 8px;
+  container-type: inline-size;
+  margin: 0 0 8px 4px;
 }
 .list {
   padding: 8px;
-  overflow: auto;
   flex: 1;
 }
-.list h3 {
+.list h2 {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 18px 4px 6px 10px;
+  margin: 16px 0 4px 12px;
   color: var(--dim);
   font-size: 12px;
   min-height: 24px;
 }
-.list h3:first-child {
+.list h2:first-child {
   margin-top: 6px;
 }
 .list hr {
@@ -39,8 +39,8 @@
   box-shadow: none;
   border: none;
   text-align: left;
-  font-size: 13px;
-  height: 38px;
+  font: var(--body);
+  height: 36px;
   margin: 1px 0;
   gap: 10px;
 }
@@ -49,7 +49,7 @@
   position: absolute;
   left: 0;
   width: 3px;
-  height: 18px;
+  height: 16px;
   border-radius: 3px;
   background: var(--accent);
 }
@@ -58,8 +58,7 @@
   padding: 4px 6px;
 }
 .item > svg {
-  font-size: 18px;
-  color: var(--accent);
+  font-size: 20px;
 }
 button.more {
   position: absolute;
@@ -78,8 +77,9 @@ button.more {
   opacity: 0;
 }
 .contact {
+  padding-inline: 6px;
   background: var(--pane);
-  border-radius: 12px 0 0 12px;
+  border-radius: 8px 0 0 8px;
   margin-bottom: 8px;
   border: 1px solid var(--hair);
   border-right: none;
@@ -96,7 +96,7 @@ button.more {
   padding: 14px 10px 12px 16px;
 }
 .bottom {
-  border-top: 1px solid var(--hair);
+  border-top: 1px solid var(--divider);
   padding: 8px 12px;
   min-height: 43px;
   justify-content: space-between;
@@ -108,16 +108,17 @@ button.more {
 .scroller {
   flex: 1;
   position: relative;
-  overflow: auto;
-  margin: 0 6px;
   overflow-anchor: none;
 }
 .strip {
-  height: 88px;
+  display: flex;
+  align-items: stretch;
+  flex: none;
+  height: 96px;
   background: var(--pane);
-  padding: 6px 0;
+  padding: 6px 8px;
   margin: 0 8px 8px;
-  border-radius: 12px;
+  border-radius: 8px;
 }
 .strip .scroller {
   height: 100%;
@@ -134,7 +135,7 @@ button.more {
   background: none;
   border: 1px solid transparent;
   box-shadow: none;
-  border-radius: 9px;
+  border-radius: 8px;
   overflow: hidden;
 }
 .cell[data-focus='true'] {
@@ -152,7 +153,7 @@ button.more {
   display: grid;
   place-items: center;
   background: var(--photo);
-  border-radius: 5px;
+  border-radius: 4px;
   overflow: hidden;
 }
 .image canvas {
@@ -171,7 +172,7 @@ button.more {
   background: #101115db;
   color: white;
   padding: 0 3px;
-  font-size: 10px;
+  font-size: 12px;
   display: flex;
 }
 .image > span {
@@ -189,7 +190,7 @@ button.more {
 }
 .caption {
   width: 100%;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
   font-variant-numeric: tabular-nums;
   display: flex;
@@ -198,10 +199,12 @@ button.more {
   color: var(--dim);
 }
 .caption span {
-  font-size: 10px;
-  text-align: right;
+  font-size: 12px;
+  display: flex;
+  justify-content: flex-end;
   color: var(--stars);
-  letter-spacing: -1px;
+  container-type: inline-size;
+  align-items: center;
 }
 .zero {
   display: grid;
@@ -213,4 +216,109 @@ button.more {
 }
 .zero svg {
   font-size: 32px;
+}
+.header h1 {
+  font: var(--subtitle);
+}
+.item[aria-pressed='true'] {
+  background: var(--hover);
+  color: var(--text);
+}
+.item[aria-pressed='true'] > svg:first-child {
+  color: var(--accent);
+}
+.item[aria-pressed='true']::before {
+  animation: select var(--normal) var(--enter);
+}
+@keyframes select {
+  from {
+    transform: translateY(var(--from, 0)) scaleY(0.5);
+  }
+}
+.item:hover,
+.cell:hover {
+  background: var(--hover);
+}
+.cell[data-focus='true'] {
+  background: var(--select);
+  animation: focusFrame var(--fast) var(--enter);
+}
+@keyframes focusFrame {
+  from {
+    transform: scale(0.965);
+  }
+}
+.caption svg {
+  font-size: 14px;
+}
+.image .heart,
+.image > span svg {
+  font-size: 16px;
+}
+.sidebar .bottom {
+  padding-inline: 4px;
+}
+.sidebar .bottom button {
+  padding-inline: 6px;
+}
+.filmTools {
+  flex: none;
+  white-space: nowrap;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  margin: 0 8px 0 0;
+  gap: 4px;
+}
+.filmTools output {
+  font: var(--caption);
+  font-variant-numeric: tabular-nums;
+}
+.strip .cell {
+  padding: 4px;
+}
+.strip .scroller {
+  padding-top: 2px;
+}
+.strip :global(.floating) button {
+  border-radius: 50%;
+}
+.caption .count {
+  display: none;
+}
+@container (max-width:69px) {
+  .caption .count {
+    display: inline;
+    margin-inline-end: 2px;
+  }
+  .caption svg ~ svg {
+    display: none;
+  }
+}
+.sidebar:lang(en) .bottom button:last-child span {
+  display: none;
+}
+.sidebar .bottom button {
+  flex: none;
+}
+@container (max-width:170px) {
+  .sidebar .bottom button span {
+    display: none;
+  }
+  .list {
+    padding: 4px;
+  }
+  .list .item {
+    gap: 6px;
+    padding-inline: 6px;
+  }
+  .list .item > :global(.warn) {
+    display: none;
+  }
+}
+@container (max-width:140px) {
+  .list .item span:last-child {
+    display: none;
+  }
 }

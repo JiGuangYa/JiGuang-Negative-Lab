@@ -1,3 +1,14 @@
+import {
+  ArrowDownload20Regular,
+  Archive20Regular,
+  Folder20Regular,
+  CheckmarkCircle20Filled,
+  DismissCircle20Filled,
+  Clock20Regular,
+  ArrowSync20Regular,
+  Info20Regular,
+  Search20Regular,
+} from '@fluentui/react-icons'
 import { useState } from 'react'
 import { B, Check, Slider, Pick, Sheet, Tabs, Badge } from './design/Controls'
 import { t } from './i18n'
@@ -39,10 +50,14 @@ function Recipe({ settings = false }: { settings?: boolean }) {
       <div className="wrap">
         <B
           data-feature="export.share"
+          icon={<ArrowDownload20Regular />}
+          children={t('export.share')}
           onClick={() => update({ ...recipe, maxLongEdge: undefined, embedsMetadata: d.embedsMetadata })}
         />
         <B
           data-feature="export.archive"
+          icon={<Archive20Regular />}
+          children={t('export.archive')}
           onClick={() =>
             update({
               format: 'tiff',
@@ -138,6 +153,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
       )}
       <hr />
       <div className="row">
+        <Folder20Regular />
         <strong>{t('export.folder')}</strong>
         <span className="grow cut" title={folder}>
           {folder}
@@ -166,8 +182,8 @@ function Recipe({ settings = false }: { settings?: boolean }) {
       onEnter={save}
       footer={
         <>
-          <Cancel />
           <B data-feature="export.enqueue" primary disabled={!ids.length} onClick={save} />
+          <Cancel />
         </>
       }
     >
@@ -224,6 +240,15 @@ function Queue() {
           </div>
           {jobs.map((j) => (
             <div key={j.id} className={'row ' + s.job}>
+              {j.status === 'completed' ? (
+                <CheckmarkCircle20Filled className="good" />
+              ) : j.status === 'failed' ? (
+                <DismissCircle20Filled className="danger" />
+              ) : j.status === 'running' ? (
+                <ArrowSync20Regular className="accent" />
+              ) : (
+                <Clock20Regular />
+              )}
               <div className="stack grow">
                 <strong className="cut">{j.asset.filename}</strong>
                 <small title={j.destinationURL} className="cut">
@@ -305,8 +330,8 @@ function Paste() {
           <B data-feature="paste.all" onClick={() => change(groups)} />
           <B data-feature="paste.standard" onClick={() => change(standard)} />
           <div className="grow" />
-          <Cancel />
           <B primary label={t('edit.paste')} disabled={!keys.length} onClick={submit} />
+          <Cancel />
         </>
       }
     >
@@ -356,7 +381,7 @@ function Settings() {
         change={select}
       />
       {tab === 'settings.general' ? (
-        <div data-feature="settings.general" className="stack" style={{ gap: 16 }}>
+        <div data-feature="settings.general" className={s.settings}>
           <Pick
             data-feature="settings.appearance"
             value={p.appearance}
@@ -395,7 +420,10 @@ function Settings() {
             {t('settings.backup')}
             <small className="end">{state.backupDate ? date(state.backupDate) : t('never')}</small>
           </div>
-          <p>{t('safe')}</p>
+          <p>
+            <Info20Regular />
+            {t('safe')}
+          </p>
           <Done />
         </div>
       ) : tab === 'settings.export' ? (
@@ -435,27 +463,36 @@ function Palette() {
   }
   return (
     <Sheet title={t('palette')} close={close} onEnter={() => go(filtered[index])}>
-      <input
-        autoFocus
-        type="search"
-        aria-label={t('palette')}
-        placeholder={t('palette')}
-        value={query}
-        onChange={(e) => {
-          search(e.target.value)
-          select(0)
-        }}
-        onKeyDown={(e) => {
-          if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
-            e.preventDefault()
-            select(Math.min(filtered.length - 1, Math.max(0, index + (e.key === 'ArrowDown' ? 1 : -1))))
-          }
-        }}
-      />
-      <div className="stack">
-        {filtered.slice(Math.max(index - 6, 0), Math.max(index + 1, 7)).map((k) => (
-          <B key={k} label={t(k)} active={k === filtered[index]} onClick={() => go(k)} />
-        ))}
+      <label className={s.find}>
+        <Search20Regular />
+        <input
+          autoFocus
+          type="search"
+          aria-label={t('palette')}
+          placeholder={t('palette')}
+          value={query}
+          onChange={(e) => {
+            search(e.target.value)
+            select(0)
+          }}
+          onKeyDown={(e) => {
+            if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
+              e.preventDefault()
+              select(Math.min(filtered.length - 1, Math.max(0, index + (e.key === 'ArrowDown' ? 1 : -1))))
+            }
+          }}
+        />
+      </label>
+      <div className={s.results}>
+        {filtered.slice(Math.max(index - 6, 0), Math.max(index + 1, 7)).map((k) => {
+          const key = Object.keys(shortcuts).find((key) => shortcuts[key] === k)
+          return (
+            <B key={k} label={t(k)} className="ghost" active={k === filtered[index]} onClick={() => go(k)}>
+              <span className="cut">{t(k)}</span>
+              {key && <kbd className="end">{keyTitle(key)}</kbd>}
+            </B>
+          )
+        })}
       </div>
     </Sheet>
   )
@@ -493,7 +530,6 @@ function Restart() {
       close={close}
       footer={
         <>
-          <Cancel />
           <B
             primary
             disabled={busy}
@@ -503,6 +539,7 @@ function Restart() {
               close()
             }}
           />
+          <Cancel />
         </>
       }
     >
@@ -571,13 +608,13 @@ export function Prompt() {
       onEnter={submit}
       footer={
         <>
-          <B label={t('cancel')} onClick={dismiss} />
           <B
             primary
             disabled={prompt.name !== undefined && !text.trim()}
             label={t('confirm')}
             onClick={submit}
           />
+          <B label={t('cancel')} onClick={dismiss} />
         </>
       }
     >

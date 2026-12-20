@@ -1,15 +1,31 @@
+import { ScrollViewer } from './design/ScrollViewer'
 import { upload } from './bridge/client'
-import { useEffect, useRef, useState, memo, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, memo, type MouseEvent } from 'react'
 import {
+  bundleIcon,
+  CheckmarkCircle16Filled,
+  Star16Filled,
+  Settings20Regular,
+  Keyboard20Regular,
+  ChevronLeft20Regular,
+  ChevronRight20Regular,
   ImageMultiple20Regular,
+  ImageMultiple20Filled,
   History20Regular,
+  History20Filled,
   Options20Regular,
+  Options20Filled,
   Heart20Regular,
+  Heart20Filled,
   Heart16Filled,
   DarkTheme20Regular,
+  DarkTheme20Filled,
   Delete20Regular,
+  Delete20Filled,
   FolderProhibited20Regular,
+  FolderProhibited20Filled,
   VideoClip20Regular,
+  VideoClip20Filled,
   MoreHorizontal20Regular,
   Filter20Regular,
   ArrowSort20Regular,
@@ -25,17 +41,25 @@ import { labels, ranges } from './bridge/generated/spec'
 import type { LibrarySection, FilmAsset, FilmRoll, LibraryFilter } from './bridge/generated/studio'
 import { mark, rollAction } from './commands'
 import s from './Library.module.css'
+const ImageMultiple20 = bundleIcon(ImageMultiple20Filled, ImageMultiple20Regular)
+const History20 = bundleIcon(History20Filled, History20Regular)
+const Options20 = bundleIcon(Options20Filled, Options20Regular)
+const Heart20 = bundleIcon(Heart20Filled, Heart20Regular)
+const VideoClip20 = bundleIcon(VideoClip20Filled, VideoClip20Regular)
+const DarkTheme20 = bundleIcon(DarkTheme20Filled, DarkTheme20Regular)
+const FolderProhibited20 = bundleIcon(FolderProhibited20Filled, FolderProhibited20Regular)
+const Delete20 = bundleIcon(Delete20Filled, Delete20Regular)
 type RollMenu = { r?: FilmRoll; point: Position }
 function Row({
   open,
   id,
-  icon,
+  icon: Icon,
   r,
   'data-feature': name,
 }: {
   open: (menu: RollMenu) => void
   id: LibrarySection
-  icon: React.ReactNode
+  icon: typeof ImageMultiple20Regular
   r?: FilmRoll
   'data-feature': string
 }) {
@@ -43,6 +67,7 @@ function Row({
     counts = useUI((s) => s.state.counts),
     selected = useUI((s) => s.state.selectedRollID)
   const missing = useUI((s) => s.state.missingOriginals)
+  const active = section === id && (!r || r.id === selected)
   const label = r?.name ?? t(name)
   return (
     <div
@@ -59,12 +84,12 @@ function Row({
         data-feature={name}
         label={label}
         className={s.item}
-        active={section === id && (!r || r.id === selected)}
+        active={active}
         onClick={() => command({ type: 'browse', values: { selectedSection: id, selectedRollID: r?.id } })}
       >
-        {icon}
+        <Icon filled={active} />
         <span className="cut grow">{label}</span>
-        {r?.flatFieldProfile?.isEnabled && <i className="good">◉</i>}
+        {r?.flatFieldProfile?.isEnabled && <CheckmarkCircle16Filled className="good" />}
         {r?.assets.some((a) => missing.includes(a.id)) && <Warning16Regular className="warn" />}
         <span data-feature="library.counts">
           <Badge>{counts[r?.id ?? id] ?? 0}</Badge>
@@ -83,48 +108,47 @@ function Row({
 }
 export function Library() {
   const rolls = useUI((s) => s.state.rolls)
+  const section = useUI((s) => s.state.selectedSection)
+  const roll = useUI((s) => s.state.selectedRollID)
+  const pane = useRef<HTMLDivElement>(null)
+  const previous = useRef<number>(undefined)
+  useLayoutEffect(() => {
+    const item = pane.current?.querySelector<HTMLElement>('button[aria-pressed=true]')
+    if (!item) return
+    const top = item.parentElement!.offsetTop
+    item.style.setProperty('--from', (previous.current === undefined ? 0 : previous.current - top) + 'px')
+    previous.current = top
+  }, [section, roll])
   const [menu, open] = useState<RollMenu>()
   const r = menu?.r
   return (
-    <aside className={'pane ' + s.sidebar} aria-label={t('library')}>
-      <div className={s.list}>
-        <h3>{t('library')}</h3>
-        <Row open={open} id="allPhotos" icon={<ImageMultiple20Regular />} data-feature="library.all" />
-        <Row open={open} id="recentImports" icon={<History20Regular />} data-feature="library.imports" />
-        <Row open={open} id="recentlyEdited" icon={<Options20Regular />} data-feature="library.edited" />
-        <Row open={open} id="favorites" icon={<Heart20Regular />} data-feature="library.favorites" />
-        <h3>
+    <div ref={pane} className={s.sidebar}>
+      <ScrollViewer className={s.list}>
+        <h2>{t('library')}</h2>
+        <Row open={open} id="allPhotos" icon={ImageMultiple20} data-feature="library.all" />
+        <Row open={open} id="recentImports" icon={History20} data-feature="library.imports" />
+        <Row open={open} id="recentlyEdited" icon={Options20} data-feature="library.edited" />
+        <Row open={open} id="favorites" icon={Heart20} data-feature="library.favorites" />
+        <h2>
           {t('library.roll')}
           <Action data-feature="shell.import" icon={<Add20Regular />} />
-        </h3>
+        </h2>
         {rolls.map((r) => (
-          <Row
-            open={open}
-            id="roll"
-            icon={<VideoClip20Regular />}
-            data-feature="library.roll"
-            r={r}
-            key={r.id}
-          />
+          <Row open={open} id="roll" icon={VideoClip20} data-feature="library.roll" r={r} key={r.id} />
         ))}
         {!rolls.length && <Action data-feature="shell.import" />}
-        <h3>{t('smart')}</h3>
-        <Row open={open} id="unconverted" icon={<DarkTheme20Regular />} data-feature="library.unconverted" />
-        <Row
-          open={open}
-          id="missingOriginals"
-          icon={<FolderProhibited20Regular />}
-          data-feature="library.missing"
-        />
+        <h2>{t('smart')}</h2>
+        <Row open={open} id="unconverted" icon={DarkTheme20} data-feature="library.unconverted" />
+        <Row open={open} id="missingOriginals" icon={FolderProhibited20} data-feature="library.missing" />
         <hr />
-        <Row open={open} id="trash" icon={<Delete20Regular />} data-feature="library.trash" />
-      </div>
+        <Row open={open} id="trash" icon={Delete20} data-feature="library.trash" />
+      </ScrollViewer>
       <div className={s.bottom}>
-        <Action data-feature="shell.settings" className="ghost">
-          {t('shell.settings')}
+        <Action data-feature="shell.settings" icon={<Settings20Regular />} className="ghost">
+          <span>{t('shell.settings')}</span>
         </Action>
-        <Action data-feature="shell.help" className="ghost">
-          {t('shell.help')}
+        <Action data-feature="shell.help" icon={<Keyboard20Regular />} className="ghost">
+          <span>{t('shell.help')}</span>
         </Action>
       </div>
       {menu && (
@@ -160,7 +184,7 @@ export function Library() {
           )}
         </Menu>
       )}
-    </aside>
+    </div>
   )
 }
 export function useSize<T extends HTMLElement>() {
@@ -297,14 +321,20 @@ export function Contact({ strip = false }: { strip?: boolean }) {
     filter.developmentState !== 'any'
   const title = section === 'roll' ? (r?.name ?? t('library')) : t(section)
   return (
-    <section
-      className={strip ? s.strip : s.contact}
-      aria-label={t(strip ? 'shell.filmstrip' : 'contact.grid')}
-    >
+    <section className={strip ? s.strip : s.contact} aria-label={strip ? t('shell.filmstrip') : undefined}>
+      {strip && ids.length > 0 && (
+        <div className={'floating ' + s.filmTools}>
+          <Action data-feature="preview.hud.previous" icon={<ChevronLeft20Regular />} />
+          <output>
+            {focus ? ids.indexOf(focus) + 1 : 0} / {ids.length}
+          </output>
+          <Action data-feature="preview.hud.next" icon={<ChevronRight20Regular />} />
+        </div>
+      )}
       {!strip && (
         <div className={s.header}>
           <div className="grow cut">
-            <h2 className="cut">{title}</h2>
+            <h1 className="cut">{title}</h1>
             <small>{t('frames', ids.length)}</small>
           </div>
           <B
@@ -320,16 +350,17 @@ export function Contact({ strip = false }: { strip?: boolean }) {
           />
         </div>
       )}
-      <div
+      <ScrollViewer
+        horizontal={strip}
         className={s.scroller}
         data-feature="contact.grid"
-        ref={ref}
+        viewport={ref}
         onScroll={(e) => scroll(e.currentTarget[direction])}
       >
         {!ids.length && !strip && (
           <div className={s.zero} data-feature="contact.empty">
             <ImageMultiple20Regular />
-            <h3>{t('empty.' + section)}</h3>
+            <h2>{t('empty.' + section)}</h2>
             {(active || get().state.searchText) && <B data-feature="contact.reset" onClick={reset} />}
           </div>
         )}
@@ -387,7 +418,16 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                 {!strip && (
                   <span className={s.caption}>
                     {String(i + 1).padStart(3, '0')}
-                    <span className="grow">{'★'.repeat(a.rating)}</span>
+                    <span className="grow" title={t('stars', a.rating)}>
+                      {a.rating > 0 && (
+                        <>
+                          <span className={s.count}>{a.rating}</span>
+                          {Array.from({ length: a.rating }, (_, index) => (
+                            <Star16Filled key={index} />
+                          ))}
+                        </>
+                      )}
+                    </span>
                     {a.colorLabel > 0 && <Dot n={a.colorLabel} />}
                   </span>
                 )}
@@ -395,7 +435,7 @@ export function Contact({ strip = false }: { strip?: boolean }) {
             )
           })}
         </div>
-      </div>
+      </ScrollViewer>
       {!strip && (
         <div className={s.bottom}>
           <small className="cut grow">
@@ -406,6 +446,11 @@ export function Contact({ strip = false }: { strip?: boolean }) {
             type="range"
             aria-label={t('contact.size')}
             value={width}
+            style={
+              {
+                '--fill': ((width - ranges.size[0]) * 100) / (ranges.size[1] - ranges.size[0]) + '%',
+              } as React.CSSProperties
+            }
             min={ranges.size[0]}
             max={ranges.size[1]}
             onChange={(e) => setWidth(+e.target.value)}
