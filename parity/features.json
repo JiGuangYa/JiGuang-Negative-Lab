@@ -2205,6 +2205,7 @@
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
     "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
+      "Tests/JNLCoreTests/Non35mmApertureTests.swift",
       "ui/e2e/parity.spec.ts"
     ]
   },
