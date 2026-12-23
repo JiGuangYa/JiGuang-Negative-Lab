@@ -89,7 +89,9 @@ struct ContactSheetTests {
         for (width, height) in [(320, 240), (33, 77), (1000, 700)] {
             let small = flat.scaled(to: width, height)
             #expect(small.width == width && small.height == height)
-            #expect(Set(stride(from: 0, to: small.rgba.count, by: 4).map { Array(small.rgba[$0..<$0 + 4]) }) == [Array(flat.rgba[0..<4])])
+            let first: [UInt8] = Array(flat.rgba[0..<4])
+            let pixels: [[UInt8]] = stride(from: 0, to: small.rgba.count, by: 4).map { Array(small.rgba[$0..<$0 + 4]) }
+            #expect(pixels.allSatisfy { $0 == first })
         }
         let stripes = try #require(PrintRaster(width: 200, height: 2, rgba: (0..<400).flatMap { i -> [UInt8] in
             let v: UInt8 = i % 2 == 0 ? 0 : 255

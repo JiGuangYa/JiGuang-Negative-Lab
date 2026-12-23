@@ -35,6 +35,8 @@ struct RollConsistencyTests {
         return (gain(600) / gain(540), 1, gain(450) / gain(540))
     }
 
+    private func near(_ value: Double, _ expected: Double, _ tolerance: Double) -> Bool { abs(value - expected) < tolerance }
+
     @Test("An even roll has nothing to point out")
     func evenRoll() {
         let report = RollConsistencyReport((1...12).map { scan($0) })
@@ -51,8 +53,8 @@ struct RollConsistencyTests {
         #expect(report.outliers.map(\.number) == [4, 9])
         #expect(report.frames[3].issues == [.dimBase])
         #expect(report.frames[8].issues == [.brightBase])
-        #expect(abs(try #require(report.frames[3].baseDensity) - 0.0969) < 0.001)
-        #expect(abs(try #require(report.frames[3].exposure)) < 0.01)
+        #expect(try near(#require(report.frames[3].baseDensity), 0.0969, 0.001))
+        #expect(try near(#require(report.frames[3].exposure), 0, 0.01))
     }
 
     @Test("Known camera settings are taken out, unknown ones are kept apart")
@@ -82,9 +84,9 @@ struct RollConsistencyTests {
         #expect(report.frames[4].issues == [.underexposed])
         #expect(report.frames[7].issues == [.overexposed])
         #expect(report.outliers.count == 2)
-        #expect(abs(try #require(report.frames[7].exposure) - 3) < 0.8)
+        #expect(try near(#require(report.frames[7].exposure), 3, 0.8))
         // The toe compresses what a thin negative lost.
-        #expect((-3.2 ... -1.2).contains(try #require(report.frames[4].exposure)))
+        #expect(try near(#require(report.frames[4].exposure), -2.2, 1))
         #expect((report.frames[0].baseDensity == nil) == !border)
     }
 
@@ -94,11 +96,14 @@ struct RollConsistencyTests {
         #expect(report.frames[2].issues == [.warm])
         #expect(report.frames[9].issues == [.cool])
         #expect(report.outliers.count == 2)
-        #expect(abs(try #require(report.frames[2].warmth) - (1e6 / 3200 - 1e6 / 5500)) < 15)
-        #expect(abs(try #require(report.frames[9].warmth) - (1e6 / 9500 - 1e6 / 5500)) < 15)
-        // Neither lamp is green nor magenta.
-        #expect(try abs(#require(report.frames[2].tint)) < 5)
-        #expect(try abs(#require(report.frames[9].tint)) < 5)
+        for (frame, kelvin) in [(2, 3200.0), (9, 9500.0)] {
+            let warmth: Double = try #require(report.frames[frame].warmth)
+            let expected: Double = 1e6 / kelvin - 1e6 / 5500
+            #expect(abs(warmth - expected) < 15)
+            // Neither lamp is green nor magenta.
+            let tint: Double = try #require(report.frames[frame].tint)
+            #expect(abs(tint) < 5)
+        }
         let cast = try #require(report.frames[2].cast)
         #expect(cast.red > cast.green && cast.green > cast.blue)
     }
@@ -106,7 +111,7 @@ struct RollConsistencyTests {
     @Test("A light source that fades along the roll is a drift")
     func drift() throws {
         let report = RollConsistencyReport((0..<24).map { scan($0 + 1, light: 1 - Double($0) * 0.006) })
-        #expect(abs(try #require(report.drift) - 0.047) < 0.01)
+        #expect(try near(#require(report.drift), 0.047, 0.01))
         #expect(!report.outliers.contains { $0.issues.contains(.brightBase) && $0.issues.contains(.dimBase) })
     }
 
