@@ -68,10 +68,11 @@ export interface BrowseValues {
   sortOrder?: AssetSortOrder
   selectedRollID?: string
   selectedSection?: LibrarySection
+  selectedAlbumID?: string
   libraryFilter?: LibraryFilter
 }
 export type AssetSortOrder = "filenameAscending" | "filenameDescending" | "importNewest" | "importOldest" | "ratingDescending" | "colorLabel" | "frameNumber"
-export type LibrarySection = "roll" | "allPhotos" | "recentImports" | "recentlyEdited" | "trash" | "favorites" | "unconverted" | "missingOriginals"
+export type LibrarySection = "roll" | "allPhotos" | "recentImports" | "recentlyEdited" | "trash" | "favorites" | "unconverted" | "missingOriginals" | "smartAlbum"
 export interface LibraryFilter {
   minimumRating: number
   colorLabel?: FilmColorLabel
@@ -444,6 +445,27 @@ export interface FrameNumbering {
   start: number
   isDescending: boolean
 }
+export interface AlbumCommand {
+  action: AlbumAction
+  id?: string
+  album?: SmartAlbum
+  name?: string
+}
+export type AlbumAction = "new" | "edit" | "change" | "save" | "cancel" | "delete"
+export interface SmartAlbum {
+  id: string
+  name: string
+  matchesAll: boolean
+  rules: SmartAlbumRule[]
+}
+export interface SmartAlbumRule {
+  id: string
+  field: SmartAlbumField
+  comparison: SmartAlbumComparison
+  value: string
+}
+export type SmartAlbumField = "rating" | "colorLabel" | "favorite" | "state" | "stock" | "camera" | "lens" | "iso" | "roll" | "date" | "place" | "note" | "filename" | "imported"
+export type SmartAlbumComparison = "equals" | "differs" | "atLeast" | "atMost" | "contains" | "excludes" | "isEmpty" | "isFilled" | "since" | "until" | "within"
 export interface ExplainCommand {
   action: string
 }
@@ -489,6 +511,9 @@ export interface StudioState {
   selectedRollID?: string
   selectedSection: LibrarySection
   searchText: string
+  selectedAlbumID?: string
+  smartAlbums: SmartAlbum[]
+  albumDraft?: AlbumDraftState
   libraryFilter: LibraryFilter
   sortOrder: AssetSortOrder
   filteredAssets: string[]
@@ -764,6 +789,13 @@ export interface ImageMetadata {
   mayHaveInfraredChannel: boolean
   orientedPixelWidth: number
   orientedPixelHeight: number
+}
+export interface AlbumDraftState {
+  album: SmartAlbum
+  isNew: boolean
+  count: number
+  canSave: boolean
+  suggestions: Record<string, string[]>
 }
 export interface Preferences {
   appearance: Appearance
@@ -1079,4 +1111,5 @@ export type StudioCommand =
   | ({ type: "consistency" } & ConsistencyCommand)
   | ({ type: "lightbox" } & LightboxCommand)
   | ({ type: "frameLog" } & FrameLogCommand)
+  | ({ type: "album" } & AlbumCommand)
   | ({ type: "explain" } & ExplainCommand)

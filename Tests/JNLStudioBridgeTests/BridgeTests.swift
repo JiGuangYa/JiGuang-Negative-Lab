@@ -286,6 +286,41 @@ struct BridgeTests {
         #expect(session.bridge.snapshot().frameLog == nil)
     }
 
+    @Test func smartAlbumsAreEditedThroughTheStore() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        try await session.send("command", ["type": "mark", "value": ["rating": 5]])
+        try await session.send("command", ["type": "album", "action": "new"])
+        var draft = try #require(session.bridge.snapshot().albumDraft)
+        #expect(draft.isNew && draft.count == 1 && draft.canSave && draft.album.rules.map(\.field) == [.rating])
+        let rule = draft.album.rules[0].id.uuidString
+        func change(_ field: String, _ value: String) async throws {
+            let rules: [[String: Any]] = [["id": rule, "field": field, "comparison": "contains", "value": value]]
+            let album: [String: Any] = ["id": draft.album.id.uuidString, "name": "", "matchesAll": true, "rules": rules]
+            try await session.send("command", ["type": "album", "action": "change", "album": album])
+        }
+        // The value of another kind of rule does not carry over.
+        try await change("filename", "4")
+        draft = try #require(session.bridge.snapshot().albumDraft)
+        #expect(!draft.canSave && draft.album.rules[0].value.isEmpty && draft.suggestions == ["filename": []])
+        try await change("filename", "negative")
+        #expect(session.bridge.snapshot().albumDraft?.count == 1)
+        try await session.send("command", ["type": "album", "action": "save", "name": "Negatives"])
+        var state = session.bridge.snapshot()
+        let album = try #require(state.smartAlbums.first)
+        #expect(state.albumDraft == nil && album.name == "Negatives" && state.selectedAlbumID == album.id)
+        #expect(state.selectedSection == .smartAlbum && state.filteredAssets == [id] && state.counts[album.id.uuidString] == 1)
+        try await session.send("command", ["type": "browse", "values": ["selectedSection": "allPhotos"]])
+        try await session.send("command", ["type": "browse", "values": ["selectedSection": "smartAlbum", "selectedAlbumID": album.id.uuidString]])
+        #expect(session.bridge.snapshot().selectedSection == .smartAlbum)
+        try await session.send("command", ["type": "album", "action": "edit", "id": album.id.uuidString])
+        #expect(session.bridge.snapshot().albumDraft?.isNew == false)
+        try await session.send("command", ["type": "album", "action": "cancel"])
+        state = session.bridge.snapshot()
+        #expect(state.albumDraft == nil && state.smartAlbums == [album])
+    }
+
     @Test func theLightboxIsDrivenThroughTheStore() async throws {
         let session = try Session()
         defer { session.cleanup() }

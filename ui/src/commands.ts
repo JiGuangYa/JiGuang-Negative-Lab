@@ -32,6 +32,9 @@ const features: Record<string, string> = {
   exportQueue: 'queue.show',
   contactSheet: 'print.sheet',
   frameLog: 'record.open',
+  newAlbum: 'album.new',
+  editAlbum: 'album.edit',
+  deleteAlbum: 'album.delete',
   copy: 'edit.copy',
   paste: 'edit.paste',
   selectivePaste: 'edit.selective',
@@ -150,7 +153,7 @@ Object.assign(shortcuts, {
   'Ctrl+Backspace': shortcuts['Ctrl+Delete'],
 })
 export const menuGroups: Record<string, string[]> = {
-  file: ['shell.import', 'export.setup', 'print.sheet', 'record.open', 'queue.show', 'protection.recover', 'shell.settings'],
+  file: ['shell.import', 'export.setup', 'album.new', 'print.sheet', 'record.open', 'queue.show', 'protection.recover', 'shell.settings'],
   edit: [
     'edit.undo',
     'edit.redo',
@@ -319,6 +322,11 @@ export function can(name: string) {
     case 'shell.inspector':
     case 'shell.filmstrip':
       return state.rolls.length > 0
+    case 'album.new':
+      return state.rolls.length > 0
+    case 'album.edit':
+    case 'album.delete':
+      return state.selectedSection === 'smartAlbum'
     case 'edit.undo':
       return state.canUndo && !busy
     case 'edit.redo':
@@ -487,6 +495,11 @@ export function rollAction(name: string, r: FilmRoll) {
       studioPrompt(t(name), () => update('clear'), t('safe'))
       break
   }
+}
+export function albumAction(name: string, id: string) {
+  if (name === 'album.edit') return void command({ type: 'album', action: 'edit', id })
+  const album = get().state.smartAlbums.find((a) => a.id === id)
+  studioPrompt(t(name), () => command({ type: 'album', action: 'delete', id }), t('album.deleteText', album?.name ?? ''))
 }
 export const lightbox = (action: Extract<StudioCommand, { type: 'lightbox' }>['action']) =>
   void command({ type: 'lightbox', action })
@@ -658,6 +671,11 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'prepareExport' })
     case 'print.sheet':
       return void command({ type: 'contactSheet', action: 'open' })
+    case 'album.new':
+      return void command({ type: 'album', action: 'new' })
+    case 'album.edit':
+    case 'album.delete':
+      return albumAction(name, state.selectedAlbumID!)
     case 'record.open':
       return void command({ type: 'frameLog', action: 'open' })
     case 'lightbox.open':

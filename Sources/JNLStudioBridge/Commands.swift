@@ -88,6 +88,18 @@ extension StudioBridge {
             case .import: s.importFrameLog()
             case .export: s.exportFrameLog()
             }
+        case .album:
+            let c = try read(AlbumCommand.self)
+            switch c.action {
+            case .new: try run(.newAlbum)
+            case .edit: try run(.editAlbum, c.id.map(StudioCommand.Source.album) ?? .menu)
+            case .change:
+                guard let album = c.album else { throw StudioError.invalid }
+                s.updateAlbumDraft(album)
+            case .save: await s.saveAlbumDraft(name: c.name)
+            case .cancel: s.albumDraft = nil
+            case .delete: try run(.deleteAlbum, c.id.map(StudioCommand.Source.album) ?? .menu)
+            }
         case .consistency:
             let c = try read(ConsistencyCommand.self)
             switch c.action {
@@ -128,7 +140,8 @@ extension StudioBridge {
             if let text = v.searchText { s.searchText = text }
             if let filter = v.libraryFilter { s.libraryFilter = filter }
             if let order = v.sortOrder { s.sortOrder = order }
-            if let roll = v.selectedRollID { await s.selectRoll(roll) }
+            if let album = v.selectedAlbumID { await s.selectAlbum(album) }
+            else if let roll = v.selectedRollID { await s.selectRoll(roll) }
             else if let section = v.selectedSection { await s.selectSection(section) }
         case .mark:
             let c = try read(MarkCommand.self)

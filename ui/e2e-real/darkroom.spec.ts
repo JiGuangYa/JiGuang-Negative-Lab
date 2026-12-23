@@ -240,6 +240,44 @@ test('exposure notes are read, filled, written to a table and exported', async (
   expect(library(root).assets.map((a: { record: { number: string } }) => a.record.number)).toEqual(['24', '25', '26'])
 })
 
+test('a smart album follows the library and survives a restart', async () => {
+  const root = sandbox()
+  const films = [roll(root, [1, 0.8, 0.9])]
+  await run(root, films, async (page) => {
+    await convert(page)
+    await click(page, 'album.new')
+    const rule = (row: number) => feature(page, 'album.rules').getByRole('listitem').nth(row)
+    await rule(0).locator('select').first().selectOption('filename')
+    await rule(0).locator('input').fill('nothing like it')
+    await expect(feature(page, 'album.count')).toContainText('0')
+    await click(page, 'album.add')
+    await rule(1).locator('select').first().selectOption('roll')
+    await feature(page, 'album.suggest').selectOption({ index: 1 })
+    await feature(page, 'album.match').selectOption('any')
+    await expect(feature(page, 'album.count')).toContainText('3')
+    await feature(page, 'album.name').fill('One roll')
+    await click(page, 'album.save')
+    await expect(feature(page, 'album.open')).toHaveText('One roll3')
+    await feature(page, 'album.open').click({ button: 'right' })
+    await click(page, 'album.edit')
+    await feature(page, 'album.match').selectOption('all')
+    await click(page, 'album.save')
+    await expect(feature(page, 'album.open')).toHaveText('One roll0')
+    await expect(feature(page, 'contact.empty')).toBeVisible()
+  })
+  expect(JSON.parse(readFileSync(join(root, 'albums.json'), 'utf8')).albums[0]).toMatchObject({ name: 'One roll', matchesAll: true })
+  await run(root, [], async (page) => {
+    // Deleting the open album returns to all photos.
+    await click(page, 'album.open')
+    await feature(page, 'album.open').click({ button: 'right' })
+    await click(page, 'album.delete')
+    await page.getByRole('dialog').locator('button.primary').click()
+    await expect(feature(page, 'album.open')).toHaveCount(0)
+    await expect(feature(page, 'library.all')).toHaveAttribute('aria-pressed', 'true')
+  })
+  expect(library(root).assets).toHaveLength(3)
+})
+
 test('the frame that differs from its roll is found, marked and played in the lightbox', async () => {
   const root = sandbox()
   await run(root, [roll(root, [1, 1, 1, 0.35, 1, 1])], async (page) => {

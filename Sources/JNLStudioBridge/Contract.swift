@@ -253,6 +253,16 @@ struct RecordState: Codable {
     let exposureValue: String?
 }
 
+struct AlbumDraftState: Codable {
+    let album: SmartAlbum
+    let isNew: Bool
+    /// Photos that fit the rules as they are now.
+    let count: Int
+    let canSave: Bool
+    /// What the library already knows, per text field.
+    let suggestions: [String: [String]]
+}
+
 struct ConsistencyState: Codable {
     let rollID: UUID
     let report: RollConsistencyReport
@@ -323,6 +333,9 @@ struct StudioState: Codable {
     let selectedRollID: UUID?
     let selectedSection: LibrarySection
     let searchText: String
+    let selectedAlbumID: UUID?
+    let smartAlbums: [SmartAlbum]
+    let albumDraft: AlbumDraftState?
     let libraryFilter: LibraryFilter
     let sortOrder: AssetSortOrder
     var filteredAssets: [UUID]
@@ -385,7 +398,7 @@ enum CommandName: String, Codable {
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
-    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog
+    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album
     case explain
 }
 
@@ -487,6 +500,18 @@ struct FrameLogCommand: Codable {
     let numbering: FrameNumbering?
 }
 
+enum AlbumAction: String, Codable {
+    case new, edit, change, save, cancel, delete
+}
+
+struct AlbumCommand: Codable {
+    let action: AlbumAction
+    let id: UUID?
+    let album: SmartAlbum?
+    /// The name in the language of the user interface if none was typed.
+    let name: String?
+}
+
 enum ConsistencyAction: String, Codable {
     case open, close, select, outliers
 }
@@ -531,6 +556,7 @@ struct BrowseValues: Codable {
     let sortOrder: AssetSortOrder?
     let selectedRollID: UUID?
     let selectedSection: LibrarySection?
+    let selectedAlbumID: UUID?
     let libraryFilter: LibraryFilter?
 }
 

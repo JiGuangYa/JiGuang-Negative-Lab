@@ -177,6 +177,7 @@ and thumbnails are held in memory. The library links to the originals.
 | `JNL_LIBRARY_PATH` | `%LOCALAPPDATA%\JiGuang Negative Lab\library.json` |
 | `JNL_PRESETS_PATH` | `presets.json` beside the library |
 | `JNL_COLOR_LOOKS_PATH` | `color-looks.json` beside the library |
+| `JNL_SMART_ALBUMS_PATH` | `smart-albums.json` beside the library |
 | `JNL_FILM_STRIP_TEMPLATES_PATH` | `film-strip-templates.json` beside the library |
 | `JNL_EXPORT_QUEUE_PATH` | `export-queue.json` beside the library |
 | `JNL_EXPORT_DESTINATION_PATH` | `Exports` under the Studio root |

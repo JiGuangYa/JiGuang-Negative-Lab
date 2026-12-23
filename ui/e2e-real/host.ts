@@ -83,6 +83,7 @@ export async function run(
       JNL_PRESETS_PATH: join(root, 'presets.json'),
       JNL_FILM_STRIP_TEMPLATES_PATH: join(root, 'templates.json'),
       JNL_COLOR_LOOKS_PATH: join(root, 'looks.json'),
+      JNL_SMART_ALBUMS_PATH: join(root, 'albums.json'),
       JNL_EXPORT_QUEUE_PATH: join(root, 'queue.json'),
       JNL_EXPORT_DESTINATION_PATH: join(root, 'exports'),
       JNL_DEFAULTS_SUITE: 'jnl.real.' + root.split('jnl-real-').at(-1),

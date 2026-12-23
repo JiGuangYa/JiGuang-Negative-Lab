@@ -1,5 +1,6 @@
 import { equalFrames } from '../bridge/helpers'
 import { exposures, order, rows } from './frameLog'
+import { matcher } from './albums'
 import { t } from '../i18n'
 import { contactSheet, defaults, lightboxSettings, recipe, frame, stocks, standard } from '../bridge/generated/spec'
 import type {
@@ -195,6 +196,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     selectedAssetIDs: first ? [first.id] : [],
     selectedRollID: rolls[0]?.id,
     selectedSection: 'roll',
+    smartAlbums: [],
     searchText: '',
     sortOrder: 'filenameAscending',
     libraryFilter: { minimumRating: 0, favoritesOnly: false, developmentState: 'any' },
@@ -275,6 +277,7 @@ export function browse(s: StudioState) {
   const missing = new Set(s.missingOriginals),
     filter = s.libraryFilter,
     text = s.searchText.trim().toLowerCase()
+  const albums = s.smartAlbums.map((album) => [album.id, matcher(album, missing)] as const)
   for (const r of s.rolls)
     for (const a of r.assets) {
       const entries = a.trashedAt
@@ -287,9 +290,10 @@ export function browse(s: StudioState) {
             ...(a.isFavorite ? ['favorites'] : []),
             ...(!a.isConverted ? ['unconverted'] : []),
             ...(missing.has(a.id) ? ['missingOriginals'] : []),
+            ...albums.flatMap(([id, matches]) => (matches(a, r) ? [id] : [])),
           ]
       for (const key of entries) counts[key] = (counts[key] || 0) + 1
-      if (!entries.includes(s.selectedSection === 'roll' ? s.selectedRollID! : s.selectedSection)) continue
+      if (!entries.includes(s.selectedSection === 'roll' ? s.selectedRollID! : s.selectedSection === 'smartAlbum' ? s.selectedAlbumID! : s.selectedSection)) continue
       if (
         a.rating < filter.minimumRating ||
         (filter.favoritesOnly && !a.isFavorite) ||

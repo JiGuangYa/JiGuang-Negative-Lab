@@ -23,6 +23,7 @@ import {
   DarkTheme20Filled,
   Delete20Regular,
   Delete20Filled,
+  Filter20Filled,
   FolderProhibited20Regular,
   FolderProhibited20Filled,
   VideoClip20Regular,
@@ -39,8 +40,8 @@ import { get, ui, useUI, command, client, fail, rememberLayout } from './store'
 import { Action } from './Action'
 import { Badge, B, Menu, below, type Position, Pick, Check, Rating, Colors, Dot } from './design/Controls'
 import { labels, ranges } from './bridge/generated/spec'
-import type { LibrarySection, FilmAsset, FilmRoll, LibraryFilter } from './bridge/generated/studio'
-import { execute, mark, rollAction } from './commands'
+import type { LibrarySection, FilmAsset, FilmRoll, LibraryFilter, SmartAlbum } from './bridge/generated/studio'
+import { albumAction, execute, mark, rollAction } from './commands'
 import s from './Library.module.css'
 const ImageMultiple20 = bundleIcon(ImageMultiple20Filled, ImageMultiple20Regular)
 const History20 = bundleIcon(History20Filled, History20Regular)
@@ -49,42 +50,46 @@ const Heart20 = bundleIcon(Heart20Filled, Heart20Regular)
 const VideoClip20 = bundleIcon(VideoClip20Filled, VideoClip20Regular)
 const DarkTheme20 = bundleIcon(DarkTheme20Filled, DarkTheme20Regular)
 const FolderProhibited20 = bundleIcon(FolderProhibited20Filled, FolderProhibited20Regular)
+const Filter20 = bundleIcon(Filter20Filled, Filter20Regular)
 const Delete20 = bundleIcon(Delete20Filled, Delete20Regular)
-type RollMenu = { r?: FilmRoll; point: Position }
+type RollMenu = { r?: FilmRoll; album?: SmartAlbum; point: Position }
 function Row({
   open,
   id,
   icon: Icon,
   r,
+  album,
   'data-feature': name,
 }: {
   open: (menu: RollMenu) => void
   id: LibrarySection
   icon: typeof ImageMultiple20Regular
   r?: FilmRoll
+  album?: SmartAlbum
   'data-feature': string
 }) {
   const section = useUI((s) => s.state.selectedSection),
     counts = useUI((s) => s.state.counts),
-    selected = useUI((s) => s.state.selectedRollID)
+    selected = useUI((s) => (album ? s.state.selectedAlbumID : s.state.selectedRollID))
   const missing = useUI((s) => s.state.missingOriginals)
-  const active = section === id && (!r || r.id === selected)
-  const label = r?.name ?? t(name)
+  const item = r ?? album,
+    hasMenu = !!item || id === 'trash'
+  const active = section === id && (!item || item.id === selected)
+  const label = item?.name ?? t(name)
   return (
     <div
-      key={r?.id ?? id}
       className={s.entry}
       onKeyDown={(e) => {
-        if ((r || id === 'trash') && e.shiftKey && e.key === 'F10') {
+        if (hasMenu && e.shiftKey && e.key === 'F10') {
           e.preventDefault()
           const { left, bottom } = e.currentTarget.getBoundingClientRect()
-          open({ r, point: { x: left, y: bottom } })
+          open({ r, album, point: { x: left, y: bottom } })
         }
       }}
       onContextMenu={(e) => {
-        if (r || id === 'trash') {
+        if (hasMenu) {
           e.preventDefault()
-          open({ r, point: { x: e.clientX, y: e.clientY } })
+          open({ r, album, point: { x: e.clientX, y: e.clientY } })
         }
       }}
     >
@@ -93,22 +98,22 @@ function Row({
         label={label}
         className={s.item}
         active={active}
-        onClick={() => command({ type: 'browse', values: { selectedSection: id, selectedRollID: r?.id } })}
+        onClick={() => command({ type: 'browse', values: { selectedSection: id, selectedRollID: r?.id, selectedAlbumID: album?.id } })}
       >
         <Icon filled={active} />
         <span className="cut grow">{label}</span>
         {r?.flatFieldProfile?.isEnabled && <CheckmarkCircle16Filled className="good" />}
         {r?.assets.some((a) => missing.includes(a.id)) && <Warning16Regular className="warn" />}
         <span data-feature="library.counts">
-          <Badge>{counts[r?.id ?? id] ?? 0}</Badge>
+          <Badge>{counts[item?.id ?? id] ?? 0}</Badge>
         </span>
       </B>
-      {(r || id === 'trash') && (
+      {hasMenu && (
         <B
           className={s.more}
           data-feature="library.roll-menu"
           icon={<MoreHorizontal20Regular />}
-          onClick={(e) => open({ r, point: below(e.currentTarget) })}
+          onClick={(e) => open({ r, album, point: below(e.currentTarget) })}
         />
       )}
     </div>
@@ -118,6 +123,8 @@ export function Library() {
   const rolls = useUI((s) => s.state.rolls)
   const section = useUI((s) => s.state.selectedSection)
   const roll = useUI((s) => s.state.selectedRollID)
+  const albums = useUI((s) => s.state.smartAlbums),
+    album = useUI((s) => s.state.selectedAlbumID)
   const pane = useRef<HTMLDivElement>(null)
   const previous = useRef<number>(undefined)
   useLayoutEffect(() => {
@@ -126,7 +133,7 @@ export function Library() {
     const top = item.parentElement!.offsetTop
     item.style.setProperty('--from', (previous.current === undefined ? 0 : previous.current - top) + 'px')
     previous.current = top
-  }, [section, roll])
+  }, [section, roll, album])
   const [menu, open] = useState<RollMenu>()
   const toggle = (next: RollMenu) =>
     open(next.point.trigger && next.point.trigger === menu?.point.trigger ? undefined : next)
@@ -146,7 +153,13 @@ export function Library() {
         {rolls.map((r) => (
           <Row open={toggle} id="roll" icon={VideoClip20} data-feature="library.roll" r={r} key={r.id} />
         ))}
-        <h2>{t('smart')}</h2>
+        <h2>
+          {t('smart')}
+          <Action data-feature="album.new" icon={<Add20Regular />} />
+        </h2>
+        {albums.map((album) => (
+          <Row open={toggle} id="smartAlbum" icon={Filter20} data-feature="album.open" album={album} key={album.id} />
+        ))}
         <Row open={toggle} id="unconverted" icon={DarkTheme20} data-feature="library.unconverted" />
         <Row open={toggle} id="missingOriginals" icon={FolderProhibited20} data-feature="library.missing" />
         <hr />
@@ -190,6 +203,11 @@ export function Library() {
                 className="danger"
                 onClick={() => rollAction('library.remove', r)}
               />
+            </>
+          ) : menu.album ? (
+            <>
+              <B data-feature="album.edit" onClick={() => albumAction('album.edit', menu.album!.id)} />
+              <B data-feature="album.delete" className="danger" onClick={() => albumAction('album.delete', menu.album!.id)} />
             </>
           ) : (
             <Action data-feature="library.empty" />
@@ -365,7 +383,8 @@ export function Contact({ strip = false }: { strip?: boolean }) {
     filter.minimumRating > 0 ||
     filter.colorLabel !== undefined ||
     filter.developmentState !== 'any'
-  const title = section === 'roll' ? (r?.name ?? t('library')) : t(section)
+  const album = useUI((s) => s.state.smartAlbums.find((x) => x.id === s.state.selectedAlbumID))
+  const title = section === 'roll' ? (r?.name ?? t('library')) : section === 'smartAlbum' && album ? album.name : t(section)
   return (
     <section className={strip ? s.strip : s.contact} aria-label={strip ? t('shell.filmstrip') : undefined}>
       {strip && ids.length > 0 && (

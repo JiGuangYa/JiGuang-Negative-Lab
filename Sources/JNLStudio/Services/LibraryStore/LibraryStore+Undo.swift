@@ -71,6 +71,7 @@ package extension LibraryStore {
             presets: customDevelopmentPresets,
             selectedRollID: selectedRollID,
             selectedSection: selectedSection,
+            selectedAlbumID: selectedAlbumID,
             selectedAssetID: selectedAssetID,
             selectedAssetIDs: selectedAssetIDs
         )
@@ -142,7 +143,10 @@ package extension LibraryStore {
         } else if selectedRollID.map({ id in !rolls.contains(where: { $0.id == id }) }) ?? true {
             selectedRollID = rolls.first?.id
         }
-        selectedSection = snapshot.selectedSection
+        // The album may have been deleted since.
+        let album = smartAlbums.first { $0.id == snapshot.selectedAlbumID }?.id
+        selectedAlbumID = album
+        selectedSection = snapshot.selectedSection == .smartAlbum && album == nil ? .allPhotos : snapshot.selectedSection
         let visibleIDs = filteredAssets.map(\.id)
         let visibleSet = Set(visibleIDs)
         // Only restore what the current search and filters show.
@@ -192,6 +196,7 @@ private struct LibraryUndoSnapshot: Sendable {
     var presets: [DevelopmentPreset]
     var selectedRollID: UUID?
     var selectedSection: LibrarySection
+    var selectedAlbumID: UUID?
     var selectedAssetID: UUID?
     var selectedAssetIDs: Set<UUID>
 }

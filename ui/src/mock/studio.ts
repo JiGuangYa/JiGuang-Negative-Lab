@@ -35,6 +35,7 @@ import { dragged } from './crop'
 import { presetText, studioText, t } from '../i18n'
 import { filename, frameNumber, prefix, spot } from '../bridge/helpers'
 import { consistency } from './consistency'
+import { adapt, complete, draftState, newRule } from './albums'
 import { exposures, parse, recordState, rows, text } from './frameLog'
 
 type Snapshot = Pick<
@@ -455,6 +456,37 @@ export function mock(q: URLSearchParams): Transport {
         else notice(message)
         refresh = true
         break
+      }
+      case 'album': {
+        const open = (albumDraft: StudioState['albumDraft']) => patch({ albumDraft })
+        const show = (values: Partial<StudioState>) => {
+          const next = browse({ ...s, albumDraft: undefined, searchText: '', ...values })
+          next.selectedAssetIDs = next.filteredAssets.slice(0, 1)
+          next.selectedAssetID = next.filteredAssets[0]
+          publish(next)
+        }
+        if (c.action === 'cancel') return open(undefined)
+        if (c.action === 'new') {
+          const f = s.libraryFilter, rules = []
+          if (f.minimumRating) rules.push({ ...newRule('rating'), value: String(f.minimumRating) })
+          if (f.colorLabel !== undefined) rules.push({ ...newRule('colorLabel'), value: String(f.colorLabel) })
+          if (f.favoritesOnly) rules.push(newRule('favorite'))
+          if (f.developmentState !== 'any')
+            rules.push({ ...newRule('state'), comparison: f.developmentState === 'converted' ? 'equals' as const : 'differs' as const })
+          return open(draftState(s, { id: crypto.randomUUID().toUpperCase(), name: '', matchesAll: true, rules: rules.length ? rules : [newRule('rating')] }, true))
+        }
+        if (c.action === 'edit') return open(draftState(s, s.smartAlbums.find((x) => x.id === c.id)!, false))
+        if (c.action === 'change') {
+          const { album, isNew } = s.albumDraft!
+          return open(draftState(s, { ...c.album!, rules: c.album!.rules.map((r) => adapt(r, album.rules.find((x) => x.id === r.id))) }, isNew))
+        }
+        const rest = s.smartAlbums.filter((x) => x.id !== (c.action === 'save' ? s.albumDraft!.album.id : c.id))
+        if (c.action === 'delete')
+          return show({ smartAlbums: rest, ...(s.selectedAlbumID === c.id && s.selectedSection === 'smartAlbum' ? { selectedSection: 'allPhotos' } : {}) })
+        const { album } = s.albumDraft!
+        const saved = { ...album, name: album.name.trim() || c.name!, rules: album.rules.filter(complete) }
+        show({ smartAlbums: [...rest, saved].sort((x, y) => x.name.localeCompare(y.name)), selectedSection: 'smartAlbum', selectedAlbumID: saved.id })
+        return notice(t('studio.albumSaved', saved.name))
       }
       case 'consistency': {
         const show = (ids: string[]) => {

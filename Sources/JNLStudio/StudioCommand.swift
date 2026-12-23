@@ -10,6 +10,10 @@ package enum StudioCommand: Hashable, Sendable {
     case contactSheet
     /// The table with the exposure notes of a roll.
     case frameLog
+    /// Smart albums are edited from the sidebar, or the one that is open.
+    case newAlbum
+    case editAlbum
+    case deleteAlbum
     case recoverLibrary
     case copy
     case paste
@@ -123,6 +127,9 @@ package enum StudioCommand: Hashable, Sendable {
         case .exportQueue: "exportQueue"
         case .contactSheet: "contactSheet"
         case .frameLog: "frameLog"
+        case .newAlbum: "newAlbum"
+        case .editAlbum: "editAlbum"
+        case .deleteAlbum: "deleteAlbum"
         case .recoverLibrary: "recoverLibrary"
         case .copy: "copy"
         case .paste: "paste"
@@ -249,7 +256,7 @@ package enum StudioCommand: Hashable, Sendable {
     package var titleKey: String { self == .checkUpdates ? LocalizationKey.updateCheck.rawValue : "command." + action }
 
     package enum Source: Equatable, Sendable {
-        case menu, keyboard, sidebar, photo(UUID), roll(UUID)
+        case menu, keyboard, sidebar, photo(UUID), roll(UUID), album(UUID)
     }
 }
 
@@ -261,7 +268,7 @@ package extension LibraryStore {
     /// Dynamic menus are expanded from the library's live catalogue.
     var commands: [StudioCommand] {
         var result: [StudioCommand] = [
-            .importPhotos, .exportSelection, .exportQueue, .contactSheet, .frameLog, .recoverLibrary, .copy, .paste,
+            .importPhotos, .exportSelection, .exportQueue, .contactSheet, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .recoverLibrary, .copy, .paste,
             .selectivePaste, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .favorite, .split, .virtualCopy, .reveal, .restore,
             .emptyTrash, .trash, .convert, .reset, .neutralBalance, .addMask,
@@ -292,6 +299,11 @@ package extension LibraryStore {
                        .renameSnapshot(snapshot.id), .deleteSnapshot(snapshot.id)]
         }
         return result
+    }
+
+    private func album(for source: StudioCommand.Source) -> SmartAlbum? {
+        guard case .album(let id) = source else { return selectedAlbum }
+        return smartAlbums.first { $0.id == id }
     }
 
     private var canMark: Bool {
@@ -344,6 +356,9 @@ package extension LibraryStore {
         case .exportQueue: "显示导出队列"
         case .contactSheet: L10n.catalogueTitle("command.contactSheet", fallback: "导出接触印样…")
         case .frameLog: L10n.catalogueTitle("command.frameLog", fallback: "拍摄记录表…")
+        case .newAlbum: L10n.catalogueTitle("command.newAlbum", fallback: "新建智能相簿…")
+        case .editAlbum: L10n.catalogueTitle("command.editAlbum", fallback: "编辑相簿条件…")
+        case .deleteAlbum: L10n.catalogueTitle("command.deleteAlbum", fallback: "删除相簿…")
         case .recoverLibrary: "恢复图库…"
         case .copy: "拷贝显影设置"
         case .paste: pasteTitle
@@ -541,6 +556,8 @@ package extension LibraryStore {
         case .clipping: true
         case .frameLog:
             if case .roll(let id) = source { canShowFrameLog(ofRoll: id) } else { canShowFrameLog() }
+        case .newAlbum: canEditAlbums && !rolls.isEmpty
+        case .editAlbum, .deleteAlbum: canEditAlbums && album(for: source) != nil
         case .consistency:
             if case .roll = source { roll?.assets.contains { $0.trashedAt == nil } == true } else { canShowConsistency }
         case .lightbox: lightbox != nil || canOpenLightbox
@@ -619,6 +636,9 @@ package extension LibraryStore {
         case .exportQueue: isShowingExportQueue = true
         case .contactSheet: if let roll { beginContactSheet(ofRoll: roll.id) } else { beginContactSheet() }
         case .frameLog: showFrameLog(ofRoll: roll?.id)
+        case .newAlbum: newAlbum()
+        case .editAlbum: if let album = album(for: source) { editAlbum(album.id) }
+        case .deleteAlbum: if let album = album(for: source) { deleteAlbumWithConfirmation(album.id) }
         case .recoverLibrary: presentLibraryRecovery()
         case .copy: copyAdjustments()
         case .paste: pasteAdjustments()

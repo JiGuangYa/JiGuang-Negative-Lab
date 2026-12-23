@@ -133,10 +133,10 @@ for (const [id, step] of Object.entries({exposure:.05,contrast:.01,highlights:.0
 Object.assign(ranges, {straightenDegrees:range('straighten',.1),amount:range('gradeAmount',.01),hue:range('gradeHue',1),
   brush:range('brushRadius',.001),radius:range('spotRadius',.001),paper:range('paperWarmth',.01),localRadius:range('radiusX',.005),localEV:range('localExposure',.05)})
 delete specs.stripRanges
-const annotations = {defaults:'FilmAdjustments',recipe:'ExportRecipe',sheet:'ExportFrame',contactSheet:'ContactSheetRecipe',lightboxSettings:'LightboxSettings',ratios:'Record<CropAspectPreset, number>'}
+const annotations = {defaults:'FilmAdjustments',recipe:'ExportRecipe',sheet:'ExportFrame',contactSheet:'ContactSheetRecipe',lightboxSettings:'LightboxSettings',ratios:'Record<CropAspectPreset, number>',albumFields:'{ id: SmartAlbumField; comparisons: SmartAlbumComparison[]; choices: string[]; isText: boolean }[]'}
 const stable = value => Array.isArray(value) ? value.map(stable) : value && typeof value === 'object' ?
   Object.fromEntries(Object.keys(value).sort().map(k=>[k,stable(value[k])])) : value
-let spec = generated+"import type { FilmAdjustments, ContactSheetRecipe, ExportFrame, ExportRecipe, CropAspectPreset, LightboxSettings } from './studio'\n"
+let spec = generated+"import type { FilmAdjustments, ContactSheetRecipe, ExportFrame, ExportRecipe, CropAspectPreset, LightboxSettings, SmartAlbumField, SmartAlbumComparison } from './studio'\n"
 for (const [key,value] of Object.entries(stable({...specs,ranges,frame:{x:.035,y:.115,width:.93,height:.77}, full:{x:0,y:0,width:1,height:1}}))) {
   spec += 'export const '+key+(annotations[key] ? ': '+annotations[key] : '')+' = '+JSON.stringify(value,null,2)+
     (['ranges','formats','spaces','depths','tokens','filters','tonings','shapes','mattes','captions','contactLayouts','contactSizes','contactPapers','contactFormats','contactTexts','consistencyIssues','recordFields','lightboxBackdrops'].includes(key)?' as const':'')+'\n'

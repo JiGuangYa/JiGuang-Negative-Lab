@@ -174,6 +174,48 @@ export function Pick<T extends string>(
     </label>
   )
 }
+/** WinUI's editable ComboBox: free text, with the known values behind the
+ * chevron. */
+export function EditableCombo(p: Feature & {
+  value: string
+  options: readonly string[]
+  change: (v: string) => void
+  label: string
+  placeholder?: string
+  maxLength?: number
+}) {
+  return (
+    <span className={s.editable}>
+      <input
+        type="text"
+        aria-label={p.label}
+        placeholder={p.placeholder}
+        maxLength={p.maxLength}
+        value={p.value}
+        onChange={(e) => p.change(e.target.value)}
+      />
+      {p.options.length > 0 && (
+        <span>
+          <select
+            className={s.combo}
+            data-feature={p['data-feature']}
+            aria-label={t(p['data-feature']!)}
+            value={p.options.includes(p.value) ? p.value : ''}
+            onChange={(e) => p.change(e.target.value)}
+          >
+            <option value="" hidden />
+            {p.options.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <ChevronDown16Regular />
+        </span>
+      )}
+    </span>
+  )
+}
 export const clamp = (x: number, min = 0, max = 1) => Math.min(max, Math.max(min, x))
 type SliderProps = Feature & {
   value: number

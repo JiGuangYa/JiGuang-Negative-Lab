@@ -29,6 +29,14 @@ extension StudioBridge {
         asset.adjustments.colorLookID != nil && store.colorLook(for: asset) == nil
     }
 
+    private func albumSuggestions(for album: SmartAlbum) -> [String: [String]] {
+        var result = [String: [String]]()
+        for field in Set(album.rules.map(\.field)) where field.isText {
+            result[field.rawValue] = store.albumSuggestions(for: field)
+        }
+        return result
+    }
+
     func snapshot() -> StudioState {
         let s = store
         var counts = [
@@ -36,6 +44,7 @@ extension StudioBridge {
             "favorites": s.favoriteCount, "unconverted": s.unconvertedCount, "missingOriginals": s.missingOriginalCount,
             "trash": s.trashCount
         ]
+        for album in s.smartAlbums { counts[album.id.uuidString] = s.photoCount(ofAlbum: album.id) }
         var density = [String: DensityStatus]()
         var revisions = [String: Int]()
         var metadata = [String: ImageMetadata]()
@@ -100,6 +109,11 @@ extension StudioBridge {
             rolls: s.rolls, missingOriginals: missing, degraded: degraded, renderRevisions: revisions, metadata: metadata,
             selectedAssetID: s.selectedAssetID, selectedAssetIDs: s.selectedAssets.map(\.id),
             selectedRollID: s.selectedRollID, selectedSection: s.selectedSection, searchText: s.searchText,
+            selectedAlbumID: s.selectedAlbumID, smartAlbums: s.smartAlbums,
+            albumDraft: s.albumDraft.map { draft in
+                .init(album: draft.album, isNew: draft.isNew, count: s.photos(in: draft.album).count, canSave: s.canSaveAlbumDraft,
+                      suggestions: albumSuggestions(for: draft.album))
+            },
             libraryFilter: s.libraryFilter, sortOrder: s.sortOrder, filteredAssets: s.filteredAssets.map(\.id),
             counts: counts, preferences: prefs, developmentPresets: s.allDevelopmentPresets,
             filmStripTemplates: s.allFilmStripTemplates, colorLooks: s.customColorLooks.map(LookSummary.init),

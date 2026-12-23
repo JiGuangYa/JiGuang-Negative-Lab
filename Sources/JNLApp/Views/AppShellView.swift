@@ -125,6 +125,14 @@ struct AppShellView: View {
                 .workspaceAlert(store, in: .sheet)
         }
         .sheet(isPresented: Binding(
+            get: { store.albumDraft != nil },
+            set: { if !$0 { store.albumDraft = nil } }
+        )) {
+            SmartAlbumView()
+                .environment(store)
+                .workspaceAlert(store, in: .sheet)
+        }
+        .sheet(isPresented: Binding(
             get: { store.recipe != nil },
             set: { if !$0 { store.endRecipe() } }
         )) {
@@ -411,7 +419,8 @@ extension View {
     /// Route file errors to the active presenter so they are immediately actionable.
     func workspaceAlert(_ store: LibraryStore, in host: AlertHost) -> some View {
         var active: AlertHost {
-            if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.recipe != nil || store.frameLog != nil { return .sheet }
+            if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.recipe != nil || store.frameLog != nil
+                || store.albumDraft != nil { return .sheet }
             return store.lightbox == nil ? .window : .lightbox
         }
         return alert(

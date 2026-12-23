@@ -123,6 +123,13 @@ package final class LibraryStore {
     package var selectedSection: LibrarySection = .roll {
         didSet { if oldValue != selectedSection { invalidateVisibleAssets() } }
     }
+    package var smartAlbums: [SmartAlbum] = [] {
+        didSet { invalidateVisibleAssets() }
+    }
+    package var selectedAlbumID: UUID? {
+        didSet { if oldValue != selectedAlbumID { invalidateVisibleAssets() } }
+    }
+    package var albumDraft: SmartAlbumDraft?
     package var searchText = "" {
         didSet {
             guard oldValue != searchText else { return }
@@ -711,6 +718,8 @@ package final class LibraryStore {
             activeAssets.filter(\.isEdited)
         case .trash:
             allAssets.filter { $0.trashedAt != nil }
+        case .smartAlbum:
+            selectedAlbum.map(photos) ?? []
         }
     }
 
@@ -781,6 +790,7 @@ package final class LibraryStore {
     package var trashCount: Int { libraryCounts.trash }
     package var missingOriginalCount: Int { libraryCounts.missing }
     package var unconvertedCount: Int { libraryCounts.unconverted }
+    package func photoCount(ofAlbum id: UUID) -> Int { libraryCounts.albums[id] ?? 0 }
 
     /// Sidebar badges, computed in one pass and cached with the visible list.
     private var libraryCounts: LibraryCounts {
@@ -802,6 +812,12 @@ package final class LibraryStore {
                 if isSourceMissing(asset) { counts.missing += 1 }
             }
         }
+        for album in smartAlbums {
+            counts.albums[album.id] = rolls.reduce(0) { total, roll in
+                let matches = album.matcher(in: roll, isMissing: isSourceMissing)
+                return total + roll.assets.count { $0.trashedAt == nil && matches($0) }
+            }
+        }
         cachedCounts = counts
         return counts
     }
@@ -812,6 +828,7 @@ package final class LibraryStore {
 
     package var collectionTitle: String {
         if rolls.isEmpty, selectedSection == .roll { return "图库" }
+        if let selectedAlbum { return selectedAlbum.name }
         return selectedSection == .roll ? (selectedRoll?.name ?? "未选择胶卷") : selectedSection.title
     }
 
@@ -2541,6 +2558,7 @@ private struct LibraryCounts {
     var trash = 0
     var missing = 0
     var unconverted = 0
+    var albums: [UUID: Int] = [:]
 }
 
 package struct AssetLocation: Hashable {

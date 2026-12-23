@@ -10,6 +10,8 @@ package enum LibrarySection: String, CaseIterable, Identifiable, Codable {
     case favorites
     case unconverted
     case missingOriginals
+    /// The album chosen by `selectedAlbumID`.
+    case smartAlbum
 
     package var id: String { rawValue }
 
@@ -23,6 +25,7 @@ package enum LibrarySection: String, CaseIterable, Identifiable, Codable {
         case .favorites: "收藏"
         case .unconverted: "未校正负片"
         case .missingOriginals: "离线原片"
+        case .smartAlbum: "智能相簿"
         }
     }
 
@@ -36,6 +39,7 @@ package enum LibrarySection: String, CaseIterable, Identifiable, Codable {
         case .favorites: "heart"
         case .unconverted: "circle.lefthalf.filled"
         case .missingOriginals: "externaldrive.badge.exclamationmark"
+        case .smartAlbum: "gearshape"
         }
     }
 }

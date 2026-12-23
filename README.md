@@ -167,7 +167,7 @@ macOS GitHub Actions 使用两层托管门禁：`macos-26` 运行可移植核心
 
 默认清理 `.build`、JNL 自身缓存、公开 fixture 缓存与项目内 DerivedData。
 
-界面 QA 可用 `JNL_LIBRARY_PATH`、`JNL_PRESETS_PATH`、`JNL_FILM_STRIP_TEMPLATES_PATH`、`JNL_COLOR_LOOKS_PATH`、`JNL_EXPORT_QUEUE_PATH`、`JNL_EXPORT_DESTINATION_PATH` 与 `JNL_DEFAULTS_SUITE` 把图库、预设、模板、LUT、导出队列、导出目录和偏好设置全部指向隔离位置，正式个人图库与偏好设置不会被读写。`.swiftpm` 和本地 `Build/` 只在显式选项下删除；脚本不删除图库或原始底片。
+界面 QA 可用 `JNL_LIBRARY_PATH`、`JNL_PRESETS_PATH`、`JNL_FILM_STRIP_TEMPLATES_PATH`、`JNL_COLOR_LOOKS_PATH`、`JNL_SMART_ALBUMS_PATH`、`JNL_EXPORT_QUEUE_PATH`、`JNL_EXPORT_DESTINATION_PATH` 与 `JNL_DEFAULTS_SUITE` 把图库、预设、模板、LUT、智能相簿、导出队列、导出目录和偏好设置全部指向隔离位置，正式个人图库与偏好设置不会被读写。`.swiftpm` 和本地 `Build/` 只在显式选项下删除；脚本不删除图库或原始底片。
 
 ## 平场拍摄限制
 

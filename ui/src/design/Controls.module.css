@@ -354,3 +354,43 @@ button.wheel:hover:not(:disabled) {
   font-size: 16px;
   pointer-events: none;
 }
+.editable {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.editable input {
+  flex: 1;
+  min-width: 0;
+}
+.editable:has(select) input {
+  padding-inline-end: 36px;
+}
+.editable > span {
+  position: absolute;
+  inset-block: 3px;
+  inset-inline-end: 3px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+}
+.editable .combo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  font-size: 0;
+  background: transparent;
+  border-color: transparent;
+}
+.editable .combo:hover {
+  background: var(--hover);
+}
+.editable .combo::picker(select) {
+  min-width: 220px;
+}
+.editable svg {
+  pointer-events: none;
+}

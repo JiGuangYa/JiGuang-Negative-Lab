@@ -67,6 +67,11 @@ private func generate() throws {
         "lightboxIntervals": LightboxSettings.intervals.map { Int($0) }, "loupeScales": LightboxSettings.loupeScales,
         "lightboxSettings": try JSONSerialization.jsonObject(with: JSONEncoder().encode(LightboxSettings())),
         "recordFields": FrameRecordField.allCases.map(\.rawValue),
+        "albumFields": SmartAlbumField.allCases.map { field in
+            ["id": field.rawValue, "comparisons": field.comparisons.map(\.rawValue), "choices": field.choices, "isText": field.isText]
+                as [String: Any]
+        },
+        "albumLimits": ["name": SmartAlbum.nameLimit, "rules": SmartAlbum.ruleLimit, "value": SmartAlbumRule.valueLimit],
         "consistencyIssues": RollConsistencyIssue.allCases.map(\.rawValue),
         "snapshotLimits": ["count": DevelopmentSnapshot.maximumCount, "name": DevelopmentSnapshot.nameLimit],
         "stripCounts": Array(options.stripCounts),

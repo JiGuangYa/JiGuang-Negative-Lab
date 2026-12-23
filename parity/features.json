@@ -4911,5 +4911,139 @@
       "Tests/JNLStudioTests/FrameLogTests.swift",
       "ui/e2e/frame-log.spec.ts"
     ]
+  },
+  {
+    "id": "album.new",
+    "area": "album",
+    "titleZh": "新建智能相簿",
+    "titleEn": "New smart album",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/SmartAlbumTests.swift",
+      "ui/e2e/albums.spec.ts",
+      "ui/e2e-real/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "album.open",
+    "area": "album",
+    "titleZh": "打开智能相簿",
+    "titleEn": "Open a smart album",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/SmartAlbumTests.swift",
+      "ui/e2e/albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.edit",
+    "area": "album",
+    "titleZh": "编辑相簿条件",
+    "titleEn": "Edit album rules",
+    "mac": "Sources/JNLApp/Views/SmartAlbumView.swift#SmartAlbumView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/SmartAlbumTests.swift",
+      "ui/e2e/albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.delete",
+    "area": "album",
+    "titleZh": "删除智能相簿",
+    "titleEn": "Delete a smart album",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/SmartAlbumTests.swift",
+      "ui/e2e/albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.name",
+    "area": "album",
+    "titleZh": "相簿名称",
+    "titleEn": "Album name",
+    "mac": "Sources/JNLApp/Views/SmartAlbumView.swift#SmartAlbumView",
+    "windows": "ui/src/Albums.tsx#Album",
+    "tests": [
+      "Tests/JNLStudioTests/SmartAlbumTests.swift",
+      "ui/e2e/albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.match",
+    "area": "album",
+    "titleZh": "全部或任一条件",
+    "titleEn": "Match all or any rule",
+    "mac": "Sources/JNLApp/Views/SmartAlbumView.swift#SmartAlbumView",
+    "windows": "ui/src/Albums.tsx#Album",
+    "tests": [
+      "Tests/JNLStudioTests/SmartAlbumTests.swift",
+      "ui/e2e/albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.rules",
+    "area": "album",
+    "titleZh": "相簿条件",
+    "titleEn": "Album rules",
+    "mac": "Sources/JNLApp/Views/SmartAlbumView.swift#SmartAlbumView",
+    "windows": "ui/src/Albums.tsx#Album",
+    "tests": [
+      "Tests/JNLStudioTests/SmartAlbumTests.swift",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift",
+      "ui/e2e/albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.add",
+    "area": "album",
+    "titleZh": "添加条件",
+    "titleEn": "Add a rule",
+    "mac": "Sources/JNLApp/Views/SmartAlbumView.swift#SmartAlbumView",
+    "windows": "ui/src/Albums.tsx#Album",
+    "tests": [
+      "Tests/JNLStudioTests/SmartAlbumTests.swift",
+      "ui/e2e/albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.suggest",
+    "area": "album",
+    "titleZh": "选用图库中已有的内容",
+    "titleEn": "Values from the library",
+    "mac": "Sources/JNLApp/Views/SmartAlbumView.swift#SmartAlbumView",
+    "windows": "ui/src/Albums.tsx#Album",
+    "tests": [
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift",
+      "ui/e2e/albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.count",
+    "area": "album",
+    "titleZh": "实时计数",
+    "titleEn": "Live count",
+    "mac": "Sources/JNLApp/Views/SmartAlbumView.swift#SmartAlbumView",
+    "windows": "ui/src/Albums.tsx#Album",
+    "tests": [
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift",
+      "ui/e2e/albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.save",
+    "area": "album",
+    "titleZh": "保存相簿",
+    "titleEn": "Save the album",
+    "mac": "Sources/JNLApp/Views/SmartAlbumView.swift#SmartAlbumView",
+    "windows": "ui/src/Albums.tsx#Album",
+    "tests": [
+      "Tests/JNLStudioTests/SmartAlbumTests.swift",
+      "ui/e2e/albums.spec.ts"
+    ]
   }
 ]

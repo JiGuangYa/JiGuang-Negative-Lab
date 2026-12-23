@@ -1,0 +1,63 @@
+import { expect, test, type Page } from '@playwright/test'
+import { click, feature, load, shot } from './helpers'
+
+const rule = (page: Page, row: number) => feature(page, 'album.rules').getByRole('listitem').nth(row)
+const count = async (page: Page) => Number((await feature(page, 'album.count').innerText()).match(/\d+/)![0])
+
+test('an album is written as rules and counts its photos meanwhile', async ({ page }) => {
+  await load(page)
+  await click(page, 'album.new')
+  await expect(rule(page, 0).locator('select').first()).toHaveValue('rating')
+  const starred = await count(page)
+  await rule(page, 0).locator('select').last().selectOption('1')
+  expect(await count(page)).toBeGreaterThanOrEqual(starred)
+
+  // Another field brings its own comparisons, and what the library knows.
+  await click(page, 'album.add')
+  await rule(page, 1).locator('select').first().selectOption('roll')
+  await feature(page, 'album.suggest').selectOption({ index: 1 })
+  const roll = await rule(page, 1).locator('input').inputValue()
+  expect(roll).not.toBe('')
+  await rule(page, 1).locator('input').fill(roll.slice(0, 2))
+  await expect(rule(page, 1).locator('input')).toHaveValue(roll.slice(0, 2))
+  const all = await count(page)
+  await feature(page, 'album.match').selectOption('any')
+  await expect.poll(() => count(page)).toBeGreaterThanOrEqual(all)
+  await click(page, 'album.add')
+  await rule(page, 2).locator('select').first().selectOption('date')
+  await shot(page, 'album-editor')
+  await feature(page, 'album.name').fill('Keepers')
+  const found = await count(page)
+  await click(page, 'album.save')
+  await expect(feature(page, 'album.save')).toHaveCount(0)
+  const album = feature(page, 'album.open')
+  await expect(album).toHaveText('Keepers' + found)
+  await expect(album).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('h1').first()).toHaveText('Keepers')
+  await shot(page, 'album-sidebar')
+
+  await album.click({ button: 'right' })
+  await click(page, 'album.edit')
+  // The unfinished rule was left out.
+  await expect(feature(page, 'album.rules').getByRole('listitem')).toHaveCount(2)
+  await page.keyboard.press('Escape')
+  await expect(feature(page, 'album.save')).toHaveCount(0)
+  await album.click({ button: 'right' })
+  await click(page, 'album.delete')
+  await page.getByRole('dialog').locator('button.primary').click()
+  await expect(album).toHaveCount(0)
+  await expect(feature(page, 'library.all')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('the filter in use becomes an album named after it', async ({ page }) => {
+  await load(page)
+  await click(page, 'contact.filter')
+  await feature(page, 'contact.min').selectOption('3')
+  await feature(page, 'contact.favorites').getByRole('switch').click()
+  await page.keyboard.press('Escape')
+  await click(page, 'album.new')
+  await expect(feature(page, 'album.rules').getByRole('listitem')).toHaveCount(2)
+  await expect(feature(page, 'album.name')).toHaveAttribute('placeholder', /≥ ★★★ · /)
+  await page.keyboard.press('Enter')
+  await expect(feature(page, 'album.open')).toContainText('≥ ★★★ · ')
+})

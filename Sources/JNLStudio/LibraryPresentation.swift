@@ -24,6 +24,7 @@ package extension LibraryStore {
         case .unconverted: "所有负片都已校正"
         case .favorites: "还没有收藏"
         case .recentlyEdited: "最近没有编辑"
+        case .smartAlbum: "没有符合条件的照片"
         default: rolls.isEmpty ? "欢迎使用 JiGuang Negative Lab" : "没有胶片"
         }
     }
@@ -34,6 +35,7 @@ package extension LibraryStore {
         case .missingOriginals: "当前图库没有需要重新定位的文件。"
         case .unconverted: "当前图库没有待去色罩的负片。"
         case .favorites: "选中照片后按 . 或 P 即可收藏。"
+        case .smartAlbum: "照片符合这个相簿的条件后，会自动出现在这里。"
         default: "把 RAW、TIFF、JPEG 或整个翻拍文件夹拖到窗口中，或点按“导入胶片”。JNL 只链接原片，不复制也不修改它们。"
         }
     }

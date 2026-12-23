@@ -21,6 +21,7 @@ final class DarkroomLibrary {
             "JNL_PRESETS_PATH": folder.appendingPathComponent("presets.json").path,
             "JNL_FILM_STRIP_TEMPLATES_PATH": folder.appendingPathComponent("templates.json").path,
             "JNL_COLOR_LOOKS_PATH": folder.appendingPathComponent("looks.json").path,
+            "JNL_SMART_ALBUMS_PATH": folder.appendingPathComponent("albums.json").path,
             "JNL_EXPORT_QUEUE_PATH": folder.appendingPathComponent("queue.json").path,
             "JNL_EXPORT_DESTINATION_PATH": folder.appendingPathComponent("exports").path,
             "JNL_DEFAULTS_SUITE": "JNLDarkroomTests." + UUID().uuidString,

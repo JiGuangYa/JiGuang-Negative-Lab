@@ -154,6 +154,9 @@ private struct LibraryCommands: Commands {
         CommandGroup(replacing: .newItem) {
             // jnl-feature: shell.import
             command(.importPhotos)
+
+            // jnl-feature: album.new
+            command(.newAlbum)
         }
 
         CommandGroup(after: .saveItem) {
