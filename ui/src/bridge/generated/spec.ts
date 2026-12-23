@@ -84,12 +84,24 @@ export const commands = [
     "title": "command.next"
   },
   {
+    "id": "previousRow",
+    "title": "command.previousRow"
+  },
+  {
+    "id": "nextRow",
+    "title": "command.nextRow"
+  },
+  {
     "id": "selectAll",
     "title": "command.selectAll"
   },
   {
     "id": "deselect",
     "title": "command.deselect"
+  },
+  {
+    "id": "search",
+    "title": "command.search"
   },
   {
     "id": "favorite",
@@ -304,6 +316,10 @@ export const commands = [
     "title": "command.cropOrientation"
   },
   {
+    "id": "cancelCrop",
+    "title": "command.cancelCrop"
+  },
+  {
     "id": "brushSmaller",
     "title": "command.brushSmaller"
   },
@@ -458,6 +474,38 @@ export const commands = [
   {
     "id": "cropRatio.free",
     "title": "command.cropRatio"
+  },
+  {
+    "id": "nudgeCrop.-1.0",
+    "title": "command.nudgeCrop"
+  },
+  {
+    "id": "nudgeCrop.1.0",
+    "title": "command.nudgeCrop"
+  },
+  {
+    "id": "nudgeCrop.0.-1",
+    "title": "command.nudgeCrop"
+  },
+  {
+    "id": "nudgeCrop.0.1",
+    "title": "command.nudgeCrop"
+  },
+  {
+    "id": "nudgeCrop.-10.0",
+    "title": "command.nudgeCrop"
+  },
+  {
+    "id": "nudgeCrop.10.0",
+    "title": "command.nudgeCrop"
+  },
+  {
+    "id": "nudgeCrop.0.-10",
+    "title": "command.nudgeCrop"
+  },
+  {
+    "id": "nudgeCrop.0.10",
+    "title": "command.nudgeCrop"
   },
   {
     "id": "rawPolicy.camera",
@@ -1626,6 +1674,12 @@ export const shortcutSpecs = [
     "scope": "menu"
   },
   {
+    "id": "search",
+    "key": "f",
+    "modifiers": 1,
+    "scope": "menu"
+  },
+  {
     "id": "reveal",
     "key": "r",
     "modifiers": 3,
@@ -1756,6 +1810,84 @@ export const shortcutSpecs = [
     "key": ",",
     "modifiers": 1,
     "scope": "menu"
+  },
+  {
+    "id": "nudgeCrop.-1.0",
+    "key": "left",
+    "modifiers": 0,
+    "scope": "crop"
+  },
+  {
+    "id": "nudgeCrop.1.0",
+    "key": "right",
+    "modifiers": 0,
+    "scope": "crop"
+  },
+  {
+    "id": "nudgeCrop.0.-1",
+    "key": "up",
+    "modifiers": 0,
+    "scope": "crop"
+  },
+  {
+    "id": "nudgeCrop.0.1",
+    "key": "down",
+    "modifiers": 0,
+    "scope": "crop"
+  },
+  {
+    "id": "nudgeCrop.-10.0",
+    "key": "left",
+    "modifiers": 2,
+    "scope": "crop"
+  },
+  {
+    "id": "nudgeCrop.10.0",
+    "key": "right",
+    "modifiers": 2,
+    "scope": "crop"
+  },
+  {
+    "id": "nudgeCrop.0.-10",
+    "key": "up",
+    "modifiers": 2,
+    "scope": "crop"
+  },
+  {
+    "id": "nudgeCrop.0.10",
+    "key": "down",
+    "modifiers": 2,
+    "scope": "crop"
+  },
+  {
+    "id": "cancelCrop",
+    "key": "escape",
+    "modifiers": 0,
+    "scope": "crop"
+  },
+  {
+    "id": "previousRow",
+    "key": "up",
+    "modifiers": 0,
+    "scope": "workspace"
+  },
+  {
+    "id": "nextRow",
+    "key": "down",
+    "modifiers": 0,
+    "scope": "workspace"
+  },
+  {
+    "id": "previousRow",
+    "key": "up",
+    "modifiers": 2,
+    "scope": "workspace"
+  },
+  {
+    "id": "nextRow",
+    "key": "down",
+    "modifiers": 2,
+    "scope": "workspace"
   },
   {
     "id": "previous",

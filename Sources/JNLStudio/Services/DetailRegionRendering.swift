@@ -43,10 +43,33 @@ package struct PreviewViewport: Equatable {
         return !isFit || target > StudioDetailRegion<StudioImage>.baseLimit ? target : nil
     }
 
-    package mutating func zoomToActualPixels(_ zoom: PreviewZoom) {
-        self.zoom(to: zoom.actualPixels, within: zoom.range)
+    package mutating func zoomToActualPixels(_ zoom: PreviewZoom, at anchor: CGSize = CGSize()) {
+        self.zoom(to: zoom.actualPixels, within: zoom.range, at: anchor)
         // Fit can be exactly 100% while the regular preview is still smaller.
         isActualPixels = true
+    }
+
+    /// Z and double-click: every pixel of the spot under the pointer, and back
+    /// to the whole photo. A photo that is already shown pixel for pixel
+    /// doubles instead, so the key always does something.
+    package mutating func toggleZoom(_ zoom: PreviewZoom, at anchor: CGSize = CGSize()) {
+        if !isFit { reset() }
+        else if zoom.actualPixels > 1.05 { zoomToActualPixels(zoom, at: anchor) }
+        else { self.zoom(to: 2, within: zoom.range, at: anchor) }
+    }
+
+    package mutating func reset() {
+        zoomScale = 1
+        isActualPixels = false
+        panOffset = CGSize()
+    }
+
+    /// Where a point of the unzoomed frame lies on the photo as it is shown.
+    package func photoPoint(_ location: CGPoint) -> CGPoint {
+        CGPoint(
+            x: (location.x - fittedSize.width / 2 - panOffset.width) / zoomScale + fittedSize.width / 2,
+            y: (location.y - fittedSize.height / 2 - panOffset.height) / zoomScale + fittedSize.height / 2
+        )
     }
 
     /// Keep the zoomed photo covering its fitted frame.
@@ -57,14 +80,18 @@ package struct PreviewViewport: Equatable {
         return CGSize(width: min(x, max(-x, offset.width)), height: min(y, max(-y, offset.height)))
     }
 
+    /// `anchor` is measured from the centre of the frame. The part of the photo
+    /// under it stays there until an edge stops us.
     package mutating func zoom(to scale: CGFloat, within range: ClosedRange<CGFloat>,
-                       from start: (scale: CGFloat, offset: CGSize)? = nil) {
+                       from start: (scale: CGFloat, offset: CGSize)? = nil, at anchor: CGSize = CGSize()) {
         let (previous, offset) = start ?? (zoomScale, panOffset)
         isActualPixels = false
         zoomScale = min(range.upperBound, max(range.lowerBound, scale))
-        // Preserve the image point under the viewport centre until an edge stops us.
         let ratio = zoomScale / previous
-        panOffset = clampedPan(CGSize(width: offset.width * ratio, height: offset.height * ratio))
+        panOffset = clampedPan(CGSize(
+            width: anchor.width - (anchor.width - offset.width) * ratio,
+            height: anchor.height - (anchor.height - offset.height) * ratio
+        ))
     }
 
     /// Top-left, normalized to the whole displayed image, excluding letterboxing.

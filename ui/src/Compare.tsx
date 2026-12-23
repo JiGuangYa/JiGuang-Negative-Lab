@@ -62,19 +62,17 @@ export function Compare({ a, children }: { a: FilmAsset; children?: ReactNode })
     shown = Math.max(box('current').width, box('current').height) * devicePixelRatio,
     actual = Math.max(1, native / shown),
     max = Math.max(6, actual * 2)
-  const zoomTo = (z: number) => {
+  const zoomTo = (z: number, x = 0, y = 0) => {
     const next = clamp(z, 1, max)
-    setViews((v) => ({
-      current: bounded({ z: next, x: (v.current.x * next) / v.current.z, y: (v.current.y * next) / v.current.z }),
-      reference: bounded({ z: next, x: (v.reference.x * next) / v.reference.z, y: (v.reference.y * next) / v.reference.z }),
-    }))
+    const around = (v: View) => bounded({ z: next, x: x - ((x - v.x) * next) / v.z, y: y - ((y - v.y) * next) / v.z })
+    setViews((v) => ({ current: around(v.current), reference: around(v.reference) }))
   }
   const z = views.current.z
   useEffect(() => {
     if (!zoom) return
     if (zoom.type === 'actual') zoomTo(actual)
     else if (zoom.type === 'fit' || z !== 1) setViews({ current: fit, reference: fit })
-    else zoomTo(2)
+    else zoomTo(actual > 1.05 ? actual : 2, zoom.x, zoom.y)
     ui({ zoomRequest: undefined })
   }, [zoom])
   useEffect(() => setViews({ current: fit, reference: fit }), [token])
@@ -298,7 +296,16 @@ function Pane({
       data-side={side}
       data-feature="compare.pan"
       style={{ cursor: view.z > 1 ? 'grab' : undefined }}
-      onDoubleClick={() => ui({ zoomRequest: { type: 'toggle' } })}
+      onDoubleClick={(e) => {
+        const b = e.currentTarget.getBoundingClientRect()
+        ui({
+          zoomRequest: {
+            type: 'toggle',
+            x: (e.clientX - b.x - b.width / 2) / box.width,
+            y: (e.clientY - b.y - b.height / 2) / box.height,
+          },
+        })
+      }}
       onPointerDown={(e) => {
         if (e.button > 1) return
         drag.current = { x: e.clientX, y: e.clientY, view, moved: false }

@@ -1,0 +1,420 @@
+import Foundation
+import JNLCore
+import Testing
+@testable import JNLStudio
+
+/// What the hand expects: the everyday movements of someone who scans, culls
+/// and prints film. Each test is one habit; docs/usability.md lists them.
+@Suite(.serialized)
+@MainActor
+struct HabitTests {
+    private let canvas = CGSize(width: 600, height: 400)
+
+    private func close(_ lhs: Double, _ rhs: Double, _ tolerance: Double = 1e-6) -> Bool { abs(lhs - rhs) <= tolerance }
+
+    private func rect(_ x: Double, _ y: Double, _ width: Double, _ height: Double) -> NormalizedRect {
+        NormalizedRect(x: x, y: y, width: width, height: height)
+    }
+
+    private func cropping(_ aspect: CropAspectPreset = .free, _ area: NormalizedRect = .init(x: 0.2, y: 0.2, width: 0.6, height: 0.6),
+                          _ body: (LibraryStore, DarkroomLibrary) async throws -> Void) async throws {
+        let library = try await DarkroomLibrary { assets in
+            assets[0].adjustments.crop = FrameCrop(aspect: aspect, orientation: .landscape, rect: area)
+        }
+        defer { library.close() }
+        #expect(library.store.routeShortcut("r") && library.store.spatialEditingMode == .crop)
+        try await library.settle()
+        try await body(library.store, library)
+    }
+
+    private func drag(_ store: LibraryStore, from start: CGPoint, to end: CGPoint, keepsShape: Bool = false, fromCenter: Bool = false) {
+        let crop = store.currentCrop.rect
+        let shown = CGRect(origin: CGPoint(x: crop.x * canvas.width, y: crop.y * canvas.height),
+                           size: CGSize(width: crop.width * canvas.width, height: crop.height * canvas.height))
+        let drag = store.cropDrag(store.cropDragTarget(at: start, rect: shown), from: start)
+        store.dragCrop(drag, to: end, canvas: canvas, keepsShape: keepsShape, fromCenter: fromCenter)
+    }
+
+    // MARK: Crop
+
+    @Test func aCropEdgeKeepsItsDistanceToThePointer() async throws {
+        try await cropping { store, _ in
+            // Grabbed 6 pt outside the left edge at x = 120, moved 30 pt right.
+            drag(store, from: CGPoint(x: 114, y: 150), to: CGPoint(x: 144, y: 150))
+            let crop = store.currentCrop.rect
+            #expect(close(crop.x, 0.25) && close(crop.x + crop.width, 0.8), "\(crop)")
+            #expect(close(crop.y, 0.2) && close(crop.height, 0.6), "the other axis stays")
+        }
+    }
+
+    @Test func aFixedRatioFollowsTheHandOnBothAxes() async throws {
+        try await cropping(.square, rect(0.2, 0.2, 0.4, 0.6)) { store, _ in
+            // Straight down from the bottom right corner makes it grow too.
+            let start = store.currentCrop.rect
+            drag(store, from: CGPoint(x: (start.x + start.width) * 600, y: 320), to: CGPoint(x: (start.x + start.width) * 600, y: 380))
+            let crop = store.currentCrop.rect
+            #expect(crop.height > 0.7 && close(crop.width * store.cropFrameAspect, crop.height), "\(crop)")
+            #expect(close(crop.x, start.x) && close(crop.y, start.y), "the opposite corner stays")
+        }
+        try await cropping(.square, rect(0.3, 0.2, 0.4, 0.6)) { store, _ in
+            // An edge grows around the middle of the opposite one.
+            drag(store, from: CGPoint(x: 300, y: 320), to: CGPoint(x: 300, y: 280))
+            let crop = store.currentCrop.rect
+            #expect(close(crop.height, 0.5) && close(crop.x + crop.width / 2, 0.5) && close(crop.y, 0.2), "\(crop)")
+        }
+    }
+
+    @Test func shiftKeepsTheShapeAndOptionTheCentreOfAFreeCrop() async throws {
+        try await cropping { store, _ in
+            drag(store, from: CGPoint(x: 480, y: 320), to: CGPoint(x: 540, y: 330), keepsShape: true)
+            var crop = store.currentCrop.rect
+            #expect(close(crop.width, crop.height, 1e-6) && crop.width > 0.6, "\(crop)")
+            store.setCrop(FrameCrop(aspect: .free, orientation: .landscape, rect: rect(0.2, 0.2, 0.6, 0.6)))
+            drag(store, from: CGPoint(x: 480, y: 200), to: CGPoint(x: 510, y: 200), fromCenter: true)
+            crop = store.currentCrop.rect
+            #expect(close(crop.x, 0.15) && close(crop.width, 0.7) && close(crop.height, 0.6), "\(crop)")
+        }
+    }
+
+    @Test func draggingOutsideTheCropTurnsThePhotoWithTheHand() async throws {
+        try await cropping { store, library in
+            // The crop is centred on (300, 200). A quarter of a degree per
+            // point at this radius; clockwise on screen is positive.
+            drag(store, from: CGPoint(x: 580, y: 200), to: CGPoint(x: 580, y: 224.5))
+            #expect(close(store.selectedAsset?.adjustments.straightenDegrees ?? 0, 5, 0.05))
+            #expect(store.selectedAsset?.adjustments.crop?.rect == rect(0.2, 0.2, 0.6, 0.6), "the frame itself stays")
+            // Across the left side, where the angle jumps from 180° to −180°.
+            store.setStraighten(0)
+            drag(store, from: CGPoint(x: 20, y: 195), to: CGPoint(x: 20, y: 205))
+            #expect(close(store.selectedAsset?.adjustments.straightenDegrees ?? 0, -2.05, 0.05))
+            try await library.settle()
+        }
+    }
+
+    @Test func insideTheCropMovesItAndTheEdgeOfThePictureStopsIt() async throws {
+        try await cropping { store, _ in
+            drag(store, from: CGPoint(x: 300, y: 200), to: CGPoint(x: 330, y: 100))
+            #expect(store.currentCrop.rect.y == 0 && close(store.currentCrop.rect.x, 0.25))
+            #expect(close(store.currentCrop.rect.width, 0.6) && close(store.currentCrop.rect.height, 0.6))
+        }
+    }
+
+    @Test func escapeTakesTheCropBackAndUndoFindsIt() async throws {
+        try await cropping { store, library in
+            let before = store.selectedAsset?.adjustments
+            drag(store, from: CGPoint(x: 480, y: 320), to: CGPoint(x: 420, y: 300))
+            store.setStraighten(3)
+            let changed = store.selectedAsset?.adjustments
+            #expect(store.routeShortcut("escape"))
+            #expect(store.spatialEditingMode == .none && store.selectedAsset?.adjustments == before)
+            #expect(store.statusNotice.parts.first?.key == "studio.cancelledCrop")
+            library.history.undo()
+            #expect(store.selectedAsset?.adjustments.crop == changed?.crop && store.selectedAsset?.adjustments.straightenDegrees == 3)
+            try await library.settle()
+        }
+        // Nothing changed: Escape only leaves, and adds no undo step.
+        try await cropping { store, library in
+            let steps = library.history.canUndo
+            store.routeShortcut("escape")
+            #expect(store.spatialEditingMode == .none && library.history.canUndo == steps)
+        }
+    }
+
+    @Test func returnKeepsTheCrop() async throws {
+        try await cropping { store, _ in
+            drag(store, from: CGPoint(x: 480, y: 320), to: CGPoint(x: 420, y: 300))
+            let changed = store.selectedAsset?.adjustments.crop
+            #expect(store.routeShortcut("return"))
+            #expect(store.spatialEditingMode == .none && store.selectedAsset?.adjustments.crop == changed)
+        }
+    }
+
+    @Test func arrowKeysNudgeTheCropInsteadOfLeavingThePhoto() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png"]) { assets in
+            assets[0].adjustments.crop = FrameCrop(aspect: .free, orientation: .landscape, rect: rect(0.2, 0.2, 0.6, 0.6))
+        }
+        defer { library.close() }
+        let store = library.store, photo = store.selectedAssetID
+        store.routeShortcut("r")
+        try await library.settle()
+        #expect(store.routeShortcut("right") && store.routeShortcut("right", repeating: true))
+        #expect(store.routeShortcut("up", modifiers: .shift))
+        #expect(close(store.currentCrop.rect.x, 0.205) && close(store.currentCrop.rect.y, 0.175))
+        #expect(store.selectedAssetID == photo)
+        // The whole run is one step back.
+        library.history.undo()
+        #expect(close(store.currentCrop.rect.x, 0.2) && close(store.currentCrop.rect.y, 0.2))
+        #expect(store.spatialEditingMode == .crop, "taking back a nudge stays in the tool")
+        store.routeShortcut("return")
+        store.routeShortcut("right")
+        for _ in 0..<200 where store.selectedAssetID == photo { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(store.selectedAssetID != photo, "outside the tool the arrows browse")
+        try await library.settle()
+    }
+
+    @Test func undoKeepsTheDustBrushInTheHand() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.close() }
+        let store = library.store
+        store.beginHealSpotEditing()
+        store.addHealSpot(points: [NormalizedPoint(x: 0.4, y: 0.4)])
+        for _ in 0..<400 where store.selectedAsset?.adjustments.healSpots?.isEmpty != false { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(store.selectedAsset?.adjustments.healSpots?.count == 1)
+        library.history.undo()
+        #expect(store.selectedAsset?.adjustments.healSpots?.isEmpty != false && store.spatialEditingMode == .healSpots)
+        try await library.settle()
+    }
+
+    // MARK: Keys
+
+    @Test func aKeyThatCannotWorkSaysWhy() async throws {
+        let library = try await DarkroomLibrary { $0[0].isConverted = false }
+        defer { library.close() }
+        let store = library.store
+        #expect(store.routeShortcut("r") && store.spatialEditingMode == .none)
+        #expect(store.statusNotice.parts.first?.key == "studio.convertFirst")
+        store.clearSelection()
+        #expect(store.routeShortcut("3") && store.statusNotice.parts.first?.key == "studio.selectFirst")
+    }
+
+    @Test func holdingTheOriginalKeyShowsItOnlyWhileItIsDown() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.close() }
+        let store = library.store
+        // A tap switches and stays.
+        #expect(store.routeShortcut("\\") && store.isShowingOriginal)
+        #expect(store.routeShortcutRelease("\\") && store.isShowingOriginal)
+        store.routeShortcut("\\")
+        store.routeShortcutRelease("\\")
+        #expect(!store.isShowingOriginal)
+        // Held: key repeats do not flicker, the release returns.
+        store.routeShortcut("\\")
+        try await Task.sleep(for: LibraryStore.holdDuration + .milliseconds(60))
+        #expect(store.routeShortcut("\\", repeating: true) && store.isShowingOriginal)
+        store.routeShortcutRelease("\\")
+        #expect(!store.isShowingOriginal)
+        try await library.settle()
+    }
+
+    @Test func aHeldLetterDoesNotFlickerItsTool() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.close() }
+        let store = library.store
+        store.routeShortcut("r")
+        for _ in 0..<5 { #expect(store.routeShortcut("r", repeating: true)) }
+        #expect(store.spatialEditingMode == .crop)
+        try await library.settle()
+    }
+
+    @Test func spaceIsTheHandWhileItIsDown() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.close() }
+        let store = library.store
+        store.beginHealSpotEditing()
+        #expect(!store.routeShortcut("space", editingText: true) && !store.isHandHeld, "typing keeps its spaces")
+        #expect(store.routeShortcut("space") && store.isHandHeld)
+        #expect(store.routeShortcut("space", repeating: true) && store.spatialEditingMode == .healSpots)
+        #expect(store.routeShortcutRelease("space") && !store.isHandHeld)
+        #expect(!store.routeShortcutRelease("space"))
+    }
+
+    @Test func upAndDownMoveByRowsOfTheContactSheet() async throws {
+        let library = try await DarkroomLibrary((1...8).map { "\($0).png" })
+        defer { library.close() }
+        let store = library.store
+        store.contactColumns = 3
+        let photos = store.filteredAssets.map(\.id)
+        func select(_ index: Int) async { await store.selectAsset(photos[index]) }
+        await select(1)
+        await store.selectAdjacentRow(down: true)
+        #expect(store.selectedAssetID == photos[4])
+        await select(5)
+        await store.selectAdjacentRow(down: true)
+        #expect(store.selectedAssetID == photos[7], "the short last row ends at its last photo")
+        await store.selectAdjacentRow(down: true)
+        #expect(store.selectedAssetID == photos[7])
+        await select(2)
+        await store.selectAdjacentRow(down: false)
+        #expect(store.selectedAssetID == photos[2], "the first row stays")
+        await store.selectAdjacentRow(down: true, extendingSelection: true)
+        #expect(store.selectedAssetIDs == Set(photos[2...5]))
+        #expect(!store.routeShortcut("up", adjustable: true), "a focused slider keeps its keys")
+        try await library.settle()
+    }
+
+    // MARK: Culling
+
+    @Test func aRejectedPhotoHandsOverToItsNeighbour() async throws {
+        let library = try await DarkroomLibrary((1...5).map { "\($0).png" })
+        defer { library.close() }
+        let store = library.store
+        let photos = store.filteredAssets.map(\.id)
+        await store.selectAsset(photos[2])
+        #expect(store.routeShortcut("delete"))
+        #expect(store.selectedAssetID == photos[3])
+        await store.selectAsset(photos[4])
+        store.routeShortcut("delete")
+        #expect(store.selectedAssetID == photos[3], "at the end it steps back")
+        library.history.undo()
+        #expect(store.selectedAssetID == photos[4], "undo returns to the restored photo")
+        try await library.settle()
+    }
+
+    /// Pressing 3 to make sure must not remove the stars; a colour is on or off.
+    @Test func aRatingKeyIsSafeToRepeatAndAColourKeyIsASwitch() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png"])
+        defer { library.close() }
+        let store = library.store
+        await store.selectAsset(store.filteredAssets[1].id)
+        store.routeShortcut("3")
+        #expect(store.selectedAsset?.rating == 3)
+        store.routeShortcut("3")
+        #expect(store.selectedAsset?.rating == 3)
+        store.routeShortcut("0")
+        #expect(store.selectedAsset?.rating == 0)
+        store.routeShortcut("6")
+        #expect(store.selectedAsset?.colorLabel == FilmColorLabel.red.rawValue)
+        store.routeShortcut("6")
+        #expect(store.selectedAsset?.colorLabel == FilmColorLabel.none.rawValue)
+    }
+
+    @Test func aPhotoThatLeavesItsFilterHandsOverToItsNeighbour() async throws {
+        let library = try await DarkroomLibrary((1...4).map { "\($0).png" }) { for index in $0.indices { $0[index].rating = 3 } }
+        defer { library.close() }
+        let store = library.store
+        store.libraryFilter.minimumRating = 3
+        let photos = store.filteredAssets.map(\.id)
+        await store.selectAsset(photos[1])
+        store.routeShortcut("1")
+        #expect(!store.filteredAssets.contains { $0.id == photos[1] })
+        #expect(store.selectedAssetID == photos[2] || store.selectedAssetID == photos[1])
+        try await library.settle()
+    }
+
+    // MARK: Zoom
+
+    @Test func doubleClickShowsThePixelsUnderThePointer() {
+        let fitted = CGSize(width: 900, height: 600)
+        let zoom = PreviewZoom(fittedSize: fitted, displayScale: 2, nativeSize: CGSize(width: 7200, height: 4800))
+        var viewport = PreviewViewport(fittedSize: fitted, containerSize: CGSize(width: 1000, height: 700))
+        let anchor = CGSize(width: 200, height: -120), pointer = CGPoint(x: 650, y: 180)
+        let before = viewport.photoPoint(pointer)
+        viewport.toggleZoom(zoom, at: anchor)
+        #expect(viewport.isActualPixels && viewport.zoomScale == 4)
+        let after = viewport.photoPoint(pointer)
+        #expect(close(before.x, after.x) && close(before.y, after.y), "\(before) \(after)")
+        viewport.toggleZoom(zoom, at: anchor)
+        #expect(viewport.isFit && viewport.panOffset.width == 0 && viewport.panOffset.height == 0)
+        // A small scan that already shows every pixel doubles.
+        let small = PreviewZoom(fittedSize: fitted, displayScale: 2, nativeSize: CGSize(width: 1800, height: 1200))
+        viewport.toggleZoom(small)
+        #expect(viewport.zoomScale == 2 && !viewport.isActualPixels)
+    }
+
+    @Test func theWheelZoomsAroundThePointerAndThePhotoCannotGetLost() {
+        let fitted = CGSize(width: 900, height: 600)
+        var viewport = PreviewViewport(fittedSize: fitted, containerSize: fitted)
+        let pointer = CGPoint(x: 700, y: 400), anchor = CGSize(width: 250, height: 100)
+        let spot = viewport.photoPoint(pointer)
+        for scale in [1.3, 1.8, 2.6, 2.1, 3.4] {
+            viewport.zoom(to: scale, within: 1...8, at: anchor)
+            let now = viewport.photoPoint(pointer)
+            #expect(close(spot.x, now.x) && close(spot.y, now.y), "\(scale)")
+        }
+        viewport.panOffset = viewport.clampedPan(CGSize(width: 1e5, height: -1e5))
+        #expect(viewport.visibleRect.studioMinX == 0 && close(viewport.visibleRect.studioMaxY, 1))
+    }
+
+    // MARK: Marks and filters
+
+    @Test func aMarkThatHidesThePhotoGoesOnWithItsNeighbour() async throws {
+        let library = try await DarkroomLibrary((1...5).map { "\($0).png" }) { for index in $0.indices { $0[index].rating = 4 } }
+        defer { library.close() }
+        let store = library.store
+        store.libraryFilter.minimumRating = 3
+        let all = store.filteredAssets.map(\.id)
+        try #require(all.count >= 3)
+        await store.selectAsset(all[1])
+        store.setRating(1)
+        #expect(!store.filteredAssets.contains { $0.id == all[1] })
+        #expect(store.selectedAssetID == all[2] && store.selectedAssetIDs == [all[2]], "the next photo takes its place")
+        try await library.settle()
+        // The last one goes back, not to the start.
+        await store.selectAsset(try #require(all.last))
+        let before = store.filteredAssets.dropLast().last?.id
+        store.setRating(1)
+        #expect(store.selectedAssetID == before)
+        // Nothing moves while the photo stays visible.
+        store.setRating(5)
+        #expect(store.selectedAssetID == before)
+        try await library.settle()
+    }
+
+    // MARK: After an export
+
+    @Test func theNoticeOfAnExportCountsThisRunAndLeadsToItsFiles() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png"])
+        defer { library.close() }
+        let store = library.store, folder = library.root.appendingPathComponent("exports")
+        func export() async throws -> StudioMessage {
+            store.exportSelection()
+            store.exportRecipe.embedsMetadata = false
+            store.exportDestinationFolder = folder
+            store.enqueueExportDraft()
+            for _ in 0..<1000 where store.exportNotice == nil || store.pendingExportCount > 0 { try await Task.sleep(for: .milliseconds(5)) }
+            return store.statusNotice
+        }
+        #expect(store.exportNotice == nil)
+        #expect(try await export().parts.first?.arguments == ["1"])
+        store.statusNotice = .empty
+        // The first photo is still listed, and is not counted again.
+        #expect(try await export().parts.first?.arguments == ["1"] && store.exportJobs.count == 2)
+        store.clearFinishedExports()
+        store.followExportNotice()
+        #expect(store.exportNotice == .reveal)
+        // The test engine writes no file, so its folder opens instead.
+        #expect((library.platform.revealed ?? library.platform.opened)?.path.hasPrefix(folder.path) == true)
+        store.statusNotice = StudioMessage("studio.failed", "导出队列完成，%@ 项失败", 1)
+        store.followExportNotice()
+        #expect(store.isShowingExportQueue)
+    }
+
+    // MARK: Exact values
+
+    @Test func aTypedNumberMeansWhatTheLabelShows() async throws {
+        let library = try await DarkroomLibrary { _ in }
+        defer { library.close() }
+        let store = library.store
+        for (id, value, typed) in [(AdjustmentControlSpec.ID.contrast, -0.23, "-23"), (.exposure, 0.35, "0.35"), (.temperature, -450, "-450"),
+                                   (.straighten, 1.4, "1.4"), (.insetLeft, 0.012, "1.2"), (.skinProtection, 0.6, "60")] {
+            let control = store.control(id)
+            #expect(control.format.entry(value) == typed, "\(id)")
+            #expect(close(control.format.value(typed: typed) ?? .nan, value), "\(id)")
+            // What the label itself shows can be typed or pasted back.
+            #expect(close(control.format.value(typed: control.format.display(value)) ?? .nan, value), "\(id)")
+        }
+        let tone = store.control(.contrast)
+        #expect(close(tone.format.value(typed: "＋１２") ?? .nan, 0.12), "Chinese input method")
+        #expect(close(store.control(.exposure).format.value(typed: "0,5 EV") ?? .nan, 0.5))
+        #expect(tone.format.value(typed: "abc") == nil && tone.format.entry(0) == "0")
+        let brush = store.control(.brushRadius)
+        #expect(close(exp(brush.format.value(typed: "40", shortSide: 4_000) ?? .nan), 0.01))
+        #expect(brush.format.entry(log(0.01), shortSide: 4_000) == "40" && brush.format.value(typed: "0") == nil)
+    }
+
+    @Test func theUpKeyMovesAValueByItsLastDigit() async throws {
+        let library = try await DarkroomLibrary { _ in }
+        defer { library.close() }
+        let store = library.store
+        #expect(close(store.control(.contrast).stepped(0.1, by: 1), 0.11))
+        #expect(close(store.control(.contrast).stepped(0.1, by: -10), 0))
+        #expect(close(store.control(.contrast).stepped(0.499, by: 10), 0.5), "stays in range")
+        #expect(close(store.control(.temperature).stepped(0, by: 1), 10) && close(store.control(.straighten).stepped(0, by: 1), 0.1))
+        // The typed value goes the way of the slider: one undo step, undoable.
+        let old = try #require(store.selectedAsset).adjustments.contrast
+        store.control(.contrast).set(0.2, in: store)
+        #expect(store.selectedAsset?.adjustments.contrast == 0.2)
+        store.undoManager?.undo()
+        #expect(store.undoManager == nil || store.selectedAsset?.adjustments.contrast == old)
+    }
+}

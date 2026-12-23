@@ -519,6 +519,7 @@ struct FilmStripSplitView: View {
 }
 
 private struct FilmStripOverlayPreview: View {
+    @GestureState private var grab: CGSize?
     private static let coordinateSpaceName = "JNLFilmStripSplitPreview"
 
     let image: NSImage
@@ -633,9 +634,12 @@ private struct FilmStripOverlayPreview: View {
         .position(center)
         .gesture(
             DragGesture(minimumDistance: 2, coordinateSpace: .named(Self.coordinateSpaceName))
-                .onChanged { value in
-                    let normalized = edge.position(at: value.location, imageSize: imageSize, origin: origin)
-                    onMoveEdge(frameNumber, edge, normalized)
+                .updating($grab) { value, grab, _ in
+                    // The edge keeps its distance to the pointer.
+                    let offset = grab ?? CGSize(width: center.x - value.startLocation.x, height: center.y - value.startLocation.y)
+                    grab = offset
+                    let point = CGPoint(x: value.location.x + offset.width, y: value.location.y + offset.height)
+                    onMoveEdge(frameNumber, edge, edge.position(at: point, imageSize: imageSize, origin: origin))
                 }
         )
         .help("拖动第 \(frameNumber) 格\(edge.title)")

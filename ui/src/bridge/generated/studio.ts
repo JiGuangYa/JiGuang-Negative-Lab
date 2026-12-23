@@ -26,17 +26,40 @@ export interface PhotoCommand {
 }
 export interface CropCommand {
   id: string
+  action: CropAction
   aspect?: CropAspectPreset
+  dx?: number
+  dy?: number
 }
+export type CropAction = "open" | "ratio" | "orientation" | "nudge" | "cancel"
 export type CropAspectPreset = "original" | "ratio3x2" | "ratio4x3" | "ratio5x4" | "square" | "ratio16x9" | "ratio6x7" | "free"
+export interface CropDragCommand {
+  id: string
+  group: string
+  grip: CropGrip
+  start: CanvasPoint
+  point: CanvasPoint
+  width: number
+  height: number
+  keepsShape: boolean
+  fromCenter: boolean
+}
+export type CropGrip = "topLeft" | "top" | "topRight" | "right" | "bottomRight" | "bottom" | "bottomLeft" | "left" | "move" | "straighten"
+export interface CanvasPoint {
+  x: number
+  y: number
+}
 export interface PrepareExportCommand {
   rollID?: string
 }
 export interface SelectCommand {
   id?: string
   mode?: Selection
+  row?: RowStep
+  columns?: number
 }
 export type Selection = "single" | "toggle" | "range" | "all"
+export type RowStep = "up" | "down"
 export interface BrowseCommand {
   values: BrowseValues
 }
@@ -275,6 +298,7 @@ export interface PreferencesCommand {
   values: PreferencePatch
 }
 export interface PreferencePatch {
+  layout?: WorkspaceLayout
   appearance?: Appearance
   autoAdvance?: boolean
   previewQuality?: PreviewQuality
@@ -283,6 +307,14 @@ export interface PreferencePatch {
   brush?: number
   sensitivity?: number
   showClipping?: boolean
+}
+export interface WorkspaceLayout {
+  sidebar: boolean
+  inspector: boolean
+  sidebarWidth: number
+  contactWidth: number
+  inspectorWidth: number
+  thumbnail: number
 }
 export type Appearance = "dark" | "light" | "system" | "contrast"
 export type PreviewQuality = "standard" | "high" | "maximum"
@@ -318,7 +350,7 @@ export interface QueueCommand {
   action: QueueAction
   id?: string
 }
-export type QueueAction = "cancel" | "retry" | "clear" | "resume"
+export type QueueAction = "cancel" | "retry" | "clear" | "resume" | "follow"
 export interface RecoverCommand {
   mode: Recovery
 }
@@ -398,6 +430,9 @@ export interface LightboxSettings {
   loupeScale: number
 }
 export type LightboxBackdrop = "black" | "gray"
+export interface ExplainCommand {
+  action: string
+}
 export interface Hello {
   version: string
   build: number
@@ -713,6 +748,7 @@ export interface Preferences {
   showClipping?: boolean
   brush?: number
   sensitivity?: number
+  layout?: WorkspaceLayout
 }
 export interface DevelopmentPreset {
   version: number
@@ -923,7 +959,9 @@ export interface StartupProgress {
 export type StartupPhase = "library" | "preview" | "migration"
 export interface Notice {
   message: StudioPhrase[]
+  action?: NoticeAction
 }
+export type NoticeAction = "reveal" | "queue"
 export interface Prompt {
   id: string
   title: StudioPhrase[]
@@ -943,6 +981,7 @@ export type ExportJob = JobSummary
 export type StudioCommand =
   | ({ type: "photo" } & PhotoCommand)
   | ({ type: "crop" } & CropCommand)
+  | ({ type: "cropDrag" } & CropDragCommand)
   | ({ type: "resetGeometry" })
   | ({ type: "prepareExport" } & PrepareExportCommand)
   | ({ type: "cancelExport" })
@@ -995,3 +1034,4 @@ export type StudioCommand =
   | ({ type: "recipe" } & RecipeCommand)
   | ({ type: "consistency" } & ConsistencyCommand)
   | ({ type: "lightbox" } & LightboxCommand)
+  | ({ type: "explain" } & ExplainCommand)

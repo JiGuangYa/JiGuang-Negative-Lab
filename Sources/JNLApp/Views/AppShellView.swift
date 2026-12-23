@@ -13,6 +13,7 @@ struct AppShellView: View {
     // jnl-feature: shell.sidebar
     @State private var columnVisibility = NavigationSplitViewVisibility.all
     @State private var hostWindow: NSWindow?
+    @FocusState private var searching: Bool
 
     // jnl-feature: workspace.resize
     var body: some View {
@@ -62,6 +63,14 @@ struct AppShellView: View {
         // jnl-feature: workspace.search
         .searchable(text: $store.searchText, placement: .toolbar,
                     prompt: Text(L10n.catalogueTitle("windows.workspace.search", fallback: "搜索照片、胶卷或拍摄档案")))
+        .searchFocused($searching)
+        // Return goes on with the photos it found.
+        .onSubmit(of: .search) { searching = false }
+        .onChange(of: store.searchRequest) { _, _ in searching = true }
+        // The key is released in another window then.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
+            if note.object as? NSWindow === hostWindow { store.isHandHeld = false }
+        }
         .background(WindowReader(window: $hostWindow))
         .onChange(of: hostWindow) { _, window in
             // Keep the isolated window below the desktop, without activating
@@ -313,7 +322,7 @@ struct LibraryKeyboardShortcuts: ViewModifier {
         guard monitor == nil else { return }
         let store = store
         let box = box
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { event in
             // Local monitors run on the main thread with the event that is
             // being dispatched; it never escapes this call.
             nonisolated(unsafe) let event = event
@@ -337,7 +346,7 @@ struct LibraryKeyboardShortcuts: ViewModifier {
 
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             .subtracting([.numericPad, .function, .capsLock])
-        guard flags.isEmpty || flags == .shift else { return false }
+        guard event.type == .keyUp || flags.isEmpty || flags == .shift else { return false }
         let key: String
         switch event.keyCode {
         case 123: key = "left"
@@ -350,10 +359,16 @@ struct LibraryKeyboardShortcuts: ViewModifier {
         case 125: key = "down"
         case 116: key = "pageup"
         case 121: key = "pagedown"
+        case 49: key = "space"
         default:
             guard let character = event.charactersIgnoringModifiers?.lowercased().first else { return false }
             key = String(character)
         }
+        if event.type == .keyUp { return store.routeShortcutRelease(key) }
+        // The sidebar moves through its own rows while it has the focus.
+        if key == "up" || key == "down", window.firstResponder is NSTableView { return false }
+        // With full keyboard access Space presses the focused control.
+        if key == "space", NSApp.isFullKeyboardAccessEnabled { return false }
         return store.routeShortcut(key, modifiers: flags == .shift ? .shift : [], repeating: event.isARepeat,
                                    editingText: isEditingText(in: eventWindow), adjustable: focusIsAdjustable(in: eventWindow),
                                    sheet: eventWindow.attachedSheet != nil)

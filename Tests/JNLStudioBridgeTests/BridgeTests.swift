@@ -713,16 +713,129 @@ extension BridgeTests {
         let rect = NormalizedRect(x: 0.05, y: 0.10, width: 0.30, height: 0.45)
         let crop = FrameCrop(aspect: .free, orientation: .landscape, rect: rect)
         store.mutateSelectedAsset { $0.adjustments.crop = crop }
-        try await session.send("command", ["type": "crop", "id": id, "aspect": "ratio3x2"])
+        try await session.send("command", ["type": "crop", "id": id, "action": "ratio", "aspect": "ratio3x2"])
         let changed = try #require(store.selectedAsset?.adjustments.crop)
         #expect(changed.aspect == .ratio3x2)
         #expect(changed.rect.x < 0.2)
-        try await session.send("command", ["type": "crop", "id": id])
+        try await session.send("command", ["type": "crop", "id": id, "action": "orientation"])
         let flipped = try #require(store.selectedAsset?.adjustments.crop)
         #expect(flipped.orientation != changed.orientation)
         #expect(flipped.rect.x < 0.2)
-        try await session.send("command", ["type": "crop", "id": id, "aspect": "free"])
+        try await session.send("command", ["type": "crop", "id": id, "action": "ratio", "aspect": "free"])
         #expect(store.selectedAsset?.adjustments.crop?.rect == flipped.rect)
+    }
+
+    @Test func cropGesturesFollowTheSharedGeometry() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load().uuidString
+        let store = session.bridge.store
+        store.mutateSelectedAsset {
+            $0.isConverted = true
+            $0.adjustments.crop = FrameCrop(aspect: .free, orientation: .landscape, rect: .init(x: 0.2, y: 0.2, width: 0.6, height: 0.6))
+        }
+        let before = store.selectedAsset?.adjustments
+        try await session.send("command", ["type": "crop", "id": id, "action": "open"])
+        #expect(store.spatialEditingMode == .crop)
+        func drag(_ grip: String, _ group: UUID, from: (Double, Double), to: (Double, Double), keepsShape: Bool = false) async throws {
+            try await session.send("command", ["type": "cropDrag", "id": id, "group": group.uuidString, "grip": grip,
+                "start": ["x": from.0, "y": from.1], "point": ["x": to.0, "y": to.1], "width": 600, "height": 400,
+                "keepsShape": keepsShape, "fromCenter": false])
+        }
+        // One gesture: every position counts from where it started.
+        let group = UUID()
+        try await drag("left", group, from: (126, 200), to: (140, 200))
+        try await drag("left", group, from: (126, 200), to: (186, 200))
+        var crop = try #require(store.selectedAsset?.adjustments.crop?.rect)
+        #expect(abs(crop.x - 0.3) < 1e-9 && abs(crop.x + crop.width - 0.8) < 1e-9)
+        try await session.send("command", ["type": "undo"])
+        #expect(store.selectedAsset?.adjustments == before && store.spatialEditingMode == .crop)
+        try await drag("straighten", UUID(), from: (580, 200), to: (580, 224.5))
+        #expect(abs((store.selectedAsset?.adjustments.straightenDegrees ?? 0) - 5) < 0.05)
+        try await session.send("command", ["type": "crop", "id": id, "action": "nudge", "dx": 4, "dy": 0])
+        crop = try #require(store.selectedAsset?.adjustments.crop?.rect)
+        #expect(abs(crop.x - 0.21) < 1e-9)
+        try await session.send("command", ["type": "crop", "id": id, "action": "cancel"])
+        #expect(store.selectedAsset?.adjustments.crop == before?.crop && store.spatialEditingMode == .none)
+        #expect((store.selectedAsset?.adjustments.straightenDegrees ?? 0) == 0)
+
+        // Closing the tool asks for the finished photo first, which ends the
+        // crop in the engine. Giving up still goes back to where it opened,
+        // and a second crop goes back to the first, not to the start.
+        try await session.send("command", ["type": "crop", "id": id, "action": "open"])
+        try await session.send("command", ["type": "crop", "id": id, "action": "ratio", "aspect": "square"])
+        store.finishSpatialEditing(silent: true)
+        try await session.send("command", ["type": "crop", "id": id, "action": "cancel"])
+        #expect(store.selectedAsset?.adjustments.crop == before?.crop)
+        try await session.send("command", ["type": "crop", "id": id, "action": "open"])
+        try await session.send("command", ["type": "crop", "id": id, "action": "ratio", "aspect": "square"])
+        let kept = store.selectedAsset?.adjustments.crop
+        try await session.send("command", ["type": "crop", "id": id, "action": "open"])
+        try await session.send("command", ["type": "crop", "id": id, "action": "nudge", "dx": -4, "dy": 0])
+        try await session.send("command", ["type": "crop", "id": id, "action": "cancel"])
+        #expect(kept?.aspect == .square && store.selectedAsset?.adjustments.crop == kept)
+        // Quick hands: a ratio and Escape in one breath, while a render runs.
+        store.schedulePreviewRender()
+        let hurried = ["open", "ratio", "cancel"].map { action in
+            Task { @MainActor () -> Void in
+                _ = try await session.send("command", ["type": "crop", "id": id, "action": action, "aspect": "ratio3x2"])
+            }
+        }
+        for command in hurried { try await command.value }
+        #expect(store.selectedAsset?.adjustments.crop == kept)
+        // A drag that follows a ratio at once keeps that ratio.
+        store.schedulePreviewRender()
+        let ratio = Task { @MainActor () -> Void in
+            _ = try await session.send("command", ["type": "crop", "id": id, "action": "ratio", "aspect": "ratio3x2"])
+        }
+        let grab = UUID()
+        let dragged = Task { @MainActor () -> Void in
+            try await drag("topRight", grab, from: (400, 100), to: (380, 110))
+            try await drag("topRight", grab, from: (400, 100), to: (350, 130))
+        }
+        try await ratio.value
+        try await dragged.value
+        #expect(store.selectedAsset?.adjustments.crop?.aspect == .ratio3x2 && session.bridge.cropTurn == nil)
+        store.mutateSelectedAsset { $0.adjustments.crop = kept }
+        store.finishSpatialEditing(silent: true)
+        store.cropBaseline = nil
+        // Without an open crop there is nothing to give up.
+        try await session.send("command", ["type": "crop", "id": id, "action": "cancel"])
+        #expect(store.selectedAsset?.adjustments.crop == kept)
+        await store.awaitPreview()
+    }
+
+    @Test func keysExplainThemselvesRowsMoveAndTheLayoutStays() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        #expect(store.selectedAsset?.isConverted == false)
+        for _ in 0..<2 {
+            session.messages.removeAll()
+            try await session.send("command", ["type": "explain", "action": "crop"])
+            let notice = session.messages.last { $0["event"] as? String == "studio.notice" }?["payload"] as? [String: Any]
+            #expect(((notice?["message"] as? [[String: Any]])?.first?["key"] as? String) == "studio.convertFirst")
+        }
+        let files = try (0..<5).map { index in
+            let url = session.root.appendingPathComponent("row\(index).png")
+            try Data([UInt8(index + 3)]).write(to: url)
+            return url
+        }
+        await store.importURLs(files, into: store.selectedRollID)
+        let photos = store.filteredAssets.map(\.id)
+        await store.selectAsset(photos[1])
+        try await session.send("command", ["type": "select", "row": "down", "columns": 3])
+        for _ in 0..<200 where store.selectedAssetID == photos[1] { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(store.selectedAssetID == photos[4])
+
+        #expect(session.bridge.snapshot().preferences.layout == nil)
+        let layout: [String: Any] = ["sidebar": false, "inspector": true, "sidebarWidth": 210.5, "contactWidth": 300,
+                                     "inspectorWidth": 350, "thumbnail": 160]
+        try await session.send("command", ["type": "preferences", "values": ["layout": layout]])
+        let saved = try #require(session.bridge.snapshot().preferences.layout)
+        #expect(!saved.sidebar && saved.inspector && saved.sidebarWidth == 210.5 && saved.thumbnail == 160)
+        await store.awaitPreview()
     }
 
     @Test func mixedSelectionAndWholeRollExports() async throws {

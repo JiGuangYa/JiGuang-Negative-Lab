@@ -5,24 +5,28 @@ import type { EditStripCommand, NormalizedPoint } from './bridge/generated/studi
 import { useUI, command, sheet, studioPrompt, current } from './store'
 import { ranges, stripBatchModes, stripCounts } from './bridge/generated/spec'
 import { at, Handles, type Edge } from './Geometry'
-import { B, Pick, Sheet, Slider, Badge } from './design/Controls'
-import { Thumbnail } from './Library'
+import { B, clamp, Pick, Sheet, Slider, Badge } from './design/Controls'
+import { Thumbnail, useSize } from './Library'
 import { templateText, t } from './i18n'
 import s from './Sheets.module.css'
 export function Split() {
+  const ready = useUI((s) => !!current(s) && !!s.state.stripLayout && s.state.stripRevision !== undefined)
+  return ready ? <Strip /> : null
+}
+function Strip() {
   const a = useUI(current)!
   const state = useUI((s) => s.state)
   const templates = state.filmStripTemplates
   const [selected, select] = useState(1)
-  const [dragging, drag] = useState<Edge>()
-  const ref = useRef<SVGSVGElement>(null)
-  const params = state.stripLayout
-  const revision = state.stripRevision
-  if (!params || revision === undefined || !a) return null
+  // The edge keeps its distance to the pointer.
+  const [dragging, drag] = useState<{ edge: Edge; offset: number }>()
+  const ref = useRef<SVGSVGElement>(null),
+    [strip, size] = useSize<HTMLDivElement>()
+  const params = state.stripLayout!
+  const revision = state.stripRevision!
   const { frames, axis, targetCount, batchPerStrip, replacing, templateID: template } = params
   const automatic = state.stripAnalyses[a.id]
   const active = frames.find((f) => f.index === selected) ?? frames[0]
-  const vertical = axis === 'vertical'
   const custom = templates.some((item) => item.id === template && !item.isBuiltIn)
   const suggestion = templates.find((item) => item.id === params.recommendedTemplateID && item.id !== template)
   const layout = (edit: Omit<EditStripCommand, 'revision'>) =>
@@ -32,16 +36,16 @@ export function Split() {
     select(1)
     layout({ templateID: id })
   }
-  function move(edge: Edge, p: NormalizedPoint) {
-    if (!active) return
-    layout({ edge, frame: active.index, position: edge === 'left' || edge === 'right' ? p.x : p.y })
+  const along = (edge: Edge, p: NormalizedPoint) => (edge === 'left' || edge === 'right' ? p.x : p.y)
+  function move(edge: Edge, position: number) {
+    if (active) layout({ edge, frame: active.index, position: clamp(position) })
   }
   function edge(key: Edge) {
     const r = active.crop
     return {
       value: { left: r.x, right: r.x + r.width, top: r.y + r.height, bottom: r.y }[key],
       range: [0, 1, 0.001] as const,
-      change: (v: number) => move(key, { x: v, y: v }),
+      change: (v: number) => move(key, v),
     }
   }
   function create() {
@@ -96,7 +100,7 @@ export function Split() {
               </Badge>
             </span>
           </div>
-          <div className={s.strip}>
+          <div className={s.strip} ref={strip}>
             <Thumbnail a={a} original width={1600} />
             <svg
               ref={ref}
@@ -104,7 +108,7 @@ export function Split() {
               preserveAspectRatio="none"
               data-feature="split.drag"
               onPointerMove={(e) => {
-                if (dragging) move(dragging, at(ref.current!, e.clientX, e.clientY))
+                if (dragging) move(dragging.edge, along(dragging.edge, at(ref.current!, e.clientX, e.clientY)) + dragging.offset)
               }}
               onLostPointerCapture={() => drag(undefined)}
             >
@@ -125,10 +129,11 @@ export function Split() {
               {active && (
                 <Handles
                   rect={active.crop}
-                  unit={vertical ? 0.015 : 0.006}
+                  size={size}
                   start={(h, e) => {
                     ref.current!.setPointerCapture(e.pointerId)
-                    drag(h as Edge)
+                    const side = h as Edge
+                    drag({ edge: side, offset: edge(side).value - along(side, at(ref.current!, e.clientX, e.clientY)) })
                   }}
                 />
               )}

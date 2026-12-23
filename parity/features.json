@@ -4739,5 +4739,54 @@
       "ui/e2e/darkroom.spec.ts",
       "Tests/JNLStudioBridgeTests/BridgeTests.swift"
     ]
+  },
+  {
+    "id": "canvas.cancel",
+    "area": "canvas",
+    "titleZh": "放弃这次裁剪",
+    "titleEn": "Discard this crop",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#cancelCropEditing",
+    "windows": "ui/src/Preview.tsx#canvas.cancel",
+    "tests": [
+      "ui/e2e/habits.spec.ts",
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioTests/HabitTests.swift"
+    ]
+  },
+  {
+    "id": "heal.ring",
+    "area": "heal",
+    "titleZh": "画笔大小提示圈",
+    "titleEn": "Brush size ring",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#HealSpotOverlay",
+    "windows": "ui/src/Preview.tsx#heal.ring",
+    "tests": [
+      "ui/e2e/habits.spec.ts",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.value",
+    "area": "inspector",
+    "titleZh": "数值输入",
+    "titleEn": "Exact value",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#AdjustmentValueField",
+    "windows": "ui/src/design/Controls.tsx#inspector.value",
+    "tests": [
+      "ui/tests/studio.test.tsx",
+      "ui/e2e/habits.spec.ts"
+    ]
+  },
+  {
+    "id": "export.notice",
+    "area": "export",
+    "titleZh": "导出完成提示",
+    "titleEn": "Export finished notice",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#exportNotice",
+    "windows": "ui/src/Preview.tsx#export.notice",
+    "tests": [
+      "ui/e2e/habits.spec.ts",
+      "ui/e2e/parity.spec.ts"
+    ]
   }
 ]

@@ -2551,13 +2551,7 @@ private struct AdjustmentSlider<S: ShapeStyle>: View {
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2, perform: reset)
                     .help(!spec.resetsOnDoubleClick ? title : "双击“\(title)”恢复默认值")
-                Text(display)
-                    .monospacedDigit()
-                    .foregroundStyle(AppTheme.label)
-                    .padding(.horizontal, 6)
-                    .frame(minWidth: 54, minHeight: 18, alignment: .trailing)
-                    .background(AppTheme.subtleFill, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                    .onTapGesture(count: 2, perform: reset)
+                AdjustmentValueField(spec: spec, value: value, shortSide: shortSide, store: store)
             }
             .font(.system(size: 12))
             .frame(maxWidth: .infinity)
@@ -2571,6 +2565,94 @@ private struct AdjustmentSlider<S: ShapeStyle>: View {
             .accessibilityLabel(title)
             .accessibilityValue(display)
         }
+    }
+}
+
+/// The value beside a slider. A click types an exact number over it; Return or
+/// leaving the field applies it, Esc puts the old value back, and the up and
+/// down keys nudge it (⇧ ten times as far, ⌥ a tenth).
+// jnl-feature: inspector.value
+private struct AdjustmentValueField: View {
+    let spec: AdjustmentControlSpec
+    let value: Double
+    let shortSide: Int
+    let store: LibraryStore
+
+    @State private var text = ""
+    @State private var before: Double?
+    @FocusState private var focused: Bool
+
+    private var display: String { spec.format.display(value, shortSide: shortSide) }
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            if before != nil {
+                TextField(spec.title, text: $text)
+                    .textFieldStyle(.plain)
+                    .labelsHidden()
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 42)
+                    .focused($focused)
+                    .onSubmit(finish)
+                    .onExitCommand(perform: cancel)
+                    .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat], action: nudge)
+                    .onAppear { focused = true }
+                    .onChange(of: focused) { _, focused in if !focused { finish() } }
+            } else {
+                Button(action: begin) {
+                    Text(display)
+                        .frame(minWidth: 42, minHeight: 18, alignment: .trailing)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .pointerStyle(.horizontalText)
+                .accessibilityLabel(spec.title)
+                .accessibilityValue(display)
+            }
+        }
+        .monospacedDigit()
+        .foregroundStyle(AppTheme.label)
+        .padding(.horizontal, 6)
+        .frame(minWidth: 54, minHeight: 18, alignment: .trailing)
+        .background(AppTheme.subtleFill, in: .rect(cornerRadius: 5, style: .continuous))
+        .overlay {
+            if before != nil {
+                RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 1.5)
+            }
+        }
+        .help(L10n.catalogueTitle("inspector.valueHelp", fallback: "点按输入数值；↑ / ↓ 微调，按住 ⇧ 加快、⌥ 放慢"))
+    }
+
+    private func begin() {
+        guard spec.isEnabled(in: store) else { return }
+        text = spec.format.entry(value, shortSide: shortSide)
+        before = value
+    }
+
+    /// Applies only what was typed: the label rounds, the value does not.
+    private func finish() {
+        guard before != nil else { return }
+        before = nil
+        if text != spec.format.entry(value, shortSide: shortSide),
+           let typed = spec.format.value(typed: text, shortSide: shortSide) {
+            spec.set(typed, in: store)
+        }
+    }
+
+    private func cancel() {
+        guard let old = before else { return }
+        before = nil
+        if value != old { spec.set(old, in: store) }
+    }
+
+    private func nudge(_ press: KeyPress) -> KeyPress.Result {
+        let count = press.modifiers.contains(.shift) ? 10 : press.modifiers.contains(.option) ? 0.1 : 1
+        let base = text == spec.format.entry(value, shortSide: shortSide) ? value
+            : spec.format.value(typed: text, shortSide: shortSide) ?? value
+        let next = spec.stepped(base, by: press.key == .upArrow ? count : -count)
+        spec.set(next, in: store)
+        text = spec.format.entry(next, shortSide: shortSide)
+        return .handled
     }
 }
 

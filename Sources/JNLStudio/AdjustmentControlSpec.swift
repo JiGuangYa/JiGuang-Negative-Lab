@@ -48,6 +48,43 @@ package struct AdjustmentControlSpec: Identifiable {
                 return "≈ \(max(1, Int((radius * Double(shortSide)).rounded()))) px"
             }
         }
+
+        /// The number of the label alone, to type over in a field.
+        package func entry(_ value: Double, shortSide: Int = 0) -> String {
+            let number = display(value, shortSide: shortSide).filter { "0123456789.-".contains($0) }
+            return Double(number) == 0 ? "0" : number
+        }
+
+        /// What a typed number means in the unit the label shows. Accepts the
+        /// unit, a plus sign, a decimal comma and full-width digits.
+        package func value(typed text: String, shortSide: Int = 0) -> Double? {
+            let plain = String(String.UnicodeScalarView(text.unicodeScalars.map { scalar in
+                // A Chinese input method types full-width digits and signs.
+                0xFF01...0xFF5E ~= scalar.value ? Unicode.Scalar(scalar.value - 0xFEE0) ?? scalar : scalar
+            })).replacingOccurrences(of: "−", with: "-").replacingOccurrences(of: ",", with: ".")
+                .replacingOccurrences(of: "。", with: ".")
+            guard let number = Double(plain.filter { "0123456789.-".contains($0) }) else { return nil }
+            switch self {
+            case .none: return nil
+            case .percent, .signedDecimal, .exposureEV, .signedDegrees, .degrees, .signedInteger: return number
+            case .fraction, .scaled, .signedScaled: return number / 100
+            case .logRadius:
+                guard number > 0 else { return nil }
+                return log(number / (shortSide > 0 ? Double(shortSide) : 100))
+            }
+        }
+
+        /// One press of the up or down key: the last digit the label shows.
+        fileprivate var increment: Double {
+            switch self {
+            case .none: 0
+            case .percent, .degrees, .signedInteger: 1
+            case .signedDegrees: 0.1
+            case .fraction: 0.001
+            case .signedDecimal, .exposureEV, .scaled, .signedScaled: 0.01
+            case .logRadius: 0.05
+            }
+        }
     }
 
     package let id: ID
@@ -90,6 +127,12 @@ package struct AdjustmentControlSpec: Identifiable {
     package func isModified(_ value: Double) -> Bool {
         guard let defaultValue else { return false }
         return abs(value - defaultValue) > 0.0001
+    }
+
+    /// The value some key presses further; colour temperature moves by 10 K.
+    package func stepped(_ value: Double, by count: Double) -> Double {
+        let step = step ?? format.increment * (id == .temperature ? 10 : 1)
+        return min(sliderRange.upperBound, max(sliderRange.lowerBound, value + count * step))
     }
 
     @MainActor package func isEnabled(in store: LibraryStore) -> Bool {

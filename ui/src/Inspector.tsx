@@ -35,7 +35,7 @@ import {
 } from '@fluentui/react-icons'
 import { displayPath } from './design/paths'
 import { language, presetText, t } from './i18n'
-import { ui, useUI, adjust, revise, command, studioPrompt, current, currentRoll, get, type Tab } from './store'
+import { ui, useUI, adjust, revise, command, studioPrompt, current, currentRoll, get, tool, type Tab } from './store'
 import { Action } from './Action'
 import { execute, can, keyTitle, mark, pick, rollAction } from './commands'
 import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge, Menu, below, type Position } from './design/Controls'
@@ -996,8 +996,8 @@ export function Ratio({ a }: Photo) {
       options={Object.keys(ratios) as CropAspectPreset[]}
       value={crop?.aspect ?? 'original'}
       change={(aspect) => {
-        void command({ type: 'crop', id: a.id, aspect })
-        ui({ tool: 'crop', compare: false })
+        if (get().tool !== 'crop') tool('crop')
+        void command({ type: 'crop', id: a.id, action: 'ratio', aspect })
       }}
     />
   )

@@ -83,7 +83,8 @@ extension StudioBridge {
             autoAdvance: defaults.bool(forKey: AutoAdvance.defaultsKey), previewQuality: PreviewQuality.current(in: defaults),
             showsFilmstrip: defaults.bool(forKey: "JNLShowsFilmstrip"), showHistogram: s.showHistogram,
             showClipping: s.showsClippingOverlay,
-            brush: s.healBrushRadius, sensitivity: s.dustDetectionSensitivity)
+            brush: s.healBrushRadius, sensitivity: s.dustDetectionSensitivity,
+            layout: defaults.data(forKey: Self.layoutKey).flatMap { try? JSONDecoder().decode(WorkspaceLayout.self, from: $0) })
         let protection: Protection? = s.libraryLockMessage != nil ? .locked : s.libraryLoadFailure != nil ? .damaged
             : s.isLibraryWriteProtected ? .readonly : s.hasFailedWrites ? .saveFailed : nil
         let size = s.previewAssetID == s.selectedAssetID && s.detailPixelSize.width > 0 ? s.detailPixelSize : nil

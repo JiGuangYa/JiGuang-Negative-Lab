@@ -18,9 +18,9 @@ export function moveEdge(frames: FilmStripFrame[], index: number, edge: Edge, v:
           edge === 'right' && after ? after.x - 0.001 : 1,
         ] as const)),
   )
-  return frames.map((f, i) =>
-    i !== index ? f : { ...f, crop: resized(f.crop, edge, { x: pos, y: pos }, { x: 0, y: 0 }, 0, 0.02) },
-  )
+  const { x, y, width, height } = frames[index].crop,
+    from = { x: edge === 'left' ? x : x + width, y: edge === 'bottom' ? y : y + height }
+  return frames.map((f, i) => (i !== index ? f : { ...f, crop: resized(f.crop, edge, { x: pos, y: pos }, from, 0.02) }))
 }
 
 export function simulatedLayout(s: StudioState, c?: EditStripCommand): StripLayout {

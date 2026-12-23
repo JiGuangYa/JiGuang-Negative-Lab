@@ -206,12 +206,34 @@ package extension LibraryStore {
         saveExportQueue()
     }
 
+    /// What a tap on the notice of a finished export does.
+    var exportNotice: ExportNotice? {
+        switch statusNotice.parts.first?.key {
+        case "studio.done": lastExportedFile == nil ? nil : .reveal
+        case "studio.failed": .queue
+        default: nil
+        }
+    }
+
+    /// Goes where the hand wants to go after an export: to the files, or to
+    /// the reasons of the ones that failed.
+    func followExportNotice() {
+        switch exportNotice {
+        case .reveal: if let file = lastExportedFile { revealExport(file) }
+        case .queue: isShowingExportQueue = true
+        case nil: break
+        }
+    }
+
     func revealExportJob(_ id: UUID) {
-        guard let job = exportJobs.first(where: { $0.id == id }) else { return }
-        if FileManager.default.fileExists(atPath: job.destinationURL.path) {
-            platform.reveal(job.destinationURL)
+        if let job = exportJobs.first(where: { $0.id == id }) { revealExport(job.destinationURL) }
+    }
+
+    private func revealExport(_ file: URL) {
+        if FileManager.default.fileExists(atPath: file.path) {
+            platform.reveal(file)
         } else {
-            platform.open(job.destinationURL.deletingLastPathComponent())
+            platform.open(file.deletingLastPathComponent())
         }
     }
 
@@ -251,6 +273,8 @@ package extension LibraryStore {
 
     private func runExportQueue() async {
         var analysedRolls = Set<UUID>()
+        // Count what this run did, not what earlier ones left in the list.
+        let earlier = Set(exportJobs.filter { $0.status.isFinished }.map(\.id))
         while canWriteExportQueue, let queuedIndex = exportJobs.firstIndex(where: { $0.status == .queued }) {
             var index = queuedIndex
             adoptRelinkedSource(forJobAt: index)
@@ -317,6 +341,7 @@ package extension LibraryStore {
                     guard persistRunningJob(at: current) else { return }
                 }
                 exportJobs[current].status = .completed
+                lastExportedFile = exportJobs[current].destinationURL
                 // Starts with what was known before rendering (a missing LUT).
                 var warnings = [job.failureMessage].compactMap { $0 }
                 if !metadataWritten {
@@ -347,8 +372,8 @@ package extension LibraryStore {
             if Task.isCancelled { break }
         }
 
-        let completed = exportJobs.filter { $0.status == .completed }.count
-        let failed = exportJobs.filter { $0.status == .failed }.count
+        let completed = exportJobs.filter { $0.status == .completed && !earlier.contains($0.id) }.count
+        let failed = exportJobs.filter { $0.status == .failed && !earlier.contains($0.id) }.count
         exportQueueTask = nil
         if let lock = libraryWriter.lockNotice {
             statusNotice = lock

@@ -23,7 +23,7 @@ export function sandbox() {
 
 // A bordered colour negative with a continuous density ramp in both axes.
 // Use four-pixel-aligned rows to avoid BMP scan-line padding.
-export function negative(root: string, width = 1200, height = 800, frames = 1) {
+export function negative(root: string, width = 1200, height = 800, frames = 1, border = frames > 1 ? 0.1 : 0.05) {
   const image = Buffer.alloc(54 + width * height * 3)
   image.write('BM')
   for (const [offset, value] of [
@@ -38,7 +38,6 @@ export function negative(root: string, width = 1200, height = 800, frames = 1) {
     image.writeUInt32LE(value, offset)
   let i = 54
   const frameWidth = width / frames
-  const border = frames > 1 ? 0.1 : 0.05
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const v = (x % frameWidth) / frameWidth,

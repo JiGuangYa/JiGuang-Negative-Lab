@@ -97,6 +97,7 @@ package extension LibraryStore {
         invalidatePreviewRendering()
         invalidateWhiteBalanceSampling()
         invalidateDensityReferenceSampling()
+        let tool = spatialEditingMode, maskID = selectedLocalAdjustmentID, focus = selectedAssetID
         spatialEditingMode = .none
         selectedLocalAdjustmentID = nil
         selectedHealSpotID = nil
@@ -154,6 +155,14 @@ package extension LibraryStore {
         selectedAssetID = primary
         selectionAnchorID = primary
         filmAnalysis = selectedAsset?.filmAnalysis
+        // Taking back one crop drag or dust stroke must not put the tool away.
+        if let asset = selectedAsset, asset.id == focus, asset.isConverted {
+            if tool == .crop || tool == .healSpots { spatialEditingMode = tool }
+            else if tool == .radialMask, asset.adjustments.resolvedLocalAdjustments.contains(where: { $0.id == maskID }) {
+                selectedLocalAdjustmentID = maskID
+                spatialEditingMode = tool
+            }
+        }
         syncActiveDevelopmentPreset()
         saveLibrary()
 

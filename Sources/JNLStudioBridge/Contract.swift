@@ -54,8 +54,14 @@ struct Progress: Codable {
     let batch: BatchOperationState?
 }
 
+enum NoticeAction: String, Codable {
+    case reveal, queue
+}
+
 struct Notice: Codable {
     let message: [StudioPhrase]
+    /// Offered inside the notice of a finished export.
+    let action: NoticeAction?
 }
 
 struct Answer: Codable {
@@ -117,9 +123,21 @@ struct Preferences: Codable {
     var showClipping: Bool?
     var brush: Double?
     var sensitivity: Double?
+    var layout: WorkspaceLayout?
+}
+
+/// How the window was left: which panes show and how wide they are.
+struct WorkspaceLayout: Codable {
+    let sidebar: Bool
+    let inspector: Bool
+    let sidebarWidth: Double
+    let contactWidth: Double
+    let inspectorWidth: Double
+    let thumbnail: Double
 }
 
 struct PreferencePatch: Codable {
+    let layout: WorkspaceLayout?
     let appearance: Appearance?
     let autoAdvance: Bool?
     let previewQuality: PreviewQuality?
@@ -345,12 +363,13 @@ struct StateDelta: Codable {
 }
 
 enum CommandName: String, Codable {
-    case photo, crop, resetGeometry, prepareExport, cancelExport
+    case photo, crop, cropDrag, resetGeometry, prepareExport, cancelExport
     case select, browse, mark, adjust, aperture, convert, reanalyze, reset, undo, redo
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox
+    case explain
 }
 
 struct CommandHeader: Codable {
@@ -374,10 +393,40 @@ struct PhotoCommand: Codable {
     let action: String
 }
 
+enum CropAction: String, Codable {
+    case open, ratio, orientation, nudge, cancel
+}
+
 struct CropCommand: Codable {
     let id: UUID
-    /// Omit the preset to toggle orientation.
+    let action: CropAction
     let aspect: CropAspectPreset?
+    /// Arrow-key steps.
+    let dx: Int?
+    let dy: Int?
+}
+
+enum CropGrip: String, Codable {
+    case topLeft, top, topRight, right, bottomRight, bottom, bottomLeft, left
+    case move, straighten
+}
+
+/// CSS pixels from the top-left corner of the picture.
+struct CanvasPoint: Codable {
+    let x: Double
+    let y: Double
+}
+
+struct CropDragCommand: Codable {
+    let id: UUID
+    let group: UUID
+    let grip: CropGrip
+    let start: CanvasPoint
+    let point: CanvasPoint
+    let width: Double
+    let height: Double
+    let keepsShape: Bool
+    let fromCenter: Bool
 }
 
 struct PrepareExportCommand: Codable {
@@ -429,9 +478,21 @@ struct LightboxCommand: Codable {
     let settings: LightboxSettings?
 }
 
+enum RowStep: String, Codable {
+    case up, down
+}
+
 struct SelectCommand: Codable {
     let id: UUID?
     let mode: Selection?
+    /// The photo above or below, with this many photos per row.
+    let row: RowStep?
+    let columns: Int?
+}
+
+/// A key was pressed whose command is not available.
+struct ExplainCommand: Codable {
+    let action: String
 }
 
 struct BrowseValues: Codable {
@@ -600,7 +661,7 @@ struct ExportCommand: Codable {
 }
 
 enum QueueAction: String, Codable {
-    case cancel, retry, clear, resume
+    case cancel, retry, clear, resume, follow
 }
 
 struct QueueCommand: Codable {

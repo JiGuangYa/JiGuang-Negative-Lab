@@ -7,10 +7,11 @@ import type {
   UUID,
   FilmRoll,
   FilmAsset,
+  WorkspaceLayout,
 } from './bridge/generated/studio'
 import { applyDelta } from './bridge/delta'
 import type { Client } from './bridge/client'
-import type { StudioPhrase } from './bridge/generated/studio'
+import type { NoticeAction, StudioPhrase } from './bridge/generated/studio'
 import { studioText, t } from './i18n'
 import type { Comparison } from './comparison'
 export function createStore<T extends object>(initial: T) {
@@ -62,9 +63,16 @@ export interface UI {
   compare: boolean
   comparison?: Comparison
   overlay: boolean
-  zoomRequest?: { type: 'actual' | 'toggle' | 'fit' }
+  /** The anchor is where the pointer is, as a share of the pane from its middle. */
+  zoomRequest?: { type: 'actual' | 'toggle' | 'fit'; x?: number; y?: number }
+  /** Space is down: a drag moves the photo, whatever tool is open. */
+  hand: boolean
+  /** Photos per row of the contact sheet, for the up and down keys. */
+  columns: number
   imports?: number
   toast?: string
+  /** What the button inside the notice does. */
+  toastAction?: NoticeAction
   error?: string
   prompt?: {
     title: string
@@ -91,6 +99,8 @@ const store = createStore<UI>({
   inspector: true,
   compare: false,
   overlay: false,
+  hand: false,
+  columns: 1,
   brush: 0.012,
   sensitivity: 0.5,
   mode: 'heal',
@@ -113,6 +123,11 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (state.updateFailure) state.updateFailure = localizedMessage(state.updateFailure)
   for (const job of state.exportJobs) {
     if (job.failureMessage) job.failureMessage = localizedMessage(job.failureMessage)
+  }
+  // The window opens the way it was left.
+  if (!prev.state.preferences && state.preferences.layout) {
+    const { sidebar, inspector } = state.preferences.layout
+    Object.assign(patch, { sidebar, inspector })
   }
   if (state.preferences.brush !== undefined) patch.brush = state.preferences.brush
   if (state.preferences.sensitivity !== undefined) patch.sensitivity = state.preferences.sensitivity
@@ -204,7 +219,7 @@ export function connect(c: Client) {
       },
     })
   })
-  c.on('studio.notice', (e) => notice(studioText(e.message)))
+  c.on('studio.notice', (e) => notice(studioText(e.message), e.action))
 }
 // Foundation returns the key when the host has no localized app bundle.
 // Windows ships these strings in the web catalogue.
@@ -230,11 +245,30 @@ export function fail(e: Error & { code?: string; details?: StudioPhrase[] }) {
       : localizedMessage(Array.isArray(e.details) ? studioText(e.details) : e.message),
   })
 }
+let layout: Partial<WorkspaceLayout> = {},
+  layoutTimer = 0
+/** The panes come back the way they were left. */
+export function rememberLayout(values: Partial<WorkspaceLayout>) {
+  layout = { ...layout, ...values }
+  clearTimeout(layoutTimer)
+  layoutTimer = window.setTimeout(() => {
+    const { sidebar, inspector, state } = get()
+    void command({
+      type: 'preferences',
+      values: { layout: { ...defaultLayout, ...state.preferences.layout, sidebar, inspector, ...layout } },
+    })
+    layout = {}
+  }, 400)
+}
+export const defaultLayout: WorkspaceLayout = {
+  sidebar: true, inspector: true, sidebarWidth: 204, contactWidth: 280, inspectorWidth: 344, thumbnail: 110,
+}
 let timer = 0
-export function notice(toast: string) {
-  ui({ toast })
+export function notice(toast: string, toastAction?: NoticeAction) {
+  ui({ toast, toastAction })
   clearTimeout(timer)
-  timer = window.setTimeout(() => ui({ toast: undefined }), 3200)
+  // Something to press stays long enough to be reached.
+  timer = window.setTimeout(() => ui({ toast: undefined, toastAction: undefined }), toastAction ? 9000 : 3200)
 }
 // Inputs and draft requests share an ordered transport. A slider must not
 // wait for a React commit and the next coalesced state before drawing.
@@ -258,9 +292,10 @@ function flush() {
   void client.invoke('studio.command', params).catch(fail)
 }
 export function command(params: StudioCommand) {
-  if ((params.type === 'adjust' || params.type === 'heal') && params.group && get().state.enabledCommands) {
+  if ((params.type === 'adjust' || params.type === 'heal' || params.type === 'cropDrag') && params.group && get().state.enabledCommands) {
     const result = client.invoke('studio.command', params).catch(fail)
-    draft?.()
+    // Moving the crop leaves the picture under it as it is.
+    if (params.type !== 'cropDrag' || params.grip === 'straighten') draft?.()
     return result
   }
   if (params.type === 'adjust' && params.group) {
@@ -298,6 +333,9 @@ export function confirmAction(
 }
 export function tool(mode: SpatialEditingMode, tab?: Tab) {
   const active = get().tool === mode ? 'none' : mode
+  const id = get().state.selectedAssetID
+  // Studio remembers the crop as it is now, for Escape.
+  if (active === 'crop' && id) void command({ type: 'crop', id, action: 'open' })
   ui({
     tool: active,
     compare: false,

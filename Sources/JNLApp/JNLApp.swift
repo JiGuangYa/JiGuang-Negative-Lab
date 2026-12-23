@@ -228,6 +228,8 @@ private struct LibraryCommands: Commands {
 
             command(.deselect)
 
+            command(.search)
+
             Divider()
 
             Menu("评分") {

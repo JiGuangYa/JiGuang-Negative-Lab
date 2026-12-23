@@ -209,17 +209,23 @@ public struct FrameCrop: Codable, Hashable, Sendable {
 
     /// Drags `handle` of `start` to `point` (display coordinates). Corners
     /// anchor the opposite corner; edges keep the opposite edge and, with a
-    /// fixed ratio, the perpendicular center line.
+    /// fixed ratio, the perpendicular center line. A free crop keeps its
+    /// shape with `keepsShape`; `fromCenter` moves the opposite side as well.
     public func resizing(
         from start: NormalizedRect,
         handle: CropHandle,
         to point: NormalizedPoint,
-        frameAspect: Double
+        frameAspect: Double,
+        keepsShape: Bool = false,
+        fromCenter: Bool = false
     ) -> FrameCrop {
         var updated = self
         let begin = Self.sanitized(start)
         let target = NormalizedPoint(x: Self.clampUnit(point.x), y: Self.clampUnit(point.y))
-        if let ratio = normalizedRatio(frameAspect: frameAspect) {
+        let ratio = normalizedRatio(frameAspect: frameAspect) ?? (keepsShape ? begin.width / begin.height : nil)
+        if fromCenter {
+            updated.rect = Self.resizeCentered(begin, handle: handle, to: target, ratio: ratio)
+        } else if let ratio {
             updated.rect = Self.resizeLocked(begin, handle: handle, to: target, ratio: ratio)
         } else {
             updated.rect = Self.resizeFree(begin, handle: handle, to: target)
@@ -352,6 +358,37 @@ public struct FrameCrop: Codable, Hashable, Sendable {
             break
         }
         return sanitized(NormalizedRect(x: left, y: top, width: right - left, height: bottom - top))
+    }
+
+    /// Both sides of the dragged axis move; the crop stays around its center.
+    static func resizeCentered(
+        _ start: NormalizedRect,
+        handle: CropHandle,
+        to point: NormalizedPoint,
+        ratio: Double?
+    ) -> NormalizedRect {
+        let centerX = start.x + start.width / 2
+        let centerY = start.y + start.height / 2
+        let unit = handle.unitPosition
+        // Past the center the crop stops at its smallest size.
+        let pointerWidth = unit.x == 0.5 ? nil : 2 * (unit.x == 0 ? centerX - point.x : point.x - centerX)
+        let pointerHeight = unit.y == 0.5 ? nil : 2 * (unit.y == 0 ? centerY - point.y : point.y - centerY)
+        let roomWidth = 2 * min(centerX, 1 - centerX)
+        let roomHeight = 2 * min(centerY, 1 - centerY)
+        var width: Double
+        var height: Double
+        if let ratio {
+            let floor = min(minimumSize(ratio: ratio).height, roomHeight, roomWidth / ratio)
+            let wanted = max(pointerHeight ?? 0, (pointerWidth ?? 0) / ratio)
+            height = max(floor, min(wanted, roomHeight, roomWidth / ratio))
+            width = height * ratio
+        } else {
+            width = pointerWidth.map { max(minimumExtent, min($0, roomWidth)) } ?? start.width
+            height = pointerHeight.map { max(minimumExtent, min($0, roomHeight)) } ?? start.height
+        }
+        width = min(1, width)
+        height = min(1, height)
+        return NormalizedRect(x: centerX - width / 2, y: centerY - height / 2, width: width, height: height)
     }
 
     static func resizeLocked(

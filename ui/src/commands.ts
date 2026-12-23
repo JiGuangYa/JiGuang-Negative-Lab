@@ -52,6 +52,7 @@ const features: Record<string, string> = {
   virtualCopy: 'version.create',
   selectAll: 'contact.all',
   deselect: 'contact.clear',
+  search: 'workspace.search',
   reveal: 'contact.reveal',
   convert: 'edit.convert',
   neutralBalance: 'inspector.local.sample',
@@ -70,6 +71,8 @@ const features: Record<string, string> = {
   redo: 'edit.redo',
   previous: 'preview.hud.previous',
   next: 'preview.hud.next',
+  previousRow: 'previousRow',
+  nextRow: 'nextRow',
   first: 'first',
   last: 'last',
   favorite: 'contact.favorite',
@@ -78,6 +81,7 @@ const features: Record<string, string> = {
   resetGeometry: 'inspector.frame.reset',
   heal: 'heal.brush',
   cropOrientation: 'inspector.frame.orientation',
+  cancelCrop: 'canvas.cancel',
   brushSmaller: 'smaller',
   brushLarger: 'larger',
   trash: 'contact.trash',
@@ -116,6 +120,8 @@ const keyNames: Record<string, string> = {
 export const shortcuts: Record<string, string> = {}
 /** Keys that mean something else, or only something, in the lightbox. */
 export const lightboxKeys: Record<string, string> = {}
+/** The same for an open crop: Escape discards it and the arrows nudge it. */
+export const cropKeys: Record<string, string> = {}
 for (const { key, modifiers, id, scope } of shortcutSpecs) {
   const chord =
     (modifiers & 1 ? 'Ctrl+' : '') +
@@ -126,11 +132,14 @@ for (const { key, modifiers, id, scope } of shortcutSpecs) {
     ? 'rating' + id.slice(5)
     : id.startsWith('label.')
       ? 'label' + id.slice(6)
-      : modifiers & 2 && ['previous', 'next', 'first', 'last'].includes(id)
-        ? id + 'Range'
-        : features[id]
+      : id.startsWith('nudgeCrop.')
+        ? id
+        : modifiers & 2 && ['previous', 'next', 'previousRow', 'nextRow', 'first', 'last'].includes(id)
+          ? id + 'Range'
+          : features[id]
   if (!name) throw Error('No action for ' + id)
   if (scope === 'lightbox') lightboxKeys[chord] = name
+  else if (scope === 'crop') cropKeys[chord] = name
   else shortcuts[chord] = name
 }
 Object.assign(shortcuts, {
@@ -233,6 +242,21 @@ function lightboxShortcut(e: KeyboardEvent, key: string) {
   if (!staysInLightbox(name) || (e.repeat && !/previous|next/.test(name))) e.preventDefault()
   else return name
 }
+/** Longer than a tap: the key was held down to look. */
+export const holdMilliseconds = 350
+// A clicked button keeps the focus, but the next Space is not meant for it.
+let tabbed = false
+document.addEventListener('keydown', (e) => (tabbed ||= e.key === 'Tab'), true)
+document.addEventListener('pointerdown', () => (tabbed = false), true)
+/** Space moves the photo. It still presses a control reached by keyboard. */
+export function takesHand(e: KeyboardEvent) {
+  const el = e.target
+  return (
+    e.key === ' ' && !e.ctrlKey && !e.altKey && !e.metaKey && !get().state.lightbox && !!get().state.selectedAssetID &&
+    !(el instanceof HTMLElement &&
+      el.closest('textarea,select,input:not([type=range],[type=checkbox]),[contenteditable=true],dialog' + (tabbed ? ',:focus' : '')))
+  )
+}
 export function shortcut(e: KeyboardEvent) {
   if (e.defaultPrevented || e.isComposing || e.metaKey) return
   const el = e.target
@@ -251,13 +275,9 @@ export function shortcut(e: KeyboardEvent) {
     (e.shiftKey ? 'Shift+' : '') +
     (e.key.length === 1 ? e.key.toLowerCase() : e.key)
   if (get().state.lightbox) return lightboxShortcut(e, key)
-  const name = shortcuts[key]
+  const name = (get().tool === 'crop' && cropKeys[key]) || shortcuts[key]
   if (e.repeat && !key.includes('Arrow') && !['[', ']'].includes(key)) return
-  if (
-    (name === 'inspector.frame.orientation' && get().tool !== 'crop') ||
-    (['smaller', 'larger'].includes(name) && get().tool !== 'healSpots')
-  )
-    return
+  if (['smaller', 'larger'].includes(name) && get().tool !== 'healSpots') return
   if (name === 'contact.trash' && get().tool === 'healSpots') return e.ctrlKey ? undefined : 'heal.delete'
   return name
 }
@@ -281,7 +301,7 @@ export function can(name: string) {
   if (
     state.enabledCommands &&
     id &&
-    !['finishEditing', 'removeSpot', 'cropOrientation', 'brushSmaller', 'brushLarger'].includes(id) &&
+    !['finishEditing', 'removeSpot', 'cropOrientation', 'cancelCrop', 'brushSmaller', 'brushLarger'].includes(id) &&
     !state.enabledCommands.includes(id)
   )
     return false
@@ -319,6 +339,10 @@ export function can(name: string) {
       return busy
     case 'edit.finish':
       return s.tool !== 'none' || comparing(s)
+    case 'canvas.cancel':
+      return s.tool === 'crop'
+    case 'workspace.search':
+      return state.rolls.length > 0
     case 'compare.wipe':
     case 'compare.side':
       return editable
@@ -471,7 +495,12 @@ export function execute(name: string, keyboard = false) {
     else if (/^(preview\.hud\.)?(previous|next|first|last)/.test(name))
       return lightbox(name.match(/previous|next|first|last/)![0] as 'next')
   }
-  if (!can(name)) return
+  if (!can(name)) {
+    // A button is greyed out; a key would do nothing without a word.
+    const action = commandIDs.get(name) ?? name.replace(/^rating/, 'rate.').replace(/^label/, 'label.')
+    if (keyboard && get().state.enabledCommands) void command({ type: 'explain', action })
+    return
+  }
   const s = get(),
     state = s.state,
     a = current(s)!,
@@ -524,6 +553,17 @@ export function execute(name: string, keyboard = false) {
         mode: name.endsWith('Range') ? 'range' : 'single',
       })
     return
+  }
+  if (/^(previous|next)Row/.test(name))
+    return void command({
+      type: 'select',
+      row: name.startsWith('next') ? 'down' : 'up',
+      columns: s.columns,
+      mode: name.endsWith('Range') ? 'range' : 'single',
+    })
+  if (name.startsWith('nudgeCrop.')) {
+    const [, dx, dy] = name.split('.').map(Number)
+    return void command({ type: 'crop', id: a.id, action: 'nudge', dx, dy })
   }
   switch (name) {
     case 'shell.import':
@@ -584,6 +624,11 @@ export function execute(name: string, keyboard = false) {
       return rollAction(name, currentRoll(s)!)
     case 'edit.finish':
       return ui(s.tool === 'none' ? { comparison: undefined } : { tool: 'none' })
+    case 'canvas.cancel':
+      void command({ type: 'crop', id: a.id, action: 'cancel' })
+      return ui({ tool: 'none' })
+    case 'workspace.search':
+      return void document.querySelector<HTMLInputElement>('[data-feature="workspace.search"]')?.focus()
     case 'edit.undo':
       return simple('undo')
     case 'edit.redo':
@@ -751,7 +796,7 @@ export function execute(name: string, keyboard = false) {
     case 'inspector.frame.clear':
       return adjust({ crop: undefined })
     case 'inspector.frame.orientation':
-      return void command({ type: 'crop', id: a.id })
+      return void command({ type: 'crop', id: a.id, action: 'orientation' })
     case 'inspector.frame.line':
       return tool('straightenLine', 'frame')
     case 'inspector.frame.reset':

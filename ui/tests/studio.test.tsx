@@ -5,7 +5,7 @@ import { readableAccent } from '../src/design/accent'
 import { Slider } from '../src/design/Controls'
 import { connect, createStore, currentRoll, fail, get, revise, ui } from '../src/store'
 import { Inspector } from '../src/Inspector'
-import { shortcut } from '../src/commands'
+import { lightboxKeys, shortcut, shortcuts } from '../src/commands'
 import { t, translate, studioText } from '../src/i18n'
 import { Client, binaryFrame, type Receive, type Request, type Pixels } from '../src/bridge/client'
 import { webview } from '../src/bridge/transports'
@@ -59,6 +59,9 @@ it('covers both catalogs and Swift positional placeholders', () => {
   const features = JSON.parse(readFileSync('../parity/features.json', 'utf8'))
   for (const lang of ['en', 'zh-Hans'] as const) {
     for (const f of features) expect(translate(lang, f.id)).toBeTruthy()
+    // A key without a name used to take the whole window down with the help page.
+    for (const id of [...Object.values(shortcuts), ...Object.values(lightboxKeys)])
+      expect(translate(lang, id)).toBeTruthy()
     expect(translate(lang, 'update.ready', '1.2.3')).toContain('1.2.3')
   }
   expect(() => translate('en', 'invalid')).toThrow()
@@ -218,9 +221,12 @@ it('uses each strip’s own detections, skips an unrecognized primary and undoes
   expect((await read()).canUndo).toBe(false)
 })
 
-it('bounds crop corners and prevents neighboring split edges from crossing', () => {
-  const rect = resized({ x: 0, y: 0, width: 1, height: 1 }, 'rt', { x: 0.3, y: 0.5 }, { x: 1, y: 1 }, 1.5)
-  expect(rect.width / rect.height).toBeCloseTo(1.5)
+it('keeps the grab offset of an edge and prevents neighboring split edges from crossing', () => {
+  // Grabbed 0.02 beside the edge, it stays 0.02 beside the pointer.
+  const rect = resized({ x: 0.1, y: 0, width: 0.8, height: 1 }, 'left', { x: 0.32, y: 0.5 }, { x: 0.12, y: 0.4 })
+  expect(rect.x).toBeCloseTo(0.3)
+  expect(rect.x + rect.width).toBeCloseTo(0.9)
+  expect(resized(rect, 'left', { x: 2, y: 0 }, { x: 0, y: 0 }).width).toBeCloseTo(0.05)
   const frames = moveEdge(equalFrames(6), 0, 'right', 0.98, false)
   expect(frames[0].crop.x + frames[0].crop.width).toBeLessThan(frames[1].crop.x)
 })

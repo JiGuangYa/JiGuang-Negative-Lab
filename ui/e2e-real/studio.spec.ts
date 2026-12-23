@@ -142,9 +142,21 @@ test('real negatives, spatial edits, history, presets, export, virtual frames an
     await expect(feature(page, 'inspector.frame.straighten').locator('input[type=number]')).toHaveValue(
       '-3.6',
     )
+    // A crop can be given up as a whole, whatever was changed in it.
     await page.keyboard.press('r')
+    await feature(page, 'inspector.frame.ratio').selectOption('square')
+    await click(page, 'canvas.cancel')
+    await expect(feature(page, 'canvas.crop')).toHaveCount(0)
+    await tab(page, 'local')
+    await click(page, 'heal.brush')
+    await preview(page).hover()
+    await expect(feature(page, 'heal.ring')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await tab(page, 'frame')
+    await page.keyboard.press('r')
+    await expect(feature(page, 'inspector.frame.ratio')).not.toHaveValue('square')
     await feature(page, 'inspector.frame.ratio').selectOption('ratio3x2')
-    await drag(page, page.locator('[data-edge=rt]'), -55, 46)
+    await drag(page, page.locator('[data-edge=topRight]'), -55, 46)
     await page.keyboard.press('Enter')
     await expect(feature(page, 'canvas.crop')).toHaveCount(0)
     for (const style of ['archive', 'share']) {
@@ -158,6 +170,8 @@ test('real negatives, spatial edits, history, presets, export, virtual frames an
       await click(page, 'queue.clear')
       await expect(feature(page, 'queue.empty')).toBeVisible()
       await page.keyboard.press('Escape')
+      // The files are one click away also after the list was cleared.
+      await expect(feature(page, 'export.notice')).toBeVisible()
     }
     await tab(page, 'frame')
     await click(page, 'inspector.frame.split')

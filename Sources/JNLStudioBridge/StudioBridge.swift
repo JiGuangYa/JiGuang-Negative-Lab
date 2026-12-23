@@ -67,6 +67,8 @@ package final class StudioBridge {
     private var frames: [String: (UUID, Int, Task<Void, Never>)] = [:]
     private var newest: [String: Int] = [:]
     private var pendingState: Task<Void, Never>?
+    var cropDrag: (group: UUID, drag: CropDrag)?
+    var cropTurn: (ticket: UUID, task: Task<Void, any Error>)?
     var stateDebounce: Duration = .milliseconds(17)
     private var subscribed = false
     private var startupProgress: StartupProgress?
@@ -158,6 +160,10 @@ package final class StudioBridge {
         }
     }
 
+    static let layoutKey = "JNLWindowsLayout"
+
+    func repeatNotice() { lastStatus = .empty }
+
     func invalidate() {
         guard subscribed, pendingState == nil else { return }
         pendingState = Task { [weak self, stateDebounce] in
@@ -188,7 +194,7 @@ package final class StudioBridge {
         let status = store.statusNotice
         if !status.parts.isEmpty, status != lastStatus {
             lastStatus = status
-            emit(.notice, Notice(message: status.parts))
+            emit(.notice, Notice(message: status.parts, action: store.exportNotice.flatMap { NoticeAction(rawValue: $0.rawValue) }))
         }
     }
 

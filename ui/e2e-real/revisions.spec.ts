@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { convert, negative, run, sandbox } from './host'
+import { feature, tab } from '../e2e/helpers'
 import type { FilmRoll } from '../src/bridge/generated/studio'
 
 test('a borderless negative loses its roll reference when a second contributor goes to trash', async () => {
@@ -39,6 +40,15 @@ test('a borderless negative loses its roll reference when a second contributor g
   await run(root, [], async (page) => {
     const tile = page.locator('canvas[aria-label="03-negative.bmp"][data-ready=true]').first()
     expect(await tile.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL()) === changed).toBe(true)
+  })
+})
+
+test('a scan without bare film says that its base is only an estimate', async () => {
+  const root = sandbox()
+  await run(root, [[negative(root, 1200, 800, 1, 0)]], async (page) => {
+    await convert(page)
+    await tab(page, 'develop')
+    await expect(feature(page, 'inspector.develop.estimate')).toBeVisible()
   })
 })
 

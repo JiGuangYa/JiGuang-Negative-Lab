@@ -11,11 +11,14 @@ private struct PaneZoom: Equatable {
 
     var isFit: Bool { scale == 1 }
 
-    mutating func zoom(to value: CGFloat, limit: CGFloat) {
+    /// `anchor` is a share of the fitted picture from its centre; what lies
+    /// under it stays there.
+    mutating func zoom(to value: CGFloat, limit: CGFloat, at anchor: CGSize = .zero) {
         let next = min(max(1, limit), max(1, value))
         let ratio = next / scale
         scale = next
-        move(to: CGSize(width: offset.width * ratio, height: offset.height * ratio))
+        move(to: CGSize(width: anchor.width - (anchor.width - offset.width) * ratio,
+                        height: anchor.height - (anchor.height - offset.height) * ratio))
     }
 
     mutating func move(to value: CGSize) {
@@ -158,10 +161,10 @@ struct ComparisonStage: View {
         .overlay(alignment: .bottomLeading) { label(isReference: isReference).padding(.leading, 14).padding(.bottom, 60) }
         .clipped()
         .contentShape(Rectangle())
-        .background(PreviewScrollMonitor { scroll($0, isReference: isReference, size: size) })
+        .background(PreviewScrollMonitor { scroll($0, at: $1, isReference: isReference, size: size) })
         .gesture(magnify(isReference: isReference, size: size))
         .simultaneousGesture(pan(isReference: isReference, size: size))
-        .onTapGesture(count: 2) { toggleZoom(actualPixels: false) }
+        .gesture(doubleClick(isReference: isReference, size: size))
         .simultaneousGesture(TapGesture().onEnded {
             if isReference, layout == .sideBySide { store.activateComparisonPhoto() }
         })
@@ -183,10 +186,10 @@ struct ComparisonStage: View {
         .overlay(alignment: .bottomTrailing) { label(isReference: !referenceFirst).padding(.trailing, 14).padding(.bottom, 60) }
         .clipped()
         .contentShape(Rectangle())
-        .background(PreviewScrollMonitor { scroll($0, isReference: false, size: size) })
+        .background(PreviewScrollMonitor { scroll($0, at: $1, isReference: false, size: size) })
         .gesture(magnify(isReference: false, size: size))
         .simultaneousGesture(pan(isReference: false, size: size))
-        .onTapGesture(count: 2) { toggleZoom(actualPixels: false) }
+        .gesture(doubleClick(isReference: false, size: size))
         .overlay { wipeHandle(size: size) }
         .coordinateSpace(.named("wipe"))
     }
@@ -297,7 +300,7 @@ struct ComparisonStage: View {
                         }
                         .foregroundStyle(isLinked ? AppTheme.accent : AppTheme.secondaryLabel)
                     }
-                    symbol("plus.magnifyingglass", help: "适合窗口 / 2× 放大（Z）") { toggleZoom(actualPixels: false) }
+                    symbol("plus.magnifyingglass", help: L10n.catalogueTitle("command.zoom", fallback: "适合窗口 / 实际像素") + "（Z）") { toggleZoom(actualPixels: false) }
                     Button("1:1") { toggleZoom(actualPixels: true) }
                         .buttonStyle(.plain)
                         .font(.system(size: 10.5, weight: .semibold, design: .rounded))
@@ -381,17 +384,33 @@ struct ComparisonStage: View {
         other = PaneZoom()
     }
 
-    private func toggleZoom(actualPixels: Bool) {
+    private func toggleZoom(actualPixels: Bool, at anchor: CGSize = .zero) {
         withAnimation(.snappy(duration: 0.22)) {
             if !actualPixels, !current.isFit || !other.isFit { return resetZoom() }
             let native = max(store.detailPixelSize.width, store.detailPixelSize.height)
             let size = CGSize(width: layout == .sideBySide ? stageSize.width / 2 : stageSize.width, height: stageSize.height)
             let fit = fitted(store.previewImage, in: size)
             let shown = max(fit.width, fit.height) * displayScale
-            let scale = actualPixels && shown > 0 ? native / shown : 2
-            current.zoom(to: scale, limit: .infinity)
-            other.zoom(to: scale, limit: .infinity)
+            let pixels = shown > 0 ? native / shown : 2
+            // As in the preview: a picture already shown pixel for pixel doubles.
+            let scale = actualPixels || pixels > 1.05 ? pixels : 2
+            current.zoom(to: scale, limit: .infinity, at: anchor)
+            other.zoom(to: scale, limit: .infinity, at: anchor)
         }
+    }
+
+    private func doubleClick(isReference: Bool, size: CGSize) -> some Gesture {
+        SpatialTapGesture(count: 2).onEnded { value in
+            toggleZoom(actualPixels: false, at: anchor(
+                CGSize(width: value.location.x - size.width / 2, height: value.location.y - size.height / 2),
+                isReference: isReference, size: size
+            ))
+        }
+    }
+
+    private func anchor(_ point: CGSize, isReference: Bool, size: CGSize) -> CGSize {
+        let fit = fitted(isReference ? referenceImage : store.previewImage, in: size)
+        return CGSize(width: point.width / max(1, fit.width), height: point.height / max(1, fit.height))
     }
 
     private func magnify(isReference: Bool, size: CGSize) -> some Gesture {
@@ -400,7 +419,10 @@ struct ComparisonStage: View {
             if start == nil { start = target.wrappedValue }
             guard let start else { return }
             var next = start
-            next.zoom(to: start.scale * value.magnification, limit: limit(isReference: isReference, size: size))
+            next.zoom(to: start.scale * value.magnification, limit: limit(isReference: isReference, size: size), at: anchor(
+                CGSize(width: value.startLocation.x - size.width / 2, height: value.startLocation.y - size.height / 2),
+                isReference: isReference, size: size
+            ))
             target.wrappedValue = next
         }
     }
@@ -420,12 +442,13 @@ struct ComparisonStage: View {
         }
     }
 
-    private func scroll(_ event: NSEvent, isReference: Bool, size: CGSize) -> Bool {
+    private func scroll(_ event: NSEvent, at point: CGSize, isReference: Bool, size: CGSize) -> Bool {
         let target = zoom(isReference: isReference)
         if event.modifierFlags.contains(.command) || !event.hasPreciseScrollingDeltas {
             let delta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY / 120 : event.scrollingDeltaY / 12
             guard delta != 0 else { return true }
-            target.wrappedValue.zoom(to: target.wrappedValue.scale * exp(delta), limit: limit(isReference: isReference, size: size))
+            target.wrappedValue.zoom(to: target.wrappedValue.scale * exp(delta), limit: limit(isReference: isReference, size: size),
+                                     at: anchor(point, isReference: isReference, size: size))
             return true
         }
         guard target.wrappedValue.scale > 1 else { return false }

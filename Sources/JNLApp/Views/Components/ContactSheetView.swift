@@ -87,6 +87,10 @@ struct ContactSheetView: View {
                 .padding(12)
             }
             .scrollEdgeEffectStyle(.soft, for: .all)
+            // The up and down keys follow the rows on screen.
+            .background(WidthReader { width in
+                store.contactColumns = max(1, Int((width - 24 + 10) / (thumbnailSize + 10)))
+            })
             .onChange(of: store.selectedAssetID) { _, id in
                 guard let id else { return }
                 withAnimation(.snappy(duration: 0.2)) {
@@ -113,6 +117,11 @@ struct ContactSheetView: View {
             )
         }
         .buttonStyle(.plain)
+        // The second click of a double click opens the photo large.
+        .simultaneousGesture(TapGesture(count: 2).onEnded {
+            guard currentSelectionMode() == .single else { return }
+            store.perform(.lightbox)
+        })
         // Selection, not keyboard focus, is the meaningful state here; the
         // arrow keys move the selection through the window key monitor.
         .focusEffectDisabled()
@@ -412,5 +421,26 @@ private struct ContactSheetCell: View {
         }
         .contentShape(Rectangle())
         .help(asset.filename)
+    }
+}
+
+/// Reports the width on screen. A split view column also lays its content out
+/// at trial widths, and `onGeometryChange` may end on one of those.
+private struct WidthReader: NSViewRepresentable {
+    let report: (CGFloat) -> Void
+
+    final class Reader: NSView {
+        var report: ((CGFloat) -> Void)?
+        override func setFrameSize(_ newSize: NSSize) {
+            super.setFrameSize(newSize)
+            report?(newSize.width)
+        }
+    }
+
+    func makeNSView(context: Context) -> Reader { Reader() }
+
+    func updateNSView(_ view: Reader, context: Context) {
+        view.report = report
+        report(view.frame.width)
     }
 }

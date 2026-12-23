@@ -150,7 +150,7 @@ package final class LibraryStore {
     }
     package var isShowingSelectivePaste = false
     package var libraryLoadFailure: LibraryLoadFailure?
-    /// Incremented by the Z shortcut; the preview toggles fit / 2× zoom.
+    /// Incremented by the Z shortcut; the preview toggles fit / actual pixels.
     package var zoomToggleRequest = 0
     package var actualPixelsRequest = 0
     /// Observed only by thumbnail views; see `ThumbnailCache`.
@@ -233,6 +233,15 @@ package final class LibraryStore {
             }
         }
     }
+    package var cropBaseline: CropBaseline?
+    /// Photos per row of the contact sheet on screen, for the up and down keys.
+    package var contactColumns = 1
+    package var lastExportedFile: URL?
+    /// Incremented to put the cursor into the search field.
+    package var searchRequest = 0
+    /// Space is down: a drag moves the photo, whatever tool is open.
+    package var isHandHeld = false
+    @ObservationIgnored var originalHeldSince: ContinuousClock.Instant?
     package var selectedLocalAdjustmentID: UUID?
     package var selectedHealSpotID: UUID?
     /// Spots waiting for their automatic source, drawn as provisional.

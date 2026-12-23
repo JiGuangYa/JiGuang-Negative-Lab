@@ -377,6 +377,13 @@ function Paste() {
     </Sheet>
   )
 }
+/** Keys that belong to a gesture on the photo rather than to a command. */
+export const canvasHelp = [
+  ['help.space', 'help.hand'],
+  ['X / Enter / Esc', 'help.crop'],
+  ['help.cropNudgeKeys', 'help.cropNudge'],
+  ['help.cropDragKeys', 'help.cropDrag'],
+]
 function Help() {
   const row = ([key, id]: string[]) => (
     <div className="row" key={key}>
@@ -394,6 +401,15 @@ function Help() {
           <kbd>{t('key.Space')}</kbd>
           <span>{t('help.loupe')}</span>
         </div>
+      </div>
+      <h2>{t('help.canvas')}</h2>
+      <div className={s.help}>
+        {canvasHelp.map(([keys, id]) => (
+          <div className="row" key={id}>
+            <kbd>{keys.includes('.') ? t(keys) : keys}</kbd>
+            <span>{t(id)}</span>
+          </div>
+        ))}
       </div>
     </>
   )

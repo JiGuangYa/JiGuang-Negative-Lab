@@ -111,12 +111,31 @@
         "id": {
           "type": "string"
         },
+        "action": {
+          "$ref": "#/$defs/CropAction"
+        },
         "aspect": {
           "$ref": "#/$defs/CropAspectPreset"
+        },
+        "dx": {
+          "type": "integer"
+        },
+        "dy": {
+          "type": "integer"
         }
       },
       "required": [
-        "id"
+        "id",
+        "action"
+      ]
+    },
+    "CropAction": {
+      "enum": [
+        "open",
+        "ratio",
+        "orientation",
+        "nudge",
+        "cancel"
       ]
     },
     "CropAspectPreset": {
@@ -129,6 +148,78 @@
         "ratio16x9",
         "ratio6x7",
         "free"
+      ]
+    },
+    "CropDragCommand": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "group": {
+          "type": "string"
+        },
+        "grip": {
+          "$ref": "#/$defs/CropGrip"
+        },
+        "start": {
+          "$ref": "#/$defs/CanvasPoint"
+        },
+        "point": {
+          "$ref": "#/$defs/CanvasPoint"
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "keepsShape": {
+          "type": "boolean"
+        },
+        "fromCenter": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "group",
+        "grip",
+        "start",
+        "point",
+        "width",
+        "height",
+        "keepsShape",
+        "fromCenter"
+      ]
+    },
+    "CropGrip": {
+      "enum": [
+        "topLeft",
+        "top",
+        "topRight",
+        "right",
+        "bottomRight",
+        "bottom",
+        "bottomLeft",
+        "left",
+        "move",
+        "straighten"
+      ]
+    },
+    "CanvasPoint": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
       ]
     },
     "PrepareExportCommand": {
@@ -148,6 +239,12 @@
         },
         "mode": {
           "$ref": "#/$defs/Selection"
+        },
+        "row": {
+          "$ref": "#/$defs/RowStep"
+        },
+        "columns": {
+          "type": "integer"
         }
       },
       "required": []
@@ -158,6 +255,12 @@
         "toggle",
         "range",
         "all"
+      ]
+    },
+    "RowStep": {
+      "enum": [
+        "up",
+        "down"
       ]
     },
     "BrowseCommand": {
@@ -1106,6 +1209,9 @@
     "PreferencePatch": {
       "type": "object",
       "properties": {
+        "layout": {
+          "$ref": "#/$defs/WorkspaceLayout"
+        },
         "appearance": {
           "$ref": "#/$defs/Appearance"
         },
@@ -1132,6 +1238,37 @@
         }
       },
       "required": []
+    },
+    "WorkspaceLayout": {
+      "type": "object",
+      "properties": {
+        "sidebar": {
+          "type": "boolean"
+        },
+        "inspector": {
+          "type": "boolean"
+        },
+        "sidebarWidth": {
+          "type": "number"
+        },
+        "contactWidth": {
+          "type": "number"
+        },
+        "inspectorWidth": {
+          "type": "number"
+        },
+        "thumbnail": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "sidebar",
+        "inspector",
+        "sidebarWidth",
+        "contactWidth",
+        "inspectorWidth",
+        "thumbnail"
+      ]
     },
     "Appearance": {
       "enum": [
@@ -1296,7 +1433,8 @@
         "cancel",
         "retry",
         "clear",
-        "resume"
+        "resume",
+        "follow"
       ]
     },
     "RecoverCommand": {
@@ -1649,6 +1787,17 @@
         "gray"
       ]
     },
+    "ExplainCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
     "StudioCommand": {
       "oneOf": [
         {
@@ -1679,13 +1828,70 @@
             "id": {
               "type": "string"
             },
+            "action": {
+              "$ref": "#/$defs/CropAction"
+            },
             "aspect": {
               "$ref": "#/$defs/CropAspectPreset"
+            },
+            "dx": {
+              "type": "integer"
+            },
+            "dy": {
+              "type": "integer"
             }
           },
           "required": [
             "type",
-            "id"
+            "id",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "cropDrag"
+            },
+            "id": {
+              "type": "string"
+            },
+            "group": {
+              "type": "string"
+            },
+            "grip": {
+              "$ref": "#/$defs/CropGrip"
+            },
+            "start": {
+              "$ref": "#/$defs/CanvasPoint"
+            },
+            "point": {
+              "$ref": "#/$defs/CanvasPoint"
+            },
+            "width": {
+              "type": "number"
+            },
+            "height": {
+              "type": "number"
+            },
+            "keepsShape": {
+              "type": "boolean"
+            },
+            "fromCenter": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "group",
+            "grip",
+            "start",
+            "point",
+            "width",
+            "height",
+            "keepsShape",
+            "fromCenter"
           ]
         },
         {
@@ -1735,6 +1941,12 @@
             },
             "mode": {
               "$ref": "#/$defs/Selection"
+            },
+            "row": {
+              "$ref": "#/$defs/RowStep"
+            },
+            "columns": {
+              "type": "integer"
             }
           },
           "required": [
@@ -2595,6 +2807,21 @@
             },
             "settings": {
               "$ref": "#/$defs/LightboxSettings"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "explain"
+            },
+            "action": {
+              "type": "string"
             }
           },
           "required": [
@@ -3837,6 +4064,9 @@
         },
         "sensitivity": {
           "type": "number"
+        },
+        "layout": {
+          "$ref": "#/$defs/WorkspaceLayout"
         }
       },
       "required": [
@@ -4682,10 +4912,19 @@
           "items": {
             "$ref": "#/$defs/StudioPhrase"
           }
+        },
+        "action": {
+          "$ref": "#/$defs/NoticeAction"
         }
       },
       "required": [
         "message"
+      ]
+    },
+    "NoticeAction": {
+      "enum": [
+        "reveal",
+        "queue"
       ]
     },
     "Prompt": {

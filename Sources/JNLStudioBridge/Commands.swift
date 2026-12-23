@@ -34,12 +34,12 @@ extension StudioBridge {
             try run(action, source)
         case .crop:
             let c = try read(CropCommand.self)
-            await s.awaitPreview()
-            guard c.id == s.selectedAssetID, s.canEditCrop, !s.isBatchRunning else { throw StudioError.invalid }
-            if let aspect = c.aspect { s.setCropAspect(aspect) }
-            else { s.toggleCropOrientation() }
+            try await inCropTurn(waitingForPhoto: true) { [self] in try editCrop(c) }
             // Supply the resolved rectangle before the first pointer drag.
             publish()
+        case .cropDrag:
+            let c = try read(CropDragCommand.self)
+            try await inCropTurn(waitingForPhoto: false) { [self] in try dragCrop(c) }
         case .resetGeometry: try run(.resetGeometry)
         case .prepareExport:
             if let id = try read(PrepareExportCommand.self).rollID { await s.exportRoll(id) }
@@ -98,7 +98,10 @@ extension StudioBridge {
             }
         case .select:
             let c = try read(SelectCommand.self)
-            if c.mode == .all { try run(.selectAll) }
+            if let row = c.row {
+                s.contactColumns = max(1, c.columns ?? 1)
+                s.perform(row == .down ? .nextRow : .previousRow, source: .keyboard, extending: c.mode == .range)
+            } else if c.mode == .all { try run(.selectAll) }
             else if let id = c.id {
                 guard s.filteredAssets.contains(where: { $0.id == id }) else { throw StudioError.invalid }
                 s.selectAssetWithoutWaiting(id, mode: c.mode == .toggle ? .toggle : c.mode == .range ? .range : .single)
@@ -119,6 +122,13 @@ extension StudioBridge {
             guard marks.allSatisfy({ s.canPerform($0) }) else { throw StudioError.invalid }
             s.mark(with: marks, advancing: c.advance == true)
         case .adjust: try edit(read(AdjustCommand.self))
+        case .explain:
+            let action = try read(ExplainCommand.self).action
+            guard let command = s.commands.first(where: { $0.id == action }), !s.canPerform(command, source: .keyboard) else { return }
+            // Asking twice deserves an answer twice.
+            repeatNotice()
+            s.perform(command, source: .keyboard)
+            publish()
         case .aperture:
             let c = try read(ApertureCommand.self)
             if let rect = c.rect { s.withBridgeGesture(c.group) { s.setManualAperture(rect) } }
@@ -248,6 +258,7 @@ extension StudioBridge {
         case .preferences:
             let v = try read(PreferencesCommand.self).values
             let d = platform.defaults
+            if let layout = v.layout { d.set(try JSONEncoder().encode(layout), forKey: Self.layoutKey) }
             if let brush = v.brush { s.healBrushRadius = brush }
             if let sensitivity = v.sensitivity { s.dustDetectionSensitivity = min(1, max(0, sensitivity)) }
             if let value = v.appearance { d.set(value.rawValue, forKey: "JNLAppearance") }
@@ -278,6 +289,7 @@ extension StudioBridge {
                 s.retryExportJob(id)
             case .clear: s.clearFinishedExports()
             case .resume: s.resumeExportQueue()
+            case .follow: s.followExportNotice()
             }
         case .recover:
             switch try read(RecoverCommand.self).mode {

@@ -1,5 +1,5 @@
 import { tintGlass } from './design/luminance'
-import { useLayoutEffect, useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useLayoutEffect, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import {
   ChevronLeft20Regular,
   ChevronRight20Regular,
@@ -23,15 +23,15 @@ import {
   LayoutColumnTwo20Regular,
   FullScreenMaximize20Regular,
 } from '@fluentui/react-icons'
-import { get, ui, useUI, client, current, command, adjust, fail, notice, subscribeDraft } from './store'
+import { get, ui, useUI, client, current, command, revise, fail, notice, subscribeDraft } from './store'
 import { mark, execute, can } from './commands'
 import { Action } from './Action'
 import { t } from './i18n'
 import { B, clamp, Rating, Menu, Dot, Colors, below, type Position } from './design/Controls'
 import { upload } from './bridge/client'
-import type { FilmAsset, NormalizedPoint as Point, NormalizedRect as Rect } from './bridge/generated/studio'
+import type { CropGrip, FilmAsset, NormalizedPoint as Point, NormalizedRect as Rect } from './bridge/generated/studio'
 import { quality, frame, full, spotLimit, strokeLimit } from './bridge/generated/spec'
-import { at, Handles, resized, relative, within, inset, type Handle } from './Geometry'
+import { at, Handles, resized, within, inset, type Edge, type Handle } from './Geometry'
 import { spot } from './bridge/helpers'
 import { useSize } from './Library'
 import { analyzeHistogram, Ratio, samplePreview } from './Inspector'
@@ -103,7 +103,26 @@ function Notice() {
   const message = useUI((s) =>
     s.sheet || s.prompt || s.error || s.imports || s.state.batch || (s.state.protection && s.toast === t('studio.readonly')) ? undefined : s.toast,
   )
-  return message ? <div role="status" className={'acrylic ' + s.notice}>{message}</div> : null
+  const action = useUI((s) => s.toastAction)
+  if (!message) return null
+  return (
+    <div role="status" className={'acrylic ' + s.notice}>
+      {message}
+      {action && (
+        <button
+          type="button"
+          className="ghost"
+          data-feature="export.notice"
+          onClick={() => {
+            ui({ toast: undefined, toastAction: undefined, ...(action === 'queue' ? { sheet: 'queue' as const } : {}) })
+            if (action === 'reveal') void command({ type: 'queue', action: 'follow' })
+          }}
+        >
+          {t('export.notice.' + action)}
+        </button>
+      )}
+    </div>
+  )
 }
 function Batch() {
   const batch = useUI((s) => s.state.batch)
@@ -123,7 +142,14 @@ function Batch() {
     )
   )
 }
-const fit = { z: 1, x: 0, y: 0 }
+/** `actual` keeps one photo pixel per screen pixel, whatever the window does. */
+type View = { z: number; x: number; y: number; actual?: boolean }
+const fit: View = { z: 1, x: 0, y: 0 }
+// Browsing keeps the zoom and the place, so sharpness can be compared from
+// frame to frame.
+let kept = fit
+// Dust is hunted and grey is picked zoomed in.
+const keepsZoom = (mode: string) => ['none', 'healSpots', 'neutralWhiteBalance'].includes(mode)
 const initialCorners = [
   { x: 0.19, y: 0.71 },
   { x: 0.79, y: 0.71 },
@@ -160,7 +186,7 @@ function Photo({ a }: { a: FilmAsset }) {
   const [loading, load] = useState(true),
     [failed, setFailed] = useState(false),
     [attempt, retry] = useState(0),
-    [view, setView] = useState(fit),
+    [raw, setView] = useState(kept),
     [popup, open] = useState<Position>(),
     [corners, setCorners] = useState(initialCorners)
   const zoom = useUI((s) => s.zoomRequest),
@@ -202,38 +228,118 @@ function Photo({ a }: { a: FilmAsset }) {
   const px = width * scale,
     py = height * scale
   const pan = useRef<{ x: number; y: number } | undefined>(undefined)
-  const zoomTo = (z: number, x = 0, y = 0) =>
-    setView((v) => {
-      z = clamp(z, 1, max)
-      return z <= 1 ? fit : { z, x: x - ((x - v.x) * z) / v.z, y: y - ((y - v.y) * z) / v.z }
-    })
+  const shownWidth = (odd ? h : w) * scale,
+    shownHeight = (odd ? w : h) * scale
+  // The photo always covers the place it has unzoomed, so it cannot be lost.
+  const bounded = (v: View): View => {
+    if (!size.width) return v
+    const z = v.actual ? Math.max(1, actual) : clamp(v.z, 1, max),
+      x = (shownWidth * (z - 1)) / 2,
+      y = (shownHeight * (z - 1)) / 2
+    return { z, x: clamp(v.x, -x, x), y: clamp(v.y, -y, y), actual: v.actual }
+  }
+  const view = useMemo(() => bounded(raw), [raw, size, actual, max, shownWidth, shownHeight])
+  // Wheel events can outrun rendering; each one builds on the last.
+  const live = useRef(view)
+  live.current = view
+  const go = (next: View) => setView((kept = live.current = bounded(next)))
+  // Points are measured from the middle of the stage.
+  const zoomTo = (z: number, x = 0, y = 0, toActual = false) => {
+    const v = live.current
+    z = clamp(z, 1, max)
+    go(z <= 1 && !toActual ? fit
+      : { z, x: x - ((x - v.x) * z) / v.z, y: y - ((y - v.y) * z) / v.z, actual: toActual || undefined })
+  }
+  const toggleZoom = (x = 0, y = 0) => {
+    if (view.z !== 1) go(fit)
+    // A photo already shown pixel for pixel doubles instead.
+    else if (actual > 1.05) zoomTo(actual, x, y, true)
+    else zoomTo(2, x, y)
+  }
+  const fromMiddle = (e: { clientX: number; clientY: number }) => {
+    const b = ref.current!.getBoundingClientRect()
+    return [e.clientX - b.x - b.width / 2, e.clientY - b.y - b.height / 2] as const
+  }
+  const wheel = useRef<(e: WheelEvent) => void>(undefined)
+  wheel.current = (e) => {
+    e.preventDefault()
+    const v = live.current
+    if (!e.ctrlKey && v.z > 1 && (e.deltaX !== 0 || Math.abs(e.deltaY) < 25))
+      go({ ...v, x: v.x - e.deltaX, y: v.y - e.deltaY })
+    else zoomTo(v.z * Math.exp(-e.deltaY * 0.0025), ...fromMiddle(e))
+  }
   useEffect(() => {
     const el = ref.current!
-    const wheel = (e: WheelEvent) => {
-      e.preventDefault()
-      if (!e.ctrlKey && view.z > 1 && (e.deltaX !== 0 || Math.abs(e.deltaY) < 25))
-        setView((v) => ({ ...v, x: v.x - e.deltaX, y: v.y - e.deltaY }))
-      else {
-        const b = el.getBoundingClientRect()
-        zoomTo(
-          view.z * Math.exp(-e.deltaY * 0.0025),
-          e.clientX - b.x - b.width / 2,
-          e.clientY - b.y - b.height / 2,
-        )
-      }
-    }
-    el.addEventListener('wheel', wheel, { passive: false })
-    return () => el.removeEventListener('wheel', wheel)
-  }, [view.z, max])
+    const listen = (e: WheelEvent) => wheel.current!(e)
+    el.addEventListener('wheel', listen, { passive: false })
+    return () => el.removeEventListener('wheel', listen)
+  }, [])
   useEffect(() => {
-    if (zoom) {
-      zoomTo(zoom.type === 'actual' ? actual : zoom.type === 'fit' || view.z !== 1 ? 1 : 2)
-      ui({ zoomRequest: undefined })
-    }
+    if (!zoom) return
+    if (zoom.type === 'actual') zoomTo(actual, 0, 0, true)
+    else if (zoom.type === 'fit') go(fit)
+    else toggleZoom()
+    ui({ zoomRequest: undefined })
   }, [zoom])
+  const opened = useRef({ mode, turn })
   useLayoutEffect(() => {
-    setView(fit)
+    const before = opened.current
+    opened.current = { mode, turn }
+    if ((before.mode !== mode && !keepsZoom(mode)) || before.turn !== turn) go(fit)
   }, [mode, turn])
+  const hand = useUI((s) => s.hand)
+  // Crop drags go to Studio as they are made on screen; it owns the geometry.
+  const cropping = useRef<{ move: (e: { clientX: number; clientY: number; shiftKey: boolean; altKey: boolean }) => void; end: () => void } | undefined>(undefined)
+  const [turning, turnPhoto] = useState(false)
+  function startCrop(grip: CropGrip, e: PointerEvent) {
+    e.stopPropagation()
+    e.preventDefault()
+    const b = ref.current!.querySelector('svg')!.getBoundingClientRect(),
+      left = b.x + ap.x * b.width,
+      top = b.y + (1 - ap.y - ap.height) * b.height
+    const point = (p: { clientX: number; clientY: number }) => ({ x: p.clientX - left, y: p.clientY - top })
+    const group = crypto.randomUUID(),
+      start = point(e)
+    let last = { clientX: e.clientX, clientY: e.clientY, shiftKey: e.shiftKey, altKey: e.altKey },
+      frame = 0
+    const send = () => {
+      frame = 0
+      void command({
+        type: 'cropDrag', id: a.id, group, grip, start, point: point(last),
+        width: ap.width * b.width, height: ap.height * b.height, keepsShape: last.shiftKey, fromCenter: last.altKey,
+      })
+    }
+    const move = (p: typeof last) => {
+      last = { clientX: p.clientX, clientY: p.clientY, shiftKey: p.shiftKey, altKey: p.altKey }
+      frame ||= requestAnimationFrame(send)
+    }
+    // The shape follows Shift and Alt without waiting for the next movement.
+    const key = (k: KeyboardEvent) => {
+      if (k.key !== 'Shift' && k.key !== 'Alt') return
+      k.preventDefault()
+      move({ ...last, shiftKey: k.shiftKey, altKey: k.altKey })
+    }
+    document.addEventListener('keydown', key)
+    document.addEventListener('keyup', key)
+    cropping.current = {
+      move,
+      end() {
+        document.removeEventListener('keydown', key)
+        document.removeEventListener('keyup', key)
+        cropping.current = undefined
+        turnPhoto(false)
+        if (!frame) return
+        cancelAnimationFrame(frame)
+        send()
+      },
+    }
+    turnPhoto(grip === 'straighten')
+    ref.current!.setPointerCapture(e.pointerId)
+  }
+  useEffect(() => () => cropping.current?.end(), [])
+  // The size of the brush where it will paint.
+  const brush = useUI((s) => s.brush),
+    ring = useRef<HTMLDivElement>(null)
   const lastDrag = useRef(0)
   const [settled, settle] = useState(0)
   useLayoutEffect(() => {
@@ -402,18 +508,36 @@ function Photo({ a }: { a: FilmAsset }) {
         data-feature="preview.pan"
         hidden={failed}
         aria-busy={loading}
-        style={{ cursor: active ? 'crosshair' : view.z === 1 ? 'zoom-in' : 'grab' }}
-        onDoubleClick={() => (mode === 'crop' ? ui({ tool: 'none' }) : !active && execute('preview.zoom'))}
-        onPointerDown={(e) => {
-          if ((!active || e.button === 1) && view.z > 1) {
+        data-hand={hand || undefined}
+        data-tool={mode}
+        style={{ cursor: active ? undefined : view.z === 1 ? 'zoom-in' : 'grab' }}
+        onDoubleClick={(e) => (mode === 'crop' ? ui({ tool: 'none' }) : !active && toggleZoom(...fromMiddle(e)))}
+        onPointerDownCapture={(e) => {
+          // Space or the wheel button moves the photo under any tool.
+          if (hand || (!active && e.button === 0) || e.button === 1) {
+            if (hand || e.button === 1) e.stopPropagation()
+            if (view.z <= 1) return
             pan.current = { x: e.clientX - view.x, y: e.clientY - view.y }
             e.currentTarget.setPointerCapture(e.pointerId)
           }
         }}
-        onPointerMove={(e) => {
-          if (pan.current) setView({ z: view.z, x: e.clientX - pan.current.x, y: e.clientY - pan.current.y })
+        onPointerDown={(e) => {
+          if (mode === 'crop' && e.button === 0) startCrop('straighten', e)
         }}
-        onLostPointerCapture={() => (pan.current = undefined)}
+        onPointerMove={(e) => {
+          cropping.current?.move(e)
+          if (pan.current) go({ ...live.current, x: e.clientX - pan.current.x, y: e.clientY - pan.current.y })
+          if (ring.current) {
+            const [x, y] = fromMiddle(e)
+            ring.current.style.translate = `${x}px ${y}px`
+            ring.current.hidden = hand
+          }
+        }}
+        onPointerLeave={() => ring.current && (ring.current.hidden = true)}
+        onLostPointerCapture={() => {
+          pan.current = undefined
+          cropping.current?.end()
+        }}
       >
         <div
           className={s.layer}
@@ -437,9 +561,10 @@ function Photo({ a }: { a: FilmAsset }) {
               -100 * (1 - viewport.y - viewport.height / 2) +
               '%) ' +
               geometry,
-            clipPath: inset(viewport),
           }}
         >
+          {/* The handles of a tool reach over the edge of the picture. */}
+          <div className={s.picture} style={{ clipPath: inset(viewport) }}>
           <canvas ref={canvas} />
           <div className={s.warning} data-feature="preview.clipping" hidden={!clipping}>
             <canvas ref={warning} />
@@ -448,14 +573,27 @@ function Photo({ a }: { a: FilmAsset }) {
           <div className={s.warning} hidden={!clipping}>
             <canvas ref={detailWarning} hidden />
           </div>
+          </div>
           <Overlay
             a={a}
             aperture={ap}
             corners={corners}
             setCorners={setCorners}
             aspect={sourceWidth / sourceHeight}
+            size={{ width: px * view.z, height: py * view.z }}
+            startCrop={startCrop}
+            turning={turning}
           />
         </div>
+        {mode === 'healSpots' && (
+          <div
+            ref={ring}
+            hidden
+            className={s.ring}
+            data-feature="heal.ring"
+            style={{ width: 2 * brush * py * view.z, height: 2 * brush * py * view.z }}
+          />
+        )}
       </div>
       {failed && (
         <div className={'acrylic stack ' + s.retry}>
@@ -491,7 +629,9 @@ function Photo({ a }: { a: FilmAsset }) {
             {mode === 'crop' ? (
               <>
                 <span data-feature="canvas.dimensions">
-                  {Math.round(width * crop.width)} × {Math.round(height * crop.height)}
+                  {turning
+                    ? (d.straightenDegrees ?? 0).toFixed(1) + '°'
+                    : Math.round(width * crop.width) + ' × ' + Math.round(height * crop.height)}
                 </span>
                 <Ratio a={a} />
                 <Action data-feature="inspector.frame.orientation" />
@@ -517,7 +657,9 @@ function Photo({ a }: { a: FilmAsset }) {
                 />
               </>
             )}
+            {mode === 'crop' && <Action data-feature="canvas.cancel">{t('cancel')}</Action>}
             <B
+              primary={mode === 'crop'}
               onClick={() => ui({ tool: 'none' })}
               label={t(
                 [
@@ -619,12 +761,18 @@ function Overlay({
   corners,
   setCorners,
   aspect,
+  size,
+  startCrop,
+  turning,
 }: {
   a: FilmAsset
   aperture: Rect
   corners: Point[]
   setCorners: (p: Point[]) => void
   aspect: number
+  size: { width: number; height: number }
+  startCrop: (grip: CropGrip, e: PointerEvent) => void
+  turning: boolean
 }) {
   const ref = useRef<SVGSVGElement>(null),
     drag = useRef<((p: Point, done: boolean) => void) | undefined>(undefined)
@@ -644,19 +792,13 @@ function Overlay({
   }
   const pts = (p: Point[]) => p.map((v) => v.x + ',' + (1 - v.y)).join(' ')
   function handle(key: Handle, e: PointerEvent) {
-    const start = point(e),
-      group = crypto.randomUUID(),
-      crop = d.crop ?? { aspect: 'free', orientation: 'landscape', rect: full }
-    if (mode === 'crop')
-      capture(e, (v) => {
-        const rect = resized(
-          corrected ? flipY(crop.rect) : crop.rect, key, relative(ap, v), relative(ap, start),
-          crop.aspect === 'free' ? 0 : crop.rect.width / crop.rect.height,
-        )
-        adjust({crop: {...crop, rect: corrected ? flipY(rect) : rect}}, group)
-      })
-    else if (mode === 'aperture')
-      capture(e, (v) => void command({ type: 'aperture', rect: resized(ap, key, v, start, 0, 0.06), group }))
+    if (mode === 'crop') {
+      if (e.button === 0) startCrop(key, e)
+    } else if (mode === 'aperture') {
+      const start = point(e),
+        group = crypto.randomUUID()
+      capture(e, (v) => void command({ type: 'aperture', rect: resized(ap, key as Edge, v, start, 0.06), group }))
+    }
   }
   function start(e: PointerEvent) {
     if (mode === 'none' || e.button !== 0) return
@@ -768,7 +910,7 @@ function Overlay({
       )}
       {showCrop && (
         <g data-feature="canvas.crop">
-          <Handles rect={rect} crop start={handle} />
+          <Handles rect={rect} crop start={handle} size={size} parts={turning ? 9 : 3} />
         </g>
       )}
       {guide && (
@@ -777,7 +919,7 @@ function Overlay({
           color="#68dcfd"
           pointerEvents={mode === 'aperture' ? 'auto' : 'none'}
         >
-          <Handles rect={ap} start={handle} />
+          <Handles rect={ap} start={handle} size={size} />
         </g>
       )}
       {!rendered && !compare && (
@@ -810,7 +952,10 @@ function Overlay({
           {corners.map((p, i) => (
             <g
               key={i}
-              onPointerDown={(e) => capture(e, (v) => setCorners(corners.map((c, n) => (i === n ? v : c))))}
+              onPointerDown={(e) => {
+                const from = point(e)
+                capture(e, (v) => setCorners(corners.map((c, n) => (i === n ? { x: clamp(p.x + v.x - from.x), y: clamp(p.y + v.y - from.y) } : c))))
+              }}
               style={{ cursor: 'move' }}
             >
               <ellipse
@@ -836,27 +981,22 @@ function Overlay({
           function move(e: PointerEvent, radius = false) {
             const group = crypto.randomUUID()
             ui({ mask: item.id })
-            capture(e, (v) =>
-              adjust(
-                {
-                  localAdjustments: d.localAdjustments!.map((l) =>
-                    l === item
-                      ? {
-                          ...l,
-                          mask: radius
-                            ? {
-                                ...m,
-                                radiusX: clamp(Math.abs(v.x - c.x), 0.015),
-                                radiusY: clamp(Math.abs(v.y - c.y), 0.015),
-                              }
-                            : { ...m, center: v },
-                        }
-                      : l,
-                  ),
-                },
+            // What is grabbed stays under the pointer where it was grabbed.
+            const start = point(e)
+            const held = radius
+              ? { x: c.x + m.radiusX - start.x, y: c.y - m.radiusY - start.y }
+              : { x: c.x - start.x, y: c.y - start.y }
+            capture(e, (v) => {
+              const at = { x: v.x + held.x, y: v.y + held.y }
+              const mask = radius
+                ? { radiusX: clamp(Math.abs(at.x - c.x), 0.015), radiusY: clamp(Math.abs(at.y - c.y), 0.015) }
+                : { center: { x: clamp(at.x), y: clamp(at.y) } }
+              revise(
+                'localAdjustments',
+                (all) => all?.map((l) => (l.id === item.id ? { ...l, mask: { ...l.mask, ...mask } } : l)),
                 group,
-              ),
-            )
+              )
+            })
           }
           return (
             <g
@@ -916,7 +1056,7 @@ function Overlay({
                 const shift = (p: Point) => ({ x: clamp(p.x + v.x - start.x), y: clamp(p.y + v.y - start.y) })
                 void command({
                   type: 'heal', action: source ? 'source' : 'move', assetID: a.id,
-                  id: h.id, point: source ? v : shift(c), group,
+                  id: h.id, point: shift(source ? h.source : c), group,
                 })
               })
             }
@@ -929,6 +1069,16 @@ function Overlay({
                 style={{ cursor: 'move' }}
                 fill="#022a4633"
               >
+                {/* A speck is smaller than a hand is steady: 7 px around it count. */}
+                <ellipse
+                  cx={c.x}
+                  cy={1 - c.y}
+                  rx={Math.max(h.radius / aspect, 7 / size.width)}
+                  ry={Math.max(h.radius, 7 / size.height)}
+                  fill="transparent"
+                  stroke="none"
+                  onPointerDown={(e) => move(e)}
+                />
                 <polyline
                   points={pts(h.points)}
                   strokeWidth={h.radius * 1.5}
@@ -947,6 +1097,15 @@ function Overlay({
                 {selected === h.id && (
                   <>
                     <polyline points={pts([c, h.source])} strokeWidth=".0015" />
+                    <ellipse
+                      cx={h.source.x}
+                      cy={1 - h.source.y}
+                      rx={Math.max(h.radius / aspect, 9 / size.width)}
+                      ry={Math.max(h.radius, 9 / size.height)}
+                      fill="transparent"
+                      stroke="none"
+                      onPointerDown={(e) => move(e, true)}
+                    />
                     <ellipse
                       data-feature="canvas.source"
                       cx={h.source.x}

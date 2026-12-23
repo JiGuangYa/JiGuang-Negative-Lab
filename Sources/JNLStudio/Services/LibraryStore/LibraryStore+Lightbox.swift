@@ -142,6 +142,12 @@ package extension LibraryStore {
             let visible = Set(filteredAssets.map(\.id))
             selectedAssetIDs = selection.intersection(visible).union([id])
         }
+        // A mark in the lightbox may have hidden the photo from the grid.
+        let visible = Set(filteredAssets.map(\.id))
+        if let id = selectedAssetID, !visible.contains(id), let place = session.photos.firstIndex(of: id),
+           let next = session.photos[place...].first(where: visible.contains) ?? session.photos[..<place].last(where: visible.contains) {
+            selectAssetWithoutWaiting(next)
+        }
     }
 
     // MARK: Going through the photos

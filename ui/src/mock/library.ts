@@ -14,6 +14,7 @@ import type {
 export const id = () => crypto.randomUUID()
 export const now = () => Date.now() / 1000 - 978307200
 export const rgb = (red: number, green: number, blue: number) => ({ red, green, blue })
+export const layoutKey = 'jnl.mock.layout'
 export function analysis(): FilmAnalysis {
   return {
     version: 2,
@@ -204,6 +205,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
       previewQuality: 'standard',
       showsFilmstrip: q.has('strip'),
       showHistogram: true,
+      layout: JSON.parse(globalThis.sessionStorage?.getItem(layoutKey) ?? 'null') ?? undefined,
     },
     developmentPresets,
     filmStripTemplates,

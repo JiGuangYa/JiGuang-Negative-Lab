@@ -7,6 +7,8 @@ import type {
   FilmAdjustments,
   PixelRequest,
   RecipeState,
+  FrameCrop,
+  NormalizedRect as Rect,
 } from '../bridge/generated/studio'
 import { archiveLimits, contactGrid, snapshotLimits, defaults, frame, full, ratios, stocks } from '../bridge/generated/spec'
 import { link, read, values, type Recipe } from './recipe'
@@ -24,9 +26,11 @@ import {
   scene,
   strips,
   density,
+  layoutKey,
 } from './library'
 import type { Transport, Receive } from '../bridge/client'
 import { simulatedLayout } from './strip'
+import { dragged } from './crop'
 import { presetText, studioText, t } from '../i18n'
 import { filename, prefix, spot } from '../bridge/helpers'
 import { consistency } from './consistency'
@@ -116,6 +120,8 @@ export function mock(q: URLSearchParams): Transport {
     slide = 0
   let printing = 0
   let opened: Recipe | undefined
+  let cropBaseline: Pick<FilmAdjustments, 'crop' | 'straightenDegrees'> | undefined,
+    cropDrag: { group: string; crop?: FrameCrop; degrees: number } | undefined
   let anchor = state.selectedAssetID,
     group: string | undefined,
     worker: Worker | undefined
@@ -173,6 +179,7 @@ export function mock(q: URLSearchParams): Transport {
   const patch = (p: Partial<StudioState>) => publish({ ...state, ...p })
   let failedOnce = false,
     queueTimer = 0
+  const exported = { completed: 0, failed: 0, file: '' }
   function pump() {
     if (queueTimer || state.queuePaused || state.protection === 'locked') return
     const job = state.exportJobs.find((j) => j.status === 'queued')
@@ -186,11 +193,29 @@ export function mock(q: URLSearchParams): Transport {
         if (state.exportJobs.find((j) => j.id === job.id)?.status === 'running') {
           const failed = (q.has('fail') && !failedOnce) || state.missingOriginals.includes(job.asset.id)
           if (failed) failedOnce = true
+          if (failed) exported.failed++
+          else {
+            exported.completed++
+            exported.file = job.destinationURL
+          }
           update({
             status: failed ? 'failed' : 'completed',
             finishedAt: now(),
             failureMessage: failed ? t('writeFailed') : undefined,
           })
+        }
+        if (!state.exportJobs.some((j) => j.status === 'queued') && exported.completed + exported.failed) {
+          const bad = exported.failed > 0
+          receive({
+            v: 1,
+            kind: 'event',
+            event: 'studio.notice',
+            payload: {
+              message: [{ key: bad ? 'studio.failed' : 'studio.done', arguments: [String(bad ? exported.failed : exported.completed)] }],
+              action: bad ? 'queue' : 'reveal',
+            },
+          })
+          exported.completed = exported.failed = 0
         }
         pump()
       },
@@ -299,7 +324,16 @@ export function mock(q: URLSearchParams): Transport {
         }
         return publish(next)
       }
+      case 'explain':
+        return
       case 'select': {
+        if (c.row) {
+          const columns = c.columns ?? 1, index = s.filteredAssets.indexOf(focus ?? ''), last = s.filteredAssets.length - 1
+          const next = c.row === 'up' ? index - columns
+            : Math.floor(index / columns) < Math.floor(last / columns) ? Math.min(last, index + columns) : -1
+          if (next < 0) return
+          c.id = s.filteredAssets[next]
+        }
         if (c.mode === 'all') choose(s.filteredAssets, focus ?? s.filteredAssets[0])
         else if (!c.id) choose([])
         else if (c.mode === 'range' && anchor && s.filteredAssets.includes(anchor)) {
@@ -502,6 +536,28 @@ export function mock(q: URLSearchParams): Transport {
         break
       case 'crop': {
         if (!a || a.id !== c.id) return
+        const { crop: before, straightenDegrees } = a.adjustments
+        if (c.action === 'open') {
+          cropBaseline = { crop: before, straightenDegrees }
+          return notice(t('studio.crop'))
+        }
+        if (c.action === 'cancel') {
+          const kept = cropBaseline
+          cropBaseline = undefined
+          if (!kept || (kept.crop === before && kept.straightenDegrees === straightenDegrees)) return
+          edit(() => kept, current)
+          notice(t('studio.cancelledCrop'))
+          break
+        }
+        if (c.action === 'nudge') {
+          const rect = before?.rect ?? full
+          edit(() => ({ crop: {
+            ...(before ?? { aspect: 'free', orientation: 'landscape' }),
+            // Stored with the origin at the bottom left here.
+            rect: dragged(rect, 'move', { x: 0, y: 0 }, { x: (c.dx ?? 0) / 400, y: -(c.dy ?? 0) / 400 }),
+          } }), current)
+          break
+        }
         // The simulated scan includes borders. Its thumbnail renderer crops
         // within the aperture, whose aspect differs from the full bitmap.
         const ap = a.filmAnalysis?.manualAperture ?? a.filmAnalysis?.aperture ?? frame
@@ -519,6 +575,26 @@ export function mock(q: URLSearchParams): Transport {
         edit(() => ({ crop: { aspect, orientation: portrait ? 'portrait' : 'landscape', rect } }), current)
         break
       }
+      case 'cropDrag': {
+        if (!a || a.id !== c.id) return
+        if (cropDrag?.group !== c.group)
+          cropDrag = { group: c.group, crop: a.adjustments.crop, degrees: a.adjustments.straightenDegrees ?? 0 }
+        const { crop: start = { aspect: 'free', orientation: 'landscape', rect: full }, degrees } = cropDrag
+        const flip = (r: Rect) => ({ ...r, y: 1 - r.y - r.height }),
+          rect = flip(start.rect)
+        const at = (p: typeof c.point) => ({ x: p.x / c.width, y: p.y / c.height })
+        if (c.grip === 'straighten') {
+          const angle = (p: typeof c.point) =>
+            (Math.atan2(p.y - (rect.y + rect.height / 2) * c.height, p.x - (rect.x + rect.width / 2) * c.width) * 180) / Math.PI
+          const turn = ((angle(c.point) - angle(c.start) + 540) % 360) - 180
+          edit(() => ({ straightenDegrees: Math.min(45, Math.max(-45, degrees + turn)) }), current)
+          break
+        }
+        const locked = start.aspect !== 'free' || c.keepsShape
+        const next = dragged(rect, c.grip, at(c.start), at(c.point), locked ? rect.width / rect.height : undefined, c.fromCenter)
+        edit(() => ({ crop: { ...start, rect: flip(next) } }), current)
+        break
+      }
       case 'mark': {
         change(() => c.value)
         refresh = true
@@ -532,6 +608,8 @@ export function mock(q: URLSearchParams): Transport {
         break
       }
       case 'preferences':
+        // Studio keeps this in its settings.
+        if (c.values.layout) globalThis.sessionStorage?.setItem(layoutKey, JSON.stringify(c.values.layout))
         return patch({ preferences: { ...s.preferences, ...c.values } })
       case 'copy':
         if (a) {
@@ -1198,6 +1276,7 @@ export function mock(q: URLSearchParams): Transport {
         return
       }
       case 'queue': {
+        if (c.action === 'follow') return notice(t('mockPath', exported.file))
         const jobs = s.exportJobs.map((j): ExportJob => {
           if (c.id && c.id !== j.id) return j
           if (c.action === 'retry') return { ...j, status: 'queued', failureMessage: undefined }
