@@ -24,6 +24,7 @@ import { FrameSettings } from './ExportFrame'
 import { ContactSheet } from './ContactSheet'
 import { WebAlbum } from './WebAlbum'
 import { Level } from './Level'
+import { Tether } from './Tether'
 import { FrameLog } from './FrameLog'
 import { Album } from './Albums'
 import { Yearbook } from './Yearbook'
@@ -711,6 +712,8 @@ export function Sheets() {
       return <WebAlbum />
     case 'level':
       return <Level />
+    case 'tether':
+      return <Tether />
     case 'yearbook':
       return <Yearbook />
     case 'queue':

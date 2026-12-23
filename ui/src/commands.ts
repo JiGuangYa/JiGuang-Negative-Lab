@@ -28,6 +28,7 @@ import { clamp } from './design/Controls'
 // keyboard aliases and the binding between command IDs and view actions here.
 const features: Record<string, string> = {
   importPhotos: 'shell.import',
+  tether: 'tether.setup',
   exportSelection: 'export.setup',
   exportQueue: 'queue.show',
   contactSheet: 'print.sheet',
@@ -158,7 +159,7 @@ Object.assign(shortcuts, {
   'Ctrl+Backspace': shortcuts['Ctrl+Delete'],
 })
 export const menuGroups: Record<string, string[]> = {
-  file: ['shell.import', 'export.setup', 'album.new', 'print.sheet', 'webalbum.show', 'record.open', 'yearbook.show', 'queue.show', 'protection.recover', 'shell.settings'],
+  file: ['shell.import', 'tether.setup', 'export.setup', 'album.new', 'print.sheet', 'webalbum.show', 'record.open', 'yearbook.show', 'queue.show', 'protection.recover', 'shell.settings'],
   edit: [
     'edit.undo',
     'edit.redo',
@@ -404,6 +405,8 @@ export function can(name: string) {
       return ['readonly', 'damaged'].includes(state.protection ?? '')
     case 'update.check':
       return state.update !== 'checking'
+    case 'tether.setup':
+      return true
     case 'shell.import':
     case 'preset.import':
     case 'split.import-templates':
@@ -474,6 +477,9 @@ export function rollAction(name: string, r: FilmRoll) {
   switch (name) {
     case 'library.add':
       pick('import', (_, paths) => command({ type: 'import', paths, rollID: r.id }))
+      break
+    case 'library.tether':
+      void command({ type: 'tether', action: 'open', rollID: r.id })
       break
     case 'library.batch':
       void command({ type: 'batch', rollID: r.id })
@@ -608,6 +614,8 @@ export function execute(name: string, keyboard = false) {
   switch (name) {
     case 'shell.import':
       return pick('import', (_, paths) => command({ type: 'import', paths }))
+    case 'tether.setup':
+      return void command({ type: 'tether', action: state.tether?.session ? 'stop' : 'open' })
     case 'shell.sidebar':
       return ui({ sidebar: !s.sidebar })
     case 'shell.inspector':

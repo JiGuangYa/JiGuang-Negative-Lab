@@ -1,5 +1,5 @@
 import { chromium, expect, test, type Locator, type Page } from '@playwright/test'
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { convert, negative, run, sandbox } from './host'
@@ -235,6 +235,67 @@ test('a tilted scan is found and straightened with its roll', async () => {
     undefined,
     -2,
   ])
+})
+
+test('photos saved by camera software come in developed like the one before', async () => {
+  const root = sandbox(),
+    capture = join(root, 'capture'),
+    first = negative(root, 900, 600)
+  mkdirSync(join(capture, '2026-12-23'), { recursive: true })
+  writeFileSync(join(capture, 'old.bmp'), readFileSync(first))
+  const shoot = (name: string) => writeFileSync(join(capture, '2026-12-23', name), readFileSync(first))
+  await run(root, [[first]], async (page) => {
+    await convert(page)
+    await page.keyboard.press('Control+t')
+    await feature(page, 'tether.folder').getByRole('button').click()
+    await expect(feature(page, 'tether.existing')).toContainText('1')
+    await feature(page, 'tether.existing').getByRole('switch').click()
+    await expect(feature(page, 'tether.target')).toHaveValue('new')
+    await expect(feature(page, 'tether.name')).toHaveValue('capture')
+    await feature(page, 'tether.name').fill('Gold 200')
+    await expect(feature(page, 'tether.start')).toBeEnabled()
+    await click(page, 'tether.start')
+    await expect(feature(page, 'tether.setup')).toHaveCount(0)
+
+    // The photo that was there opens the new roll.
+    await expect(status(page)).toContainText('old')
+    await expect(feature(page, 'preview.loading')).toHaveCount(0)
+    await tab(page, 'develop')
+    await number(page, 'inspector.develop.contrast').fill('0.3')
+    await number(page, 'inspector.develop.contrast').press('Enter')
+    // Arrivals leave an edit alone that was made just now.
+    await page.waitForTimeout(2600)
+    writeFileSync(join(capture, 'broken.bmp'), 'not a picture')
+    shoot('DSC_0001.bmp')
+    await expect(status(page)).toContainText('DSC_0001')
+    await expect(number(page, 'inspector.develop.contrast')).toHaveValue(/^0\.3/)
+
+    await click(page, 'tether.options')
+    await feature(page, 'tether.follow').getByRole('switch').click()
+    await expect(feature(page, 'tether.follow').getByRole('switch')).not.toBeChecked()
+    await expect(feature(page, 'tether.convert')).toBeVisible()
+    await expect(feature(page, 'tether.carry')).toBeVisible()
+    await expect(feature(page, 'tether.sound')).toBeVisible()
+    await page.keyboard.press('Escape')
+    shoot('DSC_0002.bmp')
+    await expect(feature(page, 'tether.newest')).toHaveText(/1/)
+    await expect(status(page)).toContainText('DSC_0001')
+    await click(page, 'tether.newest')
+    await expect(status(page)).toContainText('DSC_0002')
+    await expect(feature(page, 'tether.status')).toContainText('3')
+    await expect(feature(page, 'tether.failures')).toHaveText(/1/, { timeout: 20000 })
+
+    await click(page, 'tether.stop')
+    await expect(feature(page, 'tether.status')).toHaveCount(0)
+    await feature(page, 'library.roll').last().click({ button: 'right' })
+    await click(page, 'library.tether')
+    await expect(feature(page, 'tether.target')).toHaveValue('roll')
+    await page.keyboard.press('Escape')
+  })
+  const { assets } = JSON.parse(readFileSync(join(root, 'library.json'), 'utf8')).find((r: { name: string }) => r.name === 'Gold 200')
+  expect(assets.map((a: { filename: string }) => a.filename)).toEqual(['old.bmp', 'DSC_0001.bmp', 'DSC_0002.bmp'])
+  expect(assets.every((a: { isConverted: boolean; filmAnalysis?: object }) => a.isConverted && a.filmAnalysis)).toBe(true)
+  expect(assets.map((a: { adjustments: { contrast: number } }) => a.adjustments.contrast)).toEqual([0.3, 0.3, 0.3])
 })
 
 test('gallery margins, contact sheets and recipe cards are real files', async () => {

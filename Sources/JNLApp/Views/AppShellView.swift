@@ -125,6 +125,14 @@ struct AppShellView: View {
                 .workspaceAlert(store, in: .sheet)
         }
         .sheet(isPresented: Binding(
+            get: { store.tetherDraft != nil },
+            set: { if !$0 { store.endTetherSetup() } }
+        )) {
+            TetherView()
+                .environment(store)
+                .workspaceAlert(store, in: .sheet)
+        }
+        .sheet(isPresented: Binding(
             get: { store.level != nil },
             set: { if !$0 { store.endLevel() } }
         )) {
@@ -258,6 +266,10 @@ private struct DetailWorkspaceView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if let session = store.tether {
+                TetherBar(session: session)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
             FilmPreviewView()
             if store.showsConsistency {
                 ConsistencyView()
@@ -270,6 +282,7 @@ private struct DetailWorkspaceView: View {
         }
         .animation(.snappy(duration: 0.25), value: showsFilmstrip)
         .animation(.snappy(duration: 0.25), value: store.showsConsistency)
+        .animation(.snappy(duration: 0.25), value: store.tether != nil)
         .background(AppTheme.canvas)
     }
 }
@@ -448,7 +461,8 @@ extension View {
     func workspaceAlert(_ store: LibraryStore, in host: AlertHost) -> some View {
         var active: AlertHost {
             if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.recipe != nil || store.frameLog != nil
-                || store.albumDraft != nil || store.yearbook != nil || store.webAlbum != nil || store.level != nil { return .sheet }
+                || store.albumDraft != nil || store.yearbook != nil || store.webAlbum != nil || store.level != nil
+                || store.tetherDraft != nil { return .sheet }
             return store.lightbox == nil ? .window : .lightbox
         }
         return alert(

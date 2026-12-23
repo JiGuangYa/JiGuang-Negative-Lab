@@ -181,6 +181,8 @@ struct SidebarView: View {
             // jnl-feature: library.roll-menu
             // jnl-feature: library.add
             rollCommand(.importRoll, roll)
+            // jnl-feature: library.tether
+            rollCommand(.tether, roll)
             Menu("RAW 方向") {
                 ForEach(StudioOptions.orientationPolicies, id: \.self) { policy in
                     Button {

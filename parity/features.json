@@ -5681,5 +5681,197 @@
       "Tests/JNLStudioTests/DarkroomStoreTests.swift",
       "ui/e2e/level.spec.ts"
     ]
+  },
+  {
+    "id": "library.tether",
+    "area": "library",
+    "titleZh": "联机翻拍到本卷",
+    "titleEn": "Tethered capture to a roll",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/TetheringTests.swift",
+      "ui/e2e/tether.spec.ts"
+    ]
+  },
+  {
+    "id": "tether.setup",
+    "area": "tether",
+    "titleZh": "联机翻拍设置",
+    "titleEn": "Tethered capture setup",
+    "mac": "Sources/JNLApp/Views/TetherView.swift#TetherView",
+    "windows": "ui/src/Tether.tsx#Tether",
+    "tests": [
+      "Tests/JNLStudioTests/TetheringTests.swift",
+      "ui/e2e/tether.spec.ts"
+    ]
+  },
+  {
+    "id": "tether.folder",
+    "area": "tether",
+    "titleZh": "监视的文件夹",
+    "titleEn": "Watched folder",
+    "mac": "Sources/JNLApp/Views/TetherView.swift#TetherView",
+    "windows": "ui/src/Tether.tsx#Tether",
+    "tests": [
+      "Tests/JNLStudioTests/TetheringTests.swift",
+      "ui/e2e/tether.spec.ts"
+    ]
+  },
+  {
+    "id": "tether.existing",
+    "area": "tether",
+    "titleZh": "导入文件夹里已有的照片",
+    "titleEn": "Import photos already in the folder",
+    "mac": "Sources/JNLApp/Views/TetherView.swift#TetherView",
+    "windows": "ui/src/Tether.tsx#Tether",
+    "tests": [
+      "Tests/JNLStudioTests/TetheringTests.swift",
+      "ui/e2e/tether.spec.ts"
+    ]
+  },
+  {
+    "id": "tether.target",
+    "area": "tether",
+    "titleZh": "存入新胶卷或当前胶卷",
+    "titleEn": "New roll or the open one",
+    "mac": "Sources/JNLApp/Views/TetherView.swift#TetherView",
+    "windows": "ui/src/Tether.tsx#Tether",
+    "tests": [
+      "Tests/JNLStudioTests/TetheringTests.swift",
+      "ui/e2e/tether.spec.ts"
+    ]
+  },
+  {
+    "id": "tether.name",
+    "area": "tether",
+    "titleZh": "新胶卷名称",
+    "titleEn": "Name of the new roll",
+    "mac": "Sources/JNLApp/Views/TetherView.swift#TetherView",
+    "windows": "ui/src/Tether.tsx#Tether",
+    "tests": [
+      "Tests/JNLStudioTests/TetheringTests.swift",
+      "ui/e2e/tether.spec.ts"
+    ]
+  },
+  {
+    "id": "tether.convert",
+    "area": "tether",
+    "titleZh": "收到后自动去色罩",
+    "titleEn": "Convert arriving negatives",
+    "mac": "Sources/JNLApp/Views/TetherView.swift#TetherOptions",
+    "windows": "ui/src/Tether.tsx#Toggles",
+    "tests": [
+      "Tests/JNLStudioTests/TetheringTests.swift",
+      "ui/e2e/tether.spec.ts"
+    ]
+  },
+  {
+    "id": "tether.carry",
+    "area": "tether",
+    "titleZh": "沿用上一张的显影设置",
+    "titleEn": "Develop like the previous photo",
+    "mac": "Sources/JNLApp/Views/TetherView.swift#TetherOptions",
+    "windows": "ui/src/Tether.tsx#Toggles",
+    "tests": [
+      "Tests/JNLStudioTests/TetheringTests.swift",
+      "ui/e2e/tether.spec.ts"
+    ]
+  },
+  {
+    "id": "tether.follow",
+    "area": "tether",
+    "titleZh": "显示最新的照片",
+    "titleEn": "Show the newest photo",
+    "mac": "Sources/JNLApp/Views/TetherView.swift#TetherOptions",
+    "windows": "ui/src/Tether.tsx#Toggles",
+    "tests": [
+      "Tests/JNLStudioTests/TetheringTests.swift",
+      "ui/e2e/tether.spec.ts"
+    ]
+  },
+  {
+    "id": "tether.sound",
+    "area": "tether",
+    "titleZh": "收到照片时播放提示音",
+    "titleEn": "Play a sound for each photo",
+    "mac": "Sources/JNLApp/Views/TetherView.swift#TetherOptions",
+    "windows": "ui/src/Tether.tsx#Toggles",
+    "tests": [
+      "Tests/JNLStudioTests/TetheringTests.swift",
+      "ui/e2e/tether.spec.ts"
+    ]
+  },
+  {
+    "id": "tether.start",
+    "area": "tether",
+    "titleZh": "开始联机翻拍",
+    "titleEn": "Start tethered capture",
+    "mac": "Sources/JNLApp/Views/TetherView.swift#TetherView",
+    "windows": "ui/src/Tether.tsx#Tether",
+    "tests": [
+      "Tests/JNLStudioTests/TetheringTests.swift",
+      "ui/e2e/tether.spec.ts"
+    ]
+  },
+  {
+    "id": "tether.status",
+    "area": "tether",
+    "titleZh": "联机翻拍状态",
+    "titleEn": "Tethered capture status",
+    "mac": "Sources/JNLApp/Views/TetherView.swift#TetherBar",
+    "windows": "ui/src/Tether.tsx#TetherBar",
+    "tests": [
+      "Tests/JNLStudioTests/TetheringTests.swift",
+      "ui/e2e/tether.spec.ts"
+    ]
+  },
+  {
+    "id": "tether.newest",
+    "area": "tether",
+    "titleZh": "回到最新一张",
+    "titleEn": "Go to the newest photo",
+    "mac": "Sources/JNLApp/Views/TetherView.swift#TetherBar",
+    "windows": "ui/src/Tether.tsx#TetherBar",
+    "tests": [
+      "Tests/JNLStudioTests/TetheringTests.swift",
+      "ui/e2e/tether.spec.ts"
+    ]
+  },
+  {
+    "id": "tether.failures",
+    "area": "tether",
+    "titleZh": "没有导入的照片",
+    "titleEn": "Photos that were not imported",
+    "mac": "Sources/JNLApp/Views/TetherView.swift#TetherBar",
+    "windows": "ui/src/Tether.tsx#TetherBar",
+    "tests": [
+      "Tests/JNLStudioTests/TetheringTests.swift",
+      "ui/e2e/tether.spec.ts"
+    ]
+  },
+  {
+    "id": "tether.options",
+    "area": "tether",
+    "titleZh": "联机翻拍选项",
+    "titleEn": "Tethered capture options",
+    "mac": "Sources/JNLApp/Views/TetherView.swift#TetherBar",
+    "windows": "ui/src/Tether.tsx#TetherBar",
+    "tests": [
+      "Tests/JNLStudioTests/TetheringTests.swift",
+      "ui/e2e/tether.spec.ts"
+    ]
+  },
+  {
+    "id": "tether.stop",
+    "area": "tether",
+    "titleZh": "结束联机翻拍",
+    "titleEn": "End tethered capture",
+    "mac": "Sources/JNLApp/Views/TetherView.swift#TetherBar",
+    "windows": "ui/src/Tether.tsx#TetherBar",
+    "tests": [
+      "Tests/JNLStudioTests/TetheringTests.swift",
+      "ui/e2e/tether.spec.ts"
+    ]
   }
 ]

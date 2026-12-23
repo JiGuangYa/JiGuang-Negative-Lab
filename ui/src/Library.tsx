@@ -124,7 +124,8 @@ export function Library() {
   const section = useUI((s) => s.state.selectedSection)
   const roll = useUI((s) => s.state.selectedRollID)
   const albums = useUI((s) => s.state.smartAlbums),
-    album = useUI((s) => s.state.selectedAlbumID)
+    album = useUI((s) => s.state.selectedAlbumID),
+    tethering = useUI((s) => !!s.state.tether?.session)
   const pane = useRef<HTMLDivElement>(null)
   const previous = useRef<number>(undefined)
   useLayoutEffect(() => {
@@ -178,6 +179,11 @@ export function Library() {
           {r ? (
             <>
               <B data-feature="library.add" onClick={() => rollAction('library.add', r)} />
+              <B
+                data-feature="library.tether"
+                disabled={tethering}
+                onClick={() => rollAction('library.tether', r)}
+              />
               <Pick
                 data-feature="library.orientation"
                 options={['camera', 'ignore'] as const}

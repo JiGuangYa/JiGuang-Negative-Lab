@@ -144,6 +144,24 @@ extension StudioBridge {
             case .apply: s.applyLevel()
             case .close: s.endLevel()
             }
+        case .tether:
+            let c = try read(TetherCommand.self)
+            switch c.action {
+            case .open: try run(.tether, c.rollID.map(StudioCommand.Source.roll) ?? .menu)
+            case .choose: s.chooseTetherFolder()
+            case .draft:
+                if let name = c.name { s.tetherDraft?.name = name }
+                if let usesRoll = c.usesRoll { s.tetherDraft?.usesRoll = usesRoll }
+                if let includesExisting = c.includesExisting { s.tetherDraft?.includesExisting = includesExisting }
+            case .settings:
+                guard let settings = c.settings else { throw StudioError.invalid }
+                s.tetherSettings = settings
+            case .start: s.startTether()
+            case .stop: s.stopTether()
+            case .newest: s.showNewestTethered()
+            case .reveal: if let folder = s.tether?.folder { s.platform.reveal(folder) }
+            case .close: s.endTetherSetup()
+            }
         case .yearbook:
             let c = try read(YearbookCommand.self)
             switch c.action {

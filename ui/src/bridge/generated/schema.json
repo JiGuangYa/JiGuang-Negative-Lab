@@ -2285,6 +2285,68 @@
         "frame"
       ]
     },
+    "TetherCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/TetherAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "usesRoll": {
+          "type": "boolean"
+        },
+        "includesExisting": {
+          "type": "boolean"
+        },
+        "settings": {
+          "$ref": "#/$defs/TetherSettings"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "TetherAction": {
+      "enum": [
+        "open",
+        "choose",
+        "draft",
+        "settings",
+        "start",
+        "stop",
+        "newest",
+        "reveal",
+        "close"
+      ]
+    },
+    "TetherSettings": {
+      "type": "object",
+      "properties": {
+        "converts": {
+          "type": "boolean"
+        },
+        "carriesSettings": {
+          "type": "boolean"
+        },
+        "followsNewest": {
+          "type": "boolean"
+        },
+        "playsSound": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "converts",
+        "carriesSettings",
+        "followsNewest",
+        "playsSound"
+      ]
+    },
     "ExplainCommand": {
       "type": "object",
       "properties": {
@@ -3499,6 +3561,36 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "tether"
+            },
+            "action": {
+              "$ref": "#/$defs/TetherAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "usesRoll": {
+              "type": "boolean"
+            },
+            "includesExisting": {
+              "type": "boolean"
+            },
+            "settings": {
+              "$ref": "#/$defs/TetherSettings"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "explain"
             },
             "action": {
@@ -3837,6 +3929,9 @@
         },
         "autoLevel": {
           "$ref": "#/$defs/AutoLevelState"
+        },
+        "tether": {
+          "$ref": "#/$defs/TetherState"
         },
         "frameLog": {
           "$ref": "#/$defs/FrameLogState"
@@ -5795,6 +5890,127 @@
         "y1",
         "x2",
         "y2"
+      ]
+    },
+    "TetherState": {
+      "type": "object",
+      "properties": {
+        "settings": {
+          "$ref": "#/$defs/TetherSettings"
+        },
+        "draft": {
+          "$ref": "#/$defs/TetherDraftState"
+        },
+        "session": {
+          "$ref": "#/$defs/TetherSessionState"
+        }
+      },
+      "required": [
+        "settings"
+      ]
+    },
+    "TetherDraftState": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string"
+        },
+        "problem": {
+          "$ref": "#/$defs/TetherProblem"
+        },
+        "existing": {
+          "type": "integer"
+        },
+        "includesExisting": {
+          "type": "boolean"
+        },
+        "roll": {
+          "type": "string"
+        },
+        "usesRoll": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "canStart": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "existing",
+        "includesExisting",
+        "usesRoll",
+        "name",
+        "canStart"
+      ]
+    },
+    "TetherProblem": {
+      "enum": [
+        "missing",
+        "exportFolder"
+      ]
+    },
+    "TetherSessionState": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string"
+        },
+        "roll": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/TetherStatus"
+        },
+        "received": {
+          "type": "integer"
+        },
+        "unseen": {
+          "type": "integer"
+        },
+        "failures": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TetherFailureState"
+          }
+        }
+      },
+      "required": [
+        "folder",
+        "roll",
+        "status",
+        "received",
+        "unseen",
+        "failures"
+      ]
+    },
+    "TetherStatus": {
+      "enum": [
+        "waiting",
+        "receiving",
+        "offline"
+      ]
+    },
+    "TetherFailureState": {
+      "type": "object",
+      "properties": {
+        "filename": {
+          "type": "string"
+        },
+        "reason": {
+          "$ref": "#/$defs/TetherFailure"
+        }
+      },
+      "required": [
+        "filename",
+        "reason"
+      ]
+    },
+    "TetherFailure": {
+      "enum": [
+        "unreadable",
+        "flatField"
       ]
     },
     "FrameLogState": {

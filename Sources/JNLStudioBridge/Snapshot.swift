@@ -25,6 +25,21 @@ extension StudioBridge {
         )
     }
 
+    private func tetherState() -> TetherState? {
+        guard store.tetherDraft != nil || store.tether != nil else { return nil }
+        return TetherState(
+            settings: store.tetherSettings,
+            draft: store.tetherDraft.map {
+                .init(folder: $0.folder?.path, problem: $0.problem, existing: $0.existing, includesExisting: $0.includesExisting,
+                      roll: $0.roll?.name, usesRoll: $0.usesRoll, name: $0.name, canStart: $0.canStart)
+            },
+            session: store.tether.map { session in
+                .init(folder: session.folder.path, roll: store.tetherRollName, status: session.status, received: session.received,
+                      unseen: session.unseen, failures: session.failures.map { .init(filename: $0.filename, reason: $0.reason) })
+            }
+        )
+    }
+
     private func recipeState() -> RecipeState? {
         guard let session = store.recipe else { return nil }
         let shared = store.sharedRecipe
@@ -158,6 +173,7 @@ extension StudioBridge {
                 range: s.densitometerRange, base: s.densitometerBase?.origin
             ),
             autoLevel: autoLevelState(),
+            tether: tetherState(),
             frameLog: s.frameLog.map {
                 .init(rollID: $0.rollID, rows: s.frameLogRows, numbering: $0.numbering, notice: $0.notice?.parts, isWarning: $0.isWarning)
             },

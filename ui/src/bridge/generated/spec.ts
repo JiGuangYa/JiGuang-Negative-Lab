@@ -222,6 +222,10 @@ export const commands = [
     "title": "command.importPhotos"
   },
   {
+    "id": "tether",
+    "title": "command.tether"
+  },
+  {
     "id": "exportSelection",
     "title": "command.exportSelection"
   },
@@ -1994,6 +1998,12 @@ export const shortcutSpecs = [
   {
     "id": "importPhotos",
     "key": "i",
+    "modifiers": 1,
+    "scope": "menu"
+  },
+  {
+    "id": "tether",
+    "key": "t",
     "modifiers": 1,
     "scope": "menu"
   },

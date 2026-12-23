@@ -534,6 +534,21 @@ export interface AutoLevelCommand {
 }
 export type AutoLevelAction = "photo" | "open" | "reference" | "include" | "all" | "apply" | "close"
 export type LevelReference = "automatic" | "picture" | "frame"
+export interface TetherCommand {
+  action: TetherAction
+  rollID?: string
+  name?: string
+  usesRoll?: boolean
+  includesExisting?: boolean
+  settings?: TetherSettings
+}
+export type TetherAction = "open" | "choose" | "draft" | "settings" | "start" | "stop" | "newest" | "reveal" | "close"
+export interface TetherSettings {
+  converts: boolean
+  carriesSettings: boolean
+  followsNewest: boolean
+  playsSound: boolean
+}
 export interface ExplainCommand {
   action: string
 }
@@ -620,6 +635,7 @@ export interface StudioState {
   consistency?: ConsistencyState
   densitometer?: DensitometerState
   autoLevel?: AutoLevelState
+  tether?: TetherState
   frameLog?: FrameLogState
   record?: RecordState
   lightbox?: LightboxState
@@ -1114,6 +1130,36 @@ export interface LevelLineState {
   x2: number
   y2: number
 }
+export interface TetherState {
+  settings: TetherSettings
+  draft?: TetherDraftState
+  session?: TetherSessionState
+}
+export interface TetherDraftState {
+  folder?: string
+  problem?: TetherProblem
+  existing: number
+  includesExisting: boolean
+  roll?: string
+  usesRoll: boolean
+  name: string
+  canStart: boolean
+}
+export type TetherProblem = "missing" | "exportFolder"
+export interface TetherSessionState {
+  folder: string
+  roll: string
+  status: TetherStatus
+  received: number
+  unseen: number
+  failures: TetherFailureState[]
+}
+export type TetherStatus = "waiting" | "receiving" | "offline"
+export interface TetherFailureState {
+  filename: string
+  reason: TetherFailure
+}
+export type TetherFailure = "unreadable" | "flatField"
 export interface FrameLogState {
   rollID: string
   rows: FrameLogRow[]
@@ -1287,4 +1333,5 @@ export type StudioCommand =
   | ({ type: "exportPlan" } & ExportPlanCommand)
   | ({ type: "densitometer" } & DensitometerCommand)
   | ({ type: "autoLevel" } & AutoLevelCommand)
+  | ({ type: "tether" } & TetherCommand)
   | ({ type: "explain" } & ExplainCommand)

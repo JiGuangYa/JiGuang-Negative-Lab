@@ -369,6 +369,20 @@ package final class LibraryStore {
     /// Width / height of the scans that were looked at.
     @ObservationIgnored var levelAspects: [UUID: Double] = [:]
     @ObservationIgnored var levelTask: Task<Void, Never>?
+    /// See `LibraryStore+Tethering.swift`.
+    package var tetherDraft: TetherDraft?
+    package internal(set) var tether: TetherSession?
+    package var tetherSettings: TetherSettings {
+        didSet {
+            guard oldValue != tetherSettings else { return }
+            platform.defaults.set(try? JSONEncoder().encode(tetherSettings), forKey: Self.tetherDefaultsKey)
+        }
+    }
+    @ObservationIgnored var tetherWatch = FolderWatch()
+    @ObservationIgnored var tetherTask: Task<Void, Never>?
+    /// When photos came in that no undo step knows about.
+    @ObservationIgnored var tetherArrivals: [UUID: Date] = [:]
+    @ObservationIgnored var tetherInterval = Duration.seconds(1)
     /// See `LibraryStore+Recipes.swift`.
     package internal(set) var recipe: RecipeSession?
     @ObservationIgnored var recipePicture: ContactPicture?
@@ -585,6 +599,7 @@ package final class LibraryStore {
         webAlbumRecipe = Self.storedWebAlbumRecipe(platform.defaults)
         exportPlans = Self.storedExportPlans(platform.defaults)
         lightboxSettings = Self.storedLightboxSettings(platform.defaults)
+        tetherSettings = Self.storedTetherSettings(platform.defaults)
         libraryWriter = LibraryWriter(url: storage.library)
         let defaults = platform.defaults
         if let raw = defaults.string(forKey: Self.sortOrderDefaultsKey),
@@ -720,12 +735,13 @@ package final class LibraryStore {
     }
 
     /// Work a restart would cut short: a batch conversion, queued or running
-    /// exports, or edits a write-protected library would ask about on quit.
+    /// exports, photos coming in from the camera, or edits a write-protected library would ask about on quit.
     package var blocksUpdateRestart: Bool {
         isBatchRunning
             || pendingExportCount > 0
             || contactSheet?.isPrinting == true
             || webAlbum?.isWriting == true
+            || tether != nil
             || (isLibraryWriteProtected && hasUnsavedReadOnlyChanges)
     }
 
@@ -886,7 +902,7 @@ package final class LibraryStore {
         allAssets.filter { $0.trashedAt == nil }
     }
 
-    package func selectRoll(_ id: UUID) async {
+    package func selectRoll(_ id: UUID, showing photo: UUID? = nil) async {
         guard rolls.contains(where: { $0.id == id }) else { return }
         invalidateWhiteBalanceSampling()
         selectedRollID = id
@@ -897,7 +913,8 @@ package final class LibraryStore {
         // The first photo the grid shows. The roll's own first photo may be
         // hidden by the attribute filter or sorted elsewhere; selecting it
         // previewed, and let Delete trash, a photo that is not in the grid.
-        let firstID = filteredAssets.first?.id
+        let visible = filteredAssets
+        let firstID = (visible.first { $0.id == photo } ?? visible.first)?.id
         selectedAssetID = firstID
         selectedAssetIDs = Set(firstID.map { [$0] } ?? [])
         selectionAnchorID = firstID

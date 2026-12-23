@@ -28,6 +28,7 @@ package struct ShortcutSpec: Sendable {
 
     package static let menu: [Self] = [
         .init(.importPhotos, "i", [.command]),
+        .init(.tether, "t", [.command]),
         .init(.exportSelection, "e", [.command, .shift]),
         .init(.exportQueue, "j", [.command, .shift]),
         .init(.contactSheet, "p", [.command]),
@@ -257,6 +258,7 @@ package extension ShortcutSpec {
         ("窗口", [
             ("⌘I", "导入胶片"),
             ("⇧⌘E / ⇧⌘J", "导出 / 导出队列"),
+            ("⌘T", L10n.catalogueTitle("help.tether", fallback: "联机翻拍，再按一次结束")),
             ("⌘P", L10n.catalogueTitle("help.contactSheet", fallback: "导出接触印样")),
             ("⌃⌘S / ⌥⌘I", "边栏 / 检查器"),
             ("⌥⌘F / ⇧⌘H", "胶片条 / 直方图"),

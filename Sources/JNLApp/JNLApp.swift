@@ -155,6 +155,9 @@ private struct LibraryCommands: Commands {
             // jnl-feature: shell.import
             command(.importPhotos)
 
+            // jnl-feature: tether.setup
+            command(.tether)
+
             // jnl-feature: album.new
             command(.newAlbum)
         }

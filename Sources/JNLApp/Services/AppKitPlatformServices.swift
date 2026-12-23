@@ -63,6 +63,17 @@ final class AppKitPlatformServices: StudioPlatformServices {
             panel.allowsMultipleSelection = false
             panel.canCreateDirectories = true
             return panel.runModal() == .OK ? panel.urls : []
+        case .watchedFolder(let folder):
+            let panel = NSOpenPanel()
+            panel.title = L10n.catalogueTitle("tether.openTitle", fallback: "选择联机翻拍文件夹")
+            panel.prompt = L10n.catalogueTitle("tether.openAction", fallback: "选择")
+            panel.message = L10n.catalogueTitle("tether.openMessage", fallback: "选择相机的联机软件保存照片的文件夹。")
+            panel.directoryURL = folder
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.allowsMultipleSelection = false
+            panel.canCreateDirectories = true
+            return panel.runModal() == .OK ? panel.urls : []
         case .flatField:
             let panel = NSOpenPanel()
             panel.title = "导入空白灯箱平场图"

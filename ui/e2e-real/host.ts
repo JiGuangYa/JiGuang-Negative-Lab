@@ -105,6 +105,7 @@ export async function run(
         saveLog: [[join(root, 'log.csv')]],
         flat: [[join(root, existsSync(join(root, 'flat.tif')) ? 'flat.tif' : 'light.bmp')]],
         folder: [[join(root, 'exports')]],
+        watch: [[join(root, 'capture')]],
       }),
       WEBVIEW2_USER_DATA_FOLDER: join(root, 'webview-' + port),
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:

@@ -5,6 +5,8 @@ import JNLCore
 /// and orientation policies cannot be confused when crossing the UI boundary.
 package enum StudioCommand: Hashable, Sendable {
     case importPhotos
+    /// Starts or ends taking photos in from a folder.
+    case tether
     case exportSelection
     case exportQueue
     case contactSheet
@@ -130,6 +132,7 @@ package enum StudioCommand: Hashable, Sendable {
     private var action: String {
         switch self {
         case .importPhotos: "importPhotos"
+        case .tether: "tether"
         case .exportSelection: "exportSelection"
         case .exportQueue: "exportQueue"
         case .contactSheet: "contactSheet"
@@ -280,7 +283,7 @@ package extension LibraryStore {
     /// Dynamic menus are expanded from the library's live catalogue.
     var commands: [StudioCommand] {
         var result: [StudioCommand] = [
-            .importPhotos, .exportSelection, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .recoverLibrary, .copy, .paste,
+            .importPhotos, .tether, .exportSelection, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .recoverLibrary, .copy, .paste,
             .selectivePaste, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .favorite, .split, .virtualCopy, .reveal, .restore,
             .emptyTrash, .trash, .convert, .reset, .neutralBalance, .addMask,
@@ -364,6 +367,12 @@ package extension LibraryStore {
         }
         return switch command {
         case .importPhotos: "导入胶片…"
+        case .tether:
+            if case .roll = source {
+                L10n.catalogueTitle("command.tetherRoll", fallback: "联机翻拍到本卷…")
+            } else if tether != nil {
+                L10n.catalogueTitle("command.tetherStop", fallback: "结束联机翻拍")
+            } else { L10n.catalogueTitle("command.tether", fallback: "联机翻拍…") }
         case .exportSelection: selectedAssetCount > 1 ? "导出所选 \(selectedAssetCount) 张…" : "导出当前照片…"
         case .exportQueue: "显示导出队列"
         case .contactSheet: L10n.catalogueTitle("command.contactSheet", fallback: "导出接触印样…")
@@ -509,6 +518,8 @@ package extension LibraryStore {
         }
         return switch command {
         case .importPhotos: !isBatchRunning
+        case .tether:
+            if case .roll = source { tether == nil } else { true }
         case .exportSelection: canExportSelection && !isBatchRunning
         case .exportQueue: true
         case .contactSheet:
@@ -658,6 +669,7 @@ package extension LibraryStore {
         }
         switch command {
         case .importPhotos: importWithPanel()
+        case .tether: if tether != nil { stopTether() } else { beginTether(into: roll?.id) }
         case .exportSelection: exportSelection()
         case .exportQueue: isShowingExportQueue = true
         case .contactSheet: if let roll { beginContactSheet(ofRoll: roll.id) } else { beginContactSheet() }

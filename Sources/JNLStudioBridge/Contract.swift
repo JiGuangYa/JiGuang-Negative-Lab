@@ -274,6 +274,38 @@ struct AutoLevelState: Codable {
     let frames: [LevelFrameState]
 }
 
+struct TetherDraftState: Codable {
+    let folder: String?
+    let problem: TetherProblem?
+    let existing: Int
+    let includesExisting: Bool
+    /// The roll that is open, if any.
+    let roll: String?
+    let usesRoll: Bool
+    let name: String
+    let canStart: Bool
+}
+
+struct TetherFailureState: Codable {
+    let filename: String
+    let reason: TetherFailure
+}
+
+struct TetherSessionState: Codable {
+    let folder: String
+    let roll: String
+    let status: TetherStatus
+    let received: Int
+    let unseen: Int
+    let failures: [TetherFailureState]
+}
+
+struct TetherState: Codable {
+    let settings: TetherSettings
+    let draft: TetherDraftState?
+    let session: TetherSessionState?
+}
+
 struct RecipeValue: Codable {
     let title: [StudioPhrase]
     let value: [StudioPhrase]
@@ -425,6 +457,7 @@ struct StudioState: Codable {
     let consistency: ConsistencyState?
     let densitometer: DensitometerState?
     let autoLevel: AutoLevelState?
+    let tether: TetherState?
     let frameLog: FrameLogState?
     let record: RecordState?
     let lightbox: LightboxState?
@@ -466,7 +499,7 @@ enum CommandName: String, Codable {
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
-    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel
+    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
     case explain
 }
 
@@ -591,6 +624,19 @@ struct AutoLevelCommand: Codable {
     let id: UUID?
     let reference: LevelReference?
     let value: Bool?
+}
+
+enum TetherAction: String, Codable {
+    case open, choose, draft, settings, start, stop, newest, reveal, close
+}
+
+struct TetherCommand: Codable {
+    let action: TetherAction
+    let rollID: UUID?
+    let name: String?
+    let usesRoll: Bool?
+    let includesExisting: Bool?
+    let settings: TetherSettings?
 }
 
 enum RecipeAction: String, Codable {

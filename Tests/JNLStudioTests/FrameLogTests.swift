@@ -68,7 +68,8 @@ struct FrameLogTests {
         let count = store.frameLogRows.count
         #expect(count == ids(library).count && store.frameLogRows.map(\.position) == Array(1...count))
         store.numberFrames(FrameNumbering(start: 36, isDescending: true))
-        #expect(numbers(store) == (0..<count).map { String(36 - $0) })
+        let descending: [String] = (0..<count).map { offset in String(36 - offset) }
+        #expect(numbers(store) == descending)
         store.sortOrder = .frameNumber
         #expect(store.filteredAssets.map(\.id) == ids(library).reversed())
 
@@ -76,7 +77,8 @@ struct FrameLogTests {
         store.numberFrames(FrameNumbering(start: 36))
         store.setRecord(.number, "2", for: [store.frameLogRows[1].id])
         store.fillRecords(.number, from: store.frameLogRows[1].id)
-        #expect(numbers(store) == ["36"] + (2..<(count + 1)).map(String.init))
+        let continued: [String] = (2...count).map { number in String(number) }
+        #expect(numbers(store) == ["36"] + continued)
         store.setRecord(.date, "2026/10/3", for: [store.frameLogRows[0].id])
         store.fillRecords(.date, from: store.frameLogRows[0].id)
         #expect(store.frameLogRows.allSatisfy { $0.values[1] == "2026-10-03" })

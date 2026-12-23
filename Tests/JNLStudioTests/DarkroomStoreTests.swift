@@ -433,14 +433,12 @@ struct DarkroomStoreTests {
 
         // A spot stays on its subject when the photo is turned.
         store.rotateSelection(clockwise: true)
-        try await library.settle()
-        try await waitUntil { store.isDensitometerReady }
+        try await waitUntil { store.isDensitometerReady && store.previewImage?.width == 64 }
         let turned = try #require(store.densitometerSpots.first)
         #expect(abs(turned.point.x - 0.8) < 0.01 && abs(turned.point.y - 0.5) < 0.01)
         #expect(turned.reading?.meanDensity.map { abs($0 - 1) < 1e-6 } == true)
         library.undo()
-        try await library.settle()
-        try await waitUntil { store.isDensitometerReady }
+        try await waitUntil { store.isDensitometerReady && store.previewImage?.width == 96 }
 
         store.moveDensitometerSpot(first, to: NormalizedPoint(x: -1, y: 0.4))
         #expect(store.densitometerSpots.first.map { $0.point.x < 0.01 && abs($0.point.y - 0.4) < 0.01 } == true)

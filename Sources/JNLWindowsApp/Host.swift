@@ -41,7 +41,7 @@ func pick(kind: String, name: String) throws -> [String] {
     case "cube": dialog = 0; filter = "*.cube"
     case "recipe": dialog = 0; filter = "*.jpg;*.jpeg;*.png;*.heic;*.bmp;*.tif;*.txt"
     case "log": dialog = 0; filter = "*.csv;*.tsv;*.txt"
-    case "folder": dialog = 1
+    case "folder", "watch": dialog = 1
     case "save", "savePreset", "saveTemplate", "saveSheet", "saveCard", "saveLog", "saveAlbum": dialog = 2
     default: throw BridgeError("invalid_params", "Unknown picker type.")
     }

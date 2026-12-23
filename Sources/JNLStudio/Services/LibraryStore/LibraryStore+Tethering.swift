@@ -1,0 +1,353 @@
+import Foundation
+import JNLCore
+
+/// What happens to a photo that arrives from the camera. Remembered.
+package struct TetherSettings: Codable, Equatable, Sendable {
+    /// Turn the negative into a picture right away.
+    package var converts = true
+    /// Start from the settings of the photo before it.
+    package var carriesSettings = true
+    /// Show each photo as it arrives.
+    package var followsNewest = true
+    /// Look at the film, not at the screen: a sound says the photo is in.
+    package var playsSound = true
+
+    package init() {}
+}
+
+package enum TetherProblem: String, Codable, Sendable {
+    case missing, exportFolder
+}
+
+package enum TetherStatus: String, Codable, Sendable {
+    case waiting, receiving, offline
+}
+
+package enum TetherFailure: String, Codable, Sendable {
+    case unreadable, flatField
+}
+
+/// Where the camera's software saves to and where the photos go.
+package struct TetherDraft: Equatable, Sendable {
+    package struct Target: Equatable, Sendable {
+        package let id: UUID
+        package let name: String
+    }
+
+    package fileprivate(set) var folder: URL?
+    package fileprivate(set) var problem: TetherProblem?
+    /// Photos already in the folder that the library does not have.
+    package fileprivate(set) var existing = 0
+    package var includesExisting = false
+    /// The roll that is open.
+    package let roll: Target?
+    package var usesRoll: Bool
+    fileprivate var customName: String?
+
+    /// A new roll is called like its folder until it gets another name.
+    package var name: String {
+        get { customName ?? folder?.lastPathComponent ?? "" }
+        set { customName = newValue }
+    }
+
+    package var canStart: Bool {
+        folder != nil && problem == nil && (usesRoll || !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+}
+
+/// Photos coming in from a folder. Never resumed by itself.
+package struct TetherSession: Equatable, Sendable {
+    package struct Failure: Equatable, Sendable {
+        package let filename: String
+        package let reason: TetherFailure
+    }
+
+    package let id = UUID()
+    package let folder: URL
+    package let rollName: String
+    /// nil until the first photo makes a new roll.
+    package fileprivate(set) var rollID: UUID?
+    package fileprivate(set) var received = 0
+    package fileprivate(set) var latestID: UUID?
+    /// Photos that arrived while another one had to stay in view.
+    package fileprivate(set) var unseen = 0
+    package fileprivate(set) var pending = 0
+    package fileprivate(set) var isOffline = false
+    package fileprivate(set) var failures: [Failure] = []
+
+    package var status: TetherStatus { isOffline ? .offline : pending > 0 ? .receiving : .waiting }
+}
+
+package extension LibraryStore {
+    static let tetherDefaultsKey = "JNLTether"
+    static let tetherFolderDefaultsKey = "JNLTetherFolder"
+
+    internal static func storedTetherSettings(_ defaults: UserDefaults) -> TetherSettings {
+        defaults.data(forKey: tetherDefaultsKey).flatMap { try? JSONDecoder().decode(TetherSettings.self, from: $0) } ?? .init()
+    }
+
+    // MARK: Setting up
+
+    /// Opens the panel, with the photos going to `rollID` when it is given.
+    func beginTether(into rollID: UUID? = nil) {
+        guard tether == nil else { return }
+        let roll = rolls.first { $0.id == rollID ?? selectedRollID }.map { TetherDraft.Target(id: $0.id, name: $0.name) }
+        tetherDraft = TetherDraft(roll: roll, usesRoll: rollID != nil && roll != nil)
+        if let path = platform.defaults.string(forKey: Self.tetherFolderDefaultsKey) {
+            let folder = URL(fileURLWithPath: path, isDirectory: true)
+            if FileManager.default.fileExists(atPath: folder.path) { setTetherFolder(folder) }
+        }
+    }
+
+    func chooseTetherFolder() {
+        guard let folder = platform.choose(.watchedFolder(tetherDraft?.folder)).first else { return }
+        setTetherFolder(folder)
+    }
+
+    @discardableResult
+    func setTetherFolder(_ folder: URL) -> Task<Void, Never>? {
+        guard tetherDraft != nil else { return nil }
+        tetherDraft?.folder = folder
+        tetherDraft?.existing = 0
+        tetherDraft?.includesExisting = false
+        guard folder.standardizedFileURL.path != exportDestinationFolder?.standardizedFileURL.path else {
+            // Every export would come back as a new negative.
+            tetherDraft?.problem = .exportFolder
+            return nil
+        }
+        tetherDraft?.problem = nil
+        let exports = exportDestinationFolder
+        return Task { [weak self] in
+            let files = await Self.look(in: folder, leavingOut: exports)
+            guard let self, tetherDraft?.folder == folder else { return }
+            guard let files else {
+                tetherDraft?.problem = .missing
+                return
+            }
+            let imported = importedPaths
+            // RAW + JPEG pairs count once.
+            tetherDraft?.existing = Set(files.filter { !imported.contains($0.path) }.map(\.stem)).count
+        }
+    }
+
+    func endTetherSetup() { tetherDraft = nil }
+
+    // MARK: Receiving
+
+    @discardableResult
+    func startTether() -> Task<Void, Never>? {
+        guard tether == nil, let draft = tetherDraft, draft.canStart, let folder = draft.folder else { return nil }
+        platform.defaults.set(folder.path, forKey: Self.tetherFolderDefaultsKey)
+        tetherDraft = nil
+        let target = draft.usesRoll ? draft.roll : nil
+        var session = TetherSession(
+            folder: folder, rollName: target?.name ?? draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+        session.rollID = target?.id
+        tether = session
+        let id = session.id, takesAll = draft.includesExisting
+        let task = Task { [weak self] in
+            if let target, self?.isShowing(roll: target.id) == false { await self?.selectRoll(target.id) }
+            await self?.watchTetherFolder(id, takingAll: takesAll)
+        }
+        tetherTask = task
+        return task
+    }
+
+    func stopTether() {
+        guard let session = tether else { return }
+        tetherTask?.cancel()
+        tetherTask = nil
+        tether = nil
+        statusNotice = session.received == 0
+            ? StudioMessage("studio.tetherStopped", "联机翻拍已结束")
+            : StudioMessage("studio.tetherDone", "联机翻拍已结束，共收到 %@ 张", session.received)
+    }
+
+    /// Goes to the photo that came in last.
+    func showNewestTethered() {
+        guard let session = tether, let rollID = session.rollID, let newest = session.latestID,
+              asset(withID: newest) != nil else { return }
+        tether?.unseen = 0
+        Task { [weak self] in await self?.show(newest, in: rollID) }
+    }
+
+    /// The roll may have been renamed since.
+    var tetherRollName: String {
+        rolls.first { $0.id == tether?.rollID }?.name ?? tether?.rollName ?? ""
+    }
+
+    private func isShowing(roll id: UUID) -> Bool { selectedSection == .roll && selectedRollID == id }
+
+    private func show(_ photo: UUID, in rollID: UUID) async {
+        if isShowing(roll: rollID), filteredAssets.contains(where: { $0.id == photo }) {
+            await selectAsset(photo)
+        } else {
+            await selectRoll(rollID, showing: photo)
+        }
+    }
+
+    /// A photo that arrives never takes an open tool, a panel or a drag away.
+    private var canShowArrival: Bool {
+        tetherSettings.followsNewest && spatialEditingMode == .none && !isEditingFilmAperture && !isEditingCurve
+            && activeDragID == nil && Date.now.timeIntervalSince(lastUndoRegistration) >= 2.5
+            && selectedAssetIDs.count <= 1 && lightbox == nil && !hasOpenPanel
+    }
+
+    /// Panels that work on the selection.
+    private var hasOpenPanel: Bool {
+        isShowingExportSetup || isShowingSelectivePaste || filmStripSplitDraft != nil || contactSheet != nil || webAlbum != nil
+            || level != nil || recipe != nil || frameLog != nil || albumDraft != nil || yearbook != nil
+    }
+
+    private var importedPaths: Set<String> { Set(allAssets.map(\.url.standardizedFileURL.path)) }
+
+    private nonisolated static func look(in folder: URL, leavingOut exports: URL?) async -> [WatchedFile]? {
+        await Task.detached(priority: .utility) { FolderWatch.files(in: folder, leavingOut: exports) }.value
+    }
+
+    private func watchTetherFolder(_ id: UUID, takingAll: Bool) async {
+        guard let folder = tether?.folder else { return }
+        let imported = allAssets.map(\.url)
+        let existing = takingAll ? [] : await Self.look(in: folder, leavingOut: exportDestinationFolder) ?? []
+        tetherWatch = FolderWatch(known: imported + existing.map(\.url))
+        while !Task.isCancelled {
+            try? await Task.sleep(for: tetherInterval)
+            let files = await Self.look(in: folder, leavingOut: exportDestinationFolder)
+            guard !Task.isCancelled, let session = tether, session.id == id else { return }
+            guard let files else {
+                if !session.isOffline { tether?.isOffline = true }
+                continue
+            }
+            if session.isOffline {
+                tether?.isOffline = false
+                refreshSourceAvailability()
+            }
+            let ready = tetherWatch.ready(files, at: .now)
+            countPending()
+            guard !ready.isEmpty else { continue }
+            await receive(ready, for: id)
+        }
+    }
+
+    private func countPending() {
+        if tether?.pending != tetherWatch.pending { tether?.pending = tetherWatch.pending }
+    }
+
+    private func receive(_ urls: [URL], for id: UUID) async {
+        let sources = await pipeline.importSources(urls)
+        var arrivals: [FilmAsset] = []
+        for source in sources {
+            if source.originalFileInfo != nil {
+                arrivals.append(source)
+            } else if tetherWatch.refuse(source.url) {
+                tether?.failures.append(.init(filename: source.filename, reason: .unreadable))
+            }
+        }
+        let profile = rolls.first { $0.id == tether?.rollID }?.flatFieldProfile
+        if let profile, profile.isEnabled, !arrivals.isEmpty {
+            do {
+                try await pipeline.validateFlatFieldProfile(
+                    profile, for: Set(arrivals.map(FlatFieldSource.init)), materializationDimension: 96
+                )
+            } catch {
+                for source in arrivals {
+                    tetherWatch.finish(source.url)
+                    tether?.failures.append(.init(filename: source.filename, reason: .flatField))
+                }
+                arrivals = []
+            }
+        }
+        guard !Task.isCancelled, let session = tether, session.id == id else { return }
+        guard !arrivals.isEmpty else {
+            countPending()
+            return
+        }
+
+        var roll: FilmRoll
+        if let rollID = session.rollID {
+            guard let target = rolls.first(where: { $0.id == rollID }) else {
+                stopTether()
+                alert = StudioMessage("studio.tetherRollGone", "接收照片的胶卷已被移除，联机翻拍已结束。照片仍在监视的文件夹里。")
+                return
+            }
+            roll = target
+        } else {
+            roll = FilmRoll(name: session.rollName, sourceFolder: session.folder, rawOrientationPolicy: lastRAWPolicy)
+        }
+        let count = roll.assets.count, before = roll.assets
+        roll.appendImportedSources(arrivals)
+        if tetherSettings.converts {
+            for index in count..<roll.assets.count {
+                roll.assets[index].develop(like: tetherSettings.carriesSettings ? before : [], policy: roll.resolvedRAWOrientationPolicy)
+            }
+        }
+        // Not an undo step of its own: ⌘Z belongs to what the user did last,
+        // and undo keeps photos that arrived since. See `keepingArrivals`.
+        if let index = rolls.firstIndex(where: { $0.id == roll.id }) { rolls[index] = roll } else { rolls.append(roll) }
+        let ids = roll.assets[count...].map(\.id)
+        for source in arrivals { tetherWatch.finish(source.url) }
+        for id in ids { tetherArrivals[id] = .now }
+        saveLibrary()
+
+        let newest = ids.last!, isFirst = session.received == 0
+        tether?.rollID = roll.id
+        tether?.received += ids.count
+        tether?.latestID = newest
+        countPending()
+        let follows = canShowArrival && (isFirst || isShowing(roll: roll.id))
+            && (!isShowing(roll: roll.id) || filteredAssets.contains { $0.id == newest })
+        tether?.unseen = follows ? 0 : session.unseen + ids.count
+        if follows { await show(newest, in: roll.id) }
+        statusNotice = ids.count == 1
+            ? StudioMessage("studio.tetherReceived", "已收到“%@”", arrivals[0].filename)
+            : StudioMessage("studio.tetherReceivedCount", "已收到 %@ 张", ids.count)
+        // The analysis of every frame counts for the film base of the roll.
+        for id in ids where !Task.isCancelled && id != selectedAssetID {
+            if let asset = asset(withID: id) { await loadThumbnail(for: asset) }
+        }
+    }
+
+    /// `restored` with the photos that came in after it was recorded.
+    internal func keepingArrivals(_ restored: [FilmRoll], since date: Date) -> [FilmRoll] {
+        guard tetherArrivals.values.contains(where: { $0 > date }) else { return restored }
+        let present = Set(restored.flatMap(\.assets).map(\.id))
+        var result = restored
+        for roll in rolls {
+            let arrivals = roll.assets.filter { asset in
+                !present.contains(asset.id) && tetherArrivals[asset.id].map { $0 > date } == true
+            }
+            guard !arrivals.isEmpty else { continue }
+            if let index = result.firstIndex(where: { $0.id == roll.id }) {
+                result[index].assets += arrivals
+            } else {
+                var kept = roll
+                kept.assets = arrivals
+                result.append(kept)
+            }
+        }
+        return result
+    }
+}
+
+private extension FilmAsset {
+    /// Develops a photo like the last one of `roll`.
+    mutating func develop(like roll: [FilmAsset], policy: RAWOrientationPolicy) {
+        let models = roll.reversed().filter { $0.isConverted && $0.trashedAt == nil }
+        if let model = models.first {
+            adjustments = adjustments.pasting(model.adjustments, groups: .standard)
+            // A strip that lies upside down or back to front does so for the
+            // next frame as well. A quarter turn belongs to one picture.
+            let turns = models.lazy.map { photo in
+                photo.defaultOrientation(for: policy).inverse.followed(by: FrameOrientation(photo.adjustments))
+            }
+            adjustments.applyOrientation(
+                turns.first { $0.quarterTurns % 2 == 0 } ?? FrameOrientation(flipped: turns.first?.isFlipped == true)
+            )
+        } else {
+            adjustments.negativeConversionMethod = .densityV1
+        }
+        isConverted = true
+        isEdited = true
+    }
+}

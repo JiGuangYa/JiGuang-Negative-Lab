@@ -37,6 +37,7 @@ import { filename, component, degrees, frameNumber, prefix, spot } from '../brid
 import { consistency } from './consistency'
 import { densitometer, reading } from './densitometer'
 import { changeLevel, lookAtNext, openLevel } from './level'
+import { changeTether } from './tether'
 import { adapt, complete, draftState, newRule } from './albums'
 import { yearbook } from './yearbook'
 import { exposures, parse, recordState, rows, text } from './frameLog'
@@ -124,7 +125,9 @@ export function mock(q: URLSearchParams): Transport {
   let tour: string[] = [],
     chosen: string[] | undefined,
     slide = 0
-  let printing = 0
+  let printing = 0,
+    shooting = 0,
+    tethered: { roll?: string; photo?: string } = {}
   let opened: Recipe | undefined
   let cropBaseline: Pick<FilmAdjustments, 'crop' | 'straightenDegrees'> | undefined,
     cropDrag: { group: string; crop?: FrameCrop; degrees: number } | undefined
@@ -439,6 +442,45 @@ export function mock(q: URLSearchParams): Transport {
             else clearInterval(printing)
           }, 30)
         return
+      }
+      case 'tether': {
+        const open = s.rolls.find((r) => r.id === (c.rollID ?? s.selectedRollID))
+        if (c.action === 'start') {
+          tethered = { roll: s.tether?.draft?.usesRoll ? open?.id : undefined }
+          // One of the files that were already there is broken.
+          const failures = s.tether?.draft?.includesExisting ? [{ filename: 'DSCF0099.RAF', reason: 'unreadable' as const }] : []
+          clearInterval(shooting)
+          let shots = 0
+          shooting = window.setInterval(() => {
+            const session = state.tether?.session
+            if (!session || ++shots > 3) return clearInterval(shooting)
+            const shot = makeRoll(session.roll, 0, 1, [session.folder + '\\DSCF012' + shots + '.RAF']),
+              photo = { ...shot.assets[0], isConverted: state.tether!.settings.converts },
+              follows = state.tether!.settings.followsNewest
+            const known = state.rolls.some((r) => r.id === tethered.roll)
+            const next = {
+              ...state,
+              rolls: known
+                ? state.rolls.map((r) => (r.id === tethered.roll ? { ...r, assets: [...r.assets, photo] } : r))
+                : [...state.rolls, { ...shot, assets: [photo] }],
+              metadata: { ...state.metadata, ...metadata([photo]) },
+              density: { ...state.density, ...density([photo]) },
+              tether: { ...state.tether!, session: { ...session, failures, received: shots, unseen: follows ? 0 : session.unseen + 1 } },
+            }
+            tethered = { roll: known ? tethered.roll : shot.id, photo: photo.id }
+            if (follows) Object.assign(next, { selectedRollID: tethered.roll, selectedSection: 'roll', selectedAssetID: photo.id, selectedAssetIDs: [photo.id] })
+            publish(browse(next), true)
+            notice(t('studio.tetherReceived', photo.filename))
+          }, 600)
+        }
+        if (c.action === 'stop') notice(t('studio.tetherDone', s.tether?.session?.received ?? 0))
+        if (c.action === 'newest' && tethered.photo) {
+          s.selectedRollID = tethered.roll
+          s.selectedSection = 'roll'
+          Object.assign(s, browse(s))
+          choose([tethered.photo])
+        }
+        return publish({ ...s, tether: changeTether(s.tether, c, open?.name) })
       }
       case 'webAlbum': {
         if (c.recipe) patch({ webAlbumRecipe: c.recipe })

@@ -49,6 +49,7 @@ export type Sheet =
   | 'yearbook'
   | 'web'
   | 'level'
+  | 'tether'
   | 'queue'
   | 'split'
   | 'selective'
@@ -179,6 +180,8 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (state.webAlbum && !prev.state.webAlbum) patch.sheet = 'web'
   if (state.autoLevel && !prev.state.autoLevel) patch.sheet = 'level'
   if (!state.autoLevel && prev.state.autoLevel && prev.sheet === 'level') patch.sheet = undefined
+  if (state.tether?.draft && !prev.state.tether?.draft) patch.sheet = 'tether'
+  if (!state.tether?.draft && prev.state.tether?.draft && prev.sheet === 'tether') patch.sheet = undefined
   if (state.yearbook && !prev.state.yearbook) patch.sheet = 'yearbook'
   if (state.albumDraft && !prev.state.albumDraft) patch.sheet = 'album'
   // A saved album closes its editor.
