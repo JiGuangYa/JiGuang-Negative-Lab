@@ -355,7 +355,8 @@ progress::-webkit-progress-value {
     opacity: 0;
   }
 }
-:root:is([data-theme='contrast'], [data-transparency='off']) {
+:root:is([data-theme='contrast'], [data-transparency='off']),
+:root[data-transparency='off'] .dark {
   --card: var(--overlay);
   --pane: var(--overlay);
   --well: var(--mica);

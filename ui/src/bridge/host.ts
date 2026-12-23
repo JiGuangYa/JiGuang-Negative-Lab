@@ -10,6 +10,7 @@ export interface HostMethods {
   ]
   'host.reveal': [{ url: string }, void]
   'host.close': [{}, void]
+  'host.window': [{ action: 'toggleFullscreen' }, void]
   'host.badge': [
     { count: number; failed: number; state?: 'none' | 'normal' | 'error' | 'paused'; percent?: number },
     void,
@@ -22,6 +23,7 @@ export interface HostEvents {
     highContrast?: boolean
     reducedTransparency?: boolean
     reducedMotion?: boolean
+    fullscreen?: boolean
   }
   'host.filesDropped': { paths: string[] }
   'host.openRequested': { paths: string[] }

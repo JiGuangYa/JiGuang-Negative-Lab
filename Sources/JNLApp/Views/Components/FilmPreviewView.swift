@@ -67,9 +67,10 @@ struct FilmPreviewView: View {
         }
         .task(id: DetailRequest(
             viewport: viewport, displayScale: displayScale,
-            preview: store.previewImage.map(ObjectIdentifier.init), enabled: store.canRequestDetail && !store.isComparing
+            preview: store.previewImage.map(ObjectIdentifier.init),
+            enabled: store.canRequestDetail && !store.isComparing && store.lightbox == nil
         )) {
-            guard store.canRequestDetail, !store.isComparing, let target = viewport.detailTarget(for: zoom) else {
+            guard store.canRequestDetail, !store.isComparing, store.lightbox == nil, let target = viewport.detailTarget(for: zoom) else {
                 store.clearDetailPreview()
                 return
             }
@@ -796,6 +797,10 @@ struct FilmPreviewView: View {
                             store.perform(.compareSideBySide)
                         }
                         .disabled(!store.canPerform(.compareSideBySide))
+                        controlButton("rectangle.inset.filled", help: "灯箱看片（F）") {
+                            store.perform(.lightbox)
+                        }
+                        .disabled(!store.canPerform(.lightbox))
                     }
                     .padding(.horizontal, 4)
                     .frame(height: 34)

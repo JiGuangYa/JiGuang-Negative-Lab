@@ -364,6 +364,16 @@ package final class StudioBridge {
 
     private func comparison(_ render: ComparisonRender, _ p: PixelRequest) async throws -> StudioImage {
         guard let region = p.region else {
+            if p.reference == "current", store.lightbox != nil {
+                // The thumbnail bridges the time until a photo that was not
+                // rendered ahead is there.
+                if p.draft == true {
+                    guard let image = store.thumbnails[render.asset.id], store.thumbnailIsCurrent(for: render.asset)
+                    else { throw CancellationError() }
+                    return image
+                }
+                if let page = store.lightboxPage(for: render.asset) { return page }
+            }
             if p.reference == "current", render.asset.id == store.selectedAssetID {
                 // The store renders this picture anyway; share it.
                 try await waitForPreview(render.asset.id, settlingEdit: true)

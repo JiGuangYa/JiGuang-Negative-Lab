@@ -79,6 +79,23 @@ extension StudioBridge {
             case .select: if let id = c.id { s.selectConsistencyFrame(id) }
             case .outliers: s.selectConsistencyOutliers(c.issue)
             }
+        case .lightbox:
+            let c = try read(LightboxCommand.self)
+            switch c.action {
+            case .open: if s.lightbox == nil { try run(.lightbox) }
+            case .close: s.closeLightbox()
+            case .previous: try run(.previous)
+            case .next: try run(.next)
+            case .first: try run(.first)
+            case .last: try run(.last)
+            case .play: if s.lightbox?.isPlaying != true { try run(.slideshow) }
+            case .pause: if s.lightbox?.isPlaying == true { try run(.slideshow) }
+            case .compare: try run(.compare)
+            case .settings:
+                guard let settings = c.settings, LightboxSettings.intervals.contains(settings.interval),
+                      LightboxSettings.loupeScales.contains(settings.loupeScale) else { throw StudioError.invalid }
+                s.lightboxSettings = settings
+            }
         case .select:
             let c = try read(SelectCommand.self)
             if c.mode == .all { try run(.selectAll) }
@@ -95,15 +112,12 @@ extension StudioBridge {
             else if let section = v.selectedSection { await s.selectSection(section) }
         case .mark:
             let c = try read(MarkCommand.self)
-            let advance = c.advance == true && s.selectedAssetCount == 1 && platform.defaults.bool(forKey: AutoAdvance.defaultsKey)
-            let next = advance ? s.nextVisibleAssetID : nil
             if let value = c.value.colorLabel, FilmColorLabel(rawValue: value) == nil { throw StudioError.invalid }
-            if let rating = c.value.rating { try run(.rate(rating)) }
-            if let value = c.value.colorLabel, let label = FilmColorLabel(rawValue: value) {
-                try run(.label(label))
-            }
-            if let value = c.value.isFavorite, value != s.selectionIsFavorite { try run(.favorite) }
-            if let next, s.filteredAssets.contains(where: { $0.id == next }) { s.selectAssetWithoutWaiting(next) }
+            var marks = c.value.rating.map { [StudioCommand.rate($0)] } ?? []
+            if let label = c.value.colorLabel.flatMap(FilmColorLabel.init(rawValue:)) { marks.append(.label(label)) }
+            if let value = c.value.isFavorite, value != s.selectionIsFavorite { marks.append(.favorite) }
+            guard marks.allSatisfy({ s.canPerform($0) }) else { throw StudioError.invalid }
+            s.mark(with: marks, advancing: c.advance == true)
         case .adjust: try edit(read(AdjustCommand.self))
         case .aperture:
             let c = try read(ApertureCommand.self)

@@ -231,6 +231,17 @@ struct ConsistencyState: Codable {
     let current: UUID?
 }
 
+struct LightboxState: Codable {
+    let isPlaying: Bool
+    let showsOriginal: Bool
+    /// The photo on screen, counted from one, and how many there are.
+    let position: Int
+    let count: Int
+    /// Roll, film and camera of the photo.
+    let details: [String]
+    let mark: LightboxMark?
+}
+
 struct RecipeState: Codable {
     let mode: RecipeMode
     let revision: Int
@@ -300,6 +311,8 @@ struct StudioState: Codable {
     let contactSheetRecipe: ContactSheetRecipe
     let recipe: RecipeState?
     let consistency: ConsistencyState?
+    let lightbox: LightboxState?
+    let lightboxSettings: LightboxSettings
     let queuePaused: Bool
     let batch: BatchOperationState?
     let libraryFolderURL: URL
@@ -337,7 +350,7 @@ enum CommandName: String, Codable {
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
-    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency
+    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox
 }
 
 struct CommandHeader: Codable {
@@ -405,6 +418,15 @@ struct ConsistencyCommand: Codable {
     let id: UUID?
     /// One kind of `outliers`. All of them without it.
     let issue: RollConsistencyIssue?
+}
+
+enum LightboxAction: String, Codable {
+    case open, close, previous, next, first, last, play, pause, compare, settings
+}
+
+struct LightboxCommand: Codable {
+    let action: LightboxAction
+    let settings: LightboxSettings?
 }
 
 struct SelectCommand: Codable {

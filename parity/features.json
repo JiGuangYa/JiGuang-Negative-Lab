@@ -4539,5 +4539,205 @@
       "Tests/JNLStudioTests/DarkroomStoreTests.swift",
       "ui/e2e/darkroom.spec.ts"
     ]
+  },
+  {
+    "id": "lightbox.open",
+    "area": "lightbox",
+    "titleZh": "全屏灯箱看片",
+    "titleEn": "View photos in a full-screen lightbox",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Preview.tsx#Preview",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift"
+    ]
+  },
+  {
+    "id": "lightbox.close",
+    "area": "lightbox",
+    "titleZh": "退出灯箱",
+    "titleEn": "Leave the lightbox",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#LightboxView",
+    "windows": "ui/src/Lightbox.tsx#Lightbox",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift"
+    ]
+  },
+  {
+    "id": "lightbox.photo",
+    "area": "lightbox",
+    "titleZh": "灯箱中的照片",
+    "titleEn": "Photo in the lightbox",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#LightboxView",
+    "windows": "ui/src/Lightbox.tsx#Lightbox",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "lightbox.previous",
+    "area": "lightbox",
+    "titleZh": "灯箱：上一张",
+    "titleEn": "Lightbox: previous photo",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#LightboxView",
+    "windows": "ui/src/Lightbox.tsx#Lightbox",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift"
+    ]
+  },
+  {
+    "id": "lightbox.next",
+    "area": "lightbox",
+    "titleZh": "灯箱：下一张",
+    "titleEn": "Lightbox: next photo",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#LightboxView",
+    "windows": "ui/src/Lightbox.tsx#Lightbox",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift"
+    ]
+  },
+  {
+    "id": "lightbox.play",
+    "area": "lightbox",
+    "titleZh": "幻灯片放映",
+    "titleEn": "Slideshow",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#LightboxView",
+    "windows": "ui/src/Lightbox.tsx#Lightbox",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift"
+    ]
+  },
+  {
+    "id": "lightbox.interval",
+    "area": "lightbox",
+    "titleZh": "幻灯片停留时间",
+    "titleEn": "Slideshow interval",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#LightboxView",
+    "windows": "ui/src/Lightbox.tsx#Lightbox",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift"
+    ]
+  },
+  {
+    "id": "lightbox.loop",
+    "area": "lightbox",
+    "titleZh": "幻灯片循环放映",
+    "titleEn": "Slideshow repeat",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#LightboxView",
+    "windows": "ui/src/Lightbox.tsx#Lightbox",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "lightbox.loupe",
+    "area": "lightbox",
+    "titleZh": "按住放大镜检焦",
+    "titleEn": "Press-and-hold loupe",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#LoupeLens",
+    "windows": "ui/src/Lightbox.tsx#Loupe",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "lightbox.zoom",
+    "area": "lightbox",
+    "titleZh": "放大镜倍率",
+    "titleEn": "Loupe magnification",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#LightboxView",
+    "windows": "ui/src/Lightbox.tsx#Lightbox",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "lightbox.backdrop",
+    "area": "lightbox",
+    "titleZh": "灯箱底色",
+    "titleEn": "Lightbox backdrop",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#LightboxView",
+    "windows": "ui/src/Lightbox.tsx#Lightbox",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift"
+    ]
+  },
+  {
+    "id": "lightbox.details",
+    "area": "lightbox",
+    "titleZh": "灯箱照片信息",
+    "titleEn": "Lightbox photo information",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#LightboxView",
+    "windows": "ui/src/Lightbox.tsx#Lightbox",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "lightbox.options",
+    "area": "lightbox",
+    "titleZh": "放映与看片选项",
+    "titleEn": "Slideshow and viewing options",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#LightboxView",
+    "windows": "ui/src/Lightbox.tsx#Lightbox",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "lightbox.mark",
+    "area": "lightbox",
+    "titleZh": "灯箱评分与色标",
+    "titleEn": "Rate and label in the lightbox",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#LightboxView",
+    "windows": "ui/src/Lightbox.tsx#Lightbox",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift"
+    ]
+  },
+  {
+    "id": "lightbox.advance",
+    "area": "lightbox",
+    "titleZh": "标记后自动前进",
+    "titleEn": "Advance after marking",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#LightboxView",
+    "windows": "ui/src/Lightbox.tsx#Lightbox",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "lightbox.marked",
+    "area": "lightbox",
+    "titleZh": "刚做的标记提示",
+    "titleEn": "Confirmation of the last mark",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#MarkBadge",
+    "windows": "ui/src/Lightbox.tsx#Marked",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift"
+    ]
   }
 ]

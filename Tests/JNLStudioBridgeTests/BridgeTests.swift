@@ -261,6 +261,48 @@ struct BridgeTests {
         #expect(session.bridge.snapshot().consistency == nil)
     }
 
+    @Test func theLightboxIsDrivenThroughTheStore() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        try await session.send("command", ["type": "lightbox", "action": "open"])
+        try await session.send("command", ["type": "lightbox", "action": "open"])
+        let state = try #require(session.bridge.snapshot().lightbox)
+        #expect(state.position == 1 && state.count == 1 && !state.isPlaying && state.details.count == 1)
+        // One photo makes no slideshow.
+        #expect(try await session.send("command", ["type": "lightbox", "action": "play"])?["ok"] as? Bool == false)
+        try await session.send("command", ["type": "mark", "value": ["rating": 4, "isFavorite": true], "advance": true])
+        let mark = try #require(session.bridge.snapshot().lightbox?.mark)
+        #expect(mark.number == 1 && mark.filename == "Negative 01.png" && mark.rating == 4 && mark.isFavorite)
+        func settings(_ scale: Int) -> [String: Any] {
+            ["type": "lightbox", "action": "settings",
+             "settings": ["backdrop": "gray", "showsDetails": false, "interval": 8, "loops": true, "loupeScale": scale]]
+        }
+        #expect(try await session.send("command", settings(3))?["ok"] as? Bool == false)
+        try await session.send("command", settings(2))
+        #expect(session.bridge.snapshot().lightboxSettings.backdrop == .gray && store.lightboxSettings.loupeScale == 2)
+
+        // The picture, its thumbnail to begin with and the part under the loupe.
+        func pixels(_ purpose: String, _ extra: [String: Any]) async throws -> [Int]? {
+            let rpc = UUID()
+            var params: [String: Any] = ["assetID": id.uuidString, "purpose": purpose, "revision": 1, "maxDimension": 64,
+                                         "original": false, "reference": "current"]
+            params.merge(extra) { $1 }
+            try await session.send("preview", params, id: rpc)
+            for _ in 0..<800 where !session.messages.contains(where: { $0["id"] as? String == rpc.uuidString }) {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            return session.sizes[purpose]
+        }
+        #expect(try await pixels("lightbox", [:]) != nil)
+        for _ in 0..<800 where store.thumbnails[id] == nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(try await pixels("lightboxDraft", ["draft": true]) != nil)
+        #expect(try await pixels("lightboxLoupe", ["region": ["x": 0.25, "y": 0.25, "width": 0.5, "height": 0.5]]) != nil)
+        try await session.send("command", ["type": "lightbox", "action": "close"])
+        #expect(session.bridge.snapshot().lightbox == nil)
+    }
+
     @Test func recipesTravelAsLinksAndCards() async throws {
         let session = try Session()
         defer { session.cleanup() }

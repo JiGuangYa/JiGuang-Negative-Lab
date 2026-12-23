@@ -110,6 +110,10 @@ export function mock(q: URLSearchParams): Transport {
     receive: Receive
   const rendering = new Set<string>()
   let contactPhotos: string[] = []
+  // The order of the lightbox and what was selected before it opened.
+  let tour: string[] = [],
+    chosen: string[] | undefined,
+    slide = 0
   let printing = 0
   let opened: Recipe | undefined
   let anchor = state.selectedAssetID,
@@ -120,6 +124,7 @@ export function mock(q: URLSearchParams): Transport {
   const notice = (message: string) =>
     receive({ v: 1, kind: 'event', event: 'studio.notice', payload: { message: [{ key: 'studio.literal', arguments: [message] }] } })
   function publish(next: StudioState, refresh = false) {
+    const previous = state
     const renderRevisions = { ...state.renderRevisions }
     for (const r of next.rolls) {
       const prior = state.rolls.find((old) => old.id === r.id)
@@ -135,7 +140,35 @@ export function mock(q: URLSearchParams): Transport {
         ?? state.rolls.find((r) => r.id === state.consistency!.rollID)
       state.consistency = roll && consistency(roll, state.selectedAssetID, state.consistency.pending)
     }
+    if (state.lightbox) {
+      const selected = state.selectedAssetID,
+        ids = lightboxPhotos(state),
+        roll = state.rolls.find((r) => r.assets.some((x) => x.id === selected)),
+        before = previous.lightbox
+      state.lightbox = !selected || !ids.includes(selected) ? undefined : {
+        ...state.lightbox, position: ids.indexOf(selected) + 1, count: ids.length,
+        showsOriginal: state.lightbox.showsOriginal && previous.selectedAssetID === selected,
+        details: [roll?.name, [roll?.filmStock, roll?.ratedISO].filter(Boolean).join(' @ '), roll?.filmCamera, roll?.filmLens]
+          .filter((x): x is string => !!x),
+      }
+      if (previous.selectedAssetID !== selected || before?.isPlaying !== state.lightbox?.isPlaying ||
+          previous.lightboxSettings.interval !== state.lightboxSettings.interval) play()
+    }
     receive({ v: 1, kind: 'event', event: 'studio.state', payload: state })
+  }
+  function lightboxPhotos(s: StudioState) {
+    const assets = new Map(s.rolls.flatMap((r) => r.assets.map((x) => [x.id, x])))
+    return tour.filter((id) => assets.has(id) && !!assets.get(id)!.trashedAt === (s.selectedSection === 'trash'))
+  }
+  function play() {
+    clearTimeout(slide)
+    if (!state.lightbox?.isPlaying) return
+    slide = window.setTimeout(() => {
+      const ids = lightboxPhotos(state),
+        next = ids[ids.indexOf(state.selectedAssetID!) + 1] ?? (state.lightboxSettings.loops ? ids[0] : undefined)
+      if (next) patch({ selectedAssetID: next, selectedAssetIDs: [next] })
+      else patch({ lightbox: { ...state.lightbox!, isPlaying: false } })
+    }, state.lightboxSettings.interval * 1000)
   }
   const patch = (p: Partial<StudioState>) => publish({ ...state, ...p })
   let failedOnce = false,
@@ -359,6 +392,43 @@ export function mock(q: URLSearchParams): Transport {
         return publish({ ...s, consistency: session, selectedSection: 'roll', selectedRollID: roll.id, searchText: '',
           selectedAssetID: first, selectedAssetIDs: [first] }, true)
       }
+      case 'lightbox': {
+        const ids = s.lightbox ? lightboxPhotos(s) : [],
+          index = ids.indexOf(focus ?? '')
+        const show = (id?: string) => id && patch({ selectedAssetID: id, selectedAssetIDs: [id] })
+        const start = (isPlaying: boolean) => {
+          chosen = selected.size > 1 ? [...selected] : undefined
+          tour = chosen ? s.filteredAssets.filter((id) => selected.has(id)) : s.filteredAssets
+          const id = focus && tour.includes(focus) ? focus : tour[0]
+          if (id) patch({
+            selectedAssetID: id, selectedAssetIDs: [id],
+            lightbox: { isPlaying: isPlaying && tour.length > 1, showsOriginal: false, position: 1, count: tour.length, details: [] },
+          })
+        }
+        switch (c.action) {
+          case 'open': return s.lightbox ? undefined : start(false)
+          case 'close':
+            clearTimeout(slide)
+            return patch({
+              lightbox: undefined,
+              ...(chosen && focus && chosen.includes(focus) ? { selectedAssetIDs: [...chosen.filter((id) => id !== focus), focus] } : {}),
+            })
+          case 'previous': return show(ids[index - 1])
+          case 'next': return show(ids[index + 1])
+          case 'first': return show(ids[0])
+          case 'last': return show(ids.at(-1))
+          case 'compare': return patch({ lightbox: { ...s.lightbox!, showsOriginal: !s.lightbox!.showsOriginal } })
+          case 'pause': return patch({ lightbox: { ...s.lightbox!, isPlaying: false } })
+          case 'settings': return patch({ lightboxSettings: c.settings! })
+          case 'play':
+            if (!s.lightbox) return start(true)
+            return patch({
+              lightbox: { ...s.lightbox, isPlaying: true },
+              ...(!s.lightboxSettings.loops && index === ids.length - 1 ? { selectedAssetID: ids[0], selectedAssetIDs: [ids[0]] } : {}),
+            })
+        }
+        break
+      }
       case 'recipe': {
         const session = s.recipe
         const roll = s.rolls.find((r) => r.assets.some((x) => x.id === s.selectedAssetID))
@@ -452,7 +522,12 @@ export function mock(q: URLSearchParams): Transport {
       case 'mark': {
         change(() => c.value)
         refresh = true
-        const next = focus && s.filteredAssets[s.filteredAssets.indexOf(focus) + 1]
+        const visible = s.lightbox ? lightboxPhotos(s) : s.filteredAssets
+        const next = focus && visible[visible.indexOf(focus) + 1]
+        if (s.lightbox) {
+          const { filename, rating, colorLabel, isFavorite } = s.rolls.flatMap((r) => r.assets).find((x) => x.id === focus)!
+          s.lightbox = { ...s.lightbox, mark: { number: (s.lightbox.mark?.number ?? 0) + 1, filename, rating, colorLabel, isFavorite } }
+        }
         if (next && c.advance && selected.size === 1 && s.preferences.autoAdvance) choose([next])
         break
       }
@@ -602,7 +677,12 @@ export function mock(q: URLSearchParams): Transport {
       case 'trash':
       case 'restore':
         change(() => ({ trashedAt: c.type === 'trash' ? now() : undefined }))
-        choose([])
+        if (s.lightbox) {
+          const ids = lightboxPhotos(state),
+            index = ids.indexOf(focus!),
+            next = ids[index + 1] ?? ids[index - 1]
+          choose(next ? [next] : [])
+        } else choose([])
         refresh = true
         break
       case 'empty':
@@ -1341,6 +1421,9 @@ export function mock(q: URLSearchParams): Transport {
             document.title =
               t('app') +
               ((params as { count: number }).count ? ' · ' + (params as { count: number }).count : '')
+            break
+          case 'host.window':
+            document.documentElement.dataset.fullscreen = String(document.documentElement.dataset.fullscreen !== 'true')
             break
           case 'host.close':
             notice(t('mockClose'))

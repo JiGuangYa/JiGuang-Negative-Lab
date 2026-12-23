@@ -1588,6 +1588,67 @@
         "magenta"
       ]
     },
+    "LightboxCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/LightboxAction"
+        },
+        "settings": {
+          "$ref": "#/$defs/LightboxSettings"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "LightboxAction": {
+      "enum": [
+        "open",
+        "close",
+        "previous",
+        "next",
+        "first",
+        "last",
+        "play",
+        "pause",
+        "compare",
+        "settings"
+      ]
+    },
+    "LightboxSettings": {
+      "type": "object",
+      "properties": {
+        "backdrop": {
+          "$ref": "#/$defs/LightboxBackdrop"
+        },
+        "showsDetails": {
+          "type": "boolean"
+        },
+        "interval": {
+          "type": "number"
+        },
+        "loops": {
+          "type": "boolean"
+        },
+        "loupeScale": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "backdrop",
+        "showsDetails",
+        "interval",
+        "loops",
+        "loupeScale"
+      ]
+    },
+    "LightboxBackdrop": {
+      "enum": [
+        "black",
+        "gray"
+      ]
+    },
     "StudioCommand": {
       "oneOf": [
         {
@@ -2522,6 +2583,24 @@
             "type",
             "action"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "lightbox"
+            },
+            "action": {
+              "$ref": "#/$defs/LightboxAction"
+            },
+            "settings": {
+              "$ref": "#/$defs/LightboxSettings"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
         }
       ]
     },
@@ -2782,6 +2861,12 @@
         "consistency": {
           "$ref": "#/$defs/ConsistencyState"
         },
+        "lightbox": {
+          "$ref": "#/$defs/LightboxState"
+        },
+        "lightboxSettings": {
+          "$ref": "#/$defs/LightboxSettings"
+        },
         "queuePaused": {
           "type": "boolean"
         },
@@ -2853,6 +2938,7 @@
         "exportDestinationFolder",
         "exportJobs",
         "contactSheetRecipe",
+        "lightboxSettings",
         "queuePaused",
         "libraryFolderURL",
         "backupWarning",
@@ -4300,6 +4386,66 @@
         "exposure",
         "warmth",
         "tint"
+      ]
+    },
+    "LightboxState": {
+      "type": "object",
+      "properties": {
+        "isPlaying": {
+          "type": "boolean"
+        },
+        "showsOriginal": {
+          "type": "boolean"
+        },
+        "position": {
+          "type": "integer"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "details": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mark": {
+          "$ref": "#/$defs/LightboxMark"
+        }
+      },
+      "required": [
+        "isPlaying",
+        "showsOriginal",
+        "position",
+        "count",
+        "details"
+      ]
+    },
+    "LightboxMark": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "rating": {
+          "type": "integer"
+        },
+        "colorLabel": {
+          "type": "integer"
+        },
+        "isFavorite": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "number",
+        "filename",
+        "rating",
+        "colorLabel",
+        "isFavorite"
       ]
     },
     "BatchOperationState": {

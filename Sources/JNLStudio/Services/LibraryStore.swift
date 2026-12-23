@@ -91,6 +91,7 @@ package final class LibraryStore {
     package var selectedAssetID: UUID? {
         didSet {
             guard oldValue != selectedAssetID else { return }
+            lightboxWillLeavePhoto(oldValue)
             isAwaitingRelinkPreview = false
             refreshedDetailSource = nil
             refreshedDetailInput = nil
@@ -115,6 +116,7 @@ package final class LibraryStore {
             // it must already be this photo's own.
             filmAnalysis = selectedAsset?.filmAnalysis?.upgradedFromMirroredCoreImageRows()
             setNeedsConsistency()
+            lightboxDidShowPhoto()
         }
     }
     package var selectedAssetIDs: Set<UUID> = []
@@ -314,6 +316,14 @@ package final class LibraryStore {
     package internal(set) var recipe: RecipeSession?
     @ObservationIgnored var recipePicture: ContactPicture?
     @ObservationIgnored var recipeTask: Task<Void, Never>?
+    /// See `LibraryStore+Lightbox.swift`.
+    package internal(set) var lightbox: LightboxSession?
+    package var lightboxSettings: LightboxSettings {
+        didSet { lightboxSettingsDidChange(from: oldValue) }
+    }
+    var lightboxPages: [UUID: LightboxPage] = [:]
+    @ObservationIgnored var lightboxTask: Task<Void, Never>?
+    @ObservationIgnored var slideshowTask: Task<Void, Never>?
     /// See `LibraryStore+Consistency.swift`.
     package internal(set) var showsConsistency = false
     package internal(set) var consistency: ConsistencySession?
@@ -511,6 +521,7 @@ package final class LibraryStore {
         healBrushRadius = Self.storedHealBrushRadius(platform.defaults)
         dustDetectionSensitivity = Self.storedDustSensitivity(platform.defaults)
         contactSheetRecipe = Self.storedContactSheetRecipe(platform.defaults)
+        lightboxSettings = Self.storedLightboxSettings(platform.defaults)
         libraryWriter = LibraryWriter(url: storage.library)
         let defaults = platform.defaults
         if let raw = defaults.string(forKey: Self.sortOrderDefaultsKey),

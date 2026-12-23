@@ -385,6 +385,19 @@ export interface ConsistencyCommand {
 }
 export type ConsistencyAction = "open" | "close" | "select" | "outliers"
 export type RollConsistencyIssue = "dimBase" | "brightBase" | "underexposed" | "overexposed" | "warm" | "cool" | "green" | "magenta"
+export interface LightboxCommand {
+  action: LightboxAction
+  settings?: LightboxSettings
+}
+export type LightboxAction = "open" | "close" | "previous" | "next" | "first" | "last" | "play" | "pause" | "compare" | "settings"
+export interface LightboxSettings {
+  backdrop: LightboxBackdrop
+  showsDetails: boolean
+  interval: number
+  loops: boolean
+  loupeScale: number
+}
+export type LightboxBackdrop = "black" | "gray"
 export interface Hello {
   version: string
   build: number
@@ -448,6 +461,8 @@ export interface StudioState {
   contactSheetRecipe: ContactSheetRecipe
   recipe?: RecipeState
   consistency?: ConsistencyState
+  lightbox?: LightboxState
+  lightboxSettings: LightboxSettings
   queuePaused: boolean
   batch?: BatchOperationState
   libraryFolderURL: string
@@ -834,6 +849,21 @@ export interface RollConsistencyLimits {
   warmth: number
   tint: number
 }
+export interface LightboxState {
+  isPlaying: boolean
+  showsOriginal: boolean
+  position: number
+  count: number
+  details: string[]
+  mark?: LightboxMark
+}
+export interface LightboxMark {
+  number: number
+  filename: string
+  rating: number
+  colorLabel: number
+  isFavorite: boolean
+}
 export interface BatchOperationState {
   kind?: BatchOperationKind
   total: number
@@ -964,3 +994,4 @@ export type StudioCommand =
   | ({ type: "contactSheet" } & ContactSheetCommand)
   | ({ type: "recipe" } & RecipeCommand)
   | ({ type: "consistency" } & ConsistencyCommand)
+  | ({ type: "lightbox" } & LightboxCommand)

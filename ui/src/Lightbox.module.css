@@ -1,0 +1,205 @@
+.root {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  color: var(--text);
+  background: #000;
+  outline: none;
+  user-select: none;
+  animation: enter var(--fast) linear;
+  transition: background-color var(--fast) linear;
+}
+/* Middle grey, L* 50. */
+.root[data-backdrop='gray'] {
+  background: #777;
+}
+.root:is([data-idle='true'], [data-held='true']) {
+  cursor: none;
+}
+@keyframes enter {
+  from {
+    opacity: 0;
+  }
+}
+.stage {
+  position: absolute;
+  inset: 0;
+  isolation: isolate; /* Pages have an order of their own. */
+  overflow: hidden;
+  touch-action: none;
+}
+.stage > p {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  margin: 0;
+}
+.page {
+  position: absolute;
+}
+.page[hidden] {
+  display: block;
+  visibility: hidden;
+}
+.page[data-fade='true'] {
+  animation: enter 700ms ease-in-out;
+}
+.page canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.page .warning {
+  image-rendering: pixelated;
+}
+.page progress {
+  position: absolute;
+  bottom: -12px;
+  left: calc(50% - 60px);
+  width: 120px;
+}
+.page p {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  margin: 0;
+}
+.original {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  padding: 6px 14px;
+  font: var(--caption);
+  font-weight: 600;
+  color: var(--warning);
+}
+.chrome {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  pointer-events: none;
+}
+.hud {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: auto;
+  transition: opacity var(--fast) linear;
+}
+.hud > :global(.floating) {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 4px;
+  border: none;
+  min-width: 0;
+}
+.hud button {
+  min-width: 0;
+  border-radius: 16px;
+}
+.root[data-idle='true'] .hud:not(:focus-within) {
+  opacity: 0;
+  pointer-events: none;
+}
+.swatch {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--text);
+  border-radius: 50%;
+  background: #000;
+}
+.root[data-backdrop='gray'] .swatch {
+  background: #777;
+}
+.marked {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(480px, 90vw);
+  min-height: 40px;
+  padding: 0 18px;
+  font: var(--strong);
+  animation: pop var(--fast) var(--enter);
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+.stars {
+  display: inline-flex;
+  color: var(--stars);
+}
+.details {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: 100%;
+  height: 20px;
+  font: var(--caption);
+  color: var(--dim);
+  white-space: nowrap;
+}
+.details strong {
+  color: var(--text);
+}
+.root[data-backdrop='gray'] .details {
+  color: var(--text);
+}
+.details svg {
+  width: 14px;
+  height: 14px;
+}
+.loupe {
+  position: absolute;
+  z-index: 2;
+  overflow: hidden;
+  border-radius: 50%;
+  background: inherit;
+  box-shadow: 0 0 0 1px #ffffff80, 0 12px 40px #000a;
+  pointer-events: none;
+  animation: pop var(--fast) var(--enter);
+}
+.root[data-backdrop='black'] .loupe {
+  background: #000;
+}
+.root[data-backdrop='gray'] .loupe {
+  background: #777;
+}
+.loupe canvas {
+  width: 100%;
+  height: 100%;
+}
+.loupe span {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 10px;
+  font: var(--caption);
+}
+.options {
+  display: grid;
+  gap: 4px;
+  min-width: 260px;
+  padding: 4px 8px;
+}
+.options label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 36px;
+}

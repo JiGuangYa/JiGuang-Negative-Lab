@@ -193,6 +193,11 @@ private struct LibraryCommands: Commands {
 
             command(.actualPixels)
 
+            // jnl-feature: lightbox.open
+            command(.lightbox)
+
+            command(.slideshow)
+
             // jnl-feature: shell.histogram
             Toggle(store.title(for: .histogram), isOn: $store.showHistogram)
                 .keyboardShortcut(StudioCommand.histogram.menuShortcut)

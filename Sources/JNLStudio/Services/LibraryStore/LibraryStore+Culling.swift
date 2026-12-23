@@ -97,11 +97,13 @@ package extension LibraryStore {
     }
 
     var hasPreviousAsset: Bool {
+        if lightbox != nil { return hasLightboxPrevious }
         guard let first = filteredAssets.first else { return false }
         return selectedAssetID != first.id
     }
 
     var hasNextAsset: Bool {
+        if lightbox != nil { return hasLightboxNext }
         guard let last = filteredAssets.last else { return false }
         return selectedAssetID != last.id
     }

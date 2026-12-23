@@ -63,6 +63,11 @@ package enum StudioCommand: Hashable, Sendable {
     case overlay
     case clipping
     case consistency
+    case lightbox
+    case slideshow
+    case lightboxBackdrop
+    case lightboxDetails
+    case loupeScale
     case compareWipe
     case compareSideBySide
     case saveSnapshot
@@ -162,6 +167,11 @@ package enum StudioCommand: Hashable, Sendable {
         case .overlay: "overlay"
         case .clipping: "clipping"
         case .consistency: "consistency"
+        case .lightbox: "lightbox"
+        case .slideshow: "slideshow"
+        case .lightboxBackdrop: "lightboxBackdrop"
+        case .lightboxDetails: "lightboxDetails"
+        case .loupeScale: "loupeScale"
         case .compareWipe: "compareWipe"
         case .compareSideBySide: "compareSideBySide"
         case .saveSnapshot: "saveSnapshot"
@@ -238,7 +248,8 @@ package extension LibraryStore {
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
             .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .level,
             .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .revealLibrary,
-            .histogram, .overlay, .clipping, .consistency, .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation,
+            .histogram, .overlay, .clipping, .consistency, .lightbox, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
+            .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation,
             .brushSmaller, .brushLarger, .removeSpot, .relinkPhoto, .importRoll, .convertRoll,
             .exportRoll, .renameRoll, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
             .undo, .redo, .sidebar, .settings, .checkUpdates, .importTemplates,
@@ -348,6 +359,15 @@ package extension LibraryStore {
         case .overlay: "显示画幅边界"
         case .clipping: L10n.catalogueTitle("command.clipping", fallback: "溢出警告")
         case .consistency: L10n.catalogueTitle("command.consistency", fallback: "整卷一致性")
+        case .lightbox: lightbox == nil
+            ? L10n.catalogueTitle("command.lightbox", fallback: "灯箱看片")
+            : L10n.catalogueTitle("windows.lightbox.close", fallback: "退出灯箱")
+        case .slideshow: lightbox?.isPlaying == true
+            ? L10n.catalogueTitle("windows.lightbox.pause", fallback: "暂停放映")
+            : L10n.catalogueTitle("command.slideshow", fallback: "幻灯片放映")
+        case .lightboxBackdrop: L10n.catalogueTitle("command.lightboxBackdrop", fallback: "切换灯箱底色")
+        case .lightboxDetails: L10n.catalogueTitle("command.lightboxDetails", fallback: "显示照片信息")
+        case .loupeScale: L10n.catalogueTitle("command.loupeScale", fallback: "切换放大镜倍率")
         case .compareWipe: L10n.catalogueTitle("command.compareWipe", fallback: "拉帘对比")
         case .compareSideBySide: L10n.catalogueTitle("command.compareSideBySide", fallback: "并排对比")
         case .saveSnapshot: L10n.catalogueTitle("command.saveSnapshot", fallback: "存储显影快照…")
@@ -474,6 +494,9 @@ package extension LibraryStore {
         case .clipping: true
         case .consistency:
             if case .roll = source { roll?.assets.contains { $0.trashedAt == nil } == true } else { canShowConsistency }
+        case .lightbox: lightbox != nil || canOpenLightbox
+        case .slideshow: lightbox == nil ? canOpenLightbox : lightboxPhotos.count > 1
+        case .lightboxBackdrop, .lightboxDetails, .loupeScale: lightbox != nil
         case .compareWipe, .compareSideBySide: canCompare
         case .saveSnapshot: canSaveSnapshot
         case .applySnapshot(let id), .compareSnapshot(let id), .updateSnapshot(let id), .renameSnapshot(let id),
@@ -523,6 +546,7 @@ package extension LibraryStore {
     func perform(_ command: StudioCommand, source: StudioCommand.Source = .menu,
                  extending: Bool = false, stripState: FilmStripSplitState? = nil) -> Bool {
         guard canPerform(command, source: source) else { return false }
+        if lightbox != nil, !command.staysInLightbox { closeLightbox() }
         var photo: UUID?
         var roll: FilmRoll?
         switch source {
@@ -547,6 +571,12 @@ package extension LibraryStore {
         case .inspector: return false // Host UI
         case .filmstrip: return false // Host UI
         case .actualPixels: actualPixelsRequest &+= 1
+        case .previous where lightbox != nil: stepLightbox(-1)
+        case .next where lightbox != nil: stepLightbox(1)
+        case .first where lightbox != nil: showLightboxBoundary(last: false)
+        case .last where lightbox != nil: showLightboxBoundary(last: true)
+        case .trash where lightbox != nil: trashInLightbox()
+        case .compare where lightbox != nil: lightbox?.showsOriginal.toggle()
         case .previous: Task { await self.selectAdjacentAsset(offset: -1, extendingSelection: extending) }
         case .next: Task { await self.selectAdjacentAsset(offset: 1, extendingSelection: extending) }
         case .selectAll: selectAllVisible()
@@ -600,6 +630,15 @@ package extension LibraryStore {
         case .overlay: showFilmAnalysisOverlay.toggle()
         case .clipping: toggleClippingOverlay()
         case .consistency: if let roll { showConsistency(ofRoll: roll.id) } else { toggleConsistency() }
+        case .lightbox: toggleLightbox()
+        case .slideshow: toggleSlideshow()
+        case .lightboxBackdrop:
+            let all = LightboxBackdrop.allCases
+            lightboxSettings.backdrop = all[(all.firstIndex(of: lightboxSettings.backdrop)! + 1) % all.count]
+        case .lightboxDetails: lightboxSettings.showsDetails.toggle()
+        case .loupeScale:
+            let all = LightboxSettings.loupeScales
+            lightboxSettings.loupeScale = all[((all.firstIndex(of: lightboxSettings.loupeScale) ?? -1) + 1) % all.count]
         case .compareWipe: toggleComparison(.wipe)
         case .compareSideBySide: toggleComparison(.sideBySide)
         case .saveSnapshot: saveSnapshotWithPrompt()

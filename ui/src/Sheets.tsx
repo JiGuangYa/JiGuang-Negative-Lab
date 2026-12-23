@@ -15,7 +15,7 @@ import { t } from './i18n'
 import { displayPath } from './design/paths'
 import { sheet, command, useUI, get, ui, confirmAction, current } from './store'
 import { standard, groups, recipe, sizes, ranges, formats, spaces, depths, tokens } from './bridge/generated/spec'
-import { execute, allCommands, can, keyTitle, shortcuts, pick, reveal, activeJobs } from './commands'
+import { execute, allCommands, can, keyTitle, shortcuts, lightboxKeys, pick, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
 import { Split } from './Split'
 import { FrameSettings } from './ExportFrame'
@@ -378,15 +378,24 @@ function Paste() {
   )
 }
 function Help() {
-  return (
-    <div className={s.help}>
-      {Object.entries(shortcuts).map(([key, id]) => (
-        <div className="row" key={key}>
-          <kbd>{keyTitle(key)}</kbd>
-          <span>{t(id)}</span>
-        </div>
-      ))}
+  const row = ([key, id]: string[]) => (
+    <div className="row" key={key}>
+      <kbd>{keyTitle(key)}</kbd>
+      <span>{t(id)}</span>
     </div>
+  )
+  return (
+    <>
+      <div className={s.help}>{Object.entries(shortcuts).map(row)}</div>
+      <h2>{t('help.lightbox')}</h2>
+      <div className={s.help}>
+        {Object.entries(lightboxKeys).map(row)}
+        <div className="row">
+          <kbd>{t('key.Space')}</kbd>
+          <span>{t('help.loupe')}</span>
+        </div>
+      </div>
+    </>
   )
 }
 function Settings() {

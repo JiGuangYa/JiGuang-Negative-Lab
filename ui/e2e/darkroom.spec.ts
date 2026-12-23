@@ -344,3 +344,112 @@ test('the frames of a roll are compared and the outliers selected', async ({ pag
   await click(page, 'library.consistency')
   await expect(panel).toContainText('北阿尔卑斯')
 })
+
+test('the lightbox culls a roll with one hand, a loupe and a slideshow', async ({ page }) => {
+  await load(page)
+  const box = page.getByRole('region', { name: '灯箱看片' }),
+    photo = feature(page, 'lightbox.photo'),
+    details = (text: string) => expect(box).toContainText(text)
+  await page.keyboard.press('f')
+  await expect(box).toBeVisible()
+  await expect(box).toBeFocused()
+  await expect(page.locator('html')).toHaveAttribute('data-fullscreen', 'true')
+  await expect(feature(page, 'preview.canvas')).toHaveCount(0)
+  await details('KAM_001.tif1 / 18')
+  await expect(feature(page, 'lightbox.previous')).toBeDisabled()
+
+  // A mark names the photo it was made on and moves on.
+  await feature(page, 'lightbox.options').click()
+  const advance = feature(page, 'lightbox.advance').getByRole('switch')
+  if ((await advance.getAttribute('aria-checked')) !== 'true') await advance.click()
+  await feature(page, 'lightbox.interval').selectOption('2')
+  await page.keyboard.press('Escape')
+  await expect(feature(page, 'lightbox.interval')).toHaveCount(0)
+  await expect(box).toBeVisible()
+  await box.focus()
+  await page.keyboard.press('5')
+  await expect(feature(page, 'lightbox.marked')).toContainText('KAM_001.tif')
+  await details('KAM_002.tif2 / 18')
+  await page.keyboard.press('d')
+  await details('KAM_003.tif')
+  await page.keyboard.press('a')
+  await page.keyboard.press('w')
+  await details('KAM_003.tif')
+  await page.keyboard.press('End')
+  await details('KAM_018.tif18 / 18')
+  await page.keyboard.press('Home')
+  await expect(box.getByLabel('5 ★', { exact: true }).last()).toBeVisible()
+
+  // The loupe follows the pointer for as long as it is held.
+  const loupe = feature(page, 'lightbox.loupe'),
+    area = (await photo.boundingBox())!
+  await page.mouse.move(area.width * 0.4, area.height * 0.4)
+  await page.mouse.down()
+  await expect(loupe).toBeVisible()
+  await expect(loupe).toContainText('100%')
+  const at = (await loupe.boundingBox())!
+  await page.mouse.move(area.width * 0.6, area.height * 0.4)
+  await expect.poll(async () => (await loupe.boundingBox())!.x - at.x).toBeCloseTo(area.width * 0.2, -1)
+  const sharp = () =>
+    loupe.locator('canvas').evaluate((el: HTMLCanvasElement) => {
+      const { data } = el.getContext('2d')!.getImageData(0, el.height >> 1, el.width, 1)
+      return new Set(data.filter((_, i) => i % 4 === 0)).size
+    })
+  await expect.poll(sharp).toBeGreaterThan(8)
+  await page.mouse.up()
+  await expect(loupe).toHaveCount(0)
+  await page.keyboard.press('z')
+  await page.keyboard.down(' ')
+  await expect(loupe).toContainText('200%')
+  await page.keyboard.up(' ')
+  await expect(loupe).toHaveCount(0)
+
+  // The backdrop, the details line and the unadjusted scan.
+  await page.keyboard.press('b')
+  await expect(box).toHaveCSS('background-color', 'rgb(119, 119, 119)')
+  await page.keyboard.press('i')
+  await expect(box).not.toContainText('1 / 18')
+  await page.keyboard.press('i')
+  await page.keyboard.press('\\')
+  await expect(box).toContainText('原片')
+  await page.keyboard.press('d')
+  await expect(feature(page, 'preview.compare')).toHaveAttribute('aria-pressed', 'false')
+
+  // A slideshow goes on by itself until it is stopped.
+  await page.keyboard.press('s')
+  await expect(feature(page, 'lightbox.play')).toHaveAttribute('aria-label', '暂停放映')
+  await details('KAM_003.tif')
+  await page.keyboard.press('s')
+  await expect(feature(page, 'lightbox.play')).toHaveAttribute('aria-label', '幻灯片放映')
+
+  // The controls leave the photo alone until the pointer moves again.
+  await page.mouse.move(400, 300)
+  await box.focus()
+  await expect(box).toHaveAttribute('data-idle', 'true')
+  await expect(box).toHaveCSS('cursor', 'none')
+  await page.mouse.move(420, 300)
+  await expect(box).toHaveAttribute('data-idle', 'false')
+
+  await page.keyboard.press('Escape')
+  await expect(box).toHaveCount(0)
+  await expect(page.locator('html')).toHaveAttribute('data-fullscreen', 'false')
+  await expect(feature(page, 'preview.status')).toContainText('KAM_003.tif')
+})
+
+test('several selected photos are the whole lightbox and stay selected', async ({ page }) => {
+  await load(page)
+  const cells = page.locator('[data-feature="contact.select"]')
+  await cells.nth(2).click()
+  await cells.nth(4).click({ modifiers: ['Shift'] })
+  await feature(page, 'lightbox.open').click()
+  const box = page.getByRole('region', { name: '灯箱看片' })
+  await expect(box).toContainText('/ 3')
+  await page.keyboard.press('Home')
+  await expect(box).toContainText('KAM_003.tif1 / 3')
+  await page.mouse.move(500, 400)
+  await feature(page, 'lightbox.next').click()
+  await expect(box).toContainText('KAM_004.tif2 / 3')
+  await feature(page, 'lightbox.close').click()
+  await expect(box).toHaveCount(0)
+  await expect(page.locator('[data-feature="contact.select"][aria-pressed="true"]')).toHaveCount(3)
+})

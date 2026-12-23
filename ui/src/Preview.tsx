@@ -21,6 +21,7 @@ import {
   FolderProhibited20Regular,
   SplitVertical20Regular,
   LayoutColumnTwo20Regular,
+  FullScreenMaximize20Regular,
 } from '@fluentui/react-icons'
 import { get, ui, useUI, client, current, command, adjust, fail, notice, subscribeDraft } from './store'
 import { mark, execute, can } from './commands'
@@ -560,6 +561,7 @@ function Photo({ a }: { a: FilmAsset }) {
           />
           <Action data-feature="compare.wipe" icon={<SplitVertical20Regular />} />
           <Action data-feature="compare.side" icon={<LayoutColumnTwo20Regular />} />
+          <Action data-feature="lightbox.open" icon={<FullScreenMaximize20Regular />} />
         </div>
         <div className="floating">
           <B

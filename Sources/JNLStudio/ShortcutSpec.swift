@@ -9,7 +9,11 @@ package struct ShortcutSpec: Sendable {
         package static let option = Self(rawValue: 4)
         package static let control = Self(rawValue: 8)
     }
-    package enum Scope: Sendable { case menu, workspace, crop, heal }
+    package enum Scope: Sendable { 
+        case menu, workspace, crop, heal
+        /// While the lightbox is open, before the workspace keys.
+        case lightbox
+    }
     package let command: StudioCommand
     package let key: String
     package let modifiers: Modifiers
@@ -68,7 +72,7 @@ package struct ShortcutSpec: Sendable {
             .init(.favorite, ".", scope: .workspace), .init(.favorite, "p", scope: .workspace),
             .init(.compare, "\\", scope: .workspace), .init(.zoom, "z", scope: .workspace),
             .init(.clipping, "j", scope: .workspace), .init(.compareWipe, "y", scope: .workspace),
-            .init(.compareSideBySide, "c", scope: .workspace),
+            .init(.compareSideBySide, "c", scope: .workspace), .init(.lightbox, "f", scope: .workspace),
             .init(.crop, "r", scope: .workspace), .init(.heal, "q", scope: .workspace),
             .init(.cropOrientation, "x", scope: .crop), .init(.finishEditing, "return", scope: .crop),
             .init(.brushSmaller, "[", scope: .heal), .init(.brushLarger, "]", scope: .heal),
@@ -80,6 +84,16 @@ package struct ShortcutSpec: Sendable {
                 keys.append(.init(.label(label), String(digit), scope: .workspace))
             }
         }
+        // The left hand alone reaches everything next to the ratings, and a
+        // presenter's remote sends the page keys.
+        keys += [
+            .init(.previous, "a", scope: .lightbox), .init(.next, "d", scope: .lightbox),
+            .init(.previous, "up", scope: .lightbox), .init(.next, "down", scope: .lightbox),
+            .init(.previous, "pageup", scope: .lightbox), .init(.next, "pagedown", scope: .lightbox),
+            .init(.favorite, "w", scope: .lightbox), .init(.slideshow, "s", scope: .lightbox),
+            .init(.lightboxBackdrop, "b", scope: .lightbox), .init(.lightboxDetails, "i", scope: .lightbox),
+            .init(.loupeScale, "z", scope: .lightbox), .init(.lightbox, "escape", scope: .lightbox),
+        ]
         return keys
     }()
 }
@@ -98,6 +112,7 @@ package extension LibraryStore {
     func routeShortcut(_ key: String, modifiers: ShortcutSpec.Modifiers = [], repeating: Bool = false,
                        editingText: Bool = false, adjustable: Bool = false, sheet: Bool = false) -> Bool {
         guard !editingText, !sheet, modifiers.isEmpty || modifiers == .shift else { return false }
+        if lightbox != nil { return routeLightboxKey(key, repeating: repeating) }
         if adjustable && (key == "left" || key == "right") { return false }
         if key == "delete" {
             if repeating { return true }
@@ -113,24 +128,31 @@ package extension LibraryStore {
             case .crop: return spatialEditingMode == .crop
             case .heal: return spatialEditingMode == .healSpots
             case .workspace: return true
-            case .menu: return false
+            case .menu, .lightbox: return false
             }
         }) else { return false }
         switch spec.command {
         case .rate, .label, .favorite:
             guard canPerform(spec.command, source: .keyboard) else { return false }
-            if repeating { return true }
-            // Capture the neighbour before the mark changes sort/filter order.
-            let advance = platform.defaults.bool(forKey: AutoAdvance.defaultsKey) && selectedAssetCount == 1
-            let next = advance ? nextVisibleAssetID : nil
-            perform(spec.command, source: .keyboard)
-            if let next, filteredAssets.contains(where: { $0.id == next }) {
-                Task { await self.selectAsset(next) }
-            }
-            return true
+            return repeating || mark(with: [spec.command])
         default:
             return perform(spec.command, source: .keyboard, extending: modifiers == .shift)
         }
+    }
+
+    /// Keys of the hidden workspace are swallowed, so nothing happens out of
+    /// sight and the lightbox does not end by accident.
+    private func routeLightboxKey(_ key: String, repeating: Bool) -> Bool {
+        let keys = ShortcutSpec.workspace.filter { $0.key == key }
+        guard let command = (keys.first { $0.scope == .lightbox } ?? keys.first { $0.scope == .workspace })?.command
+        else { return !keys.isEmpty }
+        switch command {
+        case .previous, .next: perform(command, source: .keyboard)
+        case _ where repeating || !command.staysInLightbox: break
+        case .rate, .label, .favorite: mark(with: [command])
+        default: perform(command, source: .keyboard)
+        }
+        return true
     }
 }
 
@@ -146,6 +168,15 @@ package extension ShortcutSpec {
             ("\\ 或 ⌘\\", "对比未调整原片"),
             ("Y / C", L10n.catalogueTitle("help.compare", fallback: "拉帘对比 / 并排对比")),
             ("J", L10n.catalogueTitle("help.clipping", fallback: "高光 / 暗部溢出警告"))
+        ]),
+        (L10n.catalogueTitle("help.lightbox", fallback: "灯箱"), [
+            ("F", L10n.catalogueTitle("help.lightboxOpen", fallback: "打开或退出灯箱（所选多张时只看所选）")),
+            ("A / D", L10n.catalogueTitle("help.lightboxBrowse", fallback: "上一张 / 下一张（左手单手浏览）")),
+            (L10n.catalogueTitle("help.lightboxHold", fallback: "按住空格或照片"), L10n.catalogueTitle("help.loupe", fallback: "放大镜检焦，跟随指针")),
+            ("Z", L10n.catalogueTitle("command.loupeScale", fallback: "切换放大镜倍率")),
+            ("S", L10n.catalogueTitle("help.slideshow", fallback: "放映 / 暂停")),
+            ("W", "收藏 / 取消收藏"),
+            ("B / I", L10n.catalogueTitle("help.lightboxLook", fallback: "切换底色 / 显示照片信息"))
         ]),
         ("标记", [
             ("1 – 5 / 0", "评分 / 清除评分（可在设置中开启自动前进）"),

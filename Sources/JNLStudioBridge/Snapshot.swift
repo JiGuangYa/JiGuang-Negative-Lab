@@ -115,7 +115,12 @@ extension StudioBridge {
             contactSheetRecipe: s.contactSheetRecipe, recipe: recipeState(),
             consistency: s.consistency.map {
                 .init(rollID: $0.rollID, report: $0.report, notes: s.consistencyNotes.map(\.parts), pending: $0.pending, current: s.consistencyFrame)
-            }, queuePaused: s.isExportQueuePausedForSave,
+            },
+            lightbox: s.lightbox.flatMap { session in
+                guard let position = s.lightboxPosition, let asset = s.selectedAsset else { return nil }
+                return .init(isPlaying: session.isPlaying, showsOriginal: session.showsOriginal, position: position, count: s.lightboxPhotos.count,
+                             details: s.lightboxDetails(for: asset), mark: session.mark)
+            }, lightboxSettings: s.lightboxSettings, queuePaused: s.isExportQueuePausedForSave,
             batch: s.isBatchRunning ? s.batchState : nil, libraryFolderURL: s.libraryFolderURL,
             recoveryBackupDate: s.libraryRecoveryInfo?.backupDate, backupDate: s.backupStatus.date, protection: protection,
             backupWarning: s.backupStatus.warning != nil,

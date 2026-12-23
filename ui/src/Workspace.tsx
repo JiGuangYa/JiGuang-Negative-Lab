@@ -29,6 +29,7 @@ import { Library, Contact } from './Library'
 import { Inspector, Presets, Ratio } from './Inspector'
 import { Preview } from './Preview'
 import { Consistency } from './Consistency'
+import { Lightbox } from './Lightbox'
 import { Sheets, Prompt } from './Sheets'
 import { Action } from './Action'
 import { B, Sheet, Menu, below, Rating, Colors, clamp, type Position } from './design/Controls'
@@ -348,6 +349,7 @@ export function Workspace() {
     [right, R] = useState(344),
     [dropping, drop] = useState(false)
   const empty = useUI((s) => !s.state.rolls.length),
+    lightbox = useUI((s) => !!s.state.lightbox),
     error = useUI((s) => s.error),
     prompt = useUI((s) => s.prompt)
   useEffect(() => {
@@ -363,9 +365,11 @@ export function Workspace() {
     return () => document.removeEventListener('keydown', keydown)
   }, [])
   return (
+    <>
     <div
       className={s.root}
       data-feature="shell.open"
+      inert={lightbox}
       onContextMenu={(e) => {
         if (!(e.target instanceof HTMLInputElement)) e.preventDefault()
       }}
@@ -401,7 +405,8 @@ export function Workspace() {
           <Contact />
         </Pane>}
         <div className={s.center}>
-          <Preview dropping={dropping} />
+          {/* The lightbox shows the same photo; one canvas of it is enough. */}
+          {!lightbox && <Preview dropping={dropping} />}
           <Consistency />
         </div>
         {!empty && inspector && (
@@ -421,6 +426,8 @@ export function Workspace() {
           )}
         </div>
       )}
+    </div>
+    {lightbox && <Lightbox />}
       <Sheets />
       {prompt && <Prompt />}
       {error && !prompt && (
@@ -433,6 +440,6 @@ export function Workspace() {
           <p role="alert">{error}</p>
         </Sheet>
       )}
-    </div>
+    </>
   )
 }

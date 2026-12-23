@@ -677,3 +677,157 @@ struct ConsistencyStoreTests {
         #expect(RollConsistencyIssue.allCases.map(\.title).allSatisfy { !$0.isEmpty })
     }
 }
+
+@MainActor
+struct LightboxStoreTests {
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<800 where !condition() { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(condition())
+    }
+
+    private func names(_ store: LibraryStore) -> String? { store.selectedAsset?.filename }
+
+    @Test func looksThroughThePhotosWithOneHand() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png", "C.png", "D.png"])
+        defer { library.close() }
+        let store = library.store
+        #expect(!store.canPerform(.lightboxBackdrop) && store.routeShortcut("c") && store.isComparing)
+        #expect(store.routeShortcut("f") && store.lightbox != nil && !store.isComparing)
+        #expect(store.lightboxPosition == 1 && store.lightboxPhotos.count == 4 && store.lightboxImage != nil)
+        #expect(!store.canPerform(.previous) && store.canPerform(.next))
+
+        // Left hand, right hand and a presenter's remote.
+        #expect(store.routeShortcut("d", repeating: true) && names(store) == "B.png")
+        #expect(store.routeShortcut("a") && names(store) == "A.png")
+        #expect(store.routeShortcut("a") && names(store) == "A.png")
+        #expect(store.routeShortcut("right") && store.routeShortcut("pagedown") && names(store) == "C.png")
+        #expect(store.routeShortcut("end") && names(store) == "D.png" && !store.canPerform(.next))
+        #expect(store.routeShortcut("home") && names(store) == "A.png")
+
+        // Keys of the hidden workspace do nothing and are not passed on.
+        for key in ["r", "q", "c", "y"] { #expect(store.routeShortcut(key)) }
+        #expect(!store.isSpatialEditing && !store.isComparing && store.lightbox != nil)
+        #expect(!store.routeShortcut("k") && !store.routeShortcut("4", editingText: true))
+
+        try await library.settle()
+        #expect(store.routeShortcut("\\") && store.lightbox?.showsOriginal == true && !store.isShowingOriginal)
+        #expect(store.lightboxRender?.isOriginal == true && store.routeShortcut("d") && store.lightboxRender?.isOriginal == false)
+        #expect(store.routeShortcut("a") && store.routeShortcut("b") && store.lightboxSettings.backdrop == .gray)
+        #expect(store.routeShortcut("i") && !store.lightboxSettings.showsDetails)
+        #expect(store.routeShortcut("z") && store.lightboxSettings.loupeScale == 2)
+        #expect(LibraryStore.storedLightboxSettings(library.platform.defaults) == store.lightboxSettings)
+        #expect(store.routeShortcut("escape") && store.lightbox == nil && store.lightboxPages.isEmpty)
+        #expect(!store.routeShortcut("a") && names(store) == "A.png")
+
+        // Anything else brings the workspace back first.
+        store.openLightbox()
+        #expect(store.perform(.crop) && store.lightbox == nil && store.isSpatialEditing)
+        store.openLightbox()
+        #expect(!store.isSpatialEditing && store.perform(.rotateRight) && store.lightbox != nil)
+    }
+
+    @Test func marksGoOnInTheOrderTheLightboxOpenedWith() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png", "C.png"])
+        defer { library.close() }
+        let store = library.store
+        store.sortOrder = .ratingDescending
+        #expect(store.routeShortcut("f"))
+        // Without auto-advance the photo stays.
+        #expect(store.routeShortcut("3") && names(store) == "A.png")
+        #expect(store.lightbox?.mark == LightboxMark(number: 1, filename: "A.png", rating: 3, colorLabel: 0, isFavorite: false))
+        library.platform.defaults.set(true, forKey: AutoAdvance.defaultsKey)
+        #expect(store.routeShortcut("6") && names(store) == "B.png")
+        #expect(store.lightbox?.mark?.colorLabel == 1 && store.lightbox?.mark?.filename == "A.png")
+        #expect(store.routeShortcut("5") && names(store) == "C.png")
+        // B is first in the grid now, and still before C here.
+        #expect(store.filteredAssets.map(\.filename) == ["B.png", "A.png", "C.png"])
+        #expect(store.routeShortcut("a") && names(store) == "B.png" && store.routeShortcut("d"))
+        // The last one stays, and is marked all the same.
+        #expect(store.routeShortcut("w") && names(store) == "C.png" && store.selectedAsset?.isFavorite == true)
+        #expect(store.lightbox?.mark?.number == 4)
+
+        #expect(store.routeShortcut("delete") && names(store) == "B.png" && store.lightboxPhotos.count == 2)
+        #expect(store.routeShortcut("delete") && names(store) == "A.png")
+        #expect(store.routeShortcut("delete") && store.lightbox == nil)
+    }
+
+    @Test func selectedPhotosAreLookedThroughAloneAndSelectedAgain() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png", "C.png", "D.png"])
+        defer { library.close() }
+        let store = library.store
+        let ids = store.filteredAssets.map(\.id)
+        store.selectAssetWithoutWaiting(ids[1])
+        store.selectAssetWithoutWaiting(ids[3], mode: .toggle)
+        #expect(store.routeShortcut("f") && store.lightboxPhotos == [ids[1], ids[3]] && store.lightboxPosition == 2)
+        #expect(store.selectedAssetCount == 1 && store.routeShortcut("4"))
+        #expect(store.rolls[0].assets.map(\.rating) == [0, 0, 0, 4])
+        #expect(store.routeShortcut("left") && store.selectedAssetID == ids[1])
+        #expect(store.routeShortcut("f") && store.selectedAssetIDs == [ids[1], ids[3]] && store.selectedAssetID == ids[1])
+
+        // Something else opened behind it: go on with what is there now.
+        store.openLightbox()
+        store.selectAssetWithoutWaiting(ids[0])
+        #expect(store.lightboxPhotos == ids && store.lightboxPosition == 1)
+        store.closeLightbox()
+        #expect(store.selectedAssetIDs == [ids[0]])
+    }
+
+    @Test func neighboursAreRenderedAhead() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png", "C.png", "D.png", "E.png"])
+        defer { library.close() }
+        let store = library.store
+        // Measurements of the photos arrive with their thumbnails.
+        func isReady(_ index: Int) -> Bool { store.lightboxPage(for: store.filteredAssets[index]) != nil }
+        try await waitUntil { store.filteredAssets.allSatisfy { $0.filmAnalysis != nil } }
+        store.openLightbox()
+        try await waitUntil { isReady(1) && isReady(2) }
+        #expect(store.lightboxPages.count == 2)
+        #expect(store.routeShortcut("d") && store.lightboxImage != nil && isReady(0))
+        try await waitUntil { isReady(3) }
+        store.routeShortcut("end")
+        try await waitUntil { store.lightboxPages.count == 1 }
+        #expect(isReady(3))
+        // A picture of an older development is not shown.
+        store.perform(.previous)
+        try await waitUntil { isReady(4) }
+        store.mutateAsset(store.filteredAssets[4].id) { $0.adjustments.exposure = 1 }
+        #expect(!isReady(4))
+    }
+
+    @Test func theSlideshowGoesRoundOrStops() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png"])
+        defer { library.close() }
+        let store = library.store
+        store.lightboxSettings.interval = 0.05
+        #expect(store.perform(.slideshow) && store.lightbox?.isPlaying == true)
+        try await waitUntil { names(store) == "B.png" }
+        try await waitUntil { names(store) == "A.png" }
+        #expect(store.routeShortcut("s") && store.lightbox?.isPlaying == false)
+        let shown = store.selectedAssetID
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(store.selectedAssetID == shown && store.lightbox != nil)
+        store.lightboxSettings.loops = false
+        store.perform(.last)
+        // Play on the last photo starts from the first and ends at the last.
+        #expect(store.routeShortcut("s") && names(store) == "A.png")
+        try await waitUntil { store.lightbox?.isPlaying == false }
+        #expect(names(store) == "B.png")
+        store.closeLightbox()
+        #expect(store.slideshowTask == nil)
+        // A 24-megapixel scan at 100%, a small one that is shown at 180% as it is.
+        #expect(LightboxSettings.magnification(1, fitted: 0.6) == 1 && LightboxSettings.magnification(1, fitted: 1.8) == 3)
+        #expect(LightboxSettings.magnification(4, fitted: 1.8) == 4)
+        // A value this version does not offer.
+        #expect(LibraryStore.storedLightboxSettings(library.platform.defaults).interval == 5)
+    }
+
+    @Test func aFrameSaysWhatItWasTakenWith() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.close() }
+        let store = library.store
+        store.rolls[0].filmStock = "Kodak Portra 400"
+        store.rolls[0].ratedISO = 320
+        store.rolls[0].filmCamera = "Leica M6"
+        #expect(store.lightboxDetails(for: library.asset) == ["测试", "Kodak Portra 400 @ 320", "Leica M6"])
+    }
+}

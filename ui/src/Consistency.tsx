@@ -88,7 +88,7 @@ export function Consistency() {
             {t('consistency.measuring', pending)}
           </span>
         ) : (
-          <span className="row" data-feature="consistency.summary">
+          <span className="row" role="status" aria-label={t('consistency.summary')} data-feature="consistency.summary">
             {outliers.length ? <Warning20Filled className="warn" /> : <CheckmarkCircle20Filled className="good" />}
             {studioText(summary)}
           </span>

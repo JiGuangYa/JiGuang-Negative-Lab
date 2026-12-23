@@ -153,6 +153,7 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (state.recipe && !prev.state.recipe) patch.sheet = 'recipe'
   // Applying a recipe closes its panel.
   if (!state.recipe && prev.state.recipe && prev.sheet === 'recipe') patch.sheet = undefined
+  if (state.lightbox && !prev.state.lightbox) Object.assign(patch, { comparison: undefined, compare: false, tool: 'none', overlay: false })
   if (prev.state.selectedAssetID !== state.selectedAssetID)
     Object.assign(patch, {
       compare: false,

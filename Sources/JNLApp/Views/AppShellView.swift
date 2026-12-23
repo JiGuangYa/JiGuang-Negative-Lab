@@ -75,6 +75,7 @@ struct AppShellView: View {
             }
         }
         .modifier(LibraryKeyboardShortcuts(window: hostWindow))
+        .modifier(LightboxPresenter(parent: hostWindow))
         .onAppear { store.undoManager = undoManager }
         // jnl-feature: edit.undo
         // jnl-feature: edit.redo
@@ -87,7 +88,7 @@ struct AppShellView: View {
         .sheet(item: $store.filmStripSplitDraft) { draft in
             FilmStripSplitView(draft: draft)
                 .environment(store)
-                .workspaceAlert(store, inSheet: true)
+                .workspaceAlert(store, in: .sheet)
         }
         .sheet(isPresented: $store.isShowingExportSetup) {
             ExportSetupView()
@@ -103,7 +104,7 @@ struct AppShellView: View {
         )) {
             PrintSheetView()
                 .environment(store)
-                .workspaceAlert(store, inSheet: true)
+                .workspaceAlert(store, in: .sheet)
         }
         .sheet(isPresented: Binding(
             get: { store.recipe != nil },
@@ -111,14 +112,14 @@ struct AppShellView: View {
         )) {
             RecipeView()
                 .environment(store)
-                .workspaceAlert(store, inSheet: true)
+                .workspaceAlert(store, in: .sheet)
         }
         .sheet(isPresented: $store.isShowingSelectivePaste) {
             SelectivePasteView()
                 .environment(store)
         }
         // jnl-feature: workspace.alert
-        .workspaceAlert(store, inSheet: false)
+        .workspaceAlert(store, in: .window)
         // jnl-feature: shell.drop
         .dropDestination(for: URL.self, isEnabled: !store.isBatchRunning) { urls, _ in
             Task { await store.importURLs(urls) }
@@ -268,7 +269,7 @@ extension FocusedValues {
 // MARK: - Window access and single-key shortcuts
 
 /// Captures the hosting NSWindow so keyboard handling can be scoped to it.
-private struct WindowReader: NSViewRepresentable {
+struct WindowReader: NSViewRepresentable {
     @Binding var window: NSWindow?
 
     func makeNSView(context: Context) -> NSView {
@@ -292,7 +293,7 @@ private final class WindowBox {
     weak var window: NSWindow?
 }
 
-private struct LibraryKeyboardShortcuts: ViewModifier {
+struct LibraryKeyboardShortcuts: ViewModifier {
     @Environment(LibraryStore.self) private var store
     let window: NSWindow?
     @State private var monitor: Any?
@@ -344,6 +345,11 @@ private struct LibraryKeyboardShortcuts: ViewModifier {
         case 115: key = "home"
         case 119: key = "end"
         case 51, 117: key = "delete"
+        case 53: key = "escape"
+        case 126: key = "up"
+        case 125: key = "down"
+        case 116: key = "pageup"
+        case 121: key = "pagedown"
         default:
             guard let character = event.charactersIgnoringModifiers?.lowercased().first else { return false }
             key = String(character)
@@ -371,14 +377,23 @@ private struct LibraryKeyboardShortcuts: ViewModifier {
     }
 }
 
-private extension View {
-    /// A window with an attached split sheet cannot present another sheet.
+/// Who presents an error. A window with an attached sheet cannot present
+/// another one, and the lightbox covers the window.
+enum AlertHost {
+    case window, sheet, lightbox
+}
+
+extension View {
     /// Route file errors to the active presenter so they are immediately actionable.
-    func workspaceAlert(_ store: LibraryStore, inSheet: Bool) -> some View {
-        alert(
+    func workspaceAlert(_ store: LibraryStore, in host: AlertHost) -> some View {
+        var active: AlertHost {
+            if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.recipe != nil { return .sheet }
+            return store.lightbox == nil ? .window : .lightbox
+        }
+        return alert(
             "JiGuang Negative Lab",
             isPresented: Binding(
-                get: { store.showingError != nil && (store.filmStripSplitDraft != nil || store.contactSheet != nil || store.recipe != nil) == inSheet },
+                get: { store.showingError != nil && active == host },
                 set: { if !$0 { store.showingError = nil } }
             )
         ) {
