@@ -133,6 +133,14 @@ struct AppShellView: View {
                 .workspaceAlert(store, in: .sheet)
         }
         .sheet(isPresented: Binding(
+            get: { store.yearbook != nil },
+            set: { if !$0 { store.yearbook = nil } }
+        )) {
+            YearbookView()
+                .environment(store)
+                .workspaceAlert(store, in: .sheet)
+        }
+        .sheet(isPresented: Binding(
             get: { store.recipe != nil },
             set: { if !$0 { store.endRecipe() } }
         )) {
@@ -420,7 +428,7 @@ extension View {
     func workspaceAlert(_ store: LibraryStore, in host: AlertHost) -> some View {
         var active: AlertHost {
             if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.recipe != nil || store.frameLog != nil
-                || store.albumDraft != nil { return .sheet }
+                || store.albumDraft != nil || store.yearbook != nil { return .sheet }
             return store.lightbox == nil ? .window : .lightbox
         }
         return alert(

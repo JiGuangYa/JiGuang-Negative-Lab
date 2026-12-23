@@ -36,6 +36,7 @@ import { presetText, studioText, t } from '../i18n'
 import { filename, frameNumber, prefix, spot } from '../bridge/helpers'
 import { consistency } from './consistency'
 import { adapt, complete, draftState, newRule } from './albums'
+import { yearbook } from './yearbook'
 import { exposures, parse, recordState, rows, text } from './frameLog'
 
 type Snapshot = Pick<
@@ -456,6 +457,12 @@ export function mock(q: URLSearchParams): Transport {
         else notice(message)
         refresh = true
         break
+      }
+      case 'yearbook': {
+        if (c.action === 'close') return patch({ yearbook: undefined })
+        if (c.action === 'open') return patch({ yearbook: yearbook(s, c.year) })
+        const rules = [{ ...newRule(c.kind as 'stock'), comparison: 'equals' as const, value: c.label! }]
+        return patch({ yearbook: undefined, albumDraft: draftState(s, { id: crypto.randomUUID().toUpperCase(), name: '', matchesAll: true, rules }, true) })
       }
       case 'album': {
         const open = (albumDraft: StudioState['albumDraft']) => patch({ albumDraft })

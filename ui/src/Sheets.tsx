@@ -22,6 +22,7 @@ import { FrameSettings } from './ExportFrame'
 import { ContactSheet } from './ContactSheet'
 import { FrameLog } from './FrameLog'
 import { Album } from './Albums'
+import { Yearbook } from './Yearbook'
 import { Recipes } from './Recipes'
 import { filename, appendToken } from './bridge/helpers'
 import type { ExportRecipe, Preferences } from './bridge/generated/studio'
@@ -610,6 +611,8 @@ export function Sheets() {
       return <FrameLog />
     case 'album':
       return <Album />
+    case 'yearbook':
+      return <Yearbook />
     case 'queue':
       return <Queue />
     case 'settings':

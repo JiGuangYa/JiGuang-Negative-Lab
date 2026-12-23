@@ -1969,6 +1969,43 @@
         "within"
       ]
     },
+    "YearbookCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/YearbookAction"
+        },
+        "year": {
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/YearbookKind"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "YearbookAction": {
+      "enum": [
+        "open",
+        "close",
+        "album"
+      ]
+    },
+    "YearbookKind": {
+      "enum": [
+        "stock",
+        "camera",
+        "lens",
+        "aperture",
+        "shutter",
+        "rating"
+      ]
+    },
     "ExplainCommand": {
       "type": "object",
       "properties": {
@@ -3054,6 +3091,30 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "yearbook"
+            },
+            "action": {
+              "$ref": "#/$defs/YearbookAction"
+            },
+            "year": {
+              "type": "integer"
+            },
+            "kind": {
+              "$ref": "#/$defs/YearbookKind"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "explain"
             },
             "action": {
@@ -3248,6 +3309,9 @@
         },
         "albumDraft": {
           "$ref": "#/$defs/AlbumDraftState"
+        },
+        "yearbook": {
+          "$ref": "#/$defs/Yearbook"
         },
         "libraryFilter": {
           "$ref": "#/$defs/LibraryFilter"
@@ -4354,6 +4418,110 @@
         "count",
         "canSave",
         "suggestions"
+      ]
+    },
+    "Yearbook": {
+      "type": "object",
+      "properties": {
+        "year": {
+          "type": "integer"
+        },
+        "years": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "rolls": {
+          "type": "integer"
+        },
+        "photos": {
+          "type": "integer"
+        },
+        "keepers": {
+          "type": "integer"
+        },
+        "favorites": {
+          "type": "integer"
+        },
+        "undated": {
+          "type": "integer"
+        },
+        "isMonthly": {
+          "type": "boolean"
+        },
+        "timeline": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/YearbookBar"
+          }
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/YearbookSection"
+          }
+        }
+      },
+      "required": [
+        "years",
+        "rolls",
+        "photos",
+        "keepers",
+        "favorites",
+        "undated",
+        "isMonthly",
+        "timeline",
+        "sections"
+      ]
+    },
+    "YearbookBar": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "photos": {
+          "type": "integer"
+        },
+        "rolls": {
+          "type": "integer"
+        },
+        "keepers": {
+          "type": "integer"
+        },
+        "isRest": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "label",
+        "photos",
+        "rolls",
+        "keepers",
+        "isRest"
+      ]
+    },
+    "YearbookSection": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/YearbookKind"
+        },
+        "bars": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/YearbookBar"
+          }
+        },
+        "unknown": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "bars",
+        "unknown"
       ]
     },
     "Preferences": {

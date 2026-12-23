@@ -166,6 +166,9 @@ private struct LibraryCommands: Commands {
 
             command(.frameLog)
 
+            // jnl-feature: yearbook.show
+            command(.yearbook)
+
             command(.exportQueue)
 
             if store.canRecoverLibrary {

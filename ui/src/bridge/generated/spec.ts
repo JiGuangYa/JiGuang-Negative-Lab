@@ -250,6 +250,10 @@ export const commands = [
     "title": "command.deleteAlbum"
   },
   {
+    "id": "yearbook",
+    "title": "command.yearbook"
+  },
+  {
     "id": "recoverLibrary",
     "title": "command.recoverLibrary"
   },

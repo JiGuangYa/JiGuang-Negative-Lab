@@ -225,6 +225,18 @@ test('exposure notes are read, filled, written to a table and exported', async (
     await expect(feature(page, 'record.table')).toBeVisible()
     await page.keyboard.press('Escape')
 
+    // The notes add up in the yearbook.
+    await feature(page, 'shell.menu').getByRole('button').first().click()
+    await click(page, 'yearbook.show')
+    await expect(feature(page, 'yearbook.summary')).toContainText('October')
+    await expect(feature(page, 'yearbook.timeline').getByRole('listitem')).toHaveCount(12)
+    await expect(feature(page, 'yearbook.sections')).toContainText('f/8')
+    await feature(page, 'yearbook.year').selectOption('2026')
+    await click(page, 'yearbook.table')
+    await expect(page.getByRole('row', { name: '1/250' })).toContainText('1')
+    await click(page, 'yearbook.close')
+    await expect(feature(page, 'yearbook.summary')).toHaveCount(0)
+
     await page.keyboard.press('Control+Shift+e')
     await feature(page, 'export.template').fill('{frame}-{shot}')
     await click(page, 'export.enqueue')

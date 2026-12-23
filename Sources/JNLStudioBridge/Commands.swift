@@ -100,6 +100,15 @@ extension StudioBridge {
             case .cancel: s.albumDraft = nil
             case .delete: try run(.deleteAlbum, c.id.map(StudioCommand.Source.album) ?? .menu)
             }
+        case .yearbook:
+            let c = try read(YearbookCommand.self)
+            switch c.action {
+            case .open: s.showYearbook(year: c.year)
+            case .close: s.yearbook = nil
+            case .album:
+                guard let kind = c.kind, let label = c.label else { throw StudioError.invalid }
+                s.newAlbum(from: kind, label: label)
+            }
         case .consistency:
             let c = try read(ConsistencyCommand.self)
             switch c.action {

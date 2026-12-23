@@ -336,6 +336,7 @@ struct StudioState: Codable {
     let selectedAlbumID: UUID?
     let smartAlbums: [SmartAlbum]
     let albumDraft: AlbumDraftState?
+    let yearbook: Yearbook?
     let libraryFilter: LibraryFilter
     let sortOrder: AssetSortOrder
     var filteredAssets: [UUID]
@@ -398,7 +399,7 @@ enum CommandName: String, Codable {
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
-    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album
+    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook
     case explain
 }
 
@@ -510,6 +511,18 @@ struct AlbumCommand: Codable {
     let album: SmartAlbum?
     /// The name in the language of the user interface if none was typed.
     let name: String?
+}
+
+enum YearbookAction: String, Codable {
+    case open, close, album
+}
+
+struct YearbookCommand: Codable {
+    let action: YearbookAction
+    /// Opens this year; without it all years.
+    let year: Int?
+    let kind: YearbookKind?
+    let label: String?
 }
 
 enum ConsistencyAction: String, Codable {

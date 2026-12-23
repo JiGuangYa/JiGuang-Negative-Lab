@@ -130,6 +130,8 @@ package final class LibraryStore {
         didSet { if oldValue != selectedAlbumID { invalidateVisibleAssets() } }
     }
     package var albumDraft: SmartAlbumDraft?
+    /// Counted when it is opened. Nothing changes behind the panel.
+    package var yearbook: Yearbook?
     package var searchText = "" {
         didSet {
             guard oldValue != searchText else { return }

@@ -35,6 +35,7 @@ const features: Record<string, string> = {
   newAlbum: 'album.new',
   editAlbum: 'album.edit',
   deleteAlbum: 'album.delete',
+  yearbook: 'yearbook.show',
   copy: 'edit.copy',
   paste: 'edit.paste',
   selectivePaste: 'edit.selective',
@@ -153,7 +154,7 @@ Object.assign(shortcuts, {
   'Ctrl+Backspace': shortcuts['Ctrl+Delete'],
 })
 export const menuGroups: Record<string, string[]> = {
-  file: ['shell.import', 'export.setup', 'album.new', 'print.sheet', 'record.open', 'queue.show', 'protection.recover', 'shell.settings'],
+  file: ['shell.import', 'export.setup', 'album.new', 'print.sheet', 'record.open', 'yearbook.show', 'queue.show', 'protection.recover', 'shell.settings'],
   edit: [
     'edit.undo',
     'edit.redo',
@@ -323,6 +324,7 @@ export function can(name: string) {
     case 'shell.filmstrip':
       return state.rolls.length > 0
     case 'album.new':
+    case 'yearbook.show':
       return state.rolls.length > 0
     case 'album.edit':
     case 'album.delete':
@@ -671,6 +673,8 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'prepareExport' })
     case 'print.sheet':
       return void command({ type: 'contactSheet', action: 'open' })
+    case 'yearbook.show':
+      return void command({ type: 'yearbook', action: 'open' })
     case 'album.new':
       return void command({ type: 'album', action: 'new' })
     case 'album.edit':

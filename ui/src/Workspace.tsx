@@ -63,6 +63,8 @@ function CommandMenu({ name, point, close }: { name: string; point: Position; cl
             return <Action key={key} menu data-feature="shell.histogram" />
           case 'contact.all':
             return <Action key={key} menu data-feature="contact.all" />
+          case 'yearbook.show':
+            return <Action key={key} menu data-feature="yearbook.show" />
           case 'contact.clear':
             return <Action key={key} menu data-feature="contact.clear" />
           case 'edit.batch':

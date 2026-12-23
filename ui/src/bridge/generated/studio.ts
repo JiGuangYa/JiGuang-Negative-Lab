@@ -466,6 +466,14 @@ export interface SmartAlbumRule {
 }
 export type SmartAlbumField = "rating" | "colorLabel" | "favorite" | "state" | "stock" | "camera" | "lens" | "iso" | "roll" | "date" | "place" | "note" | "filename" | "imported"
 export type SmartAlbumComparison = "equals" | "differs" | "atLeast" | "atMost" | "contains" | "excludes" | "isEmpty" | "isFilled" | "since" | "until" | "within"
+export interface YearbookCommand {
+  action: YearbookAction
+  year?: number
+  kind?: YearbookKind
+  label?: string
+}
+export type YearbookAction = "open" | "close" | "album"
+export type YearbookKind = "stock" | "camera" | "lens" | "aperture" | "shutter" | "rating"
 export interface ExplainCommand {
   action: string
 }
@@ -514,6 +522,7 @@ export interface StudioState {
   selectedAlbumID?: string
   smartAlbums: SmartAlbum[]
   albumDraft?: AlbumDraftState
+  yearbook?: Yearbook
   libraryFilter: LibraryFilter
   sortOrder: AssetSortOrder
   filteredAssets: string[]
@@ -796,6 +805,30 @@ export interface AlbumDraftState {
   count: number
   canSave: boolean
   suggestions: Record<string, string[]>
+}
+export interface Yearbook {
+  year?: number
+  years: number[]
+  rolls: number
+  photos: number
+  keepers: number
+  favorites: number
+  undated: number
+  isMonthly: boolean
+  timeline: YearbookBar[]
+  sections: YearbookSection[]
+}
+export interface YearbookBar {
+  label: string
+  photos: number
+  rolls: number
+  keepers: number
+  isRest: boolean
+}
+export interface YearbookSection {
+  kind: YearbookKind
+  bars: YearbookBar[]
+  unknown: number
 }
 export interface Preferences {
   appearance: Appearance
@@ -1112,4 +1145,5 @@ export type StudioCommand =
   | ({ type: "lightbox" } & LightboxCommand)
   | ({ type: "frameLog" } & FrameLogCommand)
   | ({ type: "album" } & AlbumCommand)
+  | ({ type: "yearbook" } & YearbookCommand)
   | ({ type: "explain" } & ExplainCommand)

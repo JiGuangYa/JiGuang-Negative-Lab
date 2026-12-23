@@ -5045,5 +5045,103 @@
       "Tests/JNLStudioTests/SmartAlbumTests.swift",
       "ui/e2e/albums.spec.ts"
     ]
+  },
+  {
+    "id": "yearbook.show",
+    "area": "yearbook",
+    "titleZh": "打开胶片年鉴",
+    "titleEn": "Open the film yearbook",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Workspace.tsx#CommandMenu",
+    "tests": [
+      "Tests/JNLStudioTests/YearbookTests.swift",
+      "ui/e2e/yearbook.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift",
+      "ui/e2e-real/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "yearbook.year",
+    "area": "yearbook",
+    "titleZh": "选择年份",
+    "titleEn": "Choose a year",
+    "mac": "Sources/JNLApp/Views/YearbookView.swift#YearbookView",
+    "windows": "ui/src/Yearbook.tsx#Yearbook",
+    "tests": [
+      "Tests/JNLStudioTests/YearbookTests.swift",
+      "ui/e2e/yearbook.spec.ts"
+    ]
+  },
+  {
+    "id": "yearbook.table",
+    "area": "yearbook",
+    "titleZh": "以表格查看年鉴",
+    "titleEn": "Show the yearbook as a table",
+    "mac": "Sources/JNLApp/Views/YearbookView.swift#YearbookTable",
+    "windows": "ui/src/Yearbook.tsx#Table",
+    "tests": [
+      "Tests/JNLStudioTests/YearbookTests.swift",
+      "ui/e2e/yearbook.spec.ts"
+    ]
+  },
+  {
+    "id": "yearbook.summary",
+    "area": "yearbook",
+    "titleZh": "卷数、张数与留用率",
+    "titleEn": "Rolls, photos and keepers",
+    "mac": "Sources/JNLApp/Views/YearbookView.swift#YearbookView",
+    "windows": "ui/src/Yearbook.tsx#Yearbook",
+    "tests": [
+      "Tests/JNLStudioTests/YearbookTests.swift",
+      "ui/e2e/yearbook.spec.ts"
+    ]
+  },
+  {
+    "id": "yearbook.timeline",
+    "area": "yearbook",
+    "titleZh": "每年与每月张数",
+    "titleEn": "Photos per year and month",
+    "mac": "Sources/JNLApp/Views/YearbookView.swift#YearbookTimeline",
+    "windows": "ui/src/Yearbook.tsx#Timeline",
+    "tests": [
+      "Tests/JNLStudioTests/YearbookTests.swift",
+      "ui/e2e/yearbook.spec.ts"
+    ]
+  },
+  {
+    "id": "yearbook.sections",
+    "area": "yearbook",
+    "titleZh": "胶片、器材与曝光统计",
+    "titleEn": "Film, gear and exposure statistics",
+    "mac": "Sources/JNLApp/Views/YearbookView.swift#YearbookRow",
+    "windows": "ui/src/Yearbook.tsx#Card",
+    "tests": [
+      "Tests/JNLStudioTests/YearbookTests.swift",
+      "ui/e2e/yearbook.spec.ts"
+    ]
+  },
+  {
+    "id": "yearbook.album",
+    "area": "yearbook",
+    "titleZh": "从统计创建智能相簿",
+    "titleEn": "Turn a bar into a smart album",
+    "mac": "Sources/JNLApp/Views/YearbookView.swift#YearbookRow",
+    "windows": "ui/src/Yearbook.tsx#Bar",
+    "tests": [
+      "Tests/JNLStudioTests/YearbookTests.swift",
+      "ui/e2e/yearbook.spec.ts"
+    ]
+  },
+  {
+    "id": "yearbook.close",
+    "area": "yearbook",
+    "titleZh": "关闭年鉴",
+    "titleEn": "Close the yearbook",
+    "mac": "Sources/JNLApp/Views/YearbookView.swift#YearbookView",
+    "windows": "ui/src/Yearbook.tsx#Yearbook",
+    "tests": [
+      "Tests/JNLStudioTests/YearbookTests.swift",
+      "ui/e2e/yearbook.spec.ts"
+    ]
   }
 ]

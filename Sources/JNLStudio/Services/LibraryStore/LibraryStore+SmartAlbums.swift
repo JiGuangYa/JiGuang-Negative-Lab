@@ -37,10 +37,14 @@ package extension LibraryStore {
     var canEditAlbums: Bool { !isLibraryWriteProtected && protectedSideFiles[storage.smartAlbums] == nil }
 
     /// The filter in use is the best guess at what the album should hold.
-    func newAlbum() {
+    func newAlbum(rules given: [SmartAlbumRule] = []) {
         guard canEditSideFile(.albums) else { return }
         guard smartAlbums.count < SmartAlbum.countLimit else {
             alert = StudioMessage("studio.albumLimit", "最多可以保存 %@ 个智能相簿。", SmartAlbum.countLimit)
+            return
+        }
+        guard given.isEmpty else {
+            albumDraft = SmartAlbumDraft(album: SmartAlbum(rules: given), isNew: true)
             return
         }
         var rules = [SmartAlbumRule]()

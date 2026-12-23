@@ -45,6 +45,7 @@ export type Sheet =
   | 'recipe'
   | 'log'
   | 'album'
+  | 'yearbook'
   | 'queue'
   | 'split'
   | 'selective'
@@ -170,6 +171,7 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (state.contactSheet && !prev.state.contactSheet) patch.sheet = 'contact'
   if (state.recipe && !prev.state.recipe) patch.sheet = 'recipe'
   if (state.frameLog && !prev.state.frameLog) patch.sheet = 'log'
+  if (state.yearbook && !prev.state.yearbook) patch.sheet = 'yearbook'
   if (state.albumDraft && !prev.state.albumDraft) patch.sheet = 'album'
   // A saved album closes its editor.
   if (!state.albumDraft && prev.state.albumDraft && prev.sheet === 'album') patch.sheet = undefined

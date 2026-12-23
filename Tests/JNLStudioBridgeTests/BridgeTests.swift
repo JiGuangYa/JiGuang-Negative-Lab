@@ -321,6 +321,25 @@ struct BridgeTests {
         #expect(state.albumDraft == nil && state.smartAlbums == [album])
     }
 
+    @Test func theYearbookOpensAndLeadsToAnAlbum() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        try await session.send("command", ["type": "mark", "value": ["rating": 5]])
+        try await session.send("command", ["type": "yearbook", "action": "open"])
+        let book = try #require(session.bridge.snapshot().yearbook)
+        #expect(book.photos == 1 && book.keepers == 1 && book.isMonthly && book.year == nil)
+        try await session.send("command", ["type": "yearbook", "action": "open", "year": book.years[0]])
+        #expect(session.bridge.snapshot().yearbook?.year == book.years[0])
+        #expect(try await session.send("command", ["type": "yearbook", "action": "album"])?["ok"] as? Bool == false)
+        try await session.send("command", ["type": "yearbook", "action": "album", "kind": "rating", "label": "5"])
+        let state = session.bridge.snapshot()
+        #expect(state.yearbook == nil && state.albumDraft?.count == 1)
+        try await session.send("command", ["type": "yearbook", "action": "open"])
+        try await session.send("command", ["type": "yearbook", "action": "close"])
+        #expect(session.bridge.snapshot().yearbook == nil)
+    }
+
     @Test func theLightboxIsDrivenThroughTheStore() async throws {
         let session = try Session()
         defer { session.cleanup() }
