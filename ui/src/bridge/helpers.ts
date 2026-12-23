@@ -1,4 +1,10 @@
-import type { FilmStripFrame, NormalizedPoint, HealSpot, FilmAsset, FilmRoll, StudioState } from './generated/studio'
+import { albumFields } from './generated/spec'
+import type {
+  FilmStripFrame, NormalizedPoint, HealSpot, FilmAsset, FilmRoll, SmartAlbumField, SmartAlbumRule, StudioState,
+} from './generated/studio'
+export const albumField = (id: SmartAlbumField) => albumFields.find((f) => f.id === id)!
+export const needsValue = (r: Pick<SmartAlbumRule, 'field' | 'comparison'>) =>
+  r.field !== 'favorite' && r.comparison !== 'isEmpty' && r.comparison !== 'isFilled'
 export function equalFrames(
   count: number,
   vertical = false,

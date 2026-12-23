@@ -7,14 +7,12 @@ import {
 import { B, EditableCombo, Pick, Sheet } from './design/Controls'
 import { albumFields, albumLimits, labels } from './bridge/generated/spec'
 import type { AlbumDraftState, SmartAlbum, SmartAlbumComparison, SmartAlbumField, SmartAlbumRule } from './bridge/generated/studio'
+import { albumField, needsValue } from './bridge/helpers'
 import { t } from './i18n'
 import { command, sheet, useUI } from './store'
 import s from './Albums.module.css'
 
-export const albumField = (id: SmartAlbumField) => albumFields.find((f) => f.id === id)!
 const isDay = (field: SmartAlbumField) => field === 'date' || field === 'imported'
-export const needsValue = (r: SmartAlbumRule) =>
-  r.field !== 'favorite' && r.comparison !== 'isEmpty' && r.comparison !== 'isFilled'
 const relation = (field: SmartAlbumField, comparison: SmartAlbumComparison) =>
   t('album.is.' + (isDay(field) && comparison === 'equals' ? 'on' : comparison))
 const choice = (field: SmartAlbumField, value: string) =>
@@ -29,7 +27,7 @@ export const summary = ({ matchesAll, rules }: SmartAlbum) =>
       const words = relation(field, comparison)
       const bound = { atLeast: '≥ ', atMost: '≤ ' }[comparison as string] ?? ''
       if (field === 'favorite') return comparison === 'equals' ? t('album.field.favorite') : words + ' ' + t('album.field.favorite')
-      if (!needsValue({ field, comparison, value, id: '' })) return t('album.field.' + field) + ' ' + words
+      if (!needsValue({ field, comparison })) return t('album.field.' + field) + ' ' + words
       if (field === 'rating') return bound + choice(field, value)
       if (field === 'iso') return 'ISO ' + bound + value
       const text = albumField(field).choices.length ? choice(field, value) : value.trim()

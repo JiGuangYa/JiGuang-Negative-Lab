@@ -1,5 +1,4 @@
-import { albumFields } from '../bridge/generated/spec'
-import { needsValue } from '../Albums'
+import { albumField, needsValue } from '../bridge/helpers'
 import type { FilmAsset, FilmRoll, SmartAlbum, SmartAlbumField, SmartAlbumRule, StudioState } from '../bridge/generated/studio'
 
 const starting: Partial<Record<SmartAlbumField, string>> = {
@@ -8,12 +7,12 @@ const starting: Partial<Record<SmartAlbumField, string>> = {
 export const newRule = (field: SmartAlbumField): SmartAlbumRule => ({
   id: crypto.randomUUID().toUpperCase(),
   field,
-  comparison: albumFields.find((f) => f.id === field)!.comparisons[0],
+  comparison: albumField(field).comparisons[0],
   value: starting[field] ?? '',
 })
 export function adapt(rule: SmartAlbumRule, old?: SmartAlbumRule): SmartAlbumRule {
-  const spec = albumFields.find((f) => f.id === rule.field)!,
-    before = albumFields.find((f) => f.id === old?.field)
+  const spec = albumField(rule.field),
+    before = old && albumField(old.field)
   const next = { ...rule }
   if (before && before !== spec && !(before.isText && spec.isText)) next.value = starting[rule.field] ?? ''
   if (!spec.comparisons.includes(rule.comparison)) next.comparison = spec.comparisons[0]
