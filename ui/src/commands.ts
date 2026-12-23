@@ -71,6 +71,8 @@ const features: Record<string, string> = {
   rotateLeft: 'preview.hud.rotate-left',
   rotateRight: 'preview.hud.rotate-right',
   level: 'inspector.frame.line',
+  autoLevel: 'inspector.frame.level',
+  levelRoll: 'level.show',
   shortcuts: 'shell.help',
   settings: 'shell.settings',
   checkUpdates: 'update.check',
@@ -221,6 +223,8 @@ export const menuGroups: Record<string, string[]> = {
     'preview.hud.rotate-left',
     'preview.hud.rotate-right',
     'preview.hud.flip',
+    'inspector.frame.level',
+    'level.show',
     'inspector.frame.line',
     'inspector.frame.reset',
     'inspector.frame.crop',
@@ -379,6 +383,10 @@ export function can(name: string) {
     case 'lightbox.details':
     case 'lightbox.zoom':
       return !!state.lightbox
+    case 'inspector.frame.level':
+      return !!a && editable
+    case 'level.show':
+      return !busy && !trash && !!currentRoll(s)?.assets.some((x) => !x.trashedAt)
     case 'consistency.show':
       return !!state.consistency || !!currentRoll(s)?.assets.some((x) => !x.trashedAt)
     case 'edit.batch':
@@ -478,6 +486,9 @@ export function rollAction(name: string, r: FilmRoll) {
       break
     case 'library.web-album':
       void command({ type: 'webAlbum', action: 'open', rollID: r.id })
+      break
+    case 'library.level':
+      void command({ type: 'autoLevel', action: 'open', rollID: r.id })
       break
     case 'library.records':
       void command({ type: 'frameLog', action: 'open', rollID: r.id })
@@ -690,6 +701,10 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'contactSheet', action: 'open' })
     case 'webalbum.show':
       return void command({ type: 'webAlbum', action: 'open' })
+    case 'level.show':
+      return void command({ type: 'autoLevel', action: 'open' })
+    case 'inspector.frame.level':
+      return void command({ type: 'autoLevel', action: 'photo' })
     case 'yearbook.show':
       return void command({ type: 'yearbook', action: 'open' })
     case 'album.new':

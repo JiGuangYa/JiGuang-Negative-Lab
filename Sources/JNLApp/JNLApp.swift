@@ -380,6 +380,10 @@ private struct LibraryCommands: Commands {
 
             command(.flip)
 
+            command(.autoLevel)
+
+            command(.levelRoll)
+
             command(.level)
 
             command(.resetGeometry)

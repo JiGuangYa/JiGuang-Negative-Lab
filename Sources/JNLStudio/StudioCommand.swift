@@ -66,6 +66,8 @@ package enum StudioCommand: Hashable, Sendable {
     case rotateRight
     case flip
     case level
+    /// The photo in view, or a look at the selected ones; a whole roll.
+    case autoLevel, levelRoll
     case resetGeometry
     case crop
     case cropRatio(CropAspectPreset)
@@ -184,6 +186,8 @@ package enum StudioCommand: Hashable, Sendable {
         case .rotateRight: "rotateRight"
         case .flip: "flip"
         case .level: "level"
+        case .autoLevel: "autoLevel"
+        case .levelRoll: "levelRoll"
         case .resetGeometry: "resetGeometry"
         case .crop: "crop"
         case .cropRatio: "cropRatio"
@@ -282,7 +286,7 @@ package extension LibraryStore {
             .emptyTrash, .trash, .convert, .reset, .neutralBalance, .addMask,
             .heal, .detectDust, .finishEditing, .savePreset, .importPresets, .exportPreset, .shareRecipe, .importRecipe,
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
-            .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .level,
+            .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .autoLevel, .levelRoll, .level,
             .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .revealLibrary,
             .histogram, .overlay, .clipping, .densitometer, .consistency, .lightbox, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
             .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation, .cancelCrop,
@@ -418,6 +422,8 @@ package extension LibraryStore {
         case .rotateRight: "顺时针旋转"
         case .flip: "水平翻转"
         case .level: "画线拉直…"
+        case .autoLevel: L10n.catalogueTitle("command.autoLevel", fallback: "自动扶正")
+        case .levelRoll: L10n.catalogueTitle("command.levelRoll", fallback: "整卷自动扶正…")
         case .resetGeometry: "清除拉直与梯形校正"
         case .crop: spatialEditingMode == .crop ? "完成裁剪" : "裁剪…"
         case .cropRatio(let preset): preset.title
@@ -560,6 +566,9 @@ package extension LibraryStore {
         case .rotateRight: canDevelopSelection && !isBatchRunning
         case .flip: canDevelopSelection && !isBatchRunning
         case .level: canDevelopSelection && !isBatchRunning && previewImage != nil
+        case .autoLevel: canLevelSelection
+        case .levelRoll:
+            if case .roll(let id) = source { canLevel(roll: id) } else { canLevelRoll }
         case .resetGeometry: selectedAsset?.adjustments.hasGeometryCorrection == true && !isBatchRunning
         case .crop: (canEditCrop || spatialEditingMode == .crop) && !isBatchRunning
         case .cropRatio: canEditCrop && !isBatchRunning
@@ -717,6 +726,8 @@ package extension LibraryStore {
         case .rotateRight: rotateSelection(clockwise: true)
         case .flip: flipSelectionHorizontally()
         case .level: beginStraightenLine()
+        case .autoLevel: levelSelection()
+        case .levelRoll: if let roll { beginLevel(ofRoll: roll.id) } else { beginLevelRoll() }
         case .resetGeometry: resetGeometryCorrection()
         case .crop: toggleCropEditing()
         case .cropRatio(let preset): setCropAspect(preset)

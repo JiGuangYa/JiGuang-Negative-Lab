@@ -33,9 +33,10 @@ import type { Transport, Receive } from '../bridge/client'
 import { simulatedLayout } from './strip'
 import { dragged } from './crop'
 import { presetText, studioText, t } from '../i18n'
-import { filename, component, frameNumber, prefix, spot } from '../bridge/helpers'
+import { filename, component, degrees, frameNumber, prefix, spot } from '../bridge/helpers'
 import { consistency } from './consistency'
 import { densitometer, reading } from './densitometer'
+import { changeLevel, lookAtNext, openLevel } from './level'
 import { adapt, complete, draftState, newRule } from './albums'
 import { yearbook } from './yearbook'
 import { exposures, parse, recordState, rows, text } from './frameLog'
@@ -403,6 +404,40 @@ export function mock(q: URLSearchParams): Transport {
             notice(t('studio.contactSheetDone', name))
           }, 40)
         }
+        return
+      }
+      case 'autoLevel': {
+        if (c.action === 'photo' && s.selectedAssetIDs.length < 2) {
+          const now = a?.adjustments.straightenDegrees ?? 0
+          if (Math.abs(now - 1.4) < 0.1) notice(t('studio.levelAlready'))
+          else {
+            edit(() => ({ straightenDegrees: 1.4 }), current)
+            notice(t('studio.levelByPicture', degrees(1.4 - now)))
+          }
+          break
+        }
+        clearInterval(printing)
+        if (c.action === 'apply' && s.autoLevel) {
+          const turns = new Map(s.autoLevel.frames.flatMap((f) => (f.isIncluded ? [[f.id, f.current + f.turn!]] : [])))
+          s.autoLevel = undefined
+          for (const [id, straightenDegrees] of turns) edit(() => ({ straightenDegrees }), new Set([id]))
+          notice(t('studio.levelled', turns.size))
+          break
+        }
+        if (c.action === 'photo' || c.action === 'open') {
+          const roll = s.rolls.find((r) => (c.rollID ? r.id === c.rollID : r.assets.some((x) => x.id === s.selectedAssetID)))
+          const photos = c.action === 'photo'
+            ? s.rolls.flatMap((r) => r.assets).filter((x) => s.selectedAssetIDs.includes(x.id))
+            : roll?.assets.filter((x) => !x.trashedAt) ?? []
+          if (!photos.length) return
+          patch({ autoLevel: openLevel(photos, roll?.name ?? '') })
+        } else patch({ autoLevel: s.autoLevel && changeLevel(s.autoLevel, c) })
+        if (state.autoLevel?.frames.some((f) => f.status === 'waiting'))
+          printing = window.setInterval(() => {
+            const next = state.autoLevel && lookAtNext(state.autoLevel)
+            if (next) patch({ autoLevel: next })
+            else clearInterval(printing)
+          }, 30)
         return
       }
       case 'webAlbum': {

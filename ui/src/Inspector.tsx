@@ -1096,6 +1096,7 @@ function Frame({ a }: Photo) {
           <Action data-feature="preview.hud.rotate-right" icon={<ArrowRotateClockwise20Regular />} />
           <Action data-feature="preview.hud.flip" icon={<FlipHorizontal20Regular />} />
           <Action data-feature="preview.compare" icon={<DarkTheme20Regular />} />
+          <Action data-feature="inspector.frame.level" />
           <Action data-feature="inspector.frame.line" active={tool === 'straightenLine'} />
         </div>
         <Slider

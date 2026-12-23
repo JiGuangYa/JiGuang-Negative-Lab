@@ -248,6 +248,32 @@ struct WebAlbumState: Codable {
     let file: String?
 }
 
+struct LevelLineState: Codable {
+    let x1: Double
+    let y1: Double
+    let x2: Double
+    let y2: Double
+}
+
+struct LevelFrameState: Codable {
+    let id: UUID
+    let status: LevelStatus
+    /// From how the photo is now.
+    let turn: Double?
+    /// The turn the photo already has.
+    let current: Double
+    let reference: LevelReference?
+    let isIncluded: Bool
+    let lines: [LevelLineState]
+}
+
+struct AutoLevelState: Codable {
+    let title: String
+    let leftOut: Int
+    let reference: LevelReference
+    let frames: [LevelFrameState]
+}
+
 struct RecipeValue: Codable {
     let title: [StudioPhrase]
     let value: [StudioPhrase]
@@ -398,6 +424,7 @@ struct StudioState: Codable {
     let recipe: RecipeState?
     let consistency: ConsistencyState?
     let densitometer: DensitometerState?
+    let autoLevel: AutoLevelState?
     let frameLog: FrameLogState?
     let record: RecordState?
     let lightbox: LightboxState?
@@ -439,7 +466,7 @@ enum CommandName: String, Codable {
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
-    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer
+    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel
     case explain
 }
 
@@ -552,6 +579,18 @@ struct WebAlbumCommand: Codable {
     let recipe: WebAlbumRecipe?
     let title: String?
     let note: String?
+}
+
+enum AutoLevelAction: String, Codable {
+    case photo, open, reference, include, all, apply, close
+}
+
+struct AutoLevelCommand: Codable {
+    let action: AutoLevelAction
+    let rollID: UUID?
+    let id: UUID?
+    let reference: LevelReference?
+    let value: Bool?
 }
 
 enum RecipeAction: String, Codable {

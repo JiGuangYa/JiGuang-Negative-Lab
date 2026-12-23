@@ -23,6 +23,7 @@ import { Split } from './Split'
 import { FrameSettings } from './ExportFrame'
 import { ContactSheet } from './ContactSheet'
 import { WebAlbum } from './WebAlbum'
+import { Level } from './Level'
 import { FrameLog } from './FrameLog'
 import { Album } from './Albums'
 import { Yearbook } from './Yearbook'
@@ -708,6 +709,8 @@ export function Sheets() {
       return <Album />
     case 'web':
       return <WebAlbum />
+    case 'level':
+      return <Level />
     case 'yearbook':
       return <Yearbook />
     case 'queue':

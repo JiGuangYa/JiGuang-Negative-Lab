@@ -129,6 +129,21 @@ extension StudioBridge {
             case .reveal: s.revealWebAlbum()
             case .close: s.endWebAlbum()
             }
+        case .autoLevel:
+            let c = try read(AutoLevelCommand.self)
+            switch c.action {
+            case .photo: try run(.autoLevel)
+            case .open: try run(.levelRoll, c.rollID.map(StudioCommand.Source.roll) ?? .menu)
+            case .reference:
+                guard let reference = c.reference else { throw StudioError.invalid }
+                s.setLevelReference(reference)
+            case .include:
+                guard let id = c.id else { throw StudioError.invalid }
+                s.includeLevelFrame(id, c.value == true)
+            case .all: s.includeAllLevelFrames(c.value == true)
+            case .apply: s.applyLevel()
+            case .close: s.endLevel()
+            }
         case .yearbook:
             let c = try read(YearbookCommand.self)
             switch c.action {

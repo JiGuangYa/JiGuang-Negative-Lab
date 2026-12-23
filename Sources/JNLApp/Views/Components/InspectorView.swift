@@ -860,6 +860,18 @@ struct InspectorView: View {
                         store.control(.straighten), value: adjustments.resolvedStraightenDegrees, store: store
                     )
                     Button {
+                        store.perform(.autoLevel)
+                    } label: {
+                        // jnl-feature: inspector.frame.level
+                        Image(systemName: "wand.and.sparkles")
+                            .frame(width: 24, height: 22)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    .disabled(!store.canPerform(.autoLevel))
+                    .help(store.title(for: .autoLevel) + "（⌘L）")
+                    .accessibilityLabel(store.title(for: .autoLevel))
+                    Button {
                         store.beginStraightenLine()
                     } label: {
                         Image(systemName: "level")

@@ -206,6 +206,8 @@ struct SidebarView: View {
             rollCommand(.convertRoll, roll)
             // jnl-feature: library.export
             rollCommand(.exportRoll, roll)
+            // jnl-feature: library.level
+            rollCommand(.levelRoll, roll)
             // jnl-feature: library.contact-sheet
             rollCommand(.contactSheet, roll)
             // jnl-feature: library.web-album

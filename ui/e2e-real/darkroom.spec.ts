@@ -173,6 +173,70 @@ test('the densitometer reads the negative, not the exposure slider', async () =>
   expect(library(root).assets[0].adjustments.exposure).toBe(1)
 })
 
+test('a tilted scan is found and straightened with its roll', async () => {
+  const root = sandbox(),
+    width = 900,
+    height = 600
+  // A horizon that drops by two degrees to the right, in a level frame.
+  const image = readFileSync(negative(root, width, height))
+  for (let row = 0; row < height; ++row)
+    for (let x = 0; x < width; ++x) {
+      const at = 54 + (row * width + x) * 3,
+        y = height - 1 - row
+      if (Math.min(x / width, 1 - x / width, y / height, 1 - y / height) < 0.05) continue
+      const below = y + 0.5 - (height / 2 + Math.tan((2 * Math.PI) / 180) * (x + 0.5 - width / 2)),
+        light = 0.12 + 0.5 * Math.min(1, Math.max(0, below + 0.5))
+      for (const [c, base] of [100, 160, 242].entries()) image[at + c] = base * light
+    }
+  const tilted = join(root, '02-tilted.bmp')
+  writeFileSync(tilted, image)
+  await run(root, [[join(root, '01-negative.bmp'), tilted]], async (page) => {
+    await convert(page)
+    await page.keyboard.press('Control+Shift+l')
+    const frames = feature(page, 'level.frame').getByRole('button'),
+      apply = feature(page, 'level.apply')
+    await expect(frames).toHaveCount(2)
+    await expect(feature(page, 'level.progress')).toHaveCount(0)
+    await expect(frames.nth(0)).toHaveAttribute('data-status', 'level')
+    await expect(frames.nth(1)).toHaveAttribute('data-status', 'tilted')
+    await expect(frames.nth(1)).toContainText('−2.0°')
+    await expect(frames.nth(1).locator('line').first()).toBeAttached()
+    await feature(page, 'level.reference').selectOption('frame')
+    await expect(frames.nth(1)).toHaveAttribute('data-status', 'level')
+    await feature(page, 'level.reference').selectOption('automatic')
+    await expect(apply).toHaveText(/1/)
+    await click(page, 'level.all')
+    await expect(apply).toBeDisabled()
+    await click(page, 'level.all')
+    await click(page, 'level.apply')
+    await expect(feature(page, 'level.show')).toHaveCount(0)
+
+    // The same look at a single photo has nothing left to do.
+    await page.keyboard.press('End')
+    await tab(page, 'frame')
+    await expect(number(page, 'inspector.frame.straighten')).toHaveValue(/^-2(\.0+)?$/)
+    await click(page, 'inspector.frame.level')
+    await expect(page.getByRole('status').filter({ hasText: 'already level' })).toBeVisible()
+    // Undo goes back to the photo that was in view as well.
+    await page.keyboard.press('Control+z')
+    await expect(status(page)).toContainText('01-negative')
+    await page.keyboard.press('End')
+    await expect(status(page)).toContainText('02-tilted')
+    await expect(number(page, 'inspector.frame.straighten')).toHaveValue(/^0(\.0+)?$/)
+    await page.keyboard.press('Control+l')
+    await expect(number(page, 'inspector.frame.straighten')).toHaveValue(/^-2(\.0+)?$/)
+
+    await feature(page, 'library.roll').click({ button: 'right' })
+    await click(page, 'library.level')
+    await expect(frames.nth(1)).toHaveAttribute('data-status', 'level')
+    await page.keyboard.press('Escape')
+  })
+  expect(library(root).assets.map((a: { adjustments: { straightenDegrees?: number } }) => a.adjustments.straightenDegrees)).toEqual([
+    undefined,
+    -2,
+  ])
+})
+
 test('gallery margins, contact sheets and recipe cards are real files', async () => {
   const root = sandbox()
   await run(root, [roll(root, [1, 0.8, 0.9])], async (page) => {

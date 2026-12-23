@@ -125,6 +125,15 @@ struct AppShellView: View {
                 .workspaceAlert(store, in: .sheet)
         }
         .sheet(isPresented: Binding(
+            get: { store.level != nil },
+            set: { if !$0 { store.endLevel() } }
+        )) {
+            LevelView()
+                .environment(store)
+                .environment(store.thumbnailCache)
+                .workspaceAlert(store, in: .sheet)
+        }
+        .sheet(isPresented: Binding(
             get: { store.frameLog != nil },
             set: { if !$0 { store.endFrameLog() } }
         )) {
@@ -439,7 +448,7 @@ extension View {
     func workspaceAlert(_ store: LibraryStore, in host: AlertHost) -> some View {
         var active: AlertHost {
             if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.recipe != nil || store.frameLog != nil
-                || store.albumDraft != nil || store.yearbook != nil || store.webAlbum != nil { return .sheet }
+                || store.albumDraft != nil || store.yearbook != nil || store.webAlbum != nil || store.level != nil { return .sheet }
             return store.lightbox == nil ? .window : .lightbox
         }
         return alert(

@@ -525,6 +525,15 @@ export interface DensitometerCommand {
   zone?: number
 }
 export type DensitometerAction = "toggle" | "add" | "move" | "remove" | "clear" | "zone"
+export interface AutoLevelCommand {
+  action: AutoLevelAction
+  rollID?: string
+  id?: string
+  reference?: LevelReference
+  value?: boolean
+}
+export type AutoLevelAction = "photo" | "open" | "reference" | "include" | "all" | "apply" | "close"
+export type LevelReference = "automatic" | "picture" | "frame"
 export interface ExplainCommand {
   action: string
 }
@@ -610,6 +619,7 @@ export interface StudioState {
   recipe?: RecipeState
   consistency?: ConsistencyState
   densitometer?: DensitometerState
+  autoLevel?: AutoLevelState
   frameLog?: FrameLogState
   record?: RecordState
   lightbox?: LightboxState
@@ -1082,6 +1092,28 @@ export interface DensitometerRange {
   zones: number
   density?: number
 }
+export interface AutoLevelState {
+  title: string
+  leftOut: number
+  reference: LevelReference
+  frames: LevelFrameState[]
+}
+export interface LevelFrameState {
+  id: string
+  status: LevelStatus
+  turn?: number
+  current: number
+  reference?: LevelReference
+  isIncluded: boolean
+  lines: LevelLineState[]
+}
+export type LevelStatus = "waiting" | "tilted" | "level" | "unknown"
+export interface LevelLineState {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+}
 export interface FrameLogState {
   rollID: string
   rows: FrameLogRow[]
@@ -1254,4 +1286,5 @@ export type StudioCommand =
   | ({ type: "webAlbum" } & WebAlbumCommand)
   | ({ type: "exportPlan" } & ExportPlanCommand)
   | ({ type: "densitometer" } & DensitometerCommand)
+  | ({ type: "autoLevel" } & AutoLevelCommand)
   | ({ type: "explain" } & ExplainCommand)

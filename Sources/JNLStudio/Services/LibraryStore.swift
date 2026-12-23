@@ -364,6 +364,11 @@ package final class LibraryStore {
         }
     }
     @ObservationIgnored var webAlbumTask: Task<Void, Never>?
+    /// See `LibraryStore+Level.swift`.
+    package internal(set) var level: LevelSession?
+    /// Width / height of the scans that were looked at.
+    @ObservationIgnored var levelAspects: [UUID: Double] = [:]
+    @ObservationIgnored var levelTask: Task<Void, Never>?
     /// See `LibraryStore+Recipes.swift`.
     package internal(set) var recipe: RecipeSession?
     @ObservationIgnored var recipePicture: ContactPicture?

@@ -343,6 +343,69 @@ struct DarkroomStoreTests {
         #expect(library.asset.adjustments.toneCurve == nil)
     }
 
+    @Test func aPhotoIsLevelledWithOneKeyAndOneUndo() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png"])
+        defer { library.close() }
+        let store = library.store
+        #expect(store.canPerform(.autoLevel))
+        await library.engine.tilt(-2.34, forFile: "A.png")
+        await store.levelSelection()?.value
+        #expect(library.asset.adjustments.straightenDegrees == 2.3)
+        #expect(store.asset(id: store.allAssets[1].id)?.adjustments.straightenDegrees == nil)
+        // Once level, a second look changes nothing.
+        await store.levelSelection()?.value
+        #expect(library.asset.adjustments.straightenDegrees == 2.3)
+        library.undo()
+        #expect(library.asset.adjustments.straightenDegrees == nil)
+
+        await library.engine.tilt(nil, forFile: "A.png")
+        await store.levelSelection()?.value
+        #expect(library.asset.adjustments.straightenDegrees == nil)
+        #expect(store.statusNotice.parts.first?.key == "studio.levelUnknown")
+    }
+
+    @Test func aRollIsLookedOverBeforeItIsLevelled() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png", "C.png", "D.png"]) { assets in
+            assets[3].adjustments.straightenDegrees = 0.5
+        }
+        defer { library.close() }
+        let store = library.store, ids = store.allAssets.map(\.id)
+        for (name, tilt) in [("A.png", 1.5), ("B.png", 0.0), ("C.png", nil), ("D.png", -3.0)] as [(String, Double?)] {
+            await library.engine.tilt(tilt, forFile: name)
+        }
+        store.perform(.levelRoll)
+        try await waitUntil { store.level?.pending == 0 }
+        let session = try #require(store.level)
+        #expect(session.frames.map(session.status) == [.tilted, .level, .unknown, .tilted])
+        // Work done by hand is not replaced unasked.
+        #expect(session.included.map(\.id) == [ids[0]])
+        #expect(session.frames.map(store.levelLines).map(\.isEmpty) == [false, false, true, false])
+        #expect(store.levelLabel(session.frames[0]) == "−1.5°")
+        #expect(library.asset.adjustments.straightenDegrees == nil)
+
+        store.includeAllLevelFrames(true)
+        #expect(store.level?.included.count == 2)
+        store.includeLevelFrame(ids[0], false)
+        store.includeLevelFrame(ids[1], true)
+        #expect(store.level?.included.map(\.id) == [ids[3]])
+        store.setLevelReference(.frame)
+        #expect(store.level?.count(.unknown) == 4 && store.level?.included.isEmpty == true)
+        store.setLevelReference(.automatic)
+        store.includeLevelFrame(ids[0], true)
+        store.applyLevel()
+        #expect(store.level == nil)
+        #expect(store.allAssets.map(\.adjustments.straightenDegrees) == [-1.5, nil, nil, 3])
+        library.undo()
+        #expect(store.allAssets.map(\.adjustments.straightenDegrees) == [nil, nil, nil, 0.5])
+
+        // Several selected photos are looked over as well; closing changes nothing.
+        store.perform(.selectAll)
+        store.perform(.autoLevel)
+        #expect(store.level?.frames.count == 4)
+        store.endLevel()
+        #expect(store.level == nil && store.allAssets[0].adjustments.straightenDegrees == nil)
+    }
+
     @Test func theDensitometerReadsThePhotoWithoutTouchingIt() async throws {
         let library = try await DarkroomLibrary(["A.png", "B.png"])
         defer { library.close() }

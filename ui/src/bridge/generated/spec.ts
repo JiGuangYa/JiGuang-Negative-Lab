@@ -434,6 +434,14 @@ export const commands = [
     "title": "command.flip"
   },
   {
+    "id": "autoLevel",
+    "title": "command.autoLevel"
+  },
+  {
+    "id": "levelRoll",
+    "title": "command.levelRoll"
+  },
+  {
     "id": "level",
     "title": "command.level"
   },
@@ -2149,6 +2157,18 @@ export const shortcutSpecs = [
     "id": "level",
     "key": "l",
     "modifiers": 5,
+    "scope": "menu"
+  },
+  {
+    "id": "autoLevel",
+    "key": "l",
+    "modifiers": 1,
+    "scope": "menu"
+  },
+  {
+    "id": "levelRoll",
+    "key": "l",
+    "modifiers": 3,
     "scope": "menu"
   },
   {

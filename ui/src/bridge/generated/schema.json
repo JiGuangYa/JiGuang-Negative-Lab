@@ -2244,6 +2244,47 @@
         "zone"
       ]
     },
+    "AutoLevelCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/AutoLevelAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "reference": {
+          "$ref": "#/$defs/LevelReference"
+        },
+        "value": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "AutoLevelAction": {
+      "enum": [
+        "photo",
+        "open",
+        "reference",
+        "include",
+        "all",
+        "apply",
+        "close"
+      ]
+    },
+    "LevelReference": {
+      "enum": [
+        "automatic",
+        "picture",
+        "frame"
+      ]
+    },
     "ExplainCommand": {
       "type": "object",
       "properties": {
@@ -3431,6 +3472,33 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "autoLevel"
+            },
+            "action": {
+              "$ref": "#/$defs/AutoLevelAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "reference": {
+              "$ref": "#/$defs/LevelReference"
+            },
+            "value": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "explain"
             },
             "action": {
@@ -3766,6 +3834,9 @@
         },
         "densitometer": {
           "$ref": "#/$defs/DensitometerState"
+        },
+        "autoLevel": {
+          "$ref": "#/$defs/AutoLevelState"
         },
         "frameLog": {
           "$ref": "#/$defs/FrameLogState"
@@ -5631,6 +5702,99 @@
       },
       "required": [
         "zones"
+      ]
+    },
+    "AutoLevelState": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "leftOut": {
+          "type": "integer"
+        },
+        "reference": {
+          "$ref": "#/$defs/LevelReference"
+        },
+        "frames": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LevelFrameState"
+          }
+        }
+      },
+      "required": [
+        "title",
+        "leftOut",
+        "reference",
+        "frames"
+      ]
+    },
+    "LevelFrameState": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/LevelStatus"
+        },
+        "turn": {
+          "type": "number"
+        },
+        "current": {
+          "type": "number"
+        },
+        "reference": {
+          "$ref": "#/$defs/LevelReference"
+        },
+        "isIncluded": {
+          "type": "boolean"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LevelLineState"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "status",
+        "current",
+        "isIncluded",
+        "lines"
+      ]
+    },
+    "LevelStatus": {
+      "enum": [
+        "waiting",
+        "tilted",
+        "level",
+        "unknown"
+      ]
+    },
+    "LevelLineState": {
+      "type": "object",
+      "properties": {
+        "x1": {
+          "type": "number"
+        },
+        "y1": {
+          "type": "number"
+        },
+        "x2": {
+          "type": "number"
+        },
+        "y2": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x1",
+        "y1",
+        "x2",
+        "y2"
       ]
     },
     "FrameLogState": {

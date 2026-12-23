@@ -89,6 +89,17 @@ public struct ScanMap: Hashable, Sendable {
         self.rgba = rgba
     }
 
+    /// Density of every pixel, the top row first. Where the scan holds nothing
+    /// it is as dark as a scan can be.
+    var density: [Float] {
+        var result = [Float](repeating: 0, count: width * height)
+        for i in 0..<result.count {
+            let light = 0.25 * rgba[i * 4] + 0.5 * rgba[i * 4 + 1] + 0.25 * rgba[i * 4 + 2]
+            result[i] = -log10(light > 0.0002 ? min(light, 4) : 0.0002)
+        }
+        return result
+    }
+
     /// The light at a point of the frame, whose origin is at the bottom left.
     public func light(at point: NormalizedPoint) -> RGBValue? {
         guard (0...1).contains(point.x), (0...1).contains(point.y) else { return nil }

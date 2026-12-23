@@ -10,6 +10,21 @@ package let pasteOptions: [(String, AdjustmentSyncGroups)] = [
 ]
 
 extension StudioBridge {
+    private func autoLevelState() -> AutoLevelState? {
+        guard let session = store.level else { return nil }
+        return AutoLevelState(
+            title: session.title, leftOut: session.leftOut, reference: session.reference,
+            frames: session.frames.map { frame in
+                let reading = session.reading(frame)
+                return LevelFrameState(
+                    id: frame.id, status: session.status(frame), turn: reading.map { $0.degrees - frame.current },
+                    current: frame.current, reference: reading?.reference, isIncluded: session.isIncluded(frame),
+                    lines: store.levelLines(frame).map { .init(x1: $0.start.x, y1: $0.start.y, x2: $0.end.x, y2: $0.end.y) }
+                )
+            }
+        )
+    }
+
     private func recipeState() -> RecipeState? {
         guard let session = store.recipe else { return nil }
         let shared = store.sharedRecipe
@@ -142,6 +157,7 @@ extension StudioBridge {
                 spots: s.densitometerSpots.map { .init(id: $0.id, x: $0.point.x, y: $0.point.y, reading: $0.reading) },
                 range: s.densitometerRange, base: s.densitometerBase?.origin
             ),
+            autoLevel: autoLevelState(),
             frameLog: s.frameLog.map {
                 .init(rollID: $0.rollID, rows: s.frameLogRows, numbering: $0.numbering, notice: $0.notice?.parts, isWarning: $0.isWarning)
             },

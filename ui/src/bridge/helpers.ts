@@ -100,3 +100,16 @@ export function filename(
   )
   return (stem || component(fields.name) || 'JNL') + suffix + '.' + (recipe.format === 'jpeg' ? 'jpg' : 'tif')
 }
+/** Size of the largest upright picture of the same shape within one that was
+ * turned, as `StraightenGeometry.cropScale` has it. */
+export function cropScale(aspect: number, degrees: number) {
+  const angle = (degrees * Math.PI) / 180,
+    cos = Math.abs(Math.cos(angle)),
+    sin = Math.abs(Math.sin(angle))
+  return Math.min(1, 1 / (cos + sin / aspect), 1 / (aspect * sin + cos))
+}
+/** A turn as it is read out. */
+export const degrees = (value: number) => {
+  const tenths = Math.round(Math.abs(value) * 10)
+  return (tenths ? (value < 0 ? '−' : '+') : '') + (tenths / 10).toFixed(1) + '°'
+}

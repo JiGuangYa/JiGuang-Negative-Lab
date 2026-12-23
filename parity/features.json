@@ -5583,5 +5583,103 @@
       "Tests/JNLStudioTests/DarkroomStoreTests.swift",
       "ui/e2e/densitometer.spec.ts"
     ]
+  },
+  {
+    "id": "library.level",
+    "area": "library",
+    "titleZh": "整卷自动扶正",
+    "titleEn": "Auto-straighten roll",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#library.level",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/level.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.frame.level",
+    "area": "inspector.frame",
+    "titleZh": "自动扶正",
+    "titleEn": "Auto-straighten",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Frame",
+    "tests": [
+      "Tests/JNLCoreTests/AutoLevelTests.swift",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/level.spec.ts"
+    ]
+  },
+  {
+    "id": "level.show",
+    "area": "level",
+    "titleZh": "自动扶正面板",
+    "titleEn": "Auto-straighten panel",
+    "mac": "Sources/JNLApp/Views/LevelView.swift#LevelView",
+    "windows": "ui/src/Level.tsx#Level",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/level.spec.ts"
+    ]
+  },
+  {
+    "id": "level.reference",
+    "area": "level",
+    "titleZh": "扶正参考",
+    "titleEn": "Straighten by",
+    "mac": "Sources/JNLApp/Views/LevelView.swift#LevelView",
+    "windows": "ui/src/Level.tsx#Level",
+    "tests": [
+      "Tests/JNLCoreTests/AutoLevelTests.swift",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/level.spec.ts"
+    ]
+  },
+  {
+    "id": "level.frame",
+    "area": "level",
+    "titleZh": "逐格预览与选择",
+    "titleEn": "Preview and choose frames",
+    "mac": "Sources/JNLApp/Views/LevelView.swift#LevelCard",
+    "windows": "ui/src/Level.tsx#Frame",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/level.spec.ts"
+    ]
+  },
+  {
+    "id": "level.progress",
+    "area": "level",
+    "titleZh": "查看进度",
+    "titleEn": "Progress",
+    "mac": "Sources/JNLApp/Views/LevelView.swift#LevelView",
+    "windows": "ui/src/Level.tsx#Level",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/level.spec.ts"
+    ]
+  },
+  {
+    "id": "level.all",
+    "area": "level",
+    "titleZh": "全选或全不选",
+    "titleEn": "Select all or none",
+    "mac": "Sources/JNLApp/Views/LevelView.swift#LevelView",
+    "windows": "ui/src/Level.tsx#Level",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/level.spec.ts"
+    ]
+  },
+  {
+    "id": "level.apply",
+    "area": "level",
+    "titleZh": "扶正所选画格",
+    "titleEn": "Straighten chosen frames",
+    "mac": "Sources/JNLApp/Views/LevelView.swift#LevelView",
+    "windows": "ui/src/Level.tsx#Level",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/level.spec.ts"
+    ]
   }
 ]
