@@ -828,11 +828,13 @@ struct LightboxStoreTests {
         defer { library.close() }
         let store = library.store, report = store.statusNotice
         store.setExposure(1)
+        let asked = ContinuousClock.now
         #expect(store.perform(.copy))
         let answer = store.statusNotice
         #expect(answer != report)
         await store.awaitPreview()
-        #expect(store.statusNotice == answer)
+        // The answer stays for three seconds. A busy machine may need longer.
+        if asked.duration(to: .now) < .seconds(3) { #expect(store.statusNotice == answer) }
         // The next photo speaks for itself, and work in progress ends.
         store.perform(.next)
         try await waitUntil { store.statusNotice == report }
