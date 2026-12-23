@@ -242,6 +242,8 @@ test('exposure notes are read, filled, written to a table and exported', async (
     await feature(page, 'export.template').fill('{frame}-{shot}')
     // Two versions at once: the settings of the panel and a plan made of them.
     await feature(page, 'export.size').selectOption('1080')
+    await feature(page, 'export.sharpening').selectOption('screen')
+    await feature(page, 'export.sharpening.strength').selectOption('high')
     await click(page, 'export.plan.save')
     const answer = page.locator('dialog:not([data-feature="export.setup"])').getByRole('textbox')
     await expect(answer).toHaveValue('JPEG 1080 px')

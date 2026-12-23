@@ -16,7 +16,7 @@ import { B, Check, Menu, Slider, Pick, Sheet, Tabs, Badge, below, type Position 
 import { t } from './i18n'
 import { displayPath } from './design/paths'
 import { sheet, command, useUI, get, ui, confirmAction, current } from './store'
-import { standard, groups, recipe, sizes, ranges, formats, spaces, depths, tokens } from './bridge/generated/spec'
+import { standard, groups, recipe, sizes, ranges, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths } from './bridge/generated/spec'
 import { execute, allCommands, can, keyTitle, shortcuts, lightboxKeys, pick, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
 import { Split } from './Split'
@@ -43,6 +43,7 @@ const summarize = (d: ExportRecipe) =>
     t('bitDepth', d.bitDepth),
     t(d.colorSpace),
     d.maxLongEdge ? t('pixels', d.maxLongEdge) : t('full'),
+    ...(d.sharpening ? [t('sharpen.summary', t('sharpen.' + d.sharpening.target))] : []),
     ...(d.frame ? [t('frameShape.' + d.frame.shape) + ' ' + t('matte.' + d.frame.matte)] : []),
   ].join(' · ')
 /** Saved settings that are written along with the ones below. */
@@ -179,6 +180,26 @@ function Recipe({ settings = false }: { settings?: boolean }) {
           format={(v) => (v === '0' ? t('full') : t('pixels', v))}
           change={(v) => update({ maxLongEdge: +v || undefined })}
         />
+        <Pick
+          data-feature="export.sharpening"
+          title={t('sharpen.hint')}
+          value={d.sharpening?.target ?? 'off'}
+          options={['off', ...sharpeningTargets]}
+          format={(v) => t('sharpen.' + v)}
+          change={(v) => {
+            const target = sharpeningTargets.find((k) => k === v)
+            update({ sharpening: target && { target, strength: d.sharpening?.strength ?? 'standard' } })
+          }}
+        />
+        {d.sharpening && (
+          <Pick
+            data-feature="export.sharpening.strength"
+            value={d.sharpening.strength}
+            options={sharpeningStrengths}
+            format={(v) => t('sharpen.' + v)}
+            change={(strength) => update({ sharpening: { ...d.sharpening!, strength } })}
+          />
+        )}
       </div>
       {d.format === 'jpeg' && (
         <Slider

@@ -73,7 +73,9 @@ extension ImagePipeline {
                 result = try drawPreview(output, from: draw)
             }
         case .export(let recipe):
-            let resized = resizedForExport(frame.image, recipe: recipe, captionLines: request.frameLines.count)
+            let resized = try sharpened(
+                resizedForExport(frame.image, recipe: recipe, captionLines: request.frameLines.count),
+                for: recipe.sharpening)
             let output = recipe.frame.map {
                 onSheet(resized, frame: $0, caption: request.frameLines, longEdge: recipe.maxLongEdge)
             } ?? resized

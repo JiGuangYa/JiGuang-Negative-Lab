@@ -168,6 +168,8 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await expect(feature(page, 'export.plan.apply')).toBeVisible()
   await use('export.plan.update')
   await page.locator('[data-feature="export.plan.select"] input').first().uncheck()
+  await page.locator('[data-feature="export.sharpening"]').selectOption('screen')
+  await expect(feature(page, 'export.sharpening.strength')).toBeVisible()
   await use('export.frame')
   await expect(feature(page, 'export.frame.preview').locator('canvas')).toBeVisible()
   await use('export.frame')

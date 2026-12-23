@@ -1661,3 +1661,14 @@
 "studio.deletePlanHint" = "已经导出的文件不受影响。";
 "studio.queuedFiles" = "已加入导出队列：%@ 个文件";
 "windows.studio.delete" = "删除";
+"windows.export.sharpening" = "输出锐化";
+"windows.export.sharpening.strength" = "锐化强度";
+"windows.sharpen.off" = "关闭";
+"windows.sharpen.screen" = "屏幕";
+"windows.sharpen.glossy" = "光面相纸";
+"windows.sharpen.matte" = "绒面相纸";
+"windows.sharpen.low" = "轻";
+"windows.sharpen.standard" = "标准";
+"windows.sharpen.high" = "强";
+"windows.sharpen.hint" = "缩小后找回边缘清晰度，不放大颗粒";
+"windows.sharpen.summary" = "%@锐化";

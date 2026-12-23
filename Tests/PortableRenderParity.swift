@@ -218,6 +218,14 @@ struct PortableParity {
             if scenario.name == "sweep-density-edge" {
                 targets.append(
                     ("Lanczos", .export(ExportRecipe(format: .tiff, bitDepth: .sixteen, maxLongEdge: 320))))
+                for (target, strength, edge) in [
+                    (SharpeningTarget.screen, SharpeningStrength.standard, 320 as Int?),
+                    (.glossy, .low, nil), (.matte, .high, 640)
+                ] {
+                    targets.append(("sharpen \(target.rawValue)", .export(ExportRecipe(
+                        format: .tiff, bitDepth: .sixteen, maxLongEdge: edge,
+                        sharpening: ExportSharpening(target: target, strength: strength)))))
+                }
             }
             if scenario.name == "sweep-density-edge" {
                 request.text = BoxCaption()

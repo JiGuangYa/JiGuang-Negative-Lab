@@ -46,6 +46,8 @@ private func generate() throws {
         "quality": Dictionary(uniqueKeysWithValues: PreviewQuality.allCases.map { ($0.rawValue, Int($0.maxDimension)) }),
         "stocks": options.filmStocks.map(\.name), "formats": options.formats.map(\.rawValue),
         "depths": options.bitDepths.map(\.rawValue), "spaces": options.colorSpaces.map(\.rawValue),
+        "sharpeningTargets": options.sharpeningTargets.map(\.rawValue),
+        "sharpeningStrengths": options.sharpeningStrengths.map(\.rawValue),
         "shapes": options.frameShapes.map(\.rawValue), "mattes": options.frameMattes.map(\.rawValue),
         "captions": options.frameCaptions.map(\.rawValue),
         "contactLayouts": options.contactSheetLayouts.map(\.rawValue), "contactSizes": options.contactSheetSizes.map(\.rawValue),

@@ -228,6 +228,46 @@ func testAnalysis() -> FilmAnalysis {
         }
     }
 
+    @Test func sharpenedExportReadsAcrossBands() throws {
+        var r = RenderRequest(source: try testScan(320, 180), adjustments: .neutral, analysis: testAnalysis())
+        for edge in [nil, 256] as [Int?] {
+            func file(_ sharpening: ExportSharpening?, rows: Int) throws -> Data {
+                r.target = .export(.init(format: .tiff, bitDepth: .sixteen, maxLongEdge: edge, sharpening: sharpening))
+                var data = Data()
+                try Renderer.streamExport(r, tileRows: rows) { _, tile in data.append(tile.data) }
+                return data
+            }
+            let whole = try file(ExportSharpening(target: .matte), rows: 200)
+            #expect(try file(ExportSharpening(target: .matte), rows: 3) == whole)
+            #expect(try file(nil, rows: 200) != whole)
+        }
+    }
+
+    @Test func sharpeningLiftsEdgesButNotGrain() throws {
+        let width = 40, height = 12
+        func contrast(_ low: Float, _ high: Float, _ settings: ExportSharpening) throws -> (Float, Float, Float) {
+            let rows = (0..<width * height).map { index -> Pixel in
+                let value = index % width < width / 2 ? low : high
+                return Pixel(value, value, value, 1)
+            }
+            let output = try Sharpener(settings).band(rows, top: 0, width: width, height: height, first: 0, count: height)
+            let line = output[(5 * width)..<(6 * width)].map(\.x)
+            return (line[width / 2 - 1], line[width / 2], line[2])
+        }
+        for target in SharpeningTarget.allCases {
+            let settings = ExportSharpening(target: target)
+            let (dark, bright, flat) = try contrast(0.2, 0.5, settings)
+            #expect(dark < 0.19 && bright > 0.51)
+            #expect(abs(flat - 0.2) < 1e-5)
+            let strong = try contrast(0.2, 0.5, ExportSharpening(target: target, strength: .high))
+            #expect(strong.1 > bright && strong.1 < 0.75)
+            // One part in two hundred: the size of film grain, not of an edge.
+            let grain = try contrast(0.300, 0.303, settings)
+            #expect(grain.1 - grain.0 < 0.0034)
+            #expect(abs(settings.weights.reduce(0, +) - 1) < 1e-12)
+        }
+    }
+
     @Test func missingStepAndCancellation() async throws {
         var r = RenderRequest(source: try testScan(), adjustments: .neutral, analysis: testAnalysis())
         r.adjustments.colorLookID = UUID()

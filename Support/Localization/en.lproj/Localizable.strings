@@ -1661,3 +1661,14 @@
 "studio.deletePlanHint" = "Files that were already exported stay as they are.";
 "studio.queuedFiles" = "Added %@ files to the export queue";
 "windows.studio.delete" = "Delete";
+"windows.export.sharpening" = "Output sharpening";
+"windows.export.sharpening.strength" = "Sharpening strength";
+"windows.sharpen.off" = "Off";
+"windows.sharpen.screen" = "Screen";
+"windows.sharpen.glossy" = "Glossy paper";
+"windows.sharpen.matte" = "Matte paper";
+"windows.sharpen.low" = "Low";
+"windows.sharpen.standard" = "Standard";
+"windows.sharpen.high" = "High";
+"windows.sharpen.hint" = "Restores edges after scaling without boosting grain";
+"windows.sharpen.summary" = "Sharpened for %@";

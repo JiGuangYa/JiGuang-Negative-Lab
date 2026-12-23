@@ -1009,7 +1009,9 @@ actor ImagePipeline: StudioSourceReader {
         )
         if let step = rendered.missingStep { throw ImagePipelineError.missingRenderStep(step) }
         let colorSpace = outputColorSpace(for: recipe.colorSpace)
-        let resized = resizedForExport(rendered.image, recipe: recipe, captionLines: caption.count)
+        let resized = try sharpened(
+            resizedForExport(rendered.image, recipe: recipe, captionLines: caption.count), for: recipe.sharpening
+        )
         let output = recipe.frame.map { onSheet(resized, frame: $0, caption: caption, longEdge: recipe.maxLongEdge) }
             ?? resized
 
@@ -1110,6 +1112,25 @@ actor ImagePipeline: StudioSourceReader {
         let width = max(1, (extent.width * scale).rounded())
         let height = max(1, (extent.height * scale).rounded())
         return scaled.cropped(to: CGRect(x: 0, y: 0, width: width, height: height))
+    }
+
+    /// Output sharpening, as `Sharpener` does it on Windows.
+    private func sharpened(_ image: CIImage, for settings: ExportSharpening?) throws -> CIImage {
+        guard let settings else { return image }
+        let kernels = PipelineKernels.shared
+        let extent = image.extent
+        guard let luma = kernels.outputLuma?.apply(extent: extent, arguments: [image]) else {
+            throw ImagePipelineError.missingRenderStep("输出锐化")
+        }
+        let weights = CIVector(values: settings.weights.map { CGFloat($0) }, count: settings.weights.count)
+        // Clamp first, so the picture's edge is not compared with nothing.
+        let blurred = ["CIConvolution9Horizontal", "CIConvolution9Vertical"].reduce(luma.clampedToExtent()) {
+            $0.applyingFilter($1, parameters: [kCIInputWeightsKey: weights, kCIInputBiasKey: 0])
+        }
+        guard let output = kernels.outputSharpen?.apply(extent: extent, arguments: [
+            image, luma, blurred, settings.amount, ExportSharpening.grain, ExportSharpening.limit
+        ]) else { throw ImagePipelineError.missingRenderStep("输出锐化") }
+        return output
     }
 
     /// The picture on its gallery sheet. The layout is shared with Windows.
@@ -2538,6 +2559,8 @@ struct PipelineKernels: Sendable {
     let flatField: CIColorKernel?
     let healBackground: CIColorKernel?
     let healReplace: CIColorKernel?
+    let outputLuma: CIColorKernel?
+    let outputSharpen: CIColorKernel?
 
     /// Functions that failed to load; empty in a healthy build.
     let unavailableFunctions: [String]
@@ -2569,6 +2592,8 @@ struct PipelineKernels: Sendable {
         flatField = kernel("jnlFlatField")
         healBackground = kernel("jnlHealBackground")
         healReplace = kernel("jnlHealReplace")
+        outputLuma = kernel("jnlOutputLuma")
+        outputSharpen = kernel("jnlOutputSharpen")
         unavailableFunctions = unavailable
     }
 }

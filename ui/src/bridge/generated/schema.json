@@ -1341,6 +1341,9 @@
         },
         "frame": {
           "$ref": "#/$defs/ExportFrame"
+        },
+        "sharpening": {
+          "$ref": "#/$defs/ExportSharpening"
         }
       },
       "required": [
@@ -1419,6 +1422,35 @@
         "exposure",
         "date",
         "number"
+      ]
+    },
+    "ExportSharpening": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/SharpeningTarget"
+        },
+        "strength": {
+          "$ref": "#/$defs/SharpeningStrength"
+        }
+      },
+      "required": [
+        "target",
+        "strength"
+      ]
+    },
+    "SharpeningTarget": {
+      "enum": [
+        "screen",
+        "glossy",
+        "matte"
+      ]
+    },
+    "SharpeningStrength": {
+      "enum": [
+        "low",
+        "standard",
+        "high"
       ]
     },
     "QueueCommand": {

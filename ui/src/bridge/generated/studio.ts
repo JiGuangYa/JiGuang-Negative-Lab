@@ -334,6 +334,7 @@ export interface ExportRecipe {
   embedsMetadata?: boolean
   filenameTemplate?: string
   frame?: ExportFrame
+  sharpening?: ExportSharpening
 }
 export type ExportFileFormat = "jpeg" | "tiff"
 export type ExportBitDepth = 8 | 16
@@ -347,6 +348,12 @@ export interface ExportFrame {
 export type FrameMatte = "white" | "warmWhite" | "charcoal"
 export type FrameShape = "border" | "portrait" | "square" | "instant"
 export type FrameCaptionField = "stock" | "camera" | "lens" | "exposure" | "date" | "number"
+export interface ExportSharpening {
+  target: SharpeningTarget
+  strength: SharpeningStrength
+}
+export type SharpeningTarget = "screen" | "glossy" | "matte"
+export type SharpeningStrength = "low" | "standard" | "high"
 export interface QueueCommand {
   action: QueueAction
   id?: string

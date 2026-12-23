@@ -103,12 +103,15 @@ struct ExportRecipeTests {
         let legacy = Data(#"{"format":"tiff","bitDepth":16,"colorSpace":"displayP3","jpegQuality":1,"filenameSuffix":"-JNL"}"#.utf8)
         let decoded = try JSONDecoder().decode(ExportRecipe.self, from: legacy)
         #expect(decoded.embedsMetadata == nil && decoded.resolvedEmbedsMetadata)
-        #expect(decoded.filenameTemplate == nil)
+        #expect(decoded.filenameTemplate == nil && decoded.sharpening == nil)
 
         // Quick presets change the encoding but keep naming and privacy choices.
         let custom = ExportRecipe(maxLongEdge: 2048, embedsMetadata: false, filenameTemplate: "{roll}-{seq}")
         let archival = custom.adoptingEncoding(of: .archivalTIFF)
         #expect(archival.format == .tiff && archival.bitDepth == .sixteen && archival.maxLongEdge == nil)
         #expect(archival.filenameTemplate == "{roll}-{seq}" && !archival.resolvedEmbedsMetadata)
+        let sharp = ExportRecipe(sharpening: .init(target: .glossy, strength: .low))
+        #expect(sharp.adoptingEncoding(of: .archivalTIFF).sharpening == sharp.sharpening)
+        #expect(try JSONDecoder().decode(ExportRecipe.self, from: JSONEncoder().encode(sharp)) == sharp)
     }
 }

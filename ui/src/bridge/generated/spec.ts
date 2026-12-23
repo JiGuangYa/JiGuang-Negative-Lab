@@ -1808,6 +1808,16 @@ export const shapes = [
   "square",
   "instant"
 ] as const
+export const sharpeningStrengths = [
+  "low",
+  "standard",
+  "high"
+] as const
+export const sharpeningTargets = [
+  "screen",
+  "glossy",
+  "matte"
+] as const
 export const sheet: ExportFrame = {
   "caption": [
     "stock",

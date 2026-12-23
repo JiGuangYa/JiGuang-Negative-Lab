@@ -79,6 +79,10 @@ struct ExportSetupView: View {
                         }
                     }
 
+                    // jnl-feature: export.sharpening
+                    // jnl-feature: export.sharpening.strength
+                    ExportSharpeningPickers(sharpening: $store.exportRecipe.sharpening)
+
                     TextField("文件名后缀", text: $store.exportRecipe.filenameSuffix)
                         .accessibilityHint("添加在原文件名和扩展名之间")
 
@@ -187,6 +191,40 @@ struct ExportSetupView: View {
             Spacer()
         }
         .padding(18)
+    }
+}
+
+/// Where the file will be looked at, and how much sharpening it gets for that.
+struct ExportSharpeningPickers: View {
+    @Binding var sharpening: ExportSharpening?
+
+    var body: some View {
+        Picker(selection: Binding(
+            get: { sharpening?.target },
+            set: { target in
+                sharpening = target.map { ExportSharpening(target: $0, strength: sharpening?.strength ?? .standard) }
+            }
+        )) {
+            Text(L10n.catalogueTitle("windows.sharpen.off", fallback: "关闭")).tag(SharpeningTarget?.none)
+            ForEach(StudioOptions.sharpeningTargets) { target in
+                Text(L10n.catalogueTitle("windows.sharpen." + target.rawValue, fallback: target.title))
+                    .tag(SharpeningTarget?.some(target))
+            }
+        } label: {
+            Text(L10n.catalogueTitle("windows.export.sharpening", fallback: "输出锐化"))
+            Text(L10n.catalogueTitle("windows.sharpen.hint", fallback: "缩小后找回边缘清晰度，不放大颗粒"))
+        }
+        if let current = sharpening {
+            Picker(L10n.catalogueTitle("windows.export.sharpening.strength", fallback: "锐化强度"), selection: Binding(
+                get: { current.strength },
+                set: { sharpening?.strength = $0 }
+            )) {
+                ForEach(StudioOptions.sharpeningStrengths) { strength in
+                    Text(L10n.catalogueTitle("windows.sharpen." + strength.rawValue, fallback: strength.title)).tag(strength)
+                }
+            }
+            .pickerStyle(.segmented)
+        }
     }
 }
 

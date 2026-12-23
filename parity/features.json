@@ -5412,5 +5412,29 @@
     "tests": [
       "ui/e2e/plans.spec.ts"
     ]
+  },
+  {
+    "id": "export.sharpening",
+    "area": "export",
+    "titleZh": "输出锐化",
+    "titleEn": "Output sharpening",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSharpeningPickers",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "ui/e2e/plans.spec.ts",
+      "Tests/JNLRenderTests/RenderingTests.swift"
+    ]
+  },
+  {
+    "id": "export.sharpening.strength",
+    "area": "export",
+    "titleZh": "锐化强度",
+    "titleEn": "Sharpening strength",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSharpeningPickers",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "ui/e2e/plans.spec.ts",
+      "Tests/JNLRenderTests/RenderingTests.swift"
+    ]
   }
 ]

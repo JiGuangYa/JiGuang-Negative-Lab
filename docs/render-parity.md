@@ -269,6 +269,13 @@ Windows UI on target hardware, including decoding and presentation.
 | sweep-density-edge | TIFF8 adobeRGB1998 | 480×320 | 0.0196 | 0.5744 | — | pass |
 | sweep-density-edge | TIFF16 adobeRGB1998 | 480×320 | 0.0145 | 0.0791 | — | pass |
 | sweep-density-edge | Lanczos | 320×213 | 0.0217 | 0.0663 | — | pass |
+| sweep-density-edge | sharpen screen | 320×213 | 0.0309 | 0.0863 | — | pass |
+| sweep-density-edge | sharpen glossy | 480×320 | 0.0154 | 0.0713 | — | pass |
+| sweep-density-edge | sharpen matte | 480×320 | 0.0167 | 0.0823 | — | pass |
+| sweep-density-edge | sheet border | 531×397 | 0.0138 | 0.4689 | — | pass |
+| sweep-density-edge | sheet portrait | 512×640 | 0.0104 | 0.0782 | — | pass |
+| sweep-density-edge | sheet square | 500×500 | 0.0167 | 0.5338 | — | pass |
+| sweep-density-edge | sheet instant | 420×344 | 0.0154 | 0.0980 | — | pass |
 | sweep-density-charcoal-edge | preview | 480×320 | 0.0168 | 0.5220 | 0.1587 | pass |
 | sweep-density-charcoal-edge | preview thumb | 240×160 | 0.1193 | 0.7831 | — | pass |
 | sweep-density-charcoal-edge | detail | 279×164 | 0.0195 | 0.4332 | — | pass |

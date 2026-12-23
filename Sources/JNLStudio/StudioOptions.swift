@@ -10,6 +10,8 @@ package enum StudioOptions {
     package static let colorSpaces = ExportColorSpace.allCases
     package static let longEdges = ExportRecipe.longEdgePresets
     package static let namingTokens = ExportFilenameTemplate.tokens
+    package static let sharpeningTargets = SharpeningTarget.allCases
+    package static let sharpeningStrengths = SharpeningStrength.allCases
     package static let frameShapes = FrameShape.allCases
     package static let frameMattes = FrameMatte.allCases
     package static let frameCaptions = FrameCaptionField.allCases
@@ -163,7 +165,28 @@ package extension ExportRecipe {
         let depth = format == .tiff ? " · \(bitDepth.rawValue)-bit" : ""
         let size = normalized.maxLongEdge.map { " · 长边 \($0) px" } ?? ""
         let sheet = frame.map { " · \($0.shape.title)\($0.matte.title)" } ?? ""
-        return "\(format.title)\(depth) · \(colorSpace.title)\(size)\(sheet)"
+        let sharp = sharpening.map { " · \($0.target.title)锐化" } ?? ""
+        return "\(format.title)\(depth) · \(colorSpace.title)\(size)\(sharp)\(sheet)"
+    }
+}
+
+package extension SharpeningTarget {
+    var title: String {
+        switch self {
+        case .screen: "屏幕"
+        case .glossy: "光面相纸"
+        case .matte: "绒面相纸"
+        }
+    }
+}
+
+package extension SharpeningStrength {
+    var title: String {
+        switch self {
+        case .low: "轻"
+        case .standard: "标准"
+        case .high: "强"
+        }
     }
 }
 

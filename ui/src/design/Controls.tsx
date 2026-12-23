@@ -147,6 +147,7 @@ export function Pick<T extends string>(
     label?: string
     compact?: boolean
     disabled?: boolean
+    title?: string
   },
 ) {
   const label = p.label ?? t(p['data-feature']!)
@@ -178,7 +179,7 @@ export function Pick<T extends string>(
   return p.compact ? (
     select
   ) : (
-    <label className="row">
+    <label className="row" title={p.title}>
       <span className="grow">{label}</span>
       {select}
     </label>
