@@ -3,7 +3,7 @@ import { render, fireEvent, cleanup, act } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { readableAccent } from '../src/design/accent'
 import { Slider } from '../src/design/Controls'
-import { connect, createStore, currentRoll, fail, get, ui } from '../src/store'
+import { connect, createStore, currentRoll, fail, get, revise, ui } from '../src/store'
 import { Inspector } from '../src/Inspector'
 import { shortcut } from '../src/commands'
 import { t, translate, studioText } from '../src/i18n'
@@ -374,4 +374,21 @@ it('bounds scrolling without shared buffers and releases late URL metadata', asy
     expect(draw).toHaveBeenCalledOnce()
     expect(report).not.toHaveBeenCalled()
   } finally { vi.unstubAllGlobals() }
+})
+
+it('keeps two quick edits of one structure apart', async () => {
+  const client = new Client(mock(new URLSearchParams()), vi.fn())
+  connect(client)
+  const state = await client.invoke('studio.state', {})
+  ui({ state, assets: new Map(state.rolls.flatMap((r) => r.assets.map((a) => [a.id, a]))) })
+  const mono = { isEnabled: true, filter: 'none', filterStrength: 1, toning: 'sepia', toningStrength: 0.5, paperWarmth: 0 } as const
+  // No state has arrived in between, so the photo on screen is still in colour.
+  revise('monochrome', () => mono)
+  revise('monochrome', (v) => ({ ...v!, toningStrength: 0.8 }))
+  revise('monochrome', (v) => ({ ...v!, paperWarmth: -0.3 }))
+  await vi.waitFor(() =>
+    expect(get().assets.get(state.selectedAssetID!)?.adjustments.monochrome).toEqual({
+      ...mono, toningStrength: 0.8, paperWarmth: -0.3,
+    }),
+  )
 })

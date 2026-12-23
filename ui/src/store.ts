@@ -109,6 +109,7 @@ export function receive(state: StudioState, delta?: StateDelta) {
   const prev = get()
   if (state.revision <= prev.state.revision && state !== prev.state) return
   const patch: Partial<UI> = { state }
+  sent.forEach((entry, key) => entry.settled && sent.delete(key))
   if (state.updateFailure) state.updateFailure = localizedMessage(state.updateFailure)
   for (const job of state.exportJobs) {
     if (job.failureMessage) job.failureMessage = localizedMessage(job.failureMessage)
@@ -303,14 +304,37 @@ export function tool(mode: SpatialEditingMode, tab?: Tab) {
     ...(tab && active !== 'none' ? { tab, inspector: true } : {}),
   })
 }
-export function adjust(values: Partial<FilmAsset['adjustments']>, group?: string) {
+type Adjustments = FilmAsset['adjustments']
+// Values sent for the focused photo that no state has shown yet.
+let sentFor: string | undefined
+const sent = new Map<keyof Adjustments, { value: unknown; settled?: boolean }>()
+export function adjust(values: Partial<Adjustments>, group?: string) {
   const id = get().state.selectedAssetID
-  if (id)
-    void command({
-      type: 'adjust',
-      id,
-      values,
-      clear: (Object.keys(values) as (keyof typeof values)[]).filter((key) => values[key] === undefined),
-      group,
-    })
+  if (!id) return
+  if (sentFor !== id) sent.clear()
+  sentFor = id
+  const entries = (Object.keys(values) as (keyof Adjustments)[]).map((key) => {
+    const entry: { value: unknown; settled?: boolean } = { value: values[key] }
+    sent.set(key, entry)
+    return entry
+  })
+  void command({
+    type: 'adjust',
+    id,
+    values,
+    clear: (Object.keys(values) as (keyof typeof values)[]).filter((key) => values[key] === undefined),
+    group,
+  }).then(() => entries.forEach((entry) => (entry.settled = true)))
+}
+/** Changes one part of a structure. Two quick edits of different parts must
+ *  not undo each other, so this builds on what was sent, not on what is shown. */
+export function revise<K extends keyof Adjustments>(
+  key: K,
+  change: (value: Adjustments[K]) => Adjustments[K],
+  group?: string,
+) {
+  const s = get(),
+    entry = sentFor === s.state.selectedAssetID ? sent.get(key) : undefined
+  const value = entry ? (entry.value as Adjustments[K]) : current(s)?.adjustments[key]
+  adjust({ [key]: change(value as Adjustments[K]) }, group)
 }

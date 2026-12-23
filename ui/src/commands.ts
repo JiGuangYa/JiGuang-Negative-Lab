@@ -6,7 +6,7 @@ import {
   sheet,
   confirmAction,
   studioPrompt,
-  adjust,
+  adjust, revise,
   current,
   currentRoll,
   tool,
@@ -721,7 +721,7 @@ export function execute(name: string, keyboard = false) {
           exposureModel: 'linearV1',
         },
       }
-      adjust({ localAdjustments: [...items, mask] })
+      revise('localAdjustments', (all) => [...(all ?? []), mask])
       return ui({
         tool: 'radialMask',
         mask: mask.id,

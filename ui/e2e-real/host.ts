@@ -212,6 +212,7 @@ export async function run(
       await delay(200)
     }
   } catch (e) {
+    await page?.screenshot({ path: join(root, 'failure.png'), timeout: 5000 }).catch(() => undefined)
     console.error({
       root,
       log,

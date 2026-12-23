@@ -35,7 +35,7 @@ import {
 } from '@fluentui/react-icons'
 import { displayPath } from './design/paths'
 import { language, presetText, t } from './i18n'
-import { ui, useUI, adjust, command, studioPrompt, current, currentRoll, get, type Tab } from './store'
+import { ui, useUI, adjust, revise, command, studioPrompt, current, currentRoll, get, type Tab } from './store'
 import { Action } from './Action'
 import { execute, can, keyTitle, mark, pick, rollAction } from './commands'
 import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge, Menu, below, type Position } from './design/Controls'
@@ -354,7 +354,7 @@ function Develop({ a }: Photo) {
                 <B
                   data-feature="inspector.develop.auto"
                   onClick={() =>
-                    adjust({ densityCalibration: { ...cal, filmBase: undefined, maximumDensity: undefined } })
+                    revise('densityCalibration', (v) => ({ ...v, filmBase: undefined, maximumDensity: undefined }))
                   }
                 />
               </div>
@@ -371,16 +371,14 @@ function Develop({ a }: Photo) {
                   value={(cal.crosstalkStrength ?? 1) * 100}
                   range={[0, 100, 1]}
                   reset={100}
-                  change={(v, g) => adjust({ densityCalibration: { ...cal, crosstalkStrength: v / 100 } }, g)}
+                  change={(v, g) => revise('densityCalibration', (c) => ({ ...c, crosstalkStrength: v / 100 }), g)}
                 />
                 <div className="wrap">
                   <B data-feature="inspector.develop.apply" onClick={() => command({ type: 'syncChart' })} />
                   <B
                     data-feature="inspector.develop.clear"
                     onClick={() =>
-                      adjust({
-                        densityCalibration: { filmBase: cal.filmBase, maximumDensity: cal.maximumDensity },
-                      })
+                      revise('densityCalibration', (v) => ({ filmBase: v?.filmBase, maximumDensity: v?.maximumDensity }))
                     }
                   />
                 </div>
@@ -579,13 +577,14 @@ function Color({ a }: Photo) {
     looks = useUI((s) => s.state.colorLooks),
     [range, setRange] = useState<keyof ThreeWayColorGrading>('shadows')
   const zero = { amount: 0, hueDegrees: 0 },
-    grading = d.colorGrading ?? { shadows: zero, midtones: zero, highlights: zero }
+    neutral = { shadows: zero, midtones: zero, highlights: zero },
+    grading = d.colorGrading ?? neutral
   function wheel(name: keyof ThreeWayColorGrading) {
     return {
       value: grading[name],
       active: range === name,
       select: () => setRange(name),
-      change: (v: typeof zero, g?: string) => adjust({ colorGrading: { ...grading, [name]: v } }, g),
+      change: (v: typeof zero, g?: string) => revise('colorGrading', (all) => ({ ...(all ?? neutral), [name]: v }), g),
     }
   }
   const look = looks.find((l) => l.id === d.colorLookID)
@@ -682,7 +681,7 @@ const colour: MonochromeSettings = {
 function Monochrome({ a }: Photo) {
   const mono = a.adjustments.monochrome ?? colour
   const set = (values: Partial<MonochromeSettings>, g?: string) =>
-    adjust({ monochrome: { ...mono, ...values } }, g)
+    revise('monochrome', (v) => ({ ...(v ?? colour), ...values }), g)
   return (
     <Group title="monochrome">
       <Check
@@ -744,8 +743,8 @@ function Local({ a }: Photo) {
     maskID = useUI((s) => s.mask),
     m = masks.find((m) => m.id === maskID) ?? masks[0],
     mode = useUI((s) => s.tool)
-  function update(values: Partial<RadialLocalAdjustment>, g?: string) {
-    adjust({ localAdjustments: masks.map((item) => (item === m ? { ...m, ...values } : item)) }, g)
+  function update(change: (item: RadialLocalAdjustment) => Partial<RadialLocalAdjustment>, g?: string) {
+    revise('localAdjustments', (all) => all?.map((item) => (item.id === m.id ? { ...item, ...change(item) } : item)), g)
   }
   function geometry(key: 'x' | 'y' | 'radiusX' | 'radiusY' | 'feather') {
     const center = key === 'x' || key === 'y',
@@ -756,7 +755,7 @@ function Local({ a }: Photo) {
       range: radius ? ranges.localRadius : ranges.amount,
       change: (v: number, g?: string) =>
         update(
-          { mask: { ...m.mask, ...(center ? { center: { ...m.mask.center, [key]: v } } : { [key]: v }) } },
+          ({ mask }) => ({ mask: { ...mask, ...(center ? { center: { ...mask.center, [key]: v } } : { [key]: v }) } }),
           g,
         ),
     }
@@ -765,7 +764,7 @@ function Local({ a }: Photo) {
     return {
       value: m.tone[key],
       range: key === 'exposure' && m.tone.exposureModel === 'linearV1' ? ranges.localEV : ranges.highlights,
-      change: (v: number, g?: string) => update({ tone: { ...m.tone, [key]: v } }, g),
+      change: (v: number, g?: string) => update(({ tone }) => ({ tone: { ...tone, [key]: v } }), g),
     }
   }
   return (
@@ -797,7 +796,7 @@ function Local({ a }: Photo) {
               data-feature="inspector.local.wb"
               value={w.strength}
               reset={1}
-              change={(strength, g) => adjust({ neutralWhiteBalance: { ...w, strength } }, g)}
+              change={(strength, g) => revise('neutralWhiteBalance', (v) => ({ ...(v ?? w), strength }), g)}
             />
             <B
               data-feature="inspector.local.clear"
@@ -822,13 +821,13 @@ function Local({ a }: Photo) {
               <Check
                 data-feature="inspector.local.enable"
                 value={m.isEnabled}
-                change={(isEnabled) => update({ isEnabled })}
+                change={(isEnabled) => update(() => ({ isEnabled }))}
               />
               <B
                 data-feature="inspector.local.delete"
                 icon={<Delete20Regular />}
                 onClick={() => {
-                  adjust({ localAdjustments: masks.filter((item) => item !== m) })
+                  revise('localAdjustments', (all) => all?.filter((item) => item.id !== m.id))
                   ui({ mask: undefined, tool: masks.length > 1 ? 'radialMask' : 'none' })
                 }}
               />
@@ -845,7 +844,7 @@ function Local({ a }: Photo) {
                 data-feature="inspector.local.reset"
                 icon={<ArrowCounterclockwise20Regular />}
                 onClick={() =>
-                  update({
+                  update(() => ({
                     tone: {
                       exposure: 0,
                       contrast: 0,
@@ -854,7 +853,7 @@ function Local({ a }: Photo) {
                       saturation: 0,
                       exposureModel: 'linearV1',
                     },
-                  })
+                  }))
                 }
               />
             </div>
