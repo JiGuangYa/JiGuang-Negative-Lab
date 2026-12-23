@@ -491,6 +491,13 @@ export interface WebAlbumRecipe {
 export type WebAlbumStyle = "dark" | "light" | "system"
 export type WebAlbumPackaging = "folder" | "file"
 export type WebAlbumCaption = "number" | "exposure" | "lens" | "place" | "date" | "note" | "filename"
+export interface ExportPlanCommand {
+  action: ExportPlanAction
+  id?: string
+  recipe?: ExportRecipe
+  value?: boolean
+}
+export type ExportPlanAction = "select" | "subfolders" | "save" | "update" | "rename" | "delete"
 export interface ExplainCommand {
   action: string
 }
@@ -555,6 +562,7 @@ export interface StudioState {
   adjustmentClipboard?: AdjustmentClipboard
   exportDraftIDs?: string[]
   exportRecipe: ExportRecipe
+  exportPlans: ExportPlans
   exportDestinationFolder: string
   exportJobs: JobSummary[]
   contactSheet?: ContactSheetState
@@ -902,6 +910,16 @@ export interface AdjustmentClipboard {
   sourceWasConverted: boolean
   sourceFilename: string
 }
+export interface ExportPlans {
+  plans: ExportPlan[]
+  selected: string[]
+  usesSubfolders: boolean
+}
+export interface ExportPlan {
+  id: string
+  name: string
+  recipe: ExportRecipe
+}
 export interface JobSummary {
   id: string
   asset: FilmAsset
@@ -1176,4 +1194,5 @@ export type StudioCommand =
   | ({ type: "album" } & AlbumCommand)
   | ({ type: "yearbook" } & YearbookCommand)
   | ({ type: "webAlbum" } & WebAlbumCommand)
+  | ({ type: "exportPlan" } & ExportPlanCommand)
   | ({ type: "explain" } & ExplainCommand)

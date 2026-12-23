@@ -33,7 +33,7 @@ import type { Transport, Receive } from '../bridge/client'
 import { simulatedLayout } from './strip'
 import { dragged } from './crop'
 import { presetText, studioText, t } from '../i18n'
-import { filename, frameNumber, prefix, spot } from '../bridge/helpers'
+import { filename, component, frameNumber, prefix, spot } from '../bridge/helpers'
 import { consistency } from './consistency'
 import { adapt, complete, draftState, newRule } from './albums'
 import { yearbook } from './yearbook'
@@ -1369,13 +1369,31 @@ export function mock(q: URLSearchParams): Transport {
         refresh = true
         break
       }
+      case 'exportPlan': {
+        const { plans, selected } = s.exportPlans
+        const save = (value: Partial<StudioState['exportPlans']>) => patch({ exportPlans: { ...s.exportPlans, ...value } })
+        const change = (value: Partial<(typeof plans)[0]>) => save({ plans: plans.map((p) => (p.id === c.id ? { ...p, ...value } : p)) })
+        if (c.action === 'select') return save({ selected: plans.map((p) => p.id).filter((x) => (x === c.id ? c.value : selected.includes(x))) })
+        if (c.action === 'subfolders') return save({ usesSubfolders: !!c.value })
+        if (c.action === 'update') return change({ recipe: c.recipe! })
+        if (c.action === 'rename') return change({ name: plans.find((p) => p.id === c.id)!.name + ' 2' })
+        if (c.action === 'delete') return save({ plans: plans.filter((p) => p.id !== c.id), selected: selected.filter((x) => x !== c.id) })
+        const { format, bitDepth, maxLongEdge } = c.recipe!
+        const name = [format.toUpperCase(), format === 'tiff' && bitDepth + '-bit', maxLongEdge && maxLongEdge + ' px'].filter(Boolean).join(' ')
+        return save({ plans: [...plans, { id: id(), name, recipe: c.recipe! }] })
+      }
       case 'export': {
         const jobs: ExportJob[] = [],
           used = new Set(s.exportJobs.map((j) => j.destinationURL))
-        for (const key of c.ids) {
+        const plans = s.exportPlans.plans.filter((p) => s.exportPlans.selected.includes(p.id))
+        const outputs = [
+          { recipe: c.recipe, folder: c.folder },
+          ...plans.map((p) => ({ recipe: p.recipe, folder: c.folder + (s.exportPlans.usesSubfolders ? '/' + component(p.name) : '') })),
+        ]
+        for (const [index, key] of c.ids.entries()) for (const { recipe, folder } of outputs) {
           const r = s.rolls.find((r) => r.assets.some((a) => a.id === key))!,
             asset = r.assets.find((a) => a.id === key)!
-          const base = c.folder + '/' + filename(asset, r, jobs.length + 1, c.recipe)
+          const base = folder + '/' + filename(asset, r, index + 1, recipe)
           let url = base,
             n = 2
           while (used.has(url)) url = base.replace(/(\.[^.]+)$/, '-' + n++ + '$1')
@@ -1383,7 +1401,7 @@ export function mock(q: URLSearchParams): Transport {
           jobs.push({
             id: id(),
             asset,
-            recipe: c.recipe,
+            recipe,
             destinationURL: url,
             metadata: {
               title: asset.filename,

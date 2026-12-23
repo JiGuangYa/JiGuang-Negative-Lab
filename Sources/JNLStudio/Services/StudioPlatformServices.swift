@@ -5,6 +5,7 @@ import Foundation
 package struct StudioPrompt {
     package enum Kind {
         case emptyTrash, renameRoll, removeRoll, deleteLook, savePreset, renamePreset, deletePreset
+        case saveExportPlan, renameExportPlan, deleteExportPlan
         case saveSnapshot, renameSnapshot, deleteAlbum
         case removeFlatField, replaceStrip, saveTemplate, deleteTemplate, quitWithoutSaving, quitReadOnly
     }

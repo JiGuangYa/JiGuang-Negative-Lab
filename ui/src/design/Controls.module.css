@@ -197,6 +197,14 @@
   position: relative;
   flex: none;
 }
+.check .lines {
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+}
+.lines small {
+  color: var(--dim);
+}
 .check span svg {
   position: absolute;
   inset: 2px;
@@ -210,6 +218,11 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+.menu:popover-open {
+  inset: auto;
+  margin: 0;
+  color: inherit;
 }
 .menu {
   position: fixed;

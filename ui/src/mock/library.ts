@@ -217,6 +217,14 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     canUndo: false,
     canRedo: false,
     exportRecipe: recipe,
+    exportPlans: {
+      plans: [
+        { id: 'E0000000-0000-4000-8000-000000000001', name: 'TIFF 16-bit', recipe: { ...recipe, format: 'tiff', bitDepth: 16, colorSpace: 'displayP3', jpegQuality: 1 } },
+        { id: 'E0000000-0000-4000-8000-000000000002', name: 'JPEG 2048 px', recipe: { ...recipe, maxLongEdge: 2048 } },
+      ],
+      selected: [],
+      usesSubfolders: true,
+    },
     contactSheetRecipe: contactSheet,
     webAlbumRecipe: webAlbum,
     lightboxSettings,

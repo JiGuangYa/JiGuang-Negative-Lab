@@ -100,6 +100,24 @@ extension StudioBridge {
             case .cancel: s.albumDraft = nil
             case .delete: try run(.deleteAlbum, c.id.map(StudioCommand.Source.album) ?? .menu)
             }
+        case .exportPlan:
+            let c = try read(ExportPlanCommand.self)
+            func plan() throws -> UUID {
+                guard let id = c.id, s.exportPlans.plans.contains(where: { $0.id == id }) else { throw StudioError.invalid }
+                return id
+            }
+            func recipe() throws -> ExportRecipe {
+                guard let recipe = c.recipe else { throw StudioError.invalid }
+                return recipe.normalized
+            }
+            switch c.action {
+            case .select: s.selectExportPlan(try plan(), c.value == true)
+            case .subfolders: s.exportPlans.usesSubfolders = c.value == true
+            case .save: s.saveExportPlanWithPrompt(try recipe())
+            case .update: s.updateExportPlan(try plan(), try recipe())
+            case .rename: s.renameExportPlanWithPrompt(try plan())
+            case .delete: s.deleteExportPlanWithConfirmation(try plan())
+            }
         case .webAlbum:
             let c = try read(WebAlbumCommand.self)
             if let recipe = c.recipe { s.webAlbumRecipe = recipe.normalized }

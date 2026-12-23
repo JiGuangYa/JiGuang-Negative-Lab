@@ -2088,6 +2088,36 @@
         "filename"
       ]
     },
+    "ExportPlanCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/ExportPlanAction"
+        },
+        "id": {
+          "type": "string"
+        },
+        "recipe": {
+          "$ref": "#/$defs/ExportRecipe"
+        },
+        "value": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "ExportPlanAction": {
+      "enum": [
+        "select",
+        "subfolders",
+        "save",
+        "update",
+        "rename",
+        "delete"
+      ]
+    },
     "ExplainCommand": {
       "type": "object",
       "properties": {
@@ -3224,6 +3254,30 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "exportPlan"
+            },
+            "action": {
+              "$ref": "#/$defs/ExportPlanAction"
+            },
+            "id": {
+              "type": "string"
+            },
+            "recipe": {
+              "$ref": "#/$defs/ExportRecipe"
+            },
+            "value": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "explain"
             },
             "action": {
@@ -3488,6 +3542,9 @@
         "exportRecipe": {
           "$ref": "#/$defs/ExportRecipe"
         },
+        "exportPlans": {
+          "$ref": "#/$defs/ExportPlans"
+        },
         "exportDestinationFolder": {
           "type": "string"
         },
@@ -3596,6 +3653,7 @@
         "canUndo",
         "canRedo",
         "exportRecipe",
+        "exportPlans",
         "exportDestinationFolder",
         "exportJobs",
         "contactSheetRecipe",
@@ -4843,6 +4901,50 @@
         "adjustments",
         "sourceWasConverted",
         "sourceFilename"
+      ]
+    },
+    "ExportPlans": {
+      "type": "object",
+      "properties": {
+        "plans": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExportPlan"
+          }
+        },
+        "selected": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "usesSubfolders": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "plans",
+        "selected",
+        "usesSubfolders"
+      ]
+    },
+    "ExportPlan": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "recipe": {
+          "$ref": "#/$defs/ExportRecipe"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "recipe"
       ]
     },
     "JobSummary": {

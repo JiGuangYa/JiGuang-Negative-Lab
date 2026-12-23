@@ -110,11 +110,21 @@ export function Check(
     box?: boolean
     disabled?: boolean
     title?: string
+    /** A second, quieter line. */
+    hint?: string
   },
 ) {
+  const label = p.label ?? t(p['data-feature']!)
   return (
     <label title={p.title} className={s.check} data-feature={p['data-feature']}>
-      {p.label ?? t(p['data-feature']!)}
+      {p.hint ? (
+        <span className={s.lines}>
+          <span className="cut">{label}</span>
+          <small className="cut">{p.hint}</small>
+        </span>
+      ) : (
+        label
+      )}
       <span>
         <input
           type="checkbox"
@@ -435,9 +445,12 @@ export function Menu({
   'data-feature': feature,
 }: Feature & { point: Position; children: ReactNode; close: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
+  // Everything outside an open dialog is inert and lies below it.
+  const dialog = point.trigger?.closest('dialog')
   useLayoutEffect(() => {
     const el = ref.current!,
       old = document.activeElement as HTMLElement
+    if (el.popover) el.showPopover()
     const place = () => {
       el.style.left = clamp(point.x, 6, innerWidth - el.offsetWidth - 6) + 'px'
       el.style.top = clamp(point.y, 6, innerHeight - el.offsetHeight - 6) + 'px'
@@ -463,6 +476,7 @@ export function Menu({
       role="group"
       aria-label={t('shell.menu')}
       data-feature={feature}
+      popover={dialog ? 'manual' : undefined}
       className={'acrylic ' + s.menu}
       ref={ref}
       onClick={(e) => {
@@ -492,7 +506,7 @@ export function Menu({
     >
       {children}
     </div>,
-    document.body,
+    dialog ?? document.body,
   )
 }
 export function Badge({ children }: { children: ReactNode }) {

@@ -318,6 +318,13 @@ package final class LibraryStore {
             }
         }
     }
+    /// See `LibraryStore+ExportPlans.swift`.
+    package var exportPlans: ExportPlans {
+        didSet {
+            guard oldValue != exportPlans else { return }
+            platform.defaults.set(try? JSONEncoder().encode(exportPlans), forKey: Self.exportPlansDefaultsKey)
+        }
+    }
     package var exportDestinationFolder: URL? {
         didSet {
             // QA/diagnostic overrides must never leak into saved preferences.
@@ -560,6 +567,7 @@ package final class LibraryStore {
         dustDetectionSensitivity = Self.storedDustSensitivity(platform.defaults)
         contactSheetRecipe = Self.storedContactSheetRecipe(platform.defaults)
         webAlbumRecipe = Self.storedWebAlbumRecipe(platform.defaults)
+        exportPlans = Self.storedExportPlans(platform.defaults)
         lightboxSettings = Self.storedLightboxSettings(platform.defaults)
         libraryWriter = LibraryWriter(url: storage.library)
         let defaults = platform.defaults

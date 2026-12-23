@@ -56,7 +56,7 @@ export function prefix(text: string, limit: number) {
   }
   return text
 }
-function component(text: string) {
+export function component(text: string) {
   const safe = text
     .replace(/[\\/:*?"<>|\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ')
     .replace(/ +/g, ' ')

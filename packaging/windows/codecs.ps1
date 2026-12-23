@@ -5,12 +5,21 @@ $PSNativeCommandUseErrorActionPreference = $true
 $root = (Resolve-Path "$PSScriptRoot/../..").Path
 $out = (New-Item -Force -ItemType Directory "$root/.build/windows/codecs").FullName
 $raw = "$root/Vendor/LibRaw/LibRaw-0.22.3.tar.gz"
-function Get-CodecSource($name, $url, $sha256) {
+# The checksum decides, not the server. A site that answers a build machine
+# with a web page is skipped for the next mirror.
+function Get-CodecSource($name, $urls, $sha256) {
     $file = "$out/$name.tar.gz"
     if (!(Test-Path $file)) {
-        curl.exe --fail --location --retry 3 $url -o "$file.part"
-        if ($LASTEXITCODE -or (Get-FileHash "$file.part").Hash -ne $sha256) { throw "Invalid download for $name" }
-        Move-Item "$file.part" $file
+        $PSNativeCommandUseErrorActionPreference = $false
+        foreach ($url in $urls) {
+            curl.exe --fail --location --retry 3 $url -o "$file.part"
+            if (!$LASTEXITCODE -and (Get-FileHash "$file.part").Hash -eq $sha256) {
+                Move-Item -Force "$file.part" $file
+                break
+            }
+            Write-Warning "Invalid download for $name from $url"
+        }
+        if (!(Test-Path $file)) { throw "Invalid download for $name" }
     }
     if ((Get-FileHash $file).Hash -ne $sha256) { throw "Unexpected $name source checksum" }
     tar.exe -xzf $file -C $out
@@ -20,8 +29,8 @@ if ((Get-FileHash $raw).Hash -ne '789f3c33466210a1a0907f747a97c715d21bbf4af712f2
     throw 'Unexpected LibRaw source checksum'
 }
 Get-CodecSource 'lcms2.18' 'https://codeload.github.com/mm2/Little-CMS/tar.gz/refs/tags/lcms2.18' '4f52a4459a93ac02b88e49b04dc0679e52fc92d36d3b722e5a1a44dbe8118236'
-Get-CodecSource 'jpegsrc.v9f' 'https://www.ijg.org/files/jpegsrc.v9f.tar.gz' '04705c110cb2469caa79fb71fba3d7bf834914706e9641a4589485c1f832565b'
-Get-CodecSource 'zlib-1.4' 'https://zlib.net/zlib-1.4.tar.gz' '02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584'
+Get-CodecSource 'jpegsrc.v9f' @('https://www.ijg.org/files/jpegsrc.v9f.tar.gz', 'https://deb.debian.org/debian/pool/main/libj/libjpeg9/libjpeg9_9f.orig.tar.gz') '04705c110cb2469caa79fb71fba3d7bf834914706e9641a4589485c1f832565b'
+Get-CodecSource 'zlib-1.4' @('https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.gz', 'https://zlib.net/fossils/zlib-1.4.tar.gz') '02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584'
 $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (!$vs) { throw 'Install the Visual Studio x64 C++ build tools' }
 Push-Location $out

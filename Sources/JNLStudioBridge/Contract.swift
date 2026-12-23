@@ -364,6 +364,7 @@ struct StudioState: Codable {
     let adjustmentClipboard: AdjustmentClipboard?
     let exportDraftIDs: [UUID]?
     let exportRecipe: ExportRecipe
+    let exportPlans: ExportPlans
     let exportDestinationFolder: String
     let exportJobs: [JobSummary]
     let contactSheet: ContactSheetState?
@@ -413,7 +414,7 @@ enum CommandName: String, Codable {
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
-    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum
+    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan
     case explain
 }
 
@@ -486,6 +487,17 @@ struct ContactSheetCommand: Codable {
     let action: ContactSheetAction
     let rollID: UUID?
     let recipe: ContactSheetRecipe?
+}
+
+enum ExportPlanAction: String, Codable {
+    case select, subfolders, save, update, rename, delete
+}
+
+struct ExportPlanCommand: Codable {
+    let action: ExportPlanAction
+    let id: UUID?
+    let recipe: ExportRecipe?
+    let value: Bool?
 }
 
 enum WebAlbumAction: String, Codable {

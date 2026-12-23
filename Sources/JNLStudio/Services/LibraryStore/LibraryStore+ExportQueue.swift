@@ -81,18 +81,24 @@ package extension LibraryStore {
             return
         }
 
+        let recipe = exportRecipe.normalized
+        // The settings of the panel first, then every plan that goes along.
+        let outputs = [(recipe: recipe, folder: folder)]
+            + exportPlans.active.map { (recipe: $0.recipe.normalized, folder: exportFolder(for: $0, in: folder)) }
         do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            for output in outputs {
+                try FileManager.default.createDirectory(at: output.folder, withIntermediateDirectories: true)
+            }
         } catch {
             alert = StudioMessage("studio.createFolder", "无法创建导出文件夹：%@", error.localizedDescription)
             return
         }
 
-        let recipe = exportRecipe.normalized
         exportRecipe = recipe
         var reserved = Set(exportJobs.map { $0.destinationURL.standardizedFileURL })
         let exportDate = Date.now
-        let jobs = exportDraftAssets.enumerated().map { offset, asset -> ExportJob in
+        // Photo by photo, so that each scan is decoded once.
+        let jobs = exportDraftAssets.enumerated().flatMap { offset, asset in outputs.map { recipe, folder -> ExportJob in
             let destination = uniqueExportDestinationURL(
                 folder: folder,
                 baseName: exportBaseName(for: asset, sequence: offset + 1, date: exportDate, recipe: recipe)
@@ -111,12 +117,13 @@ package extension LibraryStore {
             )
             job.failureMessage = job.missingColorLookWarning
             return job
-        }
+        } }
         exportJobs.append(contentsOf: jobs)
         exportDraftAssets = []
         isShowingExportSetup = false
         saveExportQueue()
-        statusNotice = StudioMessage("studio.queued", "已加入导出队列 %@ 张", jobs.count)
+        statusNotice = outputs.count == 1 ? StudioMessage("studio.queued", "已加入导出队列 %@ 张", jobs.count)
+            : StudioMessage("studio.queuedFiles", "已加入导出队列：%@ 个文件", jobs.count)
         startExportQueueIfNeeded()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             self?.isShowingExportQueue = true

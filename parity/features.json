@@ -5302,5 +5302,115 @@
       "Tests/JNLStudioTests/WebAlbumStoreTests.swift",
       "ui/e2e/webalbum.spec.ts"
     ]
+  },
+  {
+    "id": "export.plans",
+    "area": "export",
+    "titleZh": "同时按方案导出",
+    "titleEn": "Export with plans",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportPlanSection",
+    "windows": "ui/src/Sheets.tsx#Plans",
+    "tests": [
+      "Tests/JNLStudioTests/ExportPlanTests.swift",
+      "ui/e2e/plans.spec.ts",
+      "ui/e2e-real/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "export.plan.select",
+    "area": "export",
+    "titleZh": "选择导出方案",
+    "titleEn": "Choose an export plan",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportPlanSection",
+    "windows": "ui/src/Sheets.tsx#Plans",
+    "tests": [
+      "Tests/JNLStudioTests/ExportPlanTests.swift",
+      "ui/e2e/plans.spec.ts",
+      "ui/e2e-real/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "export.plan.apply",
+    "area": "export",
+    "titleZh": "载入方案设置",
+    "titleEn": "Load a plan",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportPlanSection",
+    "windows": "ui/src/Sheets.tsx#Plans",
+    "tests": [
+      "ui/e2e/plans.spec.ts"
+    ]
+  },
+  {
+    "id": "export.plan.update",
+    "area": "export",
+    "titleZh": "更新方案",
+    "titleEn": "Update a plan",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportPlanSection",
+    "windows": "ui/src/Sheets.tsx#Plans",
+    "tests": [
+      "Tests/JNLStudioTests/ExportPlanTests.swift",
+      "ui/e2e/plans.spec.ts"
+    ]
+  },
+  {
+    "id": "export.plan.rename",
+    "area": "export",
+    "titleZh": "重命名方案",
+    "titleEn": "Rename a plan",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportPlanSection",
+    "windows": "ui/src/Sheets.tsx#Plans",
+    "tests": [
+      "Tests/JNLStudioTests/ExportPlanTests.swift",
+      "ui/e2e/plans.spec.ts"
+    ]
+  },
+  {
+    "id": "export.plan.delete",
+    "area": "export",
+    "titleZh": "删除方案",
+    "titleEn": "Delete a plan",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportPlanSection",
+    "windows": "ui/src/Sheets.tsx#Plans",
+    "tests": [
+      "Tests/JNLStudioTests/ExportPlanTests.swift",
+      "ui/e2e/plans.spec.ts"
+    ]
+  },
+  {
+    "id": "export.plan.save",
+    "area": "export",
+    "titleZh": "存储导出方案",
+    "titleEn": "Save an export plan",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportPlanSection",
+    "windows": "ui/src/Sheets.tsx#Plans",
+    "tests": [
+      "Tests/JNLStudioTests/ExportPlanTests.swift",
+      "ui/e2e/plans.spec.ts",
+      "ui/e2e-real/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "export.plan.subfolders",
+    "area": "export",
+    "titleZh": "每个方案存入子文件夹",
+    "titleEn": "A subfolder for each plan",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportPlanSection",
+    "windows": "ui/src/Sheets.tsx#Plans",
+    "tests": [
+      "Tests/JNLStudioTests/ExportPlanTests.swift",
+      "ui/e2e/plans.spec.ts",
+      "ui/e2e-real/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "export.plan.menu",
+    "area": "export",
+    "titleZh": "方案选项",
+    "titleEn": "Plan options",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportPlanSection",
+    "windows": "ui/src/Sheets.tsx#Plans",
+    "tests": [
+      "ui/e2e/plans.spec.ts"
+    ]
   }
 ]
