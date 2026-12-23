@@ -100,6 +100,8 @@ package struct PixelRequest: Codable, Sendable {
     /// A page of the contact sheet being prepared. The asset is ignored.
     package let contactSheet: ContactSheetRecipe?
     package let page: Int?
+    /// A picture of the recipe panel, instead of the photo itself.
+    package let recipe: RecipePicture?
 }
 
 enum Appearance: String, Codable {
@@ -213,6 +215,35 @@ struct ContactSheetState: Codable {
     let files: [String]
 }
 
+struct RecipeValue: Codable {
+    let title: [StudioPhrase]
+    let value: [StudioPhrase]
+}
+
+struct RecipeState: Codable {
+    let mode: RecipeMode
+    let revision: Int
+    /// The photo on the card, or the one the recipe is tried on.
+    let assetID: UUID?
+    let name: String
+    let note: String
+    /// The film of the photo's roll.
+    let rollStock: String
+    let includesFilmStock: Bool
+    /// The film the recipe was made for.
+    let filmStock: String
+    let values: [RecipeValue]
+    let link: String?
+    let isRead: Bool
+    let failure: [StudioPhrase]?
+    let isBusy: Bool
+    let lacksColorLook: Bool
+    let isForAnotherFilm: Bool
+    let canApply: Bool
+    let file: String?
+    let preset: String?
+}
+
 struct StudioState: Codable {
     let bridgeVersion: Int
     let revision: Int
@@ -256,6 +287,7 @@ struct StudioState: Codable {
     let exportJobs: [JobSummary]
     let contactSheet: ContactSheetState?
     let contactSheetRecipe: ContactSheetRecipe
+    let recipe: RecipeState?
     let queuePaused: Bool
     let batch: BatchOperationState?
     let libraryFolderURL: URL
@@ -293,7 +325,7 @@ enum CommandName: String, Codable {
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
-    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet
+    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe
 }
 
 struct CommandHeader: Codable {
@@ -335,6 +367,19 @@ struct ContactSheetCommand: Codable {
     let action: ContactSheetAction
     let rollID: UUID?
     let recipe: ContactSheetRecipe?
+}
+
+enum RecipeAction: String, Codable {
+    case share, open, edit, read, choose, copied, save, reveal, apply, preset, close
+}
+
+struct RecipeCommand: Codable {
+    let action: RecipeAction
+    let name: String?
+    let note: String?
+    let includesFilmStock: Bool?
+    /// A pasted link, for `read`.
+    let text: String?
 }
 
 struct SelectCommand: Codable {

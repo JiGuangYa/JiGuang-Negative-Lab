@@ -374,6 +374,7 @@ package extension LibraryStore {
     func saveDevelopmentPreset(
         named rawName: String,
         adjustments: FilmAdjustments,
+        summary: String = "",
         now: Date = .now
     ) throws -> DevelopmentPreset? {
         guard canEditSideFile(.presets) else { return nil }
@@ -394,7 +395,7 @@ package extension LibraryStore {
             version: existing?.version ?? DevelopmentPreset.currentVersion,
             id: existing?.id ?? UUID(),
             name: name,
-            summary: "用户自定义显影参数",
+            summary: summary.isEmpty ? "用户自定义显影参数" : summary,
             adjustments: reusableAdjustments(from: adjustments),
             createdAt: existing?.createdAt ?? now,
             updatedAt: now
@@ -462,7 +463,7 @@ package extension LibraryStore {
         adjustments.reusablePresetAdjustments
     }
 
-    private func uniqueCustomPresetName(base: String, in presets: [DevelopmentPreset]) -> String {
+    internal func uniqueCustomPresetName(base: String, in presets: [DevelopmentPreset]) -> String {
         let existing = Set(presets.map { $0.name.lowercased() })
         guard existing.contains(base.lowercased()) else { return base }
         var suffix = 2

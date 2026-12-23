@@ -98,6 +98,8 @@ export async function run(
         savePreset: [[join(root, 'portable.jnlpreset.json')]],
         cube: [[join(root, 'proof.cube')]],
         saveSheet: [[join(root, 'sheet.pdf')]],
+        saveCard: [[join(root, 'recipe.jpg')]],
+        recipe: [[join(root, 'recipe.jpg')]],
         flat: [[join(root, existsSync(join(root, 'flat.tif')) ? 'flat.tif' : 'light.bmp')]],
         folder: [[join(root, 'exports')]],
       }),

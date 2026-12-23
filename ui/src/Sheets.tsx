@@ -20,6 +20,7 @@ import { date } from './Inspector'
 import { Split } from './Split'
 import { FrameSettings } from './ExportFrame'
 import { ContactSheet } from './ContactSheet'
+import { Recipes } from './Recipes'
 import { filename, appendToken } from './bridge/helpers'
 import type { ExportRecipe, Preferences } from './bridge/generated/studio'
 import s from './Sheets.module.css'
@@ -576,6 +577,8 @@ export function Sheets() {
       return <Recipe />
     case 'contact':
       return <ContactSheet />
+    case 'recipe':
+      return <Recipes />
     case 'queue':
       return <Queue />
     case 'settings':

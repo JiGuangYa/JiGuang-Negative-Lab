@@ -7,6 +7,10 @@ import JNLStudio
 
 private struct GradientDecoder: ScanDecoder {
     func decode(_ url: URL, orientation: RAWSourceOrientation?, maxDimension: Int?) throws -> DecodedScan {
+        if url.lastPathComponent == "card.jpg" {
+            let card = try PlainJPEG.decode(url)
+            return DecodedScan(card, metadata: .init(pixelWidth: card.width, pixelHeight: card.height))
+        }
         if url.lastPathComponent == "broken.tif" {
             throw StudioError(code: "decode", message: "broken.tif")
         }
@@ -31,6 +35,30 @@ private struct GradientDecoder: ScanDecoder {
     }
 }
 
+/// The headers of a JPEG around one plain byte per pixel, so a saved card can
+/// be decoded again without a codec.
+private enum PlainJPEG {
+    static func encode(_ width: Int, _ height: Int, _ rgba: Data, _ quality: Double) -> Data {
+        let size = [UInt8(height >> 8), UInt8(height & 255), UInt8(width >> 8), UInt8(width & 255)]
+        let source = [UInt8](rgba)
+        var file: [UInt8] = [0xff, 0xd8, 0xff, 0xc0, 0, 11, 8]
+        file += size
+        file += [1, 1, 0x11, 0, 0xff, 0xda, 0, 2]
+        for index in 0..<width * height { file.append(min(254, source[index * 4 + 1])) }
+        file += [0xff, 0xd9]
+        return Data(file)
+    }
+
+    static func decode(_ url: URL) throws -> LinearImage {
+        let bytes = [UInt8](try Data(contentsOf: url))
+        let frame = try #require(bytes.indices.first { bytes[$0] == 0xff && bytes[$0 + 1] == 0xc0 })
+        let height = Int(bytes[frame + 5]) << 8 | Int(bytes[frame + 6]), width = Int(bytes[frame + 7]) << 8 | Int(bytes[frame + 8])
+        return try LinearImage(width: width, height: height, pixels: bytes.dropLast(2).suffix(width * height).map {
+            SIMD4(repeating: $0 < 128 ? 0 : 1)
+        })
+    }
+}
+
 @MainActor
 final class Session {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -40,7 +68,7 @@ final class Session {
     lazy var platform = WebPlatform(environment: [:], root: root, defaults: UserDefaults(suiteName: root.lastPathComponent)!,
         choose: { _ in [] }, reveal: { _ in }, open: { _ in }, badge: { _ in }, attention: {})
     lazy var bridge = StudioBridge(platform: platform, version: "1.2.3.42",
-        makeEngine: { PortableEngine(decoder: GradientDecoder(), encoder: PortableTIFF()) },
+        makeEngine: { PortableEngine(decoder: GradientDecoder(), encoder: CompositeEncoder(jpeg: PlainJPEG.encode)) },
         post: { [weak self] data in self?.messages.append(try! JSONSerialization.jsonObject(with: data) as! [String: Any]) },
         pixels: { [weak self] p, frame in
             #expect(frame.data.count == frame.rowBytes * frame.height)
@@ -214,6 +242,62 @@ struct BridgeTests {
         #expect(try Data(contentsOf: file).count > 2480 * 3508 * 3)
         try await session.send("command", ["type": "contactSheet", "action": "close"])
         #expect(session.bridge.snapshot().contactSheet == nil && session.bridge.snapshot().contactSheetRecipe.layout == .medium)
+    }
+
+    @Test func recipesTravelAsLinksAndCards() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset {
+            $0.isConverted = true
+            $0.adjustments.exposure = 0.5
+        }
+        try await session.send("command", ["type": "recipe", "action": "share"])
+        try await session.send("command", ["type": "recipe", "action": "edit", "name": "清晨", "note": "逆光"])
+        let state = try #require(session.bridge.snapshot().recipe)
+        #expect(state.mode == .share && state.name == "清晨" && state.link?.hasPrefix("jnl-recipe:v1:") == true)
+        #expect(state.values.contains { $0.title.first?.key == "inspector.exposure" && $0.value.first?.arguments == ["+0.50"] })
+        func picture(_ name: String, revision: Int = 1) async throws -> [Int] {
+            let rpc = UUID()
+            try await session.send("preview", ["assetID": id.uuidString, "purpose": "recipe." + name, "revision": revision,
+                                               "maxDimension": 480, "original": false, "recipe": name], id: rpc)
+            for _ in 0..<800 where !session.messages.contains(where: { $0["id"] as? String == rpc.uuidString }) {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            return try #require(session.sizes["recipe." + name])
+        }
+        let card = try await picture("card")
+        #expect(card.max() == 480)
+        let file = session.root.appendingPathComponent("card.jpg")
+        var asked = [String]()
+        session.platform.choosePanel = { panel in
+            asked.append(panel.webPicker.kind)
+            return [file]
+        }
+        try await session.send("command", ["type": "recipe", "action": "save"])
+        for _ in 0..<2000 where store.recipe?.file == nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(session.bridge.snapshot().recipe?.file == file.path)
+        // As a chat delivers it: the comment is gone, the code is still there.
+        let bytes = try Data(contentsOf: file)
+        let marker = try #require(bytes.range(of: Data("jnl-recipe:".utf8)))
+        var stripped = bytes
+        stripped.replaceSubrange(marker, with: Data(repeating: 0x20, count: marker.count))
+        try stripped.write(to: file)
+        try await session.send("command", ["type": "recipe", "action": "close"])
+        #expect(session.bridge.snapshot().recipe == nil)
+
+        try await session.send("command", ["type": "recipe", "action": "open"])
+        try await session.send("command", ["type": "recipe", "action": "read", "text": "?"])
+        #expect(session.bridge.snapshot().recipe?.failure?.first?.key == "studio.recipeNotFound")
+        try await session.send("command", ["type": "recipe", "action": "choose"])
+        for _ in 0..<2000 where store.recipe?.isBusy != false { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(asked == ["saveCard", "recipe"])
+        #expect(session.bridge.snapshot().recipe?.name == "清晨" && session.bridge.snapshot().recipe?.isRead == true)
+        #expect(try await picture("before") == picture("after"))
+        try await session.send("command", ["type": "recipe", "action": "preset"])
+        try await session.send("command", ["type": "recipe", "action": "apply"])
+        #expect(session.bridge.snapshot().recipe == nil && store.customDevelopmentPresets.map(\.name) == ["清晨"])
     }
 
     @Test func noUpdaterDisablesChecks() async throws {

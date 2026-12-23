@@ -274,8 +274,8 @@ package extension LibraryStore {
 
     /// A name typed without its extension was not checked by the panel, so the
     /// completed one must not replace a file.
-    private static func withExtension(_ pathExtension: String, _ url: URL) -> URL {
-        guard url.pathExtension.lowercased() != pathExtension else { return url }
+    internal static func withExtension(_ pathExtension: String, _ url: URL, accepting others: [String] = []) -> URL {
+        guard !([pathExtension] + others).contains(url.pathExtension.lowercased()) else { return url }
         var candidate = url.appendingPathExtension(pathExtension)
         var number = 2
         while FileManager.default.fileExists(atPath: candidate.path) {

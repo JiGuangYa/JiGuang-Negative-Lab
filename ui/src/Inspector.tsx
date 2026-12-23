@@ -30,6 +30,8 @@ import {
   CheckmarkCircle20Filled,
   MoreHorizontal20Regular,
   CopyAdd20Regular,
+  QrCode20Regular,
+  ClipboardPaste20Regular,
 } from '@fluentui/react-icons'
 import { displayPath } from './design/paths'
 import { language, presetText, t } from './i18n'
@@ -426,6 +428,14 @@ function Develop({ a }: Photo) {
               <Action data-feature="preset.delete" icon={<Delete20Regular />} />
             </>
           )}
+        </div>
+        <div className="wrap">
+          <Action data-feature="recipe.share" icon={<QrCode20Regular />}>
+            {t('recipe.share')}
+          </Action>
+          <Action data-feature="recipe.open" icon={<ClipboardPaste20Regular />}>
+            {t('recipe.open')}
+          </Action>
         </div>
       </Group>
       <Versions a={a} />

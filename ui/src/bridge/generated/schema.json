@@ -1510,6 +1510,44 @@
         "filename"
       ]
     },
+    "RecipeCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/RecipeAction"
+        },
+        "name": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "includesFilmStock": {
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "RecipeAction": {
+      "enum": [
+        "share",
+        "open",
+        "edit",
+        "read",
+        "choose",
+        "copied",
+        "save",
+        "reveal",
+        "apply",
+        "preset",
+        "close"
+      ]
+    },
     "StudioCommand": {
       "oneOf": [
         {
@@ -2393,6 +2431,33 @@
             "type",
             "action"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "recipe"
+            },
+            "action": {
+              "$ref": "#/$defs/RecipeAction"
+            },
+            "name": {
+              "type": "string"
+            },
+            "note": {
+              "type": "string"
+            },
+            "includesFilmStock": {
+              "type": "boolean"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
         }
       ]
     },
@@ -2646,6 +2711,9 @@
         },
         "contactSheetRecipe": {
           "$ref": "#/$defs/ContactSheetRecipe"
+        },
+        "recipe": {
+          "$ref": "#/$defs/RecipeState"
         },
         "queuePaused": {
           "type": "boolean"
@@ -3923,6 +3991,137 @@
         "files"
       ]
     },
+    "RecipeState": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/RecipeMode"
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "assetID": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "rollStock": {
+          "type": "string"
+        },
+        "includesFilmStock": {
+          "type": "boolean"
+        },
+        "filmStock": {
+          "type": "string"
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeValue"
+          }
+        },
+        "link": {
+          "type": "string"
+        },
+        "isRead": {
+          "type": "boolean"
+        },
+        "failure": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
+        "isBusy": {
+          "type": "boolean"
+        },
+        "lacksColorLook": {
+          "type": "boolean"
+        },
+        "isForAnotherFilm": {
+          "type": "boolean"
+        },
+        "canApply": {
+          "type": "boolean"
+        },
+        "file": {
+          "type": "string"
+        },
+        "preset": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "mode",
+        "revision",
+        "name",
+        "note",
+        "rollStock",
+        "includesFilmStock",
+        "filmStock",
+        "values",
+        "isRead",
+        "isBusy",
+        "lacksColorLook",
+        "isForAnotherFilm",
+        "canApply"
+      ]
+    },
+    "RecipeMode": {
+      "enum": [
+        "share",
+        "open"
+      ]
+    },
+    "RecipeValue": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
+        "value": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        }
+      },
+      "required": [
+        "title",
+        "value"
+      ]
+    },
+    "StudioPhrase": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "arguments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "argumentKeys": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "key",
+        "arguments"
+      ]
+    },
     "BatchOperationState": {
       "type": "object",
       "properties": {
@@ -4016,6 +4215,9 @@
         },
         "page": {
           "type": "integer"
+        },
+        "recipe": {
+          "$ref": "#/$defs/RecipePicture"
         }
       },
       "required": [
@@ -4025,6 +4227,13 @@
         "revision",
         "maxDimension",
         "original"
+      ]
+    },
+    "RecipePicture": {
+      "enum": [
+        "card",
+        "before",
+        "after"
       ]
     },
     "Cancel": {
@@ -4151,30 +4360,6 @@
       },
       "required": [
         "message"
-      ]
-    },
-    "StudioPhrase": {
-      "type": "object",
-      "properties": {
-        "key": {
-          "type": "string"
-        },
-        "arguments": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "argumentKeys": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "key",
-        "arguments"
       ]
     },
     "Prompt": {

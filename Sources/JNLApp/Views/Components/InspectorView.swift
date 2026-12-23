@@ -1039,6 +1039,21 @@ struct InspectorView: View {
             .buttonStyle(.glass)
             .controlSize(.small)
 
+            HStack(spacing: 7) {
+                Button { store.perform(.shareRecipe) } label: {
+                    Label("分享配方", systemImage: "qrcode").frame(maxWidth: .infinity)
+                }
+                .disabled(!store.canPerform(.shareRecipe))
+                .help("把当前显影做成配方卡或链接")
+                Button { store.perform(.importRecipe) } label: {
+                    Label("导入配方", systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity)
+                }
+                .disabled(!store.canPerform(.importRecipe))
+                .help("预览并使用别人分享的配方")
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+
             Text(store.selectedAssetCount > 1
                  ? "应用后会更新所选 \(store.selectedAssetCount) 张；各自方向保持不变。"
                  : "预设不会改变照片的旋转和翻转。")

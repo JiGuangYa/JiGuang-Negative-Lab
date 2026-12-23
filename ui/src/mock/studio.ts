@@ -6,8 +6,10 @@ import type {
   ExportJob,
   FilmAdjustments,
   PixelRequest,
+  RecipeState,
 } from '../bridge/generated/studio'
 import { archiveLimits, contactGrid, snapshotLimits, defaults, frame, full, ratios, stocks } from '../bridge/generated/spec'
+import { link, read, values, type Recipe } from './recipe'
 import {
   makeLibrary,
   browse,
@@ -25,7 +27,7 @@ import {
 } from './library'
 import type { Transport, Receive } from '../bridge/client'
 import { simulatedLayout } from './strip'
-import { t } from '../i18n'
+import { presetText, studioText, t } from '../i18n'
 import { filename, prefix, spot } from '../bridge/helpers'
 
 type Snapshot = Pick<
@@ -87,6 +89,11 @@ function shareFraming(rolls: FilmRoll[], before: FilmRoll[]) {
     return assets === r.assets ? r : { ...r, assets }
   })
 }
+/** The film edge belongs to the photo, not to the recipe. */
+const applied = (d: FilmAdjustments, look: FilmAdjustments): FilmAdjustments => ({
+  ...paste(d, look), preserveSprockets: d.preserveSprockets, borderTone: d.borderTone,
+  colorLookID: undefined, gamma: d.gamma, saturation: look.saturation,
+})
 /** One version of every selected photo. */
 const one = (s: StudioState, selected: Set<string>) => {
   const seen = new Set<string>(),
@@ -103,6 +110,7 @@ export function mock(q: URLSearchParams): Transport {
   const rendering = new Set<string>()
   let contactPhotos: string[] = []
   let printing = 0
+  let opened: Recipe | undefined
   let anchor = state.selectedAssetID,
     group: string | undefined,
     worker: Worker | undefined
@@ -312,6 +320,74 @@ export function mock(q: URLSearchParams): Transport {
           }, 40)
         }
         return
+      }
+      case 'recipe': {
+        const session = s.recipe
+        const roll = s.rolls.find((r) => r.assets.some((x) => x.id === s.selectedAssetID))
+        const show = (values: Partial<RecipeState>) =>
+          patch({ recipe: { ...session!, revision: session!.revision + 1, file: undefined, preset: undefined, ...values } })
+        const share = (name: string, note: string, includesFilmStock: boolean): Partial<RecipeState> => {
+          const recipe: Recipe = {
+            name, note, filmStock: includesFilmStock ? roll!.filmStock : '',
+            look: s.colorLooks.find((l) => l.id === a!.adjustments.colorLookID)?.name.concat('.cube') ?? '',
+            adjustments: a!.adjustments,
+          }
+          return { name, note, includesFilmStock, filmStock: recipe.filmStock, values: values(recipe), link: link(recipe) }
+        }
+        const open = (text: string) => {
+          const found = text.trim() ? read(text) : undefined
+          opened = typeof found === 'object' ? found : undefined
+          show({
+            name: opened?.name ?? '', note: opened?.note ?? '', filmStock: opened?.filmStock ?? '',
+            values: opened ? values(opened) : [], isRead: !!opened, canApply: !!opened && !!a,
+            failure: typeof found === 'string' ? [{ key: found, arguments: [] }] : undefined,
+            lacksColorLook: !!opened?.look && !s.colorLooks.some((l) => l.name + '.cube' === opened!.look),
+            isForAnotherFilm: !!opened?.filmStock && !!roll?.filmStock && opened.filmStock !== roll.filmStock,
+          })
+        }
+        if (c.action === 'share' || c.action === 'open') {
+          opened = undefined
+          const empty: RecipeState = {
+            mode: c.action, revision: 0, assetID: a?.id, name: '', note: '', rollStock: roll?.filmStock ?? '',
+            includesFilmStock: true, filmStock: '', values: [], isRead: false, isBusy: false, lacksColorLook: false,
+            isForAnotherFilm: false, canApply: false,
+          }
+          if (c.action === 'open') return patch({ recipe: empty })
+          const preset = s.developmentPresets.find((p) => p.id === s.activeDevelopmentPresetID)
+          return patch({ recipe: { ...empty, ...share(preset ? presetText(preset) : t('recipe.named', roll!.filmStock), '', true) } })
+        }
+        if (!session) return
+        if (c.action === 'edit' || c.action === 'save') {
+          const edited = share(c.name ?? session.name, c.note ?? session.note, c.includesFilmStock ?? session.includesFilmStock)
+          if (c.action === 'edit') return show(edited)
+          const file = 'D:/Exports/' + t('recipe.filename', edited.name!) + '.jpg'
+          show({ ...edited, file })
+          return notice(t('studio.recipeSaved', file.split('/').pop()!))
+        }
+        if (c.action === 'read') return open(c.text ?? '')
+        if (c.action === 'choose')
+          return open(link({
+            name: t('recipe.named', stocks[1]), note: '', filmStock: stocks[1], look: 'Teal.cube',
+            adjustments: { ...defaults, exposure: 0.4, contrast: 0.18, temperature: -420, tint: 6,
+              colorGrading: { shadows: { hueDegrees: 205, amount: 0.24 }, midtones: { hueDegrees: 0, amount: 0 }, highlights: { hueDegrees: 42, amount: 0.14 } } },
+          }))
+        if (c.action === 'copied') return notice(t('studio.recipeCopied'))
+        if (c.action === 'reveal') return notice(t('mockPath', session.file ?? ''))
+        if (c.action === 'close') return patch({ recipe: undefined })
+        if (!opened) return
+        if (c.action === 'preset') {
+          const name = opened.name || t('recipe.untitled')
+          s.developmentPresets = [...s.developmentPresets, {
+            version: 1, id: id(), name, summary: opened.note || opened.filmStock, adjustments: opened.adjustments,
+            createdAt: now(), updatedAt: now(), isBuiltIn: false,
+          }]
+          return patch({ developmentPresets: s.developmentPresets, recipe: { ...session, preset: name } })
+        }
+        const look = opened.adjustments
+        edit((d) => applied(d, look), selected, true)
+        s.recipe = undefined
+        notice(t('studio.recipeApplied', opened.name || t('recipe.untitled')))
+        break
       }
       case 'resetGeometry':
         edit(() => ({ straightenDegrees: 0, keystoneHorizontal: 0, keystoneVertical: 0 }), current)
@@ -1141,13 +1217,19 @@ export function mock(q: URLSearchParams): Transport {
     }
     const r = state.rolls.find((r) => r.assets.some((a) => a.id === request.assetID))!,
       a = r.assets.find((a) => a.id === request.assetID)!
-    const asset = compared(a, request.reference)
+    const asset = request.recipe === 'after' && opened
+      ? { ...a, isConverted: true, adjustments: applied(a.adjustments, opened.adjustments) }
+      : compared(a, request.reference)
     if (!asset)
       return receive({ v: 1, kind: 'response', id: key, ok: false, error: { code: 'cancelled', message: 'reference' } })
     worker.postMessage({
       request,
       key,
       ...payload(asset, r),
+      card: request.recipe === 'card' && state.recipe && {
+        name: state.recipe.name, film: state.recipe.filmStock, note: state.recipe.note, link: state.recipe.link, hint: t('recipe.hint'),
+        rows: state.recipe.values.map((v) => [studioText(v.title), studioText(v.value)]),
+      },
       caption: request.frame && [
         request.frame.caption.includes('stock') && r.filmStock,
         [

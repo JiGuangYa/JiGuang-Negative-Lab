@@ -10,6 +10,7 @@ type Work = {
   look: number
   revision?: string
   caption?: (string | false | undefined)[]
+  card?: { name: string; film: string; note: string; hint: string; link: string; rows: [string, string][] }
   contact?: {
     recipe: ContactSheetRecipe
     cells: (Omit<Work, 'request' | 'key'> & { texts: Record<ContactSheetAnnotation, string>; missing: boolean })[]
@@ -44,7 +45,9 @@ async function drain() {
       ? contactSheet(job, job.contact)
       : job.request.frame
         ? framed(render(job), job.request.frame, job.caption!)
-        : render(job)
+        : job.card
+          ? recipeCard(render({ ...job, request: { ...job.request, purpose: 'thumb' } }), job.card)
+          : render(job)
     const { purpose, revision } = job.request
     const header = {
       v: 1,
@@ -345,6 +348,62 @@ function framed(image: ImageData, frame: ExportFrame, caption: (string | false |
     ctx.fillStyle = dark ? (line.title ? '#e4e4e4' : '#929293') : line.title ? '#1e1e1e' : '#7a7a7a'
     ctx.fillText(line.text, width / 2, y + h + center - block / 2 + size * (0.7 + i * 1.62), width - 4 * size)
   })
+  return ctx.getImageData(0, 0, canvas.width, canvas.height)
+}
+
+// The layout of JNLCore's RecipeCard. The code only looks like one: the
+// browser workspace never saves a card.
+function recipeCard(image: ImageData, { name, film, note, hint, link, rows }: NonNullable<Work['card']>) {
+  const fit = Math.min(1296 / image.width, 1296 / image.height),
+    [w, h] = [image.width * fit, image.height * fit],
+    top = 72 + h + 56,
+    lines = [[name, 58, 80], [film, 32, 52], [note, 30, 52]].filter(([v]) => v) as [string, number, number][],
+    titles = lines.reduce((sum, [, , advance]) => sum + advance, 0),
+    height = top + Math.max(464, titles + (rows.length ? 28 + Math.ceil(rows.length / 2) * 46 : 0)) + 72,
+    scale = Math.min(1, 1600 / Math.max(1440, height))
+  const canvas = new OffscreenCanvas(Math.round(1440 * scale), Math.round(height * scale)),
+    ctx = canvas.getContext('2d')!,
+    source = new OffscreenCanvas(image.width, image.height)
+  source.getContext('2d')!.putImageData(image, 0, 0)
+  ctx.scale(scale, scale)
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, 1440, height)
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(source, (1440 - w) / 2, 72, w, h)
+  const text = (value: string, x: number, y: number, size: number, color: string, bold = false, align: CanvasTextAlign = 'left', width = 820) => {
+    ctx.font = `${bold ? 600 : 400} ${size}px 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif`
+    ctx.textAlign = align
+    ctx.fillStyle = color
+    ctx.fillText(value, x, y, width)
+  }
+  let y = top
+  for (const [value, size, advance] of lines) {
+    text(value, 72, y + size * 0.92, size, value === film ? '#737370' : '#1a1a1a', value === name)
+    y += advance
+  }
+  if (rows.length) {
+    ctx.fillStyle = '#dbdbd9'
+    ctx.fillRect(72, y + 8, 820, 2)
+    rows.forEach(([title, value], i) => {
+      const x = 72 + (i % 2) * 434,
+        line = y + 28 + Math.floor(i / 2) * 46 + 33
+      text(title, x, line, 26, '#737370', false, 'left', 200)
+      text(value, x + 386, line, 26, '#1a1a1a', true, 'right', 230)
+    })
+  }
+  const size = Math.max(21, 17 + 4 * Math.ceil(Math.sqrt(link.length / 1.7))),
+    step = Math.floor(420 / (size + 8)),
+    left = 1368 - step * size
+  let seed = 7
+  ctx.fillStyle = '#0a0a0a'
+  for (let row = 0; row < size; row++)
+    for (let column = 0; column < size; column++) {
+      seed = (seed * 48271 + link.charCodeAt((row * size + column) % link.length)) % 2147483647
+      const corner = [[3, 3], [size - 4, 3], [3, size - 4]].map(([cx, cy]) => Math.max(Math.abs(column - cx), Math.abs(row - cy))),
+        near = Math.min(...corner)
+      if (near <= 4 ? near !== 2 && near !== 4 : seed % 2) ctx.fillRect(left + column * step, top + row * step, step, step)
+    }
+  text(hint, left + (size * step) / 2, top + size * step + 40, 22, '#737370', false, 'center', 420)
   return ctx.getImageData(0, 0, canvas.width, canvas.height)
 }
 

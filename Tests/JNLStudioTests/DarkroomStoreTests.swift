@@ -468,3 +468,106 @@ struct ContactSheetStoreTests {
         #expect(store.contactSheet?.assetIDs == ids)
     }
 }
+
+@MainActor
+@Suite("Shared recipes", .serialized)
+struct RecipeStoreTests {
+    private static let look = FilmAdjustments(
+        exposure: 0.4, contrast: 0.1, highlights: 0, shadows: 0, whites: 0, blacks: 0, temperature: -300, tint: 0,
+        gamma: 0.9, colorGrading: ThreeWayColorGrading(shadows: .init(hueDegrees: 210, amount: 0.2)),
+        monochrome: MonochromeSettings(filter: .red)
+    )
+
+    @Test func aCardCarriesTheLookToAnotherLibrary() async throws {
+        let sender = try await DarkroomLibrary(["A.png"]) { assets in
+            assets[0].isConverted = true
+            assets[0].adjustments = Self.look
+            assets[0].adjustments.rotationQuarterTurns = 1
+            assets[0].adjustments.healSpots = [HealSpot(points: [.center])]
+        }
+        defer { sender.close() }
+        sender.store.setSelectedFilmStock(FilmStockProfileCatalog.builtIn[0].id)
+        #expect(sender.store.perform(.shareRecipe))
+        #expect(sender.store.recipe?.name == FilmStockProfileCatalog.builtIn[0].name + " 配方")
+        sender.store.editRecipe(name: "偏青电影版", note: "阴天")
+        let shared = try #require(sender.store.sharedRecipe)
+        #expect(shared.adjustments.healSpots == nil && shared.adjustments.rotationQuarterTurns == nil)
+        #expect(sender.store.recipeLines.map(\.title.text) == ["曝光", "对比度", "色温", "阴影着色", "黑白"])
+        #expect(sender.store.recipeLines.map(\.value.text) == ["+0.40", "+10", "-300", "210° · 20", "红滤镜 · 100"])
+        let preview = try await sender.store.recipeImage(.card, maxDimension: 600)
+        #expect(max(preview.width, preview.height) <= 600)
+        // A cancelled panel writes nothing.
+        sender.store.saveRecipeCardWithPanel()
+        #expect(sender.store.recipe?.isBusy == false)
+        let card = sender.root.appendingPathComponent("card")
+        await sender.store.saveRecipeCard(to: card)?.value
+        let file = card.appendingPathExtension("jpg")
+        #expect(sender.store.recipe?.file == file)
+        #expect(try SharedRecipe(file: Data(contentsOf: file)) == shared)
+        sender.store.editRecipe(includesFilmStock: false)
+        #expect(sender.store.recipe?.file == nil && sender.store.sharedRecipe?.filmStock == "")
+
+        let receiver = try await DarkroomLibrary(["B.png", "C.png"]) { $0[0].isConverted = false }
+        defer { receiver.close() }
+        let store = receiver.store
+        store.updateAdjustment(\.preserveSprockets, false, actionName: "测试")
+        #expect(store.perform(.importRecipe))
+        await store.openRecipe(file: file)?.value
+        #expect(store.recipe?.opened == shared && store.recipe?.failure == nil)
+        #expect(!store.recipeIsForAnotherFilm)
+        store.setSelectedFilmStock(FilmStockProfileCatalog.builtIn[1].id)
+        #expect(store.recipeIsForAnotherFilm)
+        for picture in [RecipePicture.before, .after] { _ = try await store.recipeImage(picture, maxDimension: 200) }
+        #expect(store.selectedAsset?.isConverted == false)
+
+        store.saveOpenedRecipeAsPreset()
+        #expect(store.recipe?.preset == "偏青电影版")
+        #expect(store.customDevelopmentPresets.map(\.summary) == ["阴天"])
+        store.applyRecipe()
+        #expect(store.recipe == nil)
+        let applied = try #require(store.selectedAsset)
+        #expect(applied.isConverted && applied.adjustments.monochrome == MonochromeSettings(filter: .red))
+        #expect(applied.adjustments.exposure == 0.4 && !applied.adjustments.preserveSprockets)
+        store.perform(.undo)
+        #expect(store.selectedAsset?.isConverted == false && store.selectedAsset?.adjustments.monochrome == nil)
+
+        // The same name again becomes a second preset.
+        store.beginOpeningRecipe()
+        store.openRecipe(text: "看这个 " + shared.link)
+        store.saveOpenedRecipeAsPreset()
+        #expect(store.customDevelopmentPresets.map(\.name) == ["偏青电影版", "偏青电影版 2"])
+    }
+
+    @Test func unreadableRecipesExplainThemselves() async throws {
+        let library = try await DarkroomLibrary(["A.png"]) { $0[0].isConverted = false }
+        defer { library.close() }
+        let store = library.store
+        #expect(!store.canPerform(.shareRecipe))
+        store.beginOpeningRecipe()
+        store.openRecipe(text: "Kodak")
+        #expect(store.recipe?.failure?.parts.first?.key == "studio.recipeNotFound")
+        store.openRecipe(text: "jnl-recipe:v9:e30")
+        #expect(store.recipe?.failure?.parts.first?.key == "studio.recipeNewer")
+        #expect(!store.canApplyRecipe)
+        store.applyRecipe()
+        #expect(store.selectedAsset?.isConverted == false)
+        store.openRecipe(text: " ")
+        #expect(store.recipe?.failure == nil)
+        // The picture of the test engine has no code.
+        await store.openRecipe(file: library.root.appendingPathComponent("A.png"))?.value
+        #expect(store.recipe?.failure?.parts.first?.key == "studio.recipeNotFound" && store.recipe?.isBusy == false)
+        await store.openRecipe(file: library.root.appendingPathComponent("gone.jpg"))?.value
+        #expect(store.recipe?.failure != nil && store.recipe?.isBusy == false)
+
+        // A LUT is found again by its file name.
+        let link = SharedRecipe(name: "", colorLookFilename: "Teal.cube", adjustments: Self.look).link
+        store.openRecipe(text: link)
+        #expect(store.recipeLacksColorLook)
+        let look = ColorLook(name: "Teal", sourceFilename: "TEAL.cube",
+                             cube: try CubeLUT.parse(text: "LUT_3D_SIZE 2\n" + String(repeating: "0 0 0\n", count: 8)))
+        store.customColorLooks = [look]
+        #expect(!store.recipeLacksColorLook)
+        store.applyRecipe()
+        #expect(store.selectedAsset?.adjustments.colorLookID == look.id)
+    }
+}

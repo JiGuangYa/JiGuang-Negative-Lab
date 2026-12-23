@@ -4237,5 +4237,185 @@
       "ui/e2e/darkroom.spec.ts",
       "Tests/JNLStudioTests/DarkroomStoreTests.swift"
     ]
+  },
+  {
+    "id": "recipe.share",
+    "area": "recipe",
+    "titleZh": "分享配方卡",
+    "titleEn": "Share recipe card",
+    "mac": "Sources/JNLApp/Views/RecipeView.swift#share",
+    "windows": "ui/src/Recipes.tsx#Share",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "recipe.card",
+    "area": "recipe",
+    "titleZh": "配方卡预览",
+    "titleEn": "Recipe card preview",
+    "mac": "Sources/JNLApp/Views/RecipeView.swift#RecipePictureView",
+    "windows": "ui/src/Recipes.tsx#Picture",
+    "tests": [
+      "Tests/JNLCoreTests/SharedRecipeTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "recipe.name",
+    "area": "recipe",
+    "titleZh": "配方名称",
+    "titleEn": "Recipe name",
+    "mac": "Sources/JNLApp/Views/RecipeView.swift#share",
+    "windows": "ui/src/Recipes.tsx#Share",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "recipe.note",
+    "area": "recipe",
+    "titleZh": "配方说明",
+    "titleEn": "Recipe note",
+    "mac": "Sources/JNLApp/Views/RecipeView.swift#share",
+    "windows": "ui/src/Recipes.tsx#Share",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "recipe.film",
+    "area": "recipe",
+    "titleZh": "注明胶片型号",
+    "titleEn": "Name the film stock",
+    "mac": "Sources/JNLApp/Views/RecipeView.swift#share",
+    "windows": "ui/src/Recipes.tsx#Share",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "recipe.values",
+    "area": "recipe",
+    "titleZh": "配方参数",
+    "titleEn": "Recipe settings",
+    "mac": "Sources/JNLApp/Views/RecipeView.swift#values",
+    "windows": "ui/src/Recipes.tsx#Values",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "recipe.copy",
+    "area": "recipe",
+    "titleZh": "拷贝配方链接",
+    "titleEn": "Copy recipe link",
+    "mac": "Sources/JNLApp/Views/RecipeView.swift#copyLink",
+    "windows": "ui/src/Recipes.tsx#copy",
+    "tests": [
+      "Tests/JNLCoreTests/SharedRecipeTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "recipe.save",
+    "area": "recipe",
+    "titleZh": "存储配方卡",
+    "titleEn": "Save recipe card",
+    "mac": "Sources/JNLApp/Views/RecipeView.swift#saveRecipeCardWithPanel",
+    "windows": "ui/src/Recipes.tsx#save",
+    "tests": [
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "recipe.reveal",
+    "area": "recipe",
+    "titleZh": "显示配方卡文件",
+    "titleEn": "Show recipe card file",
+    "mac": "Sources/JNLApp/Views/RecipeView.swift#revealRecipeCard",
+    "windows": "ui/src/Recipes.tsx#Share",
+    "tests": [
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "recipe.open",
+    "area": "recipe",
+    "titleZh": "导入配方",
+    "titleEn": "Import recipe",
+    "mac": "Sources/JNLApp/Views/RecipeView.swift#open",
+    "windows": "ui/src/Recipes.tsx#Open",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "recipe.link",
+    "area": "recipe",
+    "titleZh": "粘贴配方链接",
+    "titleEn": "Paste recipe link",
+    "mac": "Sources/JNLApp/Views/RecipeView.swift#openRecipe",
+    "windows": "ui/src/Recipes.tsx#Open",
+    "tests": [
+      "Tests/JNLCoreTests/SharedRecipeTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "recipe.file",
+    "area": "recipe",
+    "titleZh": "从配方卡读取",
+    "titleEn": "Read a recipe card",
+    "mac": "Sources/JNLApp/Views/RecipeView.swift#chooseRecipeFile",
+    "windows": "ui/src/Recipes.tsx#Open",
+    "tests": [
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "recipe.preview",
+    "area": "recipe",
+    "titleZh": "配方应用前后对比",
+    "titleEn": "Recipe before and after",
+    "mac": "Sources/JNLApp/Views/RecipeView.swift#side",
+    "windows": "ui/src/Recipes.tsx#Picture",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "recipe.apply",
+    "area": "recipe",
+    "titleZh": "应用配方",
+    "titleEn": "Apply recipe",
+    "mac": "Sources/JNLApp/Views/RecipeView.swift#applyRecipe",
+    "windows": "ui/src/Recipes.tsx#apply",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "recipe.preset",
+    "area": "recipe",
+    "titleZh": "将配方存储为预设",
+    "titleEn": "Save recipe as preset",
+    "mac": "Sources/JNLApp/Views/RecipeView.swift#saveOpenedRecipeAsPreset",
+    "windows": "ui/src/Recipes.tsx#Open",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
   }
 ]

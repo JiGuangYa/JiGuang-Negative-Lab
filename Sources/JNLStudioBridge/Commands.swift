@@ -55,6 +55,22 @@ extension StudioBridge {
             case .reveal: s.revealContactSheet()
             case .close: s.endContactSheet()
             }
+        case .recipe:
+            let c = try read(RecipeCommand.self)
+            s.editRecipe(name: c.name, note: c.note, includesFilmStock: c.includesFilmStock)
+            switch c.action {
+            case .share: try run(.shareRecipe)
+            case .open: try run(.importRecipe)
+            case .edit: break
+            case .read: s.openRecipe(text: c.text ?? "")
+            case .choose: s.chooseRecipeFile()
+            case .copied: s.reportCopiedRecipe()
+            case .save: s.saveRecipeCardWithPanel()
+            case .reveal: s.revealRecipeCard()
+            case .apply: s.applyRecipe()
+            case .preset: s.saveOpenedRecipeAsPreset()
+            case .close: s.endRecipe()
+            }
         case .select:
             let c = try read(SelectCommand.self)
             if c.mode == .all { try run(.selectAll) }

@@ -160,6 +160,14 @@ export const commands = [
     "title": "command.exportPreset"
   },
   {
+    "id": "shareRecipe",
+    "title": "command.shareRecipe"
+  },
+  {
+    "id": "importRecipe",
+    "title": "command.importRecipe"
+  },
+  {
     "id": "renamePreset",
     "title": "command.renamePreset"
   },

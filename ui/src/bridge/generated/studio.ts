@@ -369,6 +369,14 @@ export type ContactSheetSize = "a4" | "eightByTen"
 export type ContactSheetPaper = "black" | "white"
 export type ContactSheetFormat = "pdf" | "jpeg" | "tiff"
 export type ContactSheetAnnotation = "number" | "stock" | "date" | "filename"
+export interface RecipeCommand {
+  action: RecipeAction
+  name?: string
+  note?: string
+  includesFilmStock?: boolean
+  text?: string
+}
+export type RecipeAction = "share" | "open" | "edit" | "read" | "choose" | "copied" | "save" | "reveal" | "apply" | "preset" | "close"
 export interface Hello {
   version: string
   build: number
@@ -430,6 +438,7 @@ export interface StudioState {
   exportJobs: JobSummary[]
   contactSheet?: ContactSheetState
   contactSheetRecipe: ContactSheetRecipe
+  recipe?: RecipeState
   queuePaused: boolean
   batch?: BatchOperationState
   libraryFolderURL: string
@@ -758,6 +767,36 @@ export interface ContactSheetState {
   printed?: number
   files: string[]
 }
+export interface RecipeState {
+  mode: RecipeMode
+  revision: number
+  assetID?: string
+  name: string
+  note: string
+  rollStock: string
+  includesFilmStock: boolean
+  filmStock: string
+  values: RecipeValue[]
+  link?: string
+  isRead: boolean
+  failure?: StudioPhrase[]
+  isBusy: boolean
+  lacksColorLook: boolean
+  isForAnotherFilm: boolean
+  canApply: boolean
+  file?: string
+  preset?: string
+}
+export type RecipeMode = "share" | "open"
+export interface RecipeValue {
+  title: StudioPhrase[]
+  value: StudioPhrase[]
+}
+export interface StudioPhrase {
+  key: string
+  arguments: string[]
+  argumentKeys?: Record<string, string>
+}
 export interface BatchOperationState {
   kind?: BatchOperationKind
   total: number
@@ -783,7 +822,9 @@ export interface PixelRequest {
   frame?: ExportFrame
   contactSheet?: ContactSheetRecipe
   page?: number
+  recipe?: RecipePicture
 }
+export type RecipePicture = "card" | "before" | "after"
 export interface Cancel {
   id: string
 }
@@ -815,11 +856,6 @@ export interface StartupProgress {
 export type StartupPhase = "library" | "preview" | "migration"
 export interface Notice {
   message: StudioPhrase[]
-}
-export interface StudioPhrase {
-  key: string
-  arguments: string[]
-  argumentKeys?: Record<string, string>
 }
 export interface Prompt {
   id: string
@@ -889,3 +925,4 @@ export type StudioCommand =
   | ({ type: "snapshot" } & CatalogCommand)
   | ({ type: "virtualCopy" })
   | ({ type: "contactSheet" } & ContactSheetCommand)
+  | ({ type: "recipe" } & RecipeCommand)

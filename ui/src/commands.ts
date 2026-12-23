@@ -81,6 +81,8 @@ const features: Record<string, string> = {
   restore: 'contact.restore',
   exportPreset: 'preset.export',
   importPresets: 'preset.import',
+  shareRecipe: 'recipe.share',
+  importRecipe: 'recipe.open',
   importTemplates: 'split.import-templates',
   deletePreset: 'preset.delete',
   renamePreset: 'preset.rename',
@@ -175,6 +177,8 @@ export const menuGroups: Record<string, string[]> = {
     'preset.export',
     'preset.rename',
     'preset.delete',
+    'recipe.share',
+    'recipe.open',
     'snapshot.save',
     'inspector.frame.reanalyze',
     'inspector.frame.bounds',
@@ -306,6 +310,10 @@ export function can(name: string) {
     case 'preset.import':
     case 'split.import-templates':
       return !busy
+    case 'recipe.share':
+      return editable && !!a?.isConverted
+    case 'recipe.open':
+      return !busy && !trash
     case 'split.export-template': {
       const template = state.stripLayout?.templateID
       return !!template && !busy &&
@@ -542,6 +550,10 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'contactSheet', action: 'open' })
     case 'queue.show':
       return sheet('queue')
+    case 'recipe.share':
+      return void command({ type: 'recipe', action: 'share' })
+    case 'recipe.open':
+      return void command({ type: 'recipe', action: 'open' })
     case 'preview.hud.rotate-left':
       return simple('rotateLeft')
     case 'preview.hud.rotate-right':

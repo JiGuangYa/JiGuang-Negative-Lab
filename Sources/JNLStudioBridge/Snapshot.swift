@@ -10,6 +10,21 @@ package let pasteOptions: [(String, AdjustmentSyncGroups)] = [
 ]
 
 extension StudioBridge {
+    private func recipeState() -> RecipeState? {
+        guard let session = store.recipe else { return nil }
+        let shared = store.sharedRecipe
+        return RecipeState(
+            mode: session.mode, revision: session.revision, assetID: session.assetID,
+            name: session.mode == .share ? session.name : shared?.name ?? "",
+            note: session.mode == .share ? session.note : shared?.note ?? "",
+            rollStock: store.recipeFilmStock, includesFilmStock: session.includesFilmStock, filmStock: shared?.filmStock ?? "",
+            values: store.recipeLines.map { .init(title: $0.title.parts, value: $0.value.parts) },
+            link: store.recipeLink, isRead: session.opened != nil, failure: session.failure?.parts, isBusy: session.isBusy,
+            lacksColorLook: store.recipeLacksColorLook, isForAnotherFilm: store.recipeIsForAnotherFilm,
+            canApply: store.canApplyRecipe, file: session.file?.path, preset: session.preset
+        )
+    }
+
     func missingLook(for asset: FilmAsset) -> Bool {
         asset.adjustments.colorLookID != nil && store.colorLook(for: asset) == nil
     }
@@ -97,7 +112,7 @@ extension StudioBridge {
                 .init(count: $0.assetIDs.count, title: $0.title, revision: $0.previewRevision, printed: $0.printed,
                       files: $0.files.map(\.path))
             },
-            contactSheetRecipe: s.contactSheetRecipe, queuePaused: s.isExportQueuePausedForSave,
+            contactSheetRecipe: s.contactSheetRecipe, recipe: recipeState(), queuePaused: s.isExportQueuePausedForSave,
             batch: s.isBatchRunning ? s.batchState : nil, libraryFolderURL: s.libraryFolderURL,
             recoveryBackupDate: s.libraryRecoveryInfo?.backupDate, backupDate: s.backupStatus.date, protection: protection,
             backupWarning: s.backupStatus.warning != nil,

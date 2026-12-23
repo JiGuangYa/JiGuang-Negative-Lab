@@ -37,6 +37,8 @@ package enum StudioCommand: Hashable, Sendable {
     case finishEditing
     case savePreset
     case importPresets
+    case shareRecipe
+    case importRecipe
     case exportPreset
     case renamePreset
     case deletePreset
@@ -133,6 +135,8 @@ package enum StudioCommand: Hashable, Sendable {
         case .finishEditing: "finishEditing"
         case .savePreset: "savePreset"
         case .importPresets: "importPresets"
+        case .shareRecipe: "shareRecipe"
+        case .importRecipe: "importRecipe"
         case .exportPreset: "exportPreset"
         case .renamePreset: "renamePreset"
         case .deletePreset: "deletePreset"
@@ -228,7 +232,7 @@ package extension LibraryStore {
             .selectivePaste, .inspector, .filmstrip, .actualPixels, .previous, .next,
             .selectAll, .deselect, .favorite, .split, .virtualCopy, .reveal, .restore,
             .emptyTrash, .trash, .convert, .reset, .neutralBalance, .addMask,
-            .heal, .detectDust, .finishEditing, .savePreset, .importPresets, .exportPreset,
+            .heal, .detectDust, .finishEditing, .savePreset, .importPresets, .exportPreset, .shareRecipe, .importRecipe,
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
             .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .level,
             .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .revealLibrary,
@@ -316,6 +320,8 @@ package extension LibraryStore {
         case .finishEditing: isSpatialEditing ? "完成局部编辑" : L10n.catalogueTitle("compare.end", fallback: "结束对比")
         case .savePreset: "存储当前显影预设…"
         case .importPresets: "导入显影预设…"
+        case .shareRecipe: L10n.catalogueTitle("command.shareRecipe", fallback: "分享配方卡…")
+        case .importRecipe: L10n.catalogueTitle("command.importRecipe", fallback: "导入配方…")
         case .exportPreset: "导出当前显影预设…"
         case .renamePreset: "重命名当前自定义预设…"
         case .deletePreset: "删除当前自定义预设…"
@@ -439,6 +445,8 @@ package extension LibraryStore {
         case .finishEditing: isSpatialEditing || isComparing
         case .savePreset: canDevelopSelection && !isBatchRunning
         case .importPresets: !isBatchRunning
+        case .shareRecipe: canShareRecipe
+        case .importRecipe: canImportRecipe
         case .exportPreset: canExportActiveDevelopmentPreset && !isBatchRunning
         case .renamePreset: canDeleteActiveDevelopmentPreset && !isBatchRunning
         case .deletePreset: canDeleteActiveDevelopmentPreset && !isBatchRunning
@@ -556,6 +564,8 @@ package extension LibraryStore {
         case .finishEditing: if isSpatialEditing { finishSpatialEditing() } else { endComparison() }
         case .savePreset: saveCurrentDevelopmentPresetWithPrompt()
         case .importPresets: importDevelopmentPresetWithPanel()
+        case .shareRecipe: beginSharingRecipe()
+        case .importRecipe: beginOpeningRecipe()
         case .exportPreset: exportActiveDevelopmentPresetWithPanel()
         case .renamePreset: renameActiveDevelopmentPresetWithPrompt()
         case .deletePreset: deleteActiveDevelopmentPresetWithConfirmation()

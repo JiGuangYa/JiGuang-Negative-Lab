@@ -298,6 +298,10 @@ private struct LibraryCommands: Commands {
 
             command(.exportPreset)
 
+            command(.shareRecipe)
+
+            command(.importRecipe)
+
             command(.renamePreset)
 
             command(.deletePreset, role: .destructive)

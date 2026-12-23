@@ -308,6 +308,10 @@ package final class LibraryStore {
     @ObservationIgnored var contactPreviewTask: Task<Void, Never>?
     @ObservationIgnored var contactPreviewKey: Set<String>?
     @ObservationIgnored var contactSheetTask: Task<Void, Never>?
+    /// See `LibraryStore+Recipes.swift`.
+    package internal(set) var recipe: RecipeSession?
+    @ObservationIgnored var recipePicture: ContactPicture?
+    @ObservationIgnored var recipeTask: Task<Void, Never>?
     package var customDevelopmentPresets: [DevelopmentPreset] = []
     package var customFilmStripTemplates: [FilmStripTemplate] = []
     package var customColorLooks: [ColorLook] = []

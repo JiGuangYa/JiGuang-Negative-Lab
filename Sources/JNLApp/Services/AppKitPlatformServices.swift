@@ -73,6 +73,16 @@ final class AppKitPlatformServices: StudioPlatformServices {
             panel.allowsMultipleSelection = false
             panel.resolvesAliases = true
             return panel.runModal() == .OK ? panel.urls : []
+        case .importRecipe:
+            let panel = NSOpenPanel()
+            panel.title = L10n.catalogueTitle("recipe.openTitle", fallback: "选择配方卡")
+            panel.prompt = L10n.catalogueTitle("recipe.openAction", fallback: "读取")
+            panel.message = L10n.catalogueTitle("recipe.openMessage", fallback: "可以选择保存下来的配方卡图片、截图，或含有配方链接的文本文件。")
+            panel.allowedContentTypes = [.image, .plainText]
+            panel.canChooseDirectories = false
+            panel.canChooseFiles = true
+            panel.allowsMultipleSelection = false
+            return panel.runModal() == .OK ? panel.urls : []
         case .importLooks:
             let panel = NSOpenPanel()
             panel.title = "导入 3D Cube LUT"
@@ -109,10 +119,15 @@ final class AppKitPlatformServices: StudioPlatformServices {
             panel.canCreateDirectories = true
             panel.nameFieldStringValue = filename
             return panel.runModal() == .OK ? panel.url.map { [$0] } ?? [] : []
-        case .contactSheet(let filename):
+        case .contactSheet(let filename), .recipeCard(let filename):
             let panel = NSSavePanel()
-            panel.title = L10n.catalogueTitle("contact.saveTitle", fallback: "导出接触印样")
-            panel.prompt = L10n.catalogueTitle("contact.save", fallback: "导出")
+            if case .recipeCard = request {
+                panel.title = L10n.catalogueTitle("recipe.saveTitle", fallback: "存储配方卡")
+                panel.prompt = L10n.catalogueTitle("recipe.saveAction", fallback: "存储")
+            } else {
+                panel.title = L10n.catalogueTitle("contact.saveTitle", fallback: "导出接触印样")
+                panel.prompt = L10n.catalogueTitle("contact.save", fallback: "导出")
+            }
             panel.allowedContentTypes = [UTType(filenameExtension: (filename as NSString).pathExtension) ?? .data]
             panel.canCreateDirectories = true
             panel.nameFieldStringValue = filename

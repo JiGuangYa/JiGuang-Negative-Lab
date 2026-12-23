@@ -105,6 +105,14 @@ struct AppShellView: View {
                 .environment(store)
                 .workspaceAlert(store, inSheet: true)
         }
+        .sheet(isPresented: Binding(
+            get: { store.recipe != nil },
+            set: { if !$0 { store.endRecipe() } }
+        )) {
+            RecipeView()
+                .environment(store)
+                .workspaceAlert(store, inSheet: true)
+        }
         .sheet(isPresented: $store.isShowingSelectivePaste) {
             SelectivePasteView()
                 .environment(store)
@@ -364,7 +372,7 @@ private extension View {
         alert(
             "JiGuang Negative Lab",
             isPresented: Binding(
-                get: { store.showingError != nil && (store.filmStripSplitDraft != nil || store.contactSheet != nil) == inSheet },
+                get: { store.showingError != nil && (store.filmStripSplitDraft != nil || store.contactSheet != nil || store.recipe != nil) == inSheet },
                 set: { if !$0 { store.showingError = nil } }
             )
         ) {

@@ -41,6 +41,7 @@ export type Sheet =
   | 'help'
   | 'export'
   | 'contact'
+  | 'recipe'
   | 'queue'
   | 'split'
   | 'selective'
@@ -149,6 +150,9 @@ export function receive(state: StudioState, delta?: StateDelta) {
   }
   if (state.exportDraftIDs?.length && !prev.state.exportDraftIDs) patch.sheet = 'export'
   if (state.contactSheet && !prev.state.contactSheet) patch.sheet = 'contact'
+  if (state.recipe && !prev.state.recipe) patch.sheet = 'recipe'
+  // Applying a recipe closes its panel.
+  if (!state.recipe && prev.state.recipe && prev.sheet === 'recipe') patch.sheet = undefined
   if (prev.state.selectedAssetID !== state.selectedAssetID)
     Object.assign(patch, {
       compare: false,

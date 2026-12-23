@@ -280,8 +280,12 @@ package final class StudioBridge {
                         // Draft input follows its edit on the same transport, ahead
                         // of the coalesced state. Bind it to that live revision.
                         guard let asset = store.asset(id: p.assetID) else { throw CancellationError() }
-                        if let recipe = p.contactSheet {
-                            let page = try await store.contactSheetPreview(recipe, page: p.page ?? 0, maxDimension: p.maxDimension)
+                        if p.contactSheet != nil || p.recipe != nil {
+                            let page = if let picture = p.recipe {
+                                try await store.recipeImage(picture, maxDimension: p.maxDimension)
+                            } else {
+                                try await store.contactSheetPreview(p.contactSheet!, page: p.page ?? 0, maxDimension: p.maxDimension)
+                            }
                             try Task.checkCancellation()
                             guard frames[p.purpose]?.0 == uuid, let raster = page.storage as? RenderedPixels
                             else { throw CancellationError() }
