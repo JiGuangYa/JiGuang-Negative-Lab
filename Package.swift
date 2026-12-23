@@ -82,6 +82,7 @@ targets.append(
         cSettings: [.unsafeFlags(["-I\(codecs)/LibRaw-0.22.3", "-I\(codecs)/Little-CMS-lcms2.18/include"])],
         cxxSettings: [.unsafeFlags(["-fexceptions", "-fcxx-exceptions"])],
         linkerSettings: [
+            .linkedLibrary("gdi32"),
             .linkedLibrary("ole32"),
             .linkedLibrary("windowscodecs"),
             .linkedLibrary("ws2_32"),
@@ -131,7 +132,7 @@ targets.append(
 targets.append(
     .executableTarget(
         name: "JNLWindowsApp",
-        dependencies: ["JNLCore", "JNLWindowsCodecs", "CJNLWindowsShell", "JNLWindowsBridge", "JNLStudioBridge", "JNLStudio", "JNLRender", "JNLWindowsUpdate"],
+        dependencies: ["JNLCore", "JNLWindowsCodecs", "JNLWindowsImage", "CJNLWindowsShell", "JNLWindowsBridge", "JNLStudioBridge", "JNLStudio", "JNLRender", "JNLWindowsUpdate"],
         path: "Sources/JNLWindowsApp",
         exclude: ["Bridge"],
         linkerSettings: [.unsafeFlags([

@@ -46,6 +46,8 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
     public var embedsMetadata: Bool?
     /// Optional `ExportFilenameTemplate`; nil keeps the source filename.
     public var filenameTemplate: String?
+    /// Optional gallery margin; nil exports the bare picture.
+    public var frame: ExportFrame?
 
     public static let longEdgeRange = 256...30_000
 
@@ -60,7 +62,8 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         filenameSuffix: String = "-JNL",
         maxLongEdge: Int? = nil,
         embedsMetadata: Bool? = nil,
-        filenameTemplate: String? = nil
+        filenameTemplate: String? = nil,
+        frame: ExportFrame? = nil
     ) {
         self.format = format
         self.bitDepth = bitDepth
@@ -70,13 +73,18 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         self.maxLongEdge = maxLongEdge
         self.embedsMetadata = embedsMetadata
         self.filenameTemplate = filenameTemplate
+        self.frame = frame
     }
 
     public var resolvedEmbedsMetadata: Bool { embedsMetadata ?? true }
 
-    /// Scale to apply to an image of the given size, never enlarging.
-    public func downscaleFactor(width: Double, height: Double) -> Double {
+    /// Scale to apply to an image of the given size, never enlarging. The
+    /// limit applies to the finished file, including a gallery margin.
+    public func downscaleFactor(width: Double, height: Double, captionLines: Int = 0) -> Double {
         guard let limit = normalized.maxLongEdge else { return 1 }
+        if let frame, width > 0, height > 0 {
+            return ExportFrameLayout.scale(width, height, frame: frame, lines: captionLines, longEdge: limit)
+        }
         let longest = max(width, height)
         guard longest.isFinite, longest > Double(limit) else { return 1 }
         return Double(limit) / longest
@@ -93,12 +101,13 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
     )
 
     /// Switches to a quick preset's encoding (format, depth, color space,
-    /// quality, suffix and size) while keeping the user's naming template
-    /// and metadata choice.
+    /// quality, suffix and size) while keeping the user's naming template,
+    /// metadata choice and margin.
     public func adoptingEncoding(of preset: ExportRecipe) -> ExportRecipe {
         var result = preset
         result.filenameTemplate = filenameTemplate
         result.embedsMetadata = embedsMetadata
+        result.frame = frame
         return result
     }
 
@@ -116,6 +125,7 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         }
         let template = value.filenameTemplate?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         value.filenameTemplate = template.isEmpty ? nil : String(template.prefix(160))
+        value.frame = value.frame?.normalized
         return value
     }
 

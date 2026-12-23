@@ -187,8 +187,10 @@ package final class PortableEngine: StudioImageEngine {
     private let cache: ScanCache
     private let thumbnails: ScanCache
     private let encoder: any ScanExporter
+    private let text: (any TextRasterizer)?
 
-    package init(decoder: any ScanDecoder, encoder: any ScanExporter) {
+    package init(decoder: any ScanDecoder, encoder: any ScanExporter, text: (any TextRasterizer)? = nil) {
+        self.text = text
         cache = ScanCache(decoder)
         thumbnails = ScanCache(decoder)
         self.encoder = encoder
@@ -204,6 +206,12 @@ package final class PortableEngine: StudioImageEngine {
                  _ reference: RollDensityReference? = nil, _ target: RenderTarget? = nil)
         async throws -> RenderRequest {
         try await cache.request(asset, flat, look, reference, target)
+    }
+
+    /// The export sheet shows a small copy of the finished file.
+    func framed(_ image: StudioImage, _ frame: ExportFrame, _ lines: [FrameCaptionLine]) throws -> StudioImage {
+        guard let picture = image.storage as? RenderedPixels else { throw ImagePipelineError.renderFailed }
+        return try picture.framed(frame.normalized, lines: lines, text: text).studioImage
     }
 
     package func interactive(_ asset: FilmAsset, _ flat: FlatFieldProfile?, _ look: ColorLook?,
@@ -336,7 +344,9 @@ package final class PortableEngine: StudioImageEngine {
                         rollDensityReference: RollDensityReference?, to destination: URL, recipe: ExportRecipe,
                         metadata: ExportMetadata?) async throws -> Bool {
         let settings = recipe.normalized
-        let input = try await request(asset, flatFieldProfile, colorLook, rollDensityReference, .export(settings))
+        var input = try await request(asset, flatFieldProfile, colorLook, rollDensityReference, .export(settings))
+        input.frameLines = settings.captionLines(metadata)
+        input.text = text
         return try encoder.export(input, to: destination, recipe: settings, metadata: metadata, sourceURL: asset.url)
     }
 

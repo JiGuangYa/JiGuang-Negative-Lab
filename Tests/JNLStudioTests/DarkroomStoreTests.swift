@@ -287,6 +287,34 @@ struct DarkroomStoreTests {
         #expect(try library.saved().allSatisfy { $0.adjustments.monochrome == print })
     }
 
+    @Test func galleryCaptionsUseTheRollAndTheFrameNumber() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png", "C.png"])
+        defer { library.close() }
+        let store = library.store
+        let photos = store.filteredAssets
+        #expect(photos.map { store.frameNumber(of: $0) } == [1, 2, 3])
+        await store.selectAsset(photos[1].id)
+        try await library.settle()
+        store.createVirtualCopies()
+        // A version keeps the number of its negative and moves no other.
+        let copy = try #require(store.filteredAssets.first { $0.isVirtualCopy })
+        #expect(store.frameNumber(of: copy) == 2)
+        #expect(store.frameNumber(of: photos[2]) == 3)
+
+        store.exportRecipe.frame = ExportFrame()
+        store.exportSelection()
+        #expect(store.missingCaptionFields == [.stock, .camera, .lens])
+        #expect(store.exportRecipe.captionLines(store.exportMetadata(for: photos[2])).map(\.text) == ["№ 3"])
+        store.exportRecipe.embedsMetadata = false
+        store.exportDestinationFolder = library.root.appendingPathComponent("exports")
+        store.enqueueExportDraft()
+        // Queued jobs carry the sheet and its caption, also without XMP.
+        let job = try #require(store.exportJobs.first)
+        #expect(job.recipe.frame == ExportFrame() && job.metadata?.frameNumber == 2)
+        #expect(job.recipe.captionLines(job.metadata).map(\.text) == ["№ 2"])
+        #expect(store.exportRecipe.summary.contains("等宽边纯白"))
+    }
+
     @Test func virtualCopiesShareTheFrameAndKeepTheirOwnDevelopment() async throws {
         let library = try await DarkroomLibrary(["A.png", "B.png"])
         defer { library.close() }

@@ -6,6 +6,7 @@ import JNLStudio
 import JNLStudioBridge
 import JNLWindowsBridge
 import JNLWindowsCodecs
+import JNLWindowsImage
 import JNLWindowsUpdate
 
 @MainActor
@@ -75,7 +76,8 @@ final class WindowsStudio {
                 installOnQuit: { controller in
                     if let updateHost { updateHost.installOnQuit(controller) } else { controller.installReadyUpdateOnQuit() }
                 },
-                makeEngine: { PortableEngine(decoder: WindowsScanDecoder(), encoder: WindowsScanExporter(version: version)) },
+                makeEngine: { PortableEngine(decoder: WindowsScanDecoder(), encoder: WindowsScanExporter(version: version),
+                                             text: WindowsTextRasterizer()) },
                 post: { data in
                     window.submit { _ in try check(jnl_post(String(decoding: data, as: UTF8.self).wide), "Studio message") }
                 }, pixels: { request, raster in

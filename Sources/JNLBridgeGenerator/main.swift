@@ -46,6 +46,9 @@ private func generate() throws {
         "quality": Dictionary(uniqueKeysWithValues: PreviewQuality.allCases.map { ($0.rawValue, Int($0.maxDimension)) }),
         "stocks": options.filmStocks.map(\.name), "formats": options.formats.map(\.rawValue),
         "depths": options.bitDepths.map(\.rawValue), "spaces": options.colorSpaces.map(\.rawValue),
+        "shapes": options.frameShapes.map(\.rawValue), "mattes": options.frameMattes.map(\.rawValue),
+        "captions": options.frameCaptions.map(\.rawValue),
+        "sheet": try JSONSerialization.jsonObject(with: JSONEncoder().encode(ExportFrame())),
         "filters": options.monochromeFilters.map(\.rawValue), "tonings": options.monochromeTonings.map(\.rawValue),
         "tokens": options.namingTokens.map(\.key), "groups": pasteOptions.map { $0.0 },
         "archiveLimits": ["equipment": FilmRollArchive.equipmentLimit, "notes": FilmRollArchive.notesLimit,
@@ -58,7 +61,8 @@ private func generate() throws {
         "stripCounts": Array(options.stripCounts),
         "stripBatchModes": FilmStripBatchMode.allCases.map(\.rawValue),
         "stripRanges": ["inset": limits(options.stripInsets), "gap": limits(options.stripGaps),
-                        "cross": limits(options.stripCrossInsets), "quality": limits(options.quality, step: options.qualityStep)]
+                        "cross": limits(options.stripCrossInsets),
+                        "margin": limits(options.frameMargin, step: options.frameMarginStep), "quality": limits(options.quality, step: options.qualityStep)]
     ]
     values["defaults"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(FilmAdjustments()))
     values["recipe"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(ExportRecipe.standardJPEG))

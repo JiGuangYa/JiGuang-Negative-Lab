@@ -1,4 +1,4 @@
-import type { FilmAsset, MonochromeSettings, PixelRequest } from '../bridge/generated/studio'
+import type { ExportFrame, FilmAsset, MonochromeSettings, PixelRequest } from '../bridge/generated/studio'
 import { frame } from '../bridge/generated/spec'
 type Work = {
   request: PixelRequest
@@ -9,6 +9,7 @@ type Work = {
   flat: boolean
   look: number
   revision?: string
+  caption?: (string | false | undefined)[]
 }
 const pending = new Map<string, Work>()
 let running = false
@@ -31,7 +32,8 @@ async function drain() {
   pending.delete(job.key)
   try {
     await prepare(job.index)
-    const { width, height, data } = render(job)
+    const picture = render(job)
+    const { width, height, data } = job.request.frame ? framed(picture, job.request.frame, job.caption!) : picture
     const { purpose, revision } = job.request
     const header = {
       v: 1,
@@ -274,7 +276,7 @@ function render(job: Work) {
           }
       }
     }
-  return request.purpose.startsWith('thumb') || request.reference ? thumbnail(out, a, ap, !!request.reference) : out
+  return request.purpose.startsWith('thumb') || request.reference || request.frame ? thumbnail(out, a, ap, !!request.reference) : out
 }
 
 // Close enough to judge the interface. The real look comes from the renderers.
@@ -300,6 +302,39 @@ function darkroomPrint(m?: MonochromeSettings) {
     strength: m.toningStrength,
     paper: warm.map((v) => 1 - v * Math.abs(m.paperWarmth)),
   }
+}
+
+// The proportions of the shared sheet layout, without its exact rounding.
+function framed(image: ImageData, frame: ExportFrame, caption: (string | false | undefined)[]) {
+  const { width: w, height: h } = image,
+    short = Math.min(w, h),
+    margin = short * frame.margin,
+    size = short * 0.028,
+    lines = caption.flatMap((text, i) => (text ? [{ text, title: !i }] : [])),
+    block = lines.length ? size * (0.7 + (lines.length - 1) * 1.62) : 0,
+    text = block && block + size * 3.4,
+    ratio = { square: 1, portrait: 0.8, border: 0, instant: 0 }[frame.shape]
+  const width = ratio ? Math.max(w + 2 * margin, (h + 2 * Math.max(margin, text)) * ratio) : w + 2 * margin
+  const height = ratio
+    ? width / ratio
+    : h + margin + Math.max(margin + (frame.shape === 'instant' ? short * 0.2 : 0), text)
+  const x = (width - w) / 2,
+    y = ratio ? (height - h) / 2 : margin,
+    space = height - y - h
+  const canvas = new OffscreenCanvas(Math.round(width), Math.round(height)),
+    ctx = canvas.getContext('2d')!,
+    dark = frame.matte === 'charcoal'
+  ctx.fillStyle = { white: '#fff', warmWhite: '#f7f2e9', charcoal: '#1c1c1e' }[frame.matte]
+  ctx.fillRect(0, 0, width, height)
+  ctx.putImageData(image, Math.round(x), Math.round(y))
+  ctx.textAlign = 'center'
+  const center = frame.shape === 'instant' ? space * 0.46 : Math.min(space / 2, 2.6 * size + block / 2)
+  lines.forEach((line, i) => {
+    ctx.font = `${line.title ? 600 : 400} ${size}px 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif`
+    ctx.fillStyle = dark ? (line.title ? '#e4e4e4' : '#929293') : line.title ? '#1e1e1e' : '#7a7a7a'
+    ctx.fillText(line.text, width / 2, y + h + center - block / 2 + size * (0.7 + i * 1.62), width - 4 * size)
+  })
+  return ctx.getImageData(0, 0, canvas.width, canvas.height)
 }
 
 // Grid cells expect a finished thumbnail. The editable preview instead keeps

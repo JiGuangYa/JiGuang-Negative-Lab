@@ -66,7 +66,7 @@ package enum WindowsImageEncoder {
             defer { jnl_writer_close(writer) }
             let a = input.adjustments
             if request.sourceCrop == nil && a.crop == nil && !a.hasGeometryCorrection &&
-                (a.preserveSprockets || !request.isConverted) && recipe.maxLongEdge == nil {
+                (a.preserveSprockets || !request.isConverted) && recipe.maxLongEdge == nil && recipe.frame == nil {
                 let turned = (a.rotationQuarterTurns ?? 0) % 2 != 0
                 let height = turned ? input.source.width : input.source.height
                 var next = 0

@@ -36,6 +36,7 @@ final class Session {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     var messages = [[String: Any]]()
     var frames = [Int]()
+    var sizes = [String: [Int]]()
     lazy var platform = WebPlatform(environment: [:], root: root, defaults: UserDefaults(suiteName: root.lastPathComponent)!,
         choose: { _ in [] }, reveal: { _ in }, open: { _ in }, badge: { _ in }, attention: {})
     lazy var bridge = StudioBridge(platform: platform, version: "1.2.3.42",
@@ -44,6 +45,7 @@ final class Session {
         pixels: { [weak self] p, frame in
             #expect(frame.data.count == frame.rowBytes * frame.height)
             self?.frames.append(p.revision)
+            self?.sizes[p.purpose] = [frame.width, frame.height]
         })
 
     init() throws { try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
@@ -157,6 +159,28 @@ struct BridgeTests {
         #expect(session.frames == [7])
         let stale = try await session.send("preview", params)
         #expect(stale?["ok"] as? Bool == false)
+    }
+
+    @Test func exportSheetPreviewsTheGalleryMargin() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        func request(_ purpose: String, _ frame: [String: Any]?) async throws {
+            var params: [String: Any] = ["assetID": id.uuidString, "purpose": purpose, "revision": 1,
+                                         "maxDimension": 640, "original": false]
+            params["frame"] = frame
+            let rpc = UUID()
+            try await session.send("preview", params, id: rpc)
+            for _ in 0..<400 where !session.messages.contains(where: { $0["id"] as? String == rpc.uuidString }) {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            let reply = try #require(session.messages.first { $0["id"] as? String == rpc.uuidString })
+            #expect(reply["ok"] as? Bool == true)
+        }
+        try await request("exportPicture", nil)
+        try await request("exportFrame", ["matte": "white", "shape": "square", "margin": 0.1, "caption": ["number"]])
+        let picture = try #require(session.sizes["exportPicture"]), sheet = try #require(session.sizes["exportFrame"])
+        #expect(sheet[0] == sheet[1] && sheet[0] > picture[0] && sheet[1] > picture[1])
     }
 
     @Test func noUpdaterDisablesChecks() async throws {

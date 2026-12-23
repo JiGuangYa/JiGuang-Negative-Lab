@@ -3984,5 +3984,78 @@
       "ui/e2e/parity.spec.ts",
       "Tests/JNLStudioTests/DarkroomStoreTests.swift"
     ]
+  },
+  {
+    "id": "export.frame",
+    "area": "export",
+    "titleZh": "画廊留白与说明",
+    "titleEn": "Gallery margin and caption",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportFrameSection",
+    "windows": "ui/src/ExportFrame.tsx#FrameSettings",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLCoreTests/ExportFrameTests.swift",
+      "Tests/JNLRenderTests/RenderingTests.swift"
+    ]
+  },
+  {
+    "id": "export.frame.preview",
+    "area": "export.frame",
+    "titleZh": "留白效果预览",
+    "titleEn": "Preview of the finished sheet",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#GalleryPreview",
+    "windows": "ui/src/ExportFrame.tsx#Preview",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift"
+    ]
+  },
+  {
+    "id": "export.frame.shape",
+    "area": "export.frame",
+    "titleZh": "留白版式",
+    "titleEn": "Margin layout",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportFrameSection",
+    "windows": "ui/src/ExportFrame.tsx#FrameSettings",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLCoreTests/ExportFrameTests.swift"
+    ]
+  },
+  {
+    "id": "export.frame.matte",
+    "area": "export.frame",
+    "titleZh": "留白底色",
+    "titleEn": "Board colour",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportFrameSection",
+    "windows": "ui/src/ExportFrame.tsx#FrameSettings",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLRenderTests/RenderingTests.swift"
+    ]
+  },
+  {
+    "id": "export.frame.margin",
+    "area": "export.frame",
+    "titleZh": "留白宽度",
+    "titleEn": "Margin width",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportFrameSection",
+    "windows": "ui/src/ExportFrame.tsx#FrameSettings",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLCoreTests/ExportFrameTests.swift"
+    ]
+  },
+  {
+    "id": "export.frame.caption",
+    "area": "export.frame",
+    "titleZh": "留白说明内容",
+    "titleEn": "Margin caption",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportFrameSection",
+    "windows": "ui/src/ExportFrame.tsx#FrameSettings",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift"
+    ]
   }
 ]

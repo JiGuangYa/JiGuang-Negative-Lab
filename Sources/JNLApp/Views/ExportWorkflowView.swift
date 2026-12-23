@@ -88,6 +88,8 @@ struct ExportSetupView: View {
                     ))
                 }
 
+                ExportFrameSection()
+
                 Section("文件名") {
                     TextField("命名模板", text: $store.exportRecipe.editableTemplate, prompt: Text("留空则使用原文件名"))
                         .font(.body.monospaced())
@@ -181,6 +183,144 @@ struct ExportSetupView: View {
         }
         .padding(18)
     }
+}
+
+/// A gallery margin with a caption, next to a live preview of the sheet.
+private struct ExportFrameSection: View {
+    @Environment(LibraryStore.self) private var store
+    /// Switching the margin off keeps its settings while the sheet is open.
+    @State private var last = ExportFrame()
+
+    var body: some View {
+        Section("画廊留白") {
+            // jnl-feature: export.frame
+            Toggle("为照片加上留白和说明", isOn: Binding(
+                get: { store.exportRecipe.frame != nil },
+                set: { store.exportRecipe.frame = $0 ? last : nil }
+            ))
+            if let frame = store.exportRecipe.frame {
+                HStack(alignment: .top, spacing: 18) {
+                    if let asset = store.exportDraftAssets.first {
+                        // jnl-feature: export.frame.preview
+                        GalleryPreview(asset: asset, frame: frame)
+                            .frame(width: 208, height: 208)
+                    }
+                    VStack(alignment: .leading, spacing: 12) {
+                        // jnl-feature: export.frame.shape
+                        Picker("版式", selection: binding(\.shape)) {
+                            ForEach(StudioOptions.frameShapes) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        // jnl-feature: export.frame.matte
+                        Picker("底色", selection: binding(\.matte)) {
+                            ForEach(StudioOptions.frameMattes) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        // jnl-feature: export.frame.margin
+                        LabeledContent("留白宽度") {
+                            Slider(value: binding(\.margin), in: StudioOptions.frameMargin)
+                                .labelsHidden()
+                            Text(frame.margin, format: .percent.precision(.fractionLength(0)))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                .frame(width: 38, alignment: .trailing)
+                        }
+                        .controlSize(.small)
+                        // jnl-feature: export.frame.caption
+                        LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)],
+                                  spacing: 6) {
+                            ForEach(StudioOptions.frameCaptions) { field in
+                                Toggle(field.title, isOn: Binding(
+                                    get: { frame.caption.contains(field) },
+                                    set: { shown in
+                                        change { $0.caption = $0.caption.filter { $0 != field } + (shown ? [field] : []) }
+                                    }
+                                ))
+                                .toggleStyle(.checkbox)
+                            }
+                        }
+                        let missing = store.missingCaptionFields
+                        if !missing.isEmpty {
+                            Text("部分照片没有\(missing.map(\.title).formatted(.list(type: .and)))，说明里会省略。可在“信息”中为胶卷补充。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        }
+        .onAppear { if let frame = store.exportRecipe.frame { last = frame } }
+    }
+
+    private func change(_ edit: (inout ExportFrame) -> Void) {
+        guard var frame = store.exportRecipe.frame else { return }
+        edit(&frame)
+        frame = frame.normalized
+        store.exportRecipe.frame = frame
+        last = frame
+    }
+
+    private func binding<Value>(_ path: WritableKeyPath<ExportFrame, Value>) -> Binding<Value> {
+        Binding(get: { (store.exportRecipe.frame ?? last)[keyPath: path] }, set: { value in change { $0[keyPath: path] = value } })
+    }
+}
+
+/// The shared sheet layout at view size, with the photo's current picture.
+private struct GalleryPreview: View {
+    @Environment(LibraryStore.self) private var store
+    let asset: FilmAsset
+    let frame: ExportFrame
+    @State private var picture: StudioImage?
+
+    var body: some View {
+        GeometryReader { proxy in
+            if let picture = picture ?? store.thumbnails[asset.id] {
+                let lines = store.exportRecipe.captionLines(store.exportMetadata(for: asset))
+                let layout = ExportFrameLayout(picture: picture.width, picture.height, frame: frame, lines: lines.count)
+                let scale = min(proxy.size.width / CGFloat(layout.width), proxy.size.height / CGFloat(layout.height))
+                let page = CGSize(width: CGFloat(layout.width) * scale, height: CGFloat(layout.height) * scale)
+                Canvas { context, size in
+                    context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(frame.matte.paper)))
+                    context.draw(Image(nsImage: picture.nsImage), in: CGRect(
+                        x: CGFloat(layout.pictureX) * scale, y: CGFloat(layout.pictureY) * scale,
+                        width: CGFloat(layout.pictureWidth) * scale, height: CGFloat(layout.pictureHeight) * scale
+                    ))
+                    for (line, baseline) in zip(lines, layout.baselines) {
+                        func text(_ size: CGFloat) -> GraphicsContext.ResolvedText {
+                            context.resolve(Text(line.text)
+                                .font(.system(size: size, weight: line.isTitle ? .semibold : .regular))
+                                .foregroundStyle(Color(line.isTitle ? frame.matte.ink : frame.matte.secondaryInk)))
+                        }
+                        let fontSize = layout.fontSize * scale
+                        let available = size.width - 2 * min(CGFloat(layout.pictureX) * scale, fontSize * 2)
+                        let width = text(fontSize).measure(in: CGSize(width: CGFloat.infinity, height: .infinity)).width
+                        let resolved = text(fontSize * min(1, available / max(1, width)))
+                        context.draw(resolved, at: CGPoint(x: size.width / 2, y: baseline * scale), anchor: UnitPoint(
+                            x: 0.5, y: resolved.firstBaseline(in: size) / max(1, resolved.measure(in: size).height)
+                        ))
+                    }
+                }
+                .frame(width: page.width, height: page.height)
+                .shadow(color: .black.opacity(0.22), radius: 7, y: 3)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .task(id: asset) {
+            picture = nil
+            guard let render = store.comparisonRender(nil, for: asset) else { return }
+            picture = try? await store.comparisonImage(render, maxDimension: 640)
+        }
+        .accessibilityElement()
+        .accessibilityLabel("留白效果预览")
+    }
+}
+
+private extension Color {
+    init(_ value: RGBValue) { self.init(.sRGB, red: value.red, green: value.green, blue: value.blue) }
 }
 
 // jnl-feature: queue.show

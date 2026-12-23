@@ -73,7 +73,10 @@ extension ImagePipeline {
                 result = try drawPreview(output, from: draw)
             }
         case .export(let recipe):
-            let output = resizedForExport(frame.image, recipe: recipe)
+            let resized = resizedForExport(frame.image, recipe: recipe, captionLines: request.frameLines.count)
+            let output = recipe.frame.map {
+                onSheet(resized, frame: $0, caption: request.frameLines, longEdge: recipe.maxLongEdge)
+            } ?? resized
             guard
                 let image = context.createCGImage(
                     output, from: output.extent,

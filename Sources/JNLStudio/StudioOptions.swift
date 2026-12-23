@@ -10,6 +10,11 @@ package enum StudioOptions {
     package static let colorSpaces = ExportColorSpace.allCases
     package static let longEdges = ExportRecipe.longEdgePresets
     package static let namingTokens = ExportFilenameTemplate.tokens
+    package static let frameShapes = FrameShape.allCases
+    package static let frameMattes = FrameMatte.allCases
+    package static let frameCaptions = FrameCaptionField.allCases
+    package static let frameMargin = ExportFrame.marginRange
+    package static let frameMarginStep = 0.01
     package static let quality = 0.5...1
     package static let qualityStep = 0.01
     package static let sortOrders = AssetSortOrder.allCases
@@ -147,7 +152,40 @@ package extension ExportRecipe {
     var summary: String {
         let depth = format == .tiff ? " · \(bitDepth.rawValue)-bit" : ""
         let size = normalized.maxLongEdge.map { " · 长边 \($0) px" } ?? ""
-        return "\(format.title)\(depth) · \(colorSpace.title)\(size)"
+        let sheet = frame.map { " · \($0.shape.title)\($0.matte.title)" } ?? ""
+        return "\(format.title)\(depth) · \(colorSpace.title)\(size)\(sheet)"
+    }
+}
+
+package extension FrameMatte {
+    var title: String {
+        switch self {
+        case .white: "纯白"
+        case .warmWhite: "暖白"
+        case .charcoal: "炭黑"
+        }
+    }
+}
+
+package extension FrameShape {
+    var title: String {
+        switch self {
+        case .border: "等宽边"
+        case .portrait: "4:5"
+        case .square: "1:1"
+        case .instant: "拍立得"
+        }
+    }
+}
+
+package extension FrameCaptionField {
+    var title: String {
+        switch self {
+        case .stock: "胶片型号"
+        case .camera: "胶片机身"
+        case .lens: "镜头"
+        case .number: "帧号"
+        }
     }
 }
 

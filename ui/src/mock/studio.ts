@@ -1077,6 +1077,16 @@ export function mock(q: URLSearchParams): Transport {
       key,
       asset,
       index: scene(source.url.split('/').pop()!),
+      caption: request.frame && [
+        request.frame.caption.includes('stock') && r.filmStock,
+        [
+          request.frame.caption.includes('camera') && r.filmCamera,
+          request.frame.caption.includes('lens') && r.filmLens,
+          request.frame.caption.includes('number') && '№ ' + (r.assets.indexOf(a) + 1),
+        ]
+          .filter(Boolean)
+          .join('   ·   '),
+      ],
       mono: [stocks[8], stocks[9], stocks[11]].includes(r.filmStock),
       flat: r.flatFieldProfile?.isEnabled,
       revision: r.flatFieldProfile?.isEnabled ? r.flatFieldProfile.renderRevision : undefined,

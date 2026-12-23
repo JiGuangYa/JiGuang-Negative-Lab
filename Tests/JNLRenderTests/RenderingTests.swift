@@ -164,6 +164,44 @@ func testAnalysis() -> FilmAnalysis {
         #expect(Array(strip.data[0..<(strip.width * 4)]) == Array(toned.data[0..<(strip.width * 4)]))
     }
 
+    @Test func gallerySheetSurroundsThePicture() throws {
+        struct Boxes: TextRasterizer {
+            func mask(_ text: String, size: Double, emphasized: Bool) -> TextMask? {
+                TextMask(width: 9, height: 3, ascent: 3, coverage: [UInt8](repeating: 255, count: 27))
+            }
+        }
+        var r = RenderRequest(source: try testScan(), analysis: testAnalysis(), target: .export(.standardJPEG))
+        r.adjustments.preserveSprockets = false
+        let bare = try Renderer.render(r).image
+        r.frameLines = [FrameCaptionLine(text: "Portra 400", isTitle: true)]
+        r.text = Boxes()
+        for depth in ExportBitDepth.allCases {
+            let frame = ExportFrame(matte: .warmWhite, shape: .instant, margin: 0.1)
+            r.target = .export(ExportRecipe(format: .tiff, bitDepth: depth, frame: frame))
+            var bytes = Data(), rows = 0
+            let info = try Renderer.streamExport(r, tileRows: 7) { y, tile in
+                #expect(y == rows && tile.height <= 7)
+                rows += tile.height
+                bytes.append(tile.data)
+            }
+            let whole = try Renderer.render(r).image
+            #expect(whole.data == bytes && info.fullSize.width == whole.width && info.fullSize.height == rows)
+            guard depth == .eight else { continue }
+            let layout = ExportFrameLayout(picture: bare.width, bare.height, frame: frame, lines: 1)
+            #expect(whole.width == layout.width && whole.height == layout.height)
+            func pixel(_ image: RenderedPixels, _ x: Int, _ y: Int) -> [UInt8] {
+                Array(image.data[(y * image.width + x) * 4..<(y * image.width + x) * 4 + 4])
+            }
+            #expect(pixel(whole, 0, 0) == [247, 242, 233, 255])
+            #expect(pixel(whole, whole.width - 1, whole.height - 1) == [247, 242, 233, 255])
+            for (x, y) in [(0, 0), (bare.width - 1, bare.height - 1), (bare.width / 2, 5)] {
+                #expect(pixel(whole, layout.pictureX + x, layout.pictureY + y) == pixel(bare, x, y))
+            }
+            let ink = pixel(whole, whole.width / 2, Int(layout.baselines[0].rounded()) - 1)
+            #expect(ink[0] < 60 && ink[3] == 255)
+        }
+    }
+
     @Test func streamedExport() throws {
         var r = RenderRequest(source: try testScan(320, 180), adjustments: .neutral, analysis: testAnalysis())
         r.adjustments.healSpots = [

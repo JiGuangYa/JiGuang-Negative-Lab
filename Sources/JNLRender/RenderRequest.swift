@@ -83,6 +83,9 @@ public struct RenderRequest: Sendable {
     /// Full, orientation-adjusted compatibility dimensions for draft decodes.
     public var nativePixelWidth: Int?
     public var nativePixelHeight: Int?
+    /// Caption of an export recipe with a gallery margin.
+    public var frameLines: [FrameCaptionLine] = []
+    public var text: (any TextRasterizer)?
 
     public init(
         source: LinearImage, adjustments: FilmAdjustments = FilmAdjustments(), isConverted: Bool = true,

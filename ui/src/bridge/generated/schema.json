@@ -1196,6 +1196,9 @@
         },
         "filenameTemplate": {
           "type": "string"
+        },
+        "frame": {
+          "$ref": "#/$defs/ExportFrame"
         }
       },
       "required": [
@@ -1223,6 +1226,55 @@
         "sRGB",
         "displayP3",
         "adobeRGB1998"
+      ]
+    },
+    "ExportFrame": {
+      "type": "object",
+      "properties": {
+        "matte": {
+          "$ref": "#/$defs/FrameMatte"
+        },
+        "shape": {
+          "$ref": "#/$defs/FrameShape"
+        },
+        "margin": {
+          "type": "number"
+        },
+        "caption": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FrameCaptionField"
+          }
+        }
+      },
+      "required": [
+        "matte",
+        "shape",
+        "margin",
+        "caption"
+      ]
+    },
+    "FrameMatte": {
+      "enum": [
+        "white",
+        "warmWhite",
+        "charcoal"
+      ]
+    },
+    "FrameShape": {
+      "enum": [
+        "border",
+        "portrait",
+        "square",
+        "instant"
+      ]
+    },
+    "FrameCaptionField": {
+      "enum": [
+        "stock",
+        "camera",
+        "lens",
+        "number"
       ]
     },
     "QueueCommand": {
@@ -3696,6 +3748,9 @@
         },
         "rollNotes": {
           "type": "string"
+        },
+        "frameNumber": {
+          "type": "integer"
         }
       },
       "required": [
@@ -3797,6 +3852,9 @@
         },
         "reference": {
           "type": "string"
+        },
+        "frame": {
+          "$ref": "#/$defs/ExportFrame"
         }
       },
       "required": [

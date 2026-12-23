@@ -583,7 +583,35 @@ package extension LibraryStore {
             + recipe.filenameSuffix + "." + recipe.fileExtension
     }
 
-    fileprivate func exportMetadata(for asset: FilmAsset) -> ExportMetadata {
+    /// Where a photo sits on its roll. Versions of a photo share its number.
+    func frameNumber(of asset: FilmAsset) -> Int? {
+        guard let place = location(of: asset.id) else { return nil }
+        var seen = Set<UUID>()
+        for other in rolls[place.roll].assets where other.trashedAt == nil {
+            seen.insert(other.familyID)
+            if other.familyID == asset.familyID { return seen.count }
+        }
+        return nil
+    }
+
+    /// Caption fields the recipe asks for that some photo in the draft
+    /// cannot fill, so the sheet can say where to add them.
+    var missingCaptionFields: [FrameCaptionField] {
+        guard let frame = exportRecipe.frame?.normalized else { return [] }
+        let details = exportDraftAssets.map { exportMetadata(for: $0) }
+        return frame.caption.filter { field in
+            details.contains { metadata in
+                switch field {
+                case .stock: metadata.filmStock?.isEmpty != false
+                case .camera: metadata.filmCamera?.isEmpty != false
+                case .lens: metadata.filmLens?.isEmpty != false
+                case .number: false
+                }
+            }
+        }
+    }
+
+    func exportMetadata(for asset: FilmAsset) -> ExportMetadata {
         let roll = location(of: asset.id).map { rolls[$0.roll] }
         return ExportMetadata(
             title: asset.filenameStem,
@@ -594,7 +622,8 @@ package extension LibraryStore {
             filmCamera: roll?.filmCamera,
             filmLens: roll?.filmLens,
             ratedISO: roll?.ratedISO,
-            rollNotes: roll?.rollNotes
+            rollNotes: roll?.rollNotes,
+            frameNumber: frameNumber(of: asset)
         )
     }
 }

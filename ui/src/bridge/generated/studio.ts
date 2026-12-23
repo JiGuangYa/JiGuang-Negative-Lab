@@ -300,10 +300,20 @@ export interface ExportRecipe {
   maxLongEdge?: number
   embedsMetadata?: boolean
   filenameTemplate?: string
+  frame?: ExportFrame
 }
 export type ExportFileFormat = "jpeg" | "tiff"
 export type ExportBitDepth = 8 | 16
 export type ExportColorSpace = "sRGB" | "displayP3" | "adobeRGB1998"
+export interface ExportFrame {
+  matte: FrameMatte
+  shape: FrameShape
+  margin: number
+  caption: FrameCaptionField[]
+}
+export type FrameMatte = "white" | "warmWhite" | "charcoal"
+export type FrameShape = "border" | "portrait" | "square" | "instant"
+export type FrameCaptionField = "stock" | "camera" | "lens" | "number"
 export interface QueueCommand {
   action: QueueAction
   id?: string
@@ -716,6 +726,7 @@ export interface ExportMetadata {
   filmLens?: string
   ratedISO?: number
   rollNotes?: string
+  frameNumber?: number
 }
 export type ExportJobStatus = "queued" | "running" | "completed" | "failed" | "cancelled"
 export interface BatchOperationState {
@@ -740,6 +751,7 @@ export interface PixelRequest {
   editing?: string
   draft?: boolean
   reference?: string
+  frame?: ExportFrame
 }
 export interface Cancel {
   id: string

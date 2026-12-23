@@ -26,7 +26,7 @@ extension StudioImage {
 /// Each instance owns a separate render actor, just as the three queues
 /// (interactive preview, zoom and export) did before the store moved.
 struct CoreImageStudioEngine: StudioImageEngine {
-    private let pipeline = ImagePipeline()
+    private let pipeline = ImagePipeline(text: CoreTextRasterizer())
 
     func metadata(for url: URL) async -> ImageMetadata {
         await pipeline.metadata(for: url)

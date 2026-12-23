@@ -25,6 +25,8 @@ package struct ExportMetadata: Codable, Hashable, Sendable {
     package var filmLens: String? = nil
     package var ratedISO: Int? = nil
     package var rollNotes: String? = nil
+    /// Position on the roll, for the caption of a gallery margin.
+    package var frameNumber: Int? = nil
 
     private var archive: FilmRollArchive {
         FilmRollArchive(filmCamera: filmCamera, filmLens: filmLens, ratedISO: ratedISO, rollNotes: rollNotes)
@@ -59,6 +61,19 @@ package struct ExportMetadata: Codable, Hashable, Sendable {
         let details = archive
         return [filmStock, details.filmCamera, details.filmLens, details.ratedISO.map { "ISO \($0)" }, rollName, details.rollNotes]
             .compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
+    }
+}
+
+package extension ExportRecipe {
+    /// Caption of the gallery margin, whether or not the file carries XMP.
+    func captionLines(_ metadata: ExportMetadata?) -> [FrameCaptionLine] {
+        guard let frame, let metadata else { return [] }
+        var values = [FrameCaptionField: String]()
+        values[.stock] = metadata.filmStock
+        values[.camera] = metadata.filmCamera
+        values[.lens] = metadata.filmLens
+        values[.number] = metadata.frameNumber.map(String.init)
+        return frame.lines(values)
     }
 }
 

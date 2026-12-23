@@ -26,7 +26,7 @@ final class DevHost {
         installOnQuit: { [offlineUpdates] in offlineUpdates?.installOnQuit($0) },
         makeEngine: { [infraredPlane] in
             PortableEngine(decoder: ImageIODecoder(infraredPlane: infraredPlane),
-                           encoder: CompositeEncoder(jpeg: compressJPEG))
+                           encoder: CompositeEncoder(jpeg: compressJPEG), text: CoreTextRasterizer())
         },
         post: { [weak self] in self?.send($0) }, pixels: { [weak self] request, pixels in
             let header: [String: Any] = [

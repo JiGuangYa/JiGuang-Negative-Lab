@@ -4,6 +4,15 @@ import JNLCore
 import JNLRender
 import JNLStudio
 
+/// The same boxes on both sides: fonts are the only platform-specific part.
+struct BoxCaption: TextRasterizer {
+    func mask(_ text: String, size: Double, emphasized: Bool) -> TextMask? {
+        let height = max(1, Int(size.rounded())), width = max(1, Int(Double(text.count) * size / 2))
+        let rows = (0..<height).flatMap { y in (0..<width).map { UInt8(truncatingIfNeeded: $0 * 7 + y * 13) } }
+        return TextMask(width: width, height: height, ascent: height, coverage: rows)
+    }
+}
+
 @main
 struct PortableParity {
     typealias Scenario = JNLRenderDigest.Scenario
@@ -146,7 +155,7 @@ struct PortableParity {
         var large = cases[0]
         large.name = "24MP"
         cases.append(large)
-        let engine = ImagePipeline()
+        let engine = ImagePipeline(text: BoxCaption())
         var outputs: [(String, RenderTarget)] = [
             ("preview", .preview(longEdge: 900)),
             ("detail", .detail(longEdge: 2560, rect: RenderRect(x: 0.17, y: 0.21, width: 0.58, height: 0.51))),
@@ -209,6 +218,19 @@ struct PortableParity {
             if scenario.name == "sweep-density-edge" {
                 targets.append(
                     ("Lanczos", .export(ExportRecipe(format: .tiff, bitDepth: .sixteen, maxLongEdge: 320))))
+            }
+            if scenario.name == "sweep-density-edge" {
+                request.text = BoxCaption()
+                request.frameLines = [.init(text: "Portra 400", isTitle: true), .init(text: "Leica M6", isTitle: false)]
+                for (shape, matte, edge, space, depth) in [
+                    (FrameShape.border, FrameMatte.white, nil as Int?, ExportColorSpace.sRGB, ExportBitDepth.eight),
+                    (.portrait, .warmWhite, 640, .displayP3, .sixteen),
+                    (.square, .charcoal, 500, .adobeRGB1998, .eight), (.instant, .warmWhite, 420, .sRGB, .sixteen)
+                ] {
+                    targets.append(("sheet \(shape.rawValue)", .export(ExportRecipe(
+                        format: .tiff, bitDepth: depth, colorSpace: space, maxLongEdge: edge,
+                        frame: ExportFrame(matte: matte, shape: shape)))))
+                }
             }
             for (label, target) in targets {
                 request.target = target

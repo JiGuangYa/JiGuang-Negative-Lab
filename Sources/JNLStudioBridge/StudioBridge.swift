@@ -305,7 +305,7 @@ package final class StudioBridge {
                             }
                             throw CancellationError()
                         }
-                        let image = try await pixels(p)
+                        let image = if let sheet = p.frame { try await framed(sheet, asset, p) } else { try await pixels(p) }
                         guard let current = store.asset(id: p.assetID), renderRevision(for: current) == token
                         else { throw CancellationError() }
                         try Task.checkCancellation()
@@ -339,6 +339,15 @@ package final class StudioBridge {
         if store.selectedAssetID == id, let message = store.reportedPreviewFailure {
             throw StudioError.localized("preview_reported", message)
         }
+    }
+
+    private func framed(_ sheet: ExportFrame, _ asset: FilmAsset, _ p: PixelRequest) async throws -> StudioImage {
+        guard let engine = store.pipeline as? PortableEngine, let render = store.comparisonRender(nil, for: asset)
+        else { throw ImagePipelineError.renderFailed }
+        let picture = try await store.comparisonImage(render, maxDimension: CGFloat(min(1200, p.maxDimension)))
+        var recipe = store.exportRecipe
+        recipe.frame = sheet
+        return try engine.framed(picture, sheet, recipe.normalized.captionLines(store.exportMetadata(for: asset)))
     }
 
     private func comparison(_ render: ComparisonRender, _ p: PixelRequest) async throws -> StudioImage {

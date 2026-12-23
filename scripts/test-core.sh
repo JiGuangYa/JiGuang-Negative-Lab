@@ -172,6 +172,7 @@ $swift_compiler \
   -package-name JNL -lJNLStudio \
   "$project_dir/Sources/JNLApp/Services/ImagePipeline.swift" \
   "$project_dir/Sources/JNLApp/Services/CoreImageStudioEngine.swift" \
+  "$project_dir/Sources/JNLApp/Services/CoreTextRasterizer.swift" \
   "$project_dir/Sources/JNLApp/Services/AppKitPlatformServices.swift" \
   "$project_dir/Sources/JNLApp/Views/Components/HealSpotOutline.swift" \
   "$kernel_resources" \

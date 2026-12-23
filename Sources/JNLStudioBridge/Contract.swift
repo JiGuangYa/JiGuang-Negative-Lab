@@ -95,6 +95,8 @@ package struct PixelRequest: Codable, Sendable {
     /// photo itself, or "original", "snapshot:<id>", "preset:<id>" or
     /// "photo:<id>" for what it is compared with.
     package let reference: String?
+    /// The finished picture on this gallery sheet, for the export settings.
+    package let frame: ExportFrame?
 }
 
 enum Appearance: String, Codable {

@@ -120,6 +120,7 @@ actor ImagePipeline: StudioSourceReader {
     enum RegionEvent { case started, finished(cancelled: Bool) }
     @TaskLocal static var regionEvents: AsyncStream<RegionEvent>.Continuation?
     #endif
+    private let text: (any TextRasterizer)?
     private let observeHealBuffers: (@Sendable (HealBufferUsage) -> Void)?
     private typealias PreviewRepairs = (key: HealPreviewKey, patches: [HealPatch])
     private var previewRepairs: PreviewRepairs?
@@ -138,7 +139,8 @@ actor ImagePipeline: StudioSourceReader {
         if let repairs = frame.repairs, frame.missingStep == nil { previewRepairs = repairs }
     }
 
-    init(observeHealBuffers: (@Sendable (HealBufferUsage) -> Void)? = nil) {
+    init(text: (any TextRasterizer)? = nil, observeHealBuffers: (@Sendable (HealBufferUsage) -> Void)? = nil) {
+        self.text = text
         self.observeHealBuffers = observeHealBuffers
         if let device = MTLCreateSystemDefaultDevice() {
             context = CIContext(
@@ -961,11 +963,13 @@ actor ImagePipeline: StudioSourceReader {
     ) throws -> Bool {
         defer { context.clearCaches() }
         let recipe = recipe.normalized
+        let caption = recipe.captionLines(metadata)
         let metadata = recipe.resolvedEmbedsMetadata ? metadata : nil
         let written = try autoreleasepool {
             try writeExport(
                 asset: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
-                rollDensityReference: rollDensityReference, to: destination, recipe: recipe, metadata: metadata
+                rollDensityReference: rollDensityReference, to: destination, recipe: recipe, metadata: metadata,
+                caption: caption
             )
         }
         try Task.checkCancellation()
@@ -985,7 +989,8 @@ actor ImagePipeline: StudioSourceReader {
         rollDensityReference: RollDensityReference?,
         to destination: URL,
         recipe: ExportRecipe,
-        metadata: ExportMetadata?
+        metadata: ExportMetadata?,
+        caption: [FrameCaptionLine]
     ) throws -> Bool {
         try Task.checkCancellation()
         let source = try preparedSource(
@@ -997,13 +1002,16 @@ actor ImagePipeline: StudioSourceReader {
         let rendered = try process(
             source,
             asset: asset,
-            maxDimension: recipe.maxLongEdge.map { CGFloat($0) },
+            // A gallery margin leaves less of the file for the picture.
+            maxDimension: recipe.maxLongEdge.map { CGFloat(recipe.frame == nil ? $0 : $0 / 2) },
             colorLook: colorLook,
             rollDensityReference: rollDensityReference
         )
         if let step = rendered.missingStep { throw ImagePipelineError.missingRenderStep(step) }
         let colorSpace = outputColorSpace(for: recipe.colorSpace)
-        let output = resizedForExport(rendered.image, recipe: recipe)
+        let resized = resizedForExport(rendered.image, recipe: recipe, captionLines: caption.count)
+        let output = recipe.frame.map { onSheet(resized, frame: $0, caption: caption, longEdge: recipe.maxLongEdge) }
+            ?? resized
 
         try Task.checkCancellation()
         switch recipe.format {
@@ -1117,9 +1125,9 @@ actor ImagePipeline: StudioSourceReader {
     /// Full-quality render, then a Lanczos downsample to the recipe's long
     /// edge. Decoding stays at full resolution (no RAW draft mode) so small
     /// exports keep full demosaic quality.
-    private func resizedForExport(_ image: CIImage, recipe: ExportRecipe) -> CIImage {
+    private func resizedForExport(_ image: CIImage, recipe: ExportRecipe, captionLines: Int = 0) -> CIImage {
         let extent = image.extent
-        let scale = recipe.downscaleFactor(width: extent.width, height: extent.height)
+        let scale = recipe.downscaleFactor(width: extent.width, height: extent.height, captionLines: captionLines)
         guard scale < 1 else { return image }
         let normalized = image.transformed(
             by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY)
@@ -1133,6 +1141,31 @@ actor ImagePipeline: StudioSourceReader {
         let width = max(1, (extent.width * scale).rounded())
         let height = max(1, (extent.height * scale).rounded())
         return scaled.cropped(to: CGRect(x: 0, y: 0, width: width, height: height))
+    }
+
+    /// The picture on its gallery sheet. The layout is shared with Windows.
+    private func onSheet(_ image: CIImage, frame: ExportFrame, caption: [FrameCaptionLine], longEdge: Int?) -> CIImage {
+        let extent = image.extent.integral
+        let sheet = FrameArtwork(picture: Int(extent.width), Int(extent.height), frame: frame, lines: caption,
+                                 longEdge: longEdge, text: text)
+        let layout = sheet.layout
+        let paper = CIColor(red: sheet.paper.red, green: sheet.paper.green, blue: sheet.paper.blue,
+                            colorSpace: samplingColorSpace) ?? .white
+        let page = CGRect(x: 0, y: 0, width: layout.width, height: layout.height)
+        // Core Image counts rows from the bottom.
+        func placed(_ image: CIImage, _ x: Int, _ y: Int) -> CIImage {
+            image.transformed(by: CGAffineTransform(
+                translationX: CGFloat(x) - image.extent.minX,
+                y: CGFloat(layout.height - y) - image.extent.maxY
+            ))
+        }
+        let background = sheet.patches.reduce(CIImage(color: paper).cropped(to: page)) { page, patch in
+            let text = CIImage(bitmapData: Data(patch.rgba), bytesPerRow: patch.width * 4,
+                               size: CGSize(width: patch.width, height: patch.height), format: .RGBA8,
+                               colorSpace: samplingColorSpace)
+            return placed(text, patch.x, patch.y).composited(over: page)
+        }
+        return placed(image, layout.pictureX, layout.pictureY).composited(over: background).cropped(to: page)
     }
 
     private func outputColorSpace(for colorSpace: ExportColorSpace) -> CGColorSpace {
