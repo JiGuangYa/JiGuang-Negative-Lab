@@ -245,4 +245,83 @@ struct DarkroomStoreTests {
         #expect(ComparisonReference(token: "photo:" + ids[1].uuidString) == .photo(ids[1]))
         #expect(ComparisonReference(token: "photo:x") == nil && ComparisonReference(token: "original") == .original)
     }
+
+    @Test func virtualCopiesShareTheFrameAndKeepTheirOwnDevelopment() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png"])
+        defer { library.close() }
+        let store = library.store
+        let ids = store.filteredAssets.map(\.id)
+        await store.selectAsset(ids[0])
+        try await library.settle()
+        #expect(store.perform(.virtualCopy))
+        try await library.settle()
+        let first = library.asset
+        #expect(first.copyOf == ids[0] && first.copyIndex == 1 && first.url == store.asset(withID: ids[0])?.url)
+        #expect(store.filteredAssets.map(\.id) == [ids[0], first.id, ids[1]])
+        store.perform(.virtualCopy)
+        try await library.settle()
+        let second = library.asset
+        #expect(second.copyOf == ids[0] && second.copyIndex == 2)
+        #expect(store.filteredAssets.map(\.id) == [ids[0], first.id, second.id, ids[1]])
+        #expect(store.selectedVersions.map(\.id) == [ids[0], first.id, second.id])
+        #expect(Set(store.filteredAssets.map(\.filename)).count == 4)
+
+        // Development is separate, the frame and the dust repairs are not.
+        let exposure = first.adjustments.exposure
+        store.setExposure(1.25)
+        store.rotateSelection(clockwise: true)
+        store.setManualAperture(NormalizedRect(x: 0.1, y: 0.1, width: 0.7, height: 0.7))
+        for id in [ids[0], first.id] {
+            let other = try #require(store.asset(withID: id))
+            #expect(other.adjustments.exposure == exposure && other.adjustments.rotationQuarterTurns == 1)
+            #expect(other.filmAnalysis?.manualAperture == library.asset.filmAnalysis?.manualAperture)
+        }
+        #expect(store.asset(withID: ids[1])?.adjustments.rotationQuarterTurns == nil)
+
+        // A turn of several versions turns them once.
+        await store.selectAsset(ids[0])
+        await store.selectAsset(first.id, mode: .toggle)
+        store.rotateSelection(clockwise: true)
+        #expect([ids[0], first.id, second.id].allSatisfy { store.asset(withID: $0)?.adjustments.rotationQuarterTurns == 2 })
+
+        // Resetting one version leaves the shared frame alone.
+        await store.selectAsset(second.id)
+        store.resetSelected()
+        #expect(library.asset.adjustments.exposure == FilmAdjustments().exposure && library.asset.adjustments.rotationQuarterTurns == 2)
+        #expect(store.asset(withID: ids[0])?.adjustments.rotationQuarterTurns == 2)
+        #expect(store.asset(withID: ids[0])?.isConverted == true && !library.asset.isConverted)
+
+        let saved = try library.saved()
+        #expect(saved.filter { $0.copyOf == ids[0] }.count == 2)
+    }
+
+    @Test func virtualCopiesSurviveTheirMasterAndCountOnceForTheRollBase() async throws {
+        let library = try await DarkroomLibrary(["A.png"])
+        defer { library.close() }
+        let store = library.store
+        let master = library.asset
+        store.perform(.virtualCopy)
+        try await library.settle()
+        let copy = library.asset
+        #expect(store.comparisonPhotos.first?.id == master.id && store.allowsOverlay(.photo(master.id)))
+        let undone = try #require(library.store.undoManager)
+        undone.undo()
+        #expect(store.asset(withID: copy.id) == nil && store.selectedAssetID == master.id)
+        undone.redo()
+        try await library.settle()
+        await store.selectAsset(master.id)
+        store.moveSelectionToTrash()
+        #expect(store.selectedVersions.map(\.id) == [copy.id])
+        await store.selectSection(.trash)
+        library.platform.answers = [""]
+        store.emptyTrashWithConfirmation()
+        for _ in 0..<400 where store.selectedAssetID != nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(store.asset(withID: master.id) == nil && store.selectedAssetID == nil)
+        await store.selectSection(.allPhotos)
+        await store.selectAsset(copy.id)
+        store.perform(.virtualCopy)
+        #expect(library.asset.copyIndex == 2 && library.asset.familyID == master.id)
+        #expect(library.asset.filename.hasPrefix("A-") && library.asset.filename.hasSuffix("2.png"))
+        #expect(library.asset.filename.filter { $0 == "-" }.count == 1)
+    }
 }

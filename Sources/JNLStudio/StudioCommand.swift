@@ -22,6 +22,7 @@ package enum StudioCommand: Hashable, Sendable {
     case label(FilmColorLabel)
     case favorite
     case split
+    case virtualCopy
     case reveal
     case restore
     case emptyTrash
@@ -116,6 +117,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .label: "label"
         case .favorite: "favorite"
         case .split: "split"
+        case .virtualCopy: "virtualCopy"
         case .reveal: "reveal"
         case .restore: "restore"
         case .emptyTrash: "emptyTrash"
@@ -222,7 +224,7 @@ package extension LibraryStore {
         var result: [StudioCommand] = [
             .importPhotos, .exportSelection, .exportQueue, .recoverLibrary, .copy, .paste,
             .selectivePaste, .inspector, .filmstrip, .actualPixels, .previous, .next,
-            .selectAll, .deselect, .favorite, .split, .reveal, .restore,
+            .selectAll, .deselect, .favorite, .split, .virtualCopy, .reveal, .restore,
             .emptyTrash, .trash, .convert, .reset, .neutralBalance, .addMask,
             .heal, .detectDust, .finishEditing, .savePreset, .importPresets, .exportPreset,
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
@@ -296,6 +298,7 @@ package extension LibraryStore {
         case .rate(let value): value == 0 ? "无评分（0）" : String(repeating: "★", count: min(5, max(0, value))) + "（\(value)）"
         case .label(let label): label.keyboardDigit.map { "\(label.title)（\(String($0))）" } ?? label.title
         case .favorite: selectionIsFavorite ? "取消收藏" : "收藏"
+        case .virtualCopy: L10n.catalogueTitle("command.virtualCopy", fallback: "创建虚拟副本")
         case .split: filmStripSplitCandidates.count > 1 ? "批量分割所选长条…" : "分割长条底片…"
         case .reveal: "在访达中显示原片"
         case .restore: "恢复所选照片"
@@ -388,6 +391,7 @@ package extension LibraryStore {
             case .label, .favorite, .copy, .trash: return true
             case .relinkPhoto: return isSourceMissing(asset)
             case .split: return !isBatchRunning && !isAnalyzingFilmStrip && !asset.isVirtualFrame && !isSourceMissing(asset)
+            case .virtualCopy: return !isBatchRunning
             case .reveal, .exportSelection: return !isSourceMissing(asset)
             default: return false
             }
@@ -411,6 +415,7 @@ package extension LibraryStore {
         case .label: canMark
         case .favorite: canMark
         case .split: canSplitSelectedFilmStrip
+        case .virtualCopy: canCreateVirtualCopies
         case .reveal: selectedAsset != nil
         case .restore: selectedSection == .trash && selectedAssetCount > 0
         case .emptyTrash: trashCount > 0 && (source != .sidebar || !isBatchRunning)
@@ -529,6 +534,7 @@ package extension LibraryStore {
         case .label(let label): setColorLabel(label)
         case .favorite: toggleFavoriteForSelection()
         case .split: beginFilmStripSplit()
+        case .virtualCopy: createVirtualCopies()
         case .reveal: revealSelectedOriginal()
         case .restore: restoreSelectionFromTrash()
         case .emptyTrash: emptyTrashWithConfirmation()

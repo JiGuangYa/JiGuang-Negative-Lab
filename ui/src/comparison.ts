@@ -1,6 +1,6 @@
 import { get, ui, command, current, type UI } from './store'
 import { presetText, t } from './i18n'
-import type { FilmAsset } from './bridge/generated/studio'
+import type { FilmAsset, FilmRoll } from './bridge/generated/studio'
 
 // The view state of a comparison. What a reference looks like is decided by
 // the shared store; this only names it in the pixel requests.
@@ -20,6 +20,14 @@ export const comparing = (s: UI) =>
   !!s.comparison && s.tool === 'none' && !s.overlay && !!current(s) && s.state.selectedSection !== 'trash' &&
   !s.state.missingOriginals.includes(s.state.selectedAssetID!)
 
+/** The selected photo and its virtual copies. */
+export function versions(a: FilmAsset, roll?: FilmRoll): FilmAsset[] {
+  if (!roll?.assets.some((x) => x.copyOf)) return [a]
+  return roll.assets
+    .filter((x) => !x.trashedAt && (x.copyOf ?? x.id) === (a.copyOf ?? a.id))
+    .sort((x, y) => (x.copyIndex ?? 0) - (y.copyIndex ?? 0))
+}
+export const versionTitle = (a: FilmAsset) => (a.copyIndex ? t('version.copy', a.copyIndex) : t('version.master'))
 export function photos(s: UI): FilmAsset[] {
   const id = s.state.selectedAssetID!,
     ids = s.state.filteredAssets,
@@ -27,6 +35,7 @@ export function photos(s: UI): FilmAsset[] {
   const pinned = s.comparison && parts(s.comparison.reference)
   const list = [
     ...s.state.selectedAssetIDs,
+    ...versions(current(s)!, s.rollFor.get(id)).map((a) => a.id),
     ...(index < 0 ? [] : [ids[index + 1], ids[index - 1]]),
     ...(pinned?.kind === 'photo' ? [pinned.id] : []),
   ]

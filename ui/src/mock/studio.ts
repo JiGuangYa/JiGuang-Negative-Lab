@@ -58,6 +58,45 @@ const snapshot = ({
   activeDevelopmentPresetID,
   missingOriginals,
 })
+// Virtual copies share the frame and the dust repairs, as mutateAsset does.
+const family = (assets: FilmAsset[], a: FilmAsset) =>
+  assets.filter((x) => (x.copyOf ?? x.id) === (a.copyOf ?? a.id))
+const framing = (a: FilmAsset) => {
+  const { rotationQuarterTurns, isHorizontallyFlipped, straightenDegrees, keystoneVertical, keystoneHorizontal, crop, healSpots } =
+    a.adjustments
+  return { rotationQuarterTurns, isHorizontallyFlipped, straightenDegrees, keystoneVertical, keystoneHorizontal, crop, healSpots }
+}
+function shareFraming(rolls: FilmRoll[], before: FilmRoll[]) {
+  return rolls.map((r) => {
+    const old = before.find((x) => x.id === r.id)
+    if (r === old || !r.assets.some((a) => a.copyOf)) return r
+    let assets = r.assets
+    for (const a of r.assets) {
+      const was = old?.assets.find((x) => x.id === a.id),
+        members = family(r.assets, a)
+      if (!was || was === a || members.length < 2) continue
+      const shared = framing(a),
+        aperture = a.filmAnalysis?.manualAperture
+      if (JSON.stringify([shared, aperture]) === JSON.stringify([framing(was), was.filmAnalysis?.manualAperture])) continue
+      assets = assets.map((x) =>
+        x.id === a.id || !members.some((m) => m.id === x.id) ? x : {
+          ...x, adjustments: { ...x.adjustments, ...shared },
+          filmAnalysis: x.filmAnalysis && { ...x.filmAnalysis, manualAperture: aperture },
+        })
+    }
+    return assets === r.assets ? r : { ...r, assets }
+  })
+}
+/** One version of every selected photo. */
+const one = (s: StudioState, selected: Set<string>) => {
+  const seen = new Set<string>(),
+    assets = new Map(s.rolls.flatMap((r) => r.assets.map((a) => [a.id, a])))
+  return new Set([s.selectedAssetID!, ...selected].filter((id) => {
+    const a = assets.get(id),
+      key = a?.copyOf ?? id
+    return a && selected.has(id) && !seen.has(key) && seen.add(key)
+  }))
+}
 export function mock(q: URLSearchParams): Transport {
   let state: StudioState = browse(makeLibrary(q)),
     receive: Receive
@@ -346,8 +385,10 @@ export function mock(q: URLSearchParams): Transport {
             policy === 'ignore'
               ? 0
               : ({ 6: 1, 3: 2, 8: 3 } as Record<number, number>)[item.rawEXIFOrientation ?? 1]
+          const copies = s.rolls.some((r) => r.assets.includes(item) && family(r.assets, item).length > 1)
           return {
-            adjustments: rotation ? { ...defaults, rotationQuarterTurns: rotation } : defaults,
+            adjustments: copies ? { ...defaults, ...framing(item) }
+              : rotation ? { ...defaults, rotationQuarterTurns: rotation } : defaults,
             filmAnalysis: undefined,
             isEdited: false,
             isConverted: false,
@@ -374,11 +415,40 @@ export function mock(q: URLSearchParams): Transport {
       case 'rotateRight':
         edit((d) => ({
           rotationQuarterTurns: ((d.rotationQuarterTurns ?? 0) + (c.type === 'rotateRight' ? 1 : 3)) % 4,
-        }))
+        }), one(s, selected))
         break
       case 'flip':
-        edit((d) => ({ isHorizontallyFlipped: !d.isHorizontallyFlipped }))
+        edit((d) => ({ isHorizontallyFlipped: !d.isHorizontallyFlipped }), one(s, selected))
         break
+      case 'virtualCopy': {
+        if (!a || s.batch || s.selectedSection === 'trash') return
+        const created: string[] = []
+        s.metadata = { ...s.metadata }
+        s.density = { ...s.density }
+        for (const source of one(s, selected)) {
+          const r = s.rolls.find((r) => r.assets.some((x) => x.id === source))!,
+            original = r.assets.find((x) => x.id === source)!,
+            key = id(),
+            members = family(r.assets, original),
+            copyIndex = Math.max(0, ...members.map((x) => x.copyIndex ?? 0)) + 1,
+            master = members.find((x) => !x.copyOf) ?? original
+          const copy: FilmAsset = {
+            ...original, id: key, copyIndex, copyOf: original.copyOf ?? original.id, snapshots: undefined,
+            filename: master.filename.replace(/(\.[^.]+)$/, '-' + t('version.suffix') + copyIndex + '$1'),
+          }
+          const last = r.assets.findLastIndex((x) => members.includes(x))
+          s.rolls = s.rolls.map((x) => (x === r ? { ...r, assets: r.assets.toSpliced(last + 1, 0, copy) } : x))
+          s.metadata[key] = s.metadata[source]
+          s.density[key] = s.density[source]
+          created.push(key)
+        }
+        choose(created, created[0])
+        refresh = true
+        notice(created.length === 1
+          ? t('studio.virtualCopy', s.rolls.flatMap((r) => r.assets).find((x) => x.id === created[0])!.filename)
+          : t('studio.virtualCopies', created.length))
+        break
+      }
       case 'trash':
       case 'restore':
         change(() => ({ trashedAt: c.type === 'trash' ? now() : undefined }))
@@ -936,6 +1006,7 @@ export function mock(q: URLSearchParams): Transport {
         throw Error(String(exhaustive))
       }
     }
+    s.rolls = shareFraming(s.rolls, state.rolls)
     const nextGroup = 'group' in c ? c.group : undefined
     if (record && (!nextGroup || nextGroup !== group)) {
       undo.push(snapshot(state))
@@ -1005,7 +1076,7 @@ export function mock(q: URLSearchParams): Transport {
       request,
       key,
       asset,
-      index: scene(source.filename),
+      index: scene(source.url.split('/').pop()!),
       mono: [stocks[8], stocks[9], stocks[11]].includes(r.filmStock),
       flat: r.flatFieldProfile?.isEnabled,
       revision: r.flatFieldProfile?.isEnabled ? r.flatFieldProfile.renderRevision : undefined,

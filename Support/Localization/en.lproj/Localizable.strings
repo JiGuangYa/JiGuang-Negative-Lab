@@ -1175,3 +1175,16 @@
 "studio.deletedSnapshot" = "Deleted snapshot “%@”";
 "studio.emptySnapshot" = "Enter a name for the snapshot.";
 "studio.duplicateSnapshot" = "A snapshot named “%@” already exists. Choose another name.";
+"command.virtualCopy" = "Create virtual copy";
+"version.title" = "Versions";
+"version.empty" = "Create virtual copies to keep several developments of one frame. They share the original, framing and dust repairs.";
+"version.master" = "Master photo";
+"version.copy" = "Copy %@";
+"version.suffix" = "copy";
+"windows.version.create" = "Create virtual copy";
+"windows.version.list" = "Versions";
+"windows.version.badge" = "Virtual copy number";
+"windows.version.select" = "Show this version";
+"windows.version.compare" = "Compare with this version";
+"studio.virtualCopy" = "Created “%@”. It shares the original, framing and dust repairs.";
+"studio.virtualCopies" = "Created %@ virtual copies";

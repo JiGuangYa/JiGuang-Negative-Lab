@@ -29,6 +29,7 @@ import {
   History20Regular,
   CheckmarkCircle20Filled,
   MoreHorizontal20Regular,
+  CopyAdd20Regular,
 } from '@fluentui/react-icons'
 import { displayPath } from './design/paths'
 import { language, presetText, t } from './i18n'
@@ -36,7 +37,8 @@ import { ui, useUI, adjust, command, studioPrompt, current, currentRoll, get, ty
 import { Action } from './Action'
 import { execute, can, keyTitle, mark, pick, rollAction } from './commands'
 import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge, Menu, below, type Position } from './design/Controls'
-import { compare, comparing, reference } from './comparison'
+import { compare, comparing, reference, versions, versionTitle } from './comparison'
+import { Thumbnail } from './Library'
 import { defaults, ranges, frame, ratios, stocks, brushDefault } from './bridge/generated/spec'
 import type {
   FilmAsset,
@@ -425,6 +427,7 @@ function Develop({ a }: Photo) {
           )}
         </div>
       </Group>
+      <Versions a={a} />
       <Snapshots a={a} />
       <Group title="tone" extra={<Action className="ghost" data-feature="edit.reset" />}>
         <Slider data-feature="inspector.develop.exposure" {...tone('exposure')} />
@@ -449,8 +452,50 @@ function Develop({ a }: Photo) {
     </div>
   )
 }
+function Versions({ a }: Photo) {
+  const items = versions(a, useUI(currentRoll)),
+    visible = useUI((s) => s.state.filteredAssets),
+    shown = useUI((s) => (comparing(s) ? reference(s) : undefined))
+  return (
+    <Group title="version.title" extra={<Action data-feature="version.create" icon={<CopyAdd20Regular />} />}>
+      <div data-feature="version.list" className={s.snapshots}>
+        {items.length < 2 && <small className="dim">{t('version.empty')}</small>}
+        {items.length > 1 && items.map((item) => (
+          <div key={item.id} className="row" data-active={item.id === a.id}>
+            <B
+              data-feature="version.select"
+              className="ghost"
+              label={versionTitle(item)}
+              aria-pressed={item.id === a.id}
+              disabled={!visible.includes(item.id)}
+              onClick={() => void command({ type: 'select', id: item.id, mode: 'single' })}
+            >
+              <span className={s.version}><Thumbnail a={item} slot="thumbVersion" width={96} /></span>
+              <span className="cut">
+                {versionTitle(item)}
+                <small className="dim">{t(item.isConverted ? 'converted' : 'contact.negative')}</small>
+              </span>
+            </B>
+            {item.id !== a.id && (
+              <B
+                data-feature="version.compare"
+                label={t('snapshot.compareNamed', versionTitle(item))}
+                icon={<SplitVertical20Regular />}
+                active={shown === 'photo:' + item.id}
+                onClick={() => compare('wipe', 'photo:' + item.id)}
+              />
+            )}
+          </div>
+        ))}
+      </div>
+    </Group>
+  )
+}
 type Snapshot = NonNullable<FilmAsset['snapshots']>[number]
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+// Swift encodes keys in no particular order.
+const stable = (value: unknown) =>
+  JSON.stringify(value, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort()) : x))
+const same = (a: unknown, b: unknown) => stable(a) === stable(b)
 const matches = (x: Snapshot, a: FilmAsset) =>
   x.isConverted === a.isConverted && same(x.manualAperture, a.filmAnalysis?.manualAperture) &&
   same(x.adjustments, { ...a.adjustments, healSpots: settled(a) })

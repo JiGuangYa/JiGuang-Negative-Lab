@@ -78,6 +78,7 @@ struct InspectorView: View {
             Divider()
             developmentPresetSection.disabled(store.inspectorEditingDisabled)
             Divider()
+            versionSection.disabled(store.inspectorEditingDisabled)
             snapshotSection.disabled(store.inspectorEditingDisabled)
             Divider()
             adjustmentSection.disabled(store.inspectorEditingDisabled)
@@ -1043,6 +1044,87 @@ struct InspectorView: View {
                 .foregroundStyle(AppTheme.tertiaryLabel)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    // jnl-feature: version.list
+    private var versionSection: some View {
+        let versions = store.selectedVersions
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(L10n.catalogueTitle("version.title", fallback: "版本"))
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Button {
+                    // jnl-feature: version.create
+                    store.perform(.virtualCopy)
+                } label: {
+                    Label("创建虚拟副本", systemImage: "plus.square.on.square")
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .disabled(!store.canPerform(.virtualCopy))
+                .help("为所选照片创建虚拟副本（⌘'）")
+            }
+            if versions.count < 2 {
+                Text(L10n.catalogueTitle("version.empty", fallback: "创建虚拟副本，为同一底片保留多种显影。原片、画幅和除尘点共用。"))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                VStack(spacing: 2) {
+                    ForEach(versions) { versionRow($0) }
+                }
+            }
+        }
+    }
+
+    private func versionRow(_ version: FilmAsset) -> some View {
+        let isActive = version.id == store.selectedAssetID
+        let title = store.versionTitle(version)
+        return HStack(spacing: 6) {
+            Button {
+                // jnl-feature: version.select
+                store.selectAssetWithoutWaiting(version.id)
+            } label: {
+                HStack(spacing: 8) {
+                    ThumbnailImageView(asset: version, sourceMissing: store.isSourceMissing(version))
+                        .frame(width: 44, height: 30)
+                        .clipShape(.rect(cornerRadius: 4))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(AppTheme.label)
+                        Text(version.isConverted ? "已去色罩" : "原始负片")
+                            .font(.system(size: 10))
+                            .foregroundStyle(AppTheme.tertiaryLabel)
+                    }
+                    Spacer(minLength: 4)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!store.filteredAssets.contains { $0.id == version.id })
+            .accessibilityAddTraits(isActive ? .isSelected : [])
+
+            if !isActive {
+                Button {
+                    // jnl-feature: version.compare
+                    store.beginComparison(.wipe, with: .photo(version.id))
+                } label: {
+                    Image(systemName: "square.split.2x1").frame(width: 22, height: 22).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(store.isComparing && store.comparisonReference == .photo(version.id)
+                    ? AppTheme.accent : AppTheme.secondaryLabel)
+                .disabled(!store.canCompare)
+                .help("与当前版本拉帘对比")
+                .accessibilityLabel("对比\(title)")
+            }
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .background(isActive ? AppTheme.accent.opacity(0.10) : .clear, in: .rect(cornerRadius: 7))
     }
 
     // jnl-feature: snapshot.list

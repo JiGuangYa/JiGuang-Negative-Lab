@@ -5,6 +5,7 @@ import {
   bundleIcon,
   CheckmarkCircle16Filled,
   Star16Filled,
+  SquareMultiple16Regular,
   Settings20Regular,
   Keyboard20Regular,
   ChevronLeft20Regular,
@@ -210,11 +211,13 @@ export const Thumbnail = memo(function Thumbnail({
   strip = false,
   original = false,
   width = 240,
+  slot = strip ? 'thumbStrip' : 'thumb',
 }: {
   a: FilmAsset
   strip?: boolean
   original?: boolean
   width?: number
+  slot?: string
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const [error, setError] = useState<string>()
@@ -230,7 +233,7 @@ export const Thumbnail = memo(function Thumbnail({
             renderRevision,
             original,
             maxDimension: width,
-            purpose: (original ? 'split' : strip ? 'thumbStrip' : 'thumb') + a.id,
+            purpose: (original ? 'split' : slot) + a.id,
           },
           (h, b) => {
             upload(el, h, b)
@@ -246,7 +249,7 @@ export const Thumbnail = memo(function Thumbnail({
       clearTimeout(timer)
       cancel?.()
     }
-  }, [a.id, renderRevision, strip, original, width])
+  }, [a.id, renderRevision, strip, original, width, slot])
   return (
     <>
       <canvas ref={ref} hidden={!!error} aria-label={a.filename} />
@@ -293,6 +296,7 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
           <Action menu data-feature="edit.paste" {...target('paste')} />
           <Action data-feature="library.relink" {...target('relinkPhoto')} />
           <Action data-feature="inspector.frame.split" {...target('split')} />
+          <Action menu data-feature="version.create" {...target('virtualCopy')} />
           <Action menu data-feature="contact.reveal" {...target('reveal')} />
           <Action menu data-feature="export.setup" {...target('exportSelection')} />
           <hr />
@@ -460,6 +464,12 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                     <span data-feature="contact.degraded" className="warn" title={t('contact.degraded')}>
                       <Warning16Regular />
                     </span>
+                  )}
+                  {a.copyIndex && (
+                    <small className={s.copy} data-feature="version.badge" title={t('version.copy', a.copyIndex)}>
+                      <SquareMultiple16Regular />
+                      {a.copyIndex}
+                    </small>
                   )}
                   {a.isFavorite && <Heart16Filled className={s.heart} />}
                 </span>

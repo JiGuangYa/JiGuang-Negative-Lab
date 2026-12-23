@@ -156,6 +156,7 @@ package extension LibraryStore {
     var comparisonPhotos: [FilmAsset] {
         guard let id = selectedAssetID else { return [] }
         var result = selectedAssets.filter { $0.id != id }
+        if let asset = selectedAsset { result += copyFamily(of: asset).filter { $0.id != id } }
         let visible = filteredAssets
         if let index = visible.firstIndex(where: { $0.id == id }) {
             for neighbour in [index + 1, index - 1] where visible.indices.contains(neighbour) {

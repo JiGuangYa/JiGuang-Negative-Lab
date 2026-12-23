@@ -298,12 +298,16 @@ export function browse(s: StudioState) {
       }
       visible.push(a)
     }
+  const masters = new Map(s.rolls.flatMap((r) => r.assets.map((a) => [a.id, a.filename])))
+  const byName = (a: FilmAsset, b: FilmAsset) =>
+    (masters.get(a.copyOf ?? '') ?? a.filename).localeCompare(masters.get(b.copyOf ?? '') ?? b.filename) ||
+    (a.copyIndex ?? 0) - (b.copyIndex ?? 0)
   visible.sort((a, b) => {
     switch (s.sortOrder) {
       case 'filenameAscending':
-        return a.filename.localeCompare(b.filename)
+        return byName(a, b)
       case 'filenameDescending':
-        return b.filename.localeCompare(a.filename)
+        return byName(b, a)
       case 'importNewest':
         return b.importedAt - a.importedAt
       case 'importOldest':

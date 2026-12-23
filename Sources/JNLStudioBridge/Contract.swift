@@ -278,7 +278,7 @@ enum CommandName: String, Codable {
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
-    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot
+    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy
 }
 
 struct CommandHeader: Codable {

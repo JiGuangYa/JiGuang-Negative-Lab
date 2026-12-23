@@ -41,6 +41,7 @@ const features: Record<string, string> = {
   compareWipe: 'compare.wipe',
   compareSideBySide: 'compare.side',
   saveSnapshot: 'snapshot.save',
+  virtualCopy: 'version.create',
   selectAll: 'contact.all',
   deselect: 'contact.clear',
   reveal: 'contact.reveal',
@@ -151,6 +152,7 @@ export const menuGroups: Record<string, string[]> = {
     'contact.label',
     'contact.favorite',
     'inspector.frame.split',
+    'version.create',
     'contact.reveal',
     'contact.trash',
     'contact.restore',
@@ -284,6 +286,8 @@ export function can(name: string) {
       return editable
     case 'snapshot.save':
       return editable && (a?.snapshots?.length ?? 0) < snapshotLimits.count
+    case 'version.create':
+      return !!a && !trash && !busy
     case 'edit.batch':
       return !busy && !trash && state.filteredAssets.length > 0
     case 'contact.restore':
@@ -414,6 +418,7 @@ export function execute(name: string, keyboard = false) {
       | 'rotateLeft'
       | 'rotateRight'
       | 'flip'
+      | 'virtualCopy'
       | 'cancelBatch'
       | 'checkUpdates'
       | 'reanalyze',
@@ -534,6 +539,8 @@ export function execute(name: string, keyboard = false) {
       return simple('rotateLeft')
     case 'preview.hud.rotate-right':
       return simple('rotateRight')
+    case 'version.create':
+      return simple('virtualCopy')
     case 'preview.hud.flip':
       return simple('flip')
     case 'preview.compare':

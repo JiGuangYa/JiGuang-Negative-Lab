@@ -236,6 +236,8 @@ private struct LibraryCommands: Commands {
 
             command(.split)
 
+            command(.virtualCopy)
+
             command(.reveal)
 
             Divider()

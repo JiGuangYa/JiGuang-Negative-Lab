@@ -3839,5 +3839,63 @@
       "ui/e2e/darkroom.spec.ts",
       "Tests/JNLStudioTests/DarkroomStoreTests.swift"
     ]
+  },
+  {
+    "id": "version.create",
+    "area": "version",
+    "titleZh": "创建虚拟副本",
+    "titleEn": "Create a virtual copy",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#versionSection",
+    "windows": "ui/src/Inspector.tsx#Versions",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift"
+    ]
+  },
+  {
+    "id": "version.list",
+    "area": "version",
+    "titleZh": "照片版本列表",
+    "titleEn": "Versions of a photo",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#versionSection",
+    "windows": "ui/src/Inspector.tsx#Versions",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift"
+    ]
+  },
+  {
+    "id": "version.badge",
+    "area": "version",
+    "titleZh": "虚拟副本编号",
+    "titleEn": "Virtual copy badge",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetCell",
+    "windows": "ui/src/Library.tsx#Contact",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "version.select",
+    "area": "version",
+    "titleZh": "切换版本",
+    "titleEn": "Switch versions",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#versionRow",
+    "windows": "ui/src/Inspector.tsx#Versions",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "version.compare",
+    "area": "version",
+    "titleZh": "版本间拉帘对比",
+    "titleEn": "Compare versions",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#versionRow",
+    "windows": "ui/src/Inspector.tsx#Versions",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift"
+    ]
   }
 ]

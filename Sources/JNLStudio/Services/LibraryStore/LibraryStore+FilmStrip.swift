@@ -318,16 +318,7 @@ package extension LibraryStore {
         let childIDs = Set(createdChildren.map(\.id))
         selectedRollID = affectedRollIDs.count == 1 ? affectedRollIDs.first : selectedRollID
         selectedSection = affectedRollIDs.count == 1 ? .roll : .allPhotos
-        let hidden = (libraryFilter.isActive || !searchText.isEmpty)
-            && !childIDs.isSubset(of: Set(filteredAssets.map(\.id)))
-        var notice = StudioMessage.empty
-        if hidden {
-            let filter = libraryFilter.revealing(createdChildren)
-            notice = searchText.isEmpty ? StudioMessage("studio.filters", "已清除筛选以显示新画格。")
-                : filter == libraryFilter ? StudioMessage("studio.search", "已清除搜索以显示新画格。") : StudioMessage("studio.filtersSearch", "已清除搜索和筛选以显示新画格。")
-            searchText = ""
-            libraryFilter = filter
-        }
+        let notice = revealCreated(createdChildren)
         selectedAssetID = createdChildren.first?.id
         selectedAssetIDs = childIDs
         selectionAnchorID = createdChildren.first?.id
@@ -358,6 +349,18 @@ package extension LibraryStore {
             await renderSelectedPreview()
             if selectedAssetID == primaryID && selectedAssetIDs == childIDs { statusNotice = completion }
         }
+    }
+
+    /// New photos must not disappear behind the current search or filter.
+    func revealCreated(_ created: [FilmAsset]) -> StudioMessage {
+        guard libraryFilter.isActive || !searchText.isEmpty,
+              !Set(created.map(\.id)).isSubset(of: Set(filteredAssets.map(\.id))) else { return .empty }
+        let filter = libraryFilter.revealing(created)
+        let notice = searchText.isEmpty ? StudioMessage("studio.filters", "已清除筛选以显示新画格。")
+            : filter == libraryFilter ? StudioMessage("studio.search", "已清除搜索以显示新画格。") : StudioMessage("studio.filtersSearch", "已清除搜索和筛选以显示新画格。")
+        searchText = ""
+        libraryFilter = filter
+        return notice
     }
 
     func saveFilmStripTemplateWithPrompt(

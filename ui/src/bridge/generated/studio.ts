@@ -523,6 +523,8 @@ export interface FilmAsset {
   rawEXIFOrientation?: number
   originalFileInfo?: OriginalFileInfo
   snapshots?: DevelopmentSnapshot[]
+  copyOf?: string
+  copyIndex?: number
 }
 export interface FilmAdjustments {
   exposure: number
@@ -830,3 +832,4 @@ export type StudioCommand =
   | ({ type: "editStrip" } & EditStripCommand)
   | ({ type: "rollArchive" } & RollArchiveCommand)
   | ({ type: "snapshot" } & CatalogCommand)
+  | ({ type: "virtualCopy" })

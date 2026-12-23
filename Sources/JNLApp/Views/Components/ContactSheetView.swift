@@ -157,6 +157,7 @@ struct ContactSheetView: View {
                 if store.canPerform(.split, source: .photo(asset.id)) {
                     photoCommand(.split, asset)
                 }
+                photoCommand(.virtualCopy, asset)
                 // jnl-feature: contact.reveal
                 photoCommand(.reveal, asset)
                 photoCommand(.exportSelection, asset)
@@ -352,6 +353,21 @@ private struct ContactSheetCell: View {
             )
             .aspectRatio(1.34, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay(alignment: .topTrailing) {
+                if let copy = asset.copyIndex {
+                    // jnl-feature: version.badge
+                    Label(String(copy), systemImage: "square.on.square")
+                        .labelStyle(.titleAndIcon)
+                        .labelIconToTitleSpacing(2)
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 5)
+                        .frame(height: 15)
+                        .background(.black.opacity(0.62), in: Capsule())
+                        .padding(5)
+                        .help("虚拟副本 \(copy)")
+                }
+            }
 
             HStack(spacing: 4) {
                 Text(String(format: "%03d", index))

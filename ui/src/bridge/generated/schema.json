@@ -2160,6 +2160,17 @@
             "type",
             "action"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "virtualCopy"
+            }
+          },
+          "required": [
+            "type"
+          ]
         }
       ]
     },
@@ -2956,6 +2967,12 @@
           "items": {
             "$ref": "#/$defs/DevelopmentSnapshot"
           }
+        },
+        "copyOf": {
+          "type": "string"
+        },
+        "copyIndex": {
+          "type": "integer"
         }
       },
       "required": [

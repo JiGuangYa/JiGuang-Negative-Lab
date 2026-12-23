@@ -1175,3 +1175,16 @@
 "studio.deletedSnapshot" = "已删除快照“%@”";
 "studio.emptySnapshot" = "快照名称不能为空。";
 "studio.duplicateSnapshot" = "已有名为“%@”的快照，请换一个名称。";
+"command.virtualCopy" = "创建虚拟副本";
+"version.title" = "版本";
+"version.empty" = "创建虚拟副本，为同一底片保留多种显影。原片、画幅和除尘点共用。";
+"version.master" = "主照片";
+"version.copy" = "副本 %@";
+"version.suffix" = "副本";
+"windows.version.create" = "创建虚拟副本";
+"windows.version.list" = "版本";
+"windows.version.badge" = "虚拟副本编号";
+"windows.version.select" = "切换到此版本";
+"windows.version.compare" = "与此版本对比";
+"studio.virtualCopy" = "已创建“%@”，与主照片共用原片、画幅和除尘点";
+"studio.virtualCopies" = "已创建 %@ 个虚拟副本";

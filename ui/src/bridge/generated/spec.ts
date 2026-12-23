@@ -90,6 +90,10 @@ export const commands = [
     "title": "command.split"
   },
   {
+    "id": "virtualCopy",
+    "title": "command.virtualCopy"
+  },
+  {
     "id": "reveal",
     "title": "command.reveal"
   },
@@ -1417,6 +1421,12 @@ export const shortcutSpecs = [
   {
     "id": "saveSnapshot",
     "key": "s",
+    "modifiers": 1,
+    "scope": "menu"
+  },
+  {
+    "id": "virtualCopy",
+    "key": "'",
     "modifiers": 1,
     "scope": "menu"
   },

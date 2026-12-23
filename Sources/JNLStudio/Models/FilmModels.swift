@@ -534,6 +534,11 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     package var originalFileInfo: OriginalFileInfo?
     /// Named states of the development, oldest first. Missing before 0.26.
     package var snapshots: [DevelopmentSnapshot]?
+    /// The photo a virtual copy was made from. The copies of one photo share
+    /// its file, frame and dust repairs; each keeps its own development.
+    package var copyOf: UUID?
+    /// One-based number of a virtual copy, never reused within its family.
+    package var copyIndex: Int?
     /// Present only when reorienting a fractional crop would lose precision.
     private var cropBeforeRAWPolicyChange: FrameCrop?
 
@@ -657,6 +662,40 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
 
     package var isVirtualFrame: Bool {
         sourceCrop != nil && sourceAssetID != nil && sourceFrameIndex != nil
+    }
+
+    package var isVirtualCopy: Bool { copyOf != nil }
+
+    /// The same for a photo and all of its virtual copies.
+    package var familyID: UUID { copyOf ?? id }
+
+    /// Another development of the same frame. Named states stay with the
+    /// photo they were saved for.
+    package func virtualCopy(index: Int, filename: String) -> FilmAsset {
+        var copy = FilmAsset(
+            url: url, filename: filename, importedAt: importedAt, capturedAt: capturedAt, isFavorite: isFavorite,
+            rating: rating, colorLabel: colorLabel, isConverted: isConverted, isEdited: isEdited, adjustments: adjustments,
+            filmAnalysis: filmAnalysis, sourceCrop: sourceCrop, sourceAssetID: sourceAssetID,
+            sourceFrameIndex: sourceFrameIndex, rawSourceOrientation: rawSourceOrientation,
+            rawEXIFOrientation: rawEXIFOrientation, originalFileInfo: originalFileInfo
+        )
+        copy.cropBeforeRAWPolicyChange = cropBeforeRAWPolicyChange
+        copy.copyOf = familyID
+        copy.copyIndex = index
+        return copy
+    }
+
+    /// Takes over what the copies of a photo have in common.
+    package mutating func shareFraming(of other: FilmAsset) {
+        adjustments = adjustments.withFraming(of: other.adjustments)
+        setManualAperture(other.filmAnalysis?.manualAperture)
+        cropBeforeRAWPolicyChange = other.cropBeforeRAWPolicyChange
+        if other.isEdited { isEdited = true }
+    }
+
+    package func sharesFraming(with other: FilmAsset) -> Bool {
+        adjustments == adjustments.withFraming(of: other.adjustments)
+            && filmAnalysis?.manualAperture == other.filmAnalysis?.manualAperture
     }
 
     package var sourceFilename: String {

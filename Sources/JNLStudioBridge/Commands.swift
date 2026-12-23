@@ -91,6 +91,7 @@ extension StudioBridge {
         case .rotateLeft: try run(.rotateLeft)
         case .rotateRight: try run(.rotateRight)
         case .flip: try run(.flip)
+        case .virtualCopy: try run(.virtualCopy)
         case .dismissWarning: s.backupStatus.warning = nil
         case .checkUpdates:
             guard let updater, updater.canCheck else { throw StudioError.unavailable }

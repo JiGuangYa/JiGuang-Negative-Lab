@@ -418,6 +418,8 @@ package final class LibraryStore {
     @ObservationIgnored var isLoadingExportQueue = false
     @ObservationIgnored private var assetLocations: [UUID: AssetLocation] = [:]
     @ObservationIgnored private var assetLocationsAreValid = false
+    /// Members of every photo with virtual copies, rebuilt with the index.
+    @ObservationIgnored private var copyFamilies: [UUID: [UUID]] = [:]
     @ObservationIgnored private var isMutatingAssetInPlace = false
     /// Lazily filled while views read `filteredAssets` and the sidebar counts,
     /// so the caches themselves are not observed (writing observed state
@@ -1029,11 +1031,16 @@ package final class LibraryStore {
         for id in ids {
             guard let index = location(of: id)?.roll else { continue }
             let policy = rolls[index].resolvedRAWOrientationPolicy
+            // Resetting one version must not undo the crop and the dust
+            // repairs its virtual copies use as well.
+            let shared = asset(withID: id).flatMap { copyFamily(of: $0).count > 1 ? $0 : nil }
             mutateAsset(id) { asset in
                 asset.adjustments = FilmAdjustments()
                 asset.resetOrientation(for: policy)
                 asset.filmAnalysis = nil
                 asset.isConverted = false
+                asset.isEdited = false
+                if let shared { asset.shareFraming(of: shared) }
                 asset.isEdited = false
             }
         }
@@ -2231,15 +2238,41 @@ package final class LibraryStore {
 
     package func mutateAsset(_ id: UUID, _ mutation: (inout FilmAsset) -> Void) {
         guard let location = location(of: id) else { return }
+        let family = copyFamilies.isEmpty ? nil : copyFamilies[rolls[location.roll].assets[location.asset].familyID]
+        let before = family == nil ? nil : rolls[location.roll].assets[location.asset]
         let contribution = Self.rollDensityContribution(of: rolls[location.roll].assets[location.asset])
         // Editing one asset in place never moves another, so the location
         // index stays valid; only derived collections are invalidated.
         isMutatingAssetInPlace = true
         mutation(&rolls[location.roll].assets[location.asset])
         isMutatingAssetInPlace = false
+        if let family, let before {
+            let asset = rolls[location.roll].assets[location.asset]
+            // Virtual copies differ in development only.
+            if !before.sharesFraming(with: asset) {
+                for member in family where member != id {
+                    mutateCopy(member) { $0.shareFraming(of: asset) }
+                }
+            }
+        }
         if Self.rollDensityContribution(of: rolls[location.roll].assets[location.asset]) != contribution {
             refreshRollDensityReferences(in: [rolls[location.roll].id])
         }
+    }
+
+    private func mutateCopy(_ id: UUID, _ mutation: (inout FilmAsset) -> Void) {
+        guard let location = location(of: id) else { return }
+        isMutatingAssetInPlace = true
+        mutation(&rolls[location.roll].assets[location.asset])
+        isMutatingAssetInPlace = false
+        refreshRollDensityReferences(in: [rolls[location.roll].id])
+    }
+
+    /// A photo and its virtual copies, in the order they were made.
+    package func copyFamily(of asset: FilmAsset) -> [FilmAsset] {
+        _ = location(of: asset.id)
+        guard let ids = copyFamilies[asset.familyID] else { return [asset] }
+        return ids.compactMap(self.asset(withID:)).sorted { ($0.copyIndex ?? 0) < ($1.copyIndex ?? 0) }
     }
 
     package func asset(withID id: UUID) -> FilmAsset? {
@@ -2253,11 +2286,15 @@ package final class LibraryStore {
             #endif
             var locations: [UUID: AssetLocation] = [:]
             locations.reserveCapacity(rolls.reduce(0) { $0 + $1.assets.count })
+            var families: [UUID: [UUID]] = [:]
             for (rollIndex, roll) in rolls.enumerated() {
                 for (assetIndex, asset) in roll.assets.enumerated() {
                     locations[asset.id] = AssetLocation(roll: rollIndex, asset: assetIndex)
+                    if let master = asset.copyOf { families[master, default: []].append(asset.id) }
                 }
             }
+            for master in families.keys where locations[master] != nil { families[master]?.insert(master, at: 0) }
+            copyFamilies = families
             assetLocations = locations
             assetLocationsAreValid = true
         }
@@ -2297,11 +2334,15 @@ package final class LibraryStore {
     }
 
     private func filenameSortsBefore(_ left: FilmAsset, _ right: FilmAsset) -> Bool {
-        let leftParent = left.sourceAssetID.flatMap { asset(withID: $0) } ?? left
-        let rightParent = right.sourceAssetID.flatMap { asset(withID: $0) } ?? right
+        // A virtual copy sorts as the photo it belongs to, right behind it.
+        let leftMaster = left.copyOf.flatMap { asset(withID: $0) } ?? left
+        let rightMaster = right.copyOf.flatMap { asset(withID: $0) } ?? right
+        let leftParent = leftMaster.sourceAssetID.flatMap { asset(withID: $0) } ?? leftMaster
+        let rightParent = rightMaster.sourceAssetID.flatMap { asset(withID: $0) } ?? rightMaster
         if leftParent.id == rightParent.id {
             let leftIndex = left.isVirtualFrame ? (left.sourceFrameIndex ?? Int.max) : 0
             let rightIndex = right.isVirtualFrame ? (right.sourceFrameIndex ?? Int.max) : 0
+            if left.familyID == right.familyID { return (left.copyIndex ?? 0) < (right.copyIndex ?? 0) }
             return leftIndex == rightIndex
                 ? left.filename.localizedStandardCompare(right.filename) == .orderedAscending
                 : leftIndex < rightIndex
@@ -2366,9 +2407,13 @@ package final class LibraryStore {
     private func rollDensityReference(in roll: FilmRoll, session: DensityScanSession?) -> RollDensityReference? {
         let key = RollDensityKey(rollID: roll.id, session: session)
         if let cached = rollDensityReferenceCache[key] { return cached }
+        // Virtual copies measure the same border and count once.
+        var measured = Set<UUID>()
         let analyses = roll.assets.compactMap { sibling -> FilmAnalysis? in
-            guard sibling.trashedAt == nil, sibling.isConverted else { return nil }
-            return sibling.filmAnalysis
+            guard sibling.trashedAt == nil, sibling.isConverted, let analysis = sibling.filmAnalysis else { return nil }
+            if analysis.densityStatistics?.filmBaseSource == .filmBorder,
+               !measured.insert(sibling.familyID).inserted { return nil }
+            return analysis
         }
         let reference = RollDensityReference.make(
             from: analyses,
