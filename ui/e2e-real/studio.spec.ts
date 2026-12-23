@@ -43,6 +43,58 @@ test('open a scan at launch, move it offline, relink it and undo the relink', as
   expect(asset().url).toContain('/exports/01-negative.bmp')
 })
 
+test('film shooting archive survives a real restart and exports XMP and filename tokens', async () => {
+  const root = sandbox()
+  const notes = 'Night "walk"\n桥 & river'
+  const fields = { filmCamera: 'Leica / M6', filmLens: 'Summicron 35mm f/2', ratedISO: 400, rollNotes: notes }
+  await run(root, [[negative(root)]], async (page) => {
+    await convert(page)
+    await tab(page, 'info')
+    const archive = feature(page, 'inspector.info.roll-archive')
+    for (const [name, value] of Object.entries(fields)) {
+      const input = archive.locator('[name=' + name + ']')
+      await input.fill(String(value))
+      await input.press('Enter')
+    }
+    await expect(archive.locator('textarea')).toHaveValue(notes)
+    await page.keyboard.press('Control+z')
+    await expect(archive.locator('textarea')).toHaveValue('')
+    await page.keyboard.press('Control+Shift+z')
+    await expect(archive.locator('textarea')).toHaveValue(notes)
+  })
+  expect(JSON.parse(readFileSync(join(root, 'library.json'), 'utf8'))[0]).toMatchObject(fields)
+  await run(root, [], async (page) => {
+    await tab(page, 'info')
+    const archive = feature(page, 'inspector.info.roll-archive')
+    for (const [name, value] of Object.entries(fields)) {
+      await expect(archive.locator('[name=' + name + ']')).toHaveValue(String(value))
+    }
+    const search = feature(page, 'workspace.search')
+    for (const query of ['leica', 'summicron', 'ISO 400', '400', 'river']) {
+      await search.fill('not in this roll')
+      await expect(archive).toHaveCount(0)
+      await search.fill(query)
+      await expect(archive.locator('[name=filmCamera]')).toHaveValue(fields.filmCamera)
+      await expect(search).toHaveValue(query)
+    }
+    await search.fill('')
+    await search.blur()
+    await page.keyboard.press('Control+Shift+e')
+    await click(page, 'export.archive')
+    for (const token of ['camera', 'iso']) {
+      await feature(page, 'export.tokens').locator('[data-tip="{' + token + '}"]').click()
+    }
+    await expect(feature(page, 'export.example')).toContainText('Leica M6-ISO400-JNL.tif')
+    await click(page, 'export.folder')
+    await click(page, 'export.enqueue')
+    await expect(feature(page, 'queue.reveal')).toBeVisible({ timeout: 30000 })
+    const xmp = readFileSync(join(root, 'exports', 'Leica M6-ISO400-JNL.tif')).toString('utf8')
+    expect(xmp).toContain('<rdf:li>Leica / M6</rdf:li><rdf:li>Summicron 35mm f/2</rdf:li><rdf:li>ISO 400</rdf:li>')
+    expect(xmp).toContain('Night &quot;walk&quot;\n桥 &amp; river')
+    await page.keyboard.press('Escape')
+  })
+})
+
 test('real negatives, spatial edits, history, presets, export, virtual frames and recovery', async () => {
   const root = sandbox()
   const library = join(root, 'library.json')

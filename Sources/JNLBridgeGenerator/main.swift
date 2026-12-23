@@ -47,6 +47,8 @@ private func generate() throws {
         "stocks": options.filmStocks.map(\.name), "formats": options.formats.map(\.rawValue),
         "depths": options.bitDepths.map(\.rawValue), "spaces": options.colorSpaces.map(\.rawValue),
         "tokens": options.namingTokens.map(\.key), "groups": pasteOptions.map { $0.0 },
+        "archiveLimits": ["equipment": FilmRollArchive.equipmentLimit, "notes": FilmRollArchive.notesLimit,
+                          "minISO": FilmRollArchive.isoRange.lowerBound, "maxISO": FilmRollArchive.isoRange.upperBound],
         "standard": pasteOptions.compactMap { AdjustmentSyncGroups.standard.contains($0.1) ? $0.0 : nil },
         "stripCounts": Array(options.stripCounts),
         "stripBatchModes": FilmStripBatchMode.allCases.map(\.rawValue),

@@ -218,6 +218,31 @@ struct InspectorView: View {
                     .jnlPanel(cornerRadius: 11)
                 }
 
+                if let roll = store.selectedAssetRoll {
+                    // jnl-feature: inspector.info.roll-archive
+                    VStack(alignment: .leading, spacing: 9) {
+                        Label(L10n.catalogueTitle("windows.inspector.info.roll-archive", fallback: "胶片拍摄档案"),
+                              systemImage: "camera")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(roll.name)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        ArchiveInput(rollID: roll.id, field: .filmCamera, value: roll.filmCamera,
+                                     title: "胶片机身", example: "Leica M6 / Nikon FM2")
+                        ArchiveInput(rollID: roll.id, field: .filmLens, value: roll.filmLens,
+                                     title: "胶片镜头", example: "Summicron 35mm f/2")
+                        ArchiveInput(rollID: roll.id, field: .ratedISO, value: roll.ratedISO.map(String.init),
+                                     title: "设定感光度", example: "400")
+                        ArchiveInput(rollID: roll.id, field: .rollNotes, value: roll.rollNotes,
+                                     title: "卷备注", example: "拍摄地点、日期或冲洗记录")
+                    }
+                    .id(roll.id)
+                    .padding(11)
+                    .jnlGlass(cornerRadius: 11)
+                    .disabled(store.isLibraryWriteProtected || store.isBatchRunning || store.selectedSection == .trash)
+                }
+
                 VStack(alignment: .leading, spacing: 7) {
                     ForEach(store.metadataLines(for: asset)) { line in
                         metadataLine(line.label, line.value)
@@ -255,6 +280,51 @@ struct InspectorView: View {
                     }
                     .controlSize(.small)
                 }
+            }
+        }
+    }
+
+    /// Keep typing local. With no draft, the field follows undo, redo and roll changes.
+    private struct ArchiveInput: View {
+        @Environment(LibraryStore.self) private var store
+        let rollID: UUID
+        let field: RollArchiveField
+        let value: String?
+        let title: String
+        let example: String
+        @State private var draft: String?
+        @FocusState private var focused: Bool
+
+        var body: some View {
+            let key = "archive." + field.rawValue
+            let label = L10n.catalogueTitle(key, fallback: title)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(label).font(.caption).foregroundStyle(.secondary)
+                TextField(label, text: Binding(get: { draft ?? value ?? "" }, set: { draft = $0 }),
+                          prompt: Text(L10n.catalogueTitle(key + ".example", fallback: example)),
+                          axis: field == .rollNotes ? .vertical : .horizontal)
+                    .textFieldStyle(.roundedBorder)
+                    .lineLimit(field == .rollNotes ? 4 : 1)
+                    .focused($focused)
+                    .onSubmit {
+                        commit()
+                        focused = false
+                    }
+                    .onChange(of: focused) { _, active in if !active { commit() } }
+                    .onDisappear { commit() }
+            }
+        }
+
+        private func commit() {
+            guard let text = draft else { return }
+            draft = nil
+            switch field {
+            case .filmCamera: store.updateRollArchive(for: rollID, filmCamera: text, field: field)
+            case .filmLens: store.updateRollArchive(for: rollID, filmLens: text, field: field)
+            case .ratedISO:
+                let iso = Int(text.trimmingCharacters(in: .whitespacesAndNewlines))
+                store.updateRollArchive(for: rollID, ratedISO: iso, field: field)
+            case .rollNotes: store.updateRollArchive(for: rollID, rollNotes: text, field: field)
             }
         }
     }

@@ -42,6 +42,28 @@ package extension LibraryStore {
         }
     }
 
+    /// A single-field commit merges with the live roll, so rapidly tabbing
+    /// between inputs never overwrites a change still in transit to the UI.
+    func updateRollArchive(
+        for rollID: UUID, filmCamera: String? = nil, filmLens: String? = nil,
+        ratedISO: Int? = nil, rollNotes: String? = nil, field: RollArchiveField? = nil
+    ) {
+        guard !isLibraryWriteProtected, selectedSection != .trash,
+              let index = rolls.firstIndex(where: { $0.id == rollID }) else { return }
+        let roll = rolls[index]
+        let updated = FilmRollArchive(
+            filmCamera: field == nil || field == .filmCamera ? filmCamera : roll.filmCamera,
+            filmLens: field == nil || field == .filmLens ? filmLens : roll.filmLens,
+            ratedISO: field == nil || field == .ratedISO ? ratedISO : roll.ratedISO,
+            rollNotes: field == nil || field == .rollNotes ? rollNotes : roll.rollNotes
+        )
+        guard updated != roll.archive, libraryWriter.canWrite(),
+              registerUndo(L10n.catalogueTitle("studio.editRollArchive", fallback: "编辑胶卷拍摄档案")) else { return }
+        rolls[index].archive = updated
+        saveLibrary()
+        statusNotice = StudioMessage("studio.rollArchive", L10n.catalogueTitle("studio.rollArchive", fallback: "已更新胶卷拍摄档案"))
+    }
+
     func setSelectedFilmStock(_ profileID: String) {
         guard
             let profile = FilmStockProfileCatalog.profile(id: profileID),

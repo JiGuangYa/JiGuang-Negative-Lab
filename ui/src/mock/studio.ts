@@ -7,7 +7,7 @@ import type {
   FilmAdjustments,
   PixelRequest,
 } from '../bridge/generated/studio'
-import { defaults, frame, full, ratios, stocks } from '../bridge/generated/spec'
+import { archiveLimits, defaults, frame, full, ratios, stocks } from '../bridge/generated/spec'
 import {
   makeLibrary,
   browse,
@@ -26,7 +26,7 @@ import {
 import type { Transport, Receive } from '../bridge/client'
 import { simulatedLayout } from './strip'
 import { t } from '../i18n'
-import { filename, spot } from '../bridge/helpers'
+import { filename, prefix, spot } from '../bridge/helpers'
 
 type Snapshot = Pick<
   StudioState,
@@ -397,6 +397,26 @@ export function mock(q: URLSearchParams): Transport {
       case 'cancelBatch':
         if (s.batch) patch({ batch: { ...s.batch, isCancelling: true } })
         return
+      case 'rollArchive': {
+        const r = s.rolls.find((item) => item.id === c.rollID)
+        if (!r || s.batch || s.selectedSection === 'trash' ||
+            ['locked', 'readonly', 'damaged'].includes(s.protection ?? '')) return
+        const { equipment, notes, minISO, maxISO } = archiveLimits
+        const clean = (value: string | undefined, limit: number) =>
+          value && prefix(value.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/gu, '').trim(), limit).trim() || undefined
+        const next = { ...r }
+        if (!c.field || c.field === 'filmCamera') next.filmCamera = clean(c.filmCamera, equipment)
+        if (!c.field || c.field === 'filmLens') next.filmLens = clean(c.filmLens, equipment)
+        if (!c.field || c.field === 'rollNotes') next.rollNotes = clean(c.rollNotes, notes)
+        if (!c.field || c.field === 'ratedISO')
+          next.ratedISO = c.ratedISO && c.ratedISO >= minISO && c.ratedISO <= maxISO ? c.ratedISO : undefined
+        if (r.filmCamera === next.filmCamera && r.filmLens === next.filmLens &&
+            r.ratedISO === next.ratedISO && r.rollNotes === next.rollNotes) return
+        s.rolls = s.rolls.map((item) => (item === r ? next : item))
+        notice(t('studio.rollArchive'))
+        refresh = true
+        break
+      }
       case 'roll': {
         const r = s.rolls.find((item) => item.id === c.id)!
         const result: FilmRoll = { ...r }
@@ -822,6 +842,10 @@ export function mock(q: URLSearchParams): Transport {
               colorLabel: asset.colorLabel,
               rollName: r.name,
               filmStock: r.filmStock,
+              filmCamera: r.filmCamera,
+              filmLens: r.filmLens,
+              ratedISO: r.ratedISO,
+              rollNotes: r.rollNotes,
             },
             colorLook: s.colorLooks.find((l) => l.id === asset.adjustments.colorLookID),
             flatFieldProfile: r.flatFieldProfile,

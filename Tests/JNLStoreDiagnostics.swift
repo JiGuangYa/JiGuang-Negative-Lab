@@ -65,6 +65,7 @@ struct JNLStoreDiagnostics {
         if CommandLine.arguments.contains("--detail-regions") { return }
         try await checkExportMemory(root: root)
         try await checkTIFFMetadata(root: root, source: images[0])
+        try await checkRollArchive(root: root)
         configureEnvironment(root: root, library: library)
         try await checkLostWriter(root: root, image: images[0], moveFolder: false)
         try await checkLostWriter(root: root, image: images[0], moveFolder: true)
@@ -4166,6 +4167,47 @@ struct JNLStoreDiagnostics {
             store.selectedAssetID == asset.id && store.previewImage != nil && !store.isRendering
         }
         return store
+    }
+
+    @MainActor
+    private static func checkRollArchive(root: URL) async throws {
+        let store = try await exportStore(in: root.appendingPathComponent("roll-archive"))
+        let id = try requireValue(store.selectedRollID, "缺少档案胶卷")
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store.undoManager = undo
+        let notes = "夜景 \"A\"\n桥下 <河边> & 灯光"
+        step(undo) {
+            store.updateRollArchive(for: id, filmCamera: " Leica M6 ", filmLens: "Summicron 35mm f/2",
+                                    ratedISO: 400, rollNotes: notes)
+        }
+        try require(store.selectedRoll?.filmCamera == "Leica M6", "未记录胶片机身")
+        undo.undo()
+        try require(store.selectedRoll?.filmCamera == nil && store.selectedRoll?.ratedISO == nil, "未撤销胶卷档案")
+        undo.redo()
+        try require(store.selectedRoll?.rollNotes == notes, "未重做卷备注")
+        for recipe in [ExportRecipe.standardJPEG, .archivalTIFF] {
+            store.exportRecipe = recipe
+            store.exportRecipe.filenameTemplate = "{camera}-{iso}"
+            store.exportSelection()
+            store.enqueueExportDraft()
+            try await waitUntil("胶卷档案导出") { store.exportJobs.last?.status.isFinished == true }
+            let job = try requireValue(store.exportJobs.last, "缺少胶卷档案导出任务")
+            try require(job.filename.hasPrefix("Leica M6-ISO400"), "档案命名模板未生效")
+            guard job.status == .completed,
+                  let source = CGImageSourceCreateWithURL(job.destinationURL as CFURL, nil),
+                  let xmp = CGImageSourceCopyMetadataAtIndex(source, 0, nil),
+                  let data = CGImageMetadataCreateXMPData(xmp, nil) else {
+                throw StoreDiagnosticFailure.failed("无法读取胶卷档案 XMP")
+            }
+            let description = CGImageMetadataCopyStringValueWithPath(xmp, nil, "dc:description" as CFString) as String?
+            try require(description == "Leica M6 · Summicron 35mm f/2 · ISO 400 · 导出 · " + notes, "XMP 档案摘要或转义错误")
+            let xml = String(decoding: data as Data, as: UTF8.self)
+            for keyword in ["Leica M6", "Summicron 35mm f/2", "ISO 400"] {
+                try require(xml.contains("<rdf:li>\(keyword)</rdf:li>"), "XMP 缺少关键词 \(keyword)")
+            }
+        }
+        print("✓ 胶卷档案编辑、撤销、重做、命名模板和 JPEG / TIFF 的 XMP 关键词与多行备注")
     }
 
     @MainActor

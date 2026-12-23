@@ -2574,6 +2574,21 @@
     ]
   },
   {
+    "id": "inspector.info.roll-archive",
+    "area": "inspector.info",
+    "titleZh": "胶片拍摄档案",
+    "titleEn": "Film Shooting Archive",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#RollArchive",
+    "tests": [
+      "Tests/JNLStudioTests/LibraryStoreTests.swift",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift",
+      "ui/tests/studio.test.tsx",
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e-real/studio.spec.ts"
+    ]
+  },
+  {
     "id": "inspector.info.rating",
     "area": "inspector.info",
     "titleZh": "评分",

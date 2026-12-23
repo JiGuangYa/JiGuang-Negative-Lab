@@ -39,6 +39,23 @@
 .group h2 {
   font-size: 14px;
 }
+.archive {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--gap);
+}
+.archive label {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+.archive textarea {
+  resize: vertical;
+  min-height: 52px;
+  max-height: 180px;
+}
 .inspector > [role='tablist'] {
   margin: 0 8px;
 }

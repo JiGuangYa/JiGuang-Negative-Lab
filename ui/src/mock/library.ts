@@ -291,7 +291,11 @@ export function browse(s: StudioState) {
         (filter.developmentState !== 'any' && (filter.developmentState === 'converted') !== a.isConverted)
       )
         continue
-      if (text && ![a.filename, r.name, r.filmStock].some((n) => n.toLowerCase().includes(text))) continue
+      if (text) {
+        const iso = r.ratedISO ? 'ISO ' + r.ratedISO : undefined
+        const fields = [a.filename, r.name, r.filmStock, r.filmCamera, r.filmLens, r.rollNotes, iso]
+        if (!fields.some((n) => n?.toLowerCase().includes(text))) continue
+      }
       visible.push(a)
     }
   visible.sort((a, b) => {

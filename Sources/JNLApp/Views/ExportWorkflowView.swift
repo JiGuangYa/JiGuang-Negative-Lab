@@ -92,12 +92,12 @@ struct ExportSetupView: View {
                     TextField("命名模板", text: $store.exportRecipe.editableTemplate, prompt: Text("留空则使用原文件名"))
                         .font(.body.monospaced())
                     // jnl-feature: export.template
-                    HStack(spacing: 6) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 4), spacing: 6) {
                         ForEach(StudioOptions.namingTokens, id: \.key) { token in
-                            Button(token.title) {
+                            Button(L10n.catalogueTitle("windows.token." + token.key, fallback: token.title)) {
                                 store.exportRecipe.appendToken(token.key)
                             }
-                            .help("插入 {\(token.key)}")
+                            .help("{\(token.key)}")
                         // jnl-feature: export.tokens
                         }
                     }

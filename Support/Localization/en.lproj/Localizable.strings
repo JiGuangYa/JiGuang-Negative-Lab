@@ -184,7 +184,7 @@
 "windows.shell.inspector" = "Inspector";
 "windows.shell.filmstrip" = "Filmstrip";
 "windows.shell.histogram" = "Histogram";
-"windows.workspace.search" = "Search filename, roll or stock";
+"windows.workspace.search" = "Search files, rolls, archive";
 "windows.workspace.resize" = "Resize panes";
 "windows.workspace.alert" = "Operation failed";
 "windows.library.all" = "All photos";
@@ -399,6 +399,17 @@
 "windows.canvas.line" = "Horizon";
 "windows.canvas.sample" = "Sample markers";
 "windows.inspector.info.metadata" = "Metadata";
+"windows.inspector.info.roll-archive" = "Film Shooting Archive";
+"archive.filmCamera" = "Film Camera";
+"archive.filmLens" = "Film Lens";
+"archive.ratedISO" = "Rated ISO";
+"archive.rollNotes" = "Roll Notes";
+"archive.filmCamera.example" = "Leica M6 / Nikon FM2";
+"archive.filmLens.example" = "Summicron 35mm f/2";
+"archive.ratedISO.example" = "400";
+"archive.rollNotes.example" = "Location, date or processing notes";
+"studio.editRollArchive" = "Edit roll shooting archive";
+"studio.rollArchive" = "Roll shooting archive updated";
 "windows.inspector.info.rating" = "Rating";
 "windows.inspector.info.label" = "Color label";
 "windows.inspector.info.favorite" = "Favorite";
@@ -644,6 +655,8 @@
 "windows.token.seq" = "Sequence";
 "windows.token.date" = "Date";
 "windows.token.rating" = "Rating";
+"windows.token.camera" = "Film Camera";
+"windows.token.iso" = "ISO";
 "windows.browse" = "Browse";
 "windows.save" = "Save";
 "windows.queued" = "Queued";

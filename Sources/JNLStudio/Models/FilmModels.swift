@@ -649,6 +649,38 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     }
 }
 
+package enum RollArchiveField: String, Codable, Sendable {
+    case filmCamera, filmLens, ratedISO, rollNotes
+}
+
+/// Shooting information belongs to the roll, independently of the scanner's EXIF.
+package struct FilmRollArchive: Equatable, Sendable {
+    package static let equipmentLimit = 120
+    package static let notesLimit = 1_000
+    package static let isoRange = 1...102_400
+
+    package let filmCamera: String?
+    package let filmLens: String?
+    package let ratedISO: Int?
+    package let rollNotes: String?
+
+    package init(filmCamera: String?, filmLens: String?, ratedISO: Int?, rollNotes: String?) {
+        func clean(_ value: String?, limit: Int) -> String? {
+            guard let value else { return nil }
+            // Preserve tabs and line breaks, but never put illegal XML characters in XMP.
+            let text = String(value.unicodeScalars.filter {
+                ($0.value >= 32 && $0.value != 0xfffe && $0.value != 0xffff) || [9, 10, 13].contains($0.value)
+            }).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return nil }
+            return String(text.prefix(limit)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        self.filmCamera = clean(filmCamera, limit: Self.equipmentLimit)
+        self.filmLens = clean(filmLens, limit: Self.equipmentLimit)
+        self.ratedISO = ratedISO.flatMap { Self.isoRange.contains($0) ? $0 : nil }
+        self.rollNotes = clean(rollNotes, limit: Self.notesLimit)
+    }
+}
+
 package struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
     package let id: UUID
     package var name: String
@@ -657,6 +689,10 @@ package struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
     /// The film this roll was shot on; empty until the user picks one.
     /// Rolls imported before 0.22 all start as "Kodak Gold 200".
     package var filmStock: String
+    package var filmCamera: String?
+    package var filmLens: String?
+    package var ratedISO: Int?
+    package var rollNotes: String?
     package var rawOrientationPolicy: RAWOrientationPolicy?
 
     /// One self-contained calibration for the fixed camera/light setup used by
@@ -670,6 +706,10 @@ package struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
         createdAt: Date = .now,
         sourceFolder: URL? = nil,
         filmStock: String = "",
+        filmCamera: String? = nil,
+        filmLens: String? = nil,
+        ratedISO: Int? = nil,
+        rollNotes: String? = nil,
         rawOrientationPolicy: RAWOrientationPolicy? = nil,
         flatFieldProfile: FlatFieldProfile? = nil,
         assets: [FilmAsset] = []
@@ -682,6 +722,17 @@ package struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
         self.rawOrientationPolicy = rawOrientationPolicy
         self.flatFieldProfile = flatFieldProfile
         self.assets = assets
+        archive = FilmRollArchive(filmCamera: filmCamera, filmLens: filmLens, ratedISO: ratedISO, rollNotes: rollNotes)
+    }
+
+    package var archive: FilmRollArchive {
+        get { FilmRollArchive(filmCamera: filmCamera, filmLens: filmLens, ratedISO: ratedISO, rollNotes: rollNotes) }
+        set {
+            filmCamera = newValue.filmCamera
+            filmLens = newValue.filmLens
+            ratedISO = newValue.ratedISO
+            rollNotes = newValue.rollNotes
+        }
     }
 
     package var resolvedRAWOrientationPolicy: RAWOrientationPolicy { rawOrientationPolicy ?? .camera }

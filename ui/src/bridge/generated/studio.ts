@@ -318,6 +318,15 @@ export interface EditStripCommand {
 }
 export type FilmStripAxis = "horizontal" | "vertical"
 export type FilmStripFrameEdge = "left" | "top" | "right" | "bottom"
+export interface RollArchiveCommand {
+  rollID: string
+  field?: RollArchiveField
+  filmCamera?: string
+  filmLens?: string
+  ratedISO?: number
+  rollNotes?: string
+}
+export type RollArchiveField = "filmCamera" | "filmLens" | "ratedISO" | "rollNotes"
 export interface Hello {
   version: string
   build: number
@@ -439,6 +448,10 @@ export interface FilmRoll {
   createdAt: number
   sourceFolder?: string
   filmStock: string
+  filmCamera?: string
+  filmLens?: string
+  ratedISO?: number
+  rollNotes?: string
   rawOrientationPolicy?: RAWOrientationPolicy
   flatFieldProfile?: FlatFieldProfile
   assets: FilmAsset[]
@@ -666,6 +679,10 @@ export interface ExportMetadata {
   colorLabel: number
   filmStock?: string
   rollName?: string
+  filmCamera?: string
+  filmLens?: string
+  ratedISO?: number
+  rollNotes?: string
 }
 export type ExportJobStatus = "queued" | "running" | "completed" | "failed" | "cancelled"
 export interface BatchOperationState {
@@ -791,3 +808,4 @@ export type StudioCommand =
   | ({ type: "recover" } & RecoverCommand)
   | ({ type: "analyzeStrip" })
   | ({ type: "editStrip" } & EditStripCommand)
+  | ({ type: "rollArchive" } & RollArchiveCommand)

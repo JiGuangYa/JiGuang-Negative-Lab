@@ -665,10 +665,12 @@ package final class LibraryStore {
 
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !query.isEmpty {
-            // Match the filename, or the owning roll's name or film stock.
-            let matchingRollIndices = Set(rolls.indices.filter {
-                rolls[$0].name.localizedCaseInsensitiveContains(query)
-                    || rolls[$0].filmStock.localizedCaseInsensitiveContains(query)
+            // Match roll metadata once per roll, including in cross-roll collections.
+            let matchingRollIndices = Set(rolls.indices.filter { index in
+                let roll = rolls[index]
+                return [roll.name, roll.filmStock, roll.filmCamera, roll.filmLens, roll.rollNotes,
+                        roll.ratedISO.map { "ISO \($0)" }]
+                    .contains { $0?.localizedCaseInsensitiveContains(query) == true }
             })
             assets = assets.filter { asset in
                 asset.filename.localizedCaseInsensitiveContains(query)

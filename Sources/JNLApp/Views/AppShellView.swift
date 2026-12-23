@@ -60,7 +60,8 @@ struct AppShellView: View {
         }
         .navigationSplitViewStyle(.balanced)
         // jnl-feature: workspace.search
-        .searchable(text: $store.searchText, placement: .toolbar, prompt: "搜索文件名、胶卷或型号")
+        .searchable(text: $store.searchText, placement: .toolbar,
+                    prompt: Text(L10n.catalogueTitle("windows.workspace.search", fallback: "搜索照片、胶卷或拍摄档案")))
         .background(WindowReader(window: $hostWindow))
         .onChange(of: hostWindow) { _, window in
             // Keep the isolated window below the desktop, without activating

@@ -1272,6 +1272,40 @@
         "bottom"
       ]
     },
+    "RollArchiveCommand": {
+      "type": "object",
+      "properties": {
+        "rollID": {
+          "type": "string"
+        },
+        "field": {
+          "$ref": "#/$defs/RollArchiveField"
+        },
+        "filmCamera": {
+          "type": "string"
+        },
+        "filmLens": {
+          "type": "string"
+        },
+        "ratedISO": {
+          "type": "integer"
+        },
+        "rollNotes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rollID"
+      ]
+    },
+    "RollArchiveField": {
+      "enum": [
+        "filmCamera",
+        "filmLens",
+        "ratedISO",
+        "rollNotes"
+      ]
+    },
     "StudioCommand": {
       "oneOf": [
         {
@@ -2063,6 +2097,36 @@
             "type",
             "revision"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "rollArchive"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "field": {
+              "$ref": "#/$defs/RollArchiveField"
+            },
+            "filmCamera": {
+              "type": "string"
+            },
+            "filmLens": {
+              "type": "string"
+            },
+            "ratedISO": {
+              "type": "integer"
+            },
+            "rollNotes": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "rollID"
+          ]
         }
       ]
     },
@@ -2587,6 +2651,18 @@
           "type": "string"
         },
         "filmStock": {
+          "type": "string"
+        },
+        "filmCamera": {
+          "type": "string"
+        },
+        "filmLens": {
+          "type": "string"
+        },
+        "ratedISO": {
+          "type": "integer"
+        },
+        "rollNotes": {
           "type": "string"
         },
         "rawOrientationPolicy": {
@@ -3435,6 +3511,18 @@
           "type": "string"
         },
         "rollName": {
+          "type": "string"
+        },
+        "filmCamera": {
+          "type": "string"
+        },
+        "filmLens": {
+          "type": "string"
+        },
+        "ratedISO": {
+          "type": "integer"
+        },
+        "rollNotes": {
           "type": "string"
         }
       },

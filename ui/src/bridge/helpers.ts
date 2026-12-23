@@ -41,12 +41,21 @@ export function appendToken(template: string | undefined, key: string) {
   const prefix = template ?? ''
   return prefix + (!prefix || /[-_]$/.test(prefix) ? '' : '-') + '{' + key + '}'
 }
-function component(text: string) {
+// Swift's String.prefix counts extended grapheme clusters, not UTF-16 units.
+export function prefix(text: string, limit: number) {
+  if (text.length <= limit) return text
+  let count = 0
+  for (const { index } of new Intl.Segmenter().segment(text)) {
+    if (count++ === limit) return text.slice(0, index)
+  }
   return text
-    .replace(/[\\/:*?"<>|\p{Cc}\p{Zl}\p{Zp}]/gu, ' ')
+}
+function component(text: string) {
+  const safe = text
+    .replace(/[\\/:*?"<>|\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ')
     .replace(/ +/g, ' ')
     .replace(/^[. ]+|[. ]+$/g, '')
-    .slice(0, 120)
+  return prefix(safe, 120)
 }
 export function filename(
   a: FilmAsset,
@@ -59,6 +68,8 @@ export function filename(
     name: a.filename.replace(/\.[^.]+$/, ''),
     roll: r.name,
     stock: r.filmStock,
+    camera: r.filmCamera ?? '',
+    iso: r.ratedISO == null ? '' : 'ISO' + r.ratedISO,
     seq: String(seq).padStart(3, '0'),
     rating: String(a.rating),
     date:

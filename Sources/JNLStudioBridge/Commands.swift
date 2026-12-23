@@ -162,6 +162,11 @@ extension StudioBridge {
             guard !c.paths.isEmpty, !s.isBatchRunning else { throw StudioError.invalid }
             try await s.importURLs(c.paths.map(path), into: c.rollID)
         case .roll: try await roll(read(RollCommand.self))
+        case .rollArchive:
+            let c = try read(RollArchiveCommand.self)
+            guard s.rolls.contains(where: { $0.id == c.rollID }) else { throw StudioError.invalid }
+            s.updateRollArchive(for: c.rollID, filmCamera: c.filmCamera, filmLens: c.filmLens,
+                                ratedISO: c.ratedISO, rollNotes: c.rollNotes, field: c.field)
         case .preset, .look, .template: try catalog(name, read(CatalogCommand.self))
         case .analyzeStrip:
             stripRevision += 1; splitState = nil

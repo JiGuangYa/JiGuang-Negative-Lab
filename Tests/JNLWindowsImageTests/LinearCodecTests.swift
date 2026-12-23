@@ -17,8 +17,12 @@ struct LinearCodecTests {
             SIMD4<Float>(0.11 + Float(i % 307) / 900, 0.27, 0.16 + Float(i / 307) / 850, 1)
         })
         let request = RenderRequest(source: input, isConverted: false)
-        let metadata = try JSONDecoder().decode(ExportMetadata.self, from: Data(
+        var metadata = try JSONDecoder().decode(ExportMetadata.self, from: Data(
             #"{"title":"玻璃 & <film>","rating":4,"colorLabel":1,"filmStock":"Gold","rollName":"First"}"#.utf8))
+        metadata.filmCamera = "Leica & Co"
+        metadata.filmLens = "35 <mm>"
+        metadata.ratedISO = 400
+        metadata.rollNotes = "A \"test\"\nB & C"
         for (ext, bits) in [("png", 16), ("png", 8), ("tif", 16), ("tif", 8), ("jpg", 8)] {
             let url = folder.appendingPathComponent("底片-\(bits).\(ext)")
             let recipe = ExportRecipe(format: ext == "jpg" ? .jpeg : .tiff,
@@ -29,6 +33,8 @@ struct LinearCodecTests {
             #expect(written)
             let packet = try Data(contentsOf: url)
             #expect(packet.range(of: Data("玻璃 &amp; &lt;film&gt;".utf8)) != nil)
+            #expect(packet.range(of: Data("Gold · Leica &amp; Co · 35 &lt;mm&gt; · ISO 400 · First · A &quot;test&quot;\nB &amp; C".utf8)) != nil)
+            #expect(packet.range(of: Data("<rdf:li>Leica &amp; Co</rdf:li><rdf:li>35 &lt;mm&gt;</rdf:li><rdf:li>ISO 400</rdf:li>".utf8)) != nil)
             if ext != "png" {
                 var scan = JNLScan()
                 defer { jnl_scan_close(&scan) }

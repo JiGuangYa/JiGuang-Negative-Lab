@@ -272,7 +272,7 @@ enum CommandName: String, Codable {
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
-    case export, queue, recover, analyzeStrip, editStrip
+    case export, queue, recover, analyzeStrip, editStrip, rollArchive
 }
 
 struct CommandHeader: Codable {
@@ -398,6 +398,15 @@ struct ImportCommand: Codable {
 
 enum RollAction: String, Codable {
     case rename, remove, relink, camera, ignore, stock, flat, disable, enable, clear
+}
+
+struct RollArchiveCommand: Codable {
+    let rollID: UUID
+    let field: RollArchiveField?
+    let filmCamera: String?
+    let filmLens: String?
+    let ratedISO: Int?
+    let rollNotes: String?
 }
 
 struct RollCommand: Codable {

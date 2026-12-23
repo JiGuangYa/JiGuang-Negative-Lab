@@ -184,7 +184,7 @@
 "windows.shell.inspector" = "检查器";
 "windows.shell.filmstrip" = "胶片条";
 "windows.shell.histogram" = "直方图";
-"windows.workspace.search" = "搜索文件名、胶卷或型号";
+"windows.workspace.search" = "搜索照片、胶卷或拍摄档案";
 "windows.workspace.resize" = "调整面板宽度";
 "windows.workspace.alert" = "操作失败";
 "windows.library.all" = "全部照片";
@@ -399,6 +399,17 @@
 "windows.canvas.line" = "拉直参考线";
 "windows.canvas.sample" = "取样位置";
 "windows.inspector.info.metadata" = "照片信息";
+"windows.inspector.info.roll-archive" = "胶片拍摄档案";
+"archive.filmCamera" = "胶片机身";
+"archive.filmLens" = "胶片镜头";
+"archive.ratedISO" = "设定感光度";
+"archive.rollNotes" = "卷备注";
+"archive.filmCamera.example" = "Leica M6 / Nikon FM2";
+"archive.filmLens.example" = "Summicron 35mm f/2";
+"archive.ratedISO.example" = "400";
+"archive.rollNotes.example" = "拍摄地点、日期或冲洗记录";
+"studio.editRollArchive" = "编辑胶卷拍摄档案";
+"studio.rollArchive" = "已更新胶卷拍摄档案";
 "windows.inspector.info.rating" = "评分";
 "windows.inspector.info.label" = "色标";
 "windows.inspector.info.favorite" = "收藏";
@@ -644,6 +655,8 @@
 "windows.token.seq" = "序号";
 "windows.token.date" = "日期";
 "windows.token.rating" = "评分";
+"windows.token.camera" = "胶片机身";
+"windows.token.iso" = "感光度";
 "windows.browse" = "选择文件夹";
 "windows.save" = "存储";
 "windows.queued" = "等待中";

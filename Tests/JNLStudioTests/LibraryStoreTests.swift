@@ -1128,6 +1128,110 @@ final class LibraryStoreTests {
         store.lastRAWPolicy = .camera
     }
 
+    @Test func legacyRollArchiveAndQueueCompatibility() throws {
+        let legacy = Data(#"{"id":"461C5713-17AD-4042-BC07-33A139892314","name":"Trip","createdAt":0,"filmStock":"Gold","assets":[]}"#.utf8)
+        let roll = try JSONDecoder().decode(FilmRoll.self, from: legacy)
+        #expect(roll.filmCamera == nil && roll.filmLens == nil && roll.ratedISO == nil && roll.rollNotes == nil)
+        let tags = Data(#"{"title":"f","rating":4,"colorLabel":1,"filmStock":"Gold","rollName":"Trip"}"#.utf8)
+        var metadata = try JSONDecoder().decode(ExportMetadata.self, from: tags)
+        #expect(metadata.filmCamera == nil && metadata.filmLens == nil && metadata.ratedISO == nil && metadata.rollNotes == nil)
+        #expect(metadata.keywords == ["胶片扫描", "film scan", "Gold", "Trip"])
+        #expect(metadata.summary == "Gold · Trip")
+        metadata.filmCamera = "  "
+        metadata.filmLens = ""
+        metadata.rollNotes = "\n\t"
+        #expect(metadata.keywords == ["胶片扫描", "film scan", "Gold", "Trip"])
+        #expect(metadata.summary == "Gold · Trip")
+        metadata.filmStock = nil
+        metadata.rollName = ""
+        #expect(metadata.keywords == ["胶片扫描", "film scan"])
+        #expect(metadata.summary.isEmpty)
+    }
+
+    @Test func rollArchiveValidationAndProtection() async throws {
+        let photo = FilmAsset(url: try writeSampleNegative(to: root.appendingPathComponent("f.png")))
+        let store = try await openLibrary(at: root, assets: [photo])
+        let id = try #require(store.selectedRollID)
+        let undo = StudioUndoHistory()
+        store.undoManager = undo
+        for iso in [-1, 0, 102_401] {
+            store.updateRollArchive(for: id, filmCamera: " \n", filmLens: "", ratedISO: iso, rollNotes: "\t")
+        }
+        store.updateRollArchive(for: UUID(), filmCamera: "unknown")
+        store.selectedSection = .trash
+        store.updateRollArchive(for: id, filmCamera: "trash")
+        store.selectedSection = .roll
+        store.batchState.kind = .conversion
+        store.updateRollArchive(for: id, filmCamera: "batch")
+        store.batchState = .idle
+        #expect(!undo.canUndo && store.selectedRoll?.filmCamera == nil && store.selectedRoll?.ratedISO == nil)
+        let long = String(repeating: "胶", count: 1_200)
+        store.updateRollArchive(for: id, filmCamera: long, filmLens: long, ratedISO: 102_400, rollNotes: long)
+        let roll = try #require(store.selectedRoll)
+        #expect(roll.filmCamera?.count == 120 && roll.filmLens?.count == 120)
+        #expect(roll.rollNotes?.count == 1_000 && roll.ratedISO == 102_400)
+        store.updateRollArchive(for: id, ratedISO: 1, field: .ratedISO)
+        #expect(store.selectedRoll?.ratedISO == 1 && store.selectedRoll?.filmLens == roll.filmLens)
+        store.updateRollArchive(for: id, ratedISO: nil, field: .ratedISO)
+        #expect(store.selectedRoll?.ratedISO == nil)
+        #expect(store.flushPendingSave())
+        let reader = makeStore()
+        try await waitUntil("只读档案") { reader.selectedRollID == id }
+        let history = StudioUndoHistory()
+        reader.undoManager = history
+        #expect(reader.isLibraryWriteProtected)
+        reader.updateRollArchive(for: id, filmCamera: "locked")
+        #expect(!history.canUndo && reader.selectedRoll?.filmCamera == roll.filmCamera)
+    }
+
+    @Test func rollArchiveHistorySearchAndExport() async throws {
+        let photos = try ["a", "b", "c"].map {
+            FilmAsset(url: try writeSampleNegative(to: root.appendingPathComponent($0 + ".png")), isConverted: true)
+        }
+        let store = try await openLibrary(at: root, assets: Array(photos.prefix(2)))
+        let id = try #require(store.selectedRollID)
+        store.rolls.append(FilmRoll(name: "Other", assets: [photos[2]]))
+        store.rolls[0].filmStock = "Gold"
+        store.selectedSection = .allPhotos
+        let undo = StudioUndoHistory()
+        store.undoManager = undo
+        let notes = "Paris & Lyon\n\"Night\" <2026>"
+        store.updateRollArchive(for: id, filmCamera: "  Leica / M6 ", filmLens: " Summicron 35mm f/2 \n",
+                                ratedISO: 400, rollNotes: "\u{1}\n" + notes + "  ")
+        let roll = try #require(store.selectedAssetRoll)
+        #expect(roll.filmCamera == "Leica / M6" && roll.filmLens == "Summicron 35mm f/2")
+        #expect(roll.ratedISO == 400 && roll.rollNotes == notes)
+        store.updateRollArchive(for: id, filmCamera: "Leica / M6 ", field: .filmCamera)
+        undo.undo()
+        #expect(!undo.canUndo && undo.canRedo)
+        #expect(store.selectedRoll?.filmCamera == nil && store.selectedRoll?.rollNotes == nil)
+        undo.redo()
+        #expect(store.selectedRoll?.archive == roll.archive)
+        #expect(store.flushPendingSave())
+        let saved = try JSONDecoder().decode([FilmRoll].self, from: Data(contentsOf: root.appendingPathComponent("library.json")))
+        #expect(saved.first?.archive == roll.archive)
+        for query in ["leICA", "summicron", "ISO 400", "400", "lyON", "Night"] {
+            store.searchText = query
+            #expect(store.filteredAssets.map(\.id) == [photos[0].id, photos[1].id])
+        }
+        store.searchText = ""
+        store.exportRecipe = .standardJPEG
+        store.exportRecipe.filenameTemplate = "{camera}-{iso}-{name}"
+        store.exportSelection()
+        #expect(store.exportFilenamePreview == "Leica M6-ISO400-a-JNL.jpg")
+        store.enqueueExportDraft()
+        let job = try #require(store.exportJobs.first)
+        #expect(job.filename == "Leica M6-ISO400-a-JNL.jpg")
+        let metadata = try #require(job.metadata)
+        #expect(metadata.keywords == ["胶片扫描", "film scan", "Gold", "测试", "Leica / M6", "Summicron 35mm f/2", "ISO 400"])
+        #expect(metadata.summary == "Gold · Leica / M6 · Summicron 35mm f/2 · ISO 400 · 测试 · " + notes)
+        store.updateRollArchive(for: id)
+        #expect(store.exportJobs.first?.metadata == metadata)
+        #expect(store.exportTemplateValues(for: photos[0], sequence: 1, date: .now)["camera"] == "")
+        #expect(store.exportTemplateValues(for: photos[0], sequence: 1, date: .now)["iso"] == "")
+        try await waitUntil("档案导出完成") { store.pendingExportCount == 0 }
+    }
+
     @Test func libraryLock() async throws {
         let image = try writeSampleNegative(to: root.appendingPathComponent("frame.png"))
         let folder = root.appendingPathComponent("single-writer")

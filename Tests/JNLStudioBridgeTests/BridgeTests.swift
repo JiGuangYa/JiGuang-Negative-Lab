@@ -335,6 +335,62 @@ extension BridgeTests {
 }
 
 extension BridgeTests {
+    @Test func rollArchiveCommandRebasesWithoutChangingRenderInputs() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let asset = try await session.load()
+        let bridge = session.bridge
+        await bridge.store.awaitPreview()
+        bridge.publish()
+        let before = bridge.snapshot()
+        let id = try #require(before.selectedRollID).uuidString
+        let notes = "Night \"A\"\n<bridge> & river"
+        let edit = try await session.send("command", [
+            "type": "rollArchive", "rollID": id, "filmCamera": " Leica M6 ", "filmLens": "35 mm",
+            "ratedISO": 400, "rollNotes": notes
+        ])
+        #expect(edit?["ok"] as? Bool == true)
+        bridge.publish()
+        let after = bridge.snapshot()
+        #expect(after.delta(from: before) == nil)
+        #expect(after.renderRevisions[asset.uuidString] == before.renderRevisions[asset.uuidString])
+        let event = try #require(session.messages.last { $0["event"] as? String == "studio.state" })
+        let payload = try #require(event["payload"])
+        let state = try JSONDecoder().decode(StudioState.self, from: JSONSerialization.data(withJSONObject: payload))
+        let roll = try #require(state.rolls.first)
+        #expect(roll.filmCamera == "Leica M6" && roll.filmLens == "35 mm" && roll.ratedISO == 400)
+        #expect(roll.rollNotes == notes && state.canUndo)
+        try await session.send("command", ["type": "rollArchive", "rollID": id, "field": "ratedISO"])
+        #expect(bridge.snapshot().rolls.first?.ratedISO == nil)
+        #expect(bridge.snapshot().rolls.first?.rollNotes == notes)
+        try await session.send("command", ["type": "undo"])
+        #expect(bridge.snapshot().rolls.first?.archive == roll.archive)
+        try await session.send("command", ["type": "undo"])
+        #expect(bridge.snapshot().rolls.first?.archive == before.rolls.first?.archive)
+        try await session.send("command", ["type": "redo"])
+        #expect(bridge.snapshot().rolls.first?.archive == roll.archive)
+        let stale = try await session.send("command", ["type": "rollArchive", "rollID": UUID().uuidString])
+        #expect(stale?["ok"] as? Bool == false)
+    }
+
+    @Test func rollArchiveEscapingAndLegacyXMP() throws {
+        let json = Data(#"{"title":"Scan","rating":3,"colorLabel":0,"filmStock":"Gold","rollName":"Trip"}"#.utf8)
+        var tags = try JSONDecoder().decode(ExportMetadata.self, from: json)
+        let legacy = PortableTIFF.xmpPacket(for: tags)
+        #expect(legacy.contains(#"<dc:description><rdf:Alt><rdf:li xml:lang="x-default">Gold · Trip</rdf:li></rdf:Alt></dc:description>"#))
+        #expect(legacy.contains("<dc:subject><rdf:Bag><rdf:li>胶片扫描</rdf:li><rdf:li>film scan</rdf:li><rdf:li>Gold</rdf:li><rdf:li>Trip</rdf:li></rdf:Bag></dc:subject>"))
+        tags.filmCamera = ""
+        tags.rollNotes = " \n"
+        #expect(PortableTIFF.xmpPacket(for: tags) == legacy)
+        tags.filmCamera = "Leica & Co"
+        tags.filmLens = "35 <mm>"
+        tags.ratedISO = 400
+        tags.rollNotes = "A \"test\"\nB & C"
+        let packet = PortableTIFF.xmpPacket(for: tags)
+        #expect(packet.contains("Gold · Leica &amp; Co · 35 &lt;mm&gt; · ISO 400 · Trip · A &quot;test&quot;\nB &amp; C"))
+        #expect(packet.contains("<rdf:li>Leica &amp; Co</rdf:li><rdf:li>35 &lt;mm&gt;</rdf:li><rdf:li>ISO 400</rdf:li></rdf:Bag>"))
+    }
+
     @Test func incrementalStateRebasesOnStructuralChanges() async throws {
         let session = try Session()
         defer { session.cleanup() }

@@ -552,7 +552,9 @@ package extension LibraryStore {
             "stock": roll?.filmStock ?? "",
             "seq": String(format: "%03d", sequence),
             "date": Self.exportDateFormatter.string(from: date),
-            "rating": String(asset.rating)
+            "rating": String(asset.rating),
+            "camera": roll?.filmCamera ?? "",
+            "iso": roll?.ratedISO.map { "ISO\($0)" } ?? ""
         ]
     }
 
@@ -588,7 +590,11 @@ package extension LibraryStore {
             rating: asset.rating,
             colorLabel: asset.colorLabel,
             filmStock: roll?.filmStock,
-            rollName: roll?.name
+            rollName: roll?.name,
+            filmCamera: roll?.filmCamera,
+            filmLens: roll?.filmLens,
+            ratedISO: roll?.ratedISO,
+            rollNotes: roll?.rollNotes
         )
     }
 }

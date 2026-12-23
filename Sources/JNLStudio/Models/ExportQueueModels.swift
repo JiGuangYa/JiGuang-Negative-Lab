@@ -21,6 +21,14 @@ package struct ExportMetadata: Codable, Hashable, Sendable {
     package var colorLabel: Int
     package var filmStock: String?
     package var rollName: String?
+    package var filmCamera: String? = nil
+    package var filmLens: String? = nil
+    package var ratedISO: Int? = nil
+    package var rollNotes: String? = nil
+
+    private var archive: FilmRollArchive {
+        FilmRollArchive(filmCamera: filmCamera, filmLens: filmLens, ratedISO: ratedISO, rollNotes: rollNotes)
+    }
 
     /// Lightroom label names (Orange has no Lightroom default and shows as
     /// a custom label there); Finder and Photos read them as text.
@@ -40,11 +48,17 @@ package struct ExportMetadata: Codable, Hashable, Sendable {
         var values = ["胶片扫描", "film scan"]
         if let filmStock, !filmStock.isEmpty { values.append(filmStock) }
         if let rollName, !rollName.isEmpty { values.append(rollName) }
+        let details = archive
+        if let camera = details.filmCamera { values.append(camera) }
+        if let lens = details.filmLens { values.append(lens) }
+        if let iso = details.ratedISO { values.append("ISO \(iso)") }
         return values
     }
 
     package var summary: String {
-        [filmStock, rollName].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
+        let details = archive
+        return [filmStock, details.filmCamera, details.filmLens, details.ratedISO.map { "ISO \($0)" }, rollName, details.rollNotes]
+            .compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
     }
 }
 

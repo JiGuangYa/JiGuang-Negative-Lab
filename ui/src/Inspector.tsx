@@ -1,5 +1,5 @@
 import { ScrollViewer } from './design/ScrollViewer'
-import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useEffect, useRef, useState, type ReactNode, type KeyboardEvent } from 'react'
 import {
   Eyedropper20Regular,
   Eyedropper20Filled,
@@ -35,6 +35,8 @@ import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge } from './de
 import { defaults, ranges, frame, ratios, stocks, brushDefault } from './bridge/generated/spec'
 import type {
   FilmAsset,
+  FilmRoll,
+  RollArchiveField,
   ThreeWayColorGrading,
   CropAspectPreset,
   HealProperties,
@@ -945,11 +947,77 @@ export const date = (seconds: number) =>
     timeStyle: 'short',
     timeZone: 'UTC',
   })
+function ArchiveInput({ roll, field }: { roll: FilmRoll; field: RollArchiveField }) {
+  const [draft, setDraft] = useState<string>()
+  const saved = String(roll[field] ?? '')
+  const key = 'archive.' + field
+  function commit() {
+    setDraft(undefined)
+    if (draft === undefined || draft === saved) return
+    const target = { type: 'rollArchive', rollID: roll.id, field } as const
+    if (field === 'ratedISO') {
+      const digits = draft.trim()
+      const iso = Number(digits)
+      const ratedISO = /^[+-]?\d+$/.test(digits) && Number.isSafeInteger(iso) ? iso : undefined
+      void command({ ...target, ratedISO })
+    } else {
+      void command({ ...target, [field]: draft })
+    }
+  }
+  const props = {
+    name: field,
+    placeholder: t(key + '.example'),
+    value: draft ?? saved,
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft(e.target.value),
+    onBlur: commit,
+    onKeyDown: (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+        e.preventDefault()
+        e.currentTarget.blur()
+      }
+    },
+  }
+  return (
+    <label>
+      {t(key)}
+      {field === 'rollNotes' ? (
+        <textarea rows={2} {...props} />
+      ) : (
+        <input type="text" inputMode={field === 'ratedISO' ? 'numeric' : undefined} {...props} />
+      )}
+    </label>
+  )
+}
+
+function RollArchive({ roll }: { roll: FilmRoll }) {
+  const disabled = useUI(
+    ({ state }) => !!state.batch || state.selectedSection === 'trash' ||
+      ['locked', 'damaged', 'readonly'].includes(state.protection ?? ''),
+  )
+  return (
+    <Group title="inspector.info.roll-archive">
+      <small className="cut" data-tip={roll.name}>{roll.name}</small>
+      <fieldset
+        disabled={disabled}
+        className={s.archive}
+        data-feature="inspector.info.roll-archive"
+        aria-label={t('inspector.info.roll-archive')}
+      >
+        <ArchiveInput roll={roll} field="filmCamera" />
+        <ArchiveInput roll={roll} field="filmLens" />
+        <ArchiveInput roll={roll} field="ratedISO" />
+        <ArchiveInput roll={roll} field="rollNotes" />
+      </fieldset>
+    </Group>
+  )
+}
+
 function Info({ a }: Photo) {
   const r = useUI(currentRoll)!,
     m = useUI((s) => s.state.metadata[a.id])
   return (
     <div data-feature="inspector.info">
+      <RollArchive key={r.id} roll={r} />
       <Group
         title="inspector.info.metadata"
         extra={

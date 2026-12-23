@@ -24,6 +24,7 @@ a {
 }
 button,
 input,
+textarea,
 select {
   font: inherit;
   color: inherit;
@@ -33,6 +34,7 @@ select {
 }
 button,
 select,
+textarea,
 input:not([type='range'], [type='checkbox']) {
   min-height: var(--control-height);
   border-radius: var(--control-radius);
@@ -80,6 +82,7 @@ button.primary {
 }
 button:disabled,
 input:disabled,
+textarea:disabled,
 select:disabled {
   opacity: 0.48;
 }
@@ -111,17 +114,20 @@ button.primary:enabled:active {
   outline-offset: 1px;
   box-shadow: 0 0 0 1px var(--ink) !important;
 }
+textarea,
 input:not([type='range'], [type='checkbox']) {
   user-select: text;
   cursor: text;
   border-bottom-color: var(--track-rest);
 }
+textarea:focus,
 input:is([type='search'], [type='text'], [type='number']):focus {
   outline: none;
   background: var(--well);
   border-bottom-color: var(--accent);
   box-shadow: inset 0 -1px var(--accent) !important;
 }
+textarea::placeholder,
 input::placeholder {
   color: var(--dim);
 }
