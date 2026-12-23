@@ -100,6 +100,17 @@ extension StudioBridge {
             case .cancel: s.albumDraft = nil
             case .delete: try run(.deleteAlbum, c.id.map(StudioCommand.Source.album) ?? .menu)
             }
+        case .webAlbum:
+            let c = try read(WebAlbumCommand.self)
+            if let recipe = c.recipe { s.webAlbumRecipe = recipe.normalized }
+            if let title = c.title { s.describeWebAlbum(title: title, note: c.note ?? "") }
+            switch c.action {
+            case .open: try run(.webAlbum, c.rollID.map(StudioCommand.Source.roll) ?? .menu)
+            case .write: s.writeWebAlbumWithPanel()
+            case .cancel: s.cancelWebAlbum()
+            case .reveal: s.revealWebAlbum()
+            case .close: s.endWebAlbum()
+            }
         case .yearbook:
             let c = try read(YearbookCommand.self)
             switch c.action {

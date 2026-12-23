@@ -339,6 +339,15 @@ package final class LibraryStore {
     @ObservationIgnored var contactPreviewTask: Task<Void, Never>?
     @ObservationIgnored var contactPreviewKey: Set<String>?
     @ObservationIgnored var contactSheetTask: Task<Void, Never>?
+    /// See `LibraryStore+WebAlbum.swift`.
+    package internal(set) var webAlbum: WebAlbumSession?
+    package var webAlbumRecipe: WebAlbumRecipe {
+        didSet {
+            guard oldValue != webAlbumRecipe else { return }
+            platform.defaults.set(try? JSONEncoder().encode(webAlbumRecipe), forKey: Self.webAlbumDefaultsKey)
+        }
+    }
+    @ObservationIgnored var webAlbumTask: Task<Void, Never>?
     /// See `LibraryStore+Recipes.swift`.
     package internal(set) var recipe: RecipeSession?
     @ObservationIgnored var recipePicture: ContactPicture?
@@ -550,6 +559,7 @@ package final class LibraryStore {
         healBrushRadius = Self.storedHealBrushRadius(platform.defaults)
         dustDetectionSensitivity = Self.storedDustSensitivity(platform.defaults)
         contactSheetRecipe = Self.storedContactSheetRecipe(platform.defaults)
+        webAlbumRecipe = Self.storedWebAlbumRecipe(platform.defaults)
         lightboxSettings = Self.storedLightboxSettings(platform.defaults)
         libraryWriter = LibraryWriter(url: storage.library)
         let defaults = platform.defaults
@@ -691,6 +701,7 @@ package final class LibraryStore {
         isBatchRunning
             || pendingExportCount > 0
             || contactSheet?.isPrinting == true
+            || webAlbum?.isWriting == true
             || (isLibraryWriteProtected && hasUnsavedReadOnlyChanges)
     }
 

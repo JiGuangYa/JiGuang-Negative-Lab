@@ -128,7 +128,12 @@ extension StudioBridge {
                 .init(count: $0.assetIDs.count, title: $0.title, revision: $0.previewRevision, printed: $0.printed,
                       files: $0.files.map(\.path))
             },
-            contactSheetRecipe: s.contactSheetRecipe, recipe: recipeState(),
+            contactSheetRecipe: s.contactSheetRecipe,
+            webAlbum: s.webAlbum.map {
+                .init(photos: Array($0.assetIDs.prefix(24)), count: $0.assetIDs.count, leftOut: $0.leftOut, title: $0.title,
+                      details: $0.details, note: $0.note, written: $0.written, file: $0.file?.path)
+            },
+            webAlbumRecipe: s.webAlbumRecipe, recipe: recipeState(),
             consistency: s.consistency.map {
                 .init(rollID: $0.rollID, report: $0.report, notes: s.consistencyNotes.map(\.parts), pending: $0.pending, current: s.consistencyFrame)
             },

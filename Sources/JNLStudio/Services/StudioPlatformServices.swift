@@ -22,6 +22,7 @@ package enum StudioPanel {
     case importTemplates, exportTemplate(String)
     case contactSheet(String), recipeCard(String), importRecipe
     case importFrameLog, exportFrameLog(String)
+    case webAlbum(String)
 }
 
 @MainActor

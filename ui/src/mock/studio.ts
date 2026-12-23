@@ -400,6 +400,42 @@ export function mock(q: URLSearchParams): Transport {
         }
         return
       }
+      case 'webAlbum': {
+        if (c.recipe) patch({ webAlbumRecipe: c.recipe })
+        const session = s.webAlbum
+        if (c.action === 'open') {
+          const roll = s.rolls.find((r) => r.id === c.rollID)
+          const ids = roll ? roll.assets.filter((x) => !x.trashedAt).map((x) => x.id)
+            : s.selectedAssetIDs.length > 1 ? s.filteredAssets.filter((x) => s.selectedAssetIDs.includes(x)) : s.filteredAssets
+          const photos = ids.filter((id) => s.rolls.some((r) => r.assets.some((x) => x.id === id && x.isConverted)))
+          const rolls = s.rolls.filter((r) => r.assets.some((x) => photos.includes(x.id)))
+          if (photos.length)
+            patch({
+              webAlbum: {
+                photos: photos.slice(0, 24), count: photos.length, leftOut: ids.length - photos.length,
+                title: rolls.map((r) => r.name).join(' · '), note: '',
+                details: rolls.length === 1 ? [rolls[0].filmStock, rolls[0].filmCamera].filter(Boolean).join('   ·   ') : '',
+              },
+            })
+        } else if (c.action === 'close' || c.action === 'cancel') {
+          clearInterval(printing)
+          patch({ webAlbum: c.action === 'cancel' && session ? { ...session, written: undefined } : undefined })
+        } else if (c.action === 'reveal') notice(t('mockPath', session?.file ?? ''))
+        else if (session && session.written === undefined) {
+          patch({ webAlbum: { ...session, title: c.title ?? session.title, note: c.note ?? '', written: 0, file: undefined } })
+          printing = window.setInterval(() => {
+            const now = state.webAlbum
+            if (!now) return clearInterval(printing)
+            const written = (now.written ?? 0) + 1
+            if (written < now.count) return patch({ webAlbum: { ...now, written } })
+            clearInterval(printing)
+            const name = state.webAlbumRecipe.packaging === 'file' ? now.title + '.html' : now.title + '/index.html'
+            patch({ webAlbum: { ...now, written: undefined, file: 'D:/Exports/' + name } })
+            notice(t('studio.webAlbumDone', name.replace('/index.html', '')))
+          }, 40)
+        }
+        return
+      }
       case 'frameLog': {
         const log = s.frameLog
         const roll = s.rolls.find((r) => c.rollID ? r.id === c.rollID : log ? r.id === log.rollID : r.assets.some((x) => x.id === s.selectedAssetID))

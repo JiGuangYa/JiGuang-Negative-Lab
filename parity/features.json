@@ -5143,5 +5143,164 @@
       "Tests/JNLStudioTests/YearbookTests.swift",
       "ui/e2e/yearbook.spec.ts"
     ]
+  },
+  {
+    "id": "webalbum.show",
+    "area": "webalbum",
+    "titleZh": "导出网页相册",
+    "titleEn": "Export a web album",
+    "mac": "Sources/JNLApp/Views/WebAlbumView.swift#WebAlbumView",
+    "windows": "ui/src/WebAlbum.tsx#WebAlbum",
+    "tests": [
+      "Tests/JNLStudioTests/WebAlbumStoreTests.swift",
+      "ui/e2e/webalbum.spec.ts",
+      "ui/e2e-real/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "webalbum.title",
+    "area": "webalbum",
+    "titleZh": "相册标题",
+    "titleEn": "Album title",
+    "mac": "Sources/JNLApp/Views/WebAlbumView.swift#WebAlbumView",
+    "windows": "ui/src/WebAlbum.tsx#WebAlbum",
+    "tests": [
+      "Tests/JNLStudioTests/WebAlbumStoreTests.swift",
+      "ui/e2e/webalbum.spec.ts"
+    ]
+  },
+  {
+    "id": "webalbum.note",
+    "area": "webalbum",
+    "titleZh": "相册前言",
+    "titleEn": "Album introduction",
+    "mac": "Sources/JNLApp/Views/WebAlbumView.swift#WebAlbumView",
+    "windows": "ui/src/WebAlbum.tsx#WebAlbum",
+    "tests": [
+      "Tests/JNLStudioTests/WebAlbumStoreTests.swift",
+      "ui/e2e/webalbum.spec.ts"
+    ]
+  },
+  {
+    "id": "webalbum.style",
+    "area": "webalbum",
+    "titleZh": "相册底色",
+    "titleEn": "Album background",
+    "mac": "Sources/JNLApp/Views/WebAlbumView.swift#WebAlbumView",
+    "windows": "ui/src/WebAlbum.tsx#WebAlbum",
+    "tests": [
+      "Tests/JNLCoreTests/WebAlbumTests.swift",
+      "ui/e2e/webalbum.spec.ts"
+    ]
+  },
+  {
+    "id": "webalbum.captions",
+    "area": "webalbum",
+    "titleZh": "照片说明",
+    "titleEn": "Photo captions",
+    "mac": "Sources/JNLApp/Views/WebAlbumView.swift#WebAlbumView",
+    "windows": "ui/src/WebAlbum.tsx#WebAlbum",
+    "tests": [
+      "Tests/JNLStudioTests/WebAlbumStoreTests.swift",
+      "ui/e2e/webalbum.spec.ts"
+    ]
+  },
+  {
+    "id": "webalbum.packaging",
+    "area": "webalbum",
+    "titleZh": "文件夹或单个文件",
+    "titleEn": "Folder or single file",
+    "mac": "Sources/JNLApp/Views/WebAlbumView.swift#WebAlbumView",
+    "windows": "ui/src/WebAlbum.tsx#WebAlbum",
+    "tests": [
+      "Tests/JNLStudioTests/WebAlbumStoreTests.swift",
+      "ui/e2e/webalbum.spec.ts",
+      "ui/e2e-real/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "webalbum.size",
+    "area": "webalbum",
+    "titleZh": "照片长边",
+    "titleEn": "Picture size",
+    "mac": "Sources/JNLApp/Views/WebAlbumView.swift#WebAlbumView",
+    "windows": "ui/src/WebAlbum.tsx#WebAlbum",
+    "tests": [
+      "Tests/JNLCoreTests/WebAlbumTests.swift",
+      "ui/e2e/webalbum.spec.ts"
+    ]
+  },
+  {
+    "id": "webalbum.preview",
+    "area": "webalbum",
+    "titleZh": "相册预览",
+    "titleEn": "Album preview",
+    "mac": "Sources/JNLApp/Views/WebAlbumView.swift#WebAlbumPreview",
+    "windows": "ui/src/WebAlbum.tsx#WebAlbum",
+    "tests": [
+      "ui/e2e/webalbum.spec.ts",
+      "ui/e2e-real/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "webalbum.progress",
+    "area": "webalbum",
+    "titleZh": "制作进度",
+    "titleEn": "Progress",
+    "mac": "Sources/JNLApp/Views/WebAlbumView.swift#WebAlbumView",
+    "windows": "ui/src/WebAlbum.tsx#WebAlbum",
+    "tests": [
+      "Tests/JNLStudioTests/WebAlbumStoreTests.swift",
+      "ui/e2e/webalbum.spec.ts"
+    ]
+  },
+  {
+    "id": "webalbum.cancel",
+    "area": "webalbum",
+    "titleZh": "取消制作",
+    "titleEn": "Cancel",
+    "mac": "Sources/JNLApp/Views/WebAlbumView.swift#WebAlbumView",
+    "windows": "ui/src/WebAlbum.tsx#WebAlbum",
+    "tests": [
+      "Tests/JNLStudioTests/WebAlbumStoreTests.swift",
+      "ui/e2e/webalbum.spec.ts"
+    ]
+  },
+  {
+    "id": "webalbum.save",
+    "area": "webalbum",
+    "titleZh": "导出相册",
+    "titleEn": "Export",
+    "mac": "Sources/JNLApp/Views/WebAlbumView.swift#WebAlbumView",
+    "windows": "ui/src/WebAlbum.tsx#WebAlbum",
+    "tests": [
+      "Tests/JNLStudioTests/WebAlbumStoreTests.swift",
+      "ui/e2e/webalbum.spec.ts",
+      "ui/e2e-real/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "webalbum.reveal",
+    "area": "webalbum",
+    "titleZh": "显示相册文件",
+    "titleEn": "Show the album",
+    "mac": "Sources/JNLApp/Views/WebAlbumView.swift#WebAlbumView",
+    "windows": "ui/src/WebAlbum.tsx#WebAlbum",
+    "tests": [
+      "ui/e2e/webalbum.spec.ts",
+      "ui/e2e-real/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "library.web-album",
+    "area": "library",
+    "titleZh": "整卷导出网页相册",
+    "titleEn": "Export a roll as a web album",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/WebAlbumStoreTests.swift",
+      "ui/e2e/webalbum.spec.ts"
+    ]
   }
 ]

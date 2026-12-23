@@ -8,6 +8,8 @@ package enum StudioCommand: Hashable, Sendable {
     case exportSelection
     case exportQueue
     case contactSheet
+    /// Pages and pictures for any browser.
+    case webAlbum
     /// The table with the exposure notes of a roll.
     case frameLog
     /// Smart albums are edited from the sidebar, or the one that is open.
@@ -128,6 +130,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .exportSelection: "exportSelection"
         case .exportQueue: "exportQueue"
         case .contactSheet: "contactSheet"
+        case .webAlbum: "webAlbum"
         case .frameLog: "frameLog"
         case .newAlbum: "newAlbum"
         case .editAlbum: "editAlbum"
@@ -271,7 +274,7 @@ package extension LibraryStore {
     /// Dynamic menus are expanded from the library's live catalogue.
     var commands: [StudioCommand] {
         var result: [StudioCommand] = [
-            .importPhotos, .exportSelection, .exportQueue, .contactSheet, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .recoverLibrary, .copy, .paste,
+            .importPhotos, .exportSelection, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .recoverLibrary, .copy, .paste,
             .selectivePaste, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .favorite, .split, .virtualCopy, .reveal, .restore,
             .emptyTrash, .trash, .convert, .reset, .neutralBalance, .addMask,
@@ -358,6 +361,7 @@ package extension LibraryStore {
         case .exportSelection: selectedAssetCount > 1 ? "导出所选 \(selectedAssetCount) 张…" : "导出当前照片…"
         case .exportQueue: "显示导出队列"
         case .contactSheet: L10n.catalogueTitle("command.contactSheet", fallback: "导出接触印样…")
+        case .webAlbum: L10n.catalogueTitle("command.webAlbum", fallback: "导出网页相册…")
         case .frameLog: L10n.catalogueTitle("command.frameLog", fallback: "拍摄记录表…")
         case .newAlbum: L10n.catalogueTitle("command.newAlbum", fallback: "新建智能相簿…")
         case .editAlbum: L10n.catalogueTitle("command.editAlbum", fallback: "编辑相簿条件…")
@@ -500,6 +504,8 @@ package extension LibraryStore {
             if case .roll = source {
                 !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil } == true
             } else { canMakeContactSheet }
+        case .webAlbum:
+            if case .roll(let id) = source { canMakeWebAlbum(ofRoll: id) } else { canMakeWebAlbum }
         case .recoverLibrary: canRecoverLibrary
         case .copy: canCopyAdjustments
         case .paste: canPasteAdjustments
@@ -640,6 +646,7 @@ package extension LibraryStore {
         case .exportSelection: exportSelection()
         case .exportQueue: isShowingExportQueue = true
         case .contactSheet: if let roll { beginContactSheet(ofRoll: roll.id) } else { beginContactSheet() }
+        case .webAlbum: if let roll { beginWebAlbum(ofRoll: roll.id) } else { beginWebAlbum() }
         case .frameLog: showFrameLog(ofRoll: roll?.id)
         case .newAlbum: newAlbum()
         case .yearbook: showYearbook()

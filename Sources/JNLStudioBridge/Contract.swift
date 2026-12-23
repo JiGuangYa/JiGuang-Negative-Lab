@@ -233,6 +233,18 @@ struct ContactSheetState: Codable {
     let files: [String]
 }
 
+struct WebAlbumState: Codable {
+    /// The first photos, for the preview.
+    let photos: [UUID]
+    let count: Int
+    let leftOut: Int
+    let title: String
+    let details: String
+    let note: String
+    let written: Int?
+    let file: String?
+}
+
 struct RecipeValue: Codable {
     let title: [StudioPhrase]
     let value: [StudioPhrase]
@@ -356,6 +368,8 @@ struct StudioState: Codable {
     let exportJobs: [JobSummary]
     let contactSheet: ContactSheetState?
     let contactSheetRecipe: ContactSheetRecipe
+    let webAlbum: WebAlbumState?
+    let webAlbumRecipe: WebAlbumRecipe
     let recipe: RecipeState?
     let consistency: ConsistencyState?
     let frameLog: FrameLogState?
@@ -399,7 +413,7 @@ enum CommandName: String, Codable {
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
-    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook
+    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum
     case explain
 }
 
@@ -472,6 +486,18 @@ struct ContactSheetCommand: Codable {
     let action: ContactSheetAction
     let rollID: UUID?
     let recipe: ContactSheetRecipe?
+}
+
+enum WebAlbumAction: String, Codable {
+    case open, write, cancel, reveal, close
+}
+
+struct WebAlbumCommand: Codable {
+    let action: WebAlbumAction
+    let rollID: UUID?
+    let recipe: WebAlbumRecipe?
+    let title: String?
+    let note: String?
 }
 
 enum RecipeAction: String, Codable {

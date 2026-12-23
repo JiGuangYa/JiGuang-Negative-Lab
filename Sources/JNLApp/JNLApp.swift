@@ -164,6 +164,8 @@ private struct LibraryCommands: Commands {
 
             command(.contactSheet)
 
+            command(.webAlbum)
+
             command(.frameLog)
 
             // jnl-feature: yearbook.show

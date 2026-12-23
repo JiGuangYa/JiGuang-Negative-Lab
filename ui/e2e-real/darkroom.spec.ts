@@ -1,6 +1,7 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { chromium, expect, test, type Locator, type Page } from '@playwright/test'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { convert, negative, run, sandbox } from './host'
 import { click, feature, tab } from '../e2e/helpers'
 
@@ -250,6 +251,75 @@ test('exposure notes are read, filled, written to a table and exported', async (
   expect(file).toContain('photoshop:DateCreated="2026-10-03"')
   expect(file).toContain('Iptc4xmpCore:Location="Kyoto"')
   expect(library(root).assets.map((a: { record: { number: string } }) => a.record.number)).toEqual(['24', '25', '26'])
+})
+
+test('a web album opens in any browser without the network', async () => {
+  const root = sandbox()
+  await run(root, [roll(root, [1, 0.8, 0.9])], async (page) => {
+    await convert(page)
+    await feature(page, 'library.roll').click({ button: 'right' })
+    await click(page, 'library.batch')
+    await expect(page.locator('[data-feature="contact.negative"]')).toHaveCount(0, { timeout: 30_000 })
+    await feature(page, 'library.roll').click({ button: 'right' })
+    await click(page, 'library.web-album')
+    await expect(feature(page, 'webalbum.preview').locator('canvas[data-ready]')).toHaveCount(3)
+    await feature(page, 'webalbum.title').fill('Rain & <light>')
+    await feature(page, 'webalbum.note').fill('First line\nSecond line')
+    await feature(page, 'webalbum.size').selectOption('1600')
+    await click(page, 'webalbum.save')
+    await expect(feature(page, 'webalbum.reveal')).toBeVisible({ timeout: 30_000 })
+    await feature(page, 'webalbum.packaging').selectOption('file')
+    await feature(page, 'webalbum.style').selectOption('light')
+    await click(page, 'webalbum.save')
+    await expect(page.getByRole('dialog')).toContainText('album.html', { timeout: 30_000 })
+
+    // Windows brings Edge along, the runner no other browser.
+    const visitor = await chromium.launch(process.platform === 'win32' ? { channel: 'msedge' } : {})
+    try {
+      for (const file of [join(root, 'exports', 'Rain & light', 'index.html'), join(root, 'album.html')]) {
+        const visit = await visitor.newPage({ viewport: { width: 1280, height: 860 } })
+        const requests: string[] = [], errors: string[] = []
+        visit.on('request', (r) => requests.push(r.url()))
+        visit.on('pageerror', (e) => errors.push(e.message))
+        await visit.goto(pathToFileURL(file).href)
+        await expect(visit.locator('h1')).toHaveText('Rain & <light>')
+        const photos = visit.locator('main a'), box = visit.locator('dialog')
+        await expect(photos).toHaveCount(3)
+        await visit.evaluate(() => Promise.all([...document.images].slice(0, 3).map((image) => image.decode())))
+        await visit.screenshot({ path: 'output/screenshots/album-' + (file.endsWith('index.html') ? 'folder' : 'file') + '.png' })
+        await photos.nth(1).click()
+        await expect(box).toBeVisible()
+        await expect(box.locator('.count')).toHaveText('2 / 3')
+        await expect.poll(() => box.locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(600)
+        await visit.keyboard.press('ArrowRight')
+        await visit.keyboard.press('ArrowRight')
+        await expect(box.locator('.count')).toHaveText('1 / 3')
+        expect(visit.url()).toMatch(/#1$/)
+        await visit.screenshot({ path: 'output/screenshots/album-' + (file.endsWith('index.html') ? 'folder' : 'file') + '-open.png' })
+        // Space runs the slides, Escape and the back button leave them.
+        await visit.keyboard.press('Space')
+        await expect(box.locator('.play')).toHaveAttribute('aria-pressed', 'true')
+        await visit.keyboard.press('Escape')
+        await expect(box).toBeHidden()
+        expect(visit.url()).not.toContain('#')
+        await photos.first().click()
+        await visit.goBack()
+        await expect(box).toBeHidden()
+        // A link to one photo opens it.
+        await visit.goto('about:blank')
+        await visit.goto(pathToFileURL(file).href + '#3')
+        await expect(box.locator('.count')).toHaveText('3 / 3')
+        await visit.keyboard.press('Escape')
+        await expect(box).toBeHidden()
+        expect(requests.filter((url) => !/^(file|data|about):/.test(url))).toEqual([])
+        expect(errors).toEqual([])
+        await visit.close()
+      }
+    } finally {
+      await visitor.close()
+    }
+    await page.keyboard.press('Escape')
+  })
 })
 
 test('a smart album follows the library and survives a restart', async () => {

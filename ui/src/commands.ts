@@ -31,6 +31,7 @@ const features: Record<string, string> = {
   exportSelection: 'export.setup',
   exportQueue: 'queue.show',
   contactSheet: 'print.sheet',
+  webAlbum: 'webalbum.show',
   frameLog: 'record.open',
   newAlbum: 'album.new',
   editAlbum: 'album.edit',
@@ -154,7 +155,7 @@ Object.assign(shortcuts, {
   'Ctrl+Backspace': shortcuts['Ctrl+Delete'],
 })
 export const menuGroups: Record<string, string[]> = {
-  file: ['shell.import', 'export.setup', 'album.new', 'print.sheet', 'record.open', 'yearbook.show', 'queue.show', 'protection.recover', 'shell.settings'],
+  file: ['shell.import', 'export.setup', 'album.new', 'print.sheet', 'webalbum.show', 'record.open', 'yearbook.show', 'queue.show', 'protection.recover', 'shell.settings'],
   edit: [
     'edit.undo',
     'edit.redo',
@@ -379,6 +380,8 @@ export function can(name: string) {
     case 'edit.batch':
     case 'print.sheet':
       return !busy && !trash && state.filteredAssets.length > 0
+    case 'webalbum.show':
+      return !busy && !trash && state.rolls.some((r) => r.assets.some((x) => x.isConverted && state.filteredAssets.includes(x.id)))
     case 'contact.restore':
       return !!a && trash
     case 'library.empty':
@@ -468,6 +471,9 @@ export function rollAction(name: string, r: FilmRoll) {
       break
     case 'library.contact-sheet':
       void command({ type: 'contactSheet', action: 'open', rollID: r.id })
+      break
+    case 'library.web-album':
+      void command({ type: 'webAlbum', action: 'open', rollID: r.id })
       break
     case 'library.records':
       void command({ type: 'frameLog', action: 'open', rollID: r.id })
@@ -673,6 +679,8 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'prepareExport' })
     case 'print.sheet':
       return void command({ type: 'contactSheet', action: 'open' })
+    case 'webalbum.show':
+      return void command({ type: 'webAlbum', action: 'open' })
     case 'yearbook.show':
       return void command({ type: 'yearbook', action: 'open' })
     case 'album.new':

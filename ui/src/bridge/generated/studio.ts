@@ -474,6 +474,23 @@ export interface YearbookCommand {
 }
 export type YearbookAction = "open" | "close" | "album"
 export type YearbookKind = "stock" | "camera" | "lens" | "aperture" | "shutter" | "rating"
+export interface WebAlbumCommand {
+  action: WebAlbumAction
+  rollID?: string
+  recipe?: WebAlbumRecipe
+  title?: string
+  note?: string
+}
+export type WebAlbumAction = "open" | "write" | "cancel" | "reveal" | "close"
+export interface WebAlbumRecipe {
+  style: WebAlbumStyle
+  packaging: WebAlbumPackaging
+  longEdge: number
+  captions: WebAlbumCaption[]
+}
+export type WebAlbumStyle = "dark" | "light" | "system"
+export type WebAlbumPackaging = "folder" | "file"
+export type WebAlbumCaption = "number" | "exposure" | "lens" | "place" | "date" | "note" | "filename"
 export interface ExplainCommand {
   action: string
 }
@@ -542,6 +559,8 @@ export interface StudioState {
   exportJobs: JobSummary[]
   contactSheet?: ContactSheetState
   contactSheetRecipe: ContactSheetRecipe
+  webAlbum?: WebAlbumState
+  webAlbumRecipe: WebAlbumRecipe
   recipe?: RecipeState
   consistency?: ConsistencyState
   frameLog?: FrameLogState
@@ -919,6 +938,16 @@ export interface ContactSheetState {
   printed?: number
   files: string[]
 }
+export interface WebAlbumState {
+  photos: string[]
+  count: number
+  leftOut: number
+  title: string
+  details: string
+  note: string
+  written?: number
+  file?: string
+}
 export interface RecipeState {
   mode: RecipeMode
   revision: number
@@ -1146,4 +1175,5 @@ export type StudioCommand =
   | ({ type: "frameLog" } & FrameLogCommand)
   | ({ type: "album" } & AlbumCommand)
   | ({ type: "yearbook" } & YearbookCommand)
+  | ({ type: "webAlbum" } & WebAlbumCommand)
   | ({ type: "explain" } & ExplainCommand)

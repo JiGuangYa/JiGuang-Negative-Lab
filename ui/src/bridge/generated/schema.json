@@ -2006,6 +2006,88 @@
         "rating"
       ]
     },
+    "WebAlbumCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/WebAlbumAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "recipe": {
+          "$ref": "#/$defs/WebAlbumRecipe"
+        },
+        "title": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "WebAlbumAction": {
+      "enum": [
+        "open",
+        "write",
+        "cancel",
+        "reveal",
+        "close"
+      ]
+    },
+    "WebAlbumRecipe": {
+      "type": "object",
+      "properties": {
+        "style": {
+          "$ref": "#/$defs/WebAlbumStyle"
+        },
+        "packaging": {
+          "$ref": "#/$defs/WebAlbumPackaging"
+        },
+        "longEdge": {
+          "type": "integer"
+        },
+        "captions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WebAlbumCaption"
+          }
+        }
+      },
+      "required": [
+        "style",
+        "packaging",
+        "longEdge",
+        "captions"
+      ]
+    },
+    "WebAlbumStyle": {
+      "enum": [
+        "dark",
+        "light",
+        "system"
+      ]
+    },
+    "WebAlbumPackaging": {
+      "enum": [
+        "folder",
+        "file"
+      ]
+    },
+    "WebAlbumCaption": {
+      "enum": [
+        "number",
+        "exposure",
+        "lens",
+        "place",
+        "date",
+        "note",
+        "filename"
+      ]
+    },
     "ExplainCommand": {
       "type": "object",
       "properties": {
@@ -3115,6 +3197,33 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "webAlbum"
+            },
+            "action": {
+              "$ref": "#/$defs/WebAlbumAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "recipe": {
+              "$ref": "#/$defs/WebAlbumRecipe"
+            },
+            "title": {
+              "type": "string"
+            },
+            "note": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "explain"
             },
             "action": {
@@ -3394,6 +3503,12 @@
         "contactSheetRecipe": {
           "$ref": "#/$defs/ContactSheetRecipe"
         },
+        "webAlbum": {
+          "$ref": "#/$defs/WebAlbumState"
+        },
+        "webAlbumRecipe": {
+          "$ref": "#/$defs/WebAlbumRecipe"
+        },
         "recipe": {
           "$ref": "#/$defs/RecipeState"
         },
@@ -3484,6 +3599,7 @@
         "exportDestinationFolder",
         "exportJobs",
         "contactSheetRecipe",
+        "webAlbumRecipe",
         "lightboxSettings",
         "queuePaused",
         "libraryFolderURL",
@@ -4861,6 +4977,46 @@
         "title",
         "revision",
         "files"
+      ]
+    },
+    "WebAlbumState": {
+      "type": "object",
+      "properties": {
+        "photos": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "count": {
+          "type": "integer"
+        },
+        "leftOut": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "details": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "written": {
+          "type": "integer"
+        },
+        "file": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "photos",
+        "count",
+        "leftOut",
+        "title",
+        "details",
+        "note"
       ]
     },
     "RecipeState": {

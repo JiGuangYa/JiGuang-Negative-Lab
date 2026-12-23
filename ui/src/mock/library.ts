@@ -2,7 +2,7 @@ import { equalFrames } from '../bridge/helpers'
 import { exposures, order, rows } from './frameLog'
 import { matcher } from './albums'
 import { t } from '../i18n'
-import { contactSheet, defaults, lightboxSettings, recipe, frame, stocks, standard } from '../bridge/generated/spec'
+import { contactSheet, webAlbum, defaults, lightboxSettings, recipe, frame, stocks, standard } from '../bridge/generated/spec'
 import type {
   StudioState,
   FilmRoll,
@@ -218,6 +218,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     canRedo: false,
     exportRecipe: recipe,
     contactSheetRecipe: contactSheet,
+    webAlbumRecipe: webAlbum,
     lightboxSettings,
     exportDestinationFolder: 'D:/JNL Exports',
     exportJobs: [],

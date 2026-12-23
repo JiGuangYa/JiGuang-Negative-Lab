@@ -21,6 +21,10 @@ package enum StudioOptions {
     package static let contactSheetFormats = ContactSheetFormat.allCases
     package static let contactSheetAnnotations = ContactSheetAnnotation.allCases
     package static let contactSheetResolutions = ContactSheetRecipe.resolutions
+    package static let webAlbumStyles = WebAlbumStyle.allCases
+    package static let webAlbumPackagings = WebAlbumPackaging.allCases
+    package static let webAlbumLongEdges = WebAlbumRecipe.longEdges
+    package static let webAlbumCaptions = WebAlbumCaption.allCases
     package static let quality = 0.5...1
     package static let qualityStep = 0.01
     package static let sortOrders = AssetSortOrder.allCases
@@ -237,6 +241,38 @@ package extension ContactSheetAnnotation {
         case .date: "拍摄日期"
         case .filename: "文件名"
         }
+    }
+}
+
+package extension WebAlbumStyle {
+    var title: String {
+        let fallback = switch self {
+        case .dark: "暗房黑"
+        case .light: "展墙白"
+        case .system: "跟随访客设备"
+        }
+        return L10n.catalogueTitle("webStyle." + rawValue, fallback: fallback)
+    }
+}
+
+package extension WebAlbumPackaging {
+    var title: String {
+        L10n.catalogueTitle("webPackaging." + rawValue, fallback: self == .folder ? "文件夹" : "单个文件")
+    }
+}
+
+package extension WebAlbumCaption {
+    var title: String {
+        let fallback = switch self {
+        case .number: "帧号"
+        case .exposure: "光圈快门"
+        case .lens: "镜头"
+        case .place: "地点"
+        case .date: "拍摄日期"
+        case .note: "备注"
+        case .filename: "文件名"
+        }
+        return L10n.catalogueTitle("webCaption." + rawValue, fallback: fallback)
     }
 }
 

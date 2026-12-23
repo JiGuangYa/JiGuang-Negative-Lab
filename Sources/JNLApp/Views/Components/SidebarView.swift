@@ -208,6 +208,8 @@ struct SidebarView: View {
             rollCommand(.exportRoll, roll)
             // jnl-feature: library.contact-sheet
             rollCommand(.contactSheet, roll)
+            // jnl-feature: library.web-album
+            rollCommand(.webAlbum, roll)
             // jnl-feature: library.records
             rollCommand(.frameLog, roll)
             // jnl-feature: library.consistency

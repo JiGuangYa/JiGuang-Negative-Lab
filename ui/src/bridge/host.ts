@@ -3,7 +3,7 @@ export interface HostMethods {
   'host.setTheme': [{ mode: string }, unknown]
   'host.pick': [
     {
-      kind: 'import' | 'folder' | 'flat' | 'preset' | 'savePreset' | 'template' | 'saveTemplate' | 'cube' | 'saveSheet' | 'recipe' | 'saveCard' | 'log' | 'saveLog'
+      kind: 'import' | 'folder' | 'flat' | 'preset' | 'savePreset' | 'template' | 'saveTemplate' | 'cube' | 'saveSheet' | 'recipe' | 'saveCard' | 'log' | 'saveLog' | 'saveAlbum'
       name?: string
     },
     string[],
