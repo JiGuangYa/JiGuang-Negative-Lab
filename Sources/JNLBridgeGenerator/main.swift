@@ -63,6 +63,7 @@ private func generate() throws {
         "clipping": ["highlightThreshold": Int(ClippingAnalysis.highlightThreshold), "shadowThreshold": Int(ClippingAnalysis.shadowThreshold),
                      "highlightColor": ClippingAnalysis.highlightColor.map(Int.init), "shadowColor": ClippingAnalysis.shadowColor.map(Int.init),
                      "channelOpacity": Int(ClippingAnalysis.channelOpacity), "fullOpacity": Int(ClippingAnalysis.fullOpacity)],
+        "consistencyIssues": RollConsistencyIssue.allCases.map(\.rawValue),
         "snapshotLimits": ["count": DevelopmentSnapshot.maximumCount, "name": DevelopmentSnapshot.nameLimit],
         "stripCounts": Array(options.stripCounts),
         "stripBatchModes": FilmStripBatchMode.allCases.map(\.rawValue),

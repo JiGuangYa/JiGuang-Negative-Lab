@@ -220,6 +220,17 @@ struct RecipeValue: Codable {
     let value: [StudioPhrase]
 }
 
+struct ConsistencyState: Codable {
+    let rollID: UUID
+    let report: RollConsistencyReport
+    /// The result in a sentence, followed by what may have caused it.
+    let notes: [[StudioPhrase]]
+    /// Frames still to be measured.
+    let pending: Int
+    /// The frame of the previewed photo.
+    let current: UUID?
+}
+
 struct RecipeState: Codable {
     let mode: RecipeMode
     let revision: Int
@@ -288,6 +299,7 @@ struct StudioState: Codable {
     let contactSheet: ContactSheetState?
     let contactSheetRecipe: ContactSheetRecipe
     let recipe: RecipeState?
+    let consistency: ConsistencyState?
     let queuePaused: Bool
     let batch: BatchOperationState?
     let libraryFolderURL: URL
@@ -325,7 +337,7 @@ enum CommandName: String, Codable {
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
-    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe
+    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency
 }
 
 struct CommandHeader: Codable {
@@ -380,6 +392,19 @@ struct RecipeCommand: Codable {
     let includesFilmStock: Bool?
     /// A pasted link, for `read`.
     let text: String?
+}
+
+enum ConsistencyAction: String, Codable {
+    case open, close, select, outliers
+}
+
+struct ConsistencyCommand: Codable {
+    let action: ConsistencyAction
+    let rollID: UUID?
+    /// The frame to `select`.
+    let id: UUID?
+    /// One kind of `outliers`. All of them without it.
+    let issue: RollConsistencyIssue?
 }
 
 struct SelectCommand: Codable {

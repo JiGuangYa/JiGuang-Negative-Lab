@@ -112,7 +112,10 @@ extension StudioBridge {
                 .init(count: $0.assetIDs.count, title: $0.title, revision: $0.previewRevision, printed: $0.printed,
                       files: $0.files.map(\.path))
             },
-            contactSheetRecipe: s.contactSheetRecipe, recipe: recipeState(), queuePaused: s.isExportQueuePausedForSave,
+            contactSheetRecipe: s.contactSheetRecipe, recipe: recipeState(),
+            consistency: s.consistency.map {
+                .init(rollID: $0.rollID, report: $0.report, notes: s.consistencyNotes.map(\.parts), pending: $0.pending, current: s.consistencyFrame)
+            }, queuePaused: s.isExportQueuePausedForSave,
             batch: s.isBatchRunning ? s.batchState : nil, libraryFolderURL: s.libraryFolderURL,
             recoveryBackupDate: s.libraryRecoveryInfo?.backupDate, backupDate: s.backupStatus.date, protection: protection,
             backupWarning: s.backupStatus.warning != nil,

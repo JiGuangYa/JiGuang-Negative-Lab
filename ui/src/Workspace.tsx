@@ -28,6 +28,7 @@ import { t } from './i18n'
 import { Library, Contact } from './Library'
 import { Inspector, Presets, Ratio } from './Inspector'
 import { Preview } from './Preview'
+import { Consistency } from './Consistency'
 import { Sheets, Prompt } from './Sheets'
 import { Action } from './Action'
 import { B, Sheet, Menu, below, Rating, Colors, clamp, type Position } from './design/Controls'
@@ -399,7 +400,10 @@ export function Workspace() {
         {!empty && <Pane label="contact.grid" width={middle} min={154} max={640} change={M}>
           <Contact />
         </Pane>}
-        <Preview dropping={dropping} />
+        <div className={s.center}>
+          <Preview dropping={dropping} />
+          <Consistency />
+        </div>
         {!empty && inspector && (
           <Pane label="shell.inspector" width={right} min={312} max={458} right change={R}>
             <Inspector />

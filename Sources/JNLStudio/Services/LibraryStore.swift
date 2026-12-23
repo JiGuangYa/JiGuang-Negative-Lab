@@ -85,6 +85,7 @@ package final class LibraryStore {
             guard oldValue != selectedRollID else { return }
             invalidateVisibleAssets()
             platform.defaults.set(selectedRollID?.uuidString, forKey: Self.selectedRollDefaultsKey)
+            setNeedsConsistency()
         }
     }
     package var selectedAssetID: UUID? {
@@ -113,6 +114,7 @@ package final class LibraryStore {
             // aperture tools copy `filmAnalysis` onto the selected photo:
             // it must already be this photo's own.
             filmAnalysis = selectedAsset?.filmAnalysis?.upgradedFromMirroredCoreImageRows()
+            setNeedsConsistency()
         }
     }
     package var selectedAssetIDs: Set<UUID> = []
@@ -312,6 +314,12 @@ package final class LibraryStore {
     package internal(set) var recipe: RecipeSession?
     @ObservationIgnored var recipePicture: ContactPicture?
     @ObservationIgnored var recipeTask: Task<Void, Never>?
+    /// See `LibraryStore+Consistency.swift`.
+    package internal(set) var showsConsistency = false
+    package internal(set) var consistency: ConsistencySession?
+    @ObservationIgnored var consistencyMeasurements: [UUID: ConsistencyMeasurement] = [:]
+    @ObservationIgnored var consistencyTask: Task<Void, Never>?
+    @ObservationIgnored var consistencyIsStale = false
     package var customDevelopmentPresets: [DevelopmentPreset] = []
     package var customFilmStripTemplates: [FilmStripTemplate] = []
     package var customColorLooks: [ColorLook] = []
@@ -2259,6 +2267,7 @@ package final class LibraryStore {
         let family = copyFamilies.isEmpty ? nil : copyFamilies[rolls[location.roll].assets[location.asset].familyID]
         let before = family == nil ? nil : rolls[location.roll].assets[location.asset]
         let contribution = Self.rollDensityContribution(of: rolls[location.roll].assets[location.asset])
+        let compared = showsConsistency ? rolls[location.roll].assets[location.asset] : nil
         // Editing one asset in place never moves another, so the location
         // index stays valid; only derived collections are invalidated.
         isMutatingAssetInPlace = true
@@ -2275,6 +2284,12 @@ package final class LibraryStore {
         }
         if Self.rollDensityContribution(of: rolls[location.roll].assets[location.asset]) != contribution {
             refreshRollDensityReferences(in: [rolls[location.roll].id])
+        }
+        if let compared {
+            let asset = rolls[location.roll].assets[location.asset]
+            if asset.filmAnalysis != compared.filmAnalysis || asset.trashedAt != compared.trashedAt || asset.url != compared.url {
+                setNeedsConsistency()
+            }
         }
     }
 
@@ -2341,6 +2356,7 @@ package final class LibraryStore {
             // Imports, undo, trash, flat-field changes and the like can move
             // any roll base; in-place edits are checked in `mutateAsset`.
             refreshRollDensityReferences(in: nil)
+            setNeedsConsistency()
         }
         invalidateVisibleAssets()
     }

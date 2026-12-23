@@ -377,6 +377,14 @@ export interface RecipeCommand {
   text?: string
 }
 export type RecipeAction = "share" | "open" | "edit" | "read" | "choose" | "copied" | "save" | "reveal" | "apply" | "preset" | "close"
+export interface ConsistencyCommand {
+  action: ConsistencyAction
+  rollID?: string
+  id?: string
+  issue?: RollConsistencyIssue
+}
+export type ConsistencyAction = "open" | "close" | "select" | "outliers"
+export type RollConsistencyIssue = "dimBase" | "brightBase" | "underexposed" | "overexposed" | "warm" | "cool" | "green" | "magenta"
 export interface Hello {
   version: string
   build: number
@@ -439,6 +447,7 @@ export interface StudioState {
   contactSheet?: ContactSheetState
   contactSheetRecipe: ContactSheetRecipe
   recipe?: RecipeState
+  consistency?: ConsistencyState
   queuePaused: boolean
   batch?: BatchOperationState
   libraryFolderURL: string
@@ -797,6 +806,34 @@ export interface StudioPhrase {
   arguments: string[]
   argumentKeys?: Record<string, string>
 }
+export interface ConsistencyState {
+  rollID: string
+  report: RollConsistencyReport
+  notes: StudioPhrase[][]
+  pending: number
+  current?: string
+}
+export interface RollConsistencyReport {
+  frames: RollConsistencyFrame[]
+  limits: RollConsistencyLimits
+  drift?: number
+}
+export interface RollConsistencyFrame {
+  id: string
+  number: number
+  baseDensity?: number
+  exposure?: number
+  warmth?: number
+  tint?: number
+  cast?: RGBValue
+  issues: RollConsistencyIssue[]
+}
+export interface RollConsistencyLimits {
+  baseDensity: number
+  exposure: number
+  warmth: number
+  tint: number
+}
 export interface BatchOperationState {
   kind?: BatchOperationKind
   total: number
@@ -926,3 +963,4 @@ export type StudioCommand =
   | ({ type: "virtualCopy" })
   | ({ type: "contactSheet" } & ContactSheetCommand)
   | ({ type: "recipe" } & RecipeCommand)
+  | ({ type: "consistency" } & ConsistencyCommand)

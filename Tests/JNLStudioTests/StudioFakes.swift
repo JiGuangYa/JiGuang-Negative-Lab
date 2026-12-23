@@ -67,6 +67,11 @@ actor TestEngine: StudioImageEngine {
         return Data([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8] + size + [1, 1, 0x11, 0, 0xff, 0xda, 0, 2, 0xff, 0xd9])
     }
 
+    var scans: [String: DensityStatistics] = [:]
+    /// What a measurement of the file finds.
+    func record(_ value: DensityStatistics, forFile name: String) { scans[name] = value }
+    private(set) var measurements: [String] = []
+
     var tags: [URL: ImageMetadata] = [:]
     func record(_ value: ImageMetadata, for url: URL) { tags[url.standardizedFileURL] = value }
     func metadata(for url: URL) -> ImageMetadata {
@@ -185,7 +190,9 @@ actor TestEngine: StudioImageEngine {
         flatFieldProfile: FlatFieldProfile?,
         maxDimension: CGFloat
     ) async throws -> FilmAnalysis {
+        measurements.append(asset.url.lastPathComponent)
         var result = measured(asset, reference: nil)
+        if let scan = scans[asset.url.lastPathComponent] { result.densityStatistics = scan }
         result.densityStatistics?.scanSession = metadata(for: asset.url).densityScanSession
         return result
     }

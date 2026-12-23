@@ -29,6 +29,7 @@ import type { Transport, Receive } from '../bridge/client'
 import { simulatedLayout } from './strip'
 import { presetText, studioText, t } from '../i18n'
 import { filename, prefix, spot } from '../bridge/helpers'
+import { consistency } from './consistency'
 
 type Snapshot = Pick<
   StudioState,
@@ -129,6 +130,11 @@ export function mock(q: URLSearchParams): Transport {
       })
     }
     state = { ...(refresh ? browse(next) : next), revision: state.revision + 1, renderRevisions }
+    if (state.consistency) {
+      const roll = state.rolls.find((r) => r.assets.some((x) => x.id === state.selectedAssetID))
+        ?? state.rolls.find((r) => r.id === state.consistency!.rollID)
+      state.consistency = roll && consistency(roll, state.selectedAssetID, state.consistency.pending)
+    }
     receive({ v: 1, kind: 'event', event: 'studio.state', payload: state })
   }
   const patch = (p: Partial<StudioState>) => publish({ ...state, ...p })
@@ -320,6 +326,38 @@ export function mock(q: URLSearchParams): Transport {
           }, 40)
         }
         return
+      }
+      case 'consistency': {
+        const show = (ids: string[]) => {
+          if (!ids.length) return
+          if (!ids.every((id) => state.filteredAssets.includes(id)))
+            publish({ ...state, selectedSection: 'roll', selectedRollID: state.consistency!.rollID, searchText: '',
+              libraryFilter: { minimumRating: 0, favoritesOnly: false, developmentState: 'any' } }, true)
+          const focus = ids.includes(state.selectedAssetID!) ? state.selectedAssetID! : ids[0]
+          anchor = focus
+          publish({ ...state, selectedAssetIDs: ids, selectedAssetID: focus })
+          if (ids.length > 1) notice(t('selected', ids.length))
+        }
+        if (c.action === 'close') return patch({ consistency: undefined })
+        if (c.action === 'select') return show([c.id!])
+        if (c.action === 'outliers')
+          return show(s.consistency!.report.frames
+            .filter((f) => (c.issue ? f.issues.includes(c.issue) : f.issues.length)).map((f) => f.id))
+        const roll = s.rolls.find((r) => (c.rollID ? r.id === c.rollID : r.assets.some((x) => x.id === s.selectedAssetID)))
+        if (!roll?.assets.some((x) => !x.trashedAt)) return
+        const first = roll.assets.find((x) => !x.trashedAt)!.id
+        const pending = q.has('measuring') ? 4 : 0
+        const session = consistency(roll, s.selectedAssetID, pending)
+        const measure = () => {
+          const now = state.consistency
+          if (!now?.pending) return
+          patch({ consistency: { ...now, pending: now.pending - 1 } })
+          setTimeout(measure, 200)
+        }
+        if (pending) setTimeout(measure, 200)
+        if (roll.assets.some((x) => x.id === s.selectedAssetID)) return patch({ consistency: session })
+        return publish({ ...s, consistency: session, selectedSection: 'roll', selectedRollID: roll.id, searchText: '',
+          selectedAssetID: first, selectedAssetIDs: [first] }, true)
       }
       case 'recipe': {
         const session = s.recipe

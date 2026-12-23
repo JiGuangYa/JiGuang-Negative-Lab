@@ -202,6 +202,13 @@ private struct LibraryCommands: Commands {
                 set: { _ in store.perform(.clipping) }
             ))
 
+            Toggle(store.title(for: .consistency), isOn: Binding(
+                get: { store.showsConsistency },
+                set: { _ in store.perform(.consistency) }
+            ))
+            .keyboardShortcut(StudioCommand.consistency.menuShortcut)
+            .disabled(!store.canPerform(.consistency))
+
             Divider()
         }
 

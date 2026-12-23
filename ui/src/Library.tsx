@@ -175,6 +175,7 @@ export function Library() {
               <B data-feature="library.batch" onClick={() => rollAction('library.batch', r)} />
               <B data-feature="library.export" onClick={() => rollAction('library.export', r)} />
               <B data-feature="library.contact-sheet" onClick={() => rollAction('library.contact-sheet', r)} />
+              <B data-feature="library.consistency" onClick={() => rollAction('library.consistency', r)} />
               <hr />
               <B data-feature="library.rename" onClick={() => rollAction('library.rename', r)} />
               <B data-feature="library.relink" onClick={() => rollAction('library.relink', r)} />

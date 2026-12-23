@@ -118,8 +118,15 @@
 .pane > div:not(.handle) {
   flex: 1;
 }
-.content main {
+.center {
+  display: flex;
+  flex-direction: column;
   flex: 1 0 290px;
+  min-width: 0;
+}
+.center main {
+  flex: 1;
+  min-height: 0;
 }
 .handle {
   width: 8px;

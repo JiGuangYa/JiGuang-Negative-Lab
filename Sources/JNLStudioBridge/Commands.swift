@@ -71,6 +71,14 @@ extension StudioBridge {
             case .preset: s.saveOpenedRecipeAsPreset()
             case .close: s.endRecipe()
             }
+        case .consistency:
+            let c = try read(ConsistencyCommand.self)
+            switch c.action {
+            case .open: try run(.consistency, c.rollID.map(StudioCommand.Source.roll) ?? .menu)
+            case .close: s.endConsistency()
+            case .select: if let id = c.id { s.selectConsistencyFrame(id) }
+            case .outliers: s.selectConsistencyOutliers(c.issue)
+            }
         case .select:
             let c = try read(SelectCommand.self)
             if c.mode == .all { try run(.selectAll) }

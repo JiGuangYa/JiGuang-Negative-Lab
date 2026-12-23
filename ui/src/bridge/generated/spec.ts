@@ -252,6 +252,10 @@ export const commands = [
     "title": "command.clipping"
   },
   {
+    "id": "consistency",
+    "title": "command.consistency"
+  },
+  {
     "id": "compareWipe",
     "title": "command.compareWipe"
   },
@@ -544,6 +548,16 @@ export const commands = [
     "title": "command.exportTemplate"
   }
 ]
+export const consistencyIssues = [
+  "dimBase",
+  "brightBase",
+  "underexposed",
+  "overexposed",
+  "warm",
+  "cool",
+  "green",
+  "magenta"
+] as const
 export const contactFormats = [
   "pdf",
   "jpeg",
@@ -1666,6 +1680,12 @@ export const shortcutSpecs = [
   {
     "id": "histogram",
     "key": "h",
+    "modifiers": 3,
+    "scope": "menu"
+  },
+  {
+    "id": "consistency",
+    "key": "k",
     "modifiers": 3,
     "scope": "menu"
   },

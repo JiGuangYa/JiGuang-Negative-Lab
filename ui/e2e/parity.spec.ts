@@ -84,7 +84,7 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
     await collect()
     await load(page, q)
   }
-  await load(page, 'missingLUT&warning&update&fail&paused')
+  await load(page, 'missingLUT&warning&update&fail&paused&measuring')
   for (const btn of await page.locator('nav button').all()) {
     await btn.click()
     await esc()
@@ -183,6 +183,11 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await expect(feature(page, 'print.cancel')).toBeVisible()
   await expect(feature(page, 'print.reveal')).toBeVisible()
   await esc()
+  await key('Control+Shift+k')
+  await expect(feature(page, 'consistency.chart')).toBeVisible()
+  await expect(feature(page, 'consistency.summary')).toBeVisible()
+  await use('consistency.table')
+  await use('consistency.close')
   await key('Control+Shift+n')
   await key('Control+.')
   await expect(feature(page, 'batch.progress')).toHaveCount(0)

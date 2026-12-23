@@ -52,6 +52,7 @@ package struct ShortcutSpec: Sendable {
         .init(.level, "l", [.command, .option]),
         .init(.shortcuts, "/", [.command]),
         .init(.histogram, "h", [.command, .shift]),
+        .init(.consistency, "k", [.command, .shift]),
         .init(.undo, "z", [.command]),
         .init(.redo, "z", [.command, .shift]),
         .init(.sidebar, "s", [.command, .control]),
@@ -174,6 +175,7 @@ package extension ShortcutSpec {
             ("⌘P", L10n.catalogueTitle("help.contactSheet", fallback: "导出接触印样")),
             ("⌃⌘S / ⌥⌘I", "边栏 / 检查器"),
             ("⌥⌘F / ⇧⌘H", "胶片条 / 直方图"),
+            ("⇧⌘K", L10n.catalogueTitle("command.consistency", fallback: "整卷一致性")),
             ("⌘,", "设置")
         ])
     ]

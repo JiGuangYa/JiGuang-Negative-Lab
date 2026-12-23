@@ -62,6 +62,7 @@ package enum StudioCommand: Hashable, Sendable {
     case histogram
     case overlay
     case clipping
+    case consistency
     case compareWipe
     case compareSideBySide
     case saveSnapshot
@@ -160,6 +161,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .histogram: "histogram"
         case .overlay: "overlay"
         case .clipping: "clipping"
+        case .consistency: "consistency"
         case .compareWipe: "compareWipe"
         case .compareSideBySide: "compareSideBySide"
         case .saveSnapshot: "saveSnapshot"
@@ -236,7 +238,7 @@ package extension LibraryStore {
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
             .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .level,
             .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .revealLibrary,
-            .histogram, .overlay, .clipping, .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation,
+            .histogram, .overlay, .clipping, .consistency, .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation,
             .brushSmaller, .brushLarger, .removeSpot, .relinkPhoto, .importRoll, .convertRoll,
             .exportRoll, .renameRoll, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
             .undo, .redo, .sidebar, .settings, .checkUpdates, .importTemplates,
@@ -345,6 +347,7 @@ package extension LibraryStore {
         case .histogram: "显示直方图"
         case .overlay: "显示画幅边界"
         case .clipping: L10n.catalogueTitle("command.clipping", fallback: "溢出警告")
+        case .consistency: L10n.catalogueTitle("command.consistency", fallback: "整卷一致性")
         case .compareWipe: L10n.catalogueTitle("command.compareWipe", fallback: "拉帘对比")
         case .compareSideBySide: L10n.catalogueTitle("command.compareSideBySide", fallback: "并排对比")
         case .saveSnapshot: L10n.catalogueTitle("command.saveSnapshot", fallback: "存储显影快照…")
@@ -469,6 +472,8 @@ package extension LibraryStore {
         case .revealLibrary: true
         case .histogram: true
         case .clipping: true
+        case .consistency:
+            if case .roll = source { roll?.assets.contains { $0.trashedAt == nil } == true } else { canShowConsistency }
         case .compareWipe, .compareSideBySide: canCompare
         case .saveSnapshot: canSaveSnapshot
         case .applySnapshot(let id), .compareSnapshot(let id), .updateSnapshot(let id), .renameSnapshot(let id),
@@ -594,6 +599,7 @@ package extension LibraryStore {
         case .histogram: showHistogram.toggle()
         case .overlay: showFilmAnalysisOverlay.toggle()
         case .clipping: toggleClippingOverlay()
+        case .consistency: if let roll { showConsistency(ofRoll: roll.id) } else { toggleConsistency() }
         case .compareWipe: toggleComparison(.wipe)
         case .compareSideBySide: toggleComparison(.sideBySide)
         case .saveSnapshot: saveSnapshotWithPrompt()

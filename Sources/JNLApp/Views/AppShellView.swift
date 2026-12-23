@@ -198,19 +198,25 @@ struct AppShellView: View {
 
 }
 
-/// Preview canvas plus the optional filmstrip.
+/// Preview canvas plus the optional roll comparison and filmstrip.
 private struct DetailWorkspaceView: View {
+    @Environment(LibraryStore.self) private var store
     let showsFilmstrip: Bool
 
     var body: some View {
         VStack(spacing: 0) {
             FilmPreviewView()
+            if store.showsConsistency {
+                ConsistencyView()
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             if showsFilmstrip {
                 BottomFilmstripView()
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.snappy(duration: 0.25), value: showsFilmstrip)
+        .animation(.snappy(duration: 0.25), value: store.showsConsistency)
         .background(AppTheme.canvas)
     }
 }

@@ -1548,6 +1548,46 @@
         "close"
       ]
     },
+    "ConsistencyCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/ConsistencyAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "issue": {
+          "$ref": "#/$defs/RollConsistencyIssue"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "ConsistencyAction": {
+      "enum": [
+        "open",
+        "close",
+        "select",
+        "outliers"
+      ]
+    },
+    "RollConsistencyIssue": {
+      "enum": [
+        "dimBase",
+        "brightBase",
+        "underexposed",
+        "overexposed",
+        "warm",
+        "cool",
+        "green",
+        "magenta"
+      ]
+    },
     "StudioCommand": {
       "oneOf": [
         {
@@ -2458,6 +2498,30 @@
             "type",
             "action"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "consistency"
+            },
+            "action": {
+              "$ref": "#/$defs/ConsistencyAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "issue": {
+              "$ref": "#/$defs/RollConsistencyIssue"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
         }
       ]
     },
@@ -2714,6 +2778,9 @@
         },
         "recipe": {
           "$ref": "#/$defs/RecipeState"
+        },
+        "consistency": {
+          "$ref": "#/$defs/ConsistencyState"
         },
         "queuePaused": {
           "type": "boolean"
@@ -4120,6 +4187,119 @@
       "required": [
         "key",
         "arguments"
+      ]
+    },
+    "ConsistencyState": {
+      "type": "object",
+      "properties": {
+        "rollID": {
+          "type": "string"
+        },
+        "report": {
+          "$ref": "#/$defs/RollConsistencyReport"
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/StudioPhrase"
+            }
+          }
+        },
+        "pending": {
+          "type": "integer"
+        },
+        "current": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rollID",
+        "report",
+        "notes",
+        "pending"
+      ]
+    },
+    "RollConsistencyReport": {
+      "type": "object",
+      "properties": {
+        "frames": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RollConsistencyFrame"
+          }
+        },
+        "limits": {
+          "$ref": "#/$defs/RollConsistencyLimits"
+        },
+        "drift": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "frames",
+        "limits"
+      ]
+    },
+    "RollConsistencyFrame": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "number": {
+          "type": "integer"
+        },
+        "baseDensity": {
+          "type": "number"
+        },
+        "exposure": {
+          "type": "number"
+        },
+        "warmth": {
+          "type": "number"
+        },
+        "tint": {
+          "type": "number"
+        },
+        "cast": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RollConsistencyIssue"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "issues"
+      ]
+    },
+    "RollConsistencyLimits": {
+      "type": "object",
+      "properties": {
+        "baseDensity": {
+          "type": "number"
+        },
+        "exposure": {
+          "type": "number"
+        },
+        "warmth": {
+          "type": "number"
+        },
+        "tint": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "baseDensity",
+        "exposure",
+        "warmth",
+        "tint"
       ]
     },
     "BatchOperationState": {

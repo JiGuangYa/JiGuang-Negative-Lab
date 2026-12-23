@@ -244,6 +244,23 @@ struct BridgeTests {
         #expect(session.bridge.snapshot().contactSheet == nil && session.bridge.snapshot().contactSheetRecipe.layout == .medium)
     }
 
+    @Test func rollsAreComparedFrameByFrame() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        try await session.send("command", ["type": "consistency", "action": "open"])
+        for _ in 0..<800 where session.bridge.snapshot().consistency?.pending != 0 { try await Task.sleep(for: .milliseconds(5)) }
+        let state = try #require(session.bridge.snapshot().consistency)
+        #expect(state.report.frames.map(\.id) == [id] && state.current == id && state.report.measuredCount == 0)
+        #expect(state.notes.map { $0.map(\.key) } == [["consistency.tooFew"]])
+        try await session.send("command", ["type": "consistency", "action": "select", "id": id.uuidString])
+        #expect(session.bridge.store.selectedAssetIDs == [id])
+        try await session.send("command", ["type": "consistency", "action": "outliers", "issue": "warm"])
+        #expect(session.bridge.store.selectedAssetIDs == [id])
+        try await session.send("command", ["type": "consistency", "action": "close"])
+        #expect(session.bridge.snapshot().consistency == nil)
+    }
+
     @Test func recipesTravelAsLinksAndCards() async throws {
         let session = try Session()
         defer { session.cleanup() }

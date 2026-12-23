@@ -39,6 +39,7 @@ const features: Record<string, string> = {
   actualPixels: 'preview.detail',
   histogram: 'shell.histogram',
   clipping: 'preview.clipping',
+  consistency: 'consistency.show',
   compareWipe: 'compare.wipe',
   compareSideBySide: 'compare.side',
   saveSnapshot: 'snapshot.save',
@@ -147,6 +148,7 @@ export const menuGroups: Record<string, string[]> = {
     'compare.wipe',
     'compare.side',
     'preview.clipping',
+    'consistency.show',
   ],
   photo: [
     'preview.hud.previous',
@@ -293,6 +295,8 @@ export function can(name: string) {
       return editable && (a?.snapshots?.length ?? 0) < snapshotLimits.count
     case 'version.create':
       return !!a && !trash && !busy
+    case 'consistency.show':
+      return !!state.consistency || !!currentRoll(s)?.assets.some((x) => !x.trashedAt)
     case 'edit.batch':
     case 'print.sheet':
       return !busy && !trash && state.filteredAssets.length > 0
@@ -385,6 +389,9 @@ export function rollAction(name: string, r: FilmRoll) {
       break
     case 'library.contact-sheet':
       void command({ type: 'contactSheet', action: 'open', rollID: r.id })
+      break
+    case 'library.consistency':
+      void command({ type: 'consistency', action: 'open', rollID: r.id })
       break
     case 'library.rename':
       studioPrompt(t(name), (v) => update('rename', v), undefined, r.name)
@@ -548,6 +555,8 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'prepareExport' })
     case 'print.sheet':
       return void command({ type: 'contactSheet', action: 'open' })
+    case 'consistency.show':
+      return void command({ type: 'consistency', action: state.consistency ? 'close' : 'open' })
     case 'queue.show':
       return sheet('queue')
     case 'recipe.share':

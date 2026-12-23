@@ -295,3 +295,52 @@ test('a recipe is shared as a card or a link and tried before it is used', async
   await expect(page.getByText('已应用配方“Kodak')).toBeVisible()
   await expect(feature(page, 'preset.choose').locator('option', { hasText: '清晨逆光' })).toHaveCount(1)
 })
+
+test('the frames of a roll are compared and the outliers selected', async ({ page }) => {
+  await load(page)
+  await page.keyboard.press('Control+Shift+K')
+  const panel = feature(page, 'consistency.show').and(page.locator('section')),
+    chart = feature(page, 'consistency.chart'),
+    frames = page.locator('[data-feature="consistency.frame"]')
+  await expect(panel).toBeVisible()
+  await expect(frames).toHaveCount(18)
+  await expect(feature(page, 'consistency.summary')).toHaveText('3 张画格与整卷不一致')
+  await expect(chart).toContainText('画格 1')
+
+  // Pointing at a frame reads its values, clicking selects its photo.
+  await frames.nth(7).hover()
+  await expect(chart).toContainText('片基偏暗')
+  await frames.nth(3).click()
+  await expect(feature(page, 'preview.status')).toContainText('KAM_004.tif')
+  await expect(frames.nth(3)).toHaveAttribute('aria-pressed', 'true')
+  await expect(frames.nth(3)).toHaveAttribute('aria-label', /画格 4.*曝光不足/)
+  // The arrow keys walk along the chart without leaving the photo.
+  await frames.nth(3).focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(frames.nth(4)).toBeFocused()
+  await expect(feature(page, 'preview.status')).toContainText('KAM_004.tif')
+  await page.keyboard.press('Enter')
+  await expect(feature(page, 'preview.status')).toContainText('KAM_005.tif')
+
+  await feature(page, 'consistency.issue').click()
+  await expect(feature(page, 'preview.status')).toContainText('KAM_008.tif')
+  await click(page, 'consistency.outliers')
+  await expect(page.locator('[data-feature="contact.select"][aria-pressed="true"]')).toHaveCount(3)
+
+  // The same numbers as a table.
+  await click(page, 'consistency.table')
+  await expect(panel.locator('tbody tr')).toHaveCount(18)
+  await panel.locator('tbody tr').nth(5).click()
+  await expect(panel.locator('tbody tr').nth(5)).toContainText('偏暖')
+  await expect(feature(page, 'preview.status')).toContainText('KAM_006.tif')
+
+  // It follows the opened roll and closes again.
+  await page.locator('[data-feature="library.roll"]', { hasText: '银盐日记' }).click()
+  await expect(panel).toContainText('银盐日记')
+  await expect(panel.locator('tbody tr')).toHaveCount(10)
+  await click(page, 'consistency.close')
+  await expect(panel).toHaveCount(0)
+  await page.locator('[data-feature="library.roll"]', { hasText: '北阿尔卑斯' }).click({ button: 'right' })
+  await click(page, 'library.consistency')
+  await expect(panel).toContainText('北阿尔卑斯')
+})

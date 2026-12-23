@@ -4417,5 +4417,127 @@
       "Tests/JNLStudioTests/DarkroomStoreTests.swift",
       "ui/e2e/darkroom.spec.ts"
     ]
+  },
+  {
+    "id": "consistency.show",
+    "area": "consistency",
+    "titleZh": "整卷一致性面板",
+    "titleEn": "Roll consistency panel",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#ConsistencyView",
+    "windows": "ui/src/Consistency.tsx#Consistency",
+    "tests": [
+      "Tests/JNLCoreTests/RollConsistencyTests.swift",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "consistency.close",
+    "area": "consistency",
+    "titleZh": "关闭面板",
+    "titleEn": "Close the panel",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#endConsistency",
+    "windows": "ui/src/Consistency.tsx#Consistency",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "consistency.chart",
+    "area": "consistency",
+    "titleZh": "片基、曝光与色温图表",
+    "titleEn": "Base, exposure and light charts",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#ConsistencyChart",
+    "windows": "ui/src/Consistency.tsx#Chart",
+    "tests": [
+      "Tests/JNLCoreTests/RollConsistencyTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "consistency.frame",
+    "area": "consistency",
+    "titleZh": "在图表中选择画格",
+    "titleEn": "Select a frame in the chart",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#selectConsistencyFrame",
+    "windows": "ui/src/Consistency.tsx#Chart",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "consistency.issue",
+    "area": "consistency",
+    "titleZh": "按异常种类选择画格",
+    "titleEn": "Select frames by difference",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#selectConsistencyOutliers",
+    "windows": "ui/src/Consistency.tsx#Consistency",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "consistency.outliers",
+    "area": "consistency",
+    "titleZh": "选择全部异常画格",
+    "titleEn": "Select all outliers",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#selectConsistencyOutliers",
+    "windows": "ui/src/Consistency.tsx#Consistency",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "consistency.table",
+    "area": "consistency",
+    "titleZh": "以表格显示数值",
+    "titleEn": "Values as a table",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#ConsistencyTable",
+    "windows": "ui/src/Consistency.tsx#Table",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "consistency.summary",
+    "area": "consistency",
+    "titleZh": "一致性结论",
+    "titleEn": "Consistency summary",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#consistencyNotes",
+    "windows": "ui/src/Consistency.tsx#Consistency",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "consistency.measuring",
+    "area": "consistency",
+    "titleZh": "后台测量进度",
+    "titleEn": "Background measuring progress",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#pending",
+    "windows": "ui/src/Consistency.tsx#Consistency",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "library.consistency",
+    "area": "library",
+    "titleZh": "从胶卷菜单打开一致性",
+    "titleEn": "Open consistency from a roll",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#rollCommand",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
   }
 ]

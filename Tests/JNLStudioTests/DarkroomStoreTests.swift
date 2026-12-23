@@ -571,3 +571,109 @@ struct RecipeStoreTests {
         #expect(store.selectedAsset?.adjustments.colorLookID == look.id)
     }
 }
+
+@MainActor
+@Suite("Roll consistency panel", .serialized)
+struct ConsistencyStoreTests {
+    /// The scan of a frame under a light of this brightness.
+    private static func scan(light: Double = 1, thinner: Double = 0) -> DensityStatistics {
+        func lit(_ density: Double) -> RGBValue {
+            let level = light * pow(10, -density)
+            return RGBValue(red: 0.5 * level, green: 0.3 * level, blue: 0.2 * level)
+        }
+        return DensityStatistics(
+            filmBaseLinear: lit(0), maximumDensityLinear: lit(1.4 - thinner), apertureSampleCount: 1_000, filmBaseSampleCount: 200,
+            filmBaseSource: .filmBorder, apertureHighlightLinear: lit(max(0, 0.3 - thinner))
+        )
+    }
+
+    private func settled(_ store: LibraryStore) async throws {
+        for _ in 0..<400 where store.consistency?.pending != 0 { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(store.consistency?.pending == 0)
+    }
+
+    @Test func comparesTheRollAndSelectsWhatIsOutOfLine() async throws {
+        let library = try await DarkroomLibrary((1...8).map { "F\($0).png" }) { assets in
+            for index in assets.indices where index != 6 {
+                var analysis = FilmAnalysis.fallback
+                analysis.densityStatistics = Self.scan(light: index == 2 ? 0.75 : 1, thinner: index == 4 ? 0.5 : 0)
+                assets[index].filmAnalysis = analysis
+            }
+        }
+        defer { library.close() }
+        let store = library.store
+        await library.engine.record(Self.scan(light: 1.4), forFile: "F7.png")
+        #expect(store.canPerform(.consistency) && store.consistency == nil)
+        #expect(store.perform(.consistency))
+        #expect(store.consistency?.report.frames.map(\.number) == Array(1...8))
+        try await settled(store)
+        // Only the frame the library knew nothing about was measured, and the
+        // library still does not know: its picture stays as it was.
+        #expect(await library.engine.measurements == ["F7.png"])
+        #expect(store.rolls[0].assets[6].filmAnalysis == nil)
+        let report = try #require(store.consistency?.report)
+        #expect(report.frames.map(\.issues) == [[], [], [.dimBase], [], [.underexposed], [], [.brightBase], []])
+        #expect(store.consistencyNotes.map(\.text).first == "3 张画格与整卷不一致" && store.consistencyNotes.count == 2)
+        #expect(store.consistencyFrame == report.frames[0].id)
+
+        // All of them, one kind of them, one frame.
+        store.selectConsistencyOutliers()
+        #expect(store.selectedAssets.map(\.filename) == ["F3.png", "F5.png", "F7.png"])
+        #expect(store.consistencyFrame == report.frames[2].id)
+        store.selectConsistencyOutliers(.underexposed)
+        #expect(store.selectedAssets.map(\.filename) == ["F5.png"])
+        store.searchText = "F1"
+        store.libraryFilter.favoritesOnly = true
+        store.selectConsistencyFrame(report.frames[6].id)
+        #expect(store.selectedAsset?.filename == "F7.png" && store.filteredAssets.contains { $0.filename == "F7.png" })
+
+        // A virtual copy is no other frame, and shows where its photo is.
+        #expect(store.perform(.virtualCopy))
+        try await library.settle()
+        #expect(store.selectedAsset?.copyOf != nil && store.consistency?.report.frames.count == 8)
+        #expect(store.consistencyFrame == report.frames[6].id)
+
+        // Trashed frames leave the comparison, and the numbers move up.
+        store.selectConsistencyFrame(report.frames[2].id)
+        #expect(store.perform(.trash))
+        for _ in 0..<400 where store.consistency?.report.frames.count != 7 { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(store.consistency?.report.outliers.map(\.number) == [4, 6])
+        store.perform(.undo)
+        for _ in 0..<400 where store.consistency?.report.frames.count != 8 { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(store.consistency?.report.outliers.map(\.number) == [3, 5, 7])
+
+        #expect(store.perform(.consistency))
+        #expect(store.consistency == nil && !store.showsConsistency)
+    }
+
+    @Test func followsTheOpenedRoll() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png", "C.png"])
+        defer { library.close() }
+        let store = library.store
+        var other = FilmRoll(name: "另一卷")
+        other.assets = (1...3).map { FilmAsset(url: library.root.appendingPathComponent("X\($0).png")) }
+        for asset in other.assets { try Data("x".utf8).write(to: asset.url) }
+        store.rolls.append(other)
+        #expect(store.canPerform(.consistency, source: .roll(other.id)))
+        #expect(store.perform(.consistency, source: .roll(other.id)))
+        for _ in 0..<400 where store.consistency?.rollID != other.id { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(store.selectedRollID == other.id && store.consistency?.rollID == other.id)
+        try await settled(store)
+        // The fake engine finds nothing to compare in these files.
+        #expect(store.consistency?.report.measuredCount == 0)
+        #expect(store.consistencyNotes.map(\.text) == ["至少要有 3 张用同一台相机翻拍的画格才能比较"])
+        await store.selectRoll(store.rolls[0].id)
+        for _ in 0..<400 where store.consistency?.rollID == other.id { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(store.consistency?.rollID == store.rolls[0].id)
+        store.endConsistency()
+    }
+
+    @Test func valuesReadAsPhotographersWriteThem() {
+        #expect(RollConsistencyFrame.text(baseDensity: 0.0523) == "+0.05 D")
+        #expect(RollConsistencyFrame.text(baseDensity: -0.001) == "0.00 D")
+        #expect(RollConsistencyFrame.text(exposure: -1.25) == "−1.2 EV" || RollConsistencyFrame.text(exposure: -1.25) == "−1.3 EV")
+        #expect(RollConsistencyFrame.text(warmth: 41.7) == "+42 mired")
+        #expect(RollConsistencyFrame.text(tint: -12.2) == "−12 CC")
+        #expect(RollConsistencyIssue.allCases.map(\.title).allSatisfy { !$0.isEmpty })
+    }
+}
