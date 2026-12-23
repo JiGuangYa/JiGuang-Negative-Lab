@@ -195,6 +195,11 @@ private struct LibraryCommands: Commands {
             Toggle(store.title(for: .histogram), isOn: $store.showHistogram)
                 .keyboardShortcut(StudioCommand.histogram.menuShortcut)
 
+            Toggle(store.title(for: .clipping), isOn: Binding(
+                get: { store.showsClippingOverlay },
+                set: { _ in store.perform(.clipping) }
+            ))
+
             Divider()
         }
 

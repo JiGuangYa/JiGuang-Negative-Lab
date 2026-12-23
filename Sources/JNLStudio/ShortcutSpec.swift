@@ -63,7 +63,7 @@ package struct ShortcutSpec: Sendable {
             .init(.first, "home", .shift, scope: .workspace), .init(.last, "end", .shift, scope: .workspace),
             .init(.favorite, ".", scope: .workspace), .init(.favorite, "p", scope: .workspace),
             .init(.compare, "\\", scope: .workspace), .init(.zoom, "z", scope: .workspace),
-            .init(.crop, "r", scope: .workspace), .init(.heal, "q", scope: .workspace),
+            .init(.clipping, "j", scope: .workspace), .init(.crop, "r", scope: .workspace), .init(.heal, "q", scope: .workspace),
             .init(.cropOrientation, "x", scope: .crop), .init(.finishEditing, "return", scope: .crop),
             .init(.brushSmaller, "[", scope: .heal), .init(.brushLarger, "]", scope: .heal),
             .init(.removeSpot, "delete", scope: .heal), .init(.trash, "delete", scope: .workspace)
@@ -137,7 +137,8 @@ package extension ShortcutSpec {
             ("⌘A / ⇧⌘A", "全选 / 取消选择"),
             ("Z 或双击", "适合窗口 / 2× 放大"),
             ("⌥⌘0", "实际像素（100%）"),
-            ("\\ 或 ⌘\\", "对比未调整原片")
+            ("\\ 或 ⌘\\", "对比未调整原片"),
+            ("J", L10n.catalogueTitle("help.clipping", fallback: "高光 / 暗部溢出警告"))
         ]),
         ("标记", [
             ("1 – 5 / 0", "评分 / 清除评分（可在设置中开启自动前进）"),

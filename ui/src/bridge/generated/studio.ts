@@ -271,6 +271,7 @@ export interface PreferencePatch {
   showHistogram?: boolean
   brush?: number
   sensitivity?: number
+  showClipping?: boolean
 }
 export type Appearance = "dark" | "light" | "system" | "contrast"
 export type PreviewQuality = "standard" | "high" | "maximum"
@@ -404,6 +405,13 @@ export interface HistogramData {
   red: number[]
   green: number[]
   blue: number[]
+  clipping?: ClippingSummary
+}
+export interface ClippingSummary {
+  highlights: number
+  blownHighlights: number
+  shadows: number
+  blockedShadows: number
 }
 export interface DensityStatus {
   filmBaseOrigin: DensityFilmBaseOrigin
@@ -613,6 +621,7 @@ export interface Preferences {
   previewQuality: PreviewQuality
   showsFilmstrip: boolean
   showHistogram: boolean
+  showClipping?: boolean
   brush?: number
   sensitivity?: number
 }

@@ -109,6 +109,7 @@ public struct RenderedPixels: Sendable {
 
 public struct RenderHistogram: Sendable {
     public let red, green, blue: [Double]
+    public let clipping: ClippingSummary
 }
 
 public struct RenderStatus: Sendable {

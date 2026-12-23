@@ -8,6 +8,22 @@ export const archiveLimits = {
 }
 export const bridgeVersion = 1
 export const brushDefault = 0.012
+export const clipping = {
+  "channelOpacity": 118,
+  "fullOpacity": 230,
+  "highlightColor": [
+    255,
+    45,
+    60
+  ],
+  "highlightThreshold": 254,
+  "shadowColor": [
+    45,
+    110,
+    255
+  ],
+  "shadowThreshold": 1
+}
 export const commands = [
   {
     "id": "importPhotos",
@@ -208,6 +224,10 @@ export const commands = [
   {
     "id": "overlay",
     "title": "command.overlay"
+  },
+  {
+    "id": "clipping",
+    "title": "command.clipping"
   },
   {
     "id": "first",
@@ -1523,6 +1543,12 @@ export const shortcutSpecs = [
   {
     "id": "zoom",
     "key": "z",
+    "modifiers": 0,
+    "scope": "workspace"
+  },
+  {
+    "id": "clipping",
+    "key": "j",
     "modifiers": 0,
     "scope": "workspace"
   },

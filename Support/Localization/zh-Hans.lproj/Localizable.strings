@@ -1116,3 +1116,12 @@
 "windows.split.import-templates" = "导入分帧模板…";
 "windows.split.export-template" = "导出分帧模板…";
 "windows.split.recommend-template" = "应用推荐模板";
+"command.clipping" = "溢出警告";
+"help.clipping" = "高光 / 暗部溢出警告";
+"studio.clippingOn" = "溢出警告已开启：红色为高光，蓝色为暗部";
+"studio.clippingOff" = "溢出警告已关闭";
+"windows.preview.clipping" = "溢出警告";
+"windows.inspector.clipping" = "溢出比例";
+"windows.clipping.shadows" = "暗部溢出";
+"windows.clipping.highlights" = "高光溢出";
+"windows.clipping.full" = "三通道";

@@ -1116,3 +1116,12 @@
 "windows.split.import-templates" = "Import templates…";
 "windows.split.export-template" = "Export template…";
 "windows.split.recommend-template" = "Apply recommended template";
+"command.clipping" = "Clipping warning";
+"help.clipping" = "Highlight and shadow clipping";
+"studio.clippingOn" = "Clipping warning on: red for highlights, blue for shadows";
+"studio.clippingOff" = "Clipping warning off";
+"windows.preview.clipping" = "Clipping warning";
+"windows.inspector.clipping" = "Clipped share";
+"windows.clipping.shadows" = "Clipped shadows";
+"windows.clipping.highlights" = "Clipped highlights";
+"windows.clipping.full" = "all channels";

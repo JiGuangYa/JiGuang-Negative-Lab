@@ -194,6 +194,7 @@ extension StudioBridge {
             if let value = v.autoAdvance { d.set(value, forKey: AutoAdvance.defaultsKey) }
             if let value = v.showsFilmstrip { d.set(value, forKey: "JNLShowsFilmstrip") }
             if let value = v.showHistogram { d.set(value, forKey: "JNLShowHistogram"); s.showHistogram = value }
+            if let value = v.showClipping, value != s.showsClippingOverlay { try run(.clipping) }
             if let value = v.previewQuality {
                 d.set(value.rawValue, forKey: PreviewQuality.defaultsKey)
                 s.previewQualityDidChange()

@@ -3615,5 +3615,31 @@
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
+  },
+  {
+    "id": "preview.clipping",
+    "area": "preview",
+    "titleZh": "溢出警告",
+    "titleEn": "Clipping warning",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#ClippingOverlayImage",
+    "windows": "ui/src/Preview.tsx#Photo",
+    "tests": [
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLCoreTests/ClippingAnalysisTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.clipping",
+    "area": "inspector",
+    "titleZh": "溢出比例",
+    "titleEn": "Clipped share",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#HistogramView",
+    "windows": "ui/src/Inspector.tsx#ClippingButton",
+    "tests": [
+      "ui/e2e/parity.spec.ts",
+      "ui/tests/darkroom.test.ts",
+      "Tests/JNLCoreTests/ClippingAnalysisTests.swift"
+    ]
   }
 ]

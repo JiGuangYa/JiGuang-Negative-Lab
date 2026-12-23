@@ -2303,6 +2303,7 @@ private extension AdjustmentSlider where S == Color {
 }
 
 private struct HistogramView: View {
+    @Environment(LibraryStore.self) private var store
     let data: HistogramData
 
     var body: some View {
@@ -2313,6 +2314,43 @@ private struct HistogramView: View {
         }
         .background(Color.black.opacity(0.18))
         .accessibilityLabel("RGB 直方图")
+        .overlay(alignment: .top) { warnings }
+    }
+
+    // jnl-feature: inspector.clipping
+    private var warnings: some View {
+        let clipping = data.clipping ?? .none
+        return HStack {
+            warning(clipping.shadows, blocked: clipping.blockedShadows, color: .blue,
+                    title: L10n.catalogueTitle("windows.clipping.shadows", fallback: "暗部溢出"))
+            Spacer()
+            warning(clipping.highlights, blocked: clipping.blownHighlights, color: .red,
+                    title: L10n.catalogueTitle("windows.clipping.highlights", fallback: "高光溢出"))
+        }
+        .padding(5)
+    }
+
+    private func warning(_ any: Double, blocked: Double, color: Color, title: String) -> some View {
+        let value = ClippingSummary.percentage(any)
+        let detail = "\(title) \(value) · \(L10n.catalogueTitle("windows.clipping.full", fallback: "三通道")) \(ClippingSummary.percentage(blocked))"
+        return Button { store.perform(.clipping) } label: {
+            HStack(spacing: 3) {
+                Image(systemName: any > 0 ? "triangle.fill" : "triangle")
+                    .font(.system(size: 7.5, weight: .bold))
+                    .foregroundStyle(any > 0 ? color : .secondary)
+                if any > 0 {
+                    Text(value).font(.system(size: 9, weight: .semibold, design: .rounded)).monospacedDigit()
+                }
+            }
+            .padding(.horizontal, 5)
+            .frame(height: 16)
+            .background(store.showsClippingOverlay ? color.opacity(0.28) : .black.opacity(0.22), in: .capsule)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .help("\(detail)（J）")
+        .accessibilityLabel(detail)
+        .accessibilityAddTraits(store.showsClippingOverlay ? .isSelected : [])
     }
 
     private func draw(

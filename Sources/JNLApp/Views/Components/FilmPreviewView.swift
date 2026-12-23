@@ -136,6 +136,11 @@ struct FilmPreviewView: View {
                                 .allowsHitTesting(false)
                         }
 
+                        if store.showsClippingOverlay {
+                            ClippingOverlayImage(image: store.detailPreviewImage ?? image)
+                                .frame(width: fittedSize.width, height: fittedSize.height)
+                        }
+
                         if let guide = store.analysisGuideRect {
                             // Straightening and keystone push the frame edge
                             // past the crop; keep the guide on the photo
@@ -1022,6 +1027,33 @@ private struct PreviewScrollMonitor: NSViewRepresentable {
 
         isolated deinit {
             if let monitor { NSEvent.removeMonitor(monitor) }
+        }
+    }
+}
+
+/// Red over blown highlights and blue over blocked shadows of the picture on
+/// screen. The scan runs off the main actor; the previous warning stays up
+/// until the new one is ready so it does not flicker while a slider moves.
+// jnl-feature: preview.clipping
+private struct ClippingOverlayImage: View {
+    let image: StudioImage
+    @State private var overlay: CGImage?
+
+    var body: some View {
+        ZStack {
+            if let overlay {
+                Image(decorative: overlay, scale: 1)
+                    .resizable()
+                    .interpolation(.none)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .task(id: ObjectIdentifier(image)) {
+            let source = image.cgImage
+            let result = await Task.detached(priority: .userInitiated) { source.clippingOverlay()?.image }.value
+            guard !Task.isCancelled else { return }
+            overlay = result
         }
     }
 }

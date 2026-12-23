@@ -923,6 +923,9 @@ package struct HistogramData: Sendable, Equatable, Codable {
     package var red: [Double]
     package var green: [Double]
     package var blue: [Double]
+    /// Measured on the full preview, not on the reduced copy the bins count,
+    /// so a few blown pixels are not averaged away.
+    package var clipping: ClippingSummary?
 
     package static let empty = HistogramData(
         red: Array(repeating: 0, count: 64),
@@ -933,10 +936,12 @@ package struct HistogramData: Sendable, Equatable, Codable {
     package init(
         red: [Double],
         green: [Double],
-        blue: [Double]
+        blue: [Double],
+        clipping: ClippingSummary? = nil
     ) {
         self.red = red
         self.green = green
         self.blue = blue
+        self.clipping = clipping
     }
 }

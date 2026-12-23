@@ -237,7 +237,8 @@ package final class PortableEngine: StudioImageEngine {
         guard let histogram = frame.histogram, let thumbnail = frame.thumbnail,
               identity == PreviewSourceIdentity(asset) else { throw ImagePipelineError.renderFailed }
         return .init(image: frame.image.studioImage, thumbnail: thumbnail.studioImage,
-                     histogram: .init(red: histogram.red, green: histogram.green, blue: histogram.blue),
+                     histogram: .init(red: histogram.red, green: histogram.green, blue: histogram.blue,
+                                      clipping: histogram.clipping),
                      filmBase: frame.info.analysis?.filmBase ?? .fallback, analysis: frame.info.analysis,
                      sourceIdentity: identity, missingStep: frame.info.missingStep, crop: frame.info.crop)
     }

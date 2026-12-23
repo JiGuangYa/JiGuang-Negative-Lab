@@ -247,7 +247,8 @@ actor ImagePipeline: StudioSourceReader {
         // evaluating the full RAW + local-adjustment graph a second time.
         let materialized = CIImage(cgImage: image)
         let thumbnail = try makeCGImage(materialized, maxDimension: 240)
-        let histogram = histogram(from: materialized)
+        var histogram = histogram(from: materialized)
+        histogram.clipping = image.clippingSummary()
         try finishPreview(rendered)
         return RenderedFrame(
             image: image,
@@ -2415,6 +2416,35 @@ actor ImagePipeline: StudioSourceReader {
         ) else { throw ImagePipelineError.renderFailed }
         try Task.checkCancellation()
         return result
+    }
+}
+
+extension CGImage {
+    /// The clipping warning for this preview, or nil for a layout the preview
+    /// renderer never produces.
+    func clippingOverlay() -> (image: CGImage, summary: ClippingSummary)? {
+        guard bitsPerPixel == 32, bitsPerComponent == 8, alphaInfo == .premultipliedLast,
+              let bytes = dataProvider?.data as Data? else { return nil }
+        let (width, height, rowBytes) = (self.width, self.height, self.bytesPerRow)
+        let result = bytes.withUnsafeBytes {
+            ClippingAnalysis.overlay(rgba: $0, width: width, height: height, rowBytes: rowBytes)
+        }
+        guard let provider = CGDataProvider(data: Data(result.pixels) as CFData),
+              let image = CGImage(
+                width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+              ) else { return nil }
+        return (image, result.summary)
+    }
+
+    func clippingSummary() -> ClippingSummary? {
+        guard bitsPerPixel == 32, bitsPerComponent == 8, alphaInfo == .premultipliedLast,
+              let bytes = dataProvider?.data as Data? else { return nil }
+        return bytes.withUnsafeBytes {
+            ClippingAnalysis.summary(rgba: $0, width: width, height: height, rowBytes: bytesPerRow)
+        }
     }
 }
 

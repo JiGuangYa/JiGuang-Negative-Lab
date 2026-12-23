@@ -30,7 +30,7 @@ import { displayPath } from './design/paths'
 import { language, presetText, t } from './i18n'
 import { ui, useUI, adjust, command, studioPrompt, current, currentRoll, get, type Tab } from './store'
 import { Action } from './Action'
-import { execute, can, mark, pick, rollAction } from './commands'
+import { execute, can, keyTitle, mark, pick, rollAction } from './commands'
 import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge } from './design/Controls'
 import { defaults, ranges, frame, ratios, stocks, brushDefault } from './bridge/generated/spec'
 import type {
@@ -43,10 +43,13 @@ import type {
   NormalizedRect,
   RadialLocalAdjustment,
 } from './bridge/generated/studio'
+import { clippingOf, percentage } from './Clipping'
+import type { ClippingSummary } from './bridge/generated/studio'
 import s from './Inspector.module.css'
 const tabs = ['develop', 'color', 'local', 'frame', 'info']
 export const histogram = new EventTarget()
 let channels: number[][] = []
+let sampledClipping: ClippingSummary | undefined
 /** A small copy of the preview, used for glass tinting and the mock histogram. */
 export function samplePreview(canvas: HTMLCanvasElement) {
   const mini = document.createElement('canvas')
@@ -61,14 +64,18 @@ export function analyzeHistogram(canvas: HTMLCanvasElement) {
   const pixels = sample.data
   channels = Array.from({ length: 3 }, () => Array(128).fill(0))
   for (let i = 0; i < pixels.length; i += 4) for (let c = 0; c < 3; c++) channels[c][pixels[i + c] >> 1]++
+  sampledClipping = clippingOf(pixels)
   histogram.dispatchEvent(new Event('draw'))
   return sample
 }
 function Histogram() {
   const data = useUI((s) => !s.compare && s.tool === 'none' && !s.overlay ? s.state.histogram : undefined)
   const ref = useRef<HTMLCanvasElement>(null)
+  const [sampled, setSampled] = useState(sampledClipping)
+  const clipping = data?.clipping ?? (data ? undefined : sampled)
   useEffect(() => {
     function draw() {
+      setSampled(sampledClipping)
       const ctx = ref.current!.getContext('2d')!
       ctx.clearRect(0, 0, 512, 136)
       ctx.strokeStyle = '#fff2'
@@ -99,15 +106,37 @@ function Histogram() {
     return () => histogram.removeEventListener('draw', draw)
   }, [data])
   return (
-    <canvas
-      className={s.hist}
-      data-feature="inspector.histogram"
-      role="img"
-      ref={ref}
-      aria-label={t('inspector.histogram')}
-      width="512"
-      height="136"
-    />
+    <div className={s.hist}>
+      <canvas
+        data-feature="inspector.histogram"
+        role="img"
+        ref={ref}
+        aria-label={t('inspector.histogram')}
+        width="512"
+        height="136"
+      />
+      <div className={s.clipping} data-feature="inspector.clipping">
+        <ClippingButton zone="shadows" any={clipping?.shadows} full={clipping?.blockedShadows} />
+        <ClippingButton zone="highlights" any={clipping?.highlights} full={clipping?.blownHighlights} />
+      </div>
+    </div>
+  )
+}
+function ClippingButton({ zone, any = 0, full = 0 }: { zone: 'shadows' | 'highlights'; any?: number; full?: number }) {
+  const active = useUI((s) => !!s.state.preferences.showClipping)
+  const label = t('clipping.' + zone) + ' ' + percentage(any) + ' · ' + t('clipping.full') + ' ' + percentage(full)
+  return (
+    <B
+      className={s[zone]}
+      label={label}
+      title={label + '  ' + keyTitle('j')}
+      active={active}
+      data-clipped={any > 0}
+      onClick={() => execute('preview.clipping')}
+    >
+      <i aria-hidden="true" />
+      {any > 0 && <span>{percentage(any)}</span>}
+    </B>
   )
 }
 function Group({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {

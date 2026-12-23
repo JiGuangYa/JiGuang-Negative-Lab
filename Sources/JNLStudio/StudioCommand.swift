@@ -57,6 +57,7 @@ package enum StudioCommand: Hashable, Sendable {
     case revealLibrary
     case histogram
     case overlay
+    case clipping
     case applyPreset(UUID)
     case chooseStock(String?)
     case applyLook(UUID?)
@@ -142,6 +143,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .revealLibrary: "revealLibrary"
         case .histogram: "histogram"
         case .overlay: "overlay"
+        case .clipping: "clipping"
         case .applyPreset: "applyPreset"
         case .chooseStock: "chooseStock"
         case .applyLook: "applyLook"
@@ -208,7 +210,7 @@ package extension LibraryStore {
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
             .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .level,
             .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .revealLibrary,
-            .histogram, .overlay, .first, .last, .zoom, .cropOrientation,
+            .histogram, .overlay, .clipping, .first, .last, .zoom, .cropOrientation,
             .brushSmaller, .brushLarger, .removeSpot, .relinkPhoto, .importRoll, .convertRoll,
             .exportRoll, .renameRoll, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
             .undo, .redo, .sidebar, .settings, .checkUpdates, .importTemplates,
@@ -308,6 +310,7 @@ package extension LibraryStore {
         case .revealLibrary: "打开图库文件夹"
         case .histogram: "显示直方图"
         case .overlay: "显示画幅边界"
+        case .clipping: L10n.catalogueTitle("command.clipping", fallback: "溢出警告")
         case .chooseStock(let id): filmStockProfiles.first { $0.id == id }?.name ?? "未指定"
         case .applyLook(let id): customColorLooks.first { $0.id == id }?.name ?? "无 LUT"
         case .applyTemplate(let id): builtInFilmStripTemplates.first { $0.id == id }?.name ?? "应用模板"
@@ -415,6 +418,7 @@ package extension LibraryStore {
         case .shortcuts: true
         case .revealLibrary: true
         case .histogram: true
+        case .clipping: true
         case .overlay: filmAnalysis != nil && selectedAsset?.adjustments.preserveSprockets == true
         case .applyPreset(let id):
             canDevelopSelection && !isBatchRunning && allDevelopmentPresets.contains { $0.id == id }
@@ -530,6 +534,7 @@ package extension LibraryStore {
         case .revealLibrary: platform.reveal(libraryFolderURL)
         case .histogram: showHistogram.toggle()
         case .overlay: showFilmAnalysisOverlay.toggle()
+        case .clipping: toggleClippingOverlay()
         case .applyPreset(let id): applyDevelopmentPreset(id)
         case .chooseStock(let id):
             if let id { setSelectedFilmStock(id) } else { clearSelectedFilmStock() }

@@ -32,7 +32,7 @@ private struct GradientDecoder: ScanDecoder {
 }
 
 @MainActor
-private final class Session {
+final class Session {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     var messages = [[String: Any]]()
     var frames = [Int]()

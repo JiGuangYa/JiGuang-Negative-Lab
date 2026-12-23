@@ -261,6 +261,8 @@ package final class LibraryStore {
         set { alert = newValue.map(StudioMessage.literal) }
     }
     package var showHistogram = false
+    /// Red and blue warnings over the parts of the preview at white or black.
+    package var showsClippingOverlay = false
     package var isShowingOriginal = false
     package var activeColorGradeRange: TonalRange = .midtones
     package var batchState = BatchOperationState.idle

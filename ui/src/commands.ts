@@ -35,6 +35,7 @@ const features: Record<string, string> = {
   filmstrip: 'shell.filmstrip',
   actualPixels: 'preview.detail',
   histogram: 'shell.histogram',
+  clipping: 'preview.clipping',
   selectAll: 'contact.all',
   deselect: 'contact.clear',
   reveal: 'contact.reveal',
@@ -134,6 +135,7 @@ export const menuGroups: Record<string, string[]> = {
     'preview.detail',
     'preview.zoom',
     'preview.compare',
+    'preview.clipping',
   ],
   photo: [
     'preview.hud.previous',
@@ -442,6 +444,11 @@ export function execute(name: string, keyboard = false) {
       return void command({
         type: 'preferences',
         values: { showHistogram: !state.preferences.showHistogram },
+      })
+    case 'preview.clipping':
+      return void command({
+        type: 'preferences',
+        values: { showClipping: !state.preferences.showClipping },
       })
     case 'shell.filmstrip':
       return void command({

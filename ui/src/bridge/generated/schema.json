@@ -1075,6 +1075,9 @@
         },
         "sensitivity": {
           "type": "number"
+        },
+        "showClipping": {
+          "type": "boolean"
         }
       },
       "required": []
@@ -2473,12 +2476,38 @@
           "items": {
             "type": "number"
           }
+        },
+        "clipping": {
+          "$ref": "#/$defs/ClippingSummary"
         }
       },
       "required": [
         "red",
         "green",
         "blue"
+      ]
+    },
+    "ClippingSummary": {
+      "type": "object",
+      "properties": {
+        "highlights": {
+          "type": "number"
+        },
+        "blownHighlights": {
+          "type": "number"
+        },
+        "shadows": {
+          "type": "number"
+        },
+        "blockedShadows": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "highlights",
+        "blownHighlights",
+        "shadows",
+        "blockedShadows"
       ]
     },
     "DensityStatus": {
@@ -3259,6 +3288,9 @@
           "type": "boolean"
         },
         "showHistogram": {
+          "type": "boolean"
+        },
+        "showClipping": {
           "type": "boolean"
         },
         "brush": {

@@ -33,6 +33,7 @@ import { spot } from './bridge/helpers'
 import { useSize } from './Library'
 import { analyzeHistogram, Ratio, samplePreview } from './Inspector'
 import { FilmMark } from './design/FilmMark'
+import { paintClipping } from './Clipping'
 import s from './Preview.module.css'
 export function Preview({ dropping }: { dropping: boolean }) {
   const a = useUI(current),
@@ -130,6 +131,8 @@ function Photo({ a }: { a: FilmAsset }) {
   const [ref, size] = useSize<HTMLDivElement>(),
     canvas = useRef<HTMLCanvasElement>(null),
     detail = useRef<HTMLCanvasElement>(null),
+    warning = useRef<HTMLCanvasElement>(null),
+    detailWarning = useRef<HTMLCanvasElement>(null),
     sample = useRef<ImageData>(undefined)
   const mode = useUI((s) => s.tool),
     overlay = useUI((s) => s.overlay),
@@ -141,6 +144,13 @@ function Photo({ a }: { a: FilmAsset }) {
     m = useUI((s) => s.state.metadata[a.id]),
     renderRevision = useUI((s) => s.state.renderRevisions[a.id])
   const degraded = useUI((s) => s.state.degraded[a.id])
+  const clipping = useUI((s) => !!s.state.preferences.showClipping)
+  const warn = useRef(clipping)
+  // Painted together with the pixels it describes, so a draft frame during a
+  // drag never shows the warning of the previous one.
+  function paintWarning(source: HTMLCanvasElement, target: HTMLCanvasElement) {
+    if (warn.current && source.width) paintClipping(source, target)
+  }
   const [loading, load] = useState(true),
     [failed, setFailed] = useState(false),
     [attempt, retry] = useState(0),
@@ -236,10 +246,13 @@ function Photo({ a }: { a: FilmAsset }) {
     document.addEventListener('pointercancel', finish)
     const unsubscribe = subscribeDraft(() => {
       lastDrag.current = performance.now()
-      detail.current!.hidden = true
+      detail.current!.hidden = detailWarning.current!.hidden = true
       cancel = client.preview(
         { assetID: a.id, renderRevision: get().state.renderRevisions[a.id], original, purpose: 'preview', editing, draft: true, maxDimension: 320 },
-        (header, buffer) => upload(canvas.current!, header, buffer),
+        (header, buffer) => {
+          upload(canvas.current!, header, buffer)
+          paintWarning(canvas.current!, warning.current!)
+        },
       )
       clearTimeout(timer)
       timer = window.setTimeout(finish, 55)
@@ -261,6 +274,7 @@ function Photo({ a }: { a: FilmAsset }) {
         { assetID: a.id, renderRevision, original, purpose: 'preview', editing, maxDimension: quality[q] },
         (header, buffer) => {
           upload(canvas.current!, header, buffer)
+          paintWarning(canvas.current!, warning.current!)
           // The real backend sends its own histogram; the canvas sample then only tints the glass.
           sample.current = rendered && !cropFrame ? samplePreview(canvas.current!) : analyzeHistogram(canvas.current!)
           if (!ref.current!.dataset.moving) tintGlass(ref.current!, sample.current, viewport)
@@ -280,8 +294,9 @@ function Photo({ a }: { a: FilmAsset }) {
     }
   }, [a.id, renderRevision, original, q, editing, rendered, settled, attempt])
   useLayoutEffect(() => {
-    const el = detail.current!
-    el.hidden = true
+    const el = detail.current!,
+      warned = detailWarning.current!
+    el.hidden = warned.hidden = true
     if (loading || failed || view.z <= 1 || Math.max(px, py) * view.z * devicePixelRatio <= quality[q]) return
     let cancel: (() => void) | undefined
     const timer = setTimeout(() => {
@@ -310,13 +325,15 @@ function Photo({ a }: { a: FilmAsset }) {
         },
         (header, buffer) => {
           upload(el, header, buffer)
-          Object.assign(el.style, {
-            left: x * 100 + '%',
-            top: (1 - y - region.height) * 100 + '%',
-            width: region.width * 100 + '%',
-            height: region.height * 100 + '%',
-          })
-          el.hidden = false
+          paintWarning(el, warned)
+          for (const layer of [el, warned])
+            Object.assign(layer.style, {
+              left: x * 100 + '%',
+              top: (1 - y - region.height) * 100 + '%',
+              width: region.width * 100 + '%',
+              height: region.height * 100 + '%',
+            })
+          el.hidden = warned.hidden = false
         },
       )
     }, 180)
@@ -325,6 +342,12 @@ function Photo({ a }: { a: FilmAsset }) {
       cancel?.()
     }
   }, [loading, failed, view, a.id, renderRevision, original, px, py, q, editing, settled])
+  useLayoutEffect(() => {
+    warn.current = clipping
+    if (loading) return
+    paintWarning(canvas.current!, warning.current!)
+    if (!detail.current!.hidden) paintWarning(detail.current!, detailWarning.current!)
+  }, [clipping])
   // Reblurring every HUD group across a moving canvas is expensive on
   // software compositors. Keep the rim and a stronger tint during motion.
   const previousView = useRef(view)
@@ -412,7 +435,13 @@ function Photo({ a }: { a: FilmAsset }) {
           }}
         >
           <canvas ref={canvas} />
+          <div className={s.warning} data-feature="preview.clipping" hidden={!clipping}>
+            <canvas ref={warning} />
+          </div>
           <canvas ref={detail} hidden />
+          <div className={s.warning} hidden={!clipping}>
+            <canvas ref={detailWarning} hidden />
+          </div>
           <Overlay
             a={a}
             aperture={ap}

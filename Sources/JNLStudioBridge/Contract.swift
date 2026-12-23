@@ -103,6 +103,7 @@ struct Preferences: Codable {
     var previewQuality: PreviewQuality
     var showsFilmstrip: Bool
     var showHistogram: Bool
+    var showClipping: Bool?
     var brush: Double?
     var sensitivity: Double?
 }
@@ -115,6 +116,7 @@ struct PreferencePatch: Codable {
     let showHistogram: Bool?
     let brush: Double?
     let sensitivity: Double?
+    let showClipping: Bool?
 }
 
 enum Maximum: String, Codable {

@@ -30,6 +30,14 @@
   width: 100%;
   height: 100%;
 }
+.warning {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.warning canvas {
+  image-rendering: pixelated;
+}
 .overlay {
   touch-action: none;
   color: white;
