@@ -282,6 +282,7 @@ public enum FilmFrameAnalyzer {
     /// Below this confidence the detected rectangle is replaced by
     /// `NormalizedRect.nearlyFullFrame`.
     public static let minimumApertureConfidence = 0.18
+    private static let minimumFilmBaseSamples = 16
 
     public static func analyze(rgba8 pixels: [UInt8], width: Int, height: Int) -> FilmAnalysis {
         analyze(
@@ -334,8 +335,16 @@ public enum FilmFrameAnalyzer {
             luma[index] = 0.2126 * r + 0.7152 * g + 0.0722 * b
         }
 
-        let detected = detectAperture(luma: luma, width: width, height: height)
-        let memoryAperture = detected.confidence >= minimumApertureConfidence ? detected.rect : .nearlyFullFrame
+        var detected = detectAperture(luma: luma, width: width, height: height)
+        if detected.confidence < minimumApertureConfidence,
+           let alternate = detectNon35mmAperture(
+               luma: luma, width: width, height: height,
+               isFilmBase: { isFilmBase(red[$0], green[$0], blue[$0]) }
+           ) {
+            detected = alternate
+        }
+        let hasAperture = detected.confidence >= minimumApertureConfidence
+        let memoryAperture = hasAperture ? detected.rect : .nearlyFullFrame
         let aperture = switch rowOrder {
         case .bottomToTop: memoryAperture
         case .topToBottom: memoryAperture.verticallyFlipped()
@@ -398,10 +407,11 @@ public enum FilmFrameAnalyzer {
             blue: blue,
             width: width,
             height: height,
-            aperture: memoryAperture
+            aperture: memoryAperture,
+            sampleSides: hasAperture
         )
         let filmBase: FilmBaseColor
-        if baseSamples.red.count >= 16 {
+        if baseSamples.red.count >= minimumFilmBaseSamples {
             filmBase = FilmBaseColor(
                 red: percentile(baseSamples.red, fraction: 0.75),
                 green: percentile(baseSamples.green, fraction: 0.75),
@@ -495,6 +505,100 @@ public enum FilmFrameAnalyzer {
         return (rect, geometryIsPlausible ? rawConfidence : 0)
     }
 
+    /// Only consulted when the original detector would use the near-full-frame
+    /// fallback. Bounds are pixel boundaries, so reversing rows maps y to height - y.
+    private static func detectNon35mmAperture(
+        luma: [Double], width: Int, height: Int, isFilmBase: (Int) -> Bool
+    ) -> (rect: NormalizedRect, confidence: Double)? {
+        func column(_ x: Int, _ y: Int) -> Int { y * width + x }
+        func row(_ y: Int, _ x: Int) -> Int { y * width + x }
+
+        // Signed differences cancel texture. Search from each outside edge
+        // inwards so tied gradients favour the larger picture in either order.
+        func bounds(length: Int, span: Range<Int>, index: (Int, Int) -> Int) -> Range<Int> {
+            func strongest(fromEnd: Bool) -> Int {
+                var best = 0, strength = -1.0
+                for margin in max(2, length / 50)..<(length * 45 / 100) {
+                    let edge = fromEnd ? length - margin : margin
+                    var sum = 0.0
+                    for i in span {
+                        let difference = luma[index(edge, i)] - luma[index(edge - 1, i)]
+                        sum += clamp(difference, -0.40, 0.40)
+                    }
+                    if abs(sum) > strength {
+                        strength = abs(sum)
+                        best = edge
+                    }
+                }
+                return best
+            }
+            return strongest(fromEnd: false)..<strongest(fromEnd: true)
+        }
+
+        // A central strip reaches the picture even on a very narrow negative.
+        // Re-score across just the picture to suppress carrier and scene lines.
+        func center(_ length: Int) -> Range<Int> {
+            let inset = length * 2 / 5
+            return inset..<(length - inset)
+        }
+        let coarseX = bounds(length: width, span: center(height), index: column)
+        let coarseY = bounds(length: height, span: center(width), index: row)
+        let x = bounds(length: width, span: coarseY, index: column)
+        let y = bounds(length: height, span: coarseX, index: row)
+        let rect = NormalizedRect(
+            x: Double(x.lowerBound) / Double(width), y: Double(y.lowerBound) / Double(height),
+            width: Double(x.count) / Double(width), height: Double(y.count) / Double(height)
+        )
+        guard (0.28...0.96).contains(rect.width), (0.24...0.96).contains(rect.height) else { return nil }
+
+        // Check the strip immediately outside each boundary, skipping the
+        // transition pixel. A horizon alone cannot supply four uniform sides.
+        typealias Border = (level: Double, step: Double, film: Bool)
+        func border(
+            margin: Int, span: Range<Int>, index: (Int, Int) -> Int
+        ) -> Border? {
+            var outside: [Double] = [], inside: [Double] = []
+            var maskCount = 0
+            for i in span {
+                for depth in 2...min(5, margin) {
+                    let sample = index(-depth, i)
+                    outside.append(luma[sample])
+                    if isFilmBase(sample) { maskCount += 1 }
+                    inside.append(luma[index(depth - 1, i)])
+                }
+            }
+            let spread = percentile(outside, fraction: 0.90) - percentile(outside, fraction: 0.10)
+            let level = percentile(outside, fraction: 0.50)
+            let step = level - percentile(inside, fraction: 0.50)
+            guard spread < 0.07, abs(step) >= 0.04, abs(step) > spread else { return nil }
+            return (level, step, maskCount * 2 >= outside.count)
+        }
+        guard let left = border(margin: x.lowerBound, span: y, index: { column(x.lowerBound + $0, $1) }),
+              let right = border(margin: width - x.upperBound, span: y, index: { column(x.upperBound - 1 - $0, $1) }),
+              let top = border(margin: y.lowerBound, span: x, index: { row(y.lowerBound + $0, $1) }),
+              let bottom = border(margin: height - y.upperBound, span: x, index: { row(y.upperBound - 1 - $0, $1) })
+        else { return nil }
+
+        // At least one opposing pair must agree on clear, brighter film.
+        // Neutral holders may cover the other pair. Reject solid boxes and
+        // chart surrounds that are darker than patches inside the picture.
+        var picture: [Double] = []
+        for j in y {
+            for i in stride(from: x.lowerBound, to: x.upperBound, by: max(1, x.count / 32)) {
+                picture.append(luma[column(i, j)])
+            }
+        }
+        let highlight = percentile(picture, fraction: 0.95)
+        func matchingFilm(_ a: Border, _ b: Border) -> Bool {
+            a.film && b.film && a.step > 0 && b.step > 0
+                && abs(a.level - b.level) < 0.08 && min(a.level, b.level) >= highlight - 0.02
+        }
+        guard highlight - percentile(picture, fraction: 0.05) >= 0.025,
+              matchingFilm(left, right) || matchingFilm(top, bottom) else { return nil }
+        let weakest = min(abs(left.step), abs(right.step), abs(top.step), abs(bottom.step))
+        return (rect, min(1, weakest / 0.16))
+    }
+
     private static func bestBoundary(
         scores: [Double],
         range: Range<Int>,
@@ -534,22 +638,36 @@ public enum FilmFrameAnalyzer {
         return output
     }
 
+    private static func isFilmBase(_ r: Double, _ g: Double, _ b: Double) -> Bool {
+        let maximum = max(r, g, b)
+        let saturation = maximum - min(r, g, b)
+        return r > 0.44 && maximum < 0.995 && saturation > 0.12 && r - b > 0.12
+    }
+
     private static func sampleFilmBase(
         red: [Double],
         green: [Double],
         blue: [Double],
         width: Int,
         height: Int,
-        aperture: NormalizedRect
+        aperture: NormalizedRect,
+        sampleSides: Bool
     ) -> (red: [Double], green: [Double], blue: [Double]) {
         var baseRed: [Double] = []
         var baseGreen: [Double] = []
         var baseBlue: [Double] = []
-        let horizontalInset = 0.02
-        let minFilmX = max(0, aperture.x + horizontalInset)
-        let maxFilmX = min(1, aperture.maxX - horizontalInset)
-        let topBand = max(0, aperture.y - 0.02)
-        let bottomBand = min(1, aperture.maxY + 0.02)
+        let inset = 0.02
+        let minFilmX = max(0, aperture.x + inset)
+        let maxFilmX = min(1, aperture.maxX - inset)
+        let topBand = max(0, aperture.y - inset)
+        let bottomBand = min(1, aperture.maxY + inset)
+
+        func sample(_ index: Int) {
+            guard isFilmBase(red[index], green[index], blue[index]) else { return }
+            baseRed.append(red[index])
+            baseGreen.append(green[index])
+            baseBlue.append(blue[index])
+        }
 
         for y in 0..<height {
             for x in 0..<width {
@@ -559,17 +677,21 @@ public enum FilmFrameAnalyzer {
                     && (normalizedY < topBand || normalizedY > bottomBand)
                 guard isFilmBand else { continue }
 
-                let index = y * width + x
-                let r = red[index]
-                let g = green[index]
-                let b = blue[index]
-                let maximum = max(r, g, b)
-                let minimum = min(r, g, b)
-                let saturation = maximum - minimum
-                if r > 0.44, maximum < 0.995, saturation > 0.12, r - b > 0.12 {
-                    baseRed.append(r)
-                    baseGreen.append(g)
-                    baseBlue.append(b)
+                sample(y * width + x)
+            }
+        }
+
+        if sampleSides, baseRed.count < minimumFilmBaseSamples {
+            let minFilmY = aperture.y + inset
+            let maxFilmY = aperture.maxY - inset
+            let leftBand = aperture.x - inset
+            let rightBand = aperture.maxX + inset
+            for y in 0..<height {
+                let normalizedY = Double(y) / Double(height - 1)
+                guard normalizedY > minFilmY && normalizedY < maxFilmY else { continue }
+                for x in 0..<width {
+                    let normalizedX = Double(x) / Double(width - 1)
+                    if normalizedX < leftBand || normalizedX > rightBand { sample(y * width + x) }
                 }
             }
         }

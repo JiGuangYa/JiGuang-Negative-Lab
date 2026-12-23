@@ -7,8 +7,22 @@ import JNLStudio
 
 private struct GradientDecoder: ScanDecoder {
     func decode(_ url: URL, orientation: RAWSourceOrientation?, maxDimension: Int?) throws -> DecodedScan {
+        if url.lastPathComponent == "card.jpg" {
+            let card = try PlainJPEG.decode(url)
+            return DecodedScan(card, metadata: .init(pixelWidth: card.width, pixelHeight: card.height))
+        }
         if url.lastPathComponent == "broken.tif" {
             throw StudioError(code: "decode", message: "broken.tif")
+        }
+        if url.lastPathComponent.hasPrefix("strip-") {
+            let width = url.lastPathComponent == "strip-4.png" ? 640 : 960
+            let pixels = (0..<(width * 112)).map { i -> SIMD4<Float> in
+                let ramp = Float(i / width) / 180
+                let level: Float = (16..<144).contains(i % 160) ? 0.05 + ramp : 0.9
+                return SIMD4(level, 0.7 * level, 0.3 * level, 1)
+            }
+            return DecodedScan(try LinearImage(width: width, height: 112, pixels: pixels),
+                               metadata: .init(pixelWidth: width, pixelHeight: 112))
         }
         let pixels = (0..<6144).map { i -> SIMD4<Float> in
             let ramp = Float(i % 96) / 100
@@ -21,19 +35,45 @@ private struct GradientDecoder: ScanDecoder {
     }
 }
 
+/// The headers of a JPEG around one plain byte per pixel, so a saved card can
+/// be decoded again without a codec.
+private enum PlainJPEG {
+    static func encode(_ width: Int, _ height: Int, _ rgba: Data, _ quality: Double) -> Data {
+        let size = [UInt8(height >> 8), UInt8(height & 255), UInt8(width >> 8), UInt8(width & 255)]
+        let source = [UInt8](rgba)
+        var file: [UInt8] = [0xff, 0xd8, 0xff, 0xc0, 0, 11, 8]
+        file += size
+        file += [1, 1, 0x11, 0, 0xff, 0xda, 0, 2]
+        for index in 0..<width * height { file.append(min(254, source[index * 4 + 1])) }
+        file += [0xff, 0xd9]
+        return Data(file)
+    }
+
+    static func decode(_ url: URL) throws -> LinearImage {
+        let bytes = [UInt8](try Data(contentsOf: url))
+        let frame = try #require(bytes.indices.first { bytes[$0] == 0xff && bytes[$0 + 1] == 0xc0 })
+        let height = Int(bytes[frame + 5]) << 8 | Int(bytes[frame + 6]), width = Int(bytes[frame + 7]) << 8 | Int(bytes[frame + 8])
+        return try LinearImage(width: width, height: height, pixels: bytes.dropLast(2).suffix(width * height).map {
+            SIMD4(repeating: $0 < 128 ? 0 : 1)
+        })
+    }
+}
+
 @MainActor
-private final class Session {
+final class Session {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     var messages = [[String: Any]]()
     var frames = [Int]()
+    var sizes = [String: [Int]]()
     lazy var platform = WebPlatform(environment: [:], root: root, defaults: UserDefaults(suiteName: root.lastPathComponent)!,
         choose: { _ in [] }, reveal: { _ in }, open: { _ in }, badge: { _ in }, attention: {})
     lazy var bridge = StudioBridge(platform: platform, version: "1.2.3.42",
-        makeEngine: { PortableEngine(decoder: GradientDecoder(), encoder: PortableTIFF()) },
+        makeEngine: { PortableEngine(decoder: GradientDecoder(), encoder: CompositeEncoder(jpeg: PlainJPEG.encode)) },
         post: { [weak self] data in self?.messages.append(try! JSONSerialization.jsonObject(with: data) as! [String: Any]) },
         pixels: { [weak self] p, frame in
             #expect(frame.data.count == frame.rowBytes * frame.height)
             self?.frames.append(p.revision)
+            self?.sizes[p.purpose] = [frame.width, frame.height]
         })
 
     init() throws { try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
@@ -147,6 +187,176 @@ struct BridgeTests {
         #expect(session.frames == [7])
         let stale = try await session.send("preview", params)
         #expect(stale?["ok"] as? Bool == false)
+    }
+
+    @Test func exportSheetPreviewsTheGalleryMargin() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        func request(_ purpose: String, _ frame: [String: Any]?) async throws {
+            var params: [String: Any] = ["assetID": id.uuidString, "purpose": purpose, "revision": 1,
+                                         "maxDimension": 640, "original": false]
+            params["frame"] = frame
+            let rpc = UUID()
+            try await session.send("preview", params, id: rpc)
+            for _ in 0..<400 where !session.messages.contains(where: { $0["id"] as? String == rpc.uuidString }) {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            let reply = try #require(session.messages.first { $0["id"] as? String == rpc.uuidString })
+            #expect(reply["ok"] as? Bool == true)
+        }
+        try await request("exportPicture", nil)
+        try await request("exportFrame", ["matte": "white", "shape": "square", "margin": 0.1, "caption": ["number"]])
+        let picture = try #require(session.sizes["exportPicture"]), sheet = try #require(session.sizes["exportFrame"])
+        #expect(sheet[0] == sheet[1] && sheet[0] > picture[0] && sheet[1] > picture[1])
+    }
+
+    @Test func contactSheetsArePreviewedAndPrinted() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        try await session.send("command", ["type": "contactSheet", "action": "open"])
+        let sheet = try #require(session.bridge.snapshot().contactSheet)
+        #expect(sheet.count == 1 && sheet.printed == nil && sheet.files.isEmpty)
+        let recipe: [String: Any] = ["layout": "medium", "size": "a4", "paper": "white", "format": "tiff",
+                                     "pixelsPerInch": 300, "showsFilm": true, "annotations": ["number"]]
+        let rpc = UUID()
+        try await session.send("preview", ["assetID": id.uuidString, "purpose": "contactSheet", "revision": 1, "maxDimension": 594,
+                                           "original": false, "contactSheet": recipe, "page": 0], id: rpc)
+        for _ in 0..<400 where !session.messages.contains(where: { $0["id"] as? String == rpc.uuidString }) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(session.sizes["contactSheet"] == [420, 594])
+        let file = session.root.appendingPathComponent("roll.tif")
+        var asked = [String]()
+        session.platform.choosePanel = { panel in
+            asked.append(panel.webPicker.kind + " " + panel.webPicker.name)
+            return [file]
+        }
+        try await session.send("command", ["type": "contactSheet", "action": "print", "recipe": recipe])
+        for _ in 0..<2000 where session.bridge.store.contactSheet?.files.isEmpty != false {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(asked.first?.hasPrefix("saveSheet ") == true && asked.first?.hasSuffix(".tif") == true)
+        #expect(session.bridge.snapshot().contactSheet?.files == [file.path])
+        #expect(try Data(contentsOf: file).count > 2480 * 3508 * 3)
+        try await session.send("command", ["type": "contactSheet", "action": "close"])
+        #expect(session.bridge.snapshot().contactSheet == nil && session.bridge.snapshot().contactSheetRecipe.layout == .medium)
+    }
+
+    @Test func rollsAreComparedFrameByFrame() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        try await session.send("command", ["type": "consistency", "action": "open"])
+        for _ in 0..<800 where session.bridge.snapshot().consistency?.pending != 0 { try await Task.sleep(for: .milliseconds(5)) }
+        let state = try #require(session.bridge.snapshot().consistency)
+        #expect(state.report.frames.map(\.id) == [id] && state.current == id && state.report.measuredCount == 0)
+        #expect(state.notes.map { $0.map(\.key) } == [["consistency.tooFew"]])
+        try await session.send("command", ["type": "consistency", "action": "select", "id": id.uuidString])
+        #expect(session.bridge.store.selectedAssetIDs == [id])
+        try await session.send("command", ["type": "consistency", "action": "outliers", "issue": "warm"])
+        #expect(session.bridge.store.selectedAssetIDs == [id])
+        try await session.send("command", ["type": "consistency", "action": "close"])
+        #expect(session.bridge.snapshot().consistency == nil)
+    }
+
+    @Test func theLightboxIsDrivenThroughTheStore() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        try await session.send("command", ["type": "lightbox", "action": "open"])
+        try await session.send("command", ["type": "lightbox", "action": "open"])
+        let state = try #require(session.bridge.snapshot().lightbox)
+        #expect(state.position == 1 && state.count == 1 && !state.isPlaying && state.details.count == 1)
+        // One photo makes no slideshow.
+        #expect(try await session.send("command", ["type": "lightbox", "action": "play"])?["ok"] as? Bool == false)
+        try await session.send("command", ["type": "mark", "value": ["rating": 4, "isFavorite": true], "advance": true])
+        let mark = try #require(session.bridge.snapshot().lightbox?.mark)
+        #expect(mark.number == 1 && mark.filename == "Negative 01.png" && mark.rating == 4 && mark.isFavorite)
+        func settings(_ scale: Int) -> [String: Any] {
+            ["type": "lightbox", "action": "settings",
+             "settings": ["backdrop": "gray", "showsDetails": false, "interval": 8, "loops": true, "loupeScale": scale]]
+        }
+        #expect(try await session.send("command", settings(3))?["ok"] as? Bool == false)
+        try await session.send("command", settings(2))
+        #expect(session.bridge.snapshot().lightboxSettings.backdrop == .gray && store.lightboxSettings.loupeScale == 2)
+
+        // The picture, its thumbnail to begin with and the part under the loupe.
+        func pixels(_ purpose: String, _ extra: [String: Any]) async throws -> [Int]? {
+            let rpc = UUID()
+            var params: [String: Any] = ["assetID": id.uuidString, "purpose": purpose, "revision": 1, "maxDimension": 64,
+                                         "original": false, "reference": "current"]
+            params.merge(extra) { $1 }
+            try await session.send("preview", params, id: rpc)
+            for _ in 0..<800 where !session.messages.contains(where: { $0["id"] as? String == rpc.uuidString }) {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            return session.sizes[purpose]
+        }
+        #expect(try await pixels("lightbox", [:]) != nil)
+        for _ in 0..<800 where store.thumbnails[id] == nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(try await pixels("lightboxDraft", ["draft": true]) != nil)
+        #expect(try await pixels("lightboxLoupe", ["region": ["x": 0.25, "y": 0.25, "width": 0.5, "height": 0.5]]) != nil)
+        try await session.send("command", ["type": "lightbox", "action": "close"])
+        #expect(session.bridge.snapshot().lightbox == nil)
+    }
+
+    @Test func recipesTravelAsLinksAndCards() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset {
+            $0.isConverted = true
+            $0.adjustments.exposure = 0.5
+        }
+        try await session.send("command", ["type": "recipe", "action": "share"])
+        try await session.send("command", ["type": "recipe", "action": "edit", "name": "清晨", "note": "逆光"])
+        let state = try #require(session.bridge.snapshot().recipe)
+        #expect(state.mode == .share && state.name == "清晨" && state.link?.hasPrefix("jnl-recipe:v1:") == true)
+        #expect(state.values.contains { $0.title.first?.key == "inspector.exposure" && $0.value.first?.arguments == ["+0.50"] })
+        func picture(_ name: String, revision: Int = 1) async throws -> [Int] {
+            let rpc = UUID()
+            try await session.send("preview", ["assetID": id.uuidString, "purpose": "recipe." + name, "revision": revision,
+                                               "maxDimension": 480, "original": false, "recipe": name], id: rpc)
+            for _ in 0..<800 where !session.messages.contains(where: { $0["id"] as? String == rpc.uuidString }) {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            return try #require(session.sizes["recipe." + name])
+        }
+        let card = try await picture("card")
+        #expect(card.max() == 480)
+        let file = session.root.appendingPathComponent("card.jpg")
+        var asked = [String]()
+        session.platform.choosePanel = { panel in
+            asked.append(panel.webPicker.kind)
+            return [file]
+        }
+        try await session.send("command", ["type": "recipe", "action": "save"])
+        for _ in 0..<2000 where store.recipe?.file == nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(session.bridge.snapshot().recipe?.file == file.path)
+        // As a chat delivers it: the comment is gone, the code is still there.
+        let bytes = try Data(contentsOf: file)
+        let marker = try #require(bytes.range(of: Data("jnl-recipe:".utf8)))
+        var stripped = bytes
+        stripped.replaceSubrange(marker, with: Data(repeating: 0x20, count: marker.count))
+        try stripped.write(to: file)
+        try await session.send("command", ["type": "recipe", "action": "close"])
+        #expect(session.bridge.snapshot().recipe == nil)
+
+        try await session.send("command", ["type": "recipe", "action": "open"])
+        try await session.send("command", ["type": "recipe", "action": "read", "text": "?"])
+        #expect(session.bridge.snapshot().recipe?.failure?.first?.key == "studio.recipeNotFound")
+        try await session.send("command", ["type": "recipe", "action": "choose"])
+        for _ in 0..<2000 where store.recipe?.isBusy != false { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(asked == ["saveCard", "recipe"])
+        #expect(session.bridge.snapshot().recipe?.name == "清晨" && session.bridge.snapshot().recipe?.isRead == true)
+        #expect(try await picture("before") == picture("after"))
+        try await session.send("command", ["type": "recipe", "action": "preset"])
+        try await session.send("command", ["type": "recipe", "action": "apply"])
+        #expect(session.bridge.snapshot().recipe == nil && store.customDevelopmentPresets.map(\.name) == ["清晨"])
     }
 
     @Test func noUpdaterDisablesChecks() async throws {
@@ -325,6 +535,62 @@ extension BridgeTests {
 }
 
 extension BridgeTests {
+    @Test func rollArchiveCommandRebasesWithoutChangingRenderInputs() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let asset = try await session.load()
+        let bridge = session.bridge
+        await bridge.store.awaitPreview()
+        bridge.publish()
+        let before = bridge.snapshot()
+        let id = try #require(before.selectedRollID).uuidString
+        let notes = "Night \"A\"\n<bridge> & river"
+        let edit = try await session.send("command", [
+            "type": "rollArchive", "rollID": id, "filmCamera": " Leica M6 ", "filmLens": "35 mm",
+            "ratedISO": 400, "rollNotes": notes
+        ])
+        #expect(edit?["ok"] as? Bool == true)
+        bridge.publish()
+        let after = bridge.snapshot()
+        #expect(after.delta(from: before) == nil)
+        #expect(after.renderRevisions[asset.uuidString] == before.renderRevisions[asset.uuidString])
+        let event = try #require(session.messages.last { $0["event"] as? String == "studio.state" })
+        let payload = try #require(event["payload"])
+        let state = try JSONDecoder().decode(StudioState.self, from: JSONSerialization.data(withJSONObject: payload))
+        let roll = try #require(state.rolls.first)
+        #expect(roll.filmCamera == "Leica M6" && roll.filmLens == "35 mm" && roll.ratedISO == 400)
+        #expect(roll.rollNotes == notes && state.canUndo)
+        try await session.send("command", ["type": "rollArchive", "rollID": id, "field": "ratedISO"])
+        #expect(bridge.snapshot().rolls.first?.ratedISO == nil)
+        #expect(bridge.snapshot().rolls.first?.rollNotes == notes)
+        try await session.send("command", ["type": "undo"])
+        #expect(bridge.snapshot().rolls.first?.archive == roll.archive)
+        try await session.send("command", ["type": "undo"])
+        #expect(bridge.snapshot().rolls.first?.archive == before.rolls.first?.archive)
+        try await session.send("command", ["type": "redo"])
+        #expect(bridge.snapshot().rolls.first?.archive == roll.archive)
+        let stale = try await session.send("command", ["type": "rollArchive", "rollID": UUID().uuidString])
+        #expect(stale?["ok"] as? Bool == false)
+    }
+
+    @Test func rollArchiveEscapingAndLegacyXMP() throws {
+        let json = Data(#"{"title":"Scan","rating":3,"colorLabel":0,"filmStock":"Gold","rollName":"Trip"}"#.utf8)
+        var tags = try JSONDecoder().decode(ExportMetadata.self, from: json)
+        let legacy = PortableTIFF.xmpPacket(for: tags)
+        #expect(legacy.contains(#"<dc:description><rdf:Alt><rdf:li xml:lang="x-default">Gold · Trip</rdf:li></rdf:Alt></dc:description>"#))
+        #expect(legacy.contains("<dc:subject><rdf:Bag><rdf:li>胶片扫描</rdf:li><rdf:li>film scan</rdf:li><rdf:li>Gold</rdf:li><rdf:li>Trip</rdf:li></rdf:Bag></dc:subject>"))
+        tags.filmCamera = ""
+        tags.rollNotes = " \n"
+        #expect(PortableTIFF.xmpPacket(for: tags) == legacy)
+        tags.filmCamera = "Leica & Co"
+        tags.filmLens = "35 <mm>"
+        tags.ratedISO = 400
+        tags.rollNotes = "A \"test\"\nB & C"
+        let packet = PortableTIFF.xmpPacket(for: tags)
+        #expect(packet.contains("Gold · Leica &amp; Co · 35 &lt;mm&gt; · ISO 400 · Trip · A &quot;test&quot;\nB &amp; C"))
+        #expect(packet.contains("<rdf:li>Leica &amp; Co</rdf:li><rdf:li>35 &lt;mm&gt;</rdf:li><rdf:li>ISO 400</rdf:li></rdf:Bag>"))
+    }
+
     @Test func incrementalStateRebasesOnStructuralChanges() async throws {
         let session = try Session()
         defer { session.cleanup() }
@@ -447,16 +713,129 @@ extension BridgeTests {
         let rect = NormalizedRect(x: 0.05, y: 0.10, width: 0.30, height: 0.45)
         let crop = FrameCrop(aspect: .free, orientation: .landscape, rect: rect)
         store.mutateSelectedAsset { $0.adjustments.crop = crop }
-        try await session.send("command", ["type": "crop", "id": id, "aspect": "ratio3x2"])
+        try await session.send("command", ["type": "crop", "id": id, "action": "ratio", "aspect": "ratio3x2"])
         let changed = try #require(store.selectedAsset?.adjustments.crop)
         #expect(changed.aspect == .ratio3x2)
         #expect(changed.rect.x < 0.2)
-        try await session.send("command", ["type": "crop", "id": id])
+        try await session.send("command", ["type": "crop", "id": id, "action": "orientation"])
         let flipped = try #require(store.selectedAsset?.adjustments.crop)
         #expect(flipped.orientation != changed.orientation)
         #expect(flipped.rect.x < 0.2)
-        try await session.send("command", ["type": "crop", "id": id, "aspect": "free"])
+        try await session.send("command", ["type": "crop", "id": id, "action": "ratio", "aspect": "free"])
         #expect(store.selectedAsset?.adjustments.crop?.rect == flipped.rect)
+    }
+
+    @Test func cropGesturesFollowTheSharedGeometry() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load().uuidString
+        let store = session.bridge.store
+        store.mutateSelectedAsset {
+            $0.isConverted = true
+            $0.adjustments.crop = FrameCrop(aspect: .free, orientation: .landscape, rect: .init(x: 0.2, y: 0.2, width: 0.6, height: 0.6))
+        }
+        let before = store.selectedAsset?.adjustments
+        try await session.send("command", ["type": "crop", "id": id, "action": "open"])
+        #expect(store.spatialEditingMode == .crop)
+        func drag(_ grip: String, _ group: UUID, from: (Double, Double), to: (Double, Double), keepsShape: Bool = false) async throws {
+            try await session.send("command", ["type": "cropDrag", "id": id, "group": group.uuidString, "grip": grip,
+                "start": ["x": from.0, "y": from.1], "point": ["x": to.0, "y": to.1], "width": 600, "height": 400,
+                "keepsShape": keepsShape, "fromCenter": false])
+        }
+        // One gesture: every position counts from where it started.
+        let group = UUID()
+        try await drag("left", group, from: (126, 200), to: (140, 200))
+        try await drag("left", group, from: (126, 200), to: (186, 200))
+        var crop = try #require(store.selectedAsset?.adjustments.crop?.rect)
+        #expect(abs(crop.x - 0.3) < 1e-9 && abs(crop.x + crop.width - 0.8) < 1e-9)
+        try await session.send("command", ["type": "undo"])
+        #expect(store.selectedAsset?.adjustments == before && store.spatialEditingMode == .crop)
+        try await drag("straighten", UUID(), from: (580, 200), to: (580, 224.5))
+        #expect(abs((store.selectedAsset?.adjustments.straightenDegrees ?? 0) - 5) < 0.05)
+        try await session.send("command", ["type": "crop", "id": id, "action": "nudge", "dx": 4, "dy": 0])
+        crop = try #require(store.selectedAsset?.adjustments.crop?.rect)
+        #expect(abs(crop.x - 0.21) < 1e-9)
+        try await session.send("command", ["type": "crop", "id": id, "action": "cancel"])
+        #expect(store.selectedAsset?.adjustments.crop == before?.crop && store.spatialEditingMode == .none)
+        #expect((store.selectedAsset?.adjustments.straightenDegrees ?? 0) == 0)
+
+        // Closing the tool asks for the finished photo first, which ends the
+        // crop in the engine. Giving up still goes back to where it opened,
+        // and a second crop goes back to the first, not to the start.
+        try await session.send("command", ["type": "crop", "id": id, "action": "open"])
+        try await session.send("command", ["type": "crop", "id": id, "action": "ratio", "aspect": "square"])
+        store.finishSpatialEditing(silent: true)
+        try await session.send("command", ["type": "crop", "id": id, "action": "cancel"])
+        #expect(store.selectedAsset?.adjustments.crop == before?.crop)
+        try await session.send("command", ["type": "crop", "id": id, "action": "open"])
+        try await session.send("command", ["type": "crop", "id": id, "action": "ratio", "aspect": "square"])
+        let kept = store.selectedAsset?.adjustments.crop
+        try await session.send("command", ["type": "crop", "id": id, "action": "open"])
+        try await session.send("command", ["type": "crop", "id": id, "action": "nudge", "dx": -4, "dy": 0])
+        try await session.send("command", ["type": "crop", "id": id, "action": "cancel"])
+        #expect(kept?.aspect == .square && store.selectedAsset?.adjustments.crop == kept)
+        // Quick hands: a ratio and Escape in one breath, while a render runs.
+        store.schedulePreviewRender()
+        let hurried = ["open", "ratio", "cancel"].map { action in
+            Task { @MainActor () -> Void in
+                _ = try await session.send("command", ["type": "crop", "id": id, "action": action, "aspect": "ratio3x2"])
+            }
+        }
+        for command in hurried { try await command.value }
+        #expect(store.selectedAsset?.adjustments.crop == kept)
+        // A drag that follows a ratio at once keeps that ratio.
+        store.schedulePreviewRender()
+        let ratio = Task { @MainActor () -> Void in
+            _ = try await session.send("command", ["type": "crop", "id": id, "action": "ratio", "aspect": "ratio3x2"])
+        }
+        let grab = UUID()
+        let dragged = Task { @MainActor () -> Void in
+            try await drag("topRight", grab, from: (400, 100), to: (380, 110))
+            try await drag("topRight", grab, from: (400, 100), to: (350, 130))
+        }
+        try await ratio.value
+        try await dragged.value
+        #expect(store.selectedAsset?.adjustments.crop?.aspect == .ratio3x2 && session.bridge.cropTurn == nil)
+        store.mutateSelectedAsset { $0.adjustments.crop = kept }
+        store.finishSpatialEditing(silent: true)
+        store.cropBaseline = nil
+        // Without an open crop there is nothing to give up.
+        try await session.send("command", ["type": "crop", "id": id, "action": "cancel"])
+        #expect(store.selectedAsset?.adjustments.crop == kept)
+        await store.awaitPreview()
+    }
+
+    @Test func keysExplainThemselvesRowsMoveAndTheLayoutStays() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        #expect(store.selectedAsset?.isConverted == false)
+        for _ in 0..<2 {
+            session.messages.removeAll()
+            try await session.send("command", ["type": "explain", "action": "crop"])
+            let notice = session.messages.last { $0["event"] as? String == "studio.notice" }?["payload"] as? [String: Any]
+            #expect(((notice?["message"] as? [[String: Any]])?.first?["key"] as? String) == "studio.convertFirst")
+        }
+        let files = try (0..<5).map { index in
+            let url = session.root.appendingPathComponent("row\(index).png")
+            try Data([UInt8(index + 3)]).write(to: url)
+            return url
+        }
+        await store.importURLs(files, into: store.selectedRollID)
+        let photos = store.filteredAssets.map(\.id)
+        await store.selectAsset(photos[1])
+        try await session.send("command", ["type": "select", "row": "down", "columns": 3])
+        for _ in 0..<200 where store.selectedAssetID == photos[1] { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(store.selectedAssetID == photos[4])
+
+        #expect(session.bridge.snapshot().preferences.layout == nil)
+        let layout: [String: Any] = ["sidebar": false, "inspector": true, "sidebarWidth": 210.5, "contactWidth": 300,
+                                     "inspectorWidth": 350, "thumbnail": 160]
+        try await session.send("command", ["type": "preferences", "values": ["layout": layout]])
+        let saved = try #require(session.bridge.snapshot().preferences.layout)
+        #expect(!saved.sidebar && saved.inspector && saved.sidebarWidth == 210.5 && saved.thumbnail == 160)
+        await store.awaitPreview()
     }
 
     @Test func mixedSelectionAndWholeRollExports() async throws {
@@ -477,6 +856,59 @@ extension BridgeTests {
         #expect(session.bridge.snapshot().exportDraftIDs == nil)
         try await session.send("command", ["type": "prepareExport", "rollID": roll.uuidString])
         #expect(session.bridge.snapshot().exportDraftIDs == [id])
+    }
+
+    @Test func templatePickersAndRecommendation() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        try await session.send("command", ["type": "analyzeStrip"])
+        let deadline = ContinuousClock.now + .seconds(20)
+        while store.isAnalyzingFilmStrip && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        var draft = try #require(store.filmStripSplitDraft)
+        draft.previewPixelSize = CGSize(width: 900, height: 100)
+        draft.automaticSegmentation = .init(axis: .horizontal, frames: [], confidence: 0)
+        store.filmStripSplitDraft = draft
+        let builtIn = store.builtInFilmStripTemplates[0]
+        let state = session.bridge.snapshot()
+        #expect(state.stripLayout?.recommendedTemplateID == builtIn.id)
+        #expect(state.stripLayout?.templateID == nil)
+        let revision = try #require(state.stripRevision)
+        try await session.send("command", ["type": "editStrip", "revision": revision, "templateID": builtIn.id.uuidString])
+        #expect(session.bridge.snapshot().stripLayout?.templateID == builtIn.id)
+        let output = session.root.appendingPathComponent("exported.jnltemplate.json")
+        var choices = [String]()
+        session.platform.choosePanel = { panel in
+            let picker = panel.webPicker
+            choices.append(picker.kind)
+            if picker.kind == "saveTemplate" {
+                #expect(picker.name.hasSuffix(".jnltemplate.json"))
+                #expect(!picker.name.contains("·"))
+            }
+            return [output]
+        }
+        try await session.send("command", ["type": "template", "action": "export", "id": builtIn.id.uuidString])
+        let exported = try JSONDecoder().decode(FilmStripTemplateDocument.self, from: Data(contentsOf: output))
+        #expect(exported.templates.first?.isBuiltIn == false)
+        try await session.send("command", ["type": "template", "action": "import"])
+        #expect(choices == ["saveTemplate", "template"])
+        let imported = try #require(store.customFilmStripTemplates.first)
+        #expect(imported.id != builtIn.id && imported.name != builtIn.name)
+        let layout = try #require(session.bridge.snapshot().stripLayout)
+        #expect(layout.recommendedTemplateID == imported.id)
+        #expect(layout.templateID == builtIn.id)
+        let bad = session.root.appendingPathComponent("broken.json")
+        try Data("invalid".utf8).write(to: bad)
+        try await session.send("command", ["type": "template", "action": "import", "paths": [output.path, bad.path]])
+        #expect(store.customFilmStripTemplates == [imported])
+        #expect(store.alert?.parts.first?.key == "studio.importTemplateError")
+        #expect(store.alert?.parts.first?.arguments == [bad.lastPathComponent])
+        let invalid = try await session.send("command", ["type": "template", "action": "export", "id": UUID().uuidString])
+        #expect(invalid?["ok"] as? Bool == false)
+        #expect(choices.count == 2)
     }
 
     @Test func transactionalImports() async throws {
@@ -537,6 +969,58 @@ extension BridgeTests {
 }
 
 extension BridgeTests {
+    @Test func automaticBatchSplitPublishesIndependentFrames() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        try await session.send("state")
+        let store = session.bridge.store
+        let assets = try [4, 6].map { count in
+            let url = session.root.appendingPathComponent("strip-\(count).png")
+            try Data([1]).write(to: url)
+            return FilmAsset(url: url)
+        }
+        store.rolls = [FilmRoll(name: "Strips", assets: assets)]
+        await store.selectSection(.allPhotos)
+        await store.selectAsset(assets[0].id)
+        store.selectAllVisible()
+        try await session.send("command", ["type": "analyzeStrip"])
+        let deadline = ContinuousClock.now + .seconds(30)
+        while store.isAnalyzingFilmStrip && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let preview = session.bridge.snapshot()
+        let revision = try #require(preview.stripRevision)
+        #expect(preview.stripLayout?.batchPerStrip == false)
+        #expect(preview.stripLayout?.frames.count == 4)
+        for enabled in [true, false, true] {
+            try await session.send("command", ["type": "editStrip", "revision": revision, "batchPerStrip": enabled])
+            #expect(session.bridge.snapshot().stripLayout?.batchPerStrip == enabled)
+        }
+        session.messages.removeAll()
+        let response = try await session.send("command", ["type": "split", "revision": revision])
+        try #require(response?["ok"] as? Bool == true)
+        func notices() -> [String] {
+            session.messages.compactMap { message in
+                guard message["event"] as? String == "studio.notice",
+                      let payload = message["payload"] as? [String: Any],
+                      let phrases = payload["message"] as? [[String: Any]] else { return nil }
+                return phrases.last?["key"] as? String
+            }
+        }
+        #expect(notices().contains("studio.batchAutoProgress"))
+        while !notices().contains("studio.batchAutoDone") && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(notices().contains("studio.batchAutoDone"))
+        let payload = try #require(session.messages.last { $0["event"] as? String == "studio.state" }?["payload"])
+        let result = try JSONDecoder().decode(StudioState.self, from: JSONSerialization.data(withJSONObject: payload))
+        #expect(result.stripLayout == nil && result.selectedAssetIDs.count == 10)
+        #expect(!store.isAnalyzingFilmStrip)
+        for (asset, count) in zip(assets, [4, 6]) {
+            #expect(result.rolls[0].assets.filter { $0.sourceAssetID == asset.id }.count == count)
+        }
+    }
+
     @Test(arguments: [0, 1, 2])
     func sensorTemplateOnLegacyBatch(primary: Int) async throws {
         let session = try Session()
@@ -558,8 +1042,14 @@ extension BridgeTests {
         await store.selectSection(.allPhotos)
         await store.selectAsset(assets[primary].id)
         store.selectAllVisible()
-        try await session.send("command", ["type": "analyzeStrip"])
-        for _ in 0..<200 where store.filmStripSplitDraft == nil { try await Task.sleep(for: .milliseconds(10)) }
+        let response = try await session.send("command", ["type": "analyzeStrip"])
+        try #require(response?["ok"] as? Bool == true)
+        // The three cases run real strip analysis concurrently in debug builds.
+        let deadline = ContinuousClock.now + .seconds(20)
+        while store.isAnalyzingFilmStrip && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(!store.isAnalyzingFilmStrip, "Film strip analysis timed out")
         let state = session.bridge.snapshot()
         let revision = try #require(state.stripRevision)
         let draft = try #require(store.filmStripSplitDraft)

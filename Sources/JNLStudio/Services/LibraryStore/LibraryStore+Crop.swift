@@ -54,8 +54,9 @@ package extension LibraryStore {
         invalidateDensityReferenceSampling()
         isEditingFilmAperture = false
         selectedLocalAdjustmentID = nil
+        cropBaseline = selectedAsset.map(CropBaseline.init)
         spatialEditingMode = .crop
-        statusNotice = StudioMessage("studio.crop", "拖动四角或四边调整，拖动框内移动；⏎ 完成，X 切换横竖")
+        statusNotice = StudioMessage("studio.crop", "拖动四角或四边调整，框内移动，框外旋转拉直；⏎ 完成，Esc 放弃，X 切换横竖")
     }
 
     func toggleCropEditing() {
@@ -84,8 +85,10 @@ package extension LibraryStore {
                 frameAspect: frameAspect
             )
         }
+        let baseline = spatialEditingMode == .crop ? cropBaseline : selectedAsset.map(CropBaseline.init)
         applyCrop(updated, actionName: "裁剪比例")
         if spatialEditingMode != .crop { beginCropEditing() }
+        cropBaseline = baseline
     }
 
     func toggleCropOrientation() {
@@ -126,10 +129,37 @@ package extension LibraryStore {
     }
 }
 
+/// What a drag on the crop overlay changes, decided where it starts.
+package enum CropDragTarget: Equatable, Sendable {
+    case handle(CropHandle)
+    /// Inside the crop: it moves over the picture.
+    case move
+    /// Outside the crop: the picture turns under it.
+    case straighten
+}
+
 package struct CropDrag {
     let crop: FrameCrop
-    let handle: CropHandle?
-    let inside: Bool
+    package let target: CropDragTarget
+    let start: CGPoint
+    let degrees: Double
+}
+
+/// The crop as it was when the tool was opened, for Escape.
+package struct CropBaseline {
+    let assetID: UUID
+    let crop: FrameCrop?
+    let straightenDegrees: Double?
+    let quarterTurns: Int
+    let flipped: Bool
+
+    init(_ asset: FilmAsset) {
+        assetID = asset.id
+        crop = asset.adjustments.crop
+        straightenDegrees = asset.adjustments.straightenDegrees
+        quarterTurns = asset.adjustments.rotationQuarterTurns ?? 0
+        flipped = asset.adjustments.isHorizontallyFlipped == true
+    }
 }
 
 package extension LibraryStore {
@@ -148,6 +178,15 @@ package extension LibraryStore {
         let width = Int((Double(frame.width) * rect.width).rounded())
         let height = Int((Double(frame.height) * rect.height).rounded())
         return "\(crop.aspect.title) · \(width) × \(height)"
+    }
+
+    /// The part of the crop overlay under a point; `rect` is the crop on the
+    /// same canvas.
+    func cropDragTarget(at point: CGPoint, rect: CGRect) -> CropDragTarget {
+        if let handle = cropHandle(at: point, rect: rect) { return .handle(handle) }
+        let inside = point.x >= rect.studioMinX && point.x < rect.studioMaxX
+            && point.y >= rect.studioMinY && point.y < rect.studioMaxY
+        return inside ? .move : .straighten
     }
 
     func cropHandle(at point: CGPoint, rect: CGRect) -> CropHandle? {
@@ -178,29 +217,76 @@ package extension LibraryStore {
         return nil
     }
 
-    func cropDrag(at point: CGPoint, rect: CGRect) -> CropDrag {
-        let inside = point.x >= rect.studioMinX && point.x < rect.studioMaxX
-            && point.y >= rect.studioMinY && point.y < rect.studioMaxY
-        return CropDrag(crop: currentCrop, handle: cropHandle(at: point, rect: rect), inside: inside)
+    func cropDrag(_ target: CropDragTarget, from start: CGPoint) -> CropDrag {
+        CropDrag(crop: currentCrop, target: target, start: start,
+                 degrees: selectedAsset?.adjustments.resolvedStraightenDegrees ?? 0)
     }
 
-    func dragCrop(_ origin: CropDrag, translation: CGSize, canvas: CGSize) {
+    /// The side that was grabbed keeps its distance to the pointer. A locked
+    /// ratio always holds; `keepsShape` (Shift) holds a free crop's own, and
+    /// `fromCenter` (Option / Alt) moves the opposite side as well.
+    func dragCrop(_ origin: CropDrag, to location: CGPoint, canvas: CGSize,
+                  keepsShape: Bool = false, fromCenter: Bool = false) {
+        guard spatialEditingMode == .crop else { return }
         let start = origin.crop
         let width = max(canvas.width, 1)
         let height = max(canvas.height, 1)
-        if let handle = origin.handle {
+        let dx = Double((location.x - origin.start.x) / width)
+        let dy = Double((location.y - origin.start.y) / height)
+        switch origin.target {
+        case .handle(let handle):
             let unit = handle.unitPosition
-            let origin = start.rect
             let point = NormalizedPoint(
-                x: origin.x + origin.width * unit.x + Double(translation.width / width),
-                y: origin.y + origin.height * unit.y + Double(translation.height / height)
+                x: start.rect.x + start.rect.width * unit.x + dx,
+                y: start.rect.y + start.rect.height * unit.y + dy
             )
-            setCrop(start.resizing(from: origin, handle: handle, to: point, frameAspect: cropFrameAspect))
-        } else if origin.inside {
-            setCrop(start.moved(
-                dx: Double(translation.width / width),
-                dy: Double(translation.height / height)
-            ))
+            setCrop(start.resizing(from: start.rect, handle: handle, to: point, frameAspect: cropFrameAspect,
+                                   keepsShape: keepsShape, fromCenter: fromCenter))
+        case .move:
+            setCrop(start.moved(dx: dx, dy: dy))
+        case .straighten:
+            // The picture turns with the hand, around the middle of the crop.
+            let centerX = Double(width) * (start.rect.x + start.rect.width / 2)
+            let centerY = Double(height) * (start.rect.y + start.rect.height / 2)
+            func angle(_ point: CGPoint) -> Double {
+                atan2(Double(point.y) - centerY, Double(point.x) - centerX) * 180 / .pi
+            }
+            let turn = (angle(location) - angle(origin.start)).remainder(dividingBy: 360)
+            setStraighten(origin.degrees + turn)
         }
+    }
+
+    /// Arrow keys, in steps of a four-hundredth of the picture.
+    func nudgeCrop(dx: Int, dy: Int) {
+        setCrop(currentCrop.moved(dx: Double(dx) / 400, dy: Double(dy) / 400))
+    }
+
+    /// Escape: the crop and the angle return to where they were when the tool
+    /// was opened. One undo step brings the discarded ones back.
+    func cancelCropEditing() {
+        // The web may already show the finished photo when this arrives; the
+        // crop it started from still counts.
+        let baseline = cropBaseline
+        cropBaseline = nil
+        guard let baseline, let adjustments = selectedAsset?.adjustments, baseline.assetID == selectedAssetID,
+              adjustments.crop != baseline.crop || adjustments.straightenDegrees != baseline.straightenDegrees,
+              registerUndo("放弃裁剪")
+        else {
+            if spatialEditingMode == .crop { finishSpatialEditing() }
+            return
+        }
+        let turns = adjustments.rotationQuarterTurns ?? 0, flipped = adjustments.isHorizontallyFlipped == true
+        mutateSelectedAsset { asset in
+            asset.adjustments.crop = baseline.crop?.reoriented(
+                fromQuarterTurns: baseline.quarterTurns, flipped: baseline.flipped,
+                toQuarterTurns: turns, flipped: flipped
+            )
+            asset.adjustments.straightenDegrees = baseline.straightenDegrees
+        }
+        if spatialEditingMode == .crop { finishSpatialEditing(silent: true) }
+        syncActiveDevelopmentPreset()
+        schedulePreviewRender()
+        saveLibrary()
+        statusNotice = StudioMessage("studio.cancelledCrop", "已放弃这次裁剪，撤销可找回")
     }
 }

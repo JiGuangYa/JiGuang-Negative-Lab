@@ -43,6 +43,58 @@ test('open a scan at launch, move it offline, relink it and undo the relink', as
   expect(asset().url).toContain('/exports/01-negative.bmp')
 })
 
+test('film shooting archive survives a real restart and exports XMP and filename tokens', async () => {
+  const root = sandbox()
+  const notes = 'Night "walk"\n桥 & river'
+  const fields = { filmCamera: 'Leica / M6', filmLens: 'Summicron 35mm f/2', ratedISO: 400, rollNotes: notes }
+  await run(root, [[negative(root)]], async (page) => {
+    await convert(page)
+    await tab(page, 'info')
+    const archive = feature(page, 'inspector.info.roll-archive')
+    for (const [name, value] of Object.entries(fields)) {
+      const input = archive.locator('[name=' + name + ']')
+      await input.fill(String(value))
+      await input.press('Enter')
+    }
+    await expect(archive.locator('textarea')).toHaveValue(notes)
+    await page.keyboard.press('Control+z')
+    await expect(archive.locator('textarea')).toHaveValue('')
+    await page.keyboard.press('Control+Shift+z')
+    await expect(archive.locator('textarea')).toHaveValue(notes)
+  })
+  expect(JSON.parse(readFileSync(join(root, 'library.json'), 'utf8'))[0]).toMatchObject(fields)
+  await run(root, [], async (page) => {
+    await tab(page, 'info')
+    const archive = feature(page, 'inspector.info.roll-archive')
+    for (const [name, value] of Object.entries(fields)) {
+      await expect(archive.locator('[name=' + name + ']')).toHaveValue(String(value))
+    }
+    const search = feature(page, 'workspace.search')
+    for (const query of ['leica', 'summicron', 'ISO 400', '400', 'river']) {
+      await search.fill('not in this roll')
+      await expect(archive).toHaveCount(0)
+      await search.fill(query)
+      await expect(archive.locator('[name=filmCamera]')).toHaveValue(fields.filmCamera)
+      await expect(search).toHaveValue(query)
+    }
+    await search.fill('')
+    await search.blur()
+    await page.keyboard.press('Control+Shift+e')
+    await click(page, 'export.archive')
+    for (const token of ['camera', 'iso']) {
+      await feature(page, 'export.tokens').locator('[data-tip="{' + token + '}"]').click()
+    }
+    await expect(feature(page, 'export.example')).toContainText('Leica M6-ISO400-JNL.tif')
+    await click(page, 'export.folder')
+    await click(page, 'export.enqueue')
+    await expect(feature(page, 'queue.reveal')).toBeVisible({ timeout: 30000 })
+    const xmp = readFileSync(join(root, 'exports', 'Leica M6-ISO400-JNL.tif')).toString('utf8')
+    expect(xmp).toContain('<rdf:li>Leica / M6</rdf:li><rdf:li>Summicron 35mm f/2</rdf:li><rdf:li>ISO 400</rdf:li>')
+    expect(xmp).toContain('Night &quot;walk&quot;\n桥 &amp; river')
+    await page.keyboard.press('Escape')
+  })
+})
+
 test('real negatives, spatial edits, history, presets, export, virtual frames and recovery', async () => {
   const root = sandbox()
   const library = join(root, 'library.json')
@@ -90,9 +142,21 @@ test('real negatives, spatial edits, history, presets, export, virtual frames an
     await expect(feature(page, 'inspector.frame.straighten').locator('input[type=number]')).toHaveValue(
       '-3.6',
     )
+    // A crop can be given up as a whole, whatever was changed in it.
     await page.keyboard.press('r')
+    await feature(page, 'inspector.frame.ratio').selectOption('square')
+    await click(page, 'canvas.cancel')
+    await expect(feature(page, 'canvas.crop')).toHaveCount(0)
+    await tab(page, 'local')
+    await click(page, 'heal.brush')
+    await preview(page).hover()
+    await expect(feature(page, 'heal.ring')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await tab(page, 'frame')
+    await page.keyboard.press('r')
+    await expect(feature(page, 'inspector.frame.ratio')).not.toHaveValue('square')
     await feature(page, 'inspector.frame.ratio').selectOption('ratio3x2')
-    await drag(page, page.locator('[data-edge=rt]'), -55, 46)
+    await drag(page, page.locator('[data-edge=topRight]'), -55, 46)
     await page.keyboard.press('Enter')
     await expect(feature(page, 'canvas.crop')).toHaveCount(0)
     for (const style of ['archive', 'share']) {
@@ -106,6 +170,8 @@ test('real negatives, spatial edits, history, presets, export, virtual frames an
       await click(page, 'queue.clear')
       await expect(feature(page, 'queue.empty')).toBeVisible()
       await page.keyboard.press('Escape')
+      // The files are one click away also after the list was cleared.
+      await expect(feature(page, 'export.notice')).toBeVisible()
     }
     await tab(page, 'frame')
     await click(page, 'inspector.frame.split')
@@ -276,6 +342,62 @@ test('roll actions, culling, sampling, flat field, LUT and batch development', a
   expect(edits.neutralWhiteBalance.point.x).toBeCloseTo(0.5)
   expect(edits.colorLookID).toBeTruthy()
   expect(roll.assets[1].adjustments.colorLookID).toBe(edits.colorLookID)
+})
+
+test('recommend, export and reimport a strip layout through the native pickers', async () => {
+  const root = sandbox()
+  const file = negative(root, 1800, 200)
+  await run(root, [[file]], async (page) => {
+    await convert(page)
+    await tab(page, 'frame')
+    await click(page, 'inspector.frame.split')
+    await expect(feature(page, 'split.export-template')).toBeDisabled()
+    await click(page, 'split.recommend-template')
+    await expect(feature(page, 'split.count')).toHaveValue('6')
+    await expect(feature(page, 'split.recommend-template')).toHaveCount(0)
+    await click(page, 'split.export-template')
+    const portable = join(root, 'portable.jnltemplate.json')
+    await expect.poll(() => readdirSync(root)).toContain('portable.jnltemplate.json')
+    const doc = JSON.parse(readFileSync(portable, 'utf8'))
+    expect(doc.templates[0].isBuiltIn).toBe(false)
+    doc.templates[0].name = 'Rig 01'
+    writeFileSync(portable, JSON.stringify(doc))
+    await click(page, 'split.import-templates')
+    await expect(feature(page, 'split.templates')).toContainText('Rig 01')
+    await click(page, 'split.recommend-template')
+    await expect(feature(page, 'split.delete')).toBeEnabled()
+    await page.keyboard.press('Escape')
+  })
+})
+
+test('auto per strip detects different frame counts in one undoable batch', async () => {
+  const root = sandbox()
+  const second = join(root, '02-negative.bmp')
+  renameSync(negative(root, 960, 112, 6), second)
+  const first = negative(root, 640, 112, 4)
+  await run(root, [[first, second]], async (page) => {
+    await convert(page)
+    await page.keyboard.press('Shift+ArrowRight')
+    await tab(page, 'frame')
+    await click(page, 'inspector.frame.split')
+    const mode = feature(page, 'split.batch-auto')
+    await expect(mode).toHaveValue('sharedLayout')
+    await mode.selectOption('automaticPerStrip')
+    await expect(feature(page, 'split.create')).toHaveText(/Auto-split 2 strips|逐条自动分割 2 张/)
+    await expect(page.getByText(/Each strip is analyzed separately|每张长条单独识别画格/)).toBeInViewport()
+    await click(page, 'split.create')
+    const total = feature(feature(page, 'library.all'), 'library.counts')
+    await expect(total).toHaveText('12')
+    await page.keyboard.press('Control+z')
+    await expect(total).toHaveText('2')
+    await page.keyboard.press('Control+Shift+z')
+    await expect(total).toHaveText('12')
+  })
+  const [roll] = JSON.parse(readFileSync(join(root, 'library.json'), 'utf8'))
+  for (const [filename, count] of [['01-negative.bmp', 4], ['02-negative.bmp', 6]] as const) {
+    const source = roll.assets.find((a: { filename: string }) => a.filename === filename)
+    expect(roll.assets.filter((a: { sourceAssetID?: string }) => a.sourceAssetID === source.id)).toHaveLength(count)
+  }
 })
 
 test('batch split, replace and undo', async () => {

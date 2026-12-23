@@ -7,6 +7,7 @@ package enum StudioCommand: Hashable, Sendable {
     case importPhotos
     case exportSelection
     case exportQueue
+    case contactSheet
     case recoverLibrary
     case copy
     case paste
@@ -16,12 +17,17 @@ package enum StudioCommand: Hashable, Sendable {
     case actualPixels
     case previous
     case next
+    /// One row of the contact sheet up or down.
+    case previousRow
+    case nextRow
     case selectAll
     case deselect
+    case search
     case rate(Int)
     case label(FilmColorLabel)
     case favorite
     case split
+    case virtualCopy
     case reveal
     case restore
     case emptyTrash
@@ -35,6 +41,8 @@ package enum StudioCommand: Hashable, Sendable {
     case finishEditing
     case savePreset
     case importPresets
+    case shareRecipe
+    case importRecipe
     case exportPreset
     case renamePreset
     case deletePreset
@@ -57,15 +65,36 @@ package enum StudioCommand: Hashable, Sendable {
     case revealLibrary
     case histogram
     case overlay
+    case clipping
+    case consistency
+    case lightbox
+    case slideshow
+    case lightboxBackdrop
+    case lightboxDetails
+    case loupeScale
+    case compareWipe
+    case compareSideBySide
+    case saveSnapshot
+    case applySnapshot(UUID)
+    case compareSnapshot(UUID)
+    case updateSnapshot(UUID)
+    case renameSnapshot(UUID)
+    case deleteSnapshot(UUID)
     case applyPreset(UUID)
     case chooseStock(String?)
     case applyLook(UUID?)
     case applyTemplate(UUID)
+    case importTemplates
+    case exportTemplate(UUID)
     case deleteTemplate(UUID)
     case first
     case last
     case zoom
     case cropOrientation
+    /// Puts the crop back to where it was when the tool was opened.
+    case cancelCrop
+    /// Moves the crop by small steps.
+    case nudgeCrop(dx: Int, dy: Int)
     case brushSmaller
     case brushLarger
     case removeSpot
@@ -90,6 +119,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .importPhotos: "importPhotos"
         case .exportSelection: "exportSelection"
         case .exportQueue: "exportQueue"
+        case .contactSheet: "contactSheet"
         case .recoverLibrary: "recoverLibrary"
         case .copy: "copy"
         case .paste: "paste"
@@ -99,12 +129,16 @@ package enum StudioCommand: Hashable, Sendable {
         case .actualPixels: "actualPixels"
         case .previous: "previous"
         case .next: "next"
+        case .previousRow: "previousRow"
+        case .nextRow: "nextRow"
         case .selectAll: "selectAll"
         case .deselect: "deselect"
+        case .search: "search"
         case .rate: "rate"
         case .label: "label"
         case .favorite: "favorite"
         case .split: "split"
+        case .virtualCopy: "virtualCopy"
         case .reveal: "reveal"
         case .restore: "restore"
         case .emptyTrash: "emptyTrash"
@@ -118,6 +152,8 @@ package enum StudioCommand: Hashable, Sendable {
         case .finishEditing: "finishEditing"
         case .savePreset: "savePreset"
         case .importPresets: "importPresets"
+        case .shareRecipe: "shareRecipe"
+        case .importRecipe: "importRecipe"
         case .exportPreset: "exportPreset"
         case .renamePreset: "renamePreset"
         case .deletePreset: "deletePreset"
@@ -140,15 +176,34 @@ package enum StudioCommand: Hashable, Sendable {
         case .revealLibrary: "revealLibrary"
         case .histogram: "histogram"
         case .overlay: "overlay"
+        case .clipping: "clipping"
+        case .consistency: "consistency"
+        case .lightbox: "lightbox"
+        case .slideshow: "slideshow"
+        case .lightboxBackdrop: "lightboxBackdrop"
+        case .lightboxDetails: "lightboxDetails"
+        case .loupeScale: "loupeScale"
+        case .compareWipe: "compareWipe"
+        case .compareSideBySide: "compareSideBySide"
+        case .saveSnapshot: "saveSnapshot"
+        case .applySnapshot: "applySnapshot"
+        case .compareSnapshot: "compareSnapshot"
+        case .updateSnapshot: "updateSnapshot"
+        case .renameSnapshot: "renameSnapshot"
+        case .deleteSnapshot: "deleteSnapshot"
         case .applyPreset: "applyPreset"
         case .chooseStock: "chooseStock"
         case .applyLook: "applyLook"
         case .applyTemplate: "applyTemplate"
+        case .importTemplates: "importTemplates"
+        case .exportTemplate: "exportTemplate"
         case .deleteTemplate: "deleteTemplate"
         case .first: "first"
         case .last: "last"
         case .zoom: "zoom"
         case .cropOrientation: "cropOrientation"
+        case .cancelCrop: "cancelCrop"
+        case .nudgeCrop: "nudgeCrop"
         case .brushSmaller: "brushSmaller"
         case .brushLarger: "brushLarger"
         case .removeSpot: "removeSpot"
@@ -176,8 +231,12 @@ package enum StudioCommand: Hashable, Sendable {
         case .rate(let rating): action + "." + String(rating)
         case .label(let label): action + "." + String(label.rawValue)
         case .cropRatio(let preset): action + "." + preset.rawValue
+        case .nudgeCrop(let dx, let dy): "\(action).\(dx).\(dy)"
         case .rawPolicy(let policy): action + "." + policy.rawValue
-        case .applyPreset(let id), .applyTemplate(let id), .deleteTemplate(let id): action + "." + id.uuidString
+        case .applyPreset(let id), .applyTemplate(let id), .exportTemplate(let id), .deleteTemplate(let id),
+             .applySnapshot(let id), .compareSnapshot(let id), .updateSnapshot(let id), .renameSnapshot(let id),
+             .deleteSnapshot(let id):
+            action + "." + id.uuidString
         case .chooseStock(let id): action + "." + (id ?? "none")
         case .applyLook(let id): action + "." + (id?.uuidString ?? "none")
         default: action
@@ -192,37 +251,65 @@ package enum StudioCommand: Hashable, Sendable {
 }
 
 package extension LibraryStore {
+    nonisolated static let cropNudges: [StudioCommand] = [1, 10].flatMap { step -> [StudioCommand] in
+        [.nudgeCrop(dx: -step, dy: 0), .nudgeCrop(dx: step, dy: 0), .nudgeCrop(dx: 0, dy: -step), .nudgeCrop(dx: 0, dy: step)]
+    }
+
     /// Dynamic menus are expanded from the library's live catalogue.
     var commands: [StudioCommand] {
         var result: [StudioCommand] = [
-            .importPhotos, .exportSelection, .exportQueue, .recoverLibrary, .copy, .paste,
-            .selectivePaste, .inspector, .filmstrip, .actualPixels, .previous, .next,
-            .selectAll, .deselect, .favorite, .split, .reveal, .restore,
+            .importPhotos, .exportSelection, .exportQueue, .contactSheet, .recoverLibrary, .copy, .paste,
+            .selectivePaste, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
+            .selectAll, .deselect, .search, .favorite, .split, .virtualCopy, .reveal, .restore,
             .emptyTrash, .trash, .convert, .reset, .neutralBalance, .addMask,
-            .heal, .detectDust, .finishEditing, .savePreset, .importPresets, .exportPreset,
+            .heal, .detectDust, .finishEditing, .savePreset, .importPresets, .exportPreset, .shareRecipe, .importRecipe,
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
             .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .level,
             .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .revealLibrary,
-            .histogram, .overlay, .first, .last, .zoom, .cropOrientation,
+            .histogram, .overlay, .clipping, .consistency, .lightbox, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
+            .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation, .cancelCrop,
             .brushSmaller, .brushLarger, .removeSpot, .relinkPhoto, .importRoll, .convertRoll,
             .exportRoll, .renameRoll, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
-            .undo, .redo, .sidebar, .settings, .checkUpdates,
+            .undo, .redo, .sidebar, .settings, .checkUpdates, .importTemplates,
         ]
         result += StudioOptions.ratings.map(StudioCommand.rate)
         result += StudioOptions.colorLabels.map(StudioCommand.label)
         result += StudioOptions.cropRatios.map(StudioCommand.cropRatio)
+        result += Self.cropNudges
         result += StudioOptions.orientationPolicies.map(StudioCommand.rawPolicy)
         result += allDevelopmentPresets.map { .applyPreset($0.id) }
         result += [.chooseStock(nil), .applyLook(nil)]
         result += filmStockProfiles.map { .chooseStock($0.id) }
         result += customColorLooks.map { .applyLook($0.id) }
         result += allFilmStripTemplates.map { .applyTemplate($0.id) }
+        result += allFilmStripTemplates.map { .exportTemplate($0.id) }
         result += customFilmStripTemplates.map { .deleteTemplate($0.id) }
+        for snapshot in selectedSnapshots {
+            result += [.applySnapshot(snapshot.id), .compareSnapshot(snapshot.id), .updateSnapshot(snapshot.id),
+                       .renameSnapshot(snapshot.id), .deleteSnapshot(snapshot.id)]
+        }
         return result
     }
 
     private var canMark: Bool {
         selectedAsset != nil && selectedSection != .trash
+    }
+
+    /// Why a key does nothing right now, for the tools a photographer reaches
+    /// for by key. Nil when silence is the natural answer.
+    func refusal(of command: StudioCommand) -> StudioMessage? {
+        switch command {
+        case .crop, .heal, .compare, .compareWipe, .compareSideBySide, .zoom, .rate, .label, .favorite: break
+        default: return nil
+        }
+        if selectedAsset == nil { return StudioMessage("studio.selectFirst", "先选择一张照片") }
+        if isBatchRunning { return StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") }
+        if selectedSection == .trash { return StudioMessage("studio.restoreFirst", "先把这张照片恢复到图库") }
+        if selectedAsset.map(isSourceMissing) == true { return StudioMessage("studio.relinkFirst", "原片已离线，先重新定位原片") }
+        if previewImage == nil || !previewShowsSelectedPhoto { return StudioMessage("studio.previewLoading", "照片还在载入，请稍候") }
+        if isShowingOriginal { return StudioMessage("studio.leaveOriginal", "正在查看原片，按 \\ 返回后再试") }
+        if selectedAsset?.isConverted == false { return StudioMessage("studio.convertFirst", "先为这张底片去色罩") }
+        return nil
     }
 
     private var pasteTitle: String {
@@ -252,6 +339,7 @@ package extension LibraryStore {
         case .importPhotos: "导入胶片…"
         case .exportSelection: selectedAssetCount > 1 ? "导出所选 \(selectedAssetCount) 张…" : "导出当前照片…"
         case .exportQueue: "显示导出队列"
+        case .contactSheet: L10n.catalogueTitle("command.contactSheet", fallback: "导出接触印样…")
         case .recoverLibrary: "恢复图库…"
         case .copy: "拷贝显影设置"
         case .paste: pasteTitle
@@ -261,11 +349,15 @@ package extension LibraryStore {
         case .actualPixels: "实际像素（100%）"
         case .previous: "上一张"
         case .next: "下一张"
+        case .previousRow: L10n.catalogueTitle("command.previousRow", fallback: "上一行")
+        case .nextRow: L10n.catalogueTitle("command.nextRow", fallback: "下一行")
         case .selectAll: "全选可见照片"
         case .deselect: "取消选择"
+        case .search: L10n.catalogueTitle("command.search", fallback: "搜索照片")
         case .rate(let value): value == 0 ? "无评分（0）" : String(repeating: "★", count: min(5, max(0, value))) + "（\(value)）"
         case .label(let label): label.keyboardDigit.map { "\(label.title)（\(String($0))）" } ?? label.title
         case .favorite: selectionIsFavorite ? "取消收藏" : "收藏"
+        case .virtualCopy: L10n.catalogueTitle("command.virtualCopy", fallback: "创建虚拟副本")
         case .split: filmStripSplitCandidates.count > 1 ? "批量分割所选长条…" : "分割长条底片…"
         case .reveal: "在访达中显示原片"
         case .restore: "恢复所选照片"
@@ -277,9 +369,11 @@ package extension LibraryStore {
         case .addMask: "添加径向蒙版"
         case .heal: spatialEditingMode == .healSpots ? "完成除尘" : "除尘画笔"
         case .detectDust: metadata.mayHaveInfraredChannel ? "红外除尘" : "自动检测灰尘"
-        case .finishEditing: "完成局部编辑"
+        case .finishEditing: isSpatialEditing ? "完成局部编辑" : L10n.catalogueTitle("compare.end", fallback: "结束对比")
         case .savePreset: "存储当前显影预设…"
         case .importPresets: "导入显影预设…"
+        case .shareRecipe: L10n.catalogueTitle("command.shareRecipe", fallback: "分享配方卡…")
+        case .importRecipe: L10n.catalogueTitle("command.importRecipe", fallback: "导入配方…")
         case .exportPreset: "导出当前显影预设…"
         case .renamePreset: "重命名当前自定义预设…"
         case .deletePreset: "删除当前自定义预设…"
@@ -302,15 +396,38 @@ package extension LibraryStore {
         case .revealLibrary: "打开图库文件夹"
         case .histogram: "显示直方图"
         case .overlay: "显示画幅边界"
+        case .clipping: L10n.catalogueTitle("command.clipping", fallback: "溢出警告")
+        case .consistency: L10n.catalogueTitle("command.consistency", fallback: "整卷一致性")
+        case .lightbox: lightbox == nil
+            ? L10n.catalogueTitle("command.lightbox", fallback: "灯箱看片")
+            : L10n.catalogueTitle("windows.lightbox.close", fallback: "退出灯箱")
+        case .slideshow: lightbox?.isPlaying == true
+            ? L10n.catalogueTitle("windows.lightbox.pause", fallback: "暂停放映")
+            : L10n.catalogueTitle("command.slideshow", fallback: "幻灯片放映")
+        case .lightboxBackdrop: L10n.catalogueTitle("command.lightboxBackdrop", fallback: "切换灯箱底色")
+        case .lightboxDetails: L10n.catalogueTitle("command.lightboxDetails", fallback: "显示照片信息")
+        case .loupeScale: L10n.catalogueTitle("command.loupeScale", fallback: "切换放大镜倍率")
+        case .compareWipe: L10n.catalogueTitle("command.compareWipe", fallback: "拉帘对比")
+        case .compareSideBySide: L10n.catalogueTitle("command.compareSideBySide", fallback: "并排对比")
+        case .saveSnapshot: L10n.catalogueTitle("command.saveSnapshot", fallback: "存储显影快照…")
+        case .applySnapshot(let id): selectedSnapshots.first { $0.id == id }?.name ?? ""
+        case .compareSnapshot: L10n.catalogueTitle("command.compareSnapshot", fallback: "与当前显影对比")
+        case .updateSnapshot: L10n.catalogueTitle("command.updateSnapshot", fallback: "更新为当前显影")
+        case .renameSnapshot: L10n.catalogueTitle("command.renameSnapshot", fallback: "重命名快照…")
+        case .deleteSnapshot: L10n.catalogueTitle("command.deleteSnapshot", fallback: "删除快照")
         case .chooseStock(let id): filmStockProfiles.first { $0.id == id }?.name ?? "未指定"
         case .applyLook(let id): customColorLooks.first { $0.id == id }?.name ?? "无 LUT"
         case .applyTemplate(let id): builtInFilmStripTemplates.first { $0.id == id }?.name ?? "应用模板"
+        case .importTemplates: "导入分帧模板…"
+        case .exportTemplate: "导出分帧模板…"
         case .deleteTemplate: "删除模板…"
         case .applyPreset(let id): allDevelopmentPresets.first { $0.id == id }?.name ?? "应用显影预设"
         case .first: "第一张"
         case .last: "最后一张"
-        case .zoom: "适合窗口 / 2× 放大"
+        case .zoom: L10n.catalogueTitle("command.zoom", fallback: "适合窗口 / 实际像素")
         case .cropOrientation: "切换横竖"
+        case .cancelCrop: L10n.catalogueTitle("command.cancelCrop", fallback: "放弃这次裁剪")
+        case .nudgeCrop: L10n.catalogueTitle("command.nudgeCrop", fallback: "微移裁剪框")
         case .brushSmaller: "缩小画笔"
         case .brushLarger: "放大画笔"
         case .removeSpot: "删除所选除尘点"
@@ -346,7 +463,8 @@ package extension LibraryStore {
             case .rate(let value): return StudioOptions.ratings.contains(value)
             case .label, .favorite, .copy, .trash: return true
             case .relinkPhoto: return isSourceMissing(asset)
-            case .split: return !asset.isVirtualFrame && !isSourceMissing(asset)
+            case .split: return !isBatchRunning && !isAnalyzingFilmStrip && !asset.isVirtualFrame && !isSourceMissing(asset)
+            case .virtualCopy: return !isBatchRunning
             case .reveal, .exportSelection: return !isSourceMissing(asset)
             default: return false
             }
@@ -355,6 +473,10 @@ package extension LibraryStore {
         case .importPhotos: !isBatchRunning
         case .exportSelection: canExportSelection && !isBatchRunning
         case .exportQueue: true
+        case .contactSheet:
+            if case .roll = source {
+                !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil } == true
+            } else { canMakeContactSheet }
         case .recoverLibrary: canRecoverLibrary
         case .copy: canCopyAdjustments
         case .paste: canPasteAdjustments
@@ -364,12 +486,15 @@ package extension LibraryStore {
         case .actualPixels: hasLayout && canRequestDetail && previewShowsSelectedPhoto
         case .previous: source == .keyboard || hasPreviousAsset
         case .next: source == .keyboard || hasNextAsset
+        case .previousRow, .nextRow: source == .keyboard || !filteredAssets.isEmpty
         case .selectAll: !filteredAssets.isEmpty
         case .deselect: selectedAssetCount > 0
+        case .search: !rolls.isEmpty
         case .rate(let value): canMark && StudioOptions.ratings.contains(value)
         case .label: canMark
         case .favorite: canMark
         case .split: canSplitSelectedFilmStrip
+        case .virtualCopy: canCreateVirtualCopies
         case .reveal: selectedAsset != nil
         case .restore: selectedSection == .trash && selectedAssetCount > 0
         case .emptyTrash: trashCount > 0 && (source != .sidebar || !isBatchRunning)
@@ -383,9 +508,11 @@ package extension LibraryStore {
                 && (selectedAsset?.adjustments.resolvedLocalAdjustments.count ?? 0) < RadialLocalAdjustment.maximumCount
         case .heal: (canEditHealSpots || spatialEditingMode == .healSpots) && !isBatchRunning
         case .detectDust: canEditHealSpots && !isDetectingDust && !isBatchRunning
-        case .finishEditing: isSpatialEditing
+        case .finishEditing: isSpatialEditing || isComparing
         case .savePreset: canDevelopSelection && !isBatchRunning
         case .importPresets: !isBatchRunning
+        case .shareRecipe: canShareRecipe
+        case .importRecipe: canImportRecipe
         case .exportPreset: canExportActiveDevelopmentPreset && !isBatchRunning
         case .renamePreset: canDeleteActiveDevelopmentPreset && !isBatchRunning
         case .deletePreset: canDeleteActiveDevelopmentPreset && !isBatchRunning
@@ -407,6 +534,17 @@ package extension LibraryStore {
         case .shortcuts: true
         case .revealLibrary: true
         case .histogram: true
+        case .clipping: true
+        case .consistency:
+            if case .roll = source { roll?.assets.contains { $0.trashedAt == nil } == true } else { canShowConsistency }
+        case .lightbox: lightbox != nil || canOpenLightbox
+        case .slideshow: lightbox == nil ? canOpenLightbox : lightboxPhotos.count > 1
+        case .lightboxBackdrop, .lightboxDetails, .loupeScale: lightbox != nil
+        case .compareWipe, .compareSideBySide: canCompare
+        case .saveSnapshot: canSaveSnapshot
+        case .applySnapshot(let id), .compareSnapshot(let id), .updateSnapshot(let id), .renameSnapshot(let id),
+             .deleteSnapshot(let id):
+            canEditSnapshots && selectedSnapshots.contains { $0.id == id }
         case .overlay: filmAnalysis != nil && selectedAsset?.adjustments.preserveSprockets == true
         case .applyPreset(let id):
             canDevelopSelection && !isBatchRunning && allDevelopmentPresets.contains { $0.id == id }
@@ -416,11 +554,13 @@ package extension LibraryStore {
             control(.lut).isEnabled(in: self) && (id == nil || customColorLooks.contains { $0.id == id })
         case .applyTemplate(let id):
             filmStripSplitDraft != nil && allFilmStripTemplates.contains { $0.id == id && $0.hasUsableLayout }
+        case .importTemplates: !isBatchRunning
+        case .exportTemplate(let id): !isBatchRunning && allFilmStripTemplates.contains { $0.id == id }
         case .deleteTemplate(let id): customFilmStripTemplates.contains { $0.id == id }
         case .first: true
         case .last: true
         case .zoom: previewImage != nil
-        case .cropOrientation: spatialEditingMode == .crop
+        case .cropOrientation, .cancelCrop, .nudgeCrop: spatialEditingMode == .crop
         case .brushSmaller: spatialEditingMode == .healSpots
         case .brushLarger: spatialEditingMode == .healSpots
         case .removeSpot: spatialEditingMode == .healSpots && selectedHealSpotID != nil
@@ -448,7 +588,13 @@ package extension LibraryStore {
     @discardableResult
     func perform(_ command: StudioCommand, source: StudioCommand.Source = .menu,
                  extending: Bool = false, stripState: FilmStripSplitState? = nil) -> Bool {
-        guard canPerform(command, source: source) else { return false }
+        guard canPerform(command, source: source) else {
+            // A menu greys the item out; a key would do nothing without a word.
+            guard source == .keyboard, let reason = refusal(of: command) else { return false }
+            statusNotice = reason
+            return true
+        }
+        if lightbox != nil, !command.staysInLightbox { closeLightbox() }
         var photo: UUID?
         var roll: FilmRoll?
         switch source {
@@ -465,6 +611,7 @@ package extension LibraryStore {
         case .importPhotos: importWithPanel()
         case .exportSelection: exportSelection()
         case .exportQueue: isShowingExportQueue = true
+        case .contactSheet: if let roll { beginContactSheet(ofRoll: roll.id) } else { beginContactSheet() }
         case .recoverLibrary: presentLibraryRecovery()
         case .copy: copyAdjustments()
         case .paste: pasteAdjustments()
@@ -472,14 +619,24 @@ package extension LibraryStore {
         case .inspector: return false // Host UI
         case .filmstrip: return false // Host UI
         case .actualPixels: actualPixelsRequest &+= 1
+        case .previous where lightbox != nil: stepLightbox(-1)
+        case .next where lightbox != nil: stepLightbox(1)
+        case .first where lightbox != nil: showLightboxBoundary(last: false)
+        case .last where lightbox != nil: showLightboxBoundary(last: true)
+        case .trash where lightbox != nil: trashInLightbox()
+        case .compare where lightbox != nil: lightbox?.showsOriginal.toggle()
         case .previous: Task { await self.selectAdjacentAsset(offset: -1, extendingSelection: extending) }
         case .next: Task { await self.selectAdjacentAsset(offset: 1, extendingSelection: extending) }
+        case .previousRow: Task { await self.selectAdjacentRow(down: false, extendingSelection: extending) }
+        case .nextRow: Task { await self.selectAdjacentRow(down: true, extendingSelection: extending) }
         case .selectAll: selectAllVisible()
         case .deselect: clearSelection()
+        case .search: searchRequest &+= 1
         case .rate(let value): setRating(value)
         case .label(let label): setColorLabel(label)
         case .favorite: toggleFavoriteForSelection()
         case .split: beginFilmStripSplit()
+        case .virtualCopy: createVirtualCopies()
         case .reveal: revealSelectedOriginal()
         case .restore: restoreSelectionFromTrash()
         case .emptyTrash: emptyTrashWithConfirmation()
@@ -490,9 +647,11 @@ package extension LibraryStore {
         case .addMask: addRadialLocalAdjustment()
         case .heal: toggleHealSpotEditing()
         case .detectDust: detectDust()
-        case .finishEditing: finishSpatialEditing()
+        case .finishEditing: if isSpatialEditing { finishSpatialEditing() } else { endComparison() }
         case .savePreset: saveCurrentDevelopmentPresetWithPrompt()
         case .importPresets: importDevelopmentPresetWithPanel()
+        case .shareRecipe: beginSharingRecipe()
+        case .importRecipe: beginOpeningRecipe()
         case .exportPreset: exportActiveDevelopmentPresetWithPanel()
         case .renamePreset: renameActiveDevelopmentPresetWithPrompt()
         case .deletePreset: deleteActiveDevelopmentPresetWithConfirmation()
@@ -520,6 +679,25 @@ package extension LibraryStore {
         case .revealLibrary: platform.reveal(libraryFolderURL)
         case .histogram: showHistogram.toggle()
         case .overlay: showFilmAnalysisOverlay.toggle()
+        case .clipping: toggleClippingOverlay()
+        case .consistency: if let roll { showConsistency(ofRoll: roll.id) } else { toggleConsistency() }
+        case .lightbox: toggleLightbox()
+        case .slideshow: toggleSlideshow()
+        case .lightboxBackdrop:
+            let all = LightboxBackdrop.allCases
+            lightboxSettings.backdrop = all[(all.firstIndex(of: lightboxSettings.backdrop)! + 1) % all.count]
+        case .lightboxDetails: lightboxSettings.showsDetails.toggle()
+        case .loupeScale:
+            let all = LightboxSettings.loupeScales
+            lightboxSettings.loupeScale = all[((all.firstIndex(of: lightboxSettings.loupeScale) ?? -1) + 1) % all.count]
+        case .compareWipe: toggleComparison(.wipe)
+        case .compareSideBySide: toggleComparison(.sideBySide)
+        case .saveSnapshot: saveSnapshotWithPrompt()
+        case .applySnapshot(let id): applySnapshot(id)
+        case .compareSnapshot(let id): beginComparison(comparison?.layout ?? .wipe, with: .snapshot(id))
+        case .updateSnapshot(let id): updateSnapshot(id)
+        case .renameSnapshot(let id): renameSnapshotWithPrompt(id)
+        case .deleteSnapshot(let id): deleteSnapshot(id)
         case .applyPreset(let id): applyDevelopmentPreset(id)
         case .chooseStock(let id):
             if let id { setSelectedFilmStock(id) } else { clearSelectedFilmStock() }
@@ -528,10 +706,14 @@ package extension LibraryStore {
             guard let stripState, let draft = filmStripSplitDraft,
                   let template = allFilmStripTemplates.first(where: { $0.id == id }) else { return false }
             stripState.apply(template, to: draft)
+        case .importTemplates: importFilmStripTemplatesWithPanel()
+        case .exportTemplate(let id): exportFilmStripTemplateWithPanel(id)
         case .deleteTemplate(let id): deleteFilmStripTemplateWithConfirmation(id)
         case .first: Task { await self.selectBoundaryAsset(last: false) }
         case .last: Task { await self.selectBoundaryAsset(last: true) }
         case .zoom: zoomToggleRequest &+= 1
+        case .cancelCrop: cancelCropEditing()
+        case .nudgeCrop(let dx, let dy): nudgeCrop(dx: dx, dy: dy)
         case .cropOrientation: toggleCropOrientation()
         case .brushSmaller: stepHealBrushRadius(larger: false)
         case .brushLarger: stepHealBrushRadius(larger: true)

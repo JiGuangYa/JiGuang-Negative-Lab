@@ -16,6 +16,12 @@ struct FilmStripSplitView: View {
         state.canCommit
     }
 
+    private var perStrip: Bool { state.batchMode == .automaticPerStrip }
+
+    private var batchHint: String {
+        L10n.catalogueTitle("split.batchAutoHint", fallback: "每张长条单独识别画格。未识别到稳定画格的长条将保留原样。")
+    }
+
     private var activeTemplate: FilmStripTemplate? {
         state.activeTemplate(in: store.allFilmStripTemplates)
     }
@@ -73,7 +79,8 @@ struct FilmStripSplitView: View {
                     .padding(.horizontal, 10)
                     .frame(height: 28)
                     .jnlGlass(cornerRadius: 14)
-                    .accessibilityLabel("当前分帧布局将应用到所选 \(draft.targetCount) 张长条")
+                    .accessibilityLabel(perStrip ? Text(state.commitTitle(for: draft))
+                                                 : Text("当前分帧布局将应用到所选 \(draft.targetCount) 张长条"))
             }
             detectionBadge
         }
@@ -116,12 +123,12 @@ struct FilmStripSplitView: View {
             )
             .padding(20)
 
-            Label("点选画格后可直接拖动四边；原片保持不变，导出时才全尺寸渲染。", systemImage: "lock.shield")
+            Label(perStrip ? batchHint : "点选画格后可直接拖动四边；原片保持不变，导出时才全尺寸渲染。", systemImage: "lock.shield")
                 .font(.system(size: 11))
-                .foregroundStyle(AppTheme.tertiaryLabel)
+                .foregroundStyle(perStrip ? AppTheme.secondaryLabel : AppTheme.tertiaryLabel)
                 .padding(.horizontal, 20)
                 .padding(.bottom, 12)
-                .accessibilityLabel("可拖动分帧边界，原片不会被修改")
+                .accessibilityLabel(perStrip ? batchHint : "可拖动分帧边界，原片不会被修改")
         }
         .background(
             LinearGradient(
@@ -136,6 +143,25 @@ struct FilmStripSplitView: View {
     private var controls: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 15) {
+                // jnl-feature: split.batch-auto
+                if draft.isBatch {
+                    let title = L10n.catalogueTitle("split.batch-auto", fallback: "批量分割方式")
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text(title)
+                            .font(.system(size: 12, weight: .semibold))
+                        Picker(title, selection: Binding(
+                            get: { state.batchMode },
+                            set: { state.setBatchMode($0, draft: draft) }
+                        )) {
+                            ForEach(FilmStripBatchMode.allCases) { option in
+                                Text(option.title).tag(option)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                    }
+                }
+
                 VStack(alignment: .leading, spacing: 7) {
                     Text("分割方式")
                         .font(.system(size: 12, weight: .semibold))
@@ -156,14 +182,21 @@ struct FilmStripSplitView: View {
 
                 templateControls
 
-                if state.mode == .automatic {
+                if perStrip {
+                    Text(L10n.catalogueTitle("split.batchAutoEdit", fallback: "调整边界或应用模板会切换回共用当前布局。"))
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.secondaryLabel)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if state.mode == .automatic {
                     automaticSummary
                 } else {
                     equalLayoutControls
                 }
 
-                Divider().overlay(AppTheme.divider)
-                preciseFrameControls
+                if !state.frames.isEmpty {
+                    Divider().overlay(AppTheme.divider)
+                    preciseFrameControls
+                }
             }
             .padding(16)
         }
@@ -174,8 +207,29 @@ struct FilmStripSplitView: View {
     // jnl-feature: split.save
     private var templateControls: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text("分帧模板")
-                .font(.system(size: 12, weight: .medium))
+            HStack(spacing: 6) {
+                Text("分帧模板")
+                    .font(.system(size: 12, weight: .medium))
+                Spacer()
+                // jnl-feature: split.import-templates
+                Button {
+                    store.perform(.importTemplates)
+                } label: {
+                    Label(L10n.catalogueTitle("split.import", fallback: "导入"), systemImage: "square.and.arrow.down")
+                }
+                .disabled(!store.canPerform(.importTemplates))
+                .help(L10n.catalogueTitle("command.importTemplates", fallback: "导入分帧模板…"))
+                // jnl-feature: split.export-template
+                Button {
+                    if let template = activeTemplate { store.perform(.exportTemplate(template.id)) }
+                } label: {
+                    Label(L10n.catalogueTitle("split.export", fallback: "导出"), systemImage: "square.and.arrow.up")
+                }
+                .disabled(activeTemplate.map { !store.canPerform(.exportTemplate($0.id)) } ?? true)
+                .help(L10n.catalogueTitle("command.exportTemplate", fallback: "导出分帧模板…"))
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
 
             HStack(spacing: 8) {
                 Menu {
@@ -217,7 +271,27 @@ struct FilmStripSplitView: View {
                 .buttonStyle(.glass)
                 .help("存储当前布局为模板")
                 .accessibilityLabel("存储当前分帧布局为模板")
-                .disabled(!canCommit)
+                .disabled(!canCommit || state.frames.isEmpty)
+            }
+
+            // jnl-feature: split.recommend-template
+            if let suggestion = store.recommendedFilmStripTemplate(for: draft), suggestion.id != activeTemplate?.id {
+                HStack(spacing: 6) {
+                    Text(verbatim: String(format: L10n.catalogueTitle("split.recommended", fallback: "推荐：%@"), suggestion.name))
+                        .font(.callout)
+                        .lineLimit(1)
+                        .help(suggestion.name)
+                    Spacer(minLength: 0)
+                    Button(L10n.catalogueTitle("split.apply", fallback: "应用")) {
+                        store.perform(.applyTemplate(suggestion.id), stripState: state)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    .fixedSize()
+                }
+                .padding(.leading, 10)
+                .padding([.vertical, .trailing], 5)
+                .jnlPanel(cornerRadius: 10)
             }
 
             if state.needsOrientationWarning(for: draft, in: store.allFilmStripTemplates) {
@@ -235,7 +309,7 @@ struct FilmStripSplitView: View {
         } label: {
             Label(
                 template.name,
-                systemImage: state.activeTemplateID == template.id
+                systemImage: activeTemplate?.id == template.id
                     ? "checkmark.circle.fill"
                     : "circle"
             )
@@ -404,11 +478,16 @@ struct FilmStripSplitView: View {
     // jnl-feature: split.create
     private var footer: some View {
         HStack(spacing: 10) {
-            if draft.replacingFrameCount > 0 {
+            if perStrip && draft.replacingFrameCount > 0 {
+                Label(L10n.catalogueTitle("split.batchAutoReplace", fallback: "仅替换识别成功的长条的现有画格"),
+                      systemImage: "arrow.triangle.2.circlepath")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.orange)
+            } else if draft.replacingFrameCount > 0 {
                 Label("将替换现有 \(draft.replacingFrameCount) 个画格", systemImage: "arrow.triangle.2.circlepath")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(Color.orange)
-            } else if draft.isBatch {
+            } else if draft.isBatch && !perStrip {
                 Label("同一布局应用到 \(draft.targetCount) 张长条", systemImage: "square.stack.3d.up")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(AppTheme.secondaryLabel)
@@ -440,6 +519,7 @@ struct FilmStripSplitView: View {
 }
 
 private struct FilmStripOverlayPreview: View {
+    @GestureState private var grab: CGSize?
     private static let coordinateSpaceName = "JNLFilmStripSplitPreview"
 
     let image: NSImage
@@ -554,9 +634,12 @@ private struct FilmStripOverlayPreview: View {
         .position(center)
         .gesture(
             DragGesture(minimumDistance: 2, coordinateSpace: .named(Self.coordinateSpaceName))
-                .onChanged { value in
-                    let normalized = edge.position(at: value.location, imageSize: imageSize, origin: origin)
-                    onMoveEdge(frameNumber, edge, normalized)
+                .updating($grab) { value, grab, _ in
+                    // The edge keeps its distance to the pointer.
+                    let offset = grab ?? CGSize(width: center.x - value.startLocation.x, height: center.y - value.startLocation.y)
+                    grab = offset
+                    let point = CGPoint(x: value.location.x + offset.width, y: value.location.y + offset.height)
+                    onMoveEdge(frameNumber, edge, edge.position(at: point, imageSize: imageSize, origin: origin))
                 }
         )
         .help("拖动第 \(frameNumber) 格\(edge.title)")

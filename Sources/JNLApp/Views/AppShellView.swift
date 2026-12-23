@@ -13,6 +13,7 @@ struct AppShellView: View {
     // jnl-feature: shell.sidebar
     @State private var columnVisibility = NavigationSplitViewVisibility.all
     @State private var hostWindow: NSWindow?
+    @FocusState private var searching: Bool
 
     // jnl-feature: workspace.resize
     var body: some View {
@@ -60,7 +61,16 @@ struct AppShellView: View {
         }
         .navigationSplitViewStyle(.balanced)
         // jnl-feature: workspace.search
-        .searchable(text: $store.searchText, placement: .toolbar, prompt: "搜索文件名、胶卷或型号")
+        .searchable(text: $store.searchText, placement: .toolbar,
+                    prompt: Text(L10n.catalogueTitle("windows.workspace.search", fallback: "搜索照片、胶卷或拍摄档案")))
+        .searchFocused($searching)
+        // Return goes on with the photos it found.
+        .onSubmit(of: .search) { searching = false }
+        .onChange(of: store.searchRequest) { _, _ in searching = true }
+        // The key is released in another window then.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
+            if note.object as? NSWindow === hostWindow { store.isHandHeld = false }
+        }
         .background(WindowReader(window: $hostWindow))
         .onChange(of: hostWindow) { _, window in
             // Keep the isolated window below the desktop, without activating
@@ -74,6 +84,7 @@ struct AppShellView: View {
             }
         }
         .modifier(LibraryKeyboardShortcuts(window: hostWindow))
+        .modifier(LightboxPresenter(parent: hostWindow))
         .onAppear { store.undoManager = undoManager }
         // jnl-feature: edit.undo
         // jnl-feature: edit.redo
@@ -86,6 +97,7 @@ struct AppShellView: View {
         .sheet(item: $store.filmStripSplitDraft) { draft in
             FilmStripSplitView(draft: draft)
                 .environment(store)
+                .workspaceAlert(store, in: .sheet)
         }
         .sheet(isPresented: $store.isShowingExportSetup) {
             ExportSetupView()
@@ -95,22 +107,28 @@ struct AppShellView: View {
             ExportQueueView()
                 .environment(store)
         }
+        .sheet(isPresented: Binding(
+            get: { store.contactSheet != nil },
+            set: { if !$0 { store.endContactSheet() } }
+        )) {
+            PrintSheetView()
+                .environment(store)
+                .workspaceAlert(store, in: .sheet)
+        }
+        .sheet(isPresented: Binding(
+            get: { store.recipe != nil },
+            set: { if !$0 { store.endRecipe() } }
+        )) {
+            RecipeView()
+                .environment(store)
+                .workspaceAlert(store, in: .sheet)
+        }
         .sheet(isPresented: $store.isShowingSelectivePaste) {
             SelectivePasteView()
                 .environment(store)
         }
         // jnl-feature: workspace.alert
-        .alert(
-            "JiGuang Negative Lab",
-            isPresented: Binding(
-                get: { store.showingError != nil },
-                set: { if !$0 { store.showingError = nil } }
-            )
-        ) {
-            Button("好") { store.showingError = nil }
-        } message: {
-            Text(store.showingError ?? "")
-        }
+        .workspaceAlert(store, in: .window)
         // jnl-feature: shell.drop
         .dropDestination(for: URL.self, isEnabled: !store.isBatchRunning) { urls, _ in
             Task { await store.importURLs(urls) }
@@ -190,19 +208,25 @@ struct AppShellView: View {
 
 }
 
-/// Preview canvas plus the optional filmstrip.
+/// Preview canvas plus the optional roll comparison and filmstrip.
 private struct DetailWorkspaceView: View {
+    @Environment(LibraryStore.self) private var store
     let showsFilmstrip: Bool
 
     var body: some View {
         VStack(spacing: 0) {
             FilmPreviewView()
+            if store.showsConsistency {
+                ConsistencyView()
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             if showsFilmstrip {
                 BottomFilmstripView()
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.snappy(duration: 0.25), value: showsFilmstrip)
+        .animation(.snappy(duration: 0.25), value: store.showsConsistency)
         .background(AppTheme.canvas)
     }
 }
@@ -254,7 +278,7 @@ extension FocusedValues {
 // MARK: - Window access and single-key shortcuts
 
 /// Captures the hosting NSWindow so keyboard handling can be scoped to it.
-private struct WindowReader: NSViewRepresentable {
+struct WindowReader: NSViewRepresentable {
     @Binding var window: NSWindow?
 
     func makeNSView(context: Context) -> NSView {
@@ -278,7 +302,7 @@ private final class WindowBox {
     weak var window: NSWindow?
 }
 
-private struct LibraryKeyboardShortcuts: ViewModifier {
+struct LibraryKeyboardShortcuts: ViewModifier {
     @Environment(LibraryStore.self) private var store
     let window: NSWindow?
     @State private var monitor: Any?
@@ -298,7 +322,7 @@ private struct LibraryKeyboardShortcuts: ViewModifier {
         guard monitor == nil else { return }
         let store = store
         let box = box
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { event in
             // Local monitors run on the main thread with the event that is
             // being dispatched; it never escapes this call.
             nonisolated(unsafe) let event = event
@@ -322,7 +346,7 @@ private struct LibraryKeyboardShortcuts: ViewModifier {
 
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             .subtracting([.numericPad, .function, .capsLock])
-        guard flags.isEmpty || flags == .shift else { return false }
+        guard event.type == .keyUp || flags.isEmpty || flags == .shift else { return false }
         let key: String
         switch event.keyCode {
         case 123: key = "left"
@@ -330,10 +354,21 @@ private struct LibraryKeyboardShortcuts: ViewModifier {
         case 115: key = "home"
         case 119: key = "end"
         case 51, 117: key = "delete"
+        case 53: key = "escape"
+        case 126: key = "up"
+        case 125: key = "down"
+        case 116: key = "pageup"
+        case 121: key = "pagedown"
+        case 49: key = "space"
         default:
             guard let character = event.charactersIgnoringModifiers?.lowercased().first else { return false }
             key = String(character)
         }
+        if event.type == .keyUp { return store.routeShortcutRelease(key) }
+        // The sidebar moves through its own rows while it has the focus.
+        if key == "up" || key == "down", window.firstResponder is NSTableView { return false }
+        // With full keyboard access Space presses the focused control.
+        if key == "space", NSApp.isFullKeyboardAccessEnabled { return false }
         return store.routeShortcut(key, modifiers: flags == .shift ? .shift : [], repeating: event.isARepeat,
                                    editingText: isEditingText(in: eventWindow), adjustable: focusIsAdjustable(in: eventWindow),
                                    sheet: eventWindow.attachedSheet != nil)
@@ -354,5 +389,32 @@ private struct LibraryKeyboardShortcuts: ViewModifier {
             || responder is NSSegmentedControl
             || responder is NSPopUpButton
             || responder is NSDatePicker
+    }
+}
+
+/// Who presents an error. A window with an attached sheet cannot present
+/// another one, and the lightbox covers the window.
+enum AlertHost {
+    case window, sheet, lightbox
+}
+
+extension View {
+    /// Route file errors to the active presenter so they are immediately actionable.
+    func workspaceAlert(_ store: LibraryStore, in host: AlertHost) -> some View {
+        var active: AlertHost {
+            if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.recipe != nil { return .sheet }
+            return store.lightbox == nil ? .window : .lightbox
+        }
+        return alert(
+            "JiGuang Negative Lab",
+            isPresented: Binding(
+                get: { store.showingError != nil && active == host },
+                set: { if !$0 { store.showingError = nil } }
+            )
+        ) {
+            Button("好") { store.showingError = nil }
+        } message: {
+            Text(store.showingError ?? "")
+        }
     }
 }

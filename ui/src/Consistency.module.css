@@ -1,0 +1,253 @@
+.panel {
+  --surface: var(--overlay);
+  --mark: color-mix(in srgb, var(--text) 48%, var(--surface));
+  flex: none;
+  max-height: 56%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--unit);
+  margin: 0 0 8px;
+  padding: 8px 8px 8px 16px;
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: var(--card-radius);
+  animation: rise var(--slow) var(--enter);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+}
+.header h2 {
+  font: var(--strong);
+  margin: 0;
+  flex: none;
+}
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--unit) var(--gap);
+  min-height: 28px;
+}
+.summary > span {
+  gap: var(--gap);
+  margin-right: var(--gap);
+}
+.summary svg {
+  font-size: 20px;
+  flex: none;
+}
+.summary progress {
+  width: 96px;
+}
+.kind {
+  min-height: 28px;
+  padding: 3px 10px;
+}
+.kind b {
+  color: var(--dim);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.all {
+  min-height: 28px;
+  color: var(--accent);
+}
+.note {
+  margin: 0;
+  font: var(--caption);
+  color: var(--dim);
+}
+.chart {
+  display: flex;
+  min-height: 0;
+  overflow: hidden auto;
+}
+.legend {
+  position: relative;
+  flex: none;
+  width: 162px;
+}
+.legend strong {
+  font: var(--caption);
+  font-weight: 600;
+}
+.legend > div {
+  position: absolute;
+  left: 0;
+  right: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.legend small {
+  font: var(--caption);
+  color: var(--dim);
+  white-space: nowrap;
+}
+.legend small span {
+  opacity: 0.75;
+}
+.value {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.value > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font: var(--caption);
+}
+/* The sign carries the warning, the words stay readable as text. */
+.value > :global(.warn) {
+  color: var(--text);
+}
+.value svg {
+  color: var(--warning);
+}
+.plot {
+  flex: 1;
+  min-width: 0;
+}
+.canvas {
+  position: relative;
+}
+.canvas > svg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.frames {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+.frames button {
+  flex: none;
+  height: 100%;
+  min-height: 0;
+  padding: 3px 0 0;
+  align-items: flex-start;
+  background: none;
+  border: none;
+  border-radius: var(--control-radius);
+}
+.frames button[data-active='true'] {
+  background: var(--hover);
+}
+.frames button[aria-pressed='true'] {
+  background: var(--select);
+}
+.frames button:focus-visible {
+  outline-offset: -2px;
+}
+.frames svg {
+  font-size: 12px;
+}
+.zero {
+  stroke: var(--track-rest);
+  stroke-width: 1;
+  opacity: 0.5;
+}
+.limit {
+  stroke: var(--dim);
+  stroke-width: 1;
+  stroke-dasharray: 6 4;
+  opacity: 0.45;
+}
+.line {
+  fill: none;
+  stroke: var(--mark);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.dot {
+  fill: var(--mark);
+  stroke: var(--surface);
+  stroke-width: 2;
+  paint-order: stroke;
+}
+.bar {
+  fill: var(--mark);
+}
+.dot[data-out='true'],
+.bar[data-out='true'] {
+  fill: var(--warning);
+}
+.number {
+  font: var(--caption);
+  fill: var(--dim);
+  text-anchor: middle;
+  font-variant-numeric: tabular-nums;
+}
+.number[data-active='true'] {
+  fill: var(--text);
+  font-weight: 600;
+}
+.empty {
+  font: var(--caption);
+  fill: var(--dim);
+}
+.table {
+  height: 216px;
+}
+.table table {
+  width: 100%;
+  border-collapse: collapse;
+  font: var(--caption);
+  font-variant-numeric: tabular-nums;
+}
+.table th,
+.table td {
+  padding: 2px 8px;
+  height: 28px;
+  text-align: right;
+  white-space: nowrap;
+  font-weight: 400;
+  border-bottom: 1px solid var(--divider);
+}
+.table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  color: var(--dim);
+}
+.table :is(th, td):first-child {
+  text-align: left;
+  padding-left: 0;
+}
+.table :is(th, td):last-child {
+  text-align: left;
+  padding-left: 16px;
+  width: 40%;
+}
+.table tbody th button {
+  min-height: 24px;
+  min-width: 36px;
+  padding: 2px 8px;
+}
+.table tbody tr:hover {
+  background: var(--hover);
+}
+.table tbody tr[aria-selected='true'] {
+  background: var(--select);
+}
+.table td[data-out='true'] {
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel {
+    animation: none;
+  }
+}

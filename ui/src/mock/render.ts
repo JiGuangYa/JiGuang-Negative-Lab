@@ -1,5 +1,5 @@
-import type { FilmAsset, PixelRequest } from '../bridge/generated/studio'
-import { frame } from '../bridge/generated/spec'
+import type { ContactSheetAnnotation, ContactSheetRecipe, ExportFrame, FilmAsset, MonochromeSettings, PixelRequest } from '../bridge/generated/studio'
+import { contactGrid, contactPage, frame } from '../bridge/generated/spec'
 type Work = {
   request: PixelRequest
   key: string
@@ -9,6 +9,15 @@ type Work = {
   flat: boolean
   look: number
   revision?: string
+  caption?: (string | false | undefined)[]
+  card?: { name: string; film: string; note: string; hint: string; link: string; rows: [string, string][] }
+  contact?: {
+    recipe: ContactSheetRecipe
+    cells: (Omit<Work, 'request' | 'key'> & { texts: Record<ContactSheetAnnotation, string>; missing: boolean })[]
+    title: string
+    details: string
+    page: string
+  }
 }
 const pending = new Map<string, Work>()
 let running = false
@@ -30,8 +39,15 @@ async function drain() {
   }
   pending.delete(job.key)
   try {
-    await prepare(job.index)
-    const { width, height, data } = render(job)
+    if (job.contact) await Promise.all(job.contact.cells.map((cell) => prepare(cell.index)))
+    else await prepare(job.index)
+    const { width, height, data } = job.contact
+      ? contactSheet(job, job.contact)
+      : job.request.frame
+        ? framed(render(job), job.request.frame, job.caption!)
+        : job.card
+          ? recipeCard(render({ ...job, request: { ...job.request, purpose: 'thumb' } }), job.card)
+          : render(job)
     const { purpose, revision } = job.request
     const header = {
       v: 1,
@@ -167,6 +183,7 @@ function render(job: Work) {
   )
   const masks = (d.localAdjustments ?? []).filter((m) => m.isEnabled)
   const negative = request.original || !a.isConverted
+  const print = darkroomPrint(d.monochrome)
   for (let j = 0, k = 0; j < height; j++)
     for (let i = 0; i < width; i++, k += 4) {
       const x = region.x + (i / width) * region.width,
@@ -239,6 +256,14 @@ function render(job: Work) {
         b *= 1 + (wb.gains.blue - 1) * wb.strength
       }
       if (mono || sat <= -1) r = g = b = 0.26 * r + 0.62 * g + 0.12 * b
+      if (print) {
+        const y = print.weights[0] * r + print.weights[1] * g + print.weights[2] * b,
+          v = Math.min(1, Math.max(0, y / 255)),
+          tone = v * (1 - v) * 4 * print.strength * 255
+        r = (y + tone * print.tint[0]) * print.paper[0]
+        g = (y + tone * print.tint[1]) * print.paper[1]
+        b = (y + tone * print.tint[2]) * print.paper[2]
+      }
       dst[k] = r
       dst[k + 1] = g
       dst[k + 2] = b
@@ -265,17 +290,220 @@ function render(job: Work) {
           }
       }
     }
-  return request.purpose.startsWith('thumb') ? thumbnail(out, a, ap) : out
+  return request.purpose.startsWith('thumb') || request.reference || request.frame ? thumbnail(out, a, ap, !!request.reference) : out
+}
+
+// Close enough to judge the interface. The real look comes from the renderers.
+const filterWeights: Record<MonochromeSettings['filter'], number[]> = {
+  none: [0.21, 0.72, 0.07],
+  yellow: [0.42, 0.58, 0],
+  orange: [0.66, 0.36, -0.02],
+  red: [1.02, 0.04, -0.06],
+  green: [0.08, 0.87, 0.05],
+}
+const toningTints: Record<MonochromeSettings['toning'], number[]> = {
+  none: [0, 0, 0],
+  selenium: [0.055, -0.021, 0.05],
+  sepia: [0.13, -0.022, -0.17],
+  cold: [-0.055, 0.006, 0.1],
+}
+function darkroomPrint(m?: MonochromeSettings) {
+  if (!m?.isEnabled) return
+  const warm = m.paperWarmth >= 0 ? [0, 0.045, 0.15] : [0.1, 0.045, 0]
+  return {
+    weights: filterWeights[m.filter].map((w, i) => filterWeights.none[i] + (w - filterWeights.none[i]) * m.filterStrength),
+    tint: toningTints[m.toning],
+    strength: m.toningStrength,
+    paper: warm.map((v) => 1 - v * Math.abs(m.paperWarmth)),
+  }
+}
+
+// The proportions of the shared sheet layout, without its exact rounding.
+function framed(image: ImageData, frame: ExportFrame, caption: (string | false | undefined)[]) {
+  const { width: w, height: h } = image,
+    short = Math.min(w, h),
+    margin = short * frame.margin,
+    size = short * 0.028,
+    lines = caption.flatMap((text, i) => (text ? [{ text, title: !i }] : [])),
+    block = lines.length ? size * (0.7 + (lines.length - 1) * 1.62) : 0,
+    text = block && block + size * 3.4,
+    ratio = { square: 1, portrait: 0.8, border: 0, instant: 0 }[frame.shape]
+  const width = ratio ? Math.max(w + 2 * margin, (h + 2 * Math.max(margin, text)) * ratio) : w + 2 * margin
+  const height = ratio
+    ? width / ratio
+    : h + margin + Math.max(margin + (frame.shape === 'instant' ? short * 0.2 : 0), text)
+  const x = (width - w) / 2,
+    y = ratio ? (height - h) / 2 : margin,
+    space = height - y - h
+  const canvas = new OffscreenCanvas(Math.round(width), Math.round(height)),
+    ctx = canvas.getContext('2d')!,
+    dark = frame.matte === 'charcoal'
+  ctx.fillStyle = { white: '#fff', warmWhite: '#f7f2e9', charcoal: '#1c1c1e' }[frame.matte]
+  ctx.fillRect(0, 0, width, height)
+  ctx.putImageData(image, Math.round(x), Math.round(y))
+  ctx.textAlign = 'center'
+  const center = frame.shape === 'instant' ? space * 0.46 : Math.min(space / 2, 2.6 * size + block / 2)
+  lines.forEach((line, i) => {
+    ctx.font = `${line.title ? 600 : 400} ${size}px 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif`
+    ctx.fillStyle = dark ? (line.title ? '#e4e4e4' : '#929293') : line.title ? '#1e1e1e' : '#7a7a7a'
+    ctx.fillText(line.text, width / 2, y + h + center - block / 2 + size * (0.7 + i * 1.62), width - 4 * size)
+  })
+  return ctx.getImageData(0, 0, canvas.width, canvas.height)
+}
+
+// The layout of JNLCore's RecipeCard. The code only looks like one: the
+// browser workspace never saves a card.
+function recipeCard(image: ImageData, { name, film, note, hint, link, rows }: NonNullable<Work['card']>) {
+  const fit = Math.min(1296 / image.width, 1296 / image.height),
+    [w, h] = [image.width * fit, image.height * fit],
+    top = 72 + h + 56,
+    lines = [[name, 58, 80], [film, 32, 52], [note, 30, 52]].filter(([v]) => v) as [string, number, number][],
+    titles = lines.reduce((sum, [, , advance]) => sum + advance, 0),
+    height = top + Math.max(464, titles + (rows.length ? 28 + Math.ceil(rows.length / 2) * 46 : 0)) + 72,
+    scale = Math.min(1, 1600 / Math.max(1440, height))
+  const canvas = new OffscreenCanvas(Math.round(1440 * scale), Math.round(height * scale)),
+    ctx = canvas.getContext('2d')!,
+    source = new OffscreenCanvas(image.width, image.height)
+  source.getContext('2d')!.putImageData(image, 0, 0)
+  ctx.scale(scale, scale)
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, 1440, height)
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(source, (1440 - w) / 2, 72, w, h)
+  const text = (value: string, x: number, y: number, size: number, color: string, bold = false, align: CanvasTextAlign = 'left', width = 820) => {
+    ctx.font = `${bold ? 600 : 400} ${size}px 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif`
+    ctx.textAlign = align
+    ctx.fillStyle = color
+    ctx.fillText(value, x, y, width)
+  }
+  let y = top
+  for (const [value, size, advance] of lines) {
+    text(value, 72, y + size * 0.92, size, value === film ? '#737370' : '#1a1a1a', value === name)
+    y += advance
+  }
+  if (rows.length) {
+    ctx.fillStyle = '#dbdbd9'
+    ctx.fillRect(72, y + 8, 820, 2)
+    rows.forEach(([title, value], i) => {
+      const x = 72 + (i % 2) * 434,
+        line = y + 28 + Math.floor(i / 2) * 46 + 33
+      text(title, x, line, 26, '#737370', false, 'left', 200)
+      text(value, x + 386, line, 26, '#1a1a1a', true, 'right', 230)
+    })
+  }
+  const size = Math.max(21, 17 + 4 * Math.ceil(Math.sqrt(link.length / 1.7))),
+    step = Math.floor(420 / (size + 8)),
+    left = 1368 - step * size
+  let seed = 7
+  ctx.fillStyle = '#0a0a0a'
+  for (let row = 0; row < size; row++)
+    for (let column = 0; column < size; column++) {
+      seed = (seed * 48271 + link.charCodeAt((row * size + column) % link.length)) % 2147483647
+      const corner = [[3, 3], [size - 4, 3], [3, size - 4]].map(([cx, cy]) => Math.max(Math.abs(column - cx), Math.abs(row - cy))),
+        near = Math.min(...corner)
+      if (near <= 4 ? near !== 2 && near !== 4 : seed % 2) ctx.fillRect(left + column * step, top + row * step, step, step)
+    }
+  text(hint, left + (size * step) / 2, top + size * step + 40, 22, '#737370', false, 'center', 420)
+  return ctx.getImageData(0, 0, canvas.width, canvas.height)
+}
+
+// The film and the page of JNLCore's ContactSheetGeometry, in millimetres.
+function contactSheet(job: Work, { recipe, cells, title, details, page }: NonNullable<Work['contact']>) {
+  const [w, h] = contactPage[recipe.size],
+    unit = job.request.maxDimension / h,
+    [columns, rows] = contactGrid[recipe.layout],
+    medium = recipe.layout === 'medium',
+    pitch = medium ? 60 : 38,
+    [fw, fh] = medium ? [56, 56] : [36, 24],
+    film = recipe.showsFilm,
+    has = (keys: ContactSheetAnnotation[]) => keys.some((k) => recipe.annotations.includes(k)),
+    caption = film ? 0 : (+has(['number', 'filename']) + +has(['stock', 'date'])) * 3.2 + 1,
+    strip = film ? (medium ? 61.5 : 35) : fh,
+    gap = film ? 1.5 : 1,
+    height = h - 35
+  const scale = Math.min(1, (w - 20) / (columns * pitch), (height - rows * caption - (rows - 1) * gap) / (rows * strip)),
+    rowHeight = strip * scale + caption,
+    rowGap = Math.min(8, (height - rows * rowHeight) / (rows - 1)),
+    left = 10 + (w - 20 - columns * pitch * scale) / 2
+  const canvas = new OffscreenCanvas(Math.round(w * unit), Math.round(h * unit)),
+    ctx = canvas.getContext('2d')!,
+    dark = recipe.paper === 'black',
+    paper = dark ? '#0f0f10' : '#fff',
+    ink = dark ? '#ededed' : '#1c1c1c',
+    soft = dark ? '#9e9e9e' : '#6b6b6b'
+  ctx.scale(unit, unit)
+  ctx.fillStyle = paper
+  ctx.fillRect(0, 0, w, h)
+  const text = (value: string, x: number, y: number, size: number, color: string, bold = false, right = false) => {
+    ctx.font = `${bold ? 600 : 400} ${size}px 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif`
+    ctx.textAlign = right ? 'right' : 'left'
+    ctx.fillStyle = color
+    ctx.fillText(value, x, y, pitch * columns * scale)
+  }
+  text(title, left, 13.6, 5, ink, true)
+  text(details, left, 18.8, 2.9, soft)
+  text(page, left + columns * pitch * scale, 13.6, 2.9, soft, false, true)
+  cells.forEach((cell, i) => {
+    const x = left + (i % columns) * pitch * scale,
+      y = 25 + Math.floor(i / columns) * (rowHeight + rowGap)
+    if (film) {
+      ctx.fillStyle = '#262320'
+      ctx.fillRect(x - 0.05, y, pitch * scale + 0.1, rowHeight)
+      ctx.fillStyle = paper
+      if (!medium && cell.asset.isConverted)
+        for (let k = 0; k < 8; k++)
+          for (const top of [2.01, 30.2]) {
+            ctx.beginPath()
+            ctx.roundRect(x + ((k + 0.5) * pitch * scale) / 8 - 0.99 * scale, y + top * scale, 1.98 * scale, 2.79 * scale, 0.5 * scale)
+            ctx.fill()
+          }
+    }
+    const edge = (medium ? 2.75 : 2.01) * scale,
+      whole = film && !cell.asset.isConverted,
+      bw = (whole ? pitch : fw) * scale,
+      bh = whole ? rowHeight - 2 * edge : fh * scale,
+      bx = x + (pitch * scale - bw) / 2,
+      by = film ? y + (rowHeight - bh) / 2 : y
+    if (cell.missing) {
+      ctx.fillStyle = dark || film ? '#ffffff17' : '#00000017'
+      ctx.fillRect(bx, by, bw, bh)
+    } else {
+      const image = render({ ...cell, key: job.key, request: { ...job.request, purpose: 'thumb', maxDimension: 240 } }),
+        source = new OffscreenCanvas(image.width, image.height),
+        fit = Math.min(bw / image.width, bh / image.height)
+      source.getContext('2d')!.putImageData(image, 0, 0)
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(source, bx + (bw - image.width * fit) / 2, by + (bh - image.height * fit) / 2, image.width * fit, image.height * fit)
+    }
+    const l = x + ((pitch - fw) / 2) * scale,
+      r = l + fw * scale,
+      line = (a: ContactSheetAnnotation, b: ContactSheetAnnotation, at: number, size: number, bold: boolean, colors: string[]) => {
+        const show = (k: ContactSheetAnnotation) => (recipe.annotations.includes(k) ? cell.texts[k] : '')
+        text(film && a === 'stock' ? show(a).toUpperCase() : show(a), l, at, size, colors[0], bold)
+        text(show(b), r, at, size, colors[1], false, true)
+      }
+    if (film) {
+      const amber = ['#eeb868', '#eeb868'],
+        rise = edge * 0.19
+      line('stock', 'date', y + edge - rise, edge * 0.88, true, amber)
+      line('number', 'filename', y + rowHeight - rise, edge * 0.88, true, amber)
+    } else {
+      const first = has(['number', 'filename']) ? 3.2 : 0
+      if (first) line('number', 'filename', by + bh + 2.9, 2.4, true, [ink, soft])
+      line('stock', 'date', by + bh + 2.9 + first, 2.2, false, [soft, soft])
+    }
+  })
+  return ctx.getImageData(0, 0, canvas.width, canvas.height)
 }
 
 // Grid cells expect a finished thumbnail. The editable preview instead keeps
 // the full surface so handles and the detail layer can share source coordinates.
-function thumbnail(image: ImageData, asset: FilmAsset, ap: typeof frame) {
+function thumbnail(image: ImageData, asset: FilmAsset, ap: typeof frame, trimmed = false) {
   const d = asset.adjustments,
     turn = d.rotationQuarterTurns ?? 0,
     flip = d.isHorizontallyFlipped
   const crop = d.crop?.rect,
-    trim = asset.isConverted && !d.preserveSprockets
+    trim = (asset.isConverted || trimmed) && !d.preserveSprockets
   const angle = ((d.straightenDegrees ?? 0) * Math.PI) / 180
   const tiltX = ((d.keystoneHorizontal ?? 0) * 24 * Math.PI) / 180
   const tiltY = (-(d.keystoneVertical ?? 0) * 24 * Math.PI) / 180

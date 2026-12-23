@@ -42,6 +42,28 @@ package extension LibraryStore {
         }
     }
 
+    /// A single-field commit merges with the live roll, so rapidly tabbing
+    /// between inputs never overwrites a change still in transit to the UI.
+    func updateRollArchive(
+        for rollID: UUID, filmCamera: String? = nil, filmLens: String? = nil,
+        ratedISO: Int? = nil, rollNotes: String? = nil, field: RollArchiveField? = nil
+    ) {
+        guard !isLibraryWriteProtected, selectedSection != .trash,
+              let index = rolls.firstIndex(where: { $0.id == rollID }) else { return }
+        let roll = rolls[index]
+        let updated = FilmRollArchive(
+            filmCamera: field == nil || field == .filmCamera ? filmCamera : roll.filmCamera,
+            filmLens: field == nil || field == .filmLens ? filmLens : roll.filmLens,
+            ratedISO: field == nil || field == .ratedISO ? ratedISO : roll.ratedISO,
+            rollNotes: field == nil || field == .rollNotes ? rollNotes : roll.rollNotes
+        )
+        guard updated != roll.archive, libraryWriter.canWrite(),
+              registerUndo(L10n.catalogueTitle("studio.editRollArchive", fallback: "编辑胶卷拍摄档案")) else { return }
+        rolls[index].archive = updated
+        saveLibrary()
+        statusNotice = StudioMessage("studio.rollArchive", L10n.catalogueTitle("studio.rollArchive", fallback: "已更新胶卷拍摄档案"))
+    }
+
     func setSelectedFilmStock(_ profileID: String) {
         guard
             let profile = FilmStockProfileCatalog.profile(id: profileID),
@@ -98,6 +120,7 @@ package extension LibraryStore {
         guard selectedSection != .trash else { return }
         let ids = effectiveSelectionIDs
         guard !ids.isEmpty else { return }
+        let next = neighbour(ofRemoved: Set(ids))
 
         guard registerUndo("移到回收站") else { return }
         for id in ids {
@@ -105,13 +128,14 @@ package extension LibraryStore {
             thumbnails.removeValue(forKey: id)
         }
         saveLibrary()
-        refreshCollectionSelection(completionMessage: StudioMessage("studio.trashed", "已将 %@ 张移到回收站", ids.count))
+        refreshCollectionSelection(completionMessage: StudioMessage("studio.trashed", "已将 %@ 张移到回收站", ids.count), selecting: next)
     }
 
     func restoreSelectionFromTrash() {
         guard selectedSection == .trash else { return }
         let ids = effectiveSelectionIDs
         guard !ids.isEmpty else { return }
+        let next = neighbour(ofRemoved: Set(ids))
 
         guard registerUndo("从回收站恢复") else { return }
         for id in ids {
@@ -119,7 +143,7 @@ package extension LibraryStore {
             thumbnails.removeValue(forKey: id)
         }
         saveLibrary()
-        refreshCollectionSelection(completionMessage: StudioMessage("studio.restored", "已恢复 %@ 张", ids.count))
+        refreshCollectionSelection(completionMessage: StudioMessage("studio.restored", "已恢复 %@ 张", ids.count), selecting: next)
     }
 
     func emptyTrashWithConfirmation() {
@@ -211,8 +235,17 @@ package extension LibraryStore {
 
     /// Moves the selection synchronously, so an immediate undo restores a
     /// selection the deferred render below will not overwrite.
-    private func refreshCollectionSelection(completionMessage: StudioMessage) {
-        let firstID = filteredAssets.first?.id
+    /// Culling goes on where it was: with the next photo that stays, or the
+    /// one before at the end of the roll.
+    func neighbour(ofRemoved ids: Set<UUID>) -> UUID? {
+        let visible = filteredAssets.map(\.id)
+        guard let last = visible.lastIndex(where: { ids.contains($0) }) else { return nil }
+        return visible[last...].first { !ids.contains($0) } ?? visible[..<last].last { !ids.contains($0) }
+    }
+
+    private func refreshCollectionSelection(completionMessage: StudioMessage, selecting id: UUID? = nil) {
+        let visible = filteredAssets.map(\.id)
+        let firstID = id.flatMap { visible.contains($0) ? $0 : nil } ?? visible.first
         selectedAssetID = firstID
         selectedAssetIDs = Set(firstID.map { [$0] } ?? [])
         selectionAnchorID = firstID

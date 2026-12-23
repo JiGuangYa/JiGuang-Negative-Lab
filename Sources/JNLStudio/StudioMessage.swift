@@ -11,6 +11,18 @@ package struct StudioPhrase: Codable, Equatable, Sendable {
 
 /// Keep the native wording for SwiftUI and AppKit. Only the structured parts
 /// cross the bridge, so each host can format them in its own language.
+/// Where the notice of a finished export leads.
+package enum ExportNotice: String, Codable, Sendable {
+    case reveal, queue
+
+    package var title: String {
+        switch self {
+        case .reveal: L10n.catalogueTitle("export.notice.reveal", fallback: "显示文件")
+        case .queue: L10n.catalogueTitle("export.notice.queue", fallback: "查看原因")
+        }
+    }
+}
+
 package struct StudioMessage: Equatable, Sendable {
     package let text: String
     package let parts: [StudioPhrase]
@@ -29,7 +41,12 @@ package struct StudioMessage: Equatable, Sendable {
         parts = [StudioPhrase(key: key, arguments: arguments, argumentKeys: keys)]
     }
 
-    static let empty = StudioMessage(text: "", parts: [])
+    package static let empty = StudioMessage(text: "", parts: [])
+
+    /// Says what is going on, not what has been done.
+    var isTransient: Bool {
+        text.hasSuffix("…") || parts.first.map { ["studio.ready", "studio.preparing", "studio.previewLoading"].contains($0.key) } == true
+    }
 
     static func literal(_ value: String) -> StudioMessage {
         StudioMessage("studio.literal", "%@", value)

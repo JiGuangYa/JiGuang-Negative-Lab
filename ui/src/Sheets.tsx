@@ -15,9 +15,12 @@ import { t } from './i18n'
 import { displayPath } from './design/paths'
 import { sheet, command, useUI, get, ui, confirmAction, current } from './store'
 import { standard, groups, recipe, sizes, ranges, formats, spaces, depths, tokens } from './bridge/generated/spec'
-import { execute, allCommands, can, keyTitle, shortcuts, pick, reveal, activeJobs } from './commands'
+import { execute, allCommands, can, keyTitle, shortcuts, lightboxKeys, pick, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
 import { Split } from './Split'
+import { FrameSettings } from './ExportFrame'
+import { ContactSheet } from './ContactSheet'
+import { Recipes } from './Recipes'
 import { filename, appendToken } from './bridge/helpers'
 import type { ExportRecipe, Preferences } from './bridge/generated/studio'
 import s from './Sheets.module.css'
@@ -41,6 +44,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
     t('bitDepth', d.bitDepth),
     t(d.colorSpace),
     d.maxLongEdge ? t('pixels', d.maxLongEdge) : t('full'),
+    ...(d.frame ? [t('frameShape.' + d.frame.shape) + ' ' + t('matte.' + d.frame.matte)] : []),
   ].join(' · ')
   function save() {
     void command({ type: 'export', recipe: d, folder, ids: settings ? [] : ids })
@@ -53,7 +57,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
           data-feature="export.share"
           icon={<ArrowDownload20Regular />}
           children={t('export.share')}
-          onClick={() => update({ ...recipe, maxLongEdge: undefined, embedsMetadata: d.embedsMetadata })}
+          onClick={() => update({ ...recipe, maxLongEdge: undefined, embedsMetadata: d.embedsMetadata, frame: d.frame })}
         />
         <B
           data-feature="export.archive"
@@ -114,6 +118,16 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         value={d.embedsMetadata ?? true}
         change={(embedsMetadata) => update({ embedsMetadata })}
       />
+      {!settings && (
+        <FrameSettings
+          frame={d.frame}
+          change={(frame) => update({ frame })}
+          photos={ids.flatMap((id) => {
+            const a = get().assets.get(id)
+            return a ? [{ a, r: get().rollFor.get(id) }] : []
+          })}
+        />
+      )}
       <hr />
       <label className="row">
         {t('export.suffix')}
@@ -349,6 +363,7 @@ function Paste() {
         <PasteGroup data-feature="paste.conversion" keys={keys} change={change} />
         <PasteGroup data-feature="paste.tone" keys={keys} change={change} />
         <PasteGroup data-feature="paste.white" keys={keys} change={change} />
+        <PasteGroup data-feature="paste.mono" keys={keys} change={change} />
         <PasteGroup data-feature="paste.grade" keys={keys} change={change} />
         <PasteGroup data-feature="paste.lut" keys={keys} change={change} />
         <PasteGroup data-feature="paste.skin" keys={keys} change={change} />
@@ -362,16 +377,41 @@ function Paste() {
     </Sheet>
   )
 }
+/** Keys that belong to a gesture on the photo rather than to a command. */
+export const canvasHelp = [
+  ['help.space', 'help.hand'],
+  ['X / Enter / Esc', 'help.crop'],
+  ['help.cropNudgeKeys', 'help.cropNudge'],
+  ['help.cropDragKeys', 'help.cropDrag'],
+]
 function Help() {
-  return (
-    <div className={s.help}>
-      {Object.entries(shortcuts).map(([key, id]) => (
-        <div className="row" key={key}>
-          <kbd>{keyTitle(key)}</kbd>
-          <span>{t(id)}</span>
-        </div>
-      ))}
+  const row = ([key, id]: string[]) => (
+    <div className="row" key={key}>
+      <kbd>{keyTitle(key)}</kbd>
+      <span>{t(id)}</span>
     </div>
+  )
+  return (
+    <>
+      <div className={s.help}>{Object.entries(shortcuts).map(row)}</div>
+      <h2>{t('help.lightbox')}</h2>
+      <div className={s.help}>
+        {Object.entries(lightboxKeys).map(row)}
+        <div className="row">
+          <kbd>{t('key.Space')}</kbd>
+          <span>{t('help.loupe')}</span>
+        </div>
+      </div>
+      <h2>{t('help.canvas')}</h2>
+      <div className={s.help}>
+        {canvasHelp.map(([keys, id]) => (
+          <div className="row" key={id}>
+            <kbd>{keys.includes('.') ? t(keys) : keys}</kbd>
+            <span>{t(id)}</span>
+          </div>
+        ))}
+      </div>
+    </>
   )
 }
 function Settings() {
@@ -560,6 +600,10 @@ export function Sheets() {
   switch (name) {
     case 'export':
       return <Recipe />
+    case 'contact':
+      return <ContactSheet />
+    case 'recipe':
+      return <Recipes />
     case 'queue':
       return <Queue />
     case 'settings':

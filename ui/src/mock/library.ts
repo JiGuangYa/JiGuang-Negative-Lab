@@ -1,6 +1,6 @@
 import { equalFrames } from '../bridge/helpers'
 import { t } from '../i18n'
-import { defaults, recipe, frame, stocks, standard } from '../bridge/generated/spec'
+import { contactSheet, defaults, lightboxSettings, recipe, frame, stocks, standard } from '../bridge/generated/spec'
 import type {
   StudioState,
   FilmRoll,
@@ -14,6 +14,7 @@ import type {
 export const id = () => crypto.randomUUID()
 export const now = () => Date.now() / 1000 - 978307200
 export const rgb = (red: number, green: number, blue: number) => ({ red, green, blue })
+export const layoutKey = 'jnl.mock.layout'
 export function analysis(): FilmAnalysis {
   return {
     version: 2,
@@ -119,7 +120,9 @@ export function strips(assets: FilmAsset[]): StudioState['stripAnalyses'] {
   return Object.fromEntries(
     assets
       .filter((a) => scene(a.filename) === 7)
-      .map((a) => [a.id, { version: 1, axis: 'horizontal', frames: equalFrames(6), confidence: 0.94 }]),
+      .map((a) => [a.id, {
+        version: 1, axis: 'horizontal', frames: equalFrames(a.filename.startsWith('ALP_') ? 4 : 6), confidence: 0.94,
+      }]),
   )
 }
 export function makeLibrary(q: URLSearchParams): StudioState {
@@ -202,6 +205,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
       previewQuality: 'standard',
       showsFilmstrip: q.has('strip'),
       showHistogram: true,
+      layout: JSON.parse(globalThis.sessionStorage?.getItem(layoutKey) ?? 'null') ?? undefined,
     },
     developmentPresets,
     filmStripTemplates,
@@ -210,6 +214,8 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     canUndo: false,
     canRedo: false,
     exportRecipe: recipe,
+    contactSheetRecipe: contactSheet,
+    lightboxSettings,
     exportDestinationFolder: 'D:/JNL Exports',
     exportJobs: [],
     queuePaused: q.has('paused'),
@@ -235,6 +241,7 @@ export function paste(target: FilmAdjustments, source: FilmAdjustments, groups =
     conversion: ['negativeConversionMethod', 'densityCalibration', 'gamma', 'saturation'],
     tone: ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'toneModel'],
     white: ['temperature', 'tint'],
+    mono: ['monochrome'],
     grade: ['colorGrading'],
     lut: ['colorLookID'],
     skin: ['skinProtection'],
@@ -289,15 +296,23 @@ export function browse(s: StudioState) {
         (filter.developmentState !== 'any' && (filter.developmentState === 'converted') !== a.isConverted)
       )
         continue
-      if (text && ![a.filename, r.name, r.filmStock].some((n) => n.toLowerCase().includes(text))) continue
+      if (text) {
+        const iso = r.ratedISO ? 'ISO ' + r.ratedISO : undefined
+        const fields = [a.filename, r.name, r.filmStock, r.filmCamera, r.filmLens, r.rollNotes, iso]
+        if (!fields.some((n) => n?.toLowerCase().includes(text))) continue
+      }
       visible.push(a)
     }
+  const masters = new Map(s.rolls.flatMap((r) => r.assets.map((a) => [a.id, a.filename])))
+  const byName = (a: FilmAsset, b: FilmAsset) =>
+    (masters.get(a.copyOf ?? '') ?? a.filename).localeCompare(masters.get(b.copyOf ?? '') ?? b.filename) ||
+    (a.copyIndex ?? 0) - (b.copyIndex ?? 0)
   visible.sort((a, b) => {
     switch (s.sortOrder) {
       case 'filenameAscending':
-        return a.filename.localeCompare(b.filename)
+        return byName(a, b)
       case 'filenameDescending':
-        return b.filename.localeCompare(a.filename)
+        return byName(b, a)
       case 'importNewest':
         return b.importedAt - a.importedAt
       case 'importOldest':

@@ -61,4 +61,18 @@ import Testing
         #expect(ppm.pixels == [Pixel(1, 0, 0, 1)])
         #expect(throws: RenderError.invalidFile) { try LinearImage.readPixmap(pf.dropLast()) }
     }
+
+    @Test func composedPagesConvertPreviewsToSRGB() throws {
+        let colors: [SIMD4<Float>] = [[0.5, 0.5, 0.5, 1], [0.8, 0.1, 0.05, 1], [0.02, 0.3, 0.6, 1], [0, 0, 0, 1], [1, 1, 1, 1]]
+        let source = try LinearImage(width: 5, height: 1, pixels: colors)
+        var adjustments = FilmAdjustments.neutral
+        adjustments.preserveSprockets = true
+        func render(_ space: ExportColorSpace) throws -> [UInt8] {
+            let recipe = ExportRecipe(format: .tiff, bitDepth: .eight, colorSpace: space)
+            let request = RenderRequest(source: source, adjustments: adjustments, isConverted: false, target: .export(recipe))
+            return try Renderer.render(request).image.raster().rgba
+        }
+        let wide = try render(.displayP3), standard = try render(.sRGB)
+        #expect(zip(wide, standard).allSatisfy { abs(Int($0) - Int($1)) <= 2 }, "\(wide) \(standard)")
+    }
 }

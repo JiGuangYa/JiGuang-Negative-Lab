@@ -9,6 +9,13 @@ package extension LibraryStore {
         Task { await renderSelectedPreview() }
     }
 
+    func toggleClippingOverlay() {
+        showsClippingOverlay.toggle()
+        statusNotice = showsClippingOverlay
+            ? StudioMessage("studio.clippingOn", L10n.catalogueTitle("studio.clippingOn", fallback: "溢出警告已开启：红色为高光，蓝色为暗部"))
+            : StudioMessage("studio.clippingOff", L10n.catalogueTitle("studio.clippingOff", fallback: "溢出警告已关闭"))
+    }
+
     var libraryFolderURL: URL {
         storage.library.deletingLastPathComponent()
     }

@@ -78,11 +78,16 @@ struct InspectorView: View {
             Divider()
             developmentPresetSection.disabled(store.inspectorEditingDisabled)
             Divider()
+            versionSection.disabled(store.inspectorEditingDisabled)
+            snapshotSection.disabled(store.inspectorEditingDisabled)
+            Divider()
             adjustmentSection.disabled(store.inspectorEditingDisabled)
         // jnl-feature: inspector.color
         case .color:
             sourceBanner
             colorLabSection.disabled(store.inspectorEditingDisabled)
+            Divider()
+            monochromeSection.disabled(store.inspectorEditingDisabled)
             Divider()
             skinProtectionSection.disabled(store.inspectorEditingDisabled)
         // jnl-feature: inspector.local
@@ -218,6 +223,31 @@ struct InspectorView: View {
                     .jnlPanel(cornerRadius: 11)
                 }
 
+                if let roll = store.selectedAssetRoll {
+                    // jnl-feature: inspector.info.roll-archive
+                    VStack(alignment: .leading, spacing: 9) {
+                        Label(L10n.catalogueTitle("windows.inspector.info.roll-archive", fallback: "胶片拍摄档案"),
+                              systemImage: "camera")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(roll.name)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        ArchiveInput(rollID: roll.id, field: .filmCamera, value: roll.filmCamera,
+                                     title: "胶片机身", example: "Leica M6 / Nikon FM2")
+                        ArchiveInput(rollID: roll.id, field: .filmLens, value: roll.filmLens,
+                                     title: "胶片镜头", example: "Summicron 35mm f/2")
+                        ArchiveInput(rollID: roll.id, field: .ratedISO, value: roll.ratedISO.map(String.init),
+                                     title: "设定感光度", example: "400")
+                        ArchiveInput(rollID: roll.id, field: .rollNotes, value: roll.rollNotes,
+                                     title: "卷备注", example: "拍摄地点、日期或冲洗记录")
+                    }
+                    .id(roll.id)
+                    .padding(11)
+                    .jnlGlass(cornerRadius: 11)
+                    .disabled(store.isLibraryWriteProtected || store.isBatchRunning || store.selectedSection == .trash)
+                }
+
                 VStack(alignment: .leading, spacing: 7) {
                     ForEach(store.metadataLines(for: asset)) { line in
                         metadataLine(line.label, line.value)
@@ -255,6 +285,51 @@ struct InspectorView: View {
                     }
                     .controlSize(.small)
                 }
+            }
+        }
+    }
+
+    /// Keep typing local. With no draft, the field follows undo, redo and roll changes.
+    private struct ArchiveInput: View {
+        @Environment(LibraryStore.self) private var store
+        let rollID: UUID
+        let field: RollArchiveField
+        let value: String?
+        let title: String
+        let example: String
+        @State private var draft: String?
+        @FocusState private var focused: Bool
+
+        var body: some View {
+            let key = "archive." + field.rawValue
+            let label = L10n.catalogueTitle(key, fallback: title)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(label).font(.caption).foregroundStyle(.secondary)
+                TextField(label, text: Binding(get: { draft ?? value ?? "" }, set: { draft = $0 }),
+                          prompt: Text(L10n.catalogueTitle(key + ".example", fallback: example)),
+                          axis: field == .rollNotes ? .vertical : .horizontal)
+                    .textFieldStyle(.roundedBorder)
+                    .lineLimit(field == .rollNotes ? 4 : 1)
+                    .focused($focused)
+                    .onSubmit {
+                        commit()
+                        focused = false
+                    }
+                    .onChange(of: focused) { _, active in if !active { commit() } }
+                    .onDisappear { commit() }
+            }
+        }
+
+        private func commit() {
+            guard let text = draft else { return }
+            draft = nil
+            switch field {
+            case .filmCamera: store.updateRollArchive(for: rollID, filmCamera: text, field: field)
+            case .filmLens: store.updateRollArchive(for: rollID, filmLens: text, field: field)
+            case .ratedISO:
+                let iso = Int(text.trimmingCharacters(in: .whitespacesAndNewlines))
+                store.updateRollArchive(for: rollID, ratedISO: iso, field: field)
+            case .rollNotes: store.updateRollArchive(for: rollID, rollNotes: text, field: field)
             }
         }
     }
@@ -964,12 +1039,211 @@ struct InspectorView: View {
             .buttonStyle(.glass)
             .controlSize(.small)
 
+            HStack(spacing: 7) {
+                Button { store.perform(.shareRecipe) } label: {
+                    Label("分享配方", systemImage: "qrcode").frame(maxWidth: .infinity)
+                }
+                .disabled(!store.canPerform(.shareRecipe))
+                .help("把当前显影做成配方卡或链接")
+                Button { store.perform(.importRecipe) } label: {
+                    Label("导入配方", systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity)
+                }
+                .disabled(!store.canPerform(.importRecipe))
+                .help("预览并使用别人分享的配方")
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+
             Text(store.selectedAssetCount > 1
                  ? "应用后会更新所选 \(store.selectedAssetCount) 张；各自方向保持不变。"
                  : "预设不会改变照片的旋转和翻转。")
                 .font(.system(size: 10.5))
                 .foregroundStyle(AppTheme.tertiaryLabel)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    // jnl-feature: version.list
+    private var versionSection: some View {
+        let versions = store.selectedVersions
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(L10n.catalogueTitle("version.title", fallback: "版本"))
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Button {
+                    // jnl-feature: version.create
+                    store.perform(.virtualCopy)
+                } label: {
+                    Label("创建虚拟副本", systemImage: "plus.square.on.square")
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .disabled(!store.canPerform(.virtualCopy))
+                .help("为所选照片创建虚拟副本（⌘'）")
+            }
+            if versions.count < 2 {
+                Text(L10n.catalogueTitle("version.empty", fallback: "创建虚拟副本，为同一底片保留多种显影。原片、画幅和除尘点共用。"))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                VStack(spacing: 2) {
+                    ForEach(versions) { versionRow($0) }
+                }
+            }
+        }
+    }
+
+    private func versionRow(_ version: FilmAsset) -> some View {
+        let isActive = version.id == store.selectedAssetID
+        let title = store.versionTitle(version)
+        return HStack(spacing: 6) {
+            Button {
+                // jnl-feature: version.select
+                store.selectAssetWithoutWaiting(version.id)
+            } label: {
+                HStack(spacing: 8) {
+                    ThumbnailImageView(asset: version, sourceMissing: store.isSourceMissing(version))
+                        .frame(width: 44, height: 30)
+                        .clipShape(.rect(cornerRadius: 4))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(AppTheme.label)
+                        Text(version.isConverted ? "已去色罩" : "原始负片")
+                            .font(.system(size: 10))
+                            .foregroundStyle(AppTheme.tertiaryLabel)
+                    }
+                    Spacer(minLength: 4)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!store.filteredAssets.contains { $0.id == version.id })
+            .accessibilityAddTraits(isActive ? .isSelected : [])
+
+            if !isActive {
+                Button {
+                    // jnl-feature: version.compare
+                    store.beginComparison(.wipe, with: .photo(version.id))
+                } label: {
+                    Image(systemName: "square.split.2x1").frame(width: 22, height: 22).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(store.isComparing && store.comparisonReference == .photo(version.id)
+                    ? AppTheme.accent : AppTheme.secondaryLabel)
+                .disabled(!store.canCompare)
+                .help("与当前版本拉帘对比")
+                .accessibilityLabel("对比\(title)")
+            }
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .background(isActive ? AppTheme.accent.opacity(0.10) : .clear, in: .rect(cornerRadius: 7))
+    }
+
+    // jnl-feature: snapshot.list
+    private var snapshotSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(L10n.catalogueTitle("snapshot.title", fallback: "显影快照"))
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Button {
+                    // jnl-feature: snapshot.save
+                    store.perform(.saveSnapshot)
+                } label: {
+                    Label("存储快照", systemImage: "plus")
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .disabled(!store.canPerform(.saveSnapshot))
+                .help("记录当前显影，随时恢复或对比（⌘S）")
+            }
+            if store.selectedSnapshots.isEmpty {
+                Text(L10n.catalogueTitle("snapshot.empty", fallback: "为这张照片保留多个显影阶段，退出后仍可恢复。"))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                VStack(spacing: 2) {
+                    ForEach(store.selectedSnapshots) { snapshotRow($0) }
+                }
+            }
+        }
+    }
+
+    private func snapshotRow(_ snapshot: DevelopmentSnapshot) -> some View {
+        let isActive = store.activeSnapshotID == snapshot.id
+        return HStack(spacing: 6) {
+            Button {
+                // jnl-feature: snapshot.apply
+                store.perform(.applySnapshot(snapshot.id))
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: isActive ? "checkmark.circle.fill" : "clock.arrow.circlepath")
+                        .foregroundStyle(isActive ? AppTheme.accent : AppTheme.tertiaryLabel)
+                        .frame(width: 16)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(snapshot.name)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(AppTheme.label)
+                            .lineLimit(1)
+                        Text((snapshot.updatedAt ?? snapshot.createdAt).formatted(date: .abbreviated, time: .shortened))
+                            .font(.system(size: 10))
+                            .foregroundStyle(AppTheme.tertiaryLabel)
+                    }
+                    Spacer(minLength: 4)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(isActive ? "当前显影与此快照一致" : "恢复到此快照")
+
+            Button {
+                // jnl-feature: snapshot.compare
+                store.perform(.compareSnapshot(snapshot.id))
+            } label: {
+                Image(systemName: "square.split.2x1").frame(width: 22, height: 22).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(store.isComparing && store.comparisonReference == .snapshot(snapshot.id)
+                ? AppTheme.accent : AppTheme.secondaryLabel)
+            .help("与当前显影拉帘对比")
+            .accessibilityLabel("对比“\(snapshot.name)”")
+
+            Menu {
+                snapshotCommands(snapshot)
+            } label: {
+                Image(systemName: "ellipsis").frame(width: 22, height: 22).contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("快照“\(snapshot.name)”的更多操作")
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(isActive ? AppTheme.accent.opacity(0.10) : .clear, in: .rect(cornerRadius: 7))
+        .contextMenu { snapshotCommands(snapshot) }
+    }
+
+    // jnl-feature: snapshot.update
+    // jnl-feature: snapshot.rename
+    // jnl-feature: snapshot.delete
+    @ViewBuilder
+    private func snapshotCommands(_ snapshot: DevelopmentSnapshot) -> some View {
+        ForEach([StudioCommand.updateSnapshot(snapshot.id), .renameSnapshot(snapshot.id)], id: \.self) { command in
+            Button(store.title(for: command)) { store.perform(command) }
+                .disabled(!store.canPerform(command))
+        }
+        Divider()
+        Button(store.title(for: .deleteSnapshot(snapshot.id)), role: .destructive) {
+            store.perform(.deleteSnapshot(snapshot.id))
         }
     }
 
@@ -1937,6 +2211,80 @@ struct InspectorView: View {
         .jnlPanel(cornerRadius: 9)
     }
 
+    private var monochromeSection: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            let settings = store.monochromeSettings
+            HStack {
+                // jnl-feature: inspector.color.mono
+                Text(store.control(.monochrome).title)
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Toggle(
+                    store.control(.monochrome).title,
+                    isOn: Binding(get: { settings.isEnabled }, set: store.setMonochrome)
+                )
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+            }
+
+            if settings.isEnabled {
+                // jnl-feature: inspector.color.filter
+                choice(.filter, StudioOptions.monochromeFilters, settings.filter, detail: settings.filter.detail,
+                       title: \.title, set: store.setMonochromeFilter)
+                if settings.filter != .none {
+                    // jnl-feature: inspector.color.filter-strength
+                    AdjustmentSlider(store.control(.filterStrength), value: settings.filterStrength, store: store)
+                }
+                // jnl-feature: inspector.color.toning
+                choice(.toning, StudioOptions.monochromeTonings, settings.toning, detail: settings.toning.detail,
+                       title: \.title, set: store.setMonochromeToning)
+                if settings.toning != .none {
+                    // jnl-feature: inspector.color.toning-strength
+                    AdjustmentSlider(store.control(.toningStrength), value: settings.toningStrength, store: store)
+                }
+                AdjustmentSlider(
+                    // jnl-feature: inspector.color.paper
+                    store.control(.paperWarmth), value: settings.paperWarmth,
+                    tint: LinearGradient(
+                        colors: [Color(red: 0.72, green: 0.84, blue: 0.96), Color(red: 0.95, green: 0.82, blue: 0.6)],
+                        startPoint: .leading, endPoint: .trailing
+                    ), store: store
+                )
+                Text("滤镜按扫描里的颜色改变反差，适合把彩色负片或反转片转成黑白。黑白底片的扫描几乎不带颜色，滤镜对它作用很小。")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func choice<Value: Hashable & Identifiable>(
+        _ id: AdjustmentControlSpec.ID, _ options: [Value], _ value: Value, detail: String,
+        title: KeyPath<Value, String>, set: @escaping @MainActor (Value) -> Void
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            let spec = store.control(id)
+            HStack(alignment: .firstTextBaseline) {
+                Text(spec.title)
+                    .foregroundStyle(AppTheme.secondaryLabel)
+                Spacer(minLength: 8)
+                Text(detail)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            .font(.system(size: 12))
+            Picker(spec.title, selection: Binding(get: { value }, set: { set($0) })) {
+                ForEach(options) { Text($0[keyPath: title]).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.small)
+        }
+    }
+
     // jnl-feature: inspector.color.skin
     private var skinProtectionSection: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -2203,13 +2551,7 @@ private struct AdjustmentSlider<S: ShapeStyle>: View {
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2, perform: reset)
                     .help(!spec.resetsOnDoubleClick ? title : "双击“\(title)”恢复默认值")
-                Text(display)
-                    .monospacedDigit()
-                    .foregroundStyle(AppTheme.label)
-                    .padding(.horizontal, 6)
-                    .frame(minWidth: 54, minHeight: 18, alignment: .trailing)
-                    .background(AppTheme.subtleFill, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                    .onTapGesture(count: 2, perform: reset)
+                AdjustmentValueField(spec: spec, value: value, shortSide: shortSide, store: store)
             }
             .font(.system(size: 12))
             .frame(maxWidth: .infinity)
@@ -2226,6 +2568,94 @@ private struct AdjustmentSlider<S: ShapeStyle>: View {
     }
 }
 
+/// The value beside a slider. A click types an exact number over it; Return or
+/// leaving the field applies it, Esc puts the old value back, and the up and
+/// down keys nudge it (⇧ ten times as far, ⌥ a tenth).
+// jnl-feature: inspector.value
+private struct AdjustmentValueField: View {
+    let spec: AdjustmentControlSpec
+    let value: Double
+    let shortSide: Int
+    let store: LibraryStore
+
+    @State private var text = ""
+    @State private var before: Double?
+    @FocusState private var focused: Bool
+
+    private var display: String { spec.format.display(value, shortSide: shortSide) }
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            if before != nil {
+                TextField(spec.title, text: $text)
+                    .textFieldStyle(.plain)
+                    .labelsHidden()
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 42)
+                    .focused($focused)
+                    .onSubmit(finish)
+                    .onExitCommand(perform: cancel)
+                    .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat], action: nudge)
+                    .onAppear { focused = true }
+                    .onChange(of: focused) { _, focused in if !focused { finish() } }
+            } else {
+                Button(action: begin) {
+                    Text(display)
+                        .frame(minWidth: 42, minHeight: 18, alignment: .trailing)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .pointerStyle(.horizontalText)
+                .accessibilityLabel(spec.title)
+                .accessibilityValue(display)
+            }
+        }
+        .monospacedDigit()
+        .foregroundStyle(AppTheme.label)
+        .padding(.horizontal, 6)
+        .frame(minWidth: 54, minHeight: 18, alignment: .trailing)
+        .background(AppTheme.subtleFill, in: .rect(cornerRadius: 5, style: .continuous))
+        .overlay {
+            if before != nil {
+                RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 1.5)
+            }
+        }
+        .help(L10n.catalogueTitle("preview.valueHelp", fallback: "点按输入数值；↑ / ↓ 微调，按住 ⇧ 加快、⌥ 放慢"))
+    }
+
+    private func begin() {
+        guard spec.isEnabled(in: store) else { return }
+        text = spec.format.entry(value, shortSide: shortSide)
+        before = value
+    }
+
+    /// Applies only what was typed: the label rounds, the value does not.
+    private func finish() {
+        guard before != nil else { return }
+        before = nil
+        if text != spec.format.entry(value, shortSide: shortSide),
+           let typed = spec.format.value(typed: text, shortSide: shortSide) {
+            spec.set(typed, in: store)
+        }
+    }
+
+    private func cancel() {
+        guard let old = before else { return }
+        before = nil
+        if value != old { spec.set(old, in: store) }
+    }
+
+    private func nudge(_ press: KeyPress) -> KeyPress.Result {
+        let count = press.modifiers.contains(.shift) ? 10 : press.modifiers.contains(.option) ? 0.1 : 1
+        let base = text == spec.format.entry(value, shortSide: shortSide) ? value
+            : spec.format.value(typed: text, shortSide: shortSide) ?? value
+        let next = spec.stepped(base, by: press.key == .upArrow ? count : -count)
+        spec.set(next, in: store)
+        text = spec.format.entry(next, shortSide: shortSide)
+        return .handled
+    }
+}
+
 private extension AdjustmentSlider where S == Color {
     init(_ spec: AdjustmentControlSpec, value: Double, shortSide: Int = 0, store: LibraryStore) {
         self.init(spec, value: value, tint: Color.accentColor, shortSide: shortSide, store: store)
@@ -2233,6 +2663,7 @@ private extension AdjustmentSlider where S == Color {
 }
 
 private struct HistogramView: View {
+    @Environment(LibraryStore.self) private var store
     let data: HistogramData
 
     var body: some View {
@@ -2243,6 +2674,43 @@ private struct HistogramView: View {
         }
         .background(Color.black.opacity(0.18))
         .accessibilityLabel("RGB 直方图")
+        .overlay(alignment: .top) { warnings }
+    }
+
+    // jnl-feature: inspector.clipping
+    private var warnings: some View {
+        let clipping = data.clipping ?? .none
+        return HStack {
+            warning(clipping.shadows, blocked: clipping.blockedShadows, color: .blue,
+                    title: L10n.catalogueTitle("windows.clipping.shadows", fallback: "暗部溢出"))
+            Spacer()
+            warning(clipping.highlights, blocked: clipping.blownHighlights, color: .red,
+                    title: L10n.catalogueTitle("windows.clipping.highlights", fallback: "高光溢出"))
+        }
+        .padding(5)
+    }
+
+    private func warning(_ any: Double, blocked: Double, color: Color, title: String) -> some View {
+        let value = ClippingSummary.percentage(any)
+        let detail = "\(title) \(value) · \(L10n.catalogueTitle("windows.clipping.full", fallback: "三通道")) \(ClippingSummary.percentage(blocked))"
+        return Button { store.perform(.clipping) } label: {
+            HStack(spacing: 3) {
+                Image(systemName: any > 0 ? "triangle.fill" : "triangle")
+                    .font(.system(size: 7.5, weight: .bold))
+                    .foregroundStyle(any > 0 ? color : .secondary)
+                if any > 0 {
+                    Text(value).font(.system(size: 9, weight: .semibold, design: .rounded)).monospacedDigit()
+                }
+            }
+            .padding(.horizontal, 5)
+            .frame(height: 16)
+            .background(store.showsClippingOverlay ? color.opacity(0.28) : .black.opacity(0.22), in: .capsule)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .help("\(detail)（J）")
+        .accessibilityLabel(detail)
+        .accessibilityAddTraits(store.showsClippingOverlay ? .isSelected : [])
     }
 
     private func draw(

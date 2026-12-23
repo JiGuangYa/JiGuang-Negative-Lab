@@ -21,6 +21,16 @@ package struct ExportMetadata: Codable, Hashable, Sendable {
     package var colorLabel: Int
     package var filmStock: String?
     package var rollName: String?
+    package var filmCamera: String? = nil
+    package var filmLens: String? = nil
+    package var ratedISO: Int? = nil
+    package var rollNotes: String? = nil
+    /// Position on the roll, for the caption of a gallery margin.
+    package var frameNumber: Int? = nil
+
+    private var archive: FilmRollArchive {
+        FilmRollArchive(filmCamera: filmCamera, filmLens: filmLens, ratedISO: ratedISO, rollNotes: rollNotes)
+    }
 
     /// Lightroom label names (Orange has no Lightroom default and shows as
     /// a custom label there); Finder and Photos read them as text.
@@ -40,11 +50,30 @@ package struct ExportMetadata: Codable, Hashable, Sendable {
         var values = ["胶片扫描", "film scan"]
         if let filmStock, !filmStock.isEmpty { values.append(filmStock) }
         if let rollName, !rollName.isEmpty { values.append(rollName) }
+        let details = archive
+        if let camera = details.filmCamera { values.append(camera) }
+        if let lens = details.filmLens { values.append(lens) }
+        if let iso = details.ratedISO { values.append("ISO \(iso)") }
         return values
     }
 
     package var summary: String {
-        [filmStock, rollName].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
+        let details = archive
+        return [filmStock, details.filmCamera, details.filmLens, details.ratedISO.map { "ISO \($0)" }, rollName, details.rollNotes]
+            .compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
+    }
+}
+
+package extension ExportRecipe {
+    /// Caption of the gallery margin, whether or not the file carries XMP.
+    func captionLines(_ metadata: ExportMetadata?) -> [FrameCaptionLine] {
+        guard let frame, let metadata else { return [] }
+        var values = [FrameCaptionField: String]()
+        values[.stock] = metadata.filmStock
+        values[.camera] = metadata.filmCamera
+        values[.lens] = metadata.filmLens
+        values[.number] = metadata.frameNumber.map(String.init)
+        return frame.lines(values)
     }
 }
 
@@ -94,6 +123,8 @@ package struct ExportJob: Identifiable, Codable, Hashable, Sendable {
     ) {
         self.id = id
         self.asset = asset
+        // The job already is a frozen copy of the state it renders.
+        self.asset.snapshots = nil
         self.colorLook = colorLook
         self.flatFieldProfile = flatFieldProfile
         self.rollDensityReference = rollDensityReference

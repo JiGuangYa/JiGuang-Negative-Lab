@@ -22,16 +22,18 @@ import {
   Layer20Regular,
   Dismiss20Regular,
 } from '@fluentui/react-icons'
-import { get, useUI, current, ui, command, client, fail, confirmAction, sheet } from './store'
+import { get, useUI, current, ui, command, client, fail, confirmAction, defaultLayout, rememberLayout, sheet } from './store'
 import { useTooltips } from './design/Tooltips'
 import { t } from './i18n'
 import { Library, Contact } from './Library'
 import { Inspector, Presets, Ratio } from './Inspector'
 import { Preview } from './Preview'
+import { Consistency } from './Consistency'
+import { Lightbox } from './Lightbox'
 import { Sheets, Prompt } from './Sheets'
 import { Action } from './Action'
 import { B, Sheet, Menu, below, Rating, Colors, clamp, type Position } from './design/Controls'
-import { execute, shortcut, menuGroups, keyTitle, mark, activeJobs, can } from './commands'
+import { execute, holdMilliseconds, shortcut, takesHand, menuGroups, keyTitle, mark, activeJobs, can } from './commands'
 import s from './Workspace.module.css'
 function CommandMenu({ name, point, close }: { name: string; point: Position; close: () => void }) {
   const a = useUI(current)
@@ -174,6 +176,10 @@ function Toolbar() {
             aria-label={t('workspace.search')}
             value={search}
             onChange={(e) => command({ type: 'browse', values: { searchText: e.target.value } })}
+            onKeyDown={(e) => {
+              // On to the results: the arrows browse them.
+              if (e.key === 'Enter' || (e.key === 'Escape' && !search)) e.currentTarget.blur()
+            }}
           />
           <span aria-hidden="true">{t('search')}</span>
         </label>
@@ -342,29 +348,62 @@ export function Workspace() {
   const side = useUI((s) => s.sidebar),
     inspector = useUI((s) => s.inspector),
     strip = useUI((s) => s.state.preferences.showsFilmstrip)
-  const [left, L] = useState(204),
-    [middle, M] = useState(280),
-    [right, R] = useState(344),
+  const saved = { ...defaultLayout, ...get().state.preferences.layout }
+  const [left, L] = useState(saved.sidebarWidth),
+    [middle, M] = useState(saved.contactWidth),
+    [right, R] = useState(saved.inspectorWidth),
     [dropping, drop] = useState(false)
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) first.current = false
+    else rememberLayout({ sidebar: side, inspector, sidebarWidth: left, contactWidth: middle, inspectorWidth: right })
+  }, [side, inspector, left, middle, right])
   const empty = useUI((s) => !s.state.rolls.length),
+    lightbox = useUI((s) => !!s.state.lightbox),
     error = useUI((s) => s.error),
     prompt = useUI((s) => s.prompt)
   useEffect(() => {
+    // The original's key shows it while it is held; a tap switches.
+    let held: number | undefined
     function keydown(e: KeyboardEvent) {
       if (e.defaultPrevented || get().sheet || get().prompt || get().error) return
+      if (takesHand(e)) {
+        e.preventDefault()
+        return ui({ hand: true })
+      }
       const key = shortcut(e)
       if (key) {
         e.preventDefault()
+        if (key === 'preview.compare') held = e.ctrlKey ? undefined : performance.now()
         execute(key, true)
       }
     }
+    function keyup(e: KeyboardEvent) {
+      if (e.key === ' ' && get().hand) {
+        e.preventDefault()
+        ui({ hand: false })
+      }
+      if (e.key !== '\\' || held === undefined) return
+      if (performance.now() - held >= holdMilliseconds) execute('preview.compare')
+      held = undefined
+    }
+    // The key is released in another window then.
+    const blur = () => ui({ hand: false })
     document.addEventListener('keydown', keydown)
-    return () => document.removeEventListener('keydown', keydown)
+    document.addEventListener('keyup', keyup)
+    window.addEventListener('blur', blur)
+    return () => {
+      document.removeEventListener('keydown', keydown)
+      document.removeEventListener('keyup', keyup)
+      window.removeEventListener('blur', blur)
+    }
   }, [])
   return (
+    <>
     <div
       className={s.root}
       data-feature="shell.open"
+      inert={lightbox}
       onContextMenu={(e) => {
         if (!(e.target instanceof HTMLInputElement)) e.preventDefault()
       }}
@@ -399,7 +438,11 @@ export function Workspace() {
         {!empty && <Pane label="contact.grid" width={middle} min={154} max={640} change={M}>
           <Contact />
         </Pane>}
-        <Preview dropping={dropping} />
+        <div className={s.center}>
+          {/* The lightbox shows the same photo; one canvas of it is enough. */}
+          {!lightbox && <Preview dropping={dropping} />}
+          <Consistency />
+        </div>
         {!empty && inspector && (
           <Pane label="shell.inspector" width={right} min={312} max={458} right change={R}>
             <Inspector />
@@ -417,6 +460,8 @@ export function Workspace() {
           )}
         </div>
       )}
+    </div>
+    {lightbox && <Lightbox />}
       <Sheets />
       {prompt && <Prompt />}
       {error && !prompt && (
@@ -429,6 +474,6 @@ export function Workspace() {
           <p role="alert">{error}</p>
         </Sheet>
       )}
-    </div>
+    </>
   )
 }

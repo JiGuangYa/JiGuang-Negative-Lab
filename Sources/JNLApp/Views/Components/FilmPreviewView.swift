@@ -28,7 +28,11 @@ struct FilmPreviewView: View {
         ZStack {
             AppTheme.canvas
 
-            previewContent
+            if store.isComparing, store.previewImage != nil {
+                ComparisonStage()
+            } else {
+                previewContent
+            }
 
             VStack(spacing: 0) {
                 previewHeader
@@ -46,26 +50,26 @@ struct FilmPreviewView: View {
                         .allowsHitTesting(false)
                 }
                 Spacer()
-                if store.previewImage != nil {
+                if store.previewImage != nil, !store.isComparing {
                     previewControls
                 }
             }
             .padding(14)
         }
         .clipped()
-        .onChange(of: store.selectedAssetID) { _, _ in resetViewport() }
         .onChange(of: store.isEditingFilmAperture) { _, isEditing in
             if isEditing { resetViewport() }
         }
         .onChange(of: store.spatialEditingMode) { _, mode in
-            // Dust is usually hunted zoomed in; keep the zoom for it.
-            if mode != .none && mode != .healSpots { resetViewport() }
+            // Dust is hunted and grey is picked zoomed in; keep the zoom.
+            if ![.none, .healSpots, .neutralWhiteBalance].contains(mode) { resetViewport() }
         }
         .task(id: DetailRequest(
             viewport: viewport, displayScale: displayScale,
-            preview: store.previewImage.map(ObjectIdentifier.init), enabled: store.canRequestDetail
+            preview: store.previewImage.map(ObjectIdentifier.init),
+            enabled: store.canRequestDetail && !store.isComparing && store.lightbox == nil
         )) {
-            guard store.canRequestDetail, let target = viewport.detailTarget(for: zoom) else {
+            guard store.canRequestDetail, !store.isComparing, store.lightbox == nil, let target = viewport.detailTarget(for: zoom) else {
                 store.clearDetailPreview()
                 return
             }
@@ -74,27 +78,32 @@ struct FilmPreviewView: View {
             store.requestDetailPreview(targetLongEdge: target, visibleRect: viewport.visibleRect)
         }
         .onChange(of: zoom) { _, current in
+            // Browsing keeps the zoom and the place, so sharpness can be
+            // compared from frame to frame. The size of the next one is not
+            // known at once.
+            guard current.nativePixels > 0 else { return }
             if viewport.isActualPixels {
                 viewport.zoomToActualPixels(current)
             } else {
                 setZoom(viewport.zoomScale)
             }
         }
-        .onChange(of: store.actualPixelsRequest) { _, _ in zoomToActualPixels() }
+        .onChange(of: store.actualPixelsRequest) { _, _ in
+            if !store.isComparing { zoomToActualPixels() }
+        }
         .onChange(of: store.zoomToggleRequest) { _, _ in
-            withAnimation(.snappy(duration: 0.22)) {
-                if !viewport.isFit {
-                    resetViewport()
-                } else {
-                    setZoom(2)
-                }
-            }
+            guard !store.isComparing else { return }
+            toggleZoom()
         }
         .onExitCommand {
-            if store.isSpatialEditing {
+            if store.spatialEditingMode == .crop {
+                store.cancelCropEditing()
+            } else if store.isSpatialEditing {
                 store.finishSpatialEditing()
             } else if store.isEditingFilmAperture {
                 store.finishManualApertureEditing()
+            } else if store.isComparing {
+                store.endComparison()
             }
         }
     }
@@ -113,6 +122,11 @@ struct FilmPreviewView: View {
                     height: max(1, proxy.size.height - verticalPadding * 2)
                 )
                 let fittedSize = aspectFit(image.size, inside: availableSize)
+                // The whole stage takes the hand, also beside the photo.
+                let stage = CGRect(
+                    x: (fittedSize.width - proxy.size.width) / 2, y: (fittedSize.height - proxy.size.height) / 2,
+                    width: proxy.size.width, height: proxy.size.height
+                )
 
                 ZStack {
                     Color.black.opacity(0.36)
@@ -134,6 +148,11 @@ struct FilmPreviewView: View {
                                     y: (rect.midY - 0.5) * fittedSize.height
                                 )
                                 .allowsHitTesting(false)
+                        }
+
+                        if store.showsClippingOverlay {
+                            ClippingOverlayImage(image: store.detailPreviewImage ?? image)
+                                .frame(width: fittedSize.width, height: fittedSize.height)
                         }
 
                         if let guide = store.analysisGuideRect {
@@ -171,7 +190,7 @@ struct FilmPreviewView: View {
                             }
 
                             if store.spatialEditingMode == .crop, store.renderedPreviewGeometry.isCropFrame {
-                                CropOverlay(canvas: fittedSize)
+                                CropOverlay(canvas: fittedSize, stage: stage)
                             }
 
                             if let adjustment = store.selectedLocalAdjustment,
@@ -206,24 +225,24 @@ struct FilmPreviewView: View {
                             }
                         }
                     }
+                        .allowsHitTesting(!store.isHandHeld)
                         .frame(width: fittedSize.width, height: fittedSize.height)
                         .scaleEffect(viewport.zoomScale)
                         .offset(viewport.panOffset)
-                        .contentShape(Rectangle())
+                        .contentShape(Path(stage))
                         .gesture(magnifyGesture)
                         .simultaneousGesture(panGesture)
                         .onTapGesture { location in
-                            store.handlePreviewTap(location, canvas: fittedSize)
+                            guard !store.isHandHeld else { return }
+                            // The photo is drawn zoomed and moved inside this frame.
+                            let point = viewport.photoPoint(location)
+                            guard CGRect(origin: .zero, size: fittedSize).contains(point) else { return }
+                            store.handlePreviewTap(point, canvas: fittedSize)
                         }
-                        .onTapGesture(count: 2) {
-                            withAnimation(.snappy(duration: 0.22)) {
-                                if !viewport.isFit {
-                                    resetViewport()
-                                } else {
-                                    setZoom(2)
-                                }
-                            }
-                        }
+                        .gesture(SpatialTapGesture(count: 2).onEnded { value in
+                            if !store.isSpatialEditing { toggleZoom(at: value.location) }
+                        })
+                        .pointerStyle(store.isHandHeld ? .grabIdle : nil)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
@@ -522,7 +541,7 @@ struct FilmPreviewView: View {
         HStack(alignment: .top, spacing: 8) {
             GlassEffectContainer(spacing: 8) {
                 HStack(spacing: 8) {
-                    if let asset = store.selectedAsset {
+                    if let asset = store.selectedAsset, !store.isComparing {
                         Label(
                             // jnl-feature: preview.compare
                             store.isShowingOriginal ? "未调整原片" : (asset.isConverted ? "JNL 正片" : "原始负片"),
@@ -679,6 +698,11 @@ struct FilmPreviewView: View {
             .buttonStyle(.glass)
             .controlSize(.small)
             .disabled(store.selectedAsset?.adjustments.crop == nil)
+        // jnl-feature: canvas.cancel
+        Button("取消") { store.cancelCropEditing() }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+            .help(store.title(for: .cancelCrop) + "（Esc）")
         Button("完成") { store.finishSpatialEditing() }
             .buttonStyle(.glassProminent)
             .controlSize(.small)
@@ -698,6 +722,13 @@ struct FilmPreviewView: View {
             Text(store.isRendering ? "显影中…" : store.statusMessage)
                 .lineLimit(1)
                 .truncationMode(.tail)
+            if let notice = store.exportNotice, !store.isRendering {
+                // jnl-feature: export.notice
+                Button(notice.title) { store.followExportNotice() }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.accentColor)
+                    .pointerStyle(.link)
+            }
         }
         .font(.system(size: 11, weight: .medium))
         .foregroundStyle(AppTheme.secondaryLabel)
@@ -706,7 +737,7 @@ struct FilmPreviewView: View {
         .frame(maxWidth: 300, alignment: .trailing)
         .glassEffect(.regular, in: .capsule)
         .fixedSize(horizontal: true, vertical: false)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: store.exportNotice == nil ? .combine : .contain)
         .accessibilityLabel("状态：\(store.isRendering ? "显影中" : store.statusMessage)")
     }
 
@@ -772,6 +803,20 @@ struct FilmPreviewView: View {
                             store.toggleHealSpotEditing()
                         }
                         .disabled(!store.canPerform(.heal))
+                        // jnl-feature: compare.wipe
+                        controlButton("square.split.2x1", help: "拉帘对比（Y）") {
+                            store.perform(.compareWipe)
+                        }
+                        .disabled(!store.canPerform(.compareWipe))
+                        // jnl-feature: compare.side
+                        controlButton("rectangle.split.2x1", help: "并排对比（C）") {
+                            store.perform(.compareSideBySide)
+                        }
+                        .disabled(!store.canPerform(.compareSideBySide))
+                        controlButton("rectangle.inset.filled", help: "灯箱看片（F）") {
+                            store.perform(.lightbox)
+                        }
+                        .disabled(!store.canPerform(.lightbox))
                     }
                     .padding(.horizontal, 4)
                     .frame(height: 34)
@@ -782,7 +827,7 @@ struct FilmPreviewView: View {
                 HStack(spacing: 2) {
                     // jnl-feature: preview.hud.minus
                     controlButton("minus.magnifyingglass", help: "缩小") {
-                        setZoom(viewport.zoomScale - 0.5)
+                        setZoom(viewport.zoomScale / 1.3)
                     }
                     .disabled(viewport.zoomScale <= zoom.range.lowerBound)
 
@@ -802,15 +847,11 @@ struct FilmPreviewView: View {
 
                     // jnl-feature: preview.hud.plus
                     controlButton("plus.magnifyingglass", help: "放大") {
-                        setZoom(viewport.zoomScale + 0.5)
+                        setZoom(viewport.zoomScale * 1.3)
                     }
                     .disabled(viewport.zoomScale >= zoom.range.upperBound)
 
-                    Button {
-                        withAnimation(.snappy(duration: 0.22)) {
-                            if !viewport.isFit { resetViewport() } else { setZoom(2) }
-                        }
-                    } label: {
+                    Button { toggleZoom() } label: {
                         Text(zoomLabel)
                             .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                             .monospacedDigit()
@@ -819,7 +860,7 @@ struct FilmPreviewView: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("在适合窗口与 2× 之间切换（Z 或双击预览）")
+                    .help(L10n.catalogueTitle("preview.zoomHelp", fallback: "在适合窗口与实际像素之间切换（Z 或双击画面）"))
                     .accessibilityLabel("缩放 \(zoomLabel)")
 
                     // jnl-feature: preview.hud.zoom
@@ -905,7 +946,8 @@ struct FilmPreviewView: View {
             .updating($zoomStart) { value, start, _ in
                 if start == nil { start = (viewport.zoomScale, viewport.panOffset) }
                 guard let start else { return }
-                viewport.zoom(to: start.scale * value.magnification, within: zoom.range, from: start)
+                viewport.zoom(to: start.scale * value.magnification, within: zoom.range, from: start,
+                              at: anchor(value.startLocation))
             }
     }
 
@@ -913,9 +955,8 @@ struct FilmPreviewView: View {
     private var panGesture: some Gesture {
         DragGesture(minimumDistance: 3)
             .updating($panStart) { value, start, _ in
-                guard viewport.zoomScale > 1,
-                      !store.isEditingFilmAperture,
-                      !store.isSpatialEditing else { return }
+                guard viewport.zoomScale > 1, start != nil || store.isHandHeld
+                        || (!store.isEditingFilmAperture && !store.isSpatialEditing) else { return }
                 if start == nil { start = viewport.panOffset }
                 guard let start else { return }
                 viewport.panOffset = viewport.clampedPan(CGSize(
@@ -941,13 +982,25 @@ struct FilmPreviewView: View {
         .accessibilityLabel(help)
     }
 
-    private func setZoom(_ value: CGFloat) {
-        viewport.zoom(to: value, within: zoom.range)
+    private func setZoom(_ value: CGFloat, at anchor: CGSize = .zero) {
+        viewport.zoom(to: value, within: zoom.range, at: anchor)
+    }
+
+    /// From the centre of the frame, where the photo is laid out.
+    private func anchor(_ location: CGPoint) -> CGSize {
+        CGSize(width: location.x - viewport.fittedSize.width / 2, height: location.y - viewport.fittedSize.height / 2)
+    }
+
+    private func toggleZoom(at location: CGPoint? = nil) {
+        withAnimation(.snappy(duration: 0.22)) {
+            viewport.toggleZoom(zoom, at: location.map(anchor) ?? .zero)
+        }
     }
 
     /// Trackpad two-finger scrolling pans a zoomed photo; ⌘-scroll or a
-    /// mouse wheel zooms. Unzoomed trackpad scrolling is left to the system.
-    private func handleScroll(_ event: NSEvent) -> Bool {
+    /// mouse wheel zooms around the pointer. Unzoomed trackpad scrolling is
+    /// left to the system.
+    private func handleScroll(_ event: NSEvent, at anchor: CGSize) -> Bool {
         guard store.previewImage != nil,
               !store.isEditingFilmAperture,
               store.spatialEditingMode != .radialMask else { return false }
@@ -955,7 +1008,7 @@ struct FilmPreviewView: View {
         if commandHeld || !event.hasPreciseScrollingDeltas {
             let delta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY / 120 : event.scrollingDeltaY / 12
             guard delta != 0 else { return true }
-            setZoom(viewport.zoomScale * exp(delta))
+            setZoom(viewport.zoomScale * exp(delta), at: anchor)
             return true
         }
         guard viewport.zoomScale > 1 else { return false }
@@ -967,8 +1020,7 @@ struct FilmPreviewView: View {
     }
 
     private func resetViewport() {
-        setZoom(1)
-        viewport.panOffset = .zero
+        viewport.reset()
     }
 }
 
@@ -983,8 +1035,9 @@ private struct DetailRequest: Equatable {
 /// Delivers scroll-wheel and trackpad scroll events that land on the preview.
 /// SwiftUI has no scroll-wheel modifier on macOS, so a local monitor is
 /// scoped to this view's window and bounds; unhandled events pass through.
-private struct PreviewScrollMonitor: NSViewRepresentable {
-    let handler: @MainActor (NSEvent) -> Bool
+struct PreviewScrollMonitor: NSViewRepresentable {
+    /// Receives where the pointer is, measured from the centre of the view.
+    let handler: @MainActor (NSEvent, CGSize) -> Bool
 
     func makeNSView(context: Context) -> MonitorView {
         let view = MonitorView()
@@ -997,7 +1050,7 @@ private struct PreviewScrollMonitor: NSViewRepresentable {
     }
 
     final class MonitorView: NSView {
-        var handler: (@MainActor (NSEvent) -> Bool)?
+        var handler: (@MainActor (NSEvent, CGSize) -> Bool)?
         private var monitor: Any?
 
         override func viewDidMoveToWindow() {
@@ -1012,7 +1065,8 @@ private struct PreviewScrollMonitor: NSViewRepresentable {
                           window.attachedSheet == nil else { return false }
                     let point = self.convert(event.locationInWindow, from: nil)
                     guard self.bounds.contains(point) else { return false }
-                    return self.handler?(event) ?? false
+                    let down = self.isFlipped ? point.y - self.bounds.midY : self.bounds.midY - point.y
+                    return self.handler?(event, CGSize(width: point.x - self.bounds.midX, height: down)) ?? false
                 }
                 return handled ? nil : event
             }
@@ -1022,6 +1076,33 @@ private struct PreviewScrollMonitor: NSViewRepresentable {
 
         isolated deinit {
             if let monitor { NSEvent.removeMonitor(monitor) }
+        }
+    }
+}
+
+/// Red over blown highlights and blue over blocked shadows of the picture on
+/// screen. The scan runs off the main actor; the previous warning stays up
+/// until the new one is ready so it does not flicker while a slider moves.
+// jnl-feature: preview.clipping
+struct ClippingOverlayImage: View {
+    let image: StudioImage
+    @State private var overlay: CGImage?
+
+    var body: some View {
+        ZStack {
+            if let overlay {
+                Image(decorative: overlay, scale: 1)
+                    .resizable()
+                    .interpolation(.none)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .task(id: ObjectIdentifier(image)) {
+            let source = image.cgImage
+            let result = await Task.detached(priority: .userInitiated) { source.clippingOverlay()?.image }.value
+            guard !Task.isCancelled else { return }
+            overlay = result
         }
     }
 }
@@ -1178,6 +1259,7 @@ private struct ColorCheckerOverlay: View {
 /// scratch, dragging a spot moves it (with its source), and dragging the
 /// selected spot's source circle chooses the source by hand.
 // jnl-feature: canvas.spot
+// jnl-feature: heal.ring
 private struct HealSpotOverlay: View {
     @Environment(LibraryStore.self) private var store
     let canvas: CGSize
@@ -1344,7 +1426,12 @@ private struct HealSpotOverlay: View {
 private struct CropOverlay: View {
     @Environment(LibraryStore.self) private var store
     let canvas: CGSize
+    /// Everything around the picture belongs to the tool: dragging there turns it.
+    let stage: CGRect
     @GestureState private var drag: JNLStudio.DragSession<CropDrag>?
+    @State private var hovered: CropDragTarget?
+
+    private var isTurning: Bool { drag?.start.target == .straighten }
 
     var body: some View {
         let crop = store.currentCrop
@@ -1360,10 +1447,12 @@ private struct CropOverlay: View {
                 shade.addRect(rect)
                 context.fill(shade, with: .color(.black.opacity(0.58)), style: FillStyle(eoFill: true))
 
+                // Thirds to compose, a fine grid to find the horizon.
                 var thirds = Path()
-                for index in 1...2 {
-                    let x = rect.minX + rect.width * CGFloat(index) / 3
-                    let y = rect.minY + rect.height * CGFloat(index) / 3
+                let parts = isTurning ? 9 : 3
+                for index in 1..<parts {
+                    let x = rect.minX + rect.width * CGFloat(index) / CGFloat(parts)
+                    let y = rect.minY + rect.height * CGFloat(index) / CGFloat(parts)
                     thirds.move(to: CGPoint(x: x, y: rect.minY))
                     thirds.addLine(to: CGPoint(x: x, y: rect.maxY))
                     thirds.move(to: CGPoint(x: rect.minX, y: y))
@@ -1397,7 +1486,8 @@ private struct CropOverlay: View {
             }
             .allowsHitTesting(false)
 
-            Text(store.cropSizeLabel(for: crop))
+            Text(isTurning ? String(format: "%+.1f°", store.selectedAsset?.adjustments.resolvedStraightenDegrees ?? 0)
+                 : store.cropSizeLabel(for: crop))
                 .font(.system(size: 10, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(.white)
@@ -1411,22 +1501,47 @@ private struct CropOverlay: View {
                 .allowsHitTesting(false)
         }
         .frame(width: canvas.width, height: canvas.height)
-        .contentShape(Rectangle())
+        .contentShape(Path(stage))
         .gesture(dragGesture(rect: rect))
         .simultaneousGesture(TapGesture(count: 2).onEnded { store.finishSpatialEditing() })
+        .onContinuousHover { phase in
+            guard case .active(let point) = phase else { return hovered = nil }
+            hovered = store.cropDragTarget(at: point, rect: rect)
+        }
+        .pointerStyle(pointer(drag?.start.target ?? hovered))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("裁剪框")
         .accessibilityValue(store.cropSizeLabel(for: crop))
         .accessibilityHint("拖动四角或四边调整，拖动框内移动")
-        .help("拖动四角或四边调整，拖动框内移动；双击或 ⏎ 完成")
+    }
+
+    private func pointer(_ target: CropDragTarget?) -> PointerStyle? {
+        switch target {
+        case .handle(let handle):
+            switch handle {
+            case .topLeft: .frameResize(position: .topLeading)
+            case .top: .frameResize(position: .top)
+            case .topRight: .frameResize(position: .topTrailing)
+            case .right: .frameResize(position: .trailing)
+            case .bottomRight: .frameResize(position: .bottomTrailing)
+            case .bottom: .frameResize(position: .bottom)
+            case .bottomLeft: .frameResize(position: .bottomLeading)
+            case .left: .frameResize(position: .leading)
+            }
+        case .move: drag == nil ? .grabIdle : .grabActive
+        case .straighten: .image(Image(systemName: "arrow.trianglehead.2.clockwise.rotate.90"), hotSpot: .center)
+        case nil: nil
+        }
     }
 
     private func dragGesture(rect: CGRect) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .editing($drag, in: store, startingAt: { value in
-                store.cropDrag(at: value.startLocation, rect: rect)
+                store.cropDrag(store.cropDragTarget(at: value.startLocation, rect: rect), from: value.startLocation)
             }) { value, origin in
-                store.dragCrop(origin, translation: value.translation, canvas: canvas)
+                let keys = NSEvent.modifierFlags
+                store.dragCrop(origin, to: value.location, canvas: canvas,
+                               keepsShape: keys.contains(.shift), fromCenter: keys.contains(.option))
             }
     }
 }

@@ -532,6 +532,13 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     package var rawSourceOrientation: RAWSourceOrientation?
     package var rawEXIFOrientation: Int?
     package var originalFileInfo: OriginalFileInfo?
+    /// Named states of the development, oldest first. Missing before 0.26.
+    package var snapshots: [DevelopmentSnapshot]?
+    /// The photo a virtual copy was made from. The copies of one photo share
+    /// its file, frame and dust repairs; each keeps its own development.
+    package var copyOf: UUID?
+    /// One-based number of a virtual copy, never reused within its family.
+    package var copyIndex: Int?
     /// Present only when reorienting a fractional crop would lose precision.
     private var cropBeforeRAWPolicyChange: FrameCrop?
 
@@ -593,6 +600,18 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         }
     }
 
+    /// Replaces only the user's aperture. A density measurement depends on
+    /// the aperture and is taken again by the next render.
+    package mutating func setManualAperture(_ aperture: NormalizedRect?) {
+        guard filmAnalysis?.manualAperture != aperture else { return }
+        if filmAnalysis == nil {
+            filmAnalysis = .fallback
+            filmAnalysis?.version = FilmAnalysis.pendingSourceVersion
+        }
+        filmAnalysis?.setManualAperture(aperture)
+        if adjustments.resolvedNegativeConversionMethod == .densityV1 { filmAnalysis?.densityStatistics = nil }
+    }
+
     package func defaultOrientation(for policy: RAWOrientationPolicy) -> FrameOrientation {
         guard policy == .camera, rawSourceOrientation == .sensor, let rawEXIFOrientation else {
             return FrameOrientation()
@@ -612,6 +631,11 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         let old = defaultOrientation(for: previous)
         let new = defaultOrientation(for: policy)
         guard old != new else { return }
+        for index in (snapshots ?? []).indices {
+            let turned = FrameOrientation(snapshots![index].adjustments)
+            let target = new.followed(by: old.inverse.followed(by: turned))
+            snapshots![index].adjustments.applyOrientation(turned.inverse.followed(by: target))
+        }
         let current = FrameOrientation(adjustments)
         // Replace the default underneath the user's turns and mirrors.
         // A horizontal flip after a camera turn must stay horizontal.
@@ -640,12 +664,78 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         sourceCrop != nil && sourceAssetID != nil && sourceFrameIndex != nil
     }
 
+    package var isVirtualCopy: Bool { copyOf != nil }
+
+    /// The same for a photo and all of its virtual copies.
+    package var familyID: UUID { copyOf ?? id }
+
+    /// Another development of the same frame. Named states stay with the
+    /// photo they were saved for.
+    package func virtualCopy(index: Int, filename: String) -> FilmAsset {
+        var copy = FilmAsset(
+            url: url, filename: filename, importedAt: importedAt, capturedAt: capturedAt, isFavorite: isFavorite,
+            rating: rating, colorLabel: colorLabel, isConverted: isConverted, isEdited: isEdited, adjustments: adjustments,
+            filmAnalysis: filmAnalysis, sourceCrop: sourceCrop, sourceAssetID: sourceAssetID,
+            sourceFrameIndex: sourceFrameIndex, rawSourceOrientation: rawSourceOrientation,
+            rawEXIFOrientation: rawEXIFOrientation, originalFileInfo: originalFileInfo
+        )
+        copy.cropBeforeRAWPolicyChange = cropBeforeRAWPolicyChange
+        copy.copyOf = familyID
+        copy.copyIndex = index
+        return copy
+    }
+
+    /// Takes over what the copies of a photo have in common.
+    package mutating func shareFraming(of other: FilmAsset) {
+        adjustments = adjustments.withFraming(of: other.adjustments)
+        setManualAperture(other.filmAnalysis?.manualAperture)
+        cropBeforeRAWPolicyChange = other.cropBeforeRAWPolicyChange
+        if other.isEdited { isEdited = true }
+    }
+
+    package func sharesFraming(with other: FilmAsset) -> Bool {
+        adjustments == adjustments.withFraming(of: other.adjustments)
+            && filmAnalysis?.manualAperture == other.filmAnalysis?.manualAperture
+    }
+
     package var sourceFilename: String {
         url.lastPathComponent
     }
 
     package var filenameStem: String {
         (filename as NSString).deletingPathExtension
+    }
+}
+
+package enum RollArchiveField: String, Codable, Sendable {
+    case filmCamera, filmLens, ratedISO, rollNotes
+}
+
+/// Shooting information belongs to the roll, independently of the scanner's EXIF.
+package struct FilmRollArchive: Equatable, Sendable {
+    package static let equipmentLimit = 120
+    package static let notesLimit = 1_000
+    package static let isoRange = 1...102_400
+
+    package let filmCamera: String?
+    package let filmLens: String?
+    package let ratedISO: Int?
+    package let rollNotes: String?
+
+    package init(filmCamera: String?, filmLens: String?, ratedISO: Int?, rollNotes: String?) {
+        func clean(_ value: String?, limit: Int) -> String? {
+            guard let value else { return nil }
+            // Preserve tabs and line breaks, but never put illegal XML characters in XMP.
+            let text = String(value.unicodeScalars.filter {
+                ($0.value >= 32 && $0.value != 0xfffe && $0.value != 0xffff) || [9, 10, 13].contains($0.value)
+            }).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return nil }
+            return String(text.prefix(limit)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        self.filmCamera = clean(filmCamera, limit: Self.equipmentLimit)
+        self.filmLens = clean(filmLens, limit: Self.equipmentLimit)
+        self.ratedISO = ratedISO.flatMap { Self.isoRange.contains($0) ? $0 : nil }
+        self.rollNotes = clean(rollNotes, limit: Self.notesLimit)
     }
 }
 
@@ -657,6 +747,10 @@ package struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
     /// The film this roll was shot on; empty until the user picks one.
     /// Rolls imported before 0.22 all start as "Kodak Gold 200".
     package var filmStock: String
+    package var filmCamera: String?
+    package var filmLens: String?
+    package var ratedISO: Int?
+    package var rollNotes: String?
     package var rawOrientationPolicy: RAWOrientationPolicy?
 
     /// One self-contained calibration for the fixed camera/light setup used by
@@ -670,6 +764,10 @@ package struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
         createdAt: Date = .now,
         sourceFolder: URL? = nil,
         filmStock: String = "",
+        filmCamera: String? = nil,
+        filmLens: String? = nil,
+        ratedISO: Int? = nil,
+        rollNotes: String? = nil,
         rawOrientationPolicy: RAWOrientationPolicy? = nil,
         flatFieldProfile: FlatFieldProfile? = nil,
         assets: [FilmAsset] = []
@@ -682,6 +780,17 @@ package struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
         self.rawOrientationPolicy = rawOrientationPolicy
         self.flatFieldProfile = flatFieldProfile
         self.assets = assets
+        archive = FilmRollArchive(filmCamera: filmCamera, filmLens: filmLens, ratedISO: ratedISO, rollNotes: rollNotes)
+    }
+
+    package var archive: FilmRollArchive {
+        get { FilmRollArchive(filmCamera: filmCamera, filmLens: filmLens, ratedISO: ratedISO, rollNotes: rollNotes) }
+        set {
+            filmCamera = newValue.filmCamera
+            filmLens = newValue.filmLens
+            ratedISO = newValue.ratedISO
+            rollNotes = newValue.rollNotes
+        }
     }
 
     package var resolvedRAWOrientationPolicy: RAWOrientationPolicy { rawOrientationPolicy ?? .camera }
@@ -872,6 +981,9 @@ package struct HistogramData: Sendable, Equatable, Codable {
     package var red: [Double]
     package var green: [Double]
     package var blue: [Double]
+    /// Measured on the full preview, not on the reduced copy the bins count,
+    /// so a few blown pixels are not averaged away.
+    package var clipping: ClippingSummary?
 
     package static let empty = HistogramData(
         red: Array(repeating: 0, count: 64),
@@ -882,10 +994,12 @@ package struct HistogramData: Sendable, Equatable, Codable {
     package init(
         red: [Double],
         green: [Double],
-        blue: [Double]
+        blue: [Double],
+        clipping: ClippingSummary? = nil
     ) {
         self.red = red
         self.green = green
         self.blue = blue
+        self.clipping = clipping
     }
 }

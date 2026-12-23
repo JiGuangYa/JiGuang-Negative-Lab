@@ -3,13 +3,28 @@ import JNLCore
 import JNLStudio
 
 package let pasteOptions: [(String, AdjustmentSyncGroups)] = [
-    ("conversion", .negativeConversion), ("tone", .tone), ("white", .whiteBalance),
+    ("conversion", .negativeConversion), ("tone", .tone), ("white", .whiteBalance), ("mono", .monochrome),
     ("grade", .colorGrading), ("lut", .colorLook), ("skin", .skinProtection),
     ("border", .sprocketBorder), ("masks", .localAdjustments), ("orientation", .orientation),
     ("crop", .crop), ("heal", .healSpots)
 ]
 
 extension StudioBridge {
+    private func recipeState() -> RecipeState? {
+        guard let session = store.recipe else { return nil }
+        let shared = store.sharedRecipe
+        return RecipeState(
+            mode: session.mode, revision: session.revision, assetID: session.assetID,
+            name: session.mode == .share ? session.name : shared?.name ?? "",
+            note: session.mode == .share ? session.note : shared?.note ?? "",
+            rollStock: store.recipeFilmStock, includesFilmStock: session.includesFilmStock, filmStock: shared?.filmStock ?? "",
+            values: store.recipeLines.map { .init(title: $0.title.parts, value: $0.value.parts) },
+            link: store.recipeLink, isRead: session.opened != nil, failure: session.failure?.parts, isBusy: session.isBusy,
+            lacksColorLook: store.recipeLacksColorLook, isForAnotherFilm: store.recipeIsForAnotherFilm,
+            canApply: store.canApplyRecipe, file: session.file?.path, preset: session.preset
+        )
+    }
+
     func missingLook(for asset: FilmAsset) -> Bool {
         asset.adjustments.colorLookID != nil && store.colorLook(for: asset) == nil
     }
@@ -67,7 +82,9 @@ extension StudioBridge {
         let prefs = Preferences(appearance: Appearance(rawValue: defaults.string(forKey: "JNLAppearance") ?? "") ?? .dark,
             autoAdvance: defaults.bool(forKey: AutoAdvance.defaultsKey), previewQuality: PreviewQuality.current(in: defaults),
             showsFilmstrip: defaults.bool(forKey: "JNLShowsFilmstrip"), showHistogram: s.showHistogram,
-            brush: s.healBrushRadius, sensitivity: s.dustDetectionSensitivity)
+            showClipping: s.showsClippingOverlay,
+            brush: s.healBrushRadius, sensitivity: s.dustDetectionSensitivity,
+            layout: defaults.data(forKey: Self.layoutKey).flatMap { try? JSONDecoder().decode(WorkspaceLayout.self, from: $0) })
         let protection: Protection? = s.libraryLockMessage != nil ? .locked : s.libraryLoadFailure != nil ? .damaged
             : s.isLibraryWriteProtected ? .readonly : s.hasFailedWrites ? .saveFailed : nil
         let size = s.previewAssetID == s.selectedAssetID && s.detailPixelSize.width > 0 ? s.detailPixelSize : nil
@@ -91,7 +108,20 @@ extension StudioBridge {
             canUndo: history.canUndo, canRedo: history.canRedo, adjustmentClipboard: s.adjustmentClipboard,
             exportDraftIDs: s.isShowingExportSetup ? s.exportDraftAssets.map(\.id) : nil,
             exportRecipe: s.exportRecipe, exportDestinationFolder: (s.exportDestinationFolder ?? platform.defaultExportFolder)?.path ?? "",
-            exportJobs: s.exportJobs.map(JobSummary.init), queuePaused: s.isExportQueuePausedForSave,
+            exportJobs: s.exportJobs.map(JobSummary.init),
+            contactSheet: s.contactSheet.map {
+                .init(count: $0.assetIDs.count, title: $0.title, revision: $0.previewRevision, printed: $0.printed,
+                      files: $0.files.map(\.path))
+            },
+            contactSheetRecipe: s.contactSheetRecipe, recipe: recipeState(),
+            consistency: s.consistency.map {
+                .init(rollID: $0.rollID, report: $0.report, notes: s.consistencyNotes.map(\.parts), pending: $0.pending, current: s.consistencyFrame)
+            },
+            lightbox: s.lightbox.flatMap { session in
+                guard let position = s.lightboxPosition, let asset = s.selectedAsset else { return nil }
+                return .init(isPlaying: session.isPlaying, showsOriginal: session.showsOriginal, position: position, count: s.lightboxPhotos.count,
+                             details: s.lightboxDetails(for: asset), mark: session.mark)
+            }, lightboxSettings: s.lightboxSettings, queuePaused: s.isExportQueuePausedForSave,
             batch: s.isBatchRunning ? s.batchState : nil, libraryFolderURL: s.libraryFolderURL,
             recoveryBackupDate: s.libraryRecoveryInfo?.backupDate, backupDate: s.backupStatus.date, protection: protection,
             backupWarning: s.backupStatus.warning != nil,

@@ -1,0 +1,245 @@
+import Foundation
+import JNLCore
+
+/// The panel that compares the frames of a roll. Never saved.
+package struct ConsistencySession: Equatable, Sendable {
+    package let rollID: UUID
+    package fileprivate(set) var report: RollConsistencyReport
+    /// Frames that are still to be measured.
+    package fileprivate(set) var pending: Int
+}
+
+/// A measurement made for the panel only. Looking at a roll never changes how
+/// its photos are developed, so it does not become part of the library.
+struct ConsistencyMeasurement {
+    struct Source: Equatable {
+        let url: URL
+        let orientation: RAWSourceOrientation?
+        let crop: NormalizedRect?
+        let aperture: NormalizedRect?
+        let flatFieldRevision: UUID?
+    }
+
+    let source: Source
+    let statistics: DensityStatistics?
+}
+
+package extension LibraryStore {
+    /// The roll of the previewed photo, otherwise the opened one.
+    private var consistencyRoll: FilmRoll? {
+        if let selectedAssetID, let place = location(of: selectedAssetID) { return rolls[place.roll] }
+        if selectedSection == .roll, let selectedRollID { return rolls.first { $0.id == selectedRollID } }
+        return consistency.flatMap { session in rolls.first { $0.id == session.rollID } }
+    }
+
+    var canShowConsistency: Bool {
+        showsConsistency || consistencyRoll?.assets.contains { $0.trashedAt == nil } == true
+    }
+
+    /// The frame of the previewed photo, also for its virtual copies.
+    var consistencyFrame: UUID? {
+        guard let session = consistency, let family = selectedAsset?.familyID else { return nil }
+        return session.report.frames.first { asset(withID: $0.id)?.familyID == family }?.id
+    }
+
+    /// The result in a sentence, followed by what may have caused it.
+    var consistencyNotes: [StudioMessage] {
+        guard let report = consistency?.report else { return [] }
+        guard report.measuredCount > 0 else {
+            return [StudioMessage("consistency.tooFew", "至少要有 3 张用同一台相机翻拍的画格才能比较")]
+        }
+        let outliers = report.outliers
+        var notes = switch outliers.count {
+        case 0: [StudioMessage("consistency.even", "整卷一致，没有异常画格")]
+        case 1: [StudioMessage("consistency.foundOne", "1 张画格与整卷不一致")]
+        default: [StudioMessage("consistency.found", "%@ 张画格与整卷不一致", outliers.count)]
+        }
+        if let drift = report.drift {
+            notes.append(StudioMessage("consistency.drift", "片基从卷首到卷尾变化 %@，翻拍光源可能在慢慢变",
+                                       RollConsistencyFrame.text(baseDensity: drift)))
+        } else if outliers.contains(where: { $0.issues.contains(.dimBase) || $0.issues.contains(.brightBase) }) {
+            notes.append(StudioMessage("consistency.flicker", "片基忽明忽暗：胶片不会变，变的是翻拍的光源或曝光"))
+        }
+        return notes
+    }
+
+    func toggleConsistency() {
+        if showsConsistency { endConsistency() } else { showConsistency() }
+    }
+
+    func showConsistency() {
+        guard consistencyRoll != nil else { return }
+        showsConsistency = true
+        refreshConsistency()
+    }
+
+    func showConsistency(ofRoll id: UUID) {
+        guard rolls.contains(where: { $0.id == id }) else { return }
+        showsConsistency = true
+        if consistencyRoll?.id == id { refreshConsistency() } else { Task { await selectRoll(id) } }
+    }
+
+    func endConsistency() {
+        consistencyTask?.cancel()
+        consistencyTask = nil
+        consistencyMeasurements.removeAll()
+        showsConsistency = false
+        consistency = nil
+    }
+
+    /// Photos and their measurements change one by one while a roll is being
+    /// imported or developed. One comparison afterwards is enough.
+    internal func setNeedsConsistency() {
+        guard showsConsistency, !consistencyIsStale else { return }
+        consistencyIsStale = true
+        Task { [weak self] in
+            guard let self, consistencyIsStale else { return }
+            refreshConsistency()
+        }
+    }
+
+    internal func refreshConsistency() {
+        consistencyIsStale = false
+        guard showsConsistency else { return }
+        guard let roll = consistencyRoll else {
+            consistencyTask?.cancel()
+            consistencyTask = nil
+            consistency = nil
+            return
+        }
+        if consistency?.rollID != roll.id {
+            consistencyTask?.cancel()
+            consistencyTask = nil
+            consistencyMeasurements.removeAll()
+        }
+        compareConsistency(of: roll)
+        measureConsistency(of: roll)
+    }
+
+    /// Every frame once, versions of a photo being one.
+    private func consistencyAssets(of roll: FilmRoll) -> [FilmAsset] {
+        var seen = Set<UUID>()
+        return roll.assets.filter { $0.trashedAt == nil && seen.insert($0.familyID).inserted }
+    }
+
+    private func consistencySource(_ asset: FilmAsset, _ roll: FilmRoll) -> ConsistencyMeasurement.Source {
+        .init(url: asset.url, orientation: asset.rawSourceOrientation, crop: asset.sourceCrop,
+              aperture: asset.filmAnalysis?.manualAperture, flatFieldRevision: roll.flatFieldProfile?.effectiveRenderRevision)
+    }
+
+    /// What the library already knows, if it was measured under the current
+    /// flat field and holds everything the comparison needs.
+    private func storedConsistency(_ asset: FilmAsset, _ roll: FilmRoll) -> DensityStatistics? {
+        guard let analysis = asset.filmAnalysis, let statistics = analysis.densityStatistics,
+              statistics.filmBaseSource != nil, statistics.apertureHighlightLinear != nil,
+              analysis.sourceFlatFieldRevision == roll.flatFieldProfile?.effectiveRenderRevision else { return nil }
+        return statistics
+    }
+
+    private func missingConsistency(of roll: FilmRoll) -> [FilmAsset] {
+        consistencyAssets(of: roll).filter { asset in
+            storedConsistency(asset, roll) == nil && !isSourceMissing(asset)
+                && consistencyMeasurements[asset.id]?.source != consistencySource(asset, roll)
+        }
+    }
+
+    private func compareConsistency(of roll: FilmRoll, pending: Int? = nil) {
+        let scans = consistencyAssets(of: roll).enumerated().map { index, asset in
+            RollScan(id: asset.id, number: index + 1,
+                     statistics: storedConsistency(asset, roll) ?? consistencyMeasurements[asset.id]?.statistics)
+        }
+        let session = ConsistencySession(rollID: roll.id, report: RollConsistencyReport(scans),
+                                         pending: pending ?? missingConsistency(of: roll).count)
+        if session != consistency { consistency = session }
+    }
+
+    private func measureConsistency(of roll: FilmRoll) {
+        guard consistencyTask == nil || consistencyTask?.isCancelled == true, consistency?.pending != 0 else { return }
+        consistencyTask = Task { [weak self] in
+            var shown = ContinuousClock.now
+            while let self, !Task.isCancelled, let roll = rolls.first(where: { $0.id == roll.id }) {
+                let missing = missingConsistency(of: roll)
+                guard let asset = missing.first else { break }
+                let source = consistencySource(asset, roll)
+                let analysis = try? await exportPipeline.densityAnalysis(
+                    for: asset, flatFieldProfile: roll.flatFieldProfile, maxDimension: 240
+                )
+                guard !Task.isCancelled, consistency?.rollID == roll.id else { return }
+                consistencyMeasurements[asset.id] = .init(source: source, statistics: analysis?.densityStatistics)
+                if ContinuousClock.now - shown > .milliseconds(250) || missing.count == 1,
+                   let current = rolls.first(where: { $0.id == roll.id }) {
+                    shown = .now
+                    compareConsistency(of: current, pending: missing.count - 1)
+                }
+            }
+            guard !Task.isCancelled else { return }
+            self?.consistencyTask = nil
+        }
+    }
+
+    // MARK: Selecting frames
+
+    func selectConsistencyFrame(_ id: UUID) { selectConsistencyFrames([id]) }
+
+    /// All frames that are out of line, or those with one kind of difference.
+    func selectConsistencyOutliers(_ issue: RollConsistencyIssue? = nil) {
+        guard let report = consistency?.report else { return }
+        selectConsistencyFrames((issue.map(report.frames(with:)) ?? report.outliers).map(\.id))
+    }
+
+    private func selectConsistencyFrames(_ ids: [UUID]) {
+        guard let session = consistency else { return }
+        let photos = ids.compactMap(asset(withID:)).filter { $0.trashedAt == nil }
+        guard let first = photos.first else { return }
+        let primary = photos.first { $0.id == selectedAssetID } ?? first
+        // Frames behind an album, a search or a filter are brought into view.
+        var visible = Set(filteredAssets.map(\.id))
+        var opened = false
+        if !Set(photos.map(\.id)).isSubset(of: visible) {
+            opened = true
+            selectedRollID = session.rollID
+            selectedSection = .roll
+            visible = Set(filteredAssets.map(\.id))
+            if !Set(photos.map(\.id)).isSubset(of: visible) {
+                searchText = ""
+                libraryFilter = libraryFilter.revealing(photos)
+            }
+        }
+        selectAssetWithoutWaiting(primary.id)
+        selectedAssetIDs = Set(photos.map(\.id))
+        if photos.count > 1 { statusNotice = StudioMessage("studio.select", "已选择 %@ 张", photos.count) }
+        if opened {
+            thumbnails.removeAll(keepingCapacity: true)
+            Task { [weak self] in await self?.loadThumbnails(beforePreview: false) }
+        }
+    }
+}
+
+package extension RollConsistencyIssue {
+    var title: String {
+        let fallback = switch self {
+        case .dimBase: "片基偏暗"
+        case .brightBase: "片基偏亮"
+        case .underexposed: "曝光不足"
+        case .overexposed: "曝光过度"
+        case .warm: "偏暖"
+        case .cool: "偏冷"
+        case .green: "偏绿"
+        case .magenta: "偏品红"
+        }
+        return L10n.catalogueTitle("windows.consistencyIssue." + rawValue, fallback: fallback)
+    }
+}
+
+package extension RollConsistencyFrame {
+    static func text(baseDensity value: Double) -> String { signed(value, digits: 2) + " D" }
+    static func text(exposure value: Double) -> String { signed(value, digits: 1) + " EV" }
+    static func text(warmth value: Double) -> String { signed(value, digits: 0) + " mired" }
+    static func text(tint value: Double) -> String { signed(value, digits: 0) + " CC" }
+
+    private static func signed(_ value: Double, digits: Int) -> String {
+        let text = String(format: "%.\(digits)f", abs(value))
+        let isZero = !text.contains { "123456789".contains($0) }
+        return (isZero ? "" : value < 0 ? "−" : "+") + text
+    }
+}

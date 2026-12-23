@@ -1,38 +1,51 @@
 import { useRef, useState } from 'react'
+import { Delete20Regular } from '@fluentui/react-icons'
+import { can, execute } from './commands'
 import type { EditStripCommand, NormalizedPoint } from './bridge/generated/studio'
 import { useUI, command, sheet, studioPrompt, current } from './store'
-import { ranges, stripCounts } from './bridge/generated/spec'
+import { ranges, stripBatchModes, stripCounts } from './bridge/generated/spec'
 import { at, Handles, type Edge } from './Geometry'
-import { B, Pick, Sheet, Slider, Badge } from './design/Controls'
-import { Thumbnail } from './Library'
+import { B, clamp, Pick, Sheet, Slider, Badge } from './design/Controls'
+import { Thumbnail, useSize } from './Library'
 import { templateText, t } from './i18n'
 import s from './Sheets.module.css'
 export function Split() {
+  const ready = useUI((s) => !!current(s) && !!s.state.stripLayout && s.state.stripRevision !== undefined)
+  return ready ? <Strip /> : null
+}
+function Strip() {
   const a = useUI(current)!
   const state = useUI((s) => s.state)
   const templates = state.filmStripTemplates
   const [selected, select] = useState(1)
-  const [dragging, drag] = useState<Edge>()
-  const ref = useRef<SVGSVGElement>(null)
-  const params = state.stripLayout
-  const revision = state.stripRevision
-  if (!params || revision === undefined || !a) return null
-  const { frames, axis, targetCount, replacing, templateID: template } = params
+  // The edge keeps its distance to the pointer.
+  const [dragging, drag] = useState<{ edge: Edge; offset: number }>()
+  const ref = useRef<SVGSVGElement>(null),
+    [strip, size] = useSize<HTMLDivElement>()
+  const params = state.stripLayout!
+  const revision = state.stripRevision!
+  const { frames, axis, targetCount, batchPerStrip, replacing, templateID: template } = params
   const automatic = state.stripAnalyses[a.id]
   const active = frames.find((f) => f.index === selected) ?? frames[0]
-  const r = active.crop
-  const vertical = axis === 'vertical'
   const custom = templates.some((item) => item.id === template && !item.isBuiltIn)
+  const suggestion = templates.find((item) => item.id === params.recommendedTemplateID && item.id !== template)
   const layout = (edit: Omit<EditStripCommand, 'revision'>) =>
     void command({ type: 'editStrip', revision, ...edit })
-  function move(edge: Edge, p: NormalizedPoint) {
-    layout({ edge, frame: active.index, position: edge === 'left' || edge === 'right' ? p.x : p.y })
+  function applyTemplate(id: string) {
+    if (!id) return
+    select(1)
+    layout({ templateID: id })
+  }
+  const along = (edge: Edge, p: NormalizedPoint) => (edge === 'left' || edge === 'right' ? p.x : p.y)
+  function move(edge: Edge, position: number) {
+    if (active) layout({ edge, frame: active.index, position: clamp(position) })
   }
   function edge(key: Edge) {
+    const r = active.crop
     return {
       value: { left: r.x, right: r.x + r.width, top: r.y + r.height, bottom: r.y }[key],
       range: [0, 1, 0.001] as const,
-      change: (v: number) => move(key, { x: v, y: v }),
+      change: (v: number) => move(key, v),
     }
   }
   function create() {
@@ -43,9 +56,10 @@ export function Split() {
     void command({ type: 'split', revision, cancel: true })
     sheet()
   }
+  const replacement = batchPerStrip ? t('split.batchAutoReplace') : t('replaceCount', replacing)
   const submit = () => {
     if (!params.canCommit) return
-    if (replacing && !state.enabledCommands) studioPrompt(t('split.replace'), create, t('replaceCount', replacing))
+    if (replacing && !state.enabledCommands) studioPrompt(t('split.replace'), create, replacement)
     else create()
   }
   return (
@@ -58,7 +72,7 @@ export function Split() {
         <>
           {replacing > 0 && (
             <span data-feature="split.replace" className="warn">
-              {t('replaceCount', replacing)}
+              {replacement}
             </span>
           )}
           {targetCount > 1 && (
@@ -68,7 +82,7 @@ export function Split() {
           )}
           <span className="grow" />
           <B data-feature="split.create" primary disabled={!params.canCommit} onClick={submit}>
-            {t('split.create')} · {frames.length * targetCount}
+            {batchPerStrip ? t('split.batchAutoCreate', targetCount) : t('split.create') + ' · ' + frames.length * targetCount}
           </B>
           <B label={t('cancel')} onClick={cancel} />
         </>
@@ -86,7 +100,7 @@ export function Split() {
               </Badge>
             </span>
           </div>
-          <div className={s.strip}>
+          <div className={s.strip} ref={strip}>
             <Thumbnail a={a} original width={1600} />
             <svg
               ref={ref}
@@ -94,7 +108,7 @@ export function Split() {
               preserveAspectRatio="none"
               data-feature="split.drag"
               onPointerMove={(e) => {
-                if (dragging) move(dragging, at(ref.current!, e.clientX, e.clientY))
+                if (dragging) move(dragging.edge, along(dragging.edge, at(ref.current!, e.clientX, e.clientY)) + dragging.offset)
               }}
               onLostPointerCapture={() => drag(undefined)}
             >
@@ -112,14 +126,17 @@ export function Split() {
                   onPointerDown={() => select(number)}
                 />
               ))}
-              <Handles
-                rect={r}
-                unit={vertical ? 0.015 : 0.006}
-                start={(h, e) => {
-                  ref.current!.setPointerCapture(e.pointerId)
-                  drag(h as Edge)
-                }}
-              />
+              {active && (
+                <Handles
+                  rect={active.crop}
+                  size={size}
+                  start={(h, e) => {
+                    ref.current!.setPointerCapture(e.pointerId)
+                    const side = h as Edge
+                    drag({ edge: side, offset: edge(side).value - along(side, at(ref.current!, e.clientX, e.clientY)) })
+                  }}
+                />
+              )}
             </svg>
             {frames.map(({ crop: c, index: number }) => (
               <span
@@ -136,12 +153,22 @@ export function Split() {
               </span>
             ))}
           </div>
-          <p>{t('splitHint')}</p>
+          <p>{t(batchPerStrip ? 'split.batchAutoEdit' : 'splitHint')}</p>
         </div>
         <div className="stack">
+          {targetCount > 1 && (
+            <Pick
+              data-feature="split.batch-auto"
+              options={stripBatchModes}
+              value={batchPerStrip ? 'automaticPerStrip' : 'sharedLayout'}
+              format={(mode) => t('split.' + mode)}
+              change={(mode) => layout({ batchPerStrip: mode === 'automaticPerStrip' })}
+            />
+          )}
+          {batchPerStrip && <p>{t('split.batchAutoHint')}</p>}
           <Pick
             data-feature="split.mode"
-            options={automatic ? ['automatic', 'manual'] : ['manual']}
+            options={automatic || batchPerStrip ? ['automatic', 'manual'] : ['manual']}
             value={params.automatic ? 'automatic' : 'manual'}
             change={(v) => layout({ automatic: v === 'automatic' })}
           />
@@ -153,17 +180,13 @@ export function Split() {
               const item = templates.find((item) => item.id === id)
               return item ? templateText(item) : t('choose')
             }}
-            change={(id) => {
-              if (id) {
-                select(1)
-                layout({ templateID: id })
-              }
-            }}
+            change={applyTemplate}
           />
           {params.orientationWarning && <p className="warn">{t('split.orientationWarning')}</p>}
           <div className="row">
             <B
               data-feature="split.save"
+              disabled={!active}
               onClick={() =>
                 studioPrompt(
                   t('split.save'),
@@ -175,6 +198,7 @@ export function Split() {
             />
             <B
               data-feature="split.delete"
+              icon={<Delete20Regular />}
               disabled={!custom}
               onClick={() =>
                 studioPrompt(t('split.delete'), () => {
@@ -182,7 +206,32 @@ export function Split() {
                 })
               }
             />
+            <span className="grow" />
+            <B
+              data-feature="split.import-templates"
+              disabled={!can('split.import-templates')}
+              onClick={() => execute('split.import-templates')}
+            >
+              {t('split.import')}
+            </B>
+            <B
+              data-feature="split.export-template"
+              disabled={!can('split.export-template')}
+              onClick={() => execute('split.export-template')}
+            >
+              {t('split.export')}
+            </B>
           </div>
+          {suggestion && (
+            <div className={s.recommendation}>
+              <span className="cut" data-tip={templateText(suggestion)}>
+                {t('split.recommended', templateText(suggestion))}
+              </span>
+              <B data-feature="split.recommend-template" onClick={() => applyTemplate(suggestion.id)}>
+                {t('split.apply')}
+              </B>
+            </div>
+          )}
           <hr />
           <Pick
             data-feature="split.axis"
@@ -221,18 +270,22 @@ export function Split() {
             value={params.gap}
             change={(gap) => layout({ gap })}
           />
-          <hr />
-          <Pick
-            data-feature="split.select"
-            value={String(active.index)}
-            options={frames.map((f) => String(f.index))}
-            format={String}
-            change={(v) => select(+v)}
-          />
-          <Slider data-feature="split.left" {...edge('left')} />
-          <Slider data-feature="split.top" {...edge('top')} />
-          <Slider data-feature="split.right" {...edge('right')} />
-          <Slider data-feature="split.bottom" {...edge('bottom')} />
+          {active && (
+            <>
+              <hr />
+              <Pick
+                data-feature="split.select"
+                value={String(active.index)}
+                options={frames.map((f) => String(f.index))}
+                format={String}
+                change={(v) => select(+v)}
+              />
+              <Slider data-feature="split.left" {...edge('left')} />
+              <Slider data-feature="split.top" {...edge('top')} />
+              <Slider data-feature="split.right" {...edge('right')} />
+              <Slider data-feature="split.bottom" {...edge('bottom')} />
+            </>
+          )}
         </div>
       </div>
     </Sheet>

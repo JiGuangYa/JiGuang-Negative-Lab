@@ -1,5 +1,5 @@
 import { ScrollViewer } from './design/ScrollViewer'
-import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useEffect, useRef, useState, type ReactNode, type KeyboardEvent } from 'react'
 import {
   Eyedropper20Regular,
   Eyedropper20Filled,
@@ -25,26 +25,41 @@ import {
   ArrowRotateClockwise20Regular,
   ArrowRotateCounterclockwise20Regular,
   DarkTheme20Regular,
+  SplitVertical20Regular,
+  History20Regular,
+  CheckmarkCircle20Filled,
+  MoreHorizontal20Regular,
+  CopyAdd20Regular,
+  QrCode20Regular,
+  ClipboardPaste20Regular,
 } from '@fluentui/react-icons'
 import { displayPath } from './design/paths'
 import { language, presetText, t } from './i18n'
-import { ui, useUI, adjust, command, studioPrompt, current, currentRoll, get, type Tab } from './store'
+import { ui, useUI, adjust, revise, command, studioPrompt, current, currentRoll, get, tool, type Tab } from './store'
 import { Action } from './Action'
-import { execute, can, mark, pick, rollAction } from './commands'
-import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge } from './design/Controls'
-import { defaults, ranges, frame, ratios, stocks, brushDefault } from './bridge/generated/spec'
+import { execute, can, keyTitle, mark, pick, rollAction } from './commands'
+import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge, Menu, below, type Position } from './design/Controls'
+import { compare, comparing, reference, versions, versionTitle } from './comparison'
+import { Thumbnail } from './Library'
+import { defaults, ranges, frame, ratios, stocks, brushDefault, filters, tonings } from './bridge/generated/spec'
 import type {
   FilmAsset,
+  FilmRoll,
+  RollArchiveField,
+  MonochromeSettings,
   ThreeWayColorGrading,
   CropAspectPreset,
   HealProperties,
   NormalizedRect,
   RadialLocalAdjustment,
 } from './bridge/generated/studio'
+import { clippingOf, percentage } from './Clipping'
+import type { ClippingSummary } from './bridge/generated/studio'
 import s from './Inspector.module.css'
 const tabs = ['develop', 'color', 'local', 'frame', 'info']
 export const histogram = new EventTarget()
 let channels: number[][] = []
+let sampledClipping: ClippingSummary | undefined
 /** A small copy of the preview, used for glass tinting and the mock histogram. */
 export function samplePreview(canvas: HTMLCanvasElement) {
   const mini = document.createElement('canvas')
@@ -59,14 +74,18 @@ export function analyzeHistogram(canvas: HTMLCanvasElement) {
   const pixels = sample.data
   channels = Array.from({ length: 3 }, () => Array(128).fill(0))
   for (let i = 0; i < pixels.length; i += 4) for (let c = 0; c < 3; c++) channels[c][pixels[i + c] >> 1]++
+  sampledClipping = clippingOf(pixels)
   histogram.dispatchEvent(new Event('draw'))
   return sample
 }
 function Histogram() {
   const data = useUI((s) => !s.compare && s.tool === 'none' && !s.overlay ? s.state.histogram : undefined)
   const ref = useRef<HTMLCanvasElement>(null)
+  const [sampled, setSampled] = useState(sampledClipping)
+  const clipping = data?.clipping ?? (data ? undefined : sampled)
   useEffect(() => {
     function draw() {
+      setSampled(sampledClipping)
       const ctx = ref.current!.getContext('2d')!
       ctx.clearRect(0, 0, 512, 136)
       ctx.strokeStyle = '#fff2'
@@ -97,15 +116,37 @@ function Histogram() {
     return () => histogram.removeEventListener('draw', draw)
   }, [data])
   return (
-    <canvas
-      className={s.hist}
-      data-feature="inspector.histogram"
-      role="img"
-      ref={ref}
-      aria-label={t('inspector.histogram')}
-      width="512"
-      height="136"
-    />
+    <div className={s.hist}>
+      <canvas
+        data-feature="inspector.histogram"
+        role="img"
+        ref={ref}
+        aria-label={t('inspector.histogram')}
+        width="512"
+        height="136"
+      />
+      <div className={s.clipping} data-feature="inspector.clipping">
+        <ClippingButton zone="shadows" any={clipping?.shadows} full={clipping?.blockedShadows} />
+        <ClippingButton zone="highlights" any={clipping?.highlights} full={clipping?.blownHighlights} />
+      </div>
+    </div>
+  )
+}
+function ClippingButton({ zone, any = 0, full = 0 }: { zone: 'shadows' | 'highlights'; any?: number; full?: number }) {
+  const active = useUI((s) => !!s.state.preferences.showClipping)
+  const label = t('clipping.' + zone) + ' ' + percentage(any) + ' · ' + t('clipping.full') + ' ' + percentage(full)
+  return (
+    <B
+      className={s[zone]}
+      label={label}
+      title={label + '  ' + keyTitle('j')}
+      active={active}
+      data-clipped={any > 0}
+      onClick={() => execute('preview.clipping')}
+    >
+      <i aria-hidden="true" />
+      {any > 0 && <span>{percentage(any)}</span>}
+    </B>
   )
 }
 function Group({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
@@ -313,7 +354,7 @@ function Develop({ a }: Photo) {
                 <B
                   data-feature="inspector.develop.auto"
                   onClick={() =>
-                    adjust({ densityCalibration: { ...cal, filmBase: undefined, maximumDensity: undefined } })
+                    revise('densityCalibration', (v) => ({ ...v, filmBase: undefined, maximumDensity: undefined }))
                   }
                 />
               </div>
@@ -330,16 +371,14 @@ function Develop({ a }: Photo) {
                   value={(cal.crosstalkStrength ?? 1) * 100}
                   range={[0, 100, 1]}
                   reset={100}
-                  change={(v, g) => adjust({ densityCalibration: { ...cal, crosstalkStrength: v / 100 } }, g)}
+                  change={(v, g) => revise('densityCalibration', (c) => ({ ...c, crosstalkStrength: v / 100 }), g)}
                 />
                 <div className="wrap">
                   <B data-feature="inspector.develop.apply" onClick={() => command({ type: 'syncChart' })} />
                   <B
                     data-feature="inspector.develop.clear"
                     onClick={() =>
-                      adjust({
-                        densityCalibration: { filmBase: cal.filmBase, maximumDensity: cal.maximumDensity },
-                      })
+                      revise('densityCalibration', (v) => ({ filmBase: v?.filmBase, maximumDensity: v?.maximumDensity }))
                     }
                   />
                 </div>
@@ -388,7 +427,17 @@ function Develop({ a }: Photo) {
             </>
           )}
         </div>
+        <div className="wrap">
+          <Action data-feature="recipe.share" icon={<QrCode20Regular />}>
+            {t('recipe.share')}
+          </Action>
+          <Action data-feature="recipe.open" icon={<ClipboardPaste20Regular />}>
+            {t('recipe.open')}
+          </Action>
+        </div>
       </Group>
+      <Versions a={a} />
+      <Snapshots a={a} />
       <Group title="tone" extra={<Action className="ghost" data-feature="edit.reset" />}>
         <Slider data-feature="inspector.develop.exposure" {...tone('exposure')} />
         <Slider data-feature="inspector.develop.contrast" {...tone('contrast')} />
@@ -412,18 +461,130 @@ function Develop({ a }: Photo) {
     </div>
   )
 }
+function Versions({ a }: Photo) {
+  const items = versions(a, useUI(currentRoll)),
+    visible = useUI((s) => s.state.filteredAssets),
+    shown = useUI((s) => (comparing(s) ? reference(s) : undefined))
+  return (
+    <Group title="version.title" extra={<Action data-feature="version.create" icon={<CopyAdd20Regular />} />}>
+      <div data-feature="version.list" className={s.snapshots}>
+        {items.length < 2 && <small className="dim">{t('version.empty')}</small>}
+        {items.length > 1 && items.map((item) => (
+          <div key={item.id} className="row" data-active={item.id === a.id}>
+            <B
+              data-feature="version.select"
+              className="ghost"
+              label={versionTitle(item)}
+              aria-pressed={item.id === a.id}
+              disabled={!visible.includes(item.id)}
+              onClick={() => void command({ type: 'select', id: item.id, mode: 'single' })}
+            >
+              <span className={s.version}><Thumbnail a={item} slot="thumbVersion" width={96} /></span>
+              <span className="cut">
+                {versionTitle(item)}
+                <small className="dim">{t(item.isConverted ? 'converted' : 'contact.negative')}</small>
+              </span>
+            </B>
+            {item.id !== a.id && (
+              <B
+                data-feature="version.compare"
+                label={t('snapshot.compareNamed', versionTitle(item))}
+                icon={<SplitVertical20Regular />}
+                active={shown === 'photo:' + item.id}
+                onClick={() => compare('wipe', 'photo:' + item.id)}
+              />
+            )}
+          </div>
+        ))}
+      </div>
+    </Group>
+  )
+}
+type Snapshot = NonNullable<FilmAsset['snapshots']>[number]
+// Swift encodes keys in no particular order.
+const stable = (value: unknown) =>
+  JSON.stringify(value, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort()) : x))
+const same = (a: unknown, b: unknown) => stable(a) === stable(b)
+const matches = (x: Snapshot, a: FilmAsset) =>
+  x.isConverted === a.isConverted && same(x.manualAperture, a.filmAnalysis?.manualAperture) &&
+  same(x.adjustments, { ...a.adjustments, healSpots: settled(a) })
+const settled = (a: FilmAsset) => {
+  const kept = a.adjustments.healSpots?.filter((h) => !h.isPendingReview)
+  return kept?.length ? kept : undefined
+}
+function Snapshots({ a }: Photo) {
+  const items = a.snapshots ?? [],
+    active = items.findLast((x) => matches(x, a))?.id,
+    shown = useUI((s) => (comparing(s) ? reference(s) : undefined))
+  const [menu, open] = useState<{ item: Snapshot; point: Position }>()
+  const run = (action: 'apply' | 'update' | 'delete', item: Snapshot) =>
+    void command({ type: 'snapshot', action, id: item.id })
+  return (
+    <Group title="snapshot.title" extra={<Action data-feature="snapshot.save" icon={<Add20Regular />} />}>
+      <div data-feature="snapshot.list" className={s.snapshots}>
+        {!items.length && <small className="dim">{t('snapshot.empty')}</small>}
+        {items.map((item) => (
+          <div key={item.id} className="row" data-active={item.id === active}>
+            <B
+              data-feature="snapshot.apply"
+              className="ghost"
+              label={t('snapshot.applyNamed', item.name)}
+              onClick={() => run('apply', item)}
+            >
+              {item.id === active ? <CheckmarkCircle20Filled className="accent" /> : <History20Regular />}
+              <span className="cut">
+                {item.name}
+                <small className="dim">{new Date((item.updatedAt ?? item.createdAt) * 1000 + 978307200000).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' })}</small>
+              </span>
+            </B>
+            <B
+              data-feature="snapshot.compare"
+              label={t('snapshot.compareNamed', item.name)}
+              icon={<SplitVertical20Regular />}
+              active={shown === 'snapshot:' + item.id}
+              onClick={() => compare('wipe', 'snapshot:' + item.id)}
+            />
+            <B
+              label={t('snapshot.more', item.name)}
+              icon={<MoreHorizontal20Regular />}
+              onClick={(e) => open(menu ? undefined : { item, point: below(e.currentTarget) })}
+            />
+          </div>
+        ))}
+      </div>
+      {menu && (
+        <Menu point={menu.point} close={() => open(undefined)}>
+          <B data-feature="snapshot.update" disabled={menu.item.id === active} onClick={() => run('update', menu.item)} />
+          <B
+            data-feature="snapshot.rename"
+            onClick={() =>
+              studioPrompt(
+                t('snapshot.rename'),
+                (name) => command({ type: 'snapshot', action: 'rename', id: menu.item.id, name }),
+                undefined,
+                menu.item.name,
+              )
+            }
+          />
+          <B data-feature="snapshot.delete" className="danger" onClick={() => run('delete', menu.item)} />
+        </Menu>
+      )}
+    </Group>
+  )
+}
 function Color({ a }: Photo) {
   const d = a.adjustments,
     looks = useUI((s) => s.state.colorLooks),
     [range, setRange] = useState<keyof ThreeWayColorGrading>('shadows')
   const zero = { amount: 0, hueDegrees: 0 },
-    grading = d.colorGrading ?? { shadows: zero, midtones: zero, highlights: zero }
+    neutral = { shadows: zero, midtones: zero, highlights: zero },
+    grading = d.colorGrading ?? neutral
   function wheel(name: keyof ThreeWayColorGrading) {
     return {
       value: grading[name],
       active: range === name,
       select: () => setRange(name),
-      change: (v: typeof zero, g?: string) => adjust({ colorGrading: { ...grading, [name]: v } }, g),
+      change: (v: typeof zero, g?: string) => revise('colorGrading', (all) => ({ ...(all ?? neutral), [name]: v }), g),
     }
   }
   const look = looks.find((l) => l.id === d.colorLookID)
@@ -497,6 +658,7 @@ function Color({ a }: Photo) {
           />
         </div>
       </Group>
+      <Monochrome a={a} />
       <Group title="inspector.color.skin">
         <Slider
           data-feature="inspector.color.skin"
@@ -508,6 +670,72 @@ function Color({ a }: Photo) {
     </div>
   )
 }
+const colour: MonochromeSettings = {
+  isEnabled: false,
+  filter: 'none',
+  filterStrength: 1,
+  toning: 'none',
+  toningStrength: 0.5,
+  paperWarmth: 0,
+}
+function Monochrome({ a }: Photo) {
+  const mono = a.adjustments.monochrome ?? colour
+  const set = (values: Partial<MonochromeSettings>, g?: string) =>
+    revise('monochrome', (v) => ({ ...(v ?? colour), ...values }), g)
+  return (
+    <Group title="monochrome">
+      <Check
+        data-feature="inspector.color.mono"
+        value={mono.isEnabled}
+        change={(isEnabled) => set({ isEnabled })}
+      />
+      {mono.isEnabled && (
+        <>
+          <Pick
+            data-feature="inspector.color.filter"
+            value={mono.filter}
+            options={filters}
+            format={(v) => t('mono.filter.' + v)}
+            change={(filter) => set({ filter })}
+          />
+          <p>{t('mono.filterHint.' + mono.filter)}</p>
+          {mono.filter !== 'none' && (
+            <Slider
+              data-feature="inspector.color.filter-strength"
+              value={mono.filterStrength}
+              reset={colour.filterStrength}
+              change={(filterStrength, g) => set({ filterStrength }, g)}
+            />
+          )}
+          <Pick
+            data-feature="inspector.color.toning"
+            value={mono.toning}
+            options={tonings}
+            format={(v) => t('mono.toning.' + v)}
+            change={(toning) => set({ toning })}
+          />
+          <p>{t('mono.toningHint.' + mono.toning)}</p>
+          {mono.toning !== 'none' && (
+            <Slider
+              data-feature="inspector.color.toning-strength"
+              value={mono.toningStrength}
+              reset={colour.toningStrength}
+              change={(toningStrength, g) => set({ toningStrength }, g)}
+            />
+          )}
+          <Slider
+            data-feature="inspector.color.paper"
+            value={mono.paperWarmth}
+            range={ranges.paper}
+            track="linear-gradient(90deg,#b8d6f5,#e8e8e8,#f2d199)"
+            change={(paperWarmth, g) => set({ paperWarmth }, g)}
+          />
+          <p>{t('monoHint')}</p>
+        </>
+      )}
+    </Group>
+  )
+}
 function Local({ a }: Photo) {
   const d = a.adjustments,
     w = d.neutralWhiteBalance,
@@ -515,8 +743,8 @@ function Local({ a }: Photo) {
     maskID = useUI((s) => s.mask),
     m = masks.find((m) => m.id === maskID) ?? masks[0],
     mode = useUI((s) => s.tool)
-  function update(values: Partial<RadialLocalAdjustment>, g?: string) {
-    adjust({ localAdjustments: masks.map((item) => (item === m ? { ...m, ...values } : item)) }, g)
+  function update(change: (item: RadialLocalAdjustment) => Partial<RadialLocalAdjustment>, g?: string) {
+    revise('localAdjustments', (all) => all?.map((item) => (item.id === m.id ? { ...item, ...change(item) } : item)), g)
   }
   function geometry(key: 'x' | 'y' | 'radiusX' | 'radiusY' | 'feather') {
     const center = key === 'x' || key === 'y',
@@ -527,7 +755,7 @@ function Local({ a }: Photo) {
       range: radius ? ranges.localRadius : ranges.amount,
       change: (v: number, g?: string) =>
         update(
-          { mask: { ...m.mask, ...(center ? { center: { ...m.mask.center, [key]: v } } : { [key]: v }) } },
+          ({ mask }) => ({ mask: { ...mask, ...(center ? { center: { ...mask.center, [key]: v } } : { [key]: v }) } }),
           g,
         ),
     }
@@ -536,7 +764,7 @@ function Local({ a }: Photo) {
     return {
       value: m.tone[key],
       range: key === 'exposure' && m.tone.exposureModel === 'linearV1' ? ranges.localEV : ranges.highlights,
-      change: (v: number, g?: string) => update({ tone: { ...m.tone, [key]: v } }, g),
+      change: (v: number, g?: string) => update(({ tone }) => ({ tone: { ...tone, [key]: v } }), g),
     }
   }
   return (
@@ -568,7 +796,7 @@ function Local({ a }: Photo) {
               data-feature="inspector.local.wb"
               value={w.strength}
               reset={1}
-              change={(strength, g) => adjust({ neutralWhiteBalance: { ...w, strength } }, g)}
+              change={(strength, g) => revise('neutralWhiteBalance', (v) => ({ ...(v ?? w), strength }), g)}
             />
             <B
               data-feature="inspector.local.clear"
@@ -593,13 +821,13 @@ function Local({ a }: Photo) {
               <Check
                 data-feature="inspector.local.enable"
                 value={m.isEnabled}
-                change={(isEnabled) => update({ isEnabled })}
+                change={(isEnabled) => update(() => ({ isEnabled }))}
               />
               <B
                 data-feature="inspector.local.delete"
                 icon={<Delete20Regular />}
                 onClick={() => {
-                  adjust({ localAdjustments: masks.filter((item) => item !== m) })
+                  revise('localAdjustments', (all) => all?.filter((item) => item.id !== m.id))
                   ui({ mask: undefined, tool: masks.length > 1 ? 'radialMask' : 'none' })
                 }}
               />
@@ -616,7 +844,7 @@ function Local({ a }: Photo) {
                 data-feature="inspector.local.reset"
                 icon={<ArrowCounterclockwise20Regular />}
                 onClick={() =>
-                  update({
+                  update(() => ({
                     tone: {
                       exposure: 0,
                       contrast: 0,
@@ -625,7 +853,7 @@ function Local({ a }: Photo) {
                       saturation: 0,
                       exposureModel: 'linearV1',
                     },
-                  })
+                  }))
                 }
               />
             </div>
@@ -768,8 +996,8 @@ export function Ratio({ a }: Photo) {
       options={Object.keys(ratios) as CropAspectPreset[]}
       value={crop?.aspect ?? 'original'}
       change={(aspect) => {
-        void command({ type: 'crop', id: a.id, aspect })
-        ui({ tool: 'crop', compare: false })
+        if (get().tool !== 'crop') tool('crop')
+        void command({ type: 'crop', id: a.id, action: 'ratio', aspect })
       }}
     />
   )
@@ -945,11 +1173,77 @@ export const date = (seconds: number) =>
     timeStyle: 'short',
     timeZone: 'UTC',
   })
+function ArchiveInput({ roll, field }: { roll: FilmRoll; field: RollArchiveField }) {
+  const [draft, setDraft] = useState<string>()
+  const saved = String(roll[field] ?? '')
+  const key = 'archive.' + field
+  function commit() {
+    setDraft(undefined)
+    if (draft === undefined || draft === saved) return
+    const target = { type: 'rollArchive', rollID: roll.id, field } as const
+    if (field === 'ratedISO') {
+      const digits = draft.trim()
+      const iso = Number(digits)
+      const ratedISO = /^[+-]?\d+$/.test(digits) && Number.isSafeInteger(iso) ? iso : undefined
+      void command({ ...target, ratedISO })
+    } else {
+      void command({ ...target, [field]: draft })
+    }
+  }
+  const props = {
+    name: field,
+    placeholder: t(key + '.example'),
+    value: draft ?? saved,
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft(e.target.value),
+    onBlur: commit,
+    onKeyDown: (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+        e.preventDefault()
+        e.currentTarget.blur()
+      }
+    },
+  }
+  return (
+    <label>
+      {t(key)}
+      {field === 'rollNotes' ? (
+        <textarea rows={2} {...props} />
+      ) : (
+        <input type="text" inputMode={field === 'ratedISO' ? 'numeric' : undefined} {...props} />
+      )}
+    </label>
+  )
+}
+
+function RollArchive({ roll }: { roll: FilmRoll }) {
+  const disabled = useUI(
+    ({ state }) => !!state.batch || state.selectedSection === 'trash' ||
+      ['locked', 'damaged', 'readonly'].includes(state.protection ?? ''),
+  )
+  return (
+    <Group title="inspector.info.roll-archive">
+      <small className="cut" data-tip={roll.name}>{roll.name}</small>
+      <fieldset
+        disabled={disabled}
+        className={s.archive}
+        data-feature="inspector.info.roll-archive"
+        aria-label={t('inspector.info.roll-archive')}
+      >
+        <ArchiveInput roll={roll} field="filmCamera" />
+        <ArchiveInput roll={roll} field="filmLens" />
+        <ArchiveInput roll={roll} field="ratedISO" />
+        <ArchiveInput roll={roll} field="rollNotes" />
+      </fieldset>
+    </Group>
+  )
+}
+
 function Info({ a }: Photo) {
   const r = useUI(currentRoll)!,
     m = useUI((s) => s.state.metadata[a.id])
   return (
     <div data-feature="inspector.info">
+      <RollArchive key={r.id} roll={r} />
       <Group
         title="inspector.info.metadata"
         extra={

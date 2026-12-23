@@ -67,6 +67,8 @@ package final class StudioBridge {
     private var frames: [String: (UUID, Int, Task<Void, Never>)] = [:]
     private var newest: [String: Int] = [:]
     private var pendingState: Task<Void, Never>?
+    var cropDrag: (group: UUID, drag: CropDrag)?
+    var cropTurn: (ticket: UUID, task: Task<Void, any Error>)?
     var stateDebounce: Duration = .milliseconds(17)
     private var subscribed = false
     private var startupProgress: StartupProgress?
@@ -151,11 +153,16 @@ package final class StudioBridge {
         return withObservationTracking {
             _ = store.statusNotice
             _ = store.showingError
+            _ = store.isAnalyzingFilmStrip
             return snapshot()
         } onChange: { [weak self] in
             Task { @MainActor in self?.invalidate() }
         }
     }
+
+    static let layoutKey = "JNLWindowsLayout"
+
+    func repeatNotice() { lastStatus = .empty }
 
     func invalidate() {
         guard subscribed, pendingState == nil else { return }
@@ -187,7 +194,7 @@ package final class StudioBridge {
         let status = store.statusNotice
         if !status.parts.isEmpty, status != lastStatus {
             lastStatus = status
-            emit(.notice, Notice(message: status.parts))
+            emit(.notice, Notice(message: status.parts, action: store.exportNotice.flatMap { NoticeAction(rawValue: $0.rawValue) }))
         }
     }
 
@@ -267,6 +274,8 @@ package final class StudioBridge {
                     guard r.x >= 0, r.y >= 0, r.width > 0, r.height > 0,
                           r.x + r.width <= 1, r.y + r.height <= 1 else { throw StudioError.invalid }
                 }
+                let reference = p.reference.flatMap(ComparisonReference.init(token:))
+                guard p.reference == nil || p.reference == "current" || reference != nil else { throw StudioError.invalid }
                 newest[p.purpose] = p.revision
                 frames[p.purpose]?.2.cancel()
                 let frame = Task { [weak self] in
@@ -277,6 +286,31 @@ package final class StudioBridge {
                         // Draft input follows its edit on the same transport, ahead
                         // of the coalesced state. Bind it to that live revision.
                         guard let asset = store.asset(id: p.assetID) else { throw CancellationError() }
+                        if p.contactSheet != nil || p.recipe != nil {
+                            let page = if let picture = p.recipe {
+                                try await store.recipeImage(picture, maxDimension: p.maxDimension)
+                            } else {
+                                try await store.contactSheetPreview(p.contactSheet!, page: p.page ?? 0, maxDimension: p.maxDimension)
+                            }
+                            try Task.checkCancellation()
+                            guard frames[p.purpose]?.0 == uuid, let raster = page.storage as? RenderedPixels
+                            else { throw CancellationError() }
+                            try sendPixels(p, raster)
+                            return try reply(nil as Bool?)
+                        }
+                        if p.reference != nil {
+                            // Edits of the photo itself do not change what it is
+                            // compared with, so its render revision is not enough.
+                            guard let render = store.comparisonRender(reference, for: asset) else { throw CancellationError() }
+                            let image = try await comparison(render, p)
+                            guard let current = store.asset(id: p.assetID),
+                                  store.comparisonRender(reference, for: current) == render else { throw CancellationError() }
+                            try Task.checkCancellation()
+                            guard frames[p.purpose]?.0 == uuid, let raster = image.storage as? RenderedPixels
+                            else { throw CancellationError() }
+                            try sendPixels(p, raster)
+                            return try reply(nil as Bool?)
+                        }
                         let token = renderRevision(for: asset)
                         guard p.draft == true || token == p.renderRevision else {
                             // Pointer release can beat the coalesced edit delta. The
@@ -289,7 +323,7 @@ package final class StudioBridge {
                             }
                             throw CancellationError()
                         }
-                        let image = try await pixels(p)
+                        let image = if let sheet = p.frame { try await framed(sheet, asset, p) } else { try await pixels(p) }
                         guard let current = store.asset(id: p.assetID), renderRevision(for: current) == token
                         else { throw CancellationError() }
                         try Task.checkCancellation()
@@ -323,6 +357,41 @@ package final class StudioBridge {
         if store.selectedAssetID == id, let message = store.reportedPreviewFailure {
             throw StudioError.localized("preview_reported", message)
         }
+    }
+
+    private func framed(_ sheet: ExportFrame, _ asset: FilmAsset, _ p: PixelRequest) async throws -> StudioImage {
+        guard let engine = store.pipeline as? PortableEngine, let render = store.comparisonRender(nil, for: asset)
+        else { throw ImagePipelineError.renderFailed }
+        let picture = try await store.comparisonImage(render, maxDimension: CGFloat(min(1200, p.maxDimension)))
+        var recipe = store.exportRecipe
+        recipe.frame = sheet
+        return try engine.framed(picture, sheet, recipe.normalized.captionLines(store.exportMetadata(for: asset)))
+    }
+
+    private func comparison(_ render: ComparisonRender, _ p: PixelRequest) async throws -> StudioImage {
+        guard let region = p.region else {
+            if p.reference == "current", store.lightbox != nil {
+                // The thumbnail bridges the time until a photo that was not
+                // rendered ahead is there.
+                if p.draft == true {
+                    guard let image = store.thumbnails[render.asset.id], store.thumbnailIsCurrent(for: render.asset)
+                    else { throw CancellationError() }
+                    return image
+                }
+                if let page = store.lightboxPage(for: render.asset) { return page }
+            }
+            if p.reference == "current", render.asset.id == store.selectedAssetID {
+                // The store renders this picture anyway; share it.
+                try await waitForPreview(render.asset.id, settlingEdit: true)
+                if let latest = store.selectedAsset, latest.id == render.asset.id, store.previewIsCurrent(for: latest),
+                   !store.renderedPreviewGeometry.isOriginal, !store.renderedPreviewGeometry.isCropFrame,
+                   let image = store.previewImage { return image }
+            }
+            return try await store.comparisonImage(render, maxDimension: CGFloat(min(3600, p.maxDimension)))
+        }
+        let rect = CGRect(origin: .init(x: CGFloat(region.x), y: CGFloat(1 - region.y - region.height)),
+                          size: .init(width: CGFloat(region.width), height: CGFloat(region.height)))
+        return try await store.comparisonDetail(render, targetLongEdge: CGFloat(p.maxDimension), rect: rect).image
     }
 
     private func pixels(_ p: PixelRequest) async throws -> StudioImage {

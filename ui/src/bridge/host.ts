@@ -1,9 +1,16 @@
 export interface HostMethods {
   'host.theme': [{}, HostEvents['host.themeChanged']]
   'host.setTheme': [{ mode: string }, unknown]
-  'host.pick': [{ kind: 'import' | 'folder' | 'flat' | 'preset' | 'savePreset' | 'cube' }, string[]]
+  'host.pick': [
+    {
+      kind: 'import' | 'folder' | 'flat' | 'preset' | 'savePreset' | 'template' | 'saveTemplate' | 'cube' | 'saveSheet' | 'recipe' | 'saveCard'
+      name?: string
+    },
+    string[],
+  ]
   'host.reveal': [{ url: string }, void]
   'host.close': [{}, void]
+  'host.window': [{ action: 'toggleFullscreen' }, void]
   'host.badge': [
     { count: number; failed: number; state?: 'none' | 'normal' | 'error' | 'paused'; percent?: number },
     void,
@@ -16,6 +23,7 @@ export interface HostEvents {
     highContrast?: boolean
     reducedTransparency?: boolean
     reducedMotion?: boolean
+    fullscreen?: boolean
   }
   'host.filesDropped': { paths: string[] }
   'host.openRequested': { paths: string[] }

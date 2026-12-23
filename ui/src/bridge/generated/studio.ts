@@ -26,17 +26,40 @@ export interface PhotoCommand {
 }
 export interface CropCommand {
   id: string
+  action: CropAction
   aspect?: CropAspectPreset
+  dx?: number
+  dy?: number
 }
+export type CropAction = "open" | "ratio" | "orientation" | "nudge" | "cancel"
 export type CropAspectPreset = "original" | "ratio3x2" | "ratio4x3" | "ratio5x4" | "square" | "ratio16x9" | "ratio6x7" | "free"
+export interface CropDragCommand {
+  id: string
+  group: string
+  grip: CropGrip
+  start: CanvasPoint
+  point: CanvasPoint
+  width: number
+  height: number
+  keepsShape: boolean
+  fromCenter: boolean
+}
+export type CropGrip = "topLeft" | "top" | "topRight" | "right" | "bottomRight" | "bottom" | "bottomLeft" | "left" | "move" | "straighten"
+export interface CanvasPoint {
+  x: number
+  y: number
+}
 export interface PrepareExportCommand {
   rollID?: string
 }
 export interface SelectCommand {
   id?: string
   mode?: Selection
+  row?: RowStep
+  columns?: number
 }
 export type Selection = "single" | "toggle" | "range" | "all"
+export type RowStep = "up" | "down"
 export interface BrowseCommand {
   values: BrowseValues
 }
@@ -84,6 +107,7 @@ export interface AdjustmentPatch {
   preserveSprockets?: boolean
   borderTone?: BorderTone
   colorGrading?: ThreeWayColorGrading
+  monochrome?: MonochromeSettings
   neutralWhiteBalance?: NeutralWhiteBalance
   localAdjustments?: RadialLocalAdjustment[]
   skinProtection?: number
@@ -104,6 +128,16 @@ export interface TonalColorAdjustment {
   hueDegrees: number
   amount: number
 }
+export interface MonochromeSettings {
+  isEnabled: boolean
+  filter: MonochromeFilter
+  filterStrength: number
+  toning: MonochromeToning
+  toningStrength: number
+  paperWarmth: number
+}
+export type MonochromeFilter = "none" | "yellow" | "orange" | "red" | "green"
+export type MonochromeToning = "none" | "selenium" | "sepia" | "cold"
 export interface NeutralWhiteBalance {
   point: NormalizedPoint
   sampledColor: RGBValue
@@ -264,6 +298,7 @@ export interface PreferencesCommand {
   values: PreferencePatch
 }
 export interface PreferencePatch {
+  layout?: WorkspaceLayout
   appearance?: Appearance
   autoAdvance?: boolean
   previewQuality?: PreviewQuality
@@ -271,6 +306,15 @@ export interface PreferencePatch {
   showHistogram?: boolean
   brush?: number
   sensitivity?: number
+  showClipping?: boolean
+}
+export interface WorkspaceLayout {
+  sidebar: boolean
+  inspector: boolean
+  sidebarWidth: number
+  contactWidth: number
+  inspectorWidth: number
+  thumbnail: number
 }
 export type Appearance = "dark" | "light" | "system" | "contrast"
 export type PreviewQuality = "standard" | "high" | "maximum"
@@ -288,15 +332,25 @@ export interface ExportRecipe {
   maxLongEdge?: number
   embedsMetadata?: boolean
   filenameTemplate?: string
+  frame?: ExportFrame
 }
 export type ExportFileFormat = "jpeg" | "tiff"
 export type ExportBitDepth = 8 | 16
 export type ExportColorSpace = "sRGB" | "displayP3" | "adobeRGB1998"
+export interface ExportFrame {
+  matte: FrameMatte
+  shape: FrameShape
+  margin: number
+  caption: FrameCaptionField[]
+}
+export type FrameMatte = "white" | "warmWhite" | "charcoal"
+export type FrameShape = "border" | "portrait" | "square" | "instant"
+export type FrameCaptionField = "stock" | "camera" | "lens" | "number"
 export interface QueueCommand {
   action: QueueAction
   id?: string
 }
-export type QueueAction = "cancel" | "retry" | "clear" | "resume"
+export type QueueAction = "cancel" | "retry" | "clear" | "resume" | "follow"
 export interface RecoverCommand {
   mode: Recovery
 }
@@ -305,6 +359,7 @@ export interface EditStripCommand {
   revision: number
   templateID?: string
   automatic?: boolean
+  batchPerStrip?: boolean
   axis?: FilmStripAxis
   count?: number
   leading?: number
@@ -317,6 +372,67 @@ export interface EditStripCommand {
 }
 export type FilmStripAxis = "horizontal" | "vertical"
 export type FilmStripFrameEdge = "left" | "top" | "right" | "bottom"
+export interface RollArchiveCommand {
+  rollID: string
+  field?: RollArchiveField
+  filmCamera?: string
+  filmLens?: string
+  ratedISO?: number
+  rollNotes?: string
+}
+export type RollArchiveField = "filmCamera" | "filmLens" | "ratedISO" | "rollNotes"
+export interface ContactSheetCommand {
+  action: ContactSheetAction
+  rollID?: string
+  recipe?: ContactSheetRecipe
+}
+export type ContactSheetAction = "open" | "print" | "cancel" | "reveal" | "close"
+export interface ContactSheetRecipe {
+  layout: ContactSheetLayout
+  size: ContactSheetSize
+  paper: ContactSheetPaper
+  format: ContactSheetFormat
+  pixelsPerInch: number
+  showsFilm: boolean
+  annotations: ContactSheetAnnotation[]
+}
+export type ContactSheetLayout = "fiveBySeven" | "sixBySix" | "medium"
+export type ContactSheetSize = "a4" | "eightByTen"
+export type ContactSheetPaper = "black" | "white"
+export type ContactSheetFormat = "pdf" | "jpeg" | "tiff"
+export type ContactSheetAnnotation = "number" | "stock" | "date" | "filename"
+export interface RecipeCommand {
+  action: RecipeAction
+  name?: string
+  note?: string
+  includesFilmStock?: boolean
+  text?: string
+}
+export type RecipeAction = "share" | "open" | "edit" | "read" | "choose" | "copied" | "save" | "reveal" | "apply" | "preset" | "close"
+export interface ConsistencyCommand {
+  action: ConsistencyAction
+  rollID?: string
+  id?: string
+  issue?: RollConsistencyIssue
+}
+export type ConsistencyAction = "open" | "close" | "select" | "outliers"
+export type RollConsistencyIssue = "dimBase" | "brightBase" | "underexposed" | "overexposed" | "warm" | "cool" | "green" | "magenta"
+export interface LightboxCommand {
+  action: LightboxAction
+  settings?: LightboxSettings
+}
+export type LightboxAction = "open" | "close" | "previous" | "next" | "first" | "last" | "play" | "pause" | "compare" | "settings"
+export interface LightboxSettings {
+  backdrop: LightboxBackdrop
+  showsDetails: boolean
+  interval: number
+  loops: boolean
+  loupeScale: number
+}
+export type LightboxBackdrop = "black" | "gray"
+export interface ExplainCommand {
+  action: string
+}
 export interface Hello {
   version: string
   build: number
@@ -376,6 +492,12 @@ export interface StudioState {
   exportRecipe: ExportRecipe
   exportDestinationFolder: string
   exportJobs: JobSummary[]
+  contactSheet?: ContactSheetState
+  contactSheetRecipe: ContactSheetRecipe
+  recipe?: RecipeState
+  consistency?: ConsistencyState
+  lightbox?: LightboxState
+  lightboxSettings: LightboxSettings
   queuePaused: boolean
   batch?: BatchOperationState
   libraryFolderURL: string
@@ -394,6 +516,13 @@ export interface HistogramData {
   red: number[]
   green: number[]
   blue: number[]
+  clipping?: ClippingSummary
+}
+export interface ClippingSummary {
+  highlights: number
+  blownHighlights: number
+  shadows: number
+  blockedShadows: number
 }
 export interface DensityStatus {
   filmBaseOrigin: DensityFilmBaseOrigin
@@ -408,8 +537,10 @@ export interface StripLayout {
   axis: FilmStripAxis
   frames: FilmStripFrame[]
   templateID?: string
+  recommendedTemplateID?: string
   orientationWarning: boolean
   automatic: boolean
+  batchPerStrip: boolean
   count: number
   leading: number
   trailing: number
@@ -436,6 +567,10 @@ export interface FilmRoll {
   createdAt: number
   sourceFolder?: string
   filmStock: string
+  filmCamera?: string
+  filmLens?: string
+  ratedISO?: number
+  rollNotes?: string
   rawOrientationPolicy?: RAWOrientationPolicy
   flatFieldProfile?: FlatFieldProfile
   assets: FilmAsset[]
@@ -498,6 +633,9 @@ export interface FilmAsset {
   rawSourceOrientation?: RAWSourceOrientation
   rawEXIFOrientation?: number
   originalFileInfo?: OriginalFileInfo
+  snapshots?: DevelopmentSnapshot[]
+  copyOf?: string
+  copyIndex?: number
 }
 export interface FilmAdjustments {
   exposure: number
@@ -527,6 +665,7 @@ export interface FilmAdjustments {
   healSpots?: HealSpot[]
   crop?: FrameCrop
   toneModel?: ToneModel
+  monochrome?: MonochromeSettings
 }
 export type ToneModel = "offsetLegacy" | "levelsV1"
 export interface FilmAnalysis {
@@ -574,6 +713,15 @@ export interface OriginalFileInfo {
   byteCount?: number
   modifiedAt?: number
 }
+export interface DevelopmentSnapshot {
+  id: string
+  name: string
+  createdAt: number
+  updatedAt?: number
+  adjustments: FilmAdjustments
+  isConverted: boolean
+  manualAperture?: NormalizedRect
+}
 export interface ImageMetadata {
   pixelWidth: number
   pixelHeight: number
@@ -597,8 +745,10 @@ export interface Preferences {
   previewQuality: PreviewQuality
   showsFilmstrip: boolean
   showHistogram: boolean
+  showClipping?: boolean
   brush?: number
   sensitivity?: number
+  layout?: WorkspaceLayout
 }
 export interface DevelopmentPreset {
   version: number
@@ -663,8 +813,93 @@ export interface ExportMetadata {
   colorLabel: number
   filmStock?: string
   rollName?: string
+  filmCamera?: string
+  filmLens?: string
+  ratedISO?: number
+  rollNotes?: string
+  frameNumber?: number
 }
 export type ExportJobStatus = "queued" | "running" | "completed" | "failed" | "cancelled"
+export interface ContactSheetState {
+  count: number
+  title: string
+  revision: number
+  printed?: number
+  files: string[]
+}
+export interface RecipeState {
+  mode: RecipeMode
+  revision: number
+  assetID?: string
+  name: string
+  note: string
+  rollStock: string
+  includesFilmStock: boolean
+  filmStock: string
+  values: RecipeValue[]
+  link?: string
+  isRead: boolean
+  failure?: StudioPhrase[]
+  isBusy: boolean
+  lacksColorLook: boolean
+  isForAnotherFilm: boolean
+  canApply: boolean
+  file?: string
+  preset?: string
+}
+export type RecipeMode = "share" | "open"
+export interface RecipeValue {
+  title: StudioPhrase[]
+  value: StudioPhrase[]
+}
+export interface StudioPhrase {
+  key: string
+  arguments: string[]
+  argumentKeys?: Record<string, string>
+}
+export interface ConsistencyState {
+  rollID: string
+  report: RollConsistencyReport
+  notes: StudioPhrase[][]
+  pending: number
+  current?: string
+}
+export interface RollConsistencyReport {
+  frames: RollConsistencyFrame[]
+  limits: RollConsistencyLimits
+  drift?: number
+}
+export interface RollConsistencyFrame {
+  id: string
+  number: number
+  baseDensity?: number
+  exposure?: number
+  warmth?: number
+  tint?: number
+  cast?: RGBValue
+  issues: RollConsistencyIssue[]
+}
+export interface RollConsistencyLimits {
+  baseDensity: number
+  exposure: number
+  warmth: number
+  tint: number
+}
+export interface LightboxState {
+  isPlaying: boolean
+  showsOriginal: boolean
+  position: number
+  count: number
+  details: string[]
+  mark?: LightboxMark
+}
+export interface LightboxMark {
+  number: number
+  filename: string
+  rating: number
+  colorLabel: number
+  isFavorite: boolean
+}
 export interface BatchOperationState {
   kind?: BatchOperationKind
   total: number
@@ -686,7 +921,13 @@ export interface PixelRequest {
   region?: NormalizedRect
   editing?: string
   draft?: boolean
+  reference?: string
+  frame?: ExportFrame
+  contactSheet?: ContactSheetRecipe
+  page?: number
+  recipe?: RecipePicture
 }
+export type RecipePicture = "card" | "before" | "after"
 export interface Cancel {
   id: string
 }
@@ -718,12 +959,9 @@ export interface StartupProgress {
 export type StartupPhase = "library" | "preview" | "migration"
 export interface Notice {
   message: StudioPhrase[]
+  action?: NoticeAction
 }
-export interface StudioPhrase {
-  key: string
-  arguments: string[]
-  argumentKeys?: Record<string, string>
-}
+export type NoticeAction = "reveal" | "queue"
 export interface Prompt {
   id: string
   title: StudioPhrase[]
@@ -743,6 +981,7 @@ export type ExportJob = JobSummary
 export type StudioCommand =
   | ({ type: "photo" } & PhotoCommand)
   | ({ type: "crop" } & CropCommand)
+  | ({ type: "cropDrag" } & CropDragCommand)
   | ({ type: "resetGeometry" })
   | ({ type: "prepareExport" } & PrepareExportCommand)
   | ({ type: "cancelExport" })
@@ -788,3 +1027,11 @@ export type StudioCommand =
   | ({ type: "recover" } & RecoverCommand)
   | ({ type: "analyzeStrip" })
   | ({ type: "editStrip" } & EditStripCommand)
+  | ({ type: "rollArchive" } & RollArchiveCommand)
+  | ({ type: "snapshot" } & CatalogCommand)
+  | ({ type: "virtualCopy" })
+  | ({ type: "contactSheet" } & ContactSheetCommand)
+  | ({ type: "recipe" } & RecipeCommand)
+  | ({ type: "consistency" } & ConsistencyCommand)
+  | ({ type: "lightbox" } & LightboxCommand)
+  | ({ type: "explain" } & ExplainCommand)

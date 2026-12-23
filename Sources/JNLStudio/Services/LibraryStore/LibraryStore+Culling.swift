@@ -14,12 +14,14 @@ package extension LibraryStore {
         let ids = effectiveSelectionIDs
         let rating = min(5, max(0, value))
         guard !ids.isEmpty, ids.contains(where: { asset(withID: $0)?.rating != rating }) else { return }
+        let next = neighbour(ofRemoved: ids)
         registerMarksUndo(rating == 0 ? "清除评分" : "评为 \(rating) 星", ids: ids)
         for id in ids {
             mutateAsset(id) { $0.rating = rating }
         }
         statusNotice = rating == 0 ? StudioMessage("studio.noStars", "已清除评分") : StudioMessage("studio.stars", "已评为 %@ 星", rating)
         saveLibrary()
+        goOn(with: next)
     }
 }
 
@@ -41,12 +43,24 @@ package extension LibraryStore {
         let ids = effectiveSelectionIDs
         guard !ids.isEmpty else { return }
         let makeFavorite = !selectionIsFavorite
+        let next = neighbour(ofRemoved: ids)
         registerMarksUndo(makeFavorite ? "收藏" : "取消收藏", ids: ids)
         for id in ids {
             mutateAsset(id) { $0.isFavorite = makeFavorite }
         }
         saveLibrary()
         statusNotice = makeFavorite ? StudioMessage("studio.favorited", "已收藏 %@ 张", ids.count) : StudioMessage("studio.unfavorited", "已取消收藏 %@ 张", ids.count)
+        goOn(with: next)
+    }
+
+    /// A mark can hide the photo from the filter or collection on screen.
+    /// Going on with the photo that takes its place keeps the arrow keys
+    /// where they were instead of starting over at the first photo.
+    private func goOn(with next: UUID?) {
+        guard lightbox == nil, let next, let id = selectedAssetID else { return }
+        let visible = Set(filteredAssets.map(\.id))
+        guard !visible.contains(id), visible.contains(next) else { return }
+        selectAssetWithoutWaiting(next)
     }
 
     /// Applies a color label to the selection; applying the label every
@@ -56,12 +70,14 @@ package extension LibraryStore {
         let ids = effectiveSelectionIDs
         guard !ids.isEmpty else { return }
         let target: FilmColorLabel = selectionColorLabel == label && label != .none ? .none : label
+        let next = neighbour(ofRemoved: ids)
         registerMarksUndo(target == .none ? "清除色标" : "色标：\(target.title)", ids: ids)
         for id in ids {
             mutateAsset(id) { $0.colorLabel = target.rawValue }
         }
         saveLibrary()
         statusNotice = target == .none ? StudioMessage("studio.noLabel", "已清除色标") : StudioMessage("studio.labeled", "已标记为%@", target.title, keys: ["0": String(describing: target)])
+        goOn(with: next)
     }
 
     /// The visible photo after the primary selection. Culling captures it
@@ -90,6 +106,21 @@ package extension LibraryStore {
         await selectAsset(visible[targetIndex].id, mode: extendingSelection ? .range : .single)
     }
 
+    /// The photo above or below in the contact sheet. The last row is often
+    /// short; going down into it from further right ends at its last photo.
+    func selectAdjacentRow(down: Bool, extendingSelection: Bool = false) async {
+        let count = filteredAssets.count, columns = max(1, contactColumns)
+        guard let index = filteredAssets.firstIndex(where: { $0.id == selectedAssetID }) else {
+            return await selectAdjacentAsset(offset: down ? 1 : -1, extendingSelection: extendingSelection)
+        }
+        if down {
+            guard index / columns < (count - 1) / columns else { return }
+            await selectAdjacentAsset(offset: columns, extendingSelection: extendingSelection)
+        } else if index >= columns {
+            await selectAdjacentAsset(offset: -columns, extendingSelection: extendingSelection)
+        }
+    }
+
     func selectBoundaryAsset(last: Bool) async {
         let visible = filteredAssets
         guard let target = last ? visible.last : visible.first else { return }
@@ -97,11 +128,13 @@ package extension LibraryStore {
     }
 
     var hasPreviousAsset: Bool {
+        if lightbox != nil { return hasLightboxPrevious }
         guard let first = filteredAssets.first else { return false }
         return selectedAssetID != first.id
     }
 
     var hasNextAsset: Bool {
+        if lightbox != nil { return hasLightboxNext }
         guard let last = filteredAssets.last else { return false }
         return selectedAssetID != last.id
     }

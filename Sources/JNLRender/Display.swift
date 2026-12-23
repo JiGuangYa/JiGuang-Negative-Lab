@@ -73,6 +73,9 @@ struct Display: Sendable {
         }
         let maximum = Double(counts.max()!)
         func channel(_ start: Int) -> [Double] { counts[start..<start + 64].map { sqrt(Double($0) / maximum) } }
-        return RenderHistogram(red: channel(0), green: channel(64), blue: channel(128))
+        let clipping = bytes.withUnsafeBytes {
+            ClippingAnalysis.summary(rgba: $0, width: width, height: height, rowBytes: width * 4)
+        }
+        return RenderHistogram(red: channel(0), green: channel(64), blue: channel(128), clipping: clipping)
     }
 }

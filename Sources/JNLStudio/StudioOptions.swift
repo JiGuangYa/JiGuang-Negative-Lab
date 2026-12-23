@@ -10,6 +10,17 @@ package enum StudioOptions {
     package static let colorSpaces = ExportColorSpace.allCases
     package static let longEdges = ExportRecipe.longEdgePresets
     package static let namingTokens = ExportFilenameTemplate.tokens
+    package static let frameShapes = FrameShape.allCases
+    package static let frameMattes = FrameMatte.allCases
+    package static let frameCaptions = FrameCaptionField.allCases
+    package static let frameMargin = ExportFrame.marginRange
+    package static let frameMarginStep = 0.01
+    package static let contactSheetLayouts = ContactSheetLayout.allCases
+    package static let contactSheetSizes = ContactSheetSize.allCases
+    package static let contactSheetPapers = ContactSheetPaper.allCases
+    package static let contactSheetFormats = ContactSheetFormat.allCases
+    package static let contactSheetAnnotations = ContactSheetAnnotation.allCases
+    package static let contactSheetResolutions = ContactSheetRecipe.resolutions
     package static let quality = 0.5...1
     package static let qualityStep = 0.01
     package static let sortOrders = AssetSortOrder.allCases
@@ -20,6 +31,8 @@ package enum StudioOptions {
     package static let borderTones = BorderTone.allCases
     package static let conversionMethods = NegativeConversionMethod.allCases
     package static let tonalRanges = TonalRange.allCases
+    package static let monochromeFilters = MonochromeFilter.allCases
+    package static let monochromeTonings = MonochromeToning.allCases
     package static let orientationPolicies = RAWOrientationPolicy.allCases
     package static let filmStocks = FilmStockProfileCatalog.builtIn
     package static let builtInPresets = DevelopmentPresetCatalog.builtIn
@@ -86,6 +99,7 @@ package extension AdjustmentSyncGroups {
         case .negativeConversion: "负片转换"
         case .tone: "影调"
         case .whiteBalance: "白平衡"
+        case .monochrome: "黑白与暗房调色"
         case .colorGrading: "三向调色"
         case .colorLook: "3D LUT"
         case .skinProtection: "肤色保护"
@@ -103,6 +117,7 @@ package extension AdjustmentSyncGroups {
         case .negativeConversion: "显影方法、伽马、饱和度与 Dmin/Dmax 参考值（不含取样点位置）"
         case .tone: "曝光、对比度、高光、阴影、白色与黑色色阶"
         case .whiteBalance: "色温与色调滑杆"
+        case .monochrome: "黑白开关、镜头滤镜、暗房调色与纸基色温"
         case .colorGrading: "阴影、中间调与高光色轮"
         case .colorLook: "所引用的 Cube LUT，或无 LUT"
         case .skinProtection: "自动肤色保护强度"
@@ -143,6 +158,125 @@ package extension ExportRecipe {
     var summary: String {
         let depth = format == .tiff ? " · \(bitDepth.rawValue)-bit" : ""
         let size = normalized.maxLongEdge.map { " · 长边 \($0) px" } ?? ""
-        return "\(format.title)\(depth) · \(colorSpace.title)\(size)"
+        let sheet = frame.map { " · \($0.shape.title)\($0.matte.title)" } ?? ""
+        return "\(format.title)\(depth) · \(colorSpace.title)\(size)\(sheet)"
+    }
+}
+
+package extension FrameMatte {
+    var title: String {
+        switch self {
+        case .white: "纯白"
+        case .warmWhite: "暖白"
+        case .charcoal: "炭黑"
+        }
+    }
+}
+
+package extension FrameShape {
+    var title: String {
+        switch self {
+        case .border: "等宽边"
+        case .portrait: "4:5"
+        case .square: "1:1"
+        case .instant: "拍立得"
+        }
+    }
+}
+
+package extension FrameCaptionField {
+    var title: String {
+        switch self {
+        case .stock: "胶片型号"
+        case .camera: "胶片机身"
+        case .lens: "镜头"
+        case .number: "帧号"
+        }
+    }
+}
+
+package extension ContactSheetLayout {
+    var title: String {
+        switch self {
+        case .fiveBySeven: "35mm · 5×7"
+        case .sixBySix: "35mm · 6×6"
+        case .medium: "120 · 3×4"
+        }
+    }
+}
+
+package extension ContactSheetSize {
+    var title: String {
+        switch self {
+        case .a4: "A4"
+        case .eightByTen: "8×10 英寸"
+        }
+    }
+}
+
+package extension ContactSheetPaper {
+    var title: String {
+        switch self {
+        case .black: "黑色相纸"
+        case .white: "白色相纸"
+        }
+    }
+}
+
+package extension ContactSheetFormat {
+    var title: String { rawValue.uppercased() }
+}
+
+package extension ContactSheetAnnotation {
+    var title: String {
+        switch self {
+        case .number: "帧号"
+        case .stock: "胶片型号"
+        case .date: "拍摄日期"
+        case .filename: "文件名"
+        }
+    }
+}
+
+package extension MonochromeFilter {
+    var title: String {
+        switch self {
+        case .none: "无"
+        case .yellow: "黄"
+        case .orange: "橙"
+        case .red: "红"
+        case .green: "绿"
+        }
+    }
+
+    /// What the filter does to a scene, in the words of the filter tins.
+    var detail: String {
+        switch self {
+        case .none: "全色片的自然亮度关系"
+        case .yellow: "蓝天略压暗，云层更清楚"
+        case .orange: "天空更深，肤色更亮，斑点减淡"
+        case .red: "蓝天接近黑色，反差最强"
+        case .green: "植物更亮，肤色更实"
+        }
+    }
+}
+
+package extension MonochromeToning {
+    var title: String {
+        switch self {
+        case .none: "不调色"
+        case .selenium: "硒调"
+        case .sepia: "棕褐调"
+        case .cold: "冷调"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .none: "保持中性灰"
+        case .selenium: "从暗部开始偏紫褐，最深的黑更沉"
+        case .sepia: "从高光开始变成暖棕，暗部仍接近黑"
+        case .cold: "冷调相纸显影液的蓝黑色"
+        }
     }
 }

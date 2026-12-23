@@ -1,0 +1,107 @@
+.share,
+.open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 24px;
+}
+.open {
+  margin-top: 16px;
+}
+.picture {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: min(540px, 60vh);
+  color: var(--dim);
+}
+.picture canvas {
+  max-width: 100%;
+  max-height: 100%;
+  min-height: 0;
+  border-radius: 1px;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.16),
+    0 8px 24px rgb(0 0 0 / 0.32);
+}
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.pair figure {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+}
+.pair figcaption {
+  color: var(--dim);
+  text-align: center;
+}
+.pair {
+  align-items: center;
+}
+.pair .picture {
+  height: auto;
+  min-height: 120px;
+}
+.pair .picture canvas {
+  max-height: min(400px, 48vh);
+}
+.side {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+}
+.side strong,
+.side strong + small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.side p {
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+}
+.values {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.values div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 12px;
+  background: var(--card);
+}
+.values dt {
+  color: var(--dim);
+}
+.values dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.empty {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 12px;
+  min-height: 320px;
+  margin: 0;
+  color: var(--dim);
+  text-align: center;
+}
+.empty p {
+  max-width: 440px;
+  margin: 0;
+}
+.done {
+  min-width: 0;
+}

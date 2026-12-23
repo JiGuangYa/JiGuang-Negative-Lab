@@ -815,6 +815,123 @@ Windows UI on target hardware, including decoding and presentation.
 | levels-lift | JPEG adobeRGB1998 | 480×320 | 0.0213 | 0.6145 | — | pass |
 | levels-lift | TIFF8 adobeRGB1998 | 480×320 | 0.0213 | 0.6145 | — | pass |
 | levels-lift | TIFF16 adobeRGB1998 | 480×320 | 0.0147 | 0.0779 | — | pass |
+| mono-none | preview | 480×320 | 0.0047 | 0.2586 | 0.0879 | pass |
+| mono-none | preview thumb | 240×160 | 0.0402 | 0.3960 | — | pass |
+| mono-none | detail | 279×164 | 0.0072 | 0.2853 | — | pass |
+| mono-none | thumb | 240×160 | 0.0055 | 0.2837 | — | pass |
+| mono-none | JPEG sRGB | 480×320 | 0.0047 | 0.2586 | — | pass |
+| mono-none | TIFF8 sRGB | 480×320 | 0.0047 | 0.2586 | — | pass |
+| mono-none | TIFF16 sRGB | 480×320 | 0.0052 | 0.0304 | — | pass |
+| mono-none | JPEG displayP3 | 480×320 | 0.0047 | 0.2586 | — | pass |
+| mono-none | TIFF8 displayP3 | 480×320 | 0.0047 | 0.2586 | — | pass |
+| mono-none | TIFF16 displayP3 | 480×320 | 0.0053 | 0.0304 | — | pass |
+| mono-none | JPEG adobeRGB1998 | 480×320 | 0.0059 | 0.2966 | — | pass |
+| mono-none | TIFF8 adobeRGB1998 | 480×320 | 0.0059 | 0.2966 | — | pass |
+| mono-none | TIFF16 adobeRGB1998 | 480×320 | 0.0086 | 0.0379 | — | pass |
+| mono-yellow | preview | 480×320 | 0.0047 | 0.2525 | 0.1855 | pass |
+| mono-yellow | preview thumb | 240×160 | 0.0450 | 0.3957 | — | pass |
+| mono-yellow | detail | 279×164 | 0.0070 | 0.2665 | — | pass |
+| mono-yellow | thumb | 240×160 | 0.0047 | 0.2625 | — | pass |
+| mono-yellow | JPEG sRGB | 480×320 | 0.0047 | 0.2525 | — | pass |
+| mono-yellow | TIFF8 sRGB | 480×320 | 0.0047 | 0.2525 | — | pass |
+| mono-yellow | TIFF16 sRGB | 480×320 | 0.0054 | 0.0306 | — | pass |
+| mono-yellow | JPEG displayP3 | 480×320 | 0.0047 | 0.2525 | — | pass |
+| mono-yellow | TIFF8 displayP3 | 480×320 | 0.0047 | 0.2525 | — | pass |
+| mono-yellow | TIFF16 displayP3 | 480×320 | 0.0055 | 0.0306 | — | pass |
+| mono-yellow | JPEG adobeRGB1998 | 480×320 | 0.0056 | 0.2843 | — | pass |
+| mono-yellow | TIFF8 adobeRGB1998 | 480×320 | 0.0056 | 0.2843 | — | pass |
+| mono-yellow | TIFF16 adobeRGB1998 | 480×320 | 0.0090 | 0.0385 | — | pass |
+| mono-orange | preview | 480×320 | 0.0058 | 0.2748 | 0.0928 | pass |
+| mono-orange | preview thumb | 240×160 | 0.0468 | 0.3974 | — | pass |
+| mono-orange | detail | 279×164 | 0.0080 | 0.3141 | — | pass |
+| mono-orange | thumb | 240×160 | 0.0059 | 0.2837 | — | pass |
+| mono-orange | JPEG sRGB | 480×320 | 0.0058 | 0.2748 | — | pass |
+| mono-orange | TIFF8 sRGB | 480×320 | 0.0058 | 0.2748 | — | pass |
+| mono-orange | TIFF16 sRGB | 480×320 | 0.0056 | 0.0317 | — | pass |
+| mono-orange | JPEG displayP3 | 480×320 | 0.0058 | 0.2748 | — | pass |
+| mono-orange | TIFF8 displayP3 | 480×320 | 0.0058 | 0.2748 | — | pass |
+| mono-orange | TIFF16 displayP3 | 480×320 | 0.0058 | 0.0317 | — | pass |
+| mono-orange | JPEG adobeRGB1998 | 480×320 | 0.0065 | 0.3041 | — | pass |
+| mono-orange | TIFF8 adobeRGB1998 | 480×320 | 0.0065 | 0.3041 | — | pass |
+| mono-orange | TIFF16 adobeRGB1998 | 480×320 | 0.0091 | 0.0390 | — | pass |
+| mono-red | preview | 480×320 | 0.0041 | 0.2325 | 0.4712 | pass |
+| mono-red | preview thumb | 240×160 | 0.0456 | 0.3960 | — | pass |
+| mono-red | detail | 279×164 | 0.0065 | 0.2933 | — | pass |
+| mono-red | thumb | 240×160 | 0.0042 | 0.2432 | — | pass |
+| mono-red | JPEG sRGB | 480×320 | 0.0041 | 0.2325 | — | pass |
+| mono-red | TIFF8 sRGB | 480×320 | 0.0041 | 0.2325 | — | pass |
+| mono-red | TIFF16 sRGB | 480×320 | 0.0043 | 0.0326 | — | pass |
+| mono-red | JPEG displayP3 | 480×320 | 0.0041 | 0.2325 | — | pass |
+| mono-red | TIFF8 displayP3 | 480×320 | 0.0041 | 0.2325 | — | pass |
+| mono-red | TIFF16 displayP3 | 480×320 | 0.0045 | 0.0326 | — | pass |
+| mono-red | JPEG adobeRGB1998 | 480×320 | 0.0055 | 0.2762 | — | pass |
+| mono-red | TIFF8 adobeRGB1998 | 480×320 | 0.0055 | 0.2762 | — | pass |
+| mono-red | TIFF16 adobeRGB1998 | 480×320 | 0.0079 | 0.0414 | — | pass |
+| mono-green | preview | 480×320 | 0.0046 | 0.2638 | 0.1001 | pass |
+| mono-green | preview thumb | 240×160 | 0.0422 | 0.3968 | — | pass |
+| mono-green | detail | 279×164 | 0.0061 | 0.2933 | — | pass |
+| mono-green | thumb | 240×160 | 0.0049 | 0.2748 | — | pass |
+| mono-green | JPEG sRGB | 480×320 | 0.0046 | 0.2638 | — | pass |
+| mono-green | TIFF8 sRGB | 480×320 | 0.0046 | 0.2638 | — | pass |
+| mono-green | TIFF16 sRGB | 480×320 | 0.0044 | 0.0306 | — | pass |
+| mono-green | JPEG displayP3 | 480×320 | 0.0046 | 0.2638 | — | pass |
+| mono-green | TIFF8 displayP3 | 480×320 | 0.0046 | 0.2638 | — | pass |
+| mono-green | TIFF16 displayP3 | 480×320 | 0.0046 | 0.0306 | — | pass |
+| mono-green | JPEG adobeRGB1998 | 480×320 | 0.0055 | 0.3041 | — | pass |
+| mono-green | TIFF8 adobeRGB1998 | 480×320 | 0.0055 | 0.3041 | — | pass |
+| mono-green | TIFF16 adobeRGB1998 | 480×320 | 0.0081 | 0.0391 | — | pass |
+| tone-none | preview | 480×320 | 0.0391 | 0.9459 | 0.2539 | pass |
+| tone-none | preview thumb | 240×160 | 0.2075 | 1.1693 | — | pass |
+| tone-none | detail | 279×164 | 0.0604 | 0.9637 | — | pass |
+| tone-none | thumb | 240×160 | 0.0414 | 0.9519 | — | pass |
+| tone-none | JPEG sRGB | 480×320 | 0.0336 | 0.7960 | — | pass |
+| tone-none | TIFF8 sRGB | 480×320 | 0.0336 | 0.7960 | — | pass |
+| tone-none | TIFF16 sRGB | 480×320 | 0.0071 | 0.0471 | — | pass |
+| tone-none | JPEG displayP3 | 480×320 | 0.0391 | 0.9459 | — | pass |
+| tone-none | TIFF8 displayP3 | 480×320 | 0.0391 | 0.9459 | — | pass |
+| tone-none | TIFF16 displayP3 | 480×320 | 0.0074 | 0.0532 | — | pass |
+| tone-none | JPEG adobeRGB1998 | 480×320 | 0.0463 | 1.0365 | — | pass |
+| tone-none | TIFF8 adobeRGB1998 | 480×320 | 0.0463 | 1.0365 | — | pass |
+| tone-none | TIFF16 adobeRGB1998 | 480×320 | 0.0108 | 0.0533 | — | pass |
+| tone-selenium | preview | 450×300 | 0.0409 | 0.8940 | 0.0366 | pass |
+| tone-selenium | preview thumb | 240×160 | 0.0584 | 0.9141 | — | pass |
+| tone-selenium | detail | 262×153 | 0.0595 | 0.9133 | — | pass |
+| tone-selenium | thumb | 240×160 | 0.0405 | 0.8784 | — | pass |
+| tone-selenium | JPEG sRGB | 450×300 | 0.0341 | 0.7531 | — | pass |
+| tone-selenium | TIFF8 sRGB | 450×300 | 0.0341 | 0.7531 | — | pass |
+| tone-selenium | TIFF16 sRGB | 450×300 | 0.0087 | 0.0555 | — | pass |
+| tone-selenium | JPEG displayP3 | 450×300 | 0.0409 | 0.8940 | — | pass |
+| tone-selenium | TIFF8 displayP3 | 450×300 | 0.0409 | 0.8940 | — | pass |
+| tone-selenium | TIFF16 displayP3 | 450×300 | 0.0089 | 0.0607 | — | pass |
+| tone-selenium | JPEG adobeRGB1998 | 450×300 | 0.0442 | 0.8823 | — | pass |
+| tone-selenium | TIFF8 adobeRGB1998 | 450×300 | 0.0442 | 0.8823 | — | pass |
+| tone-selenium | TIFF16 adobeRGB1998 | 450×300 | 0.0118 | 0.0629 | — | pass |
+| tone-sepia | preview | 407×258 | 0.0443 | 0.7934 | 0.1001 | pass |
+| tone-sepia | preview thumb | 240×153 | 0.0663 | 0.8437 | — | pass |
+| tone-sepia | detail | 237×132 | 0.0515 | 0.7988 | — | pass |
+| tone-sepia | thumb | 241×153 | 0.0434 | 0.7954 | — | pass |
+| tone-sepia | JPEG sRGB | 407×258 | 0.0378 | 0.6673 | — | pass |
+| tone-sepia | TIFF8 sRGB | 407×258 | 0.0378 | 0.6673 | — | pass |
+| tone-sepia | TIFF16 sRGB | 407×258 | 0.0116 | 0.0584 | — | pass |
+| tone-sepia | JPEG displayP3 | 407×258 | 0.0443 | 0.7934 | — | pass |
+| tone-sepia | TIFF8 displayP3 | 407×258 | 0.0443 | 0.7934 | — | pass |
+| tone-sepia | TIFF16 displayP3 | 407×258 | 0.0119 | 0.0632 | — | pass |
+| tone-sepia | JPEG adobeRGB1998 | 407×258 | 0.0482 | 0.8328 | — | pass |
+| tone-sepia | TIFF8 adobeRGB1998 | 407×258 | 0.0482 | 0.8328 | — | pass |
+| tone-sepia | TIFF16 adobeRGB1998 | 407×258 | 0.0131 | 0.0649 | — | pass |
+| tone-cold | preview | 480×320 | 0.0335 | 0.8254 | 0.1855 | pass |
+| tone-cold | preview thumb | 240×160 | 0.1826 | 1.1065 | — | pass |
+| tone-cold | detail | 279×164 | 0.0545 | 0.8531 | — | pass |
+| tone-cold | thumb | 240×160 | 0.0317 | 0.8353 | — | pass |
+| tone-cold | JPEG sRGB | 480×320 | 0.0284 | 0.7060 | — | pass |
+| tone-cold | TIFF8 sRGB | 480×320 | 0.0284 | 0.7060 | — | pass |
+| tone-cold | TIFF16 sRGB | 480×320 | 0.0073 | 0.0545 | — | pass |
+| tone-cold | JPEG displayP3 | 480×320 | 0.0335 | 0.8254 | — | pass |
+| tone-cold | TIFF8 displayP3 | 480×320 | 0.0335 | 0.8254 | — | pass |
+| tone-cold | TIFF16 displayP3 | 480×320 | 0.0078 | 0.0602 | — | pass |
+| tone-cold | JPEG adobeRGB1998 | 480×320 | 0.0382 | 0.8510 | — | pass |
+| tone-cold | TIFF8 adobeRGB1998 | 480×320 | 0.0382 | 0.8510 | — | pass |
+| tone-cold | TIFF16 adobeRGB1998 | 480×320 | 0.0111 | 0.0593 | — | pass |
 | transparent | preview | 480×320 | 0.0168 | 0.5220 | 0.1587 | pass |
 | transparent | preview thumb | 240×160 | 0.1210 | 0.8786 | — | pass |
 | transparent | detail | 279×164 | 0.0195 | 0.4332 | — | pass |

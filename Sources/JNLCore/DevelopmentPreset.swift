@@ -56,6 +56,8 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     /// blacks and highlights keep their established rendering until one of
     /// those sliders is edited or a current preset is applied.
     public var toneModel: ToneModel?
+    /// Optional so libraries and presets before 0.26 stay in colour.
+    public var monochrome: MonochromeSettings?
 
     public init(
         exposure: Double = 0.25,
@@ -84,7 +86,8 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         keystoneHorizontal: Double? = nil,
         healSpots: [HealSpot]? = nil,
         crop: FrameCrop? = nil,
-        toneModel: ToneModel? = .levelsV1
+        toneModel: ToneModel? = .levelsV1,
+        monochrome: MonochromeSettings? = nil
     ) {
         self.exposure = exposure
         self.contrast = contrast
@@ -113,6 +116,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         self.healSpots = healSpots
         self.crop = crop
         self.toneModel = toneModel
+        self.monochrome = monochrome
     }
 
     public static let neutral = FilmAdjustments(
@@ -148,6 +152,20 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         return applied
     }
 
+    /// How the picture sits in the frame: turns, mirror, straightening,
+    /// keystone, crop and dust repairs. Everything else is development.
+    public func withFraming(of other: FilmAdjustments) -> FilmAdjustments {
+        var result = self
+        result.rotationQuarterTurns = other.rotationQuarterTurns
+        result.isHorizontallyFlipped = other.isHorizontallyFlipped
+        result.straightenDegrees = other.straightenDegrees
+        result.keystoneVertical = other.keystoneVertical
+        result.keystoneHorizontal = other.keystoneHorizontal
+        result.crop = other.crop
+        result.healSpots = other.healSpots
+        return result
+    }
+
     /// Preset matching deliberately ignores per-frame orientation, and the
     /// tone model: a photo edited before 0.22 still shows the preset whose
     /// slider values it carries.
@@ -159,6 +177,11 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
 
     public var resolvedColorGrading: ThreeWayColorGrading {
         colorGrading ?? .neutral
+    }
+
+    /// The black-and-white rendering to apply, or nil for colour.
+    public var activeMonochrome: MonochromeSettings? {
+        monochrome.flatMap { $0.isEnabled ? $0 : nil }
     }
 
     public var resolvedLocalAdjustments: [RadialLocalAdjustment] {

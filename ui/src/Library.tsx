@@ -5,6 +5,7 @@ import {
   bundleIcon,
   CheckmarkCircle16Filled,
   Star16Filled,
+  SquareMultiple16Regular,
   Settings20Regular,
   Keyboard20Regular,
   ChevronLeft20Regular,
@@ -34,12 +35,12 @@ import {
   Add20Regular,
 } from '@fluentui/react-icons'
 import { t } from './i18n'
-import { get, useUI, command, client, fail } from './store'
+import { get, ui, useUI, command, client, fail, rememberLayout } from './store'
 import { Action } from './Action'
 import { Badge, B, Menu, below, type Position, Pick, Check, Rating, Colors, Dot } from './design/Controls'
 import { labels, ranges } from './bridge/generated/spec'
 import type { LibrarySection, FilmAsset, FilmRoll, LibraryFilter } from './bridge/generated/studio'
-import { mark, rollAction } from './commands'
+import { execute, mark, rollAction } from './commands'
 import s from './Library.module.css'
 const ImageMultiple20 = bundleIcon(ImageMultiple20Filled, ImageMultiple20Regular)
 const History20 = bundleIcon(History20Filled, History20Regular)
@@ -173,6 +174,8 @@ export function Library() {
               <hr />
               <B data-feature="library.batch" onClick={() => rollAction('library.batch', r)} />
               <B data-feature="library.export" onClick={() => rollAction('library.export', r)} />
+              <B data-feature="library.contact-sheet" onClick={() => rollAction('library.contact-sheet', r)} />
+              <B data-feature="library.consistency" onClick={() => rollAction('library.consistency', r)} />
               <hr />
               <B data-feature="library.rename" onClick={() => rollAction('library.rename', r)} />
               <B data-feature="library.relink" onClick={() => rollAction('library.relink', r)} />
@@ -210,11 +213,13 @@ export const Thumbnail = memo(function Thumbnail({
   strip = false,
   original = false,
   width = 240,
+  slot = strip ? 'thumbStrip' : 'thumb',
 }: {
   a: FilmAsset
   strip?: boolean
   original?: boolean
   width?: number
+  slot?: string
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const [error, setError] = useState<string>()
@@ -230,7 +235,7 @@ export const Thumbnail = memo(function Thumbnail({
             renderRevision,
             original,
             maxDimension: width,
-            purpose: (original ? 'split' : strip ? 'thumbStrip' : 'thumb') + a.id,
+            purpose: (original ? 'split' : slot) + a.id,
           },
           (h, b) => {
             upload(el, h, b)
@@ -246,7 +251,7 @@ export const Thumbnail = memo(function Thumbnail({
       clearTimeout(timer)
       cancel?.()
     }
-  }, [a.id, renderRevision, strip, original, width])
+  }, [a.id, renderRevision, strip, original, width, slot])
   return (
     <>
       <canvas ref={ref} hidden={!!error} aria-label={a.filename} />
@@ -293,6 +298,7 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
           <Action menu data-feature="edit.paste" {...target('paste')} />
           <Action data-feature="library.relink" {...target('relinkPhoto')} />
           <Action data-feature="inspector.frame.split" {...target('split')} />
+          <Action menu data-feature="version.create" {...target('virtualCopy')} />
           <Action menu data-feature="contact.reveal" {...target('reveal')} />
           <Action menu data-feature="export.setup" {...target('exportSelection')} />
           <hr />
@@ -320,7 +326,7 @@ export function Contact({ strip = false }: { strip?: boolean }) {
     r = useUI((s) => s.state.rolls.find((r) => r.id === s.state.selectedRollID))
   const filter = useUI((s) => s.state.libraryFilter),
     sort = useUI((s) => s.state.sortOrder)
-  const [width, setWidth] = useState(110),
+  const [width, setWidth] = useState(() => get().state.preferences.layout?.thumbnail ?? 110),
     [ref, size] = useSize<HTMLDivElement>()
   const [menu, open] = useState<{ kind: 'filter' | 'sort' | 'photo'; point: Position; asset?: FilmAsset }>()
   useLayoutEffect(() => {
@@ -332,6 +338,9 @@ export function Contact({ strip = false }: { strip?: boolean }) {
     step = strip ? cell : Math.round(cell * 0.69) + 34
   const from = Math.max(0, Math.floor(offset / step) - 1) * cols,
     end = from + cols * (Math.ceil((strip ? size.width : size.height) / step) + 3)
+  useEffect(() => {
+    if (!strip) ui({ columns: cols })
+  }, [strip, cols])
   const direction = strip ? 'scrollLeft' : 'scrollTop'
   useEffect(() => {
     const el = ref.current!,
@@ -430,6 +439,9 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                   left: strip ? i * cell : (i % cols) * cell,
                 }}
                 onClick={(e) => choose(e, id)}
+                onDoubleClick={(e) => {
+                  if (!e.shiftKey && !e.ctrlKey) execute('lightbox.open')
+                }}
                 onKeyDown={(e) => {
                   if (e.shiftKey && e.key === 'F10') {
                     e.preventDefault()
@@ -460,6 +472,12 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                     <span data-feature="contact.degraded" className="warn" title={t('contact.degraded')}>
                       <Warning16Regular />
                     </span>
+                  )}
+                  {a.copyIndex && (
+                    <small className={s.copy} data-feature="version.badge" title={t('version.copy', a.copyIndex)}>
+                      <SquareMultiple16Regular />
+                      {a.copyIndex}
+                    </small>
                   )}
                   {a.isFavorite && <Heart16Filled className={s.heart} />}
                 </span>
@@ -501,7 +519,10 @@ export function Contact({ strip = false }: { strip?: boolean }) {
             }
             min={ranges.size[0]}
             max={ranges.size[1]}
-            onChange={(e) => setWidth(+e.target.value)}
+            onChange={(e) => {
+              setWidth(+e.target.value)
+              rememberLayout({ thumbnail: +e.target.value })
+            }}
           />
         </div>
       )}

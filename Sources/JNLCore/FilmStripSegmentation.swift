@@ -325,6 +325,21 @@ public struct FilmStripTemplate: Codable, Hashable, Identifiable, Sendable {
     public var hasUsableLayout: Bool {
         FilmStripLayout.isUsable(frames, axis: axis)
     }
+
+    /// Validate the serialized rectangles before reindexing can clamp bad input.
+    public func portable() throws -> Self {
+        var result = self
+        result.name = name.components(separatedBy: .controlCharacters).joined(separator: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !result.name.isEmpty else { throw FilmStripTemplateDocument.ValidationError.emptyName }
+        guard hasUsableLayout, frames.allSatisfy({
+            let crop = $0.crop
+            return crop.x >= 0 && crop.y >= 0 && crop.maxX <= 1.000_001 && crop.maxY <= 1.000_001
+        }) else { throw FilmStripTemplateDocument.ValidationError.invalidLayout }
+        result.frames = frames(for: rawCoordinates)
+        result.isBuiltIn = false
+        return result
+    }
 }
 
 public struct FilmStripTemplateDocument: Codable, Hashable, Sendable {
@@ -340,9 +355,76 @@ public struct FilmStripTemplateDocument: Codable, Hashable, Sendable {
         self.schemaVersion = schemaVersion
         self.templates = templates
     }
+
+    public enum ValidationError: Error, Equatable {
+        case unsupportedSchema(Int), emptyDocument, emptyName, invalidLayout
+    }
+
+    /// A local catalog can be empty. A portable file must import in full.
+    public static func decodePortable(from data: Data) throws -> Self {
+        var document = try JSONDecoder().decode(Self.self, from: data)
+        guard document.schemaVersion <= currentSchemaVersion else {
+            throw ValidationError.unsupportedSchema(document.schemaVersion)
+        }
+        guard !document.templates.isEmpty else { throw ValidationError.emptyDocument }
+        document.templates = try document.templates.map { try $0.portable() }
+        return document
+    }
 }
 
 public enum FilmStripTemplateCatalog {
+    /// Compare in visual order, independent of the numbering direction of RAW frames.
+    /// The aspect estimate accounts for margins, gaps and cross-axis cropping.
+    public static func recommendedTemplate(
+        for segmentation: FilmStripSegmentation,
+        pixelSize: (width: Int, height: Int),
+        from templates: [FilmStripTemplate],
+        rawCoordinates: FilmStripRAWCoordinates? = nil
+    ) -> FilmStripTemplate? {
+        guard pixelSize.width > 0, pixelSize.height > 0 else { return nil }
+        let horizontal = segmentation.axis == .horizontal
+        let aspect = horizontal
+            ? Double(pixelSize.width) / Double(pixelSize.height)
+            : Double(pixelSize.height) / Double(pixelSize.width)
+        guard aspect >= 1.45 else { return nil }
+        let detected = segmentation.hasUsableFrames
+            ? FilmStripLayout.reindexed(segmentation.frames, axis: segmentation.axis) : []
+        var best: (template: FilmStripTemplate, score: Double)?
+        for template in templates where template.axis == segmentation.axis && template.hasUsableLayout {
+            let count = template.frames.count
+            guard detected.isEmpty || detected.count == count else { continue }
+            let width = template.frames.reduce(0) { $0 + $1.crop.width }
+            let height = template.frames.reduce(0) { $0 + $1.crop.height }
+            let frameAspect = aspect * (horizontal ? width / height : height / width)
+            // Three-frame 120 strips tend toward square frames, 35mm toward 3:2.
+            let expected = count == 3 ? 1.125 : 1.5
+            let aspectError = abs(log(frameAspect / expected))
+            guard aspectError <= log(detected.isEmpty ? 1.4 : 1.8) else { continue }
+            var score = aspectError
+            if !detected.isEmpty {
+                let mapped = FilmStripLayout.mapped(template.frames, from: template.rawCoordinates, to: rawCoordinates)
+                let candidate = FilmStripLayout.reindexed(mapped, axis: template.axis)
+                let overlap = zip(detected, candidate).reduce(0.0) { total, pair in
+                    total + intersectionOverUnion(pair.0.crop, pair.1.crop)
+                } / Double(count)
+                guard overlap >= 0.4 else { continue }
+                score = 1 - overlap + 0.1 * aspectError
+            }
+            // A small advantage for the user's rig, with a stable final tie-break.
+            if !template.isBuiltIn { score -= 0.05 }
+            if let best, (score, template.id.uuidString) >= (best.score, best.template.id.uuidString) { continue }
+            best = (template, score)
+        }
+        return best?.template
+    }
+
+    private static func intersectionOverUnion(_ a: NormalizedRect, _ b: NormalizedRect) -> Double {
+        let width = max(0, min(a.maxX, b.maxX) - max(a.x, b.x))
+        let height = max(0, min(a.maxY, b.maxY) - max(a.y, b.y))
+        let intersection = width * height
+        return intersection / (a.width * a.height + b.width * b.height - intersection)
+    }
+
     public static let builtIn: [FilmStripTemplate] = [
         FilmStripTemplate(
             id: UUID(uuidString: "9B000001-4A4E-4C42-9000-000000000001")!,

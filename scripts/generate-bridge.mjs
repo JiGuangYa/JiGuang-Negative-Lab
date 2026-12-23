@@ -72,7 +72,7 @@ const methods = {photoMenu:['PhotoTarget','PhotoMenu'],hello:[null,'Hello'],stat
 const events = {startup:'StartupProgress',delta:'StateDelta',state:'StudioState',progress:'Progress',notice:'Notice',prompt:'Prompt',error:'StudioError'}
 const commands = cases('CommandName').map(type => {
   let payload = type[0].toUpperCase()+type.slice(1)+'Command'
-  if (['preset','look','template'].includes(type)) payload = 'CatalogCommand'
+  if (['preset','look','template','snapshot'].includes(type)) payload = 'CatalogCommand'
   return {type,payload:types.has(payload) ? payload : null}
 })
 definitions.StudioCommand = {oneOf:commands.map(({type,payload}) => ({type:'object',
@@ -131,15 +131,15 @@ const ranges = {...specs.stripRanges, size:[72,220,4]}
 for (const [id, step] of Object.entries({exposure:.05,contrast:.01,highlights:.01,shadows:.01,whites:.01,
   blacks:.01,temperature:10,tint:1,keystoneHorizontal:.01,keystoneVertical:.01})) ranges[id] = range(id,step)
 Object.assign(ranges, {straightenDegrees:range('straighten',.1),amount:range('gradeAmount',.01),hue:range('gradeHue',1),
-  brush:range('brushRadius',.001),radius:range('spotRadius',.001),localRadius:range('radiusX',.005),localEV:range('localExposure',.05)})
+  brush:range('brushRadius',.001),radius:range('spotRadius',.001),paper:range('paperWarmth',.01),localRadius:range('radiusX',.005),localEV:range('localExposure',.05)})
 delete specs.stripRanges
-const annotations = {defaults:'FilmAdjustments',recipe:'ExportRecipe',ratios:'Record<CropAspectPreset, number>'}
+const annotations = {defaults:'FilmAdjustments',recipe:'ExportRecipe',sheet:'ExportFrame',contactSheet:'ContactSheetRecipe',lightboxSettings:'LightboxSettings',ratios:'Record<CropAspectPreset, number>'}
 const stable = value => Array.isArray(value) ? value.map(stable) : value && typeof value === 'object' ?
   Object.fromEntries(Object.keys(value).sort().map(k=>[k,stable(value[k])])) : value
-let spec = generated+"import type { FilmAdjustments, ExportRecipe, CropAspectPreset } from './studio'\n"
+let spec = generated+"import type { FilmAdjustments, ContactSheetRecipe, ExportFrame, ExportRecipe, CropAspectPreset, LightboxSettings } from './studio'\n"
 for (const [key,value] of Object.entries(stable({...specs,ranges,frame:{x:.035,y:.115,width:.93,height:.77}, full:{x:0,y:0,width:1,height:1}}))) {
   spec += 'export const '+key+(annotations[key] ? ': '+annotations[key] : '')+' = '+JSON.stringify(value,null,2)+
-    (['ranges','formats','spaces','depths','tokens'].includes(key)?' as const':'')+'\n'
+    (['ranges','formats','spaces','depths','tokens','filters','tonings','shapes','mattes','captions','contactLayouts','contactSizes','contactPapers','contactFormats','contactTexts','consistencyIssues','lightboxBackdrops'].includes(key)?' as const':'')+'\n'
 }
 output('spec.ts',spec)
 console.log(specs.controls.length+' controls, '+specs.commands.length+' menu entries, '+commands.length+' wire commands')

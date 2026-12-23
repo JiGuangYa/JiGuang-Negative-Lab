@@ -34,20 +34,74 @@ extension StudioBridge {
             try run(action, source)
         case .crop:
             let c = try read(CropCommand.self)
-            await s.awaitPreview()
-            guard c.id == s.selectedAssetID, s.canEditCrop, !s.isBatchRunning else { throw StudioError.invalid }
-            if let aspect = c.aspect { s.setCropAspect(aspect) }
-            else { s.toggleCropOrientation() }
+            try await inCropTurn(waitingForPhoto: true) { [self] in try editCrop(c) }
             // Supply the resolved rectangle before the first pointer drag.
             publish()
+        case .cropDrag:
+            let c = try read(CropDragCommand.self)
+            try await inCropTurn(waitingForPhoto: false) { [self] in try dragCrop(c) }
         case .resetGeometry: try run(.resetGeometry)
         case .prepareExport:
             if let id = try read(PrepareExportCommand.self).rollID { await s.exportRoll(id) }
             else { try run(.exportSelection) }
         case .cancelExport: s.cancelExportSetup()
+        case .contactSheet:
+            let c = try read(ContactSheetCommand.self)
+            if let recipe = c.recipe { s.contactSheetRecipe = recipe.normalized }
+            switch c.action {
+            case .open: try run(.contactSheet, c.rollID.map(StudioCommand.Source.roll) ?? .menu)
+            case .print: s.printContactSheetWithPanel()
+            case .cancel: s.cancelContactSheet()
+            case .reveal: s.revealContactSheet()
+            case .close: s.endContactSheet()
+            }
+        case .recipe:
+            let c = try read(RecipeCommand.self)
+            s.editRecipe(name: c.name, note: c.note, includesFilmStock: c.includesFilmStock)
+            switch c.action {
+            case .share: try run(.shareRecipe)
+            case .open: try run(.importRecipe)
+            case .edit: break
+            case .read: s.openRecipe(text: c.text ?? "")
+            case .choose: s.chooseRecipeFile()
+            case .copied: s.reportCopiedRecipe()
+            case .save: s.saveRecipeCardWithPanel()
+            case .reveal: s.revealRecipeCard()
+            case .apply: s.applyRecipe()
+            case .preset: s.saveOpenedRecipeAsPreset()
+            case .close: s.endRecipe()
+            }
+        case .consistency:
+            let c = try read(ConsistencyCommand.self)
+            switch c.action {
+            case .open: try run(.consistency, c.rollID.map(StudioCommand.Source.roll) ?? .menu)
+            case .close: s.endConsistency()
+            case .select: if let id = c.id { s.selectConsistencyFrame(id) }
+            case .outliers: s.selectConsistencyOutliers(c.issue)
+            }
+        case .lightbox:
+            let c = try read(LightboxCommand.self)
+            switch c.action {
+            case .open: if s.lightbox == nil { try run(.lightbox) }
+            case .close: s.closeLightbox()
+            case .previous: try run(.previous)
+            case .next: try run(.next)
+            case .first: try run(.first)
+            case .last: try run(.last)
+            case .play: if s.lightbox?.isPlaying != true { try run(.slideshow) }
+            case .pause: if s.lightbox?.isPlaying == true { try run(.slideshow) }
+            case .compare: try run(.compare)
+            case .settings:
+                guard let settings = c.settings, LightboxSettings.intervals.contains(settings.interval),
+                      LightboxSettings.loupeScales.contains(settings.loupeScale) else { throw StudioError.invalid }
+                s.lightboxSettings = settings
+            }
         case .select:
             let c = try read(SelectCommand.self)
-            if c.mode == .all { try run(.selectAll) }
+            if let row = c.row {
+                s.contactColumns = max(1, c.columns ?? 1)
+                s.perform(row == .down ? .nextRow : .previousRow, source: .keyboard, extending: c.mode == .range)
+            } else if c.mode == .all { try run(.selectAll) }
             else if let id = c.id {
                 guard s.filteredAssets.contains(where: { $0.id == id }) else { throw StudioError.invalid }
                 s.selectAssetWithoutWaiting(id, mode: c.mode == .toggle ? .toggle : c.mode == .range ? .range : .single)
@@ -61,16 +115,20 @@ extension StudioBridge {
             else if let section = v.selectedSection { await s.selectSection(section) }
         case .mark:
             let c = try read(MarkCommand.self)
-            let advance = c.advance == true && s.selectedAssetCount == 1 && platform.defaults.bool(forKey: AutoAdvance.defaultsKey)
-            let next = advance ? s.nextVisibleAssetID : nil
             if let value = c.value.colorLabel, FilmColorLabel(rawValue: value) == nil { throw StudioError.invalid }
-            if let rating = c.value.rating { try run(.rate(rating)) }
-            if let value = c.value.colorLabel, let label = FilmColorLabel(rawValue: value) {
-                try run(.label(label))
-            }
-            if let value = c.value.isFavorite, value != s.selectionIsFavorite { try run(.favorite) }
-            if let next, s.filteredAssets.contains(where: { $0.id == next }) { s.selectAssetWithoutWaiting(next) }
+            var marks = c.value.rating.map { [StudioCommand.rate($0)] } ?? []
+            if let label = c.value.colorLabel.flatMap(FilmColorLabel.init(rawValue:)) { marks.append(.label(label)) }
+            if let value = c.value.isFavorite, value != s.selectionIsFavorite { marks.append(.favorite) }
+            guard marks.allSatisfy({ s.canPerform($0) }) else { throw StudioError.invalid }
+            s.mark(with: marks, advancing: c.advance == true)
         case .adjust: try edit(read(AdjustCommand.self))
+        case .explain:
+            let action = try read(ExplainCommand.self).action
+            guard let command = s.commands.first(where: { $0.id == action }), !s.canPerform(command, source: .keyboard) else { return }
+            // Asking twice deserves an answer twice.
+            repeatNotice()
+            s.perform(command, source: .keyboard)
+            publish()
         case .aperture:
             let c = try read(ApertureCommand.self)
             if let rect = c.rect { s.withBridgeGesture(c.group) { s.setManualAperture(rect) } }
@@ -91,6 +149,7 @@ extension StudioBridge {
         case .rotateLeft: try run(.rotateLeft)
         case .rotateRight: try run(.rotateRight)
         case .flip: try run(.flip)
+        case .virtualCopy: try run(.virtualCopy)
         case .dismissWarning: s.backupStatus.warning = nil
         case .checkUpdates:
             guard let updater, updater.canCheck else { throw StudioError.unavailable }
@@ -162,7 +221,23 @@ extension StudioBridge {
             guard !c.paths.isEmpty, !s.isBatchRunning else { throw StudioError.invalid }
             try await s.importURLs(c.paths.map(path), into: c.rollID)
         case .roll: try await roll(read(RollCommand.self))
+        case .rollArchive:
+            let c = try read(RollArchiveCommand.self)
+            guard s.rolls.contains(where: { $0.id == c.rollID }) else { throw StudioError.invalid }
+            s.updateRollArchive(for: c.rollID, filmCamera: c.filmCamera, filmLens: c.filmLens,
+                                ratedISO: c.ratedISO, rollNotes: c.rollNotes, field: c.field)
         case .preset, .look, .template: try catalog(name, read(CatalogCommand.self))
+        case .snapshot:
+            let c = try read(CatalogCommand.self)
+            if c.action == .save { return try run(.saveSnapshot) }
+            guard let id = c.id else { throw StudioError.invalid }
+            switch c.action {
+            case .apply: try run(.applySnapshot(id))
+            case .update: try run(.updateSnapshot(id))
+            case .rename: try run(.renameSnapshot(id))
+            case .delete: try run(.deleteSnapshot(id))
+            default: throw StudioError.invalid
+            }
         case .analyzeStrip:
             stripRevision += 1; splitState = nil
             s.filmStripSplitDraft = nil
@@ -174,20 +249,23 @@ extension StudioBridge {
                   let splitState else { throw StudioError.invalid }
             if c.cancel == true { s.cancelFilmStripSplit() }
             else {
-                guard splitState.canCommit, draft.sourceAssetID == s.selectedAssetID,
+                guard splitState.canCommit, s.canSplitSelectedFilmStrip, draft.sourceAssetID == s.selectedAssetID,
                       Set(draft.targetSourceAssetIDs) == Set(s.filmStripSplitCandidates.map(\.id))
                 else { throw StudioError.invalid }
                 splitState.commit(draft, in: s)
+                if s.isAnalyzingFilmStrip { publish() }
             }
         case .preferences:
             let v = try read(PreferencesCommand.self).values
             let d = platform.defaults
+            if let layout = v.layout { d.set(try JSONEncoder().encode(layout), forKey: Self.layoutKey) }
             if let brush = v.brush { s.healBrushRadius = brush }
             if let sensitivity = v.sensitivity { s.dustDetectionSensitivity = min(1, max(0, sensitivity)) }
             if let value = v.appearance { d.set(value.rawValue, forKey: "JNLAppearance") }
             if let value = v.autoAdvance { d.set(value, forKey: AutoAdvance.defaultsKey) }
             if let value = v.showsFilmstrip { d.set(value, forKey: "JNLShowsFilmstrip") }
             if let value = v.showHistogram { d.set(value, forKey: "JNLShowHistogram"); s.showHistogram = value }
+            if let value = v.showClipping, value != s.showsClippingOverlay { try run(.clipping) }
             if let value = v.previewQuality {
                 d.set(value.rawValue, forKey: PreviewQuality.defaultsKey)
                 s.previewQualityDidChange()
@@ -211,6 +289,7 @@ extension StudioBridge {
                 s.retryExportJob(id)
             case .clear: s.clearFinishedExports()
             case .resume: s.resumeExportQueue()
+            case .follow: s.followExportNotice()
             }
         case .recover:
             switch try read(RecoverCommand.self).mode {
@@ -274,6 +353,16 @@ extension StudioBridge {
         case (.look, .delete):
             guard let id = c.id, id == s.activeColorLook?.id else { throw StudioError.invalid }
             s.deleteActiveColorLookWithConfirmation()
+        case (.template, .import):
+            if let paths = c.paths {
+                guard !paths.isEmpty, s.canPerform(.importTemplates) else { throw StudioError.invalid }
+                s.importFilmStripTemplates(from: try paths.map(path))
+            } else {
+                try run(.importTemplates)
+            }
+        case (.template, .export):
+            guard let id = c.id else { throw StudioError.invalid }
+            try run(.exportTemplate(id))
         case (.template, .save):
             guard let splitState, s.filmStripSplitDraft != nil, c.revision == stripRevision else { throw StudioError.invalid }
             splitState.saveTemplate(in: s)

@@ -5,6 +5,7 @@ import Foundation
 package struct StudioPrompt {
     package enum Kind {
         case emptyTrash, renameRoll, removeRoll, deleteLook, savePreset, renamePreset, deletePreset
+        case saveSnapshot, renameSnapshot
         case removeFlatField, replaceStrip, saveTemplate, deleteTemplate, quitWithoutSaving, quitReadOnly
     }
     package let kind: Kind
@@ -18,6 +19,8 @@ package struct StudioPrompt {
 
 package enum StudioPanel {
     case importPhotos, relink(String), exportFolder(URL?), importLooks, importPresets, exportPreset(String), flatField
+    case importTemplates, exportTemplate(String)
+    case contactSheet(String), recipeCard(String), importRecipe
 }
 
 @MainActor

@@ -31,6 +31,12 @@ package struct DecodedScan: Sendable {
 package protocol ScanExporter: Sendable {
     func export(_ request: RenderRequest, to file: URL, recipe: ExportRecipe,
                 metadata: ExportMetadata?, sourceURL: URL) throws -> Bool
+    /// A baseline picture; profile and resolution are added afterwards.
+    func jpeg(_ raster: PrintRaster, quality: Double) throws -> Data
+}
+
+package extension ScanExporter {
+    func jpeg(_ raster: PrintRaster, quality: Double) throws -> Data { throw RenderError.invalidSettings }
 }
 
 /// Portable row consumers share this implementation. A native streaming
@@ -187,8 +193,10 @@ package final class PortableEngine: StudioImageEngine {
     private let cache: ScanCache
     private let thumbnails: ScanCache
     private let encoder: any ScanExporter
+    private let text: (any TextRasterizer)?
 
-    package init(decoder: any ScanDecoder, encoder: any ScanExporter) {
+    package init(decoder: any ScanDecoder, encoder: any ScanExporter, text: (any TextRasterizer)? = nil) {
+        self.text = text
         cache = ScanCache(decoder)
         thumbnails = ScanCache(decoder)
         self.encoder = encoder
@@ -204,6 +212,27 @@ package final class PortableEngine: StudioImageEngine {
                  _ reference: RollDensityReference? = nil, _ target: RenderTarget? = nil)
         async throws -> RenderRequest {
         try await cache.request(asset, flat, look, reference, target)
+    }
+
+    package var typesetter: (any TextRasterizer)? { text }
+
+    package func raster(_ image: StudioImage) throws -> PrintRaster {
+        guard let pixels = image.storage as? RenderedPixels else { throw ImagePipelineError.renderFailed }
+        return try pixels.raster()
+    }
+
+    package func image(_ raster: PrintRaster) throws -> StudioImage {
+        RenderedPixels(raster).studioImage
+    }
+
+    package func jpeg(_ raster: PrintRaster, quality: Double) throws -> Data {
+        try encoder.jpeg(raster, quality: quality)
+    }
+
+    /// The export sheet shows a small copy of the finished file.
+    func framed(_ image: StudioImage, _ frame: ExportFrame, _ lines: [FrameCaptionLine]) throws -> StudioImage {
+        guard let picture = image.storage as? RenderedPixels else { throw ImagePipelineError.renderFailed }
+        return try picture.framed(frame.normalized, lines: lines, text: text).studioImage
     }
 
     package func interactive(_ asset: FilmAsset, _ flat: FlatFieldProfile?, _ look: ColorLook?,
@@ -237,7 +266,8 @@ package final class PortableEngine: StudioImageEngine {
         guard let histogram = frame.histogram, let thumbnail = frame.thumbnail,
               identity == PreviewSourceIdentity(asset) else { throw ImagePipelineError.renderFailed }
         return .init(image: frame.image.studioImage, thumbnail: thumbnail.studioImage,
-                     histogram: .init(red: histogram.red, green: histogram.green, blue: histogram.blue),
+                     histogram: .init(red: histogram.red, green: histogram.green, blue: histogram.blue,
+                                      clipping: histogram.clipping),
                      filmBase: frame.info.analysis?.filmBase ?? .fallback, analysis: frame.info.analysis,
                      sourceIdentity: identity, missingStep: frame.info.missingStep, crop: frame.info.crop)
     }
@@ -335,7 +365,9 @@ package final class PortableEngine: StudioImageEngine {
                         rollDensityReference: RollDensityReference?, to destination: URL, recipe: ExportRecipe,
                         metadata: ExportMetadata?) async throws -> Bool {
         let settings = recipe.normalized
-        let input = try await request(asset, flatFieldProfile, colorLook, rollDensityReference, .export(settings))
+        var input = try await request(asset, flatFieldProfile, colorLook, rollDensityReference, .export(settings))
+        input.frameLines = settings.captionLines(metadata)
+        input.text = text
         return try encoder.export(input, to: destination, recipe: settings, metadata: metadata, sourceURL: asset.url)
     }
 

@@ -1,0 +1,47 @@
+# Usability: what the hand expects
+
+The question behind every row: would somebody who scans, culls and prints film
+expect this movement to do that, without reading a manual? Each habit was tried
+on the window, compared with what a light table, an enlarger or the usual photo
+editors do, and fixed where it felt wrong. The rules live in shared Swift and
+are tested in `Tests/JNLStudioTests/HabitTests.swift`; the movements on the
+window in `ui/e2e/habits.spec.ts`; the order of quick commands in
+`Tests/JNLStudioBridgeTests`, and the whole path with the real engine in
+`ui/e2e-real`.
+
+| # | Habit | Found | Now |
+|---|---|---|---|
+| 1 | Grab a crop edge a few pixels beside the line | The edge jumped to the pointer | It keeps the distance it was grabbed at |
+| 2 | Drag a corner of a fixed ratio straight down | Nothing happened: only one axis counted | The crop follows the hand on both axes |
+| 3 | Hold Shift or Option / Alt while dragging a free crop | No effect | Shift keeps the shape, Option / Alt the centre, also when pressed late |
+| 4 | Drag beside the crop to straighten | Nothing happened | The photo turns with the hand, with a fine grid and the angle |
+| 5 | Grab a crop handle on the edge of the picture | Half of it was clipped, a near miss turned the photo | Handles reach over the edge and along the whole side |
+| 6 | Esc in the middle of a crop | It kept the crop | It gives the crop up; undo finds it again. Return and a double-click keep it |
+| 7 | Arrow keys while cropping | They left the photo | They nudge the frame, faster with Shift |
+| 8 | Pick a ratio and drag, or press Esc, at once | On Windows the drag could lose the ratio and Esc could keep it | Commands act in the order they were made |
+| 9 | Undo while spotting dust or cropping | The tool closed | The tool stays in the hand |
+| 10 | Double-click the photo to check focus | It zoomed to the middle, and to 200 % | The pixels under the pointer at 100 %, the next one shows the whole photo |
+| 11 | Wheel or pinch on a face | The middle of the photo grew | The zoom stays around the pointer, and the photo cannot be dragged out of sight |
+| 12 | Next frame while zoomed in, to compare sharpness | The zoom was lost | Zoom and place stay |
+| 13 | Hold Space to move the photo with a tool open | Space pressed the last button or painted dust | Space is the hand as long as it is down |
+| 14 | Hold `\` for a glance at the original | Key repeat flickered between both | Shown while held; a tap switches |
+| 15 | Hold a tool's letter a bit too long | The tool flickered on and off | Repeats are ignored |
+| 16 | Press a key that cannot work now | Silence | A short reason: select, convert, relink or wait first |
+| 17 | Up and down in the contact sheet | They moved one photo | They move by rows; a short last row ends at its last photo |
+| 18 | Double-click a thumbnail | Nothing | The photo opens large in the lightbox |
+| 19 | Reject or rate a photo away under a filter | The selection was lost and the arrows started over at the first photo | The neighbour takes its place |
+| 20 | Move a photo to the trash and go on | The grid jumped to the start | The next photo is selected |
+| 21 | Repeat a rating key by accident | Nothing lost, kept as it was | The same rating stays; a colour key is a switch |
+| 22 | Type an exact value, or step it with the arrows | macOS had no field, Windows applied it only on leaving | Click and type; ↑ / ↓ nudge at once, Shift and Option / Alt change the pace, Esc restores |
+| 23 | Ctrl / ⌘ F, type, Return | No key for the search; Return stayed in the field | The cursor goes to the search, Esc empties it, Return goes back to the photos |
+| 24 | Arrange the panes once | Windows forgot them | Panes, widths and thumbnail size come back |
+| 25 | Know how large the dust brush is before painting | Windows showed it only while painting | A ring follows the pointer on both platforms |
+| 26 | Grab a tiny dust spot or its source | On Windows only the exact circle counted | 7 and 9 pixels around it count, as on macOS |
+| 27 | Move a mask, a chart corner or a dust source | On Windows its centre jumped to the pointer | It stays where it was grabbed |
+| 28 | Export, then look for the files | A sentence that also counted earlier exports | It counts this run and leads to the files, or to why some failed |
+| 29 | Open the shortcuts page | On Windows a key without a name blanked the window | Every key has a name, and the gestures on the photo are listed |
+| 30 | Copy, paste or sync right after an adjustment | The answer vanished after a tenth of a second, when the picture finished rendering | The answer stays; the report of the render waits for the next photo |
+
+Not changed on purpose: the same rating key twice does not clear the rating,
+since culling repeats keys often and a lost rating would go unnoticed; `0`
+clears it.

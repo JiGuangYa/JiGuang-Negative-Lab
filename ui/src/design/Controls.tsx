@@ -194,6 +194,7 @@ export function Slider(p: SliderProps) {
   const fromPosition = p.logarithmic ? Math.exp : (n: number) => n
   const span = position(max) - position(min)
   const fineDrag = useRef<{ start: number; x: number } | undefined>(undefined)
+  const before = useRef(v)
   function finish() {
     fineDrag.current = undefined
     group.current = undefined
@@ -259,7 +260,7 @@ export function Slider(p: SliderProps) {
           if (!fineDrag.current) set(fromPosition(+e.target.value))
         }}
       />
-      <span className={s.number}>
+      <span className={s.number} data-feature="inspector.value">
         <input
           type="number"
           step={step}
@@ -269,6 +270,11 @@ export function Slider(p: SliderProps) {
           value={draft ?? v}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commit}
+          onFocus={(e) => {
+            // Typing replaces the value, as in every other editor.
+            e.currentTarget.select()
+            before.current = v
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault()
@@ -277,6 +283,15 @@ export function Slider(p: SliderProps) {
             if (e.key === 'Escape') {
               e.stopPropagation()
               setDraft(undefined)
+              if (v !== before.current) set(before.current)
+            }
+            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+              // Seen at once, not only when the field is left.
+              e.preventDefault()
+              e.stopPropagation()
+              const base = draft?.trim() && Number.isFinite(+draft) ? +draft : v
+              setDraft(undefined)
+              set(base + (e.key === 'ArrowUp' ? 1 : -1) * step * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1))
             }
           }}
         />

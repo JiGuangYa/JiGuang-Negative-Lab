@@ -345,3 +345,12 @@ button.more {
   background: var(--select);
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
 }
+.image small ~ .copy {
+  left: 36px;
+}
+.image .copy {
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  line-height: 16px;
+}

@@ -132,7 +132,7 @@ payloads and results. The shell methods are listed below.
 
 | Method | Parameters | Result |
 | --- | --- | --- |
-| `host.pick` | `kind` = import, flat, folder, preset, savePreset or cube, optional `name` | Array of paths, empty on cancel |
+| `host.pick` | `kind` = import, flat, folder, preset, savePreset, template, saveTemplate or cube, optional `name` | Array of paths, empty on cancel |
 | `host.openFiles` | Empty | Multi-select image paths |
 | `host.pickFolder`, `host.saveFile` | Optional save `name` | Path or null |
 | `host.reveal` | `path` or `url` | Select in Explorer |

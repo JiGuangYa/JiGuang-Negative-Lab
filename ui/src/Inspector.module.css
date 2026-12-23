@@ -8,13 +8,60 @@
   overflow: hidden;
 }
 .hist {
+  position: relative;
+  flex: none;
   margin-inline: 12px;
   width: calc(100% - 24px);
+}
+.hist > canvas {
+  display: block;
+  width: 100%;
   min-height: 64px;
   max-height: 86px;
   background: #101115;
   border-radius: 8px;
   border: 1px solid var(--hair);
+}
+.clipping {
+  position: absolute;
+  inset: 5px 5px auto;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.clipping button {
+  --zone: #6f9dff;
+  pointer-events: auto;
+  min-width: 22px;
+  min-height: 20px;
+  height: 20px;
+  padding: 0 6px;
+  gap: 4px;
+  border: 0;
+  border-radius: 10px;
+  background: #ffffff14;
+  color: #fff;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.clipping button.highlights {
+  --zone: #ff6b78;
+}
+.clipping button:hover {
+  background: #ffffff26;
+}
+.clipping button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--zone) 38%, transparent);
+}
+.clipping i {
+  width: 0;
+  height: 0;
+  border: 4px solid transparent;
+  border-top: 0;
+  border-bottom: 7px solid #ffffff6b;
+}
+.clipping button[data-clipped='true'] i {
+  border-bottom-color: var(--zone);
 }
 .scroll {
   min-height: 0;
@@ -38,6 +85,23 @@
 }
 .group h2 {
   font-size: 14px;
+}
+.archive {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--gap);
+}
+.archive label {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+.archive textarea {
+  resize: vertical;
+  min-height: 52px;
+  max-height: 180px;
 }
 .inspector > [role='tablist'] {
   margin: 0 8px;
@@ -104,4 +168,49 @@
 }
 .inspector:lang(en) .summary {
   min-height: 32px;
+}
+.snapshots {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.snapshots > :global(.row) {
+  flex-wrap: nowrap;
+  gap: 0;
+  border-radius: 6px;
+}
+.snapshots > [data-active='true'] {
+  background: var(--select);
+}
+.snapshots > :global(.row) > button:first-child {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 8px;
+  text-align: left;
+  padding: 5px 8px;
+}
+.snapshots button svg {
+  flex: none;
+}
+.snapshots small {
+  display: block;
+  font-size: 11px;
+  line-height: 14px;
+}
+.version {
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: 32px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--photo);
+}
+.version canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }

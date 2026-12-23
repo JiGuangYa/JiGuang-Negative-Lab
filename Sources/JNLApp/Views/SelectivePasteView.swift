@@ -11,6 +11,8 @@ extension AdjustmentSyncGroups {
         case .tone: "sun.max"
         // jnl-feature: paste.white
         case .whiteBalance: "thermometer.medium"
+        // jnl-feature: paste.mono
+        case .monochrome: "circle.lefthalf.filled"
         // jnl-feature: paste.grade
         case .colorGrading: "paintpalette"
         // jnl-feature: paste.lut

@@ -40,7 +40,10 @@
   --enter: cubic-bezier(0, 0, 0, 1);
   --travel: cubic-bezier(0.8, 0, 0.2, 1);
   --spring: cubic-bezier(0.15, 0.9, 0.26, 1.14); /* JNL HUD only */
-
+}
+/* The lightbox is dark in every theme but high contrast. */
+:root,
+:root:not([data-theme='contrast']) .dark {
   /* WinUI dark TextFillColorPrimary/Secondary, Control[Strong]FillColor,
      SubtleFillColor and ControlStrokeColor, CardStrokeColorDefault. */
   color-scheme: dark;

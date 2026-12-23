@@ -159,6 +159,8 @@ private struct LibraryCommands: Commands {
         CommandGroup(after: .saveItem) {
             command(.exportSelection)
 
+            command(.contactSheet)
+
             command(.exportQueue)
 
             if store.canRecoverLibrary {
@@ -191,9 +193,26 @@ private struct LibraryCommands: Commands {
 
             command(.actualPixels)
 
+            // jnl-feature: lightbox.open
+            command(.lightbox)
+
+            command(.slideshow)
+
             // jnl-feature: shell.histogram
             Toggle(store.title(for: .histogram), isOn: $store.showHistogram)
                 .keyboardShortcut(StudioCommand.histogram.menuShortcut)
+
+            Toggle(store.title(for: .clipping), isOn: Binding(
+                get: { store.showsClippingOverlay },
+                set: { _ in store.perform(.clipping) }
+            ))
+
+            Toggle(store.title(for: .consistency), isOn: Binding(
+                get: { store.showsConsistency },
+                set: { _ in store.perform(.consistency) }
+            ))
+            .keyboardShortcut(StudioCommand.consistency.menuShortcut)
+            .disabled(!store.canPerform(.consistency))
 
             Divider()
         }
@@ -208,6 +227,8 @@ private struct LibraryCommands: Commands {
             command(.selectAll)
 
             command(.deselect)
+
+            command(.search)
 
             Divider()
 
@@ -230,6 +251,8 @@ private struct LibraryCommands: Commands {
             Divider()
 
             command(.split)
+
+            command(.virtualCopy)
 
             command(.reveal)
 
@@ -261,7 +284,7 @@ private struct LibraryCommands: Commands {
 
             command(.detectDust)
 
-            if store.isSpatialEditing {
+            if store.isSpatialEditing || store.isComparing {
                 // jnl-feature: edit.finish
                 command(.finishEditing)
             }
@@ -289,9 +312,22 @@ private struct LibraryCommands: Commands {
 
             command(.exportPreset)
 
+            command(.shareRecipe)
+
+            command(.importRecipe)
+
             command(.renamePreset)
 
             command(.deletePreset, role: .destructive)
+
+            Divider()
+
+            command(.saveSnapshot)
+
+            Menu(L10n.catalogueTitle("snapshot.apply", fallback: "恢复快照")) {
+                ForEach(store.selectedSnapshots) { command(.applySnapshot($0.id)) }
+            }
+            .disabled(store.selectedSnapshots.isEmpty)
 
             Divider()
 
@@ -317,6 +353,10 @@ private struct LibraryCommands: Commands {
             Divider()
 
             command(.compare)
+
+            command(.compareWipe)
+
+            command(.compareSideBySide)
 
             command(.rotateLeft)
 

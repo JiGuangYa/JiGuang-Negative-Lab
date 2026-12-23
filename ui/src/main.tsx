@@ -92,6 +92,7 @@ async function start() {
     hostAccent = e.accent ?? ''
     root.dataset.motion = e.reducedMotion ? 'off' : 'on'
     root.dataset.transparency = e.reducedTransparency ? 'off' : 'on'
+    root.dataset.fullscreen = String(!!e.fullscreen)
     theme()
   })
   const stopLoading = client.on('studio.startup', (progress) => react.render(<Loading {...progress} />))

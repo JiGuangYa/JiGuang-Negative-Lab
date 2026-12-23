@@ -104,6 +104,8 @@ actor ImagePipeline: StudioSourceReader {
     private let samplingColorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
     private let negativeKernel: CIColorKernel?
     private let gradingKernel: CIColorKernel?
+    private let monochromeKernel: CIColorKernel?
+    private let toningKernel: CIColorKernel?
     private let whiteBalanceKernel: CIColorKernel?
     private let localToneKernel: CIColorKernel?
     private let skinProtectionKernel: CIColorKernel?
@@ -118,6 +120,7 @@ actor ImagePipeline: StudioSourceReader {
     enum RegionEvent { case started, finished(cancelled: Bool) }
     @TaskLocal static var regionEvents: AsyncStream<RegionEvent>.Continuation?
     #endif
+    private let text: (any TextRasterizer)?
     private let observeHealBuffers: (@Sendable (HealBufferUsage) -> Void)?
     private typealias PreviewRepairs = (key: HealPreviewKey, patches: [HealPatch])
     private var previewRepairs: PreviewRepairs?
@@ -136,7 +139,8 @@ actor ImagePipeline: StudioSourceReader {
         if let repairs = frame.repairs, frame.missingStep == nil { previewRepairs = repairs }
     }
 
-    init(observeHealBuffers: (@Sendable (HealBufferUsage) -> Void)? = nil) {
+    init(text: (any TextRasterizer)? = nil, observeHealBuffers: (@Sendable (HealBufferUsage) -> Void)? = nil) {
+        self.text = text
         self.observeHealBuffers = observeHealBuffers
         if let device = MTLCreateSystemDefaultDevice() {
             context = CIContext(
@@ -160,6 +164,8 @@ actor ImagePipeline: StudioSourceReader {
         let kernels = PipelineKernels.shared
         negativeKernel = kernels.negative
         gradingKernel = kernels.grading
+        monochromeKernel = kernels.monochrome
+        toningKernel = kernels.toning
         whiteBalanceKernel = kernels.whiteBalance
         localToneKernel = kernels.localTone
         skinProtectionKernel = kernels.skinProtection
@@ -247,7 +253,8 @@ actor ImagePipeline: StudioSourceReader {
         // evaluating the full RAW + local-adjustment graph a second time.
         let materialized = CIImage(cgImage: image)
         let thumbnail = try makeCGImage(materialized, maxDimension: 240)
-        let histogram = histogram(from: materialized)
+        var histogram = histogram(from: materialized)
+        histogram.clipping = image.clippingSummary()
         try finishPreview(rendered)
         return RenderedFrame(
             image: image,
@@ -956,11 +963,13 @@ actor ImagePipeline: StudioSourceReader {
     ) throws -> Bool {
         defer { context.clearCaches() }
         let recipe = recipe.normalized
+        let caption = recipe.captionLines(metadata)
         let metadata = recipe.resolvedEmbedsMetadata ? metadata : nil
         let written = try autoreleasepool {
             try writeExport(
                 asset: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
-                rollDensityReference: rollDensityReference, to: destination, recipe: recipe, metadata: metadata
+                rollDensityReference: rollDensityReference, to: destination, recipe: recipe, metadata: metadata,
+                caption: caption
             )
         }
         try Task.checkCancellation()
@@ -980,7 +989,8 @@ actor ImagePipeline: StudioSourceReader {
         rollDensityReference: RollDensityReference?,
         to destination: URL,
         recipe: ExportRecipe,
-        metadata: ExportMetadata?
+        metadata: ExportMetadata?,
+        caption: [FrameCaptionLine]
     ) throws -> Bool {
         try Task.checkCancellation()
         let source = try preparedSource(
@@ -992,13 +1002,16 @@ actor ImagePipeline: StudioSourceReader {
         let rendered = try process(
             source,
             asset: asset,
-            maxDimension: recipe.maxLongEdge.map { CGFloat($0) },
+            // A gallery margin leaves less of the file for the picture.
+            maxDimension: recipe.maxLongEdge.map { CGFloat(recipe.frame == nil ? $0 : $0 / 2) },
             colorLook: colorLook,
             rollDensityReference: rollDensityReference
         )
         if let step = rendered.missingStep { throw ImagePipelineError.missingRenderStep(step) }
         let colorSpace = outputColorSpace(for: recipe.colorSpace)
-        let output = resizedForExport(rendered.image, recipe: recipe)
+        let resized = resizedForExport(rendered.image, recipe: recipe, captionLines: caption.count)
+        let output = recipe.frame.map { onSheet(resized, frame: $0, caption: caption, longEdge: recipe.maxLongEdge) }
+            ?? resized
 
         try Task.checkCancellation()
         switch recipe.format {
@@ -1112,9 +1125,9 @@ actor ImagePipeline: StudioSourceReader {
     /// Full-quality render, then a Lanczos downsample to the recipe's long
     /// edge. Decoding stays at full resolution (no RAW draft mode) so small
     /// exports keep full demosaic quality.
-    private func resizedForExport(_ image: CIImage, recipe: ExportRecipe) -> CIImage {
+    private func resizedForExport(_ image: CIImage, recipe: ExportRecipe, captionLines: Int = 0) -> CIImage {
         let extent = image.extent
-        let scale = recipe.downscaleFactor(width: extent.width, height: extent.height)
+        let scale = recipe.downscaleFactor(width: extent.width, height: extent.height, captionLines: captionLines)
         guard scale < 1 else { return image }
         let normalized = image.transformed(
             by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY)
@@ -1128,6 +1141,31 @@ actor ImagePipeline: StudioSourceReader {
         let width = max(1, (extent.width * scale).rounded())
         let height = max(1, (extent.height * scale).rounded())
         return scaled.cropped(to: CGRect(x: 0, y: 0, width: width, height: height))
+    }
+
+    /// The picture on its gallery sheet. The layout is shared with Windows.
+    private func onSheet(_ image: CIImage, frame: ExportFrame, caption: [FrameCaptionLine], longEdge: Int?) -> CIImage {
+        let extent = image.extent.integral
+        let sheet = FrameArtwork(picture: Int(extent.width), Int(extent.height), frame: frame, lines: caption,
+                                 longEdge: longEdge, text: text)
+        let layout = sheet.layout
+        let paper = CIColor(red: sheet.paper.red, green: sheet.paper.green, blue: sheet.paper.blue,
+                            colorSpace: samplingColorSpace) ?? .white
+        let page = CGRect(x: 0, y: 0, width: layout.width, height: layout.height)
+        // Core Image counts rows from the bottom.
+        func placed(_ image: CIImage, _ x: Int, _ y: Int) -> CIImage {
+            image.transformed(by: CGAffineTransform(
+                translationX: CGFloat(x) - image.extent.minX,
+                y: CGFloat(layout.height - y) - image.extent.maxY
+            ))
+        }
+        let background = sheet.patches.reduce(CIImage(color: paper).cropped(to: page)) { page, patch in
+            let text = CIImage(bitmapData: Data(patch.rgba), bytesPerRow: patch.width * 4,
+                               size: CGSize(width: patch.width, height: patch.height), format: .RGBA8,
+                               colorSpace: samplingColorSpace)
+            return placed(text, patch.x, patch.y).composited(over: page)
+        }
+        return placed(image, layout.pictureX, layout.pictureY).composited(over: background).cropped(to: page)
     }
 
     private func outputColorSpace(for colorSpace: ExportColorSpace) -> CGColorSpace {
@@ -1564,6 +1602,17 @@ actor ImagePipeline: StudioSourceReader {
             status: status
         )
 
+        // White balance, also inside a mask, changes what the lens filter
+        // sees. It never leaves a cast on the black-and-white picture.
+        let monochrome = adjustments.activeMonochrome
+        let limitsToAperture = adjustments.preserveSprockets && analysis != nil
+        if let monochrome {
+            image = applyMonochrome(
+                to: image, weights: monochrome.weights, aperture: aperture,
+                limitToAperture: limitsToAperture, status: status
+            )
+        }
+
         let creativeOriginal = image
         let hasCreativeEffect = !adjustments.resolvedColorGrading.isNeutral || colorLook != nil
         image = applyColorGrading(
@@ -1589,6 +1638,12 @@ actor ImagePipeline: StudioSourceReader {
                 aperture: aperture,
                 limitToAperture: analysis != nil,
                 status: status
+            )
+        }
+
+        if let print = monochrome?.print {
+            image = applyPrintToning(
+                to: image, print: print, aperture: aperture, limitToAperture: limitsToAperture, status: status
             )
         }
 
@@ -2065,6 +2120,40 @@ actor ImagePipeline: StudioSourceReader {
         ) ?? status.fallback("肤色保护", to: transformed)
     }
 
+    private func applyMonochrome(
+        to image: CIImage, weights: RGBValue, aperture: NormalizedRect, limitToAperture: Bool, status: RenderStatus
+    ) -> CIImage {
+        let extent = image.extent
+        return monochromeKernel?.apply(
+            extent: extent,
+            arguments: [
+                image,
+                CIVector(x: weights.red, y: weights.green, z: weights.blue, w: 0),
+                CIVector(x: extent.minX, y: extent.minY, z: extent.width, w: extent.height),
+                CIVector(x: aperture.x, y: aperture.y, z: aperture.width, w: aperture.height),
+                limitToAperture ? 1.0 : 0.0
+            ]
+        ) ?? status.fallback("黑白", to: image)
+    }
+
+    private func applyPrintToning(
+        to image: CIImage, print: MonochromePrint, aperture: NormalizedRect, limitToAperture: Bool, status: RenderStatus
+    ) -> CIImage {
+        let extent = image.extent
+        return toningKernel?.apply(
+            extent: extent,
+            arguments: [
+                image,
+                CIVector(x: print.tint.red, y: print.tint.green, z: print.tint.blue, w: print.density),
+                CIVector(x: print.balance.x, y: print.balance.y, z: 0, w: 0),
+                CIVector(x: print.paper.red, y: print.paper.green, z: print.paper.blue, w: 1),
+                CIVector(x: extent.minX, y: extent.minY, z: extent.width, w: extent.height),
+                CIVector(x: aperture.x, y: aperture.y, z: aperture.width, w: aperture.height),
+                limitToAperture ? 1.0 : 0.0
+            ]
+        ) ?? status.fallback("暗房调色", to: image)
+    }
+
     private func applyColorGrading(
         to image: CIImage,
         grading: ThreeWayColorGrading,
@@ -2418,6 +2507,35 @@ actor ImagePipeline: StudioSourceReader {
     }
 }
 
+extension CGImage {
+    /// The clipping warning for this preview, or nil for a layout the preview
+    /// renderer never produces.
+    func clippingOverlay() -> (image: CGImage, summary: ClippingSummary)? {
+        guard bitsPerPixel == 32, bitsPerComponent == 8, alphaInfo == .premultipliedLast,
+              let bytes = dataProvider?.data as Data? else { return nil }
+        let (width, height, rowBytes) = (self.width, self.height, self.bytesPerRow)
+        let result = bytes.withUnsafeBytes {
+            ClippingAnalysis.overlay(rgba: $0, width: width, height: height, rowBytes: rowBytes)
+        }
+        guard let provider = CGDataProvider(data: Data(result.pixels) as CFData),
+              let image = CGImage(
+                width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+              ) else { return nil }
+        return (image, result.summary)
+    }
+
+    func clippingSummary() -> ClippingSummary? {
+        guard bitsPerPixel == 32, bitsPerComponent == 8, alphaInfo == .premultipliedLast,
+              let bytes = dataProvider?.data as Data? else { return nil }
+        return bytes.withUnsafeBytes {
+            ClippingAnalysis.summary(rgba: $0, width: width, height: height, rowBytes: bytesPerRow)
+        }
+    }
+}
+
 /// Precompiled Core Image colour kernels from `Kernels/JNLKernels.ci.metal`.
 ///
 /// `scripts/build-metal-kernels.sh` compiles that file ahead of time into
@@ -2442,6 +2560,8 @@ struct PipelineKernels: Sendable {
     // of the old kernel-language source did.
     let negative: CIColorKernel?
     let grading: CIColorKernel?
+    let monochrome: CIColorKernel?
+    let toning: CIColorKernel?
     let filmEdge: CIColorKernel?
     let whiteBalance: CIColorKernel?
     let localTone: CIColorKernel?
@@ -2471,6 +2591,8 @@ struct PipelineKernels: Sendable {
         }
         negative = kernel("jnlNegative")
         grading = kernel("jnlThreeWayGrade")
+        monochrome = kernel("jnlMonochrome")
+        toning = kernel("jnlPrintToning")
         filmEdge = kernel("jnlFilmEdge")
         whiteBalance = kernel("jnlNeutralWhiteBalance")
         localTone = kernel("jnlLocalTone")

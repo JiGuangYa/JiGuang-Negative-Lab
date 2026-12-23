@@ -18,10 +18,11 @@ package struct AdjustmentControlSpec: Identifiable {
         case lut, maskEnabled, brushMode, spotMode, spotEnabled
         case ratio, sprockets, border, flatField, rating
         case label, favorite
+        case monochrome, filter, filterStrength, toning, toningStrength, paperWarmth
     }
 
     package enum Section: String, Sendable {
-        case conversion, calibration, stock, preset, tone, whiteBalance, grading, lut, skin
+        case conversion, calibration, stock, preset, tone, whiteBalance, grading, lut, skin, monochrome
         case neutralBalance, mask, localTone, dust, aperture, geometry, crop, border, flatField, marks
     }
     package enum Kind: String, Sendable { case slider, toggle, picker, wheel }
@@ -45,6 +46,43 @@ package struct AdjustmentControlSpec: Identifiable {
                 let radius = exp(value)
                 guard shortSide > 0 else { return String(format: "%.1f%%", radius * 100) }
                 return "≈ \(max(1, Int((radius * Double(shortSide)).rounded()))) px"
+            }
+        }
+
+        /// The number of the label alone, to type over in a field.
+        package func entry(_ value: Double, shortSide: Int = 0) -> String {
+            let number = display(value, shortSide: shortSide).filter { "0123456789.-".contains($0) }
+            return Double(number) == 0 ? "0" : number
+        }
+
+        /// What a typed number means in the unit the label shows. Accepts the
+        /// unit, a plus sign, a decimal comma and full-width digits.
+        package func value(typed text: String, shortSide: Int = 0) -> Double? {
+            let plain = String(String.UnicodeScalarView(text.unicodeScalars.map { scalar in
+                // A Chinese input method types full-width digits and signs.
+                0xFF01...0xFF5E ~= scalar.value ? Unicode.Scalar(scalar.value - 0xFEE0) ?? scalar : scalar
+            })).replacingOccurrences(of: "−", with: "-").replacingOccurrences(of: ",", with: ".")
+                .replacingOccurrences(of: "。", with: ".")
+            guard let number = Double(plain.filter { "0123456789.-".contains($0) }) else { return nil }
+            switch self {
+            case .none: return nil
+            case .percent, .signedDecimal, .exposureEV, .signedDegrees, .degrees, .signedInteger: return number
+            case .fraction, .scaled, .signedScaled: return number / 100
+            case .logRadius:
+                guard number > 0 else { return nil }
+                return log(number / (shortSide > 0 ? Double(shortSide) : 100))
+            }
+        }
+
+        /// One press of the up or down key: the last digit the label shows.
+        fileprivate var increment: Double {
+            switch self {
+            case .none: 0
+            case .percent, .degrees, .signedInteger: 1
+            case .signedDegrees: 0.1
+            case .fraction: 0.001
+            case .signedDecimal, .exposureEV, .scaled, .signedScaled: 0.01
+            case .logRadius: 0.05
             }
         }
     }
@@ -91,6 +129,12 @@ package struct AdjustmentControlSpec: Identifiable {
         return abs(value - defaultValue) > 0.0001
     }
 
+    /// The value some key presses further; colour temperature moves by 10 K.
+    package func stepped(_ value: Double, by count: Double) -> Double {
+        let step = step ?? format.increment * (id == .temperature ? 10 : 1)
+        return min(sliderRange.upperBound, max(sliderRange.lowerBound, value + count * step))
+    }
+
     @MainActor package func isEnabled(in store: LibraryStore) -> Bool {
         guard store.selectedAsset != nil, tab == .info || !store.inspectorEditingDisabled else { return false }
         return switch id {
@@ -105,6 +149,9 @@ package struct AdjustmentControlSpec: Identifiable {
         case .stock: store.selectedAssetRoll != nil
         case .ratio: store.canEditCrop
         case .flatField: store.activeFlatFieldProfile?.isValid == true
+        case .filter, .toning, .paperWarmth: store.monochromeSettings.isEnabled
+        case .filterStrength: store.monochromeSettings.isEnabled && store.monochromeSettings.filter != .none
+        case .toningStrength: store.monochromeSettings.isEnabled && store.monochromeSettings.toning != .none
         case .rating, .label, .favorite: store.selectedSection != .trash
         default: true
         }
@@ -151,6 +198,9 @@ package struct AdjustmentControlSpec: Identifiable {
         case .spotFeather: store.setSelectedHealSpotFeather(value)
         case .spotOpacity: store.setSelectedHealSpotOpacity(value)
         case .skinProtection: store.setSkinProtection(value)
+        case .filterStrength: store.setMonochromeFilterStrength(value)
+        case .toningStrength: store.setMonochromeToningStrength(value)
+        case .paperWarmth: store.setPaperWarmth(value)
         case .insetLeft: store.setManualApertureLeft(value)
         case .insetTop: store.setManualApertureTop(value)
         case .insetRight: store.setManualApertureRight(value)
@@ -316,6 +366,21 @@ package extension LibraryStore {
             return .init(.label, .info, .marks, "色标", .picker, nil)
         case .favorite:
             return .init(.favorite, .info, .marks, "收藏", .toggle, nil)
+        case .monochrome:
+            return .init(.monochrome, .color, .monochrome, "黑白", .toggle, \FilmAdjustments.monochrome)
+        case .filter:
+            return .init(.filter, .color, .monochrome, "镜头滤镜", .picker, \FilmAdjustments.monochrome)
+        case .filterStrength:
+            return .init(.filterStrength, .color, .monochrome, "滤镜强度", .slider, \FilmAdjustments.monochrome,
+                range: 0...1, defaultValue: MonochromeSettings().filterStrength, format: .scaled)
+        case .toning:
+            return .init(.toning, .color, .monochrome, "暗房调色", .picker, \FilmAdjustments.monochrome)
+        case .toningStrength:
+            return .init(.toningStrength, .color, .monochrome, "调色强度", .slider, \FilmAdjustments.monochrome,
+                range: 0...1, defaultValue: MonochromeSettings().toningStrength, format: .scaled)
+        case .paperWarmth:
+            return .init(.paperWarmth, .color, .monochrome, "纸基色温", .slider, \FilmAdjustments.monochrome,
+                range: -1...1, defaultValue: 0, format: .signedScaled)
         }
     }
 }

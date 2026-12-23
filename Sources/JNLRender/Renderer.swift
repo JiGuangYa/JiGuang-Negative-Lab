@@ -9,6 +9,7 @@ struct Pipeline: Sendable {
     let info: RenderInfo
     let horizontal, vertical: Lanczos?
     let direct: Bool
+    let artwork: FrameArtwork?
 
     init(_ request: RenderRequest) throws {
         let a = request.adjustments
@@ -51,9 +52,16 @@ struct Pipeline: Sendable {
         direct =
             repairs.unmodified && geometry.turns == 0 && !geometry.flip && geometry.correction.isIdentity
             && processing.look == nil && processing.window == nil
-        plan = try OutputPlan(geometry, request.target)
+        let plan = try OutputPlan(geometry, request.target, captionLines: request.frameLines.count)
+        let artwork = plan.recipe?.frame.map {
+            FrameArtwork(picture: plan.width, plan.height, frame: $0, lines: request.frameLines,
+                         longEdge: plan.recipe?.maxLongEdge, text: request.text)
+        }
+        self.plan = plan
+        self.artwork = artwork
         info = RenderInfo(
-            analysis: analysis, crop: geometry.crop, status: status, fullSize: plan.full,
+            analysis: analysis, crop: geometry.crop, status: status,
+            fullSize: artwork.map { RenderSize(width: $0.layout.width, height: $0.layout.height) } ?? plan.full,
             rect: plan.rect, targetLongEdge: plan.target, flatFieldRevision: scan.field?.revision)
         if plan.recipe != nil && plan.scale < 1 {
             horizontal = Lanczos(input: geometry.width, output: plan.width, scale: plan.scale)
@@ -160,7 +168,7 @@ struct Pipeline: Sendable {
             }
             // Avoid evaluating a nonlinear look at a single average across
             // edges. Only collapse deep, smooth blocks without spatial edits.
-            if factor >= 8, processing.masks.isEmpty, processing.grade == nil,
+            if factor >= 8, processing.masks.isEmpty, processing.grade == nil, processing.monochrome?.toned != true,
                 processing.development?.density == nil
             {
                 let left = Float(x) / processing.width
@@ -220,6 +228,29 @@ struct Pipeline: Sendable {
             }
         }
         return result / Float(factor * factor / 4)
+    }
+
+    /// The finished file: the picture, on its gallery sheet if it has one.
+    func file(rows: Int, _ emit: (Int, RenderedPixels) throws -> Void) throws {
+        guard let artwork, let recipe = plan.recipe else { return try stream(rows: rows, emit) }
+        guard rows > 0 else { throw RenderError.invalidRegion }
+        let layout = artwork.layout
+        let below = layout.pictureY + layout.pictureHeight
+        func sheet(_ range: Range<Int>) throws {
+            for first in stride(from: range.lowerBound, to: range.upperBound, by: rows) {
+                try Task.checkCancellation()
+                try emit(first, artwork.pixels(0, first, layout.width, min(rows, range.upperBound - first), recipe))
+            }
+        }
+        try sheet(0..<layout.pictureY)
+        try stream(rows: rows) { first, tile in
+            let y = layout.pictureY + first
+            let right = layout.pictureX + layout.pictureWidth
+            try emit(y, tile.padded(
+                by: artwork.pixels(0, y, layout.pictureX, tile.height, recipe),
+                artwork.pixels(right, y, layout.width - right, tile.height, recipe)))
+        }
+        try sheet(below..<layout.height)
     }
 
     func stream(rows: Int, _ emit: (Int, RenderedPixels) throws -> Void) throws {
@@ -286,7 +317,7 @@ extension Renderer {
     ) throws -> RenderInfo {
         guard case .export = request.target else { throw RenderError.invalidSettings }
         let pipeline = try Pipeline(request)
-        try pipeline.stream(rows: tileRows, consume)
+        try pipeline.file(rows: tileRows, consume)
         return pipeline.info
     }
 
@@ -306,10 +337,12 @@ extension Renderer {
         let plan = pipeline.plan
         var data = Data()
         let depth = plan.recipe?.bitDepth ?? .eight
-        data.reserveCapacity(plan.width * plan.height * (depth.rawValue / 2))
-        try pipeline.stream(rows: 128) { _, tile in data.append(tile.data) }
+        let width = pipeline.artwork?.layout.width ?? plan.width
+        let height = pipeline.artwork?.layout.height ?? plan.height
+        data.reserveCapacity(width * height * (depth.rawValue / 2))
+        try pipeline.file(rows: 128) { _, tile in data.append(tile.data) }
         let image = RenderedPixels(
-            width: plan.width, height: plan.height, colorSpace: plan.recipe?.colorSpace ?? .displayP3,
+            width: width, height: height, colorSpace: plan.recipe?.colorSpace ?? .displayP3,
             bitDepth: depth, data: data)
         var histogram: RenderHistogram?
         var thumbnail: RenderedPixels?

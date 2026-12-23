@@ -133,9 +133,15 @@ package extension LibraryStore {
         // Publish once so removing a shared LUT invalidates library indexes once.
         var updated = rolls
         for rollIndex in updated.indices {
-            for assetIndex in updated[rollIndex].assets.indices
-            where updated[rollIndex].assets[assetIndex].adjustments.colorLookID == look.id {
-                updated[rollIndex].assets[assetIndex].adjustments.colorLookID = nil
+            for assetIndex in updated[rollIndex].assets.indices {
+                let asset = updated[rollIndex].assets[assetIndex]
+                if asset.adjustments.colorLookID == look.id {
+                    updated[rollIndex].assets[assetIndex].adjustments.colorLookID = nil
+                }
+                for (index, snapshot) in (asset.snapshots ?? []).enumerated()
+                where snapshot.adjustments.colorLookID == look.id {
+                    updated[rollIndex].assets[assetIndex].snapshots![index].adjustments.colorLookID = nil
+                }
             }
         }
         rolls = updated
@@ -257,7 +263,8 @@ package extension LibraryStore {
     func exportActiveDevelopmentPresetWithPanel() {
         guard let preset = activeDevelopmentPreset else { return }
 
-        guard let url = platform.choose(.exportPreset(safePresetFilename(preset.name) + ".jnlpreset.json")).first else { return }
+        let name = safeCatalogFilename(preset.name, fallback: "JNL-Preset")
+        guard let url = platform.choose(.exportPreset(name + ".jnlpreset.json")).first else { return }
 
         exportDevelopmentPreset(preset, to: url)
     }
@@ -339,7 +346,7 @@ package extension LibraryStore {
         statusNotice = StudioMessage("studio.deletedPreset", "已删除显影预设“%@”", preset.name)
     }
 
-    private func developmentPreset(withID id: UUID) -> DevelopmentPreset? {
+    func developmentPreset(withID id: UUID) -> DevelopmentPreset? {
         allDevelopmentPresets.first { $0.id == id }
     }
 
@@ -367,6 +374,7 @@ package extension LibraryStore {
     func saveDevelopmentPreset(
         named rawName: String,
         adjustments: FilmAdjustments,
+        summary: String = "",
         now: Date = .now
     ) throws -> DevelopmentPreset? {
         guard canEditSideFile(.presets) else { return nil }
@@ -387,7 +395,7 @@ package extension LibraryStore {
             version: existing?.version ?? DevelopmentPreset.currentVersion,
             id: existing?.id ?? UUID(),
             name: name,
-            summary: "用户自定义显影参数",
+            summary: summary.isEmpty ? "用户自定义显影参数" : summary,
             adjustments: reusableAdjustments(from: adjustments),
             createdAt: existing?.createdAt ?? now,
             updatedAt: now
@@ -455,7 +463,7 @@ package extension LibraryStore {
         adjustments.reusablePresetAdjustments
     }
 
-    private func uniqueCustomPresetName(base: String, in presets: [DevelopmentPreset]) -> String {
+    internal func uniqueCustomPresetName(base: String, in presets: [DevelopmentPreset]) -> String {
         let existing = Set(presets.map { $0.name.lowercased() })
         guard existing.contains(base.lowercased()) else { return base }
         var suffix = 2
@@ -465,13 +473,13 @@ package extension LibraryStore {
         return "\(base) \(suffix)"
     }
 
-    private func safePresetFilename(_ name: String) -> String {
+    func safeCatalogFilename(_ name: String, fallback: String) -> String {
         let invalid = CharacterSet.alphanumerics
             .union(CharacterSet(charactersIn: "-_ "))
             .inverted
         let sanitized = name.components(separatedBy: invalid).joined()
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return sanitized.isEmpty ? "JNL-Preset" : sanitized
+        return sanitized.isEmpty ? fallback : sanitized
     }
 }
 

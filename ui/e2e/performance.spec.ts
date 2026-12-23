@@ -8,7 +8,7 @@ test('measure animation cadence during zoom and pan over a large roll', async ({
   await load(page, 'large')
   await page.waitForTimeout(500)
   const probe = await feature(page, 'preview.pan').evaluate(async (viewport) => {
-    const layer = viewport.querySelector('canvas')!.parentElement!
+    const layer = viewport.querySelector('canvas')!.closest<HTMLElement>('[style*=transform]')!
     const before = layer.style.transform
     const bounds = viewport.getBoundingClientRect()
     const x = bounds.x + bounds.width / 2,

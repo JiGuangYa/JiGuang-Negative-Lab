@@ -1128,6 +1128,110 @@ final class LibraryStoreTests {
         store.lastRAWPolicy = .camera
     }
 
+    @Test func legacyRollArchiveAndQueueCompatibility() throws {
+        let legacy = Data(#"{"id":"461C5713-17AD-4042-BC07-33A139892314","name":"Trip","createdAt":0,"filmStock":"Gold","assets":[]}"#.utf8)
+        let roll = try JSONDecoder().decode(FilmRoll.self, from: legacy)
+        #expect(roll.filmCamera == nil && roll.filmLens == nil && roll.ratedISO == nil && roll.rollNotes == nil)
+        let tags = Data(#"{"title":"f","rating":4,"colorLabel":1,"filmStock":"Gold","rollName":"Trip"}"#.utf8)
+        var metadata = try JSONDecoder().decode(ExportMetadata.self, from: tags)
+        #expect(metadata.filmCamera == nil && metadata.filmLens == nil && metadata.ratedISO == nil && metadata.rollNotes == nil)
+        #expect(metadata.keywords == ["胶片扫描", "film scan", "Gold", "Trip"])
+        #expect(metadata.summary == "Gold · Trip")
+        metadata.filmCamera = "  "
+        metadata.filmLens = ""
+        metadata.rollNotes = "\n\t"
+        #expect(metadata.keywords == ["胶片扫描", "film scan", "Gold", "Trip"])
+        #expect(metadata.summary == "Gold · Trip")
+        metadata.filmStock = nil
+        metadata.rollName = ""
+        #expect(metadata.keywords == ["胶片扫描", "film scan"])
+        #expect(metadata.summary.isEmpty)
+    }
+
+    @Test func rollArchiveValidationAndProtection() async throws {
+        let photo = FilmAsset(url: try writeSampleNegative(to: root.appendingPathComponent("f.png")))
+        let store = try await openLibrary(at: root, assets: [photo])
+        let id = try #require(store.selectedRollID)
+        let undo = StudioUndoHistory()
+        store.undoManager = undo
+        for iso in [-1, 0, 102_401] {
+            store.updateRollArchive(for: id, filmCamera: " \n", filmLens: "", ratedISO: iso, rollNotes: "\t")
+        }
+        store.updateRollArchive(for: UUID(), filmCamera: "unknown")
+        store.selectedSection = .trash
+        store.updateRollArchive(for: id, filmCamera: "trash")
+        store.selectedSection = .roll
+        store.batchState.kind = .conversion
+        store.updateRollArchive(for: id, filmCamera: "batch")
+        store.batchState = .idle
+        #expect(!undo.canUndo && store.selectedRoll?.filmCamera == nil && store.selectedRoll?.ratedISO == nil)
+        let long = String(repeating: "胶", count: 1_200)
+        store.updateRollArchive(for: id, filmCamera: long, filmLens: long, ratedISO: 102_400, rollNotes: long)
+        let roll = try #require(store.selectedRoll)
+        #expect(roll.filmCamera?.count == 120 && roll.filmLens?.count == 120)
+        #expect(roll.rollNotes?.count == 1_000 && roll.ratedISO == 102_400)
+        store.updateRollArchive(for: id, ratedISO: 1, field: .ratedISO)
+        #expect(store.selectedRoll?.ratedISO == 1 && store.selectedRoll?.filmLens == roll.filmLens)
+        store.updateRollArchive(for: id, ratedISO: nil, field: .ratedISO)
+        #expect(store.selectedRoll?.ratedISO == nil)
+        #expect(store.flushPendingSave())
+        let reader = makeStore()
+        try await waitUntil("只读档案") { reader.selectedRollID == id }
+        let history = StudioUndoHistory()
+        reader.undoManager = history
+        #expect(reader.isLibraryWriteProtected)
+        reader.updateRollArchive(for: id, filmCamera: "locked")
+        #expect(!history.canUndo && reader.selectedRoll?.filmCamera == roll.filmCamera)
+    }
+
+    @Test func rollArchiveHistorySearchAndExport() async throws {
+        let photos = try ["a", "b", "c"].map {
+            FilmAsset(url: try writeSampleNegative(to: root.appendingPathComponent($0 + ".png")), isConverted: true)
+        }
+        let store = try await openLibrary(at: root, assets: Array(photos.prefix(2)))
+        let id = try #require(store.selectedRollID)
+        store.rolls.append(FilmRoll(name: "Other", assets: [photos[2]]))
+        store.rolls[0].filmStock = "Gold"
+        store.selectedSection = .allPhotos
+        let undo = StudioUndoHistory()
+        store.undoManager = undo
+        let notes = "Paris & Lyon\n\"Night\" <2026>"
+        store.updateRollArchive(for: id, filmCamera: "  Leica / M6 ", filmLens: " Summicron 35mm f/2 \n",
+                                ratedISO: 400, rollNotes: "\u{1}\n" + notes + "  ")
+        let roll = try #require(store.selectedAssetRoll)
+        #expect(roll.filmCamera == "Leica / M6" && roll.filmLens == "Summicron 35mm f/2")
+        #expect(roll.ratedISO == 400 && roll.rollNotes == notes)
+        store.updateRollArchive(for: id, filmCamera: "Leica / M6 ", field: .filmCamera)
+        undo.undo()
+        #expect(!undo.canUndo && undo.canRedo)
+        #expect(store.selectedRoll?.filmCamera == nil && store.selectedRoll?.rollNotes == nil)
+        undo.redo()
+        #expect(store.selectedRoll?.archive == roll.archive)
+        #expect(store.flushPendingSave())
+        let saved = try JSONDecoder().decode([FilmRoll].self, from: Data(contentsOf: root.appendingPathComponent("library.json")))
+        #expect(saved.first?.archive == roll.archive)
+        for query in ["leICA", "summicron", "ISO 400", "400", "lyON", "Night"] {
+            store.searchText = query
+            #expect(store.filteredAssets.map(\.id) == [photos[0].id, photos[1].id])
+        }
+        store.searchText = ""
+        store.exportRecipe = .standardJPEG
+        store.exportRecipe.filenameTemplate = "{camera}-{iso}-{name}"
+        store.exportSelection()
+        #expect(store.exportFilenamePreview == "Leica M6-ISO400-a-JNL.jpg")
+        store.enqueueExportDraft()
+        let job = try #require(store.exportJobs.first)
+        #expect(job.filename == "Leica M6-ISO400-a-JNL.jpg")
+        let metadata = try #require(job.metadata)
+        #expect(metadata.keywords == ["胶片扫描", "film scan", "Gold", "测试", "Leica / M6", "Summicron 35mm f/2", "ISO 400"])
+        #expect(metadata.summary == "Gold · Leica / M6 · Summicron 35mm f/2 · ISO 400 · 测试 · " + notes)
+        store.updateRollArchive(for: id)
+        #expect(store.exportJobs.first?.metadata == metadata)
+        #expect(store.exportTemplateValues(for: photos[0], sequence: 1, date: .now)["camera"] == "")
+        #expect(store.exportTemplateValues(for: photos[0], sequence: 1, date: .now)["iso"] == "")
+        try await waitUntil("档案导出完成") { store.pendingExportCount == 0 }
+    }
+
     @Test func libraryLock() async throws {
         let image = try writeSampleNegative(to: root.appendingPathComponent("frame.png"))
         let folder = root.appendingPathComponent("single-writer")
@@ -1170,6 +1274,11 @@ final class LibraryStoreTests {
         reader.deleteColorLook(look)
         reader.deleteDevelopmentPreset(preset)
         reader.importDevelopmentPresets(from: [input])
+        let layout = folder.appendingPathComponent("portable.jnltemplate.json")
+        reader.exportFilmStripTemplate(FilmStripTemplateCatalog.builtIn[0], to: layout)
+        try require(manager.fileExists(atPath: layout.path), "只读图库应能导出内置模板")
+        reader.importFilmStripTemplates(from: [layout])
+        try require(reader.customFilmStripTemplates.isEmpty && reader.showingError != nil, "只读图库不可导入分帧模板")
         try reader.saveFilmStripTemplate(
             named: "只读", axis: .horizontal, frames: FilmStripLayout.equalFrames(axis: .horizontal, count: 3)
         )
@@ -1232,6 +1341,87 @@ final class LibraryStoreTests {
         try require(store.flushPendingSave(), "再次备份失败不应阻断退出")
         try await waitUntil("备份消失后清空日期") { store.backupStatus.date == nil }
         try require(store.backupStatus.warning == nil, "同一会话再次备份失败不应重复提示")
+    }
+
+    @Test func portableTemplateImport() async throws {
+        let file = try writeSampleNegative(to: root.appendingPathComponent("strip.png"))
+        let store = try await openLibrary(at: root, assets: [FilmAsset(url: file)])
+        let first = root.appendingPathComponent("built-in.jnltemplate.json")
+        let second = root.appendingPathComponent("rig.jnltemplate.json")
+        let builtIn = store.builtInFilmStripTemplates[0]
+        store.exportFilmStripTemplate(builtIn, to: first)
+        let data = try Data(contentsOf: first)
+        let exported = try JSONDecoder().decode(FilmStripTemplateDocument.self, from: data)
+        let portable = try builtIn.portable()
+        #expect(exported.templates == [portable])
+        #expect(String(decoding: data, as: UTF8.self).contains("\n  \"schemaVersion\""))
+        let frames = FilmStripLayout.mapped(builtIn.frames, from: .sensor, to: .sensorRotated180)
+        var rig = FilmStripTemplate(id: builtIn.id, name: "  Ríg  ", axis: .horizontal,
+                                    frames: frames, rawCoordinates: .sensorRotated180)
+        store.exportFilmStripTemplate(rig, to: second)
+        store.importFilmStripTemplates(from: [first, second, first])
+        let imported = store.customFilmStripTemplates
+        #expect(imported.count == 3)
+        #expect(imported.allSatisfy { !$0.isBuiltIn && $0.name != builtIn.name })
+        #expect(Set(imported.map(\.name)).count == 3)
+        #expect(Set(store.allFilmStripTemplates.map(\.id)).count == store.allFilmStripTemplates.count)
+        let saved = try #require(imported.first { $0.name == "Ríg" })
+        #expect(saved.frames == frames && saved.rawCoordinates == .sensorRotated180)
+        #expect(store.perform(.split))
+        try await waitUntil("长条分析") { store.filmStripSplitDraft != nil }
+        let draft = try #require(store.filmStripSplitDraft)
+        let state = FilmStripSplitState(draft: draft)
+        state.apply(saved, to: draft)
+        let preview = state.frames
+        rig.name = "RIG"
+        rig.frames = FilmStripLayout.equalFrames(axis: .vertical, count: 4)
+        rig.axis = .vertical
+        rig.rawCoordinates = .sensor
+        store.exportFilmStripTemplate(rig, to: second)
+        store.importFilmStripTemplates(from: [second])
+        let updated = try #require(store.customFilmStripTemplates.first { $0.id == saved.id })
+        #expect(updated.createdAt == saved.createdAt && updated.name == saved.name)
+        #expect(updated.axis == rig.axis && updated.frames == rig.frames && updated.rawCoordinates == .sensor)
+        #expect(state.activeTemplate(in: store.allFilmStripTemplates) == nil && state.frames == preview)
+        let catalog = try Data(contentsOf: root.appendingPathComponent("templates.json"))
+        let disk = try JSONDecoder().decode(FilmStripTemplateDocument.self, from: catalog)
+        #expect(disk.templates == store.customFilmStripTemplates && disk.templates.count == 3)
+    }
+
+    @Test func rejectPartialTemplateImport() async throws {
+        let file = try writeSampleNegative(to: root.appendingPathComponent("strip.png"))
+        let store = try await openLibrary(at: root, assets: [FilmAsset(url: file)])
+        let catalog = root.appendingPathComponent("templates.json")
+        try store.saveFilmStripTemplate(named: "Rig", axis: .horizontal, frames: store.builtInFilmStripTemplates[0].frames)
+        let original = store.customFilmStripTemplates
+        let bytes = try Data(contentsOf: catalog)
+        let change = root.appendingPathComponent("change.json")
+        let bad = root.appendingPathComponent("invalid.json")
+        var replacement = original[0]
+        replacement.frames = store.builtInFilmStripTemplates[1].frames
+        store.exportFilmStripTemplate(replacement, to: change)
+        var broken = replacement
+        broken.frames = []
+        let encoder = JSONEncoder()
+        for input in try [
+            Data("{".utf8),
+            encoder.encode(FilmStripTemplateDocument(schemaVersion: 2, templates: [replacement])),
+            encoder.encode(FilmStripTemplateDocument(templates: [])),
+            encoder.encode(FilmStripTemplateDocument(templates: [replacement, broken]))
+        ] {
+            store.showingError = nil
+            try input.write(to: bad)
+            store.importFilmStripTemplates(from: [change, bad])
+            #expect(store.alert?.parts.first?.arguments == [bad.lastPathComponent])
+            #expect(store.customFilmStripTemplates == original)
+            #expect(try Data(contentsOf: catalog) == bytes)
+        }
+        try blockWrites(to: catalog)
+        store.importFilmStripTemplates(from: [change])
+        #expect(store.customFilmStripTemplates == original)
+        try restoreWrites(to: catalog)
+        #expect(store.flushPendingSave())
+        #expect(try Data(contentsOf: catalog) == bytes)
     }
 
     @Test func presetImport() async throws {
@@ -1469,6 +1659,159 @@ final class LibraryStoreTests {
         try require(completed.status == .completed && completed.failureMessage?.contains("LUT 不可用") == true,
                     "导出完成后应保留入队快照的警告（\(completed.status.rawValue)，\(completed.failureMessage ?? "")）")
         try require((try? Data(contentsOf: completed.destinationURL)) == (try? Data(contentsOf: completed.asset.url)), "缺失 LUT 时仍应导出图像")
+    }
+
+    private func batchDraft(existing: Bool = false) async throws -> (LibraryStore, FilmStripSplitDraft) {
+        let sources = try ["A", "B"].map {
+            FilmAsset(url: try writeSampleNegative(to: root.appendingPathComponent("\($0).png")))
+        }
+        let children = existing ? sources.map {
+            FilmAsset(url: $0.url, rating: 5, sourceCrop: .init(x: 0, y: 0, width: 0.3, height: 1),
+                      sourceAssetID: $0.id, sourceFrameIndex: 1)
+        } : []
+        let store = try await openLibrary(at: root, assets: sources + children)
+        await store.selectAsset(sources[1].id)
+        await store.selectAsset(sources[0].id, mode: .toggle)
+        if existing { (store.platform as? TestPlatform)?.answers = [""] }
+        store.beginFilmStripSplit()
+        try await waitUntil("批量分析") { !store.isAnalyzingFilmStrip }
+        let draft = try #require(store.filmStripSplitDraft)
+        try #require(draft.sourceAssetID == sources[0].id && draft.targetCount == 2)
+        return (store, draft)
+    }
+
+    @Test func automaticBatchUsesIndependentFramesAndOneUndo() async throws {
+        let (store, original) = try await batchDraft()
+        let undo = StudioUndoHistory()
+        store.undoManager = undo
+        let before = store.rolls
+        var draft = original
+        let second = try #require(draft.targetSourceAssetIDs.first { $0 != draft.sourceAssetID })
+        draft.targetSourceAssetIDs = [second, draft.sourceAssetID, second]
+        let state = FilmStripSplitState(draft: draft)
+        state.setBatchMode(.automaticPerStrip, draft: draft)
+        let vertical = FilmStripLayout.equalFrames(axis: .vertical, count: 6)
+        var analyzed: [UUID] = []
+        TestEngine.$stripAnalysis.withValue({ asset in
+            analyzed.append(asset.id)
+            return .init(axis: .vertical, frames: vertical.reversed(), confidence: 0.9)
+        }) {
+            state.commit(draft, in: store)
+        }
+        #expect(store.isAnalyzingFilmStrip && store.filmStripSplitDraft == nil)
+        #expect(!store.canSplitSelectedFilmStrip)
+        store.beginFilmStripSplit()
+        try await waitUntil("逐条识别") { !store.isAnalyzingFilmStrip }
+        #expect(analyzed == [second])
+        #expect(store.selectedAssets.count == 10 && store.selectedAsset?.sourceAssetID == second)
+        let children = store.allAssets.filter(\.isVirtualFrame)
+        #expect(children.filter { $0.sourceAssetID == draft.sourceAssetID }.count == 4)
+        let tail = children.filter { $0.sourceAssetID == second }
+        #expect(tail.compactMap(\.sourceCrop) == vertical.map(\.crop))
+        #expect(tail.compactMap(\.sourceFrameIndex) == Array(1...6))
+        #expect(store.selectedAssetIDs == Set(children.map(\.id)))
+        #expect(store.flushPendingSave())
+        #expect(try savedAssets(in: root).filter(\.isVirtualFrame).count == 10)
+        try await waitUntil("逐条识别结果") { store.statusNotice.parts.last?.key == "studio.batchAutoDone" }
+        #expect(store.statusNotice.parts.last?.arguments == ["2", "10"])
+        undo.undo()
+        #expect(!undo.canUndo && undo.canRedo)
+        #expect(store.rolls == before && store.selectedAssetIDs == Set(original.targetSourceAssetIDs))
+    }
+
+    @Test func automaticBatchPreservesUnreadableStripAndItsEdits() async throws {
+        let (store, draft) = try await batchDraft(existing: true)
+        let undo = StudioUndoHistory()
+        store.undoManager = undo
+        let before = store.rolls
+        let failed = try #require(draft.targetSourceAssetIDs.first { $0 != draft.sourceAssetID })
+        let kept = store.allAssets.filter { $0.id == failed || $0.sourceAssetID == failed }
+        #expect(kept.count == 2)
+        TestEngine.$stripAnalysis.withValue({ throw ImagePipelineError.unsupportedImage($0.url) }) {
+            store.commitAutomaticBatchFilmStrips(from: draft)
+        }
+        try await waitUntil("部分成功") { !store.isAnalyzingFilmStrip }
+        #expect(store.allAssets.filter { $0.id == failed || $0.sourceAssetID == failed } == kept)
+        #expect(store.allAssets.filter { $0.sourceAssetID == draft.sourceAssetID }.count == 4)
+        #expect(store.selectedAssets.count == 4 && store.selectedAssets.allSatisfy { $0.sourceAssetID == draft.sourceAssetID })
+        #expect(store.alert?.parts.first?.key == "studio.batchAutoPartial")
+        #expect(store.alert?.parts.first?.arguments == ["1", "2", "4", "1"])
+        undo.undo()
+        #expect(!undo.canUndo && store.rolls == before)
+    }
+
+    @Test(arguments: [false, true])
+    func automaticBatchWithUnusablePrimary(secondSucceeds: Bool) async throws {
+        let (store, original) = try await batchDraft()
+        let undo = StudioUndoHistory()
+        store.undoManager = undo
+        let before = store.rolls
+        var draft = original
+        draft.automaticSegmentation.frames = []
+        let state = FilmStripSplitState(draft: draft)
+        state.setBatchMode(.automaticPerStrip, draft: draft)
+        #expect(state.frames.isEmpty && state.canCommit)
+        TestEngine.$stripAnalysis.withValue({ _ in
+            let frames = secondSucceeds ? FilmStripLayout.equalFrames(axis: .horizontal, count: 6) : []
+            return .init(axis: .horizontal, frames: frames, confidence: 0.8)
+        }) {
+            state.commit(draft, in: store)
+        }
+        try await waitUntil("首张识别失败") { !store.isAnalyzingFilmStrip }
+        if secondSucceeds {
+            #expect(store.selectedAssets.count == 6 && undo.canUndo)
+            #expect(store.selectedAssets.allSatisfy { $0.sourceAssetID != draft.sourceAssetID })
+            #expect(store.alert?.parts.first?.key == "studio.batchAutoPartial")
+        } else {
+            #expect(store.rolls == before && !undo.canUndo)
+            #expect(store.alert?.parts.first?.key == "studio.batchAutoFailed")
+            #expect(store.statusNotice == store.alert)
+        }
+    }
+
+    @Test func automaticBatchRejectsStaleDetectionAfterRelink() async throws {
+        let (store, draft) = try await batchDraft()
+        let replacement = try writeSampleNegative(to: root.appendingPathComponent("replacement.png"))
+        TestEngine.$stripAnalysis.withValue({ asset in
+            let index = try #require(store.rolls[0].assets.firstIndex { $0.id == asset.id })
+            store.rolls[0].assets[index].url = replacement
+            return draft.automaticSegmentation
+        }) {
+            store.commitAutomaticBatchFilmStrips(from: draft)
+        }
+        try await waitUntil("重定位后跳过旧画格") { !store.isAnalyzingFilmStrip }
+        #expect(store.selectedAssets.count == 4)
+        #expect(store.selectedAssets.allSatisfy { $0.sourceAssetID == draft.sourceAssetID })
+        #expect(store.alert?.parts.first?.key == "studio.batchAutoPartial")
+    }
+
+    @Test func automaticBatchModeReturnsToSharedLayoutOnEdit() async throws {
+        let (store, draft) = try await batchDraft()
+        let state = FilmStripSplitState(draft: draft)
+        let template = try #require(store.builtInFilmStripTemplates.first)
+        #expect(state.batchMode == .sharedLayout && state.commitTitle(for: draft) == "创建 8 个画格")
+        state.apply(template, to: draft)
+        state.setBatchMode(.automaticPerStrip, draft: draft)
+        #expect(state.frames == draft.automaticSegmentation.frames && state.activeTemplateID == nil)
+        #expect(state.commitTitle(for: draft) == "逐条自动分割 2 张")
+        state.moveSelectedEdge(.left, to: 0.05)
+        #expect(state.batchMode == .sharedLayout && state.mode == .manual)
+        state.setBatchMode(.automaticPerStrip, draft: draft)
+        state.apply(template, to: draft)
+        #expect(state.batchMode == .sharedLayout && state.activeTemplateID == template.id)
+        state.setBatchMode(.automaticPerStrip, draft: draft)
+        state.setAxis(.vertical)
+        #expect(state.batchMode == .sharedLayout)
+        state.setBatchMode(.automaticPerStrip, draft: draft)
+        state.setFrameCount(5)
+        #expect(state.batchMode == .sharedLayout)
+        state.setBatchMode(.automaticPerStrip, draft: draft)
+        state.setEqualLayoutParameter(\.gap, to: 0.02)
+        #expect(state.batchMode == .sharedLayout)
+        var single = draft
+        single.targetSourceAssetIDs = [draft.sourceAssetID]
+        state.setBatchMode(.automaticPerStrip, draft: single)
+        #expect(state.batchMode == .sharedLayout)
     }
 
     @Test func splitSelection() async throws {
@@ -3765,6 +4108,10 @@ final class LibraryStoreTests {
                         "侧文件损坏不应锁定图库或丢弃可用 LUT")
             // Restoring permission must not make the next edit overwrite the only copy.
             platform.rejectsRecoveryCopies = false
+            let layout = folder.appendingPathComponent("portable.jnltemplate.json")
+            store.exportFilmStripTemplate(FilmStripTemplateCatalog.builtIn[0], to: layout)
+            store.importFilmStripTemplates(from: [layout])
+            #expect(store.customFilmStripTemplates.count == (partial ? 1 : 0))
             store.importDevelopmentPresets(from: [input])
             try store.saveFilmStripTemplate(
                 named: "诊断模板", axis: .horizontal, frames: FilmStripLayout.equalFrames(axis: .horizontal, count: 3)

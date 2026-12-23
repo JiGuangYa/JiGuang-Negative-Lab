@@ -200,7 +200,7 @@ struct OutputPlan: Sendable {
     let shiftX, shiftY: Double
     let recipe: ExportRecipe?
 
-    init(_ g: Geometry, _ output: RenderTarget) throws {
+    init(_ g: Geometry, _ output: RenderTarget, captionLines: Int = 0) throws {
         let longest = Double(max(g.width, g.height))
         let size = RenderSize(width: g.width, height: g.height)
         var region: RenderRect?
@@ -218,7 +218,12 @@ struct OutputPlan: Sendable {
             }
         case .export(let settings):
             export = settings.normalized
-            target = Double(export?.maxLongEdge ?? Int(longest))
+            if let export, export.frame != nil {
+                target = longest * export.downscaleFactor(
+                    width: Double(g.width), height: Double(g.height), captionLines: captionLines)
+            } else {
+                target = Double(export?.maxLongEdge ?? Int(longest))
+            }
         case .preview(let edge), .thumbnail(let edge):
             target = Double(edge)
             ox = g.originX

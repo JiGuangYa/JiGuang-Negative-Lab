@@ -206,12 +206,34 @@ package extension LibraryStore {
         saveExportQueue()
     }
 
+    /// What a tap on the notice of a finished export does.
+    var exportNotice: ExportNotice? {
+        switch statusNotice.parts.first?.key {
+        case "studio.done": lastExportedFile == nil ? nil : .reveal
+        case "studio.failed": .queue
+        default: nil
+        }
+    }
+
+    /// Goes where the hand wants to go after an export: to the files, or to
+    /// the reasons of the ones that failed.
+    func followExportNotice() {
+        switch exportNotice {
+        case .reveal: if let file = lastExportedFile { revealExport(file) }
+        case .queue: isShowingExportQueue = true
+        case nil: break
+        }
+    }
+
     func revealExportJob(_ id: UUID) {
-        guard let job = exportJobs.first(where: { $0.id == id }) else { return }
-        if FileManager.default.fileExists(atPath: job.destinationURL.path) {
-            platform.reveal(job.destinationURL)
+        if let job = exportJobs.first(where: { $0.id == id }) { revealExport(job.destinationURL) }
+    }
+
+    private func revealExport(_ file: URL) {
+        if FileManager.default.fileExists(atPath: file.path) {
+            platform.reveal(file)
         } else {
-            platform.open(job.destinationURL.deletingLastPathComponent())
+            platform.open(file.deletingLastPathComponent())
         }
     }
 
@@ -251,6 +273,8 @@ package extension LibraryStore {
 
     private func runExportQueue() async {
         var analysedRolls = Set<UUID>()
+        // Count what this run did, not what earlier ones left in the list.
+        let earlier = Set(exportJobs.filter { $0.status.isFinished }.map(\.id))
         while canWriteExportQueue, let queuedIndex = exportJobs.firstIndex(where: { $0.status == .queued }) {
             var index = queuedIndex
             adoptRelinkedSource(forJobAt: index)
@@ -317,6 +341,7 @@ package extension LibraryStore {
                     guard persistRunningJob(at: current) else { return }
                 }
                 exportJobs[current].status = .completed
+                lastExportedFile = exportJobs[current].destinationURL
                 // Starts with what was known before rendering (a missing LUT).
                 var warnings = [job.failureMessage].compactMap { $0 }
                 if !metadataWritten {
@@ -347,8 +372,8 @@ package extension LibraryStore {
             if Task.isCancelled { break }
         }
 
-        let completed = exportJobs.filter { $0.status == .completed }.count
-        let failed = exportJobs.filter { $0.status == .failed }.count
+        let completed = exportJobs.filter { $0.status == .completed && !earlier.contains($0.id) }.count
+        let failed = exportJobs.filter { $0.status == .failed && !earlier.contains($0.id) }.count
         exportQueueTask = nil
         if let lock = libraryWriter.lockNotice {
             statusNotice = lock
@@ -552,7 +577,9 @@ package extension LibraryStore {
             "stock": roll?.filmStock ?? "",
             "seq": String(format: "%03d", sequence),
             "date": Self.exportDateFormatter.string(from: date),
-            "rating": String(asset.rating)
+            "rating": String(asset.rating),
+            "camera": roll?.filmCamera ?? "",
+            "iso": roll?.ratedISO.map { "ISO\($0)" } ?? ""
         ]
     }
 
@@ -581,14 +608,47 @@ package extension LibraryStore {
             + recipe.filenameSuffix + "." + recipe.fileExtension
     }
 
-    fileprivate func exportMetadata(for asset: FilmAsset) -> ExportMetadata {
+    /// Where a photo sits on its roll. Versions of a photo share its number.
+    func frameNumber(of asset: FilmAsset) -> Int? {
+        guard let place = location(of: asset.id) else { return nil }
+        var seen = Set<UUID>()
+        for other in rolls[place.roll].assets where other.trashedAt == nil {
+            seen.insert(other.familyID)
+            if other.familyID == asset.familyID { return seen.count }
+        }
+        return nil
+    }
+
+    /// Caption fields the recipe asks for that some photo in the draft
+    /// cannot fill, so the sheet can say where to add them.
+    var missingCaptionFields: [FrameCaptionField] {
+        guard let frame = exportRecipe.frame?.normalized else { return [] }
+        let details = exportDraftAssets.map { exportMetadata(for: $0) }
+        return frame.caption.filter { field in
+            details.contains { metadata in
+                switch field {
+                case .stock: metadata.filmStock?.isEmpty != false
+                case .camera: metadata.filmCamera?.isEmpty != false
+                case .lens: metadata.filmLens?.isEmpty != false
+                case .number: false
+                }
+            }
+        }
+    }
+
+    func exportMetadata(for asset: FilmAsset) -> ExportMetadata {
         let roll = location(of: asset.id).map { rolls[$0.roll] }
         return ExportMetadata(
             title: asset.filenameStem,
             rating: asset.rating,
             colorLabel: asset.colorLabel,
             filmStock: roll?.filmStock,
-            rollName: roll?.name
+            rollName: roll?.name,
+            filmCamera: roll?.filmCamera,
+            filmLens: roll?.filmLens,
+            ratedISO: roll?.ratedISO,
+            rollNotes: roll?.rollNotes,
+            frameNumber: frameNumber(of: asset)
         )
     }
 }

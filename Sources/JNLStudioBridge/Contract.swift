@@ -54,8 +54,14 @@ struct Progress: Codable {
     let batch: BatchOperationState?
 }
 
+enum NoticeAction: String, Codable {
+    case reveal, queue
+}
+
 struct Notice: Codable {
     let message: [StudioPhrase]
+    /// Offered inside the notice of a finished export.
+    let action: NoticeAction?
 }
 
 struct Answer: Codable {
@@ -91,6 +97,17 @@ package struct PixelRequest: Codable, Sendable {
     package let region: NormalizedRect?
     package let editing: String?
     package let draft: Bool?
+    /// One side of a comparison, as a finished picture: "current" for the
+    /// photo itself, or "original", "snapshot:<id>", "preset:<id>" or
+    /// "photo:<id>" for what it is compared with.
+    package let reference: String?
+    /// The finished picture on this gallery sheet, for the export settings.
+    package let frame: ExportFrame?
+    /// A page of the contact sheet being prepared. The asset is ignored.
+    package let contactSheet: ContactSheetRecipe?
+    package let page: Int?
+    /// A picture of the recipe panel, instead of the photo itself.
+    package let recipe: RecipePicture?
 }
 
 enum Appearance: String, Codable {
@@ -103,11 +120,24 @@ struct Preferences: Codable {
     var previewQuality: PreviewQuality
     var showsFilmstrip: Bool
     var showHistogram: Bool
+    var showClipping: Bool?
     var brush: Double?
     var sensitivity: Double?
+    var layout: WorkspaceLayout?
+}
+
+/// How the window was left: which panes show and how wide they are.
+struct WorkspaceLayout: Codable {
+    let sidebar: Bool
+    let inspector: Bool
+    let sidebarWidth: Double
+    let contactWidth: Double
+    let inspectorWidth: Double
+    let thumbnail: Double
 }
 
 struct PreferencePatch: Codable {
+    let layout: WorkspaceLayout?
     let appearance: Appearance?
     let autoAdvance: Bool?
     let previewQuality: PreviewQuality?
@@ -115,6 +145,7 @@ struct PreferencePatch: Codable {
     let showHistogram: Bool?
     let brush: Double?
     let sensitivity: Double?
+    let showClipping: Bool?
 }
 
 enum Maximum: String, Codable {
@@ -194,6 +225,65 @@ struct JobSummary: Codable {
     }
 }
 
+struct ContactSheetState: Codable {
+    let count: Int
+    let title: String
+    let revision: Int
+    let printed: Int?
+    let files: [String]
+}
+
+struct RecipeValue: Codable {
+    let title: [StudioPhrase]
+    let value: [StudioPhrase]
+}
+
+struct ConsistencyState: Codable {
+    let rollID: UUID
+    let report: RollConsistencyReport
+    /// The result in a sentence, followed by what may have caused it.
+    let notes: [[StudioPhrase]]
+    /// Frames still to be measured.
+    let pending: Int
+    /// The frame of the previewed photo.
+    let current: UUID?
+}
+
+struct LightboxState: Codable {
+    let isPlaying: Bool
+    let showsOriginal: Bool
+    /// The photo on screen, counted from one, and how many there are.
+    let position: Int
+    let count: Int
+    /// Roll, film and camera of the photo.
+    let details: [String]
+    let mark: LightboxMark?
+}
+
+struct RecipeState: Codable {
+    let mode: RecipeMode
+    let revision: Int
+    /// The photo on the card, or the one the recipe is tried on.
+    let assetID: UUID?
+    let name: String
+    let note: String
+    /// The film of the photo's roll.
+    let rollStock: String
+    let includesFilmStock: Bool
+    /// The film the recipe was made for.
+    let filmStock: String
+    let values: [RecipeValue]
+    let link: String?
+    let isRead: Bool
+    let failure: [StudioPhrase]?
+    let isBusy: Bool
+    let lacksColorLook: Bool
+    let isForAnotherFilm: Bool
+    let canApply: Bool
+    let file: String?
+    let preset: String?
+}
+
 struct StudioState: Codable {
     let bridgeVersion: Int
     let revision: Int
@@ -235,6 +325,12 @@ struct StudioState: Codable {
     let exportRecipe: ExportRecipe
     let exportDestinationFolder: String
     let exportJobs: [JobSummary]
+    let contactSheet: ContactSheetState?
+    let contactSheetRecipe: ContactSheetRecipe
+    let recipe: RecipeState?
+    let consistency: ConsistencyState?
+    let lightbox: LightboxState?
+    let lightboxSettings: LightboxSettings
     let queuePaused: Bool
     let batch: BatchOperationState?
     let libraryFolderURL: URL
@@ -267,12 +363,13 @@ struct StateDelta: Codable {
 }
 
 enum CommandName: String, Codable {
-    case photo, crop, resetGeometry, prepareExport, cancelExport
+    case photo, crop, cropDrag, resetGeometry, prepareExport, cancelExport
     case select, browse, mark, adjust, aperture, convert, reanalyze, reset, undo, redo
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
-    case export, queue, recover, analyzeStrip, editStrip
+    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox
+    case explain
 }
 
 struct CommandHeader: Codable {
@@ -296,19 +393,106 @@ struct PhotoCommand: Codable {
     let action: String
 }
 
+enum CropAction: String, Codable {
+    case open, ratio, orientation, nudge, cancel
+}
+
 struct CropCommand: Codable {
     let id: UUID
-    /// Omit the preset to toggle orientation.
+    let action: CropAction
     let aspect: CropAspectPreset?
+    /// Arrow-key steps.
+    let dx: Int?
+    let dy: Int?
+}
+
+enum CropGrip: String, Codable {
+    case topLeft, top, topRight, right, bottomRight, bottom, bottomLeft, left
+    case move, straighten
+}
+
+/// CSS pixels from the top-left corner of the picture.
+struct CanvasPoint: Codable {
+    let x: Double
+    let y: Double
+}
+
+struct CropDragCommand: Codable {
+    let id: UUID
+    let group: UUID
+    let grip: CropGrip
+    let start: CanvasPoint
+    let point: CanvasPoint
+    let width: Double
+    let height: Double
+    let keepsShape: Bool
+    let fromCenter: Bool
 }
 
 struct PrepareExportCommand: Codable {
     let rollID: UUID?
 }
 
+enum ContactSheetAction: String, Codable {
+    case open, print, cancel, reveal, close
+}
+
+struct ContactSheetCommand: Codable {
+    let action: ContactSheetAction
+    let rollID: UUID?
+    let recipe: ContactSheetRecipe?
+}
+
+enum RecipeAction: String, Codable {
+    case share, open, edit, read, choose, copied, save, reveal, apply, preset, close
+}
+
+struct RecipeCommand: Codable {
+    let action: RecipeAction
+    let name: String?
+    let note: String?
+    let includesFilmStock: Bool?
+    /// A pasted link, for `read`.
+    let text: String?
+}
+
+enum ConsistencyAction: String, Codable {
+    case open, close, select, outliers
+}
+
+struct ConsistencyCommand: Codable {
+    let action: ConsistencyAction
+    let rollID: UUID?
+    /// The frame to `select`.
+    let id: UUID?
+    /// One kind of `outliers`. All of them without it.
+    let issue: RollConsistencyIssue?
+}
+
+enum LightboxAction: String, Codable {
+    case open, close, previous, next, first, last, play, pause, compare, settings
+}
+
+struct LightboxCommand: Codable {
+    let action: LightboxAction
+    let settings: LightboxSettings?
+}
+
+enum RowStep: String, Codable {
+    case up, down
+}
+
 struct SelectCommand: Codable {
     let id: UUID?
     let mode: Selection?
+    /// The photo above or below, with this many photos per row.
+    let row: RowStep?
+    let columns: Int?
+}
+
+/// A key was pressed whose command is not available.
+struct ExplainCommand: Codable {
+    let action: String
 }
 
 struct BrowseValues: Codable {
@@ -400,6 +584,15 @@ enum RollAction: String, Codable {
     case rename, remove, relink, camera, ignore, stock, flat, disable, enable, clear
 }
 
+struct RollArchiveCommand: Codable {
+    let rollID: UUID
+    let field: RollArchiveField?
+    let filmCamera: String?
+    let filmLens: String?
+    let ratedISO: Int?
+    let rollNotes: String?
+}
+
 struct RollCommand: Codable {
     let id: UUID
     let action: RollAction
@@ -410,8 +603,10 @@ struct StripLayout: Codable {
     let axis: FilmStripAxis
     let frames: [FilmStripFrame]
     let templateID: UUID?
+    let recommendedTemplateID: UUID?
     let orientationWarning: Bool
     let automatic: Bool
+    let batchPerStrip: Bool
     let count: Int
     let leading: Double
     let trailing: Double
@@ -426,6 +621,7 @@ struct EditStripCommand: Codable {
     let revision: Int
     let templateID: UUID?
     let automatic: Bool?
+    let batchPerStrip: Bool?
     let axis: FilmStripAxis?
     let count: Int?
     let leading: Double?
@@ -465,7 +661,7 @@ struct ExportCommand: Codable {
 }
 
 enum QueueAction: String, Codable {
-    case cancel, retry, clear, resume
+    case cancel, retry, clear, resume, follow
 }
 
 struct QueueCommand: Codable {

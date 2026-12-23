@@ -65,6 +65,7 @@ struct JNLStoreDiagnostics {
         if CommandLine.arguments.contains("--detail-regions") { return }
         try await checkExportMemory(root: root)
         try await checkTIFFMetadata(root: root, source: images[0])
+        try await checkRollArchive(root: root)
         configureEnvironment(root: root, library: library)
         try await checkLostWriter(root: root, image: images[0], moveFolder: false)
         try await checkLostWriter(root: root, image: images[0], moveFolder: true)
@@ -807,6 +808,7 @@ struct JNLStoreDiagnostics {
         try require(damagedCopies.count == 1, "覆盖前应另存原 LUT 目录")
         print("✓ 损坏的 LUT 被跳过并提示，其余 LUT 可用，原目录另存")
 
+        try await checkTemplateImport(root: root)
         try await checkPresetImport(root: root)
         try await checkPresetImportRollback(root: root)
         try await checkSideFileRetries(root: root)
@@ -814,6 +816,7 @@ struct JNLStoreDiagnostics {
         try await checkUnavailableLook(root: root)
         try await checkLookExportWarning(root: root)
         try await checkSplitSelection(root: root)
+        try await checkAutomaticBatchSplit(root: root)
         try await checkSplitSelectAll(root: root)
         try await checkMixedHealSpots(root: root)
         try await checkQueuedHeal(root: root)
@@ -1354,6 +1357,32 @@ struct JNLStoreDiagnostics {
     }
 
     @MainActor
+    private static func checkTemplateImport(root: URL) async throws {
+        let folder = root.appendingPathComponent("strip-import")
+        let input = try writeSampleNegative(to: root.appendingPathComponent("strip-import.png"))
+        let store = try await openLibrary(at: folder, assets: [FilmAsset(url: input)])
+        let builtIn = store.builtInFilmStripTemplates[0]
+        let first = folder.appendingPathComponent("built-in.jnltemplate.json")
+        let second = folder.appendingPathComponent("rig.jnltemplate.json")
+        let catalog = folder.appendingPathComponent("templates.json")
+        store.exportFilmStripTemplate(builtIn, to: first)
+        let custom = FilmStripTemplate(name: "机位", axis: builtIn.axis, frames: builtIn.frames, rawCoordinates: .sensor)
+        store.exportFilmStripTemplate(custom, to: second)
+        store.importFilmStripTemplates(from: [first, second])
+        let bytes = try Data(contentsOf: catalog)
+        let saved = try JSONDecoder().decode(FilmStripTemplateDocument.self, from: bytes).templates
+        try require(saved.count == 2 && saved == store.customFilmStripTemplates
+            && saved.allSatisfy { !$0.isBuiltIn && $0.id != builtIn.id && $0.name != builtIn.name }
+            && saved.contains { $0.name == custom.name && $0.rawCoordinates == .sensor && $0.frames == custom.frames },
+            "导入模板未保留机位坐标或覆盖了内置模板")
+        try Data("invalid".utf8).write(to: second)
+        store.importFilmStripTemplates(from: [first, second])
+        let after = try Data(contentsOf: catalog)
+        try require(bytes == after && saved == store.customFilmStripTemplates
+            && store.showingError?.contains(second.lastPathComponent) == true, "模板批量导入失败后未完整回滚")
+    }
+
+    @MainActor
     private static func checkPresetImport(root: URL) async throws {
         let input = try writeSampleNegative(to: root.appendingPathComponent("look.png"))
         let look = try sampleLook()
@@ -1474,6 +1503,11 @@ struct JNLStoreDiagnostics {
         reader.deleteColorLook(look)
         reader.deleteDevelopmentPreset(preset)
         reader.importDevelopmentPresets(from: [input])
+        let layout = folder.appendingPathComponent("portable.jnltemplate.json")
+        reader.exportFilmStripTemplate(FilmStripTemplateCatalog.builtIn[0], to: layout)
+        try require(manager.fileExists(atPath: layout.path), "只读图库应能导出内置模板")
+        reader.importFilmStripTemplates(from: [layout])
+        try require(reader.customFilmStripTemplates.isEmpty && reader.showingError != nil, "只读图库不可导入分帧模板")
         try reader.saveFilmStripTemplate(
             named: "只读", axis: .horizontal, frames: FilmStripLayout.equalFrames(axis: .horizontal, count: 3)
         )
@@ -2293,6 +2327,7 @@ struct JNLStoreDiagnostics {
         edited.adjustments.localAdjustments = [RadialLocalAdjustment(tone: LocalToneAdjustment(exposure: 1))]
         edited.adjustments.colorGrading = ThreeWayColorGrading(shadows: TonalColorAdjustment(hueDegrees: 90, amount: 0.5))
         edited.adjustments.skinProtection = 0.6
+        edited.adjustments.monochrome = MonochromeSettings(filter: .red, toning: .sepia)
         edited.adjustments.healSpots = [HealSpot(points: [.center])]
         var neutral = FilmAsset(url: image, isConverted: true)
         neutral.adjustments.preserveSprockets = false
@@ -2306,7 +2341,7 @@ struct JNLStoreDiagnostics {
             ("jnlNeutralWhiteBalance", "白平衡"), ("jnlThreeWayGrade", "调色"),
             ("jnlNegative", "显影"), ("jnlFilmEdge", "片边"), ("jnlLocalTone", "局部调整"),
             ("jnlSkinProtection", "肤色保护"), ("jnlFlatField", "平场"), ("jnlHealBackground", "除尘背景"),
-            ("jnlHealReplace", "除尘合成")
+            ("jnlHealReplace", "除尘合成"), ("jnlMonochrome", "黑白"), ("jnlPrintToning", "暗房调色")
         ]
         for (name, label) in cases {
             var edited = edited
@@ -2456,6 +2491,31 @@ struct JNLStoreDiagnostics {
         try require(store.statusMessage.contains("已清除") && store.libraryFilter.developmentState == .converted,
                     "应提示已清除不匹配的筛选并保留匹配项")
         print("✓ 含扩展名的搜索和评分筛选下分帧，可见画格与操作对象一致")
+    }
+
+    @MainActor
+    private static func checkAutomaticBatchSplit(root: URL) async throws {
+        let counts = [4, 6]
+        let sources = try counts.map { count in
+            FilmAsset(url: try writeSampleNegative(
+                to: root.appendingPathComponent("strip-\(count).png"), width: count * 160, height: 112, strip: true
+            ))
+        }
+        let store = try await openLibrary(at: root.appendingPathComponent("split-auto"), assets: sources)
+        await store.selectAsset(sources[0].id)
+        store.selectAllVisible()
+        store.beginFilmStripSplit()
+        try await waitUntil("长条识别预览") { !store.isAnalyzingFilmStrip }
+        let draft = try requireValue(store.filmStripSplitDraft, "没有批量分帧预览")
+        let state = FilmStripSplitState(draft: draft)
+        state.setBatchMode(.automaticPerStrip, draft: draft)
+        try require(state.frames.count == counts[0], "首张长条应识别 4 格")
+        state.commit(draft, in: store)
+        try await waitUntil("逐条识别长条") { !store.isAnalyzingFilmStrip }
+        let actual = sources.map { source in store.selectedAssets.filter { $0.sourceAssetID == source.id }.count }
+        try require(actual == counts && store.selectedAssets.count == 10, "逐条自动识别应创建 4 和 6 格，实际为 \(actual)")
+        try require(store.flushPendingSave(), "逐条自动识别未保存")
+        print("✓ 逐条自动识别不同长度的长条，分别创建 4 和 6 个画格")
     }
 
     @MainActor
@@ -4111,6 +4171,47 @@ struct JNLStoreDiagnostics {
     }
 
     @MainActor
+    private static func checkRollArchive(root: URL) async throws {
+        let store = try await exportStore(in: root.appendingPathComponent("roll-archive"))
+        let id = try requireValue(store.selectedRollID, "缺少档案胶卷")
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store.undoManager = undo
+        let notes = "夜景 \"A\"\n桥下 <河边> & 灯光"
+        step(undo) {
+            store.updateRollArchive(for: id, filmCamera: " Leica M6 ", filmLens: "Summicron 35mm f/2",
+                                    ratedISO: 400, rollNotes: notes)
+        }
+        try require(store.selectedRoll?.filmCamera == "Leica M6", "未记录胶片机身")
+        undo.undo()
+        try require(store.selectedRoll?.filmCamera == nil && store.selectedRoll?.ratedISO == nil, "未撤销胶卷档案")
+        undo.redo()
+        try require(store.selectedRoll?.rollNotes == notes, "未重做卷备注")
+        for recipe in [ExportRecipe.standardJPEG, .archivalTIFF] {
+            store.exportRecipe = recipe
+            store.exportRecipe.filenameTemplate = "{camera}-{iso}"
+            store.exportSelection()
+            store.enqueueExportDraft()
+            try await waitUntil("胶卷档案导出") { store.exportJobs.last?.status.isFinished == true }
+            let job = try requireValue(store.exportJobs.last, "缺少胶卷档案导出任务")
+            try require(job.filename.hasPrefix("Leica M6-ISO400"), "档案命名模板未生效")
+            guard job.status == .completed,
+                  let source = CGImageSourceCreateWithURL(job.destinationURL as CFURL, nil),
+                  let xmp = CGImageSourceCopyMetadataAtIndex(source, 0, nil),
+                  let data = CGImageMetadataCreateXMPData(xmp, nil) else {
+                throw StoreDiagnosticFailure.failed("无法读取胶卷档案 XMP")
+            }
+            let description = CGImageMetadataCopyStringValueWithPath(xmp, nil, "dc:description" as CFString) as String?
+            try require(description == "Leica M6 · Summicron 35mm f/2 · ISO 400 · 导出 · " + notes, "XMP 档案摘要或转义错误")
+            let xml = String(decoding: data as Data, as: UTF8.self)
+            for keyword in ["Leica M6", "Summicron 35mm f/2", "ISO 400"] {
+                try require(xml.contains("<rdf:li>\(keyword)</rdf:li>"), "XMP 缺少关键词 \(keyword)")
+            }
+        }
+        print("✓ 胶卷档案编辑、撤销、重做、命名模板和 JPEG / TIFF 的 XMP 关键词与多行备注")
+    }
+
+    @MainActor
     private static func runningExport(_ store: LibraryStore) async throws -> ExportJob {
         for _ in 0..<100_000 {
             if let job = store.activeExportJob { return job }
@@ -4678,12 +4779,12 @@ struct JNLStoreDiagnostics {
 
     /// A small orange-masked synthetic negative with a darker image area.
     private static func writeSampleNegative(
-        to url: URL, width: Int = 96, height: Int = 64, shadeOffset: Int = 0
+        to url: URL, width: Int = 96, height: Int = 64, shadeOffset: Int = 0, strip: Bool = false
     ) throws -> URL {
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
         for y in 0..<height {
             for x in 0..<width {
-                let inFrame = x > 8 && x < width - 8 && y > 6 && y < height - 6
+                let inFrame = strip ? (16..<144).contains(x % 160) : x > 8 && x < width - 8 && y > 6 && y < height - 6
                 let shade = inFrame ? UInt8(90 + shadeOffset + (x * 2 + y) % 80) : 230
                 let index = (y * width + x) * 4
                 pixels[index] = shade

@@ -16,6 +16,7 @@ struct AdjustmentPatch: Codable {
     let preserveSprockets: Bool?
     let borderTone: BorderTone?
     let colorGrading: ThreeWayColorGrading?
+    let monochrome: MonochromeSettings?
     let neutralWhiteBalance: NeutralWhiteBalance?
     let localAdjustments: [RadialLocalAdjustment]?
     let skinProtection: Double?
@@ -28,6 +29,62 @@ struct AdjustmentPatch: Codable {
 }
 
 extension StudioBridge {
+    /// Crop commands act in the order they were made although some wait for
+    /// the photo first: Escape right after a ratio gives that ratio up, and a
+    /// drag right after it has that ratio. A drag alone never waits.
+    func inCropTurn(waitingForPhoto: Bool, _ body: @escaping @MainActor () throws -> Void) async throws {
+        guard waitingForPhoto || cropTurn != nil else { return try body() }
+        let earlier = cropTurn?.task, ticket = UUID()
+        let turn = Task {
+            _ = await earlier?.result
+            if waitingForPhoto { await store.awaitPreview() }
+            defer { if cropTurn?.ticket == ticket { cropTurn = nil } }
+            try body()
+        }
+        cropTurn = (ticket, turn)
+        try await turn.value
+    }
+
+    func editCrop(_ command: CropCommand) throws {
+        let s = store
+        guard command.id == s.selectedAssetID, s.canEditCrop, !s.isBatchRunning else { throw StudioError.invalid }
+        // Opening the tool is where Escape goes back to, even when the engine
+        // still has the previous crop open.
+        if command.action == .open || ![.cancel, .ratio].contains(command.action) && s.spatialEditingMode != .crop {
+            s.beginCropEditing()
+        }
+        switch command.action {
+        case .open: break
+        case .ratio: if let aspect = command.aspect { s.setCropAspect(aspect) }
+        case .orientation: s.toggleCropOrientation()
+        case .nudge: s.nudgeCrop(dx: command.dx ?? 0, dy: command.dy ?? 0)
+        case .cancel: s.cancelCropEditing()
+        }
+    }
+
+    /// The web sends where the pointer went; the shared crop decides what that
+    /// does to the frame, so both platforms feel the same.
+    func dragCrop(_ command: CropDragCommand) throws {
+        let s = store
+        guard s.selectedAssetID == command.id, s.canEditCrop, !s.isBatchRunning, command.width > 0, command.height > 0
+        else { throw StudioError.invalid }
+        if s.spatialEditingMode != .crop { s.beginCropEditing() }
+        if cropDrag?.group != command.group {
+            let target: CropDragTarget = switch command.grip {
+            case .move: .move
+            case .straighten: .straighten
+            default: .handle(CropHandle(rawValue: command.grip.rawValue)!)
+            }
+            cropDrag = (command.group, s.cropDrag(target, from: .init(x: command.start.x, y: command.start.y)))
+        }
+        guard let drag = cropDrag?.drag else { return }
+        s.withBridgeGesture(command.group.uuidString) {
+            s.dragCrop(drag, to: .init(x: command.point.x, y: command.point.y),
+                       canvas: .init(width: command.width, height: command.height),
+                       keepsShape: command.keepsShape, fromCenter: command.fromCenter)
+        }
+    }
+
     func heal(_ command: HealCommand) throws {
         let s = store
         guard let asset = s.selectedAsset, asset.id == command.assetID, s.canEditHealSpots, !s.isBatchRunning
@@ -95,6 +152,14 @@ extension StudioBridge {
             if let method = v.negativeConversionMethod { s.setNegativeConversionMethod(method) }
             if let value = v.preserveSprockets { s.setPreserveSprockets(value) }
             if let value = v.borderTone { s.setBorderTone(value) }
+            if let mono = v.monochrome {
+                s.setMonochrome(mono.isEnabled)
+                s.setMonochromeFilter(mono.filter)
+                s.setMonochromeToning(mono.toning)
+                s.control(.filterStrength).set(mono.filterStrength, in: s)
+                s.control(.toningStrength).set(mono.toningStrength, in: s)
+                s.control(.paperWarmth).set(mono.paperWarmth, in: s)
+            }
             if let grading = v.colorGrading {
                 for range in StudioOptions.tonalRanges { s.setColorGrade(grading[range].clamped, range: range) }
             }

@@ -3,8 +3,9 @@ import { render, fireEvent, cleanup, act } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { readableAccent } from '../src/design/accent'
 import { Slider } from '../src/design/Controls'
-import { createStore, fail, get, ui } from '../src/store'
-import { shortcut } from '../src/commands'
+import { connect, createStore, currentRoll, fail, get, revise, ui } from '../src/store'
+import { Inspector } from '../src/Inspector'
+import { lightboxKeys, shortcut, shortcuts } from '../src/commands'
 import { t, translate, studioText } from '../src/i18n'
 import { Client, binaryFrame, type Receive, type Request, type Pixels } from '../src/bridge/client'
 import { webview } from '../src/bridge/transports'
@@ -36,9 +37,11 @@ it('maps shortcuts without consuming input, repeats or IME composition', () => {
   ).toBe('edit.selective')
   expect(shortcut(new KeyboardEvent('keydown', { key: 'p', repeat: true }))).toBeUndefined()
   expect(shortcut(new KeyboardEvent('keydown', { key: 'r', isComposing: true }))).toBeUndefined()
-  const input = document.createElement('input')
-  input.addEventListener('keydown', (e) => expect(shortcut(e)).toBeUndefined())
-  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'q' }))
+  for (const tag of ['input', 'textarea'] as const) {
+    const input: HTMLElement = document.createElement(tag)
+    input.addEventListener('keydown', (e) => expect(shortcut(e)).toBeUndefined())
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'q' }))
+  }
 })
 it('fine steps, reset and numeric commit use the same slider action', () => {
   const change = vi.fn()
@@ -56,6 +59,9 @@ it('covers both catalogs and Swift positional placeholders', () => {
   const features = JSON.parse(readFileSync('../parity/features.json', 'utf8'))
   for (const lang of ['en', 'zh-Hans'] as const) {
     for (const f of features) expect(translate(lang, f.id)).toBeTruthy()
+    // A key without a name used to take the whole window down with the help page.
+    for (const id of [...Object.values(shortcuts), ...Object.values(lightboxKeys)])
+      expect(translate(lang, id)).toBeTruthy()
     expect(translate(lang, 'update.ready', '1.2.3')).toContain('1.2.3')
   }
   expect(() => translate('en', 'invalid')).toThrow()
@@ -166,11 +172,111 @@ it('combines one gesture into one undo, preserves redo and strips spatial data o
     paste(defaults, { ...defaults, rotationQuarterTurns: 2, localAdjustments: [], healSpots: [] }),
   ).not.toHaveProperty('rotationQuarterTurns')
 })
-it('bounds crop corners and prevents neighboring split edges from crossing', () => {
-  const rect = resized({ x: 0, y: 0, width: 1, height: 1 }, 'rt', { x: 0.3, y: 0.5 }, { x: 1, y: 1 }, 1.5)
-  expect(rect.width / rect.height).toBeCloseTo(1.5)
+it('applies a recommended strip template and detaches it on manual edits', async () => {
+  const client = new Client(mock(new URLSearchParams()), vi.fn())
+  const read = () => client.invoke('studio.state', {})
+  const id = Object.keys((await read()).stripAnalyses)[0]
+  await client.invoke('studio.command', { type: 'select', id })
+  await client.invoke('studio.command', { type: 'analyzeStrip' })
+  const { stripLayout, stripRevision, filmStripTemplates } = await read()
+  const templateID = stripLayout?.recommendedTemplateID
+  expect(templateID).toBe(filmStripTemplates.find((t) => t.frames.length === 6)?.id)
+  const revision = stripRevision!
+  await client.invoke('studio.command', { type: 'editStrip', revision, templateID })
+  expect((await read()).stripLayout).toMatchObject({ templateID, automatic: false, count: 6 })
+  await client.invoke('studio.command', { type: 'editStrip', revision, count: 4 })
+  expect((await read()).stripLayout?.templateID).toBeUndefined()
+  await client.invoke('studio.command', { type: 'template', action: 'import', paths: ['Rig A', 'Rig B'] })
+  const items = (await read()).filmStripTemplates
+  expect(items.slice(-2).map((t) => t.name)).toEqual(['Rig A', 'Rig B'])
+  expect((await read()).stripLayout?.count).toBe(4)
+})
+
+it('uses each strip’s own detections, skips an unrecognized primary and undoes the batch together', async () => {
+  const client = new Client(mock(new URLSearchParams()), vi.fn())
+  const read = () => client.invoke('studio.state', {})
+  const before = await read()
+  const [six, four] = Object.keys(before.stripAnalyses)
+  await client.invoke('studio.command', { type: 'browse', values: { selectedSection: 'allPhotos' } })
+  await client.invoke('studio.command', { type: 'select', id: six })
+  await client.invoke('studio.command', { type: 'select', id: four, mode: 'toggle' })
+  await client.invoke('studio.command', { type: 'select', id: before.selectedAssetID, mode: 'toggle' })
+  await client.invoke('studio.command', { type: 'analyzeStrip' })
+  const revision = (await read()).stripRevision!
+  expect((await read()).stripLayout?.batchPerStrip).toBe(false)
+  const perStrip = () => client.invoke('studio.command', { type: 'editStrip', revision, batchPerStrip: true })
+  await perStrip()
+  expect((await read()).stripLayout).toMatchObject({ batchPerStrip: true, frames: [], canCommit: true })
+  await client.invoke('studio.command', { type: 'editStrip', revision, count: 3 })
+  expect((await read()).stripLayout?.batchPerStrip).toBe(false)
+  await perStrip()
+  await client.invoke('studio.command', { type: 'split', revision })
+  const result = await read()
+  const children = result.rolls.flatMap((roll) => roll.assets).filter((asset) => asset.sourceAssetID)
+  expect(children.filter((asset) => asset.sourceAssetID === six)).toHaveLength(6)
+  expect(children.filter((asset) => asset.sourceAssetID === four)).toHaveLength(4)
+  expect(result.selectedAssetIDs).toHaveLength(10)
+  await client.invoke('studio.command', { type: 'undo' })
+  expect((await read()).rolls).toEqual(before.rolls)
+  expect((await read()).canUndo).toBe(false)
+})
+
+it('keeps the grab offset of an edge and prevents neighboring split edges from crossing', () => {
+  // Grabbed 0.02 beside the edge, it stays 0.02 beside the pointer.
+  const rect = resized({ x: 0.1, y: 0, width: 0.8, height: 1 }, 'left', { x: 0.32, y: 0.5 }, { x: 0.12, y: 0.4 })
+  expect(rect.x).toBeCloseTo(0.3)
+  expect(rect.x + rect.width).toBeCloseTo(0.9)
+  expect(resized(rect, 'left', { x: 2, y: 0 }, { x: 0, y: 0 }).width).toBeCloseTo(0.05)
   const frames = moveEdge(equalFrames(6), 0, 'right', 0.98, false)
   expect(frames[0].crop.x + frames[0].crop.width).toBeLessThan(frames[1].crop.x)
+})
+
+it('commits the Info roll archive once per field and uses its values in search and export', async () => {
+  const client = new Client(mock(new URLSearchParams()), vi.fn())
+  const previous = get()
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    disconnect() {}
+  })
+  try {
+    connect(client)
+    await client.invoke('studio.command', { type: 'preferences', values: { showHistogram: false } })
+    ui({ tab: 'info' })
+    const view = render(<Inspector />)
+    const archive = view.container.querySelector('[data-feature="inspector.info.roll-archive"]')!
+    expect(archive.querySelectorAll('input,textarea')).toHaveLength(4)
+    const camera = view.getByLabelText(t('archive.filmCamera')) as HTMLInputElement
+    fireEvent.change(camera, { target: { value: 'Leica' } })
+    fireEvent.change(camera, { target: { value: ' Leica / M6 ' } })
+    expect(get().state.canUndo).toBe(false)
+    fireEvent.blur(camera)
+    expect(camera.value).toBe('Leica / M6')
+    await act(async () => client.invoke('studio.command', { type: 'undo' }))
+    expect(get().state.canUndo).toBe(false)
+    expect(camera.value).toBe('')
+    await act(async () => client.invoke('studio.command', { type: 'redo' }))
+    const iso = view.getByLabelText(t('archive.ratedISO')) as HTMLInputElement
+    iso.focus()
+    fireEvent.change(iso, { target: { value: '400' } })
+    fireEvent.keyDown(iso, { key: 'Enter' })
+    const roll = currentRoll(get())!
+    expect(roll).toMatchObject({ filmCamera: 'Leica / M6', ratedISO: 400 })
+    const recipe = { ...get().state.exportRecipe, filenameTemplate: '{camera}-{iso}' }
+    expect(filename(roll.assets[0], roll, 1, recipe)).toBe('Leica M6-ISO400-JNL.jpg')
+    const unicode = { ...roll, filmCamera: 'a'.repeat(119) + '📷' }
+    expect(filename(roll.assets[0], unicode, 1, recipe)).toBe(unicode.filmCamera + '-JNL.jpg')
+    const blank = { ...roll, filmCamera: undefined, ratedISO: undefined }
+    expect(filename(roll.assets[0], blank, 1, { ...recipe, filenameTemplate: '{camera}{iso}' })).toBe('KAM_001-JNL.jpg')
+    await act(async () => client.invoke('studio.command', { type: 'browse', values: { searchText: 'ISO 400' } }))
+    expect(get().state.filteredAssets).toContain(roll.assets[0].id)
+    fireEvent.change(iso, { target: { value: '102401' } })
+    fireEvent.blur(iso)
+    expect(get().state.filteredAssets).toHaveLength(0)
+  } finally {
+    cleanup()
+    ui(previous)
+    vi.unstubAllGlobals()
+  }
 })
 
 it('matches Swift export naming for separators, unknown tokens, suffixes and Gregorian dates', async () => {
@@ -274,4 +380,21 @@ it('bounds scrolling without shared buffers and releases late URL metadata', asy
     expect(draw).toHaveBeenCalledOnce()
     expect(report).not.toHaveBeenCalled()
   } finally { vi.unstubAllGlobals() }
+})
+
+it('keeps two quick edits of one structure apart', async () => {
+  const client = new Client(mock(new URLSearchParams()), vi.fn())
+  connect(client)
+  const state = await client.invoke('studio.state', {})
+  ui({ state, assets: new Map(state.rolls.flatMap((r) => r.assets.map((a) => [a.id, a]))) })
+  const mono = { isEnabled: true, filter: 'none', filterStrength: 1, toning: 'sepia', toningStrength: 0.5, paperWarmth: 0 } as const
+  // No state has arrived in between, so the photo on screen is still in colour.
+  revise('monochrome', () => mono)
+  revise('monochrome', (v) => ({ ...v!, toningStrength: 0.8 }))
+  revise('monochrome', (v) => ({ ...v!, paperWarmth: -0.3 }))
+  await vi.waitFor(() =>
+    expect(get().assets.get(state.selectedAssetID!)?.adjustments.monochrome).toEqual({
+      ...mono, toningStrength: 0.8, paperWarmth: -0.3,
+    }),
+  )
 })

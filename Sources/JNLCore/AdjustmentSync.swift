@@ -38,10 +38,13 @@ public struct AdjustmentSyncGroups: OptionSet, Codable, Hashable, Sendable {
     /// light-table dust); dust on the film never repeats.
     public static let healSpots = AdjustmentSyncGroups(rawValue: 1 << 10)
 
+    /// Black and white, lens filter, toning and paper.
+    public static let monochrome = AdjustmentSyncGroups(rawValue: 1 << 11)
+
     /// Global look settings that are always safe to share across a roll.
     public static let standard: AdjustmentSyncGroups = [
         .negativeConversion, .tone, .whiteBalance, .colorGrading,
-        .colorLook, .skinProtection, .sprocketBorder
+        .colorLook, .skinProtection, .sprocketBorder, .monochrome
     ]
 
     public static let all: AdjustmentSyncGroups = [
@@ -50,7 +53,7 @@ public struct AdjustmentSyncGroups: OptionSet, Codable, Hashable, Sendable {
 
     /// Stable display order for selective-paste UIs.
     public static let orderedGroups: [AdjustmentSyncGroups] = [
-        .negativeConversion, .tone, .whiteBalance, .colorGrading,
+        .negativeConversion, .tone, .whiteBalance, .monochrome, .colorGrading,
         .colorLook, .skinProtection, .sprocketBorder, .localAdjustments, .orientation,
         .crop, .healSpots
     ]
@@ -91,6 +94,9 @@ extension FilmAdjustments {
         if groups.contains(.colorGrading) {
             let grading = source.colorGrading
             result.colorGrading = grading?.isNeutral == true ? nil : grading
+        }
+        if groups.contains(.monochrome) {
+            result.monochrome = source.monochrome
         }
         if groups.contains(.colorLook) {
             result.colorLookID = source.colorLookID

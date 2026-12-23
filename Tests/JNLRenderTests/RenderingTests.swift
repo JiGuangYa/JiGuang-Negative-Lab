@@ -133,6 +133,79 @@ func testAnalysis() -> FilmAnalysis {
         #expect(grade.apply(c).x > grade.apply(c).z)
     }
 
+    @Test func blackAndWhiteAndToning() throws {
+        var r = RenderRequest(source: try testScan(), adjustments: FilmAdjustments(), analysis: testAnalysis())
+        r.adjustments.preserveSprockets = false
+        let color = try Renderer.render(r).image.data
+        func spread(_ data: Data) -> Int {
+            var widest = 0
+            for i in stride(from: 0, to: data.count, by: 4) {
+                let red = Int(data[i]), green = Int(data[i + 1]), blue = Int(data[i + 2])
+                let low = min(red, green, blue), high = max(red, green, blue)
+                widest = max(widest, high - low)
+            }
+            return widest
+        }
+        #expect(spread(color) > 20)
+        r.adjustments.monochrome = MonochromeSettings()
+        let plain = try Renderer.render(r).image.data
+        #expect(spread(plain) <= 1)
+        r.adjustments.monochrome?.filter = .red
+        let red = try Renderer.render(r).image.data
+        #expect(spread(red) <= 1 && red != plain)
+        r.adjustments.monochrome?.toning = .sepia
+        let sepia = try Renderer.render(r).image.data
+        #expect(spread(sepia) > 8)
+        r.adjustments.monochrome?.isEnabled = false
+        #expect(try Renderer.render(r).image.data == color)
+
+        // The film around the picture keeps its own colour.
+        r.adjustments.preserveSprockets = true
+        r.adjustments.monochrome = nil
+        let strip = try Renderer.render(r).image
+        r.adjustments.monochrome = MonochromeSettings(toning: .cold)
+        let toned = try Renderer.render(r).image
+        #expect(Array(strip.data[0..<(strip.width * 4)]) == Array(toned.data[0..<(strip.width * 4)]))
+    }
+
+    @Test func gallerySheetSurroundsThePicture() throws {
+        struct Boxes: TextRasterizer {
+            func mask(_ text: String, size: Double, emphasized: Bool) -> TextMask? {
+                TextMask(width: 9, height: 3, ascent: 3, coverage: [UInt8](repeating: 255, count: 27))
+            }
+        }
+        var r = RenderRequest(source: try testScan(), analysis: testAnalysis(), target: .export(.standardJPEG))
+        r.adjustments.preserveSprockets = false
+        let bare = try Renderer.render(r).image
+        r.frameLines = [FrameCaptionLine(text: "Portra 400", isTitle: true)]
+        r.text = Boxes()
+        for depth in ExportBitDepth.allCases {
+            let frame = ExportFrame(matte: .warmWhite, shape: .instant, margin: 0.1)
+            r.target = .export(ExportRecipe(format: .tiff, bitDepth: depth, frame: frame))
+            var bytes = Data(), rows = 0
+            let info = try Renderer.streamExport(r, tileRows: 7) { y, tile in
+                #expect(y == rows && tile.height <= 7)
+                rows += tile.height
+                bytes.append(tile.data)
+            }
+            let whole = try Renderer.render(r).image
+            #expect(whole.data == bytes && info.fullSize.width == whole.width && info.fullSize.height == rows)
+            guard depth == .eight else { continue }
+            let layout = ExportFrameLayout(picture: bare.width, bare.height, frame: frame, lines: 1)
+            #expect(whole.width == layout.width && whole.height == layout.height)
+            func pixel(_ image: RenderedPixels, _ x: Int, _ y: Int) -> [UInt8] {
+                Array(image.data[(y * image.width + x) * 4..<(y * image.width + x) * 4 + 4])
+            }
+            #expect(pixel(whole, 0, 0) == [247, 242, 233, 255])
+            #expect(pixel(whole, whole.width - 1, whole.height - 1) == [247, 242, 233, 255])
+            for (x, y) in [(0, 0), (bare.width - 1, bare.height - 1), (bare.width / 2, 5)] {
+                #expect(pixel(whole, layout.pictureX + x, layout.pictureY + y) == pixel(bare, x, y))
+            }
+            let ink = pixel(whole, whole.width / 2, Int(layout.baselines[0].rounded()) - 1)
+            #expect(ink[0] < 60 && ink[3] == 255)
+        }
+    }
+
     @Test func streamedExport() throws {
         var r = RenderRequest(source: try testScan(320, 180), adjustments: .neutral, analysis: testAnalysis())
         r.adjustments.healSpots = [

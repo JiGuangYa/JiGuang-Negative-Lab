@@ -27,7 +27,11 @@ package extension LibraryStore {
     }
 
     private func updateSelectedAssets(_ mutation: (inout FilmAsset) -> Void) {
+        // Virtual copies follow the first of their family; turning each of
+        // them as well would turn all of them twice.
+        var families = Set<UUID>()
         for id in effectiveSelectionIDs {
+            guard let family = asset(withID: id)?.familyID, families.insert(family).inserted else { continue }
             mutateAsset(id, mutation)
         }
     }

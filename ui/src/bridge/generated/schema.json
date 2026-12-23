@@ -111,12 +111,31 @@
         "id": {
           "type": "string"
         },
+        "action": {
+          "$ref": "#/$defs/CropAction"
+        },
         "aspect": {
           "$ref": "#/$defs/CropAspectPreset"
+        },
+        "dx": {
+          "type": "integer"
+        },
+        "dy": {
+          "type": "integer"
         }
       },
       "required": [
-        "id"
+        "id",
+        "action"
+      ]
+    },
+    "CropAction": {
+      "enum": [
+        "open",
+        "ratio",
+        "orientation",
+        "nudge",
+        "cancel"
       ]
     },
     "CropAspectPreset": {
@@ -129,6 +148,78 @@
         "ratio16x9",
         "ratio6x7",
         "free"
+      ]
+    },
+    "CropDragCommand": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "group": {
+          "type": "string"
+        },
+        "grip": {
+          "$ref": "#/$defs/CropGrip"
+        },
+        "start": {
+          "$ref": "#/$defs/CanvasPoint"
+        },
+        "point": {
+          "$ref": "#/$defs/CanvasPoint"
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "keepsShape": {
+          "type": "boolean"
+        },
+        "fromCenter": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "group",
+        "grip",
+        "start",
+        "point",
+        "width",
+        "height",
+        "keepsShape",
+        "fromCenter"
+      ]
+    },
+    "CropGrip": {
+      "enum": [
+        "topLeft",
+        "top",
+        "topRight",
+        "right",
+        "bottomRight",
+        "bottom",
+        "bottomLeft",
+        "left",
+        "move",
+        "straighten"
+      ]
+    },
+    "CanvasPoint": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
       ]
     },
     "PrepareExportCommand": {
@@ -148,6 +239,12 @@
         },
         "mode": {
           "$ref": "#/$defs/Selection"
+        },
+        "row": {
+          "$ref": "#/$defs/RowStep"
+        },
+        "columns": {
+          "type": "integer"
         }
       },
       "required": []
@@ -158,6 +255,12 @@
         "toggle",
         "range",
         "all"
+      ]
+    },
+    "RowStep": {
+      "enum": [
+        "up",
+        "down"
       ]
     },
     "BrowseCommand": {
@@ -343,6 +446,9 @@
         "colorGrading": {
           "$ref": "#/$defs/ThreeWayColorGrading"
         },
+        "monochrome": {
+          "$ref": "#/$defs/MonochromeSettings"
+        },
         "neutralWhiteBalance": {
           "$ref": "#/$defs/NeutralWhiteBalance"
         },
@@ -415,6 +521,54 @@
       "required": [
         "hueDegrees",
         "amount"
+      ]
+    },
+    "MonochromeSettings": {
+      "type": "object",
+      "properties": {
+        "isEnabled": {
+          "type": "boolean"
+        },
+        "filter": {
+          "$ref": "#/$defs/MonochromeFilter"
+        },
+        "filterStrength": {
+          "type": "number"
+        },
+        "toning": {
+          "$ref": "#/$defs/MonochromeToning"
+        },
+        "toningStrength": {
+          "type": "number"
+        },
+        "paperWarmth": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "isEnabled",
+        "filter",
+        "filterStrength",
+        "toning",
+        "toningStrength",
+        "paperWarmth"
+      ]
+    },
+    "MonochromeFilter": {
+      "enum": [
+        "none",
+        "yellow",
+        "orange",
+        "red",
+        "green"
+      ]
+    },
+    "MonochromeToning": {
+      "enum": [
+        "none",
+        "selenium",
+        "sepia",
+        "cold"
       ]
     },
     "NeutralWhiteBalance": {
@@ -1055,6 +1209,9 @@
     "PreferencePatch": {
       "type": "object",
       "properties": {
+        "layout": {
+          "$ref": "#/$defs/WorkspaceLayout"
+        },
         "appearance": {
           "$ref": "#/$defs/Appearance"
         },
@@ -1075,9 +1232,43 @@
         },
         "sensitivity": {
           "type": "number"
+        },
+        "showClipping": {
+          "type": "boolean"
         }
       },
       "required": []
+    },
+    "WorkspaceLayout": {
+      "type": "object",
+      "properties": {
+        "sidebar": {
+          "type": "boolean"
+        },
+        "inspector": {
+          "type": "boolean"
+        },
+        "sidebarWidth": {
+          "type": "number"
+        },
+        "contactWidth": {
+          "type": "number"
+        },
+        "inspectorWidth": {
+          "type": "number"
+        },
+        "thumbnail": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "sidebar",
+        "inspector",
+        "sidebarWidth",
+        "contactWidth",
+        "inspectorWidth",
+        "thumbnail"
+      ]
     },
     "Appearance": {
       "enum": [
@@ -1142,6 +1333,9 @@
         },
         "filenameTemplate": {
           "type": "string"
+        },
+        "frame": {
+          "$ref": "#/$defs/ExportFrame"
         }
       },
       "required": [
@@ -1171,6 +1365,55 @@
         "adobeRGB1998"
       ]
     },
+    "ExportFrame": {
+      "type": "object",
+      "properties": {
+        "matte": {
+          "$ref": "#/$defs/FrameMatte"
+        },
+        "shape": {
+          "$ref": "#/$defs/FrameShape"
+        },
+        "margin": {
+          "type": "number"
+        },
+        "caption": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FrameCaptionField"
+          }
+        }
+      },
+      "required": [
+        "matte",
+        "shape",
+        "margin",
+        "caption"
+      ]
+    },
+    "FrameMatte": {
+      "enum": [
+        "white",
+        "warmWhite",
+        "charcoal"
+      ]
+    },
+    "FrameShape": {
+      "enum": [
+        "border",
+        "portrait",
+        "square",
+        "instant"
+      ]
+    },
+    "FrameCaptionField": {
+      "enum": [
+        "stock",
+        "camera",
+        "lens",
+        "number"
+      ]
+    },
     "QueueCommand": {
       "type": "object",
       "properties": {
@@ -1190,7 +1433,8 @@
         "cancel",
         "retry",
         "clear",
-        "resume"
+        "resume",
+        "follow"
       ]
     },
     "RecoverCommand": {
@@ -1221,6 +1465,9 @@
           "type": "string"
         },
         "automatic": {
+          "type": "boolean"
+        },
+        "batchPerStrip": {
           "type": "boolean"
         },
         "axis": {
@@ -1269,6 +1516,288 @@
         "bottom"
       ]
     },
+    "RollArchiveCommand": {
+      "type": "object",
+      "properties": {
+        "rollID": {
+          "type": "string"
+        },
+        "field": {
+          "$ref": "#/$defs/RollArchiveField"
+        },
+        "filmCamera": {
+          "type": "string"
+        },
+        "filmLens": {
+          "type": "string"
+        },
+        "ratedISO": {
+          "type": "integer"
+        },
+        "rollNotes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rollID"
+      ]
+    },
+    "RollArchiveField": {
+      "enum": [
+        "filmCamera",
+        "filmLens",
+        "ratedISO",
+        "rollNotes"
+      ]
+    },
+    "ContactSheetCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/ContactSheetAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "recipe": {
+          "$ref": "#/$defs/ContactSheetRecipe"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "ContactSheetAction": {
+      "enum": [
+        "open",
+        "print",
+        "cancel",
+        "reveal",
+        "close"
+      ]
+    },
+    "ContactSheetRecipe": {
+      "type": "object",
+      "properties": {
+        "layout": {
+          "$ref": "#/$defs/ContactSheetLayout"
+        },
+        "size": {
+          "$ref": "#/$defs/ContactSheetSize"
+        },
+        "paper": {
+          "$ref": "#/$defs/ContactSheetPaper"
+        },
+        "format": {
+          "$ref": "#/$defs/ContactSheetFormat"
+        },
+        "pixelsPerInch": {
+          "type": "integer"
+        },
+        "showsFilm": {
+          "type": "boolean"
+        },
+        "annotations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ContactSheetAnnotation"
+          }
+        }
+      },
+      "required": [
+        "layout",
+        "size",
+        "paper",
+        "format",
+        "pixelsPerInch",
+        "showsFilm",
+        "annotations"
+      ]
+    },
+    "ContactSheetLayout": {
+      "enum": [
+        "fiveBySeven",
+        "sixBySix",
+        "medium"
+      ]
+    },
+    "ContactSheetSize": {
+      "enum": [
+        "a4",
+        "eightByTen"
+      ]
+    },
+    "ContactSheetPaper": {
+      "enum": [
+        "black",
+        "white"
+      ]
+    },
+    "ContactSheetFormat": {
+      "enum": [
+        "pdf",
+        "jpeg",
+        "tiff"
+      ]
+    },
+    "ContactSheetAnnotation": {
+      "enum": [
+        "number",
+        "stock",
+        "date",
+        "filename"
+      ]
+    },
+    "RecipeCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/RecipeAction"
+        },
+        "name": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "includesFilmStock": {
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "RecipeAction": {
+      "enum": [
+        "share",
+        "open",
+        "edit",
+        "read",
+        "choose",
+        "copied",
+        "save",
+        "reveal",
+        "apply",
+        "preset",
+        "close"
+      ]
+    },
+    "ConsistencyCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/ConsistencyAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "issue": {
+          "$ref": "#/$defs/RollConsistencyIssue"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "ConsistencyAction": {
+      "enum": [
+        "open",
+        "close",
+        "select",
+        "outliers"
+      ]
+    },
+    "RollConsistencyIssue": {
+      "enum": [
+        "dimBase",
+        "brightBase",
+        "underexposed",
+        "overexposed",
+        "warm",
+        "cool",
+        "green",
+        "magenta"
+      ]
+    },
+    "LightboxCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/LightboxAction"
+        },
+        "settings": {
+          "$ref": "#/$defs/LightboxSettings"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "LightboxAction": {
+      "enum": [
+        "open",
+        "close",
+        "previous",
+        "next",
+        "first",
+        "last",
+        "play",
+        "pause",
+        "compare",
+        "settings"
+      ]
+    },
+    "LightboxSettings": {
+      "type": "object",
+      "properties": {
+        "backdrop": {
+          "$ref": "#/$defs/LightboxBackdrop"
+        },
+        "showsDetails": {
+          "type": "boolean"
+        },
+        "interval": {
+          "type": "number"
+        },
+        "loops": {
+          "type": "boolean"
+        },
+        "loupeScale": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "backdrop",
+        "showsDetails",
+        "interval",
+        "loops",
+        "loupeScale"
+      ]
+    },
+    "LightboxBackdrop": {
+      "enum": [
+        "black",
+        "gray"
+      ]
+    },
+    "ExplainCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
     "StudioCommand": {
       "oneOf": [
         {
@@ -1299,13 +1828,70 @@
             "id": {
               "type": "string"
             },
+            "action": {
+              "$ref": "#/$defs/CropAction"
+            },
             "aspect": {
               "$ref": "#/$defs/CropAspectPreset"
+            },
+            "dx": {
+              "type": "integer"
+            },
+            "dy": {
+              "type": "integer"
             }
           },
           "required": [
             "type",
-            "id"
+            "id",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "cropDrag"
+            },
+            "id": {
+              "type": "string"
+            },
+            "group": {
+              "type": "string"
+            },
+            "grip": {
+              "$ref": "#/$defs/CropGrip"
+            },
+            "start": {
+              "$ref": "#/$defs/CanvasPoint"
+            },
+            "point": {
+              "$ref": "#/$defs/CanvasPoint"
+            },
+            "width": {
+              "type": "number"
+            },
+            "height": {
+              "type": "number"
+            },
+            "keepsShape": {
+              "type": "boolean"
+            },
+            "fromCenter": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "group",
+            "grip",
+            "start",
+            "point",
+            "width",
+            "height",
+            "keepsShape",
+            "fromCenter"
           ]
         },
         {
@@ -1355,6 +1941,12 @@
             },
             "mode": {
               "$ref": "#/$defs/Selection"
+            },
+            "row": {
+              "$ref": "#/$defs/RowStep"
+            },
+            "columns": {
+              "type": "integer"
             }
           },
           "required": [
@@ -2025,6 +2617,9 @@
             "automatic": {
               "type": "boolean"
             },
+            "batchPerStrip": {
+              "type": "boolean"
+            },
             "axis": {
               "$ref": "#/$defs/FilmStripAxis"
             },
@@ -2056,6 +2651,182 @@
           "required": [
             "type",
             "revision"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "rollArchive"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "field": {
+              "$ref": "#/$defs/RollArchiveField"
+            },
+            "filmCamera": {
+              "type": "string"
+            },
+            "filmLens": {
+              "type": "string"
+            },
+            "ratedISO": {
+              "type": "integer"
+            },
+            "rollNotes": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "rollID"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "snapshot"
+            },
+            "action": {
+              "$ref": "#/$defs/CatalogAction"
+            },
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "revision": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "virtualCopy"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "contactSheet"
+            },
+            "action": {
+              "$ref": "#/$defs/ContactSheetAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "recipe": {
+              "$ref": "#/$defs/ContactSheetRecipe"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "recipe"
+            },
+            "action": {
+              "$ref": "#/$defs/RecipeAction"
+            },
+            "name": {
+              "type": "string"
+            },
+            "note": {
+              "type": "string"
+            },
+            "includesFilmStock": {
+              "type": "boolean"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "consistency"
+            },
+            "action": {
+              "$ref": "#/$defs/ConsistencyAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "issue": {
+              "$ref": "#/$defs/RollConsistencyIssue"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "lightbox"
+            },
+            "action": {
+              "$ref": "#/$defs/LightboxAction"
+            },
+            "settings": {
+              "$ref": "#/$defs/LightboxSettings"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "explain"
+            },
+            "action": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
           ]
         }
       ]
@@ -2305,6 +3076,24 @@
             "$ref": "#/$defs/JobSummary"
           }
         },
+        "contactSheet": {
+          "$ref": "#/$defs/ContactSheetState"
+        },
+        "contactSheetRecipe": {
+          "$ref": "#/$defs/ContactSheetRecipe"
+        },
+        "recipe": {
+          "$ref": "#/$defs/RecipeState"
+        },
+        "consistency": {
+          "$ref": "#/$defs/ConsistencyState"
+        },
+        "lightbox": {
+          "$ref": "#/$defs/LightboxState"
+        },
+        "lightboxSettings": {
+          "$ref": "#/$defs/LightboxSettings"
+        },
         "queuePaused": {
           "type": "boolean"
         },
@@ -2375,6 +3164,8 @@
         "exportRecipe",
         "exportDestinationFolder",
         "exportJobs",
+        "contactSheetRecipe",
+        "lightboxSettings",
         "queuePaused",
         "libraryFolderURL",
         "backupWarning",
@@ -2403,12 +3194,38 @@
           "items": {
             "type": "number"
           }
+        },
+        "clipping": {
+          "$ref": "#/$defs/ClippingSummary"
         }
       },
       "required": [
         "red",
         "green",
         "blue"
+      ]
+    },
+    "ClippingSummary": {
+      "type": "object",
+      "properties": {
+        "highlights": {
+          "type": "number"
+        },
+        "blownHighlights": {
+          "type": "number"
+        },
+        "shadows": {
+          "type": "number"
+        },
+        "blockedShadows": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "highlights",
+        "blownHighlights",
+        "shadows",
+        "blockedShadows"
       ]
     },
     "DensityStatus": {
@@ -2467,10 +3284,16 @@
         "templateID": {
           "type": "string"
         },
+        "recommendedTemplateID": {
+          "type": "string"
+        },
         "orientationWarning": {
           "type": "boolean"
         },
         "automatic": {
+          "type": "boolean"
+        },
+        "batchPerStrip": {
           "type": "boolean"
         },
         "count": {
@@ -2503,6 +3326,7 @@
         "frames",
         "orientationWarning",
         "automatic",
+        "batchPerStrip",
         "count",
         "leading",
         "trailing",
@@ -2574,6 +3398,18 @@
           "type": "string"
         },
         "filmStock": {
+          "type": "string"
+        },
+        "filmCamera": {
+          "type": "string"
+        },
+        "filmLens": {
+          "type": "string"
+        },
+        "ratedISO": {
+          "type": "integer"
+        },
+        "rollNotes": {
           "type": "string"
         },
         "rawOrientationPolicy": {
@@ -2802,6 +3638,18 @@
         },
         "originalFileInfo": {
           "$ref": "#/$defs/OriginalFileInfo"
+        },
+        "snapshots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DevelopmentSnapshot"
+          }
+        },
+        "copyOf": {
+          "type": "string"
+        },
+        "copyIndex": {
+          "type": "integer"
         }
       },
       "required": [
@@ -2906,6 +3754,9 @@
         },
         "toneModel": {
           "$ref": "#/$defs/ToneModel"
+        },
+        "monochrome": {
+          "$ref": "#/$defs/MonochromeSettings"
         }
       },
       "required": [
@@ -3094,6 +3945,39 @@
         "height"
       ]
     },
+    "DevelopmentSnapshot": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "number"
+        },
+        "adjustments": {
+          "$ref": "#/$defs/FilmAdjustments"
+        },
+        "isConverted": {
+          "type": "boolean"
+        },
+        "manualAperture": {
+          "$ref": "#/$defs/NormalizedRect"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "createdAt",
+        "adjustments",
+        "isConverted"
+      ]
+    },
     "ImageMetadata": {
       "type": "object",
       "properties": {
@@ -3172,11 +4056,17 @@
         "showHistogram": {
           "type": "boolean"
         },
+        "showClipping": {
+          "type": "boolean"
+        },
         "brush": {
           "type": "number"
         },
         "sensitivity": {
           "type": "number"
+        },
+        "layout": {
+          "$ref": "#/$defs/WorkspaceLayout"
         }
       },
       "required": [
@@ -3423,6 +4313,21 @@
         },
         "rollName": {
           "type": "string"
+        },
+        "filmCamera": {
+          "type": "string"
+        },
+        "filmLens": {
+          "type": "string"
+        },
+        "ratedISO": {
+          "type": "integer"
+        },
+        "rollNotes": {
+          "type": "string"
+        },
+        "frameNumber": {
+          "type": "integer"
         }
       },
       "required": [
@@ -3438,6 +4343,339 @@
         "completed",
         "failed",
         "cancelled"
+      ]
+    },
+    "ContactSheetState": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "printed": {
+          "type": "integer"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "count",
+        "title",
+        "revision",
+        "files"
+      ]
+    },
+    "RecipeState": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/RecipeMode"
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "assetID": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "rollStock": {
+          "type": "string"
+        },
+        "includesFilmStock": {
+          "type": "boolean"
+        },
+        "filmStock": {
+          "type": "string"
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeValue"
+          }
+        },
+        "link": {
+          "type": "string"
+        },
+        "isRead": {
+          "type": "boolean"
+        },
+        "failure": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
+        "isBusy": {
+          "type": "boolean"
+        },
+        "lacksColorLook": {
+          "type": "boolean"
+        },
+        "isForAnotherFilm": {
+          "type": "boolean"
+        },
+        "canApply": {
+          "type": "boolean"
+        },
+        "file": {
+          "type": "string"
+        },
+        "preset": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "mode",
+        "revision",
+        "name",
+        "note",
+        "rollStock",
+        "includesFilmStock",
+        "filmStock",
+        "values",
+        "isRead",
+        "isBusy",
+        "lacksColorLook",
+        "isForAnotherFilm",
+        "canApply"
+      ]
+    },
+    "RecipeMode": {
+      "enum": [
+        "share",
+        "open"
+      ]
+    },
+    "RecipeValue": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
+        "value": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        }
+      },
+      "required": [
+        "title",
+        "value"
+      ]
+    },
+    "StudioPhrase": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "arguments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "argumentKeys": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "key",
+        "arguments"
+      ]
+    },
+    "ConsistencyState": {
+      "type": "object",
+      "properties": {
+        "rollID": {
+          "type": "string"
+        },
+        "report": {
+          "$ref": "#/$defs/RollConsistencyReport"
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/StudioPhrase"
+            }
+          }
+        },
+        "pending": {
+          "type": "integer"
+        },
+        "current": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rollID",
+        "report",
+        "notes",
+        "pending"
+      ]
+    },
+    "RollConsistencyReport": {
+      "type": "object",
+      "properties": {
+        "frames": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RollConsistencyFrame"
+          }
+        },
+        "limits": {
+          "$ref": "#/$defs/RollConsistencyLimits"
+        },
+        "drift": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "frames",
+        "limits"
+      ]
+    },
+    "RollConsistencyFrame": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "number": {
+          "type": "integer"
+        },
+        "baseDensity": {
+          "type": "number"
+        },
+        "exposure": {
+          "type": "number"
+        },
+        "warmth": {
+          "type": "number"
+        },
+        "tint": {
+          "type": "number"
+        },
+        "cast": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RollConsistencyIssue"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "issues"
+      ]
+    },
+    "RollConsistencyLimits": {
+      "type": "object",
+      "properties": {
+        "baseDensity": {
+          "type": "number"
+        },
+        "exposure": {
+          "type": "number"
+        },
+        "warmth": {
+          "type": "number"
+        },
+        "tint": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "baseDensity",
+        "exposure",
+        "warmth",
+        "tint"
+      ]
+    },
+    "LightboxState": {
+      "type": "object",
+      "properties": {
+        "isPlaying": {
+          "type": "boolean"
+        },
+        "showsOriginal": {
+          "type": "boolean"
+        },
+        "position": {
+          "type": "integer"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "details": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mark": {
+          "$ref": "#/$defs/LightboxMark"
+        }
+      },
+      "required": [
+        "isPlaying",
+        "showsOriginal",
+        "position",
+        "count",
+        "details"
+      ]
+    },
+    "LightboxMark": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "rating": {
+          "type": "integer"
+        },
+        "colorLabel": {
+          "type": "integer"
+        },
+        "isFavorite": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "number",
+        "filename",
+        "rating",
+        "colorLabel",
+        "isFavorite"
       ]
     },
     "BatchOperationState": {
@@ -3521,6 +4759,21 @@
         },
         "draft": {
           "type": "boolean"
+        },
+        "reference": {
+          "type": "string"
+        },
+        "frame": {
+          "$ref": "#/$defs/ExportFrame"
+        },
+        "contactSheet": {
+          "$ref": "#/$defs/ContactSheetRecipe"
+        },
+        "page": {
+          "type": "integer"
+        },
+        "recipe": {
+          "$ref": "#/$defs/RecipePicture"
         }
       },
       "required": [
@@ -3530,6 +4783,13 @@
         "revision",
         "maxDimension",
         "original"
+      ]
+    },
+    "RecipePicture": {
+      "enum": [
+        "card",
+        "before",
+        "after"
       ]
     },
     "Cancel": {
@@ -3652,34 +4912,19 @@
           "items": {
             "$ref": "#/$defs/StudioPhrase"
           }
+        },
+        "action": {
+          "$ref": "#/$defs/NoticeAction"
         }
       },
       "required": [
         "message"
       ]
     },
-    "StudioPhrase": {
-      "type": "object",
-      "properties": {
-        "key": {
-          "type": "string"
-        },
-        "arguments": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "argumentKeys": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "key",
-        "arguments"
+    "NoticeAction": {
+      "enum": [
+        "reveal",
+        "queue"
       ]
     },
     "Prompt": {
