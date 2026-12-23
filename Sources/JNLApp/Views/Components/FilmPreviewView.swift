@@ -154,6 +154,7 @@ struct FilmPreviewView: View {
                             ClippingOverlayImage(image: store.detailPreviewImage ?? image)
                                 .frame(width: fittedSize.width, height: fittedSize.height)
                         }
+                        if store.showsDensitometer { DensitometerTint() }
 
                         if let guide = store.analysisGuideRect {
                             // Straightening and keystone push the frame edge
@@ -240,11 +241,25 @@ struct FilmPreviewView: View {
                             store.handlePreviewTap(point, canvas: fittedSize)
                         }
                         .gesture(SpatialTapGesture(count: 2).onEnded { value in
-                            if !store.isSpatialEditing { toggleZoom(at: value.location) }
+                            if !store.isSpatialEditing, !store.isDensitometerReady { toggleZoom(at: value.location) }
                         })
-                        .pointerStyle(store.isHandHeld ? .grabIdle : nil)
+                        .pointerStyle(store.isHandHeld ? .grabIdle : store.isDensitometerReady ? .rectSelection : nil)
+
+                    if store.isDensitometerReady {
+                        DensitometerOverlay(viewport: viewport, stage: stage)
+                            .frame(width: fittedSize.width, height: fittedSize.height)
+                            .allowsHitTesting(!store.isHandHeld)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onContinuousHover { phase in
+                    guard store.showsDensitometer else { return }
+                    guard case .active(let location) = phase, !store.isHandHeld else { return store.moveDensitometer(to: nil) }
+                    let point = viewport.photoPoint(CGPoint(x: location.x + stage.minX, y: location.y + stage.minY))
+                    store.moveDensitometer(to: NormalizedPoint(
+                        x: Double(point.x / max(1, fittedSize.width)), y: Double(point.y / max(1, fittedSize.height))
+                    ))
+                }
                 .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
                 .shadow(color: .black.opacity(0.48), radius: 18, y: 7)
                 .onChange(of: fittedSize, initial: true) { _, size in
@@ -803,6 +818,13 @@ struct FilmPreviewView: View {
                             store.toggleHealSpotEditing()
                         }
                         .disabled(!store.canPerform(.heal))
+                        // jnl-feature: preview.densitometer
+                        controlButton("scope", help: store.title(for: .densitometer) + "（D）") {
+                            store.perform(.densitometer)
+                        }
+                        .disabled(!store.canPerform(.densitometer))
+                        .foregroundStyle(store.showsDensitometer ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                        .accessibilityAddTraits(store.showsDensitometer ? .isSelected : [])
                         // jnl-feature: compare.wipe
                         controlButton("square.split.2x1", help: "拉帘对比（Y）") {
                             store.perform(.compareWipe)

@@ -7,6 +7,9 @@ package let bridgeVersion = 1
 enum Method: String, Codable {
     case hello = "studio.hello"
     case photoMenu = "studio.photoMenu"
+    /// One reading for the pointer. It is not part of the state, which would
+    /// have to be compared again for every step the pointer makes.
+    case measure = "studio.measure"
     case state = "studio.state"
     case command = "studio.command"
     case preview = "studio.preview"
@@ -286,6 +289,27 @@ struct ConsistencyState: Codable {
     let current: UUID?
 }
 
+struct DensitometerState: Codable {
+    /// False while a tool, or another picture, is on screen.
+    let isReady: Bool
+    /// The share of the picture in each zone; empty until it is measured.
+    let zones: [Double]
+    /// The zone tinted in the picture.
+    let zone: Int?
+    let spots: [DensitometerSpotState]
+    let range: DensitometerRange?
+    /// Where zero density comes from. Missing for a positive scan.
+    let base: DensityFilmBaseOrigin?
+}
+
+struct DensitometerSpotState: Codable {
+    let id: UUID
+    /// Relative to the picture on screen (top left).
+    let x: Double
+    let y: Double
+    let reading: DensityReading?
+}
+
 struct LightboxState: Codable {
     let isPlaying: Bool
     let showsOriginal: Bool
@@ -373,6 +397,7 @@ struct StudioState: Codable {
     let webAlbumRecipe: WebAlbumRecipe
     let recipe: RecipeState?
     let consistency: ConsistencyState?
+    let densitometer: DensitometerState?
     let frameLog: FrameLogState?
     let record: RecordState?
     let lightbox: LightboxState?
@@ -414,7 +439,7 @@ enum CommandName: String, Codable {
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
-    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan
+    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer
     case explain
 }
 
@@ -432,6 +457,23 @@ struct PhotoTarget: Codable {
 
 struct PhotoMenu: Codable {
     let commands: [String]
+}
+
+struct Measurement: Codable {
+    let reading: DensityReading?
+}
+
+enum DensitometerAction: String, Codable {
+    case toggle, add, move, remove, clear, zone
+}
+
+struct DensitometerCommand: Codable {
+    let action: DensitometerAction
+    let id: UUID?
+    /// Relative to the picture on screen (top left).
+    let x: Double?
+    let y: Double?
+    let zone: Int?
 }
 
 struct PhotoCommand: Codable {

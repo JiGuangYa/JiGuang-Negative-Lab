@@ -337,13 +337,14 @@ package extension LibraryStore {
         // Until the selected photo's own preview is up, the picture on
         // screen is the previous photo's.
         guard previewShowsSelectedPhoto else { return }
-        guard spatialEditingMode == .neutralWhiteBalance
-                || spatialEditingMode == .densityFilmBase
-                || spatialEditingMode == .densityMaximum else { return }
         let display = NormalizedPoint(
             x: Double(location.x / max(canvas.width, 1)),
             y: Double(location.y / max(canvas.height, 1))
         ).clamped()
+        if isDensitometerReady { return _ = addDensitometerSpot(at: display) }
+        guard spatialEditingMode == .neutralWhiteBalance
+                || spatialEditingMode == .densityFilmBase
+                || spatialEditingMode == .densityMaximum else { return }
         let source = previewCoordinateMapper.sourcePoint(forDisplayPoint: display)
         if spatialEditingMode == .neutralWhiteBalance {
             requestNeutralWhiteBalanceSample(at: source)

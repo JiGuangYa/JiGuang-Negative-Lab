@@ -68,6 +68,7 @@ actor TestEngine: StudioImageEngine {
     }
 
     var scans: [String: DensityStatistics] = [:]
+    private(set) var scanMaps = 0
     /// What a measurement of the file finds.
     func record(_ value: DensityStatistics, forFile name: String) { scans[name] = value }
     private(set) var measurements: [String] = []
@@ -232,6 +233,16 @@ actor TestEngine: StudioImageEngine {
     ) async throws -> (samples: [RGBValue], flatFieldRevision: UUID?) {
         guard PreviewSourceIdentity(asset) == analysisSource else { throw ImagePipelineError.colorCheckerPreviewChanged }
         return (Array(ColorChecker.referenceLinear.prefix(centers.count)), flatFieldProfile?.effectiveRenderRevision)
+    }
+
+    /// The film base in the lower half and a tenth of its light above.
+    func scanMap(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, longEdge: Int) async throws -> ScanMap {
+        scanMaps += 1
+        var rows = [Float]()
+        for step in [0.1, 0.1, 0.1, 1, 1, 1] as [Float] {
+            for _ in 0..<4 { rows += [0.35 * step, 0.2 * step, 0.12 * step, 1] }
+        }
+        return ScanMap(width: 4, height: 6, rgba: rows)!
     }
 
     func makeFlatFieldProfile(from url: URL) async throws -> FlatFieldProfile {

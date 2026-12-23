@@ -35,6 +35,7 @@ import { dragged } from './crop'
 import { presetText, studioText, t } from '../i18n'
 import { filename, component, frameNumber, prefix, spot } from '../bridge/helpers'
 import { consistency } from './consistency'
+import { densitometer, reading } from './densitometer'
 import { adapt, complete, draftState, newRule } from './albums'
 import { yearbook } from './yearbook'
 import { exposures, parse, recordState, rows, text } from './frameLog'
@@ -151,6 +152,10 @@ export function mock(q: URLSearchParams): Transport {
       const roll = state.rolls.find((r) => r.assets.some((x) => x.id === state.selectedAssetID))
         ?? state.rolls.find((r) => r.id === state.consistency!.rollID)
       state.consistency = roll && consistency(roll, state.selectedAssetID, state.consistency.pending)
+    }
+    if (state.densitometer) {
+      const moved = previous.selectedAssetID !== state.selectedAssetID
+      state.densitometer = densitometer(moved ? { ...state, densitometer: { ...state.densitometer, spots: [] } } : state)
     }
     if (state.lightbox) {
       const selected = state.selectedAssetID,
@@ -531,6 +536,8 @@ export function mock(q: URLSearchParams): Transport {
         show({ smartAlbums: [...rest, saved].sort((x, y) => x.name.localeCompare(y.name)), selectedSection: 'smartAlbum', selectedAlbumID: saved.id })
         return notice(t('studio.albumSaved', saved.name))
       }
+      case 'densitometer':
+        return patch({ densitometer: densitometer(s, c) })
       case 'consistency': {
         const show = (ids: string[]) => {
           if (!ids.length) return
@@ -1611,6 +1618,11 @@ export function mock(q: URLSearchParams): Transport {
         let result: unknown
         switch (method) {
           case 'studio.photoMenu': result = { commands: [] }; break
+          case 'studio.measure': {
+            const { x, y } = params as { x: number; y: number }
+            result = { reading: reading(x, y, state) }
+            break
+          }
           case 'studio.hello':
             result = { capabilities: { studio: false } }
             break

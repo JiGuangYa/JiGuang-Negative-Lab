@@ -1146,7 +1146,7 @@ public struct DensityDevelopmentProfile: Hashable, Sendable {
     }
 }
 
-private extension RGBValue {
+extension RGBValue {
     var sanitizedLinearReference: RGBValue {
         RGBValue(
             red: max(DensityDevelopmentProfile.minimumSignal, red.isFinite ? red : DensityDevelopmentProfile.minimumSignal),

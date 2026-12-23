@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { convert, negative, run, sandbox } from './host'
-import { click, feature, tab } from '../e2e/helpers'
+import { click, feature, preview, tab } from '../e2e/helpers'
 
 /** A roll of one scene. Gains change the density of single frames, not of the film base. */
 function roll(root: string, gains: number[]) {
@@ -138,6 +138,39 @@ test('clipping, comparisons, snapshots and virtual copies of a real negative', a
   expect(JSON.stringify(copy.adjustments)).toContain('selenium')
   expect(copy.adjustments.toneCurve.master[0]).toEqual({ x: 0, y: 0.075 })
   expect(JSON.stringify(assets[0].adjustments)).not.toContain('selenium')
+})
+
+test('the densitometer reads the negative, not the exposure slider', async () => {
+  const root = sandbox()
+  await run(root, [roll(root, [1])], async (page) => {
+    await convert(page)
+    await click(page, 'preview.densitometer')
+    const panel = feature(page, 'inspector.densitometer'),
+      spots = feature(page, 'preview.densitometer.spot')
+    await expect(panel).toBeVisible()
+    const picture = (await preview(page).boundingBox())!
+    await page.mouse.move(picture.x + picture.width * 0.4, picture.y + picture.height * 0.4)
+    await expect(panel.locator('tbody tr').first().locator('td').nth(6)).toHaveText(/^-?\d\.\d\d$/)
+    await page.mouse.down()
+    await page.mouse.up()
+    await expect(spots).toHaveCount(1)
+    const cells = panel.locator('tbody tr').nth(1).locator('td')
+    await expect(cells.nth(6)).toHaveText(/^-?\d\.\d\d$/)
+    const [tone, density] = [await cells.nth(3).innerText(), await cells.nth(6).innerText()]
+    await set(number(page, 'inspector.develop.exposure'), '1')
+    await expect(cells.nth(3)).not.toHaveText(tone)
+    await expect(cells.nth(6)).toHaveText(density)
+
+    const zones = feature(page, 'inspector.densitometer.zones').getByRole('button')
+    await expect(zones).toHaveCount(11)
+    await zones.nth(5).click()
+    await expect(zones.nth(5)).toHaveAttribute('aria-pressed', 'true')
+    await click(page, 'inspector.densitometer.clear')
+    await expect(spots).toHaveCount(0)
+    await page.keyboard.press('d')
+    await expect(panel).toHaveCount(0)
+  })
+  expect(library(root).assets[0].adjustments.exposure).toBe(1)
 })
 
 test('gallery margins, contact sheets and recipe cards are real files', async () => {

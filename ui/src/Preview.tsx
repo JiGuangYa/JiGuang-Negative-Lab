@@ -20,6 +20,8 @@ import {
   ImageMultiple20Regular,
   FolderProhibited20Regular,
   SplitVertical20Regular,
+  Target20Filled,
+  Target20Regular,
   LayoutColumnTwo20Regular,
   FullScreenMaximize20Regular,
 } from '@fluentui/react-icons'
@@ -37,6 +39,7 @@ import { useSize } from './Library'
 import { analyzeHistogram, Ratio, samplePreview } from './Inspector'
 import { FilmMark } from './design/FilmMark'
 import { paintClipping } from './Clipping'
+import { DensitometerLayer, measure, useZoneTint } from './Densitometer'
 import { Compare } from './Compare'
 import { comparing } from './comparison'
 import s from './Preview.module.css'
@@ -364,6 +367,7 @@ function Photo({ a }: { a: FilmAsset }) {
         (header, buffer) => {
           upload(canvas.current!, header, buffer)
           paintWarning(canvas.current!, warning.current!)
+          paintTint()
         },
       )
       clearTimeout(timer)
@@ -387,6 +391,7 @@ function Photo({ a }: { a: FilmAsset }) {
         (header, buffer) => {
           upload(canvas.current!, header, buffer)
           paintWarning(canvas.current!, warning.current!)
+          paintTint()
           // The real backend sends its own histogram; the canvas sample then only tints the glass.
           sample.current = rendered && !cropFrame ? samplePreview(canvas.current!) : analyzeHistogram(canvas.current!)
           if (!ref.current!.dataset.moving) tintGlass(ref.current!, sample.current, viewport)
@@ -460,6 +465,28 @@ function Photo({ a }: { a: FilmAsset }) {
     paintWarning(canvas.current!, warning.current!)
     if (!detail.current!.hidden) paintWarning(detail.current!, detailWarning.current!)
   }, [clipping])
+  // The densitometer reads the finished picture, not what a tool shows.
+  const metered = useUI((s) => s.state.densitometer),
+    metering = !!metered && mode === 'none' && !overlay && !original && !loading && !failed
+  const { tint, tinted, paintTint } = useZoneTint(canvas, metering)
+  const pointer = useRef<{ clientX: number; clientY: number }>(undefined),
+    pressed = useRef<{ x: number; y: number }>(undefined)
+  const onStage = {
+    x: size.width / 2 + view.x - (shownWidth * view.z) / 2,
+    y: size.height / 2 + view.y - (shownHeight * view.z) / 2,
+    width: shownWidth * view.z,
+    height: shownHeight * view.z,
+  }
+  const spotAt = (e: { clientX: number; clientY: number }) => {
+    const b = ref.current!.getBoundingClientRect()
+    return { x: (e.clientX - b.x - onStage.x) / onStage.width, y: (e.clientY - b.y - onStage.y) / onStage.height }
+  }
+  // The reading follows the pointer, and the picture when that changes.
+  useEffect(() => {
+    if (!metering || !metered.isReady) measure(undefined)
+    else if (pointer.current) measure(spotAt(pointer.current))
+  }, [metering, metered, view])
+  useEffect(() => () => measure(undefined), [])
   // Reblurring every HUD group across a moving canvas is expensive on
   // software compositors. Keep the rim and a stronger tint during motion.
   const previousView = useRef(view)
@@ -510,11 +537,24 @@ function Photo({ a }: { a: FilmAsset }) {
         aria-busy={loading}
         data-hand={hand || undefined}
         data-tool={mode}
-        style={{ cursor: active ? undefined : view.z === 1 ? 'zoom-in' : 'grab' }}
-        onDoubleClick={(e) => (mode === 'crop' ? ui({ tool: 'none' }) : !active && toggleZoom(...fromMiddle(e)))}
+        data-metering={metering || undefined}
+        style={{ cursor: active || metering ? undefined : view.z === 1 ? 'zoom-in' : 'grab' }}
+        onDoubleClick={(e) => (mode === 'crop' ? ui({ tool: 'none' }) : !active && !metering && toggleZoom(...fromMiddle(e)))}
+        onClick={(e) => {
+          const from = pressed.current
+          pressed.current = undefined
+          // A drag moved the photo; only a click leaves a spot.
+          if (!metering || hand || !from || Math.hypot(e.clientX - from.x, e.clientY - from.y) > 4) return
+          const at = spotAt(e)
+          if (at.x >= 0 && at.x <= 1 && at.y >= 0 && at.y <= 1) void command({ type: 'densitometer', action: 'add', ...at })
+        }}
         onPointerDownCapture={(e) => {
+          // React also reports the menu of a spot here, which is not on the photo.
+          if (!e.currentTarget.contains(e.target as Node)) return
+          if (e.button === 0) pressed.current = { x: e.clientX, y: e.clientY }
           // Space or the wheel button moves the photo under any tool.
-          if (hand || (!active && e.button === 0) || e.button === 1) {
+          const onSpot = (e.target as Element).closest('[data-feature="preview.densitometer.spot"]')
+          if (hand || (!active && e.button === 0 && !onSpot) || e.button === 1) {
             if (hand || e.button === 1) e.stopPropagation()
             if (view.z <= 1) return
             pan.current = { x: e.clientX - view.x, y: e.clientY - view.y }
@@ -526,6 +566,8 @@ function Photo({ a }: { a: FilmAsset }) {
         }}
         onPointerMove={(e) => {
           cropping.current?.move(e)
+          pointer.current = { clientX: e.clientX, clientY: e.clientY }
+          if (metering) measure(pan.current || hand ? undefined : spotAt(e))
           if (pan.current) go({ ...live.current, x: e.clientX - pan.current.x, y: e.clientY - pan.current.y })
           if (ring.current) {
             const [x, y] = fromMiddle(e)
@@ -533,7 +575,11 @@ function Photo({ a }: { a: FilmAsset }) {
             ring.current.hidden = hand
           }
         }}
-        onPointerLeave={() => ring.current && (ring.current.hidden = true)}
+        onPointerLeave={() => {
+          pointer.current = undefined
+          if (metering) measure(undefined)
+          if (ring.current) ring.current.hidden = true
+        }}
         onLostPointerCapture={() => {
           pan.current = undefined
           cropping.current?.end()
@@ -573,6 +619,9 @@ function Photo({ a }: { a: FilmAsset }) {
           <div className={s.warning} hidden={!clipping}>
             <canvas ref={detailWarning} hidden />
           </div>
+          <div className={s.warning} hidden={!tinted}>
+            <canvas ref={tint} />
+          </div>
           </div>
           <Overlay
             a={a}
@@ -585,6 +634,7 @@ function Photo({ a }: { a: FilmAsset }) {
             turning={turning}
           />
         </div>
+        {metering && <DensitometerLayer stage={size} photo={onStage} spot={spotAt} />}
         {mode === 'healSpots' && (
           <div
             ref={ring}
@@ -700,6 +750,11 @@ function Photo({ a }: { a: FilmAsset }) {
             data-feature="heal.brush"
             icon={mode === 'healSpots' ? <Eraser20Filled /> : <Eraser20Regular />}
             active={mode === 'healSpots'}
+          />
+          <Action
+            data-feature="preview.densitometer"
+            icon={metered ? <Target20Filled /> : <Target20Regular />}
+            active={!!metered}
           />
           <Action data-feature="compare.wipe" icon={<SplitVertical20Regular />} />
           <Action data-feature="compare.side" icon={<LayoutColumnTwo20Regular />} />

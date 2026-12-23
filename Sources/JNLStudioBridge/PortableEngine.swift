@@ -335,6 +335,11 @@ package final class PortableEngine: StudioImageEngine {
         return result
     }
 
+    package func scanMap(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, longEdge: Int)
+        async throws -> ScanMap {
+        try await Renderer.scanMap(measurement(asset, flatFieldProfile, 2_400), longEdge: longEdge)
+    }
+
     package func makeFlatFieldProfile(from url: URL) async throws -> FlatFieldProfile {
         try await Renderer.makeFlatFieldProfile(request(FilmAsset(url: url)), filename: url.lastPathComponent)
     }

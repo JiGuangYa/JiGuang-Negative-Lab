@@ -5521,5 +5521,67 @@
       "ui/e2e/curve.spec.ts",
       "Tests/JNLStudioTests/DarkroomStoreTests.swift"
     ]
+  },
+  {
+    "id": "preview.densitometer",
+    "area": "preview",
+    "titleZh": "密度计",
+    "titleEn": "Densitometer",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#previewControlRow",
+    "windows": "ui/src/Preview.tsx#Photo",
+    "tests": [
+      "Tests/JNLCoreTests/DensitometerTests.swift",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/densitometer.spec.ts"
+    ]
+  },
+  {
+    "id": "preview.densitometer.spot",
+    "area": "preview",
+    "titleZh": "取样点",
+    "titleEn": "Kept spots",
+    "mac": "Sources/JNLApp/Views/Components/DensitometerView.swift#DensitometerOverlay",
+    "windows": "ui/src/Densitometer.tsx#DensitometerLayer",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/densitometer.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.densitometer",
+    "area": "inspector",
+    "titleZh": "密度读数",
+    "titleEn": "Density readings",
+    "mac": "Sources/JNLApp/Views/Components/DensitometerView.swift#DensitometerPanel",
+    "windows": "ui/src/Densitometer.tsx#DensitometerPanel",
+    "tests": [
+      "Tests/JNLCoreTests/DensitometerTests.swift",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/densitometer.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.densitometer.zones",
+    "area": "inspector",
+    "titleZh": "分区分布",
+    "titleEn": "Zone distribution",
+    "mac": "Sources/JNLApp/Views/Components/DensitometerView.swift#DensitometerZones",
+    "windows": "ui/src/Densitometer.tsx#DensitometerPanel",
+    "tests": [
+      "Tests/JNLCoreTests/DensitometerTests.swift",
+      "ui/e2e/densitometer.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.densitometer.clear",
+    "area": "inspector",
+    "titleZh": "移除全部取样点",
+    "titleEn": "Remove all spots",
+    "mac": "Sources/JNLApp/Views/Components/DensitometerView.swift#DensitometerPanel",
+    "windows": "ui/src/Densitometer.tsx#DensitometerPanel",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/densitometer.spec.ts"
+    ]
   }
 ]

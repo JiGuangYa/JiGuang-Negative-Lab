@@ -46,6 +46,7 @@ const features: Record<string, string> = {
   actualPixels: 'preview.detail',
   histogram: 'shell.histogram',
   clipping: 'preview.clipping',
+  densitometer: 'preview.densitometer',
   consistency: 'consistency.show',
   lightbox: 'lightbox.open',
   slideshow: 'lightbox.play',
@@ -176,6 +177,7 @@ export const menuGroups: Record<string, string[]> = {
     'compare.wipe',
     'compare.side',
     'preview.clipping',
+    'preview.densitometer',
     'consistency.show',
     'lightbox.open',
     'lightbox.play',
@@ -350,7 +352,9 @@ export function can(name: string) {
     case 'edit.cancel':
       return busy
     case 'edit.finish':
-      return s.tool !== 'none' || comparing(s)
+      return s.tool !== 'none' || comparing(s) || !!state.densitometer
+    case 'preview.densitometer':
+      return !!state.densitometer || (!!a && !comparing(s) && !state.lightbox)
     case 'canvas.cancel':
       return s.tool === 'crop'
     case 'workspace.search':
@@ -607,6 +611,9 @@ export function execute(name: string, keyboard = false) {
         type: 'preferences',
         values: { showClipping: !state.preferences.showClipping },
       })
+    case 'preview.densitometer':
+      if (!state.densitometer) ui({ compare: false, tool: 'none', inspector: true })
+      return void command({ type: 'densitometer', action: 'toggle' })
     case 'shell.filmstrip':
       return void command({
         type: 'preferences',
@@ -648,6 +655,8 @@ export function execute(name: string, keyboard = false) {
     case 'library.relink':
       return rollAction(name, currentRoll(s)!)
     case 'edit.finish':
+      if (s.tool === 'none' && !comparing(s) && state.densitometer)
+        return void command({ type: 'densitometer', action: 'toggle' })
       return ui(s.tool === 'none' ? { comparison: undefined } : { tool: 'none' })
     case 'canvas.cancel':
       void command({ type: 'crop', id: a.id, action: 'cancel' })

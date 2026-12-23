@@ -146,6 +146,17 @@ extension StudioBridge {
             case .select: if let id = c.id { s.selectConsistencyFrame(id) }
             case .outliers: s.selectConsistencyOutliers(c.issue)
             }
+        case .densitometer:
+            let c = try read(DensitometerCommand.self)
+            let point = c.x.flatMap { x in c.y.map { NormalizedPoint(x: x, y: $0) } }
+            switch c.action {
+            case .toggle: try run(.densitometer)
+            case .add: if let point { s.addDensitometerSpot(at: point) }
+            case .move: if let id = c.id, let point { s.moveDensitometerSpot(id, to: point) }
+            case .remove: if let id = c.id { s.removeDensitometerSpot(id) }
+            case .clear: s.clearDensitometerSpots()
+            case .zone: s.highlightDensitometerZone(c.zone)
+            }
         case .lightbox:
             let c = try read(LightboxCommand.self)
             switch c.action {

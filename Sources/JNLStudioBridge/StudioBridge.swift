@@ -227,6 +227,10 @@ package final class StudioBridge {
                 return try reply(PhotoMenu(commands: store.commands.filter {
                     store.canPerform($0, source: source)
                 }.map(\.id)))
+            case .measure:
+                let point = try params(CanvasPoint.self)
+                guard subscribed else { throw StudioError.invalid }
+                return try reply(Measurement(reading: store.densityReading(at: .init(x: point.x, y: point.y))))
             case .hello: return try reply(hello)
             case .state:
                 if let startupProgress { emit(.startup, startupProgress) }

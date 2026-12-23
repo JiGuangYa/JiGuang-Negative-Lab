@@ -217,6 +217,12 @@ private struct LibraryCommands: Commands {
                 set: { _ in store.perform(.clipping) }
             ))
 
+            Toggle(store.title(for: .densitometer), isOn: Binding(
+                get: { store.showsDensitometer },
+                set: { _ in store.perform(.densitometer) }
+            ))
+            .disabled(!store.canPerform(.densitometer))
+
             Toggle(store.title(for: .consistency), isOn: Binding(
                 get: { store.showsConsistency },
                 set: { _ in store.perform(.consistency) }

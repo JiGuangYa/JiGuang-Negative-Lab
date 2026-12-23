@@ -55,6 +55,7 @@ import type {
 } from './bridge/generated/studio'
 import { ToneCurveGroup } from './ToneCurve'
 import { clippingOf, percentage } from './Clipping'
+import { DensitometerPanel } from './Densitometer'
 import type { ClippingSummary } from './bridge/generated/studio'
 import { Record as FrameRecord } from './FrameLog'
 import s from './Inspector.module.css'
@@ -186,6 +187,7 @@ export function Inspector() {
   return (
     <div className={'pane ' + s.inspector}>
       {a && show && !missing && <Histogram />}
+      {a && !missing && <DensitometerPanel />}
       <Tabs
         label="shell.inspector"
         icons={[

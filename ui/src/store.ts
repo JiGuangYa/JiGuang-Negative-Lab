@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type {
+  DensityReading,
   StudioState,
   StateDelta,
   StudioCommand,
@@ -92,6 +93,8 @@ export interface UI {
   mode: 'heal' | 'clone'
   mask?: UUID
   spot?: UUID
+  /** What the densitometer reads under the pointer, relative to the picture. */
+  pointed?: { x: number; y: number; reading?: DensityReading }
 }
 const store = createStore<UI>({
   state: {} as StudioState,

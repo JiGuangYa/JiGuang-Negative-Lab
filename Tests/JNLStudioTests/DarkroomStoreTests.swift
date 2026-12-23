@@ -3,6 +3,12 @@ import JNLCore
 import Testing
 @testable import JNLStudio
 
+@MainActor
+private func waitUntil(_ condition: () -> Bool) async throws {
+    for _ in 0..<800 where !condition() { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(condition())
+}
+
 /// A store on its own temporary library, one per test.
 @MainActor
 final class DarkroomLibrary {
@@ -335,6 +341,74 @@ struct DarkroomStoreTests {
         #expect(try library.saved().allSatisfy { $0.adjustments.toneCurve == curve })
         store.resetToneCurve()
         #expect(library.asset.adjustments.toneCurve == nil)
+    }
+
+    @Test func theDensitometerReadsThePhotoWithoutTouchingIt() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png"])
+        defer { library.close() }
+        let store = library.store, before = try library.saved()
+        #expect(!store.showsDensitometer && store.canPerform(.densitometer))
+        #expect(store.routeShortcut("d"))
+        #expect(store.showsDensitometer)
+        try await waitUntil { store.densitometerScan?.map != nil && !store.densitometer.zones.isEmpty }
+        #expect(store.isDensitometerReady)
+
+        // Clear film below, a tenth of its light above.
+        let above = NormalizedPoint(x: 0.5, y: 0.2), below = NormalizedPoint(x: 0.5, y: 0.85)
+        let dense = try #require(store.densityReading(at: above)?.meanDensity)
+        let clear = try #require(store.densityReading(at: below)?.meanDensity)
+        #expect(abs(dense - 1) < 1e-6 && abs(clear) < 1e-6)
+        store.moveDensitometer(to: above)
+        #expect(store.densitometerReading == store.densityReading(at: above))
+        store.moveDensitometer(to: NormalizedPoint(x: 1.2, y: 0.5))
+        #expect(store.densitometerReading == nil)
+
+        let first = try #require(store.addDensitometerSpot(at: above))
+        store.addDensitometerSpot(at: below)
+        #expect(store.densitometerSpots.map(\.number) == [1, 2])
+        #expect(store.densitometerRange?.density.map { abs($0 - 1) < 1e-6 } == true)
+
+        // A spot stays on its subject when the photo is turned.
+        store.rotateSelection(clockwise: true)
+        try await library.settle()
+        try await waitUntil { store.isDensitometerReady }
+        let turned = try #require(store.densitometerSpots.first)
+        #expect(abs(turned.point.x - 0.8) < 0.01 && abs(turned.point.y - 0.5) < 0.01)
+        #expect(turned.reading?.meanDensity.map { abs($0 - 1) < 1e-6 } == true)
+        library.undo()
+        try await library.settle()
+        try await waitUntil { store.isDensitometerReady }
+
+        store.moveDensitometerSpot(first, to: NormalizedPoint(x: -1, y: 0.4))
+        #expect(store.densitometerSpots.first.map { $0.point.x < 0.01 && abs($0.point.y - 0.4) < 0.01 } == true)
+        for step in 0..<9 { store.addDensitometerSpot(at: NormalizedPoint(x: Double(step) / 10, y: 0.5)) }
+        #expect(store.densitometerSpots.count == LibraryStore.maximumDensitometerSpots)
+        store.highlightDensitometerZone(5)
+        #expect(store.densitometer.zone == 5 && store.densitometerOverlayID != nil)
+        let layer = await store.densitometerOverlay()
+        #expect(layer?.width == store.previewImage?.width)
+        store.highlightDensitometerZone(5)
+        #expect(store.densitometer.zone == nil && store.densitometerOverlayID == nil)
+
+        // Every photo has its own spots, and tools come first.
+        let photo = library.asset.id
+        store.perform(.next)
+        try await waitUntil { store.isDensitometerReady && store.selectedAssetID != photo }
+        #expect(store.densitometerSpots.isEmpty)
+        store.perform(.previous)
+        try await waitUntil { store.isDensitometerReady && store.selectedAssetID == photo }
+        #expect(store.densitometerSpots.count == LibraryStore.maximumDensitometerSpots)
+        store.perform(.heal)
+        #expect(!store.isDensitometerReady && store.densityReading(at: above) == nil)
+        store.perform(.finishEditing)
+        #expect(store.showsDensitometer && store.isDensitometerReady)
+        store.removeDensitometerSpot(first)
+        #expect(store.densitometerSpots.count == LibraryStore.maximumDensitometerSpots - 1)
+        store.clearDensitometerSpots()
+        #expect(store.densitometerSpots.isEmpty)
+        store.perform(.finishEditing)
+        #expect(!store.showsDensitometer && !store.canPerform(.finishEditing))
+        #expect(try library.saved().map(\.adjustments.exposure) == before.map(\.adjustments.exposure))
     }
 
     @Test func galleryCaptionsUseTheRollAndTheFrameNumber() async throws {
@@ -730,11 +804,6 @@ struct ConsistencyStoreTests {
 
 @MainActor
 struct LightboxStoreTests {
-    private func waitUntil(_ condition: () -> Bool) async throws {
-        for _ in 0..<800 where !condition() { try await Task.sleep(for: .milliseconds(5)) }
-        #expect(condition())
-    }
-
     private func names(_ store: LibraryStore) -> String? { store.selectedAsset?.filename }
 
     @Test func looksThroughThePhotosWithOneHand() async throws {

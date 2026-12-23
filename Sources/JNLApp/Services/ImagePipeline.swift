@@ -660,6 +660,28 @@ actor ImagePipeline: StudioSourceReader {
         return (samples, source.flatFieldRevision)
     }
 
+    /// The scan as the density analysis sees it, for reading single spots.
+    func scanMap(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, longEdge: Int) throws -> ScanMap {
+        defer { context.clearCaches() }
+        try Task.checkCancellation()
+        let image = try preparedSource(for: asset, flatFieldProfile: flatFieldProfile, maxDimension: 2_400).image
+        let extent = image.extent
+        let scale = min(1, CGFloat(longEdge) / max(extent.width, extent.height))
+        let width = max(1, Int((extent.width * scale).rounded()))
+        let height = max(1, Int((extent.height * scale).rounded()))
+        let small = image.clampedToExtent()
+            .transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
+            .transformed(by: CGAffineTransform(scaleX: CGFloat(width) / extent.width, y: CGFloat(height) / extent.height))
+        var pixels = [Float](repeating: 0, count: width * height * 4)
+        context.render(
+            small, toBitmap: &pixels, rowBytes: width * MemoryLayout<Float>.size * 4,
+            bounds: CGRect(x: 0, y: 0, width: width, height: height), format: .RGBAf, colorSpace: analysisColorSpace
+        )
+        try Task.checkCancellation()
+        guard let map = ScanMap(width: width, height: height, rgba: pixels) else { throw ImagePipelineError.renderFailed }
+        return map
+    }
+
     /// A 10%-trimmed patch statistic rejects small dust spots, scratches and
     /// illuminated sprocket pixels that would bias CIAreaAverage.
     private func trimmedLinearMean(of image: CIImage, in rect: CGRect) throws -> RGBValue? {
@@ -2536,14 +2558,20 @@ extension CGImage {
         let result = bytes.withUnsafeBytes {
             ClippingAnalysis.overlay(rgba: $0, width: width, height: height, rowBytes: rowBytes)
         }
-        guard let provider = CGDataProvider(data: Data(result.pixels) as CFData),
-              let image = CGImage(
+        guard let image = CGImage.overlay(result.pixels, width: width, height: height) else { return nil }
+        return (image, result.summary)
+    }
+
+    /// Associated-alpha RGBA8 pixels to lay over the picture.
+    static func overlay(_ pixels: [UInt8], width: Int, height: Int) -> CGImage? {
+        CGDataProvider(data: Data(pixels) as CFData).flatMap {
+            CGImage(
                 width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
                 space: CGColorSpace(name: CGColorSpace.sRGB)!,
                 bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-                provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
-              ) else { return nil }
-        return (image, result.summary)
+                provider: $0, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+            )
+        }
     }
 
     func clippingSummary() -> ClippingSummary? {

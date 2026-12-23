@@ -174,6 +174,7 @@ package final class LibraryStore {
             if previewImage !== oldValue {
                 previewFingerprint = nil
                 clearDetailPreview()
+                refreshDensitometer()
             }
             if previewImage == nil {
                 detailPixelSize = CGSize()
@@ -295,6 +296,14 @@ package final class LibraryStore {
     /// Red and blue warnings over the parts of the preview at white or black.
     package var showsClippingOverlay = false
     package var isShowingOriginal = false
+    /// See `LibraryStore+Densitometer.swift`. Never saved.
+    package var showsDensitometer = false
+    package var densitometer = DensitometerSession()
+    var densitometerMarks: [UUID: [DensitometerMark]] = [:]
+    var densitometerPicture: DensitometerPicture?
+    var densitometerScan: DensitometerScan?
+    @ObservationIgnored var densitometerTask: Task<Void, Never>?
+    @ObservationIgnored var densitometerScanTask: Task<Void, Never>?
     /// See `LibraryStore+Comparison.swift`. Never saved.
     package var comparison: PreviewComparison?
     package var activeColorGradeRange: TonalRange = .midtones

@@ -474,6 +474,10 @@ export const commands = [
     "title": "command.clipping"
   },
   {
+    "id": "densitometer",
+    "title": "command.densitometer"
+  },
+  {
     "id": "consistency",
     "title": "command.consistency"
   },
@@ -1676,6 +1680,40 @@ export const defaults: FilmAdjustments = {
   "toneModel": "levelsV1",
   "whites": 0.08
 }
+export const densitometer = {
+  "limits": [
+    0.005535282299397269,
+    0.01908583275247037,
+    0.04415476751814342,
+    0.0849838810529337,
+    0.1454171193980893,
+    0.22929842859485827,
+    0.3404717546844889,
+    0.48278104370822905,
+    0.6600702417073271,
+    0.8761832947230308
+  ],
+  "opacity": 178,
+  "spots": 8,
+  "tint": [
+    52,
+    211,
+    110
+  ],
+  "zones": [
+    "0",
+    "I",
+    "II",
+    "III",
+    "IV",
+    "V",
+    "VI",
+    "VII",
+    "VIII",
+    "IX",
+    "X"
+  ]
+}
 export const depths = [
   8,
   16
@@ -2308,6 +2346,12 @@ export const shortcutSpecs = [
   {
     "id": "clipping",
     "key": "j",
+    "modifiers": 0,
+    "scope": "workspace"
+  },
+  {
+    "id": "densitometer",
+    "key": "d",
     "modifiers": 0,
     "scope": "workspace"
   },

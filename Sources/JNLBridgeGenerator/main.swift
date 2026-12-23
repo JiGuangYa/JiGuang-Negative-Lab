@@ -73,6 +73,8 @@ private func generate() throws {
         "clipping": ["highlightThreshold": Int(ClippingAnalysis.highlightThreshold), "shadowThreshold": Int(ClippingAnalysis.shadowThreshold),
                      "highlightColor": ClippingAnalysis.highlightColor.map(Int.init), "shadowColor": ClippingAnalysis.shadowColor.map(Int.init),
                      "channelOpacity": Int(ClippingAnalysis.channelOpacity), "fullOpacity": Int(ClippingAnalysis.fullOpacity)],
+        "densitometer": ["zones": ToneZone.names, "limits": ToneZone.limits, "tint": ToneZone.tint.map(Int.init),
+                         "opacity": Int(ToneZone.tintOpacity), "spots": LibraryStore.maximumDensitometerSpots] as [String: Any],
         "lightboxBackdrops": LightboxBackdrop.allCases.map(\.rawValue),
         "lightboxIntervals": LightboxSettings.intervals.map { Int($0) }, "loupeScales": LightboxSettings.loupeScales,
         "lightboxSettings": try JSONSerialization.jsonObject(with: JSONEncoder().encode(LightboxSettings())),

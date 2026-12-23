@@ -4,6 +4,7 @@ export type UUID = string
 export interface Methods extends HostMethods {
   "studio.hello": [{}, Hello]
   "studio.photoMenu": [PhotoTarget, PhotoMenu]
+  "studio.measure": [CanvasPoint, Measurement]
   "studio.state": [{}, StudioState]
   "studio.command": [StudioCommand, void]
   "studio.preview": [PixelRequest, void]
@@ -516,6 +517,14 @@ export interface ExportPlanCommand {
   value?: boolean
 }
 export type ExportPlanAction = "select" | "subfolders" | "save" | "update" | "rename" | "delete"
+export interface DensitometerCommand {
+  action: DensitometerAction
+  id?: string
+  x?: number
+  y?: number
+  zone?: number
+}
+export type DensitometerAction = "toggle" | "add" | "move" | "remove" | "clear" | "zone"
 export interface ExplainCommand {
   action: string
 }
@@ -536,6 +545,17 @@ export interface PhotoTarget {
 }
 export interface PhotoMenu {
   commands: string[]
+}
+export interface Measurement {
+  reading?: DensityReading
+}
+export interface DensityReading {
+  red: number
+  green: number
+  blue: number
+  lightness: number
+  zone: number
+  density?: RGBValue
 }
 export interface StudioState {
   bridgeVersion: number
@@ -589,6 +609,7 @@ export interface StudioState {
   webAlbumRecipe: WebAlbumRecipe
   recipe?: RecipeState
   consistency?: ConsistencyState
+  densitometer?: DensitometerState
   frameLog?: FrameLogState
   record?: RecordState
   lightbox?: LightboxState
@@ -1043,6 +1064,24 @@ export interface RollConsistencyLimits {
   warmth: number
   tint: number
 }
+export interface DensitometerState {
+  isReady: boolean
+  zones: number[]
+  zone?: number
+  spots: DensitometerSpotState[]
+  range?: DensitometerRange
+  base?: DensityFilmBaseOrigin
+}
+export interface DensitometerSpotState {
+  id: string
+  x: number
+  y: number
+  reading?: DensityReading
+}
+export interface DensitometerRange {
+  zones: number
+  density?: number
+}
 export interface FrameLogState {
   rollID: string
   rows: FrameLogRow[]
@@ -1214,4 +1253,5 @@ export type StudioCommand =
   | ({ type: "yearbook" } & YearbookCommand)
   | ({ type: "webAlbum" } & WebAlbumCommand)
   | ({ type: "exportPlan" } & ExportPlanCommand)
+  | ({ type: "densitometer" } & DensitometerCommand)
   | ({ type: "explain" } & ExplainCommand)

@@ -30,6 +30,13 @@ struct InspectorView: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
+            if store.showsDensitometer {
+                DensitometerPanel()
+                    .padding(.horizontal, 14)
+                    .padding(.top, 10)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+
             Picker("检查器分区", selection: $tab) {
                 ForEach(InspectorTab.allCases) { tab in
                     Label(tab.title, systemImage: tab.symbol).tag(tab)
@@ -63,6 +70,7 @@ struct InspectorView: View {
             }
         }
         .animation(.snappy(duration: 0.2), value: store.showHistogram)
+        .animation(.snappy(duration: 0.2), value: store.showsDensitometer)
         .inspectorColumnWidth(min: 280, ideal: AppTheme.inspectorIdealWidth, max: 400)
     }
 

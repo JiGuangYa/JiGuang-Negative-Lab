@@ -81,7 +81,8 @@ package struct ShortcutSpec: Sendable {
             .init(.first, "home", .shift, scope: .workspace), .init(.last, "end", .shift, scope: .workspace),
             .init(.favorite, ".", scope: .workspace), .init(.favorite, "p", scope: .workspace),
             .init(.compare, "\\", scope: .workspace), .init(.zoom, "z", scope: .workspace),
-            .init(.clipping, "j", scope: .workspace), .init(.compareWipe, "y", scope: .workspace),
+            .init(.clipping, "j", scope: .workspace), .init(.densitometer, "d", scope: .workspace),
+            .init(.compareWipe, "y", scope: .workspace),
             .init(.compareSideBySide, "c", scope: .workspace), .init(.lightbox, "f", scope: .workspace),
             .init(.crop, "r", scope: .workspace), .init(.heal, "q", scope: .workspace),
             .init(.cropOrientation, "x", scope: .crop), .init(.finishEditing, "return", scope: .crop),
@@ -214,7 +215,8 @@ package extension ShortcutSpec {
             ("⌥⌘0", "实际像素（100%）"),
             ("\\ 或 ⌘\\", L10n.catalogueTitle("help.original", fallback: "对比未调整原片（按住时松开即返回）")),
             ("Y / C", L10n.catalogueTitle("help.compare", fallback: "拉帘对比 / 并排对比")),
-            ("J", L10n.catalogueTitle("help.clipping", fallback: "高光 / 暗部溢出警告"))
+            ("J", L10n.catalogueTitle("help.clipping", fallback: "高光 / 暗部溢出警告")),
+            ("D", L10n.catalogueTitle("help.densitometer", fallback: "密度计与分区读数"))
         ]),
         (L10n.catalogueTitle("help.lightbox", fallback: "灯箱"), [
             ("F", L10n.catalogueTitle("help.lightboxOpen", fallback: "打开或退出灯箱（所选多张时只看所选）")),
