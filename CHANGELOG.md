@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- 开发：修复 RAW 混合方向分帧模板的桥接测试在并行运行时偶发超时的问题。测试会等到长条分析结束后再核对分帧结果。
+
 ## 0.25.0 — 2026-12-20
 
 首个 Windows 11 版本：与 macOS 同一提交、同一版本号、同一个 GitHub Release 发布，两端 313 项功能逐项对齐，共用图库格式、显影引擎和导出配方。说明见 [Windows 版](docs/windows.md)与[真机界面评审](docs/windows-ui.md)。

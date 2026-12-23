@@ -558,8 +558,14 @@ extension BridgeTests {
         await store.selectSection(.allPhotos)
         await store.selectAsset(assets[primary].id)
         store.selectAllVisible()
-        try await session.send("command", ["type": "analyzeStrip"])
-        for _ in 0..<200 where store.filmStripSplitDraft == nil { try await Task.sleep(for: .milliseconds(10)) }
+        let response = try await session.send("command", ["type": "analyzeStrip"])
+        try #require(response?["ok"] as? Bool == true)
+        // The three cases run real strip analysis concurrently in debug builds.
+        let deadline = ContinuousClock.now + .seconds(20)
+        while store.isAnalyzingFilmStrip && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(!store.isAnalyzingFilmStrip, "Film strip analysis timed out")
         let state = session.bridge.snapshot()
         let revision = try #require(state.stripRevision)
         let draft = try #require(store.filmStripSplitDraft)
