@@ -40,6 +40,7 @@ window in `ui/e2e/habits.spec.ts`; the order of quick commands in
 | 27 | Move a mask, a chart corner or a dust source | On Windows its centre jumped to the pointer | It stays where it was grabbed |
 | 28 | Export, then look for the files | A sentence that also counted earlier exports | It counts this run and leads to the files, or to why some failed |
 | 29 | Open the shortcuts page | On Windows a key without a name blanked the window | Every key has a name, and the gestures on the photo are listed |
+| 30 | Copy, paste or sync right after an adjustment | The answer vanished after a tenth of a second, when the picture finished rendering | The answer stays; the report of the render waits for the next photo |
 
 Not changed on purpose: the same rating key twice does not clear the rating,
 since culling repeats keys often and a lost rating would go unnoticed; `0`
