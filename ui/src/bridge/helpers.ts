@@ -57,6 +57,11 @@ function component(text: string) {
     .replace(/^[. ]+|[. ]+$/g, '')
   return prefix(safe, 120)
 }
+/** Where a photo sits on its roll. Its versions share the number. */
+export function frameNumber(a: FilmAsset, r: FilmRoll) {
+  const families = new Set(r.assets.filter((x) => !x.trashedAt).map((x) => x.copyOf ?? x.id))
+  return [...families].indexOf(a.copyOf ?? a.id) + 1
+}
 export function filename(
   a: FilmAsset,
   r: FilmRoll,
@@ -70,6 +75,8 @@ export function filename(
     stock: r.filmStock,
     camera: r.filmCamera ?? '',
     iso: r.ratedISO == null ? '' : 'ISO' + r.ratedISO,
+    frame: a.record?.number ?? String(frameNumber(a, r)),
+    shot: a.record?.exposedAt?.slice(0, 10).replaceAll('-', '') ?? '',
     seq: String(seq).padStart(3, '0'),
     rating: String(a.rating),
     date:

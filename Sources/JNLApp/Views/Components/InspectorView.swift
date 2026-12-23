@@ -248,6 +248,8 @@ struct InspectorView: View {
                     .disabled(store.isLibraryWriteProtected || store.isBatchRunning || store.selectedSection == .trash)
                 }
 
+                FrameRecordSection(asset: asset)
+
                 VStack(alignment: .leading, spacing: 7) {
                     ForEach(store.metadataLines(for: asset)) { line in
                         metadataLine(line.label, line.value)

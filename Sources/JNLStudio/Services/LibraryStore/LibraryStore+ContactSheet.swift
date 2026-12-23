@@ -80,17 +80,20 @@ package extension LibraryStore {
         }
         let names = owners.map(\.name)
         let title = names.count > 3 ? names.prefix(3).joined(separator: " · ") + " …" : names.joined(separator: " · ")
-        let dates = assets.compactMap(\.capturedAt).sorted()
+        // The notes of the photographer, if there are any, else the scans.
+        var dates = assets.compactMap(Self.recordedDate).sorted()
+        if dates.isEmpty { dates = assets.compactMap(\.capturedAt).sorted().map(Self.contactSheetDate) }
         var days: String?
-        if let first = dates.first, let last = dates.last {
-            let start = Self.contactSheetDate(first), end = Self.contactSheetDate(last)
-            days = start == end ? start : start + " – " + end
-        }
+        if let start = dates.first, let end = dates.last { days = start == end ? start : start + " – " + end }
         let details = [
             shared { $0.filmStock }, shared { $0.filmCamera ?? "" }, shared { $0.filmLens ?? "" },
             shared { $0.ratedISO.map { "ISO \($0)" } ?? "" }, days
         ]
         return (title, details.compactMap { $0 }.joined(separator: "   ·   "))
+    }
+
+    private static func recordedDate(_ asset: FilmAsset) -> String? {
+        asset.record?.exposedAt.map { String($0.prefix(10)).replacingOccurrences(of: "-", with: ".") }
     }
 
     private static func contactSheetDate(_ date: Date) -> String {
@@ -112,8 +115,8 @@ package extension LibraryStore {
     private func contactFrame(_ asset: FilmAsset, picture: PrintRaster?) -> ContactSheetFrame {
         let stock = location(of: asset.id).map { rolls[$0.roll].filmStock } ?? ""
         var texts: [ContactSheetAnnotation: String] = [.filename: asset.filenameStem, .stock: stock]
-        texts[.number] = frameNumber(of: asset).map(String.init)
-        texts[.date] = asset.capturedAt.map(Self.contactSheetDate)
+        texts[.number] = frameLabel(of: asset)
+        texts[.date] = Self.recordedDate(asset) ?? asset.capturedAt.map(Self.contactSheetDate)
         return ContactSheetFrame(picture: picture, includesFilmEdge: !asset.isConverted, texts: texts)
     }
 

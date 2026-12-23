@@ -139,7 +139,7 @@ const stable = value => Array.isArray(value) ? value.map(stable) : value && type
 let spec = generated+"import type { FilmAdjustments, ContactSheetRecipe, ExportFrame, ExportRecipe, CropAspectPreset, LightboxSettings } from './studio'\n"
 for (const [key,value] of Object.entries(stable({...specs,ranges,frame:{x:.035,y:.115,width:.93,height:.77}, full:{x:0,y:0,width:1,height:1}}))) {
   spec += 'export const '+key+(annotations[key] ? ': '+annotations[key] : '')+' = '+JSON.stringify(value,null,2)+
-    (['ranges','formats','spaces','depths','tokens','filters','tonings','shapes','mattes','captions','contactLayouts','contactSizes','contactPapers','contactFormats','contactTexts','consistencyIssues','lightboxBackdrops'].includes(key)?' as const':'')+'\n'
+    (['ranges','formats','spaces','depths','tokens','filters','tonings','shapes','mattes','captions','contactLayouts','contactSizes','contactPapers','contactFormats','contactTexts','consistencyIssues','recordFields','lightboxBackdrops'].includes(key)?' as const':'')+'\n'
 }
 output('spec.ts',spec)
 console.log(specs.controls.length+' controls, '+specs.commands.length+' menu entries, '+commands.length+' wire commands')

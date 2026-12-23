@@ -190,6 +190,8 @@ package extension FrameCaptionField {
         case .stock: "胶片型号"
         case .camera: "胶片机身"
         case .lens: "镜头"
+        case .exposure: "光圈快门"
+        case .date: "拍摄日期"
         case .number: "帧号"
         }
     }

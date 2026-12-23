@@ -158,7 +158,9 @@ public enum ExportFilenameTemplate {
         Token(key: "date", title: "日期"),
         Token(key: "rating", title: "评分"),
         Token(key: "camera", title: "胶片机身"),
-        Token(key: "iso", title: "感光度")
+        Token(key: "iso", title: "感光度"),
+        Token(key: "frame", title: "帧号"),
+        Token(key: "shot", title: "拍摄日期")
     ]
 
     public static func render(_ template: String, values: [String: String]) -> String {

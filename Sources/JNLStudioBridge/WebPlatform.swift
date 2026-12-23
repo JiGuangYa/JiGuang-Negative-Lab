@@ -14,6 +14,8 @@ package extension StudioPanel {
         case .contactSheet(let name): ("saveSheet", name)
         case .recipeCard(let name): ("saveCard", name)
         case .importRecipe: ("recipe", "")
+        case .importFrameLog: ("log", "")
+        case .exportFrameLog(let name): ("saveLog", name)
         case .importLooks: ("cube", "")
         case .exportFolder, .relink: ("folder", "")
         }

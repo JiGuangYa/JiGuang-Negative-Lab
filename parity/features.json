@@ -4788,5 +4788,128 @@
       "ui/e2e/habits.spec.ts",
       "ui/e2e/parity.spec.ts"
     ]
+  },
+  {
+    "id": "library.records",
+    "area": "library",
+    "titleZh": "拍摄记录表",
+    "titleEn": "Frame log of a roll",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#library.records",
+    "tests": [
+      "Tests/JNLStudioTests/FrameLogTests.swift",
+      "ui/e2e/frame-log.spec.ts"
+    ]
+  },
+  {
+    "id": "record.open",
+    "area": "record",
+    "titleZh": "打开整卷记录",
+    "titleEn": "Open the frame log",
+    "mac": "Sources/JNLApp/Views/FrameLogView.swift#FrameRecordSection",
+    "windows": "ui/src/FrameLog.tsx#Record",
+    "tests": [
+      "Tests/JNLStudioTests/FrameLogTests.swift",
+      "ui/e2e/frame-log.spec.ts"
+    ]
+  },
+  {
+    "id": "record.photo",
+    "area": "record",
+    "titleZh": "单张拍摄记录",
+    "titleEn": "Exposure notes of a photo",
+    "mac": "Sources/JNLApp/Views/FrameLogView.swift#FrameRecordSection",
+    "windows": "ui/src/FrameLog.tsx#Record",
+    "tests": [
+      "Tests/JNLStudioTests/FrameLogTests.swift",
+      "Tests/JNLCoreTests/FrameRecordTests.swift",
+      "ui/e2e/frame-log.spec.ts"
+    ]
+  },
+  {
+    "id": "record.ev",
+    "area": "record",
+    "titleZh": "曝光值读数",
+    "titleEn": "Exposure value",
+    "mac": "Sources/JNLApp/Views/FrameLogView.swift#FrameRecordSection",
+    "windows": "ui/src/FrameLog.tsx#Record",
+    "tests": [
+      "Tests/JNLStudioTests/FrameLogTests.swift",
+      "Tests/JNLCoreTests/FrameRecordTests.swift",
+      "ui/e2e/frame-log.spec.ts"
+    ]
+  },
+  {
+    "id": "record.table",
+    "area": "record",
+    "titleZh": "拍摄记录表格",
+    "titleEn": "Frame log table",
+    "mac": "Sources/JNLApp/Views/FrameLogView.swift#FrameLogView",
+    "windows": "ui/src/FrameLog.tsx#FrameLog",
+    "tests": [
+      "Tests/JNLStudioTests/FrameLogTests.swift",
+      "ui/e2e/frame-log.spec.ts"
+    ]
+  },
+  {
+    "id": "record.numbering",
+    "area": "record",
+    "titleZh": "整卷编号",
+    "titleEn": "Number the frames",
+    "mac": "Sources/JNLApp/Views/FrameLogView.swift#FrameLogView",
+    "windows": "ui/src/FrameLog.tsx#FrameLog",
+    "tests": [
+      "Tests/JNLStudioTests/FrameLogTests.swift",
+      "ui/e2e/frame-log.spec.ts"
+    ]
+  },
+  {
+    "id": "record.fill",
+    "area": "record",
+    "titleZh": "向下填充",
+    "titleEn": "Fill down",
+    "mac": "Sources/JNLApp/Views/FrameLogView.swift#FrameLogView",
+    "windows": "ui/src/FrameLog.tsx#FrameLog",
+    "tests": [
+      "Tests/JNLStudioTests/FrameLogTests.swift",
+      "ui/e2e/frame-log.spec.ts"
+    ]
+  },
+  {
+    "id": "record.import",
+    "area": "record",
+    "titleZh": "导入拍摄记录",
+    "titleEn": "Import exposure notes",
+    "mac": "Sources/JNLApp/Views/FrameLogView.swift#FrameLogView",
+    "windows": "ui/src/FrameLog.tsx#FrameLog",
+    "tests": [
+      "Tests/JNLStudioTests/FrameLogTests.swift",
+      "Tests/JNLCoreTests/FrameRecordTests.swift",
+      "ui/e2e/frame-log.spec.ts"
+    ]
+  },
+  {
+    "id": "record.export",
+    "area": "record",
+    "titleZh": "导出拍摄记录",
+    "titleEn": "Export exposure notes",
+    "mac": "Sources/JNLApp/Views/FrameLogView.swift#FrameLogView",
+    "windows": "ui/src/FrameLog.tsx#FrameLog",
+    "tests": [
+      "Tests/JNLStudioTests/FrameLogTests.swift",
+      "ui/e2e/frame-log.spec.ts"
+    ]
+  },
+  {
+    "id": "record.notice",
+    "area": "record",
+    "titleZh": "记录表处理结果",
+    "titleEn": "Result of the last action",
+    "mac": "Sources/JNLApp/Views/FrameLogView.swift#FrameLogView",
+    "windows": "ui/src/FrameLog.tsx#FrameLog",
+    "tests": [
+      "Tests/JNLStudioTests/FrameLogTests.swift",
+      "ui/e2e/frame-log.spec.ts"
+    ]
   }
 ]

@@ -31,6 +31,7 @@ const features: Record<string, string> = {
   exportSelection: 'export.setup',
   exportQueue: 'queue.show',
   contactSheet: 'print.sheet',
+  frameLog: 'record.open',
   copy: 'edit.copy',
   paste: 'edit.paste',
   selectivePaste: 'edit.selective',
@@ -149,7 +150,7 @@ Object.assign(shortcuts, {
   'Ctrl+Backspace': shortcuts['Ctrl+Delete'],
 })
 export const menuGroups: Record<string, string[]> = {
-  file: ['shell.import', 'export.setup', 'print.sheet', 'queue.show', 'protection.recover', 'shell.settings'],
+  file: ['shell.import', 'export.setup', 'print.sheet', 'record.open', 'queue.show', 'protection.recover', 'shell.settings'],
   edit: [
     'edit.undo',
     'edit.redo',
@@ -458,6 +459,9 @@ export function rollAction(name: string, r: FilmRoll) {
     case 'library.contact-sheet':
       void command({ type: 'contactSheet', action: 'open', rollID: r.id })
       break
+    case 'library.records':
+      void command({ type: 'frameLog', action: 'open', rollID: r.id })
+      break
     case 'library.consistency':
       void command({ type: 'consistency', action: 'open', rollID: r.id })
       break
@@ -654,6 +658,8 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'prepareExport' })
     case 'print.sheet':
       return void command({ type: 'contactSheet', action: 'open' })
+    case 'record.open':
+      return void command({ type: 'frameLog', action: 'open' })
     case 'lightbox.open':
     case 'lightbox.close':
       return lightbox(state.lightbox ? 'close' : 'open')

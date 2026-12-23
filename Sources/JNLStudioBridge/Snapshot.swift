@@ -117,6 +117,12 @@ extension StudioBridge {
             consistency: s.consistency.map {
                 .init(rollID: $0.rollID, report: $0.report, notes: s.consistencyNotes.map(\.parts), pending: $0.pending, current: s.consistencyFrame)
             },
+            frameLog: s.frameLog.map {
+                .init(rollID: $0.rollID, rows: s.frameLogRows, numbering: $0.numbering, notice: $0.notice?.parts, isWarning: $0.isWarning)
+            },
+            record: s.selectedAsset.map { asset in
+                .init(values: FrameRecordField.allCases.map { asset.record?.text($0) ?? "" }, exposureValue: s.selectedExposureValue)
+            },
             lightbox: s.lightbox.flatMap { session in
                 guard let position = s.lightboxPosition, let asset = s.selectedAsset else { return nil }
                 return .init(isPlaying: session.isPlaying, showsOriginal: session.showsOriginal, position: position, count: s.lightboxPhotos.count,

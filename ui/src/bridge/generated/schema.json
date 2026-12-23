@@ -302,7 +302,8 @@
         "importNewest",
         "importOldest",
         "ratingDescending",
-        "colorLabel"
+        "colorLabel",
+        "frameNumber"
       ]
     },
     "LibrarySection": {
@@ -1411,6 +1412,8 @@
         "stock",
         "camera",
         "lens",
+        "exposure",
+        "date",
         "number"
       ]
     },
@@ -1785,6 +1788,69 @@
       "enum": [
         "black",
         "gray"
+      ]
+    },
+    "FrameLogCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/FrameLogAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "field": {
+          "$ref": "#/$defs/FrameRecordField"
+        },
+        "text": {
+          "type": "string"
+        },
+        "numbering": {
+          "$ref": "#/$defs/FrameNumbering"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "FrameLogAction": {
+      "enum": [
+        "open",
+        "close",
+        "set",
+        "fill",
+        "number",
+        "import",
+        "export"
+      ]
+    },
+    "FrameRecordField": {
+      "enum": [
+        "number",
+        "date",
+        "aperture",
+        "shutter",
+        "lens",
+        "place",
+        "note"
+      ]
+    },
+    "FrameNumbering": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "integer"
+        },
+        "isDescending": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "start",
+        "isDescending"
       ]
     },
     "ExplainCommand": {
@@ -2818,6 +2884,36 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "frameLog"
+            },
+            "action": {
+              "$ref": "#/$defs/FrameLogAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "field": {
+              "$ref": "#/$defs/FrameRecordField"
+            },
+            "text": {
+              "type": "string"
+            },
+            "numbering": {
+              "$ref": "#/$defs/FrameNumbering"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "explain"
             },
             "action": {
@@ -3087,6 +3183,12 @@
         },
         "consistency": {
           "$ref": "#/$defs/ConsistencyState"
+        },
+        "frameLog": {
+          "$ref": "#/$defs/FrameLogState"
+        },
+        "record": {
+          "$ref": "#/$defs/RecordState"
         },
         "lightbox": {
           "$ref": "#/$defs/LightboxState"
@@ -3650,6 +3752,9 @@
         },
         "copyIndex": {
           "type": "integer"
+        },
+        "record": {
+          "$ref": "#/$defs/FrameRecord"
         }
       },
       "required": [
@@ -3977,6 +4082,33 @@
         "adjustments",
         "isConverted"
       ]
+    },
+    "FrameRecord": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "string"
+        },
+        "exposedAt": {
+          "type": "string"
+        },
+        "aperture": {
+          "type": "number"
+        },
+        "shutter": {
+          "type": "string"
+        },
+        "lens": {
+          "type": "string"
+        },
+        "place": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "required": []
     },
     "ImageMetadata": {
       "type": "object",
@@ -4328,6 +4460,9 @@
         },
         "frameNumber": {
           "type": "integer"
+        },
+        "record": {
+          "$ref": "#/$defs/FrameRecord"
         }
       },
       "required": [
@@ -4616,6 +4751,81 @@
         "exposure",
         "warmth",
         "tint"
+      ]
+    },
+    "FrameLogState": {
+      "type": "object",
+      "properties": {
+        "rollID": {
+          "type": "string"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FrameLogRow"
+          }
+        },
+        "numbering": {
+          "$ref": "#/$defs/FrameNumbering"
+        },
+        "notice": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
+        "isWarning": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "rollID",
+        "rows",
+        "numbering",
+        "isWarning"
+      ]
+    },
+    "FrameLogRow": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "position": {
+          "type": "integer"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "position",
+        "filename",
+        "values"
+      ]
+    },
+    "RecordState": {
+      "type": "object",
+      "properties": {
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "exposureValue": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "values"
       ]
     },
     "LightboxState": {

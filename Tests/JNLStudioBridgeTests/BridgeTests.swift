@@ -261,6 +261,31 @@ struct BridgeTests {
         #expect(session.bridge.snapshot().consistency == nil)
     }
 
+    @Test func theFrameLogIsFilledThroughTheStore() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        try await session.send("command", ["type": "frameLog", "action": "set", "field": "aperture", "text": "2,8"])
+        try await session.send("command", ["type": "frameLog", "action": "set", "field": "shutter", "text": "1/60 s"])
+        #expect(session.bridge.snapshot().record?.values == ["", "", "f/2.8", "1/60", "", "", ""])
+        #expect(session.bridge.snapshot().record?.exposureValue == nil && session.bridge.snapshot().frameLog == nil)
+
+        try await session.send("command", ["type": "frameLog", "action": "open"])
+        try await session.send("command", ["type": "frameLog", "action": "number", "numbering": ["start": 24, "isDescending": true]])
+        try await session.send("command", ["type": "frameLog", "action": "set", "id": id.uuidString, "field": "place", "text": "鸭川"])
+        try await session.send("command", ["type": "frameLog", "action": "fill", "id": id.uuidString, "field": "place"])
+        var log = try #require(session.bridge.snapshot().frameLog)
+        #expect(log.rows.map(\.id) == [id] && log.rows[0].position == 1 && log.rows[0].filename == "Negative 01.png")
+        #expect(log.rows[0].values == ["24", "", "f/2.8", "1/60", "", "鸭川", ""])
+        #expect(log.numbering == FrameNumbering(start: 24, isDescending: true) && log.notice?.map(\.key) == ["record.saved"])
+        try await session.send("command", ["type": "frameLog", "action": "set", "id": id.uuidString, "field": "date", "text": "soon"])
+        log = try #require(session.bridge.snapshot().frameLog)
+        #expect(log.isWarning && log.notice?.first?.arguments.first == "soon" && log.notice?.first?.argumentKeys == ["1": "record.date"])
+        #expect(try await session.send("command", ["type": "frameLog", "action": "set", "text": "x"])?["ok"] as? Bool == false)
+        try await session.send("command", ["type": "frameLog", "action": "close"])
+        #expect(session.bridge.snapshot().frameLog == nil)
+    }
+
     @Test func theLightboxIsDrivenThroughTheStore() async throws {
         let session = try Session()
         defer { session.cleanup() }

@@ -55,6 +55,7 @@ import type {
 } from './bridge/generated/studio'
 import { clippingOf, percentage } from './Clipping'
 import type { ClippingSummary } from './bridge/generated/studio'
+import { Record as FrameRecord } from './FrameLog'
 import s from './Inspector.module.css'
 const tabs = ['develop', 'color', 'local', 'frame', 'info']
 export const histogram = new EventTarget()
@@ -1244,6 +1245,7 @@ function Info({ a }: Photo) {
   return (
     <div data-feature="inspector.info">
       <RollArchive key={r.id} roll={r} />
+      <FrameRecord group={Group} />
       <Group
         title="inspector.info.metadata"
         extra={

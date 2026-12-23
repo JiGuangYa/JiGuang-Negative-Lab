@@ -8,6 +8,8 @@ package enum StudioCommand: Hashable, Sendable {
     case exportSelection
     case exportQueue
     case contactSheet
+    /// The table with the exposure notes of a roll.
+    case frameLog
     case recoverLibrary
     case copy
     case paste
@@ -120,6 +122,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .exportSelection: "exportSelection"
         case .exportQueue: "exportQueue"
         case .contactSheet: "contactSheet"
+        case .frameLog: "frameLog"
         case .recoverLibrary: "recoverLibrary"
         case .copy: "copy"
         case .paste: "paste"
@@ -258,7 +261,7 @@ package extension LibraryStore {
     /// Dynamic menus are expanded from the library's live catalogue.
     var commands: [StudioCommand] {
         var result: [StudioCommand] = [
-            .importPhotos, .exportSelection, .exportQueue, .contactSheet, .recoverLibrary, .copy, .paste,
+            .importPhotos, .exportSelection, .exportQueue, .contactSheet, .frameLog, .recoverLibrary, .copy, .paste,
             .selectivePaste, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .favorite, .split, .virtualCopy, .reveal, .restore,
             .emptyTrash, .trash, .convert, .reset, .neutralBalance, .addMask,
@@ -340,6 +343,7 @@ package extension LibraryStore {
         case .exportSelection: selectedAssetCount > 1 ? "导出所选 \(selectedAssetCount) 张…" : "导出当前照片…"
         case .exportQueue: "显示导出队列"
         case .contactSheet: L10n.catalogueTitle("command.contactSheet", fallback: "导出接触印样…")
+        case .frameLog: L10n.catalogueTitle("command.frameLog", fallback: "拍摄记录表…")
         case .recoverLibrary: "恢复图库…"
         case .copy: "拷贝显影设置"
         case .paste: pasteTitle
@@ -535,6 +539,8 @@ package extension LibraryStore {
         case .revealLibrary: true
         case .histogram: true
         case .clipping: true
+        case .frameLog:
+            if case .roll(let id) = source { canShowFrameLog(ofRoll: id) } else { canShowFrameLog() }
         case .consistency:
             if case .roll = source { roll?.assets.contains { $0.trashedAt == nil } == true } else { canShowConsistency }
         case .lightbox: lightbox != nil || canOpenLightbox
@@ -612,6 +618,7 @@ package extension LibraryStore {
         case .exportSelection: exportSelection()
         case .exportQueue: isShowingExportQueue = true
         case .contactSheet: if let roll { beginContactSheet(ofRoll: roll.id) } else { beginContactSheet() }
+        case .frameLog: showFrameLog(ofRoll: roll?.id)
         case .recoverLibrary: presentLibraryRecovery()
         case .copy: copyAdjustments()
         case .paste: pasteAdjustments()

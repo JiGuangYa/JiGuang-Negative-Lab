@@ -12,6 +12,8 @@ export const captions = [
   "stock",
   "camera",
   "lens",
+  "exposure",
+  "date",
   "number"
 ] as const
 export const clipping = {
@@ -46,6 +48,10 @@ export const commands = [
   {
     "id": "contactSheet",
     "title": "command.contactSheet"
+  },
+  {
+    "id": "frameLog",
+    "title": "command.frameLog"
   },
   {
     "id": "recoverLibrary",
@@ -1583,6 +1589,15 @@ export const recipe: ExportRecipe = {
   "format": "jpeg",
   "jpegQuality": 0.95
 }
+export const recordFields = [
+  "number",
+  "date",
+  "aperture",
+  "shutter",
+  "lens",
+  "place",
+  "note"
+] as const
 export const shapes = [
   "border",
   "portrait",
@@ -2251,7 +2266,9 @@ export const tokens = [
   "date",
   "rating",
   "camera",
-  "iso"
+  "iso",
+  "frame",
+  "shot"
 ] as const
 export const tonings = [
   "none",

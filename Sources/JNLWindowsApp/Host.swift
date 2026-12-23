@@ -40,8 +40,9 @@ func pick(kind: String, name: String) throws -> [String] {
     case "preset", "template": dialog = 0; filter = "*.json"
     case "cube": dialog = 0; filter = "*.cube"
     case "recipe": dialog = 0; filter = "*.jpg;*.jpeg;*.png;*.heic;*.bmp;*.tif;*.txt"
+    case "log": dialog = 0; filter = "*.csv;*.tsv;*.txt"
     case "folder": dialog = 1
-    case "save", "savePreset", "saveTemplate", "saveSheet", "saveCard": dialog = 2
+    case "save", "savePreset", "saveTemplate", "saveSheet", "saveCard", "saveLog": dialog = 2
     default: throw BridgeError("invalid_params", "Unknown picker type.")
     }
     var list: UnsafeMutablePointer<UInt16>?
@@ -68,7 +69,7 @@ func hostCall(_ method: String, _ params: Object) throws -> Any {
         let kinds = ["host.openFiles": "import", "host.pickFolder": "folder", "host.saveFile": "save"]
         let kind = try kinds[method] ?? string("kind")
         let defaults = ["savePreset": "Preset.json", "saveTemplate": "JNL-Template.jnltemplate.json",
-                        "saveSheet": "Contact-Sheet.pdf", "saveCard": "JNL-Recipe.jpg"]
+                        "saveSheet": "Contact-Sheet.pdf", "saveCard": "JNL-Recipe.jpg", "saveLog": "Frame-Log.csv"]
         let name = try params["name"] != nil ? string("name") : (defaults[kind] ?? "")
         let paths = try pick(kind: kind, name: name)
         if method == "host.pickFolder" || method == "host.saveFile" { return paths.first as Any? ?? NSNull() }

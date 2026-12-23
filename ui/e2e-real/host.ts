@@ -99,6 +99,8 @@ export async function run(
         saveSheet: [[join(root, 'sheet.pdf')]],
         saveCard: [[join(root, 'recipe.jpg')]],
         recipe: [[join(root, 'recipe.jpg')]],
+        log: [[join(root, 'log.csv')]],
+        saveLog: [[join(root, 'log.csv')]],
         flat: [[join(root, existsSync(join(root, 'flat.tif')) ? 'flat.tif' : 'light.bmp')]],
         folder: [[join(root, 'exports')]],
       }),

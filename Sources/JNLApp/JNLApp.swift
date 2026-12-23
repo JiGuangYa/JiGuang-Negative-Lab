@@ -161,6 +161,8 @@ private struct LibraryCommands: Commands {
 
             command(.contactSheet)
 
+            command(.frameLog)
+
             command(.exportQueue)
 
             if store.canRecoverLibrary {

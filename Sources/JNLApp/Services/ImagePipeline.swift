@@ -1059,39 +1059,8 @@ actor ImagePipeline: StudioSourceReader {
         CGImageMetadataCreateFromXMPData(Data(xmpPacket(for: metadata).utf8) as CFData)
     }
 
-    /// A standard XMP packet: language-alternative title and description and
-    /// a keyword bag, as Lightroom, Bridge and Photos expect.
     nonisolated static func xmpPacket(for metadata: ExportMetadata) -> String {
-        func escaped(_ value: String) -> String {
-            value
-                .replacingOccurrences(of: "&", with: "&amp;")
-                .replacingOccurrences(of: "<", with: "&lt;")
-                .replacingOccurrences(of: ">", with: "&gt;")
-                .replacingOccurrences(of: "\"", with: "&quot;")
-        }
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-        var attributes = [
-            "xmp:Rating=\"\(min(5, max(0, metadata.rating)))\"",
-            "xmp:CreatorTool=\"\(escaped("JiGuang Negative Lab" + (version.map { " \($0)" } ?? "")))\""
-        ]
-        if let label = metadata.colorLabelName {
-            attributes.append("xmp:Label=\"\(label)\"")
-        }
-        var elements: [String] = []
-        if !metadata.title.isEmpty {
-            elements.append("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">\(escaped(metadata.title))</rdf:li></rdf:Alt></dc:title>")
-        }
-        if !metadata.summary.isEmpty {
-            elements.append("<dc:description><rdf:Alt><rdf:li xml:lang=\"x-default\">\(escaped(metadata.summary))</rdf:li></rdf:Alt></dc:description>")
-        }
-        let keywords = metadata.keywords.map { "<rdf:li>\(escaped($0))</rdf:li>" }.joined()
-        elements.append("<dc:subject><rdf:Bag>\(keywords)</rdf:Bag></dc:subject>")
-        return """
-        <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\
-        <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" \
-        xmlns:xmp="http://ns.adobe.com/xap/1.0/" \(attributes.joined(separator: " "))>\
-        \(elements.joined())</rdf:Description></rdf:RDF></x:xmpmeta>
-        """
+        metadata.xmpPacket(version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
     }
 
     /// Adds XMP to an encoded JPEG/TIFF without re-encoding pixels: the image

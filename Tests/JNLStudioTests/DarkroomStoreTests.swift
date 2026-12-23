@@ -54,6 +54,7 @@ final class DarkroomLibrary {
     }
 
     var asset: FilmAsset { store.selectedAsset! }
+    func undo() { store.perform(.undo) }
 
     func saved() throws -> [FilmAsset] {
         _ = store.flushPendingSave()

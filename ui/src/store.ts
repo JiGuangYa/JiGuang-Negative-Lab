@@ -43,6 +43,7 @@ export type Sheet =
   | 'export'
   | 'contact'
   | 'recipe'
+  | 'log'
   | 'queue'
   | 'split'
   | 'selective'
@@ -167,6 +168,7 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (state.exportDraftIDs?.length && !prev.state.exportDraftIDs) patch.sheet = 'export'
   if (state.contactSheet && !prev.state.contactSheet) patch.sheet = 'contact'
   if (state.recipe && !prev.state.recipe) patch.sheet = 'recipe'
+  if (state.frameLog && !prev.state.frameLog) patch.sheet = 'log'
   // Applying a recipe closes its panel.
   if (!state.recipe && prev.state.recipe && prev.sheet === 'recipe') patch.sheet = undefined
   if (state.lightbox && !prev.state.lightbox) Object.assign(patch, { comparison: undefined, compare: false, tool: 'none', overlay: false })

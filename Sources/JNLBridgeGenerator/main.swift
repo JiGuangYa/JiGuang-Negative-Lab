@@ -66,6 +66,7 @@ private func generate() throws {
         "lightboxBackdrops": LightboxBackdrop.allCases.map(\.rawValue),
         "lightboxIntervals": LightboxSettings.intervals.map { Int($0) }, "loupeScales": LightboxSettings.loupeScales,
         "lightboxSettings": try JSONSerialization.jsonObject(with: JSONEncoder().encode(LightboxSettings())),
+        "recordFields": FrameRecordField.allCases.map(\.rawValue),
         "consistencyIssues": RollConsistencyIssue.allCases.map(\.rawValue),
         "snapshotLimits": ["count": DevelopmentSnapshot.maximumCount, "name": DevelopmentSnapshot.nameLimit],
         "stripCounts": Array(options.stripCounts),

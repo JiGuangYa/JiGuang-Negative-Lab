@@ -70,7 +70,7 @@ export interface BrowseValues {
   selectedSection?: LibrarySection
   libraryFilter?: LibraryFilter
 }
-export type AssetSortOrder = "filenameAscending" | "filenameDescending" | "importNewest" | "importOldest" | "ratingDescending" | "colorLabel"
+export type AssetSortOrder = "filenameAscending" | "filenameDescending" | "importNewest" | "importOldest" | "ratingDescending" | "colorLabel" | "frameNumber"
 export type LibrarySection = "roll" | "allPhotos" | "recentImports" | "recentlyEdited" | "trash" | "favorites" | "unconverted" | "missingOriginals"
 export interface LibraryFilter {
   minimumRating: number
@@ -345,7 +345,7 @@ export interface ExportFrame {
 }
 export type FrameMatte = "white" | "warmWhite" | "charcoal"
 export type FrameShape = "border" | "portrait" | "square" | "instant"
-export type FrameCaptionField = "stock" | "camera" | "lens" | "number"
+export type FrameCaptionField = "stock" | "camera" | "lens" | "exposure" | "date" | "number"
 export interface QueueCommand {
   action: QueueAction
   id?: string
@@ -430,6 +430,20 @@ export interface LightboxSettings {
   loupeScale: number
 }
 export type LightboxBackdrop = "black" | "gray"
+export interface FrameLogCommand {
+  action: FrameLogAction
+  rollID?: string
+  id?: string
+  field?: FrameRecordField
+  text?: string
+  numbering?: FrameNumbering
+}
+export type FrameLogAction = "open" | "close" | "set" | "fill" | "number" | "import" | "export"
+export type FrameRecordField = "number" | "date" | "aperture" | "shutter" | "lens" | "place" | "note"
+export interface FrameNumbering {
+  start: number
+  isDescending: boolean
+}
 export interface ExplainCommand {
   action: string
 }
@@ -496,6 +510,8 @@ export interface StudioState {
   contactSheetRecipe: ContactSheetRecipe
   recipe?: RecipeState
   consistency?: ConsistencyState
+  frameLog?: FrameLogState
+  record?: RecordState
   lightbox?: LightboxState
   lightboxSettings: LightboxSettings
   queuePaused: boolean
@@ -636,6 +652,7 @@ export interface FilmAsset {
   snapshots?: DevelopmentSnapshot[]
   copyOf?: string
   copyIndex?: number
+  record?: FrameRecord
 }
 export interface FilmAdjustments {
   exposure: number
@@ -721,6 +738,15 @@ export interface DevelopmentSnapshot {
   adjustments: FilmAdjustments
   isConverted: boolean
   manualAperture?: NormalizedRect
+}
+export interface FrameRecord {
+  number?: string
+  exposedAt?: string
+  aperture?: number
+  shutter?: string
+  lens?: string
+  place?: string
+  note?: string
 }
 export interface ImageMetadata {
   pixelWidth: number
@@ -818,6 +844,7 @@ export interface ExportMetadata {
   ratedISO?: number
   rollNotes?: string
   frameNumber?: number
+  record?: FrameRecord
 }
 export type ExportJobStatus = "queued" | "running" | "completed" | "failed" | "cancelled"
 export interface ContactSheetState {
@@ -884,6 +911,23 @@ export interface RollConsistencyLimits {
   exposure: number
   warmth: number
   tint: number
+}
+export interface FrameLogState {
+  rollID: string
+  rows: FrameLogRow[]
+  numbering: FrameNumbering
+  notice?: StudioPhrase[]
+  isWarning: boolean
+}
+export interface FrameLogRow {
+  id: string
+  position: number
+  filename: string
+  values: string[]
+}
+export interface RecordState {
+  values: string[]
+  exposureValue?: string
 }
 export interface LightboxState {
   isPlaying: boolean
@@ -1034,4 +1078,5 @@ export type StudioCommand =
   | ({ type: "recipe" } & RecipeCommand)
   | ({ type: "consistency" } & ConsistencyCommand)
   | ({ type: "lightbox" } & LightboxCommand)
+  | ({ type: "frameLog" } & FrameLogCommand)
   | ({ type: "explain" } & ExplainCommand)

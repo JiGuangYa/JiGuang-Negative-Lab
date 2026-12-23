@@ -71,6 +71,23 @@ extension StudioBridge {
             case .preset: s.saveOpenedRecipeAsPreset()
             case .close: s.endRecipe()
             }
+        case .frameLog:
+            let c = try read(FrameLogCommand.self)
+            switch c.action {
+            case .open: try run(.frameLog, c.rollID.map(StudioCommand.Source.roll) ?? .menu)
+            case .close: s.endFrameLog()
+            case .set:
+                guard let field = c.field, let text = c.text else { throw StudioError.invalid }
+                if let id = c.id { s.setRecord(field, text, for: [id]) } else { s.setSelectedRecord(field, text) }
+            case .fill:
+                guard let field = c.field, let id = c.id else { throw StudioError.invalid }
+                s.fillRecords(field, from: id)
+            case .number:
+                guard let numbering = c.numbering else { throw StudioError.invalid }
+                s.numberFrames(numbering)
+            case .import: s.importFrameLog()
+            case .export: s.exportFrameLog()
+            }
         case .consistency:
             let c = try read(ConsistencyCommand.self)
             switch c.action {

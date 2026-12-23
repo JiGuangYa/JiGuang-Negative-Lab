@@ -238,6 +238,21 @@ struct RecipeValue: Codable {
     let value: [StudioPhrase]
 }
 
+struct FrameLogState: Codable {
+    let rollID: UUID
+    let rows: [FrameLogRow]
+    let numbering: FrameNumbering
+    /// The answer to the last action.
+    let notice: [StudioPhrase]?
+    let isWarning: Bool
+}
+
+/// The notes of the selected photo, in the order of `FrameRecordField`.
+struct RecordState: Codable {
+    let values: [String]
+    let exposureValue: String?
+}
+
 struct ConsistencyState: Codable {
     let rollID: UUID
     let report: RollConsistencyReport
@@ -329,6 +344,8 @@ struct StudioState: Codable {
     let contactSheetRecipe: ContactSheetRecipe
     let recipe: RecipeState?
     let consistency: ConsistencyState?
+    let frameLog: FrameLogState?
+    let record: RecordState?
     let lightbox: LightboxState?
     let lightboxSettings: LightboxSettings
     let queuePaused: Bool
@@ -368,7 +385,7 @@ enum CommandName: String, Codable {
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
-    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox
+    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog
     case explain
 }
 
@@ -454,6 +471,20 @@ struct RecipeCommand: Codable {
     let includesFilmStock: Bool?
     /// A pasted link, for `read`.
     let text: String?
+}
+
+enum FrameLogAction: String, Codable {
+    case open, close, set, fill, number, `import`, export
+}
+
+struct FrameLogCommand: Codable {
+    let action: FrameLogAction
+    let rollID: UUID?
+    /// One frame of the table. Without it, `set` writes to the selection.
+    let id: UUID?
+    let field: FrameRecordField?
+    let text: String?
+    let numbering: FrameNumbering?
 }
 
 enum ConsistencyAction: String, Codable {

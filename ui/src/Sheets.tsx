@@ -20,6 +20,7 @@ import { date } from './Inspector'
 import { Split } from './Split'
 import { FrameSettings } from './ExportFrame'
 import { ContactSheet } from './ContactSheet'
+import { FrameLog } from './FrameLog'
 import { Recipes } from './Recipes'
 import { filename, appendToken } from './bridge/helpers'
 import type { ExportRecipe, Preferences } from './bridge/generated/studio'
@@ -604,6 +605,8 @@ export function Sheets() {
       return <ContactSheet />
     case 'recipe':
       return <Recipes />
+    case 'log':
+      return <FrameLog />
     case 'queue':
       return <Queue />
     case 'settings':

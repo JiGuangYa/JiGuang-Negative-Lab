@@ -8,6 +8,7 @@ import type {
   PixelRequest,
   RecipeState,
   FrameCrop,
+  FrameRecord,
   NormalizedRect as Rect,
 } from '../bridge/generated/studio'
 import { archiveLimits, contactGrid, snapshotLimits, defaults, frame, full, ratios, stocks } from '../bridge/generated/spec'
@@ -32,8 +33,9 @@ import type { Transport, Receive } from '../bridge/client'
 import { simulatedLayout } from './strip'
 import { dragged } from './crop'
 import { presetText, studioText, t } from '../i18n'
-import { filename, prefix, spot } from '../bridge/helpers'
+import { filename, frameNumber, prefix, spot } from '../bridge/helpers'
 import { consistency } from './consistency'
+import { exposures, parse, recordState, rows, text } from './frameLog'
 
 type Snapshot = Pick<
   StudioState,
@@ -110,7 +112,7 @@ const one = (s: StudioState, selected: Set<string>) => {
   }))
 }
 export function mock(q: URLSearchParams): Transport {
-  let state: StudioState = browse(makeLibrary(q)),
+  let state: StudioState = { ...browse(makeLibrary(q)), record: recordState(undefined) },
     receive: Receive
   const rendering = new Set<string>()
   let contactPhotos: string[] = []
@@ -141,6 +143,8 @@ export function mock(q: URLSearchParams): Transport {
       })
     }
     state = { ...(refresh ? browse(next) : next), revision: state.revision + 1, renderRevisions }
+    const owner = state.rolls.find((r) => r.assets.some((a) => a.id === state.selectedAssetID))
+    state.record = owner && recordState(owner.assets.find((a) => a.id === state.selectedAssetID)!.record, owner.ratedISO)
     if (state.consistency) {
       const roll = state.rolls.find((r) => r.assets.some((x) => x.id === state.selectedAssetID))
         ?? state.rolls.find((r) => r.id === state.consistency!.rollID)
@@ -393,6 +397,64 @@ export function mock(q: URLSearchParams): Transport {
           }, 40)
         }
         return
+      }
+      case 'frameLog': {
+        const log = s.frameLog
+        const roll = s.rolls.find((r) => c.rollID ? r.id === c.rollID : log ? r.id === log.rollID : r.assets.some((x) => x.id === s.selectedAssetID))
+        if (c.action === 'close') return patch({ frameLog: undefined })
+        if (!roll) return
+        if (c.action === 'open')
+          return patch({ frameLog: { rollID: roll.id, rows: rows(roll), numbering: { start: 1, isDescending: false }, isWarning: false } })
+        const answer = (message: string, isWarning = false) => {
+          if (state.frameLog) patch({ frameLog: { ...state.frameLog, notice: [{ key: 'studio.literal', arguments: [message] }], isWarning } })
+          else notice(message)
+        }
+        if (c.action === 'export') return answer(t('record.exported', roll.name + '.csv'))
+        const frames = exposures(roll)
+        const changes = new Map<string, Partial<FrameRecord>>()
+        const numbered = (list: FilmAsset[], start: number, down: boolean) => list.forEach((a, i) => {
+          const n = down ? start - i : start + i
+          changes.set(a.id, { number: n >= 0 ? String(n) : n === -1 ? '00' : undefined })
+        })
+        if (c.action === 'set') {
+          const values = parse(c.field!, c.text!)
+          if (!values) return answer(t('record.unreadable', c.text!, t('record.' + c.field)), true)
+          const ids = c.id ? [c.id] : c.field === 'number' ? [s.selectedAssetID!] : s.selectedAssetIDs
+          for (const id of ids) {
+            const a = s.rolls.flatMap((r) => r.assets).find((x) => x.id === id)!
+            changes.set(a.copyOf ?? a.id, values)
+          }
+        } else if (c.action === 'fill') {
+          const index = frames.findIndex((a) => a.id === c.id),
+            { record } = frames[index]
+          if (c.field === 'number') {
+            if (!record?.number) return
+            numbered(frames.slice(index), parseInt(record.number), log!.numbering.isDescending)
+            changes.delete(c.id!)
+          } else {
+            const key = c.field === 'date' ? 'exposedAt' : c.field!
+            for (const a of frames.slice(index + 1)) changes.set(a.id, { [key]: record?.[key] })
+          }
+        } else if (c.action === 'number') {
+          numbered(frames, c.numbering!.start, c.numbering!.isDescending)
+          s.frameLog = { ...log!, numbering: c.numbering! }
+        } else {
+          frames.slice(0, 3).forEach((a, i) => changes.set(a.id, {
+            number: String(i + 1), exposedAt: '2026-10-03 14:2' + i, aperture: [2.8, 4, 8][i], shutter: ['1/125', '1/250', '1/60'][i], place: '京都 鸭川',
+          }))
+        }
+        s.rolls = s.rolls.map((r) => ({ ...r, assets: r.assets.map((a) => {
+          const change = changes.get(a.copyOf ?? a.id)
+          if (!change) return a
+          const record = Object.fromEntries(Object.entries({ ...a.record, ...change }).filter(([, v]) => v !== undefined))
+          return { ...a, record: Object.keys(record).length ? (record as FrameRecord) : undefined }
+        }) }))
+        const message = c.action === 'import' ? t('record.imported', changes.size)
+          : changes.size === 1 ? t('record.saved') : t('record.savedMany', changes.size)
+        if (s.frameLog) s.frameLog = { ...s.frameLog, notice: [{ key: 'studio.literal', arguments: [message] }], isWarning: false }
+        else notice(message)
+        refresh = true
+        break
       }
       case 'consistency': {
         const show = (ids: string[]) => {
@@ -1396,7 +1458,7 @@ export function mock(q: URLSearchParams): Transport {
           a = r.assets.find((a) => a.id === key)!
         return {
           ...payload({ ...a, adjustments: { ...a.adjustments, preserveSprockets: !recipe.showsFilm } }, r),
-          texts: { number: String(r.assets.indexOf(a) + 1), stock: r.filmStock, date: '2026.05.01', filename: a.filename.replace(/\.[^.]+$/, '') },
+          texts: { number: a.record?.number ?? String(frameNumber(a, r)), stock: r.filmStock, date: a.record?.exposedAt?.slice(0, 10).replaceAll('-', '.') ?? '2026.05.01', filename: a.filename.replace(/\.[^.]+$/, '') },
           missing: state.missingOriginals.includes(key),
         }
       })
@@ -1431,8 +1493,10 @@ export function mock(q: URLSearchParams): Transport {
         request.frame.caption.includes('stock') && r.filmStock,
         [
           request.frame.caption.includes('camera') && r.filmCamera,
-          request.frame.caption.includes('lens') && r.filmLens,
-          request.frame.caption.includes('number') && '№ ' + (r.assets.indexOf(a) + 1),
+          request.frame.caption.includes('lens') && (a.record?.lens ?? r.filmLens),
+          request.frame.caption.includes('exposure') && [text(a.record, 'aperture'), text(a.record, 'shutter')].filter(Boolean).join(' · '),
+          request.frame.caption.includes('date') && a.record?.exposedAt?.slice(0, 10),
+          request.frame.caption.includes('number') && '№ ' + (a.record?.number ?? frameNumber(a, r)),
         ]
           .filter(Boolean)
           .join('   ·   '),

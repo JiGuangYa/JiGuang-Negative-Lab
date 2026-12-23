@@ -335,6 +335,8 @@ package final class LibraryStore {
     @ObservationIgnored var slideshowTask: Task<Void, Never>?
     /// See `LibraryStore+Consistency.swift`.
     package internal(set) var showsConsistency = false
+    /// See `LibraryStore+FrameLog.swift`.
+    package internal(set) var frameLog: FrameLogSession?
     package internal(set) var consistency: ConsistencySession?
     @ObservationIgnored var consistencyMeasurements: [UUID: ConsistencyMeasurement] = [:]
     @ObservationIgnored var consistencyTask: Task<Void, Never>?
@@ -726,6 +728,8 @@ package final class LibraryStore {
             })
             assets = assets.filter { asset in
                 asset.filename.localizedCaseInsensitiveContains(query)
+                    || [asset.record?.lens, asset.record?.place, asset.record?.note, asset.record?.exposedAt]
+                        .contains { $0?.localizedCaseInsensitiveContains(query) == true }
                     || location(of: asset.id).map { matchingRollIndices.contains($0.roll) } == true
             }
         }
@@ -765,6 +769,8 @@ package final class LibraryStore {
             return assets.sorted {
                 rank($0) == rank($1) ? filenameSortsBefore($0, $1) : rank($0) < rank($1)
             }
+        case .frameNumber:
+            return sortedByFrameNumber(assets)
         }
     }
 
@@ -2387,7 +2393,7 @@ package final class LibraryStore {
         visibleAssetsRevision &+= 1
     }
 
-    private func filenameSortsBefore(_ left: FilmAsset, _ right: FilmAsset) -> Bool {
+    func filenameSortsBefore(_ left: FilmAsset, _ right: FilmAsset) -> Bool {
         // A virtual copy sorts as the photo it belongs to, right behind it.
         let leftMaster = left.copyOf.flatMap { asset(withID: $0) } ?? left
         let rightMaster = right.copyOf.flatMap { asset(withID: $0) } ?? right

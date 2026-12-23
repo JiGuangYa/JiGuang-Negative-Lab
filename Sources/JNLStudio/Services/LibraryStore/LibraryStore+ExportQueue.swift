@@ -579,7 +579,9 @@ package extension LibraryStore {
             "date": Self.exportDateFormatter.string(from: date),
             "rating": String(asset.rating),
             "camera": roll?.filmCamera ?? "",
-            "iso": roll?.ratedISO.map { "ISO\($0)" } ?? ""
+            "iso": roll?.ratedISO.map { "ISO\($0)" } ?? "",
+            "frame": frameLabel(of: asset) ?? "",
+            "shot": asset.record?.compactDate ?? ""
         ]
     }
 
@@ -629,7 +631,9 @@ package extension LibraryStore {
                 switch field {
                 case .stock: metadata.filmStock?.isEmpty != false
                 case .camera: metadata.filmCamera?.isEmpty != false
-                case .lens: metadata.filmLens?.isEmpty != false
+                case .lens: (metadata.record?.lens ?? metadata.filmLens)?.isEmpty != false
+                case .exposure: metadata.record?.exposure.isEmpty != false
+                case .date: metadata.record?.exposedAt == nil
                 case .number: false
                 }
             }
@@ -648,7 +652,8 @@ package extension LibraryStore {
             filmLens: roll?.filmLens,
             ratedISO: roll?.ratedISO,
             rollNotes: roll?.rollNotes,
-            frameNumber: frameNumber(of: asset)
+            frameNumber: frameNumber(of: asset),
+            record: asset.record
         )
     }
 }
