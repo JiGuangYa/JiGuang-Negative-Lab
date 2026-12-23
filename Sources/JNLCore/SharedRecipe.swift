@@ -156,6 +156,14 @@ public struct SharedRecipe: Hashable, Sendable {
             MonochromeSettings(filter: $0.filter, filterStrength: round($0.filterStrength, 0...1, or: 1), toning: $0.toning,
                                toningStrength: round($0.toningStrength, 0...1, or: 0.5), paperWarmth: round($0.paperWarmth, -1...1, or: 0))
         }
+        result.toneCurve = source.toneCurve.flatMap { curve in
+            guard !curve.isNeutral else { return nil }
+            var short = curve.normalized
+            for channel in CurveChannel.allCases {
+                short[channel] = short[channel].map { CurvePoint(round($0.x, 0...1, or: 0), round($0.y, 0...1, or: 0)) }
+            }
+            return short
+        }
         return result
     }
 }
@@ -170,6 +178,9 @@ private struct Wire: Codable {
     var cg: [Double]?
     var m: Mono?
     var tm: ToneModel?
+    /// Inputs and outputs of the master, red, green and blue curves in
+    /// thousandths; a straight line is an empty list.
+    var tc: [[Int]]?
 
     struct Mono: Codable {
         var f: MonochromeFilter?, fs: Double?, t: MonochromeToning?, ts: Double?, p: Double?
@@ -200,6 +211,12 @@ private struct Wire: Codable {
                  t: $0.toning == .none ? nil : $0.toning, ts: $0.toning == .none ? nil : $0.toningStrength,
                  p: $0.paperWarmth == 0 ? nil : $0.paperWarmth)
         }
+        tc = source.toneCurve.map { curve in
+            CurveChannel.allCases.map { channel in
+                ToneCurve.isLine(curve[channel]) ? []
+                    : curve[channel].flatMap { [Int(($0.x * 1000).rounded()), Int(($0.y * 1000).rounded())] }
+            }
+        }
         tm = source.resolvedToneModel == .levelsV1 ? nil : source.resolvedToneModel
     }
 
@@ -218,6 +235,15 @@ private struct Wire: Codable {
             result.monochrome = MonochromeSettings(filter: m.f ?? .none, filterStrength: m.fs ?? plain.filterStrength,
                                                    toning: m.t ?? .none, toningStrength: m.ts ?? plain.toningStrength,
                                                    paperWarmth: m.p ?? 0)
+        }
+        if let tc, tc.count == CurveChannel.allCases.count {
+            var curve = ToneCurve()
+            for (channel, values) in zip(CurveChannel.allCases, tc) where values.count >= 4 && values.count <= 2 * ToneCurve.maximumPoints {
+                curve[channel] = stride(from: 0, to: values.count - 1, by: 2).map {
+                    CurvePoint(Double(values[$0]) / 1000, Double(values[$0 + 1]) / 1000)
+                }
+            }
+            result.toneCurve = curve.normalized
         }
         result.toneModel = tm ?? .levelsV1
         return SharedRecipe(name: n ?? "", note: d ?? "", filmStock: s ?? "", colorLookFilename: l ?? "", adjustments: result)

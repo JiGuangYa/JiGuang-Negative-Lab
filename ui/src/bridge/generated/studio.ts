@@ -109,6 +109,7 @@ export interface AdjustmentPatch {
   borderTone?: BorderTone
   colorGrading?: ThreeWayColorGrading
   monochrome?: MonochromeSettings
+  toneCurve?: ToneCurve
   neutralWhiteBalance?: NeutralWhiteBalance
   localAdjustments?: RadialLocalAdjustment[]
   skinProtection?: number
@@ -139,6 +140,16 @@ export interface MonochromeSettings {
 }
 export type MonochromeFilter = "none" | "yellow" | "orange" | "red" | "green"
 export type MonochromeToning = "none" | "selenium" | "sepia" | "cold"
+export interface ToneCurve {
+  master: CurvePoint[]
+  red: CurvePoint[]
+  green: CurvePoint[]
+  blue: CurvePoint[]
+}
+export interface CurvePoint {
+  x: number
+  y: number
+}
 export interface NeutralWhiteBalance {
   point: NormalizedPoint
   sampledColor: RGBValue
@@ -751,6 +762,7 @@ export interface FilmAdjustments {
   crop?: FrameCrop
   toneModel?: ToneModel
   monochrome?: MonochromeSettings
+  toneCurve?: ToneCurve
 }
 export type ToneModel = "offsetLegacy" | "levelsV1"
 export interface FilmAnalysis {

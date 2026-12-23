@@ -228,6 +228,36 @@ func testAnalysis() -> FilmAnalysis {
         }
     }
 
+    @Test func theToneCurveBendsThePictureOnly() throws {
+        let analysis = testAnalysis()
+        func picture(_ curve: ToneCurve?, mono: Bool = false) throws -> [UInt8] {
+            var a = FilmAdjustments.neutral
+            a.toneCurve = curve
+            a.monochrome = mono ? MonochromeSettings() : nil
+            // The curves work on sRGB values, so look at them there.
+            let request = RenderRequest(source: try testScan(120, 80), adjustments: a, analysis: analysis,
+                                        target: .export(.init(format: .tiff)))
+            return [UInt8](try Renderer.render(request).image.data)
+        }
+        let plain = try picture(nil)
+        #expect(try picture(ToneCurve()) == plain)
+        #expect(try picture(ToneCurve(master: [CurvePoint(0, 0), CurvePoint(0.5, 0.5), CurvePoint(1, 1)])) == plain)
+
+        let center = (40 * 120 + 60) * 4
+        let lifted = try picture(ToneCurve(master: [CurvePoint(0, 0.4), CurvePoint(1, 1)]))
+        #expect(lifted[0..<4] == plain[0..<4])
+        for c in 0..<3 {
+            let wanted = 102 + Double(plain[center + c]) * 0.6
+            #expect(abs(Double(lifted[center + c]) - wanted) < 1.6)
+        }
+        let blue = try picture(ToneCurve(blue: [CurvePoint(0, 0), CurvePoint(1, 0.5)]))
+        #expect(blue[center] == plain[center] && blue[center + 1] == plain[center + 1])
+        #expect(abs(Double(blue[center + 2]) - Double(plain[center + 2]) / 2) < 1.6)
+        // A channel curve leaves black and white neutral.
+        let grey = try picture(ToneCurve(blue: [CurvePoint(0, 0), CurvePoint(1, 0.5)]), mono: true)
+        #expect(grey[center] == grey[center + 1] && grey[center] == grey[center + 2])
+    }
+
     @Test func sharpenedExportReadsAcrossBands() throws {
         var r = RenderRequest(source: try testScan(320, 180), adjustments: .neutral, analysis: testAnalysis())
         for edge in [nil, 256] as [Int?] {

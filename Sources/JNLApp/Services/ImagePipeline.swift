@@ -1631,6 +1631,12 @@ actor ImagePipeline: StudioSourceReader {
             )
         }
 
+        if let table = adjustments.toneCurveTable {
+            image = applyToneCurve(
+                to: image, table: table, aperture: aperture, limitToAperture: limitsToAperture, status: status
+            )
+        }
+
         if let print = monochrome?.print {
             image = applyPrintToning(
                 to: image, print: print, aperture: aperture, limitToAperture: limitsToAperture, status: status
@@ -2126,6 +2132,29 @@ actor ImagePipeline: StudioSourceReader {
         ) ?? status.fallback("黑白", to: image)
     }
 
+    private func applyToneCurve(
+        to image: CIImage, table: [RGBValue], aperture: NormalizedRect, limitToAperture: Bool, status: RenderStatus
+    ) -> CIImage {
+        let extent = image.extent
+        let values = table.flatMap { [Float($0.red), Float($0.green), Float($0.blue)] }
+        let curved = image.applyingFilter("CIColorCurves", parameters: [
+            "inputCurvesData": values.withUnsafeBytes { Data($0) },
+            "inputCurvesDomain": CIVector(x: 0, y: 1),
+            "inputColorSpace": samplingColorSpace
+        ])
+        let outside = ToneCurve.keepsLight(outside: table)
+        func vector(_ value: RGBValue) -> CIVector { CIVector(x: value.red, y: value.green, z: value.blue, w: 0) }
+        return PipelineKernels.shared.toneCurve?.apply(
+            extent: extent,
+            arguments: [
+                image, curved, vector(outside.below), vector(outside.above),
+                CIVector(x: extent.minX, y: extent.minY, z: extent.width, w: extent.height),
+                CIVector(x: aperture.x, y: aperture.y, z: aperture.width, w: aperture.height),
+                limitToAperture ? 1.0 : 0.0
+            ]
+        ) ?? status.fallback("色调曲线", to: image)
+    }
+
     private func applyPrintToning(
         to image: CIImage, print: MonochromePrint, aperture: NormalizedRect, limitToAperture: Bool, status: RenderStatus
     ) -> CIImage {
@@ -2561,6 +2590,7 @@ struct PipelineKernels: Sendable {
     let healReplace: CIColorKernel?
     let outputLuma: CIColorKernel?
     let outputSharpen: CIColorKernel?
+    let toneCurve: CIColorKernel?
 
     /// Functions that failed to load; empty in a healthy build.
     let unavailableFunctions: [String]
@@ -2594,6 +2624,7 @@ struct PipelineKernels: Sendable {
         healReplace = kernel("jnlHealReplace")
         outputLuma = kernel("jnlOutputLuma")
         outputSharpen = kernel("jnlOutputSharpen")
+        toneCurve = kernel("jnlToneCurve")
         unavailableFunctions = unavailable
     }
 }

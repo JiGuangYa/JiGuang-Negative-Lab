@@ -173,6 +173,7 @@ struct Processing: Sendable {
     let masks: [Local]
     let grade: Grade?
     let monochrome: Monochrome?
+    let curve: ToneTable?
     let look: ColorCube?
     let protection: Float
     let apertureMin, apertureMax: SIMD2<Float>
@@ -201,6 +202,7 @@ struct Processing: Sendable {
         protection = analysis == nil ? 0 : Float(a.resolvedSkinProtection)
         grade = Grade(a.resolvedColorGrading)
         monochrome = a.activeMonochrome.map(Monochrome.init)
+        curve = a.toneCurveTable.map(ToneTable.init)
         look = request.colorLook.map(ColorCube.init)
         let color = NegativeBorderTone(rawValue: a.borderTone.rawValue)!
         border = RGB(color.linearBorderColor)
@@ -251,8 +253,38 @@ struct Processing: Sendable {
                 c += (original - c) * (protection * Float(skin))
             }
         }
+        if let curve, inside || !edge { c = curve.apply(c) }
         if let monochrome, monochrome.toned, inside || !edge { c = monochrome.tone(c) }
         return c
+    }
+}
+
+/// The tone curves as a table of display values. Same steps as
+/// `jnlToneCurve` in the macOS renderer.
+struct ToneTable: Sendable {
+    let values: [RGB]
+    let steps: Float
+    let below, above: RGB
+
+    init(_ table: [RGBValue]) {
+        values = table.map { RGB($0) }
+        steps = Float(table.count - 1)
+        let outside = ToneCurve.keepsLight(outside: table)
+        below = RGB(outside.below)
+        above = RGB(outside.above)
+    }
+
+    func apply(_ input: RGB) -> RGB {
+        let bounded = input.bounded
+        let position = Curve.encode(bounded) * steps
+        func channel(_ c: Int) -> Float {
+            let i = min(values.count - 2, max(0, Int(position[c])))
+            let low = values[i][c]
+            return low + (values[i + 1][c] - low) * (position[c] - Float(i))
+        }
+        let rest = input - bounded
+        let kept = pointwiseMin(rest, .zero) * below + pointwiseMax(rest, .zero) * above
+        return Curve.decode(RGB(channel(0), channel(1), channel(2))) + kept
     }
 }
 

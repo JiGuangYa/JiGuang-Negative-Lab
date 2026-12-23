@@ -374,6 +374,26 @@ inline float skin(float3 color) {
     return float4(jnl::decodeSRGB(color), pixel.a);
 }
 
+/// Puts the result of the tone curves into the picture area. The curve table
+/// only covers black to white. Light outside keeps its distance where the curve
+/// ends in that corner (`below` and `above` are 0 or 1 for each channel).
+/// `ToneTable` in JNLRender does the same on Windows.
+[[stitchable]] float4 jnlToneCurve(
+    coreimage::sample_t pixel,
+    coreimage::sample_t curved,
+    float4 below,
+    float4 above,
+    float4 bounds,
+    float4 aperture,
+    float limitToAperture,
+    coreimage::destination dest
+) {
+    float2 uv = (dest.coord() - bounds.xy) / bounds.zw;
+    if (limitToAperture > 0.5 && jnl::outsideAperture(uv, aperture)) return pixel;
+    float3 rest = pixel.rgb - clamp(pixel.rgb, 0.0, 1.0);
+    return float4(curved.rgb + min(rest, 0.0) * below.rgb + max(rest, 0.0) * above.rgb, pixel.a);
+}
+
 /// Restores the original colour on skin after a creative look.
 [[stitchable]] float4 jnlSkinProtection(
     coreimage::sample_t originalPixel,

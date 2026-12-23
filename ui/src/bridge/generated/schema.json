@@ -454,6 +454,9 @@
         "monochrome": {
           "$ref": "#/$defs/MonochromeSettings"
         },
+        "toneCurve": {
+          "$ref": "#/$defs/ToneCurve"
+        },
         "neutralWhiteBalance": {
           "$ref": "#/$defs/NeutralWhiteBalance"
         },
@@ -574,6 +577,56 @@
         "selenium",
         "sepia",
         "cold"
+      ]
+    },
+    "ToneCurve": {
+      "type": "object",
+      "properties": {
+        "master": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CurvePoint"
+          }
+        },
+        "red": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CurvePoint"
+          }
+        },
+        "green": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CurvePoint"
+          }
+        },
+        "blue": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CurvePoint"
+          }
+        }
+      },
+      "required": [
+        "master",
+        "red",
+        "green",
+        "blue"
+      ]
+    },
+    "CurvePoint": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
       ]
     },
     "NeutralWhiteBalance": {
@@ -4285,6 +4338,9 @@
         },
         "monochrome": {
           "$ref": "#/$defs/MonochromeSettings"
+        },
+        "toneCurve": {
+          "$ref": "#/$defs/ToneCurve"
         }
       },
       "required": [

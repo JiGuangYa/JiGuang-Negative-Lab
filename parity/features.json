@@ -5436,5 +5436,90 @@
       "ui/e2e/plans.spec.ts",
       "Tests/JNLRenderTests/RenderingTests.swift"
     ]
+  },
+  {
+    "id": "inspector.curve",
+    "area": "inspector",
+    "titleZh": "色调曲线",
+    "titleEn": "Tone curve",
+    "mac": "Sources/JNLApp/Views/Components/ToneCurveSection.swift#ToneCurveSection",
+    "windows": "ui/src/ToneCurve.tsx#ToneCurveGroup",
+    "tests": [
+      "ui/e2e/curve.spec.ts",
+      "Tests/JNLCoreTests/ToneCurveTests.swift",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.curve.channel",
+    "area": "inspector",
+    "titleZh": "曲线通道",
+    "titleEn": "Curve channel",
+    "mac": "Sources/JNLApp/Views/Components/ToneCurveSection.swift#ToneCurveSection",
+    "windows": "ui/src/ToneCurve.tsx#ToneCurveGroup",
+    "tests": [
+      "ui/e2e/curve.spec.ts",
+      "Tests/JNLRenderTests/RenderingTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.curve.point",
+    "area": "inspector",
+    "titleZh": "曲线控制点",
+    "titleEn": "Curve point",
+    "mac": "Sources/JNLApp/Views/Components/ToneCurveSection.swift#ToneCurvePlot",
+    "windows": "ui/src/ToneCurve.tsx#Plot",
+    "tests": [
+      "ui/e2e/curve.spec.ts",
+      "ui/tests/curve.test.ts",
+      "Tests/JNLCoreTests/ToneCurveTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.curve.value",
+    "area": "inspector",
+    "titleZh": "控制点的输入与输出",
+    "titleEn": "Input and output of the point",
+    "mac": "Sources/JNLApp/Views/Components/ToneCurveSection.swift#ToneCurveSection",
+    "windows": "ui/src/ToneCurve.tsx#ToneCurveGroup",
+    "tests": [
+      "ui/e2e/curve.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.curve.style",
+    "area": "inspector",
+    "titleZh": "曲线样式",
+    "titleEn": "Curve styles",
+    "mac": "Sources/JNLApp/Views/Components/ToneCurveSection.swift#ToneCurveSection",
+    "windows": "ui/src/ToneCurve.tsx#ToneCurveGroup",
+    "tests": [
+      "ui/e2e/curve.spec.ts",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.curve.reset",
+    "area": "inspector",
+    "titleZh": "重置全部曲线",
+    "titleEn": "Reset all curves",
+    "mac": "Sources/JNLApp/Views/Components/ToneCurveSection.swift#ToneCurveSection",
+    "windows": "ui/src/ToneCurve.tsx#ToneCurveGroup",
+    "tests": [
+      "ui/e2e/curve.spec.ts",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift"
+    ]
+  },
+  {
+    "id": "paste.curve",
+    "area": "paste",
+    "titleZh": "粘贴色调曲线",
+    "titleEn": "Paste tone curve",
+    "mac": "Sources/JNLApp/Views/SelectivePasteView.swift#SelectivePasteView",
+    "windows": "ui/src/Sheets.tsx#Paste",
+    "tests": [
+      "ui/e2e/curve.spec.ts",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift"
+    ]
   }
 ]

@@ -289,6 +289,54 @@ struct DarkroomStoreTests {
         #expect(try library.saved().allSatisfy { $0.adjustments.monochrome == print })
     }
 
+    @Test func aCurveIsOneStepPerDragAndLeavesNoTrace() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png"])
+        defer { library.close() }
+        let store = library.store
+        let untouched = library.asset.adjustments
+        #expect(store.toneCurve.isNeutral && !store.canResetToneCurve && store.curveChannels == CurveChannel.allCases)
+
+        // One drag is one step, however often the pointer moves.
+        let drag = try #require(CurveDrag(at: CurvePoint(0.3, 0.3), in: store.toneCurve.master, reach: 0.05))
+        store.withBridgeGesture(UUID().uuidString) {
+            store.setCurvePoints(drag.points(at: CurvePoint(0.3, 0.26)).points, channel: .master)
+        }
+        let group = UUID().uuidString
+        for step in 1...4 {
+            let height = 0.26 - Double(step) / 50
+            store.withBridgeGesture(group) {
+                store.setCurvePoints(drag.points(at: CurvePoint(0.3, height)).points, channel: .master)
+            }
+        }
+        #expect(library.asset.adjustments.toneCurve?.master.count == 3)
+        #expect(library.asset.isEdited && store.canResetToneCurve)
+        library.history.undo()
+        let first = try #require(library.asset.adjustments.toneCurve?.master[1])
+        #expect(abs(first.y - 0.26) < 1e-9)
+        library.history.undo()
+        #expect(library.asset.adjustments == untouched)
+
+        // A style replaces the master curve only.
+        store.setCurvePoints([CurvePoint(0, 0.1), CurvePoint(1, 1)], channel: .blue)
+        store.applyCurveStyle(.faded)
+        let curve = ToneCurve(master: CurveStyle.faded.points, blue: [CurvePoint(0, 0.1), CurvePoint(1, 1)])
+        #expect(library.asset.adjustments.toneCurve == curve)
+        store.setMonochrome(true)
+        #expect(store.curveChannels == [.master])
+        store.setMonochrome(false)
+
+        store.copyAdjustments()
+        await store.selectAsset(store.filteredAssets.first { $0.id != library.asset.id }!.id)
+        try await library.settle()
+        store.pasteAdjustments(groups: .tone)
+        #expect(library.asset.adjustments.toneCurve == nil)
+        store.pasteAdjustments(groups: .toneCurve)
+        #expect(library.asset.adjustments.toneCurve == curve)
+        #expect(try library.saved().allSatisfy { $0.adjustments.toneCurve == curve })
+        store.resetToneCurve()
+        #expect(library.asset.adjustments.toneCurve == nil)
+    }
+
     @Test func galleryCaptionsUseTheRollAndTheFrameNumber() async throws {
         let library = try await DarkroomLibrary(["A.png", "B.png", "C.png"])
         defer { library.close() }

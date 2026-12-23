@@ -82,6 +82,8 @@ struct InspectorView: View {
             snapshotSection.disabled(store.inspectorEditingDisabled)
             Divider()
             adjustmentSection.disabled(store.inspectorEditingDisabled)
+            Divider()
+            ToneCurveSection().disabled(store.inspectorEditingDisabled)
         // jnl-feature: inspector.color
         case .color:
             sourceBanner

@@ -252,6 +252,7 @@ export function paste(target: FilmAdjustments, source: FilmAdjustments, groups =
   const fields: Record<string, (keyof FilmAdjustments)[]> = {
     conversion: ['negativeConversionMethod', 'densityCalibration', 'gamma', 'saturation'],
     tone: ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'toneModel'],
+    curve: ['toneCurve'],
     white: ['temperature', 'tint'],
     mono: ['monochrome'],
     grade: ['colorGrading'],

@@ -1,4 +1,5 @@
 import type { ContactSheetAnnotation, ContactSheetRecipe, ExportFrame, FilmAsset, MonochromeSettings, PixelRequest } from '../bridge/generated/studio'
+import { curveValues } from '../bridge/curve'
 import { contactGrid, contactPage, frame } from '../bridge/generated/spec'
 type Work = {
   request: PixelRequest
@@ -184,6 +185,14 @@ function render(job: Work) {
   const masks = (d.localAdjustments ?? []).filter((m) => m.isEnabled)
   const negative = request.original || !a.isConverted
   const print = darkroomPrint(d.monochrome)
+  const inputs = Array.from({ length: 256 }, (_, i) => i / 255),
+    curve = d.toneCurve
+  const curves = curve
+    ? (['red', 'green', 'blue'] as const).map((k) =>
+        Float64Array.from(curveValues(curve.master, print ? inputs : curveValues(curve[k], inputs)), (v) => v * 255),
+      )
+    : undefined
+  const bend = (table: Float64Array, v: number) => table[Math.round(Math.min(255, Math.max(0, v)))]
   for (let j = 0, k = 0; j < height; j++)
     for (let i = 0; i < width; i++, k += 4) {
       const x = region.x + (i / width) * region.width,
@@ -256,8 +265,14 @@ function render(job: Work) {
         b *= 1 + (wb.gains.blue - 1) * wb.strength
       }
       if (mono || sat <= -1) r = g = b = 0.26 * r + 0.62 * g + 0.12 * b
+      if (print) r = g = b = print.weights[0] * r + print.weights[1] * g + print.weights[2] * b
+      if (curves) {
+        r = bend(curves[0], r)
+        g = bend(curves[1], g)
+        b = bend(curves[2], b)
+      }
       if (print) {
-        const y = print.weights[0] * r + print.weights[1] * g + print.weights[2] * b,
+        const y = r,
           v = Math.min(1, Math.max(0, y / 255)),
           tone = v * (1 - v) * 4 * print.strength * 255
         r = (y + tone * print.tint[0]) * print.paper[0]

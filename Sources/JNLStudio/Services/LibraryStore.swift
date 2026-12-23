@@ -530,6 +530,8 @@ package final class LibraryStore {
     /// launch explains the changed renders once.
     @ObservationIgnored var didUpgradeFlatFieldRows = false
     @ObservationIgnored var activeDragID: UUID?
+    /// The curve editor has the keyboard: arrows and Delete are for its points.
+    @ObservationIgnored package var isEditingCurve = false
     @ObservationIgnored var lastUndoCoalescingKey: String?
     @ObservationIgnored var lastUndoRegistration = Date.distantPast
 

@@ -401,6 +401,8 @@ struct LibraryKeyboardShortcuts: ViewModifier {
         if event.type == .keyUp { return store.routeShortcutRelease(key) }
         // The sidebar moves through its own rows while it has the focus.
         if key == "up" || key == "down", window.firstResponder is NSTableView { return false }
+        // Delete removes the chosen point of the curve, not the photo.
+        if store.isEditingCurve, ["up", "down", "left", "right", "delete", "escape"].contains(key) { return false }
         // With full keyboard access Space presses the focused control.
         if key == "space", NSApp.isFullKeyboardAccessEnabled { return false }
         return store.routeShortcut(key, modifiers: flags == .shift ? .shift : [], repeating: event.isARepeat,

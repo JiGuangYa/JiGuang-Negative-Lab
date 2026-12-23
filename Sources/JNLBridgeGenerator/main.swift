@@ -60,6 +60,11 @@ private func generate() throws {
         "webAlbum": try JSONSerialization.jsonObject(with: JSONEncoder().encode(WebAlbumRecipe())),
         "contactSheet": try JSONSerialization.jsonObject(with: JSONEncoder().encode(ContactSheetRecipe())),
         "sheet": try JSONSerialization.jsonObject(with: JSONEncoder().encode(ExportFrame())),
+        "curveChannels": options.curveChannels.map(\.rawValue),
+        "curveStyles": options.curveStyles.map { style in
+            ["id": style.rawValue, "points": style.points.map { ["x": $0.x, "y": $0.y] }] as [String: Any]
+        },
+        "curveLimits": ["points": Double(ToneCurve.maximumPoints), "gap": ToneCurve.minimumGap, "drop": CurveDrag.dropDistance],
         "filters": options.monochromeFilters.map(\.rawValue), "tonings": options.monochromeTonings.map(\.rawValue),
         "tokens": options.namingTokens.map(\.key), "groups": pasteOptions.map { $0.0 },
         "archiveLimits": ["equipment": FilmRollArchive.equipmentLimit, "notes": FilmRollArchive.notesLimit,

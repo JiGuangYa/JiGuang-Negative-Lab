@@ -41,10 +41,13 @@ public struct AdjustmentSyncGroups: OptionSet, Codable, Hashable, Sendable {
     /// Black and white, lens filter, toning and paper.
     public static let monochrome = AdjustmentSyncGroups(rawValue: 1 << 11)
 
+    /// Master and channel curves.
+    public static let toneCurve = AdjustmentSyncGroups(rawValue: 1 << 12)
+
     /// Global look settings that are always safe to share across a roll.
     public static let standard: AdjustmentSyncGroups = [
         .negativeConversion, .tone, .whiteBalance, .colorGrading,
-        .colorLook, .skinProtection, .sprocketBorder, .monochrome
+        .colorLook, .skinProtection, .sprocketBorder, .monochrome, .toneCurve
     ]
 
     public static let all: AdjustmentSyncGroups = [
@@ -53,7 +56,7 @@ public struct AdjustmentSyncGroups: OptionSet, Codable, Hashable, Sendable {
 
     /// Stable display order for selective-paste UIs.
     public static let orderedGroups: [AdjustmentSyncGroups] = [
-        .negativeConversion, .tone, .whiteBalance, .monochrome, .colorGrading,
+        .negativeConversion, .tone, .toneCurve, .whiteBalance, .monochrome, .colorGrading,
         .colorLook, .skinProtection, .sprocketBorder, .localAdjustments, .orientation,
         .crop, .healSpots
     ]
@@ -94,6 +97,9 @@ extension FilmAdjustments {
         if groups.contains(.colorGrading) {
             let grading = source.colorGrading
             result.colorGrading = grading?.isNeutral == true ? nil : grading
+        }
+        if groups.contains(.toneCurve) {
+            result.toneCurve = source.toneCurve
         }
         if groups.contains(.monochrome) {
             result.monochrome = source.monochrome

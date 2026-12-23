@@ -2328,12 +2328,14 @@ struct JNLStoreDiagnostics {
         edited.adjustments.colorGrading = ThreeWayColorGrading(shadows: TonalColorAdjustment(hueDegrees: 90, amount: 0.5))
         edited.adjustments.skinProtection = 0.6
         edited.adjustments.monochrome = MonochromeSettings(filter: .red, toning: .sepia)
+        edited.adjustments.toneCurve = ToneCurve(master: CurveStyle.soft.points)
         edited.adjustments.healSpots = [HealSpot(points: [.center])]
         var neutral = FilmAsset(url: image, isConverted: true)
         neutral.adjustments.preserveSprockets = false
         neutral.adjustments.neutralWhiteBalance = edited.adjustments.neutralWhiteBalance
         neutral.adjustments.neutralWhiteBalance?.strength = 0
         neutral.adjustments.skinProtection = 1
+        neutral.adjustments.toneCurve = ToneCurve()
         neutral.adjustments.localAdjustments = [RadialLocalAdjustment(isEnabled: false, tone: LocalToneAdjustment(exposure: 1))]
         neutral.adjustments.healSpots = [HealSpot(points: [.center], isEnabled: false)]
 
@@ -2341,7 +2343,8 @@ struct JNLStoreDiagnostics {
             ("jnlNeutralWhiteBalance", "白平衡"), ("jnlThreeWayGrade", "调色"),
             ("jnlNegative", "显影"), ("jnlFilmEdge", "片边"), ("jnlLocalTone", "局部调整"),
             ("jnlSkinProtection", "肤色保护"), ("jnlFlatField", "平场"), ("jnlHealBackground", "除尘背景"),
-            ("jnlHealReplace", "除尘合成"), ("jnlMonochrome", "黑白"), ("jnlPrintToning", "暗房调色")
+            ("jnlHealReplace", "除尘合成"), ("jnlMonochrome", "黑白"), ("jnlPrintToning", "暗房调色"),
+            ("jnlToneCurve", "色调曲线")
         ]
         for (name, label) in cases {
             var edited = edited

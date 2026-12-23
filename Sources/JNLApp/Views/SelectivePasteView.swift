@@ -12,6 +12,8 @@ extension AdjustmentSyncGroups {
         // jnl-feature: paste.white
         case .whiteBalance: "thermometer.medium"
         // jnl-feature: paste.mono
+        // jnl-feature: paste.curve
+        case .toneCurve: "point.topleft.down.to.point.bottomright.curvepath"
         case .monochrome: "circle.lefthalf.filled"
         // jnl-feature: paste.grade
         case .colorGrading: "paintpalette"

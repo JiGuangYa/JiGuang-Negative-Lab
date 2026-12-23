@@ -37,6 +37,8 @@ package enum StudioOptions {
     package static let borderTones = BorderTone.allCases
     package static let conversionMethods = NegativeConversionMethod.allCases
     package static let tonalRanges = TonalRange.allCases
+    package static let curveChannels = CurveChannel.allCases
+    package static let curveStyles = CurveStyle.allCases
     package static let monochromeFilters = MonochromeFilter.allCases
     package static let monochromeTonings = MonochromeToning.allCases
     package static let orientationPolicies = RAWOrientationPolicy.allCases
@@ -104,6 +106,7 @@ package extension AdjustmentSyncGroups {
         switch self {
         case .negativeConversion: "负片转换"
         case .tone: "影调"
+        case .toneCurve: "色调曲线"
         case .whiteBalance: "白平衡"
         case .monochrome: "黑白与暗房调色"
         case .colorGrading: "三向调色"
@@ -122,6 +125,7 @@ package extension AdjustmentSyncGroups {
         switch self {
         case .negativeConversion: "显影方法、伽马、饱和度与 Dmin/Dmax 参考值（不含取样点位置）"
         case .tone: "曝光、对比度、高光、阴影、白色与黑色色阶"
+        case .toneCurve: "RGB 曲线与红、绿、蓝单色曲线"
         case .whiteBalance: "色温与色调滑杆"
         case .monochrome: "黑白开关、镜头滤镜、暗房调色与纸基色温"
         case .colorGrading: "阴影、中间调与高光色轮"

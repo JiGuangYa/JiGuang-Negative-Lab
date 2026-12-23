@@ -1,7 +1,8 @@
 // The browser workspace reads and writes real recipe links, so a copied one
 // can be pasted back. Swift owns the format and its limits.
-import type { FilmAdjustments, RecipeValue, StudioPhrase } from '../bridge/generated/studio'
-import { defaults } from '../bridge/generated/spec'
+import type { CurvePoint, FilmAdjustments, RecipeValue, StudioPhrase } from '../bridge/generated/studio'
+import { curveChannels, defaults } from '../bridge/generated/spec'
+import { isLine, line } from '../bridge/curve'
 
 export interface Recipe {
   name: string
@@ -23,6 +24,8 @@ const sliders = {
   g: 'gamma',
 } as const
 const ranges = ['shadows', 'midtones', 'highlights'] as const
+const pairs = (values: number[]): CurvePoint[] =>
+  Array.from({ length: values.length / 2 }, (_, i) => ({ x: values[2 * i] / 1000, y: values[2 * i + 1] / 1000 }))
 const neutral = (key: string) => (key === 'gamma' ? 1 : 0)
 
 export function link(r: Recipe) {
@@ -35,6 +38,10 @@ export function link(r: Recipe) {
     const { filter, filterStrength, toning, toningStrength, paperWarmth } = a.monochrome
     wire.m = { f: filter, fs: filterStrength, t: toning, ts: toningStrength, p: paperWarmth }
   }
+  if (a.toneCurve)
+    wire.tc = curveChannels.map((k) =>
+      isLine(a.toneCurve![k]) ? [] : a.toneCurve![k].flatMap((p) => [Math.round(p.x * 1000), Math.round(p.y * 1000)]),
+    )
   const bytes = new TextEncoder().encode(JSON.stringify(wire, (_, v) => v || undefined))
   return 'jnl-recipe:v1:' + btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '')
 }
@@ -48,7 +55,7 @@ export function read(text: string): Recipe | string {
     const bytes = Uint8Array.from(atob(code.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)),
       wire = JSON.parse(new TextDecoder().decode(bytes))
     const values = Object.fromEntries(Object.entries(sliders).map(([short, key]) => [key, wire[short] ?? neutral(key)]))
-    const { m, cg } = wire
+    const { m, cg, tc } = wire
     return {
       name: wire.n ?? '',
       note: wire.d ?? '',
@@ -58,6 +65,7 @@ export function read(text: string): Recipe | string {
         ...defaults,
         ...values,
         colorGrading: cg && Object.fromEntries(ranges.map((k, i) => [k, { hueDegrees: cg[2 * i], amount: cg[2 * i + 1] }])),
+        toneCurve: tc && Object.fromEntries(curveChannels.map((k, i) => [k, tc[i].length ? pairs(tc[i]) : line])),
         monochrome: m && {
           isEnabled: true,
           filter: m.f ?? 'none',
@@ -92,7 +100,10 @@ export function values(r: Recipe): RecipeValue[] {
     const wheel = a.colorGrading?.[key]
     if (wheel?.amount) add('recipe.grade.' + key, text(`${wheel.hueDegrees.toFixed()}° · ${(wheel.amount * 100).toFixed()}`))
   }
-  const mono = a.monochrome
+  const mono = a.monochrome,
+    bent = a.toneCurve ? curveChannels.filter((k) => !isLine(a.toneCurve![k]) && (k === 'master' || !mono?.isEnabled)) : []
+  if (bent.length)
+    add('inspector.toneCurve', ...bent.flatMap((k, i) => [...(i ? [text(' · ')] : []), phrase('curve.' + k)]))
   if (mono?.isEnabled) {
     const strength = (value: number) => text(' · ' + (value * 100).toFixed())
     add('inspector.monochrome', phrase('mono.filter.' + mono.filter), ...(mono.filter === 'none' ? [] : [strength(mono.filterStrength)]))

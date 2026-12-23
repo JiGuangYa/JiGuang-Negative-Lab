@@ -135,6 +135,12 @@ package extension LibraryStore {
                     .literal(AdjustmentControlSpec.Format.degrees.display(wheel.hueDegrees) + " · " + strength(wheel.amount)))
             }
         }
+        if values.toneCurveTable != nil, let curve = values.toneCurve {
+            let shown = values.activeMonochrome == nil ? CurveChannel.allCases : [.master]
+            let bent = shown.filter { !ToneCurve.isLine(curve[$0]) }
+            let names = bent.map { StudioMessage("curve." + $0.rawValue, $0.title) }
+            add("inspector.toneCurve", "色调曲线", names.dropFirst().reduce(names[0]) { $0 + .literal(" · ") + $1 })
+        }
         if let mono = values.activeMonochrome {
             let filter = StudioMessage("mono.filter." + mono.filter.rawValue, mono.filter == .none ? mono.filter.title : mono.filter.title + "滤镜")
             add("inspector.monochrome", "黑白", mono.filter == .none ? filter : filter + .literal(" · " + strength(mono.filterStrength)))

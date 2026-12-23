@@ -53,6 +53,7 @@ import type {
   NormalizedRect,
   RadialLocalAdjustment,
 } from './bridge/generated/studio'
+import { ToneCurveGroup } from './ToneCurve'
 import { clippingOf, percentage } from './Clipping'
 import type { ClippingSummary } from './bridge/generated/studio'
 import { Record as FrameRecord } from './FrameLog'
@@ -61,6 +62,8 @@ const tabs = ['develop', 'color', 'local', 'frame', 'info']
 export const histogram = new EventTarget()
 let channels: number[][] = []
 let sampledClipping: ClippingSummary | undefined
+/** Height of the histogram columns from 0 to 1, for red, green and blue. */
+export const histogramBins = () => channels.map((bins) => bins.map((n) => Math.min(1, (Math.sqrt(n) * 5) / 130)))
 /** A small copy of the preview, used for glass tinting and the mock histogram. */
 export function samplePreview(canvas: HTMLCanvasElement) {
   const mini = document.createElement('canvas')
@@ -150,7 +153,7 @@ function ClippingButton({ zone, any = 0, full = 0 }: { zone: 'shadows' | 'highli
     </B>
   )
 }
-function Group({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
+export function Group({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
   return (
     <section className={s.group}>
       <div className="row">
@@ -447,6 +450,7 @@ function Develop({ a }: Photo) {
         <Slider data-feature="inspector.develop.whites" {...tone('whites')} />
         <Slider data-feature="inspector.develop.blacks" {...tone('blacks')} />
       </Group>
+      <ToneCurveGroup a={a} />
       <Group title="white">
         <Slider
           data-feature="inspector.develop.temperature"
