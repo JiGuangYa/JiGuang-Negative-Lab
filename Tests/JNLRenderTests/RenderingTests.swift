@@ -138,9 +138,13 @@ func testAnalysis() -> FilmAnalysis {
         r.adjustments.preserveSprockets = false
         let color = try Renderer.render(r).image.data
         func spread(_ data: Data) -> Int {
-            stride(from: 0, to: data.count, by: 4).map { i in
-                Int(max(data[i], data[i + 1], data[i + 2])) - Int(min(data[i], data[i + 1], data[i + 2]))
-            }.max() ?? 0
+            var widest = 0
+            for i in stride(from: 0, to: data.count, by: 4) {
+                let red = Int(data[i]), green = Int(data[i + 1]), blue = Int(data[i + 2])
+                let low = min(red, green, blue), high = max(red, green, blue)
+                widest = max(widest, high - low)
+            }
+            return widest
         }
         #expect(spread(color) > 20)
         r.adjustments.monochrome = MonochromeSettings()
