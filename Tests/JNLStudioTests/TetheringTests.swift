@@ -74,7 +74,7 @@ private func names(_ urls: [URL]) -> [String] { urls.map(\.lastPathComponent) }
     @Test func subfoldersOfTheDayAreLookedIntoButNotTheExports() throws {
         let root = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: root) }
-        for path in ["a.nef", "2026_12_23/b.CR3", "2026_12_23/100/c.jpg", "1/2/3/deep.nef", "exports/d.jpg", "notes.txt", ".hidden.nef"] {
+        for path in ["a.nef", "2026_12_23/b.CR3", "2026_12_23/100/c.jpg", "1/2/3/deep.nef", "exports/d.jpg", "notes.txt", "._a.nef"] {
             let url = root.appendingPathComponent(path)
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data("x".utf8).write(to: url)

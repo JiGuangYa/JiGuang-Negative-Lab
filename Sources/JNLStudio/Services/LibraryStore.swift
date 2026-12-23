@@ -2614,7 +2614,8 @@ package final class LibraryStore {
             includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey],
             options: [.skipsHiddenFiles, .skipsPackageDescendants]
         ) else { return [] }
-        return enumerator.compactMap { $0 as? URL }
+        // Windows does not hide the "._DSC0001.NEF" a Mac leaves on a drive.
+        return enumerator.compactMap { $0 as? URL }.filter { !$0.lastPathComponent.hasPrefix(".") }
     }
 
     package func isSupported(_ url: URL) -> Bool {
