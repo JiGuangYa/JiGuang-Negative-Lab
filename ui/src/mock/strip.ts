@@ -26,7 +26,11 @@ export function moveEdge(frames: FilmStripFrame[], index: number, edge: Edge, v:
 export function simulatedLayout(s: StudioState, c?: EditStripCommand): StripLayout {
   const auto = s.stripAnalyses[s.selectedAssetID!]
   const prev = s.stripLayout
+  const recommended = s.filmStripTemplates.findLast(
+    (item) => item.axis === auto?.axis && item.frames.length === auto.frames.length,
+  )
   if (!c || !prev || c.automatic) return {
+    recommendedTemplateID: recommended?.id,
     automatic: !!auto, frames: auto?.frames ?? equalFrames(4), count: auto?.frames.length ?? 4,
     axis: auto?.axis ?? 'horizontal', leading: 0.012, trailing: 0.012, cross: 0.08, gap: 0.012,
     canCommit: true, orientationWarning: false, targetCount: s.selectedAssetIDs.length,

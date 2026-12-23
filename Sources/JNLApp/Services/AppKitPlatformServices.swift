@@ -82,19 +82,29 @@ final class AppKitPlatformServices: StudioPlatformServices {
             panel.canChooseFiles = true
             panel.allowsMultipleSelection = true
             return panel.runModal() == .OK ? panel.urls : []
-        case .importPresets:
+        case .importPresets, .importTemplates:
             let panel = NSOpenPanel()
-            panel.title = "导入 JNL 显影预设"
-            panel.prompt = "导入"
+            if case .importTemplates = request {
+                panel.title = L10n.catalogueTitle("split.openTitle", fallback: "导入 JNL 分帧模板")
+                panel.prompt = L10n.catalogueTitle("split.import", fallback: "导入")
+            } else {
+                panel.title = "导入 JNL 显影预设"
+                panel.prompt = "导入"
+            }
             panel.allowedContentTypes = [.json]
             panel.canChooseDirectories = false
             panel.canChooseFiles = true
             panel.allowsMultipleSelection = true
             return panel.runModal() == .OK ? panel.urls : []
-        case .exportPreset(let filename):
+        case .exportPreset(let filename), .exportTemplate(let filename):
             let panel = NSSavePanel()
-            panel.title = "导出 JNL 显影预设"
-            panel.prompt = "导出"
+            if case .exportTemplate = request {
+                panel.title = L10n.catalogueTitle("split.saveTitle", fallback: "导出 JNL 分帧模板")
+                panel.prompt = L10n.catalogueTitle("split.export", fallback: "导出")
+            } else {
+                panel.title = "导出 JNL 显影预设"
+                panel.prompt = "导出"
+            }
             panel.allowedContentTypes = [.json]
             panel.canCreateDirectories = true
             panel.nameFieldStringValue = filename

@@ -2787,6 +2787,51 @@
     ]
   },
   {
+    "id": "split.import-templates",
+    "area": "split",
+    "titleZh": "导入分帧模板…",
+    "titleEn": "Import templates…",
+    "mac": "Sources/JNLApp/Views/FilmStripSplitView.swift#FilmStripSplitView",
+    "windows": "ui/src/Split.tsx#Split",
+    "tests": [
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e-real/studio.spec.ts",
+      "ui/tests/studio.test.tsx",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift",
+      "Tests/JNLStudioTests/LibraryStoreTests.swift"
+    ]
+  },
+  {
+    "id": "split.export-template",
+    "area": "split",
+    "titleZh": "导出分帧模板…",
+    "titleEn": "Export template…",
+    "mac": "Sources/JNLApp/Views/FilmStripSplitView.swift#FilmStripSplitView",
+    "windows": "ui/src/Split.tsx#Split",
+    "tests": [
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e-real/studio.spec.ts",
+      "ui/tests/studio.test.tsx",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift",
+      "Tests/JNLStudioTests/LibraryStoreTests.swift"
+    ]
+  },
+  {
+    "id": "split.recommend-template",
+    "area": "split",
+    "titleZh": "应用推荐模板",
+    "titleEn": "Apply recommended template",
+    "mac": "Sources/JNLApp/Views/FilmStripSplitView.swift#FilmStripSplitView",
+    "windows": "ui/src/Split.tsx#Split",
+    "tests": [
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e-real/studio.spec.ts",
+      "ui/tests/studio.test.tsx",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift",
+      "Tests/JNLCoreTests/FilmStripTemplateTests.swift"
+    ]
+  },
+  {
     "id": "split.save",
     "area": "split",
     "titleZh": "存储模板",

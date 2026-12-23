@@ -174,8 +174,29 @@ struct FilmStripSplitView: View {
     // jnl-feature: split.save
     private var templateControls: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text("分帧模板")
-                .font(.system(size: 12, weight: .medium))
+            HStack(spacing: 6) {
+                Text("分帧模板")
+                    .font(.system(size: 12, weight: .medium))
+                Spacer()
+                // jnl-feature: split.import-templates
+                Button {
+                    store.perform(.importTemplates)
+                } label: {
+                    Label(L10n.catalogueTitle("split.import", fallback: "导入"), systemImage: "square.and.arrow.down")
+                }
+                .disabled(!store.canPerform(.importTemplates))
+                .help(L10n.catalogueTitle("command.importTemplates", fallback: "导入分帧模板…"))
+                // jnl-feature: split.export-template
+                Button {
+                    if let template = activeTemplate { store.perform(.exportTemplate(template.id)) }
+                } label: {
+                    Label(L10n.catalogueTitle("split.export", fallback: "导出"), systemImage: "square.and.arrow.up")
+                }
+                .disabled(activeTemplate.map { !store.canPerform(.exportTemplate($0.id)) } ?? true)
+                .help(L10n.catalogueTitle("command.exportTemplate", fallback: "导出分帧模板…"))
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
 
             HStack(spacing: 8) {
                 Menu {
@@ -220,6 +241,26 @@ struct FilmStripSplitView: View {
                 .disabled(!canCommit)
             }
 
+            // jnl-feature: split.recommend-template
+            if let suggestion = store.recommendedFilmStripTemplate(for: draft), suggestion.id != activeTemplate?.id {
+                HStack(spacing: 6) {
+                    Text(verbatim: String(format: L10n.catalogueTitle("split.recommended", fallback: "推荐：%@"), suggestion.name))
+                        .font(.callout)
+                        .lineLimit(1)
+                        .help(suggestion.name)
+                    Spacer(minLength: 0)
+                    Button(L10n.catalogueTitle("split.apply", fallback: "应用")) {
+                        store.perform(.applyTemplate(suggestion.id), stripState: state)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    .fixedSize()
+                }
+                .padding(.leading, 10)
+                .padding([.vertical, .trailing], 5)
+                .jnlPanel(cornerRadius: 10)
+            }
+
             if state.needsOrientationWarning(for: draft, in: store.allFilmStripTemplates) {
                 Text("此模板未记录 RAW 方向，首尾可能相反，请核对预览中的画格边界。")
                     .font(.caption)
@@ -235,7 +276,7 @@ struct FilmStripSplitView: View {
         } label: {
             Label(
                 template.name,
-                systemImage: state.activeTemplateID == template.id
+                systemImage: activeTemplate?.id == template.id
                     ? "checkmark.circle.fill"
                     : "circle"
             )

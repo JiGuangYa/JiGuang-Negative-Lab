@@ -11,6 +11,7 @@ extension StudioBridge {
         splitState = state
         let templates = store.allFilmStripTemplates
         return StripLayout(axis: state.axis, frames: state.frames, templateID: state.activeTemplate(in: templates)?.id,
+            recommendedTemplateID: store.recommendedFilmStripTemplate(for: draft)?.id,
             orientationWarning: state.needsOrientationWarning(for: draft, in: templates),
             automatic: state.mode == .automatic, count: state.frameCount,
             leading: state.leadingInset, trailing: state.trailingInset, cross: state.crossInset, gap: state.gap,

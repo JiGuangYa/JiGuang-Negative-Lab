@@ -166,6 +166,26 @@ it('combines one gesture into one undo, preserves redo and strips spatial data o
     paste(defaults, { ...defaults, rotationQuarterTurns: 2, localAdjustments: [], healSpots: [] }),
   ).not.toHaveProperty('rotationQuarterTurns')
 })
+it('applies a recommended strip template and detaches it on manual edits', async () => {
+  const client = new Client(mock(new URLSearchParams()), vi.fn())
+  const read = () => client.invoke('studio.state', {})
+  const id = Object.keys((await read()).stripAnalyses)[0]
+  await client.invoke('studio.command', { type: 'select', id })
+  await client.invoke('studio.command', { type: 'analyzeStrip' })
+  const { stripLayout, stripRevision, filmStripTemplates } = await read()
+  const templateID = stripLayout?.recommendedTemplateID
+  expect(templateID).toBe(filmStripTemplates.find((t) => t.frames.length === 6)?.id)
+  const revision = stripRevision!
+  await client.invoke('studio.command', { type: 'editStrip', revision, templateID })
+  expect((await read()).stripLayout).toMatchObject({ templateID, automatic: false, count: 6 })
+  await client.invoke('studio.command', { type: 'editStrip', revision, count: 4 })
+  expect((await read()).stripLayout?.templateID).toBeUndefined()
+  await client.invoke('studio.command', { type: 'template', action: 'import', paths: ['Rig A', 'Rig B'] })
+  const items = (await read()).filmStripTemplates
+  expect(items.slice(-2).map((t) => t.name)).toEqual(['Rig A', 'Rig B'])
+  expect((await read()).stripLayout?.count).toBe(4)
+})
+
 it('bounds crop corners and prevents neighboring split edges from crossing', () => {
   const rect = resized({ x: 0, y: 0, width: 1, height: 1 }, 'rt', { x: 0.3, y: 0.5 }, { x: 1, y: 1 }, 1.5)
   expect(rect.width / rect.height).toBeCloseTo(1.5)

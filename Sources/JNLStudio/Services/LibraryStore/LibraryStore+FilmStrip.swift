@@ -12,6 +12,80 @@ package extension LibraryStore {
         builtInFilmStripTemplates + customFilmStripTemplates
     }
 
+    func recommendedFilmStripTemplate(for draft: FilmStripSplitDraft) -> FilmStripTemplate? {
+        FilmStripTemplateCatalog.recommendedTemplate(
+            for: draft.automaticSegmentation,
+            pixelSize: (Int(draft.previewPixelSize.width), Int(draft.previewPixelSize.height)),
+            from: allFilmStripTemplates, rawCoordinates: draft.previewRAWCoordinates
+        )
+    }
+
+    func importFilmStripTemplatesWithPanel() {
+        guard canEditSideFile(.templates) else { return }
+        importFilmStripTemplates(from: platform.choose(.importTemplates))
+    }
+
+    func importFilmStripTemplates(from urls: [URL]) {
+        guard canEditSideFile(.templates), !urls.isEmpty else { return }
+        var staged = pendingTemplates ?? customFilmStripTemplates
+        var count = 0
+        let now = Date.now
+        for url in urls {
+            do {
+                let document = try FilmStripTemplateDocument.decodePortable(from: Data(contentsOf: url))
+                for var template in document.templates {
+                    func matches(_ other: FilmStripTemplate) -> Bool {
+                        other.name.compare(template.name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+                    }
+                    if builtInFilmStripTemplates.contains(where: matches) {
+                        let base = template.name + L10n.catalogueTitle("split.customSuffix", fallback: "（自定义）")
+                        template.name = base
+                        var suffix = 2
+                        while staged.contains(where: matches) {
+                            template.name = "\(base) \(suffix)"
+                            suffix += 1
+                        }
+                    }
+                    template.updatedAt = now
+                    if let index = staged.firstIndex(where: matches) {
+                        template.name = staged[index].name
+                        template.id = staged[index].id
+                        template.createdAt = staged[index].createdAt
+                        staged[index] = template
+                    } else {
+                        template.id = UUID()
+                        staged.append(template)
+                    }
+                    count += 1
+                }
+            } catch {
+                alert = StudioMessage("studio.importTemplateError", "分帧模板导入失败，未导入任何模板。“%@”：", url.lastPathComponent)
+                    + .templateFailure(error)
+                return
+            }
+        }
+        guard saveFilmStripTemplates(staged) else { return }
+        retrySideFiles()
+        statusNotice = StudioMessage("studio.importedTemplates", "已导入 %@ 个分帧模板", count)
+    }
+
+    func exportFilmStripTemplateWithPanel(_ id: UUID) {
+        guard let template = allFilmStripTemplates.first(where: { $0.id == id }) else { return }
+        let name = safeCatalogFilename(template.name, fallback: "JNL-Template")
+        guard let url = platform.choose(.exportTemplate(name + ".jnltemplate.json")).first else { return }
+        exportFilmStripTemplate(template, to: url)
+    }
+
+    func exportFilmStripTemplate(_ template: FilmStripTemplate, to url: URL) {
+        do {
+            let document = FilmStripTemplateDocument(templates: [try template.portable()])
+            try presetEncoder.encode(document).write(to: url, options: .atomic)
+            statusNotice = StudioMessage("studio.exportedTemplate", "已导出分帧模板“%@”", template.name)
+        } catch {
+            alert = StudioMessage("studio.exportTemplateError", "分帧模板导出失败：") + .templateFailure(error)
+        }
+    }
+
     var canSplitSelectedFilmStrip: Bool {
         let candidates = filmStripSplitCandidates
         return selectedSection != .trash
@@ -327,6 +401,18 @@ package extension LibraryStore {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd HHmm"
         return StudioMessage("studio.suggestTemplate", "我的 %@ 格布局 %@", frameCount, formatter.string(from: .now))
+    }
+}
+
+private extension StudioMessage {
+    static func templateFailure(_ error: Error) -> StudioMessage {
+        guard let validation = error as? FilmStripTemplateDocument.ValidationError else { return .failure(error) }
+        return switch validation {
+        case .emptyDocument: StudioMessage("studio.noTemplates", "文件中没有可导入的分帧模板。")
+        case .emptyName: FilmStripTemplateStoreError.emptyName.notice
+        case .invalidLayout: FilmStripTemplateStoreError.invalidLayout.notice
+        case .unsupportedSchema(let version): FilmStripTemplateStoreError.unsupportedSchema(version).notice
+        }
     }
 }
 

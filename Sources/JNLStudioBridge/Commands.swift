@@ -274,6 +274,16 @@ extension StudioBridge {
         case (.look, .delete):
             guard let id = c.id, id == s.activeColorLook?.id else { throw StudioError.invalid }
             s.deleteActiveColorLookWithConfirmation()
+        case (.template, .import):
+            if let paths = c.paths {
+                guard !paths.isEmpty, s.canPerform(.importTemplates) else { throw StudioError.invalid }
+                s.importFilmStripTemplates(from: try paths.map(path))
+            } else {
+                try run(.importTemplates)
+            }
+        case (.template, .export):
+            guard let id = c.id else { throw StudioError.invalid }
+            try run(.exportTemplate(id))
         case (.template, .save):
             guard let splitState, s.filmStripSplitDraft != nil, c.revision == stripRevision else { throw StudioError.invalid }
             splitState.saveTemplate(in: s)

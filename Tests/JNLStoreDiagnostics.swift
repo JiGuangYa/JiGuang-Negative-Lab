@@ -807,6 +807,7 @@ struct JNLStoreDiagnostics {
         try require(damagedCopies.count == 1, "覆盖前应另存原 LUT 目录")
         print("✓ 损坏的 LUT 被跳过并提示，其余 LUT 可用，原目录另存")
 
+        try await checkTemplateImport(root: root)
         try await checkPresetImport(root: root)
         try await checkPresetImportRollback(root: root)
         try await checkSideFileRetries(root: root)
@@ -1354,6 +1355,32 @@ struct JNLStoreDiagnostics {
     }
 
     @MainActor
+    private static func checkTemplateImport(root: URL) async throws {
+        let folder = root.appendingPathComponent("strip-import")
+        let input = try writeSampleNegative(to: root.appendingPathComponent("strip-import.png"))
+        let store = try await openLibrary(at: folder, assets: [FilmAsset(url: input)])
+        let builtIn = store.builtInFilmStripTemplates[0]
+        let first = folder.appendingPathComponent("built-in.jnltemplate.json")
+        let second = folder.appendingPathComponent("rig.jnltemplate.json")
+        let catalog = folder.appendingPathComponent("templates.json")
+        store.exportFilmStripTemplate(builtIn, to: first)
+        let custom = FilmStripTemplate(name: "机位", axis: builtIn.axis, frames: builtIn.frames, rawCoordinates: .sensor)
+        store.exportFilmStripTemplate(custom, to: second)
+        store.importFilmStripTemplates(from: [first, second])
+        let bytes = try Data(contentsOf: catalog)
+        let saved = try JSONDecoder().decode(FilmStripTemplateDocument.self, from: bytes).templates
+        try require(saved.count == 2 && saved == store.customFilmStripTemplates
+            && saved.allSatisfy { !$0.isBuiltIn && $0.id != builtIn.id && $0.name != builtIn.name }
+            && saved.contains { $0.name == custom.name && $0.rawCoordinates == .sensor && $0.frames == custom.frames },
+            "导入模板未保留机位坐标或覆盖了内置模板")
+        try Data("invalid".utf8).write(to: second)
+        store.importFilmStripTemplates(from: [first, second])
+        let after = try Data(contentsOf: catalog)
+        try require(bytes == after && saved == store.customFilmStripTemplates
+            && store.showingError?.contains(second.lastPathComponent) == true, "模板批量导入失败后未完整回滚")
+    }
+
+    @MainActor
     private static func checkPresetImport(root: URL) async throws {
         let input = try writeSampleNegative(to: root.appendingPathComponent("look.png"))
         let look = try sampleLook()
@@ -1474,6 +1501,11 @@ struct JNLStoreDiagnostics {
         reader.deleteColorLook(look)
         reader.deleteDevelopmentPreset(preset)
         reader.importDevelopmentPresets(from: [input])
+        let layout = folder.appendingPathComponent("portable.jnltemplate.json")
+        reader.exportFilmStripTemplate(FilmStripTemplateCatalog.builtIn[0], to: layout)
+        try require(manager.fileExists(atPath: layout.path), "只读图库应能导出内置模板")
+        reader.importFilmStripTemplates(from: [layout])
+        try require(reader.customFilmStripTemplates.isEmpty && reader.showingError != nil, "只读图库不可导入分帧模板")
         try reader.saveFilmStripTemplate(
             named: "只读", axis: .horizontal, frames: FilmStripLayout.equalFrames(axis: .horizontal, count: 3)
         )

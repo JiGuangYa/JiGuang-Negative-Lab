@@ -86,6 +86,7 @@ struct AppShellView: View {
         .sheet(item: $store.filmStripSplitDraft) { draft in
             FilmStripSplitView(draft: draft)
                 .environment(store)
+                .workspaceAlert(store, inSplitSheet: true)
         }
         .sheet(isPresented: $store.isShowingExportSetup) {
             ExportSetupView()
@@ -100,17 +101,7 @@ struct AppShellView: View {
                 .environment(store)
         }
         // jnl-feature: workspace.alert
-        .alert(
-            "JiGuang Negative Lab",
-            isPresented: Binding(
-                get: { store.showingError != nil },
-                set: { if !$0 { store.showingError = nil } }
-            )
-        ) {
-            Button("好") { store.showingError = nil }
-        } message: {
-            Text(store.showingError ?? "")
-        }
+        .workspaceAlert(store, inSplitSheet: false)
         // jnl-feature: shell.drop
         .dropDestination(for: URL.self, isEnabled: !store.isBatchRunning) { urls, _ in
             Task { await store.importURLs(urls) }
@@ -354,5 +345,23 @@ private struct LibraryKeyboardShortcuts: ViewModifier {
             || responder is NSSegmentedControl
             || responder is NSPopUpButton
             || responder is NSDatePicker
+    }
+}
+
+private extension View {
+    /// A window with an attached split sheet cannot present another sheet.
+    /// Route file errors to the active presenter so they are immediately actionable.
+    func workspaceAlert(_ store: LibraryStore, inSplitSheet: Bool) -> some View {
+        alert(
+            "JiGuang Negative Lab",
+            isPresented: Binding(
+                get: { store.showingError != nil && (store.filmStripSplitDraft != nil) == inSplitSheet },
+                set: { if !$0 { store.showingError = nil } }
+            )
+        ) {
+            Button("好") { store.showingError = nil }
+        } message: {
+            Text(store.showingError ?? "")
+        }
     }
 }

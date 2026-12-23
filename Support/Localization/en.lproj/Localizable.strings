@@ -2,7 +2,7 @@
 "windows.shell.images" = "Images";
 "windows.shell.files" = "All files";
 "windows.shell.cube" = "Cube LUT";
-"windows.shell.preset" = "JSON preset";
+"windows.shell.preset" = "JSON files";
 "windows.shell.load" = "Could not load the bundled UI";
 "windows.shell.configure" = "Cannot configure WebView2. Update the Evergreen Runtime.";
 "windows.shell.browser" = "Cannot start WebView2";
@@ -1072,3 +1072,22 @@
 "windows.studio.lutSamples" = "Expected %@ LUT samples and found %@.";
 "windows.studio.lutVersion" = "Update JNL to read LUT catalog format %@.";
 "windows.studio.queueVersion" = "Update JNL to read export queue format %@.";
+
+/* Film strip template exchange and recommendations */
+"command.importTemplates" = "Import strip templates…";
+"command.exportTemplate" = "Export strip template…";
+"split.import" = "Import";
+"split.export" = "Export";
+"split.openTitle" = "Import JNL strip templates";
+"split.saveTitle" = "Export JNL strip template";
+"split.recommended" = "Recommended: %@";
+"split.apply" = "Apply";
+"split.customSuffix" = " (custom)";
+"windows.studio.importTemplateError" = "No templates imported. Could not read “%@”. ";
+"windows.studio.noTemplates" = "This file contains no strip templates.";
+"windows.studio.importedTemplates" = "Strip templates imported: %@";
+"windows.studio.exportedTemplate" = "Exported strip template “%@”";
+"windows.studio.exportTemplateError" = "Could not export the strip template. ";
+"windows.split.import-templates" = "Import templates…";
+"windows.split.export-template" = "Export template…";
+"windows.split.recommend-template" = "Apply recommended template";

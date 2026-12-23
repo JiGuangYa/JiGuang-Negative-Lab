@@ -2467,6 +2467,9 @@
         "templateID": {
           "type": "string"
         },
+        "recommendedTemplateID": {
+          "type": "string"
+        },
         "orientationWarning": {
           "type": "boolean"
         },

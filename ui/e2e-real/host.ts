@@ -90,6 +90,8 @@ export async function run(
       JNL_E2E_PORT: String(port),
       JNL_E2E_PICKERS: JSON.stringify({
         import: imports,
+        template: [[join(root, 'portable.jnltemplate.json')]],
+        saveTemplate: [[join(root, 'portable.jnltemplate.json')]],
         preset: [[join(root, 'portable.jnlpreset.json')]],
         savePreset: [[join(root, 'portable.jnlpreset.json')]],
         cube: [[join(root, 'proof.cube')]],

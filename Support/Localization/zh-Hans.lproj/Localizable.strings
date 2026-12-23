@@ -2,7 +2,7 @@
 "windows.shell.images" = "图像";
 "windows.shell.files" = "所有文件";
 "windows.shell.cube" = "Cube LUT";
-"windows.shell.preset" = "JSON 预设";
+"windows.shell.preset" = "JSON 文件";
 "windows.shell.load" = "无法载入应用界面";
 "windows.shell.configure" = "无法配置 WebView2。请更新 Evergreen 运行时。";
 "windows.shell.browser" = "无法启动 WebView2";
@@ -1072,3 +1072,22 @@
 "windows.studio.lutSamples" = "LUT 应包含 %@ 个采样，实际为 %@ 个。";
 "windows.studio.lutVersion" = "LUT 目录版本 %@ 新于当前 JNL，请先升级软件。";
 "windows.studio.queueVersion" = "导出队列版本 %@ 新于当前 JNL，请先升级软件。";
+
+/* Film strip template exchange and recommendations */
+"command.importTemplates" = "导入分帧模板…";
+"command.exportTemplate" = "导出分帧模板…";
+"split.import" = "导入";
+"split.export" = "导出";
+"split.openTitle" = "导入 JNL 分帧模板";
+"split.saveTitle" = "导出 JNL 分帧模板";
+"split.recommended" = "推荐：%@";
+"split.apply" = "应用";
+"split.customSuffix" = "（自定义）";
+"windows.studio.importTemplateError" = "分帧模板导入失败，未导入任何模板。“%@”：";
+"windows.studio.noTemplates" = "文件中没有可导入的分帧模板。";
+"windows.studio.importedTemplates" = "已导入 %@ 个分帧模板";
+"windows.studio.exportedTemplate" = "已导出分帧模板“%@”";
+"windows.studio.exportTemplateError" = "分帧模板导出失败：";
+"windows.split.import-templates" = "导入分帧模板…";
+"windows.split.export-template" = "导出分帧模板…";
+"windows.split.recommend-template" = "应用推荐模板";

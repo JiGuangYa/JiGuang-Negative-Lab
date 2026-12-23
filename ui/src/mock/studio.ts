@@ -696,23 +696,40 @@ export function mock(q: URLSearchParams): Transport {
         } else edit(() => ({ colorLookID }))
         break
       }
-      case 'template':
-        if (c.action === 'save' && s.stripLayout)
-          s.filmStripTemplates = [
-            ...s.filmStripTemplates,
-            {
-              frames: s.stripLayout.frames, axis: s.stripLayout.axis,
-              name: c.paths?.[0] ?? c.name!,
-              version: 1,
-              id: id(),
-              summary: '',
-              createdAt: now(),
-              updatedAt: now(),
-              isBuiltIn: false,
-            },
-          ]
-        else s.filmStripTemplates = s.filmStripTemplates.filter((temp) => temp.id !== c.id)
+      case 'template': {
+        const template = s.filmStripTemplates.find((item) => item.id === c.id)
+        const layout = s.stripLayout
+        if (c.action === 'export' && template) {
+          const link = document.createElement('a')
+          link.download = template.name + '.jnltemplate.json'
+          const portable = { ...template, isBuiltIn: false }
+          const json = JSON.stringify({ schemaVersion: 1, templates: [portable] }, null, 2)
+          link.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
+          link.click()
+          setTimeout(() => URL.revokeObjectURL(link.href), 500)
+          return
+        }
+        if (c.action === 'delete' && template && !template.isBuiltIn) {
+          s.filmStripTemplates = s.filmStripTemplates.filter((item) => item !== template)
+          if (layout?.templateID === template.id) s.stripLayout = { ...layout, templateID: undefined }
+        }
+        if (layout && (c.action === 'save' || c.action === 'import')) {
+          const names = c.action === 'save' ? [c.name!] : c.paths ?? []
+          for (const name of names) {
+            const item = {
+              frames: layout.frames, axis: layout.axis, name, version: 1, id: id(), summary: '',
+              createdAt: now(), updatedAt: now(), isBuiltIn: false,
+            }
+            s.filmStripTemplates = [...s.filmStripTemplates, item]
+            if (c.action === 'save') s.stripLayout = { ...layout, templateID: item.id }
+          }
+        }
+        if (s.stripLayout) {
+          const { recommendedTemplateID } = simulatedLayout(s)
+          s.stripLayout = { ...s.stripLayout, recommendedTemplateID }
+        }
         break
+      }
       case 'analyzeStrip':
         return patch({ stripReady: focus, stripRevision: s.revision + 1, stripLayout: simulatedLayout(s) })
       case 'editStrip':
@@ -945,6 +962,8 @@ export function mock(q: URLSearchParams): Transport {
                 import: ['Scan_001.tif', 'Scan_002.tif', 'Scan_007.tif'],
                 folder: ['D:/Studio'],
                 flat: ['Lightbox.tif'],
+                template: ['Rig 01'],
+                saveTemplate: ['Rig 01.jnltemplate.json'],
                 preset: ['Warm Print'],
                 savePreset: ['Preset.json'],
                 cube: ['Amber 85'],

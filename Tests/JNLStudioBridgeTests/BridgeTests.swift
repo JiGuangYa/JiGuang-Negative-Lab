@@ -479,6 +479,59 @@ extension BridgeTests {
         #expect(session.bridge.snapshot().exportDraftIDs == [id])
     }
 
+    @Test func templatePickersAndRecommendation() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        try await session.send("command", ["type": "analyzeStrip"])
+        let deadline = ContinuousClock.now + .seconds(20)
+        while store.isAnalyzingFilmStrip && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        var draft = try #require(store.filmStripSplitDraft)
+        draft.previewPixelSize = CGSize(width: 900, height: 100)
+        draft.automaticSegmentation = .init(axis: .horizontal, frames: [], confidence: 0)
+        store.filmStripSplitDraft = draft
+        let builtIn = store.builtInFilmStripTemplates[0]
+        let state = session.bridge.snapshot()
+        #expect(state.stripLayout?.recommendedTemplateID == builtIn.id)
+        #expect(state.stripLayout?.templateID == nil)
+        let revision = try #require(state.stripRevision)
+        try await session.send("command", ["type": "editStrip", "revision": revision, "templateID": builtIn.id.uuidString])
+        #expect(session.bridge.snapshot().stripLayout?.templateID == builtIn.id)
+        let output = session.root.appendingPathComponent("exported.jnltemplate.json")
+        var choices = [String]()
+        session.platform.choosePanel = { panel in
+            let picker = panel.webPicker
+            choices.append(picker.kind)
+            if picker.kind == "saveTemplate" {
+                #expect(picker.name.hasSuffix(".jnltemplate.json"))
+                #expect(!picker.name.contains("·"))
+            }
+            return [output]
+        }
+        try await session.send("command", ["type": "template", "action": "export", "id": builtIn.id.uuidString])
+        let exported = try JSONDecoder().decode(FilmStripTemplateDocument.self, from: Data(contentsOf: output))
+        #expect(exported.templates.first?.isBuiltIn == false)
+        try await session.send("command", ["type": "template", "action": "import"])
+        #expect(choices == ["saveTemplate", "template"])
+        let imported = try #require(store.customFilmStripTemplates.first)
+        #expect(imported.id != builtIn.id && imported.name != builtIn.name)
+        let layout = try #require(session.bridge.snapshot().stripLayout)
+        #expect(layout.recommendedTemplateID == imported.id)
+        #expect(layout.templateID == builtIn.id)
+        let bad = session.root.appendingPathComponent("broken.json")
+        try Data("invalid".utf8).write(to: bad)
+        try await session.send("command", ["type": "template", "action": "import", "paths": [output.path, bad.path]])
+        #expect(store.customFilmStripTemplates == [imported])
+        #expect(store.alert?.parts.first?.key == "studio.importTemplateError")
+        #expect(store.alert?.parts.first?.arguments == [bad.lastPathComponent])
+        let invalid = try await session.send("command", ["type": "template", "action": "export", "id": UUID().uuidString])
+        #expect(invalid?["ok"] as? Bool == false)
+        #expect(choices.count == 2)
+    }
+
     @Test func transactionalImports() async throws {
         let session = try Session()
         defer { session.cleanup() }

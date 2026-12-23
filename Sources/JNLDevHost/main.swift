@@ -19,13 +19,7 @@ final class DevHost {
 
     lazy var platform = WebPlatform(environment: environment, root: root, defaults: defaults,
         choose: { [weak self] panel in
-            let kind: String
-            switch panel {
-            case .exportPreset: kind = "savePreset"
-            case .relink: kind = "folder"
-            default: throw CocoaError(.featureUnsupported)
-            }
-            return self?.pick(kind).map { URL(fileURLWithPath: $0) } ?? []
+            self?.pick(panel.webPicker.kind).map { URL(fileURLWithPath: $0) } ?? []
         }, reveal: { _ in }, open: { _ in }, badge: { _ in }, attention: { })
     lazy var bridge = StudioBridge(platform: platform, version: environment["JNL_VERSION"] ?? "dev",
         updater: offlineUpdates?.controller(),

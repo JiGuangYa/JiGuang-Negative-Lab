@@ -257,7 +257,8 @@ package extension LibraryStore {
     func exportActiveDevelopmentPresetWithPanel() {
         guard let preset = activeDevelopmentPreset else { return }
 
-        guard let url = platform.choose(.exportPreset(safePresetFilename(preset.name) + ".jnlpreset.json")).first else { return }
+        let name = safeCatalogFilename(preset.name, fallback: "JNL-Preset")
+        guard let url = platform.choose(.exportPreset(name + ".jnlpreset.json")).first else { return }
 
         exportDevelopmentPreset(preset, to: url)
     }
@@ -465,13 +466,13 @@ package extension LibraryStore {
         return "\(base) \(suffix)"
     }
 
-    private func safePresetFilename(_ name: String) -> String {
+    func safeCatalogFilename(_ name: String, fallback: String) -> String {
         let invalid = CharacterSet.alphanumerics
             .union(CharacterSet(charactersIn: "-_ "))
             .inverted
         let sanitized = name.components(separatedBy: invalid).joined()
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return sanitized.isEmpty ? "JNL-Preset" : sanitized
+        return sanitized.isEmpty ? fallback : sanitized
     }
 }
 

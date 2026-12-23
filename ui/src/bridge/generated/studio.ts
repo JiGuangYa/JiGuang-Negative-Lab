@@ -408,6 +408,7 @@ export interface StripLayout {
   axis: FilmStripAxis
   frames: FilmStripFrame[]
   templateID?: string
+  recommendedTemplateID?: string
   orientationWarning: boolean
   automatic: boolean
   count: number

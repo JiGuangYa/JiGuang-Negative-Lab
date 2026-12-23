@@ -47,7 +47,8 @@ package final class FilmStripSplitState {
     package var gap = 0.012
     package var frames: [FilmStripFrame]
     package var selectedFrameNumber = 1
-    package var activeTemplateID: UUID?
+    private var appliedTemplate: FilmStripTemplate?
+    package var activeTemplateID: UUID? { appliedTemplate?.id }
     // Keep the preview axes when an edge edit detaches the layout from its template.
     package var layoutCoordinates: FilmStripRAWCoordinates?
 
@@ -64,7 +65,7 @@ package final class FilmStripSplitState {
     package func selectMode(_ newMode: FilmStripSplitMode, draft: FilmStripSplitDraft) {
         guard mode != newMode else { return }
         mode = newMode
-        activeTemplateID = nil
+        appliedTemplate = nil
         if newMode == .automatic, draft.automaticSegmentation.hasUsableFrames {
             layoutCoordinates = nil
             axis = draft.automaticSegmentation.axis
@@ -83,7 +84,7 @@ package final class FilmStripSplitState {
         guard axis != value else { return }
         axis = value
         mode = .manual
-        activeTemplateID = nil
+        appliedTemplate = nil
         regenerateEqualFrames()
     }
 
@@ -91,7 +92,7 @@ package final class FilmStripSplitState {
         let counts = StudioOptions.stripCounts
         frameCount = min(counts.upperBound, max(counts.lowerBound, value))
         mode = .manual
-        activeTemplateID = nil
+        appliedTemplate = nil
         selectedFrameNumber = min(selectedFrameNumber, frameCount)
         regenerateEqualFrames()
     }
@@ -99,7 +100,7 @@ package final class FilmStripSplitState {
     package func setEqualLayoutParameter(_ keyPath: ReferenceWritableKeyPath<FilmStripSplitState, Double>, to value: Double) {
         self[keyPath: keyPath] = value
         mode = .manual
-        activeTemplateID = nil
+        appliedTemplate = nil
         regenerateEqualFrames()
     }
 
@@ -111,7 +112,7 @@ package final class FilmStripSplitState {
         frames = template.frames(for: draft.previewRAWCoordinates)
         layoutCoordinates = template.rawCoordinates.map { draft.previewRAWCoordinates ?? $0 }
         selectedFrameNumber = min(selectedFrameNumber, frames.count)
-        activeTemplateID = template.id
+        appliedTemplate = template
     }
 
     package func moveSelectedEdge(_ edge: FilmStripFrameEdge, to position: Double) {
@@ -121,7 +122,7 @@ package final class FilmStripSplitState {
     package func move(_ edge: FilmStripFrameEdge, of frameNumber: Int, to position: Double) {
         selectedFrameNumber = min(frames.count, max(1, frameNumber))
         mode = .manual
-        activeTemplateID = nil
+        appliedTemplate = nil
         frames = FilmStripLayout.movingEdge(
             in: frames,
             axis: axis,
@@ -159,8 +160,13 @@ package extension FilmStripSplitState {
     var canCommit: Bool { FilmStripLayout.isUsable(frames, axis: axis) }
 
     func activeTemplate(in templates: [FilmStripTemplate]) -> FilmStripTemplate? {
-        guard let id = activeTemplateID else { return nil }
-        return templates.first { $0.id == id }
+        // Import can replace a layout under the same ID. Never commit new
+        // rectangles while the preview still displays the previous ones.
+        guard let appliedTemplate else { return nil }
+        return templates.first {
+            $0.id == appliedTemplate.id && $0.axis == appliedTemplate.axis
+                && $0.rawCoordinates == appliedTemplate.rawCoordinates && $0.frames == appliedTemplate.frames
+        }
     }
 
     nonisolated static func displayRect(
@@ -185,7 +191,7 @@ package extension FilmStripSplitState {
     func saveTemplate(in store: LibraryStore) {
         guard canCommit else { return }
         store.saveFilmStripTemplateWithPrompt(axis: axis, frames: frames) { [weak self] template in
-            self?.activeTemplateID = template.id
+            self?.appliedTemplate = template
             self?.layoutCoordinates = template.rawCoordinates
         }
     }

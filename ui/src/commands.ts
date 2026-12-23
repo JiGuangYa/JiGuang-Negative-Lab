@@ -73,6 +73,7 @@ const features: Record<string, string> = {
   restore: 'contact.restore',
   exportPreset: 'preset.export',
   importPresets: 'preset.import',
+  importTemplates: 'split.import-templates',
   deletePreset: 'preset.delete',
   renamePreset: 'preset.rename',
   reanalyze: 'inspector.frame.reanalyze',
@@ -282,7 +283,13 @@ export function can(name: string) {
       return state.update !== 'checking'
     case 'shell.import':
     case 'preset.import':
+    case 'split.import-templates':
       return !busy
+    case 'split.export-template': {
+      const template = state.stripLayout?.templateID
+      return !!template && !busy &&
+        (!state.enabledCommands || state.enabledCommands.includes('exportTemplate.' + template))
+    }
     case 'export.setup':
       return (
         !!a &&
@@ -321,7 +328,7 @@ export function can(name: string) {
   }
 }
 export function pick(
-  kind: 'import' | 'folder' | 'flat' | 'preset' | 'cube',
+  kind: 'import' | 'folder' | 'flat' | 'preset' | 'template' | 'cube',
   fn: (path: string, paths: string[]) => void,
 ) {
   void client
@@ -526,6 +533,11 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'preset', action: 'export', id: preset?.id })
     case 'preset.import':
       return pick('preset', (_, paths) => command({ type: 'preset', action: 'import', paths }))
+    case 'split.import-templates':
+      if (state.enabledCommands) return void command({ type: 'template', action: 'import' })
+      return pick('template', (_, paths) => command({ type: 'template', action: 'import', paths }))
+    case 'split.export-template':
+      return void command({ type: 'template', action: 'export', id: state.stripLayout?.templateID })
     case 'preset.rename':
       return studioPrompt(
         t(name),

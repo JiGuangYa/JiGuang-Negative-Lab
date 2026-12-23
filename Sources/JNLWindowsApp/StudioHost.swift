@@ -59,17 +59,8 @@ final class WindowsStudio {
             let env = ProcessInfo.processInfo.environment
             let directory = URL(fileURLWithPath: root, isDirectory: true)
             let platform = WebPlatform(environment: env, root: directory, defaults: AppDefaults.store, choose: { panel in
-                let kind: String
-                var name = ""
-                switch panel {
-                case .importPhotos: kind = "import"
-                case .flatField: kind = "flat"
-                case .importPresets: kind = "preset"
-                case .exportPreset(let filename): kind = "savePreset"; name = filename
-                case .importLooks: kind = "cube"
-                case .exportFolder, .relink: kind = "folder"
-                }
-                return try window.onWindow { [name] host in
+                let (kind, name) = panel.webPicker
+                return try window.onWindow { host in
                     try host.pickPaths(kind: kind, name: name).map { URL(fileURLWithPath: $0) }
                 }
             }, reveal: { url in window.submit { _ in _ = try hostCall("host.reveal", ["url": url.absoluteString]) } },

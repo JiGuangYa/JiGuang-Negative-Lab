@@ -1170,6 +1170,11 @@ final class LibraryStoreTests {
         reader.deleteColorLook(look)
         reader.deleteDevelopmentPreset(preset)
         reader.importDevelopmentPresets(from: [input])
+        let layout = folder.appendingPathComponent("portable.jnltemplate.json")
+        reader.exportFilmStripTemplate(FilmStripTemplateCatalog.builtIn[0], to: layout)
+        try require(manager.fileExists(atPath: layout.path), "只读图库应能导出内置模板")
+        reader.importFilmStripTemplates(from: [layout])
+        try require(reader.customFilmStripTemplates.isEmpty && reader.showingError != nil, "只读图库不可导入分帧模板")
         try reader.saveFilmStripTemplate(
             named: "只读", axis: .horizontal, frames: FilmStripLayout.equalFrames(axis: .horizontal, count: 3)
         )
@@ -1232,6 +1237,87 @@ final class LibraryStoreTests {
         try require(store.flushPendingSave(), "再次备份失败不应阻断退出")
         try await waitUntil("备份消失后清空日期") { store.backupStatus.date == nil }
         try require(store.backupStatus.warning == nil, "同一会话再次备份失败不应重复提示")
+    }
+
+    @Test func portableTemplateImport() async throws {
+        let file = try writeSampleNegative(to: root.appendingPathComponent("strip.png"))
+        let store = try await openLibrary(at: root, assets: [FilmAsset(url: file)])
+        let first = root.appendingPathComponent("built-in.jnltemplate.json")
+        let second = root.appendingPathComponent("rig.jnltemplate.json")
+        let builtIn = store.builtInFilmStripTemplates[0]
+        store.exportFilmStripTemplate(builtIn, to: first)
+        let data = try Data(contentsOf: first)
+        let exported = try JSONDecoder().decode(FilmStripTemplateDocument.self, from: data)
+        let portable = try builtIn.portable()
+        #expect(exported.templates == [portable])
+        #expect(String(decoding: data, as: UTF8.self).contains("\n  \"schemaVersion\""))
+        let frames = FilmStripLayout.mapped(builtIn.frames, from: .sensor, to: .sensorRotated180)
+        var rig = FilmStripTemplate(id: builtIn.id, name: "  Ríg  ", axis: .horizontal,
+                                    frames: frames, rawCoordinates: .sensorRotated180)
+        store.exportFilmStripTemplate(rig, to: second)
+        store.importFilmStripTemplates(from: [first, second, first])
+        let imported = store.customFilmStripTemplates
+        #expect(imported.count == 3)
+        #expect(imported.allSatisfy { !$0.isBuiltIn && $0.name != builtIn.name })
+        #expect(Set(imported.map(\.name)).count == 3)
+        #expect(Set(store.allFilmStripTemplates.map(\.id)).count == store.allFilmStripTemplates.count)
+        let saved = try #require(imported.first { $0.name == "Ríg" })
+        #expect(saved.frames == frames && saved.rawCoordinates == .sensorRotated180)
+        #expect(store.perform(.split))
+        try await waitUntil("长条分析") { store.filmStripSplitDraft != nil }
+        let draft = try #require(store.filmStripSplitDraft)
+        let state = FilmStripSplitState(draft: draft)
+        state.apply(saved, to: draft)
+        let preview = state.frames
+        rig.name = "RIG"
+        rig.frames = FilmStripLayout.equalFrames(axis: .vertical, count: 4)
+        rig.axis = .vertical
+        rig.rawCoordinates = .sensor
+        store.exportFilmStripTemplate(rig, to: second)
+        store.importFilmStripTemplates(from: [second])
+        let updated = try #require(store.customFilmStripTemplates.first { $0.id == saved.id })
+        #expect(updated.createdAt == saved.createdAt && updated.name == saved.name)
+        #expect(updated.axis == rig.axis && updated.frames == rig.frames && updated.rawCoordinates == .sensor)
+        #expect(state.activeTemplate(in: store.allFilmStripTemplates) == nil && state.frames == preview)
+        let catalog = try Data(contentsOf: root.appendingPathComponent("templates.json"))
+        let disk = try JSONDecoder().decode(FilmStripTemplateDocument.self, from: catalog)
+        #expect(disk.templates == store.customFilmStripTemplates && disk.templates.count == 3)
+    }
+
+    @Test func rejectPartialTemplateImport() async throws {
+        let file = try writeSampleNegative(to: root.appendingPathComponent("strip.png"))
+        let store = try await openLibrary(at: root, assets: [FilmAsset(url: file)])
+        let catalog = root.appendingPathComponent("templates.json")
+        try store.saveFilmStripTemplate(named: "Rig", axis: .horizontal, frames: store.builtInFilmStripTemplates[0].frames)
+        let original = store.customFilmStripTemplates
+        let bytes = try Data(contentsOf: catalog)
+        let change = root.appendingPathComponent("change.json")
+        let bad = root.appendingPathComponent("invalid.json")
+        var replacement = original[0]
+        replacement.frames = store.builtInFilmStripTemplates[1].frames
+        store.exportFilmStripTemplate(replacement, to: change)
+        var broken = replacement
+        broken.frames = []
+        let encoder = JSONEncoder()
+        for input in try [
+            Data("{".utf8),
+            encoder.encode(FilmStripTemplateDocument(schemaVersion: 2, templates: [replacement])),
+            encoder.encode(FilmStripTemplateDocument(templates: [])),
+            encoder.encode(FilmStripTemplateDocument(templates: [replacement, broken]))
+        ] {
+            store.showingError = nil
+            try input.write(to: bad)
+            store.importFilmStripTemplates(from: [change, bad])
+            #expect(store.alert?.parts.first?.arguments == [bad.lastPathComponent])
+            #expect(store.customFilmStripTemplates == original)
+            #expect(try Data(contentsOf: catalog) == bytes)
+        }
+        try blockWrites(to: catalog)
+        store.importFilmStripTemplates(from: [change])
+        #expect(store.customFilmStripTemplates == original)
+        try restoreWrites(to: catalog)
+        #expect(store.flushPendingSave())
+        #expect(try Data(contentsOf: catalog) == bytes)
     }
 
     @Test func presetImport() async throws {
@@ -3765,6 +3851,10 @@ final class LibraryStoreTests {
                         "侧文件损坏不应锁定图库或丢弃可用 LUT")
             // Restoring permission must not make the next edit overwrite the only copy.
             platform.rejectsRecoveryCopies = false
+            let layout = folder.appendingPathComponent("portable.jnltemplate.json")
+            store.exportFilmStripTemplate(FilmStripTemplateCatalog.builtIn[0], to: layout)
+            store.importFilmStripTemplates(from: [layout])
+            #expect(store.customFilmStripTemplates.count == (partial ? 1 : 0))
             store.importDevelopmentPresets(from: [input])
             try store.saveFilmStripTemplate(
                 named: "诊断模板", axis: .horizontal, frames: FilmStripLayout.equalFrames(axis: .horizontal, count: 3)

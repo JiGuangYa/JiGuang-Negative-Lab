@@ -410,6 +410,7 @@ struct StripLayout: Codable {
     let axis: FilmStripAxis
     let frames: [FilmStripFrame]
     let templateID: UUID?
+    let recommendedTemplateID: UUID?
     let orientationWarning: Bool
     let automatic: Bool
     let count: Int

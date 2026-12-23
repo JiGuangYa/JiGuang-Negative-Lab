@@ -61,6 +61,8 @@ package enum StudioCommand: Hashable, Sendable {
     case chooseStock(String?)
     case applyLook(UUID?)
     case applyTemplate(UUID)
+    case importTemplates
+    case exportTemplate(UUID)
     case deleteTemplate(UUID)
     case first
     case last
@@ -144,6 +146,8 @@ package enum StudioCommand: Hashable, Sendable {
         case .chooseStock: "chooseStock"
         case .applyLook: "applyLook"
         case .applyTemplate: "applyTemplate"
+        case .importTemplates: "importTemplates"
+        case .exportTemplate: "exportTemplate"
         case .deleteTemplate: "deleteTemplate"
         case .first: "first"
         case .last: "last"
@@ -177,7 +181,8 @@ package enum StudioCommand: Hashable, Sendable {
         case .label(let label): action + "." + String(label.rawValue)
         case .cropRatio(let preset): action + "." + preset.rawValue
         case .rawPolicy(let policy): action + "." + policy.rawValue
-        case .applyPreset(let id), .applyTemplate(let id), .deleteTemplate(let id): action + "." + id.uuidString
+        case .applyPreset(let id), .applyTemplate(let id), .exportTemplate(let id), .deleteTemplate(let id):
+            action + "." + id.uuidString
         case .chooseStock(let id): action + "." + (id ?? "none")
         case .applyLook(let id): action + "." + (id?.uuidString ?? "none")
         default: action
@@ -206,7 +211,7 @@ package extension LibraryStore {
             .histogram, .overlay, .first, .last, .zoom, .cropOrientation,
             .brushSmaller, .brushLarger, .removeSpot, .relinkPhoto, .importRoll, .convertRoll,
             .exportRoll, .renameRoll, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
-            .undo, .redo, .sidebar, .settings, .checkUpdates,
+            .undo, .redo, .sidebar, .settings, .checkUpdates, .importTemplates,
         ]
         result += StudioOptions.ratings.map(StudioCommand.rate)
         result += StudioOptions.colorLabels.map(StudioCommand.label)
@@ -217,6 +222,7 @@ package extension LibraryStore {
         result += filmStockProfiles.map { .chooseStock($0.id) }
         result += customColorLooks.map { .applyLook($0.id) }
         result += allFilmStripTemplates.map { .applyTemplate($0.id) }
+        result += allFilmStripTemplates.map { .exportTemplate($0.id) }
         result += customFilmStripTemplates.map { .deleteTemplate($0.id) }
         return result
     }
@@ -305,6 +311,8 @@ package extension LibraryStore {
         case .chooseStock(let id): filmStockProfiles.first { $0.id == id }?.name ?? "未指定"
         case .applyLook(let id): customColorLooks.first { $0.id == id }?.name ?? "无 LUT"
         case .applyTemplate(let id): builtInFilmStripTemplates.first { $0.id == id }?.name ?? "应用模板"
+        case .importTemplates: "导入分帧模板…"
+        case .exportTemplate: "导出分帧模板…"
         case .deleteTemplate: "删除模板…"
         case .applyPreset(let id): allDevelopmentPresets.first { $0.id == id }?.name ?? "应用显影预设"
         case .first: "第一张"
@@ -416,6 +424,8 @@ package extension LibraryStore {
             control(.lut).isEnabled(in: self) && (id == nil || customColorLooks.contains { $0.id == id })
         case .applyTemplate(let id):
             filmStripSplitDraft != nil && allFilmStripTemplates.contains { $0.id == id && $0.hasUsableLayout }
+        case .importTemplates: !isBatchRunning
+        case .exportTemplate(let id): !isBatchRunning && allFilmStripTemplates.contains { $0.id == id }
         case .deleteTemplate(let id): customFilmStripTemplates.contains { $0.id == id }
         case .first: true
         case .last: true
@@ -528,6 +538,8 @@ package extension LibraryStore {
             guard let stripState, let draft = filmStripSplitDraft,
                   let template = allFilmStripTemplates.first(where: { $0.id == id }) else { return false }
             stripState.apply(template, to: draft)
+        case .importTemplates: importFilmStripTemplatesWithPanel()
+        case .exportTemplate(let id): exportFilmStripTemplateWithPanel(id)
         case .deleteTemplate(let id): deleteFilmStripTemplateWithConfirmation(id)
         case .first: Task { await self.selectBoundaryAsset(last: false) }
         case .last: Task { await self.selectBoundaryAsset(last: true) }

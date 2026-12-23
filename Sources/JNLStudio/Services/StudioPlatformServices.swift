@@ -18,6 +18,7 @@ package struct StudioPrompt {
 
 package enum StudioPanel {
     case importPhotos, relink(String), exportFolder(URL?), importLooks, importPresets, exportPreset(String), flatField
+    case importTemplates, exportTemplate(String)
 }
 
 @MainActor

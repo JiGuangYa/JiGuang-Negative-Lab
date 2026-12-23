@@ -1,6 +1,22 @@
 import Foundation
 import JNLStudio
 
+package extension StudioPanel {
+    /// The dev host and WebView2 consume the same picker kinds and save names.
+    var webPicker: (kind: String, name: String) {
+        switch self {
+        case .importPhotos: ("import", "")
+        case .flatField: ("flat", "")
+        case .importPresets: ("preset", "")
+        case .exportPreset(let name): ("savePreset", name)
+        case .importTemplates: ("template", "")
+        case .exportTemplate(let name): ("saveTemplate", name)
+        case .importLooks: ("cube", "")
+        case .exportFolder, .relink: ("folder", "")
+        }
+    }
+}
+
 @MainActor
 package final class WebPlatform: StudioPlatformServices {
     package let defaults: UserDefaults

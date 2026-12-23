@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react'
+import { Delete20Regular } from '@fluentui/react-icons'
+import { can, execute } from './commands'
 import type { EditStripCommand, NormalizedPoint } from './bridge/generated/studio'
 import { useUI, command, sheet, studioPrompt, current } from './store'
 import { ranges, stripCounts } from './bridge/generated/spec'
@@ -23,8 +25,14 @@ export function Split() {
   const r = active.crop
   const vertical = axis === 'vertical'
   const custom = templates.some((item) => item.id === template && !item.isBuiltIn)
+  const suggestion = templates.find((item) => item.id === params.recommendedTemplateID && item.id !== template)
   const layout = (edit: Omit<EditStripCommand, 'revision'>) =>
     void command({ type: 'editStrip', revision, ...edit })
+  function applyTemplate(id: string) {
+    if (!id) return
+    select(1)
+    layout({ templateID: id })
+  }
   function move(edge: Edge, p: NormalizedPoint) {
     layout({ edge, frame: active.index, position: edge === 'left' || edge === 'right' ? p.x : p.y })
   }
@@ -153,12 +161,7 @@ export function Split() {
               const item = templates.find((item) => item.id === id)
               return item ? templateText(item) : t('choose')
             }}
-            change={(id) => {
-              if (id) {
-                select(1)
-                layout({ templateID: id })
-              }
-            }}
+            change={applyTemplate}
           />
           {params.orientationWarning && <p className="warn">{t('split.orientationWarning')}</p>}
           <div className="row">
@@ -175,6 +178,7 @@ export function Split() {
             />
             <B
               data-feature="split.delete"
+              icon={<Delete20Regular />}
               disabled={!custom}
               onClick={() =>
                 studioPrompt(t('split.delete'), () => {
@@ -182,7 +186,32 @@ export function Split() {
                 })
               }
             />
+            <span className="grow" />
+            <B
+              data-feature="split.import-templates"
+              disabled={!can('split.import-templates')}
+              onClick={() => execute('split.import-templates')}
+            >
+              {t('split.import')}
+            </B>
+            <B
+              data-feature="split.export-template"
+              disabled={!can('split.export-template')}
+              onClick={() => execute('split.export-template')}
+            >
+              {t('split.export')}
+            </B>
           </div>
+          {suggestion && (
+            <div className={s.recommendation}>
+              <span className="cut" data-tip={templateText(suggestion)}>
+                {t('split.recommended', templateText(suggestion))}
+              </span>
+              <B data-feature="split.recommend-template" onClick={() => applyTemplate(suggestion.id)}>
+                {t('split.apply')}
+              </B>
+            </div>
+          )}
           <hr />
           <Pick
             data-feature="split.axis"

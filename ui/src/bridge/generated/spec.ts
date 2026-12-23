@@ -288,6 +288,10 @@ export const commands = [
     "title": "update.check"
   },
   {
+    "id": "importTemplates",
+    "title": "command.importTemplates"
+  },
+  {
     "id": "rate.0",
     "title": "command.rate"
   },
@@ -466,6 +470,18 @@ export const commands = [
   {
     "id": "applyTemplate.9B000003-4A4E-4C42-9000-000000000003",
     "title": "command.applyTemplate"
+  },
+  {
+    "id": "exportTemplate.9B000001-4A4E-4C42-9000-000000000001",
+    "title": "command.exportTemplate"
+  },
+  {
+    "id": "exportTemplate.9B000002-4A4E-4C42-9000-000000000002",
+    "title": "command.exportTemplate"
+  },
+  {
+    "id": "exportTemplate.9B000003-4A4E-4C42-9000-000000000003",
+    "title": "command.exportTemplate"
   }
 ]
 export const controls = [

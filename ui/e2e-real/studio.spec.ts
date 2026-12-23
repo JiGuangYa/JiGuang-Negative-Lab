@@ -278,6 +278,32 @@ test('roll actions, culling, sampling, flat field, LUT and batch development', a
   expect(roll.assets[1].adjustments.colorLookID).toBe(edits.colorLookID)
 })
 
+test('recommend, export and reimport a strip layout through the native pickers', async () => {
+  const root = sandbox()
+  const file = negative(root, 1800, 200)
+  await run(root, [[file]], async (page) => {
+    await convert(page)
+    await tab(page, 'frame')
+    await click(page, 'inspector.frame.split')
+    await expect(feature(page, 'split.export-template')).toBeDisabled()
+    await click(page, 'split.recommend-template')
+    await expect(feature(page, 'split.count')).toHaveValue('6')
+    await expect(feature(page, 'split.recommend-template')).toHaveCount(0)
+    await click(page, 'split.export-template')
+    const portable = join(root, 'portable.jnltemplate.json')
+    await expect.poll(() => readdirSync(root)).toContain('portable.jnltemplate.json')
+    const doc = JSON.parse(readFileSync(portable, 'utf8'))
+    expect(doc.templates[0].isBuiltIn).toBe(false)
+    doc.templates[0].name = 'Rig 01'
+    writeFileSync(portable, JSON.stringify(doc))
+    await click(page, 'split.import-templates')
+    await expect(feature(page, 'split.templates')).toContainText('Rig 01')
+    await click(page, 'split.recommend-template')
+    await expect(feature(page, 'split.delete')).toBeEnabled()
+    await page.keyboard.press('Escape')
+  })
+})
+
 test('batch split, replace and undo', async () => {
   const root = sandbox()
   const files = [negative(root), join(root, '02-negative.bmp')]
