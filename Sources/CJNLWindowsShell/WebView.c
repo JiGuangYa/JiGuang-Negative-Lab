@@ -268,7 +268,9 @@ static HRESULT configure_settings(void) {
     if (SUCCEEDED(hr)) hr = settings->lpVtbl->put_IsZoomControlEnabled(settings, FALSE);
     ICoreWebView2Settings3 *keys = NULL;
     if (SUCCEEDED(hr)) hr = QUERY(settings, ICoreWebView2Settings3, keys);
-    if (SUCCEEDED(hr)) hr = keys->lpVtbl->put_AreBrowserAcceleratorKeysEnabled(keys, shell.devtools);
+    // The keys belong to JNL, also with --devtools: Ctrl+Shift+C copies the
+    // development and must not open the element picker.
+    if (SUCCEEDED(hr)) hr = keys->lpVtbl->put_AreBrowserAcceleratorKeysEnabled(keys, FALSE);
     ICoreWebView2Settings9 *regions = NULL;
     if (SUCCEEDED(hr) && container && SUCCEEDED(QUERY(settings, ICoreWebView2Settings9, regions))) {
         hr = regions->lpVtbl->put_IsNonClientRegionSupportEnabled(regions, TRUE);
