@@ -174,10 +174,11 @@ extension StudioBridge {
                   let splitState else { throw StudioError.invalid }
             if c.cancel == true { s.cancelFilmStripSplit() }
             else {
-                guard splitState.canCommit, draft.sourceAssetID == s.selectedAssetID,
+                guard splitState.canCommit, s.canSplitSelectedFilmStrip, draft.sourceAssetID == s.selectedAssetID,
                       Set(draft.targetSourceAssetIDs) == Set(s.filmStripSplitCandidates.map(\.id))
                 else { throw StudioError.invalid }
                 splitState.commit(draft, in: s)
+                if s.isAnalyzingFilmStrip { publish() }
             }
         case .preferences:
             let v = try read(PreferencesCommand.self).values

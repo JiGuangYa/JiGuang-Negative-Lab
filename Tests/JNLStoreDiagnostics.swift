@@ -815,6 +815,7 @@ struct JNLStoreDiagnostics {
         try await checkUnavailableLook(root: root)
         try await checkLookExportWarning(root: root)
         try await checkSplitSelection(root: root)
+        try await checkAutomaticBatchSplit(root: root)
         try await checkSplitSelectAll(root: root)
         try await checkMixedHealSpots(root: root)
         try await checkQueuedHeal(root: root)
@@ -2488,6 +2489,31 @@ struct JNLStoreDiagnostics {
         try require(store.statusMessage.contains("已清除") && store.libraryFilter.developmentState == .converted,
                     "应提示已清除不匹配的筛选并保留匹配项")
         print("✓ 含扩展名的搜索和评分筛选下分帧，可见画格与操作对象一致")
+    }
+
+    @MainActor
+    private static func checkAutomaticBatchSplit(root: URL) async throws {
+        let counts = [4, 6]
+        let sources = try counts.map { count in
+            FilmAsset(url: try writeSampleNegative(
+                to: root.appendingPathComponent("strip-\(count).png"), width: count * 160, height: 112, strip: true
+            ))
+        }
+        let store = try await openLibrary(at: root.appendingPathComponent("split-auto"), assets: sources)
+        await store.selectAsset(sources[0].id)
+        store.selectAllVisible()
+        store.beginFilmStripSplit()
+        try await waitUntil("长条识别预览") { !store.isAnalyzingFilmStrip }
+        let draft = try requireValue(store.filmStripSplitDraft, "没有批量分帧预览")
+        let state = FilmStripSplitState(draft: draft)
+        state.setBatchMode(.automaticPerStrip, draft: draft)
+        try require(state.frames.count == counts[0], "首张长条应识别 4 格")
+        state.commit(draft, in: store)
+        try await waitUntil("逐条识别长条") { !store.isAnalyzingFilmStrip }
+        let actual = sources.map { source in store.selectedAssets.filter { $0.sourceAssetID == source.id }.count }
+        try require(actual == counts && store.selectedAssets.count == 10, "逐条自动识别应创建 4 和 6 格，实际为 \(actual)")
+        try require(store.flushPendingSave(), "逐条自动识别未保存")
+        print("✓ 逐条自动识别不同长度的长条，分别创建 4 和 6 个画格")
     }
 
     @MainActor
@@ -4710,12 +4736,12 @@ struct JNLStoreDiagnostics {
 
     /// A small orange-masked synthetic negative with a darker image area.
     private static func writeSampleNegative(
-        to url: URL, width: Int = 96, height: Int = 64, shadeOffset: Int = 0
+        to url: URL, width: Int = 96, height: Int = 64, shadeOffset: Int = 0, strip: Bool = false
     ) throws -> URL {
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
         for y in 0..<height {
             for x in 0..<width {
-                let inFrame = x > 8 && x < width - 8 && y > 6 && y < height - 6
+                let inFrame = strip ? (16..<144).contains(x % 160) : x > 8 && x < width - 8 && y > 6 && y < height - 6
                 let shade = inFrame ? UInt8(90 + shadeOffset + (x * 2 + y) % 80) : 230
                 let index = (y * width + x) * 4
                 pixels[index] = shade

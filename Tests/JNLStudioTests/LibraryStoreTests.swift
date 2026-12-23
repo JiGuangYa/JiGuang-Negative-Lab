@@ -1557,6 +1557,159 @@ final class LibraryStoreTests {
         try require((try? Data(contentsOf: completed.destinationURL)) == (try? Data(contentsOf: completed.asset.url)), "缺失 LUT 时仍应导出图像")
     }
 
+    private func batchDraft(existing: Bool = false) async throws -> (LibraryStore, FilmStripSplitDraft) {
+        let sources = try ["A", "B"].map {
+            FilmAsset(url: try writeSampleNegative(to: root.appendingPathComponent("\($0).png")))
+        }
+        let children = existing ? sources.map {
+            FilmAsset(url: $0.url, rating: 5, sourceCrop: .init(x: 0, y: 0, width: 0.3, height: 1),
+                      sourceAssetID: $0.id, sourceFrameIndex: 1)
+        } : []
+        let store = try await openLibrary(at: root, assets: sources + children)
+        await store.selectAsset(sources[1].id)
+        await store.selectAsset(sources[0].id, mode: .toggle)
+        if existing { (store.platform as? TestPlatform)?.answers = [""] }
+        store.beginFilmStripSplit()
+        try await waitUntil("批量分析") { !store.isAnalyzingFilmStrip }
+        let draft = try #require(store.filmStripSplitDraft)
+        try #require(draft.sourceAssetID == sources[0].id && draft.targetCount == 2)
+        return (store, draft)
+    }
+
+    @Test func automaticBatchUsesIndependentFramesAndOneUndo() async throws {
+        let (store, original) = try await batchDraft()
+        let undo = StudioUndoHistory()
+        store.undoManager = undo
+        let before = store.rolls
+        var draft = original
+        let second = try #require(draft.targetSourceAssetIDs.first { $0 != draft.sourceAssetID })
+        draft.targetSourceAssetIDs = [second, draft.sourceAssetID, second]
+        let state = FilmStripSplitState(draft: draft)
+        state.setBatchMode(.automaticPerStrip, draft: draft)
+        let vertical = FilmStripLayout.equalFrames(axis: .vertical, count: 6)
+        var analyzed: [UUID] = []
+        TestEngine.$stripAnalysis.withValue({ asset in
+            analyzed.append(asset.id)
+            return .init(axis: .vertical, frames: vertical.reversed(), confidence: 0.9)
+        }) {
+            state.commit(draft, in: store)
+        }
+        #expect(store.isAnalyzingFilmStrip && store.filmStripSplitDraft == nil)
+        #expect(!store.canSplitSelectedFilmStrip)
+        store.beginFilmStripSplit()
+        try await waitUntil("逐条识别") { !store.isAnalyzingFilmStrip }
+        #expect(analyzed == [second])
+        #expect(store.selectedAssets.count == 10 && store.selectedAsset?.sourceAssetID == second)
+        let children = store.allAssets.filter(\.isVirtualFrame)
+        #expect(children.filter { $0.sourceAssetID == draft.sourceAssetID }.count == 4)
+        let tail = children.filter { $0.sourceAssetID == second }
+        #expect(tail.compactMap(\.sourceCrop) == vertical.map(\.crop))
+        #expect(tail.compactMap(\.sourceFrameIndex) == Array(1...6))
+        #expect(store.selectedAssetIDs == Set(children.map(\.id)))
+        #expect(store.flushPendingSave())
+        #expect(try savedAssets(in: root).filter(\.isVirtualFrame).count == 10)
+        try await waitUntil("逐条识别结果") { store.statusNotice.parts.last?.key == "studio.batchAutoDone" }
+        #expect(store.statusNotice.parts.last?.arguments == ["2", "10"])
+        undo.undo()
+        #expect(!undo.canUndo && undo.canRedo)
+        #expect(store.rolls == before && store.selectedAssetIDs == Set(original.targetSourceAssetIDs))
+    }
+
+    @Test func automaticBatchPreservesUnreadableStripAndItsEdits() async throws {
+        let (store, draft) = try await batchDraft(existing: true)
+        let undo = StudioUndoHistory()
+        store.undoManager = undo
+        let before = store.rolls
+        let failed = try #require(draft.targetSourceAssetIDs.first { $0 != draft.sourceAssetID })
+        let kept = store.allAssets.filter { $0.id == failed || $0.sourceAssetID == failed }
+        #expect(kept.count == 2)
+        TestEngine.$stripAnalysis.withValue({ throw ImagePipelineError.unsupportedImage($0.url) }) {
+            store.commitAutomaticBatchFilmStrips(from: draft)
+        }
+        try await waitUntil("部分成功") { !store.isAnalyzingFilmStrip }
+        #expect(store.allAssets.filter { $0.id == failed || $0.sourceAssetID == failed } == kept)
+        #expect(store.allAssets.filter { $0.sourceAssetID == draft.sourceAssetID }.count == 4)
+        #expect(store.selectedAssets.count == 4 && store.selectedAssets.allSatisfy { $0.sourceAssetID == draft.sourceAssetID })
+        #expect(store.alert?.parts.first?.key == "studio.batchAutoPartial")
+        #expect(store.alert?.parts.first?.arguments == ["1", "2", "4", "1"])
+        undo.undo()
+        #expect(!undo.canUndo && store.rolls == before)
+    }
+
+    @Test(arguments: [false, true])
+    func automaticBatchWithUnusablePrimary(secondSucceeds: Bool) async throws {
+        let (store, original) = try await batchDraft()
+        let undo = StudioUndoHistory()
+        store.undoManager = undo
+        let before = store.rolls
+        var draft = original
+        draft.automaticSegmentation.frames = []
+        let state = FilmStripSplitState(draft: draft)
+        state.setBatchMode(.automaticPerStrip, draft: draft)
+        #expect(state.frames.isEmpty && state.canCommit)
+        TestEngine.$stripAnalysis.withValue({ _ in
+            let frames = secondSucceeds ? FilmStripLayout.equalFrames(axis: .horizontal, count: 6) : []
+            return .init(axis: .horizontal, frames: frames, confidence: 0.8)
+        }) {
+            state.commit(draft, in: store)
+        }
+        try await waitUntil("首张识别失败") { !store.isAnalyzingFilmStrip }
+        if secondSucceeds {
+            #expect(store.selectedAssets.count == 6 && undo.canUndo)
+            #expect(store.selectedAssets.allSatisfy { $0.sourceAssetID != draft.sourceAssetID })
+            #expect(store.alert?.parts.first?.key == "studio.batchAutoPartial")
+        } else {
+            #expect(store.rolls == before && !undo.canUndo)
+            #expect(store.alert?.parts.first?.key == "studio.batchAutoFailed")
+            #expect(store.statusNotice == store.alert)
+        }
+    }
+
+    @Test func automaticBatchRejectsStaleDetectionAfterRelink() async throws {
+        let (store, draft) = try await batchDraft()
+        let replacement = try writeSampleNegative(to: root.appendingPathComponent("replacement.png"))
+        TestEngine.$stripAnalysis.withValue({ asset in
+            let index = try #require(store.rolls[0].assets.firstIndex { $0.id == asset.id })
+            store.rolls[0].assets[index].url = replacement
+            return draft.automaticSegmentation
+        }) {
+            store.commitAutomaticBatchFilmStrips(from: draft)
+        }
+        try await waitUntil("重定位后跳过旧画格") { !store.isAnalyzingFilmStrip }
+        #expect(store.selectedAssets.count == 4)
+        #expect(store.selectedAssets.allSatisfy { $0.sourceAssetID == draft.sourceAssetID })
+        #expect(store.alert?.parts.first?.key == "studio.batchAutoPartial")
+    }
+
+    @Test func automaticBatchModeReturnsToSharedLayoutOnEdit() async throws {
+        let (store, draft) = try await batchDraft()
+        let state = FilmStripSplitState(draft: draft)
+        let template = try #require(store.builtInFilmStripTemplates.first)
+        #expect(state.batchMode == .sharedLayout && state.commitTitle(for: draft) == "创建 8 个画格")
+        state.apply(template, to: draft)
+        state.setBatchMode(.automaticPerStrip, draft: draft)
+        #expect(state.frames == draft.automaticSegmentation.frames && state.activeTemplateID == nil)
+        #expect(state.commitTitle(for: draft) == "逐条自动分割 2 张")
+        state.moveSelectedEdge(.left, to: 0.05)
+        #expect(state.batchMode == .sharedLayout && state.mode == .manual)
+        state.setBatchMode(.automaticPerStrip, draft: draft)
+        state.apply(template, to: draft)
+        #expect(state.batchMode == .sharedLayout && state.activeTemplateID == template.id)
+        state.setBatchMode(.automaticPerStrip, draft: draft)
+        state.setAxis(.vertical)
+        #expect(state.batchMode == .sharedLayout)
+        state.setBatchMode(.automaticPerStrip, draft: draft)
+        state.setFrameCount(5)
+        #expect(state.batchMode == .sharedLayout)
+        state.setBatchMode(.automaticPerStrip, draft: draft)
+        state.setEqualLayoutParameter(\.gap, to: 0.02)
+        #expect(state.batchMode == .sharedLayout)
+        var single = draft
+        single.targetSourceAssetIDs = [draft.sourceAssetID]
+        state.setBatchMode(.automaticPerStrip, draft: single)
+        #expect(state.batchMode == .sharedLayout)
+    }
+
     @Test func splitSelection() async throws {
         let folder = root.appendingPathComponent("split")
         let input = try writeSampleNegative(to: root.appendingPathComponent("input.png"))

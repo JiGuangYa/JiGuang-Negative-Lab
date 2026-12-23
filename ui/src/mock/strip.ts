@@ -29,17 +29,23 @@ export function simulatedLayout(s: StudioState, c?: EditStripCommand): StripLayo
   const recommended = s.filmStripTemplates.findLast(
     (item) => item.axis === auto?.axis && item.frames.length === auto.frames.length,
   )
+  if (prev && c?.batchPerStrip !== undefined) {
+    if (!c.batchPerStrip || prev.targetCount < 2)
+      return prev.frames.length ? { ...prev, batchPerStrip: false } : simulatedLayout(s)
+    return { ...simulatedLayout(s), batchPerStrip: true, automatic: true, frames: auto?.frames ?? [] }
+  }
   if (!c || !prev || c.automatic) return {
     recommendedTemplateID: recommended?.id,
+    batchPerStrip: false,
     automatic: !!auto, frames: auto?.frames ?? equalFrames(4), count: auto?.frames.length ?? 4,
     axis: auto?.axis ?? 'horizontal', leading: 0.012, trailing: 0.012, cross: 0.08, gap: 0.012,
     canCommit: true, orientationWarning: false, targetCount: s.selectedAssetIDs.length,
     replacing: s.rolls.flatMap((r) => r.assets).filter((a) => s.selectedAssetIDs.includes(a.sourceAssetID ?? '')).length,
   }
   const template = s.filmStripTemplates.find((t) => t.id === c.templateID)
-  const next = { ...prev, ...c, automatic: false, templateID: template?.id }
+  const next = { ...prev, ...c, automatic: false, batchPerStrip: false, templateID: template?.id }
   if (template) return { ...next, frames: template.frames, count: template.frames.length, axis: template.axis }
   if (c.edge) next.frames = moveEdge(prev.frames, c.frame! - 1, c.edge, c.position!, prev.axis === 'vertical')
-  else if (c.automatic === undefined) next.frames = equalFrames(next.count, next.axis === 'vertical', next.leading, next.trailing, next.cross, next.gap)
+  else if (c.automatic === undefined || !prev.frames.length) next.frames = equalFrames(next.count, next.axis === 'vertical', next.leading, next.trailing, next.cross, next.gap)
   return next
 }

@@ -1666,6 +1666,10 @@ export const stocks = [
   "通用彩色负片",
   "通用黑白负片"
 ]
+export const stripBatchModes = [
+  "sharedLayout",
+  "automaticPerStrip"
+]
 export const stripCounts = [
   2,
   3,

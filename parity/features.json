@@ -2945,6 +2945,21 @@
     ]
   },
   {
+    "id": "split.batch-auto",
+    "area": "split",
+    "titleZh": "逐条自动识别",
+    "titleEn": "Auto per strip",
+    "mac": "Sources/JNLApp/Views/FilmStripSplitView.swift#FilmStripSplitView",
+    "windows": "ui/src/Split.tsx#Split",
+    "tests": [
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e-real/studio.spec.ts",
+      "ui/tests/studio.test.tsx",
+      "Tests/JNLStudioTests/LibraryStoreTests.swift",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift"
+    ]
+  },
+  {
     "id": "split.create",
     "area": "split",
     "titleZh": "创建画格",

@@ -304,6 +304,36 @@ test('recommend, export and reimport a strip layout through the native pickers',
   })
 })
 
+test('auto per strip detects different frame counts in one undoable batch', async () => {
+  const root = sandbox()
+  const second = join(root, '02-negative.bmp')
+  renameSync(negative(root, 960, 112, 6), second)
+  const first = negative(root, 640, 112, 4)
+  await run(root, [[first, second]], async (page) => {
+    await convert(page)
+    await page.keyboard.press('Shift+ArrowRight')
+    await tab(page, 'frame')
+    await click(page, 'inspector.frame.split')
+    const mode = feature(page, 'split.batch-auto')
+    await expect(mode).toHaveValue('sharedLayout')
+    await mode.selectOption('automaticPerStrip')
+    await expect(feature(page, 'split.create')).toHaveText(/Auto-split 2 strips|逐条自动分割 2 张/)
+    await expect(page.getByText(/Each strip is analyzed separately|每张长条单独识别画格/)).toBeInViewport()
+    await click(page, 'split.create')
+    const total = feature(feature(page, 'library.all'), 'library.counts')
+    await expect(total).toHaveText('12')
+    await page.keyboard.press('Control+z')
+    await expect(total).toHaveText('2')
+    await page.keyboard.press('Control+Shift+z')
+    await expect(total).toHaveText('12')
+  })
+  const [roll] = JSON.parse(readFileSync(join(root, 'library.json'), 'utf8'))
+  for (const [filename, count] of [['01-negative.bmp', 4], ['02-negative.bmp', 6]] as const) {
+    const source = roll.assets.find((a: { filename: string }) => a.filename === filename)
+    expect(roll.assets.filter((a: { sourceAssetID?: string }) => a.sourceAssetID === source.id)).toHaveLength(count)
+  }
+})
+
 test('batch split, replace and undo', async () => {
   const root = sandbox()
   const files = [negative(root), join(root, '02-negative.bmp')]

@@ -51,6 +51,7 @@ actor TestEngine: StudioImageEngine {
     @TaskLocal static var beforeExport: (@MainActor @Sendable () async -> Void)?
     @TaskLocal static var beforeDust: (@MainActor @Sendable () async -> Void)?
     @TaskLocal static var beforePreview: (@MainActor @Sendable () async -> Void)?
+    @TaskLocal static var stripAnalysis: (@MainActor @Sendable (FilmAsset) throws -> FilmStripSegmentation)?
     @TaskLocal static var omitFlatField = false
 
     var tags: [URL: ImageMetadata] = [:]
@@ -229,6 +230,9 @@ actor TestEngine: StudioImageEngine {
         previewMaxDimension: CGFloat,
         analysisMaxDimension: Int
     ) async throws -> StudioStripPreview<StudioImage> {
+        if let analyze = Self.stripAnalysis {
+            return .init(image: image(), segmentation: try await analyze(asset), rawCoordinates: [:])
+        }
         let frames = FilmStripLayout.equalFrames(axis: .horizontal, count: 4)
         return .init(image: image(), segmentation: .init(axis: .horizontal, frames: frames, confidence: 0.9),
                      rawCoordinates: [:])

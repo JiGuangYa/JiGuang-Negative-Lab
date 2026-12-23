@@ -1223,6 +1223,9 @@
         "automatic": {
           "type": "boolean"
         },
+        "batchPerStrip": {
+          "type": "boolean"
+        },
         "axis": {
           "$ref": "#/$defs/FilmStripAxis"
         },
@@ -2025,6 +2028,9 @@
             "automatic": {
               "type": "boolean"
             },
+            "batchPerStrip": {
+              "type": "boolean"
+            },
             "axis": {
               "$ref": "#/$defs/FilmStripAxis"
             },
@@ -2476,6 +2482,9 @@
         "automatic": {
           "type": "boolean"
         },
+        "batchPerStrip": {
+          "type": "boolean"
+        },
         "count": {
           "type": "integer"
         },
@@ -2506,6 +2515,7 @@
         "frames",
         "orientationWarning",
         "automatic",
+        "batchPerStrip",
         "count",
         "leading",
         "trailing",

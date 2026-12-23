@@ -413,6 +413,7 @@ struct StripLayout: Codable {
     let recommendedTemplateID: UUID?
     let orientationWarning: Bool
     let automatic: Bool
+    let batchPerStrip: Bool
     let count: Int
     let leading: Double
     let trailing: Double
@@ -427,6 +428,7 @@ struct EditStripCommand: Codable {
     let revision: Int
     let templateID: UUID?
     let automatic: Bool?
+    let batchPerStrip: Bool?
     let axis: FilmStripAxis?
     let count: Int?
     let leading: Double?

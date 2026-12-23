@@ -10,6 +10,16 @@ private struct GradientDecoder: ScanDecoder {
         if url.lastPathComponent == "broken.tif" {
             throw StudioError(code: "decode", message: "broken.tif")
         }
+        if url.lastPathComponent.hasPrefix("strip-") {
+            let width = url.lastPathComponent == "strip-4.png" ? 640 : 960
+            let pixels = (0..<(width * 112)).map { i -> SIMD4<Float> in
+                let ramp = Float(i / width) / 180
+                let level: Float = (16..<144).contains(i % 160) ? 0.05 + ramp : 0.9
+                return SIMD4(level, 0.7 * level, 0.3 * level, 1)
+            }
+            return DecodedScan(try LinearImage(width: width, height: 112, pixels: pixels),
+                               metadata: .init(pixelWidth: width, pixelHeight: 112))
+        }
         let pixels = (0..<6144).map { i -> SIMD4<Float> in
             let ramp = Float(i % 96) / 100
             return SIMD4(ramp, 0.7 * ramp, 0.3 * ramp, 1)
@@ -590,6 +600,58 @@ extension BridgeTests {
 }
 
 extension BridgeTests {
+    @Test func automaticBatchSplitPublishesIndependentFrames() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        try await session.send("state")
+        let store = session.bridge.store
+        let assets = try [4, 6].map { count in
+            let url = session.root.appendingPathComponent("strip-\(count).png")
+            try Data([1]).write(to: url)
+            return FilmAsset(url: url)
+        }
+        store.rolls = [FilmRoll(name: "Strips", assets: assets)]
+        await store.selectSection(.allPhotos)
+        await store.selectAsset(assets[0].id)
+        store.selectAllVisible()
+        try await session.send("command", ["type": "analyzeStrip"])
+        let deadline = ContinuousClock.now + .seconds(30)
+        while store.isAnalyzingFilmStrip && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let preview = session.bridge.snapshot()
+        let revision = try #require(preview.stripRevision)
+        #expect(preview.stripLayout?.batchPerStrip == false)
+        #expect(preview.stripLayout?.frames.count == 4)
+        for enabled in [true, false, true] {
+            try await session.send("command", ["type": "editStrip", "revision": revision, "batchPerStrip": enabled])
+            #expect(session.bridge.snapshot().stripLayout?.batchPerStrip == enabled)
+        }
+        session.messages.removeAll()
+        let response = try await session.send("command", ["type": "split", "revision": revision])
+        try #require(response?["ok"] as? Bool == true)
+        func notices() -> [String] {
+            session.messages.compactMap { message in
+                guard message["event"] as? String == "studio.notice",
+                      let payload = message["payload"] as? [String: Any],
+                      let phrases = payload["message"] as? [[String: Any]] else { return nil }
+                return phrases.last?["key"] as? String
+            }
+        }
+        #expect(notices().contains("studio.batchAutoProgress"))
+        while !notices().contains("studio.batchAutoDone") && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(notices().contains("studio.batchAutoDone"))
+        let payload = try #require(session.messages.last { $0["event"] as? String == "studio.state" }?["payload"])
+        let result = try JSONDecoder().decode(StudioState.self, from: JSONSerialization.data(withJSONObject: payload))
+        #expect(result.stripLayout == nil && result.selectedAssetIDs.count == 10)
+        #expect(!store.isAnalyzingFilmStrip)
+        for (asset, count) in zip(assets, [4, 6]) {
+            #expect(result.rolls[0].assets.filter { $0.sourceAssetID == asset.id }.count == count)
+        }
+    }
+
     @Test(arguments: [0, 1, 2])
     func sensorTemplateOnLegacyBatch(primary: Int) async throws {
         let session = try Session()

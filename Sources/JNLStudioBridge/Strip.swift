@@ -13,7 +13,8 @@ extension StudioBridge {
         return StripLayout(axis: state.axis, frames: state.frames, templateID: state.activeTemplate(in: templates)?.id,
             recommendedTemplateID: store.recommendedFilmStripTemplate(for: draft)?.id,
             orientationWarning: state.needsOrientationWarning(for: draft, in: templates),
-            automatic: state.mode == .automatic, count: state.frameCount,
+            automatic: state.mode == .automatic, batchPerStrip: state.batchMode == .automaticPerStrip,
+            count: state.frameCount,
             leading: state.leadingInset, trailing: state.trailingInset, cross: state.crossInset, gap: state.gap,
             targetCount: draft.targetCount, replacing: draft.replacingFrameCount, canCommit: state.canCommit)
     }
@@ -21,7 +22,9 @@ extension StudioBridge {
     func editStrip(_ c: EditStripCommand) throws {
         guard c.revision == stripRevision, let draft = store.filmStripSplitDraft,
               let state = splitState else { throw StudioError.invalid }
-        if let id = c.templateID {
+        if let perStrip = c.batchPerStrip {
+            state.setBatchMode(perStrip ? .automaticPerStrip : .sharedLayout, draft: draft)
+        } else if let id = c.templateID {
             guard let template = store.allFilmStripTemplates.first(where: { $0.id == id }), template.hasUsableLayout
             else { throw StudioError.invalid }
             state.apply(template, to: draft)

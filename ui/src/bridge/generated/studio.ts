@@ -305,6 +305,7 @@ export interface EditStripCommand {
   revision: number
   templateID?: string
   automatic?: boolean
+  batchPerStrip?: boolean
   axis?: FilmStripAxis
   count?: number
   leading?: number
@@ -411,6 +412,7 @@ export interface StripLayout {
   recommendedTemplateID?: string
   orientationWarning: boolean
   automatic: boolean
+  batchPerStrip: boolean
   count: number
   leading: number
   trailing: number

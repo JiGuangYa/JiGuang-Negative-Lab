@@ -2,6 +2,20 @@ import Foundation
 import JNLCore
 import Observation
 
+package enum FilmStripBatchMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case sharedLayout
+    case automaticPerStrip
+
+    package var id: String { rawValue }
+
+    package var title: String {
+        switch self {
+        case .sharedLayout: L10n.catalogueTitle("split.sharedLayout", fallback: "共用当前布局")
+        case .automaticPerStrip: L10n.catalogueTitle("split.automaticPerStrip", fallback: "逐条自动识别")
+        }
+    }
+}
+
 package enum FilmStripSplitMode: String, CaseIterable, Identifiable {
     case automatic
     case manual
@@ -38,6 +52,7 @@ package extension FilmStripFrameEdge {
 @MainActor
 @Observable
 package final class FilmStripSplitState {
+    package private(set) var batchMode: FilmStripBatchMode = .sharedLayout
     package var mode: FilmStripSplitMode
     package var axis: FilmStripAxis
     package var frameCount: Int
@@ -62,19 +77,36 @@ package final class FilmStripSplitState {
             : FilmStripLayout.equalFrames(axis: segmentation.axis, count: draft.suggestedFrameCount)
     }
 
+    package func setBatchMode(_ newMode: FilmStripBatchMode, draft: FilmStripSplitDraft) {
+        batchMode = draft.isBatch ? newMode : .sharedLayout
+        if batchMode == .automaticPerStrip {
+            appliedTemplate = nil
+            mode = .automatic
+            showAutomaticFrames(draft)
+        } else if frames.isEmpty {
+            mode = .manual
+            regenerateEqualFrames()
+        }
+    }
+
+    private func showAutomaticFrames(_ draft: FilmStripSplitDraft) {
+        let segmentation = draft.automaticSegmentation
+        layoutCoordinates = nil
+        axis = segmentation.axis
+        frameCount = draft.suggestedFrameCount
+        selectedFrameNumber = min(selectedFrameNumber, frameCount)
+        // An unsuccessful primary strip will be skipped. Never show equal
+        // divisions or a previous template as if they were detections.
+        frames = segmentation.hasUsableFrames ? FilmStripLayout.reindexed(segmentation.frames, axis: axis) : []
+    }
+
     package func selectMode(_ newMode: FilmStripSplitMode, draft: FilmStripSplitDraft) {
         guard mode != newMode else { return }
+        batchMode = .sharedLayout
         mode = newMode
         appliedTemplate = nil
         if newMode == .automatic, draft.automaticSegmentation.hasUsableFrames {
-            layoutCoordinates = nil
-            axis = draft.automaticSegmentation.axis
-            frames = FilmStripLayout.reindexed(
-                draft.automaticSegmentation.frames,
-                axis: axis
-            )
-            frameCount = frames.count
-            selectedFrameNumber = min(selectedFrameNumber, frames.count)
+            showAutomaticFrames(draft)
         } else if frames.isEmpty {
             regenerateEqualFrames()
         }
@@ -106,6 +138,7 @@ package final class FilmStripSplitState {
 
     package func apply(_ template: FilmStripTemplate, to draft: FilmStripSplitDraft) {
         guard template.hasUsableLayout else { return }
+        batchMode = .sharedLayout
         mode = .manual
         axis = template.axis
         frameCount = template.frames.count
@@ -120,6 +153,8 @@ package final class FilmStripSplitState {
     }
 
     package func move(_ edge: FilmStripFrameEdge, of frameNumber: Int, to position: Double) {
+        guard !frames.isEmpty else { return }
+        batchMode = .sharedLayout
         selectedFrameNumber = min(frames.count, max(1, frameNumber))
         mode = .manual
         appliedTemplate = nil
@@ -144,6 +179,7 @@ package final class FilmStripSplitState {
     }
 
     private func regenerateEqualFrames() {
+        batchMode = .sharedLayout
         layoutCoordinates = nil
         frames = FilmStripLayout.equalFrames(
             axis: axis,
@@ -157,7 +193,7 @@ package final class FilmStripSplitState {
 }
 
 package extension FilmStripSplitState {
-    var canCommit: Bool { FilmStripLayout.isUsable(frames, axis: axis) }
+    var canCommit: Bool { batchMode == .automaticPerStrip || FilmStripLayout.isUsable(frames, axis: axis) }
 
     func activeTemplate(in templates: [FilmStripTemplate]) -> FilmStripTemplate? {
         // Import can replace a layout under the same ID. Never commit new
@@ -189,20 +225,29 @@ package extension FilmStripSplitState {
     }
 
     func saveTemplate(in store: LibraryStore) {
-        guard canCommit else { return }
+        guard FilmStripLayout.isUsable(frames, axis: axis) else { return }
         store.saveFilmStripTemplateWithPrompt(axis: axis, frames: frames) { [weak self] template in
+            guard self?.batchMode == .sharedLayout else { return }
             self?.appliedTemplate = template
             self?.layoutCoordinates = template.rawCoordinates
         }
     }
 
     func commitTitle(for draft: FilmStripSplitDraft) -> String {
+        if draft.isBatch && batchMode == .automaticPerStrip {
+            return String(format: L10n.catalogueTitle("split.batchAutoCreate", fallback: "逐条自动分割 %@ 张"),
+                          String(draft.targetCount))
+        }
         let total = frames.count * max(1, draft.targetCount)
         return "创建 \(total) 个画格"
     }
 
     func commit(_ draft: FilmStripSplitDraft, in store: LibraryStore) {
         guard canCommit else { return }
+        if draft.isBatch && batchMode == .automaticPerStrip {
+            store.commitAutomaticBatchFilmStrips(from: draft)
+            return
+        }
         // Map the original rectangles once per target in a mixed batch.
         let template = activeTemplate(in: store.allFilmStripTemplates)
         store.commitFilmStripFrames(

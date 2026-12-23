@@ -49,6 +49,7 @@ private func generate() throws {
         "tokens": options.namingTokens.map(\.key), "groups": pasteOptions.map { $0.0 },
         "standard": pasteOptions.compactMap { AdjustmentSyncGroups.standard.contains($0.1) ? $0.0 : nil },
         "stripCounts": Array(options.stripCounts),
+        "stripBatchModes": FilmStripBatchMode.allCases.map(\.rawValue),
         "stripRanges": ["inset": limits(options.stripInsets), "gap": limits(options.stripGaps),
                         "cross": limits(options.stripCrossInsets), "quality": limits(options.quality, step: options.qualityStep)]
     ]

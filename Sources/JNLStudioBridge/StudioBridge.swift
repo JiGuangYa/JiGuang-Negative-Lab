@@ -151,6 +151,7 @@ package final class StudioBridge {
         return withObservationTracking {
             _ = store.statusNotice
             _ = store.showingError
+            _ = store.isAnalyzingFilmStrip
             return snapshot()
         } onChange: { [weak self] in
             Task { @MainActor in self?.invalidate() }

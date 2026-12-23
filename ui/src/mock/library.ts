@@ -119,7 +119,9 @@ export function strips(assets: FilmAsset[]): StudioState['stripAnalyses'] {
   return Object.fromEntries(
     assets
       .filter((a) => scene(a.filename) === 7)
-      .map((a) => [a.id, { version: 1, axis: 'horizontal', frames: equalFrames(6), confidence: 0.94 }]),
+      .map((a) => [a.id, {
+        version: 1, axis: 'horizontal', frames: equalFrames(a.filename.startsWith('ALP_') ? 4 : 6), confidence: 0.94,
+      }]),
   )
 }
 export function makeLibrary(q: URLSearchParams): StudioState {

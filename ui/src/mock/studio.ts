@@ -721,7 +721,7 @@ export function mock(q: URLSearchParams): Transport {
               createdAt: now(), updatedAt: now(), isBuiltIn: false,
             }
             s.filmStripTemplates = [...s.filmStripTemplates, item]
-            if (c.action === 'save') s.stripLayout = { ...layout, templateID: item.id }
+            if (c.action === 'save' && !layout.batchPerStrip) s.stripLayout = { ...layout, templateID: item.id }
           }
         }
         if (s.stripLayout) {
@@ -736,22 +736,31 @@ export function mock(q: URLSearchParams): Transport {
         return patch({ stripLayout: simulatedLayout(s, c) })
       case 'split': {
         if (c.cancel) return patch({ stripReady: undefined, stripLayout: undefined })
-        const frames = s.stripLayout!.frames
+        const { batchPerStrip, frames } = s.stripLayout!
+        const layouts = new Map<string, typeof frames>()
+        for (const key of selected) {
+          const detected = batchPerStrip ? s.stripAnalyses[key]?.frames : frames
+          if (detected?.length) layouts.set(key, detected)
+        }
         s.stripLayout = undefined
         s.stripReady = undefined
+        if (!layouts.size) {
+          notice(t('studio.batchAutoFailed'))
+          return publish(s)
+        }
         const ids: string[] = []
         s.metadata = { ...s.metadata }
         s.density = { ...s.density }
         s.rolls = s.rolls.map((r) => ({
           ...r,
           assets: r.assets
-            .filter((a) => !s.selectedAssetIDs.includes(a.sourceAssetID ?? ''))
+            .filter((a) => !layouts.has(a.sourceAssetID ?? ''))
             .flatMap((a) =>
-              !s.selectedAssetIDs.includes(a.id)
+              !layouts.has(a.id)
                 ? [a]
                 : [
                     a,
-                    ...frames.map((f) => {
+                    ...layouts.get(a.id)!.map((f) => {
                       const key = id()
                       ids.push(key)
                       s.density[key] = { ...s.density[a.id], filmBaseOrigin: 'roll' }
@@ -784,6 +793,10 @@ export function mock(q: URLSearchParams): Transport {
         s.libraryFilter = { minimumRating: 0, favoritesOnly: false, developmentState: 'any' }
         s.selectedSection = 'allPhotos'
         choose(ids, ids[0])
+        if (batchPerStrip)
+          notice(layouts.size === selected.size
+            ? t('studio.batchAutoDone', layouts.size, ids.length)
+            : t('studio.batchAutoPartial', layouts.size, selected.size, ids.length, selected.size - layouts.size))
         refresh = true
         break
       }

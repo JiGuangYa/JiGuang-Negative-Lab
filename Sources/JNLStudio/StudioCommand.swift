@@ -354,7 +354,7 @@ package extension LibraryStore {
             case .rate(let value): return StudioOptions.ratings.contains(value)
             case .label, .favorite, .copy, .trash: return true
             case .relinkPhoto: return isSourceMissing(asset)
-            case .split: return !asset.isVirtualFrame && !isSourceMissing(asset)
+            case .split: return !isBatchRunning && !isAnalyzingFilmStrip && !asset.isVirtualFrame && !isSourceMissing(asset)
             case .reveal, .exportSelection: return !isSourceMissing(asset)
             default: return false
             }
