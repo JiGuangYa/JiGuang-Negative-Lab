@@ -2620,7 +2620,7 @@ private struct AdjustmentValueField: View {
                 RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 1.5)
             }
         }
-        .help(L10n.catalogueTitle("inspector.valueHelp", fallback: "点按输入数值；↑ / ↓ 微调，按住 ⇧ 加快、⌥ 放慢"))
+        .help(L10n.catalogueTitle("preview.valueHelp", fallback: "点按输入数值；↑ / ↓ 微调，按住 ⇧ 加快、⌥ 放慢"))
     }
 
     private func begin() {

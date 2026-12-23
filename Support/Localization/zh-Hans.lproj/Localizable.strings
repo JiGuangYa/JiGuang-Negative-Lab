@@ -1440,7 +1440,7 @@
 "help.canvas" = "画面与裁剪";
 "windows.previousRowRange" = "将选区扩展到上一行";
 "windows.nextRowRange" = "将选区扩展到下一行";
-"inspector.valueHelp" = "点按输入数值；↑ / ↓ 微调，按住 ⇧ 加快、⌥ 放慢";
+"preview.valueHelp" = "点按输入数值；↑ / ↓ 微调，按住 ⇧ 加快、⌥ 放慢";
 "windows.inspector.value" = "数值输入";
 "export.notice.reveal" = "显示文件";
 "export.notice.queue" = "查看原因";
