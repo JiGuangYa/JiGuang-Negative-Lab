@@ -19,6 +19,8 @@ import {
   Heart20Filled,
   ImageMultiple20Regular,
   FolderProhibited20Regular,
+  SplitVertical20Regular,
+  LayoutColumnTwo20Regular,
 } from '@fluentui/react-icons'
 import { get, ui, useUI, client, current, command, adjust, fail, notice, subscribeDraft } from './store'
 import { mark, execute, can } from './commands'
@@ -34,17 +36,20 @@ import { useSize } from './Library'
 import { analyzeHistogram, Ratio, samplePreview } from './Inspector'
 import { FilmMark } from './design/FilmMark'
 import { paintClipping } from './Clipping'
+import { Compare } from './Compare'
+import { comparing } from './comparison'
 import s from './Preview.module.css'
 export function Preview({ dropping }: { dropping: boolean }) {
   const a = useUI(current),
     offline = useUI((s) => s.state.missingOriginals.includes(s.state.selectedAssetID!)),
     protection = useUI((s) => s.state.protection),
     importing = useUI((s) => !!s.imports),
-    empty = useUI((s) => !s.state.rolls.length)
+    empty = useUI((s) => !s.state.rolls.length),
+    sides = useUI(comparing)
   return (
     <main className={s.stage} data-empty={empty} aria-label={t('preview')}>
       {a && !offline ? (
-        <Photo key={a.id} a={a} />
+        sides ? <Compare a={a}><Notice /></Compare> : <Photo key={a.id} a={a} />
       ) : (
         <div className={s.empty} data-feature={empty ? 'contact.empty' : undefined}>
           {offline ? (
@@ -553,6 +558,8 @@ function Photo({ a }: { a: FilmAsset }) {
             icon={mode === 'healSpots' ? <Eraser20Filled /> : <Eraser20Regular />}
             active={mode === 'healSpots'}
           />
+          <Action data-feature="compare.wipe" icon={<SplitVertical20Regular />} />
+          <Action data-feature="compare.side" icon={<LayoutColumnTwo20Regular />} />
         </div>
         <div className="floating">
           <B

@@ -268,6 +268,8 @@ package final class StudioBridge {
                     guard r.x >= 0, r.y >= 0, r.width > 0, r.height > 0,
                           r.x + r.width <= 1, r.y + r.height <= 1 else { throw StudioError.invalid }
                 }
+                let reference = p.reference.flatMap(ComparisonReference.init(token:))
+                guard p.reference == nil || p.reference == "current" || reference != nil else { throw StudioError.invalid }
                 newest[p.purpose] = p.revision
                 frames[p.purpose]?.2.cancel()
                 let frame = Task { [weak self] in
@@ -278,6 +280,19 @@ package final class StudioBridge {
                         // Draft input follows its edit on the same transport, ahead
                         // of the coalesced state. Bind it to that live revision.
                         guard let asset = store.asset(id: p.assetID) else { throw CancellationError() }
+                        if p.reference != nil {
+                            // Edits of the photo itself do not change what it is
+                            // compared with, so its render revision is not enough.
+                            guard let render = store.comparisonRender(reference, for: asset) else { throw CancellationError() }
+                            let image = try await comparison(render, p)
+                            guard let current = store.asset(id: p.assetID),
+                                  store.comparisonRender(reference, for: current) == render else { throw CancellationError() }
+                            try Task.checkCancellation()
+                            guard frames[p.purpose]?.0 == uuid, let raster = image.storage as? RenderedPixels
+                            else { throw CancellationError() }
+                            try sendPixels(p, raster)
+                            return try reply(nil as Bool?)
+                        }
                         let token = renderRevision(for: asset)
                         guard p.draft == true || token == p.renderRevision else {
                             // Pointer release can beat the coalesced edit delta. The
@@ -324,6 +339,22 @@ package final class StudioBridge {
         if store.selectedAssetID == id, let message = store.reportedPreviewFailure {
             throw StudioError.localized("preview_reported", message)
         }
+    }
+
+    private func comparison(_ render: ComparisonRender, _ p: PixelRequest) async throws -> StudioImage {
+        guard let region = p.region else {
+            if p.reference == "current", render.asset.id == store.selectedAssetID {
+                // The store renders this picture anyway; share it.
+                try await waitForPreview(render.asset.id, settlingEdit: true)
+                if let latest = store.selectedAsset, latest.id == render.asset.id, store.previewIsCurrent(for: latest),
+                   !store.renderedPreviewGeometry.isOriginal, !store.renderedPreviewGeometry.isCropFrame,
+                   let image = store.previewImage { return image }
+            }
+            return try await store.comparisonImage(render, maxDimension: CGFloat(min(3600, p.maxDimension)))
+        }
+        let rect = CGRect(origin: .init(x: CGFloat(region.x), y: CGFloat(1 - region.y - region.height)),
+                          size: .init(width: CGFloat(region.width), height: CGFloat(region.height)))
+        return try await store.comparisonDetail(render, targetLongEdge: CGFloat(p.maxDimension), rect: rect).image
     }
 
     private func pixels(_ p: PixelRequest) async throws -> StudioImage {

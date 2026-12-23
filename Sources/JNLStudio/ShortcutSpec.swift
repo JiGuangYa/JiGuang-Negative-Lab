@@ -41,6 +41,7 @@ package struct ShortcutSpec: Sendable {
         .init(.addMask, "m", [.command, .control]),
         .init(.finishEditing, "escape", []),
         .init(.savePreset, "s", [.command, .shift]),
+        .init(.saveSnapshot, "s", [.command]),
         .init(.batch, "n", [.command, .shift]),
         .init(.cancelBatch, ".", [.command]),
         .init(.compare, "\\", [.command]),
@@ -63,7 +64,9 @@ package struct ShortcutSpec: Sendable {
             .init(.first, "home", .shift, scope: .workspace), .init(.last, "end", .shift, scope: .workspace),
             .init(.favorite, ".", scope: .workspace), .init(.favorite, "p", scope: .workspace),
             .init(.compare, "\\", scope: .workspace), .init(.zoom, "z", scope: .workspace),
-            .init(.clipping, "j", scope: .workspace), .init(.crop, "r", scope: .workspace), .init(.heal, "q", scope: .workspace),
+            .init(.clipping, "j", scope: .workspace), .init(.compareWipe, "y", scope: .workspace),
+            .init(.compareSideBySide, "c", scope: .workspace),
+            .init(.crop, "r", scope: .workspace), .init(.heal, "q", scope: .workspace),
             .init(.cropOrientation, "x", scope: .crop), .init(.finishEditing, "return", scope: .crop),
             .init(.brushSmaller, "[", scope: .heal), .init(.brushLarger, "]", scope: .heal),
             .init(.removeSpot, "delete", scope: .heal), .init(.trash, "delete", scope: .workspace)
@@ -138,6 +141,7 @@ package extension ShortcutSpec {
             ("Z 或双击", "适合窗口 / 2× 放大"),
             ("⌥⌘0", "实际像素（100%）"),
             ("\\ 或 ⌘\\", "对比未调整原片"),
+            ("Y / C", L10n.catalogueTitle("help.compare", fallback: "拉帘对比 / 并排对比")),
             ("J", L10n.catalogueTitle("help.clipping", fallback: "高光 / 暗部溢出警告"))
         ]),
         ("标记", [
@@ -150,6 +154,7 @@ package extension ShortcutSpec {
             ("⌘N / ⇧⌘N", "一键去色罩 / 批量去色罩"),
             ("⇧⌘C / ⇧⌘V", "拷贝 / 粘贴显影设置"),
             ("⌥⇧⌘V", "选择性粘贴"),
+            ("⌘S", L10n.catalogueTitle("help.snapshot", fallback: "存储显影快照")),
             ("⌘Z / ⇧⌘Z", "撤销 / 重做"),
             ("⌘[ / ⌘]", "逆时针 / 顺时针旋转"),
             ("⌥⌘L", "画线拉直"),

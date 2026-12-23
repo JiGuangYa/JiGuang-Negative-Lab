@@ -264,6 +264,8 @@ package final class LibraryStore {
     /// Red and blue warnings over the parts of the preview at white or black.
     package var showsClippingOverlay = false
     package var isShowingOriginal = false
+    /// See `LibraryStore+Comparison.swift`. Never saved.
+    package var comparison: PreviewComparison?
     package var activeColorGradeRange: TonalRange = .midtones
     package var batchState = BatchOperationState.idle
     package var exportJobs: [ExportJob] = [] {
@@ -1489,6 +1491,10 @@ package final class LibraryStore {
 
     package func toggleOriginalPreview() {
         guard selectedAsset != nil else { return }
+        if isComparing {
+            comparison?.isSwapped.toggle()
+            return
+        }
         if !isShowingOriginal {
             finishSpatialEditing(silent: true)
             isEditingFilmAperture = false

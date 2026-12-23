@@ -28,7 +28,11 @@ struct FilmPreviewView: View {
         ZStack {
             AppTheme.canvas
 
-            previewContent
+            if store.isComparing, store.previewImage != nil {
+                ComparisonStage()
+            } else {
+                previewContent
+            }
 
             VStack(spacing: 0) {
                 previewHeader
@@ -46,7 +50,7 @@ struct FilmPreviewView: View {
                         .allowsHitTesting(false)
                 }
                 Spacer()
-                if store.previewImage != nil {
+                if store.previewImage != nil, !store.isComparing {
                     previewControls
                 }
             }
@@ -63,9 +67,9 @@ struct FilmPreviewView: View {
         }
         .task(id: DetailRequest(
             viewport: viewport, displayScale: displayScale,
-            preview: store.previewImage.map(ObjectIdentifier.init), enabled: store.canRequestDetail
+            preview: store.previewImage.map(ObjectIdentifier.init), enabled: store.canRequestDetail && !store.isComparing
         )) {
-            guard store.canRequestDetail, let target = viewport.detailTarget(for: zoom) else {
+            guard store.canRequestDetail, !store.isComparing, let target = viewport.detailTarget(for: zoom) else {
                 store.clearDetailPreview()
                 return
             }
@@ -80,8 +84,11 @@ struct FilmPreviewView: View {
                 setZoom(viewport.zoomScale)
             }
         }
-        .onChange(of: store.actualPixelsRequest) { _, _ in zoomToActualPixels() }
+        .onChange(of: store.actualPixelsRequest) { _, _ in
+            if !store.isComparing { zoomToActualPixels() }
+        }
         .onChange(of: store.zoomToggleRequest) { _, _ in
+            guard !store.isComparing else { return }
             withAnimation(.snappy(duration: 0.22)) {
                 if !viewport.isFit {
                     resetViewport()
@@ -95,6 +102,8 @@ struct FilmPreviewView: View {
                 store.finishSpatialEditing()
             } else if store.isEditingFilmAperture {
                 store.finishManualApertureEditing()
+            } else if store.isComparing {
+                store.endComparison()
             }
         }
     }
@@ -527,7 +536,7 @@ struct FilmPreviewView: View {
         HStack(alignment: .top, spacing: 8) {
             GlassEffectContainer(spacing: 8) {
                 HStack(spacing: 8) {
-                    if let asset = store.selectedAsset {
+                    if let asset = store.selectedAsset, !store.isComparing {
                         Label(
                             // jnl-feature: preview.compare
                             store.isShowingOriginal ? "未调整原片" : (asset.isConverted ? "JNL 正片" : "原始负片"),
@@ -777,6 +786,16 @@ struct FilmPreviewView: View {
                             store.toggleHealSpotEditing()
                         }
                         .disabled(!store.canPerform(.heal))
+                        // jnl-feature: compare.wipe
+                        controlButton("square.split.2x1", help: "拉帘对比（Y）") {
+                            store.perform(.compareWipe)
+                        }
+                        .disabled(!store.canPerform(.compareWipe))
+                        // jnl-feature: compare.side
+                        controlButton("rectangle.split.2x1", help: "并排对比（C）") {
+                            store.perform(.compareSideBySide)
+                        }
+                        .disabled(!store.canPerform(.compareSideBySide))
                     }
                     .padding(.horizontal, 4)
                     .frame(height: 34)
@@ -988,7 +1007,7 @@ private struct DetailRequest: Equatable {
 /// Delivers scroll-wheel and trackpad scroll events that land on the preview.
 /// SwiftUI has no scroll-wheel modifier on macOS, so a local monitor is
 /// scoped to this view's window and bounds; unhandled events pass through.
-private struct PreviewScrollMonitor: NSViewRepresentable {
+struct PreviewScrollMonitor: NSViewRepresentable {
     let handler: @MainActor (NSEvent) -> Bool
 
     func makeNSView(context: Context) -> MonitorView {
@@ -1035,7 +1054,7 @@ private struct PreviewScrollMonitor: NSViewRepresentable {
 /// screen. The scan runs off the main actor; the previous warning stays up
 /// until the new one is ready so it does not flicker while a slider moves.
 // jnl-feature: preview.clipping
-private struct ClippingOverlayImage: View {
+struct ClippingOverlayImage: View {
     let image: StudioImage
     @State private var overlay: CGImage?
 

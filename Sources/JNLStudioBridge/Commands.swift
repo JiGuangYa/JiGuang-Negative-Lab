@@ -168,6 +168,17 @@ extension StudioBridge {
             s.updateRollArchive(for: c.rollID, filmCamera: c.filmCamera, filmLens: c.filmLens,
                                 ratedISO: c.ratedISO, rollNotes: c.rollNotes, field: c.field)
         case .preset, .look, .template: try catalog(name, read(CatalogCommand.self))
+        case .snapshot:
+            let c = try read(CatalogCommand.self)
+            if c.action == .save { return try run(.saveSnapshot) }
+            guard let id = c.id else { throw StudioError.invalid }
+            switch c.action {
+            case .apply: try run(.applySnapshot(id))
+            case .update: try run(.updateSnapshot(id))
+            case .rename: try run(.renameSnapshot(id))
+            case .delete: try run(.deleteSnapshot(id))
+            default: throw StudioError.invalid
+            }
         case .analyzeStrip:
             stripRevision += 1; splitState = nil
             s.filmStripSplitDraft = nil

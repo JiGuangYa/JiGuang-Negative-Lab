@@ -2130,6 +2130,36 @@
             "type",
             "rollID"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "snapshot"
+            },
+            "action": {
+              "$ref": "#/$defs/CatalogAction"
+            },
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "revision": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
         }
       ]
     },
@@ -2920,6 +2950,12 @@
         },
         "originalFileInfo": {
           "$ref": "#/$defs/OriginalFileInfo"
+        },
+        "snapshots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DevelopmentSnapshot"
+          }
         }
       },
       "required": [
@@ -3210,6 +3246,39 @@
       "required": [
         "width",
         "height"
+      ]
+    },
+    "DevelopmentSnapshot": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "number"
+        },
+        "adjustments": {
+          "$ref": "#/$defs/FilmAdjustments"
+        },
+        "isConverted": {
+          "type": "boolean"
+        },
+        "manualAperture": {
+          "$ref": "#/$defs/NormalizedRect"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "createdAt",
+        "adjustments",
+        "isConverted"
       ]
     },
     "ImageMetadata": {
@@ -3654,6 +3723,9 @@
         },
         "draft": {
           "type": "boolean"
+        },
+        "reference": {
+          "type": "string"
         }
       },
       "required": [

@@ -5,6 +5,7 @@ import Foundation
 package struct StudioPrompt {
     package enum Kind {
         case emptyTrash, renameRoll, removeRoll, deleteLook, savePreset, renamePreset, deletePreset
+        case saveSnapshot, renameSnapshot
         case removeFlatField, replaceStrip, saveTemplate, deleteTemplate, quitWithoutSaving, quitReadOnly
     }
     package let kind: Kind

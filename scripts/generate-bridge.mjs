@@ -72,7 +72,7 @@ const methods = {photoMenu:['PhotoTarget','PhotoMenu'],hello:[null,'Hello'],stat
 const events = {startup:'StartupProgress',delta:'StateDelta',state:'StudioState',progress:'Progress',notice:'Notice',prompt:'Prompt',error:'StudioError'}
 const commands = cases('CommandName').map(type => {
   let payload = type[0].toUpperCase()+type.slice(1)+'Command'
-  if (['preset','look','template'].includes(type)) payload = 'CatalogCommand'
+  if (['preset','look','template','snapshot'].includes(type)) payload = 'CatalogCommand'
   return {type,payload:types.has(payload) ? payload : null}
 })
 definitions.StudioCommand = {oneOf:commands.map(({type,payload}) => ({type:'object',

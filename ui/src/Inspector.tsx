@@ -25,13 +25,18 @@ import {
   ArrowRotateClockwise20Regular,
   ArrowRotateCounterclockwise20Regular,
   DarkTheme20Regular,
+  SplitVertical20Regular,
+  History20Regular,
+  CheckmarkCircle20Filled,
+  MoreHorizontal20Regular,
 } from '@fluentui/react-icons'
 import { displayPath } from './design/paths'
 import { language, presetText, t } from './i18n'
 import { ui, useUI, adjust, command, studioPrompt, current, currentRoll, get, type Tab } from './store'
 import { Action } from './Action'
 import { execute, can, keyTitle, mark, pick, rollAction } from './commands'
-import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge } from './design/Controls'
+import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge, Menu, below, type Position } from './design/Controls'
+import { compare, comparing, reference } from './comparison'
 import { defaults, ranges, frame, ratios, stocks, brushDefault } from './bridge/generated/spec'
 import type {
   FilmAsset,
@@ -420,6 +425,7 @@ function Develop({ a }: Photo) {
           )}
         </div>
       </Group>
+      <Snapshots a={a} />
       <Group title="tone" extra={<Action className="ghost" data-feature="edit.reset" />}>
         <Slider data-feature="inspector.develop.exposure" {...tone('exposure')} />
         <Slider data-feature="inspector.develop.contrast" {...tone('contrast')} />
@@ -441,6 +447,75 @@ function Develop({ a }: Photo) {
         />
       </Group>
     </div>
+  )
+}
+type Snapshot = NonNullable<FilmAsset['snapshots']>[number]
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+const matches = (x: Snapshot, a: FilmAsset) =>
+  x.isConverted === a.isConverted && same(x.manualAperture, a.filmAnalysis?.manualAperture) &&
+  same(x.adjustments, { ...a.adjustments, healSpots: settled(a) })
+const settled = (a: FilmAsset) => {
+  const kept = a.adjustments.healSpots?.filter((h) => !h.isPendingReview)
+  return kept?.length ? kept : undefined
+}
+function Snapshots({ a }: Photo) {
+  const items = a.snapshots ?? [],
+    active = items.findLast((x) => matches(x, a))?.id,
+    shown = useUI((s) => (comparing(s) ? reference(s) : undefined))
+  const [menu, open] = useState<{ item: Snapshot; point: Position }>()
+  const run = (action: 'apply' | 'update' | 'delete', item: Snapshot) =>
+    void command({ type: 'snapshot', action, id: item.id })
+  return (
+    <Group title="snapshot.title" extra={<Action data-feature="snapshot.save" icon={<Add20Regular />} />}>
+      <div data-feature="snapshot.list" className={s.snapshots}>
+        {!items.length && <small className="dim">{t('snapshot.empty')}</small>}
+        {items.map((item) => (
+          <div key={item.id} className="row" data-active={item.id === active}>
+            <B
+              data-feature="snapshot.apply"
+              className="ghost"
+              label={t('snapshot.applyNamed', item.name)}
+              onClick={() => run('apply', item)}
+            >
+              {item.id === active ? <CheckmarkCircle20Filled className="accent" /> : <History20Regular />}
+              <span className="cut">
+                {item.name}
+                <small className="dim">{new Date((item.updatedAt ?? item.createdAt) * 1000 + 978307200000).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' })}</small>
+              </span>
+            </B>
+            <B
+              data-feature="snapshot.compare"
+              label={t('snapshot.compareNamed', item.name)}
+              icon={<SplitVertical20Regular />}
+              active={shown === 'snapshot:' + item.id}
+              onClick={() => compare('wipe', 'snapshot:' + item.id)}
+            />
+            <B
+              label={t('snapshot.more', item.name)}
+              icon={<MoreHorizontal20Regular />}
+              onClick={(e) => open(menu ? undefined : { item, point: below(e.currentTarget) })}
+            />
+          </div>
+        ))}
+      </div>
+      {menu && (
+        <Menu point={menu.point} close={() => open(undefined)}>
+          <B data-feature="snapshot.update" disabled={menu.item.id === active} onClick={() => run('update', menu.item)} />
+          <B
+            data-feature="snapshot.rename"
+            onClick={() =>
+              studioPrompt(
+                t('snapshot.rename'),
+                (name) => command({ type: 'snapshot', action: 'rename', id: menu.item.id, name }),
+                undefined,
+                menu.item.name,
+              )
+            }
+          />
+          <B data-feature="snapshot.delete" className="danger" onClick={() => run('delete', menu.item)} />
+        </Menu>
+      )}
+    </Group>
   )
 }
 function Color({ a }: Photo) {

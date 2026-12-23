@@ -27,3 +27,29 @@ export function tintGlass(
   })
   groups.forEach((group, index) => (group.dataset.luma = readings[index]))
 }
+
+/** The same for finished pictures in several places, as in a comparison. */
+export function tintOver(root: HTMLElement, samples: WeakMap<HTMLCanvasElement, ImageData>) {
+  const layers = Array.from(root.querySelectorAll('canvas'), (canvas) => ({ sample: samples.get(canvas), box: canvas.getBoundingClientRect() }))
+    .filter((layer) => layer.sample && layer.box.width)
+  const groups = root.parentElement!.querySelectorAll<HTMLElement>('.floating')
+  const readings = Array.from(groups, (group) => {
+    const b = group.getBoundingClientRect()
+    let total = 0,
+      count = 0
+    for (let i = 1; i <= 7; i++)
+      for (let j = 1; j <= 3; j++) {
+        const x = b.x + (i * b.width) / 8,
+          y = b.y + (j * b.height) / 4
+        const layer = layers.find(({ box }) => x >= box.left && x < box.right && y >= box.top && y < box.bottom)
+        if (!layer) continue
+        const { data, width, height } = layer.sample!
+        const n = 4 * (Math.floor(((y - layer.box.top) / layer.box.height) * height) * width +
+          Math.floor(((x - layer.box.left) / layer.box.width) * width))
+        total += 0.2126 * data[n] + 0.7152 * data[n + 1] + 0.0722 * data[n + 2]
+        count++
+      }
+    return count ? (total / count > 144 ? 'bright' : 'dark') : 'stage'
+  })
+  groups.forEach((group, index) => (group.dataset.luma = readings[index]))
+}

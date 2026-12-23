@@ -91,6 +91,10 @@ package struct PixelRequest: Codable, Sendable {
     package let region: NormalizedRect?
     package let editing: String?
     package let draft: Bool?
+    /// One side of a comparison, as a finished picture: "current" for the
+    /// photo itself, or "original", "snapshot:<id>", "preset:<id>" or
+    /// "photo:<id>" for what it is compared with.
+    package let reference: String?
 }
 
 enum Appearance: String, Codable {
@@ -274,7 +278,7 @@ enum CommandName: String, Codable {
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
-    case export, queue, recover, analyzeStrip, editStrip, rollArchive
+    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot
 }
 
 struct CommandHeader: Codable {

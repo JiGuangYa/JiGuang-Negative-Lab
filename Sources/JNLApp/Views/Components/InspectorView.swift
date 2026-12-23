@@ -78,6 +78,8 @@ struct InspectorView: View {
             Divider()
             developmentPresetSection.disabled(store.inspectorEditingDisabled)
             Divider()
+            snapshotSection.disabled(store.inspectorEditingDisabled)
+            Divider()
             adjustmentSection.disabled(store.inspectorEditingDisabled)
         // jnl-feature: inspector.color
         case .color:
@@ -1040,6 +1042,109 @@ struct InspectorView: View {
                 .font(.system(size: 10.5))
                 .foregroundStyle(AppTheme.tertiaryLabel)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    // jnl-feature: snapshot.list
+    private var snapshotSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(L10n.catalogueTitle("snapshot.title", fallback: "显影快照"))
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Button {
+                    // jnl-feature: snapshot.save
+                    store.perform(.saveSnapshot)
+                } label: {
+                    Label("存储快照", systemImage: "plus")
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .disabled(!store.canPerform(.saveSnapshot))
+                .help("记录当前显影，随时恢复或对比（⌘S）")
+            }
+            if store.selectedSnapshots.isEmpty {
+                Text(L10n.catalogueTitle("snapshot.empty", fallback: "为这张照片保留多个显影阶段，退出后仍可恢复。"))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                VStack(spacing: 2) {
+                    ForEach(store.selectedSnapshots) { snapshotRow($0) }
+                }
+            }
+        }
+    }
+
+    private func snapshotRow(_ snapshot: DevelopmentSnapshot) -> some View {
+        let isActive = store.activeSnapshotID == snapshot.id
+        return HStack(spacing: 6) {
+            Button {
+                // jnl-feature: snapshot.apply
+                store.perform(.applySnapshot(snapshot.id))
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: isActive ? "checkmark.circle.fill" : "clock.arrow.circlepath")
+                        .foregroundStyle(isActive ? AppTheme.accent : AppTheme.tertiaryLabel)
+                        .frame(width: 16)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(snapshot.name)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(AppTheme.label)
+                            .lineLimit(1)
+                        Text((snapshot.updatedAt ?? snapshot.createdAt).formatted(date: .abbreviated, time: .shortened))
+                            .font(.system(size: 10))
+                            .foregroundStyle(AppTheme.tertiaryLabel)
+                    }
+                    Spacer(minLength: 4)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(isActive ? "当前显影与此快照一致" : "恢复到此快照")
+
+            Button {
+                // jnl-feature: snapshot.compare
+                store.perform(.compareSnapshot(snapshot.id))
+            } label: {
+                Image(systemName: "square.split.2x1").frame(width: 22, height: 22).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(store.isComparing && store.comparisonReference == .snapshot(snapshot.id)
+                ? AppTheme.accent : AppTheme.secondaryLabel)
+            .help("与当前显影拉帘对比")
+            .accessibilityLabel("对比“\(snapshot.name)”")
+
+            Menu {
+                snapshotCommands(snapshot)
+            } label: {
+                Image(systemName: "ellipsis").frame(width: 22, height: 22).contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("快照“\(snapshot.name)”的更多操作")
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(isActive ? AppTheme.accent.opacity(0.10) : .clear, in: .rect(cornerRadius: 7))
+        .contextMenu { snapshotCommands(snapshot) }
+    }
+
+    // jnl-feature: snapshot.update
+    // jnl-feature: snapshot.rename
+    // jnl-feature: snapshot.delete
+    @ViewBuilder
+    private func snapshotCommands(_ snapshot: DevelopmentSnapshot) -> some View {
+        ForEach([StudioCommand.updateSnapshot(snapshot.id), .renameSnapshot(snapshot.id)], id: \.self) { command in
+            Button(store.title(for: command)) { store.perform(command) }
+                .disabled(!store.canPerform(command))
+        }
+        Divider()
+        Button(store.title(for: .deleteSnapshot(snapshot.id)), role: .destructive) {
+            store.perform(.deleteSnapshot(snapshot.id))
         }
     }
 

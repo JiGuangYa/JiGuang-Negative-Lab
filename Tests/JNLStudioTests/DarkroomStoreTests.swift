@@ -1,0 +1,248 @@
+import Foundation
+import JNLCore
+import Testing
+@testable import JNLStudio
+
+/// A store on its own temporary library, one per test.
+@MainActor
+final class DarkroomLibrary {
+    let root: URL
+    let platform: TestPlatform
+    let engine = TestEngine()
+    let store: LibraryStore
+    private let environment: [String: String]
+
+    init(_ names: [String] = ["A.png"], root existing: URL? = nil, looks: [ColorLook] = [],
+         prepare: (inout [FilmAsset]) -> Void = { _ in }) async throws {
+        let folder = try existing ?? temporaryFolder()
+        root = folder
+        environment = [
+            "JNL_LIBRARY_PATH": folder.appendingPathComponent("library.json").path,
+            "JNL_PRESETS_PATH": folder.appendingPathComponent("presets.json").path,
+            "JNL_FILM_STRIP_TEMPLATES_PATH": folder.appendingPathComponent("templates.json").path,
+            "JNL_COLOR_LOOKS_PATH": folder.appendingPathComponent("looks.json").path,
+            "JNL_EXPORT_QUEUE_PATH": folder.appendingPathComponent("queue.json").path,
+            "JNL_EXPORT_DESTINATION_PATH": folder.appendingPathComponent("exports").path,
+            "JNL_DEFAULTS_SUITE": "JNLDarkroomTests." + UUID().uuidString,
+        ]
+        if existing == nil {
+            var assets = try names.map { name -> FilmAsset in
+                let url = folder.appendingPathComponent(name)
+                try Data("fixture \(name)".utf8).write(to: url)
+                return FilmAsset(url: url, isConverted: true)
+            }
+            prepare(&assets)
+            try JSONEncoder().encode([FilmRoll(name: "测试", sourceFolder: folder, assets: assets)])
+                .write(to: folder.appendingPathComponent("library.json"))
+            try JSONEncoder().encode(ColorLookDocument(looks: looks)).write(to: folder.appendingPathComponent("looks.json"))
+        }
+        platform = TestPlatform(environment: environment)
+        store = LibraryStore(platform: platform, makeEngine: { [engine] in engine })
+        store.undoManager = history
+        try await settle()
+    }
+
+    let history = StudioUndoHistory()
+
+    func settle() async throws {
+        for _ in 0..<2000 {
+            if store.selectedAssetID != nil, store.previewImage != nil, !store.isRendering { break }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(store.previewImage != nil && !store.isRendering)
+        await store.awaitPreview()
+    }
+
+    var asset: FilmAsset { store.selectedAsset! }
+
+    func saved() throws -> [FilmAsset] {
+        _ = store.flushPendingSave()
+        let data = try Data(contentsOf: root.appendingPathComponent("library.json"))
+        return try JSONDecoder().decode([FilmRoll].self, from: data).flatMap(\.assets)
+    }
+
+    func close() {
+        _ = store.flushPendingSave()
+        platform.defaults.removePersistentDomain(forName: platform.suite)
+        try? FileManager.default.removeItem(at: root)
+    }
+}
+
+@Suite(.serialized)
+@MainActor
+struct DarkroomStoreTests {
+    @Test func snapshotsArePersistentNamedAndUndoable() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.close() }
+        let store = library.store
+        store.setExposure(1)
+        try await library.settle()
+        library.platform.answers = ["  色卡校准后\n"]
+        #expect(store.routeShortcut("s") == false)
+        #expect(store.perform(.saveSnapshot))
+        #expect(library.platform.prompts == [.saveSnapshot])
+        let first = try #require(store.selectedSnapshots.first)
+        #expect(first.name == "色卡校准后" && first.adjustments.exposure == 1 && first.isConverted)
+        #expect(store.activeSnapshotID == first.id)
+
+        store.setExposure(-1)
+        try await library.settle()
+        #expect(store.activeSnapshotID == nil)
+        #expect(store.saveSnapshot(named: "色卡校准后") == nil && store.alert != nil)
+        #expect(store.saveSnapshot(named: " \n ") == nil)
+        let second = try #require(store.saveSnapshot(named: "终版"))
+        #expect(try library.saved().first?.snapshots?.map(\.name) == ["色卡校准后", "终版"])
+
+        #expect(store.perform(.applySnapshot(first.id)))
+        #expect(library.asset.adjustments.exposure == 1 && store.activeSnapshotID == first.id)
+        #expect(store.selectedSnapshots.count == 2)
+        store.perform(.undo)
+        #expect(library.asset.adjustments.exposure == -1)
+
+        store.setExposure(0.5)
+        #expect(store.perform(.updateSnapshot(second)))
+        #expect(store.selectedSnapshots.last?.adjustments.exposure == 0.5 && store.selectedSnapshots.last?.updatedAt != nil)
+        library.platform.answers = ["交付版"]
+        #expect(store.perform(.renameSnapshot(second)))
+        #expect(store.selectedSnapshots.last?.name == "交付版")
+        #expect(store.perform(.deleteSnapshot(first.id)))
+        #expect(store.selectedSnapshots.map(\.name) == ["交付版"])
+        store.perform(.undo)
+        #expect(store.selectedSnapshots.count == 2)
+        try await library.settle()
+
+        // A new process reads the same snapshots back.
+        _ = store.flushPendingSave()
+        let kept = try library.saved().first?.snapshots
+        #expect(kept?.map(\.name) == ["色卡校准后", "交付版"])
+        store.resetSelected()
+        #expect(store.selectedSnapshots.count == 2)
+    }
+
+    @Test func snapshotsFollowApertureLooksAndRawOrientation() async throws {
+        let cube = try CubeLUT(title: "A", size: 2, values: Array(repeating: RGBValue(red: 0.5, green: 0.4, blue: 0.2), count: 8))
+        let look = ColorLook(name: "暖调", sourceFilename: "warm.cube", cube: cube)
+        let library = try await DarkroomLibrary(looks: [look])
+        defer { library.close() }
+        let store = library.store
+        store.applyColorLook(look.id)
+        try await library.settle()
+        let aperture = NormalizedRect(x: 0.2, y: 0.2, width: 0.5, height: 0.6)
+        store.setManualAperture(aperture)
+        store.finishManualApertureEditing()
+        try await library.settle()
+        let id = try #require(store.saveSnapshot(named: "手动画幅"))
+        store.restoreAutomaticAperture()
+        try await library.settle()
+        #expect(library.asset.filmAnalysis?.manualAperture == nil)
+        store.applySnapshot(id)
+        try await library.settle()
+        #expect(abs((library.asset.filmAnalysis?.effectiveAperture.width ?? 0) - aperture.width) < 0.001)
+        #expect(store.activeSnapshotID == id)
+        store.deleteColorLook(look)
+        #expect(store.selectedSnapshots.first?.adjustments.colorLookID == nil)
+        store.perform(.undo)
+        #expect(store.selectedSnapshots.first?.adjustments.colorLookID == look.id)
+
+        // Reinterpreting the RAW turns a saved picture with its photo.
+        var raw = FilmAsset(url: URL(fileURLWithPath: "/r.dng"), rawSourceOrientation: .sensor, rawEXIFOrientation: 6)
+        raw.adjustments.applyOrientation(raw.defaultOrientation(for: .camera))
+        raw.adjustments.crop = FrameCrop(aspect: .free, orientation: .landscape, rect: .init(x: 0.1, y: 0.2, width: 0.3, height: 0.4))
+        raw.snapshots = [DevelopmentSnapshot(name: "x", of: raw)]
+        raw.changeRAWOrientation(from: .camera, to: .ignore)
+        #expect(raw.snapshots?.first?.adjustments == raw.adjustments)
+    }
+
+    @Test func proposalsAndQueuedJobsStayOutOfSnapshots() async throws {
+        var asset = FilmAsset(url: URL(fileURLWithPath: "/a.png"))
+        let kept = HealSpot(points: [.center])
+        var proposal = HealSpot(points: [.center], origin: .automatic, isEnabled: false)
+        proposal.isPendingReview = true
+        asset.adjustments.healSpots = [kept, proposal]
+        let snapshot = DevelopmentSnapshot(name: "x", of: asset)
+        #expect(snapshot.adjustments.healSpots == [kept] && snapshot.matches(asset))
+        asset.snapshots = [snapshot]
+        let job = ExportJob(asset: asset, destinationURL: asset.url, recipe: .standardJPEG)
+        #expect(job.asset.snapshots == nil)
+        #expect(DevelopmentSnapshot.cleanName(String(repeating: "长", count: 80)).count == DevelopmentSnapshot.nameLimit)
+    }
+
+    @Test func comparisonsKeepTheFramingAndOnlyChangeTheDevelopment() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png", "C.png"])
+        defer { library.close() }
+        let store = library.store
+        let first = try #require(store.filteredAssets.first)
+        await store.selectAsset(first.id)
+        try await library.settle()
+        store.setPreserveSprockets(false)
+        store.setExposure(1)
+        try await library.settle()
+        let snapshot = try #require(store.saveSnapshot(named: "一"))
+        store.rotateSelection(clockwise: true)
+        store.setExposure(-1)
+        store.setPreserveSprockets(true)
+        try await library.settle()
+
+        #expect(store.routeShortcut("y") && store.isComparing)
+        #expect(store.comparisonLayout == .wipe && store.comparisonReference == .original)
+        store.setComparisonReference(.snapshot(snapshot))
+        let render = try #require(store.comparisonRender(store.comparisonReference, for: library.asset))
+        #expect(render.asset.adjustments.exposure == 1)
+        #expect(render.asset.adjustments.rotationQuarterTurns == library.asset.adjustments.rotationQuarterTurns)
+        #expect(render.asset.adjustments.preserveSprockets)
+        // Changing the development leaves the pinned side alone; turning the photo turns both.
+        store.setExposure(0.3)
+        #expect(store.comparisonRender(store.comparisonReference, for: library.asset) == render)
+        store.rotateSelection(clockwise: true)
+        #expect(store.comparisonRender(store.comparisonReference, for: library.asset) != render)
+
+        // The negative is cut to the picture the developed frame shows.
+        let original = try #require(store.comparisonRender(.original, for: library.asset))
+        #expect(original.isOriginal && !original.asset.isConverted && original.asset.sourceCrop == nil)
+        store.setPreserveSprockets(false)
+        try await library.settle()
+        let cut = try #require(store.comparisonRender(.original, for: library.asset))
+        #expect(cut.asset.sourceCrop == library.asset.filmAnalysis?.effectiveAperture)
+
+        #expect(store.routeShortcut("\\") && store.comparison?.isSwapped == true && !store.isShowingOriginal)
+        store.perform(.deleteSnapshot(snapshot))
+        #expect(store.comparisonReference == .original)
+
+        // Tools suspend the comparison and hand it back.
+        store.toggleCropEditing()
+        #expect(!store.isComparing && store.comparison != nil)
+        store.finishSpatialEditing()
+        #expect(store.isComparing)
+        #expect(store.perform(.finishEditing) && store.comparison == nil)
+    }
+
+    @Test func photosCompareSideBySideAndExchangeTheirRoles() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png", "C.png"])
+        defer { library.close() }
+        let store = library.store
+        let ids = store.filteredAssets.map(\.id)
+        await store.selectAsset(ids[0])
+        try await library.settle()
+        #expect(store.routeShortcut("c"))
+        #expect(store.comparisonReference == .photo(ids[1]) && store.comparisonLayout == .sideBySide)
+        store.setComparisonReference(.photo(ids[2]))
+        // Different frames never overlap in a wipe: it shows before and after.
+        store.beginComparison(.wipe, with: .photo(ids[2]))
+        #expect(store.comparisonLayout == .sideBySide)
+        store.toggleComparison(.wipe)
+        #expect(store.comparisonLayout == .wipe && store.comparisonReference == .original)
+        store.beginComparison(.sideBySide, with: .photo(ids[2]))
+        store.activateComparisonPhoto()
+        #expect(store.selectedAssetID == ids[2] && store.comparisonReference == .photo(ids[0]))
+        #expect(store.comparison?.isSwapped == true)
+        // Browsing onto the pinned photo pairs it with a neighbour.
+        await store.selectAsset(ids[0])
+        #expect(store.comparisonReference == .photo(ids[1]))
+        try await library.settle()
+        let render = try #require(store.comparisonRender(store.comparisonReference, for: library.asset))
+        #expect(render.asset.id == ids[1])
+        _ = try await store.comparisonImage(render, maxDimension: 96)
+        #expect(ComparisonReference(token: "photo:" + ids[1].uuidString) == .photo(ids[1]))
+        #expect(ComparisonReference(token: "photo:x") == nil && ComparisonReference(token: "original") == .original)
+    }
+}

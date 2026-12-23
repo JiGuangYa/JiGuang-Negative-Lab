@@ -1,0 +1,136 @@
+.stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: 1px;
+  overflow: hidden;
+}
+.pane {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  touch-action: none;
+  background: var(--stage);
+}
+.stage[data-layout='sideBySide'] .pane + .pane {
+  box-shadow: -1px 0 0 var(--hair);
+}
+.stage[data-layout='sideBySide'] .pane[data-side='reference'],
+.stage[data-layout='flip'] .pane {
+  cursor: pointer;
+}
+.stack {
+  position: absolute;
+  inset: 0;
+}
+.stack[data-hidden='true'] {
+  visibility: hidden;
+}
+.picture {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  will-change: transform;
+  background: #08090a;
+  box-shadow: var(--flyout);
+}
+.picture canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.picture .warning {
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.picture p {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  margin: 0;
+  color: #fffc;
+}
+.label {
+  position: absolute;
+  left: 14px;
+  bottom: 68px;
+  max-width: calc(50% - 28px);
+  padding: 5px 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 18px;
+  pointer-events: none;
+}
+.label[data-end='true'] {
+  left: auto;
+  right: 14px;
+}
+.divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 36px;
+  margin-left: -18px;
+  display: grid;
+  place-items: center;
+  cursor: ew-resize;
+  touch-action: none;
+  outline: none;
+}
+.divider::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  margin-left: -1px;
+  background: #fffffff0;
+  box-shadow: 0 0 4px #0009;
+}
+.divider > span {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+}
+.divider:focus-visible > span {
+  outline: 2px solid var(--focus, var(--accent));
+  outline-offset: 2px;
+}
+.hud {
+  position: absolute;
+  z-index: 2;
+  left: 8px;
+  right: 8px;
+  bottom: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.hud > :global(.floating) {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+}
+.hud > [role='status'][role] {
+  bottom: calc(100% + 40px);
+}
+.hud button {
+  min-width: 0;
+  border-radius: 16px;
+}
+.hud select {
+  max-width: 190px;
+}

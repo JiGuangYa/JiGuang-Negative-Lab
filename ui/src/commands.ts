@@ -20,6 +20,8 @@ import type {
   RadialLocalAdjustment,
 } from './bridge/generated/studio'
 import { shortcutSpecs, ranges, maskLimit } from './bridge/generated/spec'
+import { snapshotLimits } from './bridge/generated/spec'
+import { comparing, toggle } from './comparison'
 import { clamp } from './design/Controls'
 // Studio owns the key catalogue. Keep only the Windows presentation names,
 // keyboard aliases and the binding between command IDs and view actions here.
@@ -36,6 +38,9 @@ const features: Record<string, string> = {
   actualPixels: 'preview.detail',
   histogram: 'shell.histogram',
   clipping: 'preview.clipping',
+  compareWipe: 'compare.wipe',
+  compareSideBySide: 'compare.side',
+  saveSnapshot: 'snapshot.save',
   selectAll: 'contact.all',
   deselect: 'contact.clear',
   reveal: 'contact.reveal',
@@ -135,6 +140,8 @@ export const menuGroups: Record<string, string[]> = {
     'preview.detail',
     'preview.zoom',
     'preview.compare',
+    'compare.wipe',
+    'compare.side',
     'preview.clipping',
   ],
   photo: [
@@ -165,6 +172,7 @@ export const menuGroups: Record<string, string[]> = {
     'preset.export',
     'preset.rename',
     'preset.delete',
+    'snapshot.save',
     'inspector.frame.reanalyze',
     'inspector.frame.bounds',
     'inspector.frame.manual',
@@ -270,7 +278,12 @@ export function can(name: string) {
     case 'edit.cancel':
       return busy
     case 'edit.finish':
-      return s.tool !== 'none'
+      return s.tool !== 'none' || comparing(s)
+    case 'compare.wipe':
+    case 'compare.side':
+      return editable
+    case 'snapshot.save':
+      return editable && (a?.snapshots?.length ?? 0) < snapshotLimits.count
     case 'edit.batch':
       return !busy && !trash && state.filteredAssets.length > 0
     case 'contact.restore':
@@ -491,7 +504,7 @@ export function execute(name: string, keyboard = false) {
     case 'library.relink':
       return rollAction(name, currentRoll(s)!)
     case 'edit.finish':
-      return ui({ tool: 'none' })
+      return ui(s.tool === 'none' ? { comparison: undefined } : { tool: 'none' })
     case 'edit.undo':
       return simple('undo')
     case 'edit.redo':
@@ -524,7 +537,19 @@ export function execute(name: string, keyboard = false) {
     case 'preview.hud.flip':
       return simple('flip')
     case 'preview.compare':
+      if (comparing(s)) return ui({ comparison: { ...s.comparison!, swapped: !s.comparison!.swapped } })
       return ui({ compare: !s.compare, tool: 'none' })
+    case 'compare.wipe':
+      return toggle('wipe')
+    case 'compare.side':
+      return toggle('sideBySide')
+    case 'snapshot.save':
+      return studioPrompt(
+        t(name),
+        (v) => command({ type: 'snapshot', action: 'save', name: v }),
+        t('studio.snapshotText'),
+        t('studio.suggestSnapshot', (a.snapshots?.length ?? 0) + 1),
+      )
     case 'preview.zoom':
       return ui({ zoomRequest: { type: 'toggle' } })
     case 'preview.detail':

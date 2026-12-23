@@ -169,3 +169,32 @@
 .inspector:lang(en) .summary {
   min-height: 32px;
 }
+.snapshots {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.snapshots > :global(.row) {
+  flex-wrap: nowrap;
+  gap: 0;
+  border-radius: 6px;
+}
+.snapshots > [data-active='true'] {
+  background: var(--select);
+}
+.snapshots > :global(.row) > button:first-child {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 8px;
+  text-align: left;
+  padding: 5px 8px;
+}
+.snapshots button svg {
+  flex: none;
+}
+.snapshots small {
+  display: block;
+  font-size: 11px;
+  line-height: 14px;
+}

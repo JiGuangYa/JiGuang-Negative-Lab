@@ -265,17 +265,17 @@ function render(job: Work) {
           }
       }
     }
-  return request.purpose.startsWith('thumb') ? thumbnail(out, a, ap) : out
+  return request.purpose.startsWith('thumb') || request.reference ? thumbnail(out, a, ap, !!request.reference) : out
 }
 
 // Grid cells expect a finished thumbnail. The editable preview instead keeps
 // the full surface so handles and the detail layer can share source coordinates.
-function thumbnail(image: ImageData, asset: FilmAsset, ap: typeof frame) {
+function thumbnail(image: ImageData, asset: FilmAsset, ap: typeof frame, trimmed = false) {
   const d = asset.adjustments,
     turn = d.rotationQuarterTurns ?? 0,
     flip = d.isHorizontallyFlipped
   const crop = d.crop?.rect,
-    trim = asset.isConverted && !d.preserveSprockets
+    trim = (asset.isConverted || trimmed) && !d.preserveSprockets
   const angle = ((d.straightenDegrees ?? 0) * Math.PI) / 180
   const tiltX = ((d.keystoneHorizontal ?? 0) * 24 * Math.PI) / 180
   const tiltY = (-(d.keystoneVertical ?? 0) * 24 * Math.PI) / 180

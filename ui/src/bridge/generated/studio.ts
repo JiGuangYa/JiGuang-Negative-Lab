@@ -522,6 +522,7 @@ export interface FilmAsset {
   rawSourceOrientation?: RAWSourceOrientation
   rawEXIFOrientation?: number
   originalFileInfo?: OriginalFileInfo
+  snapshots?: DevelopmentSnapshot[]
 }
 export interface FilmAdjustments {
   exposure: number
@@ -597,6 +598,15 @@ export interface OriginalFileInfo {
   height: number
   byteCount?: number
   modifiedAt?: number
+}
+export interface DevelopmentSnapshot {
+  id: string
+  name: string
+  createdAt: number
+  updatedAt?: number
+  adjustments: FilmAdjustments
+  isConverted: boolean
+  manualAperture?: NormalizedRect
 }
 export interface ImageMetadata {
   pixelWidth: number
@@ -715,6 +725,7 @@ export interface PixelRequest {
   region?: NormalizedRect
   editing?: string
   draft?: boolean
+  reference?: string
 }
 export interface Cancel {
   id: string
@@ -818,3 +829,4 @@ export type StudioCommand =
   | ({ type: "analyzeStrip" })
   | ({ type: "editStrip" } & EditStripCommand)
   | ({ type: "rollArchive" } & RollArchiveCommand)
+  | ({ type: "snapshot" } & CatalogCommand)

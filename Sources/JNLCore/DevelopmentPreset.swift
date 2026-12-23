@@ -148,6 +148,20 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         return applied
     }
 
+    /// How the picture sits in the frame: turns, mirror, straightening,
+    /// keystone, crop and dust repairs. Everything else is development.
+    public func withFraming(of other: FilmAdjustments) -> FilmAdjustments {
+        var result = self
+        result.rotationQuarterTurns = other.rotationQuarterTurns
+        result.isHorizontallyFlipped = other.isHorizontallyFlipped
+        result.straightenDegrees = other.straightenDegrees
+        result.keystoneVertical = other.keystoneVertical
+        result.keystoneHorizontal = other.keystoneHorizontal
+        result.crop = other.crop
+        result.healSpots = other.healSpots
+        return result
+    }
+
     /// Preset matching deliberately ignores per-frame orientation, and the
     /// tone model: a photo edited before 0.22 still shows the preset whose
     /// slider values it carries.

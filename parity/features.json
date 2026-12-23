@@ -3641,5 +3641,203 @@
       "ui/tests/darkroom.test.ts",
       "Tests/JNLCoreTests/ClippingAnalysisTests.swift"
     ]
+  },
+  {
+    "id": "compare.wipe",
+    "area": "compare",
+    "titleZh": "拉帘对比",
+    "titleEn": "Split wipe comparison",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#compareWipe",
+    "windows": "ui/src/Preview.tsx#compare",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift"
+    ]
+  },
+  {
+    "id": "compare.side",
+    "area": "compare",
+    "titleZh": "双图并排对比",
+    "titleEn": "Side-by-side comparison",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#compareSideBySide",
+    "windows": "ui/src/Preview.tsx#compare",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift"
+    ]
+  },
+  {
+    "id": "compare.stage",
+    "area": "compare",
+    "titleZh": "对比画面",
+    "titleEn": "Comparison stage",
+    "mac": "Sources/JNLApp/Views/Components/ComparisonView.swift#ComparisonStage",
+    "windows": "ui/src/Compare.tsx#Compare",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioBridgeTests/DarkroomTests.swift"
+    ]
+  },
+  {
+    "id": "compare.divider",
+    "area": "compare",
+    "titleZh": "拖动对比分割线",
+    "titleEn": "Drag the comparison divider",
+    "mac": "Sources/JNLApp/Views/Components/ComparisonView.swift#ComparisonStage",
+    "windows": "ui/src/Compare.tsx#Divider",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "compare.pan",
+    "area": "compare",
+    "titleZh": "对比画面缩放与平移",
+    "titleEn": "Zoom and pan the comparison",
+    "mac": "Sources/JNLApp/Views/Components/ComparisonView.swift#ComparisonStage",
+    "windows": "ui/src/Compare.tsx#Pane",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "compare.layout",
+    "area": "compare",
+    "titleZh": "对比方式",
+    "titleEn": "Comparison layout",
+    "mac": "Sources/JNLApp/Views/Components/ComparisonView.swift#ComparisonStage",
+    "windows": "ui/src/Compare.tsx#Modes",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "compare.reference",
+    "area": "compare",
+    "titleZh": "选择对比对象",
+    "titleEn": "Choose the comparison reference",
+    "mac": "Sources/JNLApp/Views/Components/ComparisonView.swift#ComparisonStage",
+    "windows": "ui/src/Compare.tsx#References",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift"
+    ]
+  },
+  {
+    "id": "compare.swap",
+    "area": "compare",
+    "titleZh": "交换对比两侧",
+    "titleEn": "Swap comparison sides",
+    "mac": "Sources/JNLApp/Views/Components/ComparisonView.swift#ComparisonStage",
+    "windows": "ui/src/Compare.tsx#Compare",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "compare.link",
+    "area": "compare",
+    "titleZh": "联动或独立缩放平移",
+    "titleEn": "Link or unlink zoom and pan",
+    "mac": "Sources/JNLApp/Views/Components/ComparisonView.swift#ComparisonStage",
+    "windows": "ui/src/Compare.tsx#Compare",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "compare.end",
+    "area": "compare",
+    "titleZh": "结束对比",
+    "titleEn": "End the comparison",
+    "mac": "Sources/JNLApp/Views/Components/ComparisonView.swift#ComparisonStage",
+    "windows": "ui/src/Compare.tsx#Compare",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "snapshot.list",
+    "area": "snapshot",
+    "titleZh": "显影快照列表",
+    "titleEn": "Development snapshots",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#snapshotSection",
+    "windows": "ui/src/Inspector.tsx#Snapshots",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift"
+    ]
+  },
+  {
+    "id": "snapshot.save",
+    "area": "snapshot",
+    "titleZh": "存储命名快照",
+    "titleEn": "Save a named snapshot",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#snapshotSection",
+    "windows": "ui/src/Inspector.tsx#Snapshots",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "Tests/JNLStudioBridgeTests/DarkroomTests.swift"
+    ]
+  },
+  {
+    "id": "snapshot.apply",
+    "area": "snapshot",
+    "titleZh": "恢复快照",
+    "titleEn": "Restore a snapshot",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#snapshotRow",
+    "windows": "ui/src/Inspector.tsx#Snapshots",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift"
+    ]
+  },
+  {
+    "id": "snapshot.compare",
+    "area": "snapshot",
+    "titleZh": "与快照对比",
+    "titleEn": "Compare with a snapshot",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#snapshotRow",
+    "windows": "ui/src/Inspector.tsx#Snapshots",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "snapshot.update",
+    "area": "snapshot",
+    "titleZh": "用当前显影更新快照",
+    "titleEn": "Update a snapshot",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#snapshotCommands",
+    "windows": "ui/src/Inspector.tsx#Snapshots",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift"
+    ]
+  },
+  {
+    "id": "snapshot.rename",
+    "area": "snapshot",
+    "titleZh": "重命名快照",
+    "titleEn": "Rename a snapshot",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#snapshotCommands",
+    "windows": "ui/src/Inspector.tsx#Snapshots",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift"
+    ]
+  },
+  {
+    "id": "snapshot.delete",
+    "area": "snapshot",
+    "titleZh": "删除快照",
+    "titleEn": "Delete a snapshot",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#snapshotCommands",
+    "windows": "ui/src/Inspector.tsx#Snapshots",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift"
+    ]
   }
 ]

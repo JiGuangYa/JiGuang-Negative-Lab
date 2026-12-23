@@ -12,6 +12,7 @@ import { applyDelta } from './bridge/delta'
 import type { Client } from './bridge/client'
 import type { StudioPhrase } from './bridge/generated/studio'
 import { studioText, t } from './i18n'
+import type { Comparison } from './comparison'
 export function createStore<T extends object>(initial: T) {
   let current = initial
   const listeners = new Set<() => void>()
@@ -57,6 +58,7 @@ export interface UI {
   sidebar: boolean
   inspector: boolean
   compare: boolean
+  comparison?: Comparison
   overlay: boolean
   zoomRequest?: { type: 'actual' | 'toggle' | 'fit' }
   imports?: number

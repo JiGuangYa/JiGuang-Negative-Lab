@@ -230,6 +230,18 @@ export const commands = [
     "title": "command.clipping"
   },
   {
+    "id": "compareWipe",
+    "title": "command.compareWipe"
+  },
+  {
+    "id": "compareSideBySide",
+    "title": "command.compareSideBySide"
+  },
+  {
+    "id": "saveSnapshot",
+    "title": "command.saveSnapshot"
+  },
+  {
     "id": "first",
     "title": "command.first"
   },
@@ -1403,6 +1415,12 @@ export const shortcutSpecs = [
     "scope": "menu"
   },
   {
+    "id": "saveSnapshot",
+    "key": "s",
+    "modifiers": 1,
+    "scope": "menu"
+  },
+  {
     "id": "batch",
     "key": "n",
     "modifiers": 3,
@@ -1553,6 +1571,18 @@ export const shortcutSpecs = [
     "scope": "workspace"
   },
   {
+    "id": "compareWipe",
+    "key": "y",
+    "modifiers": 0,
+    "scope": "workspace"
+  },
+  {
+    "id": "compareSideBySide",
+    "key": "c",
+    "modifiers": 0,
+    "scope": "workspace"
+  },
+  {
     "id": "crop",
     "key": "r",
     "modifiers": 0,
@@ -1669,6 +1699,10 @@ export const sizes = [
   1600,
   1080
 ]
+export const snapshotLimits = {
+  "count": 40,
+  "name": 60
+}
 export const spaces = [
   "sRGB",
   "displayP3",

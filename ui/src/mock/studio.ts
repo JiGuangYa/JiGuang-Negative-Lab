@@ -7,7 +7,7 @@ import type {
   FilmAdjustments,
   PixelRequest,
 } from '../bridge/generated/studio'
-import { archiveLimits, defaults, frame, full, ratios, stocks } from '../bridge/generated/spec'
+import { archiveLimits, snapshotLimits, defaults, frame, full, ratios, stocks } from '../bridge/generated/spec'
 import {
   makeLibrary,
   browse,
@@ -691,6 +691,40 @@ export function mock(q: URLSearchParams): Transport {
         }
         break
       }
+      case 'snapshot': {
+        const list = a?.snapshots ?? [],
+          item = list.find((x) => x.id === c.id)
+        if (!a || (c.action !== 'save' && !item)) return
+        const state = {
+          adjustments: { ...a.adjustments, healSpots: a.adjustments.healSpots?.filter((h) => !h.isPendingReview) },
+          isConverted: a.isConverted,
+          manualAperture: a.filmAnalysis?.manualAperture,
+        }
+        if (!state.adjustments.healSpots?.length) delete state.adjustments.healSpots
+        const name = prefix(c.name?.trim() ?? '', snapshotLimits.name)
+        if ((c.action === 'save' || c.action === 'rename') && (!name || list.some((x) => x.id !== c.id && x.name === name)))
+          return notice(name ? t('studio.duplicateSnapshot', name) : t('studio.emptySnapshot'))
+        if (c.action === 'apply' && item)
+          change((asset) => ({
+            adjustments: item.adjustments, isConverted: item.isConverted, isEdited: true,
+            filmAnalysis: item.isConverted
+              ? { ...(asset.filmAnalysis ?? analysis()), manualAperture: item.manualAperture } : asset.filmAnalysis,
+          }), current)
+        else
+          change(() => ({
+            snapshots:
+              c.action === 'save' ? [...list, { id: id(), name, createdAt: now(), ...state }]
+                : c.action === 'delete' ? list.filter((x) => x !== item)
+                  : list.map((x) => (x !== item ? x
+                    : c.action === 'rename' ? { ...x, name } : { ...x, ...state, updatedAt: now() })),
+          }), current)
+        if (c.action === 'apply') s.activeDevelopmentPresetID = undefined
+        notice(t({
+          save: 'studio.savedSnapshot', apply: 'studio.restoredSnapshot', delete: 'studio.deletedSnapshot',
+          rename: 'studio.renamedSnapshot', update: 'studio.updatedSnapshot',
+        }[c.action as 'save']!, name || item!.name))
+        break
+      }
       case 'look': {
         let colorLookID = c.id
         if (c.action === 'import') {
@@ -911,8 +945,30 @@ export function mock(q: URLSearchParams): Transport {
     group = nextGroup
     publish({ ...s, canUndo: undo.length > 0, canRedo: redo.length > 0 }, refresh)
   }
+  // The simulated counterpart of LibraryStore.comparisonRender.
+  function compared(a: FilmAsset, reference?: string): FilmAsset | undefined {
+    if (!reference || reference === 'current') return a
+    const [kind, key] = reference.split(':'),
+      d = a.adjustments
+    const framing = {
+      rotationQuarterTurns: d.rotationQuarterTurns, isHorizontallyFlipped: d.isHorizontallyFlipped,
+      straightenDegrees: d.straightenDegrees, keystoneVertical: d.keystoneVertical,
+      keystoneHorizontal: d.keystoneHorizontal, crop: d.crop, healSpots: d.healSpots, preserveSprockets: d.preserveSprockets,
+    }
+    if (kind === 'snapshot') {
+      const item = a.snapshots?.find((x) => x.id === key)
+      return item && { ...a, isConverted: item.isConverted, adjustments: { ...item.adjustments, ...framing } }
+    }
+    if (kind === 'preset') {
+      const item = state.developmentPresets.find((x) => x.id === key)
+      return item && { ...a, isConverted: true, adjustments: { ...paste(d, item.adjustments), ...framing } }
+    }
+    return { ...a, isConverted: false, adjustments: { ...defaults, ...framing } }
+  }
   type HealSpotResult = NonNullable<FilmAdjustments['healSpots']>[number]
   function render(request: PixelRequest, key: string) {
+    if (request.reference?.startsWith('photo:'))
+      request = { ...request, assetID: request.reference.slice(6), reference: 'current' }
     if (!worker) {
       worker = new Worker(new URL('./render.ts', import.meta.url), { type: 'module' })
       worker.onmessage = ({ data }) => {
@@ -942,15 +998,18 @@ export function mock(q: URLSearchParams): Transport {
     const r = state.rolls.find((r) => r.assets.some((a) => a.id === request.assetID))!,
       a = r.assets.find((a) => a.id === request.assetID)!
     const source = r.assets.find((item) => item.id === a.sourceAssetID) ?? a
+    const asset = compared(a, request.reference)
+    if (!asset)
+      return receive({ v: 1, kind: 'response', id: key, ok: false, error: { code: 'cancelled', message: 'reference' } })
     worker.postMessage({
       request,
       key,
-      asset: a,
+      asset,
       index: scene(source.filename),
       mono: [stocks[8], stocks[9], stocks[11]].includes(r.filmStock),
       flat: r.flatFieldProfile?.isEnabled,
       revision: r.flatFieldProfile?.isEnabled ? r.flatFieldProfile.renderRevision : undefined,
-      look: state.colorLooks.findIndex((l) => l.id === a.adjustments.colorLookID),
+      look: state.colorLooks.findIndex((l) => l.id === asset.adjustments.colorLookID),
     })
     rendering.add(key)
   }

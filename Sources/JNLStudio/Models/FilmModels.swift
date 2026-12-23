@@ -532,6 +532,8 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     package var rawSourceOrientation: RAWSourceOrientation?
     package var rawEXIFOrientation: Int?
     package var originalFileInfo: OriginalFileInfo?
+    /// Named states of the development, oldest first. Missing before 0.26.
+    package var snapshots: [DevelopmentSnapshot]?
     /// Present only when reorienting a fractional crop would lose precision.
     private var cropBeforeRAWPolicyChange: FrameCrop?
 
@@ -593,6 +595,18 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         }
     }
 
+    /// Replaces only the user's aperture. A density measurement depends on
+    /// the aperture and is taken again by the next render.
+    package mutating func setManualAperture(_ aperture: NormalizedRect?) {
+        guard filmAnalysis?.manualAperture != aperture else { return }
+        if filmAnalysis == nil {
+            filmAnalysis = .fallback
+            filmAnalysis?.version = FilmAnalysis.pendingSourceVersion
+        }
+        filmAnalysis?.setManualAperture(aperture)
+        if adjustments.resolvedNegativeConversionMethod == .densityV1 { filmAnalysis?.densityStatistics = nil }
+    }
+
     package func defaultOrientation(for policy: RAWOrientationPolicy) -> FrameOrientation {
         guard policy == .camera, rawSourceOrientation == .sensor, let rawEXIFOrientation else {
             return FrameOrientation()
@@ -612,6 +626,11 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         let old = defaultOrientation(for: previous)
         let new = defaultOrientation(for: policy)
         guard old != new else { return }
+        for index in (snapshots ?? []).indices {
+            let turned = FrameOrientation(snapshots![index].adjustments)
+            let target = new.followed(by: old.inverse.followed(by: turned))
+            snapshots![index].adjustments.applyOrientation(turned.inverse.followed(by: target))
+        }
         let current = FrameOrientation(adjustments)
         // Replace the default underneath the user's turns and mirrors.
         // A horizontal flip after a camera turn must stay horizontal.

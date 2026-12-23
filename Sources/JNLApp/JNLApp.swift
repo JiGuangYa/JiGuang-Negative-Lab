@@ -266,7 +266,7 @@ private struct LibraryCommands: Commands {
 
             command(.detectDust)
 
-            if store.isSpatialEditing {
+            if store.isSpatialEditing || store.isComparing {
                 // jnl-feature: edit.finish
                 command(.finishEditing)
             }
@@ -300,6 +300,15 @@ private struct LibraryCommands: Commands {
 
             Divider()
 
+            command(.saveSnapshot)
+
+            Menu(L10n.catalogueTitle("snapshot.apply", fallback: "恢复快照")) {
+                ForEach(store.selectedSnapshots) { command(.applySnapshot($0.id)) }
+            }
+            .disabled(store.selectedSnapshots.isEmpty)
+
+            Divider()
+
             command(.reanalyze)
 
             Toggle(store.title(for: .overlay), isOn: $store.showFilmAnalysisOverlay)
@@ -322,6 +331,10 @@ private struct LibraryCommands: Commands {
             Divider()
 
             command(.compare)
+
+            command(.compareWipe)
+
+            command(.compareSideBySide)
 
             command(.rotateLeft)
 

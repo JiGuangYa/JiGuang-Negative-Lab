@@ -133,9 +133,15 @@ package extension LibraryStore {
         // Publish once so removing a shared LUT invalidates library indexes once.
         var updated = rolls
         for rollIndex in updated.indices {
-            for assetIndex in updated[rollIndex].assets.indices
-            where updated[rollIndex].assets[assetIndex].adjustments.colorLookID == look.id {
-                updated[rollIndex].assets[assetIndex].adjustments.colorLookID = nil
+            for assetIndex in updated[rollIndex].assets.indices {
+                let asset = updated[rollIndex].assets[assetIndex]
+                if asset.adjustments.colorLookID == look.id {
+                    updated[rollIndex].assets[assetIndex].adjustments.colorLookID = nil
+                }
+                for (index, snapshot) in (asset.snapshots ?? []).enumerated()
+                where snapshot.adjustments.colorLookID == look.id {
+                    updated[rollIndex].assets[assetIndex].snapshots![index].adjustments.colorLookID = nil
+                }
             }
         }
         rolls = updated
@@ -340,7 +346,7 @@ package extension LibraryStore {
         statusNotice = StudioMessage("studio.deletedPreset", "已删除显影预设“%@”", preset.name)
     }
 
-    private func developmentPreset(withID id: UUID) -> DevelopmentPreset? {
+    func developmentPreset(withID id: UUID) -> DevelopmentPreset? {
         allDevelopmentPresets.first { $0.id == id }
     }
 

@@ -58,6 +58,14 @@ package enum StudioCommand: Hashable, Sendable {
     case histogram
     case overlay
     case clipping
+    case compareWipe
+    case compareSideBySide
+    case saveSnapshot
+    case applySnapshot(UUID)
+    case compareSnapshot(UUID)
+    case updateSnapshot(UUID)
+    case renameSnapshot(UUID)
+    case deleteSnapshot(UUID)
     case applyPreset(UUID)
     case chooseStock(String?)
     case applyLook(UUID?)
@@ -144,6 +152,14 @@ package enum StudioCommand: Hashable, Sendable {
         case .histogram: "histogram"
         case .overlay: "overlay"
         case .clipping: "clipping"
+        case .compareWipe: "compareWipe"
+        case .compareSideBySide: "compareSideBySide"
+        case .saveSnapshot: "saveSnapshot"
+        case .applySnapshot: "applySnapshot"
+        case .compareSnapshot: "compareSnapshot"
+        case .updateSnapshot: "updateSnapshot"
+        case .renameSnapshot: "renameSnapshot"
+        case .deleteSnapshot: "deleteSnapshot"
         case .applyPreset: "applyPreset"
         case .chooseStock: "chooseStock"
         case .applyLook: "applyLook"
@@ -183,7 +199,9 @@ package enum StudioCommand: Hashable, Sendable {
         case .label(let label): action + "." + String(label.rawValue)
         case .cropRatio(let preset): action + "." + preset.rawValue
         case .rawPolicy(let policy): action + "." + policy.rawValue
-        case .applyPreset(let id), .applyTemplate(let id), .exportTemplate(let id), .deleteTemplate(let id):
+        case .applyPreset(let id), .applyTemplate(let id), .exportTemplate(let id), .deleteTemplate(let id),
+             .applySnapshot(let id), .compareSnapshot(let id), .updateSnapshot(let id), .renameSnapshot(let id),
+             .deleteSnapshot(let id):
             action + "." + id.uuidString
         case .chooseStock(let id): action + "." + (id ?? "none")
         case .applyLook(let id): action + "." + (id?.uuidString ?? "none")
@@ -210,7 +228,7 @@ package extension LibraryStore {
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
             .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .level,
             .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .revealLibrary,
-            .histogram, .overlay, .clipping, .first, .last, .zoom, .cropOrientation,
+            .histogram, .overlay, .clipping, .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation,
             .brushSmaller, .brushLarger, .removeSpot, .relinkPhoto, .importRoll, .convertRoll,
             .exportRoll, .renameRoll, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
             .undo, .redo, .sidebar, .settings, .checkUpdates, .importTemplates,
@@ -226,6 +244,10 @@ package extension LibraryStore {
         result += allFilmStripTemplates.map { .applyTemplate($0.id) }
         result += allFilmStripTemplates.map { .exportTemplate($0.id) }
         result += customFilmStripTemplates.map { .deleteTemplate($0.id) }
+        for snapshot in selectedSnapshots {
+            result += [.applySnapshot(snapshot.id), .compareSnapshot(snapshot.id), .updateSnapshot(snapshot.id),
+                       .renameSnapshot(snapshot.id), .deleteSnapshot(snapshot.id)]
+        }
         return result
     }
 
@@ -285,7 +307,7 @@ package extension LibraryStore {
         case .addMask: "添加径向蒙版"
         case .heal: spatialEditingMode == .healSpots ? "完成除尘" : "除尘画笔"
         case .detectDust: metadata.mayHaveInfraredChannel ? "红外除尘" : "自动检测灰尘"
-        case .finishEditing: "完成局部编辑"
+        case .finishEditing: isSpatialEditing ? "完成局部编辑" : L10n.catalogueTitle("compare.end", fallback: "结束对比")
         case .savePreset: "存储当前显影预设…"
         case .importPresets: "导入显影预设…"
         case .exportPreset: "导出当前显影预设…"
@@ -311,6 +333,14 @@ package extension LibraryStore {
         case .histogram: "显示直方图"
         case .overlay: "显示画幅边界"
         case .clipping: L10n.catalogueTitle("command.clipping", fallback: "溢出警告")
+        case .compareWipe: L10n.catalogueTitle("command.compareWipe", fallback: "拉帘对比")
+        case .compareSideBySide: L10n.catalogueTitle("command.compareSideBySide", fallback: "并排对比")
+        case .saveSnapshot: L10n.catalogueTitle("command.saveSnapshot", fallback: "存储显影快照…")
+        case .applySnapshot(let id): selectedSnapshots.first { $0.id == id }?.name ?? ""
+        case .compareSnapshot: L10n.catalogueTitle("command.compareSnapshot", fallback: "与当前显影对比")
+        case .updateSnapshot: L10n.catalogueTitle("command.updateSnapshot", fallback: "更新为当前显影")
+        case .renameSnapshot: L10n.catalogueTitle("command.renameSnapshot", fallback: "重命名快照…")
+        case .deleteSnapshot: L10n.catalogueTitle("command.deleteSnapshot", fallback: "删除快照")
         case .chooseStock(let id): filmStockProfiles.first { $0.id == id }?.name ?? "未指定"
         case .applyLook(let id): customColorLooks.first { $0.id == id }?.name ?? "无 LUT"
         case .applyTemplate(let id): builtInFilmStripTemplates.first { $0.id == id }?.name ?? "应用模板"
@@ -394,7 +424,7 @@ package extension LibraryStore {
                 && (selectedAsset?.adjustments.resolvedLocalAdjustments.count ?? 0) < RadialLocalAdjustment.maximumCount
         case .heal: (canEditHealSpots || spatialEditingMode == .healSpots) && !isBatchRunning
         case .detectDust: canEditHealSpots && !isDetectingDust && !isBatchRunning
-        case .finishEditing: isSpatialEditing
+        case .finishEditing: isSpatialEditing || isComparing
         case .savePreset: canDevelopSelection && !isBatchRunning
         case .importPresets: !isBatchRunning
         case .exportPreset: canExportActiveDevelopmentPreset && !isBatchRunning
@@ -419,6 +449,11 @@ package extension LibraryStore {
         case .revealLibrary: true
         case .histogram: true
         case .clipping: true
+        case .compareWipe, .compareSideBySide: canCompare
+        case .saveSnapshot: canSaveSnapshot
+        case .applySnapshot(let id), .compareSnapshot(let id), .updateSnapshot(let id), .renameSnapshot(let id),
+             .deleteSnapshot(let id):
+            canEditSnapshots && selectedSnapshots.contains { $0.id == id }
         case .overlay: filmAnalysis != nil && selectedAsset?.adjustments.preserveSprockets == true
         case .applyPreset(let id):
             canDevelopSelection && !isBatchRunning && allDevelopmentPresets.contains { $0.id == id }
@@ -504,7 +539,7 @@ package extension LibraryStore {
         case .addMask: addRadialLocalAdjustment()
         case .heal: toggleHealSpotEditing()
         case .detectDust: detectDust()
-        case .finishEditing: finishSpatialEditing()
+        case .finishEditing: if isSpatialEditing { finishSpatialEditing() } else { endComparison() }
         case .savePreset: saveCurrentDevelopmentPresetWithPrompt()
         case .importPresets: importDevelopmentPresetWithPanel()
         case .exportPreset: exportActiveDevelopmentPresetWithPanel()
@@ -535,6 +570,14 @@ package extension LibraryStore {
         case .histogram: showHistogram.toggle()
         case .overlay: showFilmAnalysisOverlay.toggle()
         case .clipping: toggleClippingOverlay()
+        case .compareWipe: toggleComparison(.wipe)
+        case .compareSideBySide: toggleComparison(.sideBySide)
+        case .saveSnapshot: saveSnapshotWithPrompt()
+        case .applySnapshot(let id): applySnapshot(id)
+        case .compareSnapshot(let id): beginComparison(comparison?.layout ?? .wipe, with: .snapshot(id))
+        case .updateSnapshot(let id): updateSnapshot(id)
+        case .renameSnapshot(let id): renameSnapshotWithPrompt(id)
+        case .deleteSnapshot(let id): deleteSnapshot(id)
         case .applyPreset(let id): applyDevelopmentPreset(id)
         case .chooseStock(let id):
             if let id { setSelectedFilmStock(id) } else { clearSelectedFilmStock() }

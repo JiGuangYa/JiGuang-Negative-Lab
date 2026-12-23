@@ -21,4 +21,72 @@ struct DarkroomTests {
         #expect(session.bridge.store.routeShortcut("j"))
         #expect(!session.bridge.store.showsClippingOverlay)
     }
+
+    @Test func snapshotCommandsAnswerPromptsAndReachTheLibrary() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        await store.awaitPreview()
+        let revision = session.bridge.snapshot().renderRevisions[id.uuidString]
+        #expect(session.bridge.snapshot().enabledCommands?.contains("saveSnapshot") == true)
+        try await session.send("command", ["type": "snapshot", "action": "save"])
+        let prompt = try #require(session.messages.last { $0["event"] as? String == "studio.prompt" }?["payload"] as? [String: Any])
+        try await session.send("respond", ["id": try #require(prompt["id"] as? String), "text": "A"])
+        let snapshot = try #require(store.selectedSnapshots.first)
+        #expect(snapshot.name == "A")
+        // A snapshot is not an edit, so no tile or preview renders again.
+        #expect(session.bridge.snapshot().renderRevisions[id.uuidString] == revision)
+        #expect(session.bridge.snapshot().enabledCommands?.contains("applySnapshot." + snapshot.id.uuidString) == true)
+        store.setExposure(1.5)
+        try await session.send("command", ["type": "snapshot", "action": "apply", "id": snapshot.id.uuidString])
+        #expect(store.selectedAsset?.adjustments == snapshot.adjustments)
+        let unknown = try await session.send("command", ["type": "snapshot", "action": "apply", "id": UUID().uuidString])
+        #expect(unknown?["ok"] as? Bool == false)
+        try await session.send("command", ["type": "snapshot", "action": "delete", "id": snapshot.id.uuidString])
+        #expect(store.selectedSnapshots.isEmpty)
+    }
+
+    @Test func comparisonPixelsLineUpWithTheDevelopedPicture() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        try await session.send("command", ["type": "convert"])
+        await store.awaitPreview()
+        store.setPreserveSprockets(false)
+        await store.awaitPreview(settlingEdit: true)
+        let snapshot = try #require(store.saveSnapshot(named: "A"))
+        func compare(_ reference: String, _ revision: Int, _ extra: [String: Any] = [:]) async throws -> [String: Any]? {
+            let rpc = UUID()
+            var params: [String: Any] = ["assetID": id.uuidString, "purpose": "compare", "revision": revision,
+                                         "maxDimension": 96, "original": false, "reference": reference]
+            params.merge(extra) { $1 }
+            try await session.send("preview", params, id: rpc)
+            func answer() -> [String: Any]? { session.messages.first { $0["id"] as? String == rpc.uuidString } }
+            for _ in 0..<500 where answer() == nil { try await Task.sleep(for: .milliseconds(10)) }
+            return answer()
+        }
+        for (index, reference) in ["original", "snapshot:" + snapshot.uuidString,
+                                   "preset:" + store.allDevelopmentPresets[0].id.uuidString].enumerated() {
+            #expect(try await compare(reference, index)?["ok"] as? Bool == true)
+            let asset = try #require(store.selectedAsset)
+            let render = try #require(store.comparisonRender(ComparisonReference(token: reference), for: asset))
+            let image = try await store.comparisonImage(render, maxDimension: 96)
+            let preview = try #require(store.previewImage)
+            // The aperture is rounded inwards when it is cut after the
+            // development and outwards when it frames the scan: one source
+            // pixel per edge, visible only because this scan has 96 of them.
+            #expect(abs(image.width - preview.width) <= 2 && abs(image.height - preview.height) <= 2,
+                    "\(reference) \(image.width)x\(image.height) for \(preview.width)x\(preview.height)")
+        }
+        // A revision that is one edit behind is still good: the other side did not change.
+        #expect(try await compare("original", 10, ["renderRevision": -1])?["ok"] as? Bool == true)
+        #expect(try await compare("original", 11, ["region": ["x": 0, "y": 0, "width": 0.5, "height": 0.5]])?["ok"] as? Bool == true)
+        // The developed side is the preview itself, also in parts.
+        #expect(try await compare("current", 14)?["ok"] as? Bool == true)
+        #expect(try await compare("current", 15, ["region": ["x": 0.5, "y": 0.5, "width": 0.5, "height": 0.5]])?["ok"] as? Bool == true)
+        #expect(try await compare("snapshot:" + UUID().uuidString, 12)?["ok"] as? Bool == false)
+        #expect(try await compare("nonsense", 13)?["ok"] as? Bool == false)
+    }
 }
