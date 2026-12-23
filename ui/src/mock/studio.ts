@@ -7,7 +7,7 @@ import type {
   FilmAdjustments,
   PixelRequest,
 } from '../bridge/generated/studio'
-import { archiveLimits, snapshotLimits, defaults, frame, full, ratios, stocks } from '../bridge/generated/spec'
+import { archiveLimits, contactGrid, snapshotLimits, defaults, frame, full, ratios, stocks } from '../bridge/generated/spec'
 import {
   makeLibrary,
   browse,
@@ -101,6 +101,8 @@ export function mock(q: URLSearchParams): Transport {
   let state: StudioState = browse(makeLibrary(q)),
     receive: Receive
   const rendering = new Set<string>()
+  let contactPhotos: string[] = []
+  let printing = 0
   let anchor = state.selectedAssetID,
     group: string | undefined,
     worker: Worker | undefined
@@ -277,6 +279,40 @@ export function mock(q: URLSearchParams): Transport {
       }
       case 'cancelExport':
         return patch({ exportDraftIDs: undefined })
+      case 'contactSheet': {
+        if (c.recipe) patch({ contactSheetRecipe: c.recipe })
+        const session = s.contactSheet
+        if (c.action === 'open') {
+          const photos = c.rollID
+            ? s.rolls.find((r) => r.id === c.rollID)!.assets.filter((x) => !x.trashedAt).map((x) => x.id)
+            : s.selectedAssetIDs.length > 1
+              ? s.filteredAssets.filter((x) => s.selectedAssetIDs.includes(x))
+              : s.filteredAssets
+          if (!photos.length || s.batch) return
+          contactPhotos = photos
+          const rolls = s.rolls.filter((r) => r.assets.some((x) => photos.includes(x.id)))
+          patch({
+            contactSheet: { count: photos.length, title: rolls.map((r) => r.name).join(' · '), revision: 0, files: [] },
+          })
+        } else if (c.action === 'close' || c.action === 'cancel') {
+          clearInterval(printing)
+          patch({ contactSheet: c.action === 'cancel' && session ? { ...session, printed: undefined } : undefined })
+        } else if (c.action === 'reveal') notice(t('mockPath', session?.files[0] ?? ''))
+        else if (session && session.printed === undefined) {
+          patch({ contactSheet: { ...session, printed: 0, files: [] } })
+          printing = window.setInterval(() => {
+            const now = state.contactSheet
+            if (!now) return clearInterval(printing)
+            const printed = (now.printed ?? 0) + 1
+            if (printed < now.count) return patch({ contactSheet: { ...now, printed } })
+            clearInterval(printing)
+            const name = t('contact.file', now.title) + '.' + { pdf: 'pdf', jpeg: 'jpg', tiff: 'tif' }[state.contactSheetRecipe.format]
+            patch({ contactSheet: { ...now, printed: undefined, files: ['D:/Exports/' + name] } })
+            notice(t('studio.contactSheetDone', name))
+          }, 40)
+        }
+        return
+      }
       case 'resetGeometry':
         edit(() => ({ straightenDegrees: 0, keystoneHorizontal: 0, keystoneVertical: 0 }), current)
         break
@@ -1037,6 +1073,17 @@ export function mock(q: URLSearchParams): Transport {
     return { ...a, isConverted: false, adjustments: { ...defaults, ...framing } }
   }
   type HealSpotResult = NonNullable<FilmAdjustments['healSpots']>[number]
+  function payload(asset: FilmAsset, r: FilmRoll) {
+    const source = r.assets.find((item) => item.id === asset.sourceAssetID) ?? asset
+    return {
+      asset,
+      index: scene(source.url.split('/').pop()!),
+      mono: [stocks[8], stocks[9], stocks[11]].includes(r.filmStock),
+      flat: r.flatFieldProfile?.isEnabled,
+      revision: r.flatFieldProfile?.isEnabled ? r.flatFieldProfile.renderRevision : undefined,
+      look: state.colorLooks.findIndex((l) => l.id === asset.adjustments.colorLookID),
+    }
+  }
   function render(request: PixelRequest, key: string) {
     if (request.reference?.startsWith('photo:'))
       request = { ...request, assetID: request.reference.slice(6), reference: 'current' }
@@ -1066,17 +1113,41 @@ export function mock(q: URLSearchParams): Transport {
         rendering.clear()
       }
     }
+    const recipe = request.contactSheet
+    if (recipe) {
+      const [columns, rows] = contactGrid[recipe.layout],
+        first = (request.page ?? 0) * columns * rows,
+        pages = Math.ceil(contactPhotos.length / (columns * rows))
+      const cells = contactPhotos.slice(first, first + columns * rows).map((key) => {
+        const r = state.rolls.find((r) => r.assets.some((a) => a.id === key))!,
+          a = r.assets.find((a) => a.id === key)!
+        return {
+          ...payload({ ...a, adjustments: { ...a.adjustments, preserveSprockets: !recipe.showsFilm } }, r),
+          texts: { number: String(r.assets.indexOf(a) + 1), stock: r.filmStock, date: '2026.05.01', filename: a.filename.replace(/\.[^.]+$/, '') },
+          missing: state.missingOriginals.includes(key),
+        }
+      })
+      const r = state.rolls.find((r) => r.assets.some((a) => a.id === contactPhotos[0]))!
+      worker.postMessage({
+        request, key, index: cells[0].index, asset: cells[0].asset,
+        contact: {
+          recipe, cells, title: state.contactSheet?.title ?? '',
+          details: [r.filmStock, r.filmCamera, r.filmLens, r.ratedISO && 'ISO ' + r.ratedISO].filter(Boolean).join('   ·   '),
+          page: pages > 1 ? (request.page ?? 0) + 1 + ' / ' + pages : '',
+        },
+      })
+      rendering.add(key)
+      return
+    }
     const r = state.rolls.find((r) => r.assets.some((a) => a.id === request.assetID))!,
       a = r.assets.find((a) => a.id === request.assetID)!
-    const source = r.assets.find((item) => item.id === a.sourceAssetID) ?? a
     const asset = compared(a, request.reference)
     if (!asset)
       return receive({ v: 1, kind: 'response', id: key, ok: false, error: { code: 'cancelled', message: 'reference' } })
     worker.postMessage({
       request,
       key,
-      asset,
-      index: scene(source.url.split('/').pop()!),
+      ...payload(asset, r),
       caption: request.frame && [
         request.frame.caption.includes('stock') && r.filmStock,
         [
@@ -1087,10 +1158,6 @@ export function mock(q: URLSearchParams): Transport {
           .filter(Boolean)
           .join('   ·   '),
       ],
-      mono: [stocks[8], stocks[9], stocks[11]].includes(r.filmStock),
-      flat: r.flatFieldProfile?.isEnabled,
-      revision: r.flatFieldProfile?.isEnabled ? r.flatFieldProfile.renderRevision : undefined,
-      look: state.colorLooks.findIndex((l) => l.id === asset.adjustments.colorLookID),
     })
     rendering.add(key)
   }

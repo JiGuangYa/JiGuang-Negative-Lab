@@ -1,6 +1,6 @@
 import { equalFrames } from '../bridge/helpers'
 import { t } from '../i18n'
-import { defaults, recipe, frame, stocks, standard } from '../bridge/generated/spec'
+import { contactSheet, defaults, recipe, frame, stocks, standard } from '../bridge/generated/spec'
 import type {
   StudioState,
   FilmRoll,
@@ -212,6 +212,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     canUndo: false,
     canRedo: false,
     exportRecipe: recipe,
+    contactSheetRecipe: contactSheet,
     exportDestinationFolder: 'D:/JNL Exports',
     exportJobs: [],
     queuePaused: q.has('paused'),

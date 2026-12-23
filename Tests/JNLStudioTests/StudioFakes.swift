@@ -54,6 +54,19 @@ actor TestEngine: StudioImageEngine {
     @TaskLocal static var stripAnalysis: (@MainActor @Sendable (FilmAsset) throws -> FilmStripSegmentation)?
     @TaskLocal static var omitFlatField = false
 
+    nonisolated var typesetter: (any TextRasterizer)? { nil }
+    nonisolated func raster(_ image: StudioImage) throws -> PrintRaster {
+        PrintRaster(width: image.width, height: image.height, color: RGBValue(red: 0.2, green: 0.4, blue: 0.6))
+    }
+    nonisolated func image(_ raster: PrintRaster) throws -> StudioImage {
+        StudioImage(width: raster.width, height: raster.height, storage: raster)
+    }
+    /// The frame header of a real file with this size, without a picture.
+    nonisolated func jpeg(_ raster: PrintRaster, quality: Double) throws -> Data {
+        let size = [UInt8(raster.height >> 8), UInt8(raster.height & 255), UInt8(raster.width >> 8), UInt8(raster.width & 255)]
+        return Data([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8] + size + [1, 1, 0x11, 0, 0xff, 0xda, 0, 2, 0xff, 0xd9])
+    }
+
     var tags: [URL: ImageMetadata] = [:]
     func record(_ value: ImageMetadata, for url: URL) { tags[url.standardizedFileURL] = value }
     func metadata(for url: URL) -> ImageMetadata {

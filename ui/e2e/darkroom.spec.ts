@@ -216,3 +216,44 @@ test('the export sheet previews a gallery margin and queues it', async ({ page }
   await page.keyboard.press('Control+Shift+e')
   await expect(feature(page, 'export.frame.shape')).toHaveValue('portrait')
 })
+
+test('a contact sheet follows its settings, prints and shows the file', async ({ page }) => {
+  await load(page)
+  await page.keyboard.press('Control+p')
+  const panel = feature(page, 'print.sheet'),
+    canvas = feature(page, 'print.preview').locator('canvas'),
+    size = () => canvas.evaluate((el: HTMLCanvasElement) => el.width / el.height),
+    corner = () =>
+      canvas.evaluate((el: HTMLCanvasElement) => [...el.getContext('2d')!.getImageData(2, 2, 1, 1).data].join())
+  await expect.poll(corner).toBe('15,15,16,255')
+  await expect.poll(size).toBeCloseTo(210 / 297, 2)
+  await feature(page, 'print.size').selectOption('eightByTen')
+  await expect.poll(size).toBeCloseTo(0.8, 2)
+  await feature(page, 'print.paper').getByRole('radio').last().click()
+  await expect.poll(corner).toBe('255,255,255,255')
+  // 24 photos on 120 film, twelve to a page.
+  const pages = feature(page, 'print.page')
+  await expect(pages).toContainText('1 / 1')
+  await feature(page, 'print.layout').selectOption('medium')
+  await expect(pages).toContainText('1 / 2')
+  await pages.getByRole('button').last().click()
+  await expect(pages).toContainText('2 / 2')
+  await feature(page, 'print.film').click()
+  await feature(page, 'contactText.filename').click()
+  await feature(page, 'print.format').selectOption('jpeg')
+  await feature(page, 'print.resolution').selectOption('600')
+  await click(page, 'print.save')
+  await expect(feature(page, 'print.layout')).toBeDisabled()
+  await click(page, 'print.cancel')
+  await expect(feature(page, 'print.save')).toBeVisible()
+  await click(page, 'print.save')
+  await expect(feature(page, 'print.reveal')).toBeVisible()
+  await expect(panel).toContainText('.jpg')
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  // The settings and a single roll from its menu.
+  await feature(page, 'library.roll').click({ button: 'right' })
+  await click(page, 'library.contact-sheet')
+  await expect(feature(page, 'print.layout')).toHaveValue('medium')
+  await expect(feature(page, 'print.format')).toHaveValue('jpeg')
+})

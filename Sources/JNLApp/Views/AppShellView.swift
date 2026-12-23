@@ -87,7 +87,7 @@ struct AppShellView: View {
         .sheet(item: $store.filmStripSplitDraft) { draft in
             FilmStripSplitView(draft: draft)
                 .environment(store)
-                .workspaceAlert(store, inSplitSheet: true)
+                .workspaceAlert(store, inSheet: true)
         }
         .sheet(isPresented: $store.isShowingExportSetup) {
             ExportSetupView()
@@ -97,12 +97,20 @@ struct AppShellView: View {
             ExportQueueView()
                 .environment(store)
         }
+        .sheet(isPresented: Binding(
+            get: { store.contactSheet != nil },
+            set: { if !$0 { store.endContactSheet() } }
+        )) {
+            PrintSheetView()
+                .environment(store)
+                .workspaceAlert(store, inSheet: true)
+        }
         .sheet(isPresented: $store.isShowingSelectivePaste) {
             SelectivePasteView()
                 .environment(store)
         }
         // jnl-feature: workspace.alert
-        .workspaceAlert(store, inSplitSheet: false)
+        .workspaceAlert(store, inSheet: false)
         // jnl-feature: shell.drop
         .dropDestination(for: URL.self, isEnabled: !store.isBatchRunning) { urls, _ in
             Task { await store.importURLs(urls) }
@@ -352,11 +360,11 @@ private struct LibraryKeyboardShortcuts: ViewModifier {
 private extension View {
     /// A window with an attached split sheet cannot present another sheet.
     /// Route file errors to the active presenter so they are immediately actionable.
-    func workspaceAlert(_ store: LibraryStore, inSplitSheet: Bool) -> some View {
+    func workspaceAlert(_ store: LibraryStore, inSheet: Bool) -> some View {
         alert(
             "JiGuang Negative Lab",
             isPresented: Binding(
-                get: { store.showingError != nil && (store.filmStripSplitDraft != nil) == inSplitSheet },
+                get: { store.showingError != nil && (store.filmStripSplitDraft != nil || store.contactSheet != nil) == inSheet },
                 set: { if !$0 { store.showingError = nil } }
             )
         ) {

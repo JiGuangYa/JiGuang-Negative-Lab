@@ -349,6 +349,26 @@ export interface RollArchiveCommand {
   rollNotes?: string
 }
 export type RollArchiveField = "filmCamera" | "filmLens" | "ratedISO" | "rollNotes"
+export interface ContactSheetCommand {
+  action: ContactSheetAction
+  rollID?: string
+  recipe?: ContactSheetRecipe
+}
+export type ContactSheetAction = "open" | "print" | "cancel" | "reveal" | "close"
+export interface ContactSheetRecipe {
+  layout: ContactSheetLayout
+  size: ContactSheetSize
+  paper: ContactSheetPaper
+  format: ContactSheetFormat
+  pixelsPerInch: number
+  showsFilm: boolean
+  annotations: ContactSheetAnnotation[]
+}
+export type ContactSheetLayout = "fiveBySeven" | "sixBySix" | "medium"
+export type ContactSheetSize = "a4" | "eightByTen"
+export type ContactSheetPaper = "black" | "white"
+export type ContactSheetFormat = "pdf" | "jpeg" | "tiff"
+export type ContactSheetAnnotation = "number" | "stock" | "date" | "filename"
 export interface Hello {
   version: string
   build: number
@@ -408,6 +428,8 @@ export interface StudioState {
   exportRecipe: ExportRecipe
   exportDestinationFolder: string
   exportJobs: JobSummary[]
+  contactSheet?: ContactSheetState
+  contactSheetRecipe: ContactSheetRecipe
   queuePaused: boolean
   batch?: BatchOperationState
   libraryFolderURL: string
@@ -729,6 +751,13 @@ export interface ExportMetadata {
   frameNumber?: number
 }
 export type ExportJobStatus = "queued" | "running" | "completed" | "failed" | "cancelled"
+export interface ContactSheetState {
+  count: number
+  title: string
+  revision: number
+  printed?: number
+  files: string[]
+}
 export interface BatchOperationState {
   kind?: BatchOperationKind
   total: number
@@ -752,6 +781,8 @@ export interface PixelRequest {
   draft?: boolean
   reference?: string
   frame?: ExportFrame
+  contactSheet?: ContactSheetRecipe
+  page?: number
 }
 export interface Cancel {
   id: string
@@ -857,3 +888,4 @@ export type StudioCommand =
   | ({ type: "rollArchive" } & RollArchiveCommand)
   | ({ type: "snapshot" } & CatalogCommand)
   | ({ type: "virtualCopy" })
+  | ({ type: "contactSheet" } & ContactSheetCommand)

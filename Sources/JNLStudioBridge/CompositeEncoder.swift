@@ -9,6 +9,10 @@ package struct CompositeEncoder: ScanEncoder {
     let jpeg: @Sendable (Int, Int, Data, Double) throws -> Data
     package init(jpeg: @escaping @Sendable (Int, Int, Data, Double) throws -> Data) { self.jpeg = jpeg }
 
+    package func jpeg(_ raster: PrintRaster, quality: Double) throws -> Data {
+        try jpeg(raster.width, raster.height, Data(raster.rgba), quality)
+    }
+
     package func encode(to file: URL, recipe: ExportRecipe, metadata: ExportMetadata?,
                         rows: (_ consume: (Int, RenderedPixels) throws -> Void) throws -> Void) throws -> Bool {
         let tags = recipe.resolvedEmbedsMetadata ? metadata : nil

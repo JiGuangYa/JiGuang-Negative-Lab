@@ -45,6 +45,16 @@ extension StudioBridge {
             if let id = try read(PrepareExportCommand.self).rollID { await s.exportRoll(id) }
             else { try run(.exportSelection) }
         case .cancelExport: s.cancelExportSetup()
+        case .contactSheet:
+            let c = try read(ContactSheetCommand.self)
+            if let recipe = c.recipe { s.contactSheetRecipe = recipe.normalized }
+            switch c.action {
+            case .open: try run(.contactSheet, c.rollID.map(StudioCommand.Source.roll) ?? .menu)
+            case .print: s.printContactSheetWithPanel()
+            case .cancel: s.cancelContactSheet()
+            case .reveal: s.revealContactSheet()
+            case .close: s.endContactSheet()
+            }
         case .select:
             let c = try read(SelectCommand.self)
             if c.mode == .all { try run(.selectAll) }

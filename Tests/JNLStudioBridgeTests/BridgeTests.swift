@@ -183,6 +183,39 @@ struct BridgeTests {
         #expect(sheet[0] == sheet[1] && sheet[0] > picture[0] && sheet[1] > picture[1])
     }
 
+    @Test func contactSheetsArePreviewedAndPrinted() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        try await session.send("command", ["type": "contactSheet", "action": "open"])
+        let sheet = try #require(session.bridge.snapshot().contactSheet)
+        #expect(sheet.count == 1 && sheet.printed == nil && sheet.files.isEmpty)
+        let recipe: [String: Any] = ["layout": "medium", "size": "a4", "paper": "white", "format": "tiff",
+                                     "pixelsPerInch": 300, "showsFilm": true, "annotations": ["number"]]
+        let rpc = UUID()
+        try await session.send("preview", ["assetID": id.uuidString, "purpose": "contactSheet", "revision": 1, "maxDimension": 594,
+                                           "original": false, "contactSheet": recipe, "page": 0], id: rpc)
+        for _ in 0..<400 where !session.messages.contains(where: { $0["id"] as? String == rpc.uuidString }) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(session.sizes["contactSheet"] == [420, 594])
+        let file = session.root.appendingPathComponent("roll.tif")
+        var asked = [String]()
+        session.platform.choosePanel = { panel in
+            asked.append(panel.webPicker.kind + " " + panel.webPicker.name)
+            return [file]
+        }
+        try await session.send("command", ["type": "contactSheet", "action": "print", "recipe": recipe])
+        for _ in 0..<2000 where session.bridge.store.contactSheet?.files.isEmpty != false {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(asked.first?.hasPrefix("saveSheet ") == true && asked.first?.hasSuffix(".tif") == true)
+        #expect(session.bridge.snapshot().contactSheet?.files == [file.path])
+        #expect(try Data(contentsOf: file).count > 2480 * 3508 * 3)
+        try await session.send("command", ["type": "contactSheet", "action": "close"])
+        #expect(session.bridge.snapshot().contactSheet == nil && session.bridge.snapshot().contactSheetRecipe.layout == .medium)
+    }
+
     @Test func noUpdaterDisablesChecks() async throws {
         let session = try Session()
         defer { session.cleanup() }

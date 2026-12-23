@@ -109,6 +109,14 @@ final class AppKitPlatformServices: StudioPlatformServices {
             panel.canCreateDirectories = true
             panel.nameFieldStringValue = filename
             return panel.runModal() == .OK ? panel.url.map { [$0] } ?? [] : []
+        case .contactSheet(let filename):
+            let panel = NSSavePanel()
+            panel.title = L10n.catalogueTitle("contact.saveTitle", fallback: "导出接触印样")
+            panel.prompt = L10n.catalogueTitle("contact.save", fallback: "导出")
+            panel.allowedContentTypes = [UTType(filenameExtension: (filename as NSString).pathExtension) ?? .data]
+            panel.canCreateDirectories = true
+            panel.nameFieldStringValue = filename
+            return panel.runModal() == .OK ? panel.url.map { [$0] } ?? [] : []
         case .importPhotos:
             let panel = NSOpenPanel()
             panel.title = "导入胶片翻拍文件"

@@ -15,6 +15,12 @@ package enum StudioOptions {
     package static let frameCaptions = FrameCaptionField.allCases
     package static let frameMargin = ExportFrame.marginRange
     package static let frameMarginStep = 0.01
+    package static let contactSheetLayouts = ContactSheetLayout.allCases
+    package static let contactSheetSizes = ContactSheetSize.allCases
+    package static let contactSheetPapers = ContactSheetPaper.allCases
+    package static let contactSheetFormats = ContactSheetFormat.allCases
+    package static let contactSheetAnnotations = ContactSheetAnnotation.allCases
+    package static let contactSheetResolutions = ContactSheetRecipe.resolutions
     package static let quality = 0.5...1
     package static let qualityStep = 0.01
     package static let sortOrders = AssetSortOrder.allCases
@@ -185,6 +191,49 @@ package extension FrameCaptionField {
         case .camera: "胶片机身"
         case .lens: "镜头"
         case .number: "帧号"
+        }
+    }
+}
+
+package extension ContactSheetLayout {
+    var title: String {
+        switch self {
+        case .fiveBySeven: "35mm · 5×7"
+        case .sixBySix: "35mm · 6×6"
+        case .medium: "120 · 3×4"
+        }
+    }
+}
+
+package extension ContactSheetSize {
+    var title: String {
+        switch self {
+        case .a4: "A4"
+        case .eightByTen: "8×10 英寸"
+        }
+    }
+}
+
+package extension ContactSheetPaper {
+    var title: String {
+        switch self {
+        case .black: "黑色相纸"
+        case .white: "白色相纸"
+        }
+    }
+}
+
+package extension ContactSheetFormat {
+    var title: String { rawValue.uppercased() }
+}
+
+package extension ContactSheetAnnotation {
+    var title: String {
+        switch self {
+        case .number: "帧号"
+        case .stock: "胶片型号"
+        case .date: "拍摄日期"
+        case .filename: "文件名"
         }
     }
 }

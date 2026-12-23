@@ -1,5 +1,5 @@
-import type { ExportFrame, FilmAsset, MonochromeSettings, PixelRequest } from '../bridge/generated/studio'
-import { frame } from '../bridge/generated/spec'
+import type { ContactSheetAnnotation, ContactSheetRecipe, ExportFrame, FilmAsset, MonochromeSettings, PixelRequest } from '../bridge/generated/studio'
+import { contactGrid, contactPage, frame } from '../bridge/generated/spec'
 type Work = {
   request: PixelRequest
   key: string
@@ -10,6 +10,13 @@ type Work = {
   look: number
   revision?: string
   caption?: (string | false | undefined)[]
+  contact?: {
+    recipe: ContactSheetRecipe
+    cells: (Omit<Work, 'request' | 'key'> & { texts: Record<ContactSheetAnnotation, string>; missing: boolean })[]
+    title: string
+    details: string
+    page: string
+  }
 }
 const pending = new Map<string, Work>()
 let running = false
@@ -31,9 +38,13 @@ async function drain() {
   }
   pending.delete(job.key)
   try {
-    await prepare(job.index)
-    const picture = render(job)
-    const { width, height, data } = job.request.frame ? framed(picture, job.request.frame, job.caption!) : picture
+    if (job.contact) await Promise.all(job.contact.cells.map((cell) => prepare(cell.index)))
+    else await prepare(job.index)
+    const { width, height, data } = job.contact
+      ? contactSheet(job, job.contact)
+      : job.request.frame
+        ? framed(render(job), job.request.frame, job.caption!)
+        : render(job)
     const { purpose, revision } = job.request
     const header = {
       v: 1,
@@ -333,6 +344,95 @@ function framed(image: ImageData, frame: ExportFrame, caption: (string | false |
     ctx.font = `${line.title ? 600 : 400} ${size}px 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif`
     ctx.fillStyle = dark ? (line.title ? '#e4e4e4' : '#929293') : line.title ? '#1e1e1e' : '#7a7a7a'
     ctx.fillText(line.text, width / 2, y + h + center - block / 2 + size * (0.7 + i * 1.62), width - 4 * size)
+  })
+  return ctx.getImageData(0, 0, canvas.width, canvas.height)
+}
+
+// The film and the page of JNLCore's ContactSheetGeometry, in millimetres.
+function contactSheet(job: Work, { recipe, cells, title, details, page }: NonNullable<Work['contact']>) {
+  const [w, h] = contactPage[recipe.size],
+    unit = job.request.maxDimension / h,
+    [columns, rows] = contactGrid[recipe.layout],
+    medium = recipe.layout === 'medium',
+    pitch = medium ? 60 : 38,
+    [fw, fh] = medium ? [56, 56] : [36, 24],
+    film = recipe.showsFilm,
+    has = (keys: ContactSheetAnnotation[]) => keys.some((k) => recipe.annotations.includes(k)),
+    caption = film ? 0 : (+has(['number', 'filename']) + +has(['stock', 'date'])) * 3.2 + 1,
+    strip = film ? (medium ? 61.5 : 35) : fh,
+    gap = film ? 1.5 : 1,
+    height = h - 35
+  const scale = Math.min(1, (w - 20) / (columns * pitch), (height - rows * caption - (rows - 1) * gap) / (rows * strip)),
+    rowHeight = strip * scale + caption,
+    rowGap = Math.min(8, (height - rows * rowHeight) / (rows - 1)),
+    left = 10 + (w - 20 - columns * pitch * scale) / 2
+  const canvas = new OffscreenCanvas(Math.round(w * unit), Math.round(h * unit)),
+    ctx = canvas.getContext('2d')!,
+    dark = recipe.paper === 'black',
+    paper = dark ? '#0f0f10' : '#fff',
+    ink = dark ? '#ededed' : '#1c1c1c',
+    soft = dark ? '#9e9e9e' : '#6b6b6b'
+  ctx.scale(unit, unit)
+  ctx.fillStyle = paper
+  ctx.fillRect(0, 0, w, h)
+  const text = (value: string, x: number, y: number, size: number, color: string, bold = false, right = false) => {
+    ctx.font = `${bold ? 600 : 400} ${size}px 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif`
+    ctx.textAlign = right ? 'right' : 'left'
+    ctx.fillStyle = color
+    ctx.fillText(value, x, y, pitch * columns * scale)
+  }
+  text(title, left, 13.6, 5, ink, true)
+  text(details, left, 18.8, 2.9, soft)
+  text(page, left + columns * pitch * scale, 13.6, 2.9, soft, false, true)
+  cells.forEach((cell, i) => {
+    const x = left + (i % columns) * pitch * scale,
+      y = 25 + Math.floor(i / columns) * (rowHeight + rowGap)
+    if (film) {
+      ctx.fillStyle = '#262320'
+      ctx.fillRect(x - 0.05, y, pitch * scale + 0.1, rowHeight)
+      ctx.fillStyle = paper
+      if (!medium && cell.asset.isConverted)
+        for (let k = 0; k < 8; k++)
+          for (const top of [2.01, 30.2]) {
+            ctx.beginPath()
+            ctx.roundRect(x + ((k + 0.5) * pitch * scale) / 8 - 0.99 * scale, y + top * scale, 1.98 * scale, 2.79 * scale, 0.5 * scale)
+            ctx.fill()
+          }
+    }
+    const edge = (medium ? 2.75 : 2.01) * scale,
+      whole = film && !cell.asset.isConverted,
+      bw = (whole ? pitch : fw) * scale,
+      bh = whole ? rowHeight - 2 * edge : fh * scale,
+      bx = x + (pitch * scale - bw) / 2,
+      by = film ? y + (rowHeight - bh) / 2 : y
+    if (cell.missing) {
+      ctx.fillStyle = dark || film ? '#ffffff17' : '#00000017'
+      ctx.fillRect(bx, by, bw, bh)
+    } else {
+      const image = render({ ...cell, key: job.key, request: { ...job.request, purpose: 'thumb', maxDimension: 240 } }),
+        source = new OffscreenCanvas(image.width, image.height),
+        fit = Math.min(bw / image.width, bh / image.height)
+      source.getContext('2d')!.putImageData(image, 0, 0)
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(source, bx + (bw - image.width * fit) / 2, by + (bh - image.height * fit) / 2, image.width * fit, image.height * fit)
+    }
+    const l = x + ((pitch - fw) / 2) * scale,
+      r = l + fw * scale,
+      line = (a: ContactSheetAnnotation, b: ContactSheetAnnotation, at: number, size: number, bold: boolean, colors: string[]) => {
+        const show = (k: ContactSheetAnnotation) => (recipe.annotations.includes(k) ? cell.texts[k] : '')
+        text(film && a === 'stock' ? show(a).toUpperCase() : show(a), l, at, size, colors[0], bold)
+        text(show(b), r, at, size, colors[1], false, true)
+      }
+    if (film) {
+      const amber = ['#eeb868', '#eeb868'],
+        rise = edge * 0.19
+      line('stock', 'date', y + edge - rise, edge * 0.88, true, amber)
+      line('number', 'filename', y + rowHeight - rise, edge * 0.88, true, amber)
+    } else {
+      const first = has(['number', 'filename']) ? 3.2 : 0
+      if (first) line('number', 'filename', by + bh + 2.9, 2.4, true, [ink, soft])
+      line('stock', 'date', by + bh + 2.9 + first, 2.2, false, [soft, soft])
+    }
   })
   return ctx.getImageData(0, 0, canvas.width, canvas.height)
 }

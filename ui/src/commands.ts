@@ -29,6 +29,7 @@ const features: Record<string, string> = {
   importPhotos: 'shell.import',
   exportSelection: 'export.setup',
   exportQueue: 'queue.show',
+  contactSheet: 'print.sheet',
   copy: 'edit.copy',
   paste: 'edit.paste',
   selectivePaste: 'edit.selective',
@@ -123,7 +124,7 @@ Object.assign(shortcuts, {
   'Ctrl+Backspace': shortcuts['Ctrl+Delete'],
 })
 export const menuGroups: Record<string, string[]> = {
-  file: ['shell.import', 'export.setup', 'queue.show', 'protection.recover', 'shell.settings'],
+  file: ['shell.import', 'export.setup', 'print.sheet', 'queue.show', 'protection.recover', 'shell.settings'],
   edit: [
     'edit.undo',
     'edit.redo',
@@ -289,6 +290,7 @@ export function can(name: string) {
     case 'version.create':
       return !!a && !trash && !busy
     case 'edit.batch':
+    case 'print.sheet':
       return !busy && !trash && state.filteredAssets.length > 0
     case 'contact.restore':
       return !!a && trash
@@ -372,6 +374,9 @@ export function rollAction(name: string, r: FilmRoll) {
       break
     case 'library.export':
       void command({ type: 'prepareExport', rollID: r.id })
+      break
+    case 'library.contact-sheet':
+      void command({ type: 'contactSheet', action: 'open', rollID: r.id })
       break
     case 'library.rename':
       studioPrompt(t(name), (v) => update('rename', v), undefined, r.name)
@@ -533,6 +538,8 @@ export function execute(name: string, keyboard = false) {
       return sheet('selective')
     case 'export.setup':
       return void command({ type: 'prepareExport' })
+    case 'print.sheet':
+      return void command({ type: 'contactSheet', action: 'open' })
     case 'queue.show':
       return sheet('queue')
     case 'preview.hud.rotate-left':

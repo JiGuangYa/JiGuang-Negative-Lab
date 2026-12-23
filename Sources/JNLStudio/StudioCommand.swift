@@ -7,6 +7,7 @@ package enum StudioCommand: Hashable, Sendable {
     case importPhotos
     case exportSelection
     case exportQueue
+    case contactSheet
     case recoverLibrary
     case copy
     case paste
@@ -102,6 +103,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .importPhotos: "importPhotos"
         case .exportSelection: "exportSelection"
         case .exportQueue: "exportQueue"
+        case .contactSheet: "contactSheet"
         case .recoverLibrary: "recoverLibrary"
         case .copy: "copy"
         case .paste: "paste"
@@ -222,7 +224,7 @@ package extension LibraryStore {
     /// Dynamic menus are expanded from the library's live catalogue.
     var commands: [StudioCommand] {
         var result: [StudioCommand] = [
-            .importPhotos, .exportSelection, .exportQueue, .recoverLibrary, .copy, .paste,
+            .importPhotos, .exportSelection, .exportQueue, .contactSheet, .recoverLibrary, .copy, .paste,
             .selectivePaste, .inspector, .filmstrip, .actualPixels, .previous, .next,
             .selectAll, .deselect, .favorite, .split, .virtualCopy, .reveal, .restore,
             .emptyTrash, .trash, .convert, .reset, .neutralBalance, .addMask,
@@ -284,6 +286,7 @@ package extension LibraryStore {
         case .importPhotos: "导入胶片…"
         case .exportSelection: selectedAssetCount > 1 ? "导出所选 \(selectedAssetCount) 张…" : "导出当前照片…"
         case .exportQueue: "显示导出队列"
+        case .contactSheet: L10n.catalogueTitle("command.contactSheet", fallback: "导出接触印样…")
         case .recoverLibrary: "恢复图库…"
         case .copy: "拷贝显影设置"
         case .paste: pasteTitle
@@ -400,6 +403,10 @@ package extension LibraryStore {
         case .importPhotos: !isBatchRunning
         case .exportSelection: canExportSelection && !isBatchRunning
         case .exportQueue: true
+        case .contactSheet:
+            if case .roll = source {
+                !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil } == true
+            } else { canMakeContactSheet }
         case .recoverLibrary: canRecoverLibrary
         case .copy: canCopyAdjustments
         case .paste: canPasteAdjustments
@@ -519,6 +526,7 @@ package extension LibraryStore {
         case .importPhotos: importWithPanel()
         case .exportSelection: exportSelection()
         case .exportQueue: isShowingExportQueue = true
+        case .contactSheet: if let roll { beginContactSheet(ofRoll: roll.id) } else { beginContactSheet() }
         case .recoverLibrary: presentLibraryRecovery()
         case .copy: copyAdjustments()
         case .paste: pasteAdjustments()

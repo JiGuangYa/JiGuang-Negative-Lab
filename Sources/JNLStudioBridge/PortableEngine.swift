@@ -31,6 +31,12 @@ package struct DecodedScan: Sendable {
 package protocol ScanExporter: Sendable {
     func export(_ request: RenderRequest, to file: URL, recipe: ExportRecipe,
                 metadata: ExportMetadata?, sourceURL: URL) throws -> Bool
+    /// A baseline picture; profile and resolution are added afterwards.
+    func jpeg(_ raster: PrintRaster, quality: Double) throws -> Data
+}
+
+package extension ScanExporter {
+    func jpeg(_ raster: PrintRaster, quality: Double) throws -> Data { throw RenderError.invalidSettings }
 }
 
 /// Portable row consumers share this implementation. A native streaming
@@ -206,6 +212,21 @@ package final class PortableEngine: StudioImageEngine {
                  _ reference: RollDensityReference? = nil, _ target: RenderTarget? = nil)
         async throws -> RenderRequest {
         try await cache.request(asset, flat, look, reference, target)
+    }
+
+    package var typesetter: (any TextRasterizer)? { text }
+
+    package func raster(_ image: StudioImage) throws -> PrintRaster {
+        guard let pixels = image.storage as? RenderedPixels else { throw ImagePipelineError.renderFailed }
+        return try pixels.raster()
+    }
+
+    package func image(_ raster: PrintRaster) throws -> StudioImage {
+        RenderedPixels(raster).studioImage
+    }
+
+    package func jpeg(_ raster: PrintRaster, quality: Double) throws -> Data {
+        try encoder.jpeg(raster, quality: quality)
     }
 
     /// The export sheet shows a small copy of the finished file.

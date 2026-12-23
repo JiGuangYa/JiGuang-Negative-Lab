@@ -26,6 +26,7 @@ package struct ShortcutSpec: Sendable {
         .init(.importPhotos, "i", [.command]),
         .init(.exportSelection, "e", [.command, .shift]),
         .init(.exportQueue, "j", [.command, .shift]),
+        .init(.contactSheet, "p", [.command]),
         .init(.copy, "c", [.command, .shift]),
         .init(.paste, "v", [.command, .shift]),
         .init(.selectivePaste, "v", [.command, .shift, .option]),
@@ -170,6 +171,7 @@ package extension ShortcutSpec {
         ("窗口", [
             ("⌘I", "导入胶片"),
             ("⇧⌘E / ⇧⌘J", "导出 / 导出队列"),
+            ("⌘P", L10n.catalogueTitle("help.contactSheet", fallback: "导出接触印样")),
             ("⌃⌘S / ⌥⌘I", "边栏 / 检查器"),
             ("⌥⌘F / ⇧⌘H", "胶片条 / 直方图"),
             ("⌘,", "设置")

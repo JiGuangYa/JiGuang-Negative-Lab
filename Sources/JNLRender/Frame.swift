@@ -59,6 +59,25 @@ extension RenderedPixels {
 }
 
 public extension RenderedPixels {
+    init(_ raster: PrintRaster) {
+        self.init(width: raster.width, height: raster.height, colorSpace: .sRGB, bitDepth: .eight, data: Data(raster.rgba))
+    }
+
+    /// An 8-bit preview in sRGB for a composed page. Transparent borders turn
+    /// black, as their colours are premultiplied.
+    func raster() throws -> PrintRaster {
+        guard bitDepth == .eight else { throw RenderError.invalidSettings }
+        let source = [UInt8](data), space = colorSpace, columns = width
+        let linear = (0...255).map { RGBColor.decode(Float($0) / 255, space: space) }
+        let pixels = space == .sRGB ? source : try [UInt8](Renderer.encode(width, height, .sRGB, .eight) { x, y in
+            let i = (y * columns + x) * 4
+            return RGBColor.linearSRGB(
+                RGB(linear[Int(source[i])], linear[Int(source[i + 1])], linear[Int(source[i + 2])]), from: space)
+        }.data)
+        guard let raster = PrintRaster(width: width, height: height, rgba: pixels) else { throw RenderError.invalidImage }
+        return raster
+    }
+
     /// This picture on its gallery sheet.
     func framed(_ frame: ExportFrame, lines: [FrameCaptionLine], text: (any TextRasterizer)?) throws -> RenderedPixels {
         try FrameArtwork(picture: width, height, frame: frame, lines: lines, text: text).around(self)

@@ -296,6 +296,18 @@ package final class LibraryStore {
     }
     package var isShowingExportSetup = false
     package var isShowingExportQueue = false
+    /// See `LibraryStore+ContactSheet.swift`.
+    package internal(set) var contactSheet: ContactSheetSession?
+    package var contactSheetRecipe: ContactSheetRecipe {
+        didSet {
+            guard oldValue != contactSheetRecipe else { return }
+            platform.defaults.set(try? JSONEncoder().encode(contactSheetRecipe), forKey: Self.contactSheetDefaultsKey)
+        }
+    }
+    @ObservationIgnored var contactPictures: [UUID: ContactPicture] = [:]
+    @ObservationIgnored var contactPreviewTask: Task<Void, Never>?
+    @ObservationIgnored var contactPreviewKey: Set<String>?
+    @ObservationIgnored var contactSheetTask: Task<Void, Never>?
     package var customDevelopmentPresets: [DevelopmentPreset] = []
     package var customFilmStripTemplates: [FilmStripTemplate] = []
     package var customColorLooks: [ColorLook] = []
@@ -486,6 +498,7 @@ package final class LibraryStore {
         storage = platform.storage
         healBrushRadius = Self.storedHealBrushRadius(platform.defaults)
         dustDetectionSensitivity = Self.storedDustSensitivity(platform.defaults)
+        contactSheetRecipe = Self.storedContactSheetRecipe(platform.defaults)
         libraryWriter = LibraryWriter(url: storage.library)
         let defaults = platform.defaults
         if let raw = defaults.string(forKey: Self.sortOrderDefaultsKey),
@@ -625,6 +638,7 @@ package final class LibraryStore {
     package var blocksUpdateRestart: Bool {
         isBatchRunning
             || pendingExportCount > 0
+            || contactSheet?.isPrinting == true
             || (isLibraryWriteProtected && hasUnsavedReadOnlyChanges)
     }
 

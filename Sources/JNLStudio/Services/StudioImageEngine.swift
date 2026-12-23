@@ -25,7 +25,17 @@ package protocol StudioSourceReader: Sendable {
     ) async throws
 }
 
-package protocol StudioImageEngine: StudioSourceReader {
+/// What a composed page needs from the platform. Layout and file formats are
+/// shared; only text, the picture payload and JPEG compression are not.
+package protocol StudioPrinter: Sendable {
+    var typesetter: (any TextRasterizer)? { get }
+    /// The pixels in sRGB.
+    func raster(_ image: StudioImage) throws -> PrintRaster
+    func image(_ raster: PrintRaster) throws -> StudioImage
+    func jpeg(_ raster: PrintRaster, quality: Double) throws -> Data
+}
+
+package protocol StudioImageEngine: StudioSourceReader, StudioPrinter {
     func thumbnail(
         for asset: FilmAsset,
         colorLook: ColorLook?,

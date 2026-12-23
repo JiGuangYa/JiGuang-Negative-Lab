@@ -40,6 +40,7 @@ export type Sheet =
   | 'settings'
   | 'help'
   | 'export'
+  | 'contact'
   | 'queue'
   | 'split'
   | 'selective'
@@ -147,6 +148,7 @@ export function receive(state: StudioState, delta?: StateDelta) {
       }
   }
   if (state.exportDraftIDs?.length && !prev.state.exportDraftIDs) patch.sheet = 'export'
+  if (state.contactSheet && !prev.state.contactSheet) patch.sheet = 'contact'
   if (prev.state.selectedAssetID !== state.selectedAssetID)
     Object.assign(patch, {
       compare: false,

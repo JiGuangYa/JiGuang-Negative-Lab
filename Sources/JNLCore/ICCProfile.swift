@@ -1,5 +1,4 @@
 import Foundation
-import JNLCore
 
 /// ICC v2.4 matrix/TRC display profiles. The PCS uses Bradford-adapted
 /// D50 colorants. Identical curves share one tag payload.
@@ -53,7 +52,11 @@ public enum ICCProfile {
         var curve = long(1) + word(563)
         if space != .adobeRGB1998 {
             curve = long(4096)
-            for i in 0..<4096 { curve += word(Int((RGBColor.decode(Float(i) / 4095) * 65535).rounded())) }
+            for i in 0..<4096 {
+                let x = Float(i) / 4095
+                let linear = x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4)
+                curve += word(Int((linear * 65535).rounded()))
+            }
         }
         add(["rTRC", "gTRC", "bTRC"], type: "curv", content: curve)
         var bytes = header + tags + payload

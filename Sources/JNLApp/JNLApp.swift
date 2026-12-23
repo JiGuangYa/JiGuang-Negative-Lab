@@ -159,6 +159,8 @@ private struct LibraryCommands: Commands {
         CommandGroup(after: .saveItem) {
             command(.exportSelection)
 
+            command(.contactSheet)
+
             command(.exportQueue)
 
             if store.canRecoverLibrary {

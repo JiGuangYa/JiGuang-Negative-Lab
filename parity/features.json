@@ -4057,5 +4057,185 @@
       "ui/e2e/darkroom.spec.ts",
       "Tests/JNLStudioTests/DarkroomStoreTests.swift"
     ]
+  },
+  {
+    "id": "print.sheet",
+    "area": "print",
+    "titleZh": "导出接触印样",
+    "titleEn": "Export contact sheet",
+    "mac": "Sources/JNLApp/Views/PrintSheetView.swift#PrintSheetView",
+    "windows": "ui/src/ContactSheet.tsx#ContactSheet",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLCoreTests/ContactSheetTests.swift",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift"
+    ]
+  },
+  {
+    "id": "print.preview",
+    "area": "print",
+    "titleZh": "印样预览",
+    "titleEn": "Contact sheet preview",
+    "mac": "Sources/JNLApp/Views/PrintSheetView.swift#PrintSheetPreview",
+    "windows": "ui/src/ContactSheet.tsx#Preview",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift"
+    ]
+  },
+  {
+    "id": "print.page",
+    "area": "print",
+    "titleZh": "翻看印样页",
+    "titleEn": "Contact sheet pages",
+    "mac": "Sources/JNLApp/Views/PrintSheetView.swift#pager",
+    "windows": "ui/src/ContactSheet.tsx#ContactSheet",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLCoreTests/ContactSheetTests.swift"
+    ]
+  },
+  {
+    "id": "print.layout",
+    "area": "print",
+    "titleZh": "印样版式",
+    "titleEn": "Contact sheet layout",
+    "mac": "Sources/JNLApp/Views/PrintSheetView.swift#PrintSheetView",
+    "windows": "ui/src/ContactSheet.tsx#ContactSheet",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLCoreTests/ContactSheetTests.swift"
+    ]
+  },
+  {
+    "id": "print.size",
+    "area": "print",
+    "titleZh": "印样相纸尺寸",
+    "titleEn": "Contact sheet paper size",
+    "mac": "Sources/JNLApp/Views/PrintSheetView.swift#PrintSheetView",
+    "windows": "ui/src/ContactSheet.tsx#ContactSheet",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLCoreTests/ContactSheetTests.swift"
+    ]
+  },
+  {
+    "id": "print.paper",
+    "area": "print",
+    "titleZh": "印样相纸底色",
+    "titleEn": "Contact sheet paper colour",
+    "mac": "Sources/JNLApp/Views/PrintSheetView.swift#PrintSheetView",
+    "windows": "ui/src/ContactSheet.tsx#ContactSheet",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLCoreTests/ContactSheetTests.swift"
+    ]
+  },
+  {
+    "id": "print.film",
+    "area": "print",
+    "titleZh": "印样胶片齿孔与边字",
+    "titleEn": "Contact sheet film edge",
+    "mac": "Sources/JNLApp/Views/PrintSheetView.swift#PrintSheetView",
+    "windows": "ui/src/ContactSheet.tsx#ContactSheet",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLCoreTests/ContactSheetTests.swift"
+    ]
+  },
+  {
+    "id": "print.texts",
+    "area": "print",
+    "titleZh": "印样标注",
+    "titleEn": "Contact sheet annotations",
+    "mac": "Sources/JNLApp/Views/PrintSheetView.swift#PrintSheetView",
+    "windows": "ui/src/ContactSheet.tsx#ContactSheet",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLCoreTests/ContactSheetTests.swift"
+    ]
+  },
+  {
+    "id": "print.format",
+    "area": "print",
+    "titleZh": "印样文件格式",
+    "titleEn": "Contact sheet file format",
+    "mac": "Sources/JNLApp/Views/PrintSheetView.swift#PrintSheetView",
+    "windows": "ui/src/ContactSheet.tsx#ContactSheet",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLCoreTests/ContactSheetTests.swift"
+    ]
+  },
+  {
+    "id": "print.resolution",
+    "area": "print",
+    "titleZh": "印样分辨率",
+    "titleEn": "Contact sheet resolution",
+    "mac": "Sources/JNLApp/Views/PrintSheetView.swift#PrintSheetView",
+    "windows": "ui/src/ContactSheet.tsx#ContactSheet",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLCoreTests/ContactSheetTests.swift"
+    ]
+  },
+  {
+    "id": "print.save",
+    "area": "print",
+    "titleZh": "导出印样文件",
+    "titleEn": "Save the contact sheet",
+    "mac": "Sources/JNLApp/Views/PrintSheetView.swift#PrintSheetView",
+    "windows": "ui/src/ContactSheet.tsx#ContactSheet",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift"
+    ]
+  },
+  {
+    "id": "print.progress",
+    "area": "print",
+    "titleZh": "印样进度",
+    "titleEn": "Contact sheet progress",
+    "mac": "Sources/JNLApp/Views/PrintSheetView.swift#PrintSheetView",
+    "windows": "ui/src/ContactSheet.tsx#ContactSheet",
+    "tests": [
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift"
+    ]
+  },
+  {
+    "id": "print.cancel",
+    "area": "print",
+    "titleZh": "取消冲印",
+    "titleEn": "Stop printing the contact sheet",
+    "mac": "Sources/JNLApp/Views/PrintSheetView.swift#PrintSheetView",
+    "windows": "ui/src/ContactSheet.tsx#ContactSheet",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift"
+    ]
+  },
+  {
+    "id": "print.reveal",
+    "area": "print",
+    "titleZh": "显示印样文件",
+    "titleEn": "Show the contact sheet file",
+    "mac": "Sources/JNLApp/Views/PrintSheetView.swift#PrintSheetView",
+    "windows": "ui/src/ContactSheet.tsx#ContactSheet",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "library.contact-sheet",
+    "area": "library",
+    "titleZh": "整卷接触印样",
+    "titleEn": "Contact sheet of a roll",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift"
+    ]
   }
 ]

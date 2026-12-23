@@ -1412,6 +1412,104 @@
         "rollNotes"
       ]
     },
+    "ContactSheetCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/ContactSheetAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "recipe": {
+          "$ref": "#/$defs/ContactSheetRecipe"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "ContactSheetAction": {
+      "enum": [
+        "open",
+        "print",
+        "cancel",
+        "reveal",
+        "close"
+      ]
+    },
+    "ContactSheetRecipe": {
+      "type": "object",
+      "properties": {
+        "layout": {
+          "$ref": "#/$defs/ContactSheetLayout"
+        },
+        "size": {
+          "$ref": "#/$defs/ContactSheetSize"
+        },
+        "paper": {
+          "$ref": "#/$defs/ContactSheetPaper"
+        },
+        "format": {
+          "$ref": "#/$defs/ContactSheetFormat"
+        },
+        "pixelsPerInch": {
+          "type": "integer"
+        },
+        "showsFilm": {
+          "type": "boolean"
+        },
+        "annotations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ContactSheetAnnotation"
+          }
+        }
+      },
+      "required": [
+        "layout",
+        "size",
+        "paper",
+        "format",
+        "pixelsPerInch",
+        "showsFilm",
+        "annotations"
+      ]
+    },
+    "ContactSheetLayout": {
+      "enum": [
+        "fiveBySeven",
+        "sixBySix",
+        "medium"
+      ]
+    },
+    "ContactSheetSize": {
+      "enum": [
+        "a4",
+        "eightByTen"
+      ]
+    },
+    "ContactSheetPaper": {
+      "enum": [
+        "black",
+        "white"
+      ]
+    },
+    "ContactSheetFormat": {
+      "enum": [
+        "pdf",
+        "jpeg",
+        "tiff"
+      ]
+    },
+    "ContactSheetAnnotation": {
+      "enum": [
+        "number",
+        "stock",
+        "date",
+        "filename"
+      ]
+    },
     "StudioCommand": {
       "oneOf": [
         {
@@ -2274,6 +2372,27 @@
           "required": [
             "type"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "contactSheet"
+            },
+            "action": {
+              "$ref": "#/$defs/ContactSheetAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "recipe": {
+              "$ref": "#/$defs/ContactSheetRecipe"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
         }
       ]
     },
@@ -2522,6 +2641,12 @@
             "$ref": "#/$defs/JobSummary"
           }
         },
+        "contactSheet": {
+          "$ref": "#/$defs/ContactSheetState"
+        },
+        "contactSheetRecipe": {
+          "$ref": "#/$defs/ContactSheetRecipe"
+        },
         "queuePaused": {
           "type": "boolean"
         },
@@ -2592,6 +2717,7 @@
         "exportRecipe",
         "exportDestinationFolder",
         "exportJobs",
+        "contactSheetRecipe",
         "queuePaused",
         "libraryFolderURL",
         "backupWarning",
@@ -3768,6 +3894,35 @@
         "cancelled"
       ]
     },
+    "ContactSheetState": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "printed": {
+          "type": "integer"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "count",
+        "title",
+        "revision",
+        "files"
+      ]
+    },
     "BatchOperationState": {
       "type": "object",
       "properties": {
@@ -3855,6 +4010,12 @@
         },
         "frame": {
           "$ref": "#/$defs/ExportFrame"
+        },
+        "contactSheet": {
+          "$ref": "#/$defs/ContactSheetRecipe"
+        },
+        "page": {
+          "type": "integer"
         }
       },
       "required": [

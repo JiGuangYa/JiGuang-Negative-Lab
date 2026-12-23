@@ -26,6 +26,37 @@ package enum WindowsImageEncoder {
         return try encode(request, to: url, recipe: recipe, metadata: metadata, version: version, kind: 2)
     }
 
+    /// A composed page, compressed through a private temporary file.
+    package static func jpeg(_ raster: PrintRaster, quality: Double) throws -> Data {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".jpg")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data().write(to: file, options: .withoutOverwriting)
+        let profile = ICCProfile.data(for: .sRGB)
+        var writer: OpaquePointer?
+        func check(_ status: Int32) throws {
+            if status < 0 { throw WindowsImageDecoderError.windowsImagingFailure(status) }
+        }
+        do {
+            defer { jnl_writer_close(writer) }
+            try check(file.path.withCString(encodedAs: UTF16.self) { path in
+                profile.withUnsafeBytes { bytes in
+                    jnl_writer_create(path, 0, UInt32(raster.width), UInt32(raster.height), 8, Float(quality),
+                                      bytes.bindMemory(to: UInt8.self).baseAddress, UInt32(bytes.count), &writer)
+                }
+            })
+            let rows = 64
+            try raster.rgba.withUnsafeBufferPointer { pixels in
+                for first in stride(from: 0, to: raster.height, by: rows) {
+                    try Task.checkCancellation()
+                    try check(jnl_writer_write(writer, pixels.baseAddress! + first * raster.width * 4,
+                                               UInt32(min(rows, raster.height - first))))
+                }
+            }
+            try check(jnl_writer_commit(writer))
+        }
+        return try Data(contentsOf: file)
+    }
+
     private static func encode(
         _ input: RenderRequest, to url: URL, recipe: ExportRecipe, metadata: ExportMetadata?,
         version: String?, kind: Int32, sourceURL: URL? = nil

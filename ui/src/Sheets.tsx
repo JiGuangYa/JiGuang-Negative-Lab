@@ -19,6 +19,7 @@ import { execute, allCommands, can, keyTitle, shortcuts, pick, reveal, activeJob
 import { date } from './Inspector'
 import { Split } from './Split'
 import { FrameSettings } from './ExportFrame'
+import { ContactSheet } from './ContactSheet'
 import { filename, appendToken } from './bridge/helpers'
 import type { ExportRecipe, Preferences } from './bridge/generated/studio'
 import s from './Sheets.module.css'
@@ -573,6 +574,8 @@ export function Sheets() {
   switch (name) {
     case 'export':
       return <Recipe />
+    case 'contact':
+      return <ContactSheet />
     case 'queue':
       return <Queue />
     case 'settings':

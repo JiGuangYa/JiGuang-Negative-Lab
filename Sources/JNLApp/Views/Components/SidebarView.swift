@@ -164,6 +164,8 @@ struct SidebarView: View {
             rollCommand(.convertRoll, roll)
             // jnl-feature: library.export
             rollCommand(.exportRoll, roll)
+            // jnl-feature: library.contact-sheet
+            rollCommand(.contactSheet, roll)
             Divider()
             // jnl-feature: library.rename
             rollCommand(.renameRoll, roll)

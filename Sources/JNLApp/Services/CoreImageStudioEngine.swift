@@ -1,5 +1,7 @@
 import JNLStudio
 import AppKit
+import ImageIO
+import UniformTypeIdentifiers
 import JNLCore
 
 private final class NativeRaster: Sendable {
@@ -27,6 +29,49 @@ extension StudioImage {
 /// (interactive preview, zoom and export) did before the store moved.
 struct CoreImageStudioEngine: StudioImageEngine {
     private let pipeline = ImagePipeline(text: CoreTextRasterizer())
+
+    var typesetter: (any TextRasterizer)? { CoreTextRasterizer() }
+
+    func raster(_ image: StudioImage) throws -> PrintRaster {
+        let picture = image.cgImage
+        let width = picture.width, height = picture.height
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = bytes.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(
+                data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+            ) else { return false }
+            context.draw(picture, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn, let raster = PrintRaster(width: width, height: height, rgba: bytes) else {
+            throw ImagePipelineError.renderFailed
+        }
+        return raster
+    }
+
+    func image(_ raster: PrintRaster) throws -> StudioImage { StudioImage(try cgImage(raster)) }
+
+    func jpeg(_ raster: PrintRaster, quality: Double) throws -> Data {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil)
+        else { throw ImagePipelineError.renderFailed }
+        CGImageDestinationAddImage(destination, try cgImage(raster),
+                                   [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { throw ImagePipelineError.renderFailed }
+        return data as Data
+    }
+
+    private func cgImage(_ raster: PrintRaster) throws -> CGImage {
+        guard let provider = CGDataProvider(data: Data(raster.rgba) as CFData),
+              let image = CGImage(
+                width: raster.width, height: raster.height, bitsPerComponent: 8, bitsPerPixel: 32,
+                bytesPerRow: raster.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue), provider: provider,
+                decode: nil, shouldInterpolate: true, intent: .defaultIntent
+              ) else { throw ImagePipelineError.renderFailed }
+        return image
+    }
 
     func metadata(for url: URL) async -> ImageMetadata {
         await pipeline.metadata(for: url)

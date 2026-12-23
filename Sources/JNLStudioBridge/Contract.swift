@@ -97,6 +97,9 @@ package struct PixelRequest: Codable, Sendable {
     package let reference: String?
     /// The finished picture on this gallery sheet, for the export settings.
     package let frame: ExportFrame?
+    /// A page of the contact sheet being prepared. The asset is ignored.
+    package let contactSheet: ContactSheetRecipe?
+    package let page: Int?
 }
 
 enum Appearance: String, Codable {
@@ -202,6 +205,14 @@ struct JobSummary: Codable {
     }
 }
 
+struct ContactSheetState: Codable {
+    let count: Int
+    let title: String
+    let revision: Int
+    let printed: Int?
+    let files: [String]
+}
+
 struct StudioState: Codable {
     let bridgeVersion: Int
     let revision: Int
@@ -243,6 +254,8 @@ struct StudioState: Codable {
     let exportRecipe: ExportRecipe
     let exportDestinationFolder: String
     let exportJobs: [JobSummary]
+    let contactSheet: ContactSheetState?
+    let contactSheetRecipe: ContactSheetRecipe
     let queuePaused: Bool
     let batch: BatchOperationState?
     let libraryFolderURL: URL
@@ -280,7 +293,7 @@ enum CommandName: String, Codable {
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
-    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy
+    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet
 }
 
 struct CommandHeader: Codable {
@@ -312,6 +325,16 @@ struct CropCommand: Codable {
 
 struct PrepareExportCommand: Codable {
     let rollID: UUID?
+}
+
+enum ContactSheetAction: String, Codable {
+    case open, print, cancel, reveal, close
+}
+
+struct ContactSheetCommand: Codable {
+    let action: ContactSheetAction
+    let rollID: UUID?
+    let recipe: ContactSheetRecipe?
 }
 
 struct SelectCommand: Codable {

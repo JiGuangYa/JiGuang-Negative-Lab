@@ -1,0 +1,305 @@
+import Foundation
+import JNLCore
+
+/// Photos on their way to a contact sheet. Never saved.
+package struct ContactSheetSession: Equatable, Sendable {
+    package let assetIDs: [UUID]
+    /// The roll, or the rolls, as the label on the sheet reads.
+    package let title: String
+    package let details: String
+    /// Counts pictures that became ready, so a preview knows when to redraw.
+    package fileprivate(set) var previewRevision = 0
+    /// Pictures developed for the file so far. nil unless it is being written.
+    package fileprivate(set) var printed: Int?
+    package fileprivate(set) var files: [URL] = []
+
+    package var isPrinting: Bool { printed != nil }
+    package var fraction: Double { Double(printed ?? 0) / Double(max(1, assetIDs.count)) }
+}
+
+struct ContactPicture {
+    let fingerprint: ThumbnailRenderFingerprint
+    let raster: PrintRaster?
+}
+
+package extension LibraryStore {
+    static let contactSheetDefaultsKey = "JNLContactSheet"
+
+    internal static func storedContactSheetRecipe(_ defaults: UserDefaults) -> ContactSheetRecipe {
+        defaults.data(forKey: contactSheetDefaultsKey)
+            .flatMap { try? JSONDecoder().decode(ContactSheetRecipe.self, from: $0).normalized } ?? ContactSheetRecipe()
+    }
+
+    var canMakeContactSheet: Bool {
+        selectedSection != .trash && !filteredAssets.isEmpty && !isBatchRunning
+    }
+
+    /// Several selected photos, otherwise everything the grid shows.
+    func beginContactSheet() {
+        guard canMakeContactSheet else { return }
+        beginContactSheet(selectedAssetCount > 1 ? selectedAssets : filteredAssets)
+    }
+
+    func beginContactSheet(ofRoll id: UUID) {
+        guard let roll = rolls.first(where: { $0.id == id }) else { return }
+        beginContactSheet(roll.assets.filter { $0.trashedAt == nil })
+    }
+
+    private func beginContactSheet(_ assets: [FilmAsset]) {
+        guard !assets.isEmpty, contactSheet?.isPrinting != true else { return }
+        finishSpatialEditing(silent: true)
+        contactPictures.removeAll()
+        let label = contactSheetLabel(for: assets)
+        contactSheet = ContactSheetSession(assetIDs: assets.map(\.id), title: label.title, details: label.details)
+    }
+
+    /// Closing the panel also gives up a sheet that is not finished.
+    func endContactSheet() {
+        contactSheetTask?.cancel()
+        contactPreviewTask?.cancel()
+        contactPreviewTask = nil
+        contactPreviewKey = nil
+        contactPictures.removeAll()
+        contactSheet = nil
+    }
+
+    func cancelContactSheet() { contactSheetTask?.cancel() }
+
+    func revealContactSheet() {
+        if let file = contactSheet?.files.first { platform.reveal(file) }
+    }
+
+    /// The film, the camera and the days it was exposed, as far as the whole
+    /// sheet has them in common.
+    private func contactSheetLabel(for assets: [FilmAsset]) -> (title: String, details: String) {
+        var seen = Set<UUID>()
+        let owners = assets.compactMap { location(of: $0.id).map { rolls[$0.roll] } }.filter { seen.insert($0.id).inserted }
+        func shared(_ value: (FilmRoll) -> String) -> String? {
+            let values = Set(owners.map { value($0).trimmingCharacters(in: .whitespacesAndNewlines) })
+            return values.count == 1 ? values.first.flatMap { $0.isEmpty ? nil : $0 } : nil
+        }
+        let names = owners.map(\.name)
+        let title = names.count > 3 ? names.prefix(3).joined(separator: " · ") + " …" : names.joined(separator: " · ")
+        let dates = assets.compactMap(\.capturedAt).sorted()
+        var days: String?
+        if let first = dates.first, let last = dates.last {
+            let start = Self.contactSheetDate(first), end = Self.contactSheetDate(last)
+            days = start == end ? start : start + " – " + end
+        }
+        let details = [
+            shared { $0.filmStock }, shared { $0.filmCamera ?? "" }, shared { $0.filmLens ?? "" },
+            shared { $0.ratedISO.map { "ISO \($0)" } ?? "" }, days
+        ]
+        return (title, details.compactMap { $0 }.joined(separator: "   ·   "))
+    }
+
+    private static func contactSheetDate(_ date: Date) -> String {
+        let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
+        func two(_ value: Int?) -> String { (value ?? 0) < 10 ? "0\(value ?? 0)" : "\(value ?? 0)" }
+        return "\(parts.year ?? 0).\(two(parts.month)).\(two(parts.day))"
+    }
+
+    // MARK: Pictures
+
+    /// On drawn film every picture is shown without its own edges, so the
+    /// strips line up. Otherwise photos look as they do in the library.
+    private func contactRender(_ asset: FilmAsset, _ recipe: ContactSheetRecipe) -> ComparisonRender? {
+        var variant = asset
+        if recipe.showsFilm, asset.isConverted { variant.adjustments.preserveSprockets = false }
+        return comparisonRender(nil, for: variant)
+    }
+
+    private func contactFrame(_ asset: FilmAsset, picture: PrintRaster?) -> ContactSheetFrame {
+        let stock = location(of: asset.id).map { rolls[$0.roll].filmStock } ?? ""
+        var texts: [ContactSheetAnnotation: String] = [.filename: asset.filenameStem, .stock: stock]
+        texts[.number] = frameNumber(of: asset).map(String.init)
+        texts[.date] = asset.capturedAt.map(Self.contactSheetDate)
+        return ContactSheetFrame(picture: picture, includesFilmEdge: !asset.isConverted, texts: texts)
+    }
+
+    private func contactPicture(_ render: ComparisonRender, maxDimension: CGFloat) async throws -> PrintRaster {
+        let asset = render.asset
+        let image = try await exportPipeline.thumbnail(
+            for: asset, colorLook: colorLook(for: asset), flatFieldProfile: flatFieldProfile(for: asset),
+            rollDensityReference: renderedRollDensityReference(for: asset), maxDimension: maxDimension
+        )
+        let engine = exportPipeline
+        return try await Task.detached(priority: .userInitiated) { try engine.raster(image) }.value
+    }
+
+    private func contactHeader(_ session: ContactSheetSession, page: Int, of pages: Int) -> ContactSheetHeader {
+        ContactSheetHeader(title: session.title, details: session.details, page: pages > 1 ? "\(page + 1) / \(pages)" : "")
+    }
+
+    // MARK: Preview
+
+    /// The page with every picture developed so far. The missing ones follow
+    /// in the background and raise the session's preview revision.
+    func contactSheetPreview(_ recipe: ContactSheetRecipe, page: Int, maxDimension: Int) async throws -> StudioImage {
+        guard let session = contactSheet else { throw CancellationError() }
+        let recipe = recipe.normalized
+        let pages = recipe.pageCount(for: session.assetIDs.count)
+        let page = min(max(0, page), pages - 1)
+        let assets = recipe.frames(onPage: page, of: session.assetIDs.count).compactMap { asset(withID: session.assetIDs[$0]) }
+        let frames = assets.map { contactFrame($0, picture: contactPictures[$0.id]?.raster) }
+        loadContactPictures(assets, recipe)
+        let header = contactHeader(session, page: page, of: pages)
+        let unit = Double(min(2400, max(200, maxDimension))) / max(recipe.size.width, recipe.size.height)
+        let engine = pipeline
+        return try await Task.detached(priority: .userInitiated) {
+            try engine.image(ContactSheet.page(recipe, frames: frames, header: header, pixelsPerMillimetre: unit,
+                                               text: engine.typesetter))
+        }.value
+    }
+
+    private func loadContactPictures(_ assets: [FilmAsset], _ recipe: ContactSheetRecipe) {
+        let wanted = assets.compactMap { asset in contactRender(asset, recipe).map { (asset.id, $0) } }
+            .filter { contactPictures[$0.0]?.fingerprint != $0.1.fingerprint }
+        let key = wanted.map { "\($0.0)\(recipe.showsFilm)" }
+        // The same pictures are on their way already.
+        if contactPreviewTask != nil, let current = contactPreviewKey, Set(key).isSubset(of: current) { return }
+        contactPreviewTask?.cancel()
+        contactPreviewTask = nil
+        guard !wanted.isEmpty else { return }
+        contactPreviewKey = Set(key)
+        contactPreviewTask = Task { [weak self] in
+            var last = ContinuousClock.now
+            for (index, item) in wanted.enumerated() {
+                guard let self, !Task.isCancelled else { return }
+                let raster = isSourceMissing(item.1.asset) ? nil : try? await contactPicture(item.1, maxDimension: 360)
+                guard !Task.isCancelled, contactSheet != nil else { return }
+                contactPictures[item.0] = ContactPicture(fingerprint: item.1.fingerprint, raster: raster)
+                // Redraw a few times a second at most, and always at the end.
+                if index == wanted.count - 1 || ContinuousClock.now - last > .milliseconds(250) {
+                    last = .now
+                    if index == wanted.count - 1 { contactPreviewTask = nil }
+                    contactSheet?.previewRevision += 1
+                }
+            }
+        }
+    }
+
+    // MARK: File
+
+    func printContactSheetWithPanel() {
+        guard let session = contactSheet, !session.isPrinting else { return }
+        let recipe = contactSheetRecipe.normalized
+        let name = L10n.catalogueTitle("contact.file", fallback: "%@ 接触印样")
+            .replacingOccurrences(of: "%@", with: ExportFilenameTemplate.sanitizedComponent(session.title))
+        guard let url = platform.choose(.contactSheet(name + "." + recipe.format.fileExtension)).first else { return }
+        printContactSheet(to: url)
+    }
+
+    @discardableResult
+    func printContactSheet(to url: URL) -> Task<Void, Never>? {
+        guard let session = contactSheet, !session.isPrinting else { return nil }
+        let url = Self.withExtension(contactSheetRecipe.format.fileExtension, url)
+        contactPreviewTask?.cancel()
+        contactPreviewTask = nil
+        contactSheet?.printed = 0
+        contactSheet?.files = []
+        let recipe = contactSheetRecipe.normalized
+        let task = Task { [weak self] in
+            guard let self else { return }
+            var written = [URL]()
+            do {
+                try await writeContactSheet(session, recipe, to: url, written: &written)
+                contactSheet?.printed = nil
+                contactSheet?.files = written
+                statusNotice = StudioMessage("studio.contactSheetDone", "接触印样已保存：%@",
+                                             written.first?.lastPathComponent ?? url.lastPathComponent)
+                platform.requestAttentionIfInactive()
+            } catch {
+                for file in written { try? FileManager.default.removeItem(at: file) }
+                contactSheet?.printed = nil
+                if error is CancellationError || Task.isCancelled {
+                    statusNotice = StudioMessage("studio.contactSheetCancelled", "已取消接触印样")
+                } else {
+                    alert = StudioMessage("studio.contactSheetFailed", "接触印样没有保存：") + .failure(error)
+                }
+            }
+            contactSheetTask = nil
+        }
+        contactSheetTask = task
+        return task
+    }
+
+    private func writeContactSheet(_ session: ContactSheetSession, _ recipe: ContactSheetRecipe, to url: URL,
+                                   written: inout [URL]) async throws {
+        let count = session.assetIDs.count
+        let pages = recipe.pageCount(for: count)
+        let geometry = ContactSheetGeometry(recipe)
+        let unit = Double(recipe.pixelsPerInch) / 25.4
+        let resolution = recipe.pixelsPerInch
+        let engine = exportPipeline
+        let destinations = recipe.format == .pdf ? [url] : Self.pageFiles(url, pages: pages)
+        var document = [Data]()
+        var printed = 0
+        for page in 0..<pages {
+            var frames = [ContactSheetFrame]()
+            for (place, index) in recipe.frames(onPage: page, of: count).enumerated() {
+                try Task.checkCancellation()
+                guard let asset = asset(withID: session.assetIDs[index]) else { throw CancellationError() }
+                var picture: PrintRaster?
+                if !isSourceMissing(asset), let render = contactRender(asset, recipe) {
+                    let size = await comparisonPixelSize(render)
+                    let box = geometry.picture(place, includesFilmEdge: !asset.isConverted).scaled(by: unit)
+                        .fitting(Double(size.width), Double(size.height))
+                    picture = try await contactPicture(render, maxDimension: CGFloat(max(box.width, box.height).rounded(.up)))
+                }
+                frames.append(contactFrame(asset, picture: picture))
+                printed += 1
+                contactSheet?.printed = printed
+            }
+            try Task.checkCancellation()
+            let header = contactHeader(session, page: page, of: pages)
+            let content = frames
+            let data = try await Task.detached(priority: .userInitiated) {
+                let raster = ContactSheet.page(recipe, frames: content, header: header, pixelsPerMillimetre: unit,
+                                               text: engine.typesetter)
+                if recipe.format == .tiff { return try PrintFile.tiff(raster, pixelsPerInch: resolution) }
+                return try PrintFile.jpeg(engine.jpeg(raster, quality: 0.94), pixelsPerInch: resolution)
+            }.value
+            try Task.checkCancellation()
+            if recipe.format == .pdf { document.append(data) } else {
+                try data.write(to: destinations[page], options: .atomic)
+                written.append(destinations[page])
+            }
+        }
+        if recipe.format == .pdf {
+            try PrintFile.pdf(document, pixelsPerInch: resolution, title: session.title).write(to: url, options: .atomic)
+            written.append(url)
+        }
+    }
+
+    /// A name typed without its extension was not checked by the panel, so the
+    /// completed one must not replace a file.
+    private static func withExtension(_ pathExtension: String, _ url: URL) -> URL {
+        guard url.pathExtension.lowercased() != pathExtension else { return url }
+        var candidate = url.appendingPathExtension(pathExtension)
+        var number = 2
+        while FileManager.default.fileExists(atPath: candidate.path) {
+            candidate = url.deletingLastPathComponent().appendingPathComponent("\(url.lastPathComponent) \(number)")
+                .appendingPathExtension(pathExtension)
+            number += 1
+        }
+        return candidate
+    }
+
+    /// The panel confirmed replacing the one name it showed. Numbered pages
+    /// never replace anything.
+    internal static func pageFiles(_ url: URL, pages: Int) -> [URL] {
+        guard pages > 1 else { return [url] }
+        let folder = url.deletingLastPathComponent()
+        let stem = url.deletingPathExtension().lastPathComponent
+        var attempt = 1
+        while true {
+            let base = attempt == 1 ? stem : "\(stem) \(attempt)"
+            let files = (1...pages).map {
+                folder.appendingPathComponent("\(base)-\($0)").appendingPathExtension(url.pathExtension)
+            }
+            if !files.contains(where: { FileManager.default.fileExists(atPath: $0.path) }) { return files }
+            attempt += 1
+        }
+    }
+}

@@ -394,3 +394,77 @@ struct DarkroomStoreTests {
         #expect(library.asset.filename.filter { $0 == "-" }.count == 1)
     }
 }
+
+@MainActor
+@Suite("Contact sheets")
+struct ContactSheetStoreTests {
+    @Test func printsTheRollWithItsLabelAndKeepsOtherFiles() async throws {
+        let library = try await DarkroomLibrary((1...37).map { "F\($0).png" }) { assets in
+            for index in assets.indices {
+                assets[index].capturedAt = Date(timeIntervalSince1970: 1_777_600_000 + Double(index) * 7200)
+            }
+        }
+        defer { library.close() }
+        let store = library.store
+        #expect(store.canPerform(.contactSheet))
+        #expect(store.perform(.contactSheet))
+        let session = try #require(store.contactSheet)
+        #expect(session.assetIDs.count == 37 && session.title == "测试" && session.details.contains(" – "))
+
+        // The preview fills in as pictures are developed in the background.
+        let first = try await store.contactSheetPreview(ContactSheetRecipe(), page: 0, maxDimension: 297)
+        #expect(first.width == 210 && first.height == 297)
+        for _ in 0..<400 where store.contactSheet?.previewRevision == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(store.contactSheet?.previewRevision ?? 0 > 0)
+
+        // Cancelling the panel changes nothing.
+        store.printContactSheetWithPanel()
+        #expect(store.contactSheet?.isPrinting == false)
+
+        let folder = library.root.appendingPathComponent("prints")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let pdf = folder.appendingPathComponent("roll.pdf")
+        await store.printContactSheet(to: pdf)?.value
+        #expect(store.contactSheet?.files == [pdf] && store.contactSheet?.printed == nil)
+        #expect(String(decoding: try Data(contentsOf: pdf), as: UTF8.self).contains("/Count 2"))
+
+        // Two pages become two files, next to one that already has the name.
+        let taken = folder.appendingPathComponent("roll-2.jpg")
+        try Data("mine".utf8).write(to: taken)
+        store.contactSheetRecipe.format = .jpeg
+        await store.printContactSheet(to: folder.appendingPathComponent("roll.jpg"))?.value
+        #expect(store.contactSheet?.files.map(\.lastPathComponent) == ["roll 2-1.jpg", "roll 2-2.jpg"])
+        #expect(try Data(contentsOf: taken) == Data("mine".utf8))
+
+        // A cancelled sheet leaves nothing behind.
+        let before = try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+        store.contactSheetRecipe.format = .tiff
+        let task = store.printContactSheet(to: folder.appendingPathComponent("half.tif"))
+        store.cancelContactSheet()
+        await task?.value
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() == before)
+        #expect(store.contactSheet?.isPrinting == false && store.contactSheet?.files.isEmpty == true)
+
+        store.endContactSheet()
+        #expect(store.contactSheet == nil)
+        // The last settings return with the next launch.
+        let other = LibraryStore(platform: library.platform, makeEngine: { library.engine })
+        #expect(other.contactSheetRecipe.format == .tiff)
+    }
+
+    @Test func severalSelectedPhotosReplaceTheWholeRoll() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png", "C.png"])
+        defer { library.close() }
+        let store = library.store
+        let ids = store.filteredAssets.map(\.id)
+        await store.selectAsset(ids[2])
+        store.selectedAssetIDs = [ids[2], ids[0]]
+        store.perform(.contactSheet)
+        #expect(store.contactSheet?.assetIDs == [ids[0], ids[2]])
+        store.endContactSheet()
+        let roll = try #require(store.rolls.first)
+        #expect(store.canPerform(.contactSheet, source: .roll(roll.id)))
+        store.perform(.contactSheet, source: .roll(roll.id))
+        #expect(store.contactSheet?.assetIDs == ids)
+    }
+}

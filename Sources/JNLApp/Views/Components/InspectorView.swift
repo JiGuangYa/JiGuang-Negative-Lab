@@ -2246,7 +2246,7 @@ struct InspectorView: View {
 
     private func choice<Value: Hashable & Identifiable>(
         _ id: AdjustmentControlSpec.ID, _ options: [Value], _ value: Value, detail: String,
-        title: KeyPath<Value, String>, set: @escaping (Value) -> Void
+        title: KeyPath<Value, String>, set: @escaping @MainActor (Value) -> Void
     ) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             let spec = store.control(id)
@@ -2261,7 +2261,7 @@ struct InspectorView: View {
                     .minimumScaleFactor(0.85)
             }
             .font(.system(size: 12))
-            Picker(spec.title, selection: Binding(get: { value }, set: set)) {
+            Picker(spec.title, selection: Binding(get: { value }, set: { set($0) })) {
                 ForEach(options) { Text($0[keyPath: title]).tag($0) }
             }
             .pickerStyle(.segmented)
