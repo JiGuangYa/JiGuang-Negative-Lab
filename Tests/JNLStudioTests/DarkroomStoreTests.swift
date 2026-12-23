@@ -821,6 +821,26 @@ struct LightboxStoreTests {
         #expect(LibraryStore.storedLightboxSettings(library.platform.defaults).interval == 5)
     }
 
+    /// A slow render ends after the key was pressed. Its report must not
+    /// replace the answer to the key.
+    @Test func theAnswerToAnActionOutlivesTheRenderBehindIt() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png"])
+        defer { library.close() }
+        let store = library.store, report = store.statusNotice
+        store.setExposure(1)
+        #expect(store.perform(.copy))
+        let answer = store.statusNotice
+        #expect(answer != report)
+        await store.awaitPreview()
+        #expect(store.statusNotice == answer)
+        // The next photo speaks for itself, and work in progress ends.
+        store.perform(.next)
+        try await waitUntil { store.statusNotice == report }
+        store.perform(.compare)
+        #expect(store.statusNotice.text.hasSuffix("…"))
+        try await waitUntil { !store.statusNotice.text.hasSuffix("…") }
+    }
+
     @Test func aFrameSaysWhatItWasTakenWith() async throws {
         let library = try await DarkroomLibrary()
         defer { library.close() }

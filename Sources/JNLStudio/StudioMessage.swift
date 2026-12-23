@@ -43,6 +43,11 @@ package struct StudioMessage: Equatable, Sendable {
 
     package static let empty = StudioMessage(text: "", parts: [])
 
+    /// Says what is going on, not what has been done.
+    var isTransient: Bool {
+        text.hasSuffix("…") || parts.first.map { ["studio.ready", "studio.preparing", "studio.previewLoading"].contains($0.key) } == true
+    }
+
     static func literal(_ value: String) -> StudioMessage {
         StudioMessage("studio.literal", "%@", value)
     }

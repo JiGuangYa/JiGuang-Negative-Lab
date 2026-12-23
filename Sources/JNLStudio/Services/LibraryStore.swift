@@ -263,7 +263,16 @@ package final class LibraryStore {
     @ObservationIgnored var dustDetectionGeneration = 0
     @ObservationIgnored var healSourceTasks: [UUID: Task<Void, Never>] = [:]
     package var isRendering = false
-    package var statusNotice = StudioMessage("studio.ready", "准备就绪")
+    package var statusNotice = StudioMessage("studio.ready", "准备就绪") {
+        didSet {
+            noticeTime = .now
+            noticeAssetID = selectedAssetID
+        }
+    }
+    @ObservationIgnored private var noticeTime = ContinuousClock.now
+    @ObservationIgnored private var noticeAssetID: UUID?
+    /// What the last finished render said by itself.
+    @ObservationIgnored private var renderNotice: StudioMessage?
     package var alert: StudioMessage?
     package var statusMessage: String {
         get { statusNotice.text }
@@ -1853,9 +1862,9 @@ package final class LibraryStore {
                         || spatialEditingMode == .densityMaximum {
                 isDensityReferencePreviewReady = true
             }
-            statusNotice = isShowingOriginal
+            reportRender(isShowingOriginal
                 ? StudioMessage("studio.comparing", "正在对比未调整原片")
-                : (asset.isConverted ? analysisStatusMessage : StudioMessage("studio.original", "显示原始负片"))
+                : (asset.isConverted ? analysisStatusMessage : StudioMessage("studio.original", "显示原始负片")))
         } catch {
             if refreshingDetail || error is CancellationError { return }
             guard generation == previewGeneration, asset.id == selectedAssetID else { return }
@@ -1864,6 +1873,15 @@ package final class LibraryStore {
             previewImage = nil
             previewAssetID = nil
         }
+    }
+
+    /// A render that ends just after an action must not take away its answer
+    /// before it can be read.
+    private func reportRender(_ message: StudioMessage) {
+        let isAnswer = statusNotice != renderNotice && !statusNotice.isTransient && noticeAssetID == selectedAssetID
+        guard !isAnswer || noticeTime.duration(to: .now) > .seconds(3) else { return }
+        renderNotice = message
+        statusNotice = message
     }
 
     package func previewIsCurrent(for asset: FilmAsset) -> Bool {
