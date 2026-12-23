@@ -1823,3 +1823,6 @@
 "windows.studio.tetherReceivedCount" = "已收到 %@ 张";
 "studio.tetherRollGone" = "接收照片的胶卷已被移除，联机翻拍已结束。照片仍在监视的文件夹里。";
 "windows.studio.tetherRollGone" = "接收照片的胶卷已被移除，联机翻拍已结束。照片仍在监视的文件夹里。";
+"windows.level.title" = "自动扶正";
+"windows.level.none" = "全不选";
+"windows.level.applyCount" = "扶正 %@ 张";

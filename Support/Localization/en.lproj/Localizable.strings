@@ -1823,3 +1823,6 @@
 "windows.studio.tetherReceivedCount" = "%@ received";
 "studio.tetherRollGone" = "The roll receiving the photos was removed, so tethered capture ended. The photos are still in the watched folder.";
 "windows.studio.tetherRollGone" = "The roll receiving the photos was removed, so tethered capture ended. The photos are still in the watched folder.";
+"windows.level.title" = "Auto-straighten";
+"windows.level.none" = "Select none";
+"windows.level.applyCount" = "Straighten %@";
