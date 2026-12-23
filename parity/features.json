@@ -3897,5 +3897,92 @@
       "ui/e2e/darkroom.spec.ts",
       "Tests/JNLStudioTests/DarkroomStoreTests.swift"
     ]
+  },
+  {
+    "id": "inspector.color.mono",
+    "area": "inspector.color",
+    "titleZh": "转为黑白",
+    "titleEn": "Convert to black and white",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#monochromeSection",
+    "windows": "ui/src/Inspector.tsx#Monochrome",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "Tests/JNLCoreTests/MonochromeTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.color.filter",
+    "area": "inspector.color",
+    "titleZh": "镜头滤镜",
+    "titleEn": "Lens filter",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#monochromeSection",
+    "windows": "ui/src/Inspector.tsx#Monochrome",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "Tests/JNLCoreTests/MonochromeTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.color.filter-strength",
+    "area": "inspector.color",
+    "titleZh": "滤镜强度",
+    "titleEn": "Filter strength",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#monochromeSection",
+    "windows": "ui/src/Inspector.tsx#Monochrome",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.color.toning",
+    "area": "inspector.color",
+    "titleZh": "暗房调色",
+    "titleEn": "Darkroom toning",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#monochromeSection",
+    "windows": "ui/src/Inspector.tsx#Monochrome",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "Tests/JNLCoreTests/MonochromeTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.color.toning-strength",
+    "area": "inspector.color",
+    "titleZh": "调色强度",
+    "titleEn": "Toning strength",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#monochromeSection",
+    "windows": "ui/src/Inspector.tsx#Monochrome",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.color.paper",
+    "area": "inspector.color",
+    "titleZh": "纸基色温",
+    "titleEn": "Paper warmth",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#monochromeSection",
+    "windows": "ui/src/Inspector.tsx#Monochrome",
+    "tests": [
+      "ui/e2e/darkroom.spec.ts",
+      "Tests/JNLCoreTests/MonochromeTests.swift"
+    ]
+  },
+  {
+    "id": "paste.mono",
+    "area": "paste",
+    "titleZh": "黑白与暗房调色",
+    "titleEn": "Black and white",
+    "mac": "Sources/JNLApp/Views/SelectivePasteView.swift#SelectivePasteView",
+    "windows": "ui/src/Sheets.tsx#Paste",
+    "tests": [
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift"
+    ]
   }
 ]

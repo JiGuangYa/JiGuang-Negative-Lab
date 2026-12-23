@@ -1107,6 +1107,69 @@ export const controls = [
     "section": "marks",
     "tab": "info",
     "title": "inspector.favorite"
+  },
+  {
+    "format": "none",
+    "id": "monochrome",
+    "kind": "toggle",
+    "section": "monochrome",
+    "tab": "color",
+    "title": "inspector.monochrome"
+  },
+  {
+    "format": "none",
+    "id": "filter",
+    "kind": "picker",
+    "section": "monochrome",
+    "tab": "color",
+    "title": "inspector.filter"
+  },
+  {
+    "defaultValue": 1,
+    "format": "scaled",
+    "id": "filterStrength",
+    "kind": "slider",
+    "range": [
+      0,
+      1
+    ],
+    "section": "monochrome",
+    "tab": "color",
+    "title": "inspector.filterStrength"
+  },
+  {
+    "format": "none",
+    "id": "toning",
+    "kind": "picker",
+    "section": "monochrome",
+    "tab": "color",
+    "title": "inspector.toning"
+  },
+  {
+    "defaultValue": 0.5,
+    "format": "scaled",
+    "id": "toningStrength",
+    "kind": "slider",
+    "range": [
+      0,
+      1
+    ],
+    "section": "monochrome",
+    "tab": "color",
+    "title": "inspector.toningStrength"
+  },
+  {
+    "defaultValue": 0,
+    "format": "signedScaled",
+    "id": "paperWarmth",
+    "kind": "slider",
+    "range": [
+      -1,
+      1
+    ],
+    "section": "monochrome",
+    "tab": "color",
+    "title": "inspector.paperWarmth"
   }
 ]
 export const defaults: FilmAdjustments = {
@@ -1129,6 +1192,13 @@ export const depths = [
   8,
   16
 ] as const
+export const filters = [
+  "none",
+  "yellow",
+  "orange",
+  "red",
+  "green"
+] as const
 export const formats = [
   "jpeg",
   "tiff"
@@ -1149,6 +1219,7 @@ export const groups = [
   "conversion",
   "tone",
   "white",
+  "mono",
   "grade",
   "lut",
   "skin",
@@ -1250,6 +1321,11 @@ export const ranges = {
     0.015,
     1,
     0.005
+  ],
+  "paper": [
+    -1,
+    1,
+    0.01
   ],
   "quality": [
     0.5,
@@ -1723,6 +1799,7 @@ export const standard = [
   "conversion",
   "tone",
   "white",
+  "mono",
   "grade",
   "lut",
   "skin",
@@ -1786,4 +1863,10 @@ export const tokens = [
   "rating",
   "camera",
   "iso"
+] as const
+export const tonings = [
+  "none",
+  "selenium",
+  "sepia",
+  "cold"
 ] as const

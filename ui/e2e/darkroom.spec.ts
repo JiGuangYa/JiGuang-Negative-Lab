@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { click, feature, load } from './helpers'
+import { click, feature, load, tab } from './helpers'
 
 test('J toggles the clipping warning and the histogram reports the share', async ({ page }) => {
   await load(page)
@@ -146,4 +146,41 @@ test('virtual copies share the frame, develop on their own and compare as versio
   await page.keyboard.press('Control+z')
   await page.keyboard.press('Control+z')
   await expect(versions).toHaveCount(0)
+})
+
+test('black and white filters, toning and paper change the picture and undo step by step', async ({ page }) => {
+  await load(page)
+  const colour = () =>
+    page.locator('main canvas').first().evaluate((el) => {
+      const c = el as HTMLCanvasElement,
+        data = c.getContext('2d')!.getImageData(c.width >> 1, c.height >> 1, 40, 40).data
+      let spread = 0
+      for (let i = 0; i < data.length; i += 4)
+        spread = Math.max(spread, Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]))
+      return spread
+    })
+  await tab(page, 'color')
+  await expect.poll(colour).toBeGreaterThan(8)
+  await expect(feature(page, 'inspector.color.filter')).toHaveCount(0)
+  await feature(page, 'inspector.color.mono').click()
+  await expect.poll(colour).toBeLessThanOrEqual(1)
+  await expect(feature(page, 'inspector.color.filter-strength')).toHaveCount(0)
+  await feature(page, 'inspector.color.filter').selectOption('red')
+  const strength = feature(page, 'inspector.color.filter-strength').locator('input[type=number]')
+  await strength.fill('0.5')
+  await strength.press('Enter')
+  await expect(strength).toHaveValue(/0\.5/)
+  await expect.poll(colour).toBeLessThanOrEqual(1)
+  await feature(page, 'inspector.color.toning').selectOption('sepia')
+  await expect.poll(colour).toBeGreaterThan(8)
+  const paper = feature(page, 'inspector.color.paper').locator('input[type=number]')
+  await paper.fill('-0.4')
+  await paper.press('Enter')
+  await page.keyboard.press('Control+z')
+  await expect(paper).toHaveValue(/^0(\.0+)?$/)
+  await page.keyboard.press('Control+z')
+  await expect(feature(page, 'inspector.color.toning')).toHaveValue('none')
+  await expect(feature(page, 'inspector.color.toning-strength')).toHaveCount(0)
+  await feature(page, 'inspector.color.mono').click()
+  await expect.poll(colour).toBeGreaterThan(8)
 })

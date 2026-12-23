@@ -246,6 +246,47 @@ struct DarkroomStoreTests {
         #expect(ComparisonReference(token: "photo:x") == nil && ComparisonReference(token: "original") == .original)
     }
 
+    @Test func blackAndWhiteIsUndoablePasteableAndLeavesNoTrace() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png"])
+        defer { library.close() }
+        let store = library.store
+        let untouched = library.asset.adjustments
+        #expect(!store.control(.filter).isEnabled(in: store) && !store.monochromeSettings.isEnabled)
+        store.setMonochrome(true)
+        #expect(library.asset.adjustments.activeMonochrome == MonochromeSettings())
+        #expect(store.control(.filter).isEnabled(in: store) && !store.control(.filterStrength).isEnabled(in: store))
+        store.setMonochrome(false)
+        #expect(library.asset.adjustments == untouched)
+
+        store.setMonochrome(true)
+        store.setMonochromeFilter(.red)
+        store.control(.filterStrength).set(4, in: store)
+        store.control(.filterStrength).set(0.6, in: store)
+        store.setMonochromeToning(.sepia)
+        store.control(.paperWarmth).set(0.4, in: store)
+        let print = MonochromeSettings(filter: .red, filterStrength: 0.6, toning: .sepia, paperWarmth: 0.4)
+        #expect(library.asset.adjustments.monochrome == print)
+        // Both strength changes are one step, every other control its own.
+        library.history.undo(); library.history.undo(); library.history.undo()
+        #expect(library.asset.adjustments.monochrome == MonochromeSettings(filter: .red))
+        library.history.redo(); library.history.redo(); library.history.redo()
+        #expect(library.asset.adjustments.monochrome == print)
+
+        // Switching off remembers the filter for the next time.
+        store.setMonochrome(false)
+        #expect(library.asset.adjustments.activeMonochrome == nil && store.monochromeSettings.filter == .red)
+        store.setMonochrome(true)
+
+        store.copyAdjustments()
+        await store.selectAsset(store.filteredAssets.first { $0.id != library.asset.id }!.id)
+        try await library.settle()
+        store.pasteAdjustments(groups: .tone)
+        #expect(library.asset.adjustments.monochrome == nil)
+        store.pasteAdjustments(groups: .monochrome)
+        #expect(library.asset.adjustments.monochrome == print)
+        #expect(try library.saved().allSatisfy { $0.adjustments.monochrome == print })
+    }
+
     @Test func virtualCopiesShareTheFrameAndKeepTheirOwnDevelopment() async throws {
         let library = try await DarkroomLibrary(["A.png", "B.png"])
         defer { library.close() }

@@ -135,6 +135,35 @@ struct Local: Sendable {
     }
 }
 
+/// Black and white behind a lens filter, and the toning of its print. The
+/// steps are those of MonochromePrint and the two GPU kernels.
+struct Monochrome: Sendable {
+    let weights: RGB
+    let toned: Bool
+    let tint, paper: RGB
+    let density: Float
+    let balance: SIMD2<Float>
+    init(_ settings: MonochromeSettings) {
+        weights = RGB(settings.weights)
+        let print = settings.print
+        toned = print != nil
+        tint = print.map { RGB($0.tint) } ?? .zero
+        paper = print.map { RGB($0.paper) } ?? .one
+        density = Float(print?.density ?? 0)
+        balance = SIMD2(Float(print?.balance.x ?? 0), Float(print?.balance.y ?? 0))
+    }
+
+    @inline(__always) func filter(_ c: RGB) -> RGB { RGB(repeating: max(0, (c * weights).sum())) }
+
+    func tone(_ color: RGB) -> RGB {
+        var c = Curve.encode(color.clamped(lowerBound: .zero, upperBound: RGB(repeating: .infinity)))
+        let y = min(1, max(0, c.luma))
+        c *= 1 - density * (1 - y) * (1 - y)
+        c += tint * (y * (1 - y) * (balance.x + balance.y * y))
+        return Curve.decode((c * paper).clamped(lowerBound: .zero, upperBound: RGB(repeating: .infinity)))
+    }
+}
+
 /// Source-space operations. All mask tests use bottom-left pixel centres.
 /// The legacy developer inserts its matte before the global tone controls.
 struct Processing: Sendable {
@@ -143,6 +172,7 @@ struct Processing: Sendable {
     let tone: GlobalTone
     let masks: [Local]
     let grade: Grade?
+    let monochrome: Monochrome?
     let look: ColorCube?
     let protection: Float
     let apertureMin, apertureMax: SIMD2<Float>
@@ -170,6 +200,7 @@ struct Processing: Sendable {
             ? [] : a.resolvedLocalAdjustments.filter { $0.isEnabled && !$0.tone.isNeutral }.map(Local.init)
         protection = analysis == nil ? 0 : Float(a.resolvedSkinProtection)
         grade = Grade(a.resolvedColorGrading)
+        monochrome = a.activeMonochrome.map(Monochrome.init)
         look = request.colorLook.map(ColorCube.init)
         let color = NegativeBorderTone(rawValue: a.borderTone.rawValue)!
         border = RGB(color.linearBorderColor)
@@ -205,6 +236,7 @@ struct Processing: Sendable {
         if inside, let wb { c = Curve.decode((Curve.encode(c) * wb).bounded) }
         c = tone.apply(c)
         if inside { for mask in masks { c = mask.apply(c, at: uv, protection: protection) } }
+        if let monochrome, inside || !edge { c = monochrome.filter(c) }
         return c
     }
 
@@ -219,6 +251,7 @@ struct Processing: Sendable {
                 c += (original - c) * (protection * Float(skin))
             }
         }
+        if let monochrome, monochrome.toned, inside || !edge { c = monochrome.tone(c) }
         return c
     }
 }

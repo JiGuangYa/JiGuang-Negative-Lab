@@ -20,6 +20,8 @@ package enum StudioOptions {
     package static let borderTones = BorderTone.allCases
     package static let conversionMethods = NegativeConversionMethod.allCases
     package static let tonalRanges = TonalRange.allCases
+    package static let monochromeFilters = MonochromeFilter.allCases
+    package static let monochromeTonings = MonochromeToning.allCases
     package static let orientationPolicies = RAWOrientationPolicy.allCases
     package static let filmStocks = FilmStockProfileCatalog.builtIn
     package static let builtInPresets = DevelopmentPresetCatalog.builtIn
@@ -86,6 +88,7 @@ package extension AdjustmentSyncGroups {
         case .negativeConversion: "负片转换"
         case .tone: "影调"
         case .whiteBalance: "白平衡"
+        case .monochrome: "黑白与暗房调色"
         case .colorGrading: "三向调色"
         case .colorLook: "3D LUT"
         case .skinProtection: "肤色保护"
@@ -103,6 +106,7 @@ package extension AdjustmentSyncGroups {
         case .negativeConversion: "显影方法、伽马、饱和度与 Dmin/Dmax 参考值（不含取样点位置）"
         case .tone: "曝光、对比度、高光、阴影、白色与黑色色阶"
         case .whiteBalance: "色温与色调滑杆"
+        case .monochrome: "黑白开关、镜头滤镜、暗房调色与纸基色温"
         case .colorGrading: "阴影、中间调与高光色轮"
         case .colorLook: "所引用的 Cube LUT，或无 LUT"
         case .skinProtection: "自动肤色保护强度"
@@ -144,5 +148,48 @@ package extension ExportRecipe {
         let depth = format == .tiff ? " · \(bitDepth.rawValue)-bit" : ""
         let size = normalized.maxLongEdge.map { " · 长边 \($0) px" } ?? ""
         return "\(format.title)\(depth) · \(colorSpace.title)\(size)"
+    }
+}
+
+package extension MonochromeFilter {
+    var title: String {
+        switch self {
+        case .none: "无"
+        case .yellow: "黄"
+        case .orange: "橙"
+        case .red: "红"
+        case .green: "绿"
+        }
+    }
+
+    /// What the filter does to a scene, in the words of the filter tins.
+    var detail: String {
+        switch self {
+        case .none: "全色片的自然亮度关系"
+        case .yellow: "蓝天略压暗，云层更清楚"
+        case .orange: "天空更深，肤色更亮，斑点减淡"
+        case .red: "蓝天接近黑色，反差最强"
+        case .green: "植物更亮，肤色更实"
+        }
+    }
+}
+
+package extension MonochromeToning {
+    var title: String {
+        switch self {
+        case .none: "不调色"
+        case .selenium: "硒调"
+        case .sepia: "棕褐调"
+        case .cold: "冷调"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .none: "保持中性灰"
+        case .selenium: "从暗部开始偏紫褐，最深的黑更沉"
+        case .sepia: "从高光开始变成暖棕，暗部仍接近黑"
+        case .cold: "冷调相纸显影液的蓝黑色"
+        }
     }
 }

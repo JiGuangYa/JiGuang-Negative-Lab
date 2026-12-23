@@ -39,11 +39,12 @@ import { execute, can, keyTitle, mark, pick, rollAction } from './commands'
 import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge, Menu, below, type Position } from './design/Controls'
 import { compare, comparing, reference, versions, versionTitle } from './comparison'
 import { Thumbnail } from './Library'
-import { defaults, ranges, frame, ratios, stocks, brushDefault } from './bridge/generated/spec'
+import { defaults, ranges, frame, ratios, stocks, brushDefault, filters, tonings } from './bridge/generated/spec'
 import type {
   FilmAsset,
   FilmRoll,
   RollArchiveField,
+  MonochromeSettings,
   ThreeWayColorGrading,
   CropAspectPreset,
   HealProperties,
@@ -648,6 +649,7 @@ function Color({ a }: Photo) {
           />
         </div>
       </Group>
+      <Monochrome a={a} />
       <Group title="inspector.color.skin">
         <Slider
           data-feature="inspector.color.skin"
@@ -657,6 +659,72 @@ function Color({ a }: Photo) {
         <p>{t('skinHint')}</p>
       </Group>
     </div>
+  )
+}
+const colour: MonochromeSettings = {
+  isEnabled: false,
+  filter: 'none',
+  filterStrength: 1,
+  toning: 'none',
+  toningStrength: 0.5,
+  paperWarmth: 0,
+}
+function Monochrome({ a }: Photo) {
+  const mono = a.adjustments.monochrome ?? colour
+  const set = (values: Partial<MonochromeSettings>, g?: string) =>
+    adjust({ monochrome: { ...mono, ...values } }, g)
+  return (
+    <Group title="monochrome">
+      <Check
+        data-feature="inspector.color.mono"
+        value={mono.isEnabled}
+        change={(isEnabled) => set({ isEnabled })}
+      />
+      {mono.isEnabled && (
+        <>
+          <Pick
+            data-feature="inspector.color.filter"
+            value={mono.filter}
+            options={filters}
+            format={(v) => t('mono.filter.' + v)}
+            change={(filter) => set({ filter })}
+          />
+          <p>{t('mono.filterHint.' + mono.filter)}</p>
+          {mono.filter !== 'none' && (
+            <Slider
+              data-feature="inspector.color.filter-strength"
+              value={mono.filterStrength}
+              reset={colour.filterStrength}
+              change={(filterStrength, g) => set({ filterStrength }, g)}
+            />
+          )}
+          <Pick
+            data-feature="inspector.color.toning"
+            value={mono.toning}
+            options={tonings}
+            format={(v) => t('mono.toning.' + v)}
+            change={(toning) => set({ toning })}
+          />
+          <p>{t('mono.toningHint.' + mono.toning)}</p>
+          {mono.toning !== 'none' && (
+            <Slider
+              data-feature="inspector.color.toning-strength"
+              value={mono.toningStrength}
+              reset={colour.toningStrength}
+              change={(toningStrength, g) => set({ toningStrength }, g)}
+            />
+          )}
+          <Slider
+            data-feature="inspector.color.paper"
+            value={mono.paperWarmth}
+            range={ranges.paper}
+            track="linear-gradient(90deg,#b8d6f5,#e8e8e8,#f2d199)"
+            change={(paperWarmth, g) => set({ paperWarmth }, g)}
+          />
+          <p>{t('monoHint')}</p>
+        </>
+      )}
+    </Group>
   )
 }
 function Local({ a }: Photo) {

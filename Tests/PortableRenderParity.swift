@@ -30,6 +30,17 @@ struct PortableParity {
             $0.whites = -0.21
             $0.blacks = 0.15
         }
+        for filter in MonochromeFilter.allCases {
+            variant("mono-\(filter.rawValue)") { $0.monochrome = MonochromeSettings(filter: filter) }
+        }
+        for toning in MonochromeToning.allCases {
+            variant("tone-\(toning.rawValue)") {
+                $0.monochrome = MonochromeSettings(filter: .yellow, filterStrength: 0.5, toning: toning, toningStrength: 1,
+                                                   paperWarmth: toning == .cold ? -1 : 0.8)
+                $0.preserveSprockets = toning != .sepia
+                $0.straightenDegrees = toning == .selenium ? 2.5 : nil
+            }
+        }
         variant("transparent") { $0.borderTone = .transparent }
         variant("straighten") { $0.straightenDegrees = 6.3 }
         variant("keystone") {

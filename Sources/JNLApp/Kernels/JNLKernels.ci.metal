@@ -232,6 +232,42 @@ inline float skin(float3 color) {
     return float4(jnl::decodeSRGB(perceptual), pixel.a);
 }
 
+/// Black and white behind a lens filter: one weighted sum of linear light.
+[[stitchable]] float4 jnlMonochrome(
+    coreimage::sample_t pixel,
+    float4 weights,
+    float4 bounds,
+    float4 aperture,
+    float limitToAperture,
+    coreimage::destination dest
+) {
+    float2 uv = (dest.coord() - bounds.xy) / bounds.zw;
+    if (limitToAperture > 0.5 && jnl::outsideAperture(uv, aperture)) return pixel;
+    return float4(float3(max(0.0, dot(pixel.rgb, weights.rgb))), pixel.a);
+}
+
+/// Toning and paper colour of a black-and-white print; see MonochromePrint.
+[[stitchable]] float4 jnlPrintToning(
+    coreimage::sample_t pixel,
+    float4 tint,
+    float4 balance,
+    float4 paper,
+    float4 bounds,
+    float4 aperture,
+    float limitToAperture,
+    coreimage::destination dest
+) {
+    float2 uv = (dest.coord() - bounds.xy) / bounds.zw;
+    if (limitToAperture > 0.5 && jnl::outsideAperture(uv, aperture)) return pixel;
+
+    float3 perceptual = jnl::encodeSRGB(max(pixel.rgb, float3(0.0)));
+    float luma = clamp(dot(perceptual, float3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+    perceptual *= 1.0 - tint.a * (1.0 - luma) * (1.0 - luma);
+    perceptual += tint.rgb * (luma * (1.0 - luma) * (balance.x + balance.y * luma));
+    perceptual = max(perceptual * paper.rgb, float3(0.0));
+    return float4(jnl::decodeSRGB(perceptual), pixel.a);
+}
+
 /// Replaces everything outside the aperture with the border or paper matte,
 /// classified from the undeveloped source.
 [[stitchable]] float4 jnlFilmEdge(

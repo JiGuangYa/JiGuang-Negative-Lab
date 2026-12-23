@@ -343,6 +343,9 @@
         "colorGrading": {
           "$ref": "#/$defs/ThreeWayColorGrading"
         },
+        "monochrome": {
+          "$ref": "#/$defs/MonochromeSettings"
+        },
         "neutralWhiteBalance": {
           "$ref": "#/$defs/NeutralWhiteBalance"
         },
@@ -415,6 +418,54 @@
       "required": [
         "hueDegrees",
         "amount"
+      ]
+    },
+    "MonochromeSettings": {
+      "type": "object",
+      "properties": {
+        "isEnabled": {
+          "type": "boolean"
+        },
+        "filter": {
+          "$ref": "#/$defs/MonochromeFilter"
+        },
+        "filterStrength": {
+          "type": "number"
+        },
+        "toning": {
+          "$ref": "#/$defs/MonochromeToning"
+        },
+        "toningStrength": {
+          "type": "number"
+        },
+        "paperWarmth": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "isEnabled",
+        "filter",
+        "filterStrength",
+        "toning",
+        "toningStrength",
+        "paperWarmth"
+      ]
+    },
+    "MonochromeFilter": {
+      "enum": [
+        "none",
+        "yellow",
+        "orange",
+        "red",
+        "green"
+      ]
+    },
+    "MonochromeToning": {
+      "enum": [
+        "none",
+        "selenium",
+        "sepia",
+        "cold"
       ]
     },
     "NeutralWhiteBalance": {
@@ -3077,6 +3128,9 @@
         },
         "toneModel": {
           "$ref": "#/$defs/ToneModel"
+        },
+        "monochrome": {
+          "$ref": "#/$defs/MonochromeSettings"
         }
       },
       "required": [

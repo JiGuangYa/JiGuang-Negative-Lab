@@ -133,6 +133,37 @@ func testAnalysis() -> FilmAnalysis {
         #expect(grade.apply(c).x > grade.apply(c).z)
     }
 
+    @Test func blackAndWhiteAndToning() throws {
+        var r = RenderRequest(source: try testScan(), adjustments: FilmAdjustments(), analysis: testAnalysis())
+        r.adjustments.preserveSprockets = false
+        let color = try Renderer.render(r).image.data
+        func spread(_ data: Data) -> Int {
+            stride(from: 0, to: data.count, by: 4).map { i in
+                Int(max(data[i], data[i + 1], data[i + 2])) - Int(min(data[i], data[i + 1], data[i + 2]))
+            }.max() ?? 0
+        }
+        #expect(spread(color) > 20)
+        r.adjustments.monochrome = MonochromeSettings()
+        let plain = try Renderer.render(r).image.data
+        #expect(spread(plain) <= 1)
+        r.adjustments.monochrome?.filter = .red
+        let red = try Renderer.render(r).image.data
+        #expect(spread(red) <= 1 && red != plain)
+        r.adjustments.monochrome?.toning = .sepia
+        let sepia = try Renderer.render(r).image.data
+        #expect(spread(sepia) > 8)
+        r.adjustments.monochrome?.isEnabled = false
+        #expect(try Renderer.render(r).image.data == color)
+
+        // The film around the picture keeps its own colour.
+        r.adjustments.preserveSprockets = true
+        r.adjustments.monochrome = nil
+        let strip = try Renderer.render(r).image
+        r.adjustments.monochrome = MonochromeSettings(toning: .cold)
+        let toned = try Renderer.render(r).image
+        #expect(Array(strip.data[0..<(strip.width * 4)]) == Array(toned.data[0..<(strip.width * 4)]))
+    }
+
     @Test func streamedExport() throws {
         var r = RenderRequest(source: try testScan(320, 180), adjustments: .neutral, analysis: testAnalysis())
         r.adjustments.healSpots = [

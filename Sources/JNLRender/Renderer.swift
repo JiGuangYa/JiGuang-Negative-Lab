@@ -160,7 +160,7 @@ struct Pipeline: Sendable {
             }
             // Avoid evaluating a nonlinear look at a single average across
             // edges. Only collapse deep, smooth blocks without spatial edits.
-            if factor >= 8, processing.masks.isEmpty, processing.grade == nil,
+            if factor >= 8, processing.masks.isEmpty, processing.grade == nil, processing.monochrome?.toned != true,
                 processing.development?.density == nil
             {
                 let left = Float(x) / processing.width

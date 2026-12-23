@@ -84,6 +84,7 @@ export interface AdjustmentPatch {
   preserveSprockets?: boolean
   borderTone?: BorderTone
   colorGrading?: ThreeWayColorGrading
+  monochrome?: MonochromeSettings
   neutralWhiteBalance?: NeutralWhiteBalance
   localAdjustments?: RadialLocalAdjustment[]
   skinProtection?: number
@@ -104,6 +105,16 @@ export interface TonalColorAdjustment {
   hueDegrees: number
   amount: number
 }
+export interface MonochromeSettings {
+  isEnabled: boolean
+  filter: MonochromeFilter
+  filterStrength: number
+  toning: MonochromeToning
+  toningStrength: number
+  paperWarmth: number
+}
+export type MonochromeFilter = "none" | "yellow" | "orange" | "red" | "green"
+export type MonochromeToning = "none" | "selenium" | "sepia" | "cold"
 export interface NeutralWhiteBalance {
   point: NormalizedPoint
   sampledColor: RGBValue
@@ -554,6 +565,7 @@ export interface FilmAdjustments {
   healSpots?: HealSpot[]
   crop?: FrameCrop
   toneModel?: ToneModel
+  monochrome?: MonochromeSettings
 }
 export type ToneModel = "offsetLegacy" | "levelsV1"
 export interface FilmAnalysis {

@@ -16,6 +16,7 @@ struct AdjustmentPatch: Codable {
     let preserveSprockets: Bool?
     let borderTone: BorderTone?
     let colorGrading: ThreeWayColorGrading?
+    let monochrome: MonochromeSettings?
     let neutralWhiteBalance: NeutralWhiteBalance?
     let localAdjustments: [RadialLocalAdjustment]?
     let skinProtection: Double?
@@ -95,6 +96,14 @@ extension StudioBridge {
             if let method = v.negativeConversionMethod { s.setNegativeConversionMethod(method) }
             if let value = v.preserveSprockets { s.setPreserveSprockets(value) }
             if let value = v.borderTone { s.setBorderTone(value) }
+            if let mono = v.monochrome {
+                s.setMonochrome(mono.isEnabled)
+                s.setMonochromeFilter(mono.filter)
+                s.setMonochromeToning(mono.toning)
+                s.control(.filterStrength).set(mono.filterStrength, in: s)
+                s.control(.toningStrength).set(mono.toningStrength, in: s)
+                s.control(.paperWarmth).set(mono.paperWarmth, in: s)
+            }
             if let grading = v.colorGrading {
                 for range in StudioOptions.tonalRanges { s.setColorGrade(grading[range].clamped, range: range) }
             }

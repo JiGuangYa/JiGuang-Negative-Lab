@@ -237,6 +237,7 @@ export function paste(target: FilmAdjustments, source: FilmAdjustments, groups =
     conversion: ['negativeConversionMethod', 'densityCalibration', 'gamma', 'saturation'],
     tone: ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'toneModel'],
     white: ['temperature', 'tint'],
+    mono: ['monochrome'],
     grade: ['colorGrading'],
     lut: ['colorLookID'],
     skin: ['skinProtection'],

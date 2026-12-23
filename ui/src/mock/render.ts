@@ -1,4 +1,4 @@
-import type { FilmAsset, PixelRequest } from '../bridge/generated/studio'
+import type { FilmAsset, MonochromeSettings, PixelRequest } from '../bridge/generated/studio'
 import { frame } from '../bridge/generated/spec'
 type Work = {
   request: PixelRequest
@@ -167,6 +167,7 @@ function render(job: Work) {
   )
   const masks = (d.localAdjustments ?? []).filter((m) => m.isEnabled)
   const negative = request.original || !a.isConverted
+  const print = darkroomPrint(d.monochrome)
   for (let j = 0, k = 0; j < height; j++)
     for (let i = 0; i < width; i++, k += 4) {
       const x = region.x + (i / width) * region.width,
@@ -239,6 +240,14 @@ function render(job: Work) {
         b *= 1 + (wb.gains.blue - 1) * wb.strength
       }
       if (mono || sat <= -1) r = g = b = 0.26 * r + 0.62 * g + 0.12 * b
+      if (print) {
+        const y = print.weights[0] * r + print.weights[1] * g + print.weights[2] * b,
+          v = Math.min(1, Math.max(0, y / 255)),
+          tone = v * (1 - v) * 4 * print.strength * 255
+        r = (y + tone * print.tint[0]) * print.paper[0]
+        g = (y + tone * print.tint[1]) * print.paper[1]
+        b = (y + tone * print.tint[2]) * print.paper[2]
+      }
       dst[k] = r
       dst[k + 1] = g
       dst[k + 2] = b
@@ -266,6 +275,31 @@ function render(job: Work) {
       }
     }
   return request.purpose.startsWith('thumb') || request.reference ? thumbnail(out, a, ap, !!request.reference) : out
+}
+
+// Close enough to judge the interface. The real look comes from the renderers.
+const filterWeights: Record<MonochromeSettings['filter'], number[]> = {
+  none: [0.21, 0.72, 0.07],
+  yellow: [0.42, 0.58, 0],
+  orange: [0.66, 0.36, -0.02],
+  red: [1.02, 0.04, -0.06],
+  green: [0.08, 0.87, 0.05],
+}
+const toningTints: Record<MonochromeSettings['toning'], number[]> = {
+  none: [0, 0, 0],
+  selenium: [0.055, -0.021, 0.05],
+  sepia: [0.13, -0.022, -0.17],
+  cold: [-0.055, 0.006, 0.1],
+}
+function darkroomPrint(m?: MonochromeSettings) {
+  if (!m?.isEnabled) return
+  const warm = m.paperWarmth >= 0 ? [0, 0.045, 0.15] : [0.1, 0.045, 0]
+  return {
+    weights: filterWeights[m.filter].map((w, i) => filterWeights.none[i] + (w - filterWeights.none[i]) * m.filterStrength),
+    tint: toningTints[m.toning],
+    strength: m.toningStrength,
+    paper: warm.map((v) => 1 - v * Math.abs(m.paperWarmth)),
+  }
 }
 
 // Grid cells expect a finished thumbnail. The editable preview instead keeps

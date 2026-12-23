@@ -3,7 +3,7 @@ import JNLCore
 import JNLStudio
 
 package let pasteOptions: [(String, AdjustmentSyncGroups)] = [
-    ("conversion", .negativeConversion), ("tone", .tone), ("white", .whiteBalance),
+    ("conversion", .negativeConversion), ("tone", .tone), ("white", .whiteBalance), ("mono", .monochrome),
     ("grade", .colorGrading), ("lut", .colorLook), ("skin", .skinProtection),
     ("border", .sprocketBorder), ("masks", .localAdjustments), ("orientation", .orientation),
     ("crop", .crop), ("heal", .healSpots)

@@ -104,6 +104,8 @@ actor ImagePipeline: StudioSourceReader {
     private let samplingColorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
     private let negativeKernel: CIColorKernel?
     private let gradingKernel: CIColorKernel?
+    private let monochromeKernel: CIColorKernel?
+    private let toningKernel: CIColorKernel?
     private let whiteBalanceKernel: CIColorKernel?
     private let localToneKernel: CIColorKernel?
     private let skinProtectionKernel: CIColorKernel?
@@ -160,6 +162,8 @@ actor ImagePipeline: StudioSourceReader {
         let kernels = PipelineKernels.shared
         negativeKernel = kernels.negative
         gradingKernel = kernels.grading
+        monochromeKernel = kernels.monochrome
+        toningKernel = kernels.toning
         whiteBalanceKernel = kernels.whiteBalance
         localToneKernel = kernels.localTone
         skinProtectionKernel = kernels.skinProtection
@@ -1565,6 +1569,17 @@ actor ImagePipeline: StudioSourceReader {
             status: status
         )
 
+        // White balance, also inside a mask, changes what the lens filter
+        // sees. It never leaves a cast on the black-and-white picture.
+        let monochrome = adjustments.activeMonochrome
+        let limitsToAperture = adjustments.preserveSprockets && analysis != nil
+        if let monochrome {
+            image = applyMonochrome(
+                to: image, weights: monochrome.weights, aperture: aperture,
+                limitToAperture: limitsToAperture, status: status
+            )
+        }
+
         let creativeOriginal = image
         let hasCreativeEffect = !adjustments.resolvedColorGrading.isNeutral || colorLook != nil
         image = applyColorGrading(
@@ -1590,6 +1605,12 @@ actor ImagePipeline: StudioSourceReader {
                 aperture: aperture,
                 limitToAperture: analysis != nil,
                 status: status
+            )
+        }
+
+        if let print = monochrome?.print {
+            image = applyPrintToning(
+                to: image, print: print, aperture: aperture, limitToAperture: limitsToAperture, status: status
             )
         }
 
@@ -2066,6 +2087,40 @@ actor ImagePipeline: StudioSourceReader {
         ) ?? status.fallback("肤色保护", to: transformed)
     }
 
+    private func applyMonochrome(
+        to image: CIImage, weights: RGBValue, aperture: NormalizedRect, limitToAperture: Bool, status: RenderStatus
+    ) -> CIImage {
+        let extent = image.extent
+        return monochromeKernel?.apply(
+            extent: extent,
+            arguments: [
+                image,
+                CIVector(x: weights.red, y: weights.green, z: weights.blue, w: 0),
+                CIVector(x: extent.minX, y: extent.minY, z: extent.width, w: extent.height),
+                CIVector(x: aperture.x, y: aperture.y, z: aperture.width, w: aperture.height),
+                limitToAperture ? 1.0 : 0.0
+            ]
+        ) ?? status.fallback("黑白", to: image)
+    }
+
+    private func applyPrintToning(
+        to image: CIImage, print: MonochromePrint, aperture: NormalizedRect, limitToAperture: Bool, status: RenderStatus
+    ) -> CIImage {
+        let extent = image.extent
+        return toningKernel?.apply(
+            extent: extent,
+            arguments: [
+                image,
+                CIVector(x: print.tint.red, y: print.tint.green, z: print.tint.blue, w: print.density),
+                CIVector(x: print.balance.x, y: print.balance.y, z: 0, w: 0),
+                CIVector(x: print.paper.red, y: print.paper.green, z: print.paper.blue, w: 1),
+                CIVector(x: extent.minX, y: extent.minY, z: extent.width, w: extent.height),
+                CIVector(x: aperture.x, y: aperture.y, z: aperture.width, w: aperture.height),
+                limitToAperture ? 1.0 : 0.0
+            ]
+        ) ?? status.fallback("暗房调色", to: image)
+    }
+
     private func applyColorGrading(
         to image: CIImage,
         grading: ThreeWayColorGrading,
@@ -2472,6 +2527,8 @@ struct PipelineKernels: Sendable {
     // of the old kernel-language source did.
     let negative: CIColorKernel?
     let grading: CIColorKernel?
+    let monochrome: CIColorKernel?
+    let toning: CIColorKernel?
     let filmEdge: CIColorKernel?
     let whiteBalance: CIColorKernel?
     let localTone: CIColorKernel?
@@ -2501,6 +2558,8 @@ struct PipelineKernels: Sendable {
         }
         negative = kernel("jnlNegative")
         grading = kernel("jnlThreeWayGrade")
+        monochrome = kernel("jnlMonochrome")
+        toning = kernel("jnlPrintToning")
         filmEdge = kernel("jnlFilmEdge")
         whiteBalance = kernel("jnlNeutralWhiteBalance")
         localTone = kernel("jnlLocalTone")

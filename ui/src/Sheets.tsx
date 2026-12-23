@@ -349,6 +349,7 @@ function Paste() {
         <PasteGroup data-feature="paste.conversion" keys={keys} change={change} />
         <PasteGroup data-feature="paste.tone" keys={keys} change={change} />
         <PasteGroup data-feature="paste.white" keys={keys} change={change} />
+        <PasteGroup data-feature="paste.mono" keys={keys} change={change} />
         <PasteGroup data-feature="paste.grade" keys={keys} change={change} />
         <PasteGroup data-feature="paste.lut" keys={keys} change={change} />
         <PasteGroup data-feature="paste.skin" keys={keys} change={change} />

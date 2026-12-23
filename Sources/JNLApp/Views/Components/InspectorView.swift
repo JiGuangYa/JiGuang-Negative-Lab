@@ -87,6 +87,8 @@ struct InspectorView: View {
             sourceBanner
             colorLabSection.disabled(store.inspectorEditingDisabled)
             Divider()
+            monochromeSection.disabled(store.inspectorEditingDisabled)
+            Divider()
             skinProtectionSection.disabled(store.inspectorEditingDisabled)
         // jnl-feature: inspector.local
         case .local:
@@ -2192,6 +2194,80 @@ struct InspectorView: View {
         }
         .padding(8)
         .jnlPanel(cornerRadius: 9)
+    }
+
+    private var monochromeSection: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            let settings = store.monochromeSettings
+            HStack {
+                // jnl-feature: inspector.color.mono
+                Text(store.control(.monochrome).title)
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Toggle(
+                    store.control(.monochrome).title,
+                    isOn: Binding(get: { settings.isEnabled }, set: store.setMonochrome)
+                )
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+            }
+
+            if settings.isEnabled {
+                // jnl-feature: inspector.color.filter
+                choice(.filter, StudioOptions.monochromeFilters, settings.filter, detail: settings.filter.detail,
+                       title: \.title, set: store.setMonochromeFilter)
+                if settings.filter != .none {
+                    // jnl-feature: inspector.color.filter-strength
+                    AdjustmentSlider(store.control(.filterStrength), value: settings.filterStrength, store: store)
+                }
+                // jnl-feature: inspector.color.toning
+                choice(.toning, StudioOptions.monochromeTonings, settings.toning, detail: settings.toning.detail,
+                       title: \.title, set: store.setMonochromeToning)
+                if settings.toning != .none {
+                    // jnl-feature: inspector.color.toning-strength
+                    AdjustmentSlider(store.control(.toningStrength), value: settings.toningStrength, store: store)
+                }
+                AdjustmentSlider(
+                    // jnl-feature: inspector.color.paper
+                    store.control(.paperWarmth), value: settings.paperWarmth,
+                    tint: LinearGradient(
+                        colors: [Color(red: 0.72, green: 0.84, blue: 0.96), Color(red: 0.95, green: 0.82, blue: 0.6)],
+                        startPoint: .leading, endPoint: .trailing
+                    ), store: store
+                )
+                Text("滤镜按扫描里的颜色改变反差，适合把彩色负片或反转片转成黑白。黑白底片的扫描几乎不带颜色，滤镜对它作用很小。")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func choice<Value: Hashable & Identifiable>(
+        _ id: AdjustmentControlSpec.ID, _ options: [Value], _ value: Value, detail: String,
+        title: KeyPath<Value, String>, set: @escaping (Value) -> Void
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            let spec = store.control(id)
+            HStack(alignment: .firstTextBaseline) {
+                Text(spec.title)
+                    .foregroundStyle(AppTheme.secondaryLabel)
+                Spacer(minLength: 8)
+                Text(detail)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            .font(.system(size: 12))
+            Picker(spec.title, selection: Binding(get: { value }, set: set)) {
+                ForEach(options) { Text($0[keyPath: title]).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.small)
+        }
     }
 
     // jnl-feature: inspector.color.skin

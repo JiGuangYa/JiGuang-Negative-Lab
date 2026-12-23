@@ -18,10 +18,11 @@ package struct AdjustmentControlSpec: Identifiable {
         case lut, maskEnabled, brushMode, spotMode, spotEnabled
         case ratio, sprockets, border, flatField, rating
         case label, favorite
+        case monochrome, filter, filterStrength, toning, toningStrength, paperWarmth
     }
 
     package enum Section: String, Sendable {
-        case conversion, calibration, stock, preset, tone, whiteBalance, grading, lut, skin
+        case conversion, calibration, stock, preset, tone, whiteBalance, grading, lut, skin, monochrome
         case neutralBalance, mask, localTone, dust, aperture, geometry, crop, border, flatField, marks
     }
     package enum Kind: String, Sendable { case slider, toggle, picker, wheel }
@@ -105,6 +106,9 @@ package struct AdjustmentControlSpec: Identifiable {
         case .stock: store.selectedAssetRoll != nil
         case .ratio: store.canEditCrop
         case .flatField: store.activeFlatFieldProfile?.isValid == true
+        case .filter, .toning, .paperWarmth: store.monochromeSettings.isEnabled
+        case .filterStrength: store.monochromeSettings.isEnabled && store.monochromeSettings.filter != .none
+        case .toningStrength: store.monochromeSettings.isEnabled && store.monochromeSettings.toning != .none
         case .rating, .label, .favorite: store.selectedSection != .trash
         default: true
         }
@@ -151,6 +155,9 @@ package struct AdjustmentControlSpec: Identifiable {
         case .spotFeather: store.setSelectedHealSpotFeather(value)
         case .spotOpacity: store.setSelectedHealSpotOpacity(value)
         case .skinProtection: store.setSkinProtection(value)
+        case .filterStrength: store.setMonochromeFilterStrength(value)
+        case .toningStrength: store.setMonochromeToningStrength(value)
+        case .paperWarmth: store.setPaperWarmth(value)
         case .insetLeft: store.setManualApertureLeft(value)
         case .insetTop: store.setManualApertureTop(value)
         case .insetRight: store.setManualApertureRight(value)
@@ -316,6 +323,21 @@ package extension LibraryStore {
             return .init(.label, .info, .marks, "色标", .picker, nil)
         case .favorite:
             return .init(.favorite, .info, .marks, "收藏", .toggle, nil)
+        case .monochrome:
+            return .init(.monochrome, .color, .monochrome, "黑白", .toggle, \FilmAdjustments.monochrome)
+        case .filter:
+            return .init(.filter, .color, .monochrome, "镜头滤镜", .picker, \FilmAdjustments.monochrome)
+        case .filterStrength:
+            return .init(.filterStrength, .color, .monochrome, "滤镜强度", .slider, \FilmAdjustments.monochrome,
+                range: 0...1, defaultValue: MonochromeSettings().filterStrength, format: .scaled)
+        case .toning:
+            return .init(.toning, .color, .monochrome, "暗房调色", .picker, \FilmAdjustments.monochrome)
+        case .toningStrength:
+            return .init(.toningStrength, .color, .monochrome, "调色强度", .slider, \FilmAdjustments.monochrome,
+                range: 0...1, defaultValue: MonochromeSettings().toningStrength, format: .scaled)
+        case .paperWarmth:
+            return .init(.paperWarmth, .color, .monochrome, "纸基色温", .slider, \FilmAdjustments.monochrome,
+                range: -1...1, defaultValue: 0, format: .signedScaled)
         }
     }
 }

@@ -136,7 +136,8 @@ public enum FilmStockProfileCatalog {
                 temperature: 0,
                 tint: 0,
                 saturation: -1,
-                gamma: 0.90
+                gamma: 0.90,
+                monochrome: MonochromeSettings()
             )
         )
     }
