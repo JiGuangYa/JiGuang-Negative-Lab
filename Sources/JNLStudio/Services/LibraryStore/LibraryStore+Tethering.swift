@@ -43,6 +43,8 @@ package struct TetherDraft: Equatable, Sendable {
     package let roll: Target?
     package var usesRoll: Bool
     fileprivate var customName: String?
+    /// What the folder held when it was chosen.
+    fileprivate var files: [URL] = []
 
     /// A new roll is called like its folder until it gets another name.
     package var name: String {
@@ -111,6 +113,7 @@ package extension LibraryStore {
         tetherDraft?.folder = folder
         tetherDraft?.existing = 0
         tetherDraft?.includesExisting = false
+        tetherDraft?.files = []
         guard folder.standardizedFileURL.path != exportDestinationFolder?.standardizedFileURL.path else {
             // Every export would come back as a new negative.
             tetherDraft?.problem = .exportFolder
@@ -125,6 +128,7 @@ package extension LibraryStore {
                 tetherDraft?.problem = .missing
                 return
             }
+            tetherDraft?.files = files.map(\.url)
             let imported = importedPaths
             // RAW + JPEG pairs count once.
             tetherDraft?.existing = Set(files.filter { !imported.contains($0.path) }.map(\.stem)).count
@@ -146,10 +150,10 @@ package extension LibraryStore {
         )
         session.rollID = target?.id
         tether = session
-        let id = session.id, takesAll = draft.includesExisting
+        let id = session.id, takesAll = draft.includesExisting, seen = draft.files
         let task = Task { [weak self] in
             if let target, self?.isShowing(roll: target.id) == false { await self?.selectRoll(target.id) }
-            await self?.watchTetherFolder(id, takingAll: takesAll)
+            await self?.watchTetherFolder(id, takingAll: takesAll, seen: seen)
         }
         tetherTask = task
         return task
@@ -209,11 +213,16 @@ package extension LibraryStore {
         await Task.detached(priority: .utility) { FolderWatch.files(in: folder, leavingOut: exports) }.value
     }
 
-    private func watchTetherFolder(_ id: UUID, takingAll: Bool) async {
-        guard let folder = tether?.folder else { return }
-        let imported = allAssets.map(\.url)
-        let existing = takingAll ? [] : await Self.look(in: folder, leavingOut: exportDestinationFolder) ?? []
-        tetherWatch = FolderWatch(known: imported + existing.map(\.url))
+    private func watchTetherFolder(_ id: UUID, takingAll: Bool, seen: [URL]) async {
+        guard let folder = tether?.folder, let began = tether?.began else { return }
+        var known = allAssets.map(\.url)
+        if !takingAll {
+            // A slow drive takes a while to list. What was written since the
+            // session began is its first photo, not an old one.
+            let existing = await Self.look(in: folder, leavingOut: exportDestinationFolder) ?? []
+            known += seen + existing.filter { $0.modified < began }.map(\.url)
+        }
+        tetherWatch = FolderWatch(known: known)
         while !Task.isCancelled {
             try? await Task.sleep(for: tetherInterval)
             let files = await Self.look(in: folder, leavingOut: exportDestinationFolder)

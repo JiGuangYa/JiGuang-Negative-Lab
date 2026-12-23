@@ -167,6 +167,30 @@ struct TetheringTests {
         #expect(try library.saved().map(\.filename) == ["A.png", "F01.nef", "F02.nef", "F03.nef"])
     }
 
+    @Test func aPhotoTakenWhileTheFolderIsStillBeingReadCounts() async throws {
+        let (library, folder) = try await library()
+        defer { library.close() }
+        let store = library.store
+        try shoot("before.nef", into: folder)
+        // A camera whose clock is ahead does not make an old photo new.
+        let ahead = folder.appendingPathComponent("ahead.nef")
+        try shoot("ahead.nef", into: folder)
+        try FileManager.default.setAttributes([.modificationDate: Date.now + 3600], ofItemAtPath: ahead.path)
+        store.beginTether()
+        await store.setTetherFolder(folder)?.value
+        #expect(store.tetherDraft?.existing == 2)
+        store.startTether()
+        // Nothing has looked into the folder yet.
+        try shoot("F01.nef", into: folder)
+        let shot = folder.appendingPathComponent("F01.nef")
+        try FileManager.default.setAttributes([.modificationDate: Date.now], ofItemAtPath: shot.path)
+        try await waitUntil { store.tether?.received == 1 }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(store.tether?.received == 1 && store.selectedRoll?.assets.map(\.filename) == ["F01.nef"])
+        store.stopTether()
+        try await library.settle()
+    }
+
     @Test func aPhotoNeverTakesTheCropAwayAndUndoKeepsIt() async throws {
         let (library, folder) = try await library()
         defer { library.close() }
