@@ -207,7 +207,6 @@ struct TetheringTests {
         let store = library.store
         let exposure = library.asset.adjustments.exposure
         store.setExposure(0.5)
-        rest(store)
         store.tetherSettings.converts = false
         store.beginTether()
         await store.setTetherFolder(folder)?.value
@@ -215,7 +214,8 @@ struct TetheringTests {
         store.startTether()
         try await Task.sleep(for: .milliseconds(100))
         try shoot("F01.nef", into: folder)
-        try await waitUntil { store.tether?.received == 1 }
+        // An edit from before the session does not hold its first photo back.
+        try await waitUntil { store.tether?.received == 1 && store.selectedAsset?.filename == "F01.nef" }
         #expect(store.asset(id: store.tether!.latestID!)?.isConverted == false)
         store.stopTether()
         library.undo()

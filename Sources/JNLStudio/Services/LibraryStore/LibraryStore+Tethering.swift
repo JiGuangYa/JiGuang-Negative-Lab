@@ -63,6 +63,7 @@ package struct TetherSession: Equatable, Sendable {
     }
 
     package let id = UUID()
+    let began = Date.now
     package let folder: URL
     package let rollName: String
     /// nil until the first photo makes a new roll.
@@ -188,9 +189,11 @@ package extension LibraryStore {
     }
 
     /// A photo that arrives never takes an open tool, a panel or a drag away.
-    private var canShowArrival: Bool {
-        tetherSettings.followsNewest && spatialEditingMode == .none && !isEditingFilmAperture && !isEditingCurve
-            && activeDragID == nil && Date.now.timeIntervalSince(lastUndoRegistration) >= 2.5
+    private func canShowArrival(in session: TetherSession) -> Bool {
+        // What was edited before the session began is done with.
+        let isAdjusting = lastUndoRegistration > session.began && Date.now.timeIntervalSince(lastUndoRegistration) < 2.5
+        return tetherSettings.followsNewest && spatialEditingMode == .none && !isEditingFilmAperture && !isEditingCurve
+            && activeDragID == nil && !isAdjusting
             && selectedAssetIDs.count <= 1 && lightbox == nil && !hasOpenPanel
     }
 
@@ -295,7 +298,7 @@ package extension LibraryStore {
         tether?.received += ids.count
         tether?.latestID = newest
         countPending()
-        let follows = canShowArrival && (isFirst || isShowing(roll: roll.id))
+        let follows = canShowArrival(in: session) && (isFirst || isShowing(roll: roll.id))
             && (!isShowing(roll: roll.id) || filteredAssets.contains { $0.id == newest })
         tether?.unseen = follows ? 0 : session.unseen + ids.count
         if follows { await show(newest, in: roll.id) }

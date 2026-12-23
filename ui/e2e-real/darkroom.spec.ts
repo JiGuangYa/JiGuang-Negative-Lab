@@ -258,6 +258,7 @@ test('photos saved by camera software come in developed like the one before', as
     await expect(feature(page, 'tether.setup')).toHaveCount(0)
 
     // The photo that was there opens the new roll.
+    await expect(feature(page, 'tether.status')).toContainText('1')
     await expect(status(page)).toContainText('old')
     await expect(feature(page, 'preview.loading')).toHaveCount(0)
     await tab(page, 'develop')
@@ -267,6 +268,7 @@ test('photos saved by camera software come in developed like the one before', as
     await page.waitForTimeout(2600)
     writeFileSync(join(capture, 'broken.bmp'), 'not a picture')
     shoot('DSC_0001.bmp')
+    await expect(feature(page, 'tether.status')).toContainText('2')
     await expect(status(page)).toContainText('DSC_0001')
     await expect(number(page, 'inspector.develop.contrast')).toHaveValue(/^0\.3/)
 
