@@ -6,6 +6,16 @@ import JNLStudio
 
 @MainActor
 struct DarkroomTests {
+    @Test func scopePreferenceReachesClient() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        for scope in PhotoScope.allCases {
+            try await session.send("command", ["type": "preferences", "values": ["photoScope": scope.rawValue]])
+            #expect(session.bridge.snapshot().preferences.photoScope == scope)
+        }
+    }
+
     @Test func clippingToggleAndMeasuredShareReachTheClient() async throws {
         let session = try Session()
         defer { session.cleanup() }

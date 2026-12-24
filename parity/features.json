@@ -5984,5 +5984,17 @@
       "Tests/JNLCoreTests/DustViewTests.swift",
       "ui/e2e/canvas-tools.spec.ts"
     ]
+  },
+  {
+    "id": "inspector.scopes",
+    "area": "inspector",
+    "titleZh": "示波器",
+    "titleEn": "Scopes",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#HistogramView",
+    "windows": "ui/src/Inspector.tsx#Histogram",
+    "tests": [
+      "Tests/JNLCoreTests/PhotoScopeTests.swift",
+      "ui/e2e/canvas-tools.spec.ts"
+    ]
   }
 ]

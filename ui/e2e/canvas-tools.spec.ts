@@ -36,3 +36,18 @@ test('dust contrast only covers the photo while the brush is active', async ({ p
   await click(page, 'heal.brush')
   await expect(overlay).toBeHidden()
 })
+
+test('scopes draw from the displayed frame and remember the selection', async ({ page }) => {
+  await load(page)
+  const mode = feature(page, 'inspector.scopes')
+  await expect(mode).toHaveValue('histogram')
+  for (const scope of ['waveform', 'parade', 'vectorscope']) {
+    await mode.selectOption(scope)
+    const plot = page.locator('canvas[data-scope=' + scope + ']')
+    await expect.poll(() => plot.evaluate((el: HTMLCanvasElement) =>
+      el.getContext('2d')!.getImageData(0, 0, el.width, el.height).data.some((v, i) => i % 4 !== 3 && v > 60),
+    )).toBe(true)
+  }
+  await page.reload()
+  await expect(mode).toHaveValue('vectorscope')
+})

@@ -23,8 +23,6 @@ struct InspectorView: View {
             // jnl-feature: inspector.histogram
             if store.showHistogram {
                 HistogramView(data: store.histogram)
-                    .frame(height: 78)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .padding(.horizontal, 14)
                     .padding(.top, 10)
                     .transition(.opacity.combined(with: .move(edge: .top)))
@@ -2708,16 +2706,62 @@ private extension AdjustmentSlider where S == Color {
 private struct HistogramView: View {
     @Environment(LibraryStore.self) private var store
     let data: HistogramData
+    @State private var plot: CGImage?
+    private struct Request: Equatable {
+        let image: ObjectIdentifier?
+        let scope: PhotoScope
+    }
 
+    // jnl-feature: inspector.scopes
     var body: some View {
+        @Bindable var store = store
+        let scope = store.photoScope
+        let image = store.previewImage
+        VStack(spacing: 4) {
+            Picker(L10n.catalogueTitle("windows.inspector.scopes", fallback: "示波器"), selection: $store.photoScope) {
+                ForEach(PhotoScope.allCases, id: \.self) { option in
+                    Text(option.title).tag(option)
+                }
+            }
+            .controlSize(.small)
+            .pickerStyle(.menu)
+
+            ZStack {
+                if scope == .histogram {
+                    histogram
+                } else if let plot {
+                    Image(decorative: plot, scale: 1).resizable().interpolation(.high)
+                        .aspectRatio(scope == .vectorscope ? 3 : nil, contentMode: .fit)
+                        .accessibilityLabel(scope.title)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 78)
+            .background(Color.black.opacity(0.18))
+            .overlay(alignment: .top) { warnings }
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .task(id: Request(image: image.map(ObjectIdentifier.init), scope: scope)) {
+            guard scope != .histogram, let source = image?.cgImage else { plot = nil; return }
+            let result = await Task.detached(priority: .utility) { () -> CGImage? in
+                guard source.bitsPerPixel == 32, source.bitsPerComponent == 8,
+                      source.alphaInfo == .premultipliedLast, let bytes = source.dataProvider?.data as Data? else { return nil }
+                let pixels = bytes.withUnsafeBytes {
+                    scope.plot(rgba: $0, width: source.width, height: source.height, rowBytes: source.bytesPerRow)
+                }
+                return pixels.isEmpty ? nil : CGImage.overlay(pixels, width: PhotoScope.width, height: PhotoScope.height)
+            }.value
+            if !Task.isCancelled { plot = result }
+        }
+    }
+
+    private var histogram: some View {
         Canvas { context, size in
             draw(data.red, color: .red.opacity(0.72), in: context, size: size)
             draw(data.green, color: .green.opacity(0.68), in: context, size: size)
             draw(data.blue, color: .blue.opacity(0.78), in: context, size: size)
         }
-        .background(Color.black.opacity(0.18))
         .accessibilityLabel("RGB 直方图")
-        .overlay(alignment: .top) { warnings }
     }
 
     // jnl-feature: inspector.clipping

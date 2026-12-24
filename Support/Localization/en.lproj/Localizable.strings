@@ -1883,3 +1883,8 @@
 "windows.canvas.frame-size" = "Frame size";
 "windows.preview.navigator" = "Drag to navigate the photo";
 "windows.heal.contrast" = "Highlight dust and scratches";
+"windows.scope.histogram" = "Histogram";
+"windows.scope.waveform" = "Waveform";
+"windows.scope.parade" = "RGB parade";
+"windows.scope.vectorscope" = "Vectorscope";
+"windows.inspector.scopes" = "Scopes";

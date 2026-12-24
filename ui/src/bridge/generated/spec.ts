@@ -2359,6 +2359,12 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
     ]
   }
 ]
+export const photoScopes = [
+  "histogram",
+  "waveform",
+  "parade",
+  "vectorscope"
+] as const
 export const presetKeys = {
   "9A000001-4A4E-4C42-9000-000000000001": "studio.smooth",
   "9A000002-4A4E-4C42-9000-000000000002": "studio.sun",

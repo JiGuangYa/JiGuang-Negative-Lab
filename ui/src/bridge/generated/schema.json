@@ -1325,6 +1325,9 @@
         "sensitivity": {
           "type": "number"
         },
+        "photoScope": {
+          "$ref": "#/$defs/PhotoScope"
+        },
         "showClipping": {
           "type": "boolean"
         },
@@ -1378,6 +1381,14 @@
         "standard",
         "high",
         "maximum"
+      ]
+    },
+    "PhotoScope": {
+      "enum": [
+        "histogram",
+        "waveform",
+        "parade",
+        "vectorscope"
       ]
     },
     "CropGuide": {
@@ -5262,6 +5273,9 @@
         },
         "showHistogram": {
           "type": "boolean"
+        },
+        "photoScope": {
+          "$ref": "#/$defs/PhotoScope"
         },
         "showClipping": {
           "type": "boolean"

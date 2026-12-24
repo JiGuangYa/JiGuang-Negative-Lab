@@ -43,7 +43,7 @@ import { compare, comparing, reference, versions, versionTitle } from './compari
 import { Thumbnail } from './Library'
 import type { Edge } from './Geometry'
 import { around } from './bridge/picture'
-import { defaults, ranges, frame, ratios, stocks, brushDefault, filters, tonings } from './bridge/generated/spec'
+import { photoScopes, defaults, ranges, frame, ratios, stocks, brushDefault, filters, tonings } from './bridge/generated/spec'
 import type {
   FilmAsset,
   FilmRoll,
@@ -84,12 +84,32 @@ export function analyzeHistogram(canvas: HTMLCanvasElement) {
   histogram.dispatchEvent(new Event('draw'))
   return sample
 }
+let scopeSample: ImageData | undefined
+export function sampleScope(sample: ImageData) {
+  scopeSample = sample
+  histogram.dispatchEvent(new Event('scope'))
+}
 function Histogram() {
+  const scope = useUI((s) => s.state.preferences.photoScope ?? 'histogram')
   const data = useUI((s) => !s.compare && s.tool === 'none' && !s.overlay ? s.state.histogram : undefined)
   const ref = useRef<HTMLCanvasElement>(null)
   const [sampled, setSampled] = useState(sampledClipping)
   const clipping = data?.clipping ?? (data ? undefined : sampled)
   useEffect(() => {
+    if (scope !== 'histogram') {
+      const worker = new Worker(new URL('./PhotoScope.worker.ts', import.meta.url), { type: 'module' })
+      const render = () => {
+        setSampled(sampledClipping)
+        if (scopeSample) worker.postMessage({ sample: scopeSample, scope })
+      }
+      worker.onmessage = ({ data }) => ref.current?.getContext('2d')?.putImageData(data, 0, 0)
+      render()
+      histogram.addEventListener('scope', render)
+      return () => {
+        worker.terminate()
+        histogram.removeEventListener('scope', render)
+      }
+    }
     function draw() {
       setSampled(sampledClipping)
       const ctx = ref.current!.getContext('2d')!
@@ -120,16 +140,20 @@ function Histogram() {
     draw()
     histogram.addEventListener('draw', draw)
     return () => histogram.removeEventListener('draw', draw)
-  }, [data])
+  }, [data, scope])
   return (
     <div className={s.hist}>
+      <Pick data-feature="inspector.scopes" value={scope} options={photoScopes} format={(v) => t('scope.' + v)}
+        change={(photoScope) => command({ type: 'preferences', values: { photoScope } })} />
       <canvas
+        key={scope}
+        data-scope={scope}
         data-feature="inspector.histogram"
         role="img"
         ref={ref}
-        aria-label={t('inspector.histogram')}
-        width="512"
-        height="136"
+        aria-label={t('scope.' + scope)}
+        width={scope === 'histogram' ? 512 : 288}
+        height={scope === 'histogram' ? 136 : 96}
       />
       <div className={s.clipping} data-feature="inspector.clipping">
         <ClippingButton zone="shadows" any={clipping?.shadows} full={clipping?.blockedShadows} />

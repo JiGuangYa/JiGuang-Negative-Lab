@@ -1883,3 +1883,8 @@
 "windows.canvas.frame-size" = "画幅尺寸";
 "windows.preview.navigator" = "拖动查看照片局部";
 "windows.heal.contrast" = "突出灰尘与划痕";
+"windows.scope.histogram" = "直方图";
+"windows.scope.waveform" = "波形图";
+"windows.scope.parade" = "RGB 分量图";
+"windows.scope.vectorscope" = "矢量图";
+"windows.inspector.scopes" = "示波器";

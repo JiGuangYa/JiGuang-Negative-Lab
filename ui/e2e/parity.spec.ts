@@ -109,6 +109,8 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await expect(feature(page, 'inspector.curve.value')).toContainText('→')
   await feature(page, 'inspector.curve.channel').getByRole('radio').nth(1).click()
   await use('inspector.curve.reset')
+  await feature(page, 'inspector.scopes').selectOption('waveform')
+  await feature(page, 'inspector.scopes').selectOption('histogram')
   await key('z')
   await expect(feature(page, 'preview.navigator')).toBeVisible()
   await key('z')

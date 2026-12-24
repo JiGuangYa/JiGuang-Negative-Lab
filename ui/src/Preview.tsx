@@ -37,7 +37,7 @@ import { at, Handles, type Handle } from './Geometry'
 import { around, flipY, inside, reach, through } from './bridge/picture'
 import { spot } from './bridge/helpers'
 import { useSize } from './Library'
-import { analyzeHistogram, Ratio, samplePreview } from './Inspector'
+import { analyzeHistogram, Ratio, samplePreview, sampleScope } from './Inspector'
 import { FilmMark } from './design/FilmMark'
 import { paintDust } from './DustView'
 import { paintClipping } from './Clipping'
@@ -409,6 +409,7 @@ function Photo({ a }: { a: FilmAsset }) {
           paintTint()
           // The real backend sends its own histogram; the canvas sample then only tints the glass.
           sample.current = real && !original && !cropFrame && mode !== 'aperture' ? samplePreview(canvas.current!) : analyzeHistogram(canvas.current!)
+          sampleScope(sample.current)
           if (!ref.current!.dataset.moving) tintGlass(ref.current!, sample.current)
           setFailed(false)
           load(false)

@@ -326,6 +326,7 @@ export interface PreferencePatch {
   showHistogram?: boolean
   brush?: number
   sensitivity?: number
+  photoScope?: PhotoScope
   showClipping?: boolean
   cropGuide?: CropGuide
 }
@@ -339,6 +340,7 @@ export interface WorkspaceLayout {
 }
 export type Appearance = "dark" | "light" | "system" | "contrast"
 export type PreviewQuality = "standard" | "high" | "maximum"
+export type PhotoScope = "histogram" | "waveform" | "parade" | "vectorscope"
 export type CropGuide = "thirds" | "golden" | "diagonal" | "triangle" | "grid" | "center" | "none"
 export interface ExportCommand {
   recipe: ExportRecipe
@@ -965,6 +967,7 @@ export interface Preferences {
   previewQuality: PreviewQuality
   showsFilmstrip: boolean
   showHistogram: boolean
+  photoScope?: PhotoScope
   showClipping?: boolean
   brush?: number
   sensitivity?: number
