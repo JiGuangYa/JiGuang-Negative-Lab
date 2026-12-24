@@ -166,3 +166,62 @@ extension FilmAdjustments {
         return result
     }
 }
+
+public extension FilmAdjustments {
+    /// An edit in the inspector changes only the controls that moved. Never
+    /// replace a neighbour's framing, samples, calibration, masks or repairs.
+    func matchingChanges(from old: Self, to new: Self) -> Self {
+        var result = self
+        func copy<T: Equatable>(_ key: WritableKeyPath<Self, T>) {
+            if old[keyPath: key] != new[keyPath: key] { result[keyPath: key] = new[keyPath: key] }
+        }
+        for (key, _) in SharedRecipe.ranges { copy(key) }
+        copy(\.toneModel)
+        copy(\.negativeConversionMethod)
+        copy(\.skinProtection)
+        copy(\.colorLookID)
+        copy(\.borderTone)
+        if let before = old.neutralWhiteBalance, let after = new.neutralWhiteBalance,
+           before.strength != after.strength {
+            result.neutralWhiteBalance?.strength = after.strength
+        }
+        if old.colorGrading != new.colorGrading {
+            var wheels = resolvedColorGrading
+            for range in TonalRange.allCases {
+                let a = old.resolvedColorGrading[range], b = new.resolvedColorGrading[range]
+                if a.hueDegrees != b.hueDegrees { wheels[range].hueDegrees = b.hueDegrees }
+                if a.amount != b.amount { wheels[range].amount = b.amount }
+            }
+            result.colorGrading = wheels.isNeutral ? nil : wheels
+        }
+        if old.toneCurve != new.toneCurve {
+            var curve = toneCurve ?? ToneCurve()
+            let a = old.toneCurve ?? ToneCurve(), b = new.toneCurve ?? ToneCurve()
+            for channel in CurveChannel.allCases where a[channel] != b[channel] {
+                curve[channel] = b[channel]
+            }
+            result.toneCurve = curve == ToneCurve() ? nil : curve
+        }
+        if old.monochrome != new.monochrome {
+            let off = MonochromeSettings(isEnabled: false)
+            let a = old.monochrome ?? off, b = new.monochrome ?? off
+            var mono = monochrome ?? off
+            if a.isEnabled != b.isEnabled { mono.isEnabled = b.isEnabled }
+            if a.filter != b.filter { mono.filter = b.filter }
+            if a.filterStrength != b.filterStrength { mono.filterStrength = b.filterStrength }
+            if a.toning != b.toning { mono.toning = b.toning }
+            if a.toningStrength != b.toningStrength { mono.toningStrength = b.toningStrength }
+            if a.paperWarmth != b.paperWarmth { mono.paperWarmth = b.paperWarmth }
+            result.monochrome = mono == off ? nil : mono
+        }
+        if old.pausedSections != new.pausedSections {
+            let changed = Set(old.pausedSections ?? []).symmetricDifference(new.pausedSections ?? [])
+                .subtracting([.dust, .local])
+            let paused = DevelopmentSection.allCases.filter {
+                (changed.contains($0) ? new.pausedSections : pausedSections)?.contains($0) == true
+            }
+            result.pausedSections = paused.isEmpty ? nil : paused
+        }
+        return result
+    }
+}

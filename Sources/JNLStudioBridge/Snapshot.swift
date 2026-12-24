@@ -151,7 +151,7 @@ extension StudioBridge {
             filmStripTemplates: s.allFilmStripTemplates, colorLooks: s.customColorLooks.map(LookSummary.init),
             activeDevelopmentPresetID: s.activeDevelopmentPresetID,
             pasteGroups: pasteOptions.compactMap { s.pasteGroups.contains($0.1) ? $0.0 : nil },
-            presetAmount: s.presetAmount, editHistory: s.editHistory, editPosition: s.editPosition,
+            linkDevelopment: s.linkDevelopment, presetAmount: s.presetAmount, editHistory: s.editHistory, editPosition: s.editPosition,
             canUndo: history.canUndo, canRedo: history.canRedo, adjustmentClipboard: s.adjustmentClipboard,
             exportDraftIDs: s.isShowingExportSetup ? s.exportDraftAssets.map(\.id) : nil,
             exportRecipe: s.exportRecipe, exportPlans: s.exportPlans, exportDestinationFolder: (s.exportDestinationFolder ?? platform.defaultExportFolder)?.path ?? "",

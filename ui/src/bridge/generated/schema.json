@@ -429,6 +429,9 @@
     "AdjustmentPatch": {
       "type": "object",
       "properties": {
+        "linkDevelopment": {
+          "type": "boolean"
+        },
         "presetAmount": {
           "type": "number"
         },
@@ -3999,6 +4002,9 @@
           "items": {
             "type": "string"
           }
+        },
+        "linkDevelopment": {
+          "type": "boolean"
         },
         "presetAmount": {
           "type": "number"

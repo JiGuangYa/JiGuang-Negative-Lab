@@ -192,6 +192,7 @@ export function Inspector() {
     tool = useUI((s) => s.tool),
     trash = useUI((s) => s.state.selectedSection === 'trash'),
     multi = useUI((s) => s.state.selectedAssetIDs.length > 1),
+    linked = useUI((s) => !!s.state.linkDevelopment),
     missing = useUI((s) => s.state.missingOriginals.includes(s.state.selectedAssetID!)),
     busy = useUI((s) => !!s.state.batch)
   const ref = useRef<HTMLDivElement>(null)
@@ -221,12 +222,18 @@ export function Inspector() {
         value={'inspector.' + tab}
         change={(key) => ui({ tab: key.split('.')[1] as Tab, tool: 'none' })}
       />
+      {multi && a && !trash && (
+        <div className={s.linked} data-linked={linked}>
+          <Check data-feature="inspector.link-development" value={linked} disabled={busy || missing}
+            change={(linkDevelopment) => command({ type: 'adjust', id: a.id, values: { linkDevelopment } })} />
+        </div>
+      )}
       <ScrollViewer className={s.scroll} viewport={ref}>
         {!a ? (
           <p>{t('preview.select')}</p>
         ) : (
           <>
-            {multi && <p data-feature="inspector.multi">{t('inspector.multi')}</p>}
+            {multi && !linked && <p data-feature="inspector.multi">{t('inspector.multi')}</p>}
             {trash && <p data-feature="inspector.trash">{t('inspector.trash')}</p>}
             {missing && <Action data-feature="library.relink" />}
             <fieldset key={tab} disabled={(busy || missing || trash) && tab !== 'info'}>

@@ -1000,6 +1000,7 @@ export function mock(q: URLSearchParams): Transport {
         refresh = true
         break
       case 'adjust': {
+        if (c.values.linkDevelopment !== undefined) return patch({ linkDevelopment: c.values.linkDevelopment })
         const amount = c.values.presetAmount
         if (amount !== undefined && blend) {
           const { before, preset } = blend
@@ -1017,10 +1018,11 @@ export function mock(q: URLSearchParams): Transport {
           s.presetAmount = amount
           break
         }
-        edit(
-          () => ({ ...c.values, ...Object.fromEntries((c.clear ?? []).map((key) => [key, undefined])) }),
-          new Set([c.id]),
-        )
+        const values = { ...c.values, ...Object.fromEntries((c.clear ?? []).map((key) => [key, undefined])) }
+        const linked = s.linkDevelopment && Object.keys(values).every((k) =>
+          !['localAdjustments', 'neutralWhiteBalance', 'densityCalibration', 'straightenDegrees', 'keystoneHorizontal',
+            'keystoneVertical', 'crop', 'preserveSprockets'].includes(k))
+        edit(() => values, linked ? selected : new Set([c.id]))
         refresh = !a?.isEdited
         break
       }

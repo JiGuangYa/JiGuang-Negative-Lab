@@ -57,6 +57,21 @@ struct InspectorView: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
+            // jnl-feature: inspector.link-development
+            if store.selectedAssetCount > 1, store.selectedSection != .trash {
+                @Bindable var store = store
+                Toggle(isOn: $store.linkDevelopment) {
+                    Label(L10n.catalogueTitle("windows.inspector.link-development", fallback: "同步调整所选照片"),
+                          systemImage: store.linkDevelopment ? "link" : "link.badge.plus")
+                        .foregroundStyle(store.linkDevelopment ? Color.accentColor : Color.primary)
+                }
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .font(.callout.weight(.medium))
+                .padding(.horizontal, 14)
+                .padding(.top, 8)
+            }
+
             Picker("检查器分区", selection: $tab) {
                 ForEach(InspectorTab.allCases) { tab in
                     Label(tab.title, systemImage: tab.symbol).tag(tab)
@@ -175,7 +190,7 @@ struct InspectorView: View {
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .jnlPanel(cornerRadius: 11)
-        } else if store.selectedAssetCount > 1 {
+        } else if store.selectedAssetCount > 1 && !store.linkDevelopment {
             Label("已选择 \(store.selectedAssetCount) 张：预设、型号建议、LUT、旋转和粘贴会应用到全部所选；滑杆只调整当前照片。", systemImage: "square.stack.3d.up.fill")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(AppTheme.accent)

@@ -233,3 +233,13 @@
 .history time {
   font-variant-numeric: tabular-nums;
 }
+
+.linked {
+  padding: 6px 10px;
+  margin-inline: 10px;
+  border-radius: 6px;
+}
+.linked[data-linked='true'] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  font-weight: 600;
+}

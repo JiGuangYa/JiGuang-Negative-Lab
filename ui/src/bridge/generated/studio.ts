@@ -99,6 +99,7 @@ export interface AdjustCommand {
   group?: string
 }
 export interface AdjustmentPatch {
+  linkDevelopment?: boolean
   presetAmount?: number
   pausedSections?: DevelopmentSection[]
   exposure?: number
@@ -636,6 +637,7 @@ export interface StudioState {
   colorLooks: LookSummary[]
   activeDevelopmentPresetID?: string
   pasteGroups: string[]
+  linkDevelopment?: boolean
   presetAmount?: number
   editHistory?: EditStep[]
   editPosition?: number

@@ -302,6 +302,7 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await page.getByRole('button', { name: 'KAM_010.tif', exact: true }).click()
   await cells.nth(6).click()
   await cells.nth(5).click({ modifiers: ['Control'] })
+  await expect(feature(page, 'inspector.link-development')).toBeVisible()
   await use('inspector.frame.split')
   const batchMode = feature(page, 'split.batch-auto')
   await expect(batchMode).toHaveValue('sharedLayout')

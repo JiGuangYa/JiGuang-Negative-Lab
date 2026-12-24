@@ -304,6 +304,28 @@ final class LibraryStoreTests {
         return store
     }
 
+    @Test func linkedDevelopment() async throws {
+        let undo = StudioUndoHistory()
+        let store = try await editingStore(undo)
+        store.setContrast(0.35)
+        store.selectAllVisible()
+        let initial = store.filteredAssets.map(\.adjustments)
+        store.linkDevelopment = true
+        store.setExposure(1.5)
+        #expect(store.filteredAssets.allSatisfy { $0.adjustments.exposure == 1.5 })
+        #expect(store.filteredAssets.map(\.adjustments.contrast) == initial.map(\.contrast))
+        undo.undo()
+        #expect(store.filteredAssets.map(\.adjustments) == initial)
+        var target = FilmAdjustments(straightenDegrees: 1)
+        target.toneCurve = ToneCurve(red: CurveStyle.soft.points)
+        var edited = FilmAdjustments(straightenDegrees: 5)
+        edited.toneCurve = ToneCurve(master: CurveStyle.strong.points)
+        edited.pausedSections = [.local, .dust, .grading]
+        let result = target.matchingChanges(from: FilmAdjustments(), to: edited)
+        #expect(result.straightenDegrees == 1 && result.pausedSections == [.grading])
+        #expect(result.toneCurve?.red == target.toneCurve?.red && result.toneCurve?.master == edited.toneCurve?.master)
+    }
+
     @Test func presetAmount() async throws {
         let undo = StudioUndoHistory()
         let store = try await editingStore(undo)

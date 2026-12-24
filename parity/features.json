@@ -5996,5 +5996,17 @@
       "Tests/JNLStudioTests/LibraryStoreTests.swift",
       "ui/e2e/development.spec.ts"
     ]
+  },
+  {
+    "id": "inspector.link-development",
+    "area": "inspector",
+    "titleZh": "同步调整所选照片",
+    "titleEn": "Link adjustments for selected photos",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Inspector",
+    "tests": [
+      "Tests/JNLStudioTests/LibraryStoreTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
   }
 ]

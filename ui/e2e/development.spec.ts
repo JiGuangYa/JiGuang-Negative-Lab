@@ -48,3 +48,18 @@ test('preset amount can overshoot, undo and close on another edit', async ({ pag
   await feature(page, 'inspector.pause').click()
   await expect(amount).toHaveCount(0)
 })
+
+test('linking the selection edits the other photo and undoes together', async ({ page }) => {
+  await load(page)
+  const cells = page.locator('[data-feature="contact.select"]')
+  await cells.first().click()
+  await cells.nth(1).click({ modifiers: ['Control'] })
+  await feature(page, 'inspector.link-development').click()
+  const exposure = feature(page, 'inspector.develop.exposure').locator('[type=number]')
+  await exposure.fill('1.72')
+  await exposure.press('Enter')
+  await cells.first().click()
+  await expect(exposure).toHaveValue('1.72')
+  await page.keyboard.press('Control+z')
+  await expect(exposure).not.toHaveValue('1.72')
+})

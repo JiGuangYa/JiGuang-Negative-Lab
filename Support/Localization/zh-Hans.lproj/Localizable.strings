@@ -1885,3 +1885,4 @@
 "windows.inspector.resume" = "恢复这组调整";
 "windows.inspector.history" = "历史记录";
 "windows.inspector.preset-amount" = "预设强度";
+"windows.inspector.link-development" = "同步调整所选照片";

@@ -430,6 +430,9 @@ package final class LibraryStore {
     // A preset applied without its missing LUT is still the user's management
     // target. Keep its original ID and filename intact for export and recovery.
     package var partiallyAppliedPresetID: UUID?
+    package var linkDevelopment = false {
+        didSet { lastUndoCoalescingKey = nil }
+    }
     var presetBlend: PresetBlend?
     @ObservationIgnored var selectionThumbnailTask: Task<Void, Never>?
     package var activeDevelopmentPresetID: UUID? {
@@ -1259,7 +1262,7 @@ package final class LibraryStore {
         isShowingOriginal = false
         finishSpatialEditing(silent: true)
         guard registerUndo("切换显影方法") else { return }
-        mutateAsset(selectedAsset.id) { asset in
+        mutateSelectedAsset { asset in
             asset.adjustments.negativeConversionMethod = method
             asset.isEdited = true
         }
@@ -2294,7 +2297,21 @@ package final class LibraryStore {
 
     package func mutateSelectedAsset(_ mutation: (inout FilmAsset) -> Void) {
         guard let selectedAssetID else { return }
+        let before = linkDevelopment && selectedAssetIDs.count > 1 ? selectedAsset?.adjustments : nil
         mutateAsset(selectedAssetID, mutation)
+        guard let before, let after = selectedAsset?.adjustments, before != after else { return }
+        var changed = false
+        for id in effectiveSelectionIDs where id != selectedAssetID {
+            guard let current = asset(withID: id)?.adjustments else { continue }
+            let next = current.matchingChanges(from: before, to: after)
+            guard next != current else { continue }
+            mutateAsset(id) {
+                $0.adjustments = next
+                $0.isEdited = true
+            }
+            changed = true
+        }
+        if changed { scheduleSelectionThumbnails() }
     }
 
     /// Selected photos that are still visible. Actions never reach photos a
