@@ -85,6 +85,7 @@ export interface UI {
   error?: string
   prompt?: {
     title: string
+    duplicates?: boolean
     confirmLabel?: string
     cancelLabel?: string
     message?: string
@@ -232,6 +233,7 @@ export function connect(c: Client) {
     const respond = (text?: string) => void c.invoke('studio.respond', { id: p.id, text }).catch(fail)
     ui({
       prompt: {
+        duplicates: p.title[0]?.key === 'studio.duplicates',
         title: studioText(p.title),
         message: studioText(p.message),
         confirmLabel: studioText(p.accept),

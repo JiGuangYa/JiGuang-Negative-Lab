@@ -40,7 +40,8 @@ final class AppKitPlatformServices: StudioPlatformServices {
         let field = request.initialText.map { NSTextField(string: $0.text) }
         field?.frame = NSRect(x: 0, y: 0, width: request.kind == .renameRoll ? 280 : 300, height: 24)
         alert.accessoryView = field
-        if request.kind == .quitWithoutSaving || request.kind == .quitReadOnly {
+        // jnl-feature: shell.duplicates
+        if request.kind == .duplicateImport || request.kind == .quitWithoutSaving || request.kind == .quitReadOnly {
             alert.addButton(withTitle: request.cancel.text)
             alert.addButton(withTitle: request.accept.text)
             return alert.runModal() == .alertSecondButtonReturn ? "" : nil

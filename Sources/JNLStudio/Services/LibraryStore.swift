@@ -1094,7 +1094,12 @@ package final class LibraryStore {
 
     package func importURLs(_ urls: [URL], into targetRollID: UUID? = nil) async {
         guard !refuseDuringBatch("导入") else { return }
-        let files = urls.flatMap(expandURL).filter(isSupported)
+        let originals = allAssets.map(\.url)
+        let (files, duplicates) = await Task.detached(priority: .userInitiated) {
+            let files = urls.flatMap(Self.expandURL).filter { StudioGeometry.supportedExtensions.contains($0.pathExtension.lowercased()) }
+                .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            return (files, ImportDuplicates.find(in: files, originals: originals))
+        }.value
         guard !files.isEmpty else {
             alert = StudioMessage("studio.invalidImport", "没有找到支持的 RAW、JPEG、PNG、HEIC 或 TIFF 文件。")
             return
@@ -1102,8 +1107,25 @@ package final class LibraryStore {
 
         let sourceFolder = urls.first.flatMap { $0.hasDirectoryPath ? $0 : $0.deletingLastPathComponent() }
         let rollName = sourceFolder?.deletingPathExtension().lastPathComponent ?? "新胶卷"
-        let sorted = files.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-        let assets = await pipeline.importSources(sorted)
+        var incoming = files
+        let count = files.filter(duplicates.contains).count
+        if count > 0 {
+            let prompt = StudioPrompt(kind: .duplicateImport,
+                title: StudioMessage("studio.duplicates", "图库中已有 %@ 张照片", count),
+                accept: StudioMessage("studio.importAnyway", "仍然导入"),
+                cancel: StudioMessage("studio.skipDuplicates", "跳过重复照片"))
+            let include = await withCheckedContinuation { reply in
+                platform.prompt(prompt) { reply.resume(returning: $0 != nil) }
+            }
+            if !include { incoming.removeAll(where: duplicates.contains) }
+        }
+        let notice = StudioMessage("studio.import", "已导入 %@ 张", incoming.count)
+        let detail = count == 0 ? StudioMessage.empty : incoming.count == files.count
+            ? StudioMessage("studio.includingDuplicates", "，含重复照片 %@ 张", count)
+            : StudioMessage("studio.skippedDuplicates", "，跳过重复照片 %@ 张", count)
+        guard !incoming.isEmpty else { statusNotice = notice + detail; return }
+        guard !Task.isCancelled, !refuseDuringBatch("导入") else { return }
+        let assets = await pipeline.importSources(incoming)
         if let targetRollID {
             let profile = rolls.first { $0.id == targetRollID }?.flatFieldProfile
             if let profile, profile.isEnabled {
@@ -1138,10 +1160,10 @@ package final class LibraryStore {
         isShowingOriginal = false
         thumbnails.removeAll(keepingCapacity: true)
         saveLibrary()
-        statusNotice = StudioMessage("studio.import", "已导入 %@ 张", assets.count)
+        statusNotice = notice + detail
         await showOpenedCollection(
             firstID: firstID,
-            emptyMessage: StudioMessage("studio.filtered", "已导入 %@ 张，当前筛选条件下没有可显示的照片", assets.count)
+            emptyMessage: StudioMessage("studio.filtered", "已导入 %@ 张，当前筛选条件下没有可显示的照片", assets.count) + detail
         )
     }
 
@@ -1683,7 +1705,7 @@ package final class LibraryStore {
 
     package func relinkRoll(_ id: UUID, to folder: URL) async {
         guard let roll = rolls.first(where: { $0.id == id }) else { return }
-        let files = expandURL(folder).filter(isSupported)
+        let files = Self.expandURL(folder).filter(isSupported)
         let result = await pipeline.relinkedSources(
             for: roll.assets, among: files, flatFieldProfile: roll.flatFieldProfile
         )
@@ -2670,7 +2692,7 @@ package final class LibraryStore {
         }
     }
 
-    private func expandURL(_ url: URL) -> [URL] {
+    private nonisolated static func expandURL(_ url: URL) -> [URL] {
         guard url.hasDirectoryPath else { return [url] }
         guard let enumerator = FileManager.default.enumerator(
             at: url,

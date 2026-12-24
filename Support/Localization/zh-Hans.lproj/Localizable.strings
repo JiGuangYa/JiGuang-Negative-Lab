@@ -1884,3 +1884,9 @@
 "windows.workspace.search-fields" = "按字段搜索";
 "command.palette" = "命令面板";
 "windows.shell.palette" = "命令面板";
+"windows.shell.duplicates" = "检查重复照片";
+"windows.studio.duplicates" = "图库中已有 %@ 张照片";
+"windows.studio.importAnyway" = "仍然导入";
+"windows.studio.skipDuplicates" = "跳过重复照片";
+"windows.studio.includingDuplicates" = "，含重复照片 %@ 张";
+"windows.studio.skippedDuplicates" = "，跳过重复照片 %@ 张";

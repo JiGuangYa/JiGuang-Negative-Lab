@@ -785,8 +785,13 @@ export function Prompt() {
       title={prompt.title}
       close={dismiss}
       width={440}
-      onEnter={submit}
-      footer={
+      onEnter={prompt.duplicates ? dismiss : submit}
+      footer={prompt.duplicates ? (
+        <>
+          <B primary data-feature="shell.duplicates" label={prompt.cancelLabel} onClick={dismiss} />
+          <B label={prompt.confirmLabel} onClick={submit} />
+        </>
+      ) : (
         <>
           <B
             primary
@@ -796,7 +801,7 @@ export function Prompt() {
           />
           <B label={prompt.cancelLabel || t('cancel')} onClick={dismiss} />
         </>
-      }
+      )}
     >
       {error && (
         <div role="alert" className={'row danger ' + s.cause}>

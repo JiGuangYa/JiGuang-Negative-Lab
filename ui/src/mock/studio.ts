@@ -334,7 +334,8 @@ export function mock(q: URLSearchParams): Transport {
     }
     tick()
   }
-  function run(c: StudioCommand) {
+  let duplicateReply: ((include: boolean) => void) | undefined
+  function run(c: StudioCommand, checked = false) {
     const s = { ...state }
     const selected = new Set(s.selectedAssetIDs),
       focus = s.selectedAssetID
@@ -935,6 +936,23 @@ export function mock(q: URLSearchParams): Transport {
       }
       case 'import': {
         if (!c.paths.length) return
+        if (!checked) {
+          const known = new Set(s.rolls.flatMap((r) => r.assets.map((a) => a.url)))
+          const fresh = c.paths.filter((path) => !known.has(path))
+          const count = c.paths.length - fresh.length
+          if (count) {
+            duplicateReply = (include) => {
+              const paths = include ? c.paths : fresh
+              run({ ...c, paths }, true)
+              notice(t('studio.import', paths.length) + t(include ? 'studio.includingDuplicates' : 'studio.skippedDuplicates', count))
+            }
+            receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
+              id: id(), title: [{ key: 'studio.duplicates', arguments: [String(count)] }], message: [],
+              accept: [{ key: 'studio.importAnyway', arguments: [] }], cancel: [{ key: 'studio.skipDuplicates', arguments: [] }], warning: false,
+            } })
+            return
+          }
+        }
         const r = makeRoll(t('imported', s.rolls.length + 1), 0, c.paths.length, c.paths)
         s.rolls = c.rollID
           ? s.rolls.map((item) =>
@@ -1793,7 +1811,10 @@ export function mock(q: URLSearchParams): Transport {
             break
           case 'host.setTheme':
             break
-          case 'studio.respond': break
+          case 'studio.respond':
+            duplicateReply?.((params as { text?: string }).text !== undefined)
+            duplicateReply = undefined
+            break
           case 'studio.close': result = true; break
           case 'studio.state':
             result = state

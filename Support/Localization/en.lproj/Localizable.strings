@@ -1884,3 +1884,9 @@
 "windows.workspace.search-fields" = "Search by field";
 "command.palette" = "Commands";
 "windows.shell.palette" = "Commands";
+"windows.shell.duplicates" = "Check for duplicates";
+"windows.studio.duplicates" = "Already in the library (%@)";
+"windows.studio.importAnyway" = "Import anyway";
+"windows.studio.skipDuplicates" = "Skip duplicates";
+"windows.studio.includingDuplicates" = ", including %@ duplicates";
+"windows.studio.skippedDuplicates" = ", skipped %@ duplicates";

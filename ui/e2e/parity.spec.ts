@@ -85,6 +85,9 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
     await load(page, q)
   }
   await load(page)
+  await use('shell.import')
+  await use('shell.import')
+  await use('shell.duplicates')
   await key('Control+k')
   await expect(feature(page, 'shell.palette')).toBeVisible()
   await esc()

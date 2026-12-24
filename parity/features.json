@@ -5984,5 +5984,17 @@
       "Tests/JNLStudioTests/StudioMenuTests.swift",
       "ui/e2e/library-tools.spec.ts"
     ]
+  },
+  {
+    "id": "shell.duplicates",
+    "area": "shell",
+    "titleZh": "检查重复照片",
+    "titleEn": "Check for duplicates",
+    "mac": "Sources/JNLApp/Services/AppKitPlatformServices.swift#AppKitPlatformServices",
+    "windows": "ui/src/Sheets.tsx#Prompt",
+    "tests": [
+      "Tests/JNLStudioTests/ImportDuplicateTests.swift",
+      "ui/e2e/library-tools.spec.ts"
+    ]
   }
 ]
