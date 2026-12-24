@@ -16,12 +16,12 @@ still `./scripts/release-preflight.sh --with-public-fixtures` on a macOS 27 Mac.
 | Shared core | GitHub-hosted `macos-26`, Swift 6.3.2 | Runs `JNLCoreTests` and `jnl-core-cli self-test` with an explicit macOS 15 deployment triple. No AppKit target is executed. |
 | App SDK build | GitHub-hosted `xcode-27` | Confirms a macOS 27 SDK, builds the release app, validates Info.plist and strict ad-hoc signature, then uploads a short-lived CI artifact. |
 | Full runtime | Optional self-hosted macOS 27 Apple-silicon runner | Runs the complete diagnostic suite with pinned public fixtures and builds the app. Enable with repository variable `JNL_ENABLE_MACOS27_SELF_HOSTED=true`; required labels are `self-hosted`, `macOS`, `ARM64`, `jnl-macos27`. |
-| Windows | GitHub-hosted Windows Server 2025, Swift 6.3.2 (`windows.yml`) | Builds the web UI and every Swift target, runs the shared, Windows and UI tests and the Windows side of the parity check, packages the portable zip and the per-user installer, and on a `v*` tag attaches both to the draft Release. |
+| Windows | GitHub-hosted Windows Server 2025, Swift 6.3.2 (`windows.yml`) | Builds the web UI and every Swift target, runs the shared, Windows and UI tests and the Windows side of the parity check, packages the portable zip and the per-user installer, and on a `v*` tag attaches both to the draft Release. Two runners share the work: one compiles and runs the shared, WIC and bridge tests, the other checks the UI, builds the release and exercises the packaged app. The run is green only when both are. |
 
 The uploaded macOS artifact is ad-hoc signed for CI verification. It is not a Developer ID distribution, is not notarized and should not be described as such.
 
 The optional self-hosted macOS 27 gate never runs for `pull_request` events. The
-Windows test/build job is read-only; a separate tag-only job receives
+Windows test and package jobs are read-only; a separate tag-only job receives
 `contents: write` solely to attach its verified artifact to an already-created
 draft release.
 

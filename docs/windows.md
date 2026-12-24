@@ -372,9 +372,13 @@ comparison reports all failures and exits unsuccessfully when any remain.
 
 ## CI, artifacts and limitations
 
-The Windows Server 2025 job caches the Swift installer and pnpm store, builds
-the UI when present, runs Swift tests and WIC CLI checks, and compiles release
-executables. Inno Setup 6.4.3 installs to
+Two Windows Server 2025 jobs run side by side. One runs the Swift tests, the
+bridge contract check and the WIC CLI checks. The other builds and tests the UI,
+compiles the release executables, packages them and exercises the packaged app.
+Both set up through `.github/actions/windows-swift`, which caches the Swift
+installer and the compiled LibRaw and Little CMS libraries. The cache key holds
+`codecs.ps1` with its pinned source checksums, the vendored archive and the MSVC
+toolset version, so a change to any of them compiles the libraries again. Inno Setup 6.4.3 installs to
 `%LOCALAPPDATA%\Programs\JiGuang Negative Lab` with a stable AppId, Start
 shortcut and uninstall entry. CI extracts the zip, removes developer paths
 from PATH, runs both modes, installs twice, checks registration, tests the
