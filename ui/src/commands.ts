@@ -52,6 +52,7 @@ const features: Record<string, string> = {
   clipping: 'preview.clipping',
   densitometer: 'preview.densitometer',
   consistency: 'consistency.show',
+  survey: 'lightbox.survey',
   lightbox: 'lightbox.open',
   slideshow: 'lightbox.play',
   lightboxBackdrop: 'lightbox.backdrop',
@@ -412,10 +413,12 @@ export function can(name: string) {
       return editable && (a?.snapshots?.length ?? 0) < snapshotLimits.count
     case 'version.create':
       return !!a && !trash && !busy
+    case 'lightbox.survey':
+      return !state.lightbox && !trash && state.selectedAssetIDs.length >= 2 && state.selectedAssetIDs.length <= 9
     case 'lightbox.open':
       return !!state.lightbox || state.filteredAssets.length > 0
     case 'lightbox.play':
-      return state.lightbox ? state.lightbox.count > 1 : state.filteredAssets.length > 0
+      return state.lightbox ? !state.lightbox.survey && state.lightbox.count > 1 : state.filteredAssets.length > 0
     case 'lightbox.previous':
       return (state.lightbox?.position ?? 0) > 1
     case 'lightbox.next':
@@ -772,6 +775,8 @@ export function execute(name: string, keyboard = false) {
       return albumAction(name, state.selectedAlbumID!)
     case 'record.open':
       return void command({ type: 'frameLog', action: 'open' })
+    case 'lightbox.survey':
+      return lightbox('survey')
     case 'lightbox.open':
     case 'lightbox.close':
       return lightbox(state.lightbox ? 'close' : 'open')

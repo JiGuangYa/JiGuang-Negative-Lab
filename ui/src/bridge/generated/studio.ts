@@ -448,9 +448,10 @@ export type ConsistencyAction = "open" | "close" | "select" | "outliers"
 export type RollConsistencyIssue = "dimBase" | "brightBase" | "underexposed" | "overexposed" | "warm" | "cool" | "green" | "magenta"
 export interface LightboxCommand {
   action: LightboxAction
+  id?: string
   settings?: LightboxSettings
 }
-export type LightboxAction = "open" | "close" | "previous" | "next" | "first" | "last" | "play" | "pause" | "compare" | "settings"
+export type LightboxAction = "open" | "close" | "previous" | "next" | "first" | "last" | "play" | "pause" | "compare" | "settings" | "survey" | "focus" | "remove"
 export interface LightboxSettings {
   backdrop: LightboxBackdrop
   showsDetails: boolean
@@ -1232,6 +1233,7 @@ export interface RecordState {
   exposureValue?: string
 }
 export interface LightboxState {
+  survey?: string[]
   isPlaying: boolean
   showsOriginal: boolean
   position: number

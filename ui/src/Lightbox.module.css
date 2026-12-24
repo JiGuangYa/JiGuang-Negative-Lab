@@ -203,3 +203,37 @@
   gap: 16px;
   min-height: 36px;
 }
+
+.survey {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 12px;
+  padding: 20px;
+}
+.grid {
+  display: grid;
+  gap: 10px;
+  grid-auto-rows: minmax(0, 1fr);
+}
+.cell {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  padding: 8px;
+  border: 2px solid var(--divider);
+  border-radius: 8px;
+  min-width: 0;
+}
+.cell[data-active='true'] {
+  border-color: var(--accent);
+}
+.picture {
+  position: relative;
+  overflow: hidden;
+}
+.picture button {
+  width: 100%;
+  height: 100%;
+}
+.picture canvas {
+  object-fit: contain;
+}

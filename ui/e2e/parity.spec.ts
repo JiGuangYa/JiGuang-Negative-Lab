@@ -85,6 +85,11 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
     await load(page, q)
   }
   await load(page)
+  await cells.nth(1).click({ modifiers: ['Control'] })
+  await page.locator('nav button').nth(2).click()
+  await page.getByRole('menuitem', { name: /并排选片|Survey/ }).click()
+  await expect(feature(page, 'lightbox.survey')).toBeVisible()
+  await esc()
   await page.locator('nav button').nth(4).click()
   await page.getByRole('menuitem', { name: /重命名文件|Rename files/ }).click()
   await expect(feature(page, 'photo.rename')).toBeVisible()

@@ -6008,5 +6008,17 @@
       "Tests/JNLStudioTests/RenameFilesTests.swift",
       "ui/e2e/library-tools.spec.ts"
     ]
+  },
+  {
+    "id": "lightbox.survey",
+    "area": "lightbox",
+    "titleZh": "并排选片",
+    "titleEn": "Survey",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#SurveyView",
+    "windows": "ui/src/Lightbox.tsx#Survey",
+    "tests": [
+      "Tests/JNLStudioTests/SurveyTests.swift",
+      "ui/e2e/library-tools.spec.ts"
+    ]
   }
 ]

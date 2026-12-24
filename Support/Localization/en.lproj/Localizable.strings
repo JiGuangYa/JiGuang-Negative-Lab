@@ -1898,3 +1898,6 @@
 "windows.studio.renamedFiles" = "Renamed %@ files, skipped %@ offline originals";
 "windows.studio.rollbackFailed" = "Some names could not be restored. Check the folder and relink the originals.";
 "windows.studio.renameFailed" = "Could not rename files. Check names, permissions and library status.";
+"windows.lightbox.survey" = "Survey";
+"command.survey" = "Survey";
+"windows.survey.remove" = "Remove from Survey";

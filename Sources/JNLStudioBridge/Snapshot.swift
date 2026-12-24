@@ -183,7 +183,7 @@ extension StudioBridge {
             },
             lightbox: s.lightbox.flatMap { session in
                 guard let position = s.lightboxPosition, let asset = s.selectedAsset else { return nil }
-                return .init(isPlaying: session.isPlaying, showsOriginal: session.showsOriginal, position: position, count: s.lightboxPhotos.count,
+                return .init(survey: session.isSurvey ? s.lightboxPhotos : nil, isPlaying: session.isPlaying, showsOriginal: session.showsOriginal, position: position, count: s.lightboxPhotos.count,
                              details: s.lightboxDetails(for: asset), mark: session.mark)
             }, lightboxSettings: s.lightboxSettings, queuePaused: s.isExportQueuePausedForSave,
             batch: s.isBatchRunning ? s.batchState : nil, libraryFolderURL: s.libraryFolderURL,

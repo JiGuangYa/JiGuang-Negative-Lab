@@ -86,7 +86,7 @@ package enum StudioCommand: Hashable, Sendable {
     case clipping
     case densitometer
     case consistency
-    case lightbox
+    case lightbox, survey
     case slideshow
     case lightboxBackdrop
     case lightboxDetails
@@ -212,6 +212,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .densitometer: "densitometer"
         case .consistency: "consistency"
         case .lightbox: "lightbox"
+        case .survey: "survey"
         case .slideshow: "slideshow"
         case .lightboxBackdrop: "lightboxBackdrop"
         case .lightboxDetails: "lightboxDetails"
@@ -300,7 +301,7 @@ package extension LibraryStore {
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
             .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .autoLevel, .levelRoll, .level, .fitFrame,
             .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .revealLibrary,
-            .histogram, .overlay, .clipping, .densitometer, .consistency, .lightbox, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
+            .histogram, .overlay, .clipping, .densitometer, .consistency, .lightbox, .survey, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
             .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation, .cancelCrop,
             .brushSmaller, .brushLarger, .removeSpot, .relinkPhoto, .importRoll, .convertRoll,
             .exportRoll, .renameRoll, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
@@ -460,6 +461,7 @@ package extension LibraryStore {
         case .clipping: L10n.catalogueTitle("command.clipping", fallback: "溢出警告")
         case .densitometer: L10n.catalogueTitle("command.densitometer", fallback: "密度计")
         case .consistency: L10n.catalogueTitle("command.consistency", fallback: "整卷一致性")
+        case .survey: L10n.catalogueTitle("command.survey", fallback: "并排选片")
         case .lightbox: lightbox == nil
             ? L10n.catalogueTitle("command.lightbox", fallback: "灯箱看片")
             : L10n.catalogueTitle("windows.lightbox.close", fallback: "退出灯箱")
@@ -616,8 +618,9 @@ package extension LibraryStore {
         case .yearbook: canShowYearbook
         case .consistency:
             if case .roll = source { roll?.assets.contains { $0.trashedAt == nil } == true } else { canShowConsistency }
+        case .survey: canSurvey
         case .lightbox: lightbox != nil || canOpenLightbox
-        case .slideshow: lightbox == nil ? canOpenLightbox : lightboxPhotos.count > 1
+        case .slideshow: lightbox == nil ? canOpenLightbox : lightbox?.isSurvey != true && lightboxPhotos.count > 1
         case .lightboxBackdrop, .lightboxDetails, .loupeScale: lightbox != nil
         case .compareWipe, .compareSideBySide: canCompare
         case .saveSnapshot: canSaveSnapshot
@@ -775,6 +778,7 @@ package extension LibraryStore {
         case .clipping: toggleClippingOverlay()
         case .densitometer: toggleDensitometer()
         case .consistency: if let roll { showConsistency(ofRoll: roll.id) } else { toggleConsistency() }
+        case .survey: openLightbox(survey: true)
         case .lightbox: toggleLightbox()
         case .slideshow: toggleSlideshow()
         case .lightboxBackdrop:

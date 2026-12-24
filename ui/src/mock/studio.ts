@@ -191,8 +191,8 @@ export function mock(q: URLSearchParams): Transport {
         ids = lightboxPhotos(state),
         roll = state.rolls.find((r) => r.assets.some((x) => x.id === selected)),
         before = previous.lightbox
-      state.lightbox = !selected || !ids.includes(selected) ? undefined : {
-        ...state.lightbox, position: ids.indexOf(selected) + 1, count: ids.length,
+      state.lightbox = !selected || !ids.includes(selected) || (state.lightbox.survey && ids.length < 2) ? undefined : {
+        ...state.lightbox, survey: state.lightbox.survey ? ids : undefined, position: ids.indexOf(selected) + 1, count: ids.length,
         showsOriginal: state.lightbox.showsOriginal && previous.selectedAssetID === selected,
         details: [roll?.name, [roll?.filmStock, roll?.ratedISO].filter(Boolean).join(' @ '), roll?.filmCamera, roll?.filmLens]
           .filter((x): x is string => !!x),
@@ -756,10 +756,18 @@ export function mock(q: URLSearchParams): Transport {
           const id = focus && tour.includes(focus) ? focus : tour[0]
           if (id) patch({
             selectedAssetID: id, selectedAssetIDs: [id],
-            lightbox: { isPlaying: isPlaying && tour.length > 1, showsOriginal: false, position: 1, count: tour.length, details: [] },
+            lightbox: { survey: c.action === 'survey' ? tour : undefined, isPlaying: isPlaying && tour.length > 1, showsOriginal: false, position: 1, count: tour.length, details: [] },
           })
         }
         switch (c.action) {
+          case 'survey': return start(false)
+          case 'focus': return show(c.id)
+          case 'remove': {
+            const index = ids.indexOf(c.id!)
+            tour = ids.filter((id) => id !== c.id)
+            chosen = tour
+            return show(focus === c.id ? tour[index] ?? tour.at(-1) : focus)
+          }
           case 'open': return s.lightbox ? undefined : start(false)
           case 'close':
             clearTimeout(slide)

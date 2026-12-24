@@ -65,6 +65,7 @@ package struct LightboxSession: Equatable, Sendable {
     /// Several selected photos are looked through alone, and are selected
     /// again afterwards.
     fileprivate var selection: Set<UUID>?
+    package fileprivate(set) var isSurvey = false
     package fileprivate(set) var isPlaying = false
     /// The negative in the place of the developed photo, until the next one.
     package internal(set) var showsOriginal = false
@@ -114,7 +115,26 @@ package extension LibraryStore {
         if lightbox == nil { openLightbox() } else { closeLightbox() }
     }
 
-    func openLightbox(playing: Bool = false) {
+    var canSurvey: Bool {
+        lightbox == nil && canOpenLightbox && selectedSection != .trash && (2...9).contains(selectedAssetCount)
+    }
+
+    func selectSurveyPhoto(_ id: UUID) {
+        guard lightbox?.isSurvey == true, lightboxPhotos.contains(id) else { return }
+        selectAssetWithoutWaiting(id)
+    }
+
+    func removeSurveyPhoto(_ id: UUID) {
+        guard lightbox?.isSurvey == true, let index = lightboxPhotos.firstIndex(of: id) else { return }
+        lightbox?.photos.removeAll { $0 == id }
+        lightbox?.selection?.remove(id)
+        let remaining = lightboxPhotos
+        if selectedAssetID == id, !remaining.isEmpty { selectAssetWithoutWaiting(remaining[min(index, remaining.count - 1)]) }
+        if remaining.count < 2 { closeLightbox() }
+    }
+
+    func openLightbox(playing: Bool = false, survey: Bool = false) {
+        if survey && !canSurvey { return }
         guard lightbox == nil, canOpenLightbox else { return }
         finishSpatialEditing(silent: true)
         isEditingFilmAperture = false
@@ -124,7 +144,7 @@ package extension LibraryStore {
         let several = selectedAssetCount > 1 ? selectedAssetIDs : nil
         let photos = several.map { chosen in visible.filter(chosen.contains) } ?? visible
         guard let start = selectedAssetID.flatMap({ photos.contains($0) ? $0 : nil }) ?? photos.first else { return }
-        lightbox = LightboxSession(photos: photos, selection: several, isPlaying: playing && photos.count > 1)
+        lightbox = LightboxSession(photos: photos, selection: several, isSurvey: survey, isPlaying: !survey && playing && photos.count > 1)
         // Marks are for the photo on screen, not for the others selected.
         if selectedAssetID != start || several != nil { selectAssetWithoutWaiting(start) }
         lightboxDidShowPhoto()
@@ -190,9 +210,11 @@ package extension LibraryStore {
 
     /// The photo after the one that goes, or the one before the last.
     internal func trashInLightbox() {
+        let survey = lightbox?.isSurvey == true
         let next = hasLightboxNext ? lightboxNeighbour(1) : lightboxNeighbour(-1)
         moveSelectionToTrash()
         if let next { selectAssetWithoutWaiting(next) } else { closeLightbox() }
+        if survey && lightboxPhotos.count < 2 { closeLightbox() }
     }
 
     /// Several facts about the frame, the film first.
@@ -289,6 +311,13 @@ package extension LibraryStore {
         guard let session = lightbox else { return }
         if session.showsOriginal { lightbox?.showsOriginal = false }
         if let id = selectedAssetID {
+            if session.isSurvey && !session.photos.contains(id) {
+                Task { [weak self] in
+                    guard let self, lightbox?.isSurvey == true, selectedAssetID == id else { return }
+                    closeLightbox()
+                }
+                return
+            }
             if !session.photos.contains(id) {
                 // An import or an undo opened something else.
                 let visible = filteredAssets.map(\.id)
@@ -304,7 +333,7 @@ package extension LibraryStore {
             return
         }
         runSlideshow()
-        renderLightboxNeighbours()
+        if !session.isSurvey { renderLightboxNeighbours() }
     }
 
     /// The selection schedules its preview on the next turn and may wait for

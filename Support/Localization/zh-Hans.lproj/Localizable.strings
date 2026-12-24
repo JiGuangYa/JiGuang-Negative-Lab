@@ -1898,3 +1898,6 @@
 "windows.studio.renamedFiles" = "已重命名 %@ 个文件，跳过离线原片 %@ 个";
 "windows.studio.rollbackFailed" = "部分原片无法恢复原名，请检查文件夹并重新定位。";
 "windows.studio.renameFailed" = "无法重命名，请检查文件名、权限和图库状态。";
+"windows.lightbox.survey" = "并排选片";
+"command.survey" = "并排选片";
+"windows.survey.remove" = "移出并排选片";

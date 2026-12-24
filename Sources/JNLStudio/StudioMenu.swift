@@ -52,7 +52,7 @@ package struct StudioMenu: Identifiable, Sendable {
             [.command(.sidebar), .command(.inspector), .command(.filmstrip)],
             [.command(.zoom), .command(.actualPixels)],
             [.submenu(.compare, [[.command(.compare)], [.command(.compareWipe), .command(.compareSideBySide)]])],
-            [.command(.lightbox), .command(.slideshow)],
+            [.command(.lightbox), .command(.survey), .command(.slideshow)],
             [.command(.histogram), .command(.clipping), .command(.densitometer), .submenu(.guide, [[.choices(.guides)]])],
         ]),
         .init(id: .roll, sections: [

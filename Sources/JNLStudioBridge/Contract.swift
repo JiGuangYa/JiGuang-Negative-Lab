@@ -373,6 +373,7 @@ struct DensitometerSpotState: Codable {
 }
 
 struct LightboxState: Codable {
+    let survey: [UUID]?
     let isPlaying: Bool
     let showsOriginal: Bool
     /// The photo on screen, counted from one, and how many there are.
@@ -721,11 +722,12 @@ struct ConsistencyCommand: Codable {
 }
 
 enum LightboxAction: String, Codable {
-    case open, close, previous, next, first, last, play, pause, compare, settings
+    case open, close, previous, next, first, last, play, pause, compare, settings, survey, focus, remove
 }
 
 struct LightboxCommand: Codable {
     let action: LightboxAction
+    let id: UUID?
     let settings: LightboxSettings?
 }
 

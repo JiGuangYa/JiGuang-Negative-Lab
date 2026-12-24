@@ -207,6 +207,9 @@ extension StudioBridge {
             let c = try read(LightboxCommand.self)
             switch c.action {
             case .open: if s.lightbox == nil { try run(.lightbox) }
+            case .survey: try run(.survey)
+            case .focus: if let id = c.id { s.selectSurveyPhoto(id) }
+            case .remove: if let id = c.id { s.removeSurveyPhoto(id) }
             case .close: s.closeLightbox()
             case .previous: try run(.previous)
             case .next: try run(.next)

@@ -517,6 +517,10 @@ export const commands = [
     "title": "command.lightbox"
   },
   {
+    "id": "survey",
+    "title": "command.survey"
+  },
+  {
     "id": "slideshow",
     "title": "command.slideshow"
   },
@@ -2002,6 +2006,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
       [
         {
           "command": "lightbox"
+        },
+        {
+          "command": "survey"
         },
         {
           "command": "slideshow"
