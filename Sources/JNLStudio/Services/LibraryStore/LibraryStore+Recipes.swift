@@ -368,12 +368,7 @@ package extension LibraryStore {
             ? StudioMessage("studio.recipeAppliedBatch", "已对 %@ 张应用配方“%@”", ids.count, name)
             : StudioMessage("studio.recipeApplied", "已应用配方“%@”", name)
         if missing { message += StudioMessage("studio.recipeWithoutLUT", "，图库中没有 LUT“%@”，已按无 LUT 套用", shared.colorLookFilename) }
-        Task { [weak self] in
-            guard let self else { return }
-            await loadThumbnails(beforePreview: true)
-            await renderSelectedPreview()
-            statusNotice = message
-        }
+        answer(message)
     }
 
     private func recipeTitle(_ shared: SharedRecipe) -> String {

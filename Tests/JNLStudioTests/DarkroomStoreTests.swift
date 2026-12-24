@@ -364,6 +364,25 @@ struct DarkroomStoreTests {
         #expect(store.statusNotice.parts.first?.key == "studio.levelUnknown")
     }
 
+    @Test func anEarlierActionNeverCoversANewerAnswer() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png"])
+        defer { library.close() }
+        let store = library.store
+        store.setExposure(0.5)
+        library.undo()
+        #expect(store.statusNotice.parts.first?.key == "studio.undone")
+        // The undo is still redrawing the photo and its thumbnails.
+        let newer = StudioMessage("studio.levelUnknown", "没有找到可靠的水平或竖直线，可以画线拉直")
+        store.statusNotice = newer
+        for _ in 0..<60 {
+            try await Task.sleep(for: .milliseconds(5))
+            #expect(store.statusNotice == newer)
+        }
+        // An answer comes with the action, not only once the photo is drawn.
+        store.applyDevelopmentPreset(store.allDevelopmentPresets[0].id)
+        #expect(store.statusNotice.parts.first?.key == "studio.appliedPreset")
+    }
+
     @Test func aRollIsLookedOverBeforeItIsLevelled() async throws {
         let library = try await DarkroomLibrary(["A.png", "B.png", "C.png", "D.png"]) { assets in
             assets[3].adjustments.straightenDegrees = 0.5

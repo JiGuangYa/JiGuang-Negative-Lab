@@ -72,12 +72,7 @@ package extension LibraryStore {
         isShowingOriginal = false
         saveLibrary()
         let message = StudioMessage("studio.restoredSnapshot", "已恢复快照“%@”", snapshot.name)
-        Task { [weak self] in
-            guard let self else { return }
-            await loadThumbnails(beforePreview: true)
-            await renderSelectedPreview()
-            statusNotice = message
-        }
+        answer(message)
     }
 
     /// Replaces the stored state with the current one and keeps the name.
