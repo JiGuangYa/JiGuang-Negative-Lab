@@ -29,6 +29,10 @@ final class AppKitPlatformServices: StudioPlatformServices {
     }
 
     func prompt(_ request: StudioPrompt, reply: @escaping @MainActor (String?) -> Void) {
+        #if JNL_STORE_DIAGNOSTICS
+        // The orientation diagnostics deliberately re-import the same scan.
+        if request.kind == .duplicateImport { reply(""); return }
+        #endif
         reply(Self.runModal(request))
     }
 

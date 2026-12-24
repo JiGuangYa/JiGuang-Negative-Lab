@@ -151,7 +151,7 @@ struct BridgeTests {
         defer { session.cleanup() }
         try await session.send("state")
         let url = session.root.appendingPathComponent("broken.tif")
-        try Data([1]).write(to: url)
+        try Data([0]).write(to: url) // The working scan imported next has different content.
         try await session.send("command", ["type": "import", "paths": [url.path]])
         let id = try #require(session.bridge.store.selectedAssetID)
         await session.bridge.store.awaitPreview()

@@ -1118,6 +1118,7 @@ final class LibraryStoreTests {
         let neutral = try disk().assets.last!
         try require(FrameOrientation(neutral.adjustments) == FrameOrientation(), "翻拍台重置没有恢复传感器方向")
         store.undoManager = nil
+        (store.platform as? TestPlatform)?.answers = [""] // Import this same file into a new roll.
         await store.importURLs([image])
         try require(store.flushPendingSave(), "新胶卷未保存")
         let data = try Data(contentsOf: folder.appendingPathComponent("library.json"))
