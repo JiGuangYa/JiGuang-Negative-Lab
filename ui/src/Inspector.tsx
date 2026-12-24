@@ -502,7 +502,6 @@ function Develop({ a }: Photo) {
       </Group>
       <Versions a={a} />
       <Snapshots a={a} />
-      <EditHistory />
       <Group section="tone" title="tone" extra={<Action className="ghost" data-feature="edit.reset" />}>
         <Slider data-feature="inspector.develop.exposure" {...tone('exposure')} />
         <Slider data-feature="inspector.develop.contrast" {...tone('contrast')} />
@@ -526,6 +525,8 @@ function Develop({ a }: Photo) {
           {...tone('tint')}
         />
       </Group>
+      {/* Last, because it grows with every edit and would push the controls away. */}
+      <EditHistory />
     </div>
   )
 }

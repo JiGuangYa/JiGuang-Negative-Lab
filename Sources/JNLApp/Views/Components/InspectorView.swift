@@ -121,11 +121,13 @@ struct InspectorView: View {
             Divider()
             versionSection.disabled(store.inspectorEditingDisabled)
             snapshotSection.disabled(store.inspectorEditingDisabled)
-            historySection
             Divider()
             adjustmentSection.disabled(store.inspectorEditingDisabled)
             Divider()
             ToneCurveSection().disabled(store.inspectorEditingDisabled)
+            Divider()
+            // Last, because it grows with every edit.
+            historySection
         // jnl-feature: inspector.color
         case .color:
             sourceBanner
