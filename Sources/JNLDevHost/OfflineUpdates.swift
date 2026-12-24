@@ -46,7 +46,7 @@ final class OfflineUpdates: StudioUpdateHost {
         // Broken off once, long enough for a person or a browser to see.
         attempts += 1
         progress(Int64(attempts))
-        try await Task.sleep(for: .milliseconds(400))
+        try await Task.sleep(for: .milliseconds(attempts == 1 ? 600 : 1500))
         if attempts == 1 { throw URLError(.networkConnectionLost) }
         let file = directory.appendingPathComponent("download")
         try Data([1, 2, 3]).write(to: file)
