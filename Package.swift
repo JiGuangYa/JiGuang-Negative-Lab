@@ -19,6 +19,7 @@ var products: [Product] = [
     .executable(name: "jnl-render-bench", targets: ["JNLRenderBench"]),
     .library(name: "JNLCore", targets: ["JNLCore"]),
     .library(name: "JNLStudio", targets: ["JNLStudio"]),
+    .executable(name: "jnl-studio-cli", targets: ["JNLStudioCLI"]),
     .executable(name: "jnl-core-cli", targets: ["JNLCoreCLI"])
 ]
 
@@ -144,6 +145,17 @@ targets.append(
         ])]
     )
 )
+#endif
+
+var studioCLI: [Target.Dependency] = ["JNLCore", "JNLStudio", "JNLStudioBridge", "JNLRender"]
+#if os(Windows)
+studioCLI += ["JNLWindowsImage", "JNLWindowsCodecs"]
+#endif
+#if os(macOS)
+targets.append(.executableTarget(name: "JNLStudioCLI", dependencies: studioCLI))
+#else
+targets.append(.executableTarget(name: "JNLStudioCLI", dependencies: studioCLI,
+                                 exclude: ["ImageIOCodec.swift", "CoreTextRasterizer.swift"]))
 #endif
 
 targets.append(.target(name: "JNLWindowsUpdate", dependencies: updateDependencies))
