@@ -877,7 +877,26 @@ extension BridgeTests {
         }
         try await ratio.value
         try await dragged.value
-        #expect(store.selectedAsset?.adjustments.crop?.aspect == .ratio3x2 && session.bridge.cropTurn == nil)
+        #expect(store.selectedAsset?.adjustments.crop?.aspect == .ratio3x2 && session.bridge.commandTurn == nil)
+        // An export that follows a crop at once has that crop, and an undo
+        // after both takes back the crop, not what came before it.
+        let folder = session.root.appending(path: "Exports", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        store.schedulePreviewRender()
+        let recipe = try JSONSerialization.jsonObject(with: JSONEncoder().encode(store.exportRecipe))
+        let busy: [[String: Any]] = [
+            ["type": "crop", "id": id, "action": "ratio", "aspect": "square"],
+            ["type": "export", "ids": [id], "folder": folder.path, "recipe": recipe],
+            ["type": "undo"]
+        ]
+        let sent = busy.map { command in Task { @MainActor () -> Void in _ = try await session.send("command", command) } }
+        for command in sent { try await command.value }
+        #expect(store.exportJobs.first?.asset.adjustments.crop?.aspect == .square)
+        #expect(store.selectedAsset?.adjustments.crop?.aspect == .ratio3x2 && session.bridge.commandTurn == nil)
+        for _ in 0..<500 where !store.exportJobs.allSatisfy({ $0.status.isFinished }) {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(store.exportJobs.map(\.status) == [.completed])
         store.mutateSelectedAsset { $0.adjustments.crop = kept }
         store.finishSpatialEditing(silent: true)
         store.cropBaseline = nil

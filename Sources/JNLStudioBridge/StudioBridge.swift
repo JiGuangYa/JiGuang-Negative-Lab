@@ -68,7 +68,7 @@ package final class StudioBridge {
     private var newest: [String: Int] = [:]
     private var pendingState: Task<Void, Never>?
     var cropDrag: (group: UUID, drag: CropDrag)?
-    var cropTurn: (ticket: UUID, task: Task<Void, any Error>)?
+    var commandTurn: (ticket: UUID, task: Task<Task<Void, any Error>, Never>)?
     var stateDebounce: Duration = .milliseconds(17)
     private var subscribed = false
     private var startupProgress: StartupProgress?
@@ -279,7 +279,8 @@ package final class StudioBridge {
                 if let key = frames.first(where: { $0.value.0 == target })?.key { frames.removeValue(forKey: key)?.2.cancel() }
             case .command:
                 guard subscribed else { throw StudioError.invalid }
-                try await execute(params(CommandHeader.self).type, data: data)
+                let name = try params(CommandHeader.self).type
+                try await inTurn(waitingForPhoto: name == .crop) { [self] in try await execute(name, data: data) }
             case .preview:
                 let p = try params(PixelRequest.self)
                 PreviewTrace.record("request \(p.purpose) \(p.revision) render=\(p.renderRevision) edge=\(p.maxDimension)")

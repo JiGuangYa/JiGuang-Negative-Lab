@@ -33,13 +33,11 @@ extension StudioBridge {
             }
             try run(action, source)
         case .crop:
-            let c = try read(CropCommand.self)
-            try await inCropTurn(waitingForPhoto: true) { [self] in try editCrop(c) }
+            try editCrop(read(CropCommand.self))
             // Supply the resolved rectangle before the first pointer drag.
             publish()
         case .cropDrag:
-            let c = try read(CropDragCommand.self)
-            try await inCropTurn(waitingForPhoto: false) { [self] in try dragCrop(c) }
+            try dragCrop(read(CropDragCommand.self))
         case .resetGeometry: try run(.resetGeometry)
         case .prepareExport:
             if let id = try read(PrepareExportCommand.self).rollID { await s.exportRoll(id) }

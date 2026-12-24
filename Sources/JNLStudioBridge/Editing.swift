@@ -36,20 +36,22 @@ struct AdjustmentPatch: Codable {
 }
 
 extension StudioBridge {
-    /// Crop commands act in the order they were made although some wait for
-    /// the photo first: Escape right after a ratio gives that ratio up, and a
-    /// drag right after it has that ratio. A drag alone never waits.
-    func inCropTurn(waitingForPhoto: Bool, _ body: @escaping @MainActor () throws -> Void) async throws {
-        guard waitingForPhoto || cropTurn != nil else { return try body() }
-        let earlier = cropTurn?.task, ticket = UUID()
+    /// Commands act in the order they were made although a crop waits for the
+    /// photo first: Escape right after a ratio gives that ratio up, a drag
+    /// right after it has that ratio, and an export right after it has the
+    /// crop. Nothing waits while no crop does, and a command that takes its
+    /// time holds up the next ones only until its first pause.
+    func inTurn(waitingForPhoto: Bool = false, _ body: @escaping @MainActor () async throws -> Void) async throws {
+        guard waitingForPhoto || commandTurn != nil else { return try await body() }
+        let earlier = commandTurn?.task, ticket = UUID()
         let turn = Task {
-            _ = await earlier?.result
+            _ = await earlier?.value
             if waitingForPhoto { await store.awaitPreview() }
-            defer { if cropTurn?.ticket == ticket { cropTurn = nil } }
-            try body()
+            defer { if commandTurn?.ticket == ticket { commandTurn = nil } }
+            return Task.immediate { try await body() }
         }
-        cropTurn = (ticket, turn)
-        try await turn.value
+        commandTurn = (ticket, turn)
+        try await turn.value.value
     }
 
     func editCrop(_ command: CropCommand) throws {
