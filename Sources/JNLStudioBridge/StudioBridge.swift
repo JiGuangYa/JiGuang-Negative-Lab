@@ -73,6 +73,8 @@ package final class StudioBridge {
     private var subscribed = false
     private var startupProgress: StartupProgress?
     private var lastState: StudioState?
+    /// Which panels the web UI has last seen open.
+    private var shownPanels: [Bool] = []
     private var previousBatch = BatchOperationState.idle
     private var lastStatus: StudioMessage?
     private var lastAnswer = 0
@@ -152,8 +154,23 @@ package final class StudioBridge {
         transmit(Message(event: event, payload: value))
     }
 
+    private var openPanels: [Bool] {
+        let s = store
+        return [s.isShowingExportSetup, s.contactSheet != nil, s.recipe != nil, s.frameLog != nil, s.webAlbum != nil,
+                s.level != nil, s.tetherDraft != nil, s.releaseNotes != nil, s.renameDraft != nil, s.yearbook != nil,
+                s.albumDraft != nil, s.consistency != nil, s.lightbox != nil]
+    }
+
+    /// The web UI opens a panel when its value appears. One that was closed
+    /// has to be seen closed before the next command can open it again: a busy
+    /// engine takes both at once and would publish only the last state.
+    private func publishClosedPanels() {
+        if zip(shownPanels, openPanels).contains(where: { $0 && !$1 }) { publish() }
+    }
+
     private func trackedSnapshot() -> StudioState {
         revision += 1
+        shownPanels = openPanels
         return withObservationTracking {
             _ = store.statusNotice
             _ = store.answerCount
@@ -280,7 +297,10 @@ package final class StudioBridge {
             case .command:
                 guard subscribed else { throw StudioError.invalid }
                 let name = try params(CommandHeader.self).type
-                try await inTurn(waitingForPhoto: name == .crop) { [self] in try await execute(name, data: data) }
+                try await inTurn(waitingForPhoto: name == .crop) { [self] in
+                    publishClosedPanels()
+                    try await execute(name, data: data)
+                }
             case .preview:
                 let p = try params(PixelRequest.self)
                 PreviewTrace.record("request \(p.purpose) \(p.revision) render=\(p.renderRevision) edge=\(p.maxDimension)")

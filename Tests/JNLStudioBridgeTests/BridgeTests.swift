@@ -342,6 +342,36 @@ struct BridgeTests {
         #expect(session.bridge.snapshot().yearbook == nil)
     }
 
+    /// The web UI opens a panel when its value appears. While the engine is
+    /// busy, closing and opening arrive together, and a panel that was never
+    /// seen closed would not come back.
+    @Test func aPanelThatOpensAgainAtOnceIsSeenClosedInBetween() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let bridge = session.bridge
+        bridge.stateDebounce = .seconds(60)
+        for (panel, extra) in [("yearbook", [:]), ("contactSheet", [:]), ("frameLog", [:])] as [(String, [String: Any])] {
+            func send(_ action: String) async throws {
+                let answer = try await session.send("command", ["type": panel, "action": action].merging(extra) { $1 })
+                #expect(answer?["ok"] as? Bool == true, "\(panel) \(action)")
+            }
+            try await send("open")
+            bridge.publish()
+            session.messages.removeAll()
+            try await send("close")
+            try await send("open")
+            bridge.publish()
+            let seen = session.messages.filter { ["studio.state", "studio.delta"].contains($0["event"] as? String) }.map { message in
+                let payload = message["payload"] as? [String: Any]
+                return (payload?["state"] as? [String: Any] ?? payload)?[panel] != nil
+            }
+            #expect(seen == [false, true], "\(panel) \(seen)")
+            try await send("close")
+            bridge.publish()
+        }
+    }
+
     @Test func theLightboxIsDrivenThroughTheStore() async throws {
         let session = try Session()
         defer { session.cleanup() }
