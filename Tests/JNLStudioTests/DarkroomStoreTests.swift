@@ -364,10 +364,13 @@ struct DarkroomStoreTests {
         #expect(store.statusNotice.parts.first?.key == "studio.levelUnknown")
     }
 
-    @Test func anEarlierActionNeverCoversANewerAnswer() async throws {
+    /// Also when drawing the photo takes so long that its state has replaced
+    /// the newer answer by the time the earlier action is done.
+    @Test(arguments: [false, true]) func anEarlierActionNeverCoversANewerAnswer(slowly: Bool) async throws {
         let library = try await DarkroomLibrary(["A.png", "B.png"])
         defer { library.close() }
         let store = library.store
+        store.answerHold = slowly ? .zero : .seconds(600)
         store.setExposure(0.5)
         library.undo()
         #expect(store.statusNotice.parts.first?.key == "studio.undone")
@@ -376,7 +379,8 @@ struct DarkroomStoreTests {
         store.statusNotice = newer
         for _ in 0..<60 {
             try await Task.sleep(for: .milliseconds(5))
-            #expect(store.statusNotice == newer)
+            #expect(store.statusNotice.parts.first?.key != "studio.undone")
+            if !slowly { #expect(store.statusNotice == newer) }
         }
         // An answer comes with the action, not only once the photo is drawn.
         store.applyDevelopmentPreset(store.allDevelopmentPresets[0].id)

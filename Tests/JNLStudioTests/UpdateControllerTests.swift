@@ -116,12 +116,16 @@ struct UpdateControllerTests {
         disabled.start()
         await disabled.check(userInitiated: true)
         #expect(host.requests.isEmpty && host.events.isEmpty)
-        let controller = host.controller()
-        controller.start()
-        controller.start()
+        do {
+            // Gone before its automatic check, which a slow machine would reach.
+            let started = host.controller()
+            started.start()
+            started.start()
+        }
         #expect(UpdateController.initialDelay == .seconds(5))
         #expect(UpdateController.checkInterval == .seconds(14_400))
         #expect(host.events == ["clear"])
+        let controller = host.controller()
         host.build = 11
         await controller.check(userInitiated: true)
         host.build = 12

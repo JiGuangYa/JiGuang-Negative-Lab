@@ -310,7 +310,10 @@ package final class LibraryStore {
         didSet {
             noticeTime = .now
             noticeAssetID = selectedAssetID
-            if statusNotice != renderNotice, !statusNotice.isTransient { answerCount += 1 }
+            if statusNotice != renderNotice, !statusNotice.isTransient {
+                answerCount += 1
+                lastAnswer = statusNotice
+            }
         }
     }
     /// Grows with every answer to an action, also when it says the same as the
@@ -320,6 +323,9 @@ package final class LibraryStore {
     @ObservationIgnored private var noticeAssetID: UUID?
     /// What the last finished render said by itself.
     @ObservationIgnored private var renderNotice: StudioMessage?
+    @ObservationIgnored private var lastAnswer: StudioMessage?
+    /// How long an answer stays before the state of the photo may replace it.
+    @ObservationIgnored var answerHold: Duration = .seconds(3)
     package var alert: StudioMessage? {
         didSet { if let alert { recordFailure(alert) } }
     }
@@ -2097,7 +2103,7 @@ package final class LibraryStore {
     /// before it can be read.
     private func reportRender(_ message: StudioMessage) {
         let isAnswer = statusNotice != renderNotice && !statusNotice.isTransient && noticeAssetID == selectedAssetID
-        guard !isAnswer || noticeTime.duration(to: .now) > .seconds(3) else { return }
+        guard !isAnswer || noticeTime.duration(to: .now) > answerHold else { return }
         renderNotice = message
         statusNotice = message
     }
@@ -2114,8 +2120,9 @@ package final class LibraryStore {
     }
 
     /// Says an answer again when the redraw after the action took it away. A
-    /// newer answer stays.
+    /// newer answer stays, and an older one does not come back after it.
     func repeatAnswer(_ message: StudioMessage) {
+        guard lastAnswer == message else { return }
         if statusNotice != message, statusNotice == renderNotice || statusNotice.isTransient { statusNotice = message }
     }
 

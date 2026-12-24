@@ -255,6 +255,11 @@ private enum JNLWindowsApplication {
         arguments.removeAll { $0 == "--devtools" }
         let mode: Int32 = arguments.first == "--self-test" ? 1 : arguments.first == "--smoke-screenshot" ? 2 : 0
         let host = WindowsHost(mode: mode)
+        let isTest = ProcessInfo.processInfo.environment["JNL_E2E"] == "1"
+        // Tells where a test run stopped when the process outlives its window.
+        func mark(_ stage: String) {
+            if isTest, mode == 0 { FileHandle.standardError.write(Data("exit: \(stage)\n".utf8)) }
+        }
         var status: Int32 = 1
         var report: Object
         do {
@@ -275,11 +280,13 @@ private enum JNLWindowsApplication {
         } catch {
             report = ["error": (error as? BridgeError)?.message ?? error.localizedDescription]
         }
+        mark("window closed")
         if !host.flush(terminating: true) {
             report["saveFailed"] = true
             FileHandle.standardError.write(Data("Studio could not flush pending writes at exit.\n".utf8))
         }
-        if mode != 0 || ProcessInfo.processInfo.environment["JNL_E2E"] == "1" {
+        mark("library saved")
+        if mode != 0 || isTest {
             report["status"] = status == 0 ? "pass" : "fail"
             print((try? encode(report)) ?? #"{"status":"fail"}"#)
         }
