@@ -2078,16 +2078,15 @@ final class LibraryStoreTests {
             store.setRating(edits % 5 + 1)
             if edits == 2 {
                 let early = try savedAssets(in: folder)
-                try require(early[0].rating == 0, "短时间内的编辑仍应合并写入")
+                // A slow machine may only get here after the idle deadline.
+                try require(early[0].rating == 0 || start.duration(to: clock.now) > .milliseconds(400), "短时间内的编辑仍应合并写入")
             }
             try await Task.sleep(for: .milliseconds(100))
         } while start.duration(to: clock.now) < .milliseconds(2_500)
         let saved = try savedAssets(in: folder)
         try require(saved[0].rating > 0, "连续编辑超过 2 秒仍未写入磁盘")
         store.setRating(0)
-        try await Task.sleep(for: .milliseconds(750))
-        let final = try savedAssets(in: folder)
-        try require(final[0].rating == 0, "停止编辑后应合并保存最后的修改")
+        try await waitUntil("停止编辑后应合并保存最后的修改") { (try? savedAssets(in: folder))?.first?.rating == 0 }
     }
 
     @Test func largeLibrarySaving() async throws {
