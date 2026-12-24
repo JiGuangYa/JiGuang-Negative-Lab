@@ -18,12 +18,12 @@ Rules for the work:
 
 | # | Point | Seen in | JNL |
 |---|---|---|---|
-| 1 | Set the scan upright first; frame, crop and every tool then work on the upright picture | LightCraft, `geom` | 0.29.0 |
-| 2 | Geometry acts on the whole scan, so a frame can reach every real pixel | LightCraft, `geom` | 0.29.0 |
-| 3 | One command finds the frame on the film, sets it upright and cuts along it | LightCraft, `film`, “Crop to Frame” | 0.29.0 |
-| 4 | Turning shrinks the crop only as far as needed, and it grows back | LightCraft, `geom/crop_drag` | 0.29.0 |
-| 5 | Film base and density are measured inside the upright frame | LightCraft, `film/frame` | 0.29.0 |
-| 6 | Composition guides to choose from, angle and pixels beside the pointer | LightCraft, crop overlay | 0.29.0 |
+| 1 | Set the scan upright first; frame, crop and every tool then work on the upright picture | LightCraft, `geom` | 0.30.0 |
+| 2 | Geometry acts on the whole scan, so a frame can reach every real pixel | LightCraft, `geom` | 0.30.0 |
+| 3 | One command finds the frame on the film, sets it upright and cuts along it | LightCraft, `film`, “Crop to Frame” | 0.30.0 |
+| 4 | Turning shrinks the crop only as far as needed, and it grows back | LightCraft, `geom/crop_drag` | 0.30.0 |
+| 5 | Film base and density are measured inside the upright frame | LightCraft, `film/frame` | 0.30.0 |
+| 6 | Composition guides to choose from, angle and pixels beside the pointer | LightCraft, crop overlay | 0.30.0 |
 | 7 | Perspective crop by four corners | PhotoCraft | 0.30.0 |
 | 8 | Linear, luminance and colour masks that add and subtract | LightCraft, masks | 0.30.0 |
 | 9 | Mask overlay and one amount for the whole mask | LightCraft, masks | 0.30.0 |
