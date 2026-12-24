@@ -6032,5 +6032,29 @@
       "Tests/JNLStudioTests/ShortcutOverrideTests.swift",
       "ui/e2e/library-tools.spec.ts"
     ]
+  },
+  {
+    "id": "shell.whats-new",
+    "area": "shell",
+    "titleZh": "本版新功能",
+    "titleEn": "What’s new",
+    "mac": "Sources/JNLApp/Views/AppShellView.swift#AppShellView",
+    "windows": "ui/src/Sheets.tsx#WhatsNew",
+    "tests": [
+      "Tests/JNLStudioTests/StudioLogTests.swift",
+      "ui/e2e/library-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "shell.reveal-log",
+    "area": "shell",
+    "titleZh": "显示诊断日志",
+    "titleEn": "Reveal diagnostic log",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Menus.tsx#Command",
+    "tests": [
+      "Tests/JNLStudioTests/StudioLogTests.swift",
+      "ui/e2e/library-tools.spec.ts"
+    ]
   }
 ]

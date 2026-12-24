@@ -126,3 +126,18 @@ test('records a shortcut, names conflicts and resets one or all', async ({ page 
   await page.getByRole('button', { name: 'Reset all', exact: true }).click()
   await expect(shortcut).toHaveText('Ctrl+K')
 })
+
+test('release notes open after an update and from Help, which also reveals the log', async ({ page }) => {
+  await load(page, 'lang=en&updated')
+  const notes = feature(page, 'shell.whats-new')
+  await expect(notes).toContainText('0.29.0')
+  await page.keyboard.press('Escape')
+  const help = page.locator('nav button').last()
+  await help.click()
+  await page.getByRole('menuitem', { name: 'What’s new' }).click()
+  await expect(notes).toBeVisible()
+  await page.keyboard.press('Escape')
+  await help.click()
+  await feature(page, 'shell.reveal-log').click()
+  await expect(page.getByText(/library.json.log/)).toBeVisible()
+})

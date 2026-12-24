@@ -79,7 +79,7 @@ package enum StudioCommand: Hashable, Sendable {
     /// The lines over the crop; nil takes the next kind.
     case cropGuide(CropGuide?)
     case calibrate
-    case shortcuts
+    case shortcuts, whatsNew, revealLog
     case revealLibrary
     case histogram
     case overlay
@@ -205,6 +205,8 @@ package enum StudioCommand: Hashable, Sendable {
         case .resetCrop: "resetCrop"
         case .calibrate: "calibrate"
         case .shortcuts: "shortcuts"
+        case .whatsNew: "whatsNew"
+        case .revealLog: "revealLog"
         case .revealLibrary: "revealLibrary"
         case .histogram: "histogram"
         case .overlay: "overlay"
@@ -300,7 +302,7 @@ package extension LibraryStore {
             .heal, .detectDust, .finishEditing, .savePreset, .importPresets, .exportPreset, .shareRecipe, .importRecipe,
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
             .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .autoLevel, .levelRoll, .level, .fitFrame,
-            .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .revealLibrary,
+            .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .whatsNew, .revealLog, .revealLibrary,
             .histogram, .overlay, .clipping, .densitometer, .consistency, .lightbox, .survey, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
             .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation, .cancelCrop,
             .brushSmaller, .brushLarger, .removeSpot, .relinkPhoto, .importRoll, .convertRoll,
@@ -454,6 +456,8 @@ package extension LibraryStore {
         case .cropGuide(let guide): guide?.title ?? L10n.catalogueTitle("command.cropGuide", fallback: "切换裁剪参考线")
         case .resetCrop: "清除裁剪"
         case .calibrate: "色卡校准…"
+        case .whatsNew: L10n.catalogueTitle("command.whatsNew", fallback: "本版新功能")
+        case .revealLog: L10n.catalogueTitle("command.revealLog", fallback: "显示诊断日志")
         case .shortcuts: "JiGuang Negative Lab 快捷键"
         case .revealLibrary: "打开图库文件夹"
         case .histogram: "显示直方图"
@@ -605,6 +609,8 @@ package extension LibraryStore {
         case .resetCrop: selectedAsset?.adjustments.crop != nil && !isBatchRunning
         case .cropGuide: true
         case .calibrate: canCalibrateColorChecker && !isBatchRunning
+        case .whatsNew: currentRelease != nil
+        case .revealLog: true
         case .shortcuts: true
         case .revealLibrary: true
         case .histogram: true
@@ -771,6 +777,8 @@ package extension LibraryStore {
         case .cropGuide(let guide): setCropGuide(guide ?? cropGuide.next)
         case .resetCrop: resetCrop()
         case .calibrate: beginColorCheckerCalibration()
+        case .whatsNew: releaseNotes = currentRelease
+        case .revealLog: revealLog()
         case .shortcuts: return false // Host UI
         case .revealLibrary: platform.reveal(libraryFolderURL)
         case .histogram: showHistogram.toggle()

@@ -615,6 +615,17 @@ function Settings() {
     </Sheet>
   )
 }
+function WhatsNew() {
+  const notes = useUI((s) => s.state.releaseNotes)
+  const close = () => command({ type: 'closeNotes' })
+  if (!notes) return null
+  return (
+    <Sheet data-feature="shell.whats-new" title={t('shell.whats-new') + ' · ' + notes.version} close={close}
+      onEnter={close} footer={<B primary label={t('done')} onClick={close} />}>
+      {notes.lines.map((line, i) => <p key={i}>{line}</p>)}
+    </Sheet>
+  )
+}
 function RenameFiles() {
   const draft = useUI((s) => s.state.renameDraft)
   const [template, set] = useState(draft?.template ?? '')
@@ -791,6 +802,8 @@ export function Sheets() {
       return <Level />
     case 'tether':
       return <Tether />
+    case 'whatsNew':
+      return <WhatsNew />
     case 'renameFiles':
       return <RenameFiles />
     case 'yearbook':

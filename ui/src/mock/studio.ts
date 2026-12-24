@@ -122,6 +122,8 @@ const one = (s: StudioState, selected: Set<string>) => {
 export function mock(q: URLSearchParams): Transport {
   let state: StudioState = { ...browse(makeLibrary(q)), record: recordState(undefined) },
     receive: Receive
+  const release = { version: '0.29.0', lines: [t('windows.inspector.frame.fit'), t('windows.canvas.guide')] }
+  if (q.has('updated')) state.releaseNotes = release
   const rendering = new Set<string>()
   let contactPhotos: string[] = []
   // The order of the lightbox and what was selected before it opened.
@@ -1696,6 +1698,9 @@ export function mock(q: URLSearchParams): Transport {
       case 'restartUpdate':
         patch({ version: state.availableVersion, update: 'idle' })
         return notice(t('mockRestart'))
+      case 'whatsNew': return patch({ releaseNotes: release })
+      case 'closeNotes': return patch({ releaseNotes: undefined })
+      case 'revealLog': return notice(t('mockPath', 'library.json.log'))
       case 'checkUpdates':
         patch({ update: 'checking' })
         updateProgress('checking')

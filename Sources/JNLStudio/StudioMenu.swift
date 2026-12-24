@@ -98,7 +98,7 @@ package struct StudioMenu: Identifiable, Sendable {
             [.command(.neutralBalance), .command(.calibrate)],
             [.command(.addMask), .command(.heal), .command(.detectDust)],
         ]),
-        .init(id: .help, sections: [[.command(.shortcuts), .command(.palette)], [.command(.checkUpdates)]]),
+        .init(id: .help, sections: [[.command(.shortcuts), .command(.palette)], [.command(.whatsNew), .command(.checkUpdates)], [.command(.revealLog)]]),
     ]
 
     package static func sections(_ id: Title) -> [[Item]] { all.first { $0.id == id }!.sections }

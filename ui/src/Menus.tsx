@@ -125,6 +125,8 @@ function Command({ row }: { row: MenuRow }) {
   }
   // These have no other control, so the parity check finds them here.
   switch (name) {
+    case 'shell.reveal-log':
+      return <MenuItem {...props} data-feature="shell.reveal-log" />
     case 'shell.histogram':
       return <MenuItem {...props} data-feature="shell.histogram" />
     case 'contact.all':

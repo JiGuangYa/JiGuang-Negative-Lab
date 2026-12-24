@@ -125,6 +125,25 @@ struct AppShellView: View {
             RenameFilesView()
                 .workspaceAlert(store, in: .sheet)
         }
+        // jnl-feature: shell.whats-new
+        .sheet(isPresented: Binding(
+            get: { store.releaseNotes != nil },
+            set: { if !$0 { store.releaseNotes = nil } }
+        )) {
+            if let notes = store.releaseNotes {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(store.title(for: .whatsNew) + " · " + notes.version).font(.title2.bold())
+                    ForEach(notes.lines.indices, id: \.self) { i in Text(notes.lines[i]).textSelection(.enabled) }
+                    HStack {
+                        Spacer()
+                        Button(L10n.catalogueTitle("windows.done", fallback: "完成")) { store.releaseNotes = nil }
+                            .keyboardShortcut(.defaultAction)
+                    }
+                }
+                .padding(24)
+                .frame(width: 520)
+            }
+        }
         .sheet(isPresented: $store.showsCommandPalette, onDismiss: runPendingCommand) {
             CommandPalette(inspector: showsInspector, filmstrip: showsFilmstrip) { action in
                 pendingCommand = action

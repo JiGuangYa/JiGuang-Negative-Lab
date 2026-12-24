@@ -638,6 +638,7 @@ export interface StudioState {
   albumDraft?: AlbumDraftState
   yearbook?: Yearbook
   renameDraft?: RenameDraft
+  releaseNotes?: ReleaseNotes
   libraryFilter: LibraryFilter
   sortOrder: AssetSortOrder
   filteredAssets: string[]
@@ -993,6 +994,10 @@ export interface RenameRow {
   id: string
   before: string
   after: string
+}
+export interface ReleaseNotes {
+  version: string
+  lines: string[]
 }
 export interface Preferences {
   appearance: Appearance
@@ -1413,3 +1418,6 @@ export type StudioCommand =
   | ({ type: "explain" } & ExplainCommand)
   | ({ type: "renameFiles" } & RenameFilesCommand)
   | ({ type: "shortcut" } & ShortcutCommand)
+  | ({ type: "whatsNew" })
+  | ({ type: "closeNotes" })
+  | ({ type: "revealLog" })

@@ -291,6 +291,9 @@ extension StudioBridge {
         case .flip: try run(.flip)
         case .virtualCopy: try run(.virtualCopy)
         case .dismissWarning: s.backupStatus.warning = nil
+        case .whatsNew: try run(.whatsNew)
+        case .closeNotes: s.releaseNotes = nil
+        case .revealLog: try run(.revealLog)
         case .checkUpdates:
             guard let updater, updater.canCheck else { throw StudioError.unavailable }
             update = .checking

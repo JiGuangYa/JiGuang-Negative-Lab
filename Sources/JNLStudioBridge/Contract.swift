@@ -442,6 +442,7 @@ struct StudioState: Codable {
     let albumDraft: AlbumDraftState?
     let yearbook: Yearbook?
     let renameDraft: RenameDraft?
+    let releaseNotes: ReleaseNotes?
     let libraryFilter: LibraryFilter
     let sortOrder: AssetSortOrder
     var filteredAssets: [UUID]
@@ -511,7 +512,7 @@ enum CommandName: String, Codable {
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case explain, renameFiles, shortcut
+    case explain, renameFiles, shortcut, whatsNew, closeNotes, revealLog
 }
 
 struct CommandHeader: Codable {

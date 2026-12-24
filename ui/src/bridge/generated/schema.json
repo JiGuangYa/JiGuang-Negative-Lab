@@ -3767,6 +3767,39 @@
           "required": [
             "type"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "whatsNew"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "closeNotes"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "revealLog"
+            }
+          },
+          "required": [
+            "type"
+          ]
         }
       ]
     },
@@ -4017,6 +4050,9 @@
         },
         "renameDraft": {
           "$ref": "#/$defs/RenameDraft"
+        },
+        "releaseNotes": {
+          "$ref": "#/$defs/ReleaseNotes"
         },
         "libraryFilter": {
           "$ref": "#/$defs/LibraryFilter"
@@ -5431,6 +5467,24 @@
         "id",
         "before",
         "after"
+      ]
+    },
+    "ReleaseNotes": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "version",
+        "lines"
       ]
     },
     "Preferences": {

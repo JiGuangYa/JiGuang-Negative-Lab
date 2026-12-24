@@ -97,6 +97,10 @@ struct JiGuangNegativeLabApp: App {
                 }
                 .onAppear {
                     appDelegate.attach(store)
+                    if !AppKitPlatformServices.isBackgroundDiagnostic,
+                       let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                        store.configureRelease(version, changelog: Bundle.main.url(forResource: "CHANGELOG", withExtension: "md"))
+                    }
                     appDelegate.updater = updater
                     updater.isBusy = { [weak store = store] in store?.blocksUpdateRestart ?? false }
                     if !AppKitPlatformServices.isBackgroundDiagnostic { updater.start() }
@@ -192,6 +196,7 @@ private struct LibraryCommands: Commands {
         CommandMenu(StudioMenu.Title.photo.title) { rows(StudioMenu.sections(.photo)) }
         CommandMenu(StudioMenu.Title.develop.title) { rows(StudioMenu.sections(.develop)) }
 
+        // jnl-feature: shell.reveal-log
         CommandGroup(replacing: .help) { rows(StudioMenu.sections(.help)) }
     }
 

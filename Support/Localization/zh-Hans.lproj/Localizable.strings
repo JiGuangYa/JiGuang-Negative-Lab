@@ -1909,3 +1909,8 @@
 "shortcut.record" = "请按键…";
 "shortcut.taken" = "此快捷键已用于“%@”。";
 "shortcut.reserved" = "此按键不可用。菜单命令请用组合键，浏览请用单键。";
+"windows.shell.whats-new" = "本版新功能";
+"windows.shell.reveal-log" = "显示诊断日志";
+"command.whatsNew" = "本版新功能";
+"command.revealLog" = "显示诊断日志";
+"windows.studio.noLog" = "无法打开诊断日志。";

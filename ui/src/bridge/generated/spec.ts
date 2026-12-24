@@ -489,6 +489,14 @@ export const commands = [
     "title": "command.shortcuts"
   },
   {
+    "id": "whatsNew",
+    "title": "command.whatsNew"
+  },
+  {
+    "id": "revealLog",
+    "title": "command.revealLog"
+  },
+  {
     "id": "revealLibrary",
     "title": "command.revealLibrary"
   },
@@ -2374,7 +2382,15 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
       ],
       [
         {
+          "command": "whatsNew"
+        },
+        {
           "command": "checkUpdates"
+        }
+      ],
+      [
+        {
+          "command": "revealLog"
         }
       ]
     ]

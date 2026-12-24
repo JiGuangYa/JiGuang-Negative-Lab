@@ -83,6 +83,8 @@ const features: Record<string, string> = {
   fitFrame: 'inspector.frame.fit',
   'cropGuide.next': 'canvas.guide',
   shortcuts: 'shell.help',
+  whatsNew: 'shell.whats-new',
+  revealLog: 'shell.reveal-log',
   settings: 'shell.settings',
   checkUpdates: 'update.check',
   undo: 'edit.undo',
@@ -702,6 +704,10 @@ export function execute(name: string, keyboard = false) {
       })
     case 'shell.settings':
       return sheet('settings')
+    case 'shell.whats-new':
+      return void command({ type: 'whatsNew' })
+    case 'shell.reveal-log':
+      return void command({ type: 'revealLog' })
     case 'shell.help':
       return sheet('help')
     case 'shell.about':

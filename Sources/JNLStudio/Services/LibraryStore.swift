@@ -140,6 +140,8 @@ package final class LibraryStore {
     package var yearbook: Yearbook?
     package internal(set) var shortcutOverrides: [String: ShortcutBinding] = [:]
     package internal(set) var shortcutIssue: StudioMessage?
+    package internal(set) var currentRelease: ReleaseNotes?
+    package var releaseNotes: ReleaseNotes?
     package var showsCommandPalette = false
     package var searchText = "" {
         didSet {
@@ -302,7 +304,9 @@ package final class LibraryStore {
     @ObservationIgnored private var noticeAssetID: UUID?
     /// What the last finished render said by itself.
     @ObservationIgnored private var renderNotice: StudioMessage?
-    package var alert: StudioMessage?
+    package var alert: StudioMessage? {
+        didSet { if alert != nil { recordEvent(.failure) } }
+    }
     package var statusMessage: String {
         get { statusNotice.text }
         set { statusNotice = .literal(newValue) }
@@ -642,6 +646,7 @@ package final class LibraryStore {
             exportDestinationFolder = URL(fileURLWithPath: path, isDirectory: true)
         }
         restoreShortcuts()
+        recordEvent(.started)
         libraryWriter.observeLockLoss { [weak self] in
             self?.exportQueueTask?.cancel()
             self?.updateDockBadge()
@@ -1166,6 +1171,7 @@ package final class LibraryStore {
         isShowingOriginal = false
         thumbnails.removeAll(keepingCapacity: true)
         saveLibrary()
+        recordEvent(.imported, source: incoming.first)
         statusNotice = notice + detail
         await showOpenedCollection(
             firstID: firstID,

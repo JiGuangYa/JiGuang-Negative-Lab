@@ -1909,3 +1909,8 @@
 "shortcut.record" = "Press keys…";
 "shortcut.taken" = "Already assigned to “%@”.";
 "shortcut.reserved" = "Unavailable. Use a modified key for menus or a single key for browsing.";
+"windows.shell.whats-new" = "What’s new";
+"windows.shell.reveal-log" = "Reveal diagnostic log";
+"command.whatsNew" = "What’s new";
+"command.revealLog" = "Reveal diagnostic log";
+"windows.studio.noLog" = "Could not open the diagnostic log.";

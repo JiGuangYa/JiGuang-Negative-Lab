@@ -197,6 +197,7 @@ package extension LibraryStore {
             return false
         }
         refreshSourceAvailability()
+        recordEvent(.renamed)
         let inverse = moves.reversed().map(\.inverse)
         undoManager?.record(self) { store in
             // Earlier snapshots still point to the old names.

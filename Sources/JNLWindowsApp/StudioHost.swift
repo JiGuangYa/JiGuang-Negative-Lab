@@ -90,6 +90,8 @@ final class WindowsStudio {
                         try host.send(frame)
                     }
                 })
+            let changelog = Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("CHANGELOG.md")
+            bridge?.store.configureRelease(version.split(separator: ".").prefix(3).joined(separator: "."), changelog: changelog)
             updates?.controller.start()
         }
         await bridge?.receive(input)

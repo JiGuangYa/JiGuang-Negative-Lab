@@ -40,6 +40,7 @@ export function createStore<T extends object>(initial: T) {
 type SpatialEditingMode = StudioMode | 'aperture'
 export type Sheet =
   | 'settings'
+  | 'whatsNew'
   | 'help'
   | 'export'
   | 'contact'
@@ -186,6 +187,8 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (!state.autoLevel && prev.state.autoLevel && prev.sheet === 'level') patch.sheet = undefined
   if (state.tether?.draft && !prev.state.tether?.draft) patch.sheet = 'tether'
   if (!state.tether?.draft && prev.state.tether?.draft && prev.sheet === 'tether') patch.sheet = undefined
+  if (state.releaseNotes && !prev.state.releaseNotes) patch.sheet = 'whatsNew'
+  if (!state.releaseNotes && prev.state.releaseNotes && prev.sheet === 'whatsNew') patch.sheet = undefined
   if (state.renameDraft && !prev.state.renameDraft) patch.sheet = 'renameFiles'
   if (!state.renameDraft && prev.state.renameDraft && prev.sheet === 'renameFiles') patch.sheet = undefined
   if (state.yearbook && !prev.state.yearbook) patch.sheet = 'yearbook'

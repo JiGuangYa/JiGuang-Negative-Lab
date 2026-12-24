@@ -13,7 +13,7 @@ Push-Location $root
 try {
     $bin = swift build -c release --show-bin-path
     Copy-Item "$bin/JiGuangNegativeLabWindows.exe","$bin/jnl-core-cli.exe", "docs/windows.md",
-              "Support/ThirdPartyNotices.md" $stage
+              "Support/ThirdPartyNotices.md", "CHANGELOG.md" $stage
     # Distribute the exact corresponding source with every CDDL binary.
     Copy-Item "Vendor/LibRaw/LibRaw-0.22.3.tar.gz" $stage
     Copy-Item "$out/codecs/LibRaw-0.22.3/LICENSE.CDDL" "$stage/LibRaw-LICENSE.txt"

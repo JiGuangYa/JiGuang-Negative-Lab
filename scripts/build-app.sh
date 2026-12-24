@@ -77,6 +77,7 @@ elif [[ -f "$project_dir/Support/JNLIcon.icns" ]]; then
 fi
 rm -rf "$icon_work_dir"
 
+cp "$project_dir/CHANGELOG.md" "$resources_dir/CHANGELOG.md"
 cp "$project_dir/Support/ThirdPartyNotices.md" "$resources_dir/ThirdPartyNotices.md"
 for localization_dir in "$project_dir"/Support/Localization/*.lproj(N); do
     cp -R "$localization_dir" "$resources_dir/"
