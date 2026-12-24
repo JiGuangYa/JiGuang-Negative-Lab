@@ -69,6 +69,8 @@ final class WindowsStudio {
             badge: { label in
                 window.submit { _ in _ = try hostCall("host.badge", ["count": Int(label ?? "") ?? 0]) }
             }, attention: { window.submit { _ in jnl_attention() } })
+            // Both calls must run on the same thread.
+            platform.activity = { active in window.submit { _ in jnl_keep_awake(active ? 1 : 0) } }
             if updates == nil { updates = makeUpdates(version: version, root: directory, env: env) }
             let updateHost = updates?.host
             bridge = StudioBridge(platform: platform, version: version, runtime: runtime, sharedBuffers: shared,

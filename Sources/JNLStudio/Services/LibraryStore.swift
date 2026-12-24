@@ -369,7 +369,7 @@ package final class LibraryStore {
     @ObservationIgnored var contactPictures: [UUID: ContactPicture] = [:]
     @ObservationIgnored var contactPreviewTask: Task<Void, Never>?
     @ObservationIgnored var contactPreviewKey: Set<String>?
-    @ObservationIgnored var contactSheetTask: Task<Void, Never>?
+    @ObservationIgnored var contactSheetTask: Task<Void, Never>? { didSet { updateActivity() } }
     /// See `LibraryStore+WebAlbum.swift`.
     package internal(set) var webAlbum: WebAlbumSession?
     package var webAlbumRecipe: WebAlbumRecipe {
@@ -378,7 +378,7 @@ package final class LibraryStore {
             platform.defaults.set(try? JSONEncoder().encode(webAlbumRecipe), forKey: Self.webAlbumDefaultsKey)
         }
     }
-    @ObservationIgnored var webAlbumTask: Task<Void, Never>?
+    @ObservationIgnored var webAlbumTask: Task<Void, Never>? { didSet { updateActivity() } }
     /// See `LibraryStore+Level.swift`.
     package internal(set) var level: LevelSession?
     /// Width / height of the scans that were looked at.
@@ -397,7 +397,7 @@ package final class LibraryStore {
         }
     }
     @ObservationIgnored var tetherWatch = FolderWatch()
-    @ObservationIgnored var tetherTask: Task<Void, Never>?
+    @ObservationIgnored var tetherTask: Task<Void, Never>? { didSet { updateActivity() } }
     /// When photos came in that no undo step knows about.
     @ObservationIgnored var tetherArrivals: [UUID: Date] = [:]
     @ObservationIgnored var tetherInterval = Duration.seconds(1)
@@ -479,8 +479,8 @@ package final class LibraryStore {
     @ObservationIgnored private var thumbnailTask: Task<Void, Never>?
     @ObservationIgnored private var cachedThumbnailTask: Task<Void, Never>?
     @ObservationIgnored private var pendingThumbnailID: UUID?
-    @ObservationIgnored var batchTask: Task<Void, Never>?
-    @ObservationIgnored var exportQueueTask: Task<Void, Never>?
+    @ObservationIgnored var batchTask: Task<Void, Never>? { didSet { updateActivity() } }
+    @ObservationIgnored var exportQueueTask: Task<Void, Never>? { didSet { updateActivity() } }
     package var exportDraftAssets: [FilmAsset] = []
     @ObservationIgnored var selectionAnchorID: UUID?
     @ObservationIgnored private var previewGeneration = 0
@@ -758,6 +758,16 @@ package final class LibraryStore {
     /// apply to the selection instead of the whole collection.
     package var hasMultipleSelection: Bool {
         effectiveSelectionIDs.count > 1
+    }
+
+    @ObservationIgnored private var keepingAwake = false
+
+    private func updateActivity() {
+        let active = batchTask != nil || exportQueueTask != nil || contactSheetTask != nil
+            || webAlbumTask != nil || tetherTask != nil
+        guard active != keepingAwake else { return }
+        keepingAwake = active
+        platform.keepAwake(active)
     }
 
     /// Work a restart would cut short: a batch conversion, queued or running

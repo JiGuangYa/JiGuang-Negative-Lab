@@ -38,6 +38,7 @@ package protocol StudioPlatformServices: AnyObject {
     func preserveCopy(of original: URL, at destination: URL) throws
     func reveal(_ url: URL)
     func open(_ url: URL)
+    func keepAwake(_ active: Bool)
     func setExportBadge(_ label: String?)
     func requestAttentionIfInactive()
     func observeSourceChanges(_ refresh: @escaping @MainActor @Sendable () -> Void)

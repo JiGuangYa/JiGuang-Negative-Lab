@@ -187,6 +187,17 @@ final class AppKitPlatformServices: StudioPlatformServices {
 
     func reveal(_ url: URL) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
     func open(_ url: URL) { NSWorkspace.shared.open(url) }
+    private var activity: NSObjectProtocol?
+
+    func keepAwake(_ active: Bool) {
+        if active, activity == nil {
+            activity = ProcessInfo.processInfo.beginActivity(options: .idleSystemSleepDisabled, reason: "JNL")
+        } else if !active, let activity {
+            ProcessInfo.processInfo.endActivity(activity)
+            self.activity = nil
+        }
+    }
+
     func setExportBadge(_ label: String?) {
         guard let app = NSApp as NSApplication?, app.dockTile.badgeLabel != label else { return }
         app.dockTile.badgeLabel = label

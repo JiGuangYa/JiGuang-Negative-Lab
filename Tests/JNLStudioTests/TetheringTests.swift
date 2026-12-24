@@ -111,6 +111,30 @@ struct TetheringTests {
     /// Selecting follows only when nothing was edited just now.
     private func rest(_ store: LibraryStore) { store.lastUndoRegistration = .distantPast }
 
+    @Test func staysAwakeUntilTheLastJobEnds() async throws {
+        let (library, folder) = try await library()
+        defer { library.close() }
+        let store = library.store
+        library.platform.urls = [folder]
+        store.perform(.tether)
+        store.chooseTetherFolder()
+        try await waitUntil { store.tetherDraft?.canStart == true }
+        store.startTether()
+        #expect(library.platform.activity == [true])
+        store.perform(.webAlbum)
+        let job = try #require(store.writeWebAlbum(to: folder))
+        store.stopTether()
+        #expect(library.platform.activity == [true])
+        store.cancelWebAlbum()
+        await job.value
+        #expect(library.platform.activity == [true, false])
+
+        let failure = try #require(store.writeWebAlbum(to: library.root.appendingPathComponent("A.png/album.html")))
+        await failure.value
+        #expect(store.alert != nil)
+        #expect(library.platform.activity == [true, false, true, false])
+    }
+
     @Test func everyShotJoinsANewRollDevelopedLikeTheOneBefore() async throws {
         let (library, folder) = try await library()
         defer { library.close() }

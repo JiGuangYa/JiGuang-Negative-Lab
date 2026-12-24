@@ -86,6 +86,8 @@ package final class WebPlatform: StudioPlatformServices {
     }
     package func reveal(_ url: URL) { revealFile(url) }
     package func open(_ url: URL) { openURL(url) }
+    package var activity: (Bool) -> Void = { _ in }
+    package func keepAwake(_ active: Bool) { activity(active) }
     package func setExportBadge(_ label: String?) { badge(label) }
     package func requestAttentionIfInactive() { attention() }
 

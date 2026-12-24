@@ -42,3 +42,4 @@ int32_t jnl_version(uint16_t **version);
 // Thread-safe signal. No application data is embedded in the window message.
 void jnl_wake(void);
 void jnl_attention(void);
+void jnl_keep_awake(int32_t active);
