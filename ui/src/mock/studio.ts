@@ -654,10 +654,11 @@ export function mock(q: URLSearchParams): Transport {
           const windows = (n: number) => (n & 3) | (n & 12 ? 4 : 0)
           const conflict = shortcutSpecs.find((v) => v !== spec && [v, overrides[v.slot]].some((b) =>
             b?.key === key && windows(b.modifiers) === modifiers))
+          if (key === 'y' && modifiers === 1) return reject('shortcut.taken', t('command.redo'))
           if (conflict) return reject('shortcut.taken', t('command.' + conflict.id.split('.')[0]))
           if (!/^[a-z0-9]$/.test(key) || (spec.scope === 'menu' ? ![1, 3, 5, 7].includes(modifiers) : modifiers !== 0)
             || (modifiers === 1 && 'qwhmxcvzy'.includes(key)) || (modifiers === 3 && 'qz'.includes(key))
-            || (modifiers === 5 && 'dy'.includes(key))) return reject('shortcut.reserved')
+            || (modifiers === 5 && 'dhmfq'.includes(key)) || ((modifiers & 2) && /[0-9]/.test(key))) return reject('shortcut.reserved')
           overrides[c.slot] = binding
         }
         return patch({ shortcutOverrides: overrides, shortcutIssue: undefined })

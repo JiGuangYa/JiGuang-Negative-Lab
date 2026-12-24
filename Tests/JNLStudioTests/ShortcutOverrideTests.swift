@@ -36,7 +36,10 @@ struct ShortcutOverrideTests {
         #expect(store.shortcutIssue?.text.contains(store.title(for: .search)) == true)
         store.setShortcut(slot, binding: .init(key: "m", modifiers: 5))
         #expect(store.shortcutIssue?.parts.first?.key == "shortcut.taken")
-        for binding in [ShortcutBinding(key: "q", modifiers: 1), .init(key: "f", modifiers: 4), .init(key: " ", modifiers: 0)] {
+        store.setShortcut(slot, binding: .init(key: "y", modifiers: 1))
+        #expect(store.shortcutIssue?.text.contains(store.title(for: .redo)) == true)
+        for binding in [ShortcutBinding(key: "q", modifiers: 1), .init(key: "f", modifiers: 4),
+                        .init(key: "3", modifiers: 3), .init(key: "h", modifiers: 5), .init(key: " ", modifiers: 0)] {
             store.setShortcut(slot, binding: binding)
             #expect(store.shortcutIssue != nil && store.shortcutOverrides.isEmpty)
         }

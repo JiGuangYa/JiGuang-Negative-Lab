@@ -38,9 +38,10 @@ package extension ShortcutSpec {
         if scope != .menu { return value.modifiers == 0 }
         guard [1, 3, 5, 7, 9, 11].contains(value.modifiers) else { return false }
         if value.modifiers == 1 && "qwhmxcvz".contains(c) { return false }
+        // Shifted digits vary by layout and include macOS screen capture.
+        if value.modifiers & 2 != 0 && c.isNumber { return false }
         if value.modifiers == 3 && "qz".contains(c) { return false }
-        if value.windowsModifiers == 5 && "dy".contains(c) { return false }
-        if value.modifiers == 9 && "fq".contains(c) { return false }
+        if value.windowsModifiers == 5 && "dhmfq".contains(c) { return false }
         return true
     }
 }
@@ -75,12 +76,13 @@ package extension LibraryStore {
                     $0.key == binding.key && $0.windowsModifiers == binding.windowsModifiers
                 }
             }
-            if let taken {
-                shortcutIssue = StudioMessage("shortcut.taken", "此快捷键已用于“%@”。", title(for: taken.command),
-                                              keys: ["0": taken.command.titleKey])
+            let redoAlias: StudioCommand? = binding == ShortcutBinding(key: "y", modifiers: 1) ? .redo : nil
+            if let conflict = taken?.command ?? redoAlias {
+                shortcutIssue = StudioMessage("shortcut.taken", "此快捷键已用于“%@”。", title(for: conflict),
+                                              keys: ["0": conflict.titleKey])
                 return
             }
-            guard original.accepts(binding), binding != ShortcutBinding(key: "y", modifiers: 1) else {
+            guard original.accepts(binding) else {
                 shortcutIssue = StudioMessage("shortcut.reserved", "此按键不可用。菜单命令请用组合键，浏览请用单键。")
                 return
             }

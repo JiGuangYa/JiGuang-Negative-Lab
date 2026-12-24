@@ -111,6 +111,8 @@ test('records a shortcut, names conflicts and resets one or all', async ({ page 
   }
   await assign('Control+f')
   await expect(page.getByRole('alert')).toContainText('Search photos')
+  await assign('Control+y')
+  await expect(page.getByRole('alert')).toContainText('Redo')
   await assign('Alt+f')
   await expect(page.getByRole('alert')).toContainText('Unavailable')
   await assign('Control+u')
