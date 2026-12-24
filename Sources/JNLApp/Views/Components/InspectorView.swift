@@ -2986,6 +2986,74 @@ private struct MaskControls: View {
     @Environment(LibraryStore.self) private var store
     let entry: RadialLocalAdjustment
 
+    @State private var hovered: Int?
+
+    private func symbol(_ kind: MaskKind) -> String {
+        switch kind {
+        case .radial: "circle.dotted"
+        case .linear: "rectangle.lefthalf.filled"
+        case .luminance: "sun.max"
+        case .color: "eyedropper"
+        }
+    }
+
+    private func areaMenu(subtract: Bool) -> some View {
+        Menu {
+            ForEach(MaskKind.allCases, id: \.self) { kind in
+                Button { store.addMaskPart(kind: kind, subtract: subtract) } label: {
+                    Label(kind.title, systemImage: symbol(kind))
+                }
+            }
+        } label: {
+            Text(subtract
+                ? L10n.catalogueTitle("windows.mask.subtract", fallback: "减去区域")
+                : L10n.catalogueTitle("windows.mask.add", fallback: "添加区域"))
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.glass)
+    }
+
+    private func areaRow(_ part: MaskComponent, at index: Int, selected: Bool) -> some View {
+        let action = index == 0 ? L10n.catalogueTitle("windows.mask.first", fallback: "首个区域始终相加")
+            : part.subtract ? L10n.catalogueTitle("windows.mask.toAdd", fallback: "改为相加")
+            : L10n.catalogueTitle("windows.mask.toSubtract", fallback: "改为相减")
+        let showDelete = selected || hovered == index
+        return HStack(spacing: 3) {
+            Button { store.toggleMaskPart(at: index) } label: {
+                Image(systemName: part.subtract ? "minus" : "plus")
+                    .frame(width: 22, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .disabled(index == 0)
+            .help(action)
+            .accessibilityLabel(action)
+            Button { store.selectMaskPart(index) } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: symbol(part.kind)).frame(width: 15)
+                    Text("\(part.kind.title) \(index + 1)").lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            Button(role: .destructive) { store.removeMaskPart(at: index) } label: {
+                Image(systemName: "trash").frame(width: 22, height: 24).contentShape(Rectangle())
+            }
+            .help(L10n.catalogueTitle("windows.mask.remove", fallback: "删除区域"))
+            .accessibilityLabel(L10n.catalogueTitle("windows.mask.remove", fallback: "删除区域"))
+            .disabled(entry.parts.count == 1)
+            .opacity(showDelete ? 1 : 0)
+            .allowsHitTesting(showDelete)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 4)
+        .foregroundStyle(selected ? AppTheme.accent : AppTheme.label)
+        .background(selected ? AppTheme.accent.opacity(0.14) : AppTheme.subtleFill, in: .rect(cornerRadius: 7))
+        .onHover { inside in hovered = inside ? index : nil }
+    }
+
     // jnl-feature: inspector.local.components
     // jnl-feature: inspector.local.overlay
     var body: some View {
@@ -3005,33 +3073,19 @@ private struct MaskControls: View {
                 ))
             }
             maskSlider(L10n.catalogueTitle("windows.mask.amount", fallback: "蒙版强度"), entry.amount ?? 1, store.setMaskAmount)
-            HStack {
-                Button(L10n.catalogueTitle("windows.mask.add", fallback: "添加区域")) { store.addMaskPart(subtract: false) }
-                    .disabled(parts.count >= MaskComponent.limit)
-                Button(L10n.catalogueTitle("windows.mask.subtract", fallback: "减去区域")) { store.addMaskPart(subtract: true) }
-                    .disabled(parts.count >= MaskComponent.limit)
-                Spacer()
-                Button(role: .destructive) { store.removeMaskPart() } label: { Image(systemName: "trash") }
-                    .disabled(parts.count == 1)
-                    .help(L10n.catalogueTitle("windows.mask.remove", fallback: "删除区域"))
-            }
-            .buttonStyle(.glass)
-            .disabled(store.isAwaitingRelinkPreview)
-            Picker(L10n.catalogueTitle("windows.inspector.local.components", fallback: "蒙版区域"), selection: Binding(
-                get: { index }, set: { store.selectLocalAdjustment(entry.id); store.maskPartIndex = $0 }
-            )) {
+            VStack(spacing: 3) {
                 ForEach(parts.indices, id: \.self) { i in
-                    Text("\(parts[i].subtract ? "−" : "+") \(i + 1) · \(parts[i].kind.title)").tag(i)
+                    areaRow(parts[i], at: i, selected: i == index)
                 }
             }
-            Picker(L10n.catalogueTitle("windows.mask.kind", fallback: "类型"), selection: Binding(
-                get: { part.kind }, set: { kind in
-                    store.selectLocalAdjustment(entry.id)
-                    store.editMaskPart { $0.kind = kind }
-                }
-            )) {
-                ForEach(MaskKind.allCases, id: \.self) { Text($0.title).tag($0) }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(L10n.catalogueTitle("windows.inspector.local.components", fallback: "蒙版区域"))
+            .disabled(store.isAwaitingRelinkPreview)
+            HStack(spacing: 6) {
+                areaMenu(subtract: false)
+                areaMenu(subtract: true)
             }
+            .disabled(parts.count >= MaskComponent.limit || store.isAwaitingRelinkPreview)
             if part.kind == .color || part.kind == .luminance {
                 HStack {
                     Circle().fill(Color(red: part.sample.red, green: part.sample.green, blue: part.sample.blue))

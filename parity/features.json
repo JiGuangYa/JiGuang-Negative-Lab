@@ -6096,12 +6096,13 @@
   {
     "id": "inspector.local.components",
     "area": "inspector",
-    "titleZh": "蒙版区域",
-    "titleEn": "Mask areas",
+    "titleZh": "蒙版区域列表与加减",
+    "titleEn": "Mask area list with add and subtract controls",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#MaskControls",
     "windows": "ui/src/Mask.tsx#MaskControls",
     "tests": [
       "Tests/JNLCoreTests/CompositeMaskTests.swift",
+      "Tests/JNLStudioTests/MaskAreaTests.swift",
       "ui/e2e/canvas-tools.spec.ts"
     ]
   },
@@ -6126,6 +6127,7 @@
     "windows": "ui/src/Preview.tsx#Overlay",
     "tests": [
       "Tests/JNLCoreTests/CompositeMaskTests.swift",
+      "Tests/JNLStudioTests/MaskAreaTests.swift",
       "ui/e2e/canvas-tools.spec.ts"
     ]
   },

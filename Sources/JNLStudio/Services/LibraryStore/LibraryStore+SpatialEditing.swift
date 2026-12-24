@@ -121,21 +121,34 @@ package extension LibraryStore {
         }
     }
 
-    func addMaskPart(subtract: Bool) {
-        guard let entry = selectedLocalAdjustment, entry.parts.count < MaskComponent.limit else { return }
-        let center = selectedFraming?.scanCenter ?? .center
-        let new = MaskComponent(subtract: subtract, shape: RadialMask(center: center, radiusX: 0.12, radiusY: 0.16))
-        updateSelectedLocalAdjustment(control: UUID().uuidString) { $0.components = entry.parts + [new] }
-        maskPartIndex = entry.parts.count
-        spatialEditingMode = .radialMask
+    func selectMaskPart(_ index: Int) {
+        guard let entry = selectedLocalAdjustment, entry.parts.indices.contains(index) else { return }
+        if spatialEditingMode != .radialMask { selectLocalAdjustment(entry.id) }
+        maskPartIndex = index
     }
 
-    func removeMaskPart() {
-        guard var parts = selectedLocalAdjustment?.parts, parts.count > 1 else { return }
-        parts.remove(at: min(maskPartIndex, parts.count - 1))
+    func addMaskPart(kind: MaskKind = .radial, subtract: Bool) {
+        guard let entry = selectedLocalAdjustment, entry.parts.count < MaskComponent.limit else { return }
+        let center = selectedFraming?.scanCenter ?? .center
+        let shape = RadialMask(center: center, radiusX: 0.12, radiusY: 0.16)
+        let new = MaskComponent(kind: kind, subtract: subtract, shape: shape)
+        updateSelectedLocalAdjustment(control: UUID().uuidString) { $0.components = entry.parts + [new] }
+        selectMaskPart(entry.parts.count)
+    }
+
+    func toggleMaskPart(at index: Int) {
+        guard var parts = selectedLocalAdjustment?.parts, index > 0, parts.indices.contains(index) else { return }
+        parts[index].subtract.toggle()
+        updateSelectedLocalAdjustment(control: UUID().uuidString) { $0.components = parts }
+    }
+
+    func removeMaskPart(at index: Int) {
+        guard var parts = selectedLocalAdjustment?.parts, parts.count > 1, parts.indices.contains(index) else { return }
+        let selected = min(maskPartIndex, parts.count - 1)
+        parts.remove(at: index)
         parts[0].subtract = false
         updateSelectedLocalAdjustment(control: UUID().uuidString) { $0.components = parts }
-        maskPartIndex = min(maskPartIndex, parts.count - 1)
+        maskPartIndex = index < selected ? selected - 1 : min(selected, parts.count - 1)
     }
 
     func setMaskAmount(_ value: Double) { updateSelectedLocalAdjustment { $0.amount = value } }
