@@ -16,9 +16,7 @@ struct ToneCurveSection: View {
         let curve = store.toneCurve
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                SectionEye(section: .curve)
-                Text(store.control(.toneCurve).title)
-                    .font(.system(size: 13, weight: .semibold))
+                SectionEye(section: .curve, heading: Text(store.control(.toneCurve).title))
                 Spacer()
                 // jnl-feature: inspector.curve.target
                 let title = text("windows.inspector.curve.target", "在照片上拖动调整曲线")
@@ -64,6 +62,18 @@ struct ToneCurveSection: View {
             }
             .controlSize(.small)
 
+            if !store.foldedSections.contains(.curve) { curveControls(curve) }
+        }
+        .onChange(of: channel) {
+            selected = nil
+            if store.curveTool != nil { store.curveTool = channel }
+        }
+        .onDisappear { store.curveTool = nil }
+        .onChange(of: store.selectedAssetID) { selected = nil }
+    }
+
+    private func curveControls(_ curve: ToneCurve) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
             if store.curveChannels.count > 1 {
                 // jnl-feature: inspector.curve.channel
                 Picker(text("windows.inspector.curve.channel", "曲线通道"), selection: $picked) {
@@ -96,12 +106,6 @@ struct ToneCurveSection: View {
             }
             .font(.system(size: 10.5))
         }
-        .onChange(of: channel) {
-            selected = nil
-            if store.curveTool != nil { store.curveTool = channel }
-        }
-        .onDisappear { store.curveTool = nil }
-        .onChange(of: store.selectedAssetID) { selected = nil }
     }
 
     /// 0 to 255, as on the histogram of other editors.

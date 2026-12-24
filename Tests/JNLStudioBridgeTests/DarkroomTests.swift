@@ -78,6 +78,35 @@ struct DarkroomTests {
         #expect(try await level("master").x < master.x)
     }
 
+    @Test func foldedSectionsFollowTools() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        await store.awaitPreview()
+        #expect(session.bridge.snapshot().preferences.foldedSections == [])
+        let before = store.editPosition
+        let folded = ["tone", "curve", "local", "dust"]
+        try await session.send("command", ["type": "preferences", "values": ["foldedSections": folded]])
+        #expect(session.bridge.snapshot().preferences.foldedSections == [.tone, .curve, .local, .dust])
+        let saved = session.platform.defaults.stringArray(forKey: "JNLFoldedSections") ?? []
+        #expect(Set(saved) == Set(folded))
+        let restored = try Session()
+        defer { restored.cleanup() }
+        restored.platform.defaults.set(saved, forKey: "JNLFoldedSections")
+        _ = try await restored.load()
+        #expect(restored.bridge.store.foldedSections == store.foldedSections)
+        store.beginHealSpotEditing()
+        #expect(store.foldedSections == [.tone, .curve, .local])
+        store.spatialEditingMode = .radialMask
+        store.curveTool = .master
+        #expect(session.bridge.snapshot().preferences.foldedSections == [.tone])
+        #expect(session.platform.defaults.stringArray(forKey: "JNLFoldedSections") == ["tone"])
+        #expect(store.editPosition == before)
+        try await session.send("command", ["type": "preferences", "values": ["foldedSections": [String]()]])
+        #expect(store.foldedSections.isEmpty)
+    }
+
     @Test func scopePreferenceReachesClient() async throws {
         let session = try Session()
         defer { session.cleanup() }

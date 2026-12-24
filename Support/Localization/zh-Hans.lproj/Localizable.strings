@@ -1965,3 +1965,6 @@
 "command.whatsNew" = "本版新功能";
 "command.revealLog" = "显示诊断日志";
 "windows.studio.noLog" = "无法打开诊断日志。";
+"windows.inspector.fold" = "展开或收起调整组";
+"windows.inspector.folded" = "已收起";
+"windows.inspector.expanded" = "已展开";

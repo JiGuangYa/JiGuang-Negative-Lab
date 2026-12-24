@@ -117,7 +117,9 @@
   animation: appear var(--normal) var(--enter);
 }
 .group > :global(.row),
-.group > :global(.wrap) {
+.group > :global(.wrap),
+.body > :global(.row),
+.body > :global(.wrap) {
   flex-wrap: wrap;
 }
 .group button:not(:global(.icon)) {
@@ -271,4 +273,41 @@
 }
 .swatches button[aria-pressed='true'] {
   border-color: currentColor;
+}
+
+.inspector .group h2 button.fold {
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  gap: 4px;
+}
+.group h2 button.fold:hover {
+  color: var(--accent);
+}
+.fold svg {
+  font-size: 12px;
+  transition: transform var(--fast) var(--travel);
+}
+.fold[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.group[data-folded] {
+  transition: gap var(--fast) var(--travel);
+}
+.group[data-folded='true'] {
+  gap: 0;
+}
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  interpolate-size: allow-keywords;
+  transition: height var(--fast) var(--travel), opacity var(--fast), visibility var(--fast);
+}
+.body[inert] {
+  height: 0;
+  overflow: clip;
+  opacity: 0;
+  visibility: hidden;
 }

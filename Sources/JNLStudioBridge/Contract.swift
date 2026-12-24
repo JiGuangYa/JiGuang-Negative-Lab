@@ -129,6 +129,7 @@ struct Preferences: Codable {
     var showsFilmstrip: Bool
     var showHistogram: Bool
     var photoScope: PhotoScope?
+    var foldedSections: [DevelopmentSection]?
     var showClipping: Bool?
     var brush: Double?
     var sensitivity: Double?
@@ -155,6 +156,7 @@ struct PreferencePatch: Codable {
     let brush: Double?
     let sensitivity: Double?
     let photoScope: PhotoScope?
+    let foldedSections: [DevelopmentSection]?
     let showClipping: Bool?
     let cropGuide: CropGuide?
 }

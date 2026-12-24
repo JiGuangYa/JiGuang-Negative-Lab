@@ -18,6 +18,8 @@ extension InspectorTab {
 struct SectionEye: View {
     @Environment(LibraryStore.self) private var store
     let section: DevelopmentSection
+    let heading: Text
+    var size: CGFloat = 13
 
     var body: some View {
         let paused = store.selectedAsset?.adjustments.pausedSections?.contains(section) == true
@@ -30,11 +32,34 @@ struct SectionEye: View {
         .buttonStyle(.plain)
         .help(title)
         .accessibilityLabel(title)
+
+        // jnl-feature: inspector.fold
+        let folded = store.foldedSections.contains(section)
+        Button {
+            if folded { store.foldedSections.remove(section) }
+            else { store.foldedSections.insert(section) }
+        } label: {
+            HStack(spacing: 4) {
+                heading.font(.system(size: size, weight: .semibold))
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(folded ? 0 : 90))
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(folded ? L10n.catalogueTitle("windows.inspector.folded", fallback: "已收起")
+            : L10n.catalogueTitle("windows.inspector.expanded", fallback: "已展开"))
+        .help(L10n.catalogueTitle("windows.inspector.fold", fallback: "展开或收起调整组"))
     }
 }
 
 struct InspectorView: View {
     @Environment(LibraryStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var visibleBottom: CGFloat = 0
     @State private var amountDrag = UUID()
     @AppStorage("JNLInspectorTab") private var tab: InspectorTab = .develop
 
@@ -95,12 +120,20 @@ struct InspectorView: View {
                     VStack(alignment: .leading, spacing: 16) {
                         tabContent
                     }
+                    .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: store.foldedSections)
                     .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // Keep the header in place when folding the last group at the bottom.
+                    .frame(maxWidth: .infinity, minHeight: visibleBottom, alignment: .topLeading)
+                }
+                .onScrollGeometryChange(for: CGFloat.self) { min($0.contentSize.height, $0.visibleRect.maxY) } action: { _, bottom in
+                    visibleBottom = bottom
                 }
                 .scrollEdgeEffectStyle(.soft, for: .vertical)
                 .id(tab)
             }
+        }
+        .onChange(of: store.spatialEditingMode) { _, mode in
+            if mode == .radialMask || mode == .neutralWhiteBalance || mode == .healSpots { tab = .local }
         }
         .animation(.snappy(duration: 0.2), value: store.showHistogram)
         .animation(.snappy(duration: 0.2), value: store.showsDensitometer)
@@ -1536,9 +1569,7 @@ struct InspectorView: View {
     private var adjustmentSection: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
-                SectionEye(section: .tone)
-                Text("基础调整")
-                    .font(.system(size: 13, weight: .semibold))
+                SectionEye(section: .tone, heading: Text("基础调整"))
                 Spacer()
                 Button("自动") { store.convertSelected() }
                     .buttonStyle(.glass)
@@ -1553,7 +1584,7 @@ struct InspectorView: View {
                 .disabled(store.isBatchRunning)
             }
 
-            if let adjustments = store.selectedAsset?.adjustments {
+            if !store.foldedSections.contains(.tone), let adjustments = store.selectedAsset?.adjustments {
                 AdjustmentSlider(
                     // jnl-feature: inspector.develop.exposure
                     store.control(.exposure), value: adjustments.exposure, store: store
@@ -1583,13 +1614,13 @@ struct InspectorView: View {
                 AdjustmentSlider(store.control(.highlightRollOff), value: adjustments.highlightRollOff ?? 0, store: store)
                 // jnl-feature: inspector.shadow-roll-off
                 AdjustmentSlider(store.control(.shadowRollOff), value: adjustments.shadowRollOff ?? 0, store: store)
+            }
+            HStack {
+                SectionEye(section: .whiteBalance, heading: Text("白平衡"), size: 12.5)
+            }
+            .padding(.top, 3)
 
-                HStack {
-                    SectionEye(section: .whiteBalance)
-                    Text("白平衡").font(.system(size: 12.5, weight: .semibold))
-                }
-                .padding(.top, 3)
-
+            if !store.foldedSections.contains(.whiteBalance), let adjustments = store.selectedAsset?.adjustments {
                 AdjustmentSlider(
                     // jnl-feature: inspector.develop.temperature
                     store.control(.temperature), value: adjustments.temperature,
@@ -1611,9 +1642,7 @@ struct InspectorView: View {
     private var colorLabSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                SectionEye(section: .grading)
-                Text("色彩实验室")
-                    .font(.system(size: 13, weight: .semibold))
+                SectionEye(section: .grading, heading: Text("色彩实验室"))
                 Spacer()
                 Button {
                     store.resetColorGrading()
@@ -1627,7 +1656,7 @@ struct InspectorView: View {
                 .accessibilityLabel("重置三向调色")
             }
 
-            if let adjustments = store.selectedAsset?.adjustments {
+            if !store.foldedSections.contains(.grading), let adjustments = store.selectedAsset?.adjustments {
                 let grading = adjustments.resolvedColorGrading
                 HStack(spacing: 8) {
                     ForEach(StudioOptions.tonalRanges) { range in
@@ -1681,18 +1710,23 @@ struct InspectorView: View {
 
             let look = store.activeColorLook
             let unavailable = store.selectedColorLookUnavailable
-            let lookName = look?.name ?? (unavailable ? "LUT 不可用" : "无 LUT")
             HStack {
                 // jnl-feature: inspector.color.lut
-                SectionEye(section: .lut)
-                Text(store.control(.lut).title)
-                    .font(.system(size: 12, weight: .semibold))
+                SectionEye(section: .lut, heading: Text(store.control(.lut).title), size: 12)
                 Spacer()
                 Text(look.map { "\($0.cube.size)³" } ?? (unavailable ? "不可用" : "关闭"))
                     .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                     .foregroundStyle(AppTheme.tertiaryLabel)
             }
+            if !store.foldedSections.contains(.lut) { lookControls }
+        }
+    }
 
+    private var lookControls: some View {
+        let look = store.activeColorLook
+        let unavailable = store.selectedColorLookUnavailable
+        let lookName = look?.name ?? (unavailable ? "LUT 不可用" : "无 LUT")
+        return VStack(alignment: .leading, spacing: 8) {
             Menu {
                 Button {
                     store.perform(.applyLook(nil))
@@ -1790,9 +1824,7 @@ struct InspectorView: View {
     private var localCorrectionSection: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                SectionEye(section: .local)
-                Text("局部校正")
-                    .font(.system(size: 13, weight: .semibold))
+                SectionEye(section: .local, heading: Text("局部校正"))
                 Spacer()
                 if store.spatialEditingMode == .neutralWhiteBalance || store.spatialEditingMode == .radialMask {
                     Button("完成") { store.finishSpatialEditing() }
@@ -1800,7 +1832,12 @@ struct InspectorView: View {
                         .controlSize(.small)
                 }
             }
+            if !store.foldedSections.contains(.local) { localControls }
+        }
+    }
 
+    private var localControls: some View {
+        VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 7) {
                 Button {
                     store.beginNeutralWhiteBalanceSampling()
@@ -2136,15 +2173,10 @@ struct InspectorView: View {
     // jnl-feature: heal.detect
     // jnl-feature: heal.infrared
     private var dustSection: some View {
-        @Bindable var store = store
         let spots = store.selectedAsset?.adjustments.resolvedHealSpots ?? []
-        let isEditing = store.spatialEditingMode == .healSpots
-        let hasInfrared = store.metadata.mayHaveInfraredChannel
         return VStack(alignment: .leading, spacing: 9) {
             HStack {
-                SectionEye(section: .dust)
-                Text("除尘")
-                    .font(.system(size: 13, weight: .semibold))
+                SectionEye(section: .dust, heading: Text("除尘"))
                 Spacer()
                 if !spots.isEmpty {
                     Label("\(spots.count) 处", systemImage: "bandage")
@@ -2152,7 +2184,16 @@ struct InspectorView: View {
                         .foregroundStyle(AppTheme.accent)
                 }
             }
+            if !store.foldedSections.contains(.dust) { dustControls }
+        }
+    }
 
+    private var dustControls: some View {
+        @Bindable var store = store
+        let spots = store.selectedAsset?.adjustments.resolvedHealSpots ?? []
+        let isEditing = store.spatialEditingMode == .healSpots
+        let hasInfrared = store.metadata.mayHaveInfraredChannel
+        return VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 7) {
                 Button {
                     store.toggleHealSpotEditing()
@@ -2359,9 +2400,7 @@ struct InspectorView: View {
             let settings = store.monochromeSettings
             HStack {
                 // jnl-feature: inspector.color.mono
-                SectionEye(section: .monochrome)
-                Text(store.control(.monochrome).title)
-                    .font(.system(size: 13, weight: .semibold))
+                SectionEye(section: .monochrome, heading: Text(store.control(.monochrome).title))
                 Spacer()
                 Toggle(
                     store.control(.monochrome).title,
@@ -2372,7 +2411,7 @@ struct InspectorView: View {
                 .controlSize(.small)
             }
 
-            if settings.isEnabled {
+            if !store.foldedSections.contains(.monochrome), settings.isEnabled {
                 // jnl-feature: inspector.color.filter
                 choice(.filter, StudioOptions.monochromeFilters, settings.filter, detail: settings.filter.detail,
                        title: \.title, set: store.setMonochromeFilter)
@@ -2932,15 +2971,20 @@ private struct MixerSection: View {
         let bands = store.selectedAsset?.adjustments.mixerBands ?? FilmAdjustments.neutral.mixerBands
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                SectionEye(section: .mixer)
-                Text(L10n.catalogueTitle("windows.inspector.mixer", fallback: "混色器"))
-                    .font(.system(size: 13, weight: .semibold))
+                SectionEye(section: .mixer, heading: Text(L10n.catalogueTitle("windows.inspector.mixer", fallback: "混色器")))
                 Spacer()
                 Button { store.setMixer([]) } label: { Image(systemName: "arrow.counterclockwise") }
                     .buttonStyle(.glass)
                     .disabled(bands.allSatisfy { $0 == MixerBand() })
                     .help(L10n.catalogueTitle("windows.mixer.reset", fallback: "重置混色器"))
             }
+            if !store.foldedSections.contains(.mixer) { mixerControls(bands) }
+        }
+        .controlSize(.small)
+    }
+
+    private func mixerControls(_ bands: [MixerBand]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 ForEach(MixerHue.allCases.indices, id: \.self) { i in
                     let name = L10n.catalogueTitle("windows.mixer." + MixerHue.allCases[i].rawValue, fallback: "")
@@ -2959,7 +3003,6 @@ private struct MixerSection: View {
             control(\.saturation, "saturation", bands)
             control(\.luminance, "luminance", bands)
         }
-        .controlSize(.small)
     }
 
     private func control(_ key: WritableKeyPath<MixerBand, Double>, _ name: String, _ bands: [MixerBand]) -> some View {

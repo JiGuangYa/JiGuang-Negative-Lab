@@ -417,6 +417,7 @@ extension StudioBridge {
             if let value = v.showsFilmstrip { d.set(value, forKey: "JNLShowsFilmstrip") }
             if let value = v.showHistogram { d.set(value, forKey: "JNLShowHistogram"); s.showHistogram = value }
             if let scope = v.photoScope { s.photoScope = scope }
+            if let sections = v.foldedSections { s.foldedSections = Set(sections) }
             if let value = v.showClipping, value != s.showsClippingOverlay { try run(.clipping) }
             if let value = v.cropGuide { s.setCropGuide(value) }
             if let value = v.previewQuality {

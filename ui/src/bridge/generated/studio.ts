@@ -353,6 +353,7 @@ export interface PreferencePatch {
   brush?: number
   sensitivity?: number
   photoScope?: PhotoScope
+  foldedSections?: DevelopmentSection[]
   showClipping?: boolean
   cropGuide?: CropGuide
 }
@@ -1056,6 +1057,7 @@ export interface Preferences {
   showsFilmstrip: boolean
   showHistogram: boolean
   photoScope?: PhotoScope
+  foldedSections?: DevelopmentSection[]
   showClipping?: boolean
   brush?: number
   sensitivity?: number

@@ -113,3 +113,43 @@ test('highlight and shadow roll-off start off and adjust independently', async (
   await expect(shoulder).toHaveValue('0.64')
   await expect(toe).toHaveValue('0')
 })
+
+test('folds persist without moving headers and tools reveal their controls', async ({ page }) => {
+  await load(page)
+  const fold = (section: string) => page.locator('[data-feature="inspector.fold"][data-section="' + section + '"]')
+  const groups = { develop: ['tone', 'whiteBalance', 'curve'], color: ['grading', 'lut', 'monochrome', 'mixer'], local: ['dust', 'local'] }
+  for (const [panel, sections] of Object.entries(groups)) {
+    await tab(page, panel)
+    for (const section of sections) {
+      const button = fold(section)
+      await expect(button).toHaveAttribute('aria-expanded', 'true')
+      await button.scrollIntoViewIfNeeded()
+      const before = await button.boundingBox()
+      await button.click()
+      await expect(button).toHaveAttribute('aria-expanded', 'false')
+      expect(await button.boundingBox()).toEqual(before)
+    }
+  }
+  await expect(feature(page, 'heal.size')).toBeHidden()
+  await page.reload()
+  await expect(feature(page, 'preview.status')).toBeVisible()
+  for (const [panel, sections] of Object.entries(groups)) {
+    await tab(page, panel)
+    for (const section of sections) await expect(fold(section)).toHaveAttribute('aria-expanded', 'false')
+  }
+  await page.keyboard.press('q')
+  await expect(feature(page, 'heal.size')).toBeVisible()
+  await expect(fold('local')).toHaveAttribute('aria-expanded', 'false')
+  await page.keyboard.press('Control+Alt+m')
+  await expect(fold('local')).toHaveAttribute('aria-expanded', 'true')
+  await tab(page, 'develop')
+  const eye = feature(page, 'inspector.pause')
+  await eye.click()
+  await expect(eye).toHaveAttribute('aria-pressed', 'true')
+  await expect(feature(page, 'inspector.develop.exposure')).toBeHidden()
+  await fold('tone').click()
+  await expect(feature(page, 'inspector.develop.exposure')).toBeVisible()
+  await expect(feature(page, 'inspector.curve.reset')).toBeVisible()
+  await feature(page, 'inspector.curve.target').click()
+  await expect(feature(page, 'inspector.curve.point')).toBeVisible()
+})

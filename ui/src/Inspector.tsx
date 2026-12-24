@@ -1,6 +1,7 @@
 import { ScrollViewer } from './design/ScrollViewer'
 import { useLayoutEffect, useEffect, useRef, useState, type ReactNode, type KeyboardEvent } from 'react'
 import {
+  ChevronRight12Regular,
   Eye20Regular,
   EyeOff20Regular,
   Eyedropper20Regular,
@@ -183,6 +184,13 @@ function ClippingButton({ zone, any = 0, full = 0 }: { zone: 'shadows' | 'highli
     </B>
   )
 }
+function foldSection(section: DevelopmentSection, fold: boolean) {
+  const current = get().state.preferences.foldedSections ?? []
+  if (current.includes(section) === fold) return
+  const foldedSections = fold ? [...current, section] : current.filter((k) => k !== section)
+  void command({ type: 'preferences', values: { foldedSections } })
+}
+
 function SectionEye({ section }: { section: DevelopmentSection }) {
   const paused = useUI((s) => current(s)?.adjustments.pausedSections?.includes(section) ?? false)
   return (
@@ -199,14 +207,23 @@ function SectionEye({ section }: { section: DevelopmentSection }) {
 export function Group({ title, extra, children, section }: {
   title: string; extra?: ReactNode; children: ReactNode; section?: DevelopmentSection
 }) {
+  const folded = useUI((s) => !!section && !!s.state.preferences.foldedSections?.includes(section))
   return (
-    <section className={s.group}>
+    <section className={s.group} data-folded={section && folded}>
       <div className="row">
         {section && <SectionEye section={section} />}
-        <h2 className="grow">{t(title)}</h2>
+        <h2 className="grow">
+          {section ? (
+            <button type="button" className={s.fold} data-feature="inspector.fold" data-section={section}
+              aria-expanded={!folded} data-tip={t('inspector.fold')} onClick={() => foldSection(section, !folded)}>
+              {t(title)}
+              <ChevronRight12Regular aria-hidden />
+            </button>
+          ) : t(title)}
+        </h2>
         {extra}
       </div>
-      {children}
+      {section ? <div className={s.body} inert={folded}>{children}</div> : children}
     </section>
   )
 }
@@ -221,6 +238,12 @@ export function Inspector() {
     missing = useUI((s) => s.state.missingOriginals.includes(s.state.selectedAssetID!)),
     busy = useUI((s) => !!s.state.batch)
   const ref = useRef<HTMLDivElement>(null)
+  const curveTool = useUI((s) => s.curveTool), mask = useUI((s) => s.mask)
+  useEffect(() => {
+    if (tool === 'healSpots') foldSection('dust', false)
+    else if (tool === 'radialMask' || tool === 'neutralWhiteBalance') foldSection('local', false)
+    else if (curveTool) foldSection('curve', false)
+  }, [tool, curveTool, mask])
   useLayoutEffect(() => {
     if (ref.current) ref.current.scrollTop = 0
   }, [tab, a?.id])
@@ -253,7 +276,11 @@ export function Inspector() {
             change={(linkDevelopment) => command({ type: 'adjust', id: a.id, values: { linkDevelopment } })} />
         </div>
       )}
-      <ScrollViewer className={s.scroll} viewport={ref}>
+      <ScrollViewer className={s.scroll} viewport={ref} onScroll={({ currentTarget: view }) => {
+        // Keep the current viewport when folding near the end of the panel.
+        const content = view.firstElementChild as HTMLElement
+        content.style.minHeight = view.scrollTop && tab !== 'info' && tab !== 'frame' ? view.scrollTop + view.clientHeight + 'px' : ''
+      }}>
         {!a ? (
           <p>{t('preview.select')}</p>
         ) : (
