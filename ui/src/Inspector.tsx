@@ -954,6 +954,9 @@ function Dust({ a }: Photo) {
         {editing && <Check data-feature="heal.contrast" value={dustView} change={(dustView) => ui({ dustView })} />}
         {spots.some((h) => h.isPendingReview) && (
           <>
+            {spots.some((h) => h.isPendingReview && h.points.length > 1) && (
+              <small data-feature="heal.strokes">{t('heal.strokes')}</small>
+            )}
             {editing ? (
               <small className="warn">{t('review')}</small>
             ) : (

@@ -146,6 +146,7 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await page.getByRole('combobox', { name: /^类型$|^Type$/ }).selectOption('linear')
   await expect(feature(page, 'canvas.gradient')).toBeVisible()
   await use('heal.detect')
+  await expect(feature(page, 'heal.strokes')).toBeVisible()
   await preview(page).click()
   await esc()
   await key('ArrowRight')

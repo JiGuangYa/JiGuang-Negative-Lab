@@ -1316,6 +1316,10 @@ export function mock(q: URLSearchParams): Transport {
             isPendingReview: !ir,
           }),
         )
+        if (!ir) {
+          const path = Array.from({ length: 16 }, (_, i) => ({ x: 0.33 + i * 0.02, y: 0.62 + 0.03 * Math.sin(i / 3) }))
+          points.push({ ...spot(path, 0.004, 'heal'), origin: 'automatic', isEnabled: false, isPendingReview: true })
+        }
         edit(
           (d) => ({ healSpots: [...(d.healSpots ?? []).filter((p) => p.origin === 'manual'), ...points] }),
           current,

@@ -177,3 +177,16 @@ extension MeasurementTests {
         }
     }
 }
+
+extension MeasurementTests {
+    @Test func visibleScratchCanBeRepairedOnlyAfterConfirmation() throws {
+        let w = 160, h = 128
+        var pixels = [Pixel](repeating: Pixel(0.6, 0.45, 0.28, 1), count: w * h)
+        for y in 0..<h { pixels[y * w + 60] = Pixel(0.3, 0.225, 0.14, 1) }
+        let request = RenderRequest(source: try LinearImage(width: w, height: h, pixels: pixels))
+        let result = try Renderer.detectDust(request)
+        #expect(result.channel == .visible)
+        let line = try #require(result.spots.first { $0.points.count > 1 })
+        #expect(line.needsReview && !line.isEnabled && line.source != line.anchor)
+    }
+}

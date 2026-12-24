@@ -6044,5 +6044,17 @@
       "Tests/JNLStudioTests/PerspectiveCropTests.swift",
       "ui/e2e/canvas-tools.spec.ts"
     ]
+  },
+  {
+    "id": "heal.strokes",
+    "area": "heal",
+    "titleZh": "橙色虚线标出疑似毛发和划痕，确认后才会修复。",
+    "titleEn": "Orange dashed lines mark possible hairs and scratches. Review them before applying repairs.",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#dustSection",
+    "windows": "ui/src/Inspector.tsx#Dust",
+    "tests": [
+      "Tests/JNLCoreTests/VisibleRidgeTests.swift",
+      "ui/e2e/canvas-tools.spec.ts"
+    ]
   }
 ]

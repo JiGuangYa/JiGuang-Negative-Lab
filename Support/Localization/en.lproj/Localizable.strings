@@ -1908,3 +1908,4 @@
 "windows.crop.corners" = "Drag the corners onto a rectangle";
 "windows.crop.unreachable" = "Cannot straighten within the correction limits. Adjust the four corners.";
 "windows.canvas.perspective" = "Perspective crop";
+"windows.heal.strokes" = "Orange dashed lines mark possible hairs and scratches. Review them before applying repairs.";

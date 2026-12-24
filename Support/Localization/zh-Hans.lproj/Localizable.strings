@@ -1908,3 +1908,4 @@
 "windows.crop.corners" = "拖动四角对准矩形";
 "windows.crop.unreachable" = "无法在校正范围内拉正，请调整四角";
 "windows.canvas.perspective" = "四角裁剪";
+"windows.heal.strokes" = "橙色虚线标出疑似毛发和划痕，确认后才会修复。";

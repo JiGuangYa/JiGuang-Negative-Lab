@@ -2131,6 +2131,12 @@ struct InspectorView: View {
                     Label("\(store.healProposalCount) 处候选尚未修复", systemImage: "sparkle.magnifyingglass")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.orange)
+                    // jnl-feature: heal.strokes
+                    if spots.contains(where: { $0.needsReview && $0.points.count > 1 }) {
+                        Text(L10n.catalogueTitle("windows.heal.strokes", fallback: "橙色虚线标出疑似毛发和划痕，确认后才会修复。"))
+                            .font(.caption)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Text("可见光检测分不清灰尘与细小高光。大图中橙色虚线圈是待审候选，点选可单独应用或删除。白色虚线圈标记已停用的修复点。")
                         .font(.system(size: 10.5))
                         .foregroundStyle(AppTheme.tertiaryLabel)
