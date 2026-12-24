@@ -133,7 +133,24 @@ struct AppShellView: View {
             if let notes = store.releaseNotes {
                 VStack(alignment: .leading, spacing: 14) {
                     Text(store.title(for: .whatsNew) + " · " + notes.version).font(.title2.bold())
-                    ForEach(notes.lines.indices, id: \.self) { i in Text(notes.lines[i]).textSelection(.enabled) }
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(notes.lines.indices, id: \.self) { i in
+                                let line = notes.lines[i], isItem = line.hasPrefix("- ")
+                                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                    if isItem { Text("•").foregroundStyle(.secondary) }
+                                    Text(isItem ? String(line.dropFirst(2)) : line)
+                                        .font(isItem || i == 0 ? .body : .headline)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .textSelection(.enabled)
+                                }
+                                .padding(.top, isItem || i == 0 ? 0 : 8)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(maxHeight: 440)
                     HStack {
                         Spacer()
                         Button(L10n.catalogueTitle("windows.done", fallback: "完成")) { store.releaseNotes = nil }

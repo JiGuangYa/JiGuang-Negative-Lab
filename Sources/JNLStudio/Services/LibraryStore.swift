@@ -321,7 +321,7 @@ package final class LibraryStore {
     /// What the last finished render said by itself.
     @ObservationIgnored private var renderNotice: StudioMessage?
     package var alert: StudioMessage? {
-        didSet { if alert != nil { recordEvent(.failure) } }
+        didSet { if let alert { recordFailure(alert) } }
     }
     package var statusMessage: String {
         get { statusNotice.text }
@@ -686,7 +686,7 @@ package final class LibraryStore {
             exportDestinationFolder = URL(fileURLWithPath: path, isDirectory: true)
         }
         restoreShortcuts()
-        recordEvent(.started)
+        recordEvent(.started, detail: ProcessInfo.processInfo.operatingSystemVersionString)
         libraryWriter.observeLockLoss { [weak self] in
             self?.exportQueueTask?.cancel()
             self?.updateDockBadge()

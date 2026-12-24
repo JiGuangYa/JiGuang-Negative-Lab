@@ -1,15 +1,16 @@
 import Foundation
 
-/// Only fixed event names, timestamps and recognized extensions are logged.
+/// Timestamps, fixed event names, message keys, versions and recognized
+/// extensions. Never a name, a path or the text of a message.
 struct StudioLog {
-    enum Event: String { case started, imported, exported, converted, failure, renamed, tethered, revealed }
+    enum Event: String { case started, version, imported, exported, converted, failure, renamed, tethered, revealed }
     static let limit = 1_000_000
     let url: URL
 
-    func append(_ event: Event, source: URL? = nil) throws {
+    func append(_ event: Event, source: URL? = nil, detail: String? = nil) throws {
         let suffix = source?.pathExtension.lowercased() ?? ""
         let ext = StudioGeometry.supportedExtensions.contains(suffix) ? " ." + suffix : ""
-        let line = Data("\(Date.now.ISO8601Format()) \(event.rawValue)\(ext)\n".utf8)
+        let line = Data("\(Date.now.ISO8601Format()) \(event.rawValue)\(ext)\(detail.map { " " + $0 } ?? "")\n".utf8)
         let files = FileManager.default
         try files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         if !files.fileExists(atPath: url.path) {
@@ -41,19 +42,26 @@ package struct ReleaseNotes: Codable, Equatable {
     init?(version: String, changelog: String) {
         let sections = changelog.components(separatedBy: "## ").dropFirst()
         guard let section = sections.first(where: { $0.split(whereSeparator: \.isWhitespace).first == Substring(version) }) else { return nil }
-        let items = section.split(whereSeparator: \.isNewline).dropFirst().prefix(4)
+        let items = section.split(whereSeparator: \.isNewline).dropFirst()
         guard !items.isEmpty else { return nil }
         self.version = version
-        lines = items.map { String($0.prefix(220)).replacingOccurrences(of: "\u{60}", with: "") }
+        lines = items.map { $0.replacingOccurrences(of: "\u{60}", with: "") }
     }
 }
 
 package extension LibraryStore {
     internal var studioLog: StudioLog { StudioLog(url: storage.library.appendingPathExtension("log")) }
 
-    internal func recordEvent(_ event: StudioLog.Event, source: URL? = nil) {
+    internal func recordEvent(_ event: StudioLog.Event, source: URL? = nil, detail: String? = nil) {
         guard libraryWriter.canWrite() else { return }
-        try? studioLog.append(event, source: source)
+        try? studioLog.append(event, source: source, detail: detail)
+    }
+
+    /// Which message it was, without the names it may contain.
+    internal func recordFailure(_ message: StudioMessage) {
+        let key = message.parts.first?.key ?? ""
+        let known = key.hasPrefix("studio.") && key.dropFirst(7).allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+        recordEvent(.failure, detail: known ? key : nil)
     }
 
     func revealLog() {
@@ -66,6 +74,7 @@ package extension LibraryStore {
         guard let changelog, let text = try? String(contentsOf: changelog, encoding: .utf8),
               let notes = ReleaseNotes(version: version, changelog: text) else { return }
         currentRelease = notes
+        recordEvent(.version, detail: notes.version)
         let key = "JNLLastRelease"
         let previous = platform.defaults.string(forKey: key)
         let updated = previous.map { $0.compare(version, options: .numeric) == .orderedAscending }

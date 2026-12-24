@@ -251,3 +251,26 @@
   padding-block: 8px;
   margin-bottom: 12px;
 }
+
+.notes {
+  max-height: 440px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.notes h3 {
+  margin: 16px 0 4px;
+  font: var(--strong);
+}
+.notes p {
+  margin: 0 0 6px;
+}
+.notes [data-item] {
+  padding-inline-start: 16px;
+  position: relative;
+}
+.notes [data-item]::before {
+  content: '•';
+  color: var(--dim);
+  position: absolute;
+  left: 2px;
+}

@@ -13,7 +13,7 @@ struct StudioLogTests {
         store.configureRelease("1.1.0", changelog: url)
         store.releaseNotes = nil
         store.configureRelease("1.2.0", changelog: url)
-        #expect(store.releaseNotes?.lines == ["Now", "- One", "- Two", "- Three"])
+        #expect(store.releaseNotes?.lines == ["Now", "- One", "- Two", "- Three", "- Four"])
         store.releaseNotes = nil
         store.configureRelease("1.2.0", changelog: url)
         #expect(store.releaseNotes == nil)
@@ -34,5 +34,9 @@ struct StudioLogTests {
         #expect(data.count <= StudioLog.limit)
         let text = String(decoding: data, as: UTF8.self)
         #expect(text.contains(".tiff") && !text.contains("secret") && !text.contains("private-roll"))
+        store.alert = StudioMessage("studio.saveLibrary", "图库保存失败：%@", url.path)
+        store.alert = .literal(url.path)
+        let after = String(decoding: try Data(contentsOf: log.url), as: UTF8.self)
+        #expect(after.contains("failure studio.saveLibrary") && !after.contains("secret") && !after.contains("private-roll"))
     }
 }

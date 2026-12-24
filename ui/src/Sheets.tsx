@@ -622,7 +622,11 @@ function WhatsNew() {
   return (
     <Sheet data-feature="shell.whats-new" title={t('shell.whats-new') + ' · ' + notes.version} close={close}
       onEnter={close} footer={<B primary label={t('done')} onClick={close} />}>
-      {notes.lines.map((line, i) => <p key={i}>{line}</p>)}
+      <div className={s.notes}>
+        {notes.lines.map((line, i) =>
+          line.startsWith('- ') ? <p key={i} data-item>{line.slice(2)}</p> : i ? <h3 key={i}>{line}</h3> : <p key={i}>{line}</p>
+        )}
+      </div>
     </Sheet>
   )
 }
