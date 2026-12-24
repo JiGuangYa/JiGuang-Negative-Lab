@@ -97,7 +97,7 @@ private func generate() throws {
         "snapshotLimits": ["count": DevelopmentSnapshot.maximumCount, "name": DevelopmentSnapshot.nameLimit],
         "stripCounts": Array(options.stripCounts),
         "stripBatchModes": FilmStripBatchMode.allCases.map(\.rawValue),
-        "stripRanges": ["inset": limits(options.stripInsets), "gap": limits(options.stripGaps),
+        "stripRanges": ["presetAmount": limits(FilmAdjustments.presetAmounts, step: 1), "inset": limits(options.stripInsets), "gap": limits(options.stripGaps),
                         "cross": limits(options.stripCrossInsets),
                         "margin": limits(options.frameMargin, step: options.frameMarginStep), "quality": limits(options.quality, step: options.qualityStep)]
     ]

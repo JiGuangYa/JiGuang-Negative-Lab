@@ -33,3 +33,18 @@ test('history travels in both directions and truncates a branch', async ({ page 
   await expect(steps).toHaveCount(2)
   await expect(steps.first()).toHaveAttribute('aria-current', 'true')
 })
+
+test('preset amount can overshoot, undo and close on another edit', async ({ page }) => {
+  await load(page)
+  await feature(page, 'preset.choose').selectOption({ index: 2 })
+  const amount = feature(page, 'inspector.preset-amount').locator('[type=number]')
+  await expect(amount).toHaveValue('100')
+  await amount.fill('180')
+  await amount.press('Enter')
+  await expect(amount).toHaveValue('180')
+  await amount.blur()
+  await page.keyboard.press('Control+z')
+  await expect(amount).toHaveValue('100')
+  await feature(page, 'inspector.pause').click()
+  await expect(amount).toHaveCount(0)
+})

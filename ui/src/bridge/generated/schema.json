@@ -429,6 +429,9 @@
     "AdjustmentPatch": {
       "type": "object",
       "properties": {
+        "presetAmount": {
+          "type": "number"
+        },
         "pausedSections": {
           "type": "array",
           "items": {
@@ -3996,6 +3999,9 @@
           "items": {
             "type": "string"
           }
+        },
+        "presetAmount": {
+          "type": "number"
         },
         "editHistory": {
           "type": "array",

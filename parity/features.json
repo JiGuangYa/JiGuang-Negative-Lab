@@ -5984,5 +5984,17 @@
       "Tests/JNLStudioTests/LibraryStoreTests.swift",
       "ui/e2e/development.spec.ts"
     ]
+  },
+  {
+    "id": "inspector.preset-amount",
+    "area": "inspector",
+    "titleZh": "预设强度",
+    "titleEn": "Preset amount",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Inspector",
+    "tests": [
+      "Tests/JNLStudioTests/LibraryStoreTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
   }
 ]

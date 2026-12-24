@@ -111,6 +111,8 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await expect(feature(page, 'inspector.curve.value')).toContainText('→')
   await feature(page, 'inspector.curve.channel').getByRole('radio').nth(1).click()
   await use('inspector.curve.reset')
+  await feature(page, 'preset.choose').selectOption({ index: 2 })
+  await expect(feature(page, 'inspector.preset-amount')).toBeVisible()
   await key('d')
   await expect(feature(page, 'inspector.densitometer.zones')).toBeVisible()
   await preview(page).click({ position: { x: 60, y: 60 } })

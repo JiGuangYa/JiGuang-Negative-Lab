@@ -2452,6 +2452,11 @@ export const ranges = {
     1,
     0.01
   ],
+  "presetAmount": [
+    0,
+    200,
+    1
+  ],
   "quality": [
     0.5,
     1,

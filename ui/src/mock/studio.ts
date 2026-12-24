@@ -53,6 +53,7 @@ type Snapshot = Pick<
   | 'filmStripTemplates'
   | 'selectedAssetIDs'
   | 'selectedAssetID'
+  | 'presetAmount'
   | 'activeDevelopmentPresetID'
   | 'missingOriginals'
 >
@@ -64,6 +65,7 @@ const snapshot = ({
   selectedAssetIDs,
   selectedAssetID,
   activeDevelopmentPresetID,
+  presetAmount,
   missingOriginals,
 }: StudioState): Snapshot => ({
   rolls,
@@ -73,6 +75,7 @@ const snapshot = ({
   selectedAssetIDs,
   selectedAssetID,
   activeDevelopmentPresetID,
+  presetAmount,
   missingOriginals,
 })
 // Virtual copies share the frame and the dust repairs, as mutateAsset does.
@@ -137,6 +140,7 @@ export function mock(q: URLSearchParams): Transport {
   let anchor = state.selectedAssetID,
     group: string | undefined,
     worker: Worker | undefined
+  let blend: { before: FilmRoll[]; preset: FilmAdjustments } | undefined
   const undo: Snapshot[] = [],
     redo: Snapshot[] = []
   const notice = (message: string) =>
@@ -382,6 +386,7 @@ export function mock(q: URLSearchParams): Transport {
       case 'explain':
         return
       case 'select': {
+        s.presetAmount = undefined
         if (c.row) {
           const columns = c.columns ?? 1, index = s.filteredAssets.indexOf(focus ?? ''), last = s.filteredAssets.length - 1
           const next = c.row === 'up' ? index - columns
@@ -995,6 +1000,23 @@ export function mock(q: URLSearchParams): Transport {
         refresh = true
         break
       case 'adjust': {
+        const amount = c.values.presetAmount
+        if (amount !== undefined && blend) {
+          const { before, preset } = blend
+          const originals = new Map(before.flatMap((r) => r.assets.map((item) => [item.id, item])))
+          change((item) => {
+            const start = originals.get(item.id)!
+            if (!amount) return { adjustments: start.adjustments, isConverted: start.isConverted, isEdited: start.isEdited }
+            const d = paste(start.adjustments, preset)
+            for (const key of ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'temperature', 'tint', 'gamma', 'saturation'] as const) {
+              const v = start.adjustments[key]
+              d[key] = v + (d[key] - v) * amount / 100
+            }
+            return { adjustments: d, isConverted: true, isEdited: true }
+          })
+          s.presetAmount = amount
+          break
+        }
         edit(
           () => ({ ...c.values, ...Object.fromEntries((c.clear ?? []).map((key) => [key, undefined])) }),
           new Set([c.id]),
@@ -1330,6 +1352,8 @@ export function mock(q: URLSearchParams): Transport {
       case 'preset': {
         const preset = s.developmentPresets.find((p) => p.id === c.id)
         if (c.action === 'apply' && preset) {
+          blend = { before: s.rolls, preset: preset.adjustments }
+          s.presetAmount = 100
           edit((d) => paste(d, preset.adjustments), selected, true)
           s.activeDevelopmentPresetID = c.id
         }
@@ -1653,6 +1677,8 @@ export function mock(q: URLSearchParams): Transport {
         throw Error(String(exhaustive))
       }
     }
+    if (record && !(c.type === 'preset' && c.action === 'apply') &&
+        !(c.type === 'adjust' && c.values.presetAmount !== undefined)) s.presetAmount = undefined
     s.rolls = shareFraming(s.rolls, state.rolls)
     const nextGroup = 'group' in c ? c.group : undefined
     if (record && (!nextGroup || nextGroup !== group)) {

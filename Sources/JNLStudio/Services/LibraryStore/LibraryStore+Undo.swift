@@ -75,7 +75,8 @@ package extension LibraryStore {
         _ actionName: String,
         coalescing key: String? = nil,
         snapshotRolls: [FilmRoll]? = nil,
-        remembersRAWPolicy: Bool = false
+        remembersRAWPolicy: Bool = false,
+        keepsPreset: Bool = false
     ) -> Bool {
         if isBatchRunning {
             let message = StudioMessage("studio.converting", "批量去色罩进行中，请在完成或取消后再修改。评分、色标和收藏不受影响。")
@@ -83,6 +84,7 @@ package extension LibraryStore {
             if showingError == nil { alert = message }
             return false
         }
+        defer { if !keepsPreset { presetBlend = nil } }
         guard !isApplyingUndoSnapshot, let undoManager else { return true }
         let now = Date.now
         let key = key.map { control in activeDragID.map { "\($0)|\(control)" } ?? control }
@@ -108,6 +110,7 @@ package extension LibraryStore {
     private func makeUndoSnapshot() -> LibraryUndoSnapshot {
         LibraryUndoSnapshot(
             takenAt: .now,
+            presetBlend: presetBlend,
             rolls: rolls,
             colorLooks: customColorLooks,
             presets: customDevelopmentPresets,
@@ -202,6 +205,7 @@ package extension LibraryStore {
         selectedAssetIDs = selection
         selectedAssetID = primary
         selectionAnchorID = primary
+        presetBlend = snapshot.presetBlend
         filmAnalysis = selectedAsset?.filmAnalysis
         // Taking back one crop drag or dust stroke must not put the tool away.
         if let asset = selectedAsset, asset.id == focus, asset.isConverted {
@@ -235,6 +239,7 @@ package extension LibraryStore {
 /// unchanged rolls and assets share storage with the live library.
 private struct LibraryUndoSnapshot: Sendable {
     var takenAt: Date
+    var presetBlend: PresetBlend?
     var lastRAWPolicy: RAWOrientationPolicy?
     var rolls: [FilmRoll]
     /// Merge catalog changes so undo preserves later imports and preset edits.

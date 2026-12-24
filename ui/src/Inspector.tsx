@@ -269,6 +269,7 @@ export function Presets() {
   )
 }
 function Develop({ a }: Photo) {
+  const amount = useUI((s) => s.state.presetAmount)
   const d = a.adjustments,
     cal = d.densityCalibration,
     roll = useUI(currentRoll)!,
@@ -430,6 +431,11 @@ function Develop({ a }: Photo) {
       </Group>
       <Group title="preset.choose">
         <Presets />
+        {amount !== undefined && (
+          <Slider data-feature="inspector.preset-amount" value={amount} range={ranges.presetAmount} reset={100}
+            label={t('inspector.preset-amount') + ' (%)'}
+            change={(presetAmount, group) => command({ type: 'adjust', id: a.id, values: { presetAmount }, group })} />
+        )}
         {missing ? (
           <small data-feature="preset.missing" className="warn">
             {t('preset.missing')}

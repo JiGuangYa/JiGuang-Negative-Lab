@@ -304,6 +304,35 @@ final class LibraryStoreTests {
         return store
     }
 
+    @Test func presetAmount() async throws {
+        let undo = StudioUndoHistory()
+        let store = try await editingStore(undo)
+        store.setExposure(-1.8)
+        store.selectAllVisible()
+        let originals = store.filteredAssets.map(\.adjustments)
+        let preset = store.builtInDevelopmentPresets[1]
+        store.applyDevelopmentPreset(preset.id)
+        let group = UUID().uuidString
+        store.withBridgeGesture(group) {
+            store.setPresetAmount(0)
+            #expect(store.filteredAssets.map(\.adjustments) == originals)
+            store.setPresetAmount(200)
+        }
+        #expect(store.filteredAssets.first?.adjustments.exposure == 2)
+        undo.undo()
+        #expect(store.presetAmount == 100)
+        #expect(store.filteredAssets.allSatisfy { $0.adjustments.matchesPreset(preset.adjustments) })
+        store.setContrast(0.3)
+        #expect(store.presetAmount == nil)
+        var look = FilmAdjustments.neutral
+        look.toneCurve = ToneCurve(master: CurveStyle.strong.points)
+        look.colorGrading = ThreeWayColorGrading(shadows: .init(hueDegrees: 270, amount: 0.6))
+        look.colorLookID = UUID()
+        let half = FilmAdjustments.neutral.applyingPreset(look, amount: 50)
+        #expect(half.colorLookID == look.colorLookID && half.colorGrading?.shadows.amount == 0.3)
+        #expect(abs((half.toneCurve?.master[1].y ?? 0) - 0.21) < 1e-6)
+    }
+
     @Test func historyJumps() async throws {
         let undo = StudioUndoHistory()
         let store = try await editingStore(undo)

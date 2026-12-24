@@ -94,6 +94,7 @@ package final class LibraryStore {
     package var selectedAssetID: UUID? {
         didSet {
             guard oldValue != selectedAssetID else { return }
+            presetBlend = nil
             lightboxWillLeavePhoto(oldValue)
             isAwaitingRelinkPreview = false
             refreshedDetailSource = nil
@@ -122,7 +123,9 @@ package final class LibraryStore {
             lightboxDidShowPhoto()
         }
     }
-    package var selectedAssetIDs: Set<UUID> = []
+    package var selectedAssetIDs: Set<UUID> = [] {
+        didSet { if oldValue != selectedAssetIDs { presetBlend = nil } }
+    }
     package var selectedSection: LibrarySection = .roll {
         didSet { if oldValue != selectedSection { invalidateVisibleAssets() } }
     }
@@ -427,6 +430,8 @@ package final class LibraryStore {
     // A preset applied without its missing LUT is still the user's management
     // target. Keep its original ID and filename intact for export and recovery.
     package var partiallyAppliedPresetID: UUID?
+    var presetBlend: PresetBlend?
+    @ObservationIgnored var selectionThumbnailTask: Task<Void, Never>?
     package var activeDevelopmentPresetID: UUID? {
         didSet { partiallyAppliedPresetID = nil }
     }

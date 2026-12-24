@@ -1884,3 +1884,4 @@
 "windows.inspector.pause" = "Pause adjustments";
 "windows.inspector.resume" = "Resume adjustments";
 "windows.inspector.history" = "History";
+"windows.inspector.preset-amount" = "Preset amount";

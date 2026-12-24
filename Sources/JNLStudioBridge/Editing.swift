@@ -5,6 +5,7 @@ import JNLStudio
 /// Only editable fields can enter from the web. Computed analysis, matrices,
 /// gain values and orientation policy always come from Studio.
 struct AdjustmentPatch: Codable {
+    let presetAmount: Double?
     let pausedSections: [DevelopmentSection]?
     let exposure: Double?
     let contrast: Double?
@@ -150,6 +151,7 @@ extension StudioBridge {
             (.keystoneVertical, v.keystoneVertical), (.skinProtection, v.skinProtection)
         ]
         s.withBridgeGesture(command.group) {
+            if let amount = v.presetAmount { s.setPresetAmount(amount) }
             if let sections = v.pausedSections {
                 for section in DevelopmentSection.allCases where
                     sections.contains(section) != (asset.adjustments.pausedSections?.contains(section) == true) {

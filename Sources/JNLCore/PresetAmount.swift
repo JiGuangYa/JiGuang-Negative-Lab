@@ -1,0 +1,50 @@
+import Foundation
+
+public extension FilmAdjustments {
+    static let presetAmounts = 0.0...200.0
+
+    func applyingPreset(_ preset: Self, amount: Double) -> Self {
+        guard amount.isFinite, amount > 0 else { return self }
+        var result = applyingPreset(preset)
+        if amount == 100 { return result }
+        let t = min(amount, Self.presetAmounts.upperBound) / 100
+        func mix(_ a: Double, _ b: Double, _ range: ClosedRange<Double> = 0...1) -> Double {
+            min(range.upperBound, max(range.lowerBound, a + t * (b - a)))
+        }
+        for (key, range) in SharedRecipe.ranges {
+            result[keyPath: key] = mix(self[keyPath: key], preset[keyPath: key], range)
+        }
+        // Interpolate the position on each wheel, including across the hue seam.
+        var wheels = ThreeWayColorGrading()
+        for range in TonalRange.allCases {
+            func vector(_ wheel: TonalColorAdjustment) -> SIMD2<Double> {
+                let angle = wheel.hueDegrees * .pi / 180
+                return SIMD2(cos(angle), sin(angle)) * wheel.amount
+            }
+            let a = vector(resolvedColorGrading[range])
+            let v = a + t * (vector(preset.resolvedColorGrading[range]) - a)
+            wheels[range] = TonalColorAdjustment(hueDegrees: atan2(v.y, v.x) * 180 / .pi,
+                                                 amount: hypot(v.x, v.y)).clamped
+        }
+        result.colorGrading = wheels.isNeutral ? nil : wheels
+        if var mono = preset.monochrome {
+            let start = monochrome ?? MonochromeSettings()
+            mono.filterStrength = mix(start.filterStrength, mono.filterStrength)
+            mono.toningStrength = mix(start.toningStrength, mono.toningStrength)
+            mono.paperWarmth = mix(start.paperWarmth, mono.paperWarmth, -1...1)
+            result.monochrome = mono
+        }
+        var curve = ToneCurve()
+        for channel in CurveChannel.allCases {
+            let a = toneCurve?[channel] ?? ToneCurve.line
+            let b = preset.toneCurve?[channel] ?? ToneCurve.line
+            if a == b { curve[channel] = a; continue }
+            // Keep the knots of both curves, blending their offsets from the diagonal.
+            let xs = ToneCurve.normalized(a + b).map(\.x)
+            let before = ToneCurve.values(a, at: xs), after = ToneCurve.values(b, at: xs)
+            curve[channel] = xs.indices.map { CurvePoint(xs[$0], mix(before[$0], after[$0])) }
+        }
+        result.toneCurve = curve.isNeutral ? nil : curve
+        return result
+    }
+}

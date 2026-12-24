@@ -35,6 +35,7 @@ struct SectionEye: View {
 
 struct InspectorView: View {
     @Environment(LibraryStore.self) private var store
+    @State private var amountDrag = UUID()
     @AppStorage("JNLInspectorTab") private var tab: InspectorTab = .develop
 
     var body: some View {
@@ -1038,6 +1039,22 @@ struct InspectorView: View {
             .menuStyle(.borderlessButton)
             .disabled(!store.control(.preset).isEnabled(in: store))
             .accessibilityLabel("显影预设：\(store.activeDevelopmentPreset?.name ?? "未选择")")
+
+            // jnl-feature: inspector.preset-amount
+            if let amount = store.presetAmount {
+                let label = L10n.catalogueTitle("windows.inspector.preset-amount", fallback: "预设强度")
+                HStack {
+                    Text(label)
+                    Slider(value: Binding(get: { amount }, set: { value in
+                        store.withBridgeGesture(amountDrag.uuidString) { store.setPresetAmount(value) }
+                    }), in: FilmAdjustments.presetAmounts, step: 1) { active in
+                        if !active { amountDrag = UUID() }
+                    }
+                    .accessibilityLabel(label)
+                    Text("\(Int(amount))%").monospacedDigit()
+                }
+                .font(.caption)
+            }
 
             HStack(spacing: 7) {
                 Button {

@@ -448,6 +448,7 @@ struct StudioState: Codable {
     let colorLooks: [LookSummary]
     let activeDevelopmentPresetID: UUID?
     let pasteGroups: [String]
+    let presetAmount: Double?
     let editHistory: [EditStep]?
     let editPosition: Int?
     let canUndo: Bool
