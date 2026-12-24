@@ -3,7 +3,48 @@ import JNLCore
 
 // MARK: - Undo and redo
 
+package struct EditStep: Codable, Identifiable, Sendable {
+    package let id: UUID
+    package let name: String
+    package let date: Date
+    package let position: Int
+}
+
 package extension LibraryStore {
+    func clearEditHistory() {
+        editHistory = []
+        editPosition = 0
+        lastUndoCoalescingKey = nil
+    }
+
+    /// Only the visible list is bounded. The manager can still undo older edits.
+    func recordStep(_ name: String) -> Int {
+        editHistory.removeAll { $0.position > editPosition }
+        if undoManager?.continuesGroup == true, editHistory.last?.position == editPosition {
+            editHistory.removeLast()
+        } else {
+            editPosition += 1
+        }
+        editHistory.append(EditStep(id: UUID(), name: name, date: .now, position: editPosition))
+        if editHistory.count > 200 { editHistory.removeFirst() }
+        return editPosition
+    }
+
+    func jumpToStep(_ id: UUID) {
+        guard !isBatchRunning, let undoManager,
+              let target = editHistory.first(where: { $0.id == id })?.position else { return }
+        isJumpingHistory = true
+        defer {
+            isJumpingHistory = false
+            answer(statusNotice)
+        }
+        while editPosition != target {
+            let before = editPosition
+            if target < before { undoManager.undo() } else { undoManager.redo() }
+            if before == editPosition { break }
+        }
+    }
+
     func withBridgeGesture(_ group: String?, _ update: () -> Void) {
         activeDragID = group.flatMap(UUID.init(uuidString:))
         defer { activeDragID = nil }
@@ -56,8 +97,9 @@ package extension LibraryStore {
         var snapshot = makeUndoSnapshot()
         if let snapshotRolls { snapshot.rolls = snapshotRolls }
         if remembersRAWPolicy { snapshot.lastRAWPolicy = lastRAWPolicy }
+        let step = recordStep(actionName)
         undoManager.record(self) { store in
-            store.applyUndoSnapshot(snapshot, actionName: actionName)
+            store.applyUndoSnapshot(snapshot, actionName: actionName, step: step)
         }
         undoManager.setActionName(actionName)
         return true
@@ -77,15 +119,16 @@ package extension LibraryStore {
         )
     }
 
-    private func applyUndoSnapshot(_ snapshot: LibraryUndoSnapshot, actionName: String) {
+    private func applyUndoSnapshot(_ snapshot: LibraryUndoSnapshot, actionName: String, step: Int) {
         var current = makeUndoSnapshot()
         if let policy = snapshot.lastRAWPolicy {
             current.lastRAWPolicy = lastRAWPolicy
             lastRAWPolicy = policy
         }
         let isUndoing = undoManager?.isUndoing == true
+        editPosition = isUndoing ? step - 1 : step
         undoManager?.record(self) { store in
-            store.applyUndoSnapshot(current, actionName: actionName)
+            store.applyUndoSnapshot(current, actionName: actionName, step: step)
         }
         undoManager?.setActionName(actionName)
 
@@ -174,6 +217,7 @@ package extension LibraryStore {
 
         let message = StudioMessage.history(isUndoing, actionName)
         statusNotice = message
+        guard !isJumpingHistory else { return }
         Task { [weak self] in
             guard let self else { return }
             if selectedAssetID != nil {

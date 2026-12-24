@@ -1883,3 +1883,4 @@
 "windows.canvas.frame-size" = "Frame size";
 "windows.inspector.pause" = "Pause adjustments";
 "windows.inspector.resume" = "Resume adjustments";
+"windows.inspector.history" = "History";

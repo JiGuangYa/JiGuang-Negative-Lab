@@ -166,8 +166,9 @@ package extension LibraryStore {
         guard !isApplyingUndoSnapshot, let undoManager else { return }
         lastUndoCoalescingKey = nil
         let before = currentMarks(for: ids)
+        let step = recordStep(actionName)
         undoManager.record(self) { store in
-            store.applyMarks(before, actionName: actionName)
+            store.applyMarks(before, actionName: actionName, step: step)
         }
         undoManager.setActionName(actionName)
     }
@@ -180,11 +181,12 @@ package extension LibraryStore {
         return marks
     }
 
-    private func applyMarks(_ marks: [UUID: AssetMarks], actionName: String) {
+    private func applyMarks(_ marks: [UUID: AssetMarks], actionName: String, step: Int) {
         let isUndoing = undoManager?.isUndoing == true
+        editPosition = isUndoing ? step - 1 : step
         let current = currentMarks(for: Set(marks.keys))
         undoManager?.record(self) { store in
-            store.applyMarks(current, actionName: actionName)
+            store.applyMarks(current, actionName: actionName, step: step)
         }
         undoManager?.setActionName(actionName)
         lastUndoCoalescingKey = nil

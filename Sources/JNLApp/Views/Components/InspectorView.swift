@@ -107,6 +107,7 @@ struct InspectorView: View {
             Divider()
             versionSection.disabled(store.inspectorEditingDisabled)
             snapshotSection.disabled(store.inspectorEditingDisabled)
+            historySection
             Divider()
             adjustmentSection.disabled(store.inspectorEditingDisabled)
             Divider()
@@ -1469,6 +1470,33 @@ struct InspectorView: View {
         }
         .padding(8)
         .background(AppTheme.accent.opacity(0.055), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+    }
+
+    // jnl-feature: inspector.history
+    private var historySection: some View {
+        DisclosureGroup(L10n.catalogueTitle("windows.inspector.history", fallback: "历史记录")) {
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(store.editHistory.reversed()) { step in
+                        Button { store.jumpToStep(step.id) } label: {
+                            HStack {
+                                Image(systemName: "checkmark").opacity(step.position == store.editPosition ? 1 : 0)
+                                Text(step.name).lineLimit(1)
+                                Spacer()
+                                Text(step.date, format: .dateTime.hour().minute().second()).monospacedDigit()
+                            }
+                            .padding(.vertical, 4)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .opacity(step.position > store.editPosition ? 0.5 : 1)
+                    }
+                }
+            }
+            .frame(maxHeight: 200)
+            .font(.caption)
+        }
+        .disabled(store.editHistory.isEmpty || store.isBatchRunning)
     }
 
     private var adjustmentSection: some View {

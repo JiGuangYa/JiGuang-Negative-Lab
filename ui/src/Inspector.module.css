@@ -217,3 +217,19 @@
 .measured span {
   display: block;
 }
+
+.history {
+  max-height: 180px;
+  overflow-y: auto;
+}
+.history button {
+  width: 100%;
+  text-align: start;
+  font-size: 12px;
+}
+.history button[data-future='true'] {
+  opacity: 0.55;
+}
+.history time {
+  font-variant-numeric: tabular-nums;
+}

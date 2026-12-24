@@ -487,6 +487,7 @@ package extension LibraryStore {
         rolls = backup.rolls.filter { !$0.assets.isEmpty }
         writeLibrary()
         undoManager?.removeAllActions()
+        clearEditHistory()
         Task { [weak self] in
             guard let self, let first = rolls.first?.id else { return }
             await selectRoll(first)

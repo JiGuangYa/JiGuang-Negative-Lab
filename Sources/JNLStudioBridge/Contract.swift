@@ -448,6 +448,8 @@ struct StudioState: Codable {
     let colorLooks: [LookSummary]
     let activeDevelopmentPresetID: UUID?
     let pasteGroups: [String]
+    let editHistory: [EditStep]?
+    let editPosition: Int?
     let canUndo: Bool
     let canRedo: Bool
     let adjustmentClipboard: AdjustmentClipboard?
@@ -507,7 +509,11 @@ enum CommandName: String, Codable {
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case explain
+    case explain, jumpToStep
+}
+
+struct JumpToStepCommand: Codable {
+    let id: UUID
 }
 
 struct CommandHeader: Codable {

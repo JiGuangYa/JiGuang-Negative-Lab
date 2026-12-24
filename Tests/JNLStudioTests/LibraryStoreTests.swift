@@ -304,6 +304,31 @@ final class LibraryStoreTests {
         return store
     }
 
+    @Test func historyJumps() async throws {
+        let undo = StudioUndoHistory()
+        let store = try await editingStore(undo)
+        step(undo) { store.setRating(3) }
+        step(undo) {
+            store.setExposure(0.8)
+            store.setExposure(1.2)
+        }
+        step(undo) { store.setTemperature(-600) }
+        #expect(store.editHistory.count == 3)
+        let first = store.editHistory[0], last = store.editHistory[2]
+        #expect(first.date <= last.date && last.name == "色温")
+        store.jumpToStep(first.id)
+        #expect(store.editPosition == 1 && store.selectedAsset?.adjustments.exposure != 1.2)
+        store.jumpToStep(last.id)
+        #expect(store.editPosition == 3 && store.selectedAsset?.adjustments.temperature == -600)
+        undo.undo()
+        store.setRating(2)
+        #expect(!undo.canRedo && store.editHistory.last?.id != last.id)
+        for i in 0...200 { store.setRating(i % 5) }
+        #expect(store.editHistory.count == 200)
+        undo.removeAllActions()
+        #expect(store.editHistory.isEmpty && store.editPosition == 0)
+    }
+
     @Test func pausedSections() async throws {
         let undo = StudioUndoHistory()
         let store = try await editingStore(undo)

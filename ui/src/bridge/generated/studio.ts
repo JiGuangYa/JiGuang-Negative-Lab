@@ -563,6 +563,9 @@ export interface TetherSettings {
 export interface ExplainCommand {
   action: string
 }
+export interface JumpToStepCommand {
+  id: string
+}
 export interface Hello {
   version: string
   build: number
@@ -632,6 +635,8 @@ export interface StudioState {
   colorLooks: LookSummary[]
   activeDevelopmentPresetID?: string
   pasteGroups: string[]
+  editHistory?: EditStep[]
+  editPosition?: number
   canUndo: boolean
   canRedo: boolean
   adjustmentClipboard?: AdjustmentClipboard
@@ -1010,6 +1015,12 @@ export interface CubeSummary {
   domainMin: RGBValue
   domainMax: RGBValue
 }
+export interface EditStep {
+  id: string
+  name: string
+  date: number
+  position: number
+}
 export interface AdjustmentClipboard {
   adjustments: FilmAdjustments
   sourceWasConverted: boolean
@@ -1383,3 +1394,4 @@ export type StudioCommand =
   | ({ type: "autoLevel" } & AutoLevelCommand)
   | ({ type: "tether" } & TetherCommand)
   | ({ type: "explain" } & ExplainCommand)
+  | ({ type: "jumpToStep" } & JumpToStepCommand)

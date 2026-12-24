@@ -922,6 +922,20 @@ export function mock(q: URLSearchParams): Transport {
         )
         break
       }
+      case 'jumpToStep': {
+        const target = s.editHistory?.find((step) => step.id === c.id)?.position
+        if (target === undefined) return
+        while (undo.length !== target) {
+          const [from, to] = target < undo.length ? [undo, redo] : [redo, undo]
+          const entry = from.pop()
+          if (!entry) break
+          to.push(snapshot(s))
+          Object.assign(s, entry)
+        }
+        refresh = true
+        record = false
+        break
+      }
       case 'undo':
       case 'redo': {
         const [from, to] = c.type === 'undo' ? [undo, redo] : [redo, undo]
@@ -1605,6 +1619,7 @@ export function mock(q: URLSearchParams): Transport {
       case 'recover':
         if (c.mode === 'new') {
           undo.length = redo.length = 0
+          s.editHistory = []
           return publish(makeLibrary(new URLSearchParams('empty')), true)
         }
         return patch({ protection: c.mode === 'readonly' ? 'readonly' : undefined })
@@ -1643,10 +1658,15 @@ export function mock(q: URLSearchParams): Transport {
     if (record && (!nextGroup || nextGroup !== group)) {
       undo.push(snapshot(state))
       redo.length = 0
-      if (undo.length > 80) undo.shift()
+      const name = c.type === 'adjust' ? Object.keys(c.values)[0] ?? t('inspector.develop') : c.type
+      s.editHistory = [...(s.editHistory ?? []).slice(0, undo.length - 1), { id: id(), date: now(), name, position: undo.length }]
+      if (undo.length > 200) {
+        undo.shift()
+        s.editHistory = s.editHistory.slice(1).map((step, i) => ({ ...step, position: i + 1 }))
+      }
     }
     group = nextGroup
-    publish({ ...s, canUndo: undo.length > 0, canRedo: redo.length > 0 }, refresh)
+    publish({ ...s, editPosition: undo.length, canUndo: undo.length > 0, canRedo: redo.length > 0 }, refresh)
   }
   // The simulated counterpart of LibraryStore.comparisonRender.
   function compared(a: FilmAsset, reference?: string): FilmAsset | undefined {

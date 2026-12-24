@@ -2418,6 +2418,17 @@
         "action"
       ]
     },
+    "JumpToStepCommand": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
     "StudioCommand": {
       "oneOf": [
         {
@@ -3687,6 +3698,21 @@
             "type",
             "action"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "jumpToStep"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "id"
+          ]
         }
       ]
     },
@@ -3970,6 +3996,15 @@
           "items": {
             "type": "string"
           }
+        },
+        "editHistory": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EditStep"
+          }
+        },
+        "editPosition": {
+          "type": "integer"
         },
         "canUndo": {
           "type": "boolean"
@@ -5454,6 +5489,29 @@
         "title",
         "domainMin",
         "domainMax"
+      ]
+    },
+    "EditStep": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "date": {
+          "type": "number"
+        },
+        "position": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "date",
+        "position"
       ]
     },
     "AdjustmentClipboard": {

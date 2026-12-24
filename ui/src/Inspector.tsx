@@ -464,6 +464,7 @@ function Develop({ a }: Photo) {
       </Group>
       <Versions a={a} />
       <Snapshots a={a} />
+      <EditHistory />
       <Group section="tone" title="tone" extra={<Action className="ghost" data-feature="edit.reset" />}>
         <Slider data-feature="inspector.develop.exposure" {...tone('exposure')} />
         <Slider data-feature="inspector.develop.contrast" {...tone('contrast')} />
@@ -488,6 +489,27 @@ function Develop({ a }: Photo) {
     </div>
   )
 }
+function EditHistory() {
+  const steps = useUI((s) => s.state.editHistory),
+    position = useUI((s) => s.state.editPosition ?? 0)
+  return (
+    <div data-feature="inspector.history">
+      <Group title="inspector.history">
+        <div className={s.history}>
+          {steps?.slice().reverse().map((step) => (
+            <button key={step.id} className="ghost" aria-current={step.position === position}
+              data-future={step.position > position} onClick={() => command({ type: 'jumpToStep', id: step.id })}>
+              {step.position === position && <CheckmarkCircle20Filled />}
+              <span className="grow">{step.name}</span>
+              <time>{new Date((step.date + 978307200) * 1000).toLocaleTimeString(language)}</time>
+            </button>
+          ))}
+        </div>
+      </Group>
+    </div>
+  )
+}
+
 function Versions({ a }: Photo) {
   const items = versions(a, useUI(currentRoll)),
     visible = useUI((s) => s.state.filteredAssets),

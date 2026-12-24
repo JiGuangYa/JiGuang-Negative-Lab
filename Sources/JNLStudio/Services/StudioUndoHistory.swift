@@ -4,6 +4,7 @@ import Observation
 /// same snapshot registrations with the in-process history below.
 @MainActor
 package protocol StudioUndoManaging: AnyObject {
+    var continuesGroup: Bool { get }
     var isUndoing: Bool { get }
     var canUndo: Bool { get }
     var canRedo: Bool { get }
@@ -23,6 +24,8 @@ package final class StudioUndoHistory: StudioUndoManaging {
 
     // A group is replayed in reverse. Collect its inverse as one group
     // while replaying, so redo restores the original registration order.
+    private weak var owner: LibraryStore?
+    package var continuesGroup: Bool { !pending.isEmpty }
     private var groupingDepth = 0
     private var pending: [Entry] = []
 
@@ -47,6 +50,7 @@ package final class StudioUndoHistory: StudioUndoManaging {
     package var redoActionName: String? { future.last?.name }
 
     package func record(_ store: LibraryStore, action: @escaping @MainActor (LibraryStore) -> Void) {
+        owner = store
         let entry = Entry { [weak store] in if let store { action(store) } }
         append(entry)
     }
@@ -92,6 +96,7 @@ package final class StudioUndoHistory: StudioUndoManaging {
 
     package func removeAllActions() {
         pending.removeAll()
+        owner?.clearEditHistory()
         past.removeAll()
         future.removeAll()
     }

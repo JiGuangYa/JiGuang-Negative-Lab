@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { load, tab } from './helpers'
+import { feature, load, tab } from './helpers'
 
 test('section switches are reversible and independent', async ({ page }) => {
   await load(page)
@@ -15,4 +15,21 @@ test('section switches are reversible and independent', async ({ page }) => {
       await expect(eye).toHaveAttribute('aria-pressed', 'false')
     }
   }
+})
+
+test('history travels in both directions and truncates a branch', async ({ page }) => {
+  await load(page)
+  const eyes = page.locator('[data-feature="inspector.pause"]')
+  for (const eye of await eyes.all()) await eye.click()
+  const steps = feature(page, 'inspector.history').locator('button')
+  await expect(steps).toHaveCount(3)
+  await steps.last().click()
+  await expect(steps.first()).toHaveAttribute('data-future', 'true')
+  await expect(eyes.last()).toHaveAttribute('aria-pressed', 'false')
+  await steps.first().click()
+  await expect(eyes.last()).toHaveAttribute('aria-pressed', 'true')
+  await steps.last().click()
+  await eyes.first().click()
+  await expect(steps).toHaveCount(2)
+  await expect(steps.first()).toHaveAttribute('aria-current', 'true')
 })

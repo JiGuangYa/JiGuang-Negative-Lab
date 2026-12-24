@@ -570,7 +570,12 @@ package final class LibraryStore {
     package let storage: LibraryStorageLocations
 
     /// The key window's undo manager, provided by the root view.
-    @ObservationIgnored package weak var undoManager: (any StudioUndoManaging)?
+    @ObservationIgnored package weak var undoManager: (any StudioUndoManaging)? {
+        didSet { if oldValue !== undoManager { clearEditHistory() } }
+    }
+    package var editHistory: [EditStep] = []
+    package var editPosition = 0
+    @ObservationIgnored var isJumpingHistory = false
     @ObservationIgnored var isApplyingUndoSnapshot = false
     /// Set when loading turned an upside-down flat-field map upright, so the
     /// launch explains the changed renders once.
