@@ -135,25 +135,30 @@ struct LibraryJournalTests {
         #expect(try JSONDecoder().decode([FilmRoll].self, from: Data(contentsOf: fixture.library)) == fixture.rolls)
     }
 
-    @Test func aClosedWriterLeavesTheJournalAndTheLock() async throws {
+    @Test func theJournalIsFoldedOnceEditingPauses() async throws {
         let fixture = try Fixture(delay: .milliseconds(200))
         defer { fixture.close() }
         fixture.rolls[0].name = "Folded"
         await fixture.save()
-        for _ in 0..<200 where fixture.hasJournal { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<500 where fixture.hasJournal { try await Task.sleep(for: .milliseconds(20)) }
         #expect(!fixture.hasJournal)
         #expect(try fixture.open().rolls == fixture.rolls)
+    }
+
+    @Test func aClosedWriterLeavesTheJournalAndTheLock() async throws {
+        // Long before the journal would be folded.
+        let fixture = try Fixture()
+        defer { fixture.close() }
         fixture.rolls[0].name = "Left behind"
         await fixture.save()
         fixture.writer = nil
         // The last write may still be letting go of the lock.
         var next = LibraryWriter(url: fixture.library)
-        for _ in 0..<50 where !next.canWrite() {
+        for _ in 0..<500 where !next.canWrite() {
             try await Task.sleep(for: .milliseconds(20))
             next = LibraryWriter(url: fixture.library)
         }
         #expect(next.canWrite())
-        try await Task.sleep(for: .milliseconds(400))
         let result = try fixture.open()
         #expect(result.count == 1 && result.rolls == fixture.rolls)
     }

@@ -1217,6 +1217,8 @@ package final class LibraryStore {
             firstID: firstID,
             emptyMessage: StudioMessage("studio.filtered", "已导入 %@ 张，当前筛选条件下没有可显示的照片", assets.count) + detail
         )
+        // Developing the first photo of a large scan can outlast the notice.
+        repeatAnswer(notice + detail)
     }
 
     package func convertSelected() {
