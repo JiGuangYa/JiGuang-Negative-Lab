@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { load, feature, click } from './helpers'
+import { load, feature, click, drag } from './helpers'
 
 test('caption commands clear the reserved native buttons and each other', async ({ page }) => {
   for (const lang of ['en', 'zh']) {
@@ -211,4 +211,16 @@ test('a failed preview stays recoverable after the error dialog closes', async (
   await expect(feature(page, 'preview.loading')).toHaveCount(0)
   await expect(retry).toHaveCount(0)
   await expect(page.locator('main canvas').first()).toBeVisible()
+})
+
+test('a small thumbnail shows its rating beside the star, not under it', async ({ page }) => {
+  await load(page)
+  await page.keyboard.press('Control+Alt+i')
+  await drag(page, page.locator('[data-feature="workspace.resize"]').nth(1), 308, 0)
+  const caption = page.locator('[data-feature="contact.select"]').first().locator('span[title]').last()
+  const count = caption.locator('span'), star = caption.locator('svg').first()
+  await expect(count).toHaveText('4')
+  const [number, mark] = [(await count.boundingBox())!, (await star.boundingBox())!]
+  expect(number.width).toBeGreaterThan(4)
+  expect(number.x + number.width).toBeLessThanOrEqual(mark.x)
 })

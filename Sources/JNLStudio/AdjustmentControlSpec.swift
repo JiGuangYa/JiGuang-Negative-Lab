@@ -19,13 +19,14 @@ package struct AdjustmentControlSpec: Identifiable {
         case ratio, sprockets, border, flatField, rating
         case label, favorite
         case monochrome, filter, filterStrength, toning, toningStrength, paperWarmth
+        case toneCurve
     }
 
     package enum Section: String, Sendable {
-        case conversion, calibration, stock, preset, tone, whiteBalance, grading, lut, skin, monochrome
+        case conversion, calibration, stock, preset, tone, whiteBalance, grading, lut, skin, monochrome, curve
         case neutralBalance, mask, localTone, dust, aperture, geometry, crop, border, flatField, marks
     }
-    package enum Kind: String, Sendable { case slider, toggle, picker, wheel }
+    package enum Kind: String, Sendable { case slider, toggle, picker, wheel, curve }
     package enum Format: String, Sendable {
         case none, percent, fraction, signedDecimal, exposureEV, signedDegrees, degrees
         case signedInteger, scaled, signedScaled, logRadius
@@ -381,6 +382,8 @@ package extension LibraryStore {
         case .paperWarmth:
             return .init(.paperWarmth, .color, .monochrome, "纸基色温", .slider, \FilmAdjustments.monochrome,
                 range: -1...1, defaultValue: 0, format: .signedScaled)
+        case .toneCurve:
+            return .init(.toneCurve, .develop, .curve, "色调曲线", .curve, \FilmAdjustments.toneCurve)
         }
     }
 }

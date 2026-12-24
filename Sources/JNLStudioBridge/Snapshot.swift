@@ -3,13 +3,43 @@ import JNLCore
 import JNLStudio
 
 package let pasteOptions: [(String, AdjustmentSyncGroups)] = [
-    ("conversion", .negativeConversion), ("tone", .tone), ("white", .whiteBalance), ("mono", .monochrome),
+    ("conversion", .negativeConversion), ("tone", .tone), ("curve", .toneCurve), ("white", .whiteBalance), ("mono", .monochrome),
     ("grade", .colorGrading), ("lut", .colorLook), ("skin", .skinProtection),
     ("border", .sprocketBorder), ("masks", .localAdjustments), ("orientation", .orientation),
     ("crop", .crop), ("heal", .healSpots)
 ]
 
 extension StudioBridge {
+    private func autoLevelState() -> AutoLevelState? {
+        guard let session = store.level else { return nil }
+        return AutoLevelState(
+            title: session.title, leftOut: session.leftOut, reference: session.reference,
+            frames: session.frames.map { frame in
+                let reading = session.reading(frame)
+                return LevelFrameState(
+                    id: frame.id, status: session.status(frame), turn: reading.map { $0.degrees - frame.current },
+                    current: frame.current, reference: reading?.reference, isIncluded: session.isIncluded(frame),
+                    lines: store.levelLines(frame).map { .init(x1: $0.start.x, y1: $0.start.y, x2: $0.end.x, y2: $0.end.y) }
+                )
+            }
+        )
+    }
+
+    private func tetherState() -> TetherState? {
+        guard store.tetherDraft != nil || store.tether != nil else { return nil }
+        return TetherState(
+            settings: store.tetherSettings,
+            draft: store.tetherDraft.map {
+                .init(folder: $0.folder?.path, problem: $0.problem, existing: $0.existing, includesExisting: $0.includesExisting,
+                      roll: $0.roll?.name, usesRoll: $0.usesRoll, name: $0.name, canStart: $0.canStart)
+            },
+            session: store.tether.map { session in
+                .init(folder: session.folder.path, roll: store.tetherRollName, status: session.status, received: session.received,
+                      unseen: session.unseen, failures: session.failures.map { .init(filename: $0.filename, reason: $0.reason) })
+            }
+        )
+    }
+
     private func recipeState() -> RecipeState? {
         guard let session = store.recipe else { return nil }
         let shared = store.sharedRecipe
@@ -29,6 +59,14 @@ extension StudioBridge {
         asset.adjustments.colorLookID != nil && store.colorLook(for: asset) == nil
     }
 
+    private func albumSuggestions(for album: SmartAlbum) -> [String: [String]] {
+        var result = [String: [String]]()
+        for field in Set(album.rules.map(\.field)) where field.isText {
+            result[field.rawValue] = store.albumSuggestions(for: field)
+        }
+        return result
+    }
+
     func snapshot() -> StudioState {
         let s = store
         var counts = [
@@ -36,6 +74,7 @@ extension StudioBridge {
             "favorites": s.favoriteCount, "unconverted": s.unconvertedCount, "missingOriginals": s.missingOriginalCount,
             "trash": s.trashCount
         ]
+        for album in s.smartAlbums { counts[album.id.uuidString] = s.photoCount(ofAlbum: album.id) }
         var density = [String: DensityStatus]()
         var revisions = [String: Int]()
         var metadata = [String: ImageMetadata]()
@@ -100,6 +139,12 @@ extension StudioBridge {
             rolls: s.rolls, missingOriginals: missing, degraded: degraded, renderRevisions: revisions, metadata: metadata,
             selectedAssetID: s.selectedAssetID, selectedAssetIDs: s.selectedAssets.map(\.id),
             selectedRollID: s.selectedRollID, selectedSection: s.selectedSection, searchText: s.searchText,
+            selectedAlbumID: s.selectedAlbumID, smartAlbums: s.smartAlbums,
+            albumDraft: s.albumDraft.map { draft in
+                .init(album: draft.album, isNew: draft.isNew, count: s.photos(in: draft.album).count, canSave: s.canSaveAlbumDraft,
+                      suggestions: albumSuggestions(for: draft.album))
+            },
+            yearbook: s.yearbook,
             libraryFilter: s.libraryFilter, sortOrder: s.sortOrder, filteredAssets: s.filteredAssets.map(\.id),
             counts: counts, preferences: prefs, developmentPresets: s.allDevelopmentPresets,
             filmStripTemplates: s.allFilmStripTemplates, colorLooks: s.customColorLooks.map(LookSummary.init),
@@ -107,15 +152,33 @@ extension StudioBridge {
             pasteGroups: pasteOptions.compactMap { s.pasteGroups.contains($0.1) ? $0.0 : nil },
             canUndo: history.canUndo, canRedo: history.canRedo, adjustmentClipboard: s.adjustmentClipboard,
             exportDraftIDs: s.isShowingExportSetup ? s.exportDraftAssets.map(\.id) : nil,
-            exportRecipe: s.exportRecipe, exportDestinationFolder: (s.exportDestinationFolder ?? platform.defaultExportFolder)?.path ?? "",
+            exportRecipe: s.exportRecipe, exportPlans: s.exportPlans, exportDestinationFolder: (s.exportDestinationFolder ?? platform.defaultExportFolder)?.path ?? "",
             exportJobs: s.exportJobs.map(JobSummary.init),
             contactSheet: s.contactSheet.map {
                 .init(count: $0.assetIDs.count, title: $0.title, revision: $0.previewRevision, printed: $0.printed,
                       files: $0.files.map(\.path))
             },
-            contactSheetRecipe: s.contactSheetRecipe, recipe: recipeState(),
+            contactSheetRecipe: s.contactSheetRecipe,
+            webAlbum: s.webAlbum.map {
+                .init(photos: Array($0.assetIDs.prefix(24)), count: $0.assetIDs.count, leftOut: $0.leftOut, title: $0.title,
+                      details: $0.details, note: $0.note, written: $0.written, file: $0.file?.path)
+            },
+            webAlbumRecipe: s.webAlbumRecipe, recipe: recipeState(),
             consistency: s.consistency.map {
                 .init(rollID: $0.rollID, report: $0.report, notes: s.consistencyNotes.map(\.parts), pending: $0.pending, current: s.consistencyFrame)
+            },
+            densitometer: !s.showsDensitometer ? nil : .init(
+                isReady: s.isDensitometerReady, zones: s.densitometer.zones, zone: s.densitometer.zone,
+                spots: s.densitometerSpots.map { .init(id: $0.id, x: $0.point.x, y: $0.point.y, reading: $0.reading) },
+                range: s.densitometerRange, base: s.densitometerBase?.origin
+            ),
+            autoLevel: autoLevelState(),
+            tether: tetherState(),
+            frameLog: s.frameLog.map {
+                .init(rollID: $0.rollID, rows: s.frameLogRows, numbering: $0.numbering, notice: $0.notice?.parts, isWarning: $0.isWarning)
+            },
+            record: s.selectedAsset.map { asset in
+                .init(values: FrameRecordField.allCases.map { asset.record?.text($0) ?? "" }, exposureValue: s.selectedExposureValue)
             },
             lightbox: s.lightbox.flatMap { session in
                 guard let position = s.lightboxPosition, let asset = s.selectedAsset else { return nil }

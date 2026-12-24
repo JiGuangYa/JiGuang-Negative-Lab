@@ -281,8 +281,15 @@ test('roll actions, culling, sampling, flat field, LUT and batch development', a
     await click(page, 'inspector.frame.flat')
     const enabled = feature(page, 'inspector.frame.enable').locator('input')
     await expect(enabled).toBeChecked()
+    // The film base is measured again. The switch has to stay under the pointer.
+    const notice = page.getByRole('status').filter({ hasText: english ? /flat.field/i : /平场校正/ })
+    const height = async () => (await feature(page, 'inspector.frame.analysis').boundingBox())!.height
+    await expect(notice).toContainText(english ? 'Enabled' : '启用')
+    const before = await height()
     await click(page, 'inspector.frame.enable')
     await expect(enabled).not.toBeChecked()
+    await expect(notice).toContainText(english ? 'Paused' : '暂停')
+    expect(await height()).toBe(before)
     await tab(page, 'develop')
     await click(page, 'inspector.develop.dmin')
     const surface = preview(page)

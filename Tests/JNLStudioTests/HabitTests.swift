@@ -381,6 +381,25 @@ struct HabitTests {
 
     // MARK: Exact values
 
+    @Test func theAnalysisStaysInPlaceWhileItIsMeasuredAgain() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.close() }
+        let store = library.store
+        var last = FilmAnalysis.fallback
+        last.confidence = 0.8
+        store.mutateAsset(library.asset.id) { $0.isConverted = true; $0.filmAnalysis = last }
+        store.filmAnalysis = nil
+        #expect(store.shownFilmAnalysis == last)
+        var next = last
+        next.confidence = 0.9
+        store.filmAnalysis = next
+        #expect(store.shownFilmAnalysis == next)
+        // A scan that is no picture yet has nothing to show.
+        store.mutateAsset(library.asset.id) { $0.isConverted = false }
+        store.filmAnalysis = nil
+        #expect(store.shownFilmAnalysis == nil)
+    }
+
     @Test func aTypedNumberMeansWhatTheLabelShows() async throws {
         let library = try await DarkroomLibrary { _ in }
         defer { library.close() }

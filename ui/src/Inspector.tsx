@@ -53,13 +53,18 @@ import type {
   NormalizedRect,
   RadialLocalAdjustment,
 } from './bridge/generated/studio'
+import { ToneCurveGroup } from './ToneCurve'
 import { clippingOf, percentage } from './Clipping'
+import { DensitometerPanel } from './Densitometer'
 import type { ClippingSummary } from './bridge/generated/studio'
+import { Record as FrameRecord } from './FrameLog'
 import s from './Inspector.module.css'
 const tabs = ['develop', 'color', 'local', 'frame', 'info']
 export const histogram = new EventTarget()
 let channels: number[][] = []
 let sampledClipping: ClippingSummary | undefined
+/** Height of the histogram columns from 0 to 1, for red, green and blue. */
+export const histogramBins = () => channels.map((bins) => bins.map((n) => Math.min(1, (Math.sqrt(n) * 5) / 130)))
 /** A small copy of the preview, used for glass tinting and the mock histogram. */
 export function samplePreview(canvas: HTMLCanvasElement) {
   const mini = document.createElement('canvas')
@@ -149,7 +154,7 @@ function ClippingButton({ zone, any = 0, full = 0 }: { zone: 'shadows' | 'highli
     </B>
   )
 }
-function Group({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
+export function Group({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
   return (
     <section className={s.group}>
       <div className="row">
@@ -182,6 +187,7 @@ export function Inspector() {
   return (
     <div className={'pane ' + s.inspector}>
       {a && show && !missing && <Histogram />}
+      {a && !missing && <DensitometerPanel />}
       <Tabs
         label="shell.inspector"
         icons={[
@@ -446,6 +452,7 @@ function Develop({ a }: Photo) {
         <Slider data-feature="inspector.develop.whites" {...tone('whites')} />
         <Slider data-feature="inspector.develop.blacks" {...tone('blacks')} />
       </Group>
+      <ToneCurveGroup a={a} />
       <Group title="white">
         <Slider
           data-feature="inspector.develop.temperature"
@@ -1050,12 +1057,18 @@ function Frame({ a }: Photo) {
           }
         >
           {analysis && (
-            <small>
-              {t('samples', analysis.filmBaseSampleCount)} · RGB{' '}
-              {Object.values(analysis.filmBase)
-                .map((v) => Math.round(v * 255))
-                .join(' / ')}{' '}
-              · {analysis.low.red.toFixed(3)} – {analysis.high.red.toFixed(3)}
+            // Always two lines: numbers of another length must not move the
+            // controls below away from the pointer.
+            <small className={s.measured}>
+              <span className="cut">
+                {t('samples', analysis.filmBaseSampleCount)} · RGB{' '}
+                {Object.values(analysis.filmBase)
+                  .map((v) => Math.round(v * 255))
+                  .join(' / ')}
+              </span>
+              <span className="cut">
+                {analysis.low.red.toFixed(3)} – {analysis.high.red.toFixed(3)}
+              </span>
             </small>
           )}
           <div className={s.two}>
@@ -1089,6 +1102,7 @@ function Frame({ a }: Photo) {
           <Action data-feature="preview.hud.rotate-right" icon={<ArrowRotateClockwise20Regular />} />
           <Action data-feature="preview.hud.flip" icon={<FlipHorizontal20Regular />} />
           <Action data-feature="preview.compare" icon={<DarkTheme20Regular />} />
+          <Action data-feature="inspector.frame.level" />
           <Action data-feature="inspector.frame.line" active={tool === 'straightenLine'} />
         </div>
         <Slider
@@ -1244,6 +1258,7 @@ function Info({ a }: Photo) {
   return (
     <div data-feature="inspector.info">
       <RollArchive key={r.id} roll={r} />
+      <FrameRecord group={Group} />
       <Group
         title="inspector.info.metadata"
         extra={

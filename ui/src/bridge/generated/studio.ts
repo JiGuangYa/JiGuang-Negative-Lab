@@ -4,6 +4,7 @@ export type UUID = string
 export interface Methods extends HostMethods {
   "studio.hello": [{}, Hello]
   "studio.photoMenu": [PhotoTarget, PhotoMenu]
+  "studio.measure": [CanvasPoint, Measurement]
   "studio.state": [{}, StudioState]
   "studio.command": [StudioCommand, void]
   "studio.preview": [PixelRequest, void]
@@ -68,10 +69,11 @@ export interface BrowseValues {
   sortOrder?: AssetSortOrder
   selectedRollID?: string
   selectedSection?: LibrarySection
+  selectedAlbumID?: string
   libraryFilter?: LibraryFilter
 }
-export type AssetSortOrder = "filenameAscending" | "filenameDescending" | "importNewest" | "importOldest" | "ratingDescending" | "colorLabel"
-export type LibrarySection = "roll" | "allPhotos" | "recentImports" | "recentlyEdited" | "trash" | "favorites" | "unconverted" | "missingOriginals"
+export type AssetSortOrder = "filenameAscending" | "filenameDescending" | "importNewest" | "importOldest" | "ratingDescending" | "colorLabel" | "frameNumber"
+export type LibrarySection = "roll" | "allPhotos" | "recentImports" | "recentlyEdited" | "trash" | "favorites" | "unconverted" | "missingOriginals" | "smartAlbum"
 export interface LibraryFilter {
   minimumRating: number
   colorLabel?: FilmColorLabel
@@ -108,6 +110,7 @@ export interface AdjustmentPatch {
   borderTone?: BorderTone
   colorGrading?: ThreeWayColorGrading
   monochrome?: MonochromeSettings
+  toneCurve?: ToneCurve
   neutralWhiteBalance?: NeutralWhiteBalance
   localAdjustments?: RadialLocalAdjustment[]
   skinProtection?: number
@@ -138,6 +141,16 @@ export interface MonochromeSettings {
 }
 export type MonochromeFilter = "none" | "yellow" | "orange" | "red" | "green"
 export type MonochromeToning = "none" | "selenium" | "sepia" | "cold"
+export interface ToneCurve {
+  master: CurvePoint[]
+  red: CurvePoint[]
+  green: CurvePoint[]
+  blue: CurvePoint[]
+}
+export interface CurvePoint {
+  x: number
+  y: number
+}
 export interface NeutralWhiteBalance {
   point: NormalizedPoint
   sampledColor: RGBValue
@@ -333,6 +346,7 @@ export interface ExportRecipe {
   embedsMetadata?: boolean
   filenameTemplate?: string
   frame?: ExportFrame
+  sharpening?: ExportSharpening
 }
 export type ExportFileFormat = "jpeg" | "tiff"
 export type ExportBitDepth = 8 | 16
@@ -345,7 +359,13 @@ export interface ExportFrame {
 }
 export type FrameMatte = "white" | "warmWhite" | "charcoal"
 export type FrameShape = "border" | "portrait" | "square" | "instant"
-export type FrameCaptionField = "stock" | "camera" | "lens" | "number"
+export type FrameCaptionField = "stock" | "camera" | "lens" | "exposure" | "date" | "number"
+export interface ExportSharpening {
+  target: SharpeningTarget
+  strength: SharpeningStrength
+}
+export type SharpeningTarget = "screen" | "glossy" | "matte"
+export type SharpeningStrength = "low" | "standard" | "high"
 export interface QueueCommand {
   action: QueueAction
   id?: string
@@ -430,6 +450,105 @@ export interface LightboxSettings {
   loupeScale: number
 }
 export type LightboxBackdrop = "black" | "gray"
+export interface FrameLogCommand {
+  action: FrameLogAction
+  rollID?: string
+  id?: string
+  field?: FrameRecordField
+  text?: string
+  numbering?: FrameNumbering
+}
+export type FrameLogAction = "open" | "close" | "set" | "fill" | "number" | "import" | "export"
+export type FrameRecordField = "number" | "date" | "aperture" | "shutter" | "lens" | "place" | "note"
+export interface FrameNumbering {
+  start: number
+  isDescending: boolean
+}
+export interface AlbumCommand {
+  action: AlbumAction
+  id?: string
+  album?: SmartAlbum
+  name?: string
+}
+export type AlbumAction = "new" | "edit" | "change" | "save" | "cancel" | "delete"
+export interface SmartAlbum {
+  id: string
+  name: string
+  matchesAll: boolean
+  rules: SmartAlbumRule[]
+}
+export interface SmartAlbumRule {
+  id: string
+  field: SmartAlbumField
+  comparison: SmartAlbumComparison
+  value: string
+}
+export type SmartAlbumField = "rating" | "colorLabel" | "favorite" | "state" | "stock" | "camera" | "lens" | "iso" | "roll" | "date" | "place" | "note" | "filename" | "imported"
+export type SmartAlbumComparison = "equals" | "differs" | "atLeast" | "atMost" | "contains" | "excludes" | "isEmpty" | "isFilled" | "since" | "until" | "within"
+export interface YearbookCommand {
+  action: YearbookAction
+  year?: number
+  kind?: YearbookKind
+  label?: string
+}
+export type YearbookAction = "open" | "close" | "album"
+export type YearbookKind = "stock" | "camera" | "lens" | "aperture" | "shutter" | "rating"
+export interface WebAlbumCommand {
+  action: WebAlbumAction
+  rollID?: string
+  recipe?: WebAlbumRecipe
+  title?: string
+  note?: string
+}
+export type WebAlbumAction = "open" | "write" | "cancel" | "reveal" | "close"
+export interface WebAlbumRecipe {
+  style: WebAlbumStyle
+  packaging: WebAlbumPackaging
+  longEdge: number
+  captions: WebAlbumCaption[]
+}
+export type WebAlbumStyle = "dark" | "light" | "system"
+export type WebAlbumPackaging = "folder" | "file"
+export type WebAlbumCaption = "number" | "exposure" | "lens" | "place" | "date" | "note" | "filename"
+export interface ExportPlanCommand {
+  action: ExportPlanAction
+  id?: string
+  recipe?: ExportRecipe
+  value?: boolean
+}
+export type ExportPlanAction = "select" | "subfolders" | "save" | "update" | "rename" | "delete"
+export interface DensitometerCommand {
+  action: DensitometerAction
+  id?: string
+  x?: number
+  y?: number
+  zone?: number
+}
+export type DensitometerAction = "toggle" | "add" | "move" | "remove" | "clear" | "zone"
+export interface AutoLevelCommand {
+  action: AutoLevelAction
+  rollID?: string
+  id?: string
+  reference?: LevelReference
+  value?: boolean
+}
+export type AutoLevelAction = "photo" | "open" | "reference" | "include" | "all" | "apply" | "close"
+export type LevelReference = "automatic" | "picture" | "frame"
+export interface TetherCommand {
+  action: TetherAction
+  rollID?: string
+  name?: string
+  usesRoll?: boolean
+  includesExisting?: boolean
+  settings?: TetherSettings
+}
+export type TetherAction = "open" | "choose" | "draft" | "settings" | "start" | "stop" | "newest" | "reveal" | "close"
+export interface TetherSettings {
+  converts: boolean
+  carriesSettings: boolean
+  followsNewest: boolean
+  playsSound: boolean
+}
 export interface ExplainCommand {
   action: string
 }
@@ -450,6 +569,17 @@ export interface PhotoTarget {
 }
 export interface PhotoMenu {
   commands: string[]
+}
+export interface Measurement {
+  reading?: DensityReading
+}
+export interface DensityReading {
+  red: number
+  green: number
+  blue: number
+  lightness: number
+  zone: number
+  density?: RGBValue
 }
 export interface StudioState {
   bridgeVersion: number
@@ -475,6 +605,10 @@ export interface StudioState {
   selectedRollID?: string
   selectedSection: LibrarySection
   searchText: string
+  selectedAlbumID?: string
+  smartAlbums: SmartAlbum[]
+  albumDraft?: AlbumDraftState
+  yearbook?: Yearbook
   libraryFilter: LibraryFilter
   sortOrder: AssetSortOrder
   filteredAssets: string[]
@@ -490,12 +624,20 @@ export interface StudioState {
   adjustmentClipboard?: AdjustmentClipboard
   exportDraftIDs?: string[]
   exportRecipe: ExportRecipe
+  exportPlans: ExportPlans
   exportDestinationFolder: string
   exportJobs: JobSummary[]
   contactSheet?: ContactSheetState
   contactSheetRecipe: ContactSheetRecipe
+  webAlbum?: WebAlbumState
+  webAlbumRecipe: WebAlbumRecipe
   recipe?: RecipeState
   consistency?: ConsistencyState
+  densitometer?: DensitometerState
+  autoLevel?: AutoLevelState
+  tether?: TetherState
+  frameLog?: FrameLogState
+  record?: RecordState
   lightbox?: LightboxState
   lightboxSettings: LightboxSettings
   queuePaused: boolean
@@ -636,6 +778,7 @@ export interface FilmAsset {
   snapshots?: DevelopmentSnapshot[]
   copyOf?: string
   copyIndex?: number
+  record?: FrameRecord
 }
 export interface FilmAdjustments {
   exposure: number
@@ -666,6 +809,7 @@ export interface FilmAdjustments {
   crop?: FrameCrop
   toneModel?: ToneModel
   monochrome?: MonochromeSettings
+  toneCurve?: ToneCurve
 }
 export type ToneModel = "offsetLegacy" | "levelsV1"
 export interface FilmAnalysis {
@@ -722,6 +866,15 @@ export interface DevelopmentSnapshot {
   isConverted: boolean
   manualAperture?: NormalizedRect
 }
+export interface FrameRecord {
+  number?: string
+  exposedAt?: string
+  aperture?: number
+  shutter?: string
+  lens?: string
+  place?: string
+  note?: string
+}
 export interface ImageMetadata {
   pixelWidth: number
   pixelHeight: number
@@ -738,6 +891,37 @@ export interface ImageMetadata {
   mayHaveInfraredChannel: boolean
   orientedPixelWidth: number
   orientedPixelHeight: number
+}
+export interface AlbumDraftState {
+  album: SmartAlbum
+  isNew: boolean
+  count: number
+  canSave: boolean
+  suggestions: Record<string, string[]>
+}
+export interface Yearbook {
+  year?: number
+  years: number[]
+  rolls: number
+  photos: number
+  keepers: number
+  favorites: number
+  undated: number
+  isMonthly: boolean
+  timeline: YearbookBar[]
+  sections: YearbookSection[]
+}
+export interface YearbookBar {
+  label: string
+  photos: number
+  rolls: number
+  keepers: number
+  isRest: boolean
+}
+export interface YearbookSection {
+  kind: YearbookKind
+  bars: YearbookBar[]
+  unknown: number
 }
 export interface Preferences {
   appearance: Appearance
@@ -792,6 +976,16 @@ export interface AdjustmentClipboard {
   sourceWasConverted: boolean
   sourceFilename: string
 }
+export interface ExportPlans {
+  plans: ExportPlan[]
+  selected: string[]
+  usesSubfolders: boolean
+}
+export interface ExportPlan {
+  id: string
+  name: string
+  recipe: ExportRecipe
+}
 export interface JobSummary {
   id: string
   asset: FilmAsset
@@ -818,6 +1012,7 @@ export interface ExportMetadata {
   ratedISO?: number
   rollNotes?: string
   frameNumber?: number
+  record?: FrameRecord
 }
 export type ExportJobStatus = "queued" | "running" | "completed" | "failed" | "cancelled"
 export interface ContactSheetState {
@@ -826,6 +1021,16 @@ export interface ContactSheetState {
   revision: number
   printed?: number
   files: string[]
+}
+export interface WebAlbumState {
+  photos: string[]
+  count: number
+  leftOut: number
+  title: string
+  details: string
+  note: string
+  written?: number
+  file?: string
 }
 export interface RecipeState {
   mode: RecipeMode
@@ -884,6 +1089,93 @@ export interface RollConsistencyLimits {
   exposure: number
   warmth: number
   tint: number
+}
+export interface DensitometerState {
+  isReady: boolean
+  zones: number[]
+  zone?: number
+  spots: DensitometerSpotState[]
+  range?: DensitometerRange
+  base?: DensityFilmBaseOrigin
+}
+export interface DensitometerSpotState {
+  id: string
+  x: number
+  y: number
+  reading?: DensityReading
+}
+export interface DensitometerRange {
+  zones: number
+  density?: number
+}
+export interface AutoLevelState {
+  title: string
+  leftOut: number
+  reference: LevelReference
+  frames: LevelFrameState[]
+}
+export interface LevelFrameState {
+  id: string
+  status: LevelStatus
+  turn?: number
+  current: number
+  reference?: LevelReference
+  isIncluded: boolean
+  lines: LevelLineState[]
+}
+export type LevelStatus = "waiting" | "tilted" | "level" | "unknown"
+export interface LevelLineState {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+}
+export interface TetherState {
+  settings: TetherSettings
+  draft?: TetherDraftState
+  session?: TetherSessionState
+}
+export interface TetherDraftState {
+  folder?: string
+  problem?: TetherProblem
+  existing: number
+  includesExisting: boolean
+  roll?: string
+  usesRoll: boolean
+  name: string
+  canStart: boolean
+}
+export type TetherProblem = "missing" | "exportFolder"
+export interface TetherSessionState {
+  folder: string
+  roll: string
+  status: TetherStatus
+  received: number
+  unseen: number
+  failures: TetherFailureState[]
+}
+export type TetherStatus = "waiting" | "receiving" | "offline"
+export interface TetherFailureState {
+  filename: string
+  reason: TetherFailure
+}
+export type TetherFailure = "unreadable" | "flatField"
+export interface FrameLogState {
+  rollID: string
+  rows: FrameLogRow[]
+  numbering: FrameNumbering
+  notice?: StudioPhrase[]
+  isWarning: boolean
+}
+export interface FrameLogRow {
+  id: string
+  position: number
+  filename: string
+  values: string[]
+}
+export interface RecordState {
+  values: string[]
+  exposureValue?: string
 }
 export interface LightboxState {
   isPlaying: boolean
@@ -1034,4 +1326,12 @@ export type StudioCommand =
   | ({ type: "recipe" } & RecipeCommand)
   | ({ type: "consistency" } & ConsistencyCommand)
   | ({ type: "lightbox" } & LightboxCommand)
+  | ({ type: "frameLog" } & FrameLogCommand)
+  | ({ type: "album" } & AlbumCommand)
+  | ({ type: "yearbook" } & YearbookCommand)
+  | ({ type: "webAlbum" } & WebAlbumCommand)
+  | ({ type: "exportPlan" } & ExportPlanCommand)
+  | ({ type: "densitometer" } & DensitometerCommand)
+  | ({ type: "autoLevel" } & AutoLevelCommand)
+  | ({ type: "tether" } & TetherCommand)
   | ({ type: "explain" } & ExplainCommand)

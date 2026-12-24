@@ -207,6 +207,10 @@ struct CoreImageStudioEngine: StudioImageEngine {
         )
     }
 
+    func scanMap(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, longEdge: Int) async throws -> ScanMap {
+        try await pipeline.scanMap(for: asset, flatFieldProfile: flatFieldProfile, longEdge: longEdge)
+    }
+
     func makeFlatFieldProfile(from url: URL) async throws -> FlatFieldProfile {
         try await pipeline.makeFlatFieldProfile(from: url)
     }

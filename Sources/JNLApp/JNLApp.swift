@@ -154,12 +154,25 @@ private struct LibraryCommands: Commands {
         CommandGroup(replacing: .newItem) {
             // jnl-feature: shell.import
             command(.importPhotos)
+
+            // jnl-feature: tether.setup
+            command(.tether)
+
+            // jnl-feature: album.new
+            command(.newAlbum)
         }
 
         CommandGroup(after: .saveItem) {
             command(.exportSelection)
 
             command(.contactSheet)
+
+            command(.webAlbum)
+
+            command(.frameLog)
+
+            // jnl-feature: yearbook.show
+            command(.yearbook)
 
             command(.exportQueue)
 
@@ -206,6 +219,12 @@ private struct LibraryCommands: Commands {
                 get: { store.showsClippingOverlay },
                 set: { _ in store.perform(.clipping) }
             ))
+
+            Toggle(store.title(for: .densitometer), isOn: Binding(
+                get: { store.showsDensitometer },
+                set: { _ in store.perform(.densitometer) }
+            ))
+            .disabled(!store.canPerform(.densitometer))
 
             Toggle(store.title(for: .consistency), isOn: Binding(
                 get: { store.showsConsistency },
@@ -363,6 +382,10 @@ private struct LibraryCommands: Commands {
             command(.rotateRight)
 
             command(.flip)
+
+            command(.autoLevel)
+
+            command(.levelRoll)
 
             command(.level)
 

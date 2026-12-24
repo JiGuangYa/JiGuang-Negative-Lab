@@ -41,6 +41,9 @@ window in `ui/e2e/habits.spec.ts`; the order of quick commands in
 | 28 | Export, then look for the files | A sentence that also counted earlier exports | It counts this run and leads to the files, or to why some failed |
 | 29 | Open the shortcuts page | On Windows a key without a name blanked the window | Every key has a name, and the gestures on the photo are listed |
 | 30 | Copy, paste or sync right after an adjustment | The answer vanished after a tenth of a second, when the picture finished rendering | The answer stays; the report of the render waits for the next photo |
+| 31 | Click a switch in the inspector while the film is measured again | The analysis above it changed its height, or vanished for a moment on macOS, and the click missed | The last analysis stays until the new one is there; nothing below moves |
+| 32 | Export the same photo twice in a row | On Windows the second time said nothing, because the answer was the same | Every action gets its answer, also the same one again |
+| 33 | Read the rating under a small thumbnail | On Windows the star lay over the number | The number stands beside the star |
 
 Not changed on purpose: the same rating key twice does not clear the rating,
 since culling repeats keys often and a lost rating would go unnoticed; `0`

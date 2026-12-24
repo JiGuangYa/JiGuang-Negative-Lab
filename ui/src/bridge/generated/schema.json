@@ -17,6 +17,14 @@
         "$ref": "#/$defs/PhotoMenu"
       }
     },
+    "studio.measure": {
+      "params": {
+        "$ref": "#/$defs/CanvasPoint"
+      },
+      "result": {
+        "$ref": "#/$defs/Measurement"
+      }
+    },
     "studio.state": {
       "params": {
         "type": "object"
@@ -289,6 +297,9 @@
         "selectedSection": {
           "$ref": "#/$defs/LibrarySection"
         },
+        "selectedAlbumID": {
+          "type": "string"
+        },
         "libraryFilter": {
           "$ref": "#/$defs/LibraryFilter"
         }
@@ -302,7 +313,8 @@
         "importNewest",
         "importOldest",
         "ratingDescending",
-        "colorLabel"
+        "colorLabel",
+        "frameNumber"
       ]
     },
     "LibrarySection": {
@@ -314,7 +326,8 @@
         "trash",
         "favorites",
         "unconverted",
-        "missingOriginals"
+        "missingOriginals",
+        "smartAlbum"
       ]
     },
     "LibraryFilter": {
@@ -449,6 +462,9 @@
         "monochrome": {
           "$ref": "#/$defs/MonochromeSettings"
         },
+        "toneCurve": {
+          "$ref": "#/$defs/ToneCurve"
+        },
         "neutralWhiteBalance": {
           "$ref": "#/$defs/NeutralWhiteBalance"
         },
@@ -569,6 +585,56 @@
         "selenium",
         "sepia",
         "cold"
+      ]
+    },
+    "ToneCurve": {
+      "type": "object",
+      "properties": {
+        "master": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CurvePoint"
+          }
+        },
+        "red": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CurvePoint"
+          }
+        },
+        "green": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CurvePoint"
+          }
+        },
+        "blue": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CurvePoint"
+          }
+        }
+      },
+      "required": [
+        "master",
+        "red",
+        "green",
+        "blue"
+      ]
+    },
+    "CurvePoint": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
       ]
     },
     "NeutralWhiteBalance": {
@@ -1336,6 +1402,9 @@
         },
         "frame": {
           "$ref": "#/$defs/ExportFrame"
+        },
+        "sharpening": {
+          "$ref": "#/$defs/ExportSharpening"
         }
       },
       "required": [
@@ -1411,7 +1480,38 @@
         "stock",
         "camera",
         "lens",
+        "exposure",
+        "date",
         "number"
+      ]
+    },
+    "ExportSharpening": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/SharpeningTarget"
+        },
+        "strength": {
+          "$ref": "#/$defs/SharpeningStrength"
+        }
+      },
+      "required": [
+        "target",
+        "strength"
+      ]
+    },
+    "SharpeningTarget": {
+      "enum": [
+        "screen",
+        "glossy",
+        "matte"
+      ]
+    },
+    "SharpeningStrength": {
+      "enum": [
+        "low",
+        "standard",
+        "high"
       ]
     },
     "QueueCommand": {
@@ -1785,6 +1885,466 @@
       "enum": [
         "black",
         "gray"
+      ]
+    },
+    "FrameLogCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/FrameLogAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "field": {
+          "$ref": "#/$defs/FrameRecordField"
+        },
+        "text": {
+          "type": "string"
+        },
+        "numbering": {
+          "$ref": "#/$defs/FrameNumbering"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "FrameLogAction": {
+      "enum": [
+        "open",
+        "close",
+        "set",
+        "fill",
+        "number",
+        "import",
+        "export"
+      ]
+    },
+    "FrameRecordField": {
+      "enum": [
+        "number",
+        "date",
+        "aperture",
+        "shutter",
+        "lens",
+        "place",
+        "note"
+      ]
+    },
+    "FrameNumbering": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "integer"
+        },
+        "isDescending": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "start",
+        "isDescending"
+      ]
+    },
+    "AlbumCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/AlbumAction"
+        },
+        "id": {
+          "type": "string"
+        },
+        "album": {
+          "$ref": "#/$defs/SmartAlbum"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "AlbumAction": {
+      "enum": [
+        "new",
+        "edit",
+        "change",
+        "save",
+        "cancel",
+        "delete"
+      ]
+    },
+    "SmartAlbum": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "matchesAll": {
+          "type": "boolean"
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SmartAlbumRule"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "matchesAll",
+        "rules"
+      ]
+    },
+    "SmartAlbumRule": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "field": {
+          "$ref": "#/$defs/SmartAlbumField"
+        },
+        "comparison": {
+          "$ref": "#/$defs/SmartAlbumComparison"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "field",
+        "comparison",
+        "value"
+      ]
+    },
+    "SmartAlbumField": {
+      "enum": [
+        "rating",
+        "colorLabel",
+        "favorite",
+        "state",
+        "stock",
+        "camera",
+        "lens",
+        "iso",
+        "roll",
+        "date",
+        "place",
+        "note",
+        "filename",
+        "imported"
+      ]
+    },
+    "SmartAlbumComparison": {
+      "enum": [
+        "equals",
+        "differs",
+        "atLeast",
+        "atMost",
+        "contains",
+        "excludes",
+        "isEmpty",
+        "isFilled",
+        "since",
+        "until",
+        "within"
+      ]
+    },
+    "YearbookCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/YearbookAction"
+        },
+        "year": {
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/YearbookKind"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "YearbookAction": {
+      "enum": [
+        "open",
+        "close",
+        "album"
+      ]
+    },
+    "YearbookKind": {
+      "enum": [
+        "stock",
+        "camera",
+        "lens",
+        "aperture",
+        "shutter",
+        "rating"
+      ]
+    },
+    "WebAlbumCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/WebAlbumAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "recipe": {
+          "$ref": "#/$defs/WebAlbumRecipe"
+        },
+        "title": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "WebAlbumAction": {
+      "enum": [
+        "open",
+        "write",
+        "cancel",
+        "reveal",
+        "close"
+      ]
+    },
+    "WebAlbumRecipe": {
+      "type": "object",
+      "properties": {
+        "style": {
+          "$ref": "#/$defs/WebAlbumStyle"
+        },
+        "packaging": {
+          "$ref": "#/$defs/WebAlbumPackaging"
+        },
+        "longEdge": {
+          "type": "integer"
+        },
+        "captions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WebAlbumCaption"
+          }
+        }
+      },
+      "required": [
+        "style",
+        "packaging",
+        "longEdge",
+        "captions"
+      ]
+    },
+    "WebAlbumStyle": {
+      "enum": [
+        "dark",
+        "light",
+        "system"
+      ]
+    },
+    "WebAlbumPackaging": {
+      "enum": [
+        "folder",
+        "file"
+      ]
+    },
+    "WebAlbumCaption": {
+      "enum": [
+        "number",
+        "exposure",
+        "lens",
+        "place",
+        "date",
+        "note",
+        "filename"
+      ]
+    },
+    "ExportPlanCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/ExportPlanAction"
+        },
+        "id": {
+          "type": "string"
+        },
+        "recipe": {
+          "$ref": "#/$defs/ExportRecipe"
+        },
+        "value": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "ExportPlanAction": {
+      "enum": [
+        "select",
+        "subfolders",
+        "save",
+        "update",
+        "rename",
+        "delete"
+      ]
+    },
+    "DensitometerCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/DensitometerAction"
+        },
+        "id": {
+          "type": "string"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "zone": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "DensitometerAction": {
+      "enum": [
+        "toggle",
+        "add",
+        "move",
+        "remove",
+        "clear",
+        "zone"
+      ]
+    },
+    "AutoLevelCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/AutoLevelAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "reference": {
+          "$ref": "#/$defs/LevelReference"
+        },
+        "value": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "AutoLevelAction": {
+      "enum": [
+        "photo",
+        "open",
+        "reference",
+        "include",
+        "all",
+        "apply",
+        "close"
+      ]
+    },
+    "LevelReference": {
+      "enum": [
+        "automatic",
+        "picture",
+        "frame"
+      ]
+    },
+    "TetherCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/TetherAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "usesRoll": {
+          "type": "boolean"
+        },
+        "includesExisting": {
+          "type": "boolean"
+        },
+        "settings": {
+          "$ref": "#/$defs/TetherSettings"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "TetherAction": {
+      "enum": [
+        "open",
+        "choose",
+        "draft",
+        "settings",
+        "start",
+        "stop",
+        "newest",
+        "reveal",
+        "close"
+      ]
+    },
+    "TetherSettings": {
+      "type": "object",
+      "properties": {
+        "converts": {
+          "type": "boolean"
+        },
+        "carriesSettings": {
+          "type": "boolean"
+        },
+        "followsNewest": {
+          "type": "boolean"
+        },
+        "playsSound": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "converts",
+        "carriesSettings",
+        "followsNewest",
+        "playsSound"
       ]
     },
     "ExplainCommand": {
@@ -2818,6 +3378,219 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "frameLog"
+            },
+            "action": {
+              "$ref": "#/$defs/FrameLogAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "field": {
+              "$ref": "#/$defs/FrameRecordField"
+            },
+            "text": {
+              "type": "string"
+            },
+            "numbering": {
+              "$ref": "#/$defs/FrameNumbering"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "album"
+            },
+            "action": {
+              "$ref": "#/$defs/AlbumAction"
+            },
+            "id": {
+              "type": "string"
+            },
+            "album": {
+              "$ref": "#/$defs/SmartAlbum"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "yearbook"
+            },
+            "action": {
+              "$ref": "#/$defs/YearbookAction"
+            },
+            "year": {
+              "type": "integer"
+            },
+            "kind": {
+              "$ref": "#/$defs/YearbookKind"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "webAlbum"
+            },
+            "action": {
+              "$ref": "#/$defs/WebAlbumAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "recipe": {
+              "$ref": "#/$defs/WebAlbumRecipe"
+            },
+            "title": {
+              "type": "string"
+            },
+            "note": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "exportPlan"
+            },
+            "action": {
+              "$ref": "#/$defs/ExportPlanAction"
+            },
+            "id": {
+              "type": "string"
+            },
+            "recipe": {
+              "$ref": "#/$defs/ExportRecipe"
+            },
+            "value": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "densitometer"
+            },
+            "action": {
+              "$ref": "#/$defs/DensitometerAction"
+            },
+            "id": {
+              "type": "string"
+            },
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "zone": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "autoLevel"
+            },
+            "action": {
+              "$ref": "#/$defs/AutoLevelAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "reference": {
+              "$ref": "#/$defs/LevelReference"
+            },
+            "value": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "tether"
+            },
+            "action": {
+              "$ref": "#/$defs/TetherAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "usesRoll": {
+              "type": "boolean"
+            },
+            "includesExisting": {
+              "type": "boolean"
+            },
+            "settings": {
+              "$ref": "#/$defs/TetherSettings"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "explain"
             },
             "action": {
@@ -2900,6 +3673,45 @@
       },
       "required": [
         "commands"
+      ]
+    },
+    "Measurement": {
+      "type": "object",
+      "properties": {
+        "reading": {
+          "$ref": "#/$defs/DensityReading"
+        }
+      },
+      "required": []
+    },
+    "DensityReading": {
+      "type": "object",
+      "properties": {
+        "red": {
+          "type": "integer"
+        },
+        "green": {
+          "type": "integer"
+        },
+        "blue": {
+          "type": "integer"
+        },
+        "lightness": {
+          "type": "number"
+        },
+        "zone": {
+          "type": "integer"
+        },
+        "density": {
+          "$ref": "#/$defs/RGBValue"
+        }
+      },
+      "required": [
+        "red",
+        "green",
+        "blue",
+        "lightness",
+        "zone"
       ]
     },
     "StudioState": {
@@ -3001,6 +3813,21 @@
         "searchText": {
           "type": "string"
         },
+        "selectedAlbumID": {
+          "type": "string"
+        },
+        "smartAlbums": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SmartAlbum"
+          }
+        },
+        "albumDraft": {
+          "$ref": "#/$defs/AlbumDraftState"
+        },
+        "yearbook": {
+          "$ref": "#/$defs/Yearbook"
+        },
         "libraryFilter": {
           "$ref": "#/$defs/LibraryFilter"
         },
@@ -3067,6 +3894,9 @@
         "exportRecipe": {
           "$ref": "#/$defs/ExportRecipe"
         },
+        "exportPlans": {
+          "$ref": "#/$defs/ExportPlans"
+        },
         "exportDestinationFolder": {
           "type": "string"
         },
@@ -3082,11 +3912,32 @@
         "contactSheetRecipe": {
           "$ref": "#/$defs/ContactSheetRecipe"
         },
+        "webAlbum": {
+          "$ref": "#/$defs/WebAlbumState"
+        },
+        "webAlbumRecipe": {
+          "$ref": "#/$defs/WebAlbumRecipe"
+        },
         "recipe": {
           "$ref": "#/$defs/RecipeState"
         },
         "consistency": {
           "$ref": "#/$defs/ConsistencyState"
+        },
+        "densitometer": {
+          "$ref": "#/$defs/DensitometerState"
+        },
+        "autoLevel": {
+          "$ref": "#/$defs/AutoLevelState"
+        },
+        "tether": {
+          "$ref": "#/$defs/TetherState"
+        },
+        "frameLog": {
+          "$ref": "#/$defs/FrameLogState"
+        },
+        "record": {
+          "$ref": "#/$defs/RecordState"
         },
         "lightbox": {
           "$ref": "#/$defs/LightboxState"
@@ -3150,6 +4001,7 @@
         "selectedAssetIDs",
         "selectedSection",
         "searchText",
+        "smartAlbums",
         "libraryFilter",
         "sortOrder",
         "filteredAssets",
@@ -3162,9 +4014,11 @@
         "canUndo",
         "canRedo",
         "exportRecipe",
+        "exportPlans",
         "exportDestinationFolder",
         "exportJobs",
         "contactSheetRecipe",
+        "webAlbumRecipe",
         "lightboxSettings",
         "queuePaused",
         "libraryFolderURL",
@@ -3650,6 +4504,9 @@
         },
         "copyIndex": {
           "type": "integer"
+        },
+        "record": {
+          "$ref": "#/$defs/FrameRecord"
         }
       },
       "required": [
@@ -3757,6 +4614,9 @@
         },
         "monochrome": {
           "$ref": "#/$defs/MonochromeSettings"
+        },
+        "toneCurve": {
+          "$ref": "#/$defs/ToneCurve"
         }
       },
       "required": [
@@ -3978,6 +4838,33 @@
         "isConverted"
       ]
     },
+    "FrameRecord": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "string"
+        },
+        "exposedAt": {
+          "type": "string"
+        },
+        "aperture": {
+          "type": "number"
+        },
+        "shutter": {
+          "type": "string"
+        },
+        "lens": {
+          "type": "string"
+        },
+        "place": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "required": []
+    },
     "ImageMetadata": {
       "type": "object",
       "properties": {
@@ -4036,6 +4923,143 @@
         "mayHaveInfraredChannel",
         "orientedPixelWidth",
         "orientedPixelHeight"
+      ]
+    },
+    "AlbumDraftState": {
+      "type": "object",
+      "properties": {
+        "album": {
+          "$ref": "#/$defs/SmartAlbum"
+        },
+        "isNew": {
+          "type": "boolean"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "canSave": {
+          "type": "boolean"
+        },
+        "suggestions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "required": [
+        "album",
+        "isNew",
+        "count",
+        "canSave",
+        "suggestions"
+      ]
+    },
+    "Yearbook": {
+      "type": "object",
+      "properties": {
+        "year": {
+          "type": "integer"
+        },
+        "years": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "rolls": {
+          "type": "integer"
+        },
+        "photos": {
+          "type": "integer"
+        },
+        "keepers": {
+          "type": "integer"
+        },
+        "favorites": {
+          "type": "integer"
+        },
+        "undated": {
+          "type": "integer"
+        },
+        "isMonthly": {
+          "type": "boolean"
+        },
+        "timeline": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/YearbookBar"
+          }
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/YearbookSection"
+          }
+        }
+      },
+      "required": [
+        "years",
+        "rolls",
+        "photos",
+        "keepers",
+        "favorites",
+        "undated",
+        "isMonthly",
+        "timeline",
+        "sections"
+      ]
+    },
+    "YearbookBar": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "photos": {
+          "type": "integer"
+        },
+        "rolls": {
+          "type": "integer"
+        },
+        "keepers": {
+          "type": "integer"
+        },
+        "isRest": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "label",
+        "photos",
+        "rolls",
+        "keepers",
+        "isRest"
+      ]
+    },
+    "YearbookSection": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/YearbookKind"
+        },
+        "bars": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/YearbookBar"
+          }
+        },
+        "unknown": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "bars",
+        "unknown"
       ]
     },
     "Preferences": {
@@ -4243,6 +5267,50 @@
         "sourceFilename"
       ]
     },
+    "ExportPlans": {
+      "type": "object",
+      "properties": {
+        "plans": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExportPlan"
+          }
+        },
+        "selected": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "usesSubfolders": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "plans",
+        "selected",
+        "usesSubfolders"
+      ]
+    },
+    "ExportPlan": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "recipe": {
+          "$ref": "#/$defs/ExportRecipe"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "recipe"
+      ]
+    },
     "JobSummary": {
       "type": "object",
       "properties": {
@@ -4328,6 +5396,9 @@
         },
         "frameNumber": {
           "type": "integer"
+        },
+        "record": {
+          "$ref": "#/$defs/FrameRecord"
         }
       },
       "required": [
@@ -4372,6 +5443,46 @@
         "title",
         "revision",
         "files"
+      ]
+    },
+    "WebAlbumState": {
+      "type": "object",
+      "properties": {
+        "photos": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "count": {
+          "type": "integer"
+        },
+        "leftOut": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "details": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "written": {
+          "type": "integer"
+        },
+        "file": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "photos",
+        "count",
+        "leftOut",
+        "title",
+        "details",
+        "note"
       ]
     },
     "RecipeState": {
@@ -4616,6 +5727,365 @@
         "exposure",
         "warmth",
         "tint"
+      ]
+    },
+    "DensitometerState": {
+      "type": "object",
+      "properties": {
+        "isReady": {
+          "type": "boolean"
+        },
+        "zones": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "zone": {
+          "type": "integer"
+        },
+        "spots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DensitometerSpotState"
+          }
+        },
+        "range": {
+          "$ref": "#/$defs/DensitometerRange"
+        },
+        "base": {
+          "$ref": "#/$defs/DensityFilmBaseOrigin"
+        }
+      },
+      "required": [
+        "isReady",
+        "zones",
+        "spots"
+      ]
+    },
+    "DensitometerSpotState": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "reading": {
+          "$ref": "#/$defs/DensityReading"
+        }
+      },
+      "required": [
+        "id",
+        "x",
+        "y"
+      ]
+    },
+    "DensitometerRange": {
+      "type": "object",
+      "properties": {
+        "zones": {
+          "type": "integer"
+        },
+        "density": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "zones"
+      ]
+    },
+    "AutoLevelState": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "leftOut": {
+          "type": "integer"
+        },
+        "reference": {
+          "$ref": "#/$defs/LevelReference"
+        },
+        "frames": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LevelFrameState"
+          }
+        }
+      },
+      "required": [
+        "title",
+        "leftOut",
+        "reference",
+        "frames"
+      ]
+    },
+    "LevelFrameState": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/LevelStatus"
+        },
+        "turn": {
+          "type": "number"
+        },
+        "current": {
+          "type": "number"
+        },
+        "reference": {
+          "$ref": "#/$defs/LevelReference"
+        },
+        "isIncluded": {
+          "type": "boolean"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LevelLineState"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "status",
+        "current",
+        "isIncluded",
+        "lines"
+      ]
+    },
+    "LevelStatus": {
+      "enum": [
+        "waiting",
+        "tilted",
+        "level",
+        "unknown"
+      ]
+    },
+    "LevelLineState": {
+      "type": "object",
+      "properties": {
+        "x1": {
+          "type": "number"
+        },
+        "y1": {
+          "type": "number"
+        },
+        "x2": {
+          "type": "number"
+        },
+        "y2": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x1",
+        "y1",
+        "x2",
+        "y2"
+      ]
+    },
+    "TetherState": {
+      "type": "object",
+      "properties": {
+        "settings": {
+          "$ref": "#/$defs/TetherSettings"
+        },
+        "draft": {
+          "$ref": "#/$defs/TetherDraftState"
+        },
+        "session": {
+          "$ref": "#/$defs/TetherSessionState"
+        }
+      },
+      "required": [
+        "settings"
+      ]
+    },
+    "TetherDraftState": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string"
+        },
+        "problem": {
+          "$ref": "#/$defs/TetherProblem"
+        },
+        "existing": {
+          "type": "integer"
+        },
+        "includesExisting": {
+          "type": "boolean"
+        },
+        "roll": {
+          "type": "string"
+        },
+        "usesRoll": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "canStart": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "existing",
+        "includesExisting",
+        "usesRoll",
+        "name",
+        "canStart"
+      ]
+    },
+    "TetherProblem": {
+      "enum": [
+        "missing",
+        "exportFolder"
+      ]
+    },
+    "TetherSessionState": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string"
+        },
+        "roll": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/TetherStatus"
+        },
+        "received": {
+          "type": "integer"
+        },
+        "unseen": {
+          "type": "integer"
+        },
+        "failures": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TetherFailureState"
+          }
+        }
+      },
+      "required": [
+        "folder",
+        "roll",
+        "status",
+        "received",
+        "unseen",
+        "failures"
+      ]
+    },
+    "TetherStatus": {
+      "enum": [
+        "waiting",
+        "receiving",
+        "offline"
+      ]
+    },
+    "TetherFailureState": {
+      "type": "object",
+      "properties": {
+        "filename": {
+          "type": "string"
+        },
+        "reason": {
+          "$ref": "#/$defs/TetherFailure"
+        }
+      },
+      "required": [
+        "filename",
+        "reason"
+      ]
+    },
+    "TetherFailure": {
+      "enum": [
+        "unreadable",
+        "flatField"
+      ]
+    },
+    "FrameLogState": {
+      "type": "object",
+      "properties": {
+        "rollID": {
+          "type": "string"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FrameLogRow"
+          }
+        },
+        "numbering": {
+          "$ref": "#/$defs/FrameNumbering"
+        },
+        "notice": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
+        "isWarning": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "rollID",
+        "rows",
+        "numbering",
+        "isWarning"
+      ]
+    },
+    "FrameLogRow": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "position": {
+          "type": "integer"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "position",
+        "filename",
+        "values"
+      ]
+    },
+    "RecordState": {
+      "type": "object",
+      "properties": {
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "exposureValue": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "values"
       ]
     },
     "LightboxState": {

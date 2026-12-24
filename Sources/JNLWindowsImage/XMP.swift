@@ -4,28 +4,9 @@ import JNLStudio
 /// Match ImagePipeline.xmpPacket. JPEG capture tags occupy their own APP1.
 enum XMP {
     static func packet(_ metadata: ExportMetadata, version: String?) -> Data {
-        func escaped(_ value: String) -> String {
-            String(value.unicodeScalars.filter { $0.value >= 32 || [9, 10, 13].contains($0.value) })
-                .replacingOccurrences(of: "&", with: "&amp;")
-                .replacingOccurrences(of: "<", with: "&lt;")
-                .replacingOccurrences(of: ">", with: "&gt;")
-                .replacingOccurrences(of: "\"", with: "&quot;")
-        }
-        let name = "JiGuang Negative Lab" + (version.map { " \($0)" } ?? "")
-        var attributes = "xmp:Rating=\"\(min(5, max(0, metadata.rating)))\" xmp:CreatorTool=\"\(escaped(name))\""
-        if let label = metadata.colorLabelName { attributes += " xmp:Label=\"\(label)\"" }
-        func text(_ key: String, _ value: String) -> String {
-            if value.isEmpty { return "" }
-            return "<dc:\(key)><rdf:Alt><rdf:li xml:lang=\"x-default\">\(escaped(value))</rdf:li></rdf:Alt></dc:\(key)>"
-        }
-        let keywords = metadata.keywords.map { "<rdf:li>\(escaped($0))</rdf:li>" }.joined()
-        return Data("""
+        Data("""
         <?xpacket begin="\u{feff}" id="W5M0MpCehiHzreSzNTczkc9d"?>
-        <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\
-        <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" \
-        xmlns:xmp="http://ns.adobe.com/xap/1.0/" \(attributes)>\
-        \(text("title", metadata.title))\(text("description", metadata.summary))\
-        <dc:subject><rdf:Bag>\(keywords)</rdf:Bag></dc:subject></rdf:Description></rdf:RDF></x:xmpmeta>
+        \(metadata.xmpPacket(version: version))
         <?xpacket end="w"?>
         """.utf8)
     }

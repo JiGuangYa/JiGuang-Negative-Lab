@@ -103,6 +103,8 @@ package protocol StudioImageEngine: StudioSourceReader, StudioPrinter {
         spacingFraction: Double,
         maxDimension: CGFloat
     ) async throws -> (samples: [RGBValue], flatFieldRevision: UUID?)
+    /// The untouched scan, small enough to keep while the densitometer is on.
+    func scanMap(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, longEdge: Int) async throws -> ScanMap
     func makeFlatFieldProfile(from url: URL) async throws -> FlatFieldProfile
     func analyzeFilmStrip(
         for asset: FilmAsset,

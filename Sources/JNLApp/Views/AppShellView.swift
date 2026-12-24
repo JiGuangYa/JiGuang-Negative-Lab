@@ -116,6 +116,57 @@ struct AppShellView: View {
                 .workspaceAlert(store, in: .sheet)
         }
         .sheet(isPresented: Binding(
+            get: { store.webAlbum != nil },
+            set: { if !$0 { store.endWebAlbum() } }
+        )) {
+            WebAlbumView()
+                .environment(store)
+                .environment(store.thumbnailCache)
+                .workspaceAlert(store, in: .sheet)
+        }
+        .sheet(isPresented: Binding(
+            get: { store.tetherDraft != nil },
+            set: { if !$0 { store.endTetherSetup() } }
+        )) {
+            TetherView()
+                .environment(store)
+                .workspaceAlert(store, in: .sheet)
+        }
+        .sheet(isPresented: Binding(
+            get: { store.level != nil },
+            set: { if !$0 { store.endLevel() } }
+        )) {
+            LevelView()
+                .environment(store)
+                .environment(store.thumbnailCache)
+                .workspaceAlert(store, in: .sheet)
+        }
+        .sheet(isPresented: Binding(
+            get: { store.frameLog != nil },
+            set: { if !$0 { store.endFrameLog() } }
+        )) {
+            FrameLogView()
+                .environment(store)
+                .environment(store.thumbnailCache)
+                .workspaceAlert(store, in: .sheet)
+        }
+        .sheet(isPresented: Binding(
+            get: { store.albumDraft != nil },
+            set: { if !$0 { store.albumDraft = nil } }
+        )) {
+            SmartAlbumView()
+                .environment(store)
+                .workspaceAlert(store, in: .sheet)
+        }
+        .sheet(isPresented: Binding(
+            get: { store.yearbook != nil },
+            set: { if !$0 { store.yearbook = nil } }
+        )) {
+            YearbookView()
+                .environment(store)
+                .workspaceAlert(store, in: .sheet)
+        }
+        .sheet(isPresented: Binding(
             get: { store.recipe != nil },
             set: { if !$0 { store.endRecipe() } }
         )) {
@@ -215,6 +266,10 @@ private struct DetailWorkspaceView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if let session = store.tether {
+                TetherBar(session: session)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
             FilmPreviewView()
             if store.showsConsistency {
                 ConsistencyView()
@@ -227,6 +282,7 @@ private struct DetailWorkspaceView: View {
         }
         .animation(.snappy(duration: 0.25), value: showsFilmstrip)
         .animation(.snappy(duration: 0.25), value: store.showsConsistency)
+        .animation(.snappy(duration: 0.25), value: store.tether != nil)
         .background(AppTheme.canvas)
     }
 }
@@ -367,6 +423,8 @@ struct LibraryKeyboardShortcuts: ViewModifier {
         if event.type == .keyUp { return store.routeShortcutRelease(key) }
         // The sidebar moves through its own rows while it has the focus.
         if key == "up" || key == "down", window.firstResponder is NSTableView { return false }
+        // Delete removes the chosen point of the curve, not the photo.
+        if store.isEditingCurve, ["up", "down", "left", "right", "delete", "escape"].contains(key) { return false }
         // With full keyboard access Space presses the focused control.
         if key == "space", NSApp.isFullKeyboardAccessEnabled { return false }
         return store.routeShortcut(key, modifiers: flags == .shift ? .shift : [], repeating: event.isARepeat,
@@ -402,7 +460,9 @@ extension View {
     /// Route file errors to the active presenter so they are immediately actionable.
     func workspaceAlert(_ store: LibraryStore, in host: AlertHost) -> some View {
         var active: AlertHost {
-            if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.recipe != nil { return .sheet }
+            if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.recipe != nil || store.frameLog != nil
+                || store.albumDraft != nil || store.yearbook != nil || store.webAlbum != nil || store.level != nil
+                || store.tetherDraft != nil { return .sheet }
             return store.lightbox == nil ? .window : .lightbox
         }
         return alert(

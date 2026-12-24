@@ -13,6 +13,8 @@ struct ExportSetupView: View {
             Divider()
 
             Form {
+                ExportPlanSection()
+
                 Section("输出文件") {
                     LabeledContent("快速配方") {
                         HStack(spacing: 8) {
@@ -77,6 +79,10 @@ struct ExportSetupView: View {
                         }
                     }
 
+                    // jnl-feature: export.sharpening
+                    // jnl-feature: export.sharpening.strength
+                    ExportSharpeningPickers(sharpening: $store.exportRecipe.sharpening)
+
                     TextField("文件名后缀", text: $store.exportRecipe.filenameSuffix)
                         .accessibilityHint("添加在原文件名和扩展名之间")
 
@@ -136,8 +142,11 @@ struct ExportSetupView: View {
 
                 Section {
                     LabeledContent("将加入队列") {
-                        Text("\(store.exportDraftAssetCount) 张 · \(store.exportRecipe.summary)")
+                        let outputs = 1 + store.exportPlans.active.count
+                        Text(outputs == 1 ? "\(store.exportDraftAssetCount) 张 · \(store.exportRecipe.summary)"
+                            : "\(store.exportDraftAssetCount) 张 × \(outputs) 种规格 = \(store.exportDraftFileCount) 个文件")
                             .foregroundStyle(.secondary)
+                            .monospacedDigit()
                     }
                 }
             }
@@ -183,6 +192,99 @@ struct ExportSetupView: View {
         }
         .padding(18)
     }
+}
+
+/// Where the file will be looked at, and how much sharpening it gets for that.
+struct ExportSharpeningPickers: View {
+    @Binding var sharpening: ExportSharpening?
+
+    var body: some View {
+        Picker(selection: Binding(
+            get: { sharpening?.target },
+            set: { target in
+                sharpening = target.map { ExportSharpening(target: $0, strength: sharpening?.strength ?? .standard) }
+            }
+        )) {
+            Text(L10n.catalogueTitle("windows.sharpen.off", fallback: "关闭")).tag(SharpeningTarget?.none)
+            ForEach(StudioOptions.sharpeningTargets) { target in
+                Text(L10n.catalogueTitle("windows.sharpen." + target.rawValue, fallback: target.title))
+                    .tag(SharpeningTarget?.some(target))
+            }
+        } label: {
+            Text(L10n.catalogueTitle("windows.export.sharpening", fallback: "输出锐化"))
+            Text(L10n.catalogueTitle("windows.sharpen.hint", fallback: "缩小后找回边缘清晰度，不放大颗粒"))
+        }
+        if let current = sharpening {
+            Picker(L10n.catalogueTitle("windows.export.sharpening.strength", fallback: "锐化强度"), selection: Binding(
+                get: { current.strength },
+                set: { sharpening?.strength = $0 }
+            )) {
+                ForEach(StudioOptions.sharpeningStrengths) { strength in
+                    Text(L10n.catalogueTitle("windows.sharpen." + strength.rawValue, fallback: strength.title)).tag(strength)
+                }
+            }
+            .pickerStyle(.segmented)
+        }
+    }
+}
+
+/// Saved settings that are written along with the ones below.
+private struct ExportPlanSection: View {
+    @Environment(LibraryStore.self) private var store
+
+    var body: some View {
+        @Bindable var store = store
+        Section {
+            // jnl-feature: export.plans
+            ForEach(store.exportPlans.plans) { plan in
+                HStack(spacing: 10) {
+                    // jnl-feature: export.plan.select
+                    Toggle(isOn: Binding(
+                        get: { store.exportPlans.selected.contains(plan.id) },
+                        set: { store.selectExportPlan(plan.id, $0) }
+                    )) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(plan.name).lineLimit(1)
+                            Text(plan.recipe.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                    .toggleStyle(.checkbox)
+                    Spacer(minLength: 8)
+                    // jnl-feature: export.plan.menu
+                    Menu {
+                        // jnl-feature: export.plan.apply
+                        Button(text("windows.export.plan.apply", "载入到下方设置")) { store.exportRecipe = plan.recipe }
+                        // jnl-feature: export.plan.update
+                        Button(text("windows.export.plan.update", "用下方设置更新")) { store.updateExportPlan(plan.id, store.exportRecipe) }
+                        Divider()
+                        // jnl-feature: export.plan.rename
+                        Button(text("windows.export.plan.rename", "重命名…")) { store.renameExportPlanWithPrompt(plan.id) }
+                        // jnl-feature: export.plan.delete
+                        Button(text("windows.export.plan.delete", "删除…"), role: .destructive) { store.deleteExportPlanWithConfirmation(plan.id) }
+                    } label: {
+                        Label(text("windows.export.plan.menu", "方案选项"), systemImage: "ellipsis")
+                    }
+                    .labelStyle(.iconOnly)
+                    .menuIndicator(.hidden)
+                    .buttonStyle(.borderless)
+                    .fixedSize()
+                }
+            }
+            if !store.exportPlans.active.isEmpty {
+                // jnl-feature: export.plan.subfolders
+                Toggle(text("windows.export.plan.subfolders", "每个方案存入同名子文件夹"), isOn: $store.exportPlans.usesSubfolders)
+            }
+            // jnl-feature: export.plan.save
+            Button(text("windows.export.plan.save", "把下方设置存为方案…"), systemImage: "plus") {
+                store.saveExportPlanWithPrompt(store.exportRecipe)
+            }
+            .buttonStyle(.borderless)
+        } header: {
+            Text(text("windows.export.plans", "同时按方案导出"))
+        }
+    }
+
+    private func text(_ key: String, _ fallback: String) -> String { L10n.catalogueTitle(key, fallback: fallback) }
 }
 
 /// A gallery margin with a caption, next to a live preview of the sheet.

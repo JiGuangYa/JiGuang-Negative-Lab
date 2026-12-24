@@ -1,0 +1,198 @@
+/* The panel under the histogram. */
+.panel {
+  margin: 0 12px 10px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--card);
+  border: 1px solid var(--hair);
+  font: var(--caption);
+}
+.zones {
+  display: grid;
+  grid-template-columns: repeat(11, 1fr);
+  gap: 2px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--hair);
+}
+.zones button {
+  display: grid;
+  grid-template: 26px 18px auto / 1fr;
+  place-content: stretch;
+  place-items: stretch;
+  gap: 3px;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.zones i {
+  align-self: end;
+  border-radius: 2px 2px 0 0;
+  background: var(--dim);
+}
+.zones b {
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+.zones span {
+  font-size: 10px;
+  line-height: 13px;
+  text-align: center;
+  color: var(--dim);
+}
+.zones [data-pointed] span {
+  color: var(--accent);
+  font-weight: 700;
+}
+.zones [aria-pressed='true'] i {
+  background: #34d36e;
+}
+.zones [aria-pressed='true'] b {
+  box-shadow: 0 0 0 2px #34d36e;
+}
+.zones button:hover b {
+  filter: brightness(1.08);
+}
+.panel table {
+  width: 100%;
+  margin: 6px 0 4px;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.panel th {
+  font-weight: 400;
+  color: var(--dim);
+  text-align: right;
+}
+.panel td {
+  padding: 2px 0;
+  text-align: right;
+}
+.panel td:nth-child(3) {
+  color: var(--dim);
+}
+.panel td:first-child {
+  width: 20px;
+  text-align: left;
+  color: var(--dim);
+  line-height: 0;
+}
+.panel em {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--ink);
+  font: 700 10px/16px var(--family, inherit);
+}
+.panel td[data-channel='red'] {
+  color: color-mix(in srgb, #ff4d5e 55%, var(--text));
+}
+.panel td[data-channel='green'] {
+  color: color-mix(in srgb, #1fae5b 55%, var(--text));
+}
+.panel td[data-channel='blue'] {
+  color: color-mix(in srgb, #4b8bff 55%, var(--text));
+}
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+.foot > span {
+  flex: 1;
+  display: grid;
+  color: var(--dim);
+}
+.foot strong {
+  font-weight: 400;
+  color: var(--text);
+}
+
+/* Over the photo. */
+.layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: #fff;
+  font: 500 12px/18px 'Segoe UI Variable Small', 'Segoe UI', sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.layer .spot {
+  position: absolute;
+  left: -14px;
+  top: -14px;
+  width: 28px;
+  height: 28px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 1.25px, transparent 1.75px);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+.layer .spot:active {
+  cursor: grabbing;
+}
+.spot::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  border: 1.5px solid #fff;
+  box-shadow:
+    0 0 0 1px #000b,
+    inset 0 0 0 1px #000b;
+}
+.spot span,
+.readout span {
+  position: absolute;
+  padding: 0 7px;
+  border-radius: 9px;
+  background: #000000a8;
+  color: #fff;
+  white-space: nowrap;
+}
+.spot span {
+  left: 26px;
+  top: 5px;
+}
+.spot[data-left] span {
+  left: auto;
+  right: 26px;
+}
+.readout {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.readout span {
+  left: 16px;
+  top: 14px;
+  padding: 2px 9px;
+  border-radius: 11px;
+}
+.readout[data-left] span {
+  left: auto;
+  right: 16px;
+}
+.readout[data-above] span {
+  top: auto;
+  bottom: 14px;
+}
+@media (forced-colors: active) {
+  .spot span,
+  .readout span {
+    background: Canvas;
+    color: CanvasText;
+  }
+}

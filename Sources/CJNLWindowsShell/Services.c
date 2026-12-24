@@ -111,6 +111,16 @@ int32_t jnl_external(LPCWSTR url) {
     return (INT_PTR)ShellExecuteW(shell.hwnd, L"open", url, NULL, NULL, SW_SHOWNORMAL) > 32 ? S_OK : E_FAIL;
 }
 
+// Clipboard history, a remote desktop or another program often holds it open
+// for a moment, most of all right after it changed.
+static BOOL open_clipboard(void) {
+    for (int attempt = 0; !OpenClipboard(shell.hwnd); attempt++) {
+        if (attempt == 20) return FALSE;
+        Sleep(25);
+    }
+    return TRUE;
+}
+
 int32_t jnl_clipboard_write(LPCWSTR text) {
     size_t bytes = (wcslen(text) + 1) * sizeof(WCHAR);
     HGLOBAL data = GlobalAlloc(GMEM_MOVEABLE, bytes);
@@ -120,7 +130,7 @@ int32_t jnl_clipboard_write(LPCWSTR text) {
     if (start) {
         memcpy(start, text, bytes);
         GlobalUnlock(data);
-        if (OpenClipboard(shell.hwnd)) {
+        if (open_clipboard()) {
             if (EmptyClipboard() && SetClipboardData(CF_UNICODETEXT, data)) hr = S_OK;
             CloseClipboard();
         }
@@ -130,7 +140,7 @@ int32_t jnl_clipboard_write(LPCWSTR text) {
 }
 
 int32_t jnl_clipboard_read(WCHAR **text) {
-    if (!OpenClipboard(shell.hwnd)) return last_error();
+    if (!open_clipboard()) return last_error();
     HANDLE data = GetClipboardData(CF_UNICODETEXT);
     LPCWSTR value = data ? GlobalLock(data) : NULL;
     if (value) {

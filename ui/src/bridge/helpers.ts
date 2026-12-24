@@ -1,4 +1,10 @@
-import type { FilmStripFrame, NormalizedPoint, HealSpot, FilmAsset, FilmRoll, StudioState } from './generated/studio'
+import { albumFields } from './generated/spec'
+import type {
+  FilmStripFrame, NormalizedPoint, HealSpot, FilmAsset, FilmRoll, SmartAlbumField, SmartAlbumRule, StudioState,
+} from './generated/studio'
+export const albumField = (id: SmartAlbumField) => albumFields.find((f) => f.id === id)!
+export const needsValue = (r: Pick<SmartAlbumRule, 'field' | 'comparison'>) =>
+  r.field !== 'favorite' && r.comparison !== 'isEmpty' && r.comparison !== 'isFilled'
 export function equalFrames(
   count: number,
   vertical = false,
@@ -50,12 +56,17 @@ export function prefix(text: string, limit: number) {
   }
   return text
 }
-function component(text: string) {
+export function component(text: string) {
   const safe = text
     .replace(/[\\/:*?"<>|\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ')
     .replace(/ +/g, ' ')
     .replace(/^[. ]+|[. ]+$/g, '')
   return prefix(safe, 120)
+}
+/** Where a photo sits on its roll. Its versions share the number. */
+export function frameNumber(a: FilmAsset, r: FilmRoll) {
+  const families = new Set(r.assets.filter((x) => !x.trashedAt).map((x) => x.copyOf ?? x.id))
+  return [...families].indexOf(a.copyOf ?? a.id) + 1
 }
 export function filename(
   a: FilmAsset,
@@ -70,6 +81,8 @@ export function filename(
     stock: r.filmStock,
     camera: r.filmCamera ?? '',
     iso: r.ratedISO == null ? '' : 'ISO' + r.ratedISO,
+    frame: a.record?.number ?? String(frameNumber(a, r)),
+    shot: a.record?.exposedAt?.slice(0, 10).replaceAll('-', '') ?? '',
     seq: String(seq).padStart(3, '0'),
     rating: String(a.rating),
     date:
@@ -86,4 +99,17 @@ export function filename(
     template.replace(/\{([^}]*)\}/g, (token, k) => (Object.hasOwn(fields, k) ? component(fields[k]) : token)),
   )
   return (stem || component(fields.name) || 'JNL') + suffix + '.' + (recipe.format === 'jpeg' ? 'jpg' : 'tif')
+}
+/** Size of the largest upright picture of the same shape within one that was
+ * turned, as `StraightenGeometry.cropScale` has it. */
+export function cropScale(aspect: number, degrees: number) {
+  const angle = (degrees * Math.PI) / 180,
+    cos = Math.abs(Math.cos(angle)),
+    sin = Math.abs(Math.sin(angle))
+  return Math.min(1, 1 / (cos + sin / aspect), 1 / (aspect * sin + cos))
+}
+/** A turn as it is read out. */
+export const degrees = (value: number) => {
+  const tenths = Math.round(Math.abs(value) * 10)
+  return (tenths ? (value < 0 ? '−' : '+') : '') + (tenths / 10).toFixed(1) + '°'
 }

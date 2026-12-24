@@ -123,6 +123,15 @@ package final class LibraryStore {
     package var selectedSection: LibrarySection = .roll {
         didSet { if oldValue != selectedSection { invalidateVisibleAssets() } }
     }
+    package var smartAlbums: [SmartAlbum] = [] {
+        didSet { invalidateVisibleAssets() }
+    }
+    package var selectedAlbumID: UUID? {
+        didSet { if oldValue != selectedAlbumID { invalidateVisibleAssets() } }
+    }
+    package var albumDraft: SmartAlbumDraft?
+    /// Counted when it is opened. Nothing changes behind the panel.
+    package var yearbook: Yearbook?
     package var searchText = "" {
         didSet {
             guard oldValue != searchText else { return }
@@ -165,6 +174,7 @@ package final class LibraryStore {
             if previewImage !== oldValue {
                 previewFingerprint = nil
                 clearDetailPreview()
+                refreshDensitometer()
             }
             if previewImage == nil {
                 detailPixelSize = CGSize()
@@ -201,6 +211,11 @@ package final class LibraryStore {
     package var metadata = ImageMetadata()
     package var filmBase = FilmBaseColor.fallback
     package var filmAnalysis: FilmAnalysis?
+    /// For the inspector: the last analysis of the photo while it is measured
+    /// again, so the controls below do not jump away from the pointer.
+    package var shownFilmAnalysis: FilmAnalysis? {
+        filmAnalysis ?? selectedAsset.flatMap { $0.isConverted ? $0.filmAnalysis : nil }
+    }
     // Original comparison replaces the image but keeps the development analysis.
     private var previewAnalysisIsTemporary = false
     private var renderedAperture: NormalizedRect?
@@ -267,8 +282,12 @@ package final class LibraryStore {
         didSet {
             noticeTime = .now
             noticeAssetID = selectedAssetID
+            if statusNotice != renderNotice, !statusNotice.isTransient { answerCount += 1 }
         }
     }
+    /// Grows with every answer to an action, also when it says the same as the
+    /// one before. A host whose notices go away shows it again.
+    package private(set) var answerCount = 0
     @ObservationIgnored private var noticeTime = ContinuousClock.now
     @ObservationIgnored private var noticeAssetID: UUID?
     /// What the last finished render said by itself.
@@ -286,6 +305,14 @@ package final class LibraryStore {
     /// Red and blue warnings over the parts of the preview at white or black.
     package var showsClippingOverlay = false
     package var isShowingOriginal = false
+    /// See `LibraryStore+Densitometer.swift`. Never saved.
+    package var showsDensitometer = false
+    package var densitometer = DensitometerSession()
+    var densitometerMarks: [UUID: [DensitometerMark]] = [:]
+    var densitometerPicture: DensitometerPicture?
+    var densitometerScan: DensitometerScan?
+    @ObservationIgnored var densitometerTask: Task<Void, Never>?
+    @ObservationIgnored var densitometerScanTask: Task<Void, Never>?
     /// See `LibraryStore+Comparison.swift`. Never saved.
     package var comparison: PreviewComparison?
     package var activeColorGradeRange: TonalRange = .midtones
@@ -309,6 +336,13 @@ package final class LibraryStore {
             }
         }
     }
+    /// See `LibraryStore+ExportPlans.swift`.
+    package var exportPlans: ExportPlans {
+        didSet {
+            guard oldValue != exportPlans else { return }
+            platform.defaults.set(try? JSONEncoder().encode(exportPlans), forKey: Self.exportPlansDefaultsKey)
+        }
+    }
     package var exportDestinationFolder: URL? {
         didSet {
             // QA/diagnostic overrides must never leak into saved preferences.
@@ -330,6 +364,34 @@ package final class LibraryStore {
     @ObservationIgnored var contactPreviewTask: Task<Void, Never>?
     @ObservationIgnored var contactPreviewKey: Set<String>?
     @ObservationIgnored var contactSheetTask: Task<Void, Never>?
+    /// See `LibraryStore+WebAlbum.swift`.
+    package internal(set) var webAlbum: WebAlbumSession?
+    package var webAlbumRecipe: WebAlbumRecipe {
+        didSet {
+            guard oldValue != webAlbumRecipe else { return }
+            platform.defaults.set(try? JSONEncoder().encode(webAlbumRecipe), forKey: Self.webAlbumDefaultsKey)
+        }
+    }
+    @ObservationIgnored var webAlbumTask: Task<Void, Never>?
+    /// See `LibraryStore+Level.swift`.
+    package internal(set) var level: LevelSession?
+    /// Width / height of the scans that were looked at.
+    @ObservationIgnored var levelAspects: [UUID: Double] = [:]
+    @ObservationIgnored var levelTask: Task<Void, Never>?
+    /// See `LibraryStore+Tethering.swift`.
+    package var tetherDraft: TetherDraft?
+    package internal(set) var tether: TetherSession?
+    package var tetherSettings: TetherSettings {
+        didSet {
+            guard oldValue != tetherSettings else { return }
+            platform.defaults.set(try? JSONEncoder().encode(tetherSettings), forKey: Self.tetherDefaultsKey)
+        }
+    }
+    @ObservationIgnored var tetherWatch = FolderWatch()
+    @ObservationIgnored var tetherTask: Task<Void, Never>?
+    /// When photos came in that no undo step knows about.
+    @ObservationIgnored var tetherArrivals: [UUID: Date] = [:]
+    @ObservationIgnored var tetherInterval = Duration.seconds(1)
     /// See `LibraryStore+Recipes.swift`.
     package internal(set) var recipe: RecipeSession?
     @ObservationIgnored var recipePicture: ContactPicture?
@@ -344,6 +406,8 @@ package final class LibraryStore {
     @ObservationIgnored var slideshowTask: Task<Void, Never>?
     /// See `LibraryStore+Consistency.swift`.
     package internal(set) var showsConsistency = false
+    /// See `LibraryStore+FrameLog.swift`.
+    package internal(set) var frameLog: FrameLogSession?
     package internal(set) var consistency: ConsistencySession?
     @ObservationIgnored var consistencyMeasurements: [UUID: ConsistencyMeasurement] = [:]
     @ObservationIgnored var consistencyTask: Task<Void, Never>?
@@ -503,6 +567,8 @@ package final class LibraryStore {
     /// launch explains the changed renders once.
     @ObservationIgnored var didUpgradeFlatFieldRows = false
     @ObservationIgnored var activeDragID: UUID?
+    /// The curve editor has the keyboard: arrows and Delete are for its points.
+    @ObservationIgnored package var isEditingCurve = false
     @ObservationIgnored var lastUndoCoalescingKey: String?
     @ObservationIgnored var lastUndoRegistration = Date.distantPast
 
@@ -539,7 +605,10 @@ package final class LibraryStore {
         healBrushRadius = Self.storedHealBrushRadius(platform.defaults)
         dustDetectionSensitivity = Self.storedDustSensitivity(platform.defaults)
         contactSheetRecipe = Self.storedContactSheetRecipe(platform.defaults)
+        webAlbumRecipe = Self.storedWebAlbumRecipe(platform.defaults)
+        exportPlans = Self.storedExportPlans(platform.defaults)
         lightboxSettings = Self.storedLightboxSettings(platform.defaults)
+        tetherSettings = Self.storedTetherSettings(platform.defaults)
         libraryWriter = LibraryWriter(url: storage.library)
         let defaults = platform.defaults
         if let raw = defaults.string(forKey: Self.sortOrderDefaultsKey),
@@ -675,11 +744,13 @@ package final class LibraryStore {
     }
 
     /// Work a restart would cut short: a batch conversion, queued or running
-    /// exports, or edits a write-protected library would ask about on quit.
+    /// exports, photos coming in from the camera, or edits a write-protected library would ask about on quit.
     package var blocksUpdateRestart: Bool {
         isBatchRunning
             || pendingExportCount > 0
             || contactSheet?.isPrinting == true
+            || webAlbum?.isWriting == true
+            || tether != nil
             || (isLibraryWriteProtected && hasUnsavedReadOnlyChanges)
     }
 
@@ -718,6 +789,8 @@ package final class LibraryStore {
             activeAssets.filter(\.isEdited)
         case .trash:
             allAssets.filter { $0.trashedAt != nil }
+        case .smartAlbum:
+            selectedAlbum.map(photos) ?? []
         }
     }
 
@@ -735,6 +808,8 @@ package final class LibraryStore {
             })
             assets = assets.filter { asset in
                 asset.filename.localizedCaseInsensitiveContains(query)
+                    || [asset.record?.lens, asset.record?.place, asset.record?.note, asset.record?.exposedAt]
+                        .contains { $0?.localizedCaseInsensitiveContains(query) == true }
                     || location(of: asset.id).map { matchingRollIndices.contains($0.roll) } == true
             }
         }
@@ -774,6 +849,8 @@ package final class LibraryStore {
             return assets.sorted {
                 rank($0) == rank($1) ? filenameSortsBefore($0, $1) : rank($0) < rank($1)
             }
+        case .frameNumber:
+            return sortedByFrameNumber(assets)
         }
     }
 
@@ -784,6 +861,7 @@ package final class LibraryStore {
     package var trashCount: Int { libraryCounts.trash }
     package var missingOriginalCount: Int { libraryCounts.missing }
     package var unconvertedCount: Int { libraryCounts.unconverted }
+    package func photoCount(ofAlbum id: UUID) -> Int { libraryCounts.albums[id] ?? 0 }
 
     /// Sidebar badges, computed in one pass and cached with the visible list.
     private var libraryCounts: LibraryCounts {
@@ -805,6 +883,12 @@ package final class LibraryStore {
                 if isSourceMissing(asset) { counts.missing += 1 }
             }
         }
+        for album in smartAlbums {
+            counts.albums[album.id] = rolls.reduce(0) { total, roll in
+                let matches = album.matcher(in: roll, isMissing: isSourceMissing)
+                return total + roll.assets.count { $0.trashedAt == nil && matches($0) }
+            }
+        }
         cachedCounts = counts
         return counts
     }
@@ -815,6 +899,7 @@ package final class LibraryStore {
 
     package var collectionTitle: String {
         if rolls.isEmpty, selectedSection == .roll { return "图库" }
+        if let selectedAlbum { return selectedAlbum.name }
         return selectedSection == .roll ? (selectedRoll?.name ?? "未选择胶卷") : selectedSection.title
     }
 
@@ -826,7 +911,7 @@ package final class LibraryStore {
         allAssets.filter { $0.trashedAt == nil }
     }
 
-    package func selectRoll(_ id: UUID) async {
+    package func selectRoll(_ id: UUID, showing photo: UUID? = nil) async {
         guard rolls.contains(where: { $0.id == id }) else { return }
         invalidateWhiteBalanceSampling()
         selectedRollID = id
@@ -837,7 +922,8 @@ package final class LibraryStore {
         // The first photo the grid shows. The roll's own first photo may be
         // hidden by the attribute filter or sorted elsewhere; selecting it
         // previewed, and let Delete trash, a photo that is not in the grid.
-        let firstID = filteredAssets.first?.id
+        let visible = filteredAssets
+        let firstID = (visible.first { $0.id == photo } ?? visible.first)?.id
         selectedAssetID = firstID
         selectedAssetIDs = Set(firstID.map { [$0] } ?? [])
         selectionAnchorID = firstID
@@ -2405,7 +2491,7 @@ package final class LibraryStore {
         visibleAssetsRevision &+= 1
     }
 
-    private func filenameSortsBefore(_ left: FilmAsset, _ right: FilmAsset) -> Bool {
+    func filenameSortsBefore(_ left: FilmAsset, _ right: FilmAsset) -> Bool {
         // A virtual copy sorts as the photo it belongs to, right behind it.
         let leftMaster = left.copyOf.flatMap { asset(withID: $0) } ?? left
         let rightMaster = right.copyOf.flatMap { asset(withID: $0) } ?? right
@@ -2537,7 +2623,8 @@ package final class LibraryStore {
             includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey],
             options: [.skipsHiddenFiles, .skipsPackageDescendants]
         ) else { return [] }
-        return enumerator.compactMap { $0 as? URL }
+        // Windows does not hide the "._DSC0001.NEF" a Mac leaves on a drive.
+        return enumerator.compactMap { $0 as? URL }.filter { !$0.lastPathComponent.hasPrefix(".") }
     }
 
     package func isSupported(_ url: URL) -> Bool {
@@ -2553,6 +2640,7 @@ private struct LibraryCounts {
     var trash = 0
     var missing = 0
     var unconverted = 0
+    var albums: [UUID: Int] = [:]
 }
 
 package struct AssetLocation: Hashable {

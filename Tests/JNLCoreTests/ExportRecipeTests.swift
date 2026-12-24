@@ -86,7 +86,7 @@ struct ExportRecipeTests {
 
     @Test("Roll archive filename tokens are optional and filename-safe")
     func rollArchiveTokens() {
-        #expect(ExportFilenameTemplate.tokens.map(\.key) == ["name", "roll", "stock", "seq", "date", "rating", "camera", "iso"])
+        #expect(ExportFilenameTemplate.tokens.map(\.key) == ["name", "roll", "stock", "seq", "date", "rating", "camera", "iso", "frame", "shot"])
         let values = ["camera": #"Leica / M6:"TTL"*?"#, "iso": "ISO400", "name": "DSC_42"]
         #expect(ExportFilenameTemplate.render("{camera}-{iso}_{name}", values: values) == "Leica M6 TTL-ISO400_DSC_42")
         let empty = ["camera": "", "iso": "", "name": "DSC_42"]
@@ -103,12 +103,15 @@ struct ExportRecipeTests {
         let legacy = Data(#"{"format":"tiff","bitDepth":16,"colorSpace":"displayP3","jpegQuality":1,"filenameSuffix":"-JNL"}"#.utf8)
         let decoded = try JSONDecoder().decode(ExportRecipe.self, from: legacy)
         #expect(decoded.embedsMetadata == nil && decoded.resolvedEmbedsMetadata)
-        #expect(decoded.filenameTemplate == nil)
+        #expect(decoded.filenameTemplate == nil && decoded.sharpening == nil)
 
         // Quick presets change the encoding but keep naming and privacy choices.
         let custom = ExportRecipe(maxLongEdge: 2048, embedsMetadata: false, filenameTemplate: "{roll}-{seq}")
         let archival = custom.adoptingEncoding(of: .archivalTIFF)
         #expect(archival.format == .tiff && archival.bitDepth == .sixteen && archival.maxLongEdge == nil)
         #expect(archival.filenameTemplate == "{roll}-{seq}" && !archival.resolvedEmbedsMetadata)
+        let sharp = ExportRecipe(sharpening: .init(target: .glossy, strength: .low))
+        #expect(sharp.adoptingEncoding(of: .archivalTIFF).sharpening == sharp.sharpening)
+        #expect(try JSONDecoder().decode(ExportRecipe.self, from: JSONEncoder().encode(sharp)) == sharp)
     }
 }

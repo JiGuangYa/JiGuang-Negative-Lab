@@ -7,6 +7,9 @@ package let bridgeVersion = 1
 enum Method: String, Codable {
     case hello = "studio.hello"
     case photoMenu = "studio.photoMenu"
+    /// One reading for the pointer. It is not part of the state, which would
+    /// have to be compared again for every step the pointer makes.
+    case measure = "studio.measure"
     case state = "studio.state"
     case command = "studio.command"
     case preview = "studio.preview"
@@ -233,9 +236,104 @@ struct ContactSheetState: Codable {
     let files: [String]
 }
 
+struct WebAlbumState: Codable {
+    /// The first photos, for the preview.
+    let photos: [UUID]
+    let count: Int
+    let leftOut: Int
+    let title: String
+    let details: String
+    let note: String
+    let written: Int?
+    let file: String?
+}
+
+struct LevelLineState: Codable {
+    let x1: Double
+    let y1: Double
+    let x2: Double
+    let y2: Double
+}
+
+struct LevelFrameState: Codable {
+    let id: UUID
+    let status: LevelStatus
+    /// From how the photo is now.
+    let turn: Double?
+    /// The turn the photo already has.
+    let current: Double
+    let reference: LevelReference?
+    let isIncluded: Bool
+    let lines: [LevelLineState]
+}
+
+struct AutoLevelState: Codable {
+    let title: String
+    let leftOut: Int
+    let reference: LevelReference
+    let frames: [LevelFrameState]
+}
+
+struct TetherDraftState: Codable {
+    let folder: String?
+    let problem: TetherProblem?
+    let existing: Int
+    let includesExisting: Bool
+    /// The roll that is open, if any.
+    let roll: String?
+    let usesRoll: Bool
+    let name: String
+    let canStart: Bool
+}
+
+struct TetherFailureState: Codable {
+    let filename: String
+    let reason: TetherFailure
+}
+
+struct TetherSessionState: Codable {
+    let folder: String
+    let roll: String
+    let status: TetherStatus
+    let received: Int
+    let unseen: Int
+    let failures: [TetherFailureState]
+}
+
+struct TetherState: Codable {
+    let settings: TetherSettings
+    let draft: TetherDraftState?
+    let session: TetherSessionState?
+}
+
 struct RecipeValue: Codable {
     let title: [StudioPhrase]
     let value: [StudioPhrase]
+}
+
+struct FrameLogState: Codable {
+    let rollID: UUID
+    let rows: [FrameLogRow]
+    let numbering: FrameNumbering
+    /// The answer to the last action.
+    let notice: [StudioPhrase]?
+    let isWarning: Bool
+}
+
+/// The notes of the selected photo, in the order of `FrameRecordField`.
+struct RecordState: Codable {
+    let values: [String]
+    let exposureValue: String?
+}
+
+struct AlbumDraftState: Codable {
+    let album: SmartAlbum
+    let isNew: Bool
+    /// Photos that fit the rules as they are now.
+    let count: Int
+    let canSave: Bool
+    /// What the library already knows, per text field.
+    let suggestions: [String: [String]]
 }
 
 struct ConsistencyState: Codable {
@@ -247,6 +345,27 @@ struct ConsistencyState: Codable {
     let pending: Int
     /// The frame of the previewed photo.
     let current: UUID?
+}
+
+struct DensitometerState: Codable {
+    /// False while a tool, or another picture, is on screen.
+    let isReady: Bool
+    /// The share of the picture in each zone; empty until it is measured.
+    let zones: [Double]
+    /// The zone tinted in the picture.
+    let zone: Int?
+    let spots: [DensitometerSpotState]
+    let range: DensitometerRange?
+    /// Where zero density comes from. Missing for a positive scan.
+    let base: DensityFilmBaseOrigin?
+}
+
+struct DensitometerSpotState: Codable {
+    let id: UUID
+    /// Relative to the picture on screen (top left).
+    let x: Double
+    let y: Double
+    let reading: DensityReading?
 }
 
 struct LightboxState: Codable {
@@ -308,6 +427,10 @@ struct StudioState: Codable {
     let selectedRollID: UUID?
     let selectedSection: LibrarySection
     let searchText: String
+    let selectedAlbumID: UUID?
+    let smartAlbums: [SmartAlbum]
+    let albumDraft: AlbumDraftState?
+    let yearbook: Yearbook?
     let libraryFilter: LibraryFilter
     let sortOrder: AssetSortOrder
     var filteredAssets: [UUID]
@@ -323,12 +446,20 @@ struct StudioState: Codable {
     let adjustmentClipboard: AdjustmentClipboard?
     let exportDraftIDs: [UUID]?
     let exportRecipe: ExportRecipe
+    let exportPlans: ExportPlans
     let exportDestinationFolder: String
     let exportJobs: [JobSummary]
     let contactSheet: ContactSheetState?
     let contactSheetRecipe: ContactSheetRecipe
+    let webAlbum: WebAlbumState?
+    let webAlbumRecipe: WebAlbumRecipe
     let recipe: RecipeState?
     let consistency: ConsistencyState?
+    let densitometer: DensitometerState?
+    let autoLevel: AutoLevelState?
+    let tether: TetherState?
+    let frameLog: FrameLogState?
+    let record: RecordState?
     let lightbox: LightboxState?
     let lightboxSettings: LightboxSettings
     let queuePaused: Bool
@@ -368,7 +499,7 @@ enum CommandName: String, Codable {
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
-    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox
+    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
     case explain
 }
 
@@ -386,6 +517,23 @@ struct PhotoTarget: Codable {
 
 struct PhotoMenu: Codable {
     let commands: [String]
+}
+
+struct Measurement: Codable {
+    let reading: DensityReading?
+}
+
+enum DensitometerAction: String, Codable {
+    case toggle, add, move, remove, clear, zone
+}
+
+struct DensitometerCommand: Codable {
+    let action: DensitometerAction
+    let id: UUID?
+    /// Relative to the picture on screen (top left).
+    let x: Double?
+    let y: Double?
+    let zone: Int?
 }
 
 struct PhotoCommand: Codable {
@@ -443,6 +591,54 @@ struct ContactSheetCommand: Codable {
     let recipe: ContactSheetRecipe?
 }
 
+enum ExportPlanAction: String, Codable {
+    case select, subfolders, save, update, rename, delete
+}
+
+struct ExportPlanCommand: Codable {
+    let action: ExportPlanAction
+    let id: UUID?
+    let recipe: ExportRecipe?
+    let value: Bool?
+}
+
+enum WebAlbumAction: String, Codable {
+    case open, write, cancel, reveal, close
+}
+
+struct WebAlbumCommand: Codable {
+    let action: WebAlbumAction
+    let rollID: UUID?
+    let recipe: WebAlbumRecipe?
+    let title: String?
+    let note: String?
+}
+
+enum AutoLevelAction: String, Codable {
+    case photo, open, reference, include, all, apply, close
+}
+
+struct AutoLevelCommand: Codable {
+    let action: AutoLevelAction
+    let rollID: UUID?
+    let id: UUID?
+    let reference: LevelReference?
+    let value: Bool?
+}
+
+enum TetherAction: String, Codable {
+    case open, choose, draft, settings, start, stop, newest, reveal, close
+}
+
+struct TetherCommand: Codable {
+    let action: TetherAction
+    let rollID: UUID?
+    let name: String?
+    let usesRoll: Bool?
+    let includesExisting: Bool?
+    let settings: TetherSettings?
+}
+
 enum RecipeAction: String, Codable {
     case share, open, edit, read, choose, copied, save, reveal, apply, preset, close
 }
@@ -454,6 +650,44 @@ struct RecipeCommand: Codable {
     let includesFilmStock: Bool?
     /// A pasted link, for `read`.
     let text: String?
+}
+
+enum FrameLogAction: String, Codable {
+    case open, close, set, fill, number, `import`, export
+}
+
+struct FrameLogCommand: Codable {
+    let action: FrameLogAction
+    let rollID: UUID?
+    /// One frame of the table. Without it, `set` writes to the selection.
+    let id: UUID?
+    let field: FrameRecordField?
+    let text: String?
+    let numbering: FrameNumbering?
+}
+
+enum AlbumAction: String, Codable {
+    case new, edit, change, save, cancel, delete
+}
+
+struct AlbumCommand: Codable {
+    let action: AlbumAction
+    let id: UUID?
+    let album: SmartAlbum?
+    /// The name in the language of the user interface if none was typed.
+    let name: String?
+}
+
+enum YearbookAction: String, Codable {
+    case open, close, album
+}
+
+struct YearbookCommand: Codable {
+    let action: YearbookAction
+    /// Opens this year; without it all years.
+    let year: Int?
+    let kind: YearbookKind?
+    let label: String?
 }
 
 enum ConsistencyAction: String, Codable {
@@ -500,6 +734,7 @@ struct BrowseValues: Codable {
     let sortOrder: AssetSortOrder?
     let selectedRollID: UUID?
     let selectedSection: LibrarySection?
+    let selectedAlbumID: UUID?
     let libraryFilter: LibraryFilter?
 }
 

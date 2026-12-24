@@ -8,6 +8,7 @@ import type {
   PixelRequest,
   RecipeState,
   FrameCrop,
+  FrameRecord,
   NormalizedRect as Rect,
 } from '../bridge/generated/studio'
 import { archiveLimits, contactGrid, snapshotLimits, defaults, frame, full, ratios, stocks } from '../bridge/generated/spec'
@@ -32,8 +33,14 @@ import type { Transport, Receive } from '../bridge/client'
 import { simulatedLayout } from './strip'
 import { dragged } from './crop'
 import { presetText, studioText, t } from '../i18n'
-import { filename, prefix, spot } from '../bridge/helpers'
+import { filename, component, degrees, frameNumber, prefix, spot } from '../bridge/helpers'
 import { consistency } from './consistency'
+import { densitometer, reading } from './densitometer'
+import { changeLevel, lookAtNext, openLevel } from './level'
+import { changeTether } from './tether'
+import { adapt, complete, draftState, newRule } from './albums'
+import { yearbook } from './yearbook'
+import { exposures, parse, recordState, rows, text } from './frameLog'
 
 type Snapshot = Pick<
   StudioState,
@@ -110,7 +117,7 @@ const one = (s: StudioState, selected: Set<string>) => {
   }))
 }
 export function mock(q: URLSearchParams): Transport {
-  let state: StudioState = browse(makeLibrary(q)),
+  let state: StudioState = { ...browse(makeLibrary(q)), record: recordState(undefined) },
     receive: Receive
   const rendering = new Set<string>()
   let contactPhotos: string[] = []
@@ -118,7 +125,9 @@ export function mock(q: URLSearchParams): Transport {
   let tour: string[] = [],
     chosen: string[] | undefined,
     slide = 0
-  let printing = 0
+  let printing = 0,
+    shooting = 0,
+    tethered: { roll?: string; photo?: string } = {}
   let opened: Recipe | undefined
   let cropBaseline: Pick<FilmAdjustments, 'crop' | 'straightenDegrees'> | undefined,
     cropDrag: { group: string; crop?: FrameCrop; degrees: number } | undefined
@@ -141,10 +150,16 @@ export function mock(q: URLSearchParams): Transport {
       })
     }
     state = { ...(refresh ? browse(next) : next), revision: state.revision + 1, renderRevisions }
+    const owner = state.rolls.find((r) => r.assets.some((a) => a.id === state.selectedAssetID))
+    state.record = owner && recordState(owner.assets.find((a) => a.id === state.selectedAssetID)!.record, owner.ratedISO)
     if (state.consistency) {
       const roll = state.rolls.find((r) => r.assets.some((x) => x.id === state.selectedAssetID))
         ?? state.rolls.find((r) => r.id === state.consistency!.rollID)
       state.consistency = roll && consistency(roll, state.selectedAssetID, state.consistency.pending)
+    }
+    if (state.densitometer) {
+      const moved = previous.selectedAssetID !== state.selectedAssetID
+      state.densitometer = densitometer(moved ? { ...state, densitometer: { ...state.densitometer, spots: [] } } : state)
     }
     if (state.lightbox) {
       const selected = state.selectedAssetID,
@@ -394,6 +409,212 @@ export function mock(q: URLSearchParams): Transport {
         }
         return
       }
+      case 'autoLevel': {
+        if (c.action === 'photo' && s.selectedAssetIDs.length < 2) {
+          const now = a?.adjustments.straightenDegrees ?? 0
+          if (Math.abs(now - 1.4) < 0.1) notice(t('studio.levelAlready'))
+          else {
+            edit(() => ({ straightenDegrees: 1.4 }), current)
+            notice(t('studio.levelByPicture', degrees(1.4 - now)))
+          }
+          break
+        }
+        clearInterval(printing)
+        if (c.action === 'apply' && s.autoLevel) {
+          const turns = new Map(s.autoLevel.frames.flatMap((f) => (f.isIncluded ? [[f.id, f.current + f.turn!]] : [])))
+          s.autoLevel = undefined
+          for (const [id, straightenDegrees] of turns) edit(() => ({ straightenDegrees }), new Set([id]))
+          notice(t('studio.levelled', turns.size))
+          break
+        }
+        if (c.action === 'photo' || c.action === 'open') {
+          const roll = s.rolls.find((r) => (c.rollID ? r.id === c.rollID : r.assets.some((x) => x.id === s.selectedAssetID)))
+          const photos = c.action === 'photo'
+            ? s.rolls.flatMap((r) => r.assets).filter((x) => s.selectedAssetIDs.includes(x.id))
+            : roll?.assets.filter((x) => !x.trashedAt) ?? []
+          if (!photos.length) return
+          patch({ autoLevel: openLevel(photos, roll?.name ?? '') })
+        } else patch({ autoLevel: s.autoLevel && changeLevel(s.autoLevel, c) })
+        if (state.autoLevel?.frames.some((f) => f.status === 'waiting'))
+          printing = window.setInterval(() => {
+            const next = state.autoLevel && lookAtNext(state.autoLevel)
+            if (next) patch({ autoLevel: next })
+            else clearInterval(printing)
+          }, 30)
+        return
+      }
+      case 'tether': {
+        const open = s.rolls.find((r) => r.id === (c.rollID ?? s.selectedRollID))
+        if (c.action === 'start') {
+          tethered = { roll: s.tether?.draft?.usesRoll ? open?.id : undefined }
+          // One of the files that were already there is broken.
+          const failures = s.tether?.draft?.includesExisting ? [{ filename: 'DSCF0099.RAF', reason: 'unreadable' as const }] : []
+          clearInterval(shooting)
+          let shots = 0
+          shooting = window.setInterval(() => {
+            const session = state.tether?.session
+            if (!session || ++shots > 3) return clearInterval(shooting)
+            const shot = makeRoll(session.roll, 0, 1, [session.folder + '\\DSCF012' + shots + '.RAF']),
+              photo = { ...shot.assets[0], isConverted: state.tether!.settings.converts },
+              follows = state.tether!.settings.followsNewest
+            const known = state.rolls.some((r) => r.id === tethered.roll)
+            const next = {
+              ...state,
+              rolls: known
+                ? state.rolls.map((r) => (r.id === tethered.roll ? { ...r, assets: [...r.assets, photo] } : r))
+                : [...state.rolls, { ...shot, assets: [photo] }],
+              metadata: { ...state.metadata, ...metadata([photo]) },
+              density: { ...state.density, ...density([photo]) },
+              tether: { ...state.tether!, session: { ...session, failures, received: shots, unseen: follows ? 0 : session.unseen + 1 } },
+            }
+            tethered = { roll: known ? tethered.roll : shot.id, photo: photo.id }
+            if (follows) Object.assign(next, { selectedRollID: tethered.roll, selectedSection: 'roll', selectedAssetID: photo.id, selectedAssetIDs: [photo.id] })
+            publish(browse(next), true)
+            notice(t('studio.tetherReceived', photo.filename))
+          }, 600)
+        }
+        if (c.action === 'stop') notice(t('studio.tetherDone', s.tether?.session?.received ?? 0))
+        if (c.action === 'newest' && tethered.photo) {
+          s.selectedRollID = tethered.roll
+          s.selectedSection = 'roll'
+          Object.assign(s, browse(s))
+          choose([tethered.photo])
+        }
+        return publish({ ...s, tether: changeTether(s.tether, c, open?.name) })
+      }
+      case 'webAlbum': {
+        if (c.recipe) patch({ webAlbumRecipe: c.recipe })
+        const session = s.webAlbum
+        if (c.action === 'open') {
+          const roll = s.rolls.find((r) => r.id === c.rollID)
+          const ids = roll ? roll.assets.filter((x) => !x.trashedAt).map((x) => x.id)
+            : s.selectedAssetIDs.length > 1 ? s.filteredAssets.filter((x) => s.selectedAssetIDs.includes(x)) : s.filteredAssets
+          const photos = ids.filter((id) => s.rolls.some((r) => r.assets.some((x) => x.id === id && x.isConverted)))
+          const rolls = s.rolls.filter((r) => r.assets.some((x) => photos.includes(x.id)))
+          if (photos.length)
+            patch({
+              webAlbum: {
+                photos: photos.slice(0, 24), count: photos.length, leftOut: ids.length - photos.length,
+                title: rolls.map((r) => r.name).join(' · '), note: '',
+                details: rolls.length === 1 ? [rolls[0].filmStock, rolls[0].filmCamera].filter(Boolean).join('   ·   ') : '',
+              },
+            })
+        } else if (c.action === 'close' || c.action === 'cancel') {
+          clearInterval(printing)
+          patch({ webAlbum: c.action === 'cancel' && session ? { ...session, written: undefined } : undefined })
+        } else if (c.action === 'reveal') notice(t('mockPath', session?.file ?? ''))
+        else if (session && session.written === undefined) {
+          patch({ webAlbum: { ...session, title: c.title ?? session.title, note: c.note ?? '', written: 0, file: undefined } })
+          printing = window.setInterval(() => {
+            const now = state.webAlbum
+            if (!now) return clearInterval(printing)
+            const written = (now.written ?? 0) + 1
+            if (written < now.count) return patch({ webAlbum: { ...now, written } })
+            clearInterval(printing)
+            const name = state.webAlbumRecipe.packaging === 'file' ? now.title + '.html' : now.title + '/index.html'
+            patch({ webAlbum: { ...now, written: undefined, file: 'D:/Exports/' + name } })
+            notice(t('studio.webAlbumDone', name.replace('/index.html', '')))
+          }, 40)
+        }
+        return
+      }
+      case 'frameLog': {
+        const log = s.frameLog
+        const roll = s.rolls.find((r) => c.rollID ? r.id === c.rollID : log ? r.id === log.rollID : r.assets.some((x) => x.id === s.selectedAssetID))
+        if (c.action === 'close') return patch({ frameLog: undefined })
+        if (!roll) return
+        if (c.action === 'open')
+          return patch({ frameLog: { rollID: roll.id, rows: rows(roll), numbering: { start: 1, isDescending: false }, isWarning: false } })
+        const answer = (message: string, isWarning = false) => {
+          if (state.frameLog) patch({ frameLog: { ...state.frameLog, notice: [{ key: 'studio.literal', arguments: [message] }], isWarning } })
+          else notice(message)
+        }
+        if (c.action === 'export') return answer(t('record.exported', roll.name + '.csv'))
+        const frames = exposures(roll)
+        const changes = new Map<string, Partial<FrameRecord>>()
+        const numbered = (list: FilmAsset[], start: number, down: boolean) => list.forEach((a, i) => {
+          const n = down ? start - i : start + i
+          changes.set(a.id, { number: n >= 0 ? String(n) : n === -1 ? '00' : undefined })
+        })
+        if (c.action === 'set') {
+          const values = parse(c.field!, c.text!)
+          if (!values) return answer(t('record.unreadable', c.text!, t('record.' + c.field)), true)
+          const ids = c.id ? [c.id] : c.field === 'number' ? [s.selectedAssetID!] : s.selectedAssetIDs
+          for (const id of ids) {
+            const a = s.rolls.flatMap((r) => r.assets).find((x) => x.id === id)!
+            changes.set(a.copyOf ?? a.id, values)
+          }
+        } else if (c.action === 'fill') {
+          const index = frames.findIndex((a) => a.id === c.id),
+            { record } = frames[index]
+          if (c.field === 'number') {
+            if (!record?.number) return
+            numbered(frames.slice(index), parseInt(record.number), log!.numbering.isDescending)
+            changes.delete(c.id!)
+          } else {
+            const key = c.field === 'date' ? 'exposedAt' : c.field!
+            for (const a of frames.slice(index + 1)) changes.set(a.id, { [key]: record?.[key] })
+          }
+        } else if (c.action === 'number') {
+          numbered(frames, c.numbering!.start, c.numbering!.isDescending)
+          s.frameLog = { ...log!, numbering: c.numbering! }
+        } else {
+          frames.slice(0, 3).forEach((a, i) => changes.set(a.id, {
+            number: String(i + 1), exposedAt: '2026-10-03 14:2' + i, aperture: [2.8, 4, 8][i], shutter: ['1/125', '1/250', '1/60'][i], place: '京都 鸭川',
+          }))
+        }
+        s.rolls = s.rolls.map((r) => ({ ...r, assets: r.assets.map((a) => {
+          const change = changes.get(a.copyOf ?? a.id)
+          if (!change) return a
+          const record = Object.fromEntries(Object.entries({ ...a.record, ...change }).filter(([, v]) => v !== undefined))
+          return { ...a, record: Object.keys(record).length ? (record as FrameRecord) : undefined }
+        }) }))
+        const message = c.action === 'import' ? t('record.imported', changes.size)
+          : changes.size === 1 ? t('record.saved') : t('record.savedMany', changes.size)
+        if (s.frameLog) s.frameLog = { ...s.frameLog, notice: [{ key: 'studio.literal', arguments: [message] }], isWarning: false }
+        else notice(message)
+        refresh = true
+        break
+      }
+      case 'yearbook': {
+        if (c.action === 'close') return patch({ yearbook: undefined })
+        if (c.action === 'open') return patch({ yearbook: yearbook(s, c.year) })
+        const rules = [{ ...newRule(c.kind as 'stock'), comparison: 'equals' as const, value: c.label! }]
+        return patch({ yearbook: undefined, albumDraft: draftState(s, { id: crypto.randomUUID().toUpperCase(), name: '', matchesAll: true, rules }, true) })
+      }
+      case 'album': {
+        const open = (albumDraft: StudioState['albumDraft']) => patch({ albumDraft })
+        const show = (values: Partial<StudioState>) => {
+          const next = browse({ ...s, albumDraft: undefined, searchText: '', ...values })
+          next.selectedAssetIDs = next.filteredAssets.slice(0, 1)
+          next.selectedAssetID = next.filteredAssets[0]
+          publish(next)
+        }
+        if (c.action === 'cancel') return open(undefined)
+        if (c.action === 'new') {
+          const f = s.libraryFilter, rules = []
+          if (f.minimumRating) rules.push({ ...newRule('rating'), value: String(f.minimumRating) })
+          if (f.colorLabel !== undefined) rules.push({ ...newRule('colorLabel'), value: String(f.colorLabel) })
+          if (f.favoritesOnly) rules.push(newRule('favorite'))
+          if (f.developmentState !== 'any')
+            rules.push({ ...newRule('state'), comparison: f.developmentState === 'converted' ? 'equals' as const : 'differs' as const })
+          return open(draftState(s, { id: crypto.randomUUID().toUpperCase(), name: '', matchesAll: true, rules: rules.length ? rules : [newRule('rating')] }, true))
+        }
+        if (c.action === 'edit') return open(draftState(s, s.smartAlbums.find((x) => x.id === c.id)!, false))
+        if (c.action === 'change') {
+          const { album, isNew } = s.albumDraft!
+          return open(draftState(s, { ...c.album!, rules: c.album!.rules.map((r) => adapt(r, album.rules.find((x) => x.id === r.id))) }, isNew))
+        }
+        const rest = s.smartAlbums.filter((x) => x.id !== (c.action === 'save' ? s.albumDraft!.album.id : c.id))
+        if (c.action === 'delete')
+          return show({ smartAlbums: rest, ...(s.selectedAlbumID === c.id && s.selectedSection === 'smartAlbum' ? { selectedSection: 'allPhotos' } : {}) })
+        const { album } = s.albumDraft!
+        const saved = { ...album, name: album.name.trim() || c.name!, rules: album.rules.filter(complete) }
+        show({ smartAlbums: [...rest, saved].sort((x, y) => x.name.localeCompare(y.name)), selectedSection: 'smartAlbum', selectedAlbumID: saved.id })
+        return notice(t('studio.albumSaved', saved.name))
+      }
+      case 'densitometer':
+        return patch({ densitometer: densitometer(s, c) })
       case 'consistency': {
         const show = (ids: string[]) => {
           if (!ids.length) return
@@ -1232,13 +1453,31 @@ export function mock(q: URLSearchParams): Transport {
         refresh = true
         break
       }
+      case 'exportPlan': {
+        const { plans, selected } = s.exportPlans
+        const save = (value: Partial<StudioState['exportPlans']>) => patch({ exportPlans: { ...s.exportPlans, ...value } })
+        const change = (value: Partial<(typeof plans)[0]>) => save({ plans: plans.map((p) => (p.id === c.id ? { ...p, ...value } : p)) })
+        if (c.action === 'select') return save({ selected: plans.map((p) => p.id).filter((x) => (x === c.id ? c.value : selected.includes(x))) })
+        if (c.action === 'subfolders') return save({ usesSubfolders: !!c.value })
+        if (c.action === 'update') return change({ recipe: c.recipe! })
+        if (c.action === 'rename') return change({ name: plans.find((p) => p.id === c.id)!.name + ' 2' })
+        if (c.action === 'delete') return save({ plans: plans.filter((p) => p.id !== c.id), selected: selected.filter((x) => x !== c.id) })
+        const { format, bitDepth, maxLongEdge } = c.recipe!
+        const name = [format.toUpperCase(), format === 'tiff' && bitDepth + '-bit', maxLongEdge && maxLongEdge + ' px'].filter(Boolean).join(' ')
+        return save({ plans: [...plans, { id: id(), name, recipe: c.recipe! }] })
+      }
       case 'export': {
         const jobs: ExportJob[] = [],
           used = new Set(s.exportJobs.map((j) => j.destinationURL))
-        for (const key of c.ids) {
+        const plans = s.exportPlans.plans.filter((p) => s.exportPlans.selected.includes(p.id))
+        const outputs = [
+          { recipe: c.recipe, folder: c.folder },
+          ...plans.map((p) => ({ recipe: p.recipe, folder: c.folder + (s.exportPlans.usesSubfolders ? '/' + component(p.name) : '') })),
+        ]
+        for (const [index, key] of c.ids.entries()) for (const { recipe, folder } of outputs) {
           const r = s.rolls.find((r) => r.assets.some((a) => a.id === key))!,
             asset = r.assets.find((a) => a.id === key)!
-          const base = c.folder + '/' + filename(asset, r, jobs.length + 1, c.recipe)
+          const base = folder + '/' + filename(asset, r, index + 1, recipe)
           let url = base,
             n = 2
           while (used.has(url)) url = base.replace(/(\.[^.]+)$/, '-' + n++ + '$1')
@@ -1246,7 +1485,7 @@ export function mock(q: URLSearchParams): Transport {
           jobs.push({
             id: id(),
             asset,
-            recipe: c.recipe,
+            recipe,
             destinationURL: url,
             metadata: {
               title: asset.filename,
@@ -1396,7 +1635,7 @@ export function mock(q: URLSearchParams): Transport {
           a = r.assets.find((a) => a.id === key)!
         return {
           ...payload({ ...a, adjustments: { ...a.adjustments, preserveSprockets: !recipe.showsFilm } }, r),
-          texts: { number: String(r.assets.indexOf(a) + 1), stock: r.filmStock, date: '2026.05.01', filename: a.filename.replace(/\.[^.]+$/, '') },
+          texts: { number: a.record?.number ?? String(frameNumber(a, r)), stock: r.filmStock, date: a.record?.exposedAt?.slice(0, 10).replaceAll('-', '.') ?? '2026.05.01', filename: a.filename.replace(/\.[^.]+$/, '') },
           missing: state.missingOriginals.includes(key),
         }
       })
@@ -1431,8 +1670,10 @@ export function mock(q: URLSearchParams): Transport {
         request.frame.caption.includes('stock') && r.filmStock,
         [
           request.frame.caption.includes('camera') && r.filmCamera,
-          request.frame.caption.includes('lens') && r.filmLens,
-          request.frame.caption.includes('number') && '№ ' + (r.assets.indexOf(a) + 1),
+          request.frame.caption.includes('lens') && (a.record?.lens ?? r.filmLens),
+          request.frame.caption.includes('exposure') && [text(a.record, 'aperture'), text(a.record, 'shutter')].filter(Boolean).join(' · '),
+          request.frame.caption.includes('date') && a.record?.exposedAt?.slice(0, 10),
+          request.frame.caption.includes('number') && '№ ' + (a.record?.number ?? frameNumber(a, r)),
         ]
           .filter(Boolean)
           .join('   ·   '),
@@ -1454,6 +1695,11 @@ export function mock(q: URLSearchParams): Transport {
         let result: unknown
         switch (method) {
           case 'studio.photoMenu': result = { commands: [] }; break
+          case 'studio.measure': {
+            const { x, y } = params as { x: number; y: number }
+            result = { reading: reading(x, y, state) }
+            break
+          }
           case 'studio.hello':
             result = { capabilities: { studio: false } }
             break

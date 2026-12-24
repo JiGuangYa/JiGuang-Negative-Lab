@@ -110,11 +110,21 @@ export function Check(
     box?: boolean
     disabled?: boolean
     title?: string
+    /** A second, quieter line. */
+    hint?: string
   },
 ) {
+  const label = p.label ?? t(p['data-feature']!)
   return (
     <label title={p.title} className={s.check} data-feature={p['data-feature']}>
-      {p.label ?? t(p['data-feature']!)}
+      {p.hint ? (
+        <span className={s.lines}>
+          <span className="cut">{label}</span>
+          <small className="cut">{p.hint}</small>
+        </span>
+      ) : (
+        label
+      )}
       <span>
         <input
           type="checkbox"
@@ -137,6 +147,7 @@ export function Pick<T extends string>(
     label?: string
     compact?: boolean
     disabled?: boolean
+    title?: string
   },
 ) {
   const label = p.label ?? t(p['data-feature']!)
@@ -168,10 +179,52 @@ export function Pick<T extends string>(
   return p.compact ? (
     select
   ) : (
-    <label className="row">
+    <label className="row" title={p.title}>
       <span className="grow">{label}</span>
       {select}
     </label>
+  )
+}
+/** WinUI's editable ComboBox: free text, with the known values behind the
+ * chevron. */
+export function EditableCombo(p: Feature & {
+  value: string
+  options: readonly string[]
+  change: (v: string) => void
+  label: string
+  placeholder?: string
+  maxLength?: number
+}) {
+  return (
+    <span className={s.editable}>
+      <input
+        type="text"
+        aria-label={p.label}
+        placeholder={p.placeholder}
+        maxLength={p.maxLength}
+        value={p.value}
+        onChange={(e) => p.change(e.target.value)}
+      />
+      {p.options.length > 0 && (
+        <span>
+          <select
+            className={s.combo}
+            data-feature={p['data-feature']}
+            aria-label={t(p['data-feature']!)}
+            value={p.options.includes(p.value) ? p.value : ''}
+            onChange={(e) => p.change(e.target.value)}
+          >
+            <option value="" hidden />
+            {p.options.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <ChevronDown16Regular />
+        </span>
+      )}
+    </span>
   )
 }
 export const clamp = (x: number, min = 0, max = 1) => Math.min(max, Math.max(min, x))
@@ -393,9 +446,12 @@ export function Menu({
   'data-feature': feature,
 }: Feature & { point: Position; children: ReactNode; close: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
+  // Everything outside an open dialog is inert and lies below it.
+  const dialog = point.trigger?.closest('dialog')
   useLayoutEffect(() => {
     const el = ref.current!,
       old = document.activeElement as HTMLElement
+    if (el.popover) el.showPopover()
     const place = () => {
       el.style.left = clamp(point.x, 6, innerWidth - el.offsetWidth - 6) + 'px'
       el.style.top = clamp(point.y, 6, innerHeight - el.offsetHeight - 6) + 'px'
@@ -421,6 +477,7 @@ export function Menu({
       role="group"
       aria-label={t('shell.menu')}
       data-feature={feature}
+      popover={dialog ? 'manual' : undefined}
       className={'acrylic ' + s.menu}
       ref={ref}
       onClick={(e) => {
@@ -450,7 +507,7 @@ export function Menu({
     >
       {children}
     </div>,
-    document.body,
+    dialog ?? document.body,
   )
 }
 export function Badge({ children }: { children: ReactNode }) {

@@ -1,3 +1,25 @@
+.plans {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 8px 8px 16px;
+  background: var(--card);
+  border: 1px solid var(--hair);
+  border-radius: var(--card-radius);
+}
+.plans > div > label:first-child {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+}
+.plans > div:last-child {
+  gap: 8px;
+  margin-inline-start: -8px;
+  padding-inline-end: 8px;
+}
+.plans > div:last-child > label {
+  flex: none;
+}
 .form,
 .help {
   display: grid;

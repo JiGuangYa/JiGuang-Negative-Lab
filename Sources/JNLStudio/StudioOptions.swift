@@ -10,6 +10,8 @@ package enum StudioOptions {
     package static let colorSpaces = ExportColorSpace.allCases
     package static let longEdges = ExportRecipe.longEdgePresets
     package static let namingTokens = ExportFilenameTemplate.tokens
+    package static let sharpeningTargets = SharpeningTarget.allCases
+    package static let sharpeningStrengths = SharpeningStrength.allCases
     package static let frameShapes = FrameShape.allCases
     package static let frameMattes = FrameMatte.allCases
     package static let frameCaptions = FrameCaptionField.allCases
@@ -21,6 +23,10 @@ package enum StudioOptions {
     package static let contactSheetFormats = ContactSheetFormat.allCases
     package static let contactSheetAnnotations = ContactSheetAnnotation.allCases
     package static let contactSheetResolutions = ContactSheetRecipe.resolutions
+    package static let webAlbumStyles = WebAlbumStyle.allCases
+    package static let webAlbumPackagings = WebAlbumPackaging.allCases
+    package static let webAlbumLongEdges = WebAlbumRecipe.longEdges
+    package static let webAlbumCaptions = WebAlbumCaption.allCases
     package static let quality = 0.5...1
     package static let qualityStep = 0.01
     package static let sortOrders = AssetSortOrder.allCases
@@ -31,6 +37,8 @@ package enum StudioOptions {
     package static let borderTones = BorderTone.allCases
     package static let conversionMethods = NegativeConversionMethod.allCases
     package static let tonalRanges = TonalRange.allCases
+    package static let curveChannels = CurveChannel.allCases
+    package static let curveStyles = CurveStyle.allCases
     package static let monochromeFilters = MonochromeFilter.allCases
     package static let monochromeTonings = MonochromeToning.allCases
     package static let orientationPolicies = RAWOrientationPolicy.allCases
@@ -98,6 +106,7 @@ package extension AdjustmentSyncGroups {
         switch self {
         case .negativeConversion: "负片转换"
         case .tone: "影调"
+        case .toneCurve: "色调曲线"
         case .whiteBalance: "白平衡"
         case .monochrome: "黑白与暗房调色"
         case .colorGrading: "三向调色"
@@ -116,6 +125,7 @@ package extension AdjustmentSyncGroups {
         switch self {
         case .negativeConversion: "显影方法、伽马、饱和度与 Dmin/Dmax 参考值（不含取样点位置）"
         case .tone: "曝光、对比度、高光、阴影、白色与黑色色阶"
+        case .toneCurve: "RGB 曲线与红、绿、蓝单色曲线"
         case .whiteBalance: "色温与色调滑杆"
         case .monochrome: "黑白开关、镜头滤镜、暗房调色与纸基色温"
         case .colorGrading: "阴影、中间调与高光色轮"
@@ -159,7 +169,28 @@ package extension ExportRecipe {
         let depth = format == .tiff ? " · \(bitDepth.rawValue)-bit" : ""
         let size = normalized.maxLongEdge.map { " · 长边 \($0) px" } ?? ""
         let sheet = frame.map { " · \($0.shape.title)\($0.matte.title)" } ?? ""
-        return "\(format.title)\(depth) · \(colorSpace.title)\(size)\(sheet)"
+        let sharp = sharpening.map { " · \($0.target.title)锐化" } ?? ""
+        return "\(format.title)\(depth) · \(colorSpace.title)\(size)\(sharp)\(sheet)"
+    }
+}
+
+package extension SharpeningTarget {
+    var title: String {
+        switch self {
+        case .screen: "屏幕"
+        case .glossy: "光面相纸"
+        case .matte: "绒面相纸"
+        }
+    }
+}
+
+package extension SharpeningStrength {
+    var title: String {
+        switch self {
+        case .low: "轻"
+        case .standard: "标准"
+        case .high: "强"
+        }
     }
 }
 
@@ -190,6 +221,8 @@ package extension FrameCaptionField {
         case .stock: "胶片型号"
         case .camera: "胶片机身"
         case .lens: "镜头"
+        case .exposure: "光圈快门"
+        case .date: "拍摄日期"
         case .number: "帧号"
         }
     }
@@ -235,6 +268,38 @@ package extension ContactSheetAnnotation {
         case .date: "拍摄日期"
         case .filename: "文件名"
         }
+    }
+}
+
+package extension WebAlbumStyle {
+    var title: String {
+        let fallback = switch self {
+        case .dark: "暗房黑"
+        case .light: "展墙白"
+        case .system: "跟随访客设备"
+        }
+        return L10n.catalogueTitle("webStyle." + rawValue, fallback: fallback)
+    }
+}
+
+package extension WebAlbumPackaging {
+    var title: String {
+        L10n.catalogueTitle("webPackaging." + rawValue, fallback: self == .folder ? "文件夹" : "单个文件")
+    }
+}
+
+package extension WebAlbumCaption {
+    var title: String {
+        let fallback = switch self {
+        case .number: "帧号"
+        case .exposure: "光圈快门"
+        case .lens: "镜头"
+        case .place: "地点"
+        case .date: "拍摄日期"
+        case .note: "备注"
+        case .filename: "文件名"
+        }
+        return L10n.catalogueTitle("webCaption." + rawValue, fallback: fallback)
     }
 }
 

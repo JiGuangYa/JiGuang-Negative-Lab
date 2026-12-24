@@ -50,6 +50,19 @@ struct PortableParity {
                 $0.straightenDegrees = toning == .selenium ? 2.5 : nil
             }
         }
+        for style in CurveStyle.allCases where style != .linear {
+            variant("curve-\(style.rawValue)") { $0.toneCurve = ToneCurve(master: style.points) }
+        }
+        let bend = [CurvePoint(0.06, 0), CurvePoint(0.3, 0.42), CurvePoint(0.62, 0.55), CurvePoint(0.94, 1)]
+        variant("curve-channels") {
+            $0.toneCurve = ToneCurve(master: CurveStyle.soft.points, red: bend, green: ToneCurve.line,
+                                     blue: [CurvePoint(0, 0.12), CurvePoint(0.5, 0.44), CurvePoint(1, 0.9)])
+            $0.preserveSprockets = false
+        }
+        variant("curve-mono") {
+            $0.toneCurve = ToneCurve(master: CurveStyle.strong.points, red: bend)
+            $0.monochrome = MonochromeSettings(filter: .orange, toning: .sepia)
+        }
         variant("transparent") { $0.borderTone = .transparent }
         variant("straighten") { $0.straightenDegrees = 6.3 }
         variant("keystone") {
@@ -218,6 +231,14 @@ struct PortableParity {
             if scenario.name == "sweep-density-edge" {
                 targets.append(
                     ("Lanczos", .export(ExportRecipe(format: .tiff, bitDepth: .sixteen, maxLongEdge: 320))))
+                for (target, strength, edge) in [
+                    (SharpeningTarget.screen, SharpeningStrength.standard, 320 as Int?),
+                    (.glossy, .low, nil), (.matte, .high, 640)
+                ] {
+                    targets.append(("sharpen \(target.rawValue)", .export(ExportRecipe(
+                        format: .tiff, bitDepth: .sixteen, maxLongEdge: edge,
+                        sharpening: ExportSharpening(target: target, strength: strength)))))
+                }
             }
             if scenario.name == "sweep-density-edge" {
                 request.text = BoxCaption()

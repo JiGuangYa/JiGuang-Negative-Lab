@@ -38,7 +38,7 @@ public enum FrameShape: String, CaseIterable, Codable, Hashable, Identifiable, S
 }
 
 public enum FrameCaptionField: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
-    case stock, camera, lens, number
+    case stock, camera, lens, exposure, date, number
 
     public var id: String { rawValue }
 }
@@ -78,7 +78,7 @@ public struct ExportFrame: Codable, Hashable, Sendable {
             let value = values[field]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return value.isEmpty ? nil : value
         }
-        let details = [text(.camera), text(.lens), text(.number).map { "№ " + $0 }].compactMap { $0 }
+        let details = [text(.camera), text(.lens), text(.exposure), text(.date), text(.number).map { "№ " + $0 }].compactMap { $0 }
         return [text(.stock).map { FrameCaptionLine(text: $0, isTitle: true) },
                 details.isEmpty ? nil : FrameCaptionLine(text: details.joined(separator: "   ·   "), isTitle: false)]
             .compactMap { $0 }

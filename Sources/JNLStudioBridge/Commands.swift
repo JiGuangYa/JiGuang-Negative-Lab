@@ -71,6 +71,106 @@ extension StudioBridge {
             case .preset: s.saveOpenedRecipeAsPreset()
             case .close: s.endRecipe()
             }
+        case .frameLog:
+            let c = try read(FrameLogCommand.self)
+            switch c.action {
+            case .open: try run(.frameLog, c.rollID.map(StudioCommand.Source.roll) ?? .menu)
+            case .close: s.endFrameLog()
+            case .set:
+                guard let field = c.field, let text = c.text else { throw StudioError.invalid }
+                if let id = c.id { s.setRecord(field, text, for: [id]) } else { s.setSelectedRecord(field, text) }
+            case .fill:
+                guard let field = c.field, let id = c.id else { throw StudioError.invalid }
+                s.fillRecords(field, from: id)
+            case .number:
+                guard let numbering = c.numbering else { throw StudioError.invalid }
+                s.numberFrames(numbering)
+            case .import: s.importFrameLog()
+            case .export: s.exportFrameLog()
+            }
+        case .album:
+            let c = try read(AlbumCommand.self)
+            switch c.action {
+            case .new: try run(.newAlbum)
+            case .edit: try run(.editAlbum, c.id.map(StudioCommand.Source.album) ?? .menu)
+            case .change:
+                guard let album = c.album else { throw StudioError.invalid }
+                s.updateAlbumDraft(album)
+            case .save: await s.saveAlbumDraft(name: c.name)
+            case .cancel: s.albumDraft = nil
+            case .delete: try run(.deleteAlbum, c.id.map(StudioCommand.Source.album) ?? .menu)
+            }
+        case .exportPlan:
+            let c = try read(ExportPlanCommand.self)
+            func plan() throws -> UUID {
+                guard let id = c.id, s.exportPlans.plans.contains(where: { $0.id == id }) else { throw StudioError.invalid }
+                return id
+            }
+            func recipe() throws -> ExportRecipe {
+                guard let recipe = c.recipe else { throw StudioError.invalid }
+                return recipe.normalized
+            }
+            switch c.action {
+            case .select: s.selectExportPlan(try plan(), c.value == true)
+            case .subfolders: s.exportPlans.usesSubfolders = c.value == true
+            case .save: s.saveExportPlanWithPrompt(try recipe())
+            case .update: s.updateExportPlan(try plan(), try recipe())
+            case .rename: s.renameExportPlanWithPrompt(try plan())
+            case .delete: s.deleteExportPlanWithConfirmation(try plan())
+            }
+        case .webAlbum:
+            let c = try read(WebAlbumCommand.self)
+            if let recipe = c.recipe { s.webAlbumRecipe = recipe.normalized }
+            if let title = c.title { s.describeWebAlbum(title: title, note: c.note ?? "") }
+            switch c.action {
+            case .open: try run(.webAlbum, c.rollID.map(StudioCommand.Source.roll) ?? .menu)
+            case .write: s.writeWebAlbumWithPanel()
+            case .cancel: s.cancelWebAlbum()
+            case .reveal: s.revealWebAlbum()
+            case .close: s.endWebAlbum()
+            }
+        case .autoLevel:
+            let c = try read(AutoLevelCommand.self)
+            switch c.action {
+            case .photo: try run(.autoLevel)
+            case .open: try run(.levelRoll, c.rollID.map(StudioCommand.Source.roll) ?? .menu)
+            case .reference:
+                guard let reference = c.reference else { throw StudioError.invalid }
+                s.setLevelReference(reference)
+            case .include:
+                guard let id = c.id else { throw StudioError.invalid }
+                s.includeLevelFrame(id, c.value == true)
+            case .all: s.includeAllLevelFrames(c.value == true)
+            case .apply: s.applyLevel()
+            case .close: s.endLevel()
+            }
+        case .tether:
+            let c = try read(TetherCommand.self)
+            switch c.action {
+            case .open: try run(.tether, c.rollID.map(StudioCommand.Source.roll) ?? .menu)
+            case .choose: s.chooseTetherFolder()
+            case .draft:
+                if let name = c.name { s.tetherDraft?.name = name }
+                if let usesRoll = c.usesRoll { s.tetherDraft?.usesRoll = usesRoll }
+                if let includesExisting = c.includesExisting { s.tetherDraft?.includesExisting = includesExisting }
+            case .settings:
+                guard let settings = c.settings else { throw StudioError.invalid }
+                s.tetherSettings = settings
+            case .start: s.startTether()
+            case .stop: s.stopTether()
+            case .newest: s.showNewestTethered()
+            case .reveal: if let folder = s.tether?.folder { s.platform.reveal(folder) }
+            case .close: s.endTetherSetup()
+            }
+        case .yearbook:
+            let c = try read(YearbookCommand.self)
+            switch c.action {
+            case .open: s.showYearbook(year: c.year)
+            case .close: s.yearbook = nil
+            case .album:
+                guard let kind = c.kind, let label = c.label else { throw StudioError.invalid }
+                s.newAlbum(from: kind, label: label)
+            }
         case .consistency:
             let c = try read(ConsistencyCommand.self)
             switch c.action {
@@ -78,6 +178,17 @@ extension StudioBridge {
             case .close: s.endConsistency()
             case .select: if let id = c.id { s.selectConsistencyFrame(id) }
             case .outliers: s.selectConsistencyOutliers(c.issue)
+            }
+        case .densitometer:
+            let c = try read(DensitometerCommand.self)
+            let point = c.x.flatMap { x in c.y.map { NormalizedPoint(x: x, y: $0) } }
+            switch c.action {
+            case .toggle: try run(.densitometer)
+            case .add: if let point { s.addDensitometerSpot(at: point) }
+            case .move: if let id = c.id, let point { s.moveDensitometerSpot(id, to: point) }
+            case .remove: if let id = c.id { s.removeDensitometerSpot(id) }
+            case .clear: s.clearDensitometerSpots()
+            case .zone: s.highlightDensitometerZone(c.zone)
             }
         case .lightbox:
             let c = try read(LightboxCommand.self)
@@ -111,7 +222,8 @@ extension StudioBridge {
             if let text = v.searchText { s.searchText = text }
             if let filter = v.libraryFilter { s.libraryFilter = filter }
             if let order = v.sortOrder { s.sortOrder = order }
-            if let roll = v.selectedRollID { await s.selectRoll(roll) }
+            if let album = v.selectedAlbumID { await s.selectAlbum(album) }
+            else if let roll = v.selectedRollID { await s.selectRoll(roll) }
             else if let section = v.selectedSection { await s.selectSection(section) }
         case .mark:
             let c = try read(MarkCommand.self)
@@ -125,8 +237,6 @@ extension StudioBridge {
         case .explain:
             let action = try read(ExplainCommand.self).action
             guard let command = s.commands.first(where: { $0.id == action }), !s.canPerform(command, source: .keyboard) else { return }
-            // Asking twice deserves an answer twice.
-            repeatNotice()
             s.perform(command, source: .keyboard)
             publish()
         case .aperture:

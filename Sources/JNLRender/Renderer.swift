@@ -168,7 +168,7 @@ struct Pipeline: Sendable {
             }
             // Avoid evaluating a nonlinear look at a single average across
             // edges. Only collapse deep, smooth blocks without spatial edits.
-            if factor >= 8, processing.masks.isEmpty, processing.grade == nil, processing.monochrome?.toned != true,
+            if factor >= 8, processing.masks.isEmpty, processing.grade == nil, processing.monochrome?.toned != true, processing.curve == nil,
                 processing.development?.density == nil
             {
                 let left = Float(x) / processing.width
@@ -257,17 +257,27 @@ struct Pipeline: Sendable {
         let w = plan.width
         let space = plan.recipe?.colorSpace ?? .displayP3
         let depth = plan.recipe?.bitDepth ?? .eight
+        let sharpener = plan.recipe?.sharpening.map(Sharpener.init)
         guard rows > 0 else { throw RenderError.invalidRegion }
         for first in stride(from: 0, to: plan.height, by: rows) {
             try Task.checkCancellation()
             let count = min(rows, plan.height - first)
-            let strip: [Pixel]?
-            if let horizontal, let vertical {
-                strip = try Lanczos.strip(horizontal, vertical, first: first, count: count) { x, y in
+            func scaled(_ first: Int, _ count: Int) throws -> [Pixel]? {
+                guard let horizontal, let vertical else { return nil }
+                return try Lanczos.strip(horizontal, vertical, first: first, count: count) { x, y in
                     Pixel(native(x, y), 1)
                 }
+            }
+            let strip: [Pixel]?
+            if let sharpener {
+                let top = max(0, first - Sharpener.radius)
+                let lines = min(plan.height, first + count + Sharpener.radius) - top
+                let rows = try scaled(top, lines) ?? parallelRows(w, lines) { x, y in
+                    Pixel(preview(x + plan.startX, y + plan.startY + top), 1)
+                }
+                strip = try sharpener.band(rows, top: top, width: w, height: plan.height, first: first, count: count)
             } else {
-                strip = nil
+                strip = try scaled(first, count)
             }
             var tile = try Renderer.encode(w, count, space, depth) { x, y in
                 if let strip {

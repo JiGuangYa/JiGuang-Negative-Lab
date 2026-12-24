@@ -29,6 +29,68 @@ public enum ExportColorSpace: String, CaseIterable, Codable, Hashable, Identifia
     public var id: String { rawValue }
 }
 
+public enum SharpeningTarget: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
+    case screen, glossy, matte
+    public var id: String { rawValue }
+}
+
+public enum SharpeningStrength: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
+    case low, standard, high
+    public var id: String { rawValue }
+}
+
+/// Output sharpening for one way of looking at the file.
+///
+/// Scaling a scan down softens it, and ink spreads on paper. Both renderers
+/// apply the same luminance-only unsharp mask to the finished pixels, after
+/// scaling and before the gallery margin. Detail at the level of film grain is
+/// left alone and halos are limited, so grain does not turn into noise.
+public struct ExportSharpening: Codable, Hashable, Sendable {
+    public var target: SharpeningTarget
+    public var strength: SharpeningStrength
+
+    public init(target: SharpeningTarget = .screen, strength: SharpeningStrength = .standard) {
+        self.target = target
+        self.strength = strength
+    }
+
+    /// Rows and columns the filter reads on each side of a pixel.
+    public static let radius = 4
+    /// Detail below this, in gamma 2 luminance, is treated as grain.
+    public static let grain = 0.008
+    /// The most an edge can be lightened or darkened, in gamma 2 luminance.
+    public static let limit = 0.14
+
+    /// Standard deviation of the blur, in output pixels. Paper needs more.
+    public var sigma: Double {
+        switch target {
+        case .screen: 0.6
+        case .glossy: 0.9
+        case .matte: 1.2
+        }
+    }
+
+    public var amount: Double {
+        let base = switch target {
+        case .screen: 0.9
+        case .glossy: 1.2
+        case .matte: 1.5
+        }
+        return switch strength {
+        case .low: base * 0.55
+        case .standard: base
+        case .high: base * 1.6
+        }
+    }
+
+    /// Nine symmetric, normalized Gaussian weights.
+    public var weights: [Double] {
+        let raw = (-Self.radius...Self.radius).map { exp(-Double($0 * $0) / (2 * sigma * sigma)) }
+        let sum = raw.reduce(0, +)
+        return raw.map { $0 / sum }
+    }
+}
+
 /// A platform-neutral, persistent description of a rendered export.
 ///
 /// macOS and Windows resolve the color space and image encoder locally, while
@@ -48,6 +110,8 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
     public var filenameTemplate: String?
     /// Optional gallery margin; nil exports the bare picture.
     public var frame: ExportFrame?
+    /// Optional output sharpening; nil writes the pixels as rendered.
+    public var sharpening: ExportSharpening?
 
     public static let longEdgeRange = 256...30_000
 
@@ -63,7 +127,8 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         maxLongEdge: Int? = nil,
         embedsMetadata: Bool? = nil,
         filenameTemplate: String? = nil,
-        frame: ExportFrame? = nil
+        frame: ExportFrame? = nil,
+        sharpening: ExportSharpening? = nil
     ) {
         self.format = format
         self.bitDepth = bitDepth
@@ -74,6 +139,7 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         self.embedsMetadata = embedsMetadata
         self.filenameTemplate = filenameTemplate
         self.frame = frame
+        self.sharpening = sharpening
     }
 
     public var resolvedEmbedsMetadata: Bool { embedsMetadata ?? true }
@@ -102,12 +168,13 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
 
     /// Switches to a quick preset's encoding (format, depth, color space,
     /// quality, suffix and size) while keeping the user's naming template,
-    /// metadata choice and margin.
+    /// metadata choice, margin and sharpening.
     public func adoptingEncoding(of preset: ExportRecipe) -> ExportRecipe {
         var result = preset
         result.filenameTemplate = filenameTemplate
         result.embedsMetadata = embedsMetadata
         result.frame = frame
+        result.sharpening = sharpening
         return result
     }
 
@@ -158,7 +225,9 @@ public enum ExportFilenameTemplate {
         Token(key: "date", title: "日期"),
         Token(key: "rating", title: "评分"),
         Token(key: "camera", title: "胶片机身"),
-        Token(key: "iso", title: "感光度")
+        Token(key: "iso", title: "感光度"),
+        Token(key: "frame", title: "帧号"),
+        Token(key: "shot", title: "拍摄日期")
     ]
 
     public static func render(_ template: String, values: [String: String]) -> String {

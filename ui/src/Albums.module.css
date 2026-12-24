@@ -1,0 +1,40 @@
+.album {
+  display: grid;
+  gap: 14px;
+  justify-items: stretch;
+}
+.album > label:first-child {
+  display: grid;
+  gap: 4px;
+}
+.album > button {
+  justify-self: start;
+}
+.rules {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  background: var(--card);
+  border: 1px solid var(--stroke);
+  border-radius: var(--card-radius);
+}
+.rule {
+  display: grid;
+  grid-template-columns: 148px 128px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 8px;
+}
+.rule select {
+  width: 100%;
+}
+.value {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.value input {
+  flex: 1;
+  min-width: 0;
+}

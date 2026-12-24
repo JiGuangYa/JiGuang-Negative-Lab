@@ -228,6 +228,76 @@ func testAnalysis() -> FilmAnalysis {
         }
     }
 
+    @Test func theToneCurveBendsThePictureOnly() throws {
+        let analysis = testAnalysis()
+        func picture(_ curve: ToneCurve?, mono: Bool = false) throws -> [UInt8] {
+            var a = FilmAdjustments.neutral
+            a.toneCurve = curve
+            a.monochrome = mono ? MonochromeSettings() : nil
+            // The curves work on sRGB values, so look at them there.
+            let request = RenderRequest(source: try testScan(120, 80), adjustments: a, analysis: analysis,
+                                        target: .export(.init(format: .tiff)))
+            return [UInt8](try Renderer.render(request).image.data)
+        }
+        let plain = try picture(nil)
+        #expect(try picture(ToneCurve()) == plain)
+        #expect(try picture(ToneCurve(master: [CurvePoint(0, 0), CurvePoint(0.5, 0.5), CurvePoint(1, 1)])) == plain)
+
+        let center = (40 * 120 + 60) * 4
+        let lifted = try picture(ToneCurve(master: [CurvePoint(0, 0.4), CurvePoint(1, 1)]))
+        #expect(lifted[0..<4] == plain[0..<4])
+        for c in 0..<3 {
+            let wanted = 102 + Double(plain[center + c]) * 0.6
+            #expect(abs(Double(lifted[center + c]) - wanted) < 1.6)
+        }
+        let blue = try picture(ToneCurve(blue: [CurvePoint(0, 0), CurvePoint(1, 0.5)]))
+        #expect(blue[center] == plain[center] && blue[center + 1] == plain[center + 1])
+        #expect(abs(Double(blue[center + 2]) - Double(plain[center + 2]) / 2) < 1.6)
+        // A channel curve leaves black and white neutral.
+        let grey = try picture(ToneCurve(blue: [CurvePoint(0, 0), CurvePoint(1, 0.5)]), mono: true)
+        #expect(grey[center] == grey[center + 1] && grey[center] == grey[center + 2])
+    }
+
+    @Test func sharpenedExportReadsAcrossBands() throws {
+        var r = RenderRequest(source: try testScan(320, 180), adjustments: .neutral, analysis: testAnalysis())
+        for edge in [nil, 256] as [Int?] {
+            func file(_ sharpening: ExportSharpening?, rows: Int) throws -> Data {
+                r.target = .export(.init(format: .tiff, bitDepth: .sixteen, maxLongEdge: edge, sharpening: sharpening))
+                var data = Data()
+                try Renderer.streamExport(r, tileRows: rows) { _, tile in data.append(tile.data) }
+                return data
+            }
+            let whole = try file(ExportSharpening(target: .matte), rows: 200)
+            #expect(try file(ExportSharpening(target: .matte), rows: 3) == whole)
+            #expect(try file(nil, rows: 200) != whole)
+        }
+    }
+
+    @Test func sharpeningLiftsEdgesButNotGrain() throws {
+        let width = 40, height = 12
+        func contrast(_ low: Float, _ high: Float, _ settings: ExportSharpening) throws -> (Float, Float, Float) {
+            let rows = (0..<width * height).map { index -> Pixel in
+                let value = index % width < width / 2 ? low : high
+                return Pixel(value, value, value, 1)
+            }
+            let output = try Sharpener(settings).band(rows, top: 0, width: width, height: height, first: 0, count: height)
+            let line = output[(5 * width)..<(6 * width)].map(\.x)
+            return (line[width / 2 - 1], line[width / 2], line[2])
+        }
+        for target in SharpeningTarget.allCases {
+            let settings = ExportSharpening(target: target)
+            let (dark, bright, flat) = try contrast(0.2, 0.5, settings)
+            #expect(dark < 0.19 && bright > 0.51)
+            #expect(abs(flat - 0.2) < 1e-5)
+            let strong = try contrast(0.2, 0.5, ExportSharpening(target: target, strength: .high))
+            #expect(strong.1 > bright && strong.1 < 0.75)
+            // One part in two hundred: the size of film grain, not of an edge.
+            let grain = try contrast(0.300, 0.303, settings)
+            #expect(grain.1 - grain.0 < 0.0034)
+            #expect(abs(settings.weights.reduce(0, +) - 1) < 1e-12)
+        }
+    }
+
     @Test func missingStepAndCancellation() async throws {
         var r = RenderRequest(source: try testScan(), adjustments: .neutral, analysis: testAnalysis())
         r.adjustments.colorLookID = UUID()

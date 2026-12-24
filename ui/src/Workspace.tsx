@@ -29,6 +29,7 @@ import { Library, Contact } from './Library'
 import { Inspector, Presets, Ratio } from './Inspector'
 import { Preview } from './Preview'
 import { Consistency } from './Consistency'
+import { TetherBar } from './Tether'
 import { Lightbox } from './Lightbox'
 import { Sheets, Prompt } from './Sheets'
 import { Action } from './Action'
@@ -36,7 +37,8 @@ import { B, Sheet, Menu, below, Rating, Colors, clamp, type Position } from './d
 import { execute, holdMilliseconds, shortcut, takesHand, menuGroups, keyTitle, mark, activeJobs, can } from './commands'
 import s from './Workspace.module.css'
 function CommandMenu({ name, point, close }: { name: string; point: Position; close: () => void }) {
-  const a = useUI(current)
+  const a = useUI(current),
+    tethering = useUI((u) => !!u.state.tether?.session)
   return (
     <Menu point={point} close={close}>
       {menuGroups[name].map((key) => {
@@ -63,6 +65,10 @@ function CommandMenu({ name, point, close }: { name: string; point: Position; cl
             return <Action key={key} menu data-feature="shell.histogram" />
           case 'contact.all':
             return <Action key={key} menu data-feature="contact.all" />
+          case 'yearbook.show':
+            return <Action key={key} menu data-feature="yearbook.show" />
+          case 'tether.setup':
+            return <Action key={key} menu data-feature="tether.setup" label={t(tethering ? 'command.tetherStop' : 'command.tether')} />
           case 'contact.clear':
             return <Action key={key} menu data-feature="contact.clear" />
           case 'edit.batch':
@@ -439,6 +445,7 @@ export function Workspace() {
           <Contact />
         </Pane>}
         <div className={s.center}>
+          <TetherBar />
           {/* The lightbox shows the same photo; one canvas of it is enough. */}
           {!lightbox && <Preview dropping={dropping} />}
           <Consistency />

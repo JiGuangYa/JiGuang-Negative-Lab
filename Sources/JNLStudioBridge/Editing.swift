@@ -17,6 +17,7 @@ struct AdjustmentPatch: Codable {
     let borderTone: BorderTone?
     let colorGrading: ThreeWayColorGrading?
     let monochrome: MonochromeSettings?
+    let toneCurve: ToneCurve?
     let neutralWhiteBalance: NeutralWhiteBalance?
     let localAdjustments: [RadialLocalAdjustment]?
     let skinProtection: Double?
@@ -136,7 +137,7 @@ extension StudioBridge {
         let v = command.values
         let clear = Set(command.clear ?? [])
         guard clear.isSubset(of: ["colorLookID", "neutralWhiteBalance", "densityCalibration", "colorGrading",
-                                   "crop", "localAdjustments"]) else { throw StudioError.invalid }
+                                   "crop", "localAdjustments", "toneCurve"]) else { throw StudioError.invalid }
         if let masks = v.localAdjustments {
             guard masks.count <= RadialLocalAdjustment.maximumCount, Set(masks.map(\.id)).count == masks.count
             else { throw StudioError.invalid }
@@ -160,6 +161,8 @@ extension StudioBridge {
                 s.control(.toningStrength).set(mono.toningStrength, in: s)
                 s.control(.paperWarmth).set(mono.paperWarmth, in: s)
             }
+            if clear.contains("toneCurve") { s.resetToneCurve() }
+            if let curve = v.toneCurve { s.setToneCurve(curve, coalescing: command.group) }
             if let grading = v.colorGrading {
                 for range in StudioOptions.tonalRanges { s.setColorGrade(grading[range].clamped, range: range) }
             }

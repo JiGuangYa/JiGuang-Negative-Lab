@@ -63,6 +63,17 @@ final class AppKitPlatformServices: StudioPlatformServices {
             panel.allowsMultipleSelection = false
             panel.canCreateDirectories = true
             return panel.runModal() == .OK ? panel.urls : []
+        case .watchedFolder(let folder):
+            let panel = NSOpenPanel()
+            panel.title = L10n.catalogueTitle("tether.openTitle", fallback: "选择联机翻拍文件夹")
+            panel.prompt = L10n.catalogueTitle("tether.openAction", fallback: "选择")
+            panel.message = L10n.catalogueTitle("tether.openMessage", fallback: "选择相机的联机软件保存照片的文件夹。")
+            panel.directoryURL = folder
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.allowsMultipleSelection = false
+            panel.canCreateDirectories = true
+            return panel.runModal() == .OK ? panel.urls : []
         case .flatField:
             let panel = NSOpenPanel()
             panel.title = "导入空白灯箱平场图"
@@ -83,6 +94,24 @@ final class AppKitPlatformServices: StudioPlatformServices {
             panel.canChooseFiles = true
             panel.allowsMultipleSelection = false
             return panel.runModal() == .OK ? panel.urls : []
+        case .importFrameLog:
+            let panel = NSOpenPanel()
+            panel.title = L10n.catalogueTitle("record.openTitle", fallback: "导入拍摄记录")
+            panel.prompt = L10n.catalogueTitle("record.openAction", fallback: "导入")
+            panel.message = L10n.catalogueTitle("record.openMessage", fallback: "选择手机记录应用或表格软件导出的 CSV 文件，第一行需要写列名。")
+            panel.allowedContentTypes = [.commaSeparatedText, .tabSeparatedText, .plainText]
+            panel.canChooseDirectories = false
+            panel.canChooseFiles = true
+            panel.allowsMultipleSelection = false
+            return panel.runModal() == .OK ? panel.urls : []
+        case .exportFrameLog(let filename):
+            let panel = NSSavePanel()
+            panel.title = L10n.catalogueTitle("record.saveTitle", fallback: "导出拍摄记录")
+            panel.prompt = L10n.catalogueTitle("record.saveAction", fallback: "导出")
+            panel.allowedContentTypes = [.commaSeparatedText]
+            panel.canCreateDirectories = true
+            panel.nameFieldStringValue = filename
+            return panel.runModal() == .OK ? panel.url.map { [$0] } ?? [] : []
         case .importLooks:
             let panel = NSOpenPanel()
             panel.title = "导入 3D Cube LUT"
@@ -119,9 +148,12 @@ final class AppKitPlatformServices: StudioPlatformServices {
             panel.canCreateDirectories = true
             panel.nameFieldStringValue = filename
             return panel.runModal() == .OK ? panel.url.map { [$0] } ?? [] : []
-        case .contactSheet(let filename), .recipeCard(let filename):
+        case .contactSheet(let filename), .recipeCard(let filename), .webAlbum(let filename):
             let panel = NSSavePanel()
-            if case .recipeCard = request {
+            if case .webAlbum = request {
+                panel.title = L10n.catalogueTitle("windows.webalbum.show", fallback: "导出网页相册")
+                panel.prompt = L10n.catalogueTitle("contact.save", fallback: "导出")
+            } else if case .recipeCard = request {
                 panel.title = L10n.catalogueTitle("recipe.saveTitle", fallback: "存储配方卡")
                 panel.prompt = L10n.catalogueTitle("recipe.saveAction", fallback: "存储")
             } else {

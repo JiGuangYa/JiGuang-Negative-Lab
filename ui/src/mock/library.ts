@@ -1,6 +1,8 @@
 import { equalFrames } from '../bridge/helpers'
+import { exposures, order, rows } from './frameLog'
+import { matcher } from './albums'
 import { t } from '../i18n'
-import { contactSheet, defaults, lightboxSettings, recipe, frame, stocks, standard } from '../bridge/generated/spec'
+import { contactSheet, webAlbum, defaults, lightboxSettings, recipe, frame, stocks, standard } from '../bridge/generated/spec'
 import type {
   StudioState,
   FilmRoll,
@@ -194,6 +196,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     selectedAssetIDs: first ? [first.id] : [],
     selectedRollID: rolls[0]?.id,
     selectedSection: 'roll',
+    smartAlbums: [],
     searchText: '',
     sortOrder: 'filenameAscending',
     libraryFilter: { minimumRating: 0, favoritesOnly: false, developmentState: 'any' },
@@ -214,7 +217,16 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     canUndo: false,
     canRedo: false,
     exportRecipe: recipe,
+    exportPlans: {
+      plans: [
+        { id: 'E0000000-0000-4000-8000-000000000001', name: 'TIFF 16-bit', recipe: { ...recipe, format: 'tiff', bitDepth: 16, colorSpace: 'displayP3', jpegQuality: 1 } },
+        { id: 'E0000000-0000-4000-8000-000000000002', name: 'JPEG 2048 px', recipe: { ...recipe, maxLongEdge: 2048 } },
+      ],
+      selected: [],
+      usesSubfolders: true,
+    },
     contactSheetRecipe: contactSheet,
+    webAlbumRecipe: webAlbum,
     lightboxSettings,
     exportDestinationFolder: 'D:/JNL Exports',
     exportJobs: [],
@@ -240,6 +252,7 @@ export function paste(target: FilmAdjustments, source: FilmAdjustments, groups =
   const fields: Record<string, (keyof FilmAdjustments)[]> = {
     conversion: ['negativeConversionMethod', 'densityCalibration', 'gamma', 'saturation'],
     tone: ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'toneModel'],
+    curve: ['toneCurve'],
     white: ['temperature', 'tint'],
     mono: ['monochrome'],
     grade: ['colorGrading'],
@@ -274,6 +287,7 @@ export function browse(s: StudioState) {
   const missing = new Set(s.missingOriginals),
     filter = s.libraryFilter,
     text = s.searchText.trim().toLowerCase()
+  const albums = s.smartAlbums.map((album) => [album.id, matcher(album, missing)] as const)
   for (const r of s.rolls)
     for (const a of r.assets) {
       const entries = a.trashedAt
@@ -286,9 +300,10 @@ export function browse(s: StudioState) {
             ...(a.isFavorite ? ['favorites'] : []),
             ...(!a.isConverted ? ['unconverted'] : []),
             ...(missing.has(a.id) ? ['missingOriginals'] : []),
+            ...albums.flatMap(([id, matches]) => (matches(a, r) ? [id] : [])),
           ]
       for (const key of entries) counts[key] = (counts[key] || 0) + 1
-      if (!entries.includes(s.selectedSection === 'roll' ? s.selectedRollID! : s.selectedSection)) continue
+      if (!entries.includes(s.selectedSection === 'roll' ? s.selectedRollID! : s.selectedSection === 'smartAlbum' ? s.selectedAlbumID! : s.selectedSection)) continue
       if (
         a.rating < filter.minimumRating ||
         (filter.favoritesOnly && !a.isFavorite) ||
@@ -298,7 +313,8 @@ export function browse(s: StudioState) {
         continue
       if (text) {
         const iso = r.ratedISO ? 'ISO ' + r.ratedISO : undefined
-        const fields = [a.filename, r.name, r.filmStock, r.filmCamera, r.filmLens, r.rollNotes, iso]
+        const { record } = a
+        const fields = [record?.lens, record?.place, record?.note, record?.exposedAt, a.filename, r.name, r.filmStock, r.filmCamera, r.filmLens, r.rollNotes, iso]
         if (!fields.some((n) => n?.toLowerCase().includes(text))) continue
       }
       visible.push(a)
@@ -307,6 +323,12 @@ export function browse(s: StudioState) {
   const byName = (a: FilmAsset, b: FilmAsset) =>
     (masters.get(a.copyOf ?? '') ?? a.filename).localeCompare(masters.get(b.copyOf ?? '') ?? b.filename) ||
     (a.copyIndex ?? 0) - (b.copyIndex ?? 0)
+  const places = new Map(
+    s.sortOrder !== 'frameNumber' ? [] : s.rolls.flatMap((r, index) => {
+      const at = new Map(exposures(r).map((a, i) => [a.id, index * 1e4 + (a.record?.number ? order(a.record.number) : i + 1)]))
+      return r.assets.map((a) => [a.id, at.get(a.copyOf ?? a.id) ?? 0] as const)
+    }),
+  )
   visible.sort((a, b) => {
     switch (s.sortOrder) {
       case 'filenameAscending':
@@ -321,16 +343,21 @@ export function browse(s: StudioState) {
         return b.rating - a.rating
       case 'colorLabel':
         return a.colorLabel - b.colorLabel
+      case 'frameNumber':
+        return places.get(a.id)! - places.get(b.id)! || (a.copyIndex ?? 0) - (b.copyIndex ?? 0)
     }
   })
   const ids = visible.map((a) => a.id)
   const set = new Set(ids)
   const selected = s.selectedAssetIDs.filter((i) => set.has(i))
+  const chosen = selected.includes(s.selectedAssetID!) ? s.selectedAssetID : selected[0]
+  const log = s.frameLog && s.rolls.find((r) => r.id === s.frameLog!.rollID)
   return {
     ...s,
+    frameLog: log && s.frameLog && { ...s.frameLog, rows: rows(log) },
     filteredAssets: ids,
     counts,
     selectedAssetIDs: selected,
-    selectedAssetID: selected.includes(s.selectedAssetID!) ? s.selectedAssetID : selected[0],
+    selectedAssetID: chosen,
   }
 }

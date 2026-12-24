@@ -133,6 +133,7 @@ private struct ExportSettingsView: View {
                         Text("长边 \(edge) px").tag(Int?.some(edge))
                     }
                 }
+                ExportSharpeningPickers(sharpening: $store.exportRecipe.sharpening)
                 Toggle("写入评分、色标与胶片信息（XMP）", isOn: Binding(
                     get: { store.exportRecipe.resolvedEmbedsMetadata },
                     set: { store.exportRecipe.embedsMetadata = $0 }

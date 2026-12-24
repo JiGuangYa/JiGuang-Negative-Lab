@@ -81,6 +81,20 @@ extension Renderer {
         return (colors, scan.field?.revision)
     }
 
+    /// The scan as the density analysis sees it, for reading single spots.
+    public static func scanMap(_ request: RenderRequest, longEdge: Int) throws -> ScanMap {
+        let scan = try Scan(request)
+        let scale = min(1, Double(longEdge) / Double(max(scan.width, scan.height)))
+        let width = max(1, Int((Double(scan.width) * scale).rounded()))
+        let height = max(1, Int((Double(scan.height) * scale).rounded()))
+        let pixels = try scan.resized(width: width, height: height)
+        var values = [Float]()
+        values.reserveCapacity(pixels.count * 4)
+        for pixel in pixels { for channel in 0..<4 { values.append(pixel[channel]) } }
+        guard let map = ScanMap(width: width, height: height, rgba: values) else { throw RenderError.invalidSample }
+        return map
+    }
+
     public static func sampleNeutralWhiteBalance(
         _ request: RenderRequest, at point: NormalizedPoint,
         sampleRadius: Double = 0.012

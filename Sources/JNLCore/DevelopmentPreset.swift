@@ -58,6 +58,8 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     public var toneModel: ToneModel?
     /// Optional so libraries and presets before 0.26 stay in colour.
     public var monochrome: MonochromeSettings?
+    /// Optional so libraries and presets before 0.27 keep a straight curve.
+    public var toneCurve: ToneCurve?
 
     public init(
         exposure: Double = 0.25,
@@ -87,7 +89,8 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         healSpots: [HealSpot]? = nil,
         crop: FrameCrop? = nil,
         toneModel: ToneModel? = .levelsV1,
-        monochrome: MonochromeSettings? = nil
+        monochrome: MonochromeSettings? = nil,
+        toneCurve: ToneCurve? = nil
     ) {
         self.exposure = exposure
         self.contrast = contrast
@@ -117,6 +120,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         self.crop = crop
         self.toneModel = toneModel
         self.monochrome = monochrome
+        self.toneCurve = toneCurve
     }
 
     public static let neutral = FilmAdjustments(
@@ -182,6 +186,15 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     /// The black-and-white rendering to apply, or nil for colour.
     public var activeMonochrome: MonochromeSettings? {
         monochrome.flatMap { $0.isEnabled ? $0 : nil }
+    }
+
+    /// The table to apply to finished display values, or nil for a straight
+    /// line. Channel curves never tint a black-and-white picture.
+    public var toneCurveTable: [RGBValue]? {
+        guard let toneCurve else { return nil }
+        let isMono = activeMonochrome != nil
+        guard isMono ? !ToneCurve.isLine(toneCurve.master) : !toneCurve.isNeutral else { return nil }
+        return toneCurve.table(masterOnly: isMono)
     }
 
     public var resolvedLocalAdjustments: [RadialLocalAdjustment] {

@@ -1,0 +1,326 @@
+import Foundation
+import JNLCore
+
+package enum SmartAlbumField: String, CaseIterable, Codable, Sendable, Identifiable {
+    case rating, colorLabel, favorite, state, stock, camera, lens, iso, roll, date, place, note, filename, imported
+
+    package var id: String { rawValue }
+
+    package var comparisons: [SmartAlbumComparison] {
+        switch self {
+        case .rating, .iso: [.atLeast, .equals, .atMost]
+        case .colorLabel, .favorite, .state: [.equals, .differs]
+        case .stock, .camera, .lens, .roll, .place, .note: [.contains, .excludes, .equals, .differs, .isEmpty, .isFilled]
+        case .filename: [.contains, .excludes]
+        case .date: [.equals, .since, .until, .isEmpty, .isFilled]
+        case .imported: [.within, .equals, .since, .until]
+        }
+    }
+
+    /// Fixed choices. Everything else is typed.
+    package var choices: [String] {
+        switch self {
+        case .rating: (0...5).map(String.init)
+        case .colorLabel: FilmColorLabel.allCases.map { String($0.rawValue) }
+        case .state: SmartAlbumState.allCases.map(\.rawValue)
+        default: []
+        }
+    }
+
+    package var isText: Bool { comparisons.contains(.contains) }
+
+    package var title: String {
+        let fallback = switch self {
+        case .rating: "评分"
+        case .colorLabel: "色标"
+        case .favorite: "收藏"
+        case .state: "状态"
+        case .stock: "胶片型号"
+        case .camera: "机身"
+        case .lens: "镜头"
+        case .iso: "设定感光度"
+        case .roll: "胶卷名称"
+        case .date: "拍摄日期"
+        case .place: "地点"
+        case .note: "备注"
+        case .filename: "文件名"
+        case .imported: "导入日期"
+        }
+        return L10n.catalogueTitle("album.field." + rawValue, fallback: fallback)
+    }
+}
+
+package enum SmartAlbumState: String, CaseIterable, Codable, Sendable {
+    case converted, edited, monochrome, offline
+
+    package var title: String {
+        let fallback = switch self {
+        case .converted: "已去色罩"
+        case .edited: "已编辑"
+        case .monochrome: "黑白"
+        case .offline: "原片离线"
+        }
+        return L10n.catalogueTitle("album.state." + rawValue, fallback: fallback)
+    }
+}
+
+package enum SmartAlbumComparison: String, CaseIterable, Codable, Sendable {
+    case equals, differs, atLeast, atMost, contains, excludes, isEmpty, isFilled, since, until, within
+
+    package func title(for field: SmartAlbumField) -> String {
+        let key = field == .date || field == .imported ? (self == .equals ? "on" : rawValue) : rawValue
+        let fallback = switch key {
+        case "on": "在"
+        case "equals": "是"
+        case "differs": "不是"
+        case "atLeast": "至少"
+        case "atMost": "至多"
+        case "contains": "包含"
+        case "excludes": "不包含"
+        case "isEmpty": "未填写"
+        case "isFilled": "已填写"
+        case "since": "不早于"
+        case "until": "不晚于"
+        default: "最近"
+        }
+        return L10n.catalogueTitle("album.is." + key, fallback: fallback)
+    }
+}
+
+package struct SmartAlbumRule: Codable, Equatable, Hashable, Identifiable, Sendable {
+    package var id: UUID
+    package var field: SmartAlbumField
+    package var comparison: SmartAlbumComparison
+    package var value: String
+
+    package static let valueLimit = 120
+
+    package init(_ field: SmartAlbumField, _ comparison: SmartAlbumComparison? = nil, _ value: String? = nil) {
+        id = UUID()
+        self.field = field
+        self.comparison = comparison ?? field.comparisons[0]
+        self.value = value ?? Self.startingValue(for: field)
+    }
+
+    private static func startingValue(for field: SmartAlbumField) -> String {
+        switch field {
+        case .rating: "4"
+        case .colorLabel: "1"
+        case .state: SmartAlbumState.converted.rawValue
+        case .iso: "400"
+        case .date: String(day(of: .now).prefix(4))
+        case .imported: "30"
+        default: ""
+        }
+    }
+
+    package var needsValue: Bool { field != .favorite && comparison != .isEmpty && comparison != .isFilled }
+
+    /// The rule after its field or comparison was changed in the editor.
+    /// Only a text that was typed keeps its meaning under another field.
+    package func adapted(from old: SmartAlbumRule?) -> SmartAlbumRule {
+        var rule = self
+        rule.value = String(rule.value.prefix(Self.valueLimit))
+        if let old, old.field != field, !(old.field.isText && field.isText) { rule.value = Self.startingValue(for: field) }
+        if !field.comparisons.contains(comparison) { rule.comparison = field.comparisons[0] }
+        // Days and dates are written differently.
+        if field == .imported, let old, old.field == field, (old.comparison == .within) != (rule.comparison == .within) {
+            rule.value = rule.comparison == .within ? "30" : String(Self.day(of: .now).prefix(4))
+        }
+        if !field.choices.isEmpty, !field.choices.contains(rule.value) { rule.value = Self.startingValue(for: field) }
+        return rule
+    }
+
+    /// An unfinished rule takes no part yet, so the album does not empty
+    /// while its next condition is being typed.
+    package var isComplete: Bool {
+        guard field.comparisons.contains(comparison) else { return false }
+        guard needsValue else { return true }
+        switch field {
+        case .rating, .colorLabel, .state: return field.choices.contains(value)
+        case .iso: return number != nil
+        case .date: return partialDate != nil
+        case .imported: return comparison == .within ? number != nil : partialDate != nil
+        default: return !text.isEmpty
+        }
+    }
+
+    // MARK: Values
+
+    fileprivate var text: String { value.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    fileprivate var number: Int? { Int(text).flatMap { (1...1_000_000).contains($0) ? $0 : nil } }
+
+    /// "2026", "2026-10" or "2026-10-03". A day begins with its month.
+    package var partialDate: String? {
+        let groups = text.split { !($0.isASCII && $0.isNumber) }
+        if groups.count == 1, groups[0].count == 4, let year = Int(groups[0]), year >= 1_826 { return String(groups[0]) }
+        if groups.count == 2, groups[0].count == 4, let month = Int(groups[1]), (1...12).contains(month) {
+            return groups[0] + (month < 10 ? "-0" : "-") + String(month)
+        }
+        var record = FrameRecord()
+        return record.set(.date, text) ? record.exposedAt.map { String($0.prefix(10)) } : nil
+    }
+
+    static func day(of date: Date) -> String {
+        let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
+        func two(_ value: Int?) -> String { String((value ?? 0) + 100).suffix(2).description }
+        return "\(parts.year ?? 0)-\(two(parts.month))-\(two(parts.day))"
+    }
+
+    /// The rule in words, for the name an album gets by itself.
+    package var summary: String {
+        let words = comparison.title(for: field)
+        guard needsValue else {
+            if field == .favorite { return comparison == .equals ? field.title : words + field.title }
+            return field.title + words
+        }
+        switch field {
+        case .rating:
+            let stars = value == "0" ? "0" : String(repeating: "★", count: Int(value) ?? 0)
+            return comparison == .equals ? stars : (comparison == .atLeast ? "≥ " : "≤ ") + stars
+        case .iso: return "ISO " + (comparison == .equals ? "" : comparison == .atLeast ? "≥ " : "≤ ") + text
+        case .colorLabel:
+            let label = Int(value).flatMap(FilmColorLabel.init(rawValue:)) ?? .none
+            return comparison == .equals ? label.title : words + label.title
+        case .state:
+            let state = SmartAlbumState(rawValue: value)?.title ?? value
+            return comparison == .equals ? state : words + state
+        default: return comparison == .contains || comparison == .equals ? text : words + text
+        }
+    }
+}
+
+package struct SmartAlbum: Codable, Equatable, Identifiable, Sendable {
+    package var id: UUID
+    package var name: String
+    /// Every rule has to hold, otherwise one is enough.
+    package var matchesAll: Bool
+    package var rules: [SmartAlbumRule]
+
+    package static let nameLimit = 80
+    package static let ruleLimit = 12
+    package static let countLimit = 100
+
+    package init(id: UUID = UUID(), name: String = "", matchesAll: Bool = true, rules: [SmartAlbumRule]) {
+        self.id = id
+        self.name = name
+        self.matchesAll = matchesAll
+        self.rules = rules
+    }
+
+    package var suggestedName: String {
+        rules.filter(\.isComplete).prefix(3).map(\.summary)
+            .joined(separator: matchesAll ? " · " : " / ")
+    }
+
+    /// Tests the photos of one roll. What is known about the roll is compared
+    /// once, not for every photo.
+    package func matcher(in roll: FilmRoll, isMissing: @escaping (FilmAsset) -> Bool) -> (FilmAsset) -> Bool {
+        let rules = rules.filter(\.isComplete)
+        guard !rules.isEmpty else { return { _ in false } }
+        let settled = rules.compactMap { $0.answer(for: roll) }
+        let open = rules.filter { $0.answer(for: roll) == nil }
+        if matchesAll {
+            guard settled.allSatisfy({ $0 }) else { return { _ in false } }
+            return { asset in open.allSatisfy { $0.matches(asset, in: roll, isMissing: isMissing) } }
+        }
+        guard !settled.contains(true) else { return { _ in true } }
+        return { asset in open.contains { $0.matches(asset, in: roll, isMissing: isMissing) } }
+    }
+}
+
+private extension SmartAlbumRule {
+    /// Nil if the answer depends on the photo.
+    func answer(for roll: FilmRoll) -> Bool? {
+        switch field {
+        case .stock: compares(roll.filmStock)
+        case .camera: compares(roll.filmCamera)
+        case .roll: compares(roll.name)
+        case .iso: compares(roll.ratedISO)
+        default: nil
+        }
+    }
+
+    func matches(_ asset: FilmAsset, in roll: FilmRoll, isMissing: (FilmAsset) -> Bool) -> Bool {
+        switch field {
+        case .rating: return compares(asset.rating)
+        case .colorLabel:
+            return (FilmColorLabel(storedValue: asset.colorLabel).rawValue == Int(value)) == (comparison == .equals)
+        case .favorite: return asset.isFavorite == (comparison == .equals)
+        case .state:
+            let holds = switch SmartAlbumState(rawValue: value) {
+            case .converted: asset.isConverted
+            case .edited: asset.isEdited
+            case .monochrome: asset.isConverted && asset.adjustments.monochrome != nil
+            case .offline: isMissing(asset)
+            case nil: false
+            }
+            return holds == (comparison == .equals)
+        case .lens: return compares(asset.record?.lens ?? roll.filmLens)
+        case .place: return compares(asset.record?.place)
+        case .note:
+            // Notes are kept for the frame and for the whole roll.
+            return compares([asset.record?.note, roll.rollNotes].compactMap { $0 }.joined(separator: "\n"))
+        case .filename: return compares(asset.filename)
+        case .date: return compares(day: asset.record?.exposedAt.map { String($0.prefix(10)) })
+        case .imported:
+            if comparison == .within {
+                return asset.importedAt >= Date.now.addingTimeInterval(-Double(number ?? 0) * 86_400)
+            }
+            return compares(day: Self.day(of: asset.importedAt))
+        case .stock, .camera, .roll, .iso: return answer(for: roll) ?? false
+        }
+    }
+
+    func compares(_ found: Int?) -> Bool {
+        guard let found, let wanted = Int(text) else { return false }
+        return switch comparison {
+        case .atLeast: found >= wanted
+        case .atMost: found <= wanted
+        default: found == wanted
+        }
+    }
+
+    func compares(_ found: String?) -> Bool {
+        let found = found?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        switch comparison {
+        case .isEmpty: return found.isEmpty
+        case .isFilled: return !found.isEmpty
+        case .contains: return found.localizedCaseInsensitiveContains(text)
+        case .excludes: return !found.localizedCaseInsensitiveContains(text)
+        default:
+            let same = found.compare(text, options: [.caseInsensitive, .widthInsensitive]) == .orderedSame
+            return same == (comparison == .equals)
+        }
+    }
+
+    func compares(day found: String?) -> Bool {
+        switch comparison {
+        case .isEmpty: return found == nil
+        case .isFilled: return found != nil
+        default: break
+        }
+        guard let found, let wanted = partialDate else { return false }
+        return switch comparison {
+        case .since: found >= wanted
+        // The whole month or year still belongs to it.
+        case .until: found.prefix(wanted.count) <= wanted
+        default: found.hasPrefix(wanted)
+        }
+    }
+}
+
+package struct SmartAlbumDocument: Codable {
+    package static let currentSchemaVersion = 1
+    package var schemaVersion = currentSchemaVersion
+    package var albums: [SmartAlbum]
+
+    package init(albums: [SmartAlbum]) { self.albums = albums }
+}
+
+/// The album in the editor. Nothing is stored before it is saved.
+package struct SmartAlbumDraft: Equatable, Sendable {
+    package var album: SmartAlbum
+    package var isNew: Bool
+}

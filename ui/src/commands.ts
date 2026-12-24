@@ -28,9 +28,16 @@ import { clamp } from './design/Controls'
 // keyboard aliases and the binding between command IDs and view actions here.
 const features: Record<string, string> = {
   importPhotos: 'shell.import',
+  tether: 'tether.setup',
   exportSelection: 'export.setup',
   exportQueue: 'queue.show',
   contactSheet: 'print.sheet',
+  webAlbum: 'webalbum.show',
+  frameLog: 'record.open',
+  newAlbum: 'album.new',
+  editAlbum: 'album.edit',
+  deleteAlbum: 'album.delete',
+  yearbook: 'yearbook.show',
   copy: 'edit.copy',
   paste: 'edit.paste',
   selectivePaste: 'edit.selective',
@@ -40,6 +47,7 @@ const features: Record<string, string> = {
   actualPixels: 'preview.detail',
   histogram: 'shell.histogram',
   clipping: 'preview.clipping',
+  densitometer: 'preview.densitometer',
   consistency: 'consistency.show',
   lightbox: 'lightbox.open',
   slideshow: 'lightbox.play',
@@ -64,6 +72,8 @@ const features: Record<string, string> = {
   rotateLeft: 'preview.hud.rotate-left',
   rotateRight: 'preview.hud.rotate-right',
   level: 'inspector.frame.line',
+  autoLevel: 'inspector.frame.level',
+  levelRoll: 'level.show',
   shortcuts: 'shell.help',
   settings: 'shell.settings',
   checkUpdates: 'update.check',
@@ -149,7 +159,7 @@ Object.assign(shortcuts, {
   'Ctrl+Backspace': shortcuts['Ctrl+Delete'],
 })
 export const menuGroups: Record<string, string[]> = {
-  file: ['shell.import', 'export.setup', 'print.sheet', 'queue.show', 'protection.recover', 'shell.settings'],
+  file: ['shell.import', 'tether.setup', 'export.setup', 'album.new', 'print.sheet', 'webalbum.show', 'record.open', 'yearbook.show', 'queue.show', 'protection.recover', 'shell.settings'],
   edit: [
     'edit.undo',
     'edit.redo',
@@ -170,6 +180,7 @@ export const menuGroups: Record<string, string[]> = {
     'compare.wipe',
     'compare.side',
     'preview.clipping',
+    'preview.densitometer',
     'consistency.show',
     'lightbox.open',
     'lightbox.play',
@@ -213,6 +224,8 @@ export const menuGroups: Record<string, string[]> = {
     'preview.hud.rotate-left',
     'preview.hud.rotate-right',
     'preview.hud.flip',
+    'inspector.frame.level',
+    'level.show',
     'inspector.frame.line',
     'inspector.frame.reset',
     'inspector.frame.crop',
@@ -318,6 +331,12 @@ export function can(name: string) {
     case 'shell.inspector':
     case 'shell.filmstrip':
       return state.rolls.length > 0
+    case 'album.new':
+    case 'yearbook.show':
+      return state.rolls.length > 0
+    case 'album.edit':
+    case 'album.delete':
+      return state.selectedSection === 'smartAlbum'
     case 'edit.undo':
       return state.canUndo && !busy
     case 'edit.redo':
@@ -338,7 +357,9 @@ export function can(name: string) {
     case 'edit.cancel':
       return busy
     case 'edit.finish':
-      return s.tool !== 'none' || comparing(s)
+      return s.tool !== 'none' || comparing(s) || !!state.densitometer
+    case 'preview.densitometer':
+      return !!state.densitometer || (!!a && !comparing(s) && !state.lightbox)
     case 'canvas.cancel':
       return s.tool === 'crop'
     case 'workspace.search':
@@ -363,11 +384,17 @@ export function can(name: string) {
     case 'lightbox.details':
     case 'lightbox.zoom':
       return !!state.lightbox
+    case 'inspector.frame.level':
+      return !!a && editable
+    case 'level.show':
+      return !busy && !trash && !!currentRoll(s)?.assets.some((x) => !x.trashedAt)
     case 'consistency.show':
       return !!state.consistency || !!currentRoll(s)?.assets.some((x) => !x.trashedAt)
     case 'edit.batch':
     case 'print.sheet':
       return !busy && !trash && state.filteredAssets.length > 0
+    case 'webalbum.show':
+      return !busy && !trash && state.rolls.some((r) => r.assets.some((x) => x.isConverted && state.filteredAssets.includes(x.id)))
     case 'contact.restore':
       return !!a && trash
     case 'library.empty':
@@ -378,6 +405,8 @@ export function can(name: string) {
       return ['readonly', 'damaged'].includes(state.protection ?? '')
     case 'update.check':
       return state.update !== 'checking'
+    case 'tether.setup':
+      return true
     case 'shell.import':
     case 'preset.import':
     case 'split.import-templates':
@@ -449,6 +478,9 @@ export function rollAction(name: string, r: FilmRoll) {
     case 'library.add':
       pick('import', (_, paths) => command({ type: 'import', paths, rollID: r.id }))
       break
+    case 'library.tether':
+      void command({ type: 'tether', action: 'open', rollID: r.id })
+      break
     case 'library.batch':
       void command({ type: 'batch', rollID: r.id })
       break
@@ -457,6 +489,15 @@ export function rollAction(name: string, r: FilmRoll) {
       break
     case 'library.contact-sheet':
       void command({ type: 'contactSheet', action: 'open', rollID: r.id })
+      break
+    case 'library.web-album':
+      void command({ type: 'webAlbum', action: 'open', rollID: r.id })
+      break
+    case 'library.level':
+      void command({ type: 'autoLevel', action: 'open', rollID: r.id })
+      break
+    case 'library.records':
+      void command({ type: 'frameLog', action: 'open', rollID: r.id })
       break
     case 'library.consistency':
       void command({ type: 'consistency', action: 'open', rollID: r.id })
@@ -483,6 +524,11 @@ export function rollAction(name: string, r: FilmRoll) {
       studioPrompt(t(name), () => update('clear'), t('safe'))
       break
   }
+}
+export function albumAction(name: string, id: string) {
+  if (name === 'album.edit') return void command({ type: 'album', action: 'edit', id })
+  const album = get().state.smartAlbums.find((a) => a.id === id)
+  studioPrompt(t(name), () => command({ type: 'album', action: 'delete', id }), t('album.deleteText', album?.name ?? ''))
 }
 export const lightbox = (action: Extract<StudioCommand, { type: 'lightbox' }>['action']) =>
   void command({ type: 'lightbox', action })
@@ -568,6 +614,8 @@ export function execute(name: string, keyboard = false) {
   switch (name) {
     case 'shell.import':
       return pick('import', (_, paths) => command({ type: 'import', paths }))
+    case 'tether.setup':
+      return void command({ type: 'tether', action: state.tether?.session ? 'stop' : 'open' })
     case 'shell.sidebar':
       return ui({ sidebar: !s.sidebar })
     case 'shell.inspector':
@@ -582,6 +630,9 @@ export function execute(name: string, keyboard = false) {
         type: 'preferences',
         values: { showClipping: !state.preferences.showClipping },
       })
+    case 'preview.densitometer':
+      if (!state.densitometer) ui({ compare: false, tool: 'none', inspector: true })
+      return void command({ type: 'densitometer', action: 'toggle' })
     case 'shell.filmstrip':
       return void command({
         type: 'preferences',
@@ -623,6 +674,8 @@ export function execute(name: string, keyboard = false) {
     case 'library.relink':
       return rollAction(name, currentRoll(s)!)
     case 'edit.finish':
+      if (s.tool === 'none' && !comparing(s) && state.densitometer)
+        return void command({ type: 'densitometer', action: 'toggle' })
       return ui(s.tool === 'none' ? { comparison: undefined } : { tool: 'none' })
     case 'canvas.cancel':
       void command({ type: 'crop', id: a.id, action: 'cancel' })
@@ -654,6 +707,21 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'prepareExport' })
     case 'print.sheet':
       return void command({ type: 'contactSheet', action: 'open' })
+    case 'webalbum.show':
+      return void command({ type: 'webAlbum', action: 'open' })
+    case 'level.show':
+      return void command({ type: 'autoLevel', action: 'open' })
+    case 'inspector.frame.level':
+      return void command({ type: 'autoLevel', action: 'photo' })
+    case 'yearbook.show':
+      return void command({ type: 'yearbook', action: 'open' })
+    case 'album.new':
+      return void command({ type: 'album', action: 'new' })
+    case 'album.edit':
+    case 'album.delete':
+      return albumAction(name, state.selectedAlbumID!)
+    case 'record.open':
+      return void command({ type: 'frameLog', action: 'open' })
     case 'lightbox.open':
     case 'lightbox.close':
       return lightbox(state.lightbox ? 'close' : 'open')

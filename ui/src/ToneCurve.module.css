@@ -1,0 +1,142 @@
+.plot {
+  --line: #fff;
+  background: #101115;
+  border: 1px solid var(--hair);
+  border-radius: 8px;
+  padding: 10px;
+  touch-action: none;
+  cursor: crosshair;
+}
+.plot:has(button:focus-visible) {
+  border-color: var(--accent);
+}
+.plot [data-channel='red'],
+.plot[data-channel='red'] {
+  --line: #ff6476;
+}
+.plot [data-channel='green'],
+.plot[data-channel='green'] {
+  --line: #66dfa3;
+}
+.plot [data-channel='blue'],
+.plot[data-channel='blue'] {
+  --line: #6fa0ff;
+}
+.area {
+  position: relative;
+  aspect-ratio: 1.35;
+}
+.area svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.area path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.area path.bins {
+  fill: var(--line);
+  opacity: 0.17;
+}
+.grid {
+  stroke: #ffffff1c;
+}
+.diagonal {
+  stroke: #ffffff38;
+  stroke-dasharray: 3 3;
+}
+.other {
+  stroke: var(--line);
+  opacity: 0.4;
+}
+.curve {
+  stroke: var(--line);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.area button {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--line);
+  box-shadow: 0 0 0 1px #000b;
+  transform: translate(-50%, -50%);
+  cursor: grab;
+  transition: scale var(--fast, 120ms);
+}
+.area button[aria-pressed='true'] {
+  background: #fff;
+  scale: 1.3;
+}
+.area button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.area button:active {
+  cursor: grabbing;
+}
+.sample {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.sample path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 8;
+}
+@media (forced-colors: active) {
+  .plot,
+  .area button {
+    forced-color-adjust: none;
+  }
+}
+.channels {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--pane);
+}
+.channels button {
+  position: relative;
+  min-width: 0;
+  min-height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--dim);
+}
+.channels button[aria-checked='true'] {
+  background: var(--card);
+  border-color: var(--hair);
+  color: inherit;
+}
+.channels button[data-bent='true']::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.channels [data-channel='red'][data-bent='true']::after {
+  background: #ff6476;
+}
+.channels [data-channel='green'][data-bent='true']::after {
+  background: #45c98a;
+}
+.channels [data-channel='blue'][data-bent='true']::after {
+  background: #6fa0ff;
+}

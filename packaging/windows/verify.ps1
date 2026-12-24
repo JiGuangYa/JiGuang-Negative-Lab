@@ -109,6 +109,24 @@ function Start-HostInstance($directory, $files) {
     foreach ($file in $files) { $start.ArgumentList.Add($file) }
     return [Diagnostics.Process]::Start($start)
 }
+# Something else keeps opening the clipboard, like clipboard history or a remote
+# desktop does. Copying has to get past it.
+$busy = Start-Job {
+    Add-Type -Namespace JNL -Name Clipboard -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool OpenClipboard(IntPtr window);
+[DllImport("user32.dll")] public static extern bool CloseClipboard();
+'@
+    'holding'
+    while ($true) {
+        if ([JNL.Clipboard]::OpenClipboard([IntPtr]::Zero)) {
+            Start-Sleep -Milliseconds 40
+            [void][JNL.Clipboard]::CloseClipboard()
+        }
+        Start-Sleep -Milliseconds 20
+    }
+}
+for ($attempt = 0; $attempt -lt 150 -and !(Receive-Job $busy -Keep); $attempt++) { Start-Sleep -Milliseconds 200 }
+if (!(Receive-Job $busy -Keep)) { throw 'Clipboard contention did not start' }
 $first = Start-HostInstance 'first' @('底片 1.nef')
 try {
     if (!$first.WaitForInputIdle(15000)) { throw 'Primary instance did not start' }
@@ -125,11 +143,15 @@ try {
         if ($message -like 'JNL error *') { throw $message }
         if ($first.HasExited) { throw 'Primary instance exited prematurely' }
     }
-    if ($message -ne 'JNL ready to close') { throw 'Instance verification timed out' }
     $first.Refresh()
+    if ($message -ne 'JNL ready to close') {
+        throw "Instance verification timed out, clipboard '$message', responding $($first.Responding)"
+    }
+    Remove-Job $busy -Force
     if (!$first.CloseMainWindow() -or !$first.WaitForExit(15000) -or $first.ExitCode -or
         (Get-Clipboard -Raw) -ne 'JNL close acknowledged') { throw 'Native close handshake failed' }
     Write-Host 'Passed launch, forwarding, Unicode clipboard, appearance, fullscreen and close handshake'
 } finally {
+    Remove-Job $busy -Force -ErrorAction SilentlyContinue
     if (!$first.HasExited) { $first.Kill($true) }
 }

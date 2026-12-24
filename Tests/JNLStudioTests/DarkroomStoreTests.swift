@@ -3,6 +3,12 @@ import JNLCore
 import Testing
 @testable import JNLStudio
 
+@MainActor
+private func waitUntil(_ condition: () -> Bool) async throws {
+    for _ in 0..<800 where !condition() { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(condition())
+}
+
 /// A store on its own temporary library, one per test.
 @MainActor
 final class DarkroomLibrary {
@@ -21,6 +27,7 @@ final class DarkroomLibrary {
             "JNL_PRESETS_PATH": folder.appendingPathComponent("presets.json").path,
             "JNL_FILM_STRIP_TEMPLATES_PATH": folder.appendingPathComponent("templates.json").path,
             "JNL_COLOR_LOOKS_PATH": folder.appendingPathComponent("looks.json").path,
+            "JNL_SMART_ALBUMS_PATH": folder.appendingPathComponent("albums.json").path,
             "JNL_EXPORT_QUEUE_PATH": folder.appendingPathComponent("queue.json").path,
             "JNL_EXPORT_DESTINATION_PATH": folder.appendingPathComponent("exports").path,
             "JNL_DEFAULTS_SUITE": "JNLDarkroomTests." + UUID().uuidString,
@@ -54,6 +61,7 @@ final class DarkroomLibrary {
     }
 
     var asset: FilmAsset { store.selectedAsset! }
+    func undo() { store.perform(.undo) }
 
     func saved() throws -> [FilmAsset] {
         _ = store.flushPendingSave()
@@ -285,6 +293,183 @@ struct DarkroomStoreTests {
         store.pasteAdjustments(groups: .monochrome)
         #expect(library.asset.adjustments.monochrome == print)
         #expect(try library.saved().allSatisfy { $0.adjustments.monochrome == print })
+    }
+
+    @Test func aCurveIsOneStepPerDragAndLeavesNoTrace() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png"])
+        defer { library.close() }
+        let store = library.store
+        let untouched = library.asset.adjustments
+        #expect(store.toneCurve.isNeutral && !store.canResetToneCurve && store.curveChannels == CurveChannel.allCases)
+
+        // One drag is one step, however often the pointer moves.
+        let drag = try #require(CurveDrag(at: CurvePoint(0.3, 0.3), in: store.toneCurve.master, reach: 0.05))
+        store.withBridgeGesture(UUID().uuidString) {
+            store.setCurvePoints(drag.points(at: CurvePoint(0.3, 0.26)).points, channel: .master)
+        }
+        let group = UUID().uuidString
+        for step in 1...4 {
+            let height = 0.26 - Double(step) / 50
+            store.withBridgeGesture(group) {
+                store.setCurvePoints(drag.points(at: CurvePoint(0.3, height)).points, channel: .master)
+            }
+        }
+        #expect(library.asset.adjustments.toneCurve?.master.count == 3)
+        #expect(library.asset.isEdited && store.canResetToneCurve)
+        library.history.undo()
+        let first = try #require(library.asset.adjustments.toneCurve?.master[1])
+        #expect(abs(first.y - 0.26) < 1e-9)
+        library.history.undo()
+        #expect(library.asset.adjustments == untouched)
+
+        // A style replaces the master curve only.
+        store.setCurvePoints([CurvePoint(0, 0.1), CurvePoint(1, 1)], channel: .blue)
+        store.applyCurveStyle(.faded)
+        let curve = ToneCurve(master: CurveStyle.faded.points, blue: [CurvePoint(0, 0.1), CurvePoint(1, 1)])
+        #expect(library.asset.adjustments.toneCurve == curve)
+        store.setMonochrome(true)
+        #expect(store.curveChannels == [.master])
+        store.setMonochrome(false)
+
+        store.copyAdjustments()
+        await store.selectAsset(store.filteredAssets.first { $0.id != library.asset.id }!.id)
+        try await library.settle()
+        store.pasteAdjustments(groups: .tone)
+        #expect(library.asset.adjustments.toneCurve == nil)
+        store.pasteAdjustments(groups: .toneCurve)
+        #expect(library.asset.adjustments.toneCurve == curve)
+        #expect(try library.saved().allSatisfy { $0.adjustments.toneCurve == curve })
+        store.resetToneCurve()
+        #expect(library.asset.adjustments.toneCurve == nil)
+    }
+
+    @Test func aPhotoIsLevelledWithOneKeyAndOneUndo() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png"])
+        defer { library.close() }
+        let store = library.store
+        #expect(store.canPerform(.autoLevel))
+        await library.engine.tilt(-2.34, forFile: "A.png")
+        await store.levelSelection()?.value
+        #expect(library.asset.adjustments.straightenDegrees == 2.3)
+        #expect(store.asset(id: store.allAssets[1].id)?.adjustments.straightenDegrees == nil)
+        // Once level, a second look changes nothing.
+        await store.levelSelection()?.value
+        #expect(library.asset.adjustments.straightenDegrees == 2.3)
+        library.undo()
+        #expect(library.asset.adjustments.straightenDegrees == nil)
+
+        await library.engine.tilt(nil, forFile: "A.png")
+        await store.levelSelection()?.value
+        #expect(library.asset.adjustments.straightenDegrees == nil)
+        #expect(store.statusNotice.parts.first?.key == "studio.levelUnknown")
+    }
+
+    @Test func aRollIsLookedOverBeforeItIsLevelled() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png", "C.png", "D.png"]) { assets in
+            assets[3].adjustments.straightenDegrees = 0.5
+        }
+        defer { library.close() }
+        let store = library.store, ids = store.allAssets.map(\.id)
+        for (name, tilt) in [("A.png", 1.5), ("B.png", 0.0), ("C.png", nil), ("D.png", -3.0)] as [(String, Double?)] {
+            await library.engine.tilt(tilt, forFile: name)
+        }
+        store.perform(.levelRoll)
+        try await waitUntil { store.level?.pending == 0 }
+        let session = try #require(store.level)
+        #expect(session.frames.map(session.status) == [.tilted, .level, .unknown, .tilted])
+        // Work done by hand is not replaced unasked.
+        #expect(session.included.map(\.id) == [ids[0]])
+        #expect(session.frames.map(store.levelLines).map(\.isEmpty) == [false, false, true, false])
+        #expect(store.levelLabel(session.frames[0]) == "−1.5°")
+        #expect(library.asset.adjustments.straightenDegrees == nil)
+
+        store.includeAllLevelFrames(true)
+        #expect(store.level?.included.count == 2)
+        store.includeLevelFrame(ids[0], false)
+        store.includeLevelFrame(ids[1], true)
+        #expect(store.level?.included.map(\.id) == [ids[3]])
+        store.setLevelReference(.frame)
+        #expect(store.level?.count(.unknown) == 4 && store.level?.included.isEmpty == true)
+        store.setLevelReference(.automatic)
+        store.includeLevelFrame(ids[0], true)
+        store.applyLevel()
+        #expect(store.level == nil)
+        #expect(store.allAssets.map(\.adjustments.straightenDegrees) == [-1.5, nil, nil, 3])
+        library.undo()
+        #expect(store.allAssets.map(\.adjustments.straightenDegrees) == [nil, nil, nil, 0.5])
+
+        // Several selected photos are looked over as well; closing changes nothing.
+        store.perform(.selectAll)
+        store.perform(.autoLevel)
+        #expect(store.level?.frames.count == 4)
+        store.endLevel()
+        #expect(store.level == nil && store.allAssets[0].adjustments.straightenDegrees == nil)
+    }
+
+    @Test func theDensitometerReadsThePhotoWithoutTouchingIt() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png"])
+        defer { library.close() }
+        let store = library.store, before = try library.saved()
+        #expect(!store.showsDensitometer && store.canPerform(.densitometer))
+        #expect(store.routeShortcut("d"))
+        #expect(store.showsDensitometer)
+        try await waitUntil { store.densitometerScan?.map != nil && !store.densitometer.zones.isEmpty }
+        #expect(store.isDensitometerReady)
+
+        // Clear film below, a tenth of its light above.
+        let above = NormalizedPoint(x: 0.5, y: 0.2), below = NormalizedPoint(x: 0.5, y: 0.85)
+        let dense = try #require(store.densityReading(at: above)?.meanDensity)
+        let clear = try #require(store.densityReading(at: below)?.meanDensity)
+        #expect(abs(dense - 1) < 1e-6 && abs(clear) < 1e-6)
+        store.moveDensitometer(to: above)
+        #expect(store.densitometerReading == store.densityReading(at: above))
+        store.moveDensitometer(to: NormalizedPoint(x: 1.2, y: 0.5))
+        #expect(store.densitometerReading == nil)
+
+        let first = try #require(store.addDensitometerSpot(at: above))
+        store.addDensitometerSpot(at: below)
+        #expect(store.densitometerSpots.map(\.number) == [1, 2])
+        #expect(store.densitometerRange?.density.map { abs($0 - 1) < 1e-6 } == true)
+
+        // A spot stays on its subject when the photo is turned.
+        store.rotateSelection(clockwise: true)
+        try await waitUntil { store.isDensitometerReady && store.densitometerPicture?.image.width == 64 }
+        let turned = try #require(store.densitometerSpots.first)
+        #expect(abs(turned.point.x - 0.8) < 0.01 && abs(turned.point.y - 0.5) < 0.01)
+        #expect(turned.reading?.meanDensity.map { abs($0 - 1) < 1e-6 } == true)
+        library.undo()
+        try await waitUntil { store.isDensitometerReady && store.densitometerPicture?.image.width == 96 }
+
+        store.moveDensitometerSpot(first, to: NormalizedPoint(x: -1, y: 0.4))
+        #expect(store.densitometerSpots.first.map { $0.point.x < 0.01 && abs($0.point.y - 0.4) < 0.01 } == true)
+        for step in 0..<9 { store.addDensitometerSpot(at: NormalizedPoint(x: Double(step) / 10, y: 0.5)) }
+        #expect(store.densitometerSpots.count == LibraryStore.maximumDensitometerSpots)
+        store.highlightDensitometerZone(5)
+        #expect(store.densitometer.zone == 5 && store.densitometerOverlayID != nil)
+        let layer = await store.densitometerOverlay()
+        #expect(layer?.width == store.previewImage?.width)
+        store.highlightDensitometerZone(5)
+        #expect(store.densitometer.zone == nil && store.densitometerOverlayID == nil)
+
+        // Every photo has its own spots, and tools come first.
+        let photo = library.asset.id
+        store.perform(.next)
+        try await waitUntil { store.isDensitometerReady && store.selectedAssetID != photo }
+        #expect(store.densitometerSpots.isEmpty)
+        store.perform(.previous)
+        try await waitUntil { store.isDensitometerReady && store.selectedAssetID == photo }
+        #expect(store.densitometerSpots.count == LibraryStore.maximumDensitometerSpots)
+        store.perform(.heal)
+        #expect(!store.isDensitometerReady && store.densityReading(at: above) == nil)
+        store.perform(.finishEditing)
+        #expect(store.showsDensitometer && store.isDensitometerReady)
+        store.removeDensitometerSpot(first)
+        #expect(store.densitometerSpots.count == LibraryStore.maximumDensitometerSpots - 1)
+        store.clearDensitometerSpots()
+        #expect(store.densitometerSpots.isEmpty)
+        store.perform(.finishEditing)
+        #expect(!store.showsDensitometer && !store.canPerform(.finishEditing))
+        #expect(try library.saved().map(\.adjustments.exposure) == before.map(\.adjustments.exposure))
     }
 
     @Test func galleryCaptionsUseTheRollAndTheFrameNumber() async throws {
@@ -680,11 +865,6 @@ struct ConsistencyStoreTests {
 
 @MainActor
 struct LightboxStoreTests {
-    private func waitUntil(_ condition: () -> Bool) async throws {
-        for _ in 0..<800 where !condition() { try await Task.sleep(for: .milliseconds(5)) }
-        #expect(condition())
-    }
-
     private func names(_ store: LibraryStore) -> String? { store.selectedAsset?.filename }
 
     @Test func looksThroughThePhotosWithOneHand() async throws {

@@ -7,10 +7,12 @@ import { t } from './i18n'
 import { client, useUI } from './store'
 import s from './ExportFrame.module.css'
 
-const value: Record<FrameCaptionField, (r?: FilmRoll) => unknown> = {
-  stock: (r) => r?.filmStock,
-  camera: (r) => r?.filmCamera,
-  lens: (r) => r?.filmLens,
+const value: Record<FrameCaptionField, (a: FilmAsset, r?: FilmRoll) => unknown> = {
+  stock: (_, r) => r?.filmStock,
+  camera: (_, r) => r?.filmCamera,
+  lens: (a, r) => a.record?.lens ?? r?.filmLens,
+  exposure: ({ record }) => record?.aperture ?? record?.shutter,
+  date: ({ record }) => record?.exposedAt,
   number: () => true,
 }
 
@@ -30,7 +32,7 @@ export function FrameSettings({
     last.current = { ...last.current, ...values }
     change(last.current)
   }
-  const missing = frame?.caption.filter((k) => photos.some(({ r }) => !value[k](r))) ?? []
+  const missing = frame?.caption.filter((k) => photos.some(({ a, r }) => !value[k](a, r))) ?? []
   return (
     <>
       <Check data-feature="export.frame" value={!!frame} change={(on) => change(on ? last.current : undefined)} />

@@ -5,9 +5,21 @@ import JNLCore
 /// and orientation policies cannot be confused when crossing the UI boundary.
 package enum StudioCommand: Hashable, Sendable {
     case importPhotos
+    /// Starts or ends taking photos in from a folder.
+    case tether
     case exportSelection
     case exportQueue
     case contactSheet
+    /// Pages and pictures for any browser.
+    case webAlbum
+    /// The table with the exposure notes of a roll.
+    case frameLog
+    /// Smart albums are edited from the sidebar, or the one that is open.
+    case newAlbum
+    case editAlbum
+    case deleteAlbum
+    /// What was shot, on which film and with which camera.
+    case yearbook
     case recoverLibrary
     case copy
     case paste
@@ -56,6 +68,8 @@ package enum StudioCommand: Hashable, Sendable {
     case rotateRight
     case flip
     case level
+    /// The photo in view, or a look at the selected ones; a whole roll.
+    case autoLevel, levelRoll
     case resetGeometry
     case crop
     case cropRatio(CropAspectPreset)
@@ -66,6 +80,7 @@ package enum StudioCommand: Hashable, Sendable {
     case histogram
     case overlay
     case clipping
+    case densitometer
     case consistency
     case lightbox
     case slideshow
@@ -117,9 +132,16 @@ package enum StudioCommand: Hashable, Sendable {
     private var action: String {
         switch self {
         case .importPhotos: "importPhotos"
+        case .tether: "tether"
         case .exportSelection: "exportSelection"
         case .exportQueue: "exportQueue"
         case .contactSheet: "contactSheet"
+        case .webAlbum: "webAlbum"
+        case .frameLog: "frameLog"
+        case .newAlbum: "newAlbum"
+        case .editAlbum: "editAlbum"
+        case .deleteAlbum: "deleteAlbum"
+        case .yearbook: "yearbook"
         case .recoverLibrary: "recoverLibrary"
         case .copy: "copy"
         case .paste: "paste"
@@ -167,6 +189,8 @@ package enum StudioCommand: Hashable, Sendable {
         case .rotateRight: "rotateRight"
         case .flip: "flip"
         case .level: "level"
+        case .autoLevel: "autoLevel"
+        case .levelRoll: "levelRoll"
         case .resetGeometry: "resetGeometry"
         case .crop: "crop"
         case .cropRatio: "cropRatio"
@@ -177,6 +201,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .histogram: "histogram"
         case .overlay: "overlay"
         case .clipping: "clipping"
+        case .densitometer: "densitometer"
         case .consistency: "consistency"
         case .lightbox: "lightbox"
         case .slideshow: "slideshow"
@@ -246,7 +271,7 @@ package enum StudioCommand: Hashable, Sendable {
     package var titleKey: String { self == .checkUpdates ? LocalizationKey.updateCheck.rawValue : "command." + action }
 
     package enum Source: Equatable, Sendable {
-        case menu, keyboard, sidebar, photo(UUID), roll(UUID)
+        case menu, keyboard, sidebar, photo(UUID), roll(UUID), album(UUID)
     }
 }
 
@@ -258,15 +283,15 @@ package extension LibraryStore {
     /// Dynamic menus are expanded from the library's live catalogue.
     var commands: [StudioCommand] {
         var result: [StudioCommand] = [
-            .importPhotos, .exportSelection, .exportQueue, .contactSheet, .recoverLibrary, .copy, .paste,
+            .importPhotos, .tether, .exportSelection, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .recoverLibrary, .copy, .paste,
             .selectivePaste, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .favorite, .split, .virtualCopy, .reveal, .restore,
             .emptyTrash, .trash, .convert, .reset, .neutralBalance, .addMask,
             .heal, .detectDust, .finishEditing, .savePreset, .importPresets, .exportPreset, .shareRecipe, .importRecipe,
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
-            .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .level,
+            .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .autoLevel, .levelRoll, .level,
             .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .revealLibrary,
-            .histogram, .overlay, .clipping, .consistency, .lightbox, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
+            .histogram, .overlay, .clipping, .densitometer, .consistency, .lightbox, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
             .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation, .cancelCrop,
             .brushSmaller, .brushLarger, .removeSpot, .relinkPhoto, .importRoll, .convertRoll,
             .exportRoll, .renameRoll, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
@@ -289,6 +314,11 @@ package extension LibraryStore {
                        .renameSnapshot(snapshot.id), .deleteSnapshot(snapshot.id)]
         }
         return result
+    }
+
+    private func album(for source: StudioCommand.Source) -> SmartAlbum? {
+        guard case .album(let id) = source else { return selectedAlbum }
+        return smartAlbums.first { $0.id == id }
     }
 
     private var canMark: Bool {
@@ -337,9 +367,21 @@ package extension LibraryStore {
         }
         return switch command {
         case .importPhotos: "导入胶片…"
+        case .tether:
+            if case .roll = source {
+                L10n.catalogueTitle("command.tetherRoll", fallback: "联机翻拍到本卷…")
+            } else if tether != nil {
+                L10n.catalogueTitle("command.tetherStop", fallback: "结束联机翻拍")
+            } else { L10n.catalogueTitle("command.tether", fallback: "联机翻拍…") }
         case .exportSelection: selectedAssetCount > 1 ? "导出所选 \(selectedAssetCount) 张…" : "导出当前照片…"
         case .exportQueue: "显示导出队列"
         case .contactSheet: L10n.catalogueTitle("command.contactSheet", fallback: "导出接触印样…")
+        case .webAlbum: L10n.catalogueTitle("command.webAlbum", fallback: "导出网页相册…")
+        case .frameLog: L10n.catalogueTitle("command.frameLog", fallback: "拍摄记录表…")
+        case .newAlbum: L10n.catalogueTitle("command.newAlbum", fallback: "新建智能相簿…")
+        case .editAlbum: L10n.catalogueTitle("command.editAlbum", fallback: "编辑相簿条件…")
+        case .deleteAlbum: L10n.catalogueTitle("command.deleteAlbum", fallback: "删除相簿…")
+        case .yearbook: L10n.catalogueTitle("command.yearbook", fallback: "胶片年鉴…")
         case .recoverLibrary: "恢复图库…"
         case .copy: "拷贝显影设置"
         case .paste: pasteTitle
@@ -369,7 +411,9 @@ package extension LibraryStore {
         case .addMask: "添加径向蒙版"
         case .heal: spatialEditingMode == .healSpots ? "完成除尘" : "除尘画笔"
         case .detectDust: metadata.mayHaveInfraredChannel ? "红外除尘" : "自动检测灰尘"
-        case .finishEditing: isSpatialEditing ? "完成局部编辑" : L10n.catalogueTitle("compare.end", fallback: "结束对比")
+        case .finishEditing: isSpatialEditing ? "完成局部编辑"
+            : showsDensitometer && !isComparing ? L10n.catalogueTitle("densitometer.end", fallback: "收起密度计")
+            : L10n.catalogueTitle("compare.end", fallback: "结束对比")
         case .savePreset: "存储当前显影预设…"
         case .importPresets: "导入显影预设…"
         case .shareRecipe: L10n.catalogueTitle("command.shareRecipe", fallback: "分享配方卡…")
@@ -387,6 +431,8 @@ package extension LibraryStore {
         case .rotateRight: "顺时针旋转"
         case .flip: "水平翻转"
         case .level: "画线拉直…"
+        case .autoLevel: L10n.catalogueTitle("command.autoLevel", fallback: "自动扶正")
+        case .levelRoll: L10n.catalogueTitle("command.levelRoll", fallback: "整卷自动扶正…")
         case .resetGeometry: "清除拉直与梯形校正"
         case .crop: spatialEditingMode == .crop ? "完成裁剪" : "裁剪…"
         case .cropRatio(let preset): preset.title
@@ -397,6 +443,7 @@ package extension LibraryStore {
         case .histogram: "显示直方图"
         case .overlay: "显示画幅边界"
         case .clipping: L10n.catalogueTitle("command.clipping", fallback: "溢出警告")
+        case .densitometer: L10n.catalogueTitle("command.densitometer", fallback: "密度计")
         case .consistency: L10n.catalogueTitle("command.consistency", fallback: "整卷一致性")
         case .lightbox: lightbox == nil
             ? L10n.catalogueTitle("command.lightbox", fallback: "灯箱看片")
@@ -471,12 +518,16 @@ package extension LibraryStore {
         }
         return switch command {
         case .importPhotos: !isBatchRunning
+        case .tether:
+            if case .roll = source { tether == nil } else { true }
         case .exportSelection: canExportSelection && !isBatchRunning
         case .exportQueue: true
         case .contactSheet:
             if case .roll = source {
                 !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil } == true
             } else { canMakeContactSheet }
+        case .webAlbum:
+            if case .roll(let id) = source { canMakeWebAlbum(ofRoll: id) } else { canMakeWebAlbum }
         case .recoverLibrary: canRecoverLibrary
         case .copy: canCopyAdjustments
         case .paste: canPasteAdjustments
@@ -508,7 +559,7 @@ package extension LibraryStore {
                 && (selectedAsset?.adjustments.resolvedLocalAdjustments.count ?? 0) < RadialLocalAdjustment.maximumCount
         case .heal: (canEditHealSpots || spatialEditingMode == .healSpots) && !isBatchRunning
         case .detectDust: canEditHealSpots && !isDetectingDust && !isBatchRunning
-        case .finishEditing: isSpatialEditing || isComparing
+        case .finishEditing: isSpatialEditing || isComparing || showsDensitometer
         case .savePreset: canDevelopSelection && !isBatchRunning
         case .importPresets: !isBatchRunning
         case .shareRecipe: canShareRecipe
@@ -526,6 +577,9 @@ package extension LibraryStore {
         case .rotateRight: canDevelopSelection && !isBatchRunning
         case .flip: canDevelopSelection && !isBatchRunning
         case .level: canDevelopSelection && !isBatchRunning && previewImage != nil
+        case .autoLevel: canLevelSelection
+        case .levelRoll:
+            if case .roll(let id) = source { canLevel(roll: id) } else { canLevelRoll }
         case .resetGeometry: selectedAsset?.adjustments.hasGeometryCorrection == true && !isBatchRunning
         case .crop: (canEditCrop || spatialEditingMode == .crop) && !isBatchRunning
         case .cropRatio: canEditCrop && !isBatchRunning
@@ -535,6 +589,12 @@ package extension LibraryStore {
         case .revealLibrary: true
         case .histogram: true
         case .clipping: true
+        case .densitometer: showsDensitometer || selectedAsset != nil && !isComparing && lightbox == nil
+        case .frameLog:
+            if case .roll(let id) = source { canShowFrameLog(ofRoll: id) } else { canShowFrameLog() }
+        case .newAlbum: canEditAlbums && !rolls.isEmpty
+        case .editAlbum, .deleteAlbum: canEditAlbums && album(for: source) != nil
+        case .yearbook: canShowYearbook
         case .consistency:
             if case .roll = source { roll?.assets.contains { $0.trashedAt == nil } == true } else { canShowConsistency }
         case .lightbox: lightbox != nil || canOpenLightbox
@@ -609,9 +669,16 @@ package extension LibraryStore {
         }
         switch command {
         case .importPhotos: importWithPanel()
+        case .tether: if tether != nil { stopTether() } else { beginTether(into: roll?.id) }
         case .exportSelection: exportSelection()
         case .exportQueue: isShowingExportQueue = true
         case .contactSheet: if let roll { beginContactSheet(ofRoll: roll.id) } else { beginContactSheet() }
+        case .webAlbum: if let roll { beginWebAlbum(ofRoll: roll.id) } else { beginWebAlbum() }
+        case .frameLog: showFrameLog(ofRoll: roll?.id)
+        case .newAlbum: newAlbum()
+        case .yearbook: showYearbook()
+        case .editAlbum: if let album = album(for: source) { editAlbum(album.id) }
+        case .deleteAlbum: if let album = album(for: source) { deleteAlbumWithConfirmation(album.id) }
         case .recoverLibrary: presentLibraryRecovery()
         case .copy: copyAdjustments()
         case .paste: pasteAdjustments()
@@ -647,7 +714,8 @@ package extension LibraryStore {
         case .addMask: addRadialLocalAdjustment()
         case .heal: toggleHealSpotEditing()
         case .detectDust: detectDust()
-        case .finishEditing: if isSpatialEditing { finishSpatialEditing() } else { endComparison() }
+        case .finishEditing:
+            if isSpatialEditing { finishSpatialEditing() } else if isComparing { endComparison() } else { endDensitometer() }
         case .savePreset: saveCurrentDevelopmentPresetWithPrompt()
         case .importPresets: importDevelopmentPresetWithPanel()
         case .shareRecipe: beginSharingRecipe()
@@ -670,6 +738,8 @@ package extension LibraryStore {
         case .rotateRight: rotateSelection(clockwise: true)
         case .flip: flipSelectionHorizontally()
         case .level: beginStraightenLine()
+        case .autoLevel: levelSelection()
+        case .levelRoll: if let roll { beginLevel(ofRoll: roll.id) } else { beginLevelRoll() }
         case .resetGeometry: resetGeometryCorrection()
         case .crop: toggleCropEditing()
         case .cropRatio(let preset): setCropAspect(preset)
@@ -680,6 +750,7 @@ package extension LibraryStore {
         case .histogram: showHistogram.toggle()
         case .overlay: showFilmAnalysisOverlay.toggle()
         case .clipping: toggleClippingOverlay()
+        case .densitometer: toggleDensitometer()
         case .consistency: if let roll { showConsistency(ofRoll: roll.id) } else { toggleConsistency() }
         case .lightbox: toggleLightbox()
         case .slideshow: toggleSlideshow()

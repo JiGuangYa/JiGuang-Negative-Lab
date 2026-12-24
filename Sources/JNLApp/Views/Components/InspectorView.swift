@@ -30,6 +30,13 @@ struct InspectorView: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
+            if store.showsDensitometer {
+                DensitometerPanel()
+                    .padding(.horizontal, 14)
+                    .padding(.top, 10)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+
             Picker("检查器分区", selection: $tab) {
                 ForEach(InspectorTab.allCases) { tab in
                     Label(tab.title, systemImage: tab.symbol).tag(tab)
@@ -63,6 +70,7 @@ struct InspectorView: View {
             }
         }
         .animation(.snappy(duration: 0.2), value: store.showHistogram)
+        .animation(.snappy(duration: 0.2), value: store.showsDensitometer)
         .inspectorColumnWidth(min: 280, ideal: AppTheme.inspectorIdealWidth, max: 400)
     }
 
@@ -82,6 +90,8 @@ struct InspectorView: View {
             snapshotSection.disabled(store.inspectorEditingDisabled)
             Divider()
             adjustmentSection.disabled(store.inspectorEditingDisabled)
+            Divider()
+            ToneCurveSection().disabled(store.inspectorEditingDisabled)
         // jnl-feature: inspector.color
         case .color:
             sourceBanner
@@ -247,6 +257,8 @@ struct InspectorView: View {
                     .jnlGlass(cornerRadius: 11)
                     .disabled(store.isLibraryWriteProtected || store.isBatchRunning || store.selectedSection == .trash)
                 }
+
+                FrameRecordSection(asset: asset)
 
                 VStack(alignment: .leading, spacing: 7) {
                     ForEach(store.metadataLines(for: asset)) { line in
@@ -848,6 +860,18 @@ struct InspectorView: View {
                         store.control(.straighten), value: adjustments.resolvedStraightenDegrees, store: store
                     )
                     Button {
+                        store.perform(.autoLevel)
+                    } label: {
+                        // jnl-feature: inspector.frame.level
+                        Image(systemName: "wand.and.sparkles")
+                            .frame(width: 24, height: 22)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    .disabled(!store.canPerform(.autoLevel))
+                    .help(store.title(for: .autoLevel) + "（⌘L）")
+                    .accessibilityLabel(store.title(for: .autoLevel))
+                    Button {
                         store.beginStraightenLine()
                     } label: {
                         Image(systemName: "level")
@@ -1269,7 +1293,7 @@ struct InspectorView: View {
                 Text("片基与画幅")
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
-                if let analysis = store.filmAnalysis {
+                if let analysis = store.shownFilmAnalysis {
                     Label(
                         analysis.isManuallyAdjusted ? "手动画幅" : store.analysisHealth(analysis),
                         systemImage: analysis.isManuallyAdjusted ? "hand.draw.fill" : analysisHealthSymbol(analysis)
@@ -1279,7 +1303,7 @@ struct InspectorView: View {
                 }
             }
 
-            if let analysis = store.filmAnalysis {
+            if let analysis = store.shownFilmAnalysis {
                 HStack(spacing: 8) {
                     RoundedRectangle(cornerRadius: 5, style: .continuous)
                         .fill(

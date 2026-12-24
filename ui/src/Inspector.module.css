@@ -214,3 +214,6 @@
   height: 100%;
   object-fit: contain;
 }
+.measured span {
+  display: block;
+}

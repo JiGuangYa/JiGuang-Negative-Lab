@@ -1,4 +1,5 @@
 import {
+  Add20Regular,
   ArrowDownload20Regular,
   Archive20Regular,
   Folder20Regular,
@@ -7,19 +8,26 @@ import {
   Clock20Regular,
   ArrowSync20Regular,
   Info20Regular,
+  MoreHorizontal20Regular,
   Search20Regular,
 } from '@fluentui/react-icons'
 import { useState } from 'react'
-import { B, Check, Slider, Pick, Sheet, Tabs, Badge } from './design/Controls'
+import { B, Check, Menu, Slider, Pick, Sheet, Tabs, Badge, below, type Position } from './design/Controls'
 import { t } from './i18n'
 import { displayPath } from './design/paths'
 import { sheet, command, useUI, get, ui, confirmAction, current } from './store'
-import { standard, groups, recipe, sizes, ranges, formats, spaces, depths, tokens } from './bridge/generated/spec'
+import { standard, groups, recipe, sizes, ranges, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths } from './bridge/generated/spec'
 import { execute, allCommands, can, keyTitle, shortcuts, lightboxKeys, pick, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
 import { Split } from './Split'
 import { FrameSettings } from './ExportFrame'
 import { ContactSheet } from './ContactSheet'
+import { WebAlbum } from './WebAlbum'
+import { Level } from './Level'
+import { Tether } from './Tether'
+import { FrameLog } from './FrameLog'
+import { Album } from './Albums'
+import { Yearbook } from './Yearbook'
 import { Recipes } from './Recipes'
 import { filename, appendToken } from './bridge/helpers'
 import type { ExportRecipe, Preferences } from './bridge/generated/studio'
@@ -31,6 +39,81 @@ function Cancel() {
 function Done() {
   return <B primary label={t('done')} onClick={close} />
 }
+const summarize = (d: ExportRecipe) =>
+  [
+    d.format.toUpperCase(),
+    t('bitDepth', d.bitDepth),
+    t(d.colorSpace),
+    d.maxLongEdge ? t('pixels', d.maxLongEdge) : t('full'),
+    ...(d.sharpening ? [t('sharpen.summary', t('sharpen.' + d.sharpening.target))] : []),
+    ...(d.frame ? [t('frameShape.' + d.frame.shape) + ' ' + t('matte.' + d.frame.matte)] : []),
+  ].join(' · ')
+/** Saved settings that are written along with the ones below. */
+function Plans({ recipe, apply }: { recipe: ExportRecipe; apply: (recipe: ExportRecipe) => void }) {
+  const { plans, selected, usesSubfolders } = useUI((s) => s.state.exportPlans)
+  const [menu, openMenu] = useState<{ id: string; point: Position }>()
+  const plan = plans.find((p) => p.id === menu?.id)
+  const act = (action: 'update' | 'rename' | 'delete') => {
+    void command({ type: 'exportPlan', action, id: plan!.id, recipe: action === 'update' ? recipe : undefined })
+    openMenu(undefined)
+  }
+  return (
+    <section className={s.plans} data-feature="export.plans" aria-label={t('export.plans')}>
+      <strong>{t('export.plans')}</strong>
+      {plans.map((p) => (
+        <div key={p.id} className="row">
+          <Check
+            box
+            data-feature="export.plan.select"
+            label={p.name}
+            hint={summarize(p.recipe)}
+            value={selected.includes(p.id)}
+            change={(value) => command({ type: 'exportPlan', action: 'select', id: p.id, value })}
+          />
+          <B
+            data-feature="export.plan.menu"
+            icon={<MoreHorizontal20Regular />}
+            aria-haspopup="menu"
+            onClick={(e) => openMenu(menu?.id === p.id ? undefined : { id: p.id, point: below(e.currentTarget) })}
+          />
+        </div>
+      ))}
+      <div className="row">
+        <B
+          data-feature="export.plan.save"
+          icon={<Add20Regular />}
+          onClick={() => command({ type: 'exportPlan', action: 'save', recipe })}
+        >
+          {t('export.plan.save')}
+        </B>
+        <span className="grow" />
+        {selected.length > 0 && (
+          <Check
+            box
+            data-feature="export.plan.subfolders"
+            value={usesSubfolders}
+            change={(value) => command({ type: 'exportPlan', action: 'subfolders', value })}
+          />
+        )}
+      </div>
+      {plan && (
+        <Menu point={menu!.point} close={() => openMenu(undefined)}>
+          <B
+            data-feature="export.plan.apply"
+            onClick={() => {
+              apply(plan.recipe)
+              openMenu(undefined)
+            }}
+          />
+          <B data-feature="export.plan.update" onClick={() => act('update')} />
+          <hr />
+          <B data-feature="export.plan.rename" onClick={() => act('rename')} />
+          <B data-feature="export.plan.delete" className="danger" onClick={() => act('delete')} />
+        </Menu>
+      )}
+    </section>
+  )
+}
 function Recipe({ settings = false }: { settings?: boolean }) {
   const state = useUI((s) => s.state),
     ids = state.exportDraftIDs ?? []
@@ -39,19 +122,15 @@ function Recipe({ settings = false }: { settings?: boolean }) {
   const a = get().assets.get(ids[0]) ?? current(get()),
     r = a && get().rollFor.get(a.id)
   const update = (v: Partial<ExportRecipe>) => change({ ...d, ...v })
-  const summary = [
-    d.format.toUpperCase(),
-    t('bitDepth', d.bitDepth),
-    t(d.colorSpace),
-    d.maxLongEdge ? t('pixels', d.maxLongEdge) : t('full'),
-    ...(d.frame ? [t('frameShape.' + d.frame.shape) + ' ' + t('matte.' + d.frame.matte)] : []),
-  ].join(' · ')
+  const summary = summarize(d),
+    outputs = settings ? 1 : 1 + state.exportPlans.selected.length
   function save() {
     void command({ type: 'export', recipe: d, folder, ids: settings ? [] : ids })
     sheet(settings ? undefined : 'queue')
   }
   const form = (
     <>
+      {!settings && <Plans recipe={d} apply={change} />}
       <div className="wrap">
         <B
           data-feature="export.share"
@@ -103,6 +182,26 @@ function Recipe({ settings = false }: { settings?: boolean }) {
           format={(v) => (v === '0' ? t('full') : t('pixels', v))}
           change={(v) => update({ maxLongEdge: +v || undefined })}
         />
+        <Pick
+          data-feature="export.sharpening"
+          title={t('sharpen.hint')}
+          value={d.sharpening?.target ?? 'off'}
+          options={['off', ...sharpeningTargets]}
+          format={(v) => t('sharpen.' + v)}
+          change={(v) => {
+            const target = sharpeningTargets.find((k) => k === v)
+            update({ sharpening: target && { target, strength: d.sharpening?.strength ?? 'standard' } })
+          }}
+        />
+        {d.sharpening && (
+          <Pick
+            data-feature="export.sharpening.strength"
+            value={d.sharpening.strength}
+            options={sharpeningStrengths}
+            format={(v) => t('sharpen.' + v)}
+            change={(strength) => update({ sharpening: { ...d.sharpening!, strength } })}
+          />
+        )}
       </div>
       {d.format === 'jpeg' && (
         <Slider
@@ -176,8 +275,8 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         <B data-feature="export.folder" label={t('browse')} onClick={() => pick('folder', setFolder)} />
       </div>
       <p data-feature="export.summary">
-        {!settings && t(ids.length === 1 ? 'frame' : 'frames', ids.length) + ' · '}
-        {summary}
+        {!settings && t(ids.length === 1 ? 'frame' : 'frames', ids.length) + (outputs > 1 ? ' × ' : ' · ')}
+        {outputs > 1 ? t('export.outputs', outputs, outputs * ids.length) : summary}
       </p>
     </>
   )
@@ -363,6 +462,7 @@ function Paste() {
         <PasteGroup data-feature="paste.conversion" keys={keys} change={change} />
         <PasteGroup data-feature="paste.tone" keys={keys} change={change} />
         <PasteGroup data-feature="paste.white" keys={keys} change={change} />
+        <PasteGroup data-feature="paste.curve" keys={keys} change={change} />
         <PasteGroup data-feature="paste.mono" keys={keys} change={change} />
         <PasteGroup data-feature="paste.grade" keys={keys} change={change} />
         <PasteGroup data-feature="paste.lut" keys={keys} change={change} />
@@ -604,6 +704,18 @@ export function Sheets() {
       return <ContactSheet />
     case 'recipe':
       return <Recipes />
+    case 'log':
+      return <FrameLog />
+    case 'album':
+      return <Album />
+    case 'web':
+      return <WebAlbum />
+    case 'level':
+      return <Level />
+    case 'tether':
+      return <Tether />
+    case 'yearbook':
+      return <Yearbook />
     case 'queue':
       return <Queue />
     case 'settings':

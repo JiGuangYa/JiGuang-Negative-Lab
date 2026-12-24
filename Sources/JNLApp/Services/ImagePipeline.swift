@@ -660,6 +660,28 @@ actor ImagePipeline: StudioSourceReader {
         return (samples, source.flatFieldRevision)
     }
 
+    /// The scan as the density analysis sees it, for reading single spots.
+    func scanMap(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, longEdge: Int) throws -> ScanMap {
+        defer { context.clearCaches() }
+        try Task.checkCancellation()
+        let image = try preparedSource(for: asset, flatFieldProfile: flatFieldProfile, maxDimension: 2_400).image
+        let extent = image.extent
+        let scale = min(1, CGFloat(longEdge) / max(extent.width, extent.height))
+        let width = max(1, Int((extent.width * scale).rounded()))
+        let height = max(1, Int((extent.height * scale).rounded()))
+        let small = image.clampedToExtent()
+            .transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
+            .transformed(by: CGAffineTransform(scaleX: CGFloat(width) / extent.width, y: CGFloat(height) / extent.height))
+        var pixels = [Float](repeating: 0, count: width * height * 4)
+        context.render(
+            small, toBitmap: &pixels, rowBytes: width * MemoryLayout<Float>.size * 4,
+            bounds: CGRect(x: 0, y: 0, width: width, height: height), format: .RGBAf, colorSpace: analysisColorSpace
+        )
+        try Task.checkCancellation()
+        guard let map = ScanMap(width: width, height: height, rgba: pixels) else { throw ImagePipelineError.renderFailed }
+        return map
+    }
+
     /// A 10%-trimmed patch statistic rejects small dust spots, scratches and
     /// illuminated sprocket pixels that would bias CIAreaAverage.
     private func trimmedLinearMean(of image: CIImage, in rect: CGRect) throws -> RGBValue? {
@@ -1009,7 +1031,9 @@ actor ImagePipeline: StudioSourceReader {
         )
         if let step = rendered.missingStep { throw ImagePipelineError.missingRenderStep(step) }
         let colorSpace = outputColorSpace(for: recipe.colorSpace)
-        let resized = resizedForExport(rendered.image, recipe: recipe, captionLines: caption.count)
+        let resized = try sharpened(
+            resizedForExport(rendered.image, recipe: recipe, captionLines: caption.count), for: recipe.sharpening
+        )
         let output = recipe.frame.map { onSheet(resized, frame: $0, caption: caption, longEdge: recipe.maxLongEdge) }
             ?? resized
 
@@ -1059,39 +1083,8 @@ actor ImagePipeline: StudioSourceReader {
         CGImageMetadataCreateFromXMPData(Data(xmpPacket(for: metadata).utf8) as CFData)
     }
 
-    /// A standard XMP packet: language-alternative title and description and
-    /// a keyword bag, as Lightroom, Bridge and Photos expect.
     nonisolated static func xmpPacket(for metadata: ExportMetadata) -> String {
-        func escaped(_ value: String) -> String {
-            value
-                .replacingOccurrences(of: "&", with: "&amp;")
-                .replacingOccurrences(of: "<", with: "&lt;")
-                .replacingOccurrences(of: ">", with: "&gt;")
-                .replacingOccurrences(of: "\"", with: "&quot;")
-        }
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-        var attributes = [
-            "xmp:Rating=\"\(min(5, max(0, metadata.rating)))\"",
-            "xmp:CreatorTool=\"\(escaped("JiGuang Negative Lab" + (version.map { " \($0)" } ?? "")))\""
-        ]
-        if let label = metadata.colorLabelName {
-            attributes.append("xmp:Label=\"\(label)\"")
-        }
-        var elements: [String] = []
-        if !metadata.title.isEmpty {
-            elements.append("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">\(escaped(metadata.title))</rdf:li></rdf:Alt></dc:title>")
-        }
-        if !metadata.summary.isEmpty {
-            elements.append("<dc:description><rdf:Alt><rdf:li xml:lang=\"x-default\">\(escaped(metadata.summary))</rdf:li></rdf:Alt></dc:description>")
-        }
-        let keywords = metadata.keywords.map { "<rdf:li>\(escaped($0))</rdf:li>" }.joined()
-        elements.append("<dc:subject><rdf:Bag>\(keywords)</rdf:Bag></dc:subject>")
-        return """
-        <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\
-        <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" \
-        xmlns:xmp="http://ns.adobe.com/xap/1.0/" \(attributes.joined(separator: " "))>\
-        \(elements.joined())</rdf:Description></rdf:RDF></x:xmpmeta>
-        """
+        metadata.xmpPacket(version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
     }
 
     /// Adds XMP to an encoded JPEG/TIFF without re-encoding pixels: the image
@@ -1141,6 +1134,25 @@ actor ImagePipeline: StudioSourceReader {
         let width = max(1, (extent.width * scale).rounded())
         let height = max(1, (extent.height * scale).rounded())
         return scaled.cropped(to: CGRect(x: 0, y: 0, width: width, height: height))
+    }
+
+    /// Output sharpening, as `Sharpener` does it on Windows.
+    private func sharpened(_ image: CIImage, for settings: ExportSharpening?) throws -> CIImage {
+        guard let settings else { return image }
+        let kernels = PipelineKernels.shared
+        let extent = image.extent
+        guard let luma = kernels.outputLuma?.apply(extent: extent, arguments: [image]) else {
+            throw ImagePipelineError.missingRenderStep("输出锐化")
+        }
+        let weights = CIVector(values: settings.weights.map { CGFloat($0) }, count: settings.weights.count)
+        // Clamp first, so the picture's edge is not compared with nothing.
+        let blurred = ["CIConvolution9Horizontal", "CIConvolution9Vertical"].reduce(luma.clampedToExtent()) {
+            $0.applyingFilter($1, parameters: [kCIInputWeightsKey: weights, kCIInputBiasKey: 0])
+        }
+        guard let output = kernels.outputSharpen?.apply(extent: extent, arguments: [
+            image, luma, blurred, settings.amount, ExportSharpening.grain, ExportSharpening.limit
+        ]) else { throw ImagePipelineError.missingRenderStep("输出锐化") }
+        return output
     }
 
     /// The picture on its gallery sheet. The layout is shared with Windows.
@@ -1641,6 +1653,12 @@ actor ImagePipeline: StudioSourceReader {
             )
         }
 
+        if let table = adjustments.toneCurveTable {
+            image = applyToneCurve(
+                to: image, table: table, aperture: aperture, limitToAperture: limitsToAperture, status: status
+            )
+        }
+
         if let print = monochrome?.print {
             image = applyPrintToning(
                 to: image, print: print, aperture: aperture, limitToAperture: limitsToAperture, status: status
@@ -2136,6 +2154,29 @@ actor ImagePipeline: StudioSourceReader {
         ) ?? status.fallback("黑白", to: image)
     }
 
+    private func applyToneCurve(
+        to image: CIImage, table: [RGBValue], aperture: NormalizedRect, limitToAperture: Bool, status: RenderStatus
+    ) -> CIImage {
+        let extent = image.extent
+        let values = table.flatMap { [Float($0.red), Float($0.green), Float($0.blue)] }
+        let curved = image.applyingFilter("CIColorCurves", parameters: [
+            "inputCurvesData": values.withUnsafeBytes { Data($0) },
+            "inputCurvesDomain": CIVector(x: 0, y: 1),
+            "inputColorSpace": samplingColorSpace
+        ])
+        let outside = ToneCurve.keepsLight(outside: table)
+        func vector(_ value: RGBValue) -> CIVector { CIVector(x: value.red, y: value.green, z: value.blue, w: 0) }
+        return PipelineKernels.shared.toneCurve?.apply(
+            extent: extent,
+            arguments: [
+                image, curved, vector(outside.below), vector(outside.above),
+                CIVector(x: extent.minX, y: extent.minY, z: extent.width, w: extent.height),
+                CIVector(x: aperture.x, y: aperture.y, z: aperture.width, w: aperture.height),
+                limitToAperture ? 1.0 : 0.0
+            ]
+        ) ?? status.fallback("色调曲线", to: image)
+    }
+
     private func applyPrintToning(
         to image: CIImage, print: MonochromePrint, aperture: NormalizedRect, limitToAperture: Bool, status: RenderStatus
     ) -> CIImage {
@@ -2517,14 +2558,20 @@ extension CGImage {
         let result = bytes.withUnsafeBytes {
             ClippingAnalysis.overlay(rgba: $0, width: width, height: height, rowBytes: rowBytes)
         }
-        guard let provider = CGDataProvider(data: Data(result.pixels) as CFData),
-              let image = CGImage(
+        guard let image = CGImage.overlay(result.pixels, width: width, height: height) else { return nil }
+        return (image, result.summary)
+    }
+
+    /// Associated-alpha RGBA8 pixels to lay over the picture.
+    static func overlay(_ pixels: [UInt8], width: Int, height: Int) -> CGImage? {
+        CGDataProvider(data: Data(pixels) as CFData).flatMap {
+            CGImage(
                 width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
                 space: CGColorSpace(name: CGColorSpace.sRGB)!,
                 bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-                provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
-              ) else { return nil }
-        return (image, result.summary)
+                provider: $0, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+            )
+        }
     }
 
     func clippingSummary() -> ClippingSummary? {
@@ -2569,6 +2616,9 @@ struct PipelineKernels: Sendable {
     let flatField: CIColorKernel?
     let healBackground: CIColorKernel?
     let healReplace: CIColorKernel?
+    let outputLuma: CIColorKernel?
+    let outputSharpen: CIColorKernel?
+    let toneCurve: CIColorKernel?
 
     /// Functions that failed to load; empty in a healthy build.
     let unavailableFunctions: [String]
@@ -2600,6 +2650,9 @@ struct PipelineKernels: Sendable {
         flatField = kernel("jnlFlatField")
         healBackground = kernel("jnlHealBackground")
         healReplace = kernel("jnlHealReplace")
+        outputLuma = kernel("jnlOutputLuma")
+        outputSharpen = kernel("jnlOutputSharpen")
+        toneCurve = kernel("jnlToneCurve")
         unavailableFunctions = unavailable
     }
 }

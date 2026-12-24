@@ -71,7 +71,7 @@ package extension LibraryStore {
 
     /// The film, the camera and the days it was exposed, as far as the whole
     /// sheet has them in common.
-    private func contactSheetLabel(for assets: [FilmAsset]) -> (title: String, details: String) {
+    internal func contactSheetLabel(for assets: [FilmAsset]) -> (title: String, details: String) {
         var seen = Set<UUID>()
         let owners = assets.compactMap { location(of: $0.id).map { rolls[$0.roll] } }.filter { seen.insert($0.id).inserted }
         func shared(_ value: (FilmRoll) -> String) -> String? {
@@ -80,12 +80,11 @@ package extension LibraryStore {
         }
         let names = owners.map(\.name)
         let title = names.count > 3 ? names.prefix(3).joined(separator: " · ") + " …" : names.joined(separator: " · ")
-        let dates = assets.compactMap(\.capturedAt).sorted()
+        // The notes of the photographer, if there are any, else the scans.
+        var dates = assets.compactMap(Self.recordedDate).sorted()
+        if dates.isEmpty { dates = assets.compactMap(\.capturedAt).sorted().map(Self.contactSheetDate) }
         var days: String?
-        if let first = dates.first, let last = dates.last {
-            let start = Self.contactSheetDate(first), end = Self.contactSheetDate(last)
-            days = start == end ? start : start + " – " + end
-        }
+        if let start = dates.first, let end = dates.last { days = start == end ? start : start + " – " + end }
         let details = [
             shared { $0.filmStock }, shared { $0.filmCamera ?? "" }, shared { $0.filmLens ?? "" },
             shared { $0.ratedISO.map { "ISO \($0)" } ?? "" }, days
@@ -93,7 +92,11 @@ package extension LibraryStore {
         return (title, details.compactMap { $0 }.joined(separator: "   ·   "))
     }
 
-    private static func contactSheetDate(_ date: Date) -> String {
+    internal static func recordedDate(_ asset: FilmAsset) -> String? {
+        asset.record?.exposedAt.map { String($0.prefix(10)).replacingOccurrences(of: "-", with: ".") }
+    }
+
+    internal static func contactSheetDate(_ date: Date) -> String {
         let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
         func two(_ value: Int?) -> String { (value ?? 0) < 10 ? "0\(value ?? 0)" : "\(value ?? 0)" }
         return "\(parts.year ?? 0).\(two(parts.month)).\(two(parts.day))"
@@ -112,12 +115,12 @@ package extension LibraryStore {
     private func contactFrame(_ asset: FilmAsset, picture: PrintRaster?) -> ContactSheetFrame {
         let stock = location(of: asset.id).map { rolls[$0.roll].filmStock } ?? ""
         var texts: [ContactSheetAnnotation: String] = [.filename: asset.filenameStem, .stock: stock]
-        texts[.number] = frameNumber(of: asset).map(String.init)
-        texts[.date] = asset.capturedAt.map(Self.contactSheetDate)
+        texts[.number] = frameLabel(of: asset)
+        texts[.date] = Self.recordedDate(asset) ?? asset.capturedAt.map(Self.contactSheetDate)
         return ContactSheetFrame(picture: picture, includesFilmEdge: !asset.isConverted, texts: texts)
     }
 
-    private func contactPicture(_ render: ComparisonRender, maxDimension: CGFloat) async throws -> PrintRaster {
+    internal func contactPicture(_ render: ComparisonRender, maxDimension: CGFloat) async throws -> PrintRaster {
         let asset = render.asset
         let image = try await exportPipeline.thumbnail(
             for: asset, colorLook: colorLook(for: asset), flatFieldProfile: flatFieldProfile(for: asset),

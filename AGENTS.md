@@ -65,7 +65,7 @@ The `JNL Windows` workflow runs all of this on every push and pull request.
 
 - Tests and diagnostics never touch a real library. Point every `JNL_*` variable
   (`JNL_LIBRARY_PATH`, `JNL_PRESETS_PATH`, `JNL_FILM_STRIP_TEMPLATES_PATH`,
-  `JNL_COLOR_LOOKS_PATH`, `JNL_EXPORT_QUEUE_PATH`, `JNL_EXPORT_DESTINATION_PATH`,
+  `JNL_COLOR_LOOKS_PATH`, `JNL_SMART_ALBUMS_PATH`, `JNL_EXPORT_QUEUE_PATH`, `JNL_EXPORT_DESTINATION_PATH`,
   `JNL_DEFAULTS_SUITE`) at a temporary folder.
 - Do not bump `VERSION` or the CHANGELOG release header outside a release. Describe
   changes under `## Unreleased` at the top of `CHANGELOG.md` (Simplified Chinese, like

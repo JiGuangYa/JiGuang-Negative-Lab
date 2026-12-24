@@ -46,6 +46,8 @@ private func generate() throws {
         "quality": Dictionary(uniqueKeysWithValues: PreviewQuality.allCases.map { ($0.rawValue, Int($0.maxDimension)) }),
         "stocks": options.filmStocks.map(\.name), "formats": options.formats.map(\.rawValue),
         "depths": options.bitDepths.map(\.rawValue), "spaces": options.colorSpaces.map(\.rawValue),
+        "sharpeningTargets": options.sharpeningTargets.map(\.rawValue),
+        "sharpeningStrengths": options.sharpeningStrengths.map(\.rawValue),
         "shapes": options.frameShapes.map(\.rawValue), "mattes": options.frameMattes.map(\.rawValue),
         "captions": options.frameCaptions.map(\.rawValue),
         "contactLayouts": options.contactSheetLayouts.map(\.rawValue), "contactSizes": options.contactSheetSizes.map(\.rawValue),
@@ -53,8 +55,16 @@ private func generate() throws {
         "contactTexts": options.contactSheetAnnotations.map(\.rawValue), "contactResolutions": options.contactSheetResolutions,
         "contactGrid": Dictionary(uniqueKeysWithValues: options.contactSheetLayouts.map { ($0.rawValue, [$0.columns, $0.rows]) }),
         "contactPage": Dictionary(uniqueKeysWithValues: options.contactSheetSizes.map { ($0.rawValue, [$0.width, $0.height]) }),
+        "webStyles": options.webAlbumStyles.map(\.rawValue), "webPackagings": options.webAlbumPackagings.map(\.rawValue),
+        "webCaptions": options.webAlbumCaptions.map(\.rawValue), "webLongEdges": options.webAlbumLongEdges,
+        "webAlbum": try JSONSerialization.jsonObject(with: JSONEncoder().encode(WebAlbumRecipe())),
         "contactSheet": try JSONSerialization.jsonObject(with: JSONEncoder().encode(ContactSheetRecipe())),
         "sheet": try JSONSerialization.jsonObject(with: JSONEncoder().encode(ExportFrame())),
+        "curveChannels": options.curveChannels.map(\.rawValue),
+        "curveStyles": options.curveStyles.map { style in
+            ["id": style.rawValue, "points": style.points.map { ["x": $0.x, "y": $0.y] }] as [String: Any]
+        },
+        "curveLimits": ["points": Double(ToneCurve.maximumPoints), "gap": ToneCurve.minimumGap, "drop": CurveDrag.dropDistance],
         "filters": options.monochromeFilters.map(\.rawValue), "tonings": options.monochromeTonings.map(\.rawValue),
         "tokens": options.namingTokens.map(\.key), "groups": pasteOptions.map { $0.0 },
         "archiveLimits": ["equipment": FilmRollArchive.equipmentLimit, "notes": FilmRollArchive.notesLimit,
@@ -63,9 +73,17 @@ private func generate() throws {
         "clipping": ["highlightThreshold": Int(ClippingAnalysis.highlightThreshold), "shadowThreshold": Int(ClippingAnalysis.shadowThreshold),
                      "highlightColor": ClippingAnalysis.highlightColor.map(Int.init), "shadowColor": ClippingAnalysis.shadowColor.map(Int.init),
                      "channelOpacity": Int(ClippingAnalysis.channelOpacity), "fullOpacity": Int(ClippingAnalysis.fullOpacity)],
+        "densitometer": ["zones": ToneZone.names, "limits": ToneZone.limits, "tint": ToneZone.tint.map(Int.init),
+                         "opacity": Int(ToneZone.tintOpacity), "spots": LibraryStore.maximumDensitometerSpots] as [String: Any],
         "lightboxBackdrops": LightboxBackdrop.allCases.map(\.rawValue),
         "lightboxIntervals": LightboxSettings.intervals.map { Int($0) }, "loupeScales": LightboxSettings.loupeScales,
         "lightboxSettings": try JSONSerialization.jsonObject(with: JSONEncoder().encode(LightboxSettings())),
+        "recordFields": FrameRecordField.allCases.map(\.rawValue),
+        "albumFields": SmartAlbumField.allCases.map { field in
+            ["id": field.rawValue, "comparisons": field.comparisons.map(\.rawValue), "choices": field.choices, "isText": field.isText]
+                as [String: Any]
+        },
+        "albumLimits": ["name": SmartAlbum.nameLimit, "rules": SmartAlbum.ruleLimit, "value": SmartAlbumRule.valueLimit],
         "consistencyIssues": RollConsistencyIssue.allCases.map(\.rawValue),
         "snapshotLimits": ["count": DevelopmentSnapshot.maximumCount, "name": DevelopmentSnapshot.nameLimit],
         "stripCounts": Array(options.stripCounts),

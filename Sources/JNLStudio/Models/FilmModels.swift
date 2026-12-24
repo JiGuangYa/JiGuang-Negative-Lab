@@ -10,6 +10,8 @@ package enum LibrarySection: String, CaseIterable, Identifiable, Codable {
     case favorites
     case unconverted
     case missingOriginals
+    /// The album chosen by `selectedAlbumID`.
+    case smartAlbum
 
     package var id: String { rawValue }
 
@@ -23,6 +25,7 @@ package enum LibrarySection: String, CaseIterable, Identifiable, Codable {
         case .favorites: "收藏"
         case .unconverted: "未校正负片"
         case .missingOriginals: "离线原片"
+        case .smartAlbum: "智能相簿"
         }
     }
 
@@ -36,6 +39,7 @@ package enum LibrarySection: String, CaseIterable, Identifiable, Codable {
         case .favorites: "heart"
         case .unconverted: "circle.lefthalf.filled"
         case .missingOriginals: "externaldrive.badge.exclamationmark"
+        case .smartAlbum: "gearshape"
         }
     }
 }
@@ -156,6 +160,7 @@ package enum AssetSortOrder: String, CaseIterable, Identifiable, Sendable, Codab
     case importOldest
     case ratingDescending
     case colorLabel
+    case frameNumber
 
     package var id: String { rawValue }
 
@@ -167,6 +172,7 @@ package enum AssetSortOrder: String, CaseIterable, Identifiable, Sendable, Codab
         case .importOldest: "最早导入"
         case .ratingDescending: "评分优先"
         case .colorLabel: "按色标"
+        case .frameNumber: "按帧号"
         }
     }
 }
@@ -539,6 +545,8 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     package var copyOf: UUID?
     /// One-based number of a virtual copy, never reused within its family.
     package var copyIndex: Int?
+    /// How the frame was exposed, for all copies of the photo.
+    package var record: FrameRecord?
     /// Present only when reorienting a fractional crop would lose precision.
     private var cropBeforeRAWPolicyChange: FrameCrop?
 
@@ -682,6 +690,7 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         copy.cropBeforeRAWPolicyChange = cropBeforeRAWPolicyChange
         copy.copyOf = familyID
         copy.copyIndex = index
+        copy.record = record
         return copy
     }
 
@@ -724,13 +733,9 @@ package struct FilmRollArchive: Equatable, Sendable {
 
     package init(filmCamera: String?, filmLens: String?, ratedISO: Int?, rollNotes: String?) {
         func clean(_ value: String?, limit: Int) -> String? {
-            guard let value else { return nil }
             // Preserve tabs and line breaks, but never put illegal XML characters in XMP.
-            let text = String(value.unicodeScalars.filter {
-                ($0.value >= 32 && $0.value != 0xfffe && $0.value != 0xffff) || [9, 10, 13].contains($0.value)
-            }).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !text.isEmpty else { return nil }
-            return String(text.prefix(limit)).trimmingCharacters(in: .whitespacesAndNewlines)
+            let text = value.map { FrameRecord.clean($0, limit: limit) } ?? ""
+            return text.isEmpty ? nil : text
         }
         self.filmCamera = clean(filmCamera, limit: Self.equipmentLimit)
         self.filmLens = clean(filmLens, limit: Self.equipmentLimit)

@@ -261,6 +261,85 @@ struct BridgeTests {
         #expect(session.bridge.snapshot().consistency == nil)
     }
 
+    @Test func theFrameLogIsFilledThroughTheStore() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        try await session.send("command", ["type": "frameLog", "action": "set", "field": "aperture", "text": "2,8"])
+        try await session.send("command", ["type": "frameLog", "action": "set", "field": "shutter", "text": "1/60 s"])
+        #expect(session.bridge.snapshot().record?.values == ["", "", "f/2.8", "1/60", "", "", ""])
+        #expect(session.bridge.snapshot().record?.exposureValue == nil && session.bridge.snapshot().frameLog == nil)
+
+        try await session.send("command", ["type": "frameLog", "action": "open"])
+        try await session.send("command", ["type": "frameLog", "action": "number", "numbering": ["start": 24, "isDescending": true]])
+        try await session.send("command", ["type": "frameLog", "action": "set", "id": id.uuidString, "field": "place", "text": "鸭川"])
+        try await session.send("command", ["type": "frameLog", "action": "fill", "id": id.uuidString, "field": "place"])
+        var log = try #require(session.bridge.snapshot().frameLog)
+        #expect(log.rows.map(\.id) == [id] && log.rows[0].position == 1 && log.rows[0].filename == "Negative 01.png")
+        #expect(log.rows[0].values == ["24", "", "f/2.8", "1/60", "", "鸭川", ""])
+        #expect(log.numbering == FrameNumbering(start: 24, isDescending: true) && log.notice?.map(\.key) == ["record.saved"])
+        try await session.send("command", ["type": "frameLog", "action": "set", "id": id.uuidString, "field": "date", "text": "soon"])
+        log = try #require(session.bridge.snapshot().frameLog)
+        #expect(log.isWarning && log.notice?.first?.arguments.first == "soon" && log.notice?.first?.argumentKeys == ["1": "record.date"])
+        #expect(try await session.send("command", ["type": "frameLog", "action": "set", "text": "x"])?["ok"] as? Bool == false)
+        try await session.send("command", ["type": "frameLog", "action": "close"])
+        #expect(session.bridge.snapshot().frameLog == nil)
+    }
+
+    @Test func smartAlbumsAreEditedThroughTheStore() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        try await session.send("command", ["type": "mark", "value": ["rating": 5]])
+        try await session.send("command", ["type": "album", "action": "new"])
+        var draft = try #require(session.bridge.snapshot().albumDraft)
+        #expect(draft.isNew && draft.count == 1 && draft.canSave && draft.album.rules.map(\.field) == [.rating])
+        let rule = draft.album.rules[0].id.uuidString
+        func change(_ field: String, _ value: String) async throws {
+            let rules: [[String: Any]] = [["id": rule, "field": field, "comparison": "contains", "value": value]]
+            let album: [String: Any] = ["id": draft.album.id.uuidString, "name": "", "matchesAll": true, "rules": rules]
+            try await session.send("command", ["type": "album", "action": "change", "album": album])
+        }
+        // The value of another kind of rule does not carry over.
+        try await change("filename", "4")
+        draft = try #require(session.bridge.snapshot().albumDraft)
+        #expect(!draft.canSave && draft.album.rules[0].value.isEmpty && draft.suggestions == ["filename": []])
+        try await change("filename", "negative")
+        #expect(session.bridge.snapshot().albumDraft?.count == 1)
+        try await session.send("command", ["type": "album", "action": "save", "name": "Negatives"])
+        var state = session.bridge.snapshot()
+        let album = try #require(state.smartAlbums.first)
+        #expect(state.albumDraft == nil && album.name == "Negatives" && state.selectedAlbumID == album.id)
+        #expect(state.selectedSection == .smartAlbum && state.filteredAssets == [id] && state.counts[album.id.uuidString] == 1)
+        try await session.send("command", ["type": "browse", "values": ["selectedSection": "allPhotos"]])
+        try await session.send("command", ["type": "browse", "values": ["selectedSection": "smartAlbum", "selectedAlbumID": album.id.uuidString]])
+        #expect(session.bridge.snapshot().selectedSection == .smartAlbum)
+        try await session.send("command", ["type": "album", "action": "edit", "id": album.id.uuidString])
+        #expect(session.bridge.snapshot().albumDraft?.isNew == false)
+        try await session.send("command", ["type": "album", "action": "cancel"])
+        state = session.bridge.snapshot()
+        #expect(state.albumDraft == nil && state.smartAlbums == [album])
+    }
+
+    @Test func theYearbookOpensAndLeadsToAnAlbum() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        try await session.send("command", ["type": "mark", "value": ["rating": 5]])
+        try await session.send("command", ["type": "yearbook", "action": "open"])
+        let book = try #require(session.bridge.snapshot().yearbook)
+        #expect(book.photos == 1 && book.keepers == 1 && book.isMonthly && book.year == nil)
+        try await session.send("command", ["type": "yearbook", "action": "open", "year": book.years[0]])
+        #expect(session.bridge.snapshot().yearbook?.year == book.years[0])
+        #expect(try await session.send("command", ["type": "yearbook", "action": "album"])?["ok"] as? Bool == false)
+        try await session.send("command", ["type": "yearbook", "action": "album", "kind": "rating", "label": "5"])
+        let state = session.bridge.snapshot()
+        #expect(state.yearbook == nil && state.albumDraft?.count == 1)
+        try await session.send("command", ["type": "yearbook", "action": "open"])
+        try await session.send("command", ["type": "yearbook", "action": "close"])
+        #expect(session.bridge.snapshot().yearbook == nil)
+    }
+
     @Test func theLightboxIsDrivenThroughTheStore() async throws {
         let session = try Session()
         defer { session.cleanup() }
@@ -803,6 +882,26 @@ extension BridgeTests {
         try await session.send("command", ["type": "crop", "id": id, "action": "cancel"])
         #expect(store.selectedAsset?.adjustments.crop == kept)
         await store.awaitPreview()
+    }
+
+    @Test func theSameAnswerIsGivenAgainButARenderDoesNotRepeatItself() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let bridge = session.bridge, store = bridge.store
+        bridge.stateDebounce = .seconds(60)
+        let done = StudioMessage("studio.done", "导出队列完成，共 %@ 项", 1)
+        func notices() -> Int { session.messages.count { $0["event"] as? String == "studio.notice" } }
+        store.statusNotice = done
+        bridge.publish()
+        session.messages.removeAll()
+        // The second export was over before its progress could be shown.
+        store.statusNotice = StudioMessage("studio.export", "正在导出 %@…", "A.png")
+        store.statusNotice = done
+        bridge.publish()
+        #expect(notices() == 1)
+        bridge.publish()
+        #expect(notices() == 1)
     }
 
     @Test func keysExplainThemselvesRowsMoveAndTheLayoutStays() async throws {

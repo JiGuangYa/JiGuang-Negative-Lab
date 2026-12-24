@@ -374,6 +374,26 @@ inline float skin(float3 color) {
     return float4(jnl::decodeSRGB(color), pixel.a);
 }
 
+/// Puts the result of the tone curves into the picture area. The curve table
+/// only covers black to white. Light outside keeps its distance where the curve
+/// ends in that corner (`below` and `above` are 0 or 1 for each channel).
+/// `ToneTable` in JNLRender does the same on Windows.
+[[stitchable]] float4 jnlToneCurve(
+    coreimage::sample_t pixel,
+    coreimage::sample_t curved,
+    float4 below,
+    float4 above,
+    float4 bounds,
+    float4 aperture,
+    float limitToAperture,
+    coreimage::destination dest
+) {
+    float2 uv = (dest.coord() - bounds.xy) / bounds.zw;
+    if (limitToAperture > 0.5 && jnl::outsideAperture(uv, aperture)) return pixel;
+    float3 rest = pixel.rgb - clamp(pixel.rgb, 0.0, 1.0);
+    return float4(curved.rgb + min(rest, 0.0) * below.rgb + max(rest, 0.0) * above.rgb, pixel.a);
+}
+
 /// Restores the original colour on skin after a creative look.
 [[stitchable]] float4 jnlSkinProtection(
     coreimage::sample_t originalPixel,
@@ -423,4 +443,31 @@ inline float skin(float3 color) {
     coreimage::sample_t c, coreimage::sample_t d
 ) {
     return min(min(a.r, b.r), min(c.r, d.r)) > 0.5f ? repair : scan;
+}
+
+/// Output sharpening, part one: gamma 2 luminance of the finished pixels.
+/// `Sharpener` in JNLRender does the same steps on Windows.
+[[stitchable]] float4 jnlOutputLuma(coreimage::sample_t pixel) {
+    float y = sqrt(max(0.0, dot(pixel.rgb, float3(0.2126, 0.7152, 0.0722))));
+    return float4(float3(y), 1.0);
+}
+
+/// Output sharpening, part two: scales each pixel by how far its luminance
+/// stands out from the blurred copy. Grain-sized detail is left alone.
+[[stitchable]] float4 jnlOutputSharpen(
+    coreimage::sample_t pixel,
+    coreimage::sample_t luma,
+    coreimage::sample_t blurred,
+    float amount,
+    float grain,
+    float limit
+) {
+    float y = luma.r;
+    float detail = y - blurred.r;
+    float kept = detail * detail / (detail * detail + grain * grain);
+    float edge = amount * detail * kept;
+    float step = edge / (1.0 + abs(edge) / limit);
+    float sharpened = max(0.0, y + step);
+    float gain = (sharpened * sharpened + 1e-4) / (y * y + 1e-4);
+    return float4(pixel.rgb * gain, pixel.a);
 }

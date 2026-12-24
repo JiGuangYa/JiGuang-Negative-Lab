@@ -27,6 +27,8 @@ package struct ExportMetadata: Codable, Hashable, Sendable {
     package var rollNotes: String? = nil
     /// Position on the roll, for the caption of a gallery margin.
     package var frameNumber: Int? = nil
+    /// Notes about this very frame. They win over those of the roll.
+    package var record: FrameRecord? = nil
 
     private var archive: FilmRollArchive {
         FilmRollArchive(filmCamera: filmCamera, filmLens: filmLens, ratedISO: ratedISO, rollNotes: rollNotes)
@@ -52,15 +54,55 @@ package struct ExportMetadata: Codable, Hashable, Sendable {
         if let rollName, !rollName.isEmpty { values.append(rollName) }
         let details = archive
         if let camera = details.filmCamera { values.append(camera) }
-        if let lens = details.filmLens { values.append(lens) }
+        if let lens = record?.lens ?? details.filmLens { values.append(lens) }
         if let iso = details.ratedISO { values.append("ISO \(iso)") }
+        if let place = record?.place { values.append(place) }
         return values
     }
 
     package var summary: String {
         let details = archive
-        return [filmStock, details.filmCamera, details.filmLens, details.ratedISO.map { "ISO \($0)" }, rollName, details.rollNotes]
+        let frame = [record?.exposure, record?.exposedAt, record?.place, record?.number.map { "№ " + $0 }]
+        let film = [filmStock, details.filmCamera, record?.lens ?? details.filmLens, details.ratedISO.map { "ISO \($0)" }]
+        return (film + frame + [rollName, record?.note, details.rollNotes])
             .compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
+    }
+
+    /// A standard XMP packet: language-alternative title and description and
+    /// a keyword bag, as Lightroom, Bridge and Photos expect.
+    package func xmpPacket(version: String?) -> String {
+        func escaped(_ value: String) -> String {
+            String(String.UnicodeScalarView(value.unicodeScalars.filter { $0.value >= 32 || [9, 10, 13].contains($0.value) }))
+                .replacingOccurrences(of: "&", with: "&amp;")
+                .replacingOccurrences(of: "<", with: "&lt;")
+                .replacingOccurrences(of: ">", with: "&gt;")
+                .replacingOccurrences(of: "\"", with: "&quot;")
+        }
+        func text(_ key: String, _ value: String) -> String {
+            if value.isEmpty { return "" }
+            return "<dc:\(key)><rdf:Alt><rdf:li xml:lang=\"x-default\">\(escaped(value))</rdf:li></rdf:Alt></dc:\(key)>"
+        }
+        let name = "JiGuang Negative Lab" + (version.map { " \($0)" } ?? "")
+        var spaces = "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\""
+        var attributes = "xmp:Rating=\"\(min(5, max(0, rating)))\" xmp:CreatorTool=\"\(escaped(name))\""
+        if let colorLabelName { attributes += " xmp:Label=\"\(colorLabelName)\"" }
+        // When and where the film was exposed. The EXIF block keeps
+        // describing the camera that digitised it.
+        if let date = record?.isoDate {
+            spaces += " xmlns:photoshop=\"http://ns.adobe.com/photoshop/1.0/\""
+            attributes += " photoshop:DateCreated=\"\(date)\""
+        }
+        if let place = record?.place {
+            spaces += " xmlns:Iptc4xmpCore=\"http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/\""
+            attributes += " Iptc4xmpCore:Location=\"\(escaped(place))\""
+        }
+        let subject = keywords.map { "<rdf:li>\(escaped($0))</rdf:li>" }.joined()
+        return """
+        <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\
+        <rdf:Description rdf:about="" \(spaces) \(attributes)>\
+        \(text("title", title))\(text("description", summary))\
+        <dc:subject><rdf:Bag>\(subject)</rdf:Bag></dc:subject></rdf:Description></rdf:RDF></x:xmpmeta>
+        """
     }
 }
 
@@ -71,8 +113,10 @@ package extension ExportRecipe {
         var values = [FrameCaptionField: String]()
         values[.stock] = metadata.filmStock
         values[.camera] = metadata.filmCamera
-        values[.lens] = metadata.filmLens
-        values[.number] = metadata.frameNumber.map(String.init)
+        values[.lens] = metadata.record?.lens ?? metadata.filmLens
+        values[.exposure] = metadata.record?.exposure
+        values[.date] = metadata.record?.exposedAt.map { String($0.prefix(10)) }
+        values[.number] = metadata.record?.number ?? metadata.frameNumber.map(String.init)
         return frame.lines(values)
     }
 }

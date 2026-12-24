@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type {
+  DensityReading,
   StudioState,
   StateDelta,
   StudioCommand,
@@ -43,6 +44,12 @@ export type Sheet =
   | 'export'
   | 'contact'
   | 'recipe'
+  | 'log'
+  | 'album'
+  | 'yearbook'
+  | 'web'
+  | 'level'
+  | 'tether'
   | 'queue'
   | 'split'
   | 'selective'
@@ -88,6 +95,8 @@ export interface UI {
   mode: 'heal' | 'clone'
   mask?: UUID
   spot?: UUID
+  /** What the densitometer reads under the pointer, relative to the picture. */
+  pointed?: { x: number; y: number; reading?: DensityReading }
 }
 const store = createStore<UI>({
   state: {} as StudioState,
@@ -167,6 +176,16 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (state.exportDraftIDs?.length && !prev.state.exportDraftIDs) patch.sheet = 'export'
   if (state.contactSheet && !prev.state.contactSheet) patch.sheet = 'contact'
   if (state.recipe && !prev.state.recipe) patch.sheet = 'recipe'
+  if (state.frameLog && !prev.state.frameLog) patch.sheet = 'log'
+  if (state.webAlbum && !prev.state.webAlbum) patch.sheet = 'web'
+  if (state.autoLevel && !prev.state.autoLevel) patch.sheet = 'level'
+  if (!state.autoLevel && prev.state.autoLevel && prev.sheet === 'level') patch.sheet = undefined
+  if (state.tether?.draft && !prev.state.tether?.draft) patch.sheet = 'tether'
+  if (!state.tether?.draft && prev.state.tether?.draft && prev.sheet === 'tether') patch.sheet = undefined
+  if (state.yearbook && !prev.state.yearbook) patch.sheet = 'yearbook'
+  if (state.albumDraft && !prev.state.albumDraft) patch.sheet = 'album'
+  // A saved album closes its editor.
+  if (!state.albumDraft && prev.state.albumDraft && prev.sheet === 'album') patch.sheet = undefined
   // Applying a recipe closes its panel.
   if (!state.recipe && prev.state.recipe && prev.sheet === 'recipe') patch.sheet = undefined
   if (state.lightbox && !prev.state.lightbox) Object.assign(patch, { comparison: undefined, compare: false, tool: 'none', overlay: false })

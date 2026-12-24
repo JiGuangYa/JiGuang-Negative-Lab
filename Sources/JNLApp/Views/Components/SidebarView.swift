@@ -5,6 +5,7 @@ import SwiftUI
 enum SidebarItem: Hashable {
     case section(LibrarySection)
     case roll(UUID)
+    case album(UUID)
 }
 
 struct SidebarView: View {
@@ -16,6 +17,7 @@ struct SidebarView: View {
                 if store.selectedSection == .roll {
                     return store.selectedRollID.map(SidebarItem.roll)
                 }
+                if let album = store.selectedAlbum { return .album(album.id) }
                 return .section(store.selectedSection)
             },
             set: { item in
@@ -27,6 +29,9 @@ struct SidebarView: View {
                 case let .roll(id):
                     guard store.selectedSection != .roll || store.selectedRollID != id else { return }
                     Task { await store.selectRoll(id) }
+                case let .album(id):
+                    guard store.selectedAlbum?.id != id else { return }
+                    Task { await store.selectAlbum(id) }
                 }
             }
         )
@@ -60,11 +65,26 @@ struct SidebarView: View {
                 }
             }
 
-            Section("智能相簿") {
+            Section {
+                // jnl-feature: album.open
+                ForEach(store.smartAlbums) { album in
+                    albumRow(album)
+                }
                 // jnl-feature: library.unconverted
                 libraryRow(.unconverted, count: store.unconvertedCount)
                 // jnl-feature: library.missing
                 libraryRow(.missingOriginals, count: store.missingOriginalCount)
+            } header: {
+                HStack {
+                    Text("智能相簿")
+                    Spacer()
+                    Button(store.title(for: .newAlbum), systemImage: "plus") { store.perform(.newAlbum) }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.plain)
+                        .disabled(!store.canPerform(.newAlbum))
+                        .help(store.title(for: .newAlbum))
+                        .padding(.trailing, 8)
+                }
             }
 
             Section {
@@ -107,6 +127,28 @@ struct SidebarView: View {
             }
     }
 
+    private func albumRow(_ album: SmartAlbum) -> some View {
+        let count = store.photoCount(ofAlbum: album.id)
+        return Label(album.name, systemImage: LibrarySection.smartAlbum.symbol)
+            .lineLimit(1)
+            .badge(count)
+            .tag(SidebarItem.album(album.id))
+            .accessibilityLabel("\(album.name)，\(count) 张")
+            .contextMenu {
+                albumCommand(.editAlbum, album)
+                Divider()
+                // jnl-feature: album.delete
+                albumCommand(.deleteAlbum, album, role: .destructive)
+            }
+    }
+
+    private func albumCommand(_ command: StudioCommand, _ album: SmartAlbum, role: ButtonRole? = nil) -> some View {
+        Button(store.title(for: command, source: .album(album.id)), role: role) {
+            store.perform(command, source: .album(album.id))
+        }
+        .disabled(!store.canPerform(command, source: .album(album.id)))
+    }
+
     // jnl-feature: library.roll
     private func rollRow(_ roll: FilmRoll) -> some View {
         let activeCount = roll.assets.filter { $0.trashedAt == nil }.count
@@ -139,6 +181,8 @@ struct SidebarView: View {
             // jnl-feature: library.roll-menu
             // jnl-feature: library.add
             rollCommand(.importRoll, roll)
+            // jnl-feature: library.tether
+            rollCommand(.tether, roll)
             Menu("RAW 方向") {
                 ForEach(StudioOptions.orientationPolicies, id: \.self) { policy in
                     Button {
@@ -164,8 +208,14 @@ struct SidebarView: View {
             rollCommand(.convertRoll, roll)
             // jnl-feature: library.export
             rollCommand(.exportRoll, roll)
+            // jnl-feature: library.level
+            rollCommand(.levelRoll, roll)
             // jnl-feature: library.contact-sheet
             rollCommand(.contactSheet, roll)
+            // jnl-feature: library.web-album
+            rollCommand(.webAlbum, roll)
+            // jnl-feature: library.records
+            rollCommand(.frameLog, roll)
             // jnl-feature: library.consistency
             rollCommand(.consistency, roll)
             Divider()

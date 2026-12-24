@@ -55,6 +55,27 @@ import Testing
         #expect(try Renderer.analyze(r).densityStatistics == fresh.densityStatistics)
     }
 
+    @Test func theScanMapAnswersLikeAPatch() throws {
+        var r = RenderRequest(source: try testScan(192, 128), adjustments: .neutral, analysis: testAnalysis())
+        for longEdge in [96, 768] {
+            let map = try Renderer.scanMap(r, longEdge: longEdge)
+            #expect(map.width == min(192, longEdge) && map.height == min(128, longEdge * 2 / 3))
+            for point in [NormalizedPoint(x: 0.3, y: 0.3), .init(x: 0.7, y: 0.7), .init(x: 0.5, y: 0.2)] {
+                let patch = try Renderer.sampleDensityReference(r, at: point).linearRGB
+                let light = try #require(map.light(at: point))
+                #expect(abs(light.red - patch.red) < 0.02)
+                #expect(abs(light.green - patch.green) < 0.02)
+            }
+        }
+        // A frame of a strip has its own corners.
+        let whole = try Renderer.scanMap(r, longEdge: 768)
+        r.sourceCrop = .init(x: 0.5, y: 0, width: 0.5, height: 0.5)
+        let frame = try Renderer.scanMap(r, longEdge: 768)
+        let inside = try #require(frame.light(at: .init(x: 0.5, y: 0.5)))
+        let outside = try #require(whole.light(at: .init(x: 0.75, y: 0.25)))
+        #expect(frame.width == 96 && abs(inside.green - outside.green) < 0.01)
+    }
+
     @Test func repairsAtCorners() throws {
         let r = RenderRequest(source: try testScan(), adjustments: .neutral)
         let spot = HealSpot(points: [.init(x: 0, y: 1)], radius: 0.1, source: .init(x: 1, y: 0), mode: .clone)
