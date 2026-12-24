@@ -113,6 +113,7 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await expect(feature(page, 'inspector.curve.target')).toBeVisible()
   await expect(feature(page, 'inspector.history')).toBeVisible()
   await expect(feature(page, 'inspector.pause')).toBeVisible()
+  await expect(feature(page, 'inspector.fold')).toHaveAttribute('aria-expanded', 'true')
   for (const btn of await page.locator('nav button').all()) {
     await btn.click()
     await esc()

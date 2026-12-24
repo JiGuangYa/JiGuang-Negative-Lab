@@ -1968,3 +1968,6 @@
 "windows.mask.first" = "The first area always adds";
 "windows.mask.toAdd" = "Switch to add";
 "windows.mask.toSubtract" = "Switch to subtract";
+"windows.inspector.fold" = "Expand or collapse adjustments";
+"windows.inspector.folded" = "Collapsed";
+"windows.inspector.expanded" = "Expanded";

@@ -1968,3 +1968,6 @@
 "windows.mask.first" = "首个区域始终相加";
 "windows.mask.toAdd" = "改为相加";
 "windows.mask.toSubtract" = "改为相减";
+"windows.inspector.fold" = "展开或收起调整组";
+"windows.inspector.folded" = "已收起";
+"windows.inspector.expanded" = "已展开";

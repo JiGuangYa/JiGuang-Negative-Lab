@@ -1450,6 +1450,12 @@
         "photoScope": {
           "$ref": "#/$defs/PhotoScope"
         },
+        "foldedSections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DevelopmentSection"
+          }
+        },
         "showClipping": {
           "type": "boolean"
         },
@@ -5754,6 +5760,12 @@
         },
         "photoScope": {
           "$ref": "#/$defs/PhotoScope"
+        },
+        "foldedSections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DevelopmentSection"
+          }
         },
         "showClipping": {
           "type": "boolean"

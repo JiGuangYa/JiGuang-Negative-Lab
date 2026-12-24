@@ -6250,5 +6250,17 @@
       "Tests/JNLStudioTests/StudioLogTests.swift",
       "ui/e2e/library-tools.spec.ts"
     ]
+  },
+  {
+    "id": "inspector.fold",
+    "area": "inspector",
+    "titleZh": "展开或收起调整组",
+    "titleEn": "Expand or collapse adjustments",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#SectionEye",
+    "windows": "ui/src/Inspector.tsx#Group",
+    "tests": [
+      "Tests/JNLStudioBridgeTests/DarkroomTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
   }
 ]

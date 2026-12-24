@@ -245,6 +245,11 @@ package final class LibraryStore {
     package private(set) var renderedPreviewGeometry = PreviewRenderGeometry()
     package var spatialEditingMode: SpatialEditingMode = .none {
         didSet {
+            switch spatialEditingMode {
+            case .radialMask, .neutralWhiteBalance: foldedSections.remove(.local)
+            case .healSpots: foldedSections.remove(.dust)
+            default: break
+            }
             // Switching photos, undo or another tool can end chart mode
             // directly; an in-flight sample must not outlive it.
             if oldValue == .colorChecker, spatialEditingMode != .colorChecker {
@@ -327,6 +332,12 @@ package final class LibraryStore {
         set { alert = newValue.map(StudioMessage.literal) }
     }
     package var showHistogram = false
+    package var foldedSections = Set<DevelopmentSection>() {
+        didSet {
+            guard foldedSections != oldValue else { return }
+            platform.defaults.set(foldedSections.map(\.rawValue), forKey: "JNLFoldedSections")
+        }
+    }
     package var photoScope = PhotoScope.histogram {
         didSet { platform.defaults.set(photoScope.rawValue, forKey: "JNLPhotoScope") }
     }
@@ -612,7 +623,9 @@ package final class LibraryStore {
     @ObservationIgnored var activeDragID: UUID?
     /// The curve editor has the keyboard: arrows and Delete are for its points.
     @ObservationIgnored package var isEditingCurve = false
-    package var curveTool: CurveChannel?
+    package var curveTool: CurveChannel? {
+        didSet { if curveTool != nil { foldedSections.remove(.curve) } }
+    }
     @ObservationIgnored var lastUndoCoalescingKey: String?
     @ObservationIgnored var lastUndoRegistration = Date.distantPast
 
@@ -660,6 +673,7 @@ package final class LibraryStore {
            let order = AssetSortOrder(rawValue: raw) {
             sortOrder = order
         }
+        foldedSections = Set((defaults.stringArray(forKey: "JNLFoldedSections") ?? []).compactMap(DevelopmentSection.init(rawValue:)))
         photoScope = defaults.string(forKey: "JNLPhotoScope").flatMap(PhotoScope.init) ?? .histogram
         cropGuide = defaults.string(forKey: Self.cropGuideDefaultsKey).flatMap(CropGuide.init) ?? .thirds
         if defaults.object(forKey: Self.pasteGroupsDefaultsKey) != nil {

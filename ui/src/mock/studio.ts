@@ -973,6 +973,7 @@ export function mock(q: URLSearchParams): Transport {
       }
       case 'preferences': {
         // Studio keeps these in its settings.
+        if (c.values.foldedSections) globalThis.sessionStorage?.setItem('jnl.mock.folded', JSON.stringify(c.values.foldedSections))
         if (c.values.photoScope) globalThis.sessionStorage?.setItem('jnl.mock.scope', JSON.stringify(c.values.photoScope))
         if (c.values.layout) globalThis.sessionStorage?.setItem(layoutKey, JSON.stringify(c.values.layout))
         const { cropGuide = s.cropGuide, ...values } = c.values
