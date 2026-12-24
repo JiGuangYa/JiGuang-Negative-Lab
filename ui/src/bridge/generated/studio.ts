@@ -113,6 +113,7 @@ export interface AdjustmentPatch {
   tint?: number
   preserveSprockets?: boolean
   borderTone?: BorderTone
+  colorMixer?: MixerBand[]
   colorGrading?: ThreeWayColorGrading
   monochrome?: MonochromeSettings
   toneCurve?: ToneCurve
@@ -128,6 +129,11 @@ export interface AdjustmentPatch {
 }
 export type DevelopmentSection = "tone" | "whiteBalance" | "curve" | "grading" | "lut" | "monochrome" | "mixer" | "local" | "dust"
 export type BorderTone = "warmWhite" | "charcoal" | "transparent"
+export interface MixerBand {
+  hue: number
+  saturation: number
+  luminance: number
+}
 export interface ThreeWayColorGrading {
   shadows: TonalColorAdjustment
   midtones: TonalColorAdjustment
@@ -829,6 +835,7 @@ export interface FilmAsset {
   record?: FrameRecord
 }
 export interface FilmAdjustments {
+  colorMixer?: MixerBand[]
   pausedSections?: DevelopmentSection[]
   exposure: number
   contrast: number

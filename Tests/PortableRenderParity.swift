@@ -63,8 +63,15 @@ struct PortableParity {
             $0.toneCurve = ToneCurve(master: CurveStyle.strong.points, red: bend)
             $0.monochrome = MonochromeSettings(filter: .orange, toning: .sepia)
         }
+        variant("eight-colour") {
+            $0.colorMixer = MixerHue.allCases.indices.map { index in
+                MixerBand(hue: index.isMultiple(of: 2) ? 0.32 : -0.27,
+                          saturation: index < 3 ? 0.48 : -0.38, luminance: index < 4 ? -0.16 : 0.22)
+            }
+        }
         variant("paused-groups") {
             $0.exposure = 2
+            $0.colorMixer = [MixerBand(hue: 1)]
             $0.monochrome = MonochromeSettings(filter: .orange)
             $0.toneCurve = ToneCurve(master: CurveStyle.strong.points)
             $0.pausedSections = DevelopmentSection.allCases

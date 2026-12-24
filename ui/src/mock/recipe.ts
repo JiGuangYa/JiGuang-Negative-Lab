@@ -1,7 +1,7 @@
 // The browser workspace reads and writes real recipe links, so a copied one
 // can be pasted back. Swift owns the format and its limits.
 import type { CurvePoint, FilmAdjustments, RecipeValue, StudioPhrase } from '../bridge/generated/studio'
-import { curveChannels, defaults } from '../bridge/generated/spec'
+import { curveChannels, defaults, mixerHues } from '../bridge/generated/spec'
 import { isLine, line } from '../bridge/curve'
 
 export interface Recipe {
@@ -32,6 +32,7 @@ export function link(r: Recipe) {
   const a = r.adjustments,
     wire: Record<string, unknown> = { n: r.name, d: r.note, s: r.filmStock, l: r.look }
   for (const [short, key] of Object.entries(sliders)) if (a[key] !== neutral(key)) wire[short] = a[key]
+  if (a.colorMixer?.length) wire.mx = a.colorMixer.flatMap((band) => [band.hue, band.saturation, band.luminance])
   if (a.colorGrading && ranges.some((k) => a.colorGrading![k].amount))
     wire.cg = ranges.flatMap((k) => [a.colorGrading![k].hueDegrees, a.colorGrading![k].amount])
   if (a.monochrome?.isEnabled) {
@@ -42,7 +43,7 @@ export function link(r: Recipe) {
     wire.tc = curveChannels.map((k) =>
       isLine(a.toneCurve![k]) ? [] : a.toneCurve![k].flatMap((p) => [Math.round(p.x * 1000), Math.round(p.y * 1000)]),
     )
-  const bytes = new TextEncoder().encode(JSON.stringify(wire, (_, v) => v || undefined))
+  const bytes = new TextEncoder().encode(JSON.stringify(wire, (_, v) => v === '' ? undefined : v))
   return 'jnl-recipe:v1:' + btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '')
 }
 
@@ -55,7 +56,7 @@ export function read(text: string): Recipe | string {
     const bytes = Uint8Array.from(atob(code.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)),
       wire = JSON.parse(new TextDecoder().decode(bytes))
     const values = Object.fromEntries(Object.entries(sliders).map(([short, key]) => [key, wire[short] ?? neutral(key)]))
-    const { m, cg, tc } = wire
+    const { m, cg, tc, mx } = wire
     return {
       name: wire.n ?? '',
       note: wire.d ?? '',
@@ -64,6 +65,9 @@ export function read(text: string): Recipe | string {
       adjustments: {
         ...defaults,
         ...values,
+        colorMixer: mx?.length === 24 ? mixerHues.map((_, i) => ({
+          hue: mx[i * 3], saturation: mx[i * 3 + 1], luminance: mx[i * 3 + 2],
+        })) : undefined,
         colorGrading: cg && Object.fromEntries(ranges.map((k, i) => [k, { hueDegrees: cg[2 * i], amount: cg[2 * i + 1] }])),
         toneCurve: tc && Object.fromEntries(curveChannels.map((k, i) => [k, tc[i].length ? pairs(tc[i]) : line])),
         monochrome: m && {

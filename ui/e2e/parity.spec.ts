@@ -121,6 +121,7 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await use('inspector.densitometer.clear')
   await use('preview.densitometer')
   await tab(page, 'color')
+  await expect(feature(page, 'inspector.mixer')).toBeVisible()
   await use('inspector.color.mono')
   await feature(page, 'inspector.color.filter').selectOption('red')
   await feature(page, 'inspector.color.toning').selectOption('sepia')

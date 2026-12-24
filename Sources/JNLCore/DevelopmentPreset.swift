@@ -15,6 +15,7 @@ public enum DevelopmentSection: String, Codable, CaseIterable, Sendable {
 /// Non-destructive settings shared by the macOS library and future Windows UI.
 /// Aperture analysis remains separate because it is specific to each source frame.
 public struct FilmAdjustments: Codable, Hashable, Sendable {
+    public var colorMixer: [MixerBand]?
     public var pausedSections: [DevelopmentSection]?
 
     /// Pause only at render time. Snapshots and versions keep the original settings.
@@ -40,7 +41,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
             case .grading: a.colorGrading = nil
             case .lut: a.colorLookID = nil
             case .monochrome: a.monochrome = nil
-            case .mixer: break
+            case .mixer: a.colorMixer = nil
             case .local: a.localAdjustments = nil
             case .dust: a.healSpots = nil
             }

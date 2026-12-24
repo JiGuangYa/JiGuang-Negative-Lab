@@ -6020,5 +6020,17 @@
       "Tests/JNLStudioTests/LibraryStoreTests.swift",
       "ui/e2e/development.spec.ts"
     ]
+  },
+  {
+    "id": "inspector.mixer",
+    "area": "inspector",
+    "titleZh": "混色器",
+    "titleEn": "Color mixer",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Inspector",
+    "tests": [
+      "Tests/JNLRenderTests/ColorTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
   }
 ]

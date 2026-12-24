@@ -256,7 +256,7 @@ export function paste(target: FilmAdjustments, source: FilmAdjustments, groups =
     curve: ['toneCurve'],
     white: ['temperature', 'tint'],
     mono: ['monochrome'],
-    grade: ['colorGrading'],
+    grade: ['colorGrading', 'colorMixer'],
     lut: ['colorLookID'],
     skin: ['skinProtection'],
     border: ['preserveSprockets', 'borderTone'],

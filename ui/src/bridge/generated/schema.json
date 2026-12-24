@@ -479,6 +479,12 @@
         "borderTone": {
           "$ref": "#/$defs/BorderTone"
         },
+        "colorMixer": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MixerBand"
+          }
+        },
         "colorGrading": {
           "$ref": "#/$defs/ThreeWayColorGrading"
         },
@@ -539,6 +545,25 @@
         "warmWhite",
         "charcoal",
         "transparent"
+      ]
+    },
+    "MixerBand": {
+      "type": "object",
+      "properties": {
+        "hue": {
+          "type": "number"
+        },
+        "saturation": {
+          "type": "number"
+        },
+        "luminance": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "hue",
+        "saturation",
+        "luminance"
       ]
     },
     "ThreeWayColorGrading": {
@@ -4790,6 +4815,12 @@
     "FilmAdjustments": {
       "type": "object",
       "properties": {
+        "colorMixer": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MixerBand"
+          }
+        },
         "pausedSections": {
           "type": "array",
           "items": {

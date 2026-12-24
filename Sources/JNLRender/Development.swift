@@ -171,6 +171,7 @@ struct Processing: Sendable {
     let wb: RGB?
     let tone: GlobalTone
     let masks: [Local]
+    let mixer: ColorMixer?
     let grade: Grade?
     let monochrome: Monochrome?
     let curve: ToneTable?
@@ -204,6 +205,7 @@ struct Processing: Sendable {
             analysis == nil
             ? [] : a.localAdjustments(on: upright.canvas).filter { $0.isEnabled && !$0.tone.isNeutral }.map(Local.init)
         protection = analysis == nil ? 0 : Float(a.resolvedSkinProtection)
+        mixer = a.activeMixer.map(ColorMixer.init)
         grade = Grade(a.resolvedColorGrading)
         monochrome = a.activeMonochrome.map(Monochrome.init)
         curve = a.toneCurveTable.map(ToneTable.init)
@@ -247,6 +249,7 @@ struct Processing: Sendable {
         if inside, let wb { c = Curve.decode((Curve.encode(c) * wb).bounded) }
         c = tone.apply(c)
         if inside { for mask in masks { c = mask.apply(c, at: uv, protection: protection) } }
+        if let mixer, inside || !edge { c = mixer.apply(c) }
         if let monochrome, inside || !edge { c = monochrome.filter(c) }
         return c
     }

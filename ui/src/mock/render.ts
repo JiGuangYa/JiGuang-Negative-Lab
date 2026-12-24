@@ -176,6 +176,7 @@ function render(job: Work) {
     if (group === 'tone') Object.assign(d, { exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, gamma: 1, saturation: 0 })
     if (group === 'whiteBalance') Object.assign(d, { temperature: 0, tint: 0, neutralWhiteBalance: undefined })
     if (group === 'curve') d.toneCurve = undefined
+    if (group === 'mixer') d.colorMixer = undefined
     if (group === 'grading') d.colorGrading = undefined
     if (group === 'monochrome') d.monochrome = undefined
     if (group === 'local') d.localAdjustments = undefined
@@ -302,6 +303,15 @@ function render(job: Work) {
       if (wb) {
         r *= 1 + (wb.gains.red - 1) * wb.strength
         b *= 1 + (wb.gains.blue - 1) * wb.strength
+      }
+      if (d.colorMixer?.length) {
+        const h = (Math.atan2(1.732 * (g - b), 2 * r - g - b) * 180 / Math.PI + 360) % 360
+        const band = d.colorMixer[[15, 45, 85, 150, 205, 255, 305, 340, 361].findIndex((end) => h < end) % 8]
+        if (band) {
+          const light = (r + g + b) / 3, lift = Math.min(1, (Math.max(r, g, b) - Math.min(r, g, b)) / 32) * band.luminance * 48
+          const mix = (v: number, x: number, y: number) => v + (v - light) * band.saturation + (x - y) * band.hue * 0.3 + lift
+          ;[r, g, b] = [mix(r, b, g), mix(g, r, b), mix(b, g, r)]
+        }
       }
       if (mono || sat <= -1) r = g = b = 0.26 * r + 0.62 * g + 0.12 * b
       if (print) r = g = b = print.weights[0] * r + print.weights[1] * g + print.weights[2] * b

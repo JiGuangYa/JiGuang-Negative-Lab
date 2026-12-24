@@ -95,6 +95,7 @@ extension FilmAdjustments {
             result.tint = source.tint
         }
         if groups.contains(.colorGrading) {
+            result.colorMixer = source.activeMixer
             let grading = source.colorGrading
             result.colorGrading = grading?.isNeutral == true ? nil : grading
         }
@@ -184,6 +185,17 @@ public extension FilmAdjustments {
         if let before = old.neutralWhiteBalance, let after = new.neutralWhiteBalance,
            before.strength != after.strength {
             result.neutralWhiteBalance?.strength = after.strength
+        }
+        if old.colorMixer != new.colorMixer {
+            let a = old.mixerBands, b = new.mixerBands
+            var bands = mixerBands
+            for i in bands.indices {
+                if a[i].hue != b[i].hue { bands[i].hue = b[i].hue }
+                if a[i].saturation != b[i].saturation { bands[i].saturation = b[i].saturation }
+                if a[i].luminance != b[i].luminance { bands[i].luminance = b[i].luminance }
+            }
+            result.colorMixer = bands
+            result.colorMixer = result.activeMixer
         }
         if old.colorGrading != new.colorGrading {
             var wheels = resolvedColorGrading

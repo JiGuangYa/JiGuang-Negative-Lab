@@ -45,7 +45,7 @@ import { compare, comparing, reference, versions, versionTitle } from './compari
 import { Thumbnail } from './Library'
 import type { Edge } from './Geometry'
 import { around } from './bridge/picture'
-import { defaults, ranges, frame, ratios, stocks, brushDefault, filters, tonings } from './bridge/generated/spec'
+import { defaults, ranges, mixerHues, frame, ratios, stocks, brushDefault, filters, tonings } from './bridge/generated/spec'
 import type {
   DevelopmentSection,
   FilmAsset,
@@ -636,6 +636,36 @@ function Snapshots({ a }: Photo) {
     </Group>
   )
 }
+const swatches = ['#ef5252', '#f88a35', '#f5d145', '#52c76e', '#36cecb', '#5496ff', '#9f78ee', '#ec62ad']
+function Mixer({ a }: Photo) {
+  const [selected, select] = useState(0)
+  const zero = { hue: 0, saturation: 0, luminance: 0 }
+  const bands = a.adjustments.colorMixer
+  return (
+    <div data-feature="inspector.mixer">
+      <Group section="mixer" title="inspector.mixer" extra={
+        <B icon={<ArrowCounterclockwise20Regular />} label={t('mixer.reset')}
+          disabled={!bands?.length} onClick={() => adjust({ colorMixer: [] })} />
+      }>
+        <div className={s.swatches}>
+          {mixerHues.map((hue, i) => (
+            <B key={hue} label={t('mixer.' + hue)} active={selected === i} onClick={() => select(i)}>
+              <i style={{ background: swatches[i] }} />
+            </B>
+          ))}
+        </div>
+        {(['hue', 'saturation', 'luminance'] as const).map((key) => (
+          <Slider key={key} label={t('mixer.' + key)} range={ranges.mixer} value={bands?.[selected]?.[key] ?? 0}
+            change={(v, group) => revise('colorMixer', (current) => mixerHues.map((_, i) => {
+              const band = current?.[i] ?? zero
+              return i === selected ? { ...band, [key]: v } : band
+            }), group)} />
+        ))}
+      </Group>
+    </div>
+  )
+}
+
 function Color({ a }: Photo) {
   const d = a.adjustments,
     looks = useUI((s) => s.state.colorLooks),
@@ -654,6 +684,7 @@ function Color({ a }: Photo) {
   const look = looks.find((l) => l.id === d.colorLookID)
   return (
     <div data-feature="inspector.color">
+      <Mixer a={a} />
       <Group
         section="grading" title="grade"
         extra={

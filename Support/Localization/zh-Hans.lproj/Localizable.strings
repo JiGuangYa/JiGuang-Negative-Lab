@@ -1887,3 +1887,16 @@
 "windows.inspector.preset-amount" = "预设强度";
 "windows.inspector.link-development" = "同步调整所选照片";
 "windows.inspector.curve.target" = "在照片上拖动调整曲线";
+"windows.inspector.mixer" = "混色器";
+"windows.mixer.red" = "红";
+"windows.mixer.orange" = "橙";
+"windows.mixer.yellow" = "黄";
+"windows.mixer.green" = "绿";
+"windows.mixer.aqua" = "青";
+"windows.mixer.blue" = "蓝";
+"windows.mixer.purple" = "紫";
+"windows.mixer.magenta" = "洋红";
+"windows.mixer.hue" = "色相";
+"windows.mixer.saturation" = "饱和度";
+"windows.mixer.luminance" = "明度";
+"windows.mixer.reset" = "重置混色器";

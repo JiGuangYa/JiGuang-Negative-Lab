@@ -131,6 +131,8 @@ struct InspectorView: View {
         // jnl-feature: inspector.color
         case .color:
             sourceBanner
+            MixerSection().disabled(store.inspectorEditingDisabled)
+            Divider()
             colorLabSection.disabled(store.inspectorEditingDisabled)
             Divider()
             monochromeSection.disabled(store.inspectorEditingDisabled)
@@ -2851,5 +2853,66 @@ private struct HistogramView: View {
             path.addLine(to: CGPoint(x: x, y: y))
         }
         context.stroke(path, with: .color(color), lineWidth: 1.25)
+    }
+}
+
+// jnl-feature: inspector.mixer
+private struct MixerSection: View {
+    @Environment(LibraryStore.self) private var store
+    @State private var selected = 0
+    @State private var drag = UUID()
+    private let colors: [Color] = [.red, .orange, .yellow, .green, .cyan, .blue, .purple, .pink]
+
+    var body: some View {
+        let bands = store.selectedAsset?.adjustments.mixerBands ?? FilmAdjustments.neutral.mixerBands
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                SectionEye(section: .mixer)
+                Text(L10n.catalogueTitle("windows.inspector.mixer", fallback: "混色器"))
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Button { store.setMixer([]) } label: { Image(systemName: "arrow.counterclockwise") }
+                    .buttonStyle(.glass)
+                    .disabled(bands.allSatisfy { $0 == MixerBand() })
+                    .help(L10n.catalogueTitle("windows.mixer.reset", fallback: "重置混色器"))
+            }
+            HStack {
+                ForEach(MixerHue.allCases.indices, id: \.self) { i in
+                    let name = L10n.catalogueTitle("windows.mixer." + MixerHue.allCases[i].rawValue, fallback: "")
+                    Button { selected = i } label: {
+                        Circle().fill(colors[i]).frame(width: 16, height: 16).padding(3)
+                            .overlay(Circle().strokeBorder(i == selected ? Color.primary : Color.clear, lineWidth: 1.5))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.plain)
+                    .help(name)
+                    .accessibilityLabel(name)
+                    .accessibilityAddTraits(selected == i ? .isSelected : [])
+                }
+            }
+            control(\.hue, "hue", bands)
+            control(\.saturation, "saturation", bands)
+            control(\.luminance, "luminance", bands)
+        }
+        .controlSize(.small)
+    }
+
+    private func control(_ key: WritableKeyPath<MixerBand, Double>, _ name: String, _ bands: [MixerBand]) -> some View {
+        let title = L10n.catalogueTitle("windows.mixer." + name, fallback: "")
+        let value = bands[selected][keyPath: key]
+        return HStack {
+            Text(title).frame(minWidth: 38, alignment: .leading)
+            Slider(value: Binding(get: { value }, set: { next in
+                var updated = store.selectedAsset?.adjustments.mixerBands ?? bands
+                updated[selected][keyPath: key] = next
+                store.withBridgeGesture(drag.uuidString) { store.setMixer(updated) }
+            }), in: MixerBand.limits, step: 0.01) { active in
+                if !active { drag = UUID() }
+            }
+            .accessibilityLabel(title)
+            Text(value, format: .number.precision(.fractionLength(2)))
+                .monospacedDigit().frame(width: 42, alignment: .trailing)
+        }
+        .font(.caption)
     }
 }

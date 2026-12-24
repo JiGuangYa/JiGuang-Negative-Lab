@@ -4,7 +4,7 @@ import { feature, load, tab } from './helpers'
 test('section switches are reversible and independent', async ({ page }) => {
   await load(page)
   for (const [panel, keys] of Object.entries({
-    develop: ['tone', 'whiteBalance', 'curve'], color: ['grading', 'lut', 'monochrome'], local: ['local', 'dust'],
+    develop: ['tone', 'whiteBalance', 'curve'], color: ['mixer', 'grading', 'lut', 'monochrome'], local: ['local', 'dust'],
   })) {
     await tab(page, panel)
     for (const key of keys) {
@@ -80,4 +80,20 @@ test('dragging a tone on the photo bends the chosen channel in one step', async 
   await expect(reset).toBeEnabled()
   await page.keyboard.press('Control+z')
   await expect(reset).toBeDisabled()
+})
+
+test('mixer keeps independent settings for eight colors', async ({ page }) => {
+  await load(page)
+  await tab(page, 'color')
+  const mixer = feature(page, 'inspector.mixer')
+  const swatches = mixer.locator('button:has(i)')
+  await expect(swatches).toHaveCount(8)
+  const numbers = mixer.locator('[type=number]')
+  await expect(numbers).toHaveCount(3)
+  await numbers.first().fill('0.5')
+  await numbers.first().press('Enter')
+  await swatches.last().click()
+  await expect(numbers.first()).toHaveValue('0')
+  await swatches.first().click()
+  await expect(numbers.first()).toHaveValue('0.5')
 })

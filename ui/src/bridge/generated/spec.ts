@@ -2359,6 +2359,16 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
     ]
   }
 ]
+export const mixerHues = [
+  "red",
+  "orange",
+  "yellow",
+  "green",
+  "aqua",
+  "blue",
+  "purple",
+  "magenta"
+] as const
 export const presetKeys = {
   "9A000001-4A4E-4C42-9000-000000000001": "studio.smooth",
   "9A000002-4A4E-4C42-9000-000000000002": "studio.sun",
@@ -2445,6 +2455,11 @@ export const ranges = {
   "margin": [
     0.02,
     0.3,
+    0.01
+  ],
+  "mixer": [
+    -1,
+    1,
     0.01
   ],
   "paper": [

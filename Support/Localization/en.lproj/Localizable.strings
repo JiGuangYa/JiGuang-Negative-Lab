@@ -1887,3 +1887,16 @@
 "windows.inspector.preset-amount" = "Preset amount";
 "windows.inspector.link-development" = "Link adjustments for selected photos";
 "windows.inspector.curve.target" = "Drag on photo to adjust curve";
+"windows.inspector.mixer" = "Color mixer";
+"windows.mixer.red" = "Red";
+"windows.mixer.orange" = "Orange";
+"windows.mixer.yellow" = "Yellow";
+"windows.mixer.green" = "Green";
+"windows.mixer.aqua" = "Aqua";
+"windows.mixer.blue" = "Blue";
+"windows.mixer.purple" = "Purple";
+"windows.mixer.magenta" = "Magenta";
+"windows.mixer.hue" = "Hue";
+"windows.mixer.saturation" = "Saturation";
+"windows.mixer.luminance" = "Luminance";
+"windows.mixer.reset" = "Reset color mixer";

@@ -203,6 +203,52 @@ inline float skin(float3 color) {
     return float4(jnl::decodeSRGB(positive), pixel.a);
 }
 
+/// Signed OKLab, so even a negative primary survives a mixer adjustment.
+/// Each band's fourth component is its centre in degrees, starting at red.
+[[stitchable]] float4 jnlColorMixer(
+    coreimage::sample_t pixel,
+    float4 red, float4 orange, float4 yellow, float4 green,
+    float4 aqua, float4 blue, float4 purple, float4 magenta,
+    float4 bounds, float4 aperture, float limitToAperture,
+    coreimage::destination dest
+) {
+    float2 uv = (dest.coord() - bounds.xy) / bounds.zw;
+    if (limitToAperture > 0.5 && jnl::outsideAperture(uv, aperture)) return pixel;
+    float3 c = pixel.rgb;
+    if (max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)) < 1e-6) return pixel;
+    float3 lms = float3(dot(c, float3(0.41222147, 0.53633254, 0.05144599)),
+                        dot(c, float3(0.21190350, 0.68069955, 0.10739696)),
+                        dot(c, float3(0.08830246, 0.28171884, 0.62997870)));
+    float3 root = sign(lms) * pow(abs(lms), float3(1.0 / 3.0));
+    float light = dot(root, float3(0.21045426, 0.79361779, -0.00407205));
+    float a = dot(root, float3(1.97799850, -2.42859221, 0.45059371));
+    float b = dot(root, float3(0.02590404, 0.78277177, -0.80867577));
+    float angle = atan2(b, a) * (180.0 / M_PI_F);
+    if (angle < red.w) angle += 360.0;
+    float4 lo = red;
+    float4 hi = orange;
+    if (angle > orange.w) { lo = orange; hi = yellow; }
+    if (angle > yellow.w) { lo = yellow; hi = green; }
+    if (angle > green.w) { lo = green; hi = aqua; }
+    if (angle > aqua.w) { lo = aqua; hi = blue; }
+    if (angle > blue.w) { lo = blue; hi = purple; }
+    if (angle > purple.w) { lo = purple; hi = magenta; }
+    if (angle > magenta.w) { lo = magenta; hi = red; hi.w += 360.0; }
+    float3 v = mix(lo.xyz, hi.xyz, smoothstep(lo.w, hi.w, angle)) * smoothstep(0.0, 0.04, length(float2(a, b)));
+    if (all(v == float3(0))) return pixel;
+    float theta = v.x * (M_PI_F / 6.0);
+    float x = (cos(theta) * a - sin(theta) * b) * (1.0 + v.y);
+    float y = (sin(theta) * a + cos(theta) * b) * (1.0 + v.y);
+    float z = light + v.z * 0.2;
+    float3 r = float3(z + 0.39633778 * x + 0.21580376 * y,
+                      z - 0.10556135 * x - 0.06385417 * y,
+                      z - 0.08948418 * x - 1.29148555 * y);
+    float3 u = r * r * r;
+    return float4(dot(u, float3(4.07674166, -3.30771159, 0.23096993)),
+                  dot(u, float3(-1.26843800, 2.60975740, -0.34131940)),
+                  dot(u, float3(-0.00419609, -0.70341861, 1.70761470)), pixel.a);
+}
+
 /// Shadow/midtone/highlight tint wheels, weighted by perceptual luma.
 [[stitchable]] float4 jnlThreeWayGrade(
     coreimage::sample_t pixel,

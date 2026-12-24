@@ -18,6 +18,7 @@ struct AdjustmentPatch: Codable {
     let tint: Double?
     let preserveSprockets: Bool?
     let borderTone: BorderTone?
+    let colorMixer: [MixerBand]?
     let colorGrading: ThreeWayColorGrading?
     let monochrome: MonochromeSettings?
     let toneCurve: ToneCurve?
@@ -174,6 +175,7 @@ extension StudioBridge {
             }
             if clear.contains("toneCurve") { s.resetToneCurve() }
             if let curve = v.toneCurve { s.setToneCurve(curve, coalescing: command.group) }
+            if let bands = v.colorMixer { s.setMixer(bands) }
             if let grading = v.colorGrading {
                 for range in StudioOptions.tonalRanges { s.setColorGrade(grading[range].clamped, range: range) }
             }

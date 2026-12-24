@@ -304,6 +304,22 @@ final class LibraryStoreTests {
         return store
     }
 
+    @Test func mixerEdits() async throws {
+        let undo = StudioUndoHistory()
+        let store = try await editingStore(undo)
+        store.selectAllVisible()
+        store.linkDevelopment = true
+        let bands = [MixerBand(hue: 2, saturation: -0.25)]
+        store.setMixer(bands)
+        #expect(store.filteredAssets.allSatisfy { $0.adjustments.activeMixer?.first?.hue == 1 })
+        let copied = FilmAdjustments.neutral.pasting(store.filteredAssets[0].adjustments, groups: .colorGrading)
+        #expect(copied.activeMixer?.first?.saturation == -0.25)
+        store.toggleSection(.mixer)
+        #expect(store.selectedAsset?.adjustments.rendered.activeMixer == nil)
+        undo.undo()
+        #expect(store.selectedAsset?.adjustments.rendered.activeMixer?.count == 8)
+    }
+
     @Test func targetedCurve() async throws {
         let undo = StudioUndoHistory()
         let store = try await editingStore(undo)

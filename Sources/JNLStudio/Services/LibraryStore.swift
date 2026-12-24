@@ -1227,6 +1227,12 @@ package final class LibraryStore {
         }
     }
 
+    package func setMixer(_ bands: [MixerBand]) {
+        var a = FilmAdjustments.neutral
+        a.colorMixer = bands
+        updateAdjustment(\.colorMixer, a.activeMixer, actionName: "混色器")
+    }
+
     package func toggleSection(_ section: DevelopmentSection) {
         guard let current = selectedAsset?.adjustments, registerUndo("切换调整组") else { return }
         let paused = DevelopmentSection.allCases.filter {

@@ -34,6 +34,13 @@ public extension FilmAdjustments {
             mono.paperWarmth = mix(start.paperWarmth, mono.paperWarmth, -1...1)
             result.monochrome = mono
         }
+        if colorMixer != nil || preset.colorMixer != nil {
+            result.colorMixer = zip(mixerBands, preset.mixerBands).map { a, b in
+                MixerBand(hue: mix(a.hue, b.hue, -1...1), saturation: mix(a.saturation, b.saturation, -1...1),
+                          luminance: mix(a.luminance, b.luminance, -1...1))
+            }
+            result.colorMixer = result.activeMixer
+        }
         var curve = ToneCurve()
         for channel in CurveChannel.allCases {
             let a = toneCurve?[channel] ?? ToneCurve.line
