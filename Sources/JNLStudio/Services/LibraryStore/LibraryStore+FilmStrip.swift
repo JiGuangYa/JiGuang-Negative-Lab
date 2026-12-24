@@ -347,7 +347,7 @@ package extension LibraryStore {
             await loadThumbnails(beforePreview: true)
             guard selectedAssetID == primaryID else { return }
             await renderSelectedPreview()
-            if selectedAssetID == primaryID && selectedAssetIDs == childIDs { statusNotice = completion }
+            if selectedAssetID == primaryID && selectedAssetIDs == childIDs { repeatAnswer(completion) }
         }
     }
 

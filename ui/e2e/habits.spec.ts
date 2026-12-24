@@ -332,3 +332,76 @@ test('a mask, its radius, a chart corner and a dust source stay under the pointe
   near(after.x - before.x, 30)
   near(after.y - before.y, 20)
 })
+
+test('the film frame follows the hand on turned and mirrored photos, and the sliders name what one sees', async ({ page }) => {
+  await load(page)
+  const outline = page.locator('[data-feature="canvas.aperture"] rect').first()
+  const box = async () => {
+    const b = (await outline.boundingBox())!
+    return { left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height }
+  }
+  const sides = ['left', 'top', 'right', 'bottom'] as const
+  const sliders = () => Promise.all(sides.map(async (side) =>
+    Number(await feature(page, 'inspector.frame.' + side).locator('input[type=number]').inputValue())))
+  const drag = async (x: number, y: number, dx: number, dy: number) => {
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + dx, y + dy, { steps: 6 })
+    await page.mouse.up()
+    await page.waitForTimeout(80)
+  }
+  await page.getByRole('tab').nth(3).click()
+  for (const turn of [undefined, 'preview.hud.rotate-right', 'preview.hud.flip', 'preview.hud.rotate-right']) {
+    if (turn) await click(page, turn)
+    await feature(page, 'inspector.frame.manual').click()
+    await expect(feature(page, 'canvas.sample')).toHaveCount(0)
+    for (const [index, side] of sides.entries()) {
+      const from = await box(), values = await sliders()
+      // Off the grip, anywhere along the side.
+      const across = side === 'left' || side === 'right', step = side === 'left' || side === 'top' ? 24 : -24
+      await drag(
+        across ? from[side] : from.left + (from.right - from.left) * 0.3,
+        across ? from.top + (from.bottom - from.top) * 0.3 : from[side],
+        across ? step : 9, across ? 9 : step,
+      )
+      const to = await box(), now = await sliders()
+      for (const [other, name] of sides.entries()) {
+        const moved = name === side ? step : 0
+        expect(Math.abs(to[name] - from[name] - moved), `${turn} ${side} moves ${name}`).toBeLessThan(1.5)
+        if (other === index) expect(now[other], `${turn} slider ${name}`).toBeGreaterThan(values[other] + 0.01)
+        else expect(now[other], `${turn} slider ${name}`).toBeCloseTo(values[other], 2)
+      }
+    }
+    // A corner takes its two sides along.
+    const from = await box()
+    await drag(from.right, from.bottom, -20, -30)
+    const to = await box()
+    expect(Math.abs(to.right - from.right + 20) + Math.abs(to.bottom - from.bottom + 30)).toBeLessThan(3)
+    expect(Math.abs(to.left - from.left) + Math.abs(to.top - from.top)).toBeLessThan(3)
+    await feature(page, 'inspector.frame.auto').click()
+    if (await feature(page, 'inspector.frame.left').isVisible()) await feature(page, 'inspector.frame.manual').click()
+  }
+})
+
+for (const [width, height] of [[1300, 812], [1000, 640]])
+  test(`no floating bar covers an edge one drags at ${width} × ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await load(page)
+    await page.getByRole('tab').nth(3).click()
+    await click(page, 'preview.hud.rotate-right')
+    for (const [tool, overlay] of [['inspector.frame.manual', 'canvas.aperture'], ['inspector.frame.crop', 'canvas.crop']]) {
+      await click(page, tool)
+      await expect(feature(page, overlay)).toBeVisible()
+      await page.waitForTimeout(200)
+      const covered = await page.evaluate((id) => {
+        const el = document.querySelector(`[data-feature="${id}"]`)!, b = (el.querySelector('rect') ?? el).getBoundingClientRect()
+        const points = [0, 0.5, 1].flatMap((x) => [0, 0.5, 1].map((y) => [x, y])).filter(([x, y]) => x !== 0.5 || y !== 0.5)
+        return points.filter(([x, y]) => {
+          const hit = document.elementFromPoint(b.x + b.width * x, b.y + b.height * y)
+          return !hit || !hit.closest('main') || !!hit.closest('[data-edges]')
+        })
+      }, overlay)
+      expect(covered, tool).toEqual([])
+      await page.keyboard.press('Escape')
+    }
+  })

@@ -58,14 +58,9 @@ package extension LibraryStore {
         let lookName = id.flatMap { selectedID in
             customColorLooks.first { $0.id == selectedID }?.name
         }
-        Task { [weak self] in
-            guard let self else { return }
-            await loadThumbnails(beforePreview: true)
-            await renderSelectedPreview()
-            statusNotice = ids.count > 1
-                ? StudioMessage("studio.applied", "已对 %@ 张应用 %@", ids.count, lookName ?? "无 LUT", keys: lookName == nil ? ["1": "studio.noLUT"] : nil)
-                : StudioMessage("studio.loaded", "已应用 %@", lookName ?? "无 LUT", keys: lookName == nil ? ["0": "studio.noLUT"] : nil)
-        }
+        answer(ids.count > 1
+            ? StudioMessage("studio.applied", "已对 %@ 张应用 %@", ids.count, lookName ?? "无 LUT", keys: lookName == nil ? ["1": "studio.noLUT"] : nil)
+            : StudioMessage("studio.loaded", "已应用 %@", lookName ?? "无 LUT", keys: lookName == nil ? ["0": "studio.noLUT"] : nil))
     }
 
     func importColorLookWithPanel() {
@@ -147,12 +142,7 @@ package extension LibraryStore {
         rolls = updated
         syncActiveDevelopmentPreset()
         saveLibrary()
-        Task { [weak self] in
-            guard let self else { return }
-            await loadThumbnails(beforePreview: true)
-            await renderSelectedPreview()
-            statusNotice = StudioMessage("studio.deletedLUT", "已删除 LUT“%@”", look.name)
-        }
+        answer(StudioMessage("studio.deletedLUT", "已删除 LUT“%@”", look.name))
     }
 
     func applyDevelopmentPreset(_ id: UUID) {
@@ -190,12 +180,7 @@ package extension LibraryStore {
                 : StudioMessage("studio.appliedPreset", "已应用“%@”", preset.name, keys: presetKey.map { ["0": $0] })
         if missingLook { alert = message }
 
-        Task { [weak self] in
-            guard let self else { return }
-            await loadThumbnails(beforePreview: true)
-            await renderSelectedPreview()
-            statusNotice = message
-        }
+        answer(message)
     }
 
     func saveCurrentDevelopmentPresetWithPrompt() {

@@ -1,11 +1,18 @@
 import { ScrollViewer } from './ScrollViewer'
 import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
   useRef,
   useLayoutEffect,
   useState,
   type CSSProperties,
   type ReactNode,
   type ComponentProps,
+  type KeyboardEvent,
   type PointerEvent,
 } from 'react'
 import { createPortal } from 'react-dom'
@@ -14,8 +21,10 @@ import {
   Star20Filled,
   Star20Regular,
   ChevronDown16Regular,
+  ChevronRight16Regular,
   ChevronUp16Regular,
   Checkmark16Filled,
+  Checkmark16Regular,
 } from '@fluentui/react-icons'
 import { t } from '../i18n'
 import { labels } from '../bridge/generated/spec'
@@ -439,75 +448,231 @@ export const below = (el: HTMLElement) => {
   const { left, bottom } = el.getBoundingClientRect()
   return { x: left, y: bottom + 4, trigger: el }
 }
+const choices = 'button:enabled,select:enabled,input:enabled'
+const focusFirst = (el: HTMLElement) => el.querySelector<HTMLElement>(choices)?.focus({ preventScroll: true })
+/** Up, Down, Home, End and Tab go round a menu. */
+function walk(e: KeyboardEvent<HTMLElement>) {
+  const arrow = e.target instanceof HTMLButtonElement && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)
+  if (e.key !== 'Tab' && !arrow) return false
+  e.preventDefault()
+  const items = [...e.currentTarget.querySelectorAll<HTMLElement>(choices)]
+  const next = items.indexOf(e.target as HTMLElement) + (e.key === 'ArrowUp' || e.shiftKey ? -1 : 1)
+  items.at(e.key === 'Home' ? 0 : e.key === 'End' ? -1 : (next + items.length) % items.length)?.focus()
+  return true
+}
+/** How long the pointer rests before a submenu opens or gives way. A hand
+ * that cuts the corner on its way into the submenu does not lose it. */
+const menuDelay = 220
+const Submenus = createContext<{
+  shown?: string
+  show: (id?: string, wait?: boolean) => void
+  role: 'menu' | 'group'
+  dialog?: HTMLElement | null
+}>({ show: () => undefined, role: 'group' })
 export function Menu({
   point,
   children,
   close,
+  role = 'group',
+  label = t('shell.menu'),
+  turn,
   'data-feature': feature,
-}: Feature & { point: Position; children: ReactNode; close: () => void }) {
+}: Feature & {
+  point: Position
+  children: ReactNode
+  close: () => void
+  /** A menu holds commands only; a group may also hold fields. */
+  role?: 'menu' | 'group'
+  label?: string
+  /** Left and Right go on to the neighbour in a menu bar. */
+  turn?: (step: -1 | 1) => void
+}) {
   const ref = useRef<HTMLDivElement>(null)
+  const [shown, set] = useState<string>()
+  const timer = useRef(0)
+  const show = useCallback((id?: string, wait = false) => {
+    clearTimeout(timer.current)
+    if (wait) timer.current = window.setTimeout(() => set(id), menuDelay)
+    else set(id)
+  }, [])
+  useEffect(() => () => clearTimeout(timer.current), [])
   // Everything outside an open dialog is inert and lies below it.
   const dialog = point.trigger?.closest('dialog')
+  const submenus = useMemo(() => ({ shown, show, role, dialog }), [shown, show, role, dialog])
   useLayoutEffect(() => {
     const el = ref.current!,
       old = document.activeElement as HTMLElement
     if (el.popover) el.showPopover()
     const place = () => {
+      el.style.maxHeight = ''
       el.style.left = clamp(point.x, 6, innerWidth - el.offsetWidth - 6) + 'px'
-      el.style.top = clamp(point.y, 6, innerHeight - el.offsetHeight - 6) + 'px'
+      // A menu that hangs from a button scrolls before it covers the button.
+      const room = innerHeight - point.y - 6
+      const hangs = point.trigger && el.offsetHeight > room && room > innerHeight / 2
+      if (hangs) el.style.maxHeight = room + 'px'
+      el.style.top = (hangs ? point.y : clamp(point.y, 6, innerHeight - el.offsetHeight - 6)) + 'px'
     }
     place()
-    el.querySelector<HTMLElement>('button:enabled,select:enabled,input:enabled')?.focus({
-      preventScroll: true,
-    })
+    focusFirst(el)
     const outside = (e: Event) => {
+      const target = e.target as Element
       // The trigger toggles on click. Closing earlier here would reopen it.
-      if (!el.contains(e.target as Node) && !point.trigger?.contains(e.target as Node)) close()
+      if (!el.contains(target) && !target.closest('[data-submenu]') && !point.trigger?.contains(target)) close()
     }
     window.addEventListener('resize', place)
     document.addEventListener('pointerdown', outside, true)
     return () => {
       window.removeEventListener('resize', place)
       document.removeEventListener('pointerdown', outside, true)
-      if (el.contains(document.activeElement)) old?.focus({ preventScroll: true })
+      const inside = document.activeElement
+      if (el.contains(inside) || inside?.closest('[data-submenu]')) (point.trigger ?? old)?.focus({ preventScroll: true })
     }
   }, [point])
   return createPortal(
-    <div
-      role="group"
-      aria-label={t('shell.menu')}
-      data-feature={feature}
-      popover={dialog ? 'manual' : undefined}
-      className={'acrylic ' + s.menu}
-      ref={ref}
-      onClick={(e) => {
-        if ((e.target as Element).closest('button')) close()
-      }}
-      onKeyDown={(e) => {
-        e.stopPropagation()
-        if (e.key === 'Escape') {
-          e.preventDefault()
-          close()
-          return
-        }
-        const arrow =
-          e.target instanceof HTMLButtonElement && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)
-        if (e.key === 'Tab' || arrow) {
-          e.preventDefault()
-          const items = [
-            ...e.currentTarget.querySelectorAll<HTMLElement>('button:enabled,select:enabled,input:enabled'),
-          ]
-          if (!items.length) return
-          const next = items.indexOf(e.target as HTMLElement) + (e.key === 'ArrowUp' || e.shiftKey ? -1 : 1)
-          items[
-            e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : (next + items.length) % items.length
-          ].focus()
-        }
-      }}
-    >
-      {children}
-    </div>,
+    <Submenus value={submenus}>
+      <div
+        role={role}
+        aria-label={label}
+        data-feature={feature}
+        popover={dialog ? 'manual' : undefined}
+        className={'acrylic ' + s.menu}
+        ref={ref}
+        onClick={(e) => {
+          if ((e.target as Element).closest('button')) close()
+        }}
+        onPointerOver={(e) => {
+          if (e.pointerType !== 'mouse') return
+          const row = (e.target as Element).closest('button')
+          // Events of the submenu arrive here as well: the pointer made it.
+          if (!ref.current!.contains(e.target as Node)) show(shown)
+          else if (row && !row.hasAttribute('aria-haspopup')) show(undefined, true)
+        }}
+        onKeyDown={(e) => {
+          e.stopPropagation()
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            close()
+          } else if (walk(e)) show()
+          else if (turn && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+            e.preventDefault()
+            turn(e.key === 'ArrowLeft' ? -1 : 1)
+          }
+        }}
+      >
+        {children}
+      </div>
+    </Submenus>,
     dialog ?? document.body,
+  )
+}
+/** A command, a switch with a check mark, or one of several choices. */
+export function MenuItem({ checked, radio = false, hint, children, ...props }: ComponentProps<typeof B> & {
+  checked?: boolean
+  radio?: boolean
+  /** The keys that do the same. */
+  hint?: string
+}) {
+  const { role } = useContext(Submenus),
+    command = role === 'menu'
+  return (
+    <B
+      role={!command ? undefined : checked === undefined ? 'menuitem' : radio ? 'menuitemradio' : 'menuitemcheckbox'}
+      aria-checked={command ? checked : undefined}
+      title=""
+      {...props}
+    >
+      {checked && !radio && <Checkmark16Regular className={s.tick} />}
+      {children ?? props.label}
+      {hint && <kbd>{hint}</kbd>}
+    </B>
+  )
+}
+/** One more level for relatives, as WinUI's MenuFlyoutSubItem. */
+export function SubMenu({ name, children, 'data-feature': feature }: Feature & { name: string; children: ReactNode }) {
+  const label = t('menu.' + name)
+  const menu = useContext(Submenus),
+    { shown, show, role, dialog } = menu,
+    id = useId(),
+    open = shown === id
+  const trigger = useRef<HTMLButtonElement>(null),
+    ref = useRef<HTMLDivElement>(null),
+    keyboard = useRef(false)
+  useLayoutEffect(() => {
+    if (!open) return
+    const el = ref.current!,
+      { left, right, top } = trigger.current!.getBoundingClientRect()
+    if (el.popover) el.showPopover()
+    // Beside its row, on the other side if there is no room, and below the
+    // title bar.
+    const width = el.offsetWidth,
+      highest = Math.max(6, Math.min(54, top - 5))
+    el.style.maxHeight = innerHeight - highest - 6 + 'px'
+    el.style.left = (right - 3 + width <= innerWidth - 6 ? right - 3 : Math.max(6, left + 3 - width)) + 'px'
+    el.style.top = clamp(top - 5, highest, Math.max(highest, innerHeight - el.offsetHeight - 6)) + 'px'
+    if (keyboard.current) focusFirst(el)
+  }, [open])
+  const reveal = (focus: boolean) => {
+    keyboard.current = focus
+    if (open && focus) focusFirst(ref.current!)
+    show(id)
+  }
+  return (
+    <>
+      <button
+        type="button"
+        ref={trigger}
+        role={role === 'menu' ? 'menuitem' : undefined}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={label}
+        data-feature={feature}
+        data-menu={name}
+        onClick={(e) => {
+          e.stopPropagation()
+          // A click without a pointer comes from Return or Space.
+          reveal(e.detail === 0)
+        }}
+        onPointerEnter={(e) => {
+          if (e.pointerType !== 'mouse') return
+          keyboard.current = false
+          show(id, !open)
+        }}
+        onPointerLeave={() => {
+          if (!open) show(shown)
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowRight') return
+          e.preventDefault()
+          e.stopPropagation()
+          reveal(true)
+        }}
+      >
+        {label}
+        <ChevronRight16Regular />
+      </button>
+      {open &&
+        createPortal(
+          <div
+            role="menu"
+            aria-label={label}
+            data-submenu=""
+            popover={dialog ? 'manual' : undefined}
+            className={'acrylic ' + s.menu}
+            ref={ref}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft' || e.key === 'Escape') {
+                e.preventDefault()
+                e.stopPropagation()
+                show()
+                trigger.current!.focus({ preventScroll: true })
+              } else if (walk(e)) e.stopPropagation()
+            }}
+          >
+            <Submenus value={{ ...menu, role: 'menu' }}>{children}</Submenus>
+          </div>,
+          dialog ?? document.body,
+        )}
+    </>
   )
 }
 export function Badge({ children }: { children: ReactNode }) {

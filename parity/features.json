@@ -5,11 +5,13 @@
     "titleZh": "应用菜单",
     "titleEn": "Application menu",
     "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
-    "windows": "ui/src/Workspace.tsx#Toolbar",
+    "windows": "ui/src/Menus.tsx#MenuBar",
     "windowsEquivalent": "In-window menus and command palette",
     "tests": [
+      "ui/e2e/menus.spec.ts",
       "ui/e2e/parity.spec.ts",
-      "ui/e2e/design.spec.ts"
+      "ui/e2e/design.spec.ts",
+      "Tests/JNLStudioTests/StudioMenuTests.swift"
     ]
   },
   {
@@ -68,7 +70,7 @@
     "titleZh": "确认退出",
     "titleEn": "Confirm quit",
     "mac": "Sources/JNLApp/JNLApp.swift#JNLApplicationDelegate",
-    "windows": "ui/src/Workspace.tsx#CommandMenu",
+    "windows": "ui/src/Menus.tsx#CommandMenu",
     "windowsEquivalent": "Host close request",
     "tests": [
       "ui/e2e/parity.spec.ts",
@@ -81,7 +83,7 @@
     "titleZh": "关于",
     "titleEn": "About",
     "mac": "Sources/JNLApp/JNLApp.swift#JiGuangNegativeLabApp",
-    "windows": "ui/src/Workspace.tsx#CommandMenu",
+    "windows": "ui/src/Menus.tsx#CommandMenu",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -147,7 +149,7 @@
     "titleZh": "直方图",
     "titleEn": "Histogram",
     "mac": "Sources/JNLApp/JNLApp.swift#JiGuangNegativeLabApp",
-    "windows": "ui/src/Workspace.tsx#CommandMenu",
+    "windows": "ui/src/Menus.tsx#CommandMenu",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -467,7 +469,7 @@
     "titleZh": "全选可见照片",
     "titleEn": "Select visible",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Workspace.tsx#CommandMenu",
+    "windows": "ui/src/Menus.tsx#CommandMenu",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -478,7 +480,7 @@
     "titleZh": "取消选择",
     "titleEn": "Deselect",
     "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
-    "windows": "ui/src/Workspace.tsx#CommandMenu",
+    "windows": "ui/src/Menus.tsx#CommandMenu",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -1012,7 +1014,7 @@
     "titleZh": "批量去色罩",
     "titleEn": "Batch convert",
     "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
-    "windows": "ui/src/Workspace.tsx#CommandMenu",
+    "windows": "ui/src/Menus.tsx#CommandMenu",
     "tests": [
       "ui/e2e/parity.spec.ts"
     ]
@@ -2272,7 +2274,9 @@
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
     "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/habits.spec.ts",
+      "Tests/JNLStudioTests/LibraryStoreTests.swift"
     ]
   },
   {
@@ -2283,7 +2287,9 @@
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
     "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/habits.spec.ts",
+      "Tests/JNLStudioTests/LibraryStoreTests.swift"
     ]
   },
   {
@@ -2294,7 +2300,9 @@
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
     "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/habits.spec.ts",
+      "Tests/JNLStudioTests/LibraryStoreTests.swift"
     ]
   },
   {
@@ -2305,7 +2313,9 @@
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
     "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/habits.spec.ts",
+      "Tests/JNLStudioTests/LibraryStoreTests.swift"
     ]
   },
   {
@@ -2492,7 +2502,10 @@
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
     "windows": "ui/src/Preview.tsx#Overlay",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/habits.spec.ts",
+      "Tests/JNLStudioTests/LibraryStoreTests.swift",
+      "ui/e2e-real/hands.spec.ts"
     ]
   },
   {
@@ -3500,9 +3513,35 @@
     "titleZh": "检查更新…",
     "titleEn": "Check for updates…",
     "mac": "Sources/JNLApp/JNLApp.swift#UpdateCommands",
-    "windows": "ui/src/Workspace.tsx#CommandMenu",
+    "windows": "ui/src/Menus.tsx#CommandMenu",
     "tests": [
       "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "update.progress",
+    "area": "update",
+    "titleZh": "下载进度",
+    "titleEn": "Download progress",
+    "mac": "Sources/JNLApp/Views/UpdateBanner.swift#UpdateProgressBanner",
+    "windows": "ui/src/Workspace.tsx#UpdateDownload",
+    "tests": [
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/update.spec.ts",
+      "Tests/JNLStudioTests/UpdateControllerTests.swift"
+    ]
+  },
+  {
+    "id": "update.hide",
+    "area": "update",
+    "titleZh": "隐藏，在后台继续下载",
+    "titleEn": "Hide and go on in the background",
+    "mac": "Sources/JNLApp/Views/UpdateBanner.swift#UpdateProgressBanner",
+    "windows": "ui/src/Workspace.tsx#Notices",
+    "tests": [
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/update.spec.ts",
+      "Tests/JNLStudioTests/UpdateControllerTests.swift"
     ]
   },
   {
@@ -5052,7 +5091,7 @@
     "titleZh": "打开胶片年鉴",
     "titleEn": "Open the film yearbook",
     "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
-    "windows": "ui/src/Workspace.tsx#CommandMenu",
+    "windows": "ui/src/Menus.tsx#CommandMenu",
     "tests": [
       "Tests/JNLStudioTests/YearbookTests.swift",
       "ui/e2e/yearbook.spec.ts",

@@ -268,7 +268,9 @@ extension StudioBridge {
             invalidate()
             defer { invalidate() }
             do {
-                try await updater.checkWithoutDialogs()
+                // Hidden in the meantime: a finished download still shows up
+                // as ready, anything else has nobody waiting for it.
+                guard try await updater.checkWithoutDialogs() else { return }
                 update = updater.readyUpdate == nil ? .current : .idle
             } catch {
                 update = .failed
@@ -276,6 +278,11 @@ extension StudioBridge {
                 else { updateFailure = error.localizedDescription }
                 throw error
             }
+        case .hideUpdate:
+            guard let updater, updater.isChecking else { return }
+            updater.hideProgress()
+            update = .idle
+            invalidate()
         case .restartUpdate:
             guard let updater, updater.readyUpdate != nil else { throw StudioError.unavailable }
             guard !s.blocksUpdateRestart else {

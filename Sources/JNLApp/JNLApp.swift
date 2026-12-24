@@ -142,305 +142,148 @@ private struct UpdateCommands: Commands {
     }
 }
 
-/// Every menu command. Single-key shortcuts (ratings, labels, arrows) are
-/// listed in Settings › 快捷键 and handled by the window's key monitor.
+/// The shared menus in the places macOS has for them. Single-key shortcuts
+/// (ratings, labels, arrows) are listed in Settings › 快捷键 and handled by the
+/// window's key monitor.
 // jnl-feature: shell.menu
+// jnl-feature: shell.import
+// jnl-feature: shell.inspector
+// jnl-feature: shell.histogram
+// jnl-feature: tether.setup
+// jnl-feature: album.new
+// jnl-feature: yearbook.show
+// jnl-feature: lightbox.open
+// jnl-feature: edit.copy
+// jnl-feature: edit.paste
+// jnl-feature: edit.selective
+// jnl-feature: edit.convert
+// jnl-feature: edit.reset
+// jnl-feature: edit.batch
+// jnl-feature: edit.cancel
+// jnl-feature: edit.finish
 private struct LibraryCommands: Commands {
-    @Bindable var store: LibraryStore
+    var store: LibraryStore
     @FocusedValue(\.workspaceLayout) private var layout
-    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
-        CommandGroup(replacing: .newItem) {
-            // jnl-feature: shell.import
-            command(.importPhotos)
-
-            // jnl-feature: tether.setup
-            command(.tether)
-
-            // jnl-feature: album.new
-            command(.newAlbum)
-        }
-
+        // What comes in stands where the system has New, what goes out below
+        // Save.
+        CommandGroup(replacing: .newItem) { rows(StudioMenu.sections(.file).prefix(2)) }
         CommandGroup(after: .saveItem) {
-            command(.exportSelection)
-
-            command(.contactSheet)
-
-            command(.webAlbum)
-
-            command(.frameLog)
-
-            // jnl-feature: yearbook.show
-            command(.yearbook)
-
-            command(.exportQueue)
-
-            if store.canRecoverLibrary {
-                Divider()
-                command(.recoverLibrary)
-            }
+            Divider()
+            rows(StudioMenu.sections(.file).dropFirst(2))
         }
 
         CommandGroup(after: .pasteboard) {
             Divider()
-            // jnl-feature: edit.copy
-            command(.copy)
-
-            // jnl-feature: edit.paste
-            command(.paste)
-
-            // jnl-feature: edit.selective
-            command(.selectivePaste)
+            rows(StudioMenu.sections(.edit))
         }
 
         SidebarCommands()
 
         CommandGroup(after: .sidebar) {
             Divider()
-
-            // jnl-feature: shell.inspector
-            command(.inspector)
-
-            command(.filmstrip)
-
-            command(.actualPixels)
-
-            // jnl-feature: lightbox.open
-            command(.lightbox)
-
-            command(.slideshow)
-
-            // jnl-feature: shell.histogram
-            Toggle(store.title(for: .histogram), isOn: $store.showHistogram)
-                .keyboardShortcut(StudioCommand.histogram.menuShortcut)
-
-            Toggle(store.title(for: .clipping), isOn: Binding(
-                get: { store.showsClippingOverlay },
-                set: { _ in store.perform(.clipping) }
-            ))
-
-            Toggle(store.title(for: .densitometer), isOn: Binding(
-                get: { store.showsDensitometer },
-                set: { _ in store.perform(.densitometer) }
-            ))
-            .disabled(!store.canPerform(.densitometer))
-
-            Toggle(store.title(for: .consistency), isOn: Binding(
-                get: { store.showsConsistency },
-                set: { _ in store.perform(.consistency) }
-            ))
-            .keyboardShortcut(StudioCommand.consistency.menuShortcut)
-            .disabled(!store.canPerform(.consistency))
-
+            rows(StudioMenu.sections(.view))
             Divider()
         }
 
-        CommandMenu("照片") {
-            command(.previous)
+        CommandMenu(StudioMenu.Title.roll.title) { rows(StudioMenu.sections(.roll)) }
+        CommandMenu(StudioMenu.Title.photo.title) { rows(StudioMenu.sections(.photo)) }
+        CommandMenu(StudioMenu.Title.develop.title) { rows(StudioMenu.sections(.develop)) }
 
-            command(.next)
+        CommandGroup(replacing: .help) { rows(StudioMenu.sections(.help)) }
+    }
 
-            Divider()
+    private func rows(_ sections: some Collection<[StudioMenu.Item]>) -> some View {
+        MenuRows(store: store, layout: layout, sections: Array(sections))
+    }
+}
 
-            command(.selectAll)
+private struct MenuRows: View {
+    let store: LibraryStore
+    let layout: WorkspaceLayout?
+    let sections: [[StudioMenu.Item]]
 
-            command(.deselect)
-
-            command(.search)
-
-            Divider()
-
-            Menu("评分") {
-                ForEach(StudioOptions.ratings, id: \.self) { value in
-                    command(.rate(value))
+    var body: some View {
+        let sections = store.rows(sections).map { $0.filter(\.isShown) }.filter { !$0.isEmpty }
+        ForEach(sections.indices, id: \.self) { index in
+            if index > 0 { Divider() }
+            ForEach(sections[index], id: \.self) { item in
+                switch item {
+                case .command(let command):
+                    MenuRow(store: store, layout: layout, command: command, source: .menu)
+                case .roll(let command):
+                    // Without a roll the row stays, dimmed.
+                    MenuRow(store: store, layout: layout, command: command, source: .roll(store.rollInView?.id ?? UUID()))
+                case .submenu(let family, let sections):
+                    Menu(family.title) { MenuRows(store: store, layout: layout, sections: sections) }
+                case .choices:
+                    EmptyView()
                 }
             }
-            .disabled(!store.canPerform(.favorite))
+        }
+    }
+}
 
-            Menu("色标") {
-                ForEach(StudioOptions.colorLabels) { label in
-                    command(.label(label))
-                }
-            }
-            .disabled(!store.canPerform(.favorite))
+private struct MenuRow: View {
+    let store: LibraryStore
+    let layout: WorkspaceLayout?
+    let command: StudioCommand
+    let source: StudioCommand.Source
+    @Environment(\.openWindow) private var openWindow
 
-            command(.favorite)
-
-            Divider()
-
-            command(.split)
-
-            command(.virtualCopy)
-
-            command(.reveal)
-
-            Divider()
-
-            if store.selectedSection == .trash {
-                command(.restore)
-
-                command(.emptyTrash, role: .destructive)
+    var body: some View {
+        Group {
+            if store.isPartlyApplied(command) {
+                Button(title, systemImage: "exclamationmark.triangle", action: perform)
+            } else if let isOn = store.isOn(command, source: source) {
+                Toggle(title, isOn: Binding(get: { isOn }, set: { _ in perform() }))
             } else {
-                command(.trash, role: .destructive)
+                Button(title, role: command.isDestructive ? .destructive : nil, action: perform)
             }
         }
+        .keyboardShortcut(shortcut)
+        .disabled(!store.canPerform(command, source: source, hasLayout: layout != nil))
+    }
 
-        CommandMenu("显影") {
-            // jnl-feature: edit.convert
-            command(.convert)
+    private var title: String {
+        store.title(for: command, source: source, inspectorVisible: layout?.showsInspector.wrappedValue,
+                    filmstripVisible: layout?.showsFilmstrip.wrappedValue)
+    }
 
-            // jnl-feature: edit.reset
-            command(.reset)
-
-            Divider()
-
-            command(.neutralBalance)
-
-            command(.addMask)
-
-            command(.heal)
-
-            command(.detectDust)
-
-            if store.isSpatialEditing || store.isComparing {
-                // jnl-feature: edit.finish
-                command(.finishEditing)
-            }
-
-            Menu("应用显影预设") {
-                Section("内置外观") {
-                    ForEach(store.builtInDevelopmentPresets) { preset in
-                        presetButton(preset)
-                    }
-                }
-
-                if !store.customDevelopmentPresets.isEmpty {
-                    Section("自定义") {
-                        ForEach(store.customDevelopmentPresets) { preset in
-                            presetButton(preset)
-                        }
-                    }
-                }
-            }
-            .disabled(!store.canPerform(.savePreset))
-
-            command(.savePreset)
-
-            command(.importPresets)
-
-            command(.exportPreset)
-
-            command(.shareRecipe)
-
-            command(.importRecipe)
-
-            command(.renamePreset)
-
-            command(.deletePreset, role: .destructive)
-
-            Divider()
-
-            command(.saveSnapshot)
-
-            Menu(L10n.catalogueTitle("snapshot.apply", fallback: "恢复快照")) {
-                ForEach(store.selectedSnapshots) { command(.applySnapshot($0.id)) }
-            }
-            .disabled(store.selectedSnapshots.isEmpty)
-
-            Divider()
-
-            command(.reanalyze)
-
-            Toggle(store.title(for: .overlay), isOn: $store.showFilmAnalysisOverlay)
-                .disabled(!store.canPerform(.overlay))
-
-            command(.editAperture)
-
-            command(.automaticAperture)
-
-            Divider()
-
-            // jnl-feature: edit.batch
-            command(.batch)
-
-            if store.isBatchRunning {
-                // jnl-feature: edit.cancel
-                command(.cancelBatch)
-            }
-
-            Divider()
-
-            command(.compare)
-
-            command(.compareWipe)
-
-            command(.compareSideBySide)
-
-            command(.rotateLeft)
-
-            command(.rotateRight)
-
-            command(.flip)
-
-            command(.autoLevel)
-
-            command(.levelRoll)
-
-            command(.level)
-
-            command(.resetGeometry)
-
-            command(.crop)
-
-            Menu("裁剪比例") {
-                ForEach(StudioOptions.cropRatios) { preset in
-                    command(.cropRatio(preset))
-                }
-            }
-            .disabled(!store.canPerform(.cropRatio(.free)))
-
-            command(.resetCrop)
-
-            Divider()
-
-            command(.calibrate)
-        }
-
-        CommandGroup(replacing: .help) {
-            command(.shortcuts)
-
-            command(.revealLibrary)
+    /// The keys belong to the command itself, not to its variant for a roll.
+    /// Esc and ⌘. are left to sheets and fields until there is something to
+    /// end.
+    private var shortcut: KeyboardShortcut? {
+        guard source == .menu else { return nil }
+        return switch command {
+        case .finishEditing where !store.isSpatialEditing && !store.isComparing: nil
+        case .cancelBatch where !store.isBatchRunning: nil
+        default: command.menuShortcut
         }
     }
 
-    private func command(_ command: StudioCommand, role: ButtonRole? = nil) -> some View {
-        let title = store.title(for: command, inspectorVisible: layout?.showsInspector.wrappedValue,
-                                filmstripVisible: layout?.showsFilmstrip.wrappedValue)
-        return Button(title, role: role) {
-            switch command {
-            case .inspector: layout?.showsInspector.wrappedValue.toggle()
-            case .filmstrip: layout?.showsFilmstrip.wrappedValue.toggle()
-            case .shortcuts: openWindow(id: "shortcuts")
-            default: store.perform(command)
-            }
+    private func perform() {
+        switch command {
+        case .inspector: layout?.showsInspector.wrappedValue.toggle()
+        case .filmstrip: layout?.showsFilmstrip.wrappedValue.toggle()
+        case .shortcuts: openWindow(id: "shortcuts")
+        default: store.perform(command, source: source)
         }
-        .keyboardShortcut(command.menuShortcut)
-        .disabled(!store.canPerform(command, hasLayout: layout != nil))
     }
+}
 
-    private func presetButton(_ preset: DevelopmentPreset) -> some View {
-        Button {
-            store.perform(.applyPreset(preset.id))
-        } label: {
-            if store.activeDevelopmentPresetID == preset.id {
-                Label(preset.name, systemImage: "checkmark")
-            } else if store.partiallyAppliedPresetID == preset.id {
-                Label(preset.name, systemImage: "exclamationmark.triangle")
-            } else {
-                Text(preset.name)
-            }
-        }
+private extension StudioMenu.Item {
+    var isShown: Bool {
+        guard case .command(let command) = self else { return true }
+        return !command.comesWithMac
+    }
+}
+
+private extension LibraryStore {
+    func isPartlyApplied(_ command: StudioCommand) -> Bool {
+        guard case .applyPreset(let id) = command else { return false }
+        return partiallyAppliedPresetID == id && activeDevelopmentPresetID != id
     }
 }
 

@@ -17,15 +17,22 @@ import JNLWindowsUpdate
         let mode = args[6]
         var failure: Error?
         var quit = false
-        let transport = WindowsUpdateTransport(cache: root.appendingPathComponent("partial")) { n, total in
-            if n == 0 || n == total { print("download \(n)/\(total)") }
-        }
+        let transport = WindowsUpdateTransport(cache: root.appendingPathComponent("partial"))
         let host = WindowsUpdateHost(app: app, transport: transport, verifier: verifier,
             notice: { if case .failure(let error) = $0 { failure = error } },
             confirm: { _ in false }, quit: { superseded in quit = !superseded })
         let controller = UpdateController(host: host, verifier: verifier, feedURL: feed,
             updatesDirectory: root.appendingPathComponent("stage"), currentVersion: "0", currentBuild: build)
+        // Every run is cut off once by the loopback server.
+        var phases: [UpdatePhase] = []
+        controller.onProgress = { value in
+            if let value, phases.last != value.phase {
+                print("\(value.phase) \(value.received)/\(value.total)")
+                phases.append(value.phase)
+            }
+        }
         await controller.check(userInitiated: true)
+        guard phases.contains(.interrupted), phases.contains(.downloading) else { throw StudioUpdateError.invalidManifest }
         if mode == "bad-sha" || mode == "bad-signature" {
             guard controller.readyUpdate == nil, let error = failure as? StudioUpdateError else {
                 throw StudioUpdateError.invalidManifest

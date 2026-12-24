@@ -204,20 +204,25 @@ struct SidebarView: View {
                 }
             }
             .disabled(!store.canPerform(.rawPolicy(.camera), source: .roll(roll.id)))
+            Divider()
             // jnl-feature: library.batch
             rollCommand(.convertRoll, roll)
-            // jnl-feature: library.export
-            rollCommand(.exportRoll, roll)
             // jnl-feature: library.level
             rollCommand(.levelRoll, roll)
-            // jnl-feature: library.contact-sheet
-            rollCommand(.contactSheet, roll)
-            // jnl-feature: library.web-album
-            rollCommand(.webAlbum, roll)
-            // jnl-feature: library.records
-            rollCommand(.frameLog, roll)
             // jnl-feature: library.consistency
             rollCommand(.consistency, roll)
+            Divider()
+            Menu(StudioMenu.Family.rollOutput.title) {
+                // jnl-feature: library.export
+                rollCommand(.exportRoll, roll)
+                Divider()
+                // jnl-feature: library.contact-sheet
+                rollCommand(.contactSheet, roll)
+                // jnl-feature: library.web-album
+                rollCommand(.webAlbum, roll)
+            }
+            // jnl-feature: library.records
+            rollCommand(.frameLog, roll)
             Divider()
             // jnl-feature: library.rename
             rollCommand(.renameRoll, roll)

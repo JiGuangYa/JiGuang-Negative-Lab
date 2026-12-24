@@ -177,10 +177,10 @@ package extension LibraryStore {
             if selectedAssetID != nil {
                 await renderSelectedPreview()
             } else {
-                clearPreview(message: message)
+                clearPreview(message: statusNotice)
             }
             await loadThumbnails()
-            statusNotice = message
+            repeatAnswer(message)
         }
     }
 }

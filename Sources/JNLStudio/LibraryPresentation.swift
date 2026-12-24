@@ -57,15 +57,6 @@ package extension LibraryStore {
         return "自动画幅 \(Int((analysis.confidence * 100).rounded()))%"
     }
 
-    func apertureEdgeTitle(_ edge: FilmApertureEdge) -> String {
-        switch edge {
-        case .left: "左边界"
-        case .top: "上边界"
-        case .right: "右边界"
-        case .bottom: "下边界"
-        }
-    }
-
     var canCompareSelected: Bool { selectedAsset != nil && !isRendering }
     var showsConversionActions: Bool { selectedAsset != nil || !batchConversionCandidates.isEmpty }
     var previewNavigationLocked: Bool { isEditingFilmAperture || isSpatialEditing }

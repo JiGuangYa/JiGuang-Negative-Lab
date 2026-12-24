@@ -106,14 +106,9 @@ package extension LibraryStore {
         }
         syncActiveDevelopmentPreset()
         saveLibrary()
-        Task { [weak self] in
-            guard let self else { return }
-            await loadThumbnails(beforePreview: true)
-            await renderSelectedPreview()
-            statusNotice = ids.count > 1
-                ? StudioMessage("studio.recommendations", "已对 %@ 张应用 %@ 建议", ids.count, profile.name)
-                : StudioMessage("studio.recommendation", "已应用 %@ 建议", profile.name)
-        }
+        answer(ids.count > 1
+            ? StudioMessage("studio.recommendations", "已对 %@ 张应用 %@ 建议", ids.count, profile.name)
+            : StudioMessage("studio.recommendation", "已应用 %@ 建议", profile.name))
     }
 
     func moveSelectionToTrash() {
@@ -258,9 +253,9 @@ package extension LibraryStore {
             if let firstID {
                 await previewAfterLoading(firstID)
             } else {
-                clearPreview(message: selectedSection == .trash ? StudioMessage("studio.emptyBin", "回收站为空") : StudioMessage("studio.emptyAlbum", "这个相簿暂时没有照片"))
+                clearPreview(message: statusNotice)
             }
-            statusNotice = completionMessage
+            repeatAnswer(completionMessage)
         }
     }
 }

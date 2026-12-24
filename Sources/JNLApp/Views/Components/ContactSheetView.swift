@@ -41,7 +41,9 @@ struct ContactSheetView: View {
                     .glassEffect(.regular.tint(.orange.opacity(0.12)), in: .rect(cornerRadius: 12))
                     .padding(10)
                 }
-                if let update = updater.readyUpdate, !updater.isBannerDismissed {
+                if let progress = updater.shownProgress {
+                    UpdateProgressBanner(progress: progress, hide: updater.hideProgress)
+                } else if let update = updater.readyUpdate, !updater.isBannerDismissed {
                     UpdateBanner(
                         update: update,
                         currentVersion: updater.currentVersion,

@@ -22,82 +22,23 @@ import {
   Layer20Regular,
   Dismiss20Regular,
 } from '@fluentui/react-icons'
-import { get, useUI, current, ui, command, client, fail, confirmAction, defaultLayout, rememberLayout, sheet } from './store'
+import { get, useUI, ui, command, client, fail, defaultLayout, rememberLayout, sheet } from './store'
 import { useTooltips } from './design/Tooltips'
 import { t } from './i18n'
 import { Library, Contact } from './Library'
-import { Inspector, Presets, Ratio } from './Inspector'
+import { Inspector } from './Inspector'
+import { MenuBar, type OpenMenu } from './Menus'
 import { Preview } from './Preview'
 import { Consistency } from './Consistency'
 import { TetherBar } from './Tether'
 import { Lightbox } from './Lightbox'
 import { Sheets, Prompt } from './Sheets'
 import { Action } from './Action'
-import { B, Sheet, Menu, below, Rating, Colors, clamp, type Position } from './design/Controls'
-import { execute, holdMilliseconds, shortcut, takesHand, menuGroups, keyTitle, mark, activeJobs, can } from './commands'
+import { B, Sheet, below, clamp } from './design/Controls'
+import { execute, holdMilliseconds, shortcut, takesHand, keyTitle, activeJobs, can } from './commands'
 import s from './Workspace.module.css'
-function CommandMenu({ name, point, close }: { name: string; point: Position; close: () => void }) {
-  const a = useUI(current),
-    tethering = useUI((u) => !!u.state.tether?.session)
-  return (
-    <Menu point={point} close={close}>
-      {menuGroups[name].map((key) => {
-        if (key === 'contact.rating' && a)
-          return (
-            <div key={key} className="row">
-              {t(key)}
-              <Rating value={a.rating} change={(rating) => mark({ rating })} />
-            </div>
-          )
-        if (key === 'contact.label' && a)
-          return (
-            <div key={key} className="row">
-              {t(key)}
-              <Colors value={a.colorLabel} change={(colorLabel) => mark({ colorLabel })} />
-            </div>
-          )
-        if (key === 'inspector.frame.ratio' && a) return <Ratio key={key} a={a} />
-        if (key === 'preset.choose' && a) return <Presets key={key} />
-        switch (key) {
-          case 'shell.about':
-            return <Action key={key} menu data-feature="shell.about" />
-          case 'shell.histogram':
-            return <Action key={key} menu data-feature="shell.histogram" />
-          case 'contact.all':
-            return <Action key={key} menu data-feature="contact.all" />
-          case 'yearbook.show':
-            return <Action key={key} menu data-feature="yearbook.show" />
-          case 'tether.setup':
-            return <Action key={key} menu data-feature="tether.setup" label={t(tethering ? 'command.tetherStop' : 'command.tether')} />
-          case 'contact.clear':
-            return <Action key={key} menu data-feature="contact.clear" />
-          case 'edit.batch':
-            return <Action key={key} menu data-feature="edit.batch" />
-          case 'update.check':
-            return <Action key={key} menu data-feature="update.check" />
-          default:
-            return <Action menu key={key} data-feature={key} />
-        }
-      })}
-      {name === 'file' && <B data-feature="shell.quit" onClick={quit} />}
-      {name === 'help' && (
-        <B label={t('palette')} onClick={() => sheet('palette')}>
-          {t('palette')}
-          <kbd>{keyTitle('Ctrl+k')}</kbd>
-        </B>
-      )}
-    </Menu>
-  )
-}
-export function quit() {
-  const end = () => void client.invoke('host.close', {}).catch(fail)
-  if (get().state.enabledCommands) {
-    void client.invoke('studio.close', {}).then(ok => { if (ok) end() }).catch(fail)
-  } else if (get().state.protection) confirmAction(t('shell.quit'), end, t('unsaved'))
-  else end()
-}
 function Toolbar() {
-  const [menu, open] = useState<{ name: string; point: Position }>()
+  const [menu, open] = useState<OpenMenu>()
   const jobs = useUI((s) => s.state.exportJobs),
     paused = useUI((s) => s.state.queuePaused),
     protection = useUI((s) => s.state.protection),
@@ -131,34 +72,7 @@ function Toolbar() {
     <header className={s.title}>
       <div className={'row ' + s.bar} data-jnl-titlebar="">
         <img width="16" height="16" src="./icon.png" alt="" title={t('app')} />
-        <nav className="row" data-feature="shell.menu" aria-label={t('shell.menu')}>
-          {Object.keys(menuGroups).map((name) => (
-            <B
-              className="ghost"
-              aria-expanded={name === menu?.name}
-              onKeyDown={(e) => {
-                const el = e.currentTarget
-                if (e.key === 'ArrowDown') {
-                  e.preventDefault()
-                  open({ name, point: below(el) })
-                }
-                if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-                  e.preventDefault()
-                  const parent = el.parentElement!
-                  const next =
-                    e.key === 'ArrowLeft'
-                      ? (el.previousElementSibling ?? parent.lastElementChild)
-                      : (el.nextElementSibling ?? parent.firstElementChild)
-                  if (next instanceof HTMLElement) next.focus()
-                }
-              }}
-              key={name}
-              active={name === menu?.name}
-              label={t('menu.' + name)}
-              onClick={(e) => open(name === menu?.name ? undefined : { name, point: below(e.currentTarget) })}
-            />
-          ))}
-        </nav>
+        <MenuBar menu={menu} open={open} />
         <i />
         <Action
           data-feature="shell.sidebar"
@@ -203,7 +117,7 @@ function Toolbar() {
           <B
             label={t('edit.batch')}
             icon={<ChevronDown20Regular />}
-            onClick={(e) => open(menu?.point.trigger === e.currentTarget ? undefined : { name: 'develop', point: below(e.currentTarget) })}
+            onClick={(e) => open(menu?.point.trigger === e.currentTarget ? undefined : { name: 'convert', point: below(e.currentTarget) })}
           />
         </div>
         <Action
@@ -235,8 +149,31 @@ function Toolbar() {
           icon={inspector ? <PanelRight20Filled /> : <PanelRight20Regular />}
         />
       </div>
-      {menu && <CommandMenu {...menu} close={() => open(undefined)} />}
     </header>
+  )
+}
+/** Megabytes the way both systems count them. */
+const megabytes = (bytes: number) => (bytes / 1e6).toFixed(1)
+function UpdateDownload() {
+  const p = useUI((s) => s.updateProgress)
+  if (!p?.total) return (
+    <>
+      <span>{t('update.checking')}</span>
+      <progress className={s.download} aria-label={t('update.checking')} />
+    </>
+  )
+  const title = t(p.phase === 'verifying' ? 'update.verifying' : 'update.downloading', p.version)
+  return (
+    <>
+      <strong>{title}</strong>
+      <progress className={s.download} data-feature="update.progress" aria-label={title} max={p.total} value={p.received} />
+      {/* The title is announced. Numbers that change all the time are not. */}
+      <small aria-live="off">
+        {p.phase === 'interrupted' ? t('update.interrupted') : t('update.received', megabytes(p.received), megabytes(p.total))}
+        {p.phase === 'downloading' && !!p.minutesLeft &&
+          ` · ${p.minutesLeft === 1 ? t('update.underMinute') : t('update.minutesLeft', p.minutesLeft)}`}
+      </small>
+    </>
   )
 }
 function Notices() {
@@ -286,9 +223,13 @@ function Notices() {
           ) : state.update === 'current' ? (
             <span data-feature="update.current">{t('update.upToDateTitle')}</span>
           ) : (
-            <span>{t('checking')}</span>
+            <UpdateDownload />
           )}
-          <B data-feature="update.dismiss" icon={<Dismiss20Regular />} onClick={() => hide(true)} />
+          {state.update === 'checking' ? (
+            <B data-feature="update.hide" icon={<Dismiss20Regular />} onClick={() => command({ type: 'hideUpdate' })} />
+          ) : (
+            <B data-feature="update.dismiss" icon={<Dismiss20Regular />} onClick={() => hide(true)} />
+          )}
         </div>
       )}
     </>

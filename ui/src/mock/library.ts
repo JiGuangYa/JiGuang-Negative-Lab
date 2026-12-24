@@ -242,7 +242,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
           ? 'saveFailed'
           : undefined,
     backupWarning: q.has('warning'),
-    update: q.has('update') ? 'ready' : 'idle',
+    update: q.has('update') ? 'ready' : q.has('updating') ? 'checking' : 'idle',
     version: '0.24.0',
     availableVersion: '0.25.0',
   }

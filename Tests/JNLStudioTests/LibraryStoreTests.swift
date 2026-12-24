@@ -3560,13 +3560,63 @@ final class LibraryStoreTests {
         store.beginManualApertureEditing()
         try await waitUntil("画幅边界") { store.analysisGuideRect != nil }
         let original = try #require(store.analysisGuideRect)
-        store.dragApertureEdge(.left, from: original, translation: CGSize(width: 0, height: 0), canvas: canvas)
+        store.dragAperture(.left, from: original, translation: CGSize(width: 0, height: 0), canvas: canvas)
         #expect(store.filmAnalysis?.isManuallyAdjusted == false)
-        store.dragApertureEdge(.left, from: original, translation: CGSize(width: 30, height: 0), canvas: canvas)
+        store.dragAperture(.left, from: original, translation: CGSize(width: 30, height: 0), canvas: canvas)
         let changed = try #require(store.analysisGuideRect)
         #expect(abs(changed.x - original.x - 0.05) < 1e-6)
         #expect(abs(changed.width - original.width + 0.05) < 1e-6)
         #expect(store.filmAnalysis?.isManuallyAdjusted == true)
+    }
+
+    /// Every side and corner moves what one sees under the pointer, and
+    /// nothing else, however the photo is turned. The sliders agree.
+    @Test func frameEdgesFollowTheHandOnTurnedPhotos() async throws {
+        let ways = [(0, false), (1, false), (2, false), (3, false), (0, true), (1, true), (3, true)]
+        let frames = try ways.enumerated().map { index, way in
+            var frame = FilmAsset(url: try writeSampleNegative(to: root.appendingPathComponent("turned-\(index).png")))
+            frame.isConverted = true
+            frame.adjustments.preserveSprockets = true
+            frame.adjustments.rotationQuarterTurns = way.0
+            frame.adjustments.isHorizontallyFlipped = way.1
+            return frame
+        }
+        let store = try await openLibrary(at: root, assets: frames)
+        let canvas = CGSize(width: 600, height: 900)
+        let inner = NormalizedRect(x: 0.2, y: 0.1, width: 0.5, height: 0.6)
+        func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-6 }
+        for (frame, way) in zip(frames, ways) {
+            await store.selectAsset(frame.id)
+            try await waitUntil("预览 \(way)") { store.previewShowsSelectedPhoto && !store.isRendering && store.filmAnalysis != nil }
+            store.beginManualApertureEditing()
+            try await waitUntil("画幅边界 \(way)") { store.analysisGuideRect != nil }
+            for handle in CropHandle.allCases {
+                store.dragAperture(handle, from: inner, translation: CGSize(width: 30, height: 45), canvas: canvas)
+                let shown = try #require(store.analysisGuideRect)
+                let insets = try #require(store.shownApertureInsets)
+                func moved(_ edge: FilmApertureEdge, _ value: Double) -> Double { value + (handle.edges.contains(edge) ? 0.05 : 0) }
+                let left = moved(.left, 0.2), top = moved(.top, 0.1), right = moved(.right, 0.7), bottom = moved(.bottom, 0.7)
+                #expect(near(shown.x, left) && near(shown.maxX, right), "\(handle) \(way)")
+                #expect(near(shown.y, top) && near(shown.maxY, bottom), "\(handle) \(way)")
+                #expect(near(insets.left, left) && near(insets.right, 1 - right), "\(handle) \(way)")
+                #expect(near(insets.top, top) && near(insets.bottom, 1 - bottom), "\(handle) \(way)")
+            }
+            let before = try #require(store.analysisGuideRect)
+            store.control(.insetTop).set(0.3, in: store)
+            let after = try #require(store.analysisGuideRect)
+            #expect(near(after.y, 0.3) && near(after.maxY, before.maxY) && near(after.x, before.x) && near(after.width, before.width))
+            store.finishManualApertureEditing()
+        }
+        for handle in CropHandle.allCases {
+            let at = handle.unitPosition
+            let point = CGPoint(x: (0.2 + 0.5 * at.x) * 600, y: (0.1 + 0.6 * at.y) * 900)
+            #expect(store.apertureHandle(at: point, guide: inner, canvas: canvas) == handle)
+        }
+        // Along the whole side, at the same reach on screen when zoomed in.
+        let side = CGPoint(x: 126, y: 200)
+        #expect(store.apertureHandle(at: side, guide: inner, canvas: canvas) == .left)
+        #expect(store.apertureHandle(at: side, guide: inner, canvas: canvas, zoom: 4) == nil)
+        #expect(store.apertureHandle(at: CGPoint(x: 250, y: 400), guide: inner, canvas: canvas) == nil)
     }
 
     @Test func healingHitPriorityAndStrokeThresholds() async throws {

@@ -17,6 +17,14 @@
 
 /* Automatic updates */
 "update.check" = "检查更新…";
+"update.checking" = "正在检查更新…";
+"update.downloading" = "正在下载 %@";
+"update.received" = "%@ / %@ MB";
+"update.underMinute" = "剩余不到 1 分钟";
+"update.minutesLeft" = "剩余约 %@ 分钟";
+"update.interrupted" = "连接中断，正在从断开的地方接着下载…";
+"update.verifying" = "正在校验 %@…";
+"update.hide" = "隐藏，在后台继续下载";
 "update.ready" = "JiGuang Negative Lab %@ 已下载";
 "update.readyDetail" = "退出时自动安装 · 当前版本 %@";
 "update.passwordDetail" = "安装时需要管理员密码 · 当前版本 %@";
@@ -176,7 +184,7 @@
 "windows.shell.drop" = "拖入文件或文件夹";
 "windows.shell.open" = "打开方式";
 "windows.shell.badge" = "任务栏计数";
-"windows.shell.quit" = "确认退出";
+"windows.shell.quit" = "退出";
 "windows.shell.about" = "关于";
 "windows.shell.help" = "快捷键";
 "windows.shell.settings" = "设置";
@@ -686,7 +694,6 @@
 "windows.menu.develop" = "显影";
 "windows.menu.help" = "帮助";
 "windows.export" = "导出";
-"windows.checking" = "正在检查更新…";
 "windows.first" = "第一张";
 "windows.last" = "最后一张";
 "windows.previousRange" = "向前扩展选择";
@@ -1826,3 +1833,27 @@
 "windows.level.title" = "自动扶正";
 "windows.level.none" = "全不选";
 "windows.level.applyCount" = "扶正 %@ 张";
+"windows.menu.roll" = "胶卷";
+"windows.menu.albums" = "智能相簿";
+"windows.menu.compare" = "对比";
+"windows.menu.orientation" = "RAW 方向";
+"windows.menu.rollOutput" = "整卷输出";
+"windows.menu.rating" = "评分";
+"windows.menu.label" = "色标";
+"windows.menu.presets" = "预设与配方";
+"windows.menu.snapshots" = "显影快照";
+"windows.menu.ratio" = "裁剪比例";
+"windows.menu.geometry" = "拉直与旋转";
+"windows.menu.film" = "画幅与片基";
+"windows.menu.unrated" = "无评分";
+"windows.command.inspector" = "检查器";
+"windows.command.filmstrip" = "胶片条";
+"windows.command.histogram" = "直方图";
+"windows.command.overlay" = "画幅边界";
+"windows.command.exportSelection" = "导出所选照片…";
+"windows.command.exportQueue" = "导出队列";
+"windows.command.reveal" = "在文件资源管理器中显示原片";
+"windows.command.revealRoll" = "在文件资源管理器中显示文件夹";
+"windows.command.shortcuts" = "键盘快捷键";
+"windows.command.finishEditing" = "完成编辑";
+"windows.update.progress" = "下载进度";

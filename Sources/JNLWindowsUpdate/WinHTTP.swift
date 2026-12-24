@@ -13,14 +13,10 @@ struct WindowsServiceError: LocalizedError {
 }
 
 package struct WindowsUpdateTransport: Sendable {
-    package typealias Progress = @Sendable (_ received: Int64, _ expected: Int64) -> Void
+    package typealias Progress = @Sendable (_ received: Int64) -> Void
     let cache: URL
-    let progress: Progress
 
-    package init(cache: URL, progress: @escaping Progress) {
-        self.cache = cache
-        self.progress = progress
-    }
+    package init(cache: URL) { self.cache = cache }
 
     private func get(
         _ url: URL, timeout: TimeInterval, offset: Int64, total: Int64,
@@ -61,25 +57,30 @@ package struct WindowsUpdateTransport: Sendable {
         }.value
     }
 
-    func download(_ feed: WindowsFeed, timeout: TimeInterval) async throws -> URL {
-        let worker = Task.detached(priority: .utility) { try transfer(feed, timeout: timeout) }
+    func download(_ feed: WindowsFeed, timeout: TimeInterval, progress: @escaping Progress) async throws -> URL {
+        let worker = Task.detached(priority: .utility) { try transfer(feed, timeout: timeout, progress: progress) }
         return try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
     }
 
     // This cache is deliberately a sibling of the ephemeral staging folder.
     // Reopening the app can resume a partial response after controller.start().
-    private func transfer(_ feed: WindowsFeed, timeout: TimeInterval) throws -> URL {
+    // This is one attempt. The controller decides when to go on.
+    private func transfer(_ feed: WindowsFeed, timeout: TimeInterval, progress: Progress) throws -> URL {
         let fm = FileManager.default
         try fm.createDirectory(at: cache, withIntermediateDirectories: true)
         let file = cache.appendingPathComponent(feed.manifest.archive + ".part")
+        // Only the newest package is worth finishing.
+        for other in try fm.contentsOfDirectory(at: cache, includingPropertiesForKeys: nil)
+        where other.lastPathComponent != file.lastPathComponent {
+            try? fm.removeItem(at: other)
+        }
         if !fm.fileExists(atPath: file.path) { try Data().write(to: file, options: .withoutOverwriting) }
         let handle = try FileHandle(forUpdating: file)
         defer { try? handle.close() }
         let total = feed.manifest.length
         var received = Int64(try handle.seekToEnd())
         if received > total { try handle.truncate(atOffset: 0); received = 0 }
-        for attempt in 0..<3 where received < total {
-            try Task.checkCancellation()
+        if received < total {
             do {
                 try get(feed.installer, timeout: timeout, offset: received, total: total) { status in
                     if status == 200 {
@@ -87,15 +88,17 @@ package struct WindowsUpdateTransport: Sendable {
                         try handle.seek(toOffset: 0)
                         received = 0
                     }
-                    progress(received, total)
+                    progress(received)
                 } consume: { bytes in
                     try handle.write(contentsOf: bytes)
                     received += Int64(bytes.count)
-                    progress(received, total)
+                    progress(received)
                 }
-            } catch let error as WindowsServiceError where attempt < 2 {
-                if error.code == 13 { throw error } // malformed Content-Range
-                continue
+            } catch let error as WindowsServiceError where error.code == 13 {
+                // Malformed Content-Range: what is on hand does not fit the
+                // server's file, and asking again would not change that.
+                try handle.truncate(atOffset: 0)
+                throw StudioUpdateError.invalidArchive
             }
         }
         guard received == total else { throw URLError(.networkConnectionLost) }

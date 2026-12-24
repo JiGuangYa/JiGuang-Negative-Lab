@@ -38,10 +38,10 @@ import {
 import { t } from './i18n'
 import { get, ui, useUI, command, client, fail, rememberLayout } from './store'
 import { Action } from './Action'
-import { Badge, B, Menu, below, type Position, Pick, Check, Rating, Colors, Dot } from './design/Controls'
+import { Badge, B, Menu, MenuItem, SubMenu, below, type Position, Pick, Check, Rating, Colors, Dot } from './design/Controls'
 import { labels, ranges } from './bridge/generated/spec'
 import type { LibrarySection, FilmAsset, FilmRoll, LibraryFilter, SmartAlbum } from './bridge/generated/studio'
-import { albumAction, execute, mark, rollAction } from './commands'
+import { albumAction, canRoll, execute, mark, rollCommand } from './commands'
 import s from './Library.module.css'
 const ImageMultiple20 = bundleIcon(ImageMultiple20Filled, ImageMultiple20Regular)
 const History20 = bundleIcon(History20Filled, History20Regular)
@@ -124,8 +124,7 @@ export function Library() {
   const section = useUI((s) => s.state.selectedSection)
   const roll = useUI((s) => s.state.selectedRollID)
   const albums = useUI((s) => s.state.smartAlbums),
-    album = useUI((s) => s.state.selectedAlbumID),
-    tethering = useUI((s) => !!s.state.tether?.session)
+    album = useUI((s) => s.state.selectedAlbumID)
   const pane = useRef<HTMLDivElement>(null)
   const previous = useRef<number>(undefined)
   useLayoutEffect(() => {
@@ -139,6 +138,8 @@ export function Library() {
   const toggle = (next: RollMenu) =>
     open(next.point.trigger && next.point.trigger === menu?.point.trigger ? undefined : next)
   const r = menu?.r
+  // The same rules as for the roll menu of the title bar.
+  const of = (name: string) => rollCommand(name, r)
   return (
     <div ref={pane} className={s.sidebar}>
       <ScrollViewer className={s.list}>
@@ -178,39 +179,38 @@ export function Library() {
         <Menu point={menu.point} close={() => open(undefined)}>
           {r ? (
             <>
-              <B data-feature="library.add" onClick={() => rollAction('library.add', r)} />
-              <B
-                data-feature="library.tether"
-                disabled={tethering}
-                onClick={() => rollAction('library.tether', r)}
-              />
-              <Pick
-                data-feature="library.orientation"
-                options={['camera', 'ignore'] as const}
-                value={r.rawOrientationPolicy ?? 'camera'}
-                change={(action) => command({ type: 'roll', id: r.id, action })}
-              />
+              <B data-feature="library.add" {...of('library.add')} />
+              <B data-feature="library.tether" {...of('library.tether')} />
+              <SubMenu name="orientation" data-feature="library.orientation">
+                {(['camera', 'ignore'] as const).map((policy) => (
+                  <MenuItem
+                    key={policy}
+                    radio
+                    label={t(policy)}
+                    checked={(r.rawOrientationPolicy ?? 'camera') === policy}
+                    disabled={!canRoll('library.orientation', r)}
+                    onClick={() => command({ type: 'roll', id: r.id, action: policy })}
+                  />
+                ))}
+              </SubMenu>
               <hr />
-              <B data-feature="library.batch" onClick={() => rollAction('library.batch', r)} />
-              <B data-feature="library.export" onClick={() => rollAction('library.export', r)} />
-              <B data-feature="library.contact-sheet" onClick={() => rollAction('library.contact-sheet', r)} />
-              <B data-feature="library.web-album" onClick={() => rollAction('library.web-album', r)} />
-              <B data-feature="library.level" onClick={() => rollAction('library.level', r)} />
-              <B data-feature="library.records" onClick={() => rollAction('library.records', r)} />
-              <B data-feature="library.consistency" onClick={() => rollAction('library.consistency', r)} />
+              <B data-feature="library.batch" {...of('library.batch')} />
+              <B data-feature="library.level" {...of('library.level')} />
+              <B data-feature="library.consistency" {...of('library.consistency')} />
               <hr />
-              <B data-feature="library.rename" onClick={() => rollAction('library.rename', r)} />
-              <B data-feature="library.relink" onClick={() => rollAction('library.relink', r)} />
-              <B
-                data-feature="library.folder"
-                disabled={!r.sourceFolder && !r.assets.length}
-                onClick={() => rollAction('library.folder', r)}
-              />
-              <B
-                data-feature="library.remove"
-                className="danger"
-                onClick={() => rollAction('library.remove', r)}
-              />
+              <SubMenu name="rollOutput">
+                <MenuItem data-feature="library.export" {...of('library.export')} />
+                <hr />
+                <MenuItem data-feature="library.contact-sheet" {...of('library.contact-sheet')} />
+                <MenuItem data-feature="library.web-album" {...of('library.web-album')} />
+              </SubMenu>
+              <B data-feature="library.records" {...of('library.records')} />
+              <hr />
+              <B data-feature="library.rename" {...of('library.rename')} />
+              <B data-feature="library.relink" {...of('library.relink')} />
+              <B data-feature="library.folder" {...of('library.folder')} />
+              <hr />
+              <B data-feature="library.remove" className="danger" {...of('library.remove')} />
             </>
           ) : menu.album ? (
             <>

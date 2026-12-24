@@ -1,0 +1,202 @@
+import Foundation
+import JNLCore
+
+/// The menus of both platforms: SwiftUI builds the menu bar from them, the
+/// web interface draws the generated copy.
+///
+/// A menu is named after what it works on. Everyday commands stay on its
+/// first level, where their keys can be learned; relatives share one submenu,
+/// which never opens another. Nothing disappears: a command that cannot run
+/// now is dimmed in its place.
+package struct StudioMenu: Identifiable, Sendable {
+    package enum Title: String, CaseIterable, Sendable {
+        case file, edit, view, roll, photo, develop, help
+    }
+
+    package enum Family: String, CaseIterable, Sendable {
+        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, geometry, film
+    }
+
+    /// Rows that come from a list of options or from the library.
+    package enum Choices: String, Sendable {
+        case ratings, labels, ratios, orientations, presets, customPresets, snapshots
+    }
+
+    package indirect enum Item: Hashable, Sendable {
+        /// Works on the photo in view or on the selection.
+        case command(StudioCommand)
+        /// Works on the whole roll of the photo in view.
+        case roll(StudioCommand)
+        case choices(Choices)
+        case submenu(Family, [[Item]])
+    }
+
+    package let id: Title
+    /// Groups between separators.
+    package let sections: [[Item]]
+
+    package static let all: [Self] = [
+        .init(id: .file, sections: [
+            [.command(.importPhotos), .command(.tether)],
+            [.submenu(.albums, [[.command(.newAlbum)], [.command(.editAlbum), .command(.deleteAlbum)]])],
+            [.command(.exportSelection), .command(.contactSheet), .command(.webAlbum), .command(.exportQueue)],
+            [.command(.revealLibrary), .command(.recoverLibrary)],
+            [.command(.settings)],
+        ]),
+        .init(id: .edit, sections: [
+            [.command(.undo), .command(.redo)],
+            [.command(.copy), .command(.paste), .command(.selectivePaste)],
+            [.command(.search)],
+        ]),
+        .init(id: .view, sections: [
+            [.command(.sidebar), .command(.inspector), .command(.filmstrip)],
+            [.command(.zoom), .command(.actualPixels)],
+            [.submenu(.compare, [[.command(.compare)], [.command(.compareWipe), .command(.compareSideBySide)]])],
+            [.command(.lightbox), .command(.slideshow)],
+            [.command(.histogram), .command(.clipping), .command(.densitometer)],
+        ]),
+        .init(id: .roll, sections: [
+            [.roll(.importRoll), .roll(.tether), .submenu(.orientation, [[.choices(.orientations)]])],
+            [.roll(.convertRoll), .command(.levelRoll), .command(.consistency)],
+            [.submenu(.rollOutput, [[.roll(.exportRoll)], [.roll(.contactSheet), .roll(.webAlbum)]])],
+            [.command(.frameLog), .command(.yearbook)],
+            [.roll(.renameRoll), .roll(.relinkRoll), .roll(.revealRoll)],
+            [.roll(.removeRoll)],
+        ]),
+        .init(id: .photo, sections: [
+            [.command(.previous), .command(.next)],
+            // Not in the edit menu: its Select All, which is for text, would
+            // take the key on macOS.
+            [.command(.selectAll), .command(.deselect)],
+            [.submenu(.rating, [[.choices(.ratings)]]), .submenu(.label, [[.choices(.labels)]]), .command(.favorite)],
+            [.command(.virtualCopy), .command(.split), .command(.reveal)],
+            [.command(.trash), .command(.restore), .command(.emptyTrash)],
+        ]),
+        .init(id: .develop, sections: [
+            [.command(.convert), .command(.batch), .command(.cancelBatch), .command(.reset), .command(.finishEditing)],
+            [
+                .submenu(.presets, [
+                    [.choices(.presets)], [.choices(.customPresets)],
+                    [.command(.savePreset), .command(.renamePreset), .command(.deletePreset)],
+                    [.command(.importPresets), .command(.exportPreset)],
+                    [.command(.shareRecipe), .command(.importRecipe)],
+                ]),
+                .submenu(.snapshots, [[.command(.saveSnapshot)], [.choices(.snapshots)]]),
+            ],
+            [
+                .command(.crop),
+                .submenu(.ratio, [[.choices(.ratios)], [.command(.resetCrop)]]),
+                .submenu(.geometry, [
+                    [.command(.autoLevel), .command(.level)],
+                    [.command(.rotateLeft), .command(.rotateRight), .command(.flip)],
+                    [.command(.resetGeometry)],
+                ]),
+                .submenu(.film, [
+                    [.command(.reanalyze)], [.command(.editAperture), .command(.automaticAperture)], [.command(.overlay)],
+                ]),
+            ],
+            [.command(.neutralBalance), .command(.calibrate)],
+            [.command(.addMask), .command(.heal), .command(.detectDust)],
+        ]),
+        .init(id: .help, sections: [[.command(.shortcuts)], [.command(.checkUpdates)]]),
+    ]
+
+    package static func sections(_ id: Title) -> [[Item]] { all.first { $0.id == id }!.sections }
+}
+
+package extension StudioMenu.Title {
+    var title: String {
+        switch self {
+        case .file: L10n.catalogueTitle("windows.menu.file", fallback: "文件")
+        case .edit: L10n.catalogueTitle("windows.menu.edit", fallback: "编辑")
+        case .view: L10n.catalogueTitle("windows.menu.view", fallback: "显示")
+        case .roll: L10n.catalogueTitle("windows.menu.roll", fallback: "胶卷")
+        case .photo: L10n.catalogueTitle("windows.menu.photo", fallback: "照片")
+        case .develop: L10n.catalogueTitle("windows.menu.develop", fallback: "显影")
+        case .help: L10n.catalogueTitle("windows.menu.help", fallback: "帮助")
+        }
+    }
+}
+
+package extension StudioMenu.Family {
+    var title: String {
+        switch self {
+        case .albums: L10n.catalogueTitle("windows.menu.albums", fallback: "智能相簿")
+        case .compare: L10n.catalogueTitle("windows.menu.compare", fallback: "对比")
+        case .orientation: L10n.catalogueTitle("windows.menu.orientation", fallback: "RAW 方向")
+        case .rollOutput: L10n.catalogueTitle("windows.menu.rollOutput", fallback: "整卷输出")
+        case .rating: L10n.catalogueTitle("windows.menu.rating", fallback: "评分")
+        case .label: L10n.catalogueTitle("windows.menu.label", fallback: "色标")
+        case .presets: L10n.catalogueTitle("windows.menu.presets", fallback: "预设与配方")
+        case .snapshots: L10n.catalogueTitle("windows.menu.snapshots", fallback: "显影快照")
+        case .ratio: L10n.catalogueTitle("windows.menu.ratio", fallback: "裁剪比例")
+        case .geometry: L10n.catalogueTitle("windows.menu.geometry", fallback: "拉直与旋转")
+        case .film: L10n.catalogueTitle("windows.menu.film", fallback: "画幅与片基")
+        }
+    }
+}
+
+package extension StudioCommand {
+    /// AppKit and SwiftUI bring these along, each in its usual place.
+    var comesWithMac: Bool {
+        switch self {
+        case .undo, .redo, .sidebar, .settings, .checkUpdates: true
+        default: false
+        }
+    }
+
+    var isDestructive: Bool {
+        switch self {
+        case .trash, .emptyTrash, .deletePreset, .deleteAlbum, .removeRoll: true
+        default: false
+        }
+    }
+}
+
+package extension LibraryStore {
+    /// The roll of the previewed photo, otherwise the opened one.
+    var rollInView: FilmRoll? {
+        if let selectedAssetID, let place = location(of: selectedAssetID) { return rolls[place.roll] }
+        return selectedSection == .roll ? rolls.first { $0.id == selectedRollID } : nil
+    }
+
+    /// Lists are written out; a section without rows goes, separator and all.
+    func rows(_ sections: [[StudioMenu.Item]]) -> [[StudioMenu.Item]] {
+        sections.map { $0.flatMap(rows) }.filter { !$0.isEmpty }
+    }
+
+    private func rows(_ item: StudioMenu.Item) -> [StudioMenu.Item] {
+        guard case .choices(let choices) = item else { return [item] }
+        return switch choices {
+        case .ratings: StudioOptions.ratings.map { .command(.rate($0)) }
+        case .labels: StudioOptions.colorLabels.map { .command(.label($0)) }
+        case .ratios: StudioOptions.cropRatios.map { .command(.cropRatio($0)) }
+        case .orientations: StudioOptions.orientationPolicies.map { .roll(.rawPolicy($0)) }
+        case .presets: builtInDevelopmentPresets.map { .command(.applyPreset($0.id)) }
+        case .customPresets: customDevelopmentPresets.map { .command(.applyPreset($0.id)) }
+        case .snapshots: selectedSnapshots.map { .command(.applySnapshot($0.id)) }
+        }
+    }
+
+    /// The check mark. Nil for a command that is not a state, or whose title
+    /// already says so.
+    func isOn(_ command: StudioCommand, source: StudioCommand.Source = .menu) -> Bool? {
+        switch command {
+        case .histogram: showHistogram
+        case .clipping: showsClippingOverlay
+        case .densitometer: showsDensitometer
+        case .consistency: showsConsistency
+        case .overlay: showFilmAnalysisOverlay
+        case .compareWipe: isComparing && comparison?.layout == .wipe
+        case .compareSideBySide: isComparing && comparison?.layout == .sideBySide
+        case .rate(let rating): selectedAsset?.rating == rating
+        case .label(let label): selectedAsset?.colorLabel == label.rawValue
+        case .cropRatio(let ratio): selectedAsset?.adjustments.crop?.aspect == ratio
+        case .applyPreset(let id): activeDevelopmentPresetID == id
+        case .applySnapshot(let id): activeSnapshotID == id
+        case .rawPolicy(let policy):
+            if case .roll(let id) = source { rolls.first { $0.id == id }?.resolvedRAWOrientationPolicy == policy } else { false }
+        default: nil
+        }
+    }
+}

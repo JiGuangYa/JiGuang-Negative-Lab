@@ -2,6 +2,8 @@ import { expect, type Page, type Locator } from '@playwright/test'
 export const feature = (root: Page | Locator, id: string) =>
   root.locator('[data-feature="' + id + '"]').first()
 export const click = (root: Page | Locator, id: string) => feature(root, id).click()
+/** The row that opens a submenu. */
+export const submenu = (root: Page | Locator, name: string) => root.locator('[data-menu="' + name + '"]')
 export async function load(page: Page, query = '') {
   await page.goto('/?mock=1&' + query)
   await expect(feature(page, 'workspace.search')).toBeVisible()

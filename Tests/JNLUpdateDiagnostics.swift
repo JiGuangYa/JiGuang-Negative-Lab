@@ -1,6 +1,7 @@
 @testable import JNLStudio
 import CryptoKit
 import Foundation
+import Synchronization
 
 /// Headless checks for automatic updates: the update.json model, Ed25519
 /// signatures, staging (length, signature, single app, bundle ID, build,
@@ -25,7 +26,7 @@ struct JNLUpdateDiagnostics {
     private static let key = Curve25519.Signing.PrivateKey()
     private static var publicKey: String { key.publicKey.rawRepresentation.base64EncodedString() }
 
-    static func main() throws {
+    static func main() async throws {
         guard CommandLine.arguments.count == 2 else {
             throw UpdateDiagnosticFailure.failed("用法：jnl-update-diagnostics <项目目录>")
         }
@@ -45,6 +46,8 @@ struct JNLUpdateDiagnostics {
         print("✓ staging：正常、篡改、长度不符、别的密钥、旧/相同 build、build 与 manifest 不符、bundle ID 不同、无签名、多个 app、Team ID")
         try checkInstall(root: root)
         print("✓ renamex_np 原子替换，旧包与临时名不留痕迹")
+        try await checkDownload(root: root)
+        print("✓ 下载：断线与退出后接着下载、服务器不支持续传时重来、拒绝超长与错位的内容")
         try checkUpdateLocations(root: root)
         print("✓ Translocation、磁盘映像与系统卷、需要管理员密码的判断")
         try checkLocalizations(projectDirectory: projectDirectory)
@@ -270,6 +273,100 @@ struct JNLUpdateDiagnostics {
             try require(!UpdateInstaller.canUpdate(system), "系统卷上的 app 不应更新")
             try require(!UpdateInstaller.canReplaceWithoutAuthorization(system), "root 的 app 应需要管理员密码")
         }
+    }
+
+    // MARK: - Download
+
+    /// Serves one package from memory. No request leaves the process.
+    private final class Server: URLProtocol, @unchecked Sendable {
+        struct Plan: Sendable {
+            var status = 206
+            /// Bytes sent before the connection breaks; nil sends everything.
+            var breaksAfter: Int?
+            var shift = 0
+            var extra = 0
+        }
+        nonisolated(unsafe) static var plan = Plan()
+        nonisolated(unsafe) static var ranges: [String?] = []
+        static let package = Data((0..<100_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func stopLoading() {}
+        override func startLoading() {
+            let plan = Self.plan
+            let range = request.value(forHTTPHeaderField: "Range")
+            Self.ranges.append(range)
+            let asked = range.flatMap { Int($0.dropFirst(6).dropLast()) } ?? 0
+            let offset = plan.status == 206 ? asked : 0
+            let status = plan.status == 206 && range == nil ? 200 : plan.status
+            let headers = status == 206
+                ? ["Content-Range": "bytes \(offset + plan.shift)-\(Self.package.count - 1)/\(Self.package.count)"] : [:]
+            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: status,
+                httpVersion: "HTTP/1.1", headerFields: headers)!, cacheStoragePolicy: .notAllowed)
+            let rest = Self.package.dropFirst(offset) + Data(count: plan.extra)
+            client?.urlProtocol(self, didLoad: Data(rest.prefix(plan.breaksAfter ?? rest.count)))
+            if plan.breaksAfter == nil { client?.urlProtocolDidFinishLoading(self) }
+            else {
+                // A line goes quiet before it is given up. URLSession drops
+                // what nobody has read by then.
+                Thread.sleep(forTimeInterval: 0.05)
+                client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            }
+        }
+    }
+
+    private static func checkDownload(root: URL) async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [Server.self]
+        let folder = root.appendingPathComponent("partial", isDirectory: true)
+        // A new value each time, the way a relaunched app has one.
+        func attempt(_ plan: Server.Plan, _ name: String = "new.zip") async throws -> (Result<Data, any Error>, [String?], [Int64]) {
+            Server.plan = plan
+            Server.ranges = []
+            let seen = Mutex<[Int64]>([])
+            var result: Result<Data, any Error>
+            do {
+                let file = try await UpdateDownload(folder: folder, session: URLSession(configuration: configuration))
+                    .fetch(URL(string: "https://updates.invalid/\(name)")!, length: Int64(Server.package.count),
+                           timeout: 5) { bytes in seen.withLock { $0.append(bytes) } }
+                result = .success(try Data(contentsOf: file))
+                try FileManager.default.removeItem(at: file)
+            } catch { result = .failure(error) }
+            return (result, Server.ranges, seen.withLock { $0 })
+        }
+        func files() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: folder.path) }
+        func code(_ result: Result<Data, any Error>) -> URLError.Code? {
+            if case .failure(let error as URLError) = result { error.code } else { nil }
+        }
+
+        _ = try await attempt(.init(breaksAfter: 10), "old.zip")
+        try require(try files() == ["old.zip.part"], "断开的下载应留下 .part")
+        var (result, ranges, seen) = try await attempt(.init(breaksAfter: 40_000))
+        try require(code(result) == .networkConnectionLost && ranges == [nil], "第一次请求不应带 Range")
+        try require(seen.first == 0 && seen.last == 40_000, "断线前收到的内容应全部计入")
+        try require(try files() == ["new.zip.part"], "旧版本的 .part 应清除")
+        (result, ranges, seen) = try await attempt(.init(status: 503))
+        try require(code(result) == .badServerResponse && seen.isEmpty, "503 应报告失败")
+        (result, ranges, seen) = try await attempt(.init(breaksAfter: 7_000))
+        try require(ranges == ["bytes=40000-"] && seen.last == 47_000, "拒绝之后仍应从断开处继续")
+        (result, ranges, seen) = try await attempt(.init())
+        try require(try result.get() == Server.package && ranges == ["bytes=47000-"], "续传的文件应与原包一致")
+        try require(try files().isEmpty, "完成后不应留下文件")
+
+        _ = try await attempt(.init(breaksAfter: 40_000))
+        (result, ranges, seen) = try await attempt(.init(status: 200))
+        try require(try result.get() == Server.package && seen.first == 0, "服务器不支持续传时应从头下载")
+        _ = try await attempt(.init(breaksAfter: 40_000))
+        (result, ranges, seen) = try await attempt(.init(shift: 1))
+        try require(code(result) == .badServerResponse, "错位的续传内容应拒绝")
+        (result, ranges, seen) = try await attempt(.init(extra: 1))
+        try require(ranges == [nil], "错位之后应从头下载")
+        guard case .failure(StudioUpdateError.invalidArchive) = result else {
+            throw UpdateDiagnosticFailure.failed("超过清单长度的内容应拒绝")
+        }
+        (result, ranges, seen) = try await attempt(.init())
+        try require(ranges == [nil], "超长的内容不应保留")
     }
 
     // MARK: - Localization

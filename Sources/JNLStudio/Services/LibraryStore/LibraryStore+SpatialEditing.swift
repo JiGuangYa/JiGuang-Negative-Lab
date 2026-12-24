@@ -223,12 +223,31 @@ package extension LibraryStore {
         schedulePreviewRender()
     }
 
+    /// The frame the way the photo is turned on screen, top-left origin.
+    private func shownAperture(_ analysis: FilmAnalysis, on asset: FilmAsset) -> NormalizedRect {
+        analysis.effectiveAperture.verticallyFlipped().oriented(
+            quarterTurns: asset.adjustments.rotationQuarterTurns ?? 0,
+            horizontallyFlipped: asset.adjustments.isHorizontallyFlipped == true
+        )
+    }
+
+    private func setManualAperture(shown rect: NormalizedRect) {
+        guard let adjustments = selectedAsset?.adjustments else { return }
+        setManualAperture(rect.unoriented(
+            quarterTurns: adjustments.rotationQuarterTurns ?? 0,
+            horizontallyFlipped: adjustments.isHorizontallyFlipped == true
+        ).verticallyFlipped())
+    }
+
+    /// Named after the sides one sees, also on a turned or mirrored photo.
+    var shownApertureInsets: FilmApertureInsets? {
+        guard let analysis = filmAnalysis, let asset = selectedAsset else { return nil }
+        return FilmApertureInsets(aperture: shownAperture(analysis, on: asset).verticallyFlipped())
+    }
+
     func setManualApertureInset(_ edge: FilmApertureEdge, to value: Double) {
-        guard let aperture = effectiveFilmAperture else { return }
-        let updated = FilmApertureInsets(aperture: aperture)
-            .setting(edge, to: value)
-            .aperture()
-        setManualAperture(updated)
+        guard let insets = shownApertureInsets else { return }
+        setManualAperture(shown: insets.setting(edge, to: value).aperture().verticallyFlipped())
     }
 
     func setManualApertureLeft(_ value: Double) {
@@ -360,14 +379,10 @@ package extension LibraryStore {
             previewShowsSelectedPhoto,
             selectedAsset?.adjustments.preserveSprockets == true,
             let analysis = filmAnalysis,
-            let adjustments = selectedAsset?.adjustments
+            let asset = selectedAsset
         else { return nil }
 
-        let displayRect = analysis.effectiveAperture.verticallyFlipped()
-        return displayRect.oriented(
-            quarterTurns: adjustments.rotationQuarterTurns ?? 0,
-            horizontallyFlipped: adjustments.isHorizontallyFlipped == true
-        )
+        return shownAperture(analysis, on: asset)
     }
 
     func dragLocalMask(
@@ -419,41 +434,33 @@ package extension LibraryStore {
         }
     }
 
-    func dragApertureEdge(
-        _ edge: FilmApertureEdge, from start: NormalizedRect?, translation: CGSize, canvas: CGSize
+    /// The side or corner of the film frame under a point on the photo.
+    /// Reach stays the same on screen, however far the photo is zoomed in.
+    func apertureHandle(at point: CGPoint, guide: NormalizedRect, canvas: CGSize, zoom: CGFloat = 1) -> CropHandle? {
+        let width: CGFloat = canvas.width * zoom
+        let height: CGFloat = canvas.height * zoom
+        let origin = CGPoint(x: CGFloat(guide.x) * width, y: CGFloat(guide.y) * height)
+        let size = CGSize(width: CGFloat(guide.width) * width, height: CGFloat(guide.height) * height)
+        return cropHandle(at: CGPoint(x: point.x * zoom, y: point.y * zoom), rect: CGRect(origin: origin, size: size))
+    }
+
+    /// `start` and `translation` are those of the photo as it is shown. The
+    /// translation has to be measured against the photo: against the frame,
+    /// which moves with the pointer, each step would take back the last one.
+    func dragAperture(
+        _ handle: CropHandle, from start: NormalizedRect, translation: CGSize, canvas: CGSize
     ) {
-        guard let start, let adjustments = selectedAsset?.adjustments else { return }
-
-        let startInsets = FilmApertureInsets(aperture: start)
-        // The handle lives inside the rotated guide, so the translation
-        // is already along the oriented axes; undo the crop scale.
-        let scale = previewCoordinateMapper.straightenScale
-        let horizontalDelta = Double(translation.width / max(canvas.width, 1)) * scale
-        let verticalDelta = Double(translation.height / max(canvas.height, 1)) * scale
-        let startValue: Double
-        let proposed: Double
-        switch edge {
-        case .left:
-            startValue = startInsets.left
-            proposed = startValue + horizontalDelta
-        case .top:
-            startValue = startInsets.top
-            proposed = startValue + verticalDelta
-        case .right:
-            startValue = startInsets.right
-            proposed = startValue - horizontalDelta
-        case .bottom:
-            startValue = startInsets.bottom
-            proposed = startValue - verticalDelta
+        var insets = FilmApertureInsets(aperture: start.verticallyFlipped())
+        let dx = Double(translation.width / max(canvas.width, 1))
+        let dy = Double(translation.height / max(canvas.height, 1))
+        for edge in handle.edges {
+            insets = switch edge {
+            case .left: insets.setting(.left, to: insets.left + dx)
+            case .top: insets.setting(.top, to: insets.top + dy)
+            case .right: insets.setting(.right, to: insets.right - dx)
+            case .bottom: insets.setting(.bottom, to: insets.bottom - dy)
+            }
         }
-
-        let displayed = startInsets.setting(edge, to: proposed).aperture()
-        let source = displayed
-            .unoriented(
-                quarterTurns: adjustments.rotationQuarterTurns ?? 0,
-                horizontallyFlipped: adjustments.isHorizontallyFlipped == true
-            )
-            .verticallyFlipped()
-        setManualAperture(source)
+        setManualAperture(shown: insets.aperture().verticallyFlipped())
     }
 }

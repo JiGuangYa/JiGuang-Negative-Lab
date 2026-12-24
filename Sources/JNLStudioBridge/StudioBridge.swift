@@ -97,6 +97,9 @@ package final class StudioBridge {
                       webView2: runtime, capabilities: .init(studio: true, sharedBuffers: sharedBuffers, pixelURL: !runtime.isEmpty))
         store = LibraryStore(platform: platform, makeEngine: makeEngine)
         updater?.isBusy = { [weak store] in store?.blocksUpdateRestart ?? true }
+        updater?.onProgress = { [weak self] in
+            if let self, subscribed, let progress = $0 { emit(.update, progress) }
+        }
         store.onStartupProgress = { [weak self] progress in
             self?.startupProgress = progress
             self?.emit(.startup, progress)

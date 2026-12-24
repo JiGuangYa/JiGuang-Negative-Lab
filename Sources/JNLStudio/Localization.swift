@@ -4,6 +4,14 @@ import Foundation
 /// Inspector and command keys are derived from their respective catalogues.
 package enum LocalizationKey: String, CaseIterable {
     case updateCheck = "update.check"
+    case updateChecking = "update.checking"
+    case updateDownloading = "update.downloading"
+    case updateReceived = "update.received"
+    case updateUnderMinute = "update.underMinute"
+    case updateMinutesLeft = "update.minutesLeft"
+    case updateInterrupted = "update.interrupted"
+    case updateVerifying = "update.verifying"
+    case updateHide = "update.hide"
     case updateReady = "update.ready"
     case updateReadyDetail = "update.readyDetail"
     case updatePasswordDetail = "update.passwordDetail"

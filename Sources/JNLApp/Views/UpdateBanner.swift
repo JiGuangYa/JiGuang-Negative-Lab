@@ -80,6 +80,72 @@ struct UpdateBanner: View {
     }
 }
 
+/// The check the user asked for, from the first request to the finished
+/// download. Hiding it leaves the download running.
+// jnl-feature: update.progress
+struct UpdateProgressBanner: View {
+    let progress: UpdateProgress
+    let hide: () -> Void
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: progress.phase == .interrupted ? "wifi.exclamationmark" : "arrow.down.circle")
+                .font(.title3)
+                .foregroundStyle(progress.phase == .interrupted ? AnyShapeStyle(.orange) : AnyShapeStyle(.tint))
+                .contentTransition(.symbolEffect(.replace))
+                // The two symbols differ in width.
+                .frame(width: 20)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: title)
+                    .font(.callout.weight(.semibold))
+                if progress.total > 0 {
+                    ProgressView(value: progress.fraction)
+                        .progressViewStyle(.linear)
+                    Text(verbatim: detail)
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(AppTheme.secondaryLabel)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    ProgressView()
+                        .progressViewStyle(.linear)
+                }
+            }
+            // jnl-feature: update.hide
+            Button(action: hide) {
+                Image(systemName: "xmark")
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .controlSize(.small)
+            .help(L10n.string(.updateHide))
+            .accessibilityLabel(L10n.string(.updateHide))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .glassEffect(.regular.tint(.accentColor.opacity(0.12)), in: .rect(cornerRadius: 12))
+        .padding(10)
+        .accessibilityElement(children: .contain)
+    }
+
+    private var title: String {
+        switch progress.phase {
+        case .checking: L10n.string(.updateChecking)
+        case .downloading, .interrupted: L10n.string(.updateDownloading, progress.version)
+        case .verifying: L10n.string(.updateVerifying, progress.version)
+        }
+    }
+
+    private var detail: String {
+        if progress.phase == .interrupted { return L10n.string(.updateInterrupted) }
+        let size = L10n.string(.updateReceived, UpdateProgress.megabytes(progress.received),
+                               UpdateProgress.megabytes(progress.total))
+        guard progress.phase == .downloading, let minutes = progress.minutesLeft else { return size }
+        return size + " · " + (minutes == 1 ? L10n.string(.updateUnderMinute)
+            : L10n.string(.updateMinutesLeft, String(minutes)))
+    }
+}
+
 @MainActor
 enum UpdateAlerts {
     static func confirmRestart(for update: StagedUpdate, needsPassword: Bool) -> Bool {

@@ -45,18 +45,12 @@ package struct LevelSession: Equatable, Sendable {
 }
 
 package extension LibraryStore {
-    /// The roll of the previewed photo, otherwise the opened one.
-    private var levelRoll: FilmRoll? {
-        if let selectedAssetID, let place = location(of: selectedAssetID) { return rolls[place.roll] }
-        return selectedSection == .roll ? rolls.first { $0.id == selectedRollID } : nil
-    }
-
     private func canLevel(_ assets: [FilmAsset]) -> Bool {
         selectedSection != .trash && !isBatchRunning && assets.contains { $0.trashedAt == nil }
     }
 
     var canLevelSelection: Bool { canLevel(selectedAssets) && (selectedAssetCount > 1 || previewImage != nil) }
-    var canLevelRoll: Bool { levelRoll.map { canLevel($0.assets) } == true }
+    var canLevelRoll: Bool { rollInView.map { canLevel($0.assets) } == true }
 
     func canLevel(roll id: UUID) -> Bool {
         !isBatchRunning && rolls.first { $0.id == id }?.assets.contains { $0.trashedAt == nil } == true
@@ -117,7 +111,7 @@ package extension LibraryStore {
     // MARK: Several photos
 
     func beginLevelRoll() {
-        if canLevelRoll, let roll = levelRoll { beginLevel(roll.assets) }
+        if canLevelRoll, let roll = rollInView { beginLevel(roll.assets) }
     }
 
     func beginLevel(ofRoll id: UUID) {

@@ -20,7 +20,6 @@ struct FilmPreviewView: View {
     @Environment(\.displayScale) private var displayScale
     @State private var viewport = PreviewViewport()
     @GestureState private var maskDrag: JNLStudio.DragSession<RadialMask>?
-    @GestureState private var guideDrag: JNLStudio.DragSession<NormalizedRect?>?
     @GestureState private var panStart: CGSize?
     @GestureState private var zoomStart: (scale: CGFloat, offset: CGSize)?
 
@@ -116,7 +115,10 @@ struct FilmPreviewView: View {
         if let image = store.previewImage {
             GeometryReader { proxy in
                 let horizontalPadding = max(14, proxy.size.width * 0.035)
-                let verticalPadding = max(20, proxy.size.height * 0.08)
+                // Edges and corners must not lie under the floating bars,
+                // where no hand reaches them.
+                let hasEdges = store.isEditingFilmAperture || [.crop, .colorChecker].contains(store.spatialEditingMode)
+                let verticalPadding = max(hasEdges ? 60 : 20, proxy.size.height * 0.08)
                 let availableSize = CGSize(
                     width: max(1, proxy.size.width - horizontalPadding * 2),
                     height: max(1, proxy.size.height - verticalPadding * 2)
@@ -158,13 +160,13 @@ struct FilmPreviewView: View {
 
                         if let guide = store.analysisGuideRect {
                             // Straightening and keystone push the frame edge
-                            // past the crop; keep the guide on the photo
-                            // except while its handles are being dragged.
+                            // past the crop; keep the guide on the photo.
+                            // Editing waits for the level, uncropped picture.
                             if store.previewCoordinateMapper.hasKeystone {
                                 keystoneGuide(guide, canvas: fittedSize)
                                     .clipped()
-                            } else if store.isEditingFilmAperture {
-                                analysisGuide(guide, canvas: fittedSize)
+                            } else if store.isEditingFilmAperture, store.previewCoordinateMapper.straightenRadians == 0 {
+                                ApertureOverlay(guide: guide, canvas: fittedSize, zoom: viewport.zoomScale)
                             } else {
                                 analysisGuide(guide, canvas: fittedSize)
                                     .frame(width: fittedSize.width, height: fittedSize.height)
@@ -202,14 +204,18 @@ struct FilmPreviewView: View {
 
                         if let correction = store.selectedAsset?.adjustments.neutralWhiteBalance,
                            store.previewShowsSelectedPhoto,
+                           !store.isEditingFilmAperture,
                            store.spatialEditingMode != .radialMask,
                            store.spatialEditingMode != .healSpots,
                            store.spatialEditingMode != .crop {
                             whiteBalanceMarker(correction.point, canvas: fittedSize)
                         }
 
+                        // Samples are often taken on the film edge, right
+                        // where the handles of the frame are.
                         if let asset = store.selectedAsset,
                            store.previewShowsSelectedPhoto,
+                           !store.isEditingFilmAperture,
                            store.spatialEditingMode != .radialMask,
                            store.spatialEditingMode != .healSpots,
                            store.spatialEditingMode != .crop,
@@ -471,16 +477,11 @@ struct FilmPreviewView: View {
         return ZStack(alignment: .topLeading) {
             Rectangle()
                 .fill(AppTheme.accent.opacity(0.055))
-                .allowsHitTesting(false)
             Rectangle()
                 .strokeBorder(
                     AppTheme.accent.opacity(0.95),
-                    style: StrokeStyle(
-                        lineWidth: store.isEditingFilmAperture ? 2 : 1.5,
-                        dash: store.isEditingFilmAperture ? [] : [7, 4]
-                    )
+                    style: StrokeStyle(lineWidth: 1.5, dash: [7, 4])
                 )
-                .allowsHitTesting(false)
             Text(store.analysisGuideLabel)
                 .font(.system(size: 9, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
@@ -488,62 +489,12 @@ struct FilmPreviewView: View {
                 .frame(height: 19)
                 .background(AppTheme.accent.opacity(0.86), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
                 .padding(6)
-                .allowsHitTesting(false)
-
-            if store.isEditingFilmAperture {
-                ForEach(FilmApertureEdge.allCases) { edge in
-                    apertureHandle(edge, rectSize: CGSize(width: width, height: height), canvas: canvas)
-                }
-            }
         }
         .frame(width: width, height: height)
         .rotationEffect(.radians(mapper.straightenRadians))
         .position(x: centerX, y: centerY)
-        .accessibilityHidden(!store.isEditingFilmAperture)
-    }
-
-    private func apertureHandle(
-        _ edge: FilmApertureEdge,
-        rectSize: CGSize,
-        canvas: CGSize
-    ) -> some View {
-        let position: CGPoint
-        switch edge {
-        case .left:
-            position = CGPoint(x: 0, y: rectSize.height / 2)
-        case .top:
-            position = CGPoint(x: rectSize.width / 2, y: 0)
-        case .right:
-            position = CGPoint(x: rectSize.width, y: rectSize.height / 2)
-        case .bottom:
-            position = CGPoint(x: rectSize.width / 2, y: rectSize.height)
-        }
-
-        return ZStack {
-            Capsule(style: .continuous)
-                .fill(.white)
-                .frame(
-                    width: edge == .left || edge == .right ? 6 : 22,
-                    height: edge == .left || edge == .right ? 22 : 6
-                )
-                .shadow(color: .black.opacity(0.55), radius: 3, y: 1)
-        }
-        .frame(width: 30, height: 30)
-        .contentShape(Rectangle())
-        .position(position)
-        .gesture(apertureDragGesture(edge, canvas: canvas))
-        .accessibilityLabel("调整\(store.apertureEdgeTitle(edge))")
-    }
-
-    // jnl-feature: canvas.aperture
-    private func apertureDragGesture(
-        _ edge: FilmApertureEdge,
-        canvas: CGSize
-    ) -> some Gesture {
-        DragGesture(minimumDistance: 0)
-            .editing($guideDrag, in: store, startingAt: { _ in store.analysisGuideRect }) { value, start in
-                store.dragApertureEdge(edge, from: start, translation: value.translation, canvas: canvas)
-            }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private func aspectFit(_ source: CGSize, inside bounds: CGSize) -> CGSize {
@@ -1189,6 +1140,99 @@ private struct StraightenLineOverlay: View {
     }
 }
 
+/// The film frame with its sides and corners to take hold of, anywhere along
+/// their length. The gesture belongs to the photo, which stays put. Measured
+/// against the frame, which moves with the pointer, every step would take
+/// back the one before and the frame would tremble.
+// jnl-feature: canvas.aperture
+private struct ApertureOverlay: View {
+    @Environment(LibraryStore.self) private var store
+    let guide: NormalizedRect
+    let canvas: CGSize
+    /// The preview's zoom, so the lines and what can be grabbed stay constant on screen.
+    let zoom: CGFloat
+    @GestureState private var drag: JNLStudio.DragSession<Grip?>?
+    @State private var hovered: CropHandle?
+
+    private struct Grip {
+        let handle: CropHandle
+        let start: NormalizedRect
+    }
+
+    var body: some View {
+        let rect = CGRect(x: guide.x * canvas.width, y: guide.y * canvas.height,
+                          width: guide.width * canvas.width, height: guide.height * canvas.height)
+        let unit = 1 / max(zoom, 0.01)
+        Canvas { context, _ in
+            // Drawn beyond the photo, since a frame may reach its very edge.
+            context.translateBy(x: Self.margin, y: Self.margin)
+            context.stroke(Path(rect), with: .color(.black.opacity(0.35)), lineWidth: 3.2 * unit)
+            context.stroke(Path(rect), with: .color(AppTheme.accent), lineWidth: 1.6 * unit)
+            let arm = min(16 * unit, rect.width / 4, rect.height / 4)
+            var grips = Path()
+            for handle in CropHandle.allCases {
+                let at = CGPoint(x: rect.minX + rect.width * handle.unitPosition.x, y: rect.minY + rect.height * handle.unitPosition.y)
+                if handle.isCorner {
+                    let dx = handle.unitPosition.x == 0 ? arm : -arm, dy = handle.unitPosition.y == 0 ? arm : -arm
+                    grips.move(to: CGPoint(x: at.x + dx, y: at.y))
+                    grips.addLine(to: at)
+                    grips.addLine(to: CGPoint(x: at.x, y: at.y + dy))
+                } else {
+                    let flat = handle == .top || handle == .bottom
+                    let bar = min(11 * unit, (flat ? rect.width : rect.height) / 6)
+                    grips.move(to: CGPoint(x: at.x - (flat ? bar : 0), y: at.y - (flat ? 0 : bar)))
+                    grips.addLine(to: CGPoint(x: at.x + (flat ? bar : 0), y: at.y + (flat ? 0 : bar)))
+                }
+            }
+            context.stroke(grips, with: .color(.black.opacity(0.45)), style: StrokeStyle(lineWidth: 6 * unit, lineCap: .round, lineJoin: .round))
+            context.stroke(grips, with: .color(.white), style: StrokeStyle(lineWidth: 4 * unit, lineCap: .round, lineJoin: .round))
+        }
+        .frame(width: canvas.width + 2 * Self.margin, height: canvas.height + 2 * Self.margin)
+        .allowsHitTesting(false)
+        .frame(width: canvas.width, height: canvas.height)
+        // Only the border takes the pointer. The rest of the photo keeps its
+        // double click and scrolling.
+        .contentShape(Path(rect).strokedPath(StrokeStyle(lineWidth: 32 * unit, lineJoin: .round)))
+        .onContinuousHover { phase in
+            hovered = if case .active(let location) = phase { handle(at: location) } else { nil }
+        }
+        .pointerStyle((drag?.start?.handle ?? hovered)?.pointerStyle)
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .editing($drag, in: store, startingAt: { value in
+                    handle(at: value.startLocation).map { Grip(handle: $0, start: guide) }
+                }) { value, grip in
+                    guard let grip else { return }
+                    store.dragAperture(grip.handle, from: grip.start, translation: value.translation, canvas: canvas)
+                }
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("画幅边界")
+        .accessibilityHint("拖动四边或四角调整；也可使用右侧四边滑杆")
+    }
+
+    private static let margin: CGFloat = 8
+
+    private func handle(at point: CGPoint) -> CropHandle? {
+        store.apertureHandle(at: point, guide: guide, canvas: canvas, zoom: zoom)
+    }
+}
+
+private extension CropHandle {
+    var pointerStyle: PointerStyle {
+        switch self {
+        case .topLeft: .frameResize(position: .topLeading)
+        case .top: .frameResize(position: .top)
+        case .topRight: .frameResize(position: .topTrailing)
+        case .right: .frameResize(position: .trailing)
+        case .bottomRight: .frameResize(position: .bottomTrailing)
+        case .bottom: .frameResize(position: .bottom)
+        case .bottomLeft: .frameResize(position: .bottomLeading)
+        case .left: .frameResize(position: .leading)
+        }
+    }
+}
+
 /// The 24-patch grid of a ColorChecker over the preview. Each corner handle
 /// sits on a named corner patch; the swatches show the reference colours so
 /// the grid is easy to line up with the photographed chart.
@@ -1539,17 +1583,7 @@ private struct CropOverlay: View {
 
     private func pointer(_ target: CropDragTarget?) -> PointerStyle? {
         switch target {
-        case .handle(let handle):
-            switch handle {
-            case .topLeft: .frameResize(position: .topLeading)
-            case .top: .frameResize(position: .top)
-            case .topRight: .frameResize(position: .topTrailing)
-            case .right: .frameResize(position: .trailing)
-            case .bottomRight: .frameResize(position: .bottomTrailing)
-            case .bottom: .frameResize(position: .bottom)
-            case .bottomLeft: .frameResize(position: .bottomLeading)
-            case .left: .frameResize(position: .leading)
-            }
+        case .handle(let handle): handle.pointerStyle
         case .move: drag == nil ? .grabIdle : .grabActive
         case .straighten: .image(Image(systemName: "arrow.trianglehead.2.clockwise.rotate.90"), hotSpot: .center)
         case nil: nil

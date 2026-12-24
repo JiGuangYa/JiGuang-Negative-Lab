@@ -6,6 +6,16 @@ export function at(el: SVGSVGElement, x: number, y: number) {
   const p = new DOMPoint(x, y).matrixTransform(el.getScreenCTM()!.inverse())
   return { x: clamp(p.x), y: clamp(1 - p.y) }
 }
+const around = ['top', 'right', 'bottom', 'left'] as const
+/** The side of the scan one sees at `edge` of a turned and then mirrored photo. */
+export function sourceEdge(edge: Edge, turns = 0, mirrored = false): Edge {
+  const upright = { left: 'right', right: 'left', top: 'top', bottom: 'bottom' } as const
+  const at = around.indexOf(mirrored ? upright[edge] : edge)
+  return around[(((at - turns) % 4) + 4) % 4]
+}
+/** A corner moves its two sides. */
+export const edgesOf = (h: Exclude<Handle, 'move'>) =>
+  (['top', 'bottom', 'left', 'right'] as const).filter((edge) => h.toLowerCase().includes(edge))
 /** One edge of a frame outline. What was grabbed keeps its distance to the pointer. */
 export function resized(r: Rect, edge: Edge, p: Point, start: Point, min = 0.05): Rect {
   const dx = p.x - start.x,
@@ -30,12 +40,17 @@ export function resized(r: Rect, edge: Edge, p: Point, start: Point, min = 0.05)
 export function Handles({
   rect: r,
   crop = false,
+  turned = false,
+  mirrored = false,
   start,
   size,
   parts = 3,
 }: {
   rect: Rect
   crop?: boolean
+  /** By a quarter, so the pointer over a side has to turn too. */
+  turned?: boolean
+  mirrored?: boolean
   start: (h: Handle, e: React.PointerEvent) => void
   /** The picture on screen, so grips keep their size and shape. */
   size: { width: number; height: number }
@@ -48,14 +63,18 @@ export function Handles({
     y = 1 - r.y - r.height,
     w = r.width,
     h = r.height
+  const [across, down] = turned ? ['ns', 'ew'] : ['ew', 'ns'],
+    [falling, rising] = turned !== mirrored ? ['nesw', 'nwse'] : ['nwse', 'nesw']
   const handles: [Handle, number, number, string][] = [
-    ['left', 0, 0.5, 'ew'],
-    ['right', 1, 0.5, 'ew'],
-    ['top', 0.5, 0, 'ns'],
-    ['bottom', 0.5, 1, 'ns'],
+    ['left', 0, 0.5, across],
+    ['right', 1, 0.5, across],
+    ['top', 0.5, 0, down],
+    ['bottom', 0.5, 1, down],
+    ['topLeft', 0, 0, falling],
+    ['topRight', 1, 0, rising],
+    ['bottomLeft', 0, 1, rising],
+    ['bottomRight', 1, 1, falling],
   ]
-  if (crop)
-    handles.push(['topLeft', 0, 0, 'nwse'], ['topRight', 1, 0, 'nesw'], ['bottomLeft', 0, 1, 'nesw'], ['bottomRight', 1, 1, 'nwse'])
   return (
     <g>
       <rect

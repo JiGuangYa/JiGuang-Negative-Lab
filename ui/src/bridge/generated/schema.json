@@ -84,6 +84,9 @@
     "studio.progress": {
       "$ref": "#/$defs/Progress"
     },
+    "studio.update": {
+      "$ref": "#/$defs/UpdateProgress"
+    },
     "studio.startup": {
       "$ref": "#/$defs/StartupProgress"
     },
@@ -2783,6 +2786,17 @@
           "properties": {
             "type": {
               "const": "checkUpdates"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "hideUpdate"
             }
           },
           "required": [
@@ -6348,6 +6362,40 @@
       },
       "required": [
         "revision"
+      ]
+    },
+    "UpdateProgress": {
+      "type": "object",
+      "properties": {
+        "phase": {
+          "$ref": "#/$defs/UpdatePhase"
+        },
+        "version": {
+          "type": "string"
+        },
+        "received": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "minutesLeft": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "phase",
+        "version",
+        "received",
+        "total"
+      ]
+    },
+    "UpdatePhase": {
+      "enum": [
+        "checking",
+        "downloading",
+        "interrupted",
+        "verifying"
       ]
     },
     "StartupProgress": {

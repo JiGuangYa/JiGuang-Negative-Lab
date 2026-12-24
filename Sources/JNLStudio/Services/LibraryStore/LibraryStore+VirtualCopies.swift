@@ -70,7 +70,7 @@ package extension LibraryStore {
             await loadThumbnails(beforePreview: true)
             guard selectedAssetID == first.id else { return }
             await renderSelectedPreview()
-            if selectedAssetID == first.id { statusNotice = completion }
+            if selectedAssetID == first.id { repeatAnswer(completion) }
         }
     }
 }

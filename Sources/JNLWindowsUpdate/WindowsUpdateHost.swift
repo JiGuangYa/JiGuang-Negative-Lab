@@ -90,9 +90,10 @@ package final class WindowsUpdateHost: StudioUpdateHost {
         pending = feed
         return (try JSONEncoder().encode(feed.manifest), 200)
     }
-    package func download(_ url: URL, timeout: TimeInterval) async throws -> (URL, Int) {
+    package func download(_ url: URL, length: Int64, timeout: TimeInterval,
+                          progress: @escaping @Sendable (Int64) -> Void) async throws -> (URL, Int) {
         guard let feed = pending, url == feed.cacheURL else { throw StudioUpdateError.invalidManifest }
-        return (try await transport.download(feed, timeout: timeout), 200)
+        return (try await transport.download(feed, timeout: timeout, progress: progress), 200)
     }
     nonisolated package func stage(_ archive: VerifiedUpdateArchive, into directory: URL, currentBuild: Int) throws -> StagedUpdate {
         try installer.stage(archive, into: directory, currentBuild: currentBuild)

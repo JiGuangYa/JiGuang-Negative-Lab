@@ -35,12 +35,13 @@ import {
 } from '@fluentui/react-icons'
 import { displayPath } from './design/paths'
 import { language, presetText, t } from './i18n'
-import { ui, useUI, adjust, revise, command, studioPrompt, current, currentRoll, get, tool, type Tab } from './store'
+import { ui, useUI, adjust, revise, command, studioPrompt, current, currentRoll, get, type Tab } from './store'
 import { Action } from './Action'
-import { execute, can, keyTitle, mark, pick, rollAction } from './commands'
+import { execute, can, cropTo, keyTitle, mark, pick, rollAction } from './commands'
 import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge, Menu, below, type Position } from './design/Controls'
 import { compare, comparing, reference, versions, versionTitle } from './comparison'
 import { Thumbnail } from './Library'
+import { sourceEdge, type Edge } from './Geometry'
 import { defaults, ranges, frame, ratios, stocks, brushDefault, filters, tonings } from './bridge/generated/spec'
 import type {
   FilmAsset,
@@ -519,9 +520,11 @@ const settled = (a: FilmAsset) => {
   const kept = a.adjustments.healSpots?.filter((h) => !h.isPendingReview)
   return kept?.length ? kept : undefined
 }
+/** The snapshot the photo looks like now. */
+export const activeSnapshot = (a: FilmAsset) => a.snapshots?.findLast((x) => matches(x, a))?.id
 function Snapshots({ a }: Photo) {
   const items = a.snapshots ?? [],
-    active = items.findLast((x) => matches(x, a))?.id,
+    active = activeSnapshot(a),
     shown = useUI((s) => (comparing(s) ? reference(s) : undefined))
   const [menu, open] = useState<{ item: Snapshot; point: Position }>()
   const run = (action: 'apply' | 'update' | 'delete', item: Snapshot) =>
@@ -1002,10 +1005,7 @@ export function Ratio({ a }: Photo) {
       compact
       options={Object.keys(ratios) as CropAspectPreset[]}
       value={crop?.aspect ?? 'original'}
-      change={(aspect) => {
-        if (get().tool !== 'crop') tool('crop')
-        void command({ type: 'crop', id: a.id, action: 'ratio', aspect })
-      }}
+      change={cropTo}
     />
   )
 }
@@ -1017,7 +1017,9 @@ function Frame({ a }: Photo) {
     ap = analysis?.manualAperture ?? analysis?.aperture ?? frame,
     tool = useUI((s) => s.tool),
     overlay = useUI((s) => s.overlay)
-  function inset(edge: 'left' | 'top' | 'right' | 'bottom') {
+  /** Named after the sides one sees, also on a turned or mirrored photo. */
+  function inset(shown: Edge) {
+    const edge = sourceEdge(shown, d.rotationQuarterTurns, d.isHorizontallyFlipped)
     const { x, y, width: w, height: h } = ap,
       values = { left: x, right: 1 - x - w, top: 1 - y - h, bottom: y }
     return {

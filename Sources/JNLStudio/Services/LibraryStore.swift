@@ -1354,13 +1354,15 @@ package final class LibraryStore {
             isShowingOriginal = false
             spatialEditingMode = .none
             saveLibrary()
+            let saved = mode == .densityFilmBase ? StudioMessage("studio.savedMin", "Dmin 片基参考已保存") : StudioMessage("studio.savedMax", "Dmax 最大密度参考已保存")
+            statusNotice = saved
             await renderSelectedPreview()
             guard generation == densityReferenceSampleGeneration,
                   selectedAssetID == asset.id,
                   let current = self.asset(withID: asset.id),
                   flatFieldProfile(for: current)?.effectiveRenderRevision
                     == expectedFlatFieldRevision else { return }
-            statusNotice = mode == .densityFilmBase ? StudioMessage("studio.savedMin", "Dmin 片基参考已保存") : StudioMessage("studio.savedMax", "Dmax 最大密度参考已保存")
+            repeatAnswer(saved)
         } catch {
             if error is CancellationError { return }
             guard isCurrentDensityReferenceSample(
@@ -1425,12 +1427,7 @@ package final class LibraryStore {
             }
         }
         saveLibrary()
-        Task { [weak self] in
-            guard let self else { return }
-            await loadThumbnails(beforePreview: true)
-            await renderSelectedPreview()
-            statusNotice = StudioMessage("studio.syncDensity", "已将密度参考同步到当前胶卷 %@ 张（同一灯源与相机曝光）", ids.count)
-        }
+        answer(StudioMessage("studio.syncDensity", "已将密度参考同步到当前胶卷 %@ 张（同一灯源与相机曝光）", ids.count))
     }
 
     package func beginNeutralWhiteBalanceSampling() {
@@ -1518,13 +1515,15 @@ package final class LibraryStore {
             }
             spatialEditingMode = .none
             saveLibrary()
+            let saved = StudioMessage("studio.neutralSaved", "区域白平衡已取样并保存")
+            statusNotice = saved
             await renderSelectedPreview()
             guard generation == whiteBalanceSampleGeneration,
                   selectedAssetID == asset.id,
                   let current = self.asset(withID: asset.id),
                   flatFieldProfile(for: current)?.effectiveRenderRevision
                     == expectedFlatFieldRevision else { return }
-            statusNotice = StudioMessage("studio.neutralSaved", "区域白平衡已取样并保存")
+            repeatAnswer(saved)
         } catch {
             if error is CancellationError { return }
             guard isCurrentWhiteBalanceSample(
@@ -1715,7 +1714,7 @@ package final class LibraryStore {
         if let selectedAssetID, result.matches[selectedAssetID] != nil {
             await renderSelectedPreview()
         }
-        statusNotice = result.notice
+        repeatAnswer(result.notice)
     }
 
     package func revealSelectedOriginal() {
@@ -1968,6 +1967,23 @@ package final class LibraryStore {
         guard !isAnswer || noticeTime.duration(to: .now) > .seconds(3) else { return }
         renderNotice = message
         statusNotice = message
+    }
+
+    /// Answers an action at once, then redraws what it changed.
+    func answer(_ message: StudioMessage) {
+        statusNotice = message
+        Task { [weak self] in
+            guard let self else { return }
+            await loadThumbnails(beforePreview: true)
+            await renderSelectedPreview()
+            repeatAnswer(message)
+        }
+    }
+
+    /// Says an answer again when the redraw after the action took it away. A
+    /// newer answer stays.
+    func repeatAnswer(_ message: StudioMessage) {
+        if statusNotice != message, statusNotice == renderNotice || statusNotice.isTransient { statusNotice = message }
     }
 
     package func previewIsCurrent(for asset: FilmAsset) -> Bool {
@@ -2265,12 +2281,7 @@ package final class LibraryStore {
         isShowingOriginal = false
         saveLibrary()
 
-        Task { [weak self] in
-            guard let self else { return }
-            await loadThumbnails(beforePreview: true)
-            await renderSelectedPreview()
-            statusNotice = ids.count > 1 ? message + StudioMessage("studio.count", "（%@ 张）", ids.count) : message
-        }
+        answer(ids.count > 1 ? message + StudioMessage("studio.count", "（%@ 张）", ids.count) : message)
     }
 
     package func clearPreview(message: StudioMessage) {

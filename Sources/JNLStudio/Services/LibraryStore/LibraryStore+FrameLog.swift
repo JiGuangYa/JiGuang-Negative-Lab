@@ -84,18 +84,13 @@ package extension LibraryStore {
 
     // MARK: Table
 
-    private var frameLogRoll: FilmRoll? {
-        if let selectedAssetID, let place = location(of: selectedAssetID) { return rolls[place.roll] }
-        return selectedSection == .roll ? rolls.first { $0.id == selectedRollID } : nil
-    }
-
     func canShowFrameLog(ofRoll id: UUID? = nil) -> Bool {
-        let roll = id.map { id in rolls.first { $0.id == id } } ?? frameLogRoll
+        let roll = id.map { id in rolls.first { $0.id == id } } ?? rollInView
         return selectedSection != .trash && roll?.assets.contains { $0.trashedAt == nil } == true
     }
 
     func showFrameLog(ofRoll id: UUID? = nil) {
-        guard canShowFrameLog(ofRoll: id), let roll = id ?? frameLogRoll?.id else { return }
+        guard canShowFrameLog(ofRoll: id), let roll = id ?? rollInView?.id else { return }
         finishSpatialEditing(silent: true)
         frameLog = FrameLogSession(rollID: roll, numbering: FrameNumbering())
         // Continue the numbers the roll has.

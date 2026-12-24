@@ -12,7 +12,7 @@ import type {
 } from './bridge/generated/studio'
 import { applyDelta } from './bridge/delta'
 import type { Client } from './bridge/client'
-import type { NoticeAction, StudioPhrase } from './bridge/generated/studio'
+import type { NoticeAction, StudioPhrase, UpdateProgress } from './bridge/generated/studio'
 import { studioText, t } from './i18n'
 import type { Comparison } from './comparison'
 export function createStore<T extends object>(initial: T) {
@@ -78,6 +78,8 @@ export interface UI {
   columns: number
   imports?: number
   toast?: string
+  /** How far the check goes that `state.update` calls checking. */
+  updateProgress?: UpdateProgress
   /** What the button inside the notice does. */
   toastAction?: NoticeAction
   error?: string
@@ -198,6 +200,7 @@ export function receive(state: StudioState, delta?: StateDelta) {
       spot: undefined,
     })
   if (state.protection === 'damaged' && prev.state.protection !== 'damaged') patch.sheet = 'recover'
+  if (state.update !== 'checking' && prev.state.update === 'checking') patch.updateProgress = undefined
   ui(patch)
 }
 export let client: Client
@@ -223,6 +226,7 @@ export function connect(c: Client) {
   c.on('studio.progress', ({ revision, batch }) => {
     if (revision > get().state.revision) ui({ state: { ...get().state, batch } })
   })
+  c.on('studio.update', (updateProgress) => ui({ updateProgress }))
   c.on('studio.error', (e) => fail(Object.assign(new Error(e.message), e)))
   c.on('studio.prompt', (p) => {
     const respond = (text?: string) => void c.invoke('studio.respond', { id: p.id, text }).catch(fail)

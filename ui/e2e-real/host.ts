@@ -1,10 +1,10 @@
 import { chromium, expect, test, type Browser, type Page } from '@playwright/test'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { join, resolve } from 'node:path'
-import { tmpdir } from 'node:os'
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { click, feature } from '../e2e/helpers'
 
@@ -15,8 +15,22 @@ declare global {
     observedFeatures: Set<string>
   }
 }
+const suite = (root: string) => 'jnl.real.' + root.split('jnl-real-').at(-1)
+const roots: string[] = []
+// Tests restart the app on the same settings, so these go when all is done.
+process.once('exit', () => {
+  const names = roots.map(suite)
+  if (windows) for (const name of names) rmSync(join(process.env.APPDATA ?? tmpdir(), name + '.plist'), { force: true })
+  else if (process.platform === 'darwin' && names.length) {
+    for (const name of names) spawnSync('defaults', ['delete', name])
+    // macOS writes an empty file a moment later.
+    spawnSync('sleep', ['1'])
+    for (const name of names) rmSync(join(homedir(), 'Library/Preferences', name + '.plist'), { force: true })
+  }
+})
 export function sandbox() {
   const root = mkdtempSync(join(process.env.JNL_TEST_ROOT || tmpdir(), 'jnl-real-'))
+  roots.push(root)
   mkdirSync(join(root, 'exports'))
   return root
 }
@@ -86,7 +100,7 @@ export async function run(
       JNL_SMART_ALBUMS_PATH: join(root, 'albums.json'),
       JNL_EXPORT_QUEUE_PATH: join(root, 'queue.json'),
       JNL_EXPORT_DESTINATION_PATH: join(root, 'exports'),
-      JNL_DEFAULTS_SUITE: 'jnl.real.' + root.split('jnl-real-').at(-1),
+      JNL_DEFAULTS_SUITE: suite(root),
       JNL_E2E: '1',
       JNL_E2E_PROVIDER: provider,
       JNL_E2E_PORT: String(port),

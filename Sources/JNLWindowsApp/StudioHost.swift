@@ -36,7 +36,7 @@ final class WindowsStudio {
         let build = parts.count == 4 ? Int(parts[3]) : nil
         let directory = root.appendingPathComponent("Updates", isDirectory: true)
         let verifier = WindowsUpdateVerifier()
-        let transport = WindowsUpdateTransport(cache: directory.appendingPathComponent("Partial", isDirectory: true)) { _, _ in }
+        let transport = WindowsUpdateTransport(cache: directory.appendingPathComponent("Partial", isDirectory: true))
         let window = window
         let host = WindowsUpdateHost(app: executable, transport: transport, verifier: verifier,
             notice: { notice in FileHandle.standardError.write(Data("update notice: \(notice)\n".utf8)) },

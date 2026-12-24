@@ -193,10 +193,22 @@
   .hud {
     bottom: 6px;
   }
+  /* The tools keep their place at the bottom when the rest makes room. */
   .hud .tools {
-    order: 0;
+    order: 1;
+  }
+  .hud > fieldset {
+    order: -1;
+  }
+  .hud > .browse {
+    order: -2;
   }
   .hud::after {
+    display: none;
+  }
+  .hud[data-edges] > fieldset,
+  .hud[data-edges] > .browse,
+  .top[data-edges] > span {
     display: none;
   }
   .top {
