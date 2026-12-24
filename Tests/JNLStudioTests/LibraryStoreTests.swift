@@ -304,6 +304,23 @@ final class LibraryStoreTests {
         return store
     }
 
+    @Test func targetedCurve() async throws {
+        let undo = StudioUndoHistory()
+        let store = try await editingStore(undo)
+        let start = ToneCurve(red: CurveStyle.strong.points)
+        store.setToneCurve(start)
+        let pick = await store.curveTarget(at: .init(x: 0.5, y: 0.5), channel: .red)
+        let target = try #require(pick)
+        #expect(abs(target.points[target.index].x - 0.2) < 0.001)
+        let group = UUID().uuidString
+        for delta in [0.05, 0.1, 0.2] {
+            store.withBridgeGesture(group) { store.setCurvePoints(target.moving(by: delta), channel: .red) }
+        }
+        #expect(store.toneCurve.master == ToneCurve.line && store.toneCurve.red.count == 5)
+        undo.undo()
+        #expect(store.toneCurve == start)
+    }
+
     @Test func linkedDevelopment() async throws {
         let undo = StudioUndoHistory()
         let store = try await editingStore(undo)

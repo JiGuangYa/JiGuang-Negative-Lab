@@ -25,6 +25,14 @@
         "$ref": "#/$defs/Measurement"
       }
     },
+    "studio.curveTarget": {
+      "params": {
+        "$ref": "#/$defs/CurvePress"
+      },
+      "result": {
+        "$ref": "#/$defs/CurveTarget"
+      }
+    },
     "studio.state": {
       "params": {
         "type": "object"
@@ -3830,6 +3838,55 @@
         "blue",
         "lightness",
         "zone"
+      ]
+    },
+    "CurvePress": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "channel": {
+          "$ref": "#/$defs/CurveChannel"
+        }
+      },
+      "required": [
+        "id",
+        "x",
+        "y",
+        "channel"
+      ]
+    },
+    "CurveChannel": {
+      "enum": [
+        "master",
+        "red",
+        "green",
+        "blue"
+      ]
+    },
+    "CurveTarget": {
+      "type": "object",
+      "properties": {
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CurvePoint"
+          }
+        },
+        "index": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "points",
+        "index"
       ]
     },
     "StudioState": {

@@ -1,9 +1,65 @@
 import Foundation
 import JNLCore
 
+/// Freeze the input and the starting curve for the whole drag.
+package struct CurveTarget: Codable, Sendable {
+    package let points: [CurvePoint]
+    package let index: Int
+
+    package init(color: RGBValue, channel: CurveChannel, curve: ToneCurve) {
+        let x: Double
+        switch channel {
+        case .master:
+            let y = ToneZone.luminance(color)
+            x = y <= 0.0031308 ? 12.92 * y : 1.055 * pow(y, 1 / 2.4) - 0.055
+        case .red: x = color.red
+        case .green: x = color.green
+        case .blue: x = color.blue
+        }
+        let start = ToneCurve.normalized(curve[channel])
+        if let added = ToneCurve.inserting(at: x, in: start) {
+            points = added.points
+            index = added.index
+        } else {
+            points = start
+            index = start.indices.min { abs(start[$0].x - x) < abs(start[$1].x - x) } ?? 0
+        }
+    }
+
+    package func moving(by delta: Double) -> [CurvePoint] {
+        let p = points[index]
+        return ToneCurve.moving(index, to: CurvePoint(p.x, p.y + delta), in: points)
+    }
+}
+
 // MARK: - Tone curve
 
 package extension LibraryStore {
+    /// Render to the input of the selected curve. Channel curves precede
+    /// master, and paper toning follows both. Sample like the densitometer.
+    func curveTarget(at point: NormalizedPoint, channel: CurveChannel) async -> CurveTarget? {
+        guard var asset = selectedAsset, curveChannels.contains(channel), !inspectorEditingDisabled,
+              (0...1).contains(point.x), (0...1).contains(point.y) else { return nil }
+        let original = asset.adjustments
+        let curve = toneCurve
+        if channel == .master { asset.adjustments.toneCurve?.master = ToneCurve.line }
+        else { asset.adjustments.toneCurve = nil }
+        asset.adjustments.monochrome?.toning = .none
+        asset.adjustments.monochrome?.paperWarmth = 0
+        let engine = pipeline
+        guard let frame = try? await engine.preview(
+            for: asset, colorLook: colorLook(for: asset), flatFieldProfile: flatFieldProfile(for: asset),
+            rollDensityReference: renderedRollDensityReference(for: asset),
+            maxDimension: PreviewQuality.current(in: platform.defaults).maxDimension, forceAnalysis: false
+        ), frame.missingStep == nil else { return nil }
+        let color = await Task.detached(priority: .userInitiated) { () -> RGBValue? in
+            guard let raster = try? engine.raster(frame.image) else { return nil }
+            return DensityReading.color(of: raster, at: point)
+        }.value
+        guard selectedAssetID == asset.id, selectedAsset?.adjustments == original, let color else { return nil }
+        return CurveTarget(color: color, channel: channel, curve: curve)
+    }
+
     /// What the editor shows. A photo without curves has four straight lines.
     var toneCurve: ToneCurve { selectedAsset?.adjustments.toneCurve ?? ToneCurve() }
 

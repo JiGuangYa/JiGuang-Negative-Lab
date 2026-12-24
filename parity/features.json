@@ -6008,5 +6008,17 @@
       "Tests/JNLStudioTests/LibraryStoreTests.swift",
       "ui/e2e/development.spec.ts"
     ]
+  },
+  {
+    "id": "inspector.curve.target",
+    "area": "inspector",
+    "titleZh": "在照片上拖动调整曲线",
+    "titleEn": "Drag on photo to adjust curve",
+    "mac": "Sources/JNLApp/Views/Components/ToneCurveSection.swift#ToneCurveSection",
+    "windows": "ui/src/ToneCurve.tsx#ToneCurve",
+    "tests": [
+      "Tests/JNLStudioTests/LibraryStoreTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
   }
 ]

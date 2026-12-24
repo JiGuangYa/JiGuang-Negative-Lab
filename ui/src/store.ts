@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type {
+  CurveChannel,
   DensityReading,
   StudioState,
   StateDelta,
@@ -63,6 +64,7 @@ export interface UI {
   assets: Map<UUID, FilmAsset>
   rollFor: Map<UUID, FilmRoll>
   tab: Tab
+  curveTool?: CurveChannel
   tool: SpatialEditingMode
   sheet?: Sheet
   sidebar: boolean

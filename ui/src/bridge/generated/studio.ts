@@ -5,6 +5,7 @@ export interface Methods extends HostMethods {
   "studio.hello": [{}, Hello]
   "studio.photoMenu": [PhotoTarget, PhotoMenu]
   "studio.measure": [CanvasPoint, Measurement]
+  "studio.curveTarget": [CurvePress, CurveTarget]
   "studio.state": [{}, StudioState]
   "studio.command": [StudioCommand, void]
   "studio.preview": [PixelRequest, void]
@@ -596,6 +597,17 @@ export interface DensityReading {
   lightness: number
   zone: number
   density?: RGBValue
+}
+export interface CurvePress {
+  id: string
+  x: number
+  y: number
+  channel: CurveChannel
+}
+export type CurveChannel = "master" | "red" | "green" | "blue"
+export interface CurveTarget {
+  points: CurvePoint[]
+  index: number
 }
 export interface StudioState {
   bridgeVersion: number

@@ -591,6 +591,7 @@ package final class LibraryStore {
     @ObservationIgnored var activeDragID: UUID?
     /// The curve editor has the keyboard: arrows and Delete are for its points.
     @ObservationIgnored package var isEditingCurve = false
+    package var curveTool: CurveChannel?
     @ObservationIgnored var lastUndoCoalescingKey: String?
     @ObservationIgnored var lastUndoRegistration = Date.distantPast
 

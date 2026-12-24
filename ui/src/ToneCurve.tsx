@@ -1,12 +1,12 @@
-import { ArrowCounterclockwise20Regular, ChevronDown16Regular } from '@fluentui/react-icons'
+import { Target20Regular, ArrowCounterclockwise20Regular, ChevronDown16Regular } from '@fluentui/react-icons'
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { curveValues, isLine, line, movePoint, removePoint, takePoint } from './bridge/curve'
 import { curveChannels, curveStyles } from './bridge/generated/spec'
-import type { CurvePoint, FilmAsset, ToneCurve } from './bridge/generated/studio'
+import type { CurveTarget, NormalizedPoint, CurvePoint, FilmAsset, ToneCurve } from './bridge/generated/studio'
 import { B, Menu, below, type Position } from './design/Controls'
 import { t } from './i18n'
 import { Group, histogram, histogramBins } from './Inspector'
-import { adjust, revise, useUI } from './store'
+import { adjust, client, fail, get, revise, ui, useUI } from './store'
 import s from './ToneCurve.module.css'
 
 type Channel = keyof ToneCurve
@@ -28,6 +28,7 @@ export function ToneCurveGroup({ a }: { a: FilmAsset }) {
   const curve = a.adjustments.toneCurve ?? straight,
     // Channel curves would tint a black-and-white picture.
     channels = a.adjustments.monochrome?.isEnabled && !a.adjustments.pausedSections?.includes('monochrome') ? (['master'] as const) : curveChannels
+  const targeting = useUI((s) => !!s.curveTool)
   const [picked, pick] = useState<Channel>('master')
   const [selected, select] = useState<number>()
   const [menu, openMenu] = useState<Position>()
@@ -35,6 +36,10 @@ export function ToneCurveGroup({ a }: { a: FilmAsset }) {
     points = curve[channel],
     point = selected === undefined ? undefined : points[selected]
   useEffect(() => select(undefined), [channel, a.id])
+  useEffect(() => {
+    if (targeting) ui({ curveTool: channel })
+  }, [targeting, channel])
+  useEffect(() => () => ui({ curveTool: undefined }), [])
   const set = (next: CurvePoint[], group?: string, on = channel) =>
     revise('toneCurve', (v) => ({ ...(v ?? straight), [on]: next }), group)
   return (
@@ -43,6 +48,8 @@ export function ToneCurveGroup({ a }: { a: FilmAsset }) {
         section="curve" title="inspector.curve"
         extra={
           <>
+            <B data-feature="inspector.curve.target" icon={<Target20Regular />} active={targeting}
+              onClick={() => ui({ curveTool: targeting ? undefined : channel, tool: 'none' })} />
             <B
               className="ghost"
               data-feature="inspector.curve.style"
@@ -287,4 +294,49 @@ function Bins({ channel }: { channel: Channel }) {
       )}
     </svg>
   )
+}
+
+/** One pre-curve reading for the press, even if the pointer moves before it arrives. */
+export function useCurveTool(id: string, height: number) {
+  const channel = useUI((s) => s.curveTool)
+  const drag = useRef<{
+    start: number; group: string; target?: CurveTarget; pointer: NormalizedPoint; ended?: boolean; changed?: boolean
+  }>(undefined)
+  const [label, setLabel] = useState<{ x: number; y: number; text: string }>()
+  useEffect(() => {
+    drag.current = undefined
+    setLabel(undefined)
+  }, [id, channel])
+  function update() {
+    const d = drag.current
+    if (!d?.target || !channel || get().state.selectedAssetID !== id || get().curveTool !== channel) return
+    const { points, index } = d.target, p = points[index]
+    const y = Math.min(1, Math.max(0, p.y + (d.start - d.pointer.y) / Math.max(height, 1)))
+    if (d.start !== d.pointer.y || d.changed) {
+      d.changed = true
+      const next = points.with(index, { x: p.x, y })
+      revise('toneCurve', (v) => ({ ...(v ?? straight), [channel]: next }), d.group)
+    }
+    if (!d.ended) setLabel({ ...d.pointer, text: level(p.x) + ' → ' + level(y) })
+  }
+  function start(at: NormalizedPoint, pointer: NormalizedPoint) {
+    if (!channel || at.x < 0 || at.y < 0 || at.x > 1 || at.y > 1) return
+    const group = crypto.randomUUID()
+    drag.current = { group, start: pointer.y, pointer }
+    void client.invoke('studio.curveTarget', { id, channel, ...at }).then((target) => {
+      if (drag.current?.group !== group) return
+      drag.current.target = target
+      update()
+    }).catch(fail)
+  }
+  function move(pointer: NormalizedPoint) {
+    if (!drag.current || drag.current.ended) return
+    drag.current.pointer = pointer
+    update()
+  }
+  function end() {
+    if (drag.current) drag.current.ended = true
+    setLabel(undefined)
+  }
+  return { channel, start, move, end, label }
 }

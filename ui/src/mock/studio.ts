@@ -1,4 +1,6 @@
+import { line, takePoint } from '../bridge/curve'
 import type {
+  CurvePress,
   StudioCommand,
   StudioState,
   FilmAsset,
@@ -1828,6 +1830,16 @@ export function mock(q: URLSearchParams): Transport {
         let result: unknown
         switch (method) {
           case 'studio.photoMenu': result = { commands: [] }; break
+          case 'studio.curveTarget': {
+            const { x, y, channel, id } = params as CurvePress
+            const a = state.rolls.flatMap((r) => r.assets).find((v) => v.id === id)
+            const points = a?.adjustments.toneCurve?.[channel] ?? line
+            const sample = reading(x, y, state)!
+            const at = { x: sample[channel === 'master' ? 'green' : channel] / 255, y: 0.5 }
+            const point = takePoint(at, points, 0)
+            result = point?.at(at) ?? { points, index: 0 }
+            break
+          }
           case 'studio.measure': {
             const { x, y } = params as { x: number; y: number }
             result = { reading: reading(x, y, state) }

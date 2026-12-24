@@ -1886,3 +1886,4 @@
 "windows.inspector.history" = "History";
 "windows.inspector.preset-amount" = "Preset amount";
 "windows.inspector.link-development" = "Link adjustments for selected photos";
+"windows.inspector.curve.target" = "Drag on photo to adjust curve";

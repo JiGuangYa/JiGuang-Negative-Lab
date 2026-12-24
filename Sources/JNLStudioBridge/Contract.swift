@@ -10,6 +10,7 @@ enum Method: String, Codable {
     /// One reading for the pointer. It is not part of the state, which would
     /// have to be compared again for every step the pointer makes.
     case measure = "studio.measure"
+    case curveTarget = "studio.curveTarget"
     case state = "studio.state"
     case command = "studio.command"
     case preview = "studio.preview"
@@ -532,6 +533,13 @@ struct PhotoTarget: Codable {
 
 struct PhotoMenu: Codable {
     let commands: [String]
+}
+
+struct CurvePress: Codable {
+    let id: UUID
+    let x: Double
+    let y: Double
+    let channel: CurveChannel
 }
 
 struct Measurement: Codable {

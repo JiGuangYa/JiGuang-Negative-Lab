@@ -63,3 +63,21 @@ test('linking the selection edits the other photo and undoes together', async ({
   await page.keyboard.press('Control+z')
   await expect(exposure).not.toHaveValue('1.72')
 })
+
+test('dragging a tone on the photo bends the chosen channel in one step', async ({ page }) => {
+  await load(page)
+  await feature(page, 'inspector.curve.channel').getByRole('radio').nth(1).click()
+  await feature(page, 'inspector.curve.target').click()
+  const view = feature(page, 'preview.pan')
+  const box = (await view.boundingBox())!
+  const x = box.x + box.width / 2, y = box.y + box.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x, y - 55, { steps: 5 })
+  await expect(view.locator('output')).toContainText('→')
+  await page.mouse.up()
+  const reset = feature(page, 'inspector.curve.reset')
+  await expect(reset).toBeEnabled()
+  await page.keyboard.press('Control+z')
+  await expect(reset).toBeDisabled()
+})
