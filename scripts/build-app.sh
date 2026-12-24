@@ -27,6 +27,7 @@ fi
 
 mkdir -p "$macos_dir" "$resources_dir"
 cp "$bin_dir/JiGuangNegativeLab" "$macos_dir/JiGuangNegativeLab"
+cp "$bin_dir/jnl-studio-cli" "$macos_dir/jnl-studio-cli"
 cp "$project_dir/Support/Info.plist" "$contents_dir/Info.plist"
 
 set_plist_string() {

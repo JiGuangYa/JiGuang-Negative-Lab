@@ -105,6 +105,15 @@ struct InspectorView: View {
         .animation(.snappy(duration: 0.2), value: store.showHistogram)
         .animation(.snappy(duration: 0.2), value: store.showsDensitometer)
         .inspectorColumnWidth(min: 280, ideal: AppTheme.inspectorIdealWidth, max: 400)
+        // A tool brings the panel with its own controls, as on Windows.
+        .onChange(of: store.spatialEditingMode) { _, tool in
+            switch tool {
+            case .none: break
+            case .crop, .straightenLine: tab = .frame
+            case .radialMask, .healSpots, .neutralWhiteBalance: tab = .local
+            case .densityFilmBase, .densityMaximum, .colorChecker: tab = .develop
+            }
+        }
     }
 
     @ViewBuilder

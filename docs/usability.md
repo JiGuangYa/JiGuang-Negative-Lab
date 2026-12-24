@@ -51,6 +51,9 @@ window in `ui/e2e/habits.spec.ts`; the order of quick commands in
 | 38 | Set a tilted scan upright, then frame it, crop it, spot dust, place a mask or a sample | Every tool went back to the scan as it was shot: the frame lay askew around an upright picture, or the picture jumped back to its tilt, and what was cut off by straightening could not be reached | The whole scan is turned first. All tools work on the upright picture with an upright frame, the frame shrinks and grows back with the angle, and it can reach every real pixel |
 | 39 | Get from a tilted scan to a clean frame | Straighten, open the frame tool, drag four sides, measure again | “Fit to Film Frame” does it in one step and one undo, for one photo or a selection; without clear edges it says so and changes nothing |
 | 40 | Straighten a photo that is upright already | — (found while checking row 38) after a turn, the edge of the film could pass for a line in the picture and undo it | The second look gives the same answer as the first |
+| 41 | Bend the curve while the history is open | Add a point, then a second one, without looking away | The history stood above the controls and pushed them down by a line with every edit; it now comes last |
+| 42 | Pick a tool from the bar under the photo on the Mac | Crop, heal, mask, density, each from another panel | The matching panel opens, as on Windows |
+| 43 | Watch an export in the queue window, clear it, close it | Reach the files afterwards | The notice waits until it can be seen; its time ran out behind the window before |
 
 Not changed on purpose: the same rating key twice does not clear the rating,
 since culling repeats keys often and a lost rating would go unnoticed; `0`

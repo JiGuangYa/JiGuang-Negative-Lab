@@ -87,6 +87,7 @@ export interface UI {
   updateProgress?: UpdateProgress
   /** What the button inside the notice does. */
   toastAction?: NoticeAction
+  toastCount: number
   error?: string
   prompt?: {
     title: string
@@ -114,6 +115,7 @@ const store = createStore<UI>({
   assets: new Map(),
   rollFor: new Map(),
   tab: 'develop',
+  toastCount: 0,
   tool: 'none',
   sidebar: true,
   inspector: true,
@@ -305,10 +307,10 @@ export const defaultLayout: WorkspaceLayout = {
 }
 let timer = 0
 export function notice(toast: string, toastAction?: NoticeAction) {
-  ui({ toast, toastAction })
   clearTimeout(timer)
-  // Something to press stays long enough to be reached.
-  timer = window.setTimeout(() => ui({ toast: undefined, toastAction: undefined }), toastAction ? 9000 : 3200)
+  ui({ toast, toastAction, toastCount: get().toastCount + 1 })
+  // A button waits in the preview until it can be seen and reached.
+  if (!toastAction) timer = window.setTimeout(() => ui({ toast: undefined }), 3200)
 }
 // Inputs and draft requests share an ordered transport. A slider must not
 // wait for a React commit and the next coalesced state before drawing.

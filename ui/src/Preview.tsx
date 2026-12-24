@@ -110,7 +110,14 @@ function Notice() {
   const message = useUI((s) =>
     s.sheet || s.prompt || s.error || s.imports || s.state.batch || (s.state.protection && s.toast === t('studio.readonly')) ? undefined : s.toast,
   )
-  const action = useUI((s) => s.toastAction)
+  const action = useUI((s) => s.toastAction),
+    count = useUI((s) => s.toastCount),
+    seen = !!message
+  useEffect(() => {
+    if (!seen || !action) return
+    const timer = window.setTimeout(() => ui({ toast: undefined, toastAction: undefined }), 9000)
+    return () => window.clearTimeout(timer)
+  }, [seen, action, count])
   if (!message) return null
   return (
     <div role="status" className={'acrylic ' + s.notice}>
