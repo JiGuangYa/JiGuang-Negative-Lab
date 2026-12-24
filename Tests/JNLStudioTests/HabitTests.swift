@@ -638,3 +638,17 @@ struct HabitTests {
         }
     }
 }
+
+extension HabitTests {
+    @Test func navigatorCentresAndClamps() {
+        var view = PreviewViewport(fittedSize: canvas, containerSize: CGSize(width: 660, height: 460))
+        view.zoom(to: 4, within: 1...6)
+        view.navigate(to: CGPoint(x: 0.3, y: 0.6))
+        let rect = view.visibleRect
+        #expect(close(rect.origin.x + rect.size.width / 2, 0.3))
+        #expect(close(rect.origin.y + rect.size.height / 2, 0.6))
+        view.navigate(to: CGPoint(x: -1, y: 2))
+        #expect(view.visibleRect.origin.x == 0)
+        #expect(close(view.visibleRect.origin.y + view.visibleRect.size.height, 1))
+    }
+}

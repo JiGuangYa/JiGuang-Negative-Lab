@@ -5960,5 +5960,17 @@
       "Tests/JNLStudioTests/TetheringTests.swift",
       "ui/e2e/tether.spec.ts"
     ]
+  },
+  {
+    "id": "preview.navigator",
+    "area": "preview",
+    "titleZh": "拖动查看照片局部",
+    "titleEn": "Drag to navigate the photo",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#navigator",
+    "windows": "ui/src/Preview.tsx#Photo",
+    "tests": [
+      "Tests/JNLStudioTests/HabitTests.swift",
+      "ui/e2e/canvas-tools.spec.ts"
+    ]
   }
 ]

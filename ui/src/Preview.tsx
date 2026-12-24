@@ -174,6 +174,7 @@ function Photo({ a }: { a: FilmAsset }) {
     [head, headSize] = useSize<HTMLDivElement>(),
     [bar, barSize] = useSize<HTMLDivElement>(),
     canvas = useRef<HTMLCanvasElement>(null),
+    mini = useRef<HTMLCanvasElement>(null),
     detail = useRef<HTMLCanvasElement>(null),
     warning = useRef<HTMLCanvasElement>(null),
     detailWarning = useRef<HTMLCanvasElement>(null),
@@ -371,6 +372,7 @@ function Photo({ a }: { a: FilmAsset }) {
         { assetID: a.id, renderRevision: get().state.renderRevisions[a.id], original, purpose: 'preview', editing, draft: true, maxDimension: 320 },
         (header, buffer) => {
           upload(canvas.current!, header, buffer)
+          paintNavigator()
           paintWarning(canvas.current!, warning.current!)
           paintTint()
         },
@@ -395,6 +397,7 @@ function Photo({ a }: { a: FilmAsset }) {
         { assetID: a.id, renderRevision, original, purpose: 'preview', editing, maxDimension: quality[q] },
         (header, buffer) => {
           upload(canvas.current!, header, buffer)
+          paintNavigator()
           paintWarning(canvas.current!, warning.current!)
           paintTint()
           // The real backend sends its own histogram; the canvas sample then only tints the glass.
@@ -481,6 +484,18 @@ function Photo({ a }: { a: FilmAsset }) {
     y: size.height / 2 + view.y - (py * view.z) / 2,
     width: px * view.z,
     height: py * view.z,
+  }
+  const miniScale = Math.min(156 / w, size.width * 0.32 / w, 112 / h, Math.max(1, size.height - headSize.height - barSize.height - 64) / h)
+  function paintNavigator() {
+    const el = mini.current
+    if (el && canvas.current) el.getContext('2d')!.drawImage(canvas.current, 0, 0, el.width, el.height)
+  }
+  const navigating = view.z > 1 && !loading && !failed
+  useLayoutEffect(paintNavigator, [navigating, w, h, miniScale])
+  const navigate = (e: PointerEvent<HTMLCanvasElement>) => {
+    const b = e.currentTarget.getBoundingClientRect()
+    go({ ...view, x: (0.5 - (e.clientX - b.left) / b.width) * onStage.width,
+      y: (0.5 - (e.clientY - b.top) / b.height) * onStage.height })
   }
   const spotAt = (e: { clientX: number; clientY: number }) => {
     const b = ref.current!.getBoundingClientRect()
@@ -630,6 +645,25 @@ function Photo({ a }: { a: FilmAsset }) {
           />
         )}
       </div>
+      {navigating && (
+        <div data-feature="preview.navigator" className={s.navigator + ' floating'} style={{ top: headSize.height + 24 }}>
+          <canvas ref={mini} title={t('preview.navigator')}
+            width={Math.ceil(w * miniScale * devicePixelRatio)} height={Math.ceil(h * miniScale * devicePixelRatio)}
+            style={{ width: w * miniScale, height: h * miniScale }}
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId)
+              navigate(e)
+            }}
+            onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) navigate(e) }}
+          />
+          <span style={{
+            left: 5 + Math.max(0, -onStage.x) / view.z / scale * miniScale,
+            top: 5 + Math.max(0, -onStage.y) / view.z / scale * miniScale,
+            right: 5 + Math.max(0, onStage.x + onStage.width - size.width) / view.z / scale * miniScale,
+            bottom: 5 + Math.max(0, onStage.y + onStage.height - size.height) / view.z / scale * miniScale,
+          }} />
+        </div>
+      )}
       {failed && (
         <div className={'acrylic stack ' + s.retry}>
           <strong>{t('unavailable')}</strong>

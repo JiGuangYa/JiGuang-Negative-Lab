@@ -48,7 +48,15 @@ struct FilmPreviewView: View {
                         .padding(.top, 6)
                         .allowsHitTesting(false)
                 }
-                Spacer()
+                if viewport.zoomScale > 1, !store.isComparing, let image = store.previewImage {
+                    GeometryReader { proxy in
+                        navigator(image, available: proxy.size)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                    .padding(.vertical, 10)
+                } else {
+                    Spacer()
+                }
                 if store.previewImage != nil, !store.isComparing {
                     previewControls
                 }
@@ -507,6 +515,30 @@ struct FilmPreviewView: View {
         guard source.width > 0, source.height > 0 else { return bounds }
         let scale = min(bounds.width / source.width, bounds.height / source.height)
         return CGSize(width: source.width * scale, height: source.height * scale)
+    }
+
+    // jnl-feature: preview.navigator
+    private func navigator(_ image: StudioImage, available: CGSize) -> some View {
+        let size = aspectFit(image.size, inside: CGSize(
+            width: max(1, min(156, available.width * 0.32)), height: max(1, min(112, available.height - 10))
+        ))
+        let rect = viewport.visibleRect
+        return Image(nsImage: image.nsImage)
+            .resizable()
+            .frame(width: size.width, height: size.height)
+            .overlay(alignment: .topLeading) {
+                Rectangle().strokeBorder(.white, lineWidth: 1.5)
+                    .shadow(color: .black, radius: 1)
+                    .frame(width: rect.width * size.width, height: rect.height * size.height)
+                    .offset(x: rect.minX * size.width, y: rect.minY * size.height)
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+                viewport.navigate(to: CGPoint(x: value.location.x / size.width, y: value.location.y / size.height))
+            })
+            .padding(5)
+            .glassEffect(.regular, in: .rect(cornerRadius: 9))
+            .help(L10n.catalogueTitle("windows.preview.navigator", fallback: "拖动查看照片局部"))
     }
 
     private var previewHeader: some View {
