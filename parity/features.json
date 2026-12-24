@@ -5960,5 +5960,17 @@
       "Tests/JNLStudioTests/TetheringTests.swift",
       "ui/e2e/tether.spec.ts"
     ]
+  },
+  {
+    "id": "workspace.search-fields",
+    "area": "workspace",
+    "titleZh": "按字段搜索",
+    "titleEn": "Search by field",
+    "mac": "Sources/JNLApp/Views/AppShellView.swift#AppShellView",
+    "windows": "ui/src/Workspace.tsx#Toolbar",
+    "tests": [
+      "Tests/JNLStudioTests/SmartAlbumTests.swift",
+      "ui/e2e/library-tools.spec.ts"
+    ]
   }
 ]

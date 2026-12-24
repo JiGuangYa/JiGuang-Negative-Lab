@@ -84,6 +84,10 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
     await collect()
     await load(page, q)
   }
+  await load(page)
+  await feature(page, 'workspace.search').fill('rat')
+  await expect(feature(page, 'workspace.search-fields')).toBeVisible()
+  await collect()
   await load(page, 'missingLUT&warning&update&fail&paused&measuring')
   for (const btn of await page.locator('nav button').all()) {
     await btn.click()

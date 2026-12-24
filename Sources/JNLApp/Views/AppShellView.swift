@@ -63,6 +63,12 @@ struct AppShellView: View {
         // jnl-feature: workspace.search
         .searchable(text: $store.searchText, placement: .toolbar,
                     prompt: Text(L10n.catalogueTitle("windows.workspace.search", fallback: "搜索照片、胶卷或拍摄档案")))
+        // jnl-feature: workspace.search-fields
+        .searchSuggestions {
+            ForEach(LibrarySearch.suggestions(store.searchText), id: \.self) { text in
+                Text(text).searchCompletion(text)
+            }
+        }
         .searchFocused($searching)
         // Return goes on with the photos it found.
         .onSubmit(of: .search) { searching = false }

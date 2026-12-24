@@ -1,6 +1,6 @@
 import { equalFrames } from '../bridge/helpers'
 import { exposures, order, rows } from './frameLog'
-import { matcher } from './albums'
+import { matcher, searchQuery } from './albums'
 import { t } from '../i18n'
 import { contactSheet, webAlbum, defaults, lightboxSettings, recipe, frame, stocks, standard } from '../bridge/generated/spec'
 import type {
@@ -287,7 +287,7 @@ export function browse(s: StudioState) {
   const visible: FilmAsset[] = []
   const missing = new Set(s.missingOriginals),
     filter = s.libraryFilter,
-    text = s.searchText.trim().toLowerCase()
+    search = searchQuery(s.searchText, missing)
   const albums = s.smartAlbums.map((album) => [album.id, matcher(album, missing)] as const)
   for (const r of s.rolls)
     for (const a of r.assets) {
@@ -312,11 +312,12 @@ export function browse(s: StudioState) {
         (filter.developmentState !== 'any' && (filter.developmentState === 'converted') !== a.isConverted)
       )
         continue
-      if (text) {
+      if (!search.rules.every((match) => match(a, r))) continue
+      if (search.phrases.length) {
         const iso = r.ratedISO ? 'ISO ' + r.ratedISO : undefined
         const { record } = a
         const fields = [record?.lens, record?.place, record?.note, record?.exposedAt, a.filename, r.name, r.filmStock, r.filmCamera, r.filmLens, r.rollNotes, iso]
-        if (!fields.some((n) => n?.toLowerCase().includes(text))) continue
+        if (!search.phrases.every((text) => fields.some((n) => n?.toLowerCase().includes(text)))) continue
       }
       visible.push(a)
     }

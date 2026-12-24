@@ -816,18 +816,10 @@ package final class LibraryStore {
 
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !query.isEmpty {
-            // Match roll metadata once per roll, including in cross-roll collections.
-            let matchingRollIndices = Set(rolls.indices.filter { index in
-                let roll = rolls[index]
-                return [roll.name, roll.filmStock, roll.filmCamera, roll.filmLens, roll.rollNotes,
-                        roll.ratedISO.map { "ISO \($0)" }]
-                    .contains { $0?.localizedCaseInsensitiveContains(query) == true }
-            })
+            let search = LibrarySearch(query)
+            let tests = rolls.map { search.matcher(in: $0, isMissing: isSourceMissing) }
             assets = assets.filter { asset in
-                asset.filename.localizedCaseInsensitiveContains(query)
-                    || [asset.record?.lens, asset.record?.place, asset.record?.note, asset.record?.exposedAt]
-                        .contains { $0?.localizedCaseInsensitiveContains(query) == true }
-                    || location(of: asset.id).map { matchingRollIndices.contains($0.roll) } == true
+                location(of: asset.id).map { tests[$0.roll](asset) } == true
             }
         }
         if libraryFilter.isActive {

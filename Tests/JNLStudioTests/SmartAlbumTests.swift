@@ -27,6 +27,21 @@ struct SmartAlbumTests {
         FilmRoll(name: "秋日", filmStock: "Kodak Portra 400", filmCamera: "Leica M6", filmLens: "Summicron 35", ratedISO: 200, rollNotes: "推冲一档")
     }
 
+    @Test func searchByValue() {
+        func matches(_ query: String) -> Bool {
+            LibrarySearch(query).matcher(in: roll, isMissing: { _ in false })(photo)
+        }
+        #expect(matches(#"rating:>3 iso:>=200 camera:leica label:green is:favorite date:2026-10 -stock:gold "kodak portra""#))
+        #expect(matches(#"评分：4 感光度:<400 相机:"Leica M6" 色标:绿 是:收藏 日期:2026 -胶片:gold 鸭川"#))
+        #expect(!matches("rating:>4") && !matches("iso:<200") && !matches("-stock:portra"))
+        #expect(!matches("label:red") && !matches("is:offline") && !matches("date:2026-09"))
+        for token in ["odd:token", "rating:>", "date:2026-", "iso:", "is:fa", "label:r", "camera:\"foo"] {
+            #expect(LibrarySearch(token).phrases == [token])
+        }
+        #expect(LibrarySearch.suggestions("Kyoto -cam") == ["Kyoto -camera:"])
+        #expect(LibrarySearch.suggestions("评") == ["评分:"])
+    }
+
     @Test func rulesReadThePhotoItsNotesAndItsRoll() {
         let yes: [SmartAlbumRule] = [
             .init(.rating, .atLeast, "4"), .init(.rating, .atMost, "4"), .init(.rating, .equals, "4"),
