@@ -49,3 +49,25 @@ struct CompositeMaskTests {
         #expect(abs(moved.weight(at: middle, color: gray, aspect: canvas.aspect) - 0.5) < 1e-8)
     }
 }
+
+extension CompositeMaskTests {
+    @Test func maskOverlayTracksAnInsetTurnedFrame() {
+        let mapper = PreviewCoordinateMapper(
+            sourceViewport: .init(x: 0.19, y: 0.18, width: 0.63, height: 0.51),
+            quarterTurns: 1, horizontallyFlipped: true, displayAspect: 0.6,
+            crop: .init(x: 0.11, y: 0.24, width: 0.77, height: 0.57),
+            level: .init(aspect: 1.5, degrees: 6, vertical: 0.23, horizontal: -0.31))
+        let matrices = mapper.matrices
+        func transform(_ p: NormalizedPoint, by m: [Double]) -> NormalizedPoint {
+            let w = m[6] * p.x + m[7] * p.y + m[8]
+            return .init(x: (m[0] * p.x + m[1] * p.y + m[2]) / w, y: (m[3] * p.x + m[4] * p.y + m[5]) / w)
+        }
+        for point in [NormalizedPoint.center, .init(x: 0.1, y: 0.7), .init(x: 0.9, y: 0.2)] {
+            let scan = mapper.sourcePoint(forDisplayPoint: point)
+            let overlay = transform(point, by: matrices.toScan)
+            let handle = transform(scan, by: matrices.toPicture)
+            #expect(hypot(overlay.x - scan.x, overlay.y - scan.y) < 1e-8)
+            #expect(hypot(handle.x - point.x, handle.y - point.y) < 1e-8)
+        }
+    }
+}

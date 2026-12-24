@@ -1817,7 +1817,7 @@ private struct GradientGuide: View {
                 Circle().fill(i == 0 ? Color.white : i == 1 ? AppTheme.accent : Color.black)
                     .overlay(Circle().stroke(.white, lineWidth: 1))
                     .frame(width: 14, height: 14)
-                    .gesture(DragGesture(minimumDistance: 0)
+                    .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("gradient"))
                         .editing($drag, in: store, startingAt: { _ in part }) { value, start in
                             func moved(_ p: NormalizedPoint) -> NormalizedPoint {
                                 let d = mapper.displayPoint(forSourcePoint: p)
@@ -1835,6 +1835,7 @@ private struct GradientGuide: View {
         }
         .shadow(color: .black, radius: 1)
         .frame(width: canvas.width, height: canvas.height)
+        .coordinateSpace(name: "gradient")
         .clipped()
     }
 }
