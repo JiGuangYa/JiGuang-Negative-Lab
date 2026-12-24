@@ -13,11 +13,11 @@ import {
 } from '@fluentui/react-icons'
 import { useState } from 'react'
 import { B, Check, Menu, Slider, Pick, Sheet, Tabs, Badge, below, type Position } from './design/Controls'
-import { t } from './i18n'
+import { t, studioText } from './i18n'
 import { displayPath } from './design/paths'
 import { sheet, command, useUI, get, ui, confirmAction, current } from './store'
 import { standard, groups, recipe, sizes, ranges, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths } from './bridge/generated/spec'
-import { execute, allCommands, can, keyOf, rowTitle, type Listed, keyTitle, shortcuts, lightboxKeys, pick, reveal, activeJobs } from './commands'
+import { execute, allCommands, can, keyOf, rowTitle, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
 import { Split } from './Split'
 import { FrameSettings } from './ExportFrame'
@@ -484,19 +484,49 @@ export const canvasHelp = [
   ['help.cropNudgeKeys', 'help.cropNudge'],
   ['help.cropDragKeys', 'help.cropDrag'],
 ]
-function Help() {
-  const row = ([key, id]: string[]) => (
-    <div className="row" key={key}>
-      <kbd>{keyTitle(key)}</kbd>
-      <span>{t(id)}</span>
-    </div>
-  )
+function Help({ edit = false }: { edit?: boolean }) {
+  const [record, listen] = useState('')
+  const overrides = useUI((s) => s.state.shortcutOverrides)
+  const issue = useUI((s) => s.state.shortcutIssue)
+  const row = ([key, id]: string[], lightbox = false) => {
+    const slot = shortcutSlots[(lightbox ? 'lightbox:' : '') + key]
+    return (
+      <div className="row" key={slot || key}>
+        <span className="grow">{t(id)}</span>
+        {edit && slot ? (
+          <>
+            <button data-slot={slot} onClick={() => listen(slot)} onBlur={() => listen('')}
+              onKeyDown={(e) => {
+                if (record !== slot || ['Alt', 'Control', 'Shift', 'Meta'].includes(e.key)) return
+                e.stopPropagation()
+                e.preventDefault()
+                listen('')
+                if (e.key === 'Escape') return
+                const modifiers = +e.ctrlKey + 2 * +e.shiftKey + 4 * +e.altKey + 16 * +e.metaKey
+                command({ type: 'shortcut', slot, binding: { key: e.key.toLowerCase(), modifiers } })
+              }}>
+              {record === slot ? t('shortcut.record') : keyTitle(key)}
+            </button>
+            {overrides[slot] && <B label={t('shortcut.reset')} onClick={() => command({ type: 'shortcut', slot })} />}
+          </>
+        ) : <kbd>{keyTitle(key)}</kbd>}
+      </div>
+    )
+  }
   return (
     <>
-      <div className={s.help}>{Object.entries(shortcuts).map(row)}</div>
+      {edit && (
+        <div data-feature="settings.shortcuts" className={'row ' + s.shortcutBar}>
+          <strong className="grow">{t('settings.shortcuts')}</strong>
+          {!!issue && !record && <span role="alert" className="danger">{studioText(issue)}</span>}
+          <B label={t('shortcut.resetAll')} disabled={!Object.keys(overrides).length}
+            onClick={() => command({ type: 'shortcut', resetAll: true })} />
+        </div>
+      )}
+      <div className={s.help}>{Object.entries(shortcuts).map((item) => row(item))}</div>
       <h2>{t('help.lightbox')}</h2>
       <div className={s.help}>
-        {Object.entries(lightboxKeys).map(row)}
+        {Object.entries(lightboxKeys).map((item) => row(item, true))}
         <div className="row">
           <kbd>{t('key.Space')}</kbd>
           <span>{t('help.loupe')}</span>
@@ -579,9 +609,57 @@ function Settings() {
         </div>
       ) : (
         <div data-feature="settings.help">
-          <Help />
+          <Help edit />
         </div>
       )}
+    </Sheet>
+  )
+}
+function WhatsNew() {
+  const notes = useUI((s) => s.state.releaseNotes)
+  const close = () => command({ type: 'closeNotes' })
+  if (!notes) return null
+  return (
+    <Sheet data-feature="shell.whats-new" title={t('shell.whats-new') + ' · ' + notes.version} close={close}
+      onEnter={close} footer={<B primary label={t('done')} onClick={close} />}>
+      {notes.lines.map((line, i) => <p key={i}>{line}</p>)}
+    </Sheet>
+  )
+}
+function RenameFiles() {
+  const draft = useUI((s) => s.state.renameDraft)
+  const [template, set] = useState(draft?.template ?? '')
+  if (!draft) return null
+  const close = () => command({ type: 'renameFiles', action: 'close' })
+  const preview = (template: string) => {
+    set(template)
+    command({ type: 'renameFiles', action: 'preview', template })
+  }
+  const enabled = draft.canApply && template === draft.template
+  const apply = () => {
+    if (enabled) command({ type: 'renameFiles', action: 'apply', template })
+  }
+  return (
+    <Sheet data-feature="photo.rename" title={t('photo.rename')} close={close} onEnter={apply} width={560}
+      footer={<><B primary label={t('photo.rename')} onClick={apply} disabled={!enabled} /><B label={t('cancel')} onClick={close} /></>}>
+      <label className="row">
+        {t('export.template')}
+        <input type="text" className="grow" autoFocus maxLength={160} value={template} onChange={(e) => preview(e.target.value)} />
+      </label>
+      <div className="wrap">
+        {tokens.map((key) => (
+          <B key={key} label={t('token.' + key)} title={'{' + key + '}'} onClick={() => preview(appendToken(template, key))} />
+        ))}
+      </div>
+      <div className={s.names}>
+        {draft.rows.map((row) => (
+          <div key={row.id}>
+            <span className="cut" title={row.before}>{row.before}</span>→<span className="cut" title={row.after}>{row.after}</span>
+          </div>
+        ))}
+      </div>
+      {draft.conflict && <p role="alert" className="danger">{t('rename.conflict')}</p>}
+      <small>{t('rename.offline', draft.offline)}</small>
     </Sheet>
   )
 }
@@ -592,7 +670,7 @@ function Palette() {
   const text = query.trim().toLowerCase(),
     named = (x: Listed) => t(rowTitle(x.row)).toLowerCase().includes(text),
     way = (x: Listed) => x.path.map((id) => t(id)).join(' › ')
-  const possible = allCommands.filter((x) => can(x.name))
+  const possible = allCommands.filter((x) => x.name !== 'palette' && can(x.name))
   const filtered = [
     ...possible.filter(named),
     ...possible.filter((x) => !named(x) && way(x).toLowerCase().includes(text)),
@@ -618,7 +696,7 @@ function Palette() {
   }
   return (
     <Sheet title={t('palette')} close={close} onEnter={() => go(filtered[index]?.name)}>
-      <label className={s.find}>
+      <label className={s.find} data-feature="shell.palette">
         <Search20Regular />
         <input
           autoFocus
@@ -724,6 +802,10 @@ export function Sheets() {
       return <Level />
     case 'tether':
       return <Tether />
+    case 'whatsNew':
+      return <WhatsNew />
+    case 'renameFiles':
+      return <RenameFiles />
     case 'yearbook':
       return <Yearbook />
     case 'queue':
@@ -785,8 +867,13 @@ export function Prompt() {
       title={prompt.title}
       close={dismiss}
       width={440}
-      onEnter={submit}
-      footer={
+      onEnter={prompt.duplicates ? dismiss : submit}
+      footer={prompt.duplicates ? (
+        <>
+          <B primary data-feature="shell.duplicates" label={prompt.cancelLabel} onClick={dismiss} />
+          <B label={prompt.confirmLabel} onClick={submit} />
+        </>
+      ) : (
         <>
           <B
             primary
@@ -796,7 +883,7 @@ export function Prompt() {
           />
           <B label={prompt.cancelLabel || t('cancel')} onClick={dismiss} />
         </>
-      }
+      )}
     >
       {error && (
         <div role="alert" className={'row danger ' + s.cause}>

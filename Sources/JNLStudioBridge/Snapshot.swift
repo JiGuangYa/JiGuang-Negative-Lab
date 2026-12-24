@@ -140,12 +140,13 @@ extension StudioBridge {
             rolls: s.rolls, missingOriginals: missing, degraded: degraded, renderRevisions: revisions, metadata: metadata,
             selectedAssetID: s.selectedAssetID, selectedAssetIDs: s.selectedAssets.map(\.id),
             selectedRollID: s.selectedRollID, selectedSection: s.selectedSection, searchText: s.searchText,
+            shortcutOverrides: s.shortcutOverrides, shortcutIssue: s.shortcutIssue?.parts,
             selectedAlbumID: s.selectedAlbumID, smartAlbums: s.smartAlbums,
             albumDraft: s.albumDraft.map { draft in
                 .init(album: draft.album, isNew: draft.isNew, count: s.photos(in: draft.album).count, canSave: s.canSaveAlbumDraft,
                       suggestions: albumSuggestions(for: draft.album))
             },
-            yearbook: s.yearbook,
+            yearbook: s.yearbook, renameDraft: s.renameDraft, releaseNotes: s.releaseNotes,
             libraryFilter: s.libraryFilter, sortOrder: s.sortOrder, filteredAssets: s.filteredAssets.map(\.id),
             counts: counts, preferences: prefs, developmentPresets: s.allDevelopmentPresets,
             filmStripTemplates: s.allFilmStripTemplates, colorLooks: s.customColorLooks.map(LookSummary.init),
@@ -184,7 +185,7 @@ extension StudioBridge {
             },
             lightbox: s.lightbox.flatMap { session in
                 guard let position = s.lightboxPosition, let asset = s.selectedAsset else { return nil }
-                return .init(isPlaying: session.isPlaying, showsOriginal: session.showsOriginal, position: position, count: s.lightboxPhotos.count,
+                return .init(survey: session.isSurvey ? s.lightboxPhotos : nil, isPlaying: session.isPlaying, showsOriginal: session.showsOriginal, position: position, count: s.lightboxPhotos.count,
                              details: s.lightboxDetails(for: asset), mark: session.mark)
             }, lightboxSettings: s.lightboxSettings, queuePaused: s.isExportQueuePausedForSave,
             batch: s.isBatchRunning ? s.batchState : nil, libraryFolderURL: s.libraryFolderURL,

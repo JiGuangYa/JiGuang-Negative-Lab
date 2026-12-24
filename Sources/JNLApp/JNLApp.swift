@@ -97,6 +97,10 @@ struct JiGuangNegativeLabApp: App {
                 }
                 .onAppear {
                     appDelegate.attach(store)
+                    if !AppKitPlatformServices.isBackgroundDiagnostic,
+                       let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                        store.configureRelease(version, changelog: Bundle.main.url(forResource: "CHANGELOG", withExtension: "md"))
+                    }
                     appDelegate.updater = updater
                     updater.isBusy = { [weak store = store] in store?.blocksUpdateRestart ?? false }
                     if !AppKitPlatformServices.isBackgroundDiagnostic { updater.start() }
@@ -112,6 +116,7 @@ struct JiGuangNegativeLabApp: App {
 
         Window("JiGuang Negative Lab 快捷键", id: "shortcuts") {
             KeyboardShortcutsView()
+                .environment(store)
                 .padding(20)
                 .frame(width: 520)
         }
@@ -191,6 +196,7 @@ private struct LibraryCommands: Commands {
         CommandMenu(StudioMenu.Title.photo.title) { rows(StudioMenu.sections(.photo)) }
         CommandMenu(StudioMenu.Title.develop.title) { rows(StudioMenu.sections(.develop)) }
 
+        // jnl-feature: shell.reveal-log
         CommandGroup(replacing: .help) { rows(StudioMenu.sections(.help)) }
     }
 
@@ -259,7 +265,7 @@ private struct MenuRow: View {
         return switch command {
         case .finishEditing where !store.isSpatialEditing && !store.isComparing: nil
         case .cancelBatch where !store.isBatchRunning: nil
-        default: command.menuShortcut
+        default: store.menuShortcuts.first { $0.command == command }?.menuShortcut
         }
     }
 
@@ -287,9 +293,9 @@ private extension LibraryStore {
     }
 }
 
-private extension StudioCommand {
+private extension ShortcutSpec {
     var menuShortcut: KeyboardShortcut? {
-        guard let spec = ShortcutSpec.menu.first(where: { $0.command == self }) else { return nil }
+        let spec = self
         let key: KeyEquivalent
         switch spec.key {
         case "delete": key = .delete

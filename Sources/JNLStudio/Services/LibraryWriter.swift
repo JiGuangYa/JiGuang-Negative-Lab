@@ -78,11 +78,21 @@ package final class LibraryWriter: @unchecked Sendable {
     package let backupStatus: LibraryBackupStatus
     package let backupURL: URL
     private var writtenGeneration: UInt64 = 0
+    /// What the library and its journal hold together.
+    private var saved: Snapshot?
+    private var journal: LibraryJournal
+    private let journalThreshold: Int
+    private let snapshotDelay: DispatchTimeInterval
+    private var awaitsSnapshot = false
     private var lastResult: Result<Void, Error> = .success(())
 
     @MainActor
-    package init(url: URL) {
+    package init(url: URL, journalThreshold: Int = 1 << 20, snapshotDelay: DispatchTimeInterval = .seconds(30)) {
         self.url = url
+        // Smaller libraries are written whole. That costs next to nothing.
+        self.journalThreshold = journalThreshold
+        self.snapshotDelay = snapshotDelay
+        journal = LibraryJournal(library: url)
         lock = LibraryWriteLock(library: url)
         backupURL = url.deletingPathExtension().appendingPathExtension("backup.json")
         backupStatus = LibraryBackupStatus(url: backupURL)
@@ -91,10 +101,11 @@ package final class LibraryWriter: @unchecked Sendable {
     @MainActor
     package func submit(
         _ snapshot: Snapshot,
+        complete: Bool = false,
         completion: (@MainActor @Sendable (Result<Void, Error>) -> Void)? = nil
     ) {
         queue.async { [self] in
-            let result = Result { try commit(snapshot) }
+            let result = Result { try commit(snapshot, complete: complete) }
             lastResult = result
             if let completion {
                 Task { @MainActor in completion(result) }
@@ -105,27 +116,73 @@ package final class LibraryWriter: @unchecked Sendable {
     @MainActor
     package func writeAndWait(_ snapshot: Snapshot) -> Result<Void, Error> {
         // Dispatch sync can execute on the caller. Only read the result there.
-        submit(snapshot)
+        submit(snapshot, complete: true)
         return queue.sync { lastResult }
     }
 
+    /// Finish what is under way and fold the journal into the library.
     @MainActor
-    package func waitForPendingWrites() {
-        queue.sync {}
+    package func settle() -> Result<Void, Error> {
+        queue.async { [self] in lastResult = Result { try foldJournal() } }
+        return queue.sync { lastResult }
     }
 
-    private func commit(_ snapshot: Snapshot) throws {
+    private func commit(_ snapshot: Snapshot, complete: Bool) throws {
         dispatchPrecondition(condition: .notOnQueue(.main))
         guard lock.isValid() else { throw CocoaError(.fileWriteNoPermission) }
         guard snapshot.generation > writtenGeneration else { return }
+        if !complete, let saved, journal.append(from: saved.rolls, to: snapshot.rolls) {
+            self.saved = snapshot
+            writtenGeneration = snapshot.generation
+            foldJournalLater()
+            return
+        }
+        try write(snapshot)
+    }
+
+    /// A writer nobody holds any more leaves the journal to the next start.
+    /// It must not keep the library locked until then.
+    private func foldJournalLater() {
+        guard !awaitsSnapshot else { return }
+        awaitsSnapshot = true
+        queue.asyncAfter(deadline: .now() + snapshotDelay) { [weak self] in
+            guard let self else { return }
+            awaitsSnapshot = false
+            // The edits are safe in the journal. The next save reports a failure.
+            try? foldJournal()
+        }
+    }
+
+    private func foldJournal() throws {
+        guard journal.count > 0, let saved, lock.isValid() else { return }
+        try write(saved)
+    }
+
+    private func write(_ snapshot: Snapshot) throws {
+        // Continue nothing until this library is safely in place.
+        journal.stop()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(snapshot.rolls)
         guard lock.isValid() else { throw CocoaError(.fileWriteNoPermission) }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard lock.isValid() else { throw CocoaError(.fileWriteNoPermission) }
+        let hasJournal = FileManager.default.fileExists(atPath: journal.url.path)
+        // Edits that were all taken back give the same file again. The old
+        // lines would still match it, so they have to go first.
+        if hasJournal, (try? Data(contentsOf: url)) == data { try FileManager.default.removeItem(at: journal.url) }
         try data.write(to: url, options: .atomic)
+        if hasJournal {
+            // On disk before the lines it replaces are gone.
+            if let file = try? FileHandle(forUpdating: url) {
+                try? file.synchronize()
+                try? file.close()
+            }
+            try? FileManager.default.removeItem(at: journal.url)
+        }
         writtenGeneration = snapshot.generation
+        saved = snapshot
+        if data.count >= journalThreshold { journal.start(after: data, rolls: snapshot.rolls) }
         // After a load failure the backup may be the only good copy left.
         if snapshot.allowsBackup { backUpIfNeeded(data) }
     }

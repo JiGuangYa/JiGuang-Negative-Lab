@@ -40,6 +40,8 @@ final class TestPlatform: StudioPlatformServices {
     func choose(_ panel: StudioPanel) -> [URL] { urls }
     func reveal(_ url: URL) { revealed = url }
     func open(_ url: URL) { opened = url }
+    var activity: [Bool] = []
+    func keepAwake(_ active: Bool) { activity.append(active) }
     func setExportBadge(_ label: String?) { badge = label }
     func requestAttentionIfInactive() { attentionCount += 1 }
     func observeSourceChanges(_ refresh: @escaping @MainActor @Sendable () -> Void) { self.refresh = refresh }

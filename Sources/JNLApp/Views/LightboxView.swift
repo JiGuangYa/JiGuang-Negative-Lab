@@ -144,6 +144,17 @@ struct LightboxView: View {
     }
 
     var body: some View {
+        if store.lightbox?.isSurvey == true {
+            SurveyView()
+                .background(WindowReader(window: $window))
+                .modifier(LibraryKeyboardShortcuts(window: window))
+                .workspaceAlert(store, in: .lightbox)
+        } else {
+            singlePhoto
+        }
+    }
+
+    private var singlePhoto: some View {
         GeometryReader { proxy in
             let frame = photoFrame(in: proxy.size)
             ZStack {
@@ -659,6 +670,87 @@ private final class ScreenAwake {
                 ProcessInfo.processInfo.endActivity(current)
                 activity = nil
             }
+        }
+    }
+}
+
+// jnl-feature: lightbox.survey
+private struct SurveyView: View {
+    @Environment(LibraryStore.self) private var store
+
+    var body: some View {
+        let ids = store.lightboxPhotos
+        let columns = ids.count <= 4 ? 2 : 3
+        let rows = max(1, (ids.count + columns - 1) / columns)
+        VStack(spacing: 12) {
+            HStack {
+                Text(L10n.catalogueTitle("command.survey", fallback: "并排选片")).font(.headline)
+                Spacer()
+                Button { store.closeLightbox() } label: { Image(systemName: "xmark") }
+                    .help(L10n.catalogueTitle("windows.lightbox.close", fallback: "关闭灯箱"))
+                    .buttonStyle(.glass)
+            }
+            GeometryReader { proxy in
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 10) {
+                    ForEach(ids, id: \.self) { id in
+                        if let asset = store.asset(id: id) {
+                            SurveyPhoto(asset: asset)
+                                .frame(height: (proxy.size.height + 10) / CGFloat(rows) - 10)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(20)
+        .background(store.lightboxSettings.backdrop.color)
+        .environment(\.colorScheme, .dark)
+    }
+}
+
+private struct SurveyPhoto: View {
+    @Environment(LibraryStore.self) private var store
+    @State private var image: StudioImage?
+    let asset: FilmAsset
+
+    var body: some View {
+        let render = store.comparisonRender(nil, for: asset)
+        VStack(spacing: 6) {
+            Button { store.selectSurveyPhoto(asset.id) } label: {
+                ZStack {
+                    if store.isSourceMissing(asset) {
+                        Image(systemName: "externaldrive.badge.exclamationmark")
+                    } else if let image = image ?? store.thumbnails[asset.id] {
+                        Image(nsImage: image.nsImage).resizable().scaledToFit()
+                    } else {
+                        Image(systemName: "photo")
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(asset.filename)
+            HStack {
+                Text(asset.filename).lineLimit(1).truncationMode(.middle)
+                Spacer()
+                if asset.isFavorite { Image(systemName: "heart.fill").foregroundStyle(.red) }
+                Text(String(repeating: "★", count: max(0, min(5, asset.rating))))
+                if asset.colorLabel > 0 { ColorLabelDot(label: .init(storedValue: asset.colorLabel), size: 10) }
+                Button { store.removeSurveyPhoto(asset.id) } label: { Image(systemName: "minus.circle") }
+                    .help(L10n.catalogueTitle("windows.survey.remove", fallback: "移出并排选片"))
+                    .buttonStyle(.glass)
+            }
+        }
+        .padding(10)
+        .overlay {
+            RoundedRectangle(cornerRadius: 12).strokeBorder(
+                store.selectedAssetID == asset.id ? Color.accentColor : Color.secondary.opacity(0.3), lineWidth: 2
+            ).allowsHitTesting(false)
+        }
+        .task(id: render) {
+            guard let render, !store.isSourceMissing(asset) else { image = nil; return }
+            let picture = try? await store.comparisonImage(render, maxDimension: 1600)
+            if !Task.isCancelled { image = picture }
         }
     }
 }

@@ -29,6 +29,10 @@ final class AppKitPlatformServices: StudioPlatformServices {
     }
 
     func prompt(_ request: StudioPrompt, reply: @escaping @MainActor (String?) -> Void) {
+        #if JNL_STORE_DIAGNOSTICS
+        // The orientation diagnostics deliberately re-import the same scan.
+        if request.kind == .duplicateImport { reply(""); return }
+        #endif
         reply(Self.runModal(request))
     }
 
@@ -40,7 +44,8 @@ final class AppKitPlatformServices: StudioPlatformServices {
         let field = request.initialText.map { NSTextField(string: $0.text) }
         field?.frame = NSRect(x: 0, y: 0, width: request.kind == .renameRoll ? 280 : 300, height: 24)
         alert.accessoryView = field
-        if request.kind == .quitWithoutSaving || request.kind == .quitReadOnly {
+        // jnl-feature: shell.duplicates
+        if request.kind == .duplicateImport || request.kind == .quitWithoutSaving || request.kind == .quitReadOnly {
             alert.addButton(withTitle: request.cancel.text)
             alert.addButton(withTitle: request.accept.text)
             return alert.runModal() == .alertSecondButtonReturn ? "" : nil
@@ -187,6 +192,17 @@ final class AppKitPlatformServices: StudioPlatformServices {
 
     func reveal(_ url: URL) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
     func open(_ url: URL) { NSWorkspace.shared.open(url) }
+    private var activity: NSObjectProtocol?
+
+    func keepAwake(_ active: Bool) {
+        if active, activity == nil {
+            activity = ProcessInfo.processInfo.beginActivity(options: .idleSystemSleepDisabled, reason: "JNL")
+        } else if !active, let activity {
+            ProcessInfo.processInfo.endActivity(activity)
+            self.activity = nil
+        }
+    }
+
     func setExportBadge(_ label: String?) {
         guard let app = NSApp as NSApplication?, app.dockTile.badgeLabel != label else { return }
         app.dockTile.badgeLabel = label

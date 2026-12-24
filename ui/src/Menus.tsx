@@ -1,5 +1,5 @@
 import { useRef, type ReactNode } from 'react'
-import { useUI, current, command, sheet, get, client, confirmAction, fail } from './store'
+import { useUI, current, command, get, client, confirmAction, fail } from './store'
 import { language, presetText, t } from './i18n'
 import { menuSpecs, labels, ratios, cropGuides, type MenuRow } from './bridge/generated/spec'
 import type { CropAspectPreset } from './bridge/generated/studio'
@@ -77,7 +77,6 @@ function CommandMenu({ name, point, close, turn }: OpenMenu & { close: () => voi
       )}
       {name === 'help' && (
         <>
-          <MenuItem label={t('palette')} hint={keyOf('palette')} onClick={() => sheet('palette')} />
           <MenuItem data-feature="shell.about" label={t('shell.about')} onClick={() => execute('shell.about')} />
         </>
       )}
@@ -126,6 +125,8 @@ function Command({ row }: { row: MenuRow }) {
   }
   // These have no other control, so the parity check finds them here.
   switch (name) {
+    case 'shell.reveal-log':
+      return <MenuItem {...props} data-feature="shell.reveal-log" />
     case 'shell.histogram':
       return <MenuItem {...props} data-feature="shell.histogram" />
     case 'contact.all':

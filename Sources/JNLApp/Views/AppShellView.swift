@@ -13,7 +13,25 @@ struct AppShellView: View {
     // jnl-feature: shell.sidebar
     @State private var columnVisibility = NavigationSplitViewVisibility.all
     @State private var hostWindow: NSWindow?
+    @Environment(UpdateController.self) private var updater
+    @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
+    @State private var pendingCommand: MenuAction?
     @FocusState private var searching: Bool
+
+    private func runPendingCommand() {
+        guard let row = pendingCommand else { return }
+        pendingCommand = nil
+        switch row.command {
+        case .sidebar: columnVisibility = columnVisibility == .all ? .doubleColumn : .all
+        case .inspector: showsInspector.toggle()
+        case .filmstrip: showsFilmstrip.toggle()
+        case .shortcuts: openWindow(id: "shortcuts")
+        case .settings: openSettings()
+        case .checkUpdates: if updater.canCheck { updater.checkForUpdates() }
+        default: store.perform(row.command, source: row.source)
+        }
+    }
 
     // jnl-feature: workspace.resize
     var body: some View {
@@ -63,6 +81,12 @@ struct AppShellView: View {
         // jnl-feature: workspace.search
         .searchable(text: $store.searchText, placement: .toolbar,
                     prompt: Text(L10n.catalogueTitle("windows.workspace.search", fallback: "搜索照片、胶卷或拍摄档案")))
+        // jnl-feature: workspace.search-fields
+        .searchSuggestions {
+            ForEach(LibrarySearch.suggestions(store.searchText), id: \.self) { text in
+                Text(text).searchCompletion(text)
+            }
+        }
         .searchFocused($searching)
         // Return goes on with the photos it found.
         .onSubmit(of: .search) { searching = false }
@@ -94,6 +118,38 @@ struct AppShellView: View {
             showsFilmstrip: $showsFilmstrip,
             columnVisibility: $columnVisibility
         ))
+        .sheet(isPresented: Binding(
+            get: { store.renameDraft != nil },
+            set: { if !$0 { store.closeRename() } }
+        )) {
+            RenameFilesView()
+                .workspaceAlert(store, in: .sheet)
+        }
+        // jnl-feature: shell.whats-new
+        .sheet(isPresented: Binding(
+            get: { store.releaseNotes != nil },
+            set: { if !$0 { store.releaseNotes = nil } }
+        )) {
+            if let notes = store.releaseNotes {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(store.title(for: .whatsNew) + " · " + notes.version).font(.title2.bold())
+                    ForEach(notes.lines.indices, id: \.self) { i in Text(notes.lines[i]).textSelection(.enabled) }
+                    HStack {
+                        Spacer()
+                        Button(L10n.catalogueTitle("windows.done", fallback: "完成")) { store.releaseNotes = nil }
+                            .keyboardShortcut(.defaultAction)
+                    }
+                }
+                .padding(24)
+                .frame(width: 520)
+            }
+        }
+        .sheet(isPresented: $store.showsCommandPalette, onDismiss: runPendingCommand) {
+            CommandPalette(inspector: showsInspector, filmstrip: showsFilmstrip) { action in
+                pendingCommand = action
+                store.showsCommandPalette = false
+            }
+        }
         .sheet(item: $store.filmStripSplitDraft) { draft in
             FilmStripSplitView(draft: draft)
                 .environment(store)
@@ -462,7 +518,7 @@ extension View {
         var active: AlertHost {
             if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.recipe != nil || store.frameLog != nil
                 || store.albumDraft != nil || store.yearbook != nil || store.webAlbum != nil || store.level != nil
-                || store.tetherDraft != nil { return .sheet }
+                || store.tetherDraft != nil || store.renameDraft != nil { return .sheet }
             return store.lightbox == nil ? .window : .lightbox
         }
         return alert(

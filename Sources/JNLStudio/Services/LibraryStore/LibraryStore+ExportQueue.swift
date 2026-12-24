@@ -392,6 +392,7 @@ package extension LibraryStore {
             statusNotice = StudioMessage("studio.failed", "导出队列完成，%@ 项失败", failed)
             requestAttentionIfInactive()
         } else if completed > 0 {
+            recordEvent(.exported)
             statusNotice = StudioMessage("studio.done", "导出队列完成，共 %@ 项", completed)
             requestAttentionIfInactive()
         }

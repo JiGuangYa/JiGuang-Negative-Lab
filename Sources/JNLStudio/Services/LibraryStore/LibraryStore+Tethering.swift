@@ -150,6 +150,7 @@ package extension LibraryStore {
         )
         session.rollID = target?.id
         tether = session
+        recordEvent(.tethered)
         let id = session.id, takesAll = draft.includesExisting, seen = draft.files
         let task = Task { [weak self] in
             if let target, self?.isShowing(roll: target.id) == false { await self?.selectRoll(target.id) }

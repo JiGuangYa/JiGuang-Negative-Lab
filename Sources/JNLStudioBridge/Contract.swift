@@ -377,6 +377,7 @@ struct DensitometerSpotState: Codable {
 }
 
 struct LightboxState: Codable {
+    let survey: [UUID]?
     let isPlaying: Bool
     let showsOriginal: Bool
     /// The photo on screen, counted from one, and how many there are.
@@ -438,10 +439,14 @@ struct StudioState: Codable {
     let selectedRollID: UUID?
     let selectedSection: LibrarySection
     let searchText: String
+    let shortcutOverrides: [String: ShortcutBinding]
+    let shortcutIssue: [StudioPhrase]?
     let selectedAlbumID: UUID?
     let smartAlbums: [SmartAlbum]
     let albumDraft: AlbumDraftState?
     let yearbook: Yearbook?
+    let renameDraft: RenameDraft?
+    let releaseNotes: ReleaseNotes?
     let libraryFilter: LibraryFilter
     let sortOrder: AssetSortOrder
     var filteredAssets: [UUID]
@@ -515,7 +520,7 @@ enum CommandName: String, Codable {
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case explain, jumpToStep
+    case explain, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog
 }
 
 struct JumpToStepCommand: Codable {
@@ -666,6 +671,21 @@ struct TetherCommand: Codable {
     let settings: TetherSettings?
 }
 
+struct ShortcutCommand: Codable {
+    let slot: String?
+    let binding: ShortcutBinding?
+    let resetAll: Bool?
+}
+
+enum RenameFilesAction: String, Codable {
+    case open, preview, apply, close
+}
+
+struct RenameFilesCommand: Codable {
+    let action: RenameFilesAction
+    let template: String?
+}
+
 enum RecipeAction: String, Codable {
     case share, open, edit, read, choose, copied, save, reveal, apply, preset, close
 }
@@ -731,11 +751,12 @@ struct ConsistencyCommand: Codable {
 }
 
 enum LightboxAction: String, Codable {
-    case open, close, previous, next, first, last, play, pause, compare, settings
+    case open, close, previous, next, first, last, play, pause, compare, settings, survey, focus, remove
 }
 
 struct LightboxCommand: Codable {
     let action: LightboxAction
+    let id: UUID?
     let settings: LightboxSettings?
 }
 

@@ -100,3 +100,20 @@ private func flattened(_ sections: [[Row]]) -> [Row] {
         #expect(!store.canPerform(command, source: .roll(UUID())), "\(command.id) runs without a roll")
     }
 }
+
+@MainActor
+@Test func paletteExpandsMenusAndOnlyOffersAvailableActions() async throws {
+    let library = try await DarkroomLibrary()
+    defer { library.close() }
+    let store = library.store
+    let actions = store.menuActions(matching: "")
+    #expect(actions.allSatisfy { store.canPerform($0.command, source: $0.source) })
+    #expect(!actions.contains { $0.command == .palette || $0.command == .checkUpdates })
+    #expect(actions.first { $0.command == .rate(4) }?.shortcut?.key == "4")
+    #expect(actions.first { $0.command == .search }?.shortcut?.key == "f")
+    #expect(store.menuActions(matching: StudioMenu.Family.rating.title).contains { $0.command == .rate(4) })
+    #expect(actions.contains { $0.command == .renameRoll && $0.source == .roll(store.rolls[0].id) })
+    store.saveSnapshot(named: "Palette test")
+    #expect(store.menuActions(matching: "Palette test").contains { $0.command == .applySnapshot(store.selectedSnapshots[0].id) })
+    #expect(store.perform(.palette) && store.showsCommandPalette)
+}

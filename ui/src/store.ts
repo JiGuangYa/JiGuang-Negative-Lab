@@ -41,12 +41,14 @@ export function createStore<T extends object>(initial: T) {
 type SpatialEditingMode = StudioMode | 'aperture'
 export type Sheet =
   | 'settings'
+  | 'whatsNew'
   | 'help'
   | 'export'
   | 'contact'
   | 'recipe'
   | 'log'
   | 'album'
+  | 'renameFiles'
   | 'yearbook'
   | 'web'
   | 'level'
@@ -88,6 +90,7 @@ export interface UI {
   error?: string
   prompt?: {
     title: string
+    duplicates?: boolean
     confirmLabel?: string
     cancelLabel?: string
     message?: string
@@ -122,7 +125,7 @@ const store = createStore<UI>({
   sensitivity: 0.5,
   mode: 'heal',
 })
-export const { use: useUI, set: ui, get } = store
+export const { use: useUI, set: ui, get, subscribe } = store
 export const current = (s: UI) => s.assets.get(s.state.selectedAssetID ?? '')
 export const currentRoll = (s: UI) => s.rollFor.get(s.state.selectedAssetID ?? '')
 function reuseInputs(old: FilmAsset | undefined, asset: FilmAsset) {
@@ -190,6 +193,10 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (!state.autoLevel && prev.state.autoLevel && prev.sheet === 'level') patch.sheet = undefined
   if (state.tether?.draft && !prev.state.tether?.draft) patch.sheet = 'tether'
   if (!state.tether?.draft && prev.state.tether?.draft && prev.sheet === 'tether') patch.sheet = undefined
+  if (state.releaseNotes && !prev.state.releaseNotes) patch.sheet = 'whatsNew'
+  if (!state.releaseNotes && prev.state.releaseNotes && prev.sheet === 'whatsNew') patch.sheet = undefined
+  if (state.renameDraft && !prev.state.renameDraft) patch.sheet = 'renameFiles'
+  if (!state.renameDraft && prev.state.renameDraft && prev.sheet === 'renameFiles') patch.sheet = undefined
   if (state.yearbook && !prev.state.yearbook) patch.sheet = 'yearbook'
   if (state.albumDraft && !prev.state.albumDraft) patch.sheet = 'album'
   // A saved album closes its editor.
@@ -241,6 +248,7 @@ export function connect(c: Client) {
     const respond = (text?: string) => void c.invoke('studio.respond', { id: p.id, text }).catch(fail)
     ui({
       prompt: {
+        duplicates: p.title[0]?.key === 'studio.duplicates',
         title: studioText(p.title),
         message: studioText(p.message),
         confirmLabel: studioText(p.accept),

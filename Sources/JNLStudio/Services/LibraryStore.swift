@@ -137,7 +137,15 @@ package final class LibraryStore {
     }
     package var albumDraft: SmartAlbumDraft?
     /// Counted when it is opened. Nothing changes behind the panel.
+    package var renameDraft: RenameDraft?
+    @ObservationIgnored var renameMoves: [FileRename] = []
+    @ObservationIgnored var renameDate = Date.now
     package var yearbook: Yearbook?
+    package internal(set) var shortcutOverrides: [String: ShortcutBinding] = [:]
+    package internal(set) var shortcutIssue: StudioMessage?
+    package internal(set) var currentRelease: ReleaseNotes?
+    package var releaseNotes: ReleaseNotes?
+    package var showsCommandPalette = false
     package var searchText = "" {
         didSet {
             guard oldValue != searchText else { return }
@@ -307,7 +315,9 @@ package final class LibraryStore {
     @ObservationIgnored private var noticeAssetID: UUID?
     /// What the last finished render said by itself.
     @ObservationIgnored private var renderNotice: StudioMessage?
-    package var alert: StudioMessage?
+    package var alert: StudioMessage? {
+        didSet { if alert != nil { recordEvent(.failure) } }
+    }
     package var statusMessage: String {
         get { statusNotice.text }
         set { statusNotice = .literal(newValue) }
@@ -383,7 +393,7 @@ package final class LibraryStore {
     @ObservationIgnored var contactPictures: [UUID: ContactPicture] = [:]
     @ObservationIgnored var contactPreviewTask: Task<Void, Never>?
     @ObservationIgnored var contactPreviewKey: Set<String>?
-    @ObservationIgnored var contactSheetTask: Task<Void, Never>?
+    @ObservationIgnored var contactSheetTask: Task<Void, Never>? { didSet { updateActivity() } }
     /// See `LibraryStore+WebAlbum.swift`.
     package internal(set) var webAlbum: WebAlbumSession?
     package var webAlbumRecipe: WebAlbumRecipe {
@@ -392,7 +402,7 @@ package final class LibraryStore {
             platform.defaults.set(try? JSONEncoder().encode(webAlbumRecipe), forKey: Self.webAlbumDefaultsKey)
         }
     }
-    @ObservationIgnored var webAlbumTask: Task<Void, Never>?
+    @ObservationIgnored var webAlbumTask: Task<Void, Never>? { didSet { updateActivity() } }
     /// See `LibraryStore+Level.swift`.
     package internal(set) var level: LevelSession?
     /// Width / height of the scans that were looked at.
@@ -411,7 +421,7 @@ package final class LibraryStore {
         }
     }
     @ObservationIgnored var tetherWatch = FolderWatch()
-    @ObservationIgnored var tetherTask: Task<Void, Never>?
+    @ObservationIgnored var tetherTask: Task<Void, Never>? { didSet { updateActivity() } }
     /// When photos came in that no undo step knows about.
     @ObservationIgnored var tetherArrivals: [UUID: Date] = [:]
     @ObservationIgnored var tetherInterval = Duration.seconds(1)
@@ -498,8 +508,8 @@ package final class LibraryStore {
     @ObservationIgnored private var thumbnailTask: Task<Void, Never>?
     @ObservationIgnored private var cachedThumbnailTask: Task<Void, Never>?
     @ObservationIgnored private var pendingThumbnailID: UUID?
-    @ObservationIgnored var batchTask: Task<Void, Never>?
-    @ObservationIgnored var exportQueueTask: Task<Void, Never>?
+    @ObservationIgnored var batchTask: Task<Void, Never>? { didSet { updateActivity() } }
+    @ObservationIgnored var exportQueueTask: Task<Void, Never>? { didSet { updateActivity() } }
     package var exportDraftAssets: [FilmAsset] = []
     @ObservationIgnored var selectionAnchorID: UUID?
     @ObservationIgnored private var previewGeneration = 0
@@ -661,6 +671,8 @@ package final class LibraryStore {
            let path = defaults.string(forKey: Self.exportFolderDefaultsKey) {
             exportDestinationFolder = URL(fileURLWithPath: path, isDirectory: true)
         }
+        restoreShortcuts()
+        recordEvent(.started)
         libraryWriter.observeLockLoss { [weak self] in
             self?.exportQueueTask?.cancel()
             self?.updateDockBadge()
@@ -786,6 +798,16 @@ package final class LibraryStore {
         effectiveSelectionIDs.count > 1
     }
 
+    @ObservationIgnored private var keepingAwake = false
+
+    private func updateActivity() {
+        let active = batchTask != nil || exportQueueTask != nil || contactSheetTask != nil
+            || webAlbumTask != nil || tetherTask != nil
+        guard active != keepingAwake else { return }
+        keepingAwake = active
+        platform.keepAwake(active)
+    }
+
     /// Work a restart would cut short: a batch conversion, queued or running
     /// exports, photos coming in from the camera, or edits a write-protected library would ask about on quit.
     package var blocksUpdateRestart: Bool {
@@ -842,18 +864,10 @@ package final class LibraryStore {
 
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !query.isEmpty {
-            // Match roll metadata once per roll, including in cross-roll collections.
-            let matchingRollIndices = Set(rolls.indices.filter { index in
-                let roll = rolls[index]
-                return [roll.name, roll.filmStock, roll.filmCamera, roll.filmLens, roll.rollNotes,
-                        roll.ratedISO.map { "ISO \($0)" }]
-                    .contains { $0?.localizedCaseInsensitiveContains(query) == true }
-            })
+            let search = LibrarySearch(query)
+            let tests = rolls.map { search.matcher(in: $0, isMissing: isSourceMissing) }
             assets = assets.filter { asset in
-                asset.filename.localizedCaseInsensitiveContains(query)
-                    || [asset.record?.lens, asset.record?.place, asset.record?.note, asset.record?.exposedAt]
-                        .contains { $0?.localizedCaseInsensitiveContains(query) == true }
-                    || location(of: asset.id).map { matchingRollIndices.contains($0.roll) } == true
+                location(of: asset.id).map { tests[$0.roll](asset) } == true
             }
         }
         if libraryFilter.isActive {
@@ -1117,7 +1131,12 @@ package final class LibraryStore {
 
     package func importURLs(_ urls: [URL], into targetRollID: UUID? = nil) async {
         guard !refuseDuringBatch("导入") else { return }
-        let files = urls.flatMap(expandURL).filter(isSupported)
+        let originals = allAssets.map(\.url)
+        let (files, duplicates) = await Task.detached(priority: .userInitiated) {
+            let files = urls.flatMap(Self.expandURL).filter { StudioGeometry.supportedExtensions.contains($0.pathExtension.lowercased()) }
+                .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            return (files, ImportDuplicates.find(in: files, originals: originals))
+        }.value
         guard !files.isEmpty else {
             alert = StudioMessage("studio.invalidImport", "没有找到支持的 RAW、JPEG、PNG、HEIC 或 TIFF 文件。")
             return
@@ -1125,8 +1144,25 @@ package final class LibraryStore {
 
         let sourceFolder = urls.first.flatMap { $0.hasDirectoryPath ? $0 : $0.deletingLastPathComponent() }
         let rollName = sourceFolder?.deletingPathExtension().lastPathComponent ?? "新胶卷"
-        let sorted = files.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-        let assets = await pipeline.importSources(sorted)
+        var incoming = files
+        let count = files.filter(duplicates.contains).count
+        if count > 0 {
+            let prompt = StudioPrompt(kind: .duplicateImport,
+                title: StudioMessage("studio.duplicates", "图库中已有 %@ 张照片", count),
+                accept: StudioMessage("studio.importAnyway", "仍然导入"),
+                cancel: StudioMessage("studio.skipDuplicates", "跳过重复照片"))
+            let include = await withCheckedContinuation { reply in
+                platform.prompt(prompt) { reply.resume(returning: $0 != nil) }
+            }
+            if !include { incoming.removeAll(where: duplicates.contains) }
+        }
+        let notice = StudioMessage("studio.import", "已导入 %@ 张", incoming.count)
+        let detail = count == 0 ? StudioMessage.empty : incoming.count == files.count
+            ? StudioMessage("studio.includingDuplicates", "，含重复照片 %@ 张", count)
+            : StudioMessage("studio.skippedDuplicates", "，跳过重复照片 %@ 张", count)
+        guard !incoming.isEmpty else { statusNotice = notice + detail; return }
+        guard !Task.isCancelled, !refuseDuringBatch("导入") else { return }
+        let assets = await pipeline.importSources(incoming)
         if let targetRollID {
             let profile = rolls.first { $0.id == targetRollID }?.flatFieldProfile
             if let profile, profile.isEnabled {
@@ -1161,10 +1197,11 @@ package final class LibraryStore {
         isShowingOriginal = false
         thumbnails.removeAll(keepingCapacity: true)
         saveLibrary()
-        statusNotice = StudioMessage("studio.import", "已导入 %@ 张", assets.count)
+        recordEvent(.imported, source: incoming.first)
+        statusNotice = notice + detail
         await showOpenedCollection(
             firstID: firstID,
-            emptyMessage: StudioMessage("studio.filtered", "已导入 %@ 张，当前筛选条件下没有可显示的照片", assets.count)
+            emptyMessage: StudioMessage("studio.filtered", "已导入 %@ 张，当前筛选条件下没有可显示的照片", assets.count) + detail
         )
     }
 
@@ -1725,7 +1762,7 @@ package final class LibraryStore {
 
     package func relinkRoll(_ id: UUID, to folder: URL) async {
         guard let roll = rolls.first(where: { $0.id == id }) else { return }
-        let files = expandURL(folder).filter(isSupported)
+        let files = Self.expandURL(folder).filter(isSupported)
         let result = await pipeline.relinkedSources(
             for: roll.assets, among: files, flatFieldProfile: roll.flatFieldProfile
         )
@@ -2726,7 +2763,7 @@ package final class LibraryStore {
         }
     }
 
-    private func expandURL(_ url: URL) -> [URL] {
+    private nonisolated static func expandURL(_ url: URL) -> [URL] {
         guard url.hasDirectoryPath else { return [url] }
         guard let enumerator = FileManager.default.enumerator(
             at: url,

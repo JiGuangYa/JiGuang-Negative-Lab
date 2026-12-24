@@ -476,9 +476,10 @@ export type ConsistencyAction = "open" | "close" | "select" | "outliers"
 export type RollConsistencyIssue = "dimBase" | "brightBase" | "underexposed" | "overexposed" | "warm" | "cool" | "green" | "magenta"
 export interface LightboxCommand {
   action: LightboxAction
+  id?: string
   settings?: LightboxSettings
 }
-export type LightboxAction = "open" | "close" | "previous" | "next" | "first" | "last" | "play" | "pause" | "compare" | "settings"
+export type LightboxAction = "open" | "close" | "previous" | "next" | "first" | "last" | "play" | "pause" | "compare" | "settings" | "survey" | "focus" | "remove"
 export interface LightboxSettings {
   backdrop: LightboxBackdrop
   showsDetails: boolean
@@ -592,6 +593,20 @@ export interface ExplainCommand {
 export interface JumpToStepCommand {
   id: string
 }
+export interface RenameFilesCommand {
+  action: RenameFilesAction
+  template?: string
+}
+export type RenameFilesAction = "open" | "preview" | "apply" | "close"
+export interface ShortcutCommand {
+  slot?: string
+  binding?: ShortcutBinding
+  resetAll?: boolean
+}
+export interface ShortcutBinding {
+  key: string
+  modifiers: number
+}
 export interface Hello {
   version: string
   build: number
@@ -658,10 +673,14 @@ export interface StudioState {
   selectedRollID?: string
   selectedSection: LibrarySection
   searchText: string
+  shortcutOverrides: Record<string, ShortcutBinding>
+  shortcutIssue?: StudioPhrase[]
   selectedAlbumID?: string
   smartAlbums: SmartAlbum[]
   albumDraft?: AlbumDraftState
   yearbook?: Yearbook
+  renameDraft?: RenameDraft
+  releaseNotes?: ReleaseNotes
   libraryFilter: LibraryFilter
   sortOrder: AssetSortOrder
   filteredAssets: string[]
@@ -978,6 +997,11 @@ export interface ImageMetadata {
   orientedPixelWidth: number
   orientedPixelHeight: number
 }
+export interface StudioPhrase {
+  key: string
+  arguments: string[]
+  argumentKeys?: Record<string, string>
+}
 export interface AlbumDraftState {
   album: SmartAlbum
   isNew: boolean
@@ -1008,6 +1032,22 @@ export interface YearbookSection {
   kind: YearbookKind
   bars: YearbookBar[]
   unknown: number
+}
+export interface RenameDraft {
+  template: string
+  rows: RenameRow[]
+  offline: number
+  conflict: boolean
+  canApply: boolean
+}
+export interface RenameRow {
+  id: string
+  before: string
+  after: string
+}
+export interface ReleaseNotes {
+  version: string
+  lines: string[]
 }
 export interface Preferences {
   appearance: Appearance
@@ -1150,11 +1190,6 @@ export interface RecipeValue {
   title: StudioPhrase[]
   value: StudioPhrase[]
 }
-export interface StudioPhrase {
-  key: string
-  arguments: string[]
-  argumentKeys?: Record<string, string>
-}
 export interface ConsistencyState {
   rollID: string
   report: RollConsistencyReport
@@ -1271,6 +1306,7 @@ export interface RecordState {
   exposureValue?: string
 }
 export interface LightboxState {
+  survey?: string[]
   isPlaying: boolean
   showsOriginal: boolean
   position: number
@@ -1439,3 +1475,8 @@ export type StudioCommand =
   | ({ type: "tether" } & TetherCommand)
   | ({ type: "explain" } & ExplainCommand)
   | ({ type: "jumpToStep" } & JumpToStepCommand)
+  | ({ type: "renameFiles" } & RenameFilesCommand)
+  | ({ type: "shortcut" } & ShortcutCommand)
+  | ({ type: "whatsNew" })
+  | ({ type: "closeNotes" })
+  | ({ type: "revealLog" })

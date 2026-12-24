@@ -52,7 +52,7 @@ package struct StudioMenu: Identifiable, Sendable {
             [.command(.sidebar), .command(.inspector), .command(.filmstrip)],
             [.command(.zoom), .command(.actualPixels)],
             [.submenu(.compare, [[.command(.compare)], [.command(.compareWipe), .command(.compareSideBySide)]])],
-            [.command(.lightbox), .command(.slideshow)],
+            [.command(.lightbox), .command(.survey), .command(.slideshow)],
             [.command(.histogram), .command(.clipping), .command(.densitometer), .submenu(.guide, [[.choices(.guides)]])],
         ]),
         .init(id: .roll, sections: [
@@ -69,7 +69,7 @@ package struct StudioMenu: Identifiable, Sendable {
             // take the key on macOS.
             [.command(.selectAll), .command(.deselect)],
             [.submenu(.rating, [[.choices(.ratings)]]), .submenu(.label, [[.choices(.labels)]]), .command(.favorite)],
-            [.command(.virtualCopy), .command(.split), .command(.reveal)],
+            [.command(.virtualCopy), .command(.split), .command(.renameFiles), .command(.reveal)],
             [.command(.trash), .command(.restore), .command(.emptyTrash)],
         ]),
         .init(id: .develop, sections: [
@@ -98,7 +98,7 @@ package struct StudioMenu: Identifiable, Sendable {
             [.command(.neutralBalance), .command(.calibrate)],
             [.command(.addMask), .command(.heal), .command(.detectDust)],
         ]),
-        .init(id: .help, sections: [[.command(.shortcuts)], [.command(.checkUpdates)]]),
+        .init(id: .help, sections: [[.command(.shortcuts), .command(.palette)], [.command(.whatsNew), .command(.checkUpdates)], [.command(.revealLog)]]),
     ]
 
     package static func sections(_ id: Title) -> [[Item]] { all.first { $0.id == id }!.sections }
@@ -201,5 +201,48 @@ package extension LibraryStore {
             if case .roll(let id) = source { rolls.first { $0.id == id }?.resolvedRAWOrientationPolicy == policy } else { false }
         default: nil
         }
+    }
+}
+
+package struct MenuAction {
+    package let command: StudioCommand
+    package let source: StudioCommand.Source
+    package let title: String
+    package let path: String
+    package let shortcut: ShortcutSpec?
+}
+
+package extension LibraryStore {
+    func menuActions(matching query: String, updatesEnabled: Bool = false,
+                     inspector: Bool? = nil, filmstrip: Bool? = nil) -> [MenuAction] {
+        var named: [MenuAction] = [], related: [MenuAction] = []
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let keys = menuShortcuts + workspaceShortcuts.filter { $0.scope == .workspace }
+        func visit(_ sections: [[StudioMenu.Item]], path: String) {
+            for item in rows(sections).joined() {
+                let command: StudioCommand, source: StudioCommand.Source
+                switch item {
+                case .command(let action):
+                    command = action
+                    source = .menu
+                case .roll(let action):
+                    guard let roll = rollInView else { continue }
+                    command = action
+                    source = .roll(roll.id)
+                case .submenu(let family, let children):
+                    visit(children, path: path + " › " + family.title)
+                    continue
+                case .choices: continue
+                }
+                guard command != .palette, canPerform(command, source: source, updatesEnabled: updatesEnabled) else { continue }
+                let name = title(for: command, source: source, inspectorVisible: inspector, filmstripVisible: filmstrip)
+                let shortcut = source == .menu ? keys.first { $0.command == command } : nil
+                let row = MenuAction(command: command, source: source, title: name, path: path, shortcut: shortcut)
+                if text.isEmpty || name.localizedCaseInsensitiveContains(text) { named.append(row) }
+                else if path.localizedCaseInsensitiveContains(text) { related.append(row) }
+            }
+        }
+        for menu in StudioMenu.all { visit(menu.sections, path: menu.id.title) }
+        return named + related
     }
 }

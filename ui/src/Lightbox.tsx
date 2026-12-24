@@ -64,6 +64,59 @@ function useAwake(needed: boolean) {
 }
 
 export function Lightbox() {
+  const survey = useUI((s) => s.state.lightbox?.survey)
+  return survey ? <Survey ids={survey} /> : <SinglePhoto />
+}
+
+function Survey({ ids }: { ids: string[] }) {
+  const root = useRef<HTMLDivElement>(null)
+  const backdrop = useUI((s) => s.state.lightboxSettings.backdrop)
+  useFullscreen()
+  useLayoutEffect(() => { root.current?.focus() }, [])
+  return (
+    <div ref={root} tabIndex={-1} className={'dark ' + s.root + ' ' + s.survey} data-feature="lightbox.survey"
+      data-backdrop={backdrop} role="region" aria-label={t('lightbox.survey')}>
+      <div className="row">
+        <strong className="grow">{t('lightbox.survey')}</strong>
+        <B label={t('lightbox.close')} icon={<Dismiss20Regular />} onClick={() => execute('lightbox.close')} />
+      </div>
+      <div className={s.grid} style={{ gridTemplateColumns: 'repeat(' + (ids.length <= 4 ? 2 : 3) + ', minmax(0, 1fr))' }}>
+        {ids.map((id, i) => <SurveyPhoto key={id} id={id} slot={i} />)}
+      </div>
+    </div>
+  )
+}
+
+function SurveyPhoto({ id, slot }: { id: string; slot: number }) {
+  const a = useUI((s) => s.assets.get(id))
+  const selected = useUI((s) => s.state.selectedAssetID === id)
+  const offline = useUI((s) => s.state.missingOriginals.includes(id))
+  const [stage, size] = useSize<HTMLDivElement>()
+  if (!a) return null
+  return (
+    <div className={s.cell} data-active={selected}>
+      <div ref={stage} className={s.picture}>
+        <button className="ghost" aria-label={a.filename} aria-pressed={selected}
+          onClick={() => command({ type: 'lightbox', action: 'focus', id })}>
+          {offline ? t('preview.offline') : (
+            <Page token={id} active visible fade={false} frame={{ x: 0, y: 0, ...size }} slot={slot}
+              ready={() => {}} aspect={() => {}} />
+          )}
+        </button>
+      </div>
+      <div className="row">
+        <span className="cut grow">{a.filename}</span>
+        {a.isFavorite && <Heart20Filled />}
+        {!!a.rating && <Stars n={a.rating} />}
+        {!!a.colorLabel && <Dot n={a.colorLabel} />}
+        <B label={t('survey.remove')} icon={<Dismiss20Regular />}
+          onClick={() => command({ type: 'lightbox', action: 'remove', id })} />
+      </div>
+    </div>
+  )
+}
+
+function SinglePhoto() {
   const a = useUI(current),
     box = useUI((s) => s.state.lightbox)!,
     settings = useUI((s) => s.state.lightboxSettings),
@@ -359,9 +412,10 @@ function Details({ a }: { a: FilmAsset }) {
 
 const canvases = new Map<string, HTMLCanvasElement>()
 function Page({
-  token, active, visible, fade, frame, ready, aspect,
+  token, active, visible, fade, frame, ready, aspect, slot,
 }: {
   token: string
+  slot?: number
   active: boolean
   visible: boolean
   fade: boolean
@@ -399,7 +453,7 @@ function Page({
       done.current()
     }
     const cancel = client.preview(
-      { ...input, purpose: 'lightbox', maxDimension: quality[q] },
+      { ...input, purpose: slot == null ? 'lightbox' : 'survey' + slot, maxDimension: slot == null ? quality[q] : 1600 },
       (header, buffer) => {
         sharp = true
         draw(header, buffer)
@@ -416,7 +470,7 @@ function Page({
     const draft = setTimeout(() => {
       if (sharp || originalOf(token) || canvas.current!.width > 320) return
       cancelDraft = client.preview(
-        { ...input, purpose: 'lightboxDraft', draft: true, maxDimension: 320 },
+        { ...input, purpose: slot == null ? 'lightboxDraft' : 'surveyDraft' + slot, draft: true, maxDimension: 320 },
         (header, buffer) => sharp || draw(header, buffer),
         () => {},
       )
@@ -428,7 +482,7 @@ function Page({
       cancel()
       cancelDraft?.()
     }
-  }, [active, token, revision, q])
+  }, [active, token, revision, q, slot])
   useEffect(() => {
     warn.current = clipping
     paint()

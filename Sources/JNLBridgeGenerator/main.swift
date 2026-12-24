@@ -28,7 +28,7 @@ private func generate() throws {
         return spec
     }
     let shortcuts: [[String: Any]] = (ShortcutSpec.menu + ShortcutSpec.workspace).map {
-        ["id": $0.command.id, "key": $0.key, "modifiers": $0.modifiers.rawValue, "scope": String(describing: $0.scope)]
+        ["id": $0.command.id, "slot": $0.slot ?? "", "key": $0.key, "modifiers": $0.modifiers.rawValue, "scope": String(describing: $0.scope)]
     }
     func row(_ item: StudioMenu.Item) -> [String: Any] {
         switch item {
@@ -90,6 +90,7 @@ private func generate() throws {
         "lightboxIntervals": LightboxSettings.intervals.map { Int($0) }, "loupeScales": LightboxSettings.loupeScales,
         "lightboxSettings": try JSONSerialization.jsonObject(with: JSONEncoder().encode(LightboxSettings())),
         "recordFields": FrameRecordField.allCases.map(\.rawValue),
+        "searchFields": LibrarySearch.fields.mapValues(\.rawValue),
         "albumFields": SmartAlbumField.allCases.map { field in
             ["id": field.rawValue, "comparisons": field.comparisons.map(\.rawValue), "choices": field.choices, "isText": field.isText]
                 as [String: Any]

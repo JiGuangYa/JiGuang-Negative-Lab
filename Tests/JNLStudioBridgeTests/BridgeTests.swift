@@ -151,7 +151,7 @@ struct BridgeTests {
         defer { session.cleanup() }
         try await session.send("state")
         let url = session.root.appendingPathComponent("broken.tif")
-        try Data([1]).write(to: url)
+        try Data([0]).write(to: url) // The working scan imported next has different content.
         try await session.send("command", ["type": "import", "paths": [url.path]])
         let id = try #require(session.bridge.store.selectedAssetID)
         await session.bridge.store.awaitPreview()
@@ -1206,5 +1206,44 @@ extension BridgeTests {
         let message = session.messages.first { $0["id"] as? String == rpc.uuidString }
         #expect((message?["error"] as? [String: Any])?["code"] as? String == "cancelled")
         #expect(session.frames.isEmpty)
+    }
+}
+
+extension BridgeTests {
+    @Test func scriptsRunStudioAndBridgeLinesWithoutOpeningTheDefaultLibrary() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let library = root.appendingPathComponent("library.json")
+        try Data("[]".utf8).write(to: library)
+        let alias = root.appendingPathComponent("link.json")
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: library)
+        #expect(!StudioScript.allowed(library, defaults: [library]))
+        #expect(!StudioScript.allowed(alias, defaults: [library]))
+        let session = try await StudioScript(library: library) {
+            PortableEngine(decoder: GradientDecoder(), encoder: PortableTIFF())
+        }
+        let file = root.appendingPathComponent("test.png")
+        try Data([1]).write(to: file)
+        func run(_ command: [String: Any]) async throws -> [String: Any] {
+            let text = String(decoding: try JSONSerialization.data(withJSONObject: command), as: UTF8.self)
+            let response = await session.run(text)
+            return try #require(JSONSerialization.jsonObject(with: response) as? [String: Any])
+        }
+        let imported = try await run(["command": "importPhotos", "choose": [file.path]])
+        #expect(imported["ok"] as? Bool == true)
+        let skipped = try await run(["type": "import", "paths": [file.path]])
+        #expect(skipped["ok"] as? Bool == true)
+        let unknown = try await run(["command": "invalid"])
+        #expect(unknown["ok"] as? Bool == false)
+        let rated = try await run(["command": "rate.4"])
+        #expect(rated["ok"] as? Bool == true)
+        _ = try await run(["type": "browse", "values": ["searchText": "rating:>3"]])
+        let state = try await run(["method": "studio.state"])
+        let result = try #require(state["result"] as? [String: Any])
+        #expect((result["filteredAssets"] as? [String])?.count == 1)
+        #expect(session.close())
+        let rolls = try JSONDecoder().decode([FilmRoll].self, from: Data(contentsOf: library))
+        #expect(rolls.count == 1 && rolls[0].assets[0].rating == 4)
     }
 }

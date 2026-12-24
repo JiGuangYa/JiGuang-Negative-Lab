@@ -2005,6 +2005,9 @@
         "action": {
           "$ref": "#/$defs/LightboxAction"
         },
+        "id": {
+          "type": "string"
+        },
         "settings": {
           "$ref": "#/$defs/LightboxSettings"
         }
@@ -2024,7 +2027,10 @@
         "play",
         "pause",
         "compare",
-        "settings"
+        "settings",
+        "survey",
+        "focus",
+        "remove"
       ]
     },
     "LightboxSettings": {
@@ -2541,6 +2547,58 @@
       },
       "required": [
         "id"
+      ]
+    },
+    "RenameFilesCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/RenameFilesAction"
+        },
+        "template": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "RenameFilesAction": {
+      "enum": [
+        "open",
+        "preview",
+        "apply",
+        "close"
+      ]
+    },
+    "ShortcutCommand": {
+      "type": "object",
+      "properties": {
+        "slot": {
+          "type": "string"
+        },
+        "binding": {
+          "$ref": "#/$defs/ShortcutBinding"
+        },
+        "resetAll": {
+          "type": "boolean"
+        }
+      },
+      "required": []
+    },
+    "ShortcutBinding": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "modifiers": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "key",
+        "modifiers"
       ]
     },
     "StudioCommand": {
@@ -3582,6 +3640,9 @@
             "action": {
               "$ref": "#/$defs/LightboxAction"
             },
+            "id": {
+              "type": "string"
+            },
             "settings": {
               "$ref": "#/$defs/LightboxSettings"
             }
@@ -3832,6 +3893,77 @@
           "required": [
             "type",
             "id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "renameFiles"
+            },
+            "action": {
+              "$ref": "#/$defs/RenameFilesAction"
+            },
+            "template": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "shortcut"
+            },
+            "slot": {
+              "type": "string"
+            },
+            "binding": {
+              "$ref": "#/$defs/ShortcutBinding"
+            },
+            "resetAll": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "whatsNew"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "closeNotes"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "revealLog"
+            }
+          },
+          "required": [
+            "type"
           ]
         }
       ]
@@ -4103,6 +4235,18 @@
         "searchText": {
           "type": "string"
         },
+        "shortcutOverrides": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ShortcutBinding"
+          }
+        },
+        "shortcutIssue": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
         "selectedAlbumID": {
           "type": "string"
         },
@@ -4117,6 +4261,12 @@
         },
         "yearbook": {
           "$ref": "#/$defs/Yearbook"
+        },
+        "renameDraft": {
+          "$ref": "#/$defs/RenameDraft"
+        },
+        "releaseNotes": {
+          "$ref": "#/$defs/ReleaseNotes"
         },
         "libraryFilter": {
           "$ref": "#/$defs/LibraryFilter"
@@ -4307,6 +4457,7 @@
         "selectedAssetIDs",
         "selectedSection",
         "searchText",
+        "shortcutOverrides",
         "smartAlbums",
         "libraryFilter",
         "sortOrder",
@@ -5355,6 +5506,30 @@
         "orientedPixelHeight"
       ]
     },
+    "StudioPhrase": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "arguments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "argumentKeys": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "key",
+        "arguments"
+      ]
+    },
     "AlbumDraftState": {
       "type": "object",
       "properties": {
@@ -5490,6 +5665,73 @@
         "kind",
         "bars",
         "unknown"
+      ]
+    },
+    "RenameDraft": {
+      "type": "object",
+      "properties": {
+        "template": {
+          "type": "string"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RenameRow"
+          }
+        },
+        "offline": {
+          "type": "integer"
+        },
+        "conflict": {
+          "type": "boolean"
+        },
+        "canApply": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "template",
+        "rows",
+        "offline",
+        "conflict",
+        "canApply"
+      ]
+    },
+    "RenameRow": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "before": {
+          "type": "string"
+        },
+        "after": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "before",
+        "after"
+      ]
+    },
+    "ReleaseNotes": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "version",
+        "lines"
       ]
     },
     "Preferences": {
@@ -6048,30 +6290,6 @@
         "value"
       ]
     },
-    "StudioPhrase": {
-      "type": "object",
-      "properties": {
-        "key": {
-          "type": "string"
-        },
-        "arguments": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "argumentKeys": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "key",
-        "arguments"
-      ]
-    },
     "ConsistencyState": {
       "type": "object",
       "properties": {
@@ -6547,6 +6765,12 @@
     "LightboxState": {
       "type": "object",
       "properties": {
+        "survey": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "isPlaying": {
           "type": "boolean"
         },

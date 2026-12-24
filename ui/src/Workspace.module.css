@@ -296,3 +296,20 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+.fields {
+  position: absolute;
+  top: calc(100% + 4px);
+  z-index: 20;
+  width: 100%;
+  padding: 4px;
+  display: grid;
+  border-radius: 8px;
+  app-region: no-drag;
+}
+.fields button {
+  justify-content: start;
+}
+.fields button[aria-selected='true'] {
+  background: var(--raised-hover);
+}

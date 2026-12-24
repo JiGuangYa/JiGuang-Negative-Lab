@@ -13,7 +13,7 @@ import type {
   FrameRecord,
   UpdatePhase,
 } from '../bridge/generated/studio'
-import { archiveLimits, contactGrid, snapshotLimits, defaults, frame, full, ranges, ratios, stocks } from '../bridge/generated/spec'
+import { shortcutSpecs, archiveLimits, contactGrid, snapshotLimits, defaults, frame, full, ranges, ratios, stocks } from '../bridge/generated/spec'
 import { link, read, values, type Recipe } from './recipe'
 import {
   makeLibrary,
@@ -127,6 +127,8 @@ const one = (s: StudioState, selected: Set<string>) => {
 export function mock(q: URLSearchParams): Transport {
   let state: StudioState = { ...browse(makeLibrary(q)), record: recordState(undefined) },
     receive: Receive
+  const release = { version: '0.29.0', lines: [t('windows.inspector.frame.fit'), t('windows.canvas.guide')] }
+  if (q.has('updated')) state.releaseNotes = release
   const rendering = new Set<string>()
   let contactPhotos: string[] = []
   // The order of the lightbox and what was selected before it opened.
@@ -197,8 +199,8 @@ export function mock(q: URLSearchParams): Transport {
         ids = lightboxPhotos(state),
         roll = state.rolls.find((r) => r.assets.some((x) => x.id === selected)),
         before = previous.lightbox
-      state.lightbox = !selected || !ids.includes(selected) ? undefined : {
-        ...state.lightbox, position: ids.indexOf(selected) + 1, count: ids.length,
+      state.lightbox = !selected || !ids.includes(selected) || (state.lightbox.survey && ids.length < 2) ? undefined : {
+        ...state.lightbox, survey: state.lightbox.survey ? ids : undefined, position: ids.indexOf(selected) + 1, count: ids.length,
         showsOriginal: state.lightbox.showsOriginal && previous.selectedAssetID === selected,
         details: [roll?.name, [roll?.filmStock, roll?.ratedISO].filter(Boolean).join(' @ '), roll?.filmCamera, roll?.filmLens]
           .filter((x): x is string => !!x),
@@ -344,7 +346,8 @@ export function mock(q: URLSearchParams): Transport {
     const { negativeConversionMethod, densityCalibration, skinProtection } = d
     return { ...paste(d, preset), negativeConversionMethod, densityCalibration, skinProtection }
   }
-  function run(c: StudioCommand) {
+  let duplicateReply: ((include: boolean) => void) | undefined
+  function run(c: StudioCommand, checked = false) {
     const s = { ...state }
     const selected = new Set(s.selectedAssetIDs),
       focus = s.selectedAssetID
@@ -649,6 +652,64 @@ export function mock(q: URLSearchParams): Transport {
         refresh = true
         break
       }
+      case 'shortcut': {
+        const overrides = { ...s.shortcutOverrides }
+        const spec = shortcutSpecs.find((v) => v.slot === c.slot)
+        const binding = c.binding
+        const reject = (key: string, ...args: string[]) => patch({ shortcutIssue: [{ key, arguments: args }] })
+        if (c.resetAll) return patch({ shortcutOverrides: {}, shortcutIssue: undefined })
+        if (!spec || !c.slot) return
+        if (!binding || (binding.key === spec.key && binding.modifiers === spec.modifiers)) delete overrides[c.slot]
+        else {
+          const { key, modifiers } = binding
+          const windows = (n: number) => (n & 3) | (n & 12 ? 4 : 0)
+          const conflict = shortcutSpecs.find((v) => v !== spec && [v, overrides[v.slot]].some((b) =>
+            b?.key === key && windows(b.modifiers) === modifiers))
+          if (key === 'y' && modifiers === 1) return reject('shortcut.taken', t('command.redo'))
+          if (conflict) return reject('shortcut.taken', t('command.' + conflict.id.split('.')[0]))
+          if (!/^[a-z0-9]$/.test(key) || (spec.scope === 'menu' ? ![1, 3, 5, 7].includes(modifiers) : modifiers !== 0)
+            || (modifiers === 1 && 'qwhmxcvzy'.includes(key)) || (modifiers === 3 && 'qz'.includes(key))
+            || (modifiers === 5 && 'dhmfq'.includes(key)) || ((modifiers & 2) && /[0-9]/.test(key))) return reject('shortcut.reserved')
+          overrides[c.slot] = binding
+        }
+        return patch({ shortcutOverrides: overrides, shortcutIssue: undefined })
+      }
+      case 'renameFiles': {
+        if (c.action === 'close') return patch({ renameDraft: undefined })
+        const template = c.template ?? '{roll}-{seq}'
+        const rows = []
+        const seen = new Set<string>(), targets = new Set<string>()
+        const originals = new Set(s.rolls.flatMap((r) => r.assets.map((a) => a.url.toLowerCase())))
+        let offline = 0, conflict = false
+        for (const id of s.filteredAssets) {
+          if (!selected.has(id)) continue
+          const r = s.rolls.find((r) => r.assets.some((a) => a.id === id))!
+          const item = r.assets.find((a) => a.id === id)!
+          if (seen.has(item.url)) continue
+          seen.add(item.url)
+          if (s.missingOriginals.includes(id)) { offline++; continue }
+          const before = item.url.split(/[\\/]/).pop()!
+          const after: string = filename({ ...item, filename: before }, r, rows.length + 1,
+            { ...s.exportRecipe, filenameTemplate: template, filenameSuffix: '' }).replace(/\.[^.]+$/, before.slice(before.lastIndexOf('.')))
+          rows.push({ id, before, after })
+          const path = (item.url.slice(0, -before.length) + after).toLowerCase()
+          if (targets.has(path) || (before !== after && originals.has(path))) conflict = true
+          targets.add(path)
+        }
+        const canApply = !!template.trim() && !conflict && rows.some((r) => r.before !== r.after)
+        if (c.action !== 'apply') return patch({ renameDraft: { template, offline, rows, conflict, canApply } })
+        if (!canApply || template !== s.renameDraft?.template) return
+        const files = new Map(rows.map((row) => [s.rolls.flatMap((r) => r.assets).find((a) => a.id === row.id)!.url, row]))
+        s.rolls = s.rolls.map((r) => ({ ...r, assets: r.assets.map((a) => {
+          const row = files.get(a.url)
+          if (!row) return a
+          return { ...a, url: a.url.slice(0, -row.before.length) + row.after,
+            filename: row.after.replace(/\.[^.]+$/, '') + a.filename.slice(row.before.lastIndexOf('.')) }
+        }) }))
+        s.renameDraft = undefined
+        refresh = true
+        break
+      }
       case 'yearbook': {
         if (c.action === 'close') return patch({ yearbook: undefined })
         if (c.action === 'open') return patch({ yearbook: yearbook(s, c.year) })
@@ -730,10 +791,18 @@ export function mock(q: URLSearchParams): Transport {
           const id = focus && tour.includes(focus) ? focus : tour[0]
           if (id) patch({
             selectedAssetID: id, selectedAssetIDs: [id],
-            lightbox: { isPlaying: isPlaying && tour.length > 1, showsOriginal: false, position: 1, count: tour.length, details: [] },
+            lightbox: { survey: c.action === 'survey' ? tour : undefined, isPlaying: isPlaying && tour.length > 1, showsOriginal: false, position: 1, count: tour.length, details: [] },
           })
         }
         switch (c.action) {
+          case 'survey': return start(false)
+          case 'focus': return show(c.id)
+          case 'remove': {
+            const index = ids.indexOf(c.id!)
+            tour = ids.filter((id) => id !== c.id)
+            chosen = tour
+            return show(focus === c.id ? tour[index] ?? tour.at(-1) : focus)
+          }
           case 'open': return s.lightbox ? undefined : start(false)
           case 'close':
             clearTimeout(slide)
@@ -969,6 +1038,23 @@ export function mock(q: URLSearchParams): Transport {
       }
       case 'import': {
         if (!c.paths.length) return
+        if (!checked) {
+          const known = new Set(s.rolls.flatMap((r) => r.assets.map((a) => a.url)))
+          const fresh = c.paths.filter((path) => !known.has(path))
+          const count = c.paths.length - fresh.length
+          if (count) {
+            duplicateReply = (include) => {
+              const paths = include ? c.paths : fresh
+              run({ ...c, paths }, true)
+              notice(t('studio.import', paths.length) + t(include ? 'studio.includingDuplicates' : 'studio.skippedDuplicates', count))
+            }
+            receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
+              id: id(), title: [{ key: 'studio.duplicates', arguments: [String(count)] }], message: [],
+              accept: [{ key: 'studio.importAnyway', arguments: [] }], cancel: [{ key: 'studio.skipDuplicates', arguments: [] }], warning: false,
+            } })
+            return
+          }
+        }
         const r = makeRoll(t('imported', s.rolls.length + 1), 0, c.paths.length, c.paths)
         s.rolls = c.rollID
           ? s.rolls.map((item) =>
@@ -1678,6 +1764,9 @@ export function mock(q: URLSearchParams): Transport {
       case 'restartUpdate':
         patch({ version: state.availableVersion, update: 'idle' })
         return notice(t('mockRestart'))
+      case 'whatsNew': return patch({ releaseNotes: release })
+      case 'closeNotes': return patch({ releaseNotes: undefined })
+      case 'revealLog': return notice(t('mockPath', 'library.json.log'))
       case 'checkUpdates':
         patch({ update: 'checking' })
         updateProgress('checking')
@@ -1875,7 +1964,10 @@ export function mock(q: URLSearchParams): Transport {
             break
           case 'host.setTheme':
             break
-          case 'studio.respond': break
+          case 'studio.respond':
+            duplicateReply?.((params as { text?: string }).text !== undefined)
+            duplicateReply = undefined
+            break
           case 'studio.close': result = true; break
           case 'studio.state':
             result = state

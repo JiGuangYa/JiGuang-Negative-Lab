@@ -163,6 +163,23 @@ extension StudioBridge {
             case .reveal: if let folder = s.tether?.folder { s.platform.reveal(folder) }
             case .close: s.endTetherSetup()
             }
+        case .shortcut:
+            let c = try read(ShortcutCommand.self)
+            if c.resetAll == true { s.resetShortcuts() }
+            else if let slot = c.slot { s.setShortcut(slot, binding: c.binding) }
+            else { throw StudioError.invalid }
+        case .renameFiles:
+            let c = try read(RenameFilesCommand.self)
+            switch c.action {
+            case .open: try run(.renameFiles)
+            case .preview:
+                guard s.renameDraft != nil, let template = c.template else { throw StudioError.invalid }
+                s.updateRename(template)
+            case .apply:
+                guard let draft = s.renameDraft, c.template == draft.template else { throw StudioError.invalid }
+                s.applyRename()
+            case .close: s.closeRename()
+            }
         case .yearbook:
             let c = try read(YearbookCommand.self)
             switch c.action {
@@ -195,6 +212,9 @@ extension StudioBridge {
             let c = try read(LightboxCommand.self)
             switch c.action {
             case .open: if s.lightbox == nil { try run(.lightbox) }
+            case .survey: try run(.survey)
+            case .focus: if let id = c.id { s.selectSurveyPhoto(id) }
+            case .remove: if let id = c.id { s.removeSurveyPhoto(id) }
             case .close: s.closeLightbox()
             case .previous: try run(.previous)
             case .next: try run(.next)
@@ -272,6 +292,9 @@ extension StudioBridge {
         case .flip: try run(.flip)
         case .virtualCopy: try run(.virtualCopy)
         case .dismissWarning: s.backupStatus.warning = nil
+        case .whatsNew: try run(.whatsNew)
+        case .closeNotes: s.releaseNotes = nil
+        case .revealLog: try run(.revealLog)
         case .checkUpdates:
             guard let updater, updater.canCheck else { throw StudioError.unavailable }
             update = .checking

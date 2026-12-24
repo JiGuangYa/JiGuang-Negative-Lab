@@ -53,7 +53,7 @@ private enum WindowsFile {
     }
 }
 
-private struct FileIdentity: Equatable {
+private struct FileIdentity: Codable, Equatable {
     let volume: DWORD
     let index: UInt64
 
@@ -648,5 +648,51 @@ struct ExportFile {
         guard let id = UUID(uuidString: String(tail.prefix(36))),
               tail.dropFirst(36).first == "-", !tail.dropFirst(37).isEmpty else { return nil }
         return (id, String(tail.dropFirst(37)))
+    }
+}
+
+/// Rename a regular file within its folder. A late collision must never
+/// replace somebody else's original, even on the rollback path.
+struct OriginalIdentity: Codable, Equatable {
+    #if os(Windows)
+    private let file: FileIdentity
+    #else
+    private let device: dev_t
+    private let inode: ino_t
+    #endif
+
+    init(_ url: URL) throws {
+        #if os(Windows)
+        file = try FileIdentity(path: url.path, directory: false)
+        guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+            throw CocoaError(.fileReadNoPermission)
+        }
+        #else
+        var info = stat()
+        guard lstat(url.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else {
+            throw CocoaError(.fileReadNoPermission)
+        }
+        device = info.st_dev
+        inode = info.st_ino
+        #endif
+    }
+
+    func move(_ from: URL, to: URL) throws {
+        guard from.deletingLastPathComponent().path == to.deletingLastPathComponent().path,
+              try Self(from) == self else { throw CocoaError(.fileReadNoPermission) }
+        #if os(Windows)
+        let code = WindowsFile.withPath(from.path) { source in
+            WindowsFile.withPath(to.path) { target in
+                MoveFileExW(source, target, 0) ? DWORD(0) : GetLastError()
+            }
+        }
+        if code != 0 { throw WindowsFile.error(code) }
+        #elseif canImport(Darwin)
+        guard renamex_np(from.path, to.path, UInt32(RENAME_EXCL)) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        #else
+        try FileManager.default.moveItem(at: from, to: to)
+        #endif
     }
 }
