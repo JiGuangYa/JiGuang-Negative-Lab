@@ -1328,7 +1328,8 @@ struct InspectorView: View {
                             .foregroundStyle(AppTheme.tertiaryLabel)
                     }
                     Spacer()
-                    Text("\(Int((analysis.effectiveAperture.width * 100).rounded())) × \(Int((analysis.effectiveAperture.height * 100).rounded()))%")
+                    let insets = store.shownApertureInsets ?? FilmApertureInsets(aperture: analysis.effectiveAperture)
+                    Text("\(Int(((1 - insets.left - insets.right) * 100).rounded())) × \(Int(((1 - insets.top - insets.bottom) * 100).rounded()))%")
                         .font(.system(size: 11, weight: .medium, design: .monospaced))
                         .foregroundStyle(AppTheme.secondaryLabel)
                 }
@@ -1405,7 +1406,7 @@ struct InspectorView: View {
 
     @ViewBuilder
     private func manualApertureControls(_ analysis: FilmAnalysis) -> some View {
-        let insets = FilmApertureInsets(aperture: analysis.effectiveAperture)
+        let insets = store.shownApertureInsets ?? FilmApertureInsets(aperture: analysis.effectiveAperture)
         VStack(alignment: .leading, spacing: 5) {
             Text("可直接拖动大图上的四条边；滑杆用于精确调整。")
                 .font(.system(size: 11))

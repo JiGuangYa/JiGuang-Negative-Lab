@@ -225,7 +225,7 @@ package extension LibraryStore {
         var tone: LocalToneAdjustment { selectedLocalAdjustment?.tone ?? LocalToneAdjustment() }
         var linear: Bool { tone.resolvedExposureModel == .linearV1 }
         var insets: FilmApertureInsets {
-            supplied ?? FilmApertureInsets(aperture: filmAnalysis?.effectiveAperture ?? NormalizedRect(x: 0, y: 0, width: 1, height: 1))
+            supplied ?? shownApertureInsets ?? FilmApertureInsets(left: 0, top: 0, right: 0, bottom: 0)
         }
         switch id {
         case .chartStrength:

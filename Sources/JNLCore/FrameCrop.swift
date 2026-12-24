@@ -93,6 +93,20 @@ public enum CropHandle: String, CaseIterable, Hashable, Sendable {
         }
     }
 
+    /// The sides it moves.
+    public var edges: [FilmApertureEdge] {
+        switch self {
+        case .topLeft: [.top, .left]
+        case .top: [.top]
+        case .topRight: [.top, .right]
+        case .right: [.right]
+        case .bottomRight: [.bottom, .right]
+        case .bottom: [.bottom]
+        case .bottomLeft: [.bottom, .left]
+        case .left: [.left]
+        }
+    }
+
     /// Handle position on a unit rectangle (top-left origin).
     public var unitPosition: NormalizedPoint {
         switch self {

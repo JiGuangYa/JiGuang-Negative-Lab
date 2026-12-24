@@ -33,7 +33,7 @@ import { B, clamp, Rating, Menu, Dot, Colors, below, type Position } from './des
 import { upload } from './bridge/client'
 import type { CropGrip, FilmAsset, NormalizedPoint as Point, NormalizedRect as Rect } from './bridge/generated/studio'
 import { quality, frame, full, spotLimit, strokeLimit } from './bridge/generated/spec'
-import { at, Handles, resized, within, inset, type Edge, type Handle } from './Geometry'
+import { at, edgesOf, Handles, resized, within, inset, type Handle } from './Geometry'
 import { spot } from './bridge/helpers'
 import { useSize } from './Library'
 import { analyzeHistogram, Ratio, samplePreview } from './Inspector'
@@ -151,6 +151,9 @@ const fit: View = { z: 1, x: 0, y: 0 }
 // Browsing keeps the zoom and the place, so sharpness can be compared from
 // frame to frame.
 let kept = fit
+// Edges and corners must not lie under the floating bars, where no hand
+// reaches them; other tools let the bars float over the photo.
+const hasEdges = (mode: string) => ['aperture', 'crop', 'colorChecker'].includes(mode)
 // Dust is hunted and grey is picked zoomed in.
 const keepsZoom = (mode: string) => ['none', 'healSpots', 'neutralWhiteBalance'].includes(mode)
 const initialCorners = [
@@ -164,6 +167,8 @@ const initialCorners = [
 const flipY = (rect: Rect) => ({ ...rect, y: 1 - rect.y - rect.height })
 function Photo({ a }: { a: FilmAsset }) {
   const [ref, size] = useSize<HTMLDivElement>(),
+    [head, headSize] = useSize<HTMLDivElement>(),
+    [bar, barSize] = useSize<HTMLDivElement>(),
     canvas = useRef<HTMLCanvasElement>(null),
     detail = useRef<HTMLCanvasElement>(null),
     warning = useRef<HTMLCanvasElement>(null),
@@ -222,9 +227,10 @@ function Photo({ a }: { a: FilmAsset }) {
             : crop
   const w = width * viewport.width,
     h = height * viewport.height
+  const margin = hasEdges(mode) ? Math.max(56, barSize.height + 28, headSize.height + 26) : 56
   const scale = Math.max(
     0.001,
-    Math.min((size.width - 32) / (odd ? h : w), (size.height - 112) / (odd ? w : h)),
+    Math.min((size.width - 32) / (odd ? h : w), (size.height - 2 * margin) / (odd ? w : h)),
   )
   const actual = 1 / (scale * devicePixelRatio),
     max = Math.max(6, actual)
@@ -660,7 +666,7 @@ function Photo({ a }: { a: FilmAsset }) {
           <progress aria-label={t('preview.loading')} />
         </div>
       )}
-      <div className={s.top}>
+      <div ref={head} className={s.top} data-edges={hasEdges(mode) || undefined}>
         <span className="floating" data-feature="preview.status">
           {loading ? (
             <span data-feature="preview.loading">{t('preview.loading')}</span>
@@ -726,9 +732,9 @@ function Photo({ a }: { a: FilmAsset }) {
           </div>
         )}
       </div>
-      <div className={s.hud}>
+      <div ref={bar} className={s.hud} data-edges={hasEdges(mode) || undefined}>
         <Notice />
-        <div className="floating">
+        <div className={'floating ' + s.browse}>
           <Action data-feature="preview.hud.previous" icon={<ChevronLeft20Regular />} />
           <Action data-feature="preview.hud.next" icon={<ChevronRight20Regular />} />
         </div>
@@ -852,7 +858,10 @@ function Overlay({
     } else if (mode === 'aperture') {
       const start = point(e),
         group = crypto.randomUUID()
-      capture(e, (v) => void command({ type: 'aperture', rect: resized(ap, key as Edge, v, start, 0.06), group }))
+      capture(e, (v) => {
+        const rect = edgesOf(key as Exclude<Handle, 'move'>).reduce((r, edge) => resized(r, edge, v, start, 0.06), ap)
+        void command({ type: 'aperture', rect, group })
+      })
     }
   }
   function start(e: PointerEvent) {
@@ -974,10 +983,11 @@ function Overlay({
           color="#68dcfd"
           pointerEvents={mode === 'aperture' ? 'auto' : 'none'}
         >
-          <Handles rect={ap} start={handle} size={size} />
+          <Handles rect={ap} start={handle} size={size} turned={!!((d.rotationQuarterTurns ?? 0) % 2)} mirrored={d.isHorizontallyFlipped} />
         </g>
       )}
-      {!rendered && !compare && (
+      {/* Samples are often taken on the film edge, right where the handles are. */}
+      {!rendered && !compare && mode !== 'aperture' && (
         <g data-feature="canvas.sample" style={{ pointerEvents: 'none' }}>
           {refs.map(
             (p, i) =>

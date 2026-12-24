@@ -2274,7 +2274,9 @@
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
     "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/habits.spec.ts",
+      "Tests/JNLStudioTests/LibraryStoreTests.swift"
     ]
   },
   {
@@ -2285,7 +2287,9 @@
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
     "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/habits.spec.ts",
+      "Tests/JNLStudioTests/LibraryStoreTests.swift"
     ]
   },
   {
@@ -2296,7 +2300,9 @@
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
     "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/habits.spec.ts",
+      "Tests/JNLStudioTests/LibraryStoreTests.swift"
     ]
   },
   {
@@ -2307,7 +2313,9 @@
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
     "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/habits.spec.ts",
+      "Tests/JNLStudioTests/LibraryStoreTests.swift"
     ]
   },
   {
@@ -2494,7 +2502,9 @@
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
     "windows": "ui/src/Preview.tsx#Overlay",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/habits.spec.ts",
+      "Tests/JNLStudioTests/LibraryStoreTests.swift"
     ]
   },
   {

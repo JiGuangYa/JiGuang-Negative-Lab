@@ -41,6 +41,7 @@ import { execute, can, cropTo, keyTitle, mark, pick, rollAction } from './comman
 import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge, Menu, below, type Position } from './design/Controls'
 import { compare, comparing, reference, versions, versionTitle } from './comparison'
 import { Thumbnail } from './Library'
+import { sourceEdge, type Edge } from './Geometry'
 import { defaults, ranges, frame, ratios, stocks, brushDefault, filters, tonings } from './bridge/generated/spec'
 import type {
   FilmAsset,
@@ -1016,7 +1017,9 @@ function Frame({ a }: Photo) {
     ap = analysis?.manualAperture ?? analysis?.aperture ?? frame,
     tool = useUI((s) => s.tool),
     overlay = useUI((s) => s.overlay)
-  function inset(edge: 'left' | 'top' | 'right' | 'bottom') {
+  /** Named after the sides one sees, also on a turned or mirrored photo. */
+  function inset(shown: Edge) {
+    const edge = sourceEdge(shown, d.rotationQuarterTurns, d.isHorizontallyFlipped)
     const { x, y, width: w, height: h } = ap,
       values = { left: x, right: 1 - x - w, top: 1 - y - h, bottom: y }
     return {
