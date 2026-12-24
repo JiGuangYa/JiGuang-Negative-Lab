@@ -179,7 +179,8 @@ struct KeyboardShortcutsView: View {
                 }
                 .disabled(store.shortcutOverrides.isEmpty)
             }
-            if let issue = store.shortcutIssue { Text(issue.text).foregroundStyle(.orange) }
+            .padding([.top, .horizontal], 16)
+            if let issue = store.shortcutIssue { Text(issue.text).foregroundStyle(.orange).padding(.horizontal, 16) }
             List {
                 section(L10n.catalogueTitle("shortcut.menu", fallback: "菜单"), ShortcutSpec.menu)
                 section(L10n.catalogueTitle("shortcut.workspace", fallback: "浏览"), ShortcutSpec.workspace.filter { $0.scope == .workspace })

@@ -36,8 +36,10 @@ struct RenameFilesView: View {
                         .foregroundStyle(.red)
                 }
                 HStack {
-                    Text(L10n.catalogueTitle("windows.rename.offline", fallback: "跳过离线原片 %@ 个")
-                        .replacingOccurrences(of: "%@", with: String(draft.offline))).foregroundStyle(.secondary)
+                    if draft.offline > 0 {
+                        Text(L10n.catalogueTitle("windows.rename.offline", fallback: "跳过离线原片 %@ 个")
+                            .replacingOccurrences(of: "%@", with: String(draft.offline))).foregroundStyle(.secondary)
+                    }
                     Spacer()
                     Button("取消") { store.closeRename() }.keyboardShortcut(.cancelAction)
                     Button(L10n.catalogueTitle("windows.photo.rename", fallback: "重命名文件")) { store.applyRename() }

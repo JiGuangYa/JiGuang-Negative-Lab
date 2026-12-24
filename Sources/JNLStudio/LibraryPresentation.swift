@@ -80,7 +80,12 @@ package extension LibraryStore {
         case .densityFilmBase: return "点选 Dmin · 透明橙色片基"
         case .densityMaximum: return "点选 Dmax · 充分曝光的最深区域"
         case .neutralWhiteBalance: return "点选中性灰或白色区域"
-        case .radialMask: return "拖动蒙版中心与右下控制点"
+        case .radialMask:
+            return switch selectedPart?.kind {
+            case .luminance, .color: L10n.catalogueTitle("windows.mask.pick", fallback: "点按照片取样")
+            case .linear: L10n.catalogueTitle("windows.canvas.gradient", fallback: "拖动渐变")
+            default: "拖动蒙版中心与右下控制点"
+            }
         case .straightenLine: return "沿地平线或垂直边缘拖一条线"
         case .colorChecker: return "四个角对准色卡 1·6·24·19 号色块"
         case .healSpots: return "点按灰尘 · 拖动涂抹划痕"

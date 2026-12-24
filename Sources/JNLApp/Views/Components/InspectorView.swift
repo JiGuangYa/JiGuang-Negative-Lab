@@ -1627,7 +1627,7 @@ struct InspectorView: View {
             HStack {
                 SectionEye(section: .whiteBalance, heading: Text("白平衡"), size: 12.5)
             }
-            .padding(.top, 3)
+            .padding(.top, 10)
 
             if !store.foldedSections.contains(.whiteBalance), let adjustments = store.selectedAsset?.adjustments {
                 AdjustmentSlider(
@@ -2714,6 +2714,38 @@ private struct ApertureInsetSlider: View {
     }
 }
 
+/// The look of AdjustmentSlider for values that have no control spec.
+private struct PlainSlider: View {
+    let title: String
+    let value: Double
+    let range: ClosedRange<Double>
+    let display: String
+    let initial: Double
+    let change: (Double) -> Void
+    var finished: () -> Void = {}
+
+    var body: some View {
+        VStack(spacing: 1) {
+            HStack {
+                Text(title)
+                    .foregroundStyle(value == initial ? AppTheme.secondaryLabel : AppTheme.label)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { change(initial); finished() }
+                    .help("双击“\(title)”恢复默认值")
+                Text(display).monospacedDigit()
+            }
+            .font(.system(size: 12))
+            Slider(value: Binding(get: { value }, set: { change(($0 * 100).rounded() / 100) }), in: range) { active in
+                if !active { finished() }
+            }
+            .controlSize(.small)
+            .accessibilityLabel(title)
+            .accessibilityValue(display)
+        }
+    }
+}
+
 private struct AdjustmentSlider<S: ShapeStyle>: View {
     let spec: AdjustmentControlSpec
     let value: Double
@@ -3008,29 +3040,19 @@ private struct MixerSection: View {
                     .accessibilityAddTraits(selected == i ? .isSelected : [])
                 }
             }
-            control(\.hue, "hue", bands)
-            control(\.saturation, "saturation", bands)
-            control(\.luminance, "luminance", bands)
+            control(\.hue, L10n.catalogueTitle("windows.mixer.hue", fallback: "色相"), bands)
+            control(\.saturation, L10n.catalogueTitle("windows.mixer.saturation", fallback: "饱和度"), bands)
+            control(\.luminance, L10n.catalogueTitle("windows.mixer.luminance", fallback: "明度"), bands)
         }
     }
 
-    private func control(_ key: WritableKeyPath<MixerBand, Double>, _ name: String, _ bands: [MixerBand]) -> some View {
-        let title = L10n.catalogueTitle("windows.mixer." + name, fallback: "")
-        let value = bands[selected][keyPath: key]
-        return HStack {
-            Text(title).frame(minWidth: 38, alignment: .leading)
-            Slider(value: Binding(get: { value }, set: { next in
-                var updated = store.selectedAsset?.adjustments.mixerBands ?? bands
-                updated[selected][keyPath: key] = next
-                store.withBridgeGesture(drag.uuidString) { store.setMixer(updated) }
-            }), in: MixerBand.limits, step: 0.01) { active in
-                if !active { drag = UUID() }
-            }
-            .accessibilityLabel(title)
-            Text(value, format: .number.precision(.fractionLength(2)))
-                .monospacedDigit().frame(width: 42, alignment: .trailing)
-        }
-        .font(.caption)
+    private func control(_ key: WritableKeyPath<MixerBand, Double>, _ title: String, _ bands: [MixerBand]) -> some View {
+        PlainSlider(title: title, value: bands[selected][keyPath: key], range: MixerBand.limits,
+                    display: AdjustmentControlSpec.Format.signedScaled.display(bands[selected][keyPath: key], shortSide: 0), initial: 0) { next in
+            var updated = store.selectedAsset?.adjustments.mixerBands ?? bands
+            updated[selected][keyPath: key] = next
+            store.withBridgeGesture(drag.uuidString) { store.setMixer(updated) }
+        } finished: { drag = UUID() }
     }
 }
 
@@ -3124,7 +3146,7 @@ private struct MaskControls: View {
                     get: { entry.inverted == true }, set: store.invertMask
                 ))
             }
-            maskSlider(L10n.catalogueTitle("windows.mask.amount", fallback: "蒙版强度"), entry.amount ?? 1, store.setMaskAmount)
+            maskSlider(L10n.catalogueTitle("windows.mask.amount", fallback: "蒙版强度"), entry.amount ?? 1, initial: 1, store.setMaskAmount)
             VStack(spacing: 3) {
                 ForEach(parts.indices, id: \.self) { i in
                     areaRow(parts[i], at: i, selected: i == index)
@@ -3144,7 +3166,7 @@ private struct MaskControls: View {
                         .frame(width: 14, height: 14)
                     Text(L10n.catalogueTitle("windows.mask.pick", fallback: "点按照片取样"))
                 }
-                maskSlider(L10n.catalogueTitle("windows.mask.range", fallback: "范围"), part.tolerance) { value in
+                maskSlider(L10n.catalogueTitle("windows.mask.range", fallback: "范围"), part.tolerance, initial: 0.25) { value in
                     store.editMaskPart { $0.tolerance = max(0.01, value) }
                 }
             }
@@ -3153,10 +3175,9 @@ private struct MaskControls: View {
         .controlSize(.small)
     }
 
-    private func maskSlider(_ title: String, _ value: Double, _ change: @escaping @MainActor @Sendable (Double) -> Void) -> some View {
-        HStack {
-            Slider(value: Binding(get: { value }, set: change), in: 0...1, step: 0.01) { Text(title) }
-            Text(value, format: .percent.precision(.fractionLength(0))).monospacedDigit()
-        }
+    private func maskSlider(_ title: String, _ value: Double, initial: Double,
+                            _ change: @escaping @MainActor @Sendable (Double) -> Void) -> some View {
+        PlainSlider(title: title, value: value, range: 0...1,
+                    display: value.formatted(.percent.precision(.fractionLength(0))), initial: initial, change: change)
     }
 }

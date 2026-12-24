@@ -659,7 +659,7 @@ function RenameFiles() {
         ))}
       </div>
       {draft.conflict && <p role="alert" className="danger">{t('rename.conflict')}</p>}
-      <small>{t('rename.offline', draft.offline)}</small>
+      <small>{draft.offline > 0 && t('rename.offline', draft.offline)}</small>
     </Sheet>
   )
 }
