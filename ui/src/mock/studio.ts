@@ -33,7 +33,7 @@ import {
 } from './library'
 import type { Transport, Receive } from '../bridge/client'
 import { simulatedLayout } from './strip'
-import { dragged } from './crop'
+import { dragged, perspectiveCrop } from './crop'
 import { drawnFrame, guideLines, pictureOf, place } from './geometry'
 import { around } from '../bridge/picture'
 import { clamp } from '../design/Controls'
@@ -843,6 +843,14 @@ export function mock(q: URLSearchParams): Transport {
           notice(t('studio.cancelledCrop'))
           break
         }
+        if (c.action === 'perspective' && c.corners) {
+          const m = s.metadata[a.id]
+          const result = perspectiveCrop(a, { width: m.pixelWidth, height: m.pixelHeight }, c.corners)
+          if (!result) throw Error(t('crop.unreachable'))
+          edit(() => result, current)
+          cropBaseline = undefined
+          break
+        }
         if (c.action === 'nudge') {
           const rect = before?.rect ?? full
           edit(() => ({ crop: {
@@ -896,6 +904,7 @@ export function mock(q: URLSearchParams): Transport {
       }
       case 'preferences': {
         // Studio keeps these in its settings.
+        if (c.values.photoScope) globalThis.sessionStorage?.setItem('jnl.mock.scope', JSON.stringify(c.values.photoScope))
         if (c.values.layout) globalThis.sessionStorage?.setItem(layoutKey, JSON.stringify(c.values.layout))
         const { cropGuide = s.cropGuide, ...values } = c.values
         return patch({ cropGuide, preferences: { ...s.preferences, ...values } })
@@ -1356,6 +1365,10 @@ export function mock(q: URLSearchParams): Transport {
             isPendingReview: !ir,
           }),
         )
+        if (!ir) {
+          const path = Array.from({ length: 16 }, (_, i) => ({ x: 0.33 + i * 0.02, y: 0.62 + 0.03 * Math.sin(i / 3) }))
+          points.push({ ...spot(path, 0.004, 'heal'), origin: 'automatic', isEnabled: false, isPendingReview: true })
+        }
         edit(
           (d) => ({ healSpots: [...(d.healSpots ?? []).filter((p) => p.origin === 'manual'), ...points] }),
           current,

@@ -48,7 +48,15 @@ struct FilmPreviewView: View {
                         .padding(.top, 6)
                         .allowsHitTesting(false)
                 }
-                Spacer()
+                if viewport.zoomScale > 1, !store.isComparing, let image = store.previewImage {
+                    GeometryReader { proxy in
+                        navigator(image, available: proxy.size)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                    .padding(.vertical, 10)
+                } else {
+                    Spacer()
+                }
                 if store.previewImage != nil, !store.isComparing {
                     previewControls
                 }
@@ -140,11 +148,20 @@ struct FilmPreviewView: View {
                                 .interpolation(.high)
                                 .frame(width: fittedSize.width, height: fittedSize.height)
 
+                            if store.showsDustView {
+                                DustOverlayImage(image: store.detailPreviewImage ?? image, sensitivity: store.dustDetectionSensitivity)
+                                    .frame(width: fittedSize.width, height: fittedSize.height)
+                            }
                             if let region = store.detailRegion {
                                 let rect = region.rect
                                 Image(decorative: region.image.cgImage, scale: 1)
                                     .resizable()
                                     .interpolation(.high)
+                                    .overlay {
+                                        if store.showsDustView {
+                                            DustOverlayImage(image: region.image, sensitivity: store.dustDetectionSensitivity)
+                                        }
+                                    }
                                     .frame(width: rect.width * fittedSize.width, height: rect.height * fittedSize.height)
                                     .offset(
                                         x: (rect.midX - 0.5) * fittedSize.width,
@@ -153,7 +170,7 @@ struct FilmPreviewView: View {
                                     .allowsHitTesting(false)
                             }
 
-                            if store.showsClippingOverlay {
+                            if store.showsClippingOverlay && !store.showsDustView {
                                 ClippingOverlayImage(image: store.detailPreviewImage ?? image)
                                     .frame(width: fittedSize.width, height: fittedSize.height)
                             }
@@ -199,12 +216,26 @@ struct FilmPreviewView: View {
                             }
 
                             if store.spatialEditingMode == .crop, store.renderedPreviewGeometry.isCropFrame {
-                                CropOverlay(canvas: fittedSize, stage: stage)
+                                if let corners = store.perspectiveCorners {
+                                    PerspectiveGuide(corners: corners, canvas: fittedSize)
+                                } else {
+                                    CropOverlay(canvas: fittedSize, stage: stage)
+                                }
                             }
 
                             if let adjustment = store.selectedLocalAdjustment,
                                store.spatialEditingMode == .radialMask {
-                                radialMaskGuide(adjustment, canvas: fittedSize)
+                                if store.showsMaskOverlay {
+                                    MaskTint(entry: adjustment)
+                                        .frame(width: fittedSize.width, height: fittedSize.height)
+                                }
+                                if let part = store.selectedPart {
+                                    if part.kind == .linear {
+                                        GradientGuide(part: part, canvas: fittedSize)
+                                    } else if part.kind == .radial {
+                                        radialMaskGuide(adjustment, shape: part.shape, canvas: fittedSize)
+                                    }
+                                }
                             }
                         }
 
@@ -375,17 +406,17 @@ struct FilmPreviewView: View {
 
     // jnl-feature: canvas.mask
     private func radialMaskGuide(
-        _ adjustment: RadialLocalAdjustment,
+        _ adjustment: RadialLocalAdjustment, shape: RadialMask,
         canvas: CGSize
     ) -> some View {
         let mapper = store.previewCoordinateMapper
-        let displayCenter = mapper.displayPoint(forSourcePoint: adjustment.mask.center)
+        let displayCenter = mapper.displayPoint(forSourcePoint: shape.center)
         let displayRadii = mapper.displayRadii(
             forSourceRadii: NormalizedPoint(
-                x: adjustment.mask.radiusX,
-                y: adjustment.mask.radiusY
+                x: shape.radiusX,
+                y: shape.radiusY
             ),
-            at: adjustment.mask.center
+            at: shape.center
         )
         let width = max(30, canvas.width * displayRadii.x * 2)
         let height = max(30, canvas.height * displayRadii.y * 2)
@@ -418,20 +449,20 @@ struct FilmPreviewView: View {
         }
         .frame(width: canvas.width, height: canvas.height)
         .contentShape(Rectangle())
-        .gesture(radialMaskDragGesture(adjustment, canvas: canvas))
+        .gesture(radialMaskDragGesture(shape, canvas: canvas))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(adjustment.name)径向蒙版")
-        .accessibilityValue("中心横向 \(Int(adjustment.mask.center.x * 100))%，纵向 \(Int(adjustment.mask.center.y * 100))%")
+        .accessibilityValue("中心横向 \(Int(shape.center.x * 100))%，纵向 \(Int(shape.center.y * 100))%")
         .help("拖动移动蒙版；右侧滑杆可精确调整中心、大小和羽化")
     }
 
     // jnl-feature: canvas.radius
     private func radialMaskDragGesture(
-        _ adjustment: RadialLocalAdjustment,
+        _ shape: RadialMask,
         canvas: CGSize
     ) -> some Gesture {
         DragGesture(minimumDistance: 0)
-            .editing($maskDrag, in: store, startingAt: { _ in adjustment.mask }) { value, start in
+            .editing($maskDrag, in: store, startingAt: { _ in shape }) { value, start in
                 store.dragLocalMask(
                     start, startLocation: value.startLocation, location: value.location,
                     translation: value.translation, canvas: canvas
@@ -513,6 +544,30 @@ struct FilmPreviewView: View {
         guard source.width > 0, source.height > 0 else { return bounds }
         let scale = min(bounds.width / source.width, bounds.height / source.height)
         return CGSize(width: source.width * scale, height: source.height * scale)
+    }
+
+    // jnl-feature: preview.navigator
+    private func navigator(_ image: StudioImage, available: CGSize) -> some View {
+        let size = aspectFit(image.size, inside: CGSize(
+            width: max(1, min(156, available.width * 0.32)), height: max(1, min(112, available.height - 10))
+        ))
+        let rect = viewport.visibleRect
+        return Image(nsImage: image.nsImage)
+            .resizable()
+            .frame(width: size.width, height: size.height)
+            .overlay(alignment: .topLeading) {
+                Rectangle().strokeBorder(.white, lineWidth: 1.5)
+                    .shadow(color: .black, radius: 1)
+                    .frame(width: rect.width * size.width, height: rect.height * size.height)
+                    .offset(x: rect.minX * size.width, y: rect.minY * size.height)
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+                viewport.navigate(to: CGPoint(x: value.location.x / size.width, y: value.location.y / size.height))
+            })
+            .padding(5)
+            .glassEffect(.regular, in: .rect(cornerRadius: 9))
+            .help(L10n.catalogueTitle("windows.preview.navigator", fallback: "拖动查看照片局部"))
     }
 
     private var previewHeader: some View {
@@ -639,6 +694,33 @@ struct FilmPreviewView: View {
     @ViewBuilder
     // jnl-feature: canvas.dimensions
     private var cropControls: some View {
+        // jnl-feature: canvas.perspective
+        Button { store.togglePerspective() } label: {
+            Image(systemName: "viewfinder.rectangular")
+        }
+        .buttonStyle(.glass)
+        .controlSize(.small)
+        .help(L10n.catalogueTitle("windows.canvas.perspective", fallback: "四角裁剪"))
+        .accessibilityLabel(L10n.catalogueTitle("windows.canvas.perspective", fallback: "四角裁剪"))
+        if store.perspectiveCorners == nil {
+            ordinaryCropControls
+        } else {
+            Text(L10n.catalogueTitle("windows.crop.corners", fallback: "拖动四角对准矩形"))
+                .font(.caption)
+        }
+        // jnl-feature: canvas.cancel
+        Button("取消") { store.cancelCropEditing() }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+            .help(store.title(for: .cancelCrop) + "（Esc）")
+        Button("完成") { store.perform(.finishEditing) }
+            .buttonStyle(.glassProminent)
+            .controlSize(.small)
+            .keyboardShortcut(.defaultAction)
+    }
+
+    @ViewBuilder
+    private var ordinaryCropControls: some View {
         Menu {
             ForEach(StudioOptions.cropRatios) { preset in
                 Button {
@@ -694,15 +776,6 @@ struct FilmPreviewView: View {
             .buttonStyle(.glass)
             .controlSize(.small)
             .disabled(store.selectedAsset?.adjustments.crop == nil)
-        // jnl-feature: canvas.cancel
-        Button("取消") { store.cancelCropEditing() }
-            .buttonStyle(.glass)
-            .controlSize(.small)
-            .help(store.title(for: .cancelCrop) + "（Esc）")
-        Button("完成") { store.finishSpatialEditing() }
-            .buttonStyle(.glassProminent)
-            .controlSize(.small)
-            .keyboardShortcut(.defaultAction)
     }
 
     // jnl-feature: preview.status
@@ -1079,6 +1152,41 @@ struct PreviewScrollMonitor: NSViewRepresentable {
 
         isolated deinit {
             if let monitor { NSEvent.removeMonitor(monitor) }
+        }
+    }
+}
+
+private struct DustOverlayImage: View {
+    let image: StudioImage
+    let sensitivity: Double
+    @State private var overlay: CGImage?
+
+    private struct Request: Equatable {
+        let image: ObjectIdentifier
+        let sensitivity: Double
+    }
+
+    var body: some View {
+        ZStack {
+            if let overlay {
+                Image(decorative: overlay, scale: 1).resizable().interpolation(.none)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .task(id: Request(image: ObjectIdentifier(image), sensitivity: sensitivity)) {
+            let source = image.cgImage
+            let task = Task.detached(priority: .userInitiated) { [sensitivity] () -> CGImage? in
+                guard source.bitsPerPixel == 32, source.bitsPerComponent == 8,
+                      source.alphaInfo == .premultipliedLast, let data = source.dataProvider?.data as Data? else { return nil }
+                let pixels = data.withUnsafeBytes {
+                    DustView.overlay(rgba: $0, width: source.width, height: source.height,
+                                     rowBytes: source.bytesPerRow, sensitivity: sensitivity)
+                }
+                return pixels.isEmpty ? nil : CGImage.overlay(pixels, width: source.width, height: source.height)
+            }
+            let result = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+            if !Task.isCancelled { overlay = result }
         }
     }
 }
@@ -1722,5 +1830,110 @@ private struct CurveTargetOverlay: View {
         store.withBridgeGesture(group.uuidString) {
             store.setCurvePoints(target.moving(by: delta), channel: channel)
         }
+    }
+}
+
+private struct MaskTint: View {
+    @Environment(LibraryStore.self) private var store
+    let entry: RadialLocalAdjustment
+    @State private var coverage: StudioImage?
+
+    var body: some View {
+        ZStack {
+            if let coverage {
+                Color.red.opacity(0.55).mask {
+                    Image(decorative: coverage.cgImage, scale: 1).resizable().luminanceToAlpha()
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .task(id: entry) {
+            let image = try? await store.maskPreview(for: entry.id, source: false)
+            if !Task.isCancelled { coverage = image }
+        }
+    }
+}
+
+// jnl-feature: canvas.gradient
+private struct GradientGuide: View {
+    @Environment(LibraryStore.self) private var store
+    let part: MaskComponent
+    let canvas: CGSize
+    @GestureState private var drag: JNLStudio.DragSession<MaskComponent>?
+
+    var body: some View {
+        let mapper = store.previewCoordinateMapper
+        let a = mapper.displayPoint(forSourcePoint: part.shape.center)
+        let b = mapper.displayPoint(forSourcePoint: part.end)
+        let angle = atan2((b.y - a.y) * canvas.height, (b.x - a.x) * canvas.width)
+        ZStack {
+            ForEach(0..<3) { i in
+                let t = Double(i) / 2
+                let x = (a.x + (b.x - a.x) * t) * canvas.width
+                let y = (a.y + (b.y - a.y) * t) * canvas.height
+                Rectangle().fill(.white.opacity(i == 1 ? 0.5 : 0.9))
+                    .frame(width: 1, height: 2 * hypot(canvas.width, canvas.height))
+                    .rotationEffect(.radians(angle)).position(x: x, y: y)
+                    .allowsHitTesting(false)
+                Circle().fill(i == 0 ? Color.white : i == 1 ? AppTheme.accent : Color.black)
+                    .overlay(Circle().stroke(.white, lineWidth: 1))
+                    .frame(width: 14, height: 14)
+                    .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("gradient"))
+                        .editing($drag, in: store, startingAt: { _ in part }) { value, start in
+                            func moved(_ p: NormalizedPoint) -> NormalizedPoint {
+                                let d = mapper.displayPoint(forSourcePoint: p)
+                                return mapper.sourcePoint(forDisplayPoint: .init(
+                                    x: d.x + value.translation.width / canvas.width,
+                                    y: d.y + value.translation.height / canvas.height))
+                            }
+                            store.editMaskPart {
+                                if i != 2 { $0.shape.center = moved(start.shape.center) }
+                                if i != 0 { $0.end = moved(start.end) }
+                            }
+                        })
+                    .position(x: x, y: y)
+            }
+        }
+        .shadow(color: .black, radius: 1)
+        .frame(width: canvas.width, height: canvas.height)
+        .coordinateSpace(name: "gradient")
+        .clipped()
+    }
+}
+
+private struct PerspectiveGuide: View {
+    @Environment(LibraryStore.self) private var store
+    let corners: [NormalizedPoint]
+    let canvas: CGSize
+
+    var body: some View {
+        let points = corners.map { CGPoint(x: $0.x * canvas.width, y: $0.y * canvas.height) }
+        ZStack {
+            Canvas { context, size in
+                var quad = Path()
+                quad.addLines(points)
+                quad.closeSubpath()
+                var shade = Path(CGRect(origin: .zero, size: size))
+                shade.addPath(quad)
+                context.fill(shade, with: .color(.black.opacity(0.56)), style: FillStyle(eoFill: true))
+                context.stroke(quad, with: .color(.white), lineWidth: 1.5)
+            }
+            ForEach(points.indices, id: \.self) { i in
+                Circle().fill(.white)
+                    .overlay(Circle().stroke(AppTheme.accent, lineWidth: 2))
+                    .frame(width: 14, height: 14)
+                    .shadow(radius: 2)
+                    .padding(6)
+                    .contentShape(Rectangle())
+                    .position(points[i])
+                    .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("perspective")).onChanged { value in
+                        store.perspectiveCorners?[i] = NormalizedPoint(
+                            x: value.location.x / canvas.width, y: value.location.y / canvas.height
+                        ).clamped()
+                    })
+            }
+        }
+        .frame(width: canvas.width, height: canvas.height)
+        .coordinateSpace(name: "perspective")
     }
 }

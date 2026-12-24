@@ -45,7 +45,7 @@ import { compare, comparing, reference, versions, versionTitle } from './compari
 import { Thumbnail } from './Library'
 import type { Edge } from './Geometry'
 import { around } from './bridge/picture'
-import { defaults, ranges, mixerHues, frame, ratios, stocks, brushDefault, filters, tonings } from './bridge/generated/spec'
+import { photoScopes, defaults, ranges, mixerHues, frame, ratios, stocks, brushDefault, filters, tonings } from './bridge/generated/spec'
 import type {
   DevelopmentSection,
   FilmAsset,
@@ -57,6 +57,7 @@ import type {
   HealProperties,
   RadialLocalAdjustment,
 } from './bridge/generated/studio'
+import { MaskControls, parts, editPart } from './Mask'
 import { ToneCurveGroup } from './ToneCurve'
 import { clippingOf, percentage } from './Clipping'
 import { DensitometerPanel } from './Densitometer'
@@ -87,12 +88,32 @@ export function analyzeHistogram(canvas: HTMLCanvasElement) {
   histogram.dispatchEvent(new Event('draw'))
   return sample
 }
+let scopeSample: ImageData | undefined
+export function sampleScope(sample: ImageData) {
+  scopeSample = sample
+  histogram.dispatchEvent(new Event('scope'))
+}
 function Histogram() {
+  const scope = useUI((s) => s.state.preferences.photoScope ?? 'histogram')
   const data = useUI((s) => !s.compare && s.tool === 'none' && !s.overlay ? s.state.histogram : undefined)
   const ref = useRef<HTMLCanvasElement>(null)
   const [sampled, setSampled] = useState(sampledClipping)
   const clipping = data?.clipping ?? (data ? undefined : sampled)
   useEffect(() => {
+    if (scope !== 'histogram') {
+      const worker = new Worker(new URL('./PhotoScope.worker.ts', import.meta.url), { type: 'module' })
+      const render = () => {
+        setSampled(sampledClipping)
+        if (scopeSample) worker.postMessage({ sample: scopeSample, scope })
+      }
+      worker.onmessage = ({ data }) => ref.current?.getContext('2d')?.putImageData(data, 0, 0)
+      render()
+      histogram.addEventListener('scope', render)
+      return () => {
+        worker.terminate()
+        histogram.removeEventListener('scope', render)
+      }
+    }
     function draw() {
       setSampled(sampledClipping)
       const ctx = ref.current!.getContext('2d')!
@@ -123,16 +144,20 @@ function Histogram() {
     draw()
     histogram.addEventListener('draw', draw)
     return () => histogram.removeEventListener('draw', draw)
-  }, [data])
+  }, [data, scope])
   return (
     <div className={s.hist}>
+      <Pick data-feature="inspector.scopes" value={scope} options={photoScopes} format={(v) => t('scope.' + v)}
+        change={(photoScope) => command({ type: 'preferences', values: { photoScope } })} />
       <canvas
+        key={scope}
+        data-scope={scope}
         data-feature="inspector.histogram"
         role="img"
         ref={ref}
-        aria-label={t('inspector.histogram')}
-        width="512"
-        height="136"
+        aria-label={t('scope.' + scope)}
+        width={scope === 'histogram' ? 512 : 288}
+        height={scope === 'histogram' ? 136 : 96}
       />
       <div className={s.clipping} data-feature="inspector.clipping">
         <ClippingButton zone="shadows" any={clipping?.shadows} full={clipping?.blockedShadows} />
@@ -839,6 +864,8 @@ function Local({ a }: Photo) {
     masks = d.localAdjustments ?? [],
     maskID = useUI((s) => s.mask),
     m = masks.find((m) => m.id === maskID) ?? masks[0],
+    partIndex = useUI((s) => Math.min(s.maskPart ?? 0, m ? parts(m).length - 1 : 0)),
+    part = m && parts(m)[partIndex],
     mode = useUI((s) => s.tool)
   function update(change: (item: RadialLocalAdjustment) => Partial<RadialLocalAdjustment>, g?: string) {
     revise('localAdjustments', (all) => all?.map((item) => (item.id === m.id ? { ...item, ...change(item) } : item)), g)
@@ -847,14 +874,11 @@ function Local({ a }: Photo) {
     const center = key === 'x' || key === 'y',
       radius = key.startsWith('radius')
     return {
-      value: center ? m.mask.center[key] : m.mask[key],
+      value: center ? part.shape.center[key] : part.shape[key],
       reset: center ? 0.5 : key === 'radiusX' ? 0.24 : key === 'radiusY' ? 0.32 : 0.55,
       range: radius ? ranges.localRadius : ranges.amount,
       change: (v: number, g?: string) =>
-        update(
-          ({ mask }) => ({ mask: { ...mask, ...(center ? { center: { ...mask.center, [key]: v } } : { [key]: v }) } }),
-          g,
-        ),
+        editPart(m.id, partIndex, { shape: { ...part.shape, ...(center ? { center: { ...part.shape.center, [key]: v } } : { [key]: v }) } }, g),
     }
   }
   function tone(key: 'exposure' | 'contrast' | 'saturation' | 'temperature' | 'tint') {
@@ -908,7 +932,7 @@ function Local({ a }: Photo) {
                 <B
                   key={item.id}
                   active={m === item}
-                  onClick={() => ui({ mask: item.id, tool: 'radialMask' })}
+                  onClick={() => ui({ mask: item.id, maskPart: 0, tool: 'radialMask' })}
                 >
                   {t('studio.maskName', index + 1)}
                 </B>
@@ -925,15 +949,20 @@ function Local({ a }: Photo) {
                 icon={<Delete20Regular />}
                 onClick={() => {
                   revise('localAdjustments', (all) => all?.filter((item) => item.id !== m.id))
-                  ui({ mask: undefined, tool: masks.length > 1 ? 'radialMask' : 'none' })
+                  ui({ mask: undefined, maskPart: 0, tool: masks.length > 1 ? 'radialMask' : 'none' })
                 }}
               />
             </div>
-            <Slider data-feature="inspector.local.x" {...geometry('x')} />
-            <Slider data-feature="inspector.local.y" {...geometry('y')} />
-            <Slider data-feature="inspector.local.rx" {...geometry('radiusX')} />
-            <Slider data-feature="inspector.local.ry" {...geometry('radiusY')} />
-            <Slider data-feature="inspector.local.feather" {...geometry('feather')} />
+            <MaskControls entry={m} />
+            {part.kind === 'radial' && (
+              <>
+                <Slider data-feature="inspector.local.x" {...geometry('x')} />
+                <Slider data-feature="inspector.local.y" {...geometry('y')} />
+                <Slider data-feature="inspector.local.rx" {...geometry('radiusX')} />
+                <Slider data-feature="inspector.local.ry" {...geometry('radiusY')} />
+                <Slider data-feature="inspector.local.feather" {...geometry('feather')} />
+              </>
+            )}
             <hr />
             <div className="row">
               <h3 className="grow">{t('maskTone')}</h3>
@@ -972,6 +1001,7 @@ function Dust({ a }: Photo) {
     h = spots.find((p) => p.id === id),
     brush = useUI((s) => s.brush),
     mode = useUI((s) => s.mode),
+    dustView = useUI((s) => !!s.dustView),
     sensitivity = useUI((s) => s.sensitivity),
     ir = useUI((s) => s.state.metadata[a.id].mayHaveInfraredChannel),
     editing = useUI((s) => s.tool === 'healSpots')
@@ -1008,8 +1038,12 @@ function Dust({ a }: Photo) {
           reset={0.5}
           change={(sensitivity) => command({type: 'preferences', values: {sensitivity}})}
         />
+        {editing && <Check data-feature="heal.contrast" value={dustView} change={(dustView) => ui({ dustView })} />}
         {spots.some((h) => h.isPendingReview) && (
           <>
+            {spots.some((h) => h.isPendingReview && h.points.length > 1) && (
+              <small data-feature="heal.strokes">{t('heal.strokes')}</small>
+            )}
             {editing ? (
               <small className="warn">{t('review')}</small>
             ) : (

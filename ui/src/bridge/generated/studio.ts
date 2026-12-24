@@ -30,11 +30,16 @@ export interface PhotoCommand {
 export interface CropCommand {
   id: string
   action: CropAction
+  corners?: NormalizedPoint[]
   aspect?: CropAspectPreset
   dx?: number
   dy?: number
 }
-export type CropAction = "open" | "ratio" | "orientation" | "nudge" | "cancel"
+export type CropAction = "open" | "ratio" | "orientation" | "nudge" | "cancel" | "perspective"
+export interface NormalizedPoint {
+  x: number
+  y: number
+}
 export type CropAspectPreset = "original" | "ratio3x2" | "ratio4x3" | "ratio5x4" | "square" | "ratio16x9" | "ratio6x7" | "free"
 export interface CropDragCommand {
   id: string
@@ -173,10 +178,6 @@ export interface NeutralWhiteBalance {
   sampleRadius: number
   sourceFlatFieldRevision?: string
 }
-export interface NormalizedPoint {
-  x: number
-  y: number
-}
 export interface RGBValue {
   red: number
   green: number
@@ -188,6 +189,9 @@ export interface RadialLocalAdjustment {
   isEnabled: boolean
   mask: RadialMask
   tone: LocalToneAdjustment
+  components?: MaskComponent[]
+  amount?: number
+  inverted?: boolean
 }
 export interface RadialMask {
   center: NormalizedPoint
@@ -204,6 +208,15 @@ export interface LocalToneAdjustment {
   exposureModel?: LocalExposureModel
 }
 export type LocalExposureModel = "encodedLegacy" | "linearV1"
+export interface MaskComponent {
+  kind: MaskKind
+  subtract: boolean
+  shape: RadialMask
+  end: NormalizedPoint
+  sample: RGBValue
+  tolerance: number
+}
+export type MaskKind = "radial" | "linear" | "luminance" | "color"
 export type NegativeConversionMethod = "densityV1" | "adaptiveLegacy"
 export interface DensityCalibration {
   filmBase?: DensityReference
@@ -339,6 +352,7 @@ export interface PreferencePatch {
   showHistogram?: boolean
   brush?: number
   sensitivity?: number
+  photoScope?: PhotoScope
   showClipping?: boolean
   cropGuide?: CropGuide
 }
@@ -352,6 +366,7 @@ export interface WorkspaceLayout {
 }
 export type Appearance = "dark" | "light" | "system" | "contrast"
 export type PreviewQuality = "standard" | "high" | "maximum"
+export type PhotoScope = "histogram" | "waveform" | "parade" | "vectorscope"
 export type CropGuide = "thirds" | "golden" | "diagonal" | "triangle" | "grid" | "center" | "none"
 export interface ExportCommand {
   recipe: ExportRecipe
@@ -1000,6 +1015,7 @@ export interface Preferences {
   previewQuality: PreviewQuality
   showsFilmstrip: boolean
   showHistogram: boolean
+  photoScope?: PhotoScope
   showClipping?: boolean
   brush?: number
   sensitivity?: number
@@ -1289,6 +1305,7 @@ export interface PixelRequest {
   original: boolean
   region?: NormalizedRect
   editing?: string
+  maskID?: string
   draft?: boolean
   reference?: string
   frame?: ExportFrame

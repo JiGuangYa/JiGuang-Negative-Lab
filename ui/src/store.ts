@@ -66,6 +66,7 @@ export interface UI {
   tab: Tab
   curveTool?: CurveChannel
   tool: SpatialEditingMode
+  perspective?: { x: number; y: number }[]
   sheet?: Sheet
   sidebar: boolean
   inspector: boolean
@@ -95,9 +96,12 @@ export interface UI {
     accept: (text: string) => void
   }
   brush: number
+  dustView?: boolean
   sensitivity: number
   mode: 'heal' | 'clone'
   mask?: UUID
+  maskPart?: number
+  maskOverlay?: boolean
   spot?: UUID
   /** What the densitometer reads under the pointer, relative to the picture. */
   pointed?: { x: number; y: number; reading?: DensityReading }
@@ -199,6 +203,9 @@ export function receive(state: StudioState, delta?: StateDelta) {
       tool: 'none',
       overlay: false,
       mask: undefined,
+      perspective: undefined,
+      maskPart: 0,
+      maskOverlay: false,
       spot: undefined,
     })
   if (state.protection === 'damaged' && prev.state.protection !== 'damaged') patch.sheet = 'recover'

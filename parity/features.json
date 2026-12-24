@@ -6056,5 +6056,101 @@
       "Tests/JNLCoreTests/ToneLevelsTests.swift",
       "ui/e2e/development.spec.ts"
     ]
+  },
+  {
+    "id": "preview.navigator",
+    "area": "preview",
+    "titleZh": "拖动查看照片局部",
+    "titleEn": "Drag to navigate the photo",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#navigator",
+    "windows": "ui/src/Preview.tsx#Photo",
+    "tests": [
+      "Tests/JNLStudioTests/HabitTests.swift",
+      "ui/e2e/canvas-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "heal.contrast",
+    "area": "heal",
+    "titleZh": "突出灰尘与划痕",
+    "titleEn": "Highlight dust and scratches",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#dustSection",
+    "windows": "ui/src/Inspector.tsx#Dust",
+    "tests": [
+      "Tests/JNLCoreTests/DustViewTests.swift",
+      "ui/e2e/canvas-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.scopes",
+    "area": "inspector",
+    "titleZh": "示波器",
+    "titleEn": "Scopes",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#HistogramView",
+    "windows": "ui/src/Inspector.tsx#Histogram",
+    "tests": [
+      "Tests/JNLCoreTests/PhotoScopeTests.swift",
+      "ui/e2e/canvas-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.local.components",
+    "area": "inspector",
+    "titleZh": "蒙版区域",
+    "titleEn": "Mask areas",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#MaskControls",
+    "windows": "ui/src/Mask.tsx#MaskControls",
+    "tests": [
+      "Tests/JNLCoreTests/CompositeMaskTests.swift",
+      "ui/e2e/canvas-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.local.overlay",
+    "area": "inspector",
+    "titleZh": "显示蒙版",
+    "titleEn": "Show mask",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#MaskControls",
+    "windows": "ui/src/Mask.tsx#MaskControls",
+    "tests": [
+      "Tests/JNLCoreTests/CompositeMaskTests.swift",
+      "ui/e2e/canvas-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "canvas.gradient",
+    "area": "canvas",
+    "titleZh": "拖动渐变",
+    "titleEn": "Move gradient",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#GradientGuide",
+    "windows": "ui/src/Preview.tsx#Overlay",
+    "tests": [
+      "Tests/JNLCoreTests/CompositeMaskTests.swift",
+      "ui/e2e/canvas-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "canvas.perspective",
+    "area": "canvas",
+    "titleZh": "四角裁剪",
+    "titleEn": "Perspective crop",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#cropControls",
+    "windows": "ui/src/Preview.tsx#Photo",
+    "tests": [
+      "Tests/JNLStudioTests/PerspectiveCropTests.swift",
+      "ui/e2e/canvas-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "heal.strokes",
+    "area": "heal",
+    "titleZh": "橙色虚线标出疑似毛发和划痕，确认后才会修复。",
+    "titleEn": "Orange dashed lines mark possible hairs and scratches. Review them before applying repairs.",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#dustSection",
+    "windows": "ui/src/Inspector.tsx#Dust",
+    "tests": [
+      "Tests/JNLCoreTests/VisibleRidgeTests.swift",
+      "ui/e2e/canvas-tools.spec.ts"
+    ]
   }
 ]

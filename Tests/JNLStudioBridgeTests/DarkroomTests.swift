@@ -78,6 +78,16 @@ struct DarkroomTests {
         #expect(try await level("master").x < master.x)
     }
 
+    @Test func scopePreferenceReachesClient() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        for scope in PhotoScope.allCases {
+            try await session.send("command", ["type": "preferences", "values": ["photoScope": scope.rawValue]])
+            #expect(session.bridge.snapshot().preferences.photoScope == scope)
+        }
+    }
+
     @Test func clippingToggleAndMeasuredShareReachTheClient() async throws {
         let session = try Session()
         defer { session.cleanup() }
@@ -160,5 +170,62 @@ struct DarkroomTests {
         #expect(try await compare("current", 15, ["region": ["x": 0.5, "y": 0.5, "width": 0.5, "height": 0.5]])?["ok"] as? Bool == true)
         #expect(try await compare("snapshot:" + UUID().uuidString, 12)?["ok"] as? Bool == false)
         #expect(try await compare("nonsense", 13)?["ok"] as? Bool == false)
+    }
+}
+
+extension DarkroomTests {
+    @Test func maskOverlayAndSampleUseTheUnadjustedInput() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let asset = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset { $0.isConverted = true }
+        await store.renderSelectedPreview()
+        store.addRadialLocalAdjustment()
+        let id = try #require(store.selectedLocalAdjustmentID)
+        store.editMaskPart { $0.kind = .linear }
+        store.addMaskPart(subtract: true)
+        #expect(store.selectedLocalAdjustment?.parts.count == 2)
+        #expect(store.selectedPart?.subtract == true)
+        store.setMaskAmount(0.6)
+        store.invertMask(true)
+        await store.awaitPreview()
+        let overlay = try await store.maskPreview(for: id, source: false)
+        let pixels = try store.pipeline.raster(overlay)
+        #expect(pixels.rgba[0] <= 154)
+        #expect(pixels.color(pixels.width / 2, pixels.height / 2).red > 0.5)
+        store.editMaskPart { $0.kind = .color }
+        await store.awaitPreview()
+        await store.sampleMask(at: .center)
+        let sample = try #require(store.selectedPart?.sample)
+        store.setLocalExposure(2)
+        await store.awaitPreview()
+        await store.sampleMask(at: .center)
+        #expect(store.selectedPart?.sample == sample)
+        try await session.send("preview", [
+            "assetID": asset.uuidString, "purpose": "maskCoverage", "maskID": id.uuidString,
+            "revision": 401, "original": false, "maxDimension": 512
+        ])
+        for _ in 0..<200 where !session.frames.contains(401) { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(session.frames.contains(401))
+    }
+}
+
+extension DarkroomTests {
+    @Test func perspectiveCornersCrossTheBridge() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let asset = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset { $0.isConverted = true }
+        await store.renderSelectedPreview()
+        try await session.send("command", ["type": "crop", "action": "open", "id": asset.uuidString])
+        await store.awaitPreview()
+        let corners = [["x": 0.28, "y": 0.3], ["x": 0.72, "y": 0.3], ["x": 0.75, "y": 0.7], ["x": 0.25, "y": 0.7]]
+        let response = try await session.send("command", ["type": "crop", "action": "perspective", "id": asset.uuidString, "corners": corners])
+        #expect(response?["ok"] as? Bool == true)
+        #expect(store.spatialEditingMode == .none)
+        #expect(store.selectedAsset?.adjustments.crop != nil)
+        #expect(store.selectedAsset?.adjustments.hasGeometryCorrection == true)
     }
 }

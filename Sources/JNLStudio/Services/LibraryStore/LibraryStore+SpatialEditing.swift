@@ -103,37 +103,75 @@ package extension LibraryStore {
         updateSelectedLocalAdjustment { $0.isEnabled = value }
     }
 
+    var selectedPart: MaskComponent? {
+        guard let parts = selectedLocalAdjustment?.parts else { return nil }
+        return parts[min(maskPartIndex, parts.count - 1)]
+    }
+
+    func editMaskPart(control: String = #function, _ change: (inout MaskComponent) -> Void) {
+        updateSelectedLocalAdjustment(control: control) { entry in
+            var parts = entry.parts
+            let index = min(maskPartIndex, parts.count - 1)
+            change(&parts[index])
+            if entry.components == nil, parts[0].kind == .radial {
+                entry.mask = parts[0].shape
+            } else {
+                entry.components = parts
+            }
+        }
+    }
+
+    func addMaskPart(subtract: Bool) {
+        guard let entry = selectedLocalAdjustment, entry.parts.count < MaskComponent.limit else { return }
+        let center = selectedFraming?.scanCenter ?? .center
+        let new = MaskComponent(subtract: subtract, shape: RadialMask(center: center, radiusX: 0.12, radiusY: 0.16))
+        updateSelectedLocalAdjustment(control: UUID().uuidString) { $0.components = entry.parts + [new] }
+        maskPartIndex = entry.parts.count
+        spatialEditingMode = .radialMask
+    }
+
+    func removeMaskPart() {
+        guard var parts = selectedLocalAdjustment?.parts, parts.count > 1 else { return }
+        parts.remove(at: min(maskPartIndex, parts.count - 1))
+        parts[0].subtract = false
+        updateSelectedLocalAdjustment(control: UUID().uuidString) { $0.components = parts }
+        maskPartIndex = min(maskPartIndex, parts.count - 1)
+    }
+
+    func setMaskAmount(_ value: Double) { updateSelectedLocalAdjustment { $0.amount = value } }
+    func invertMask(_ value: Bool) { updateSelectedLocalAdjustment { $0.inverted = value } }
+
     func setLocalMaskCenter(_ point: NormalizedPoint) {
         guard previewShowsSelectedPhoto else { return }
-        updateSelectedLocalAdjustment { $0.mask.center = point.clamped() }
+        editMaskPart { $0.shape.center = point.clamped() }
     }
 
     func setLocalMaskCenterX(_ value: Double) {
-        updateSelectedLocalAdjustment { $0.mask.center.x = min(1, max(0, value)) }
+        editMaskPart { $0.shape.center.x = min(1, max(0, value)) }
     }
 
     func setLocalMaskCenterY(_ value: Double) {
-        updateSelectedLocalAdjustment { $0.mask.center.y = min(1, max(0, value)) }
+        editMaskPart { $0.shape.center.y = min(1, max(0, value)) }
     }
 
     func setLocalMaskRadii(_ radii: NormalizedPoint) {
         guard previewShowsSelectedPhoto else { return }
-        updateSelectedLocalAdjustment {
-            $0.mask.radiusX = min(1, max(0.015, radii.x))
-            $0.mask.radiusY = min(1, max(0.015, radii.y))
+        editMaskPart {
+            $0.shape.radiusX = min(1, max(0.015, radii.x))
+            $0.shape.radiusY = min(1, max(0.015, radii.y))
         }
     }
 
     func setLocalMaskRadiusX(_ value: Double) {
-        updateSelectedLocalAdjustment { $0.mask.radiusX = min(1, max(0.015, value)) }
+        editMaskPart { $0.shape.radiusX = min(1, max(0.015, value)) }
     }
 
     func setLocalMaskRadiusY(_ value: Double) {
-        updateSelectedLocalAdjustment { $0.mask.radiusY = min(1, max(0.015, value)) }
+        editMaskPart { $0.shape.radiusY = min(1, max(0.015, value)) }
     }
 
     func setLocalMaskFeather(_ value: Double) {
-        updateSelectedLocalAdjustment { $0.mask.feather = min(1, max(0, value)) }
+        editMaskPart { $0.shape.feather = min(1, max(0, value)) }
     }
 
     func setLocalExposure(_ value: Double) {
@@ -398,6 +436,7 @@ private extension RadialLocalAdjustment {
     /// Geometry within float round-trip noise; tone and identity exact.
     func isApproximatelyEqual(to other: RadialLocalAdjustment) -> Bool {
         id == other.id && name == other.name && isEnabled == other.isEnabled && tone == other.tone
+            && components == other.components && inverted == other.inverted && amount == other.amount
             && nearlyEqual(mask.center.x, other.mask.center.x)
             && nearlyEqual(mask.center.y, other.mask.center.y)
             && nearlyEqual(mask.radiusX, other.mask.radiusX)
@@ -418,6 +457,10 @@ package extension LibraryStore {
             y: Double(location.y / max(canvas.height, 1))
         ).clamped()
         if isDensitometerReady { return _ = addDensitometerSpot(at: display) }
+        if spatialEditingMode == .radialMask, let kind = selectedPart?.kind, kind == .luminance || kind == .color {
+            Task { await sampleMask(at: display) }
+            return
+        }
         guard spatialEditingMode == .neutralWhiteBalance
                 || spatialEditingMode == .densityFilmBase
                 || spatialEditingMode == .densityMaximum else { return }

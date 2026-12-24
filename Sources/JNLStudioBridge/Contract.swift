@@ -103,6 +103,7 @@ package struct PixelRequest: Codable, Sendable {
     package let original: Bool
     package let region: NormalizedRect?
     package let editing: String?
+    package var maskID: UUID?
     package let draft: Bool?
     /// One side of a comparison, as a finished picture: "current" for the
     /// photo itself, or "original", "snapshot:<id>", "preset:<id>" or
@@ -127,6 +128,7 @@ struct Preferences: Codable {
     var previewQuality: PreviewQuality
     var showsFilmstrip: Bool
     var showHistogram: Bool
+    var photoScope: PhotoScope?
     var showClipping: Bool?
     var brush: Double?
     var sensitivity: Double?
@@ -152,6 +154,7 @@ struct PreferencePatch: Codable {
     let showHistogram: Bool?
     let brush: Double?
     let sensitivity: Double?
+    let photoScope: PhotoScope?
     let showClipping: Bool?
     let cropGuide: CropGuide?
 }
@@ -565,12 +568,13 @@ struct PhotoCommand: Codable {
 }
 
 enum CropAction: String, Codable {
-    case open, ratio, orientation, nudge, cancel
+    case open, ratio, orientation, nudge, cancel, perspective
 }
 
 struct CropCommand: Codable {
     let id: UUID
     let action: CropAction
+    let corners: [NormalizedPoint]?
     let aspect: CropAspectPreset?
     /// Arrow-key steps.
     let dx: Int?

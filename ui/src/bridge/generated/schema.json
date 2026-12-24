@@ -133,6 +133,12 @@
         "action": {
           "$ref": "#/$defs/CropAction"
         },
+        "corners": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NormalizedPoint"
+          }
+        },
         "aspect": {
           "$ref": "#/$defs/CropAspectPreset"
         },
@@ -154,7 +160,23 @@
         "ratio",
         "orientation",
         "nudge",
-        "cancel"
+        "cancel",
+        "perspective"
+      ]
+    },
+    "NormalizedPoint": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
       ]
     },
     "CropAspectPreset": {
@@ -734,21 +756,6 @@
         "sampleRadius"
       ]
     },
-    "NormalizedPoint": {
-      "type": "object",
-      "properties": {
-        "x": {
-          "type": "number"
-        },
-        "y": {
-          "type": "number"
-        }
-      },
-      "required": [
-        "x",
-        "y"
-      ]
-    },
     "RGBValue": {
       "type": "object",
       "properties": {
@@ -785,6 +792,18 @@
         },
         "tone": {
           "$ref": "#/$defs/LocalToneAdjustment"
+        },
+        "components": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MaskComponent"
+          }
+        },
+        "amount": {
+          "type": "number"
+        },
+        "inverted": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -852,6 +871,45 @@
       "enum": [
         "encodedLegacy",
         "linearV1"
+      ]
+    },
+    "MaskComponent": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/MaskKind"
+        },
+        "subtract": {
+          "type": "boolean"
+        },
+        "shape": {
+          "$ref": "#/$defs/RadialMask"
+        },
+        "end": {
+          "$ref": "#/$defs/NormalizedPoint"
+        },
+        "sample": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "tolerance": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "subtract",
+        "shape",
+        "end",
+        "sample",
+        "tolerance"
+      ]
+    },
+    "MaskKind": {
+      "enum": [
+        "radial",
+        "linear",
+        "luminance",
+        "color"
       ]
     },
     "NegativeConversionMethod": {
@@ -1389,6 +1447,9 @@
         "sensitivity": {
           "type": "number"
         },
+        "photoScope": {
+          "$ref": "#/$defs/PhotoScope"
+        },
         "showClipping": {
           "type": "boolean"
         },
@@ -1442,6 +1503,14 @@
         "standard",
         "high",
         "maximum"
+      ]
+    },
+    "PhotoScope": {
+      "enum": [
+        "histogram",
+        "waveform",
+        "parade",
+        "vectorscope"
       ]
     },
     "CropGuide": {
@@ -2506,6 +2575,12 @@
             },
             "action": {
               "$ref": "#/$defs/CropAction"
+            },
+            "corners": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/NormalizedPoint"
+              }
             },
             "aspect": {
               "$ref": "#/$defs/CropAspectPreset"
@@ -5435,6 +5510,9 @@
         "showHistogram": {
           "type": "boolean"
         },
+        "photoScope": {
+          "$ref": "#/$defs/PhotoScope"
+        },
         "showClipping": {
           "type": "boolean"
         },
@@ -6603,6 +6681,9 @@
           "$ref": "#/$defs/NormalizedRect"
         },
         "editing": {
+          "type": "string"
+        },
+        "maskID": {
           "type": "string"
         },
         "draft": {

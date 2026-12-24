@@ -43,8 +43,6 @@ struct InspectorView: View {
             // jnl-feature: inspector.histogram
             if store.showHistogram {
                 HistogramView(data: store.histogram)
-                    .frame(height: 78)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .padding(.horizontal, 14)
                     .padding(.top, 10)
                     .transition(.opacity.combined(with: .move(edge: .top)))
@@ -1902,10 +1900,10 @@ struct InspectorView: View {
                     Label("区域白平衡", systemImage: "eyedropper")
                         .font(.system(size: 12, weight: .semibold))
                     Text("在主体画幅内点选一块有细节的中性灰或白色区域，JNL 会计算 RGB 增益并可调整强度。")
-                    Label("径向蒙版", systemImage: "circle.dotted")
+                    Label(L10n.catalogueTitle("windows.mask.title", fallback: "局部蒙版"), systemImage: "circle.dotted")
                         .font(.system(size: 12, weight: .semibold))
                         .padding(.top, 4)
-                    Text("每张最多 \(RadialLocalAdjustment.maximumCount) 个可羽化椭圆蒙版，单独调整曝光、对比度、饱和度与冷暖。可在大图上直接拖动中心和右下控制点。")
+                    Text(L10n.catalogueTitle("windows.mask.hint", fallback: "叠加或减去不同区域，单独调整曝光和颜色。"))
                     if store.selectedAsset?.isConverted != true {
                         Label("请先一键去色罩，再进行局部校正。", systemImage: "info.circle")
                             .foregroundStyle(.orange)
@@ -1982,28 +1980,29 @@ struct InspectorView: View {
                     }
                     .font(.system(size: 11, weight: .medium))
 
-                    Text("蒙版几何")
-                        .font(.system(size: 12, weight: .semibold))
-                    AdjustmentSlider(
-                        // jnl-feature: inspector.local.x
-                        store.control(.centerX), value: entry.mask.center.x, store: store
-                    )
-                    AdjustmentSlider(
-                        // jnl-feature: inspector.local.y
-                        store.control(.centerY), value: entry.mask.center.y, store: store
-                    )
-                    AdjustmentSlider(
-                        // jnl-feature: inspector.local.rx
-                        store.control(.radiusX), value: entry.mask.radiusX, store: store
-                    )
-                    AdjustmentSlider(
-                        // jnl-feature: inspector.local.ry
-                        store.control(.radiusY), value: entry.mask.radiusY, store: store
-                    )
-                    AdjustmentSlider(
-                        // jnl-feature: inspector.local.feather
-                        store.control(.maskFeather), value: entry.mask.feather, store: store
-                    )
+                    MaskControls(entry: entry)
+                    if let part = store.selectedPart, part.kind == .radial {
+                        AdjustmentSlider(
+                            // jnl-feature: inspector.local.x
+                            store.control(.centerX), value: part.shape.center.x, store: store
+                        )
+                        AdjustmentSlider(
+                            // jnl-feature: inspector.local.y
+                            store.control(.centerY), value: part.shape.center.y, store: store
+                        )
+                        AdjustmentSlider(
+                            // jnl-feature: inspector.local.rx
+                            store.control(.radiusX), value: part.shape.radiusX, store: store
+                        )
+                        AdjustmentSlider(
+                            // jnl-feature: inspector.local.ry
+                            store.control(.radiusY), value: part.shape.radiusY, store: store
+                        )
+                        AdjustmentSlider(
+                            // jnl-feature: inspector.local.feather
+                            store.control(.maskFeather), value: part.shape.feather, store: store
+                        )
+                    }
 
                     HStack {
                         Text("蒙版内调整")
@@ -2213,11 +2212,24 @@ struct InspectorView: View {
                 store.control(.dustSensitivity), value: store.dustDetectionSensitivity, store: store
             )
 
+            // jnl-feature: heal.contrast
+            if isEditing {
+                Toggle(L10n.catalogueTitle("windows.heal.contrast", fallback: "突出灰尘与划痕"), isOn: $store.showsDustView)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+            }
+
             if store.healProposalCount > 0 {
                 VStack(alignment: .leading, spacing: 7) {
                     Label("\(store.healProposalCount) 处候选尚未修复", systemImage: "sparkle.magnifyingglass")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.orange)
+                    // jnl-feature: heal.strokes
+                    if spots.contains(where: { $0.needsReview && $0.points.count > 1 }) {
+                        Text(L10n.catalogueTitle("windows.heal.strokes", fallback: "橙色虚线标出疑似毛发和划痕，确认后才会修复。"))
+                            .font(.caption)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Text("可见光检测分不清灰尘与细小高光。大图中橙色虚线圈是待审候选，点选可单独应用或删除。白色虚线圈标记已停用的修复点。")
                         .font(.system(size: 10.5))
                         .foregroundStyle(AppTheme.tertiaryLabel)
@@ -2795,16 +2807,62 @@ private extension AdjustmentSlider where S == Color {
 private struct HistogramView: View {
     @Environment(LibraryStore.self) private var store
     let data: HistogramData
+    @State private var plot: CGImage?
+    private struct Request: Equatable {
+        let image: ObjectIdentifier?
+        let scope: PhotoScope
+    }
 
+    // jnl-feature: inspector.scopes
     var body: some View {
+        @Bindable var store = store
+        let scope = store.photoScope
+        let image = store.previewImage
+        VStack(spacing: 4) {
+            Picker(L10n.catalogueTitle("windows.inspector.scopes", fallback: "示波器"), selection: $store.photoScope) {
+                ForEach(PhotoScope.allCases, id: \.self) { option in
+                    Text(option.title).tag(option)
+                }
+            }
+            .controlSize(.small)
+            .pickerStyle(.menu)
+
+            ZStack {
+                if scope == .histogram {
+                    histogram
+                } else if let plot {
+                    Image(decorative: plot, scale: 1).resizable().interpolation(.high)
+                        .aspectRatio(scope == .vectorscope ? 3 : nil, contentMode: .fit)
+                        .accessibilityLabel(scope.title)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 78)
+            .background(Color.black.opacity(0.18))
+            .overlay(alignment: .top) { warnings }
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .task(id: Request(image: image.map(ObjectIdentifier.init), scope: scope)) {
+            guard scope != .histogram, let source = image?.cgImage else { plot = nil; return }
+            let result = await Task.detached(priority: .utility) { () -> CGImage? in
+                guard source.bitsPerPixel == 32, source.bitsPerComponent == 8,
+                      source.alphaInfo == .premultipliedLast, let bytes = source.dataProvider?.data as Data? else { return nil }
+                let pixels = bytes.withUnsafeBytes {
+                    scope.plot(rgba: $0, width: source.width, height: source.height, rowBytes: source.bytesPerRow)
+                }
+                return pixels.isEmpty ? nil : CGImage.overlay(pixels, width: PhotoScope.width, height: PhotoScope.height)
+            }.value
+            if !Task.isCancelled { plot = result }
+        }
+    }
+
+    private var histogram: some View {
         Canvas { context, size in
             draw(data.red, color: .red.opacity(0.72), in: context, size: size)
             draw(data.green, color: .green.opacity(0.68), in: context, size: size)
             draw(data.blue, color: .blue.opacity(0.78), in: context, size: size)
         }
-        .background(Color.black.opacity(0.18))
         .accessibilityLabel("RGB 直方图")
-        .overlay(alignment: .top) { warnings }
     }
 
     // jnl-feature: inspector.clipping
@@ -2919,5 +2977,78 @@ private struct MixerSection: View {
                 .monospacedDigit().frame(width: 42, alignment: .trailing)
         }
         .font(.caption)
+    }
+}
+
+private struct MaskControls: View {
+    @Environment(LibraryStore.self) private var store
+    let entry: RadialLocalAdjustment
+
+    // jnl-feature: inspector.local.components
+    // jnl-feature: inspector.local.overlay
+    var body: some View {
+        @Bindable var store = store
+        let parts = entry.parts
+        let index = min(store.maskPartIndex, parts.count - 1)
+        let part = parts[index]
+        VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Toggle(L10n.catalogueTitle("windows.inspector.local.overlay", fallback: "显示蒙版"), isOn: Binding(
+                    get: { store.showsMaskOverlay && store.spatialEditingMode == .radialMask },
+                    set: { store.selectLocalAdjustment(entry.id); store.showsMaskOverlay = $0 }
+                ))
+                Spacer()
+                Toggle(L10n.catalogueTitle("windows.mask.invert", fallback: "反选"), isOn: Binding(
+                    get: { entry.inverted == true }, set: store.invertMask
+                ))
+            }
+            maskSlider(L10n.catalogueTitle("windows.mask.amount", fallback: "蒙版强度"), entry.amount ?? 1, store.setMaskAmount)
+            HStack {
+                Button(L10n.catalogueTitle("windows.mask.add", fallback: "添加区域")) { store.addMaskPart(subtract: false) }
+                    .disabled(parts.count >= MaskComponent.limit)
+                Button(L10n.catalogueTitle("windows.mask.subtract", fallback: "减去区域")) { store.addMaskPart(subtract: true) }
+                    .disabled(parts.count >= MaskComponent.limit)
+                Spacer()
+                Button(role: .destructive) { store.removeMaskPart() } label: { Image(systemName: "trash") }
+                    .disabled(parts.count == 1)
+                    .help(L10n.catalogueTitle("windows.mask.remove", fallback: "删除区域"))
+            }
+            .buttonStyle(.glass)
+            .disabled(store.isAwaitingRelinkPreview)
+            Picker(L10n.catalogueTitle("windows.inspector.local.components", fallback: "蒙版区域"), selection: Binding(
+                get: { index }, set: { store.selectLocalAdjustment(entry.id); store.maskPartIndex = $0 }
+            )) {
+                ForEach(parts.indices, id: \.self) { i in
+                    Text("\(parts[i].subtract ? "−" : "+") \(i + 1) · \(parts[i].kind.title)").tag(i)
+                }
+            }
+            Picker(L10n.catalogueTitle("windows.mask.kind", fallback: "类型"), selection: Binding(
+                get: { part.kind }, set: { kind in
+                    store.selectLocalAdjustment(entry.id)
+                    store.editMaskPart { $0.kind = kind }
+                }
+            )) {
+                ForEach(MaskKind.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            if part.kind == .color || part.kind == .luminance {
+                HStack {
+                    Circle().fill(Color(red: part.sample.red, green: part.sample.green, blue: part.sample.blue))
+                        .frame(width: 14, height: 14)
+                    Text(L10n.catalogueTitle("windows.mask.pick", fallback: "点按照片取样"))
+                }
+                maskSlider(L10n.catalogueTitle("windows.mask.range", fallback: "范围"), part.tolerance) { value in
+                    store.editMaskPart { $0.tolerance = max(0.01, value) }
+                }
+            }
+        }
+        .font(.system(size: 11))
+        .controlSize(.small)
+    }
+
+    private func maskSlider(_ title: String, _ value: Double, _ change: @escaping @MainActor @Sendable (Double) -> Void) -> some View {
+        HStack {
+            Slider(value: Binding(get: { value }, set: change), in: 0...1, step: 0.01) { Text(title) }
+            Text(value, format: .percent.precision(.fractionLength(0))).monospacedDigit()
+        }
     }
 }

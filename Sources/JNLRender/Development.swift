@@ -96,8 +96,13 @@ struct Local: Sendable {
     let linear: Bool
     let feather, ev, contrast, saturation: Float
     let shift: RGB
-    init(_ entry: RadialLocalAdjustment) {
+    let composite: RadialLocalAdjustment?
+    let aspect: Double
+
+    init(_ entry: RadialLocalAdjustment, aspect: Double = 1) {
         let safe = entry.clamped
+        composite = safe.usesSingleEllipse ? nil : safe
+        self.aspect = aspect
         let m = safe.mask
         let t = safe.tone
         center = SIMD2(Float(m.center.x), Float(m.center.y))
@@ -113,11 +118,18 @@ struct Local: Sendable {
     }
 
     func apply(_ c: RGB, at point: SIMD2<Float>, protection: Float) -> RGB {
-        let delta = (point - center) / radii
-        let d = (delta * delta).sum()
-        if d >= 1 { return c }
-        let t = feather <= 0.000001 ? 1 : min(1, (1 - sqrt(d)) / feather)
-        let weight = t * t * (3 - 2 * t)
+        let weight: Float
+        if let composite {
+            let p = NormalizedPoint(x: Double(point.x), y: Double(point.y))
+            weight = Float(composite.weight(at: p, color: Curve.encode(c.bounded).value, aspect: aspect))
+            if weight <= 0 { return c }
+        } else {
+            let delta = (point - center) / radii
+            let d = (delta * delta).sum()
+            if d >= 1 { return c }
+            let t = feather <= 0.000001 ? 1 : min(1, (1 - sqrt(d)) / feather)
+            weight = t * t * (3 - 2 * t)
+        }
         var colorWeight = weight
         if protection > 0 {
             colorWeight *=
@@ -201,9 +213,10 @@ struct Processing: Sendable {
             wb = nil
         }
         tone = GlobalTone(a)
+        let maskAspect = Double(width) / Double(height)
         masks =
             analysis == nil
-            ? [] : a.localAdjustments(on: upright.canvas).filter { $0.isEnabled && !$0.tone.isNeutral }.map(Local.init)
+            ? [] : a.localAdjustments(on: upright.canvas).filter { $0.isEnabled && !$0.tone.isNeutral }.map { Local($0, aspect: maskAspect) }
         protection = analysis == nil ? 0 : Float(a.resolvedSkinProtection)
         mixer = a.activeMixer.map(ColorMixer.init)
         grade = Grade(a.resolvedColorGrading)

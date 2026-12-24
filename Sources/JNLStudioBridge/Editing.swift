@@ -66,6 +66,11 @@ extension StudioBridge {
         case .orientation: s.toggleCropOrientation()
         case .nudge: s.nudgeCrop(dx: command.dx ?? 0, dy: command.dy ?? 0)
         case .cancel: s.cancelCropEditing()
+        case .perspective:
+            guard let corners = command.corners, corners.count == 4 else { throw StudioError.invalid }
+            guard s.applyPerspective(corners) else {
+                throw StudioError.localized("crop.unreachable", StudioMessage("windows.crop.unreachable", "无法在校正范围内拉正，请调整四角"))
+            }
         }
     }
 
@@ -145,7 +150,8 @@ extension StudioBridge {
         guard clear.isSubset(of: ["colorLookID", "neutralWhiteBalance", "densityCalibration", "colorGrading",
                                    "crop", "localAdjustments", "toneCurve"]) else { throw StudioError.invalid }
         if let masks = v.localAdjustments {
-            guard masks.count <= RadialLocalAdjustment.maximumCount, Set(masks.map(\.id)).count == masks.count
+            guard masks.allSatisfy({ ($0.components?.count ?? 0) <= MaskComponent.limit }),
+                  masks.count <= RadialLocalAdjustment.maximumCount, Set(masks.map(\.id)).count == masks.count
             else { throw StudioError.invalid }
         }
         let scalars: [(AdjustmentControlSpec.ID, Double?)] = [

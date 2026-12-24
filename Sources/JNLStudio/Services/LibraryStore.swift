@@ -246,15 +246,18 @@ package final class LibraryStore {
                 isCalibratingColorChecker = false
             }
             if oldValue == .healSpots, spatialEditingMode != .healSpots {
+                showsDustView = false
                 selectedHealSpotID = nil
             }
             // Crop editing shows the whole picture; entering or leaving it
             // re-renders.
             if (oldValue == .crop) != (spatialEditingMode == .crop) {
+                perspectiveCorners = nil
                 refreshPreviewIfGeometryStale()
             }
         }
     }
+    package var perspectiveCorners: [NormalizedPoint]?
     package var cropBaseline: CropBaseline?
     /// Photos per row of the contact sheet on screen, for the up and down keys.
     package var contactColumns = 1
@@ -264,7 +267,11 @@ package final class LibraryStore {
     /// Space is down: a drag moves the photo, whatever tool is open.
     package var isHandHeld = false
     @ObservationIgnored var originalHeldSince: ContinuousClock.Instant?
-    package var selectedLocalAdjustmentID: UUID?
+    package var selectedLocalAdjustmentID: UUID? {
+        didSet { if oldValue != selectedLocalAdjustmentID { maskPartIndex = 0 } }
+    }
+    package var maskPartIndex = 0
+    package var showsMaskOverlay = false
     package var selectedHealSpotID: UUID?
     /// Spots waiting for their automatic source, drawn as provisional.
     package var pendingHealSpots: [HealSpot] = []
@@ -277,6 +284,7 @@ package final class LibraryStore {
         }
     }
     package var healSpotMode: HealSpotMode = .heal
+    package var showsDustView = false
     package var dustDetectionSensitivity: Double {
         didSet { platform.defaults.set(dustDetectionSensitivity, forKey: Self.dustSensitivityDefaultsKey) }
     }
@@ -309,6 +317,9 @@ package final class LibraryStore {
         set { alert = newValue.map(StudioMessage.literal) }
     }
     package var showHistogram = false
+    package var photoScope = PhotoScope.histogram {
+        didSet { platform.defaults.set(photoScope.rawValue, forKey: "JNLPhotoScope") }
+    }
     /// Red and blue warnings over the parts of the preview at white or black.
     package var showsClippingOverlay = false
     /// The lines over the crop.
@@ -639,6 +650,7 @@ package final class LibraryStore {
            let order = AssetSortOrder(rawValue: raw) {
             sortOrder = order
         }
+        photoScope = defaults.string(forKey: "JNLPhotoScope").flatMap(PhotoScope.init) ?? .histogram
         cropGuide = defaults.string(forKey: Self.cropGuideDefaultsKey).flatMap(CropGuide.init) ?? .thirds
         if defaults.object(forKey: Self.pasteGroupsDefaultsKey) != nil {
             let groups = AdjustmentSyncGroups(rawValue: defaults.integer(forKey: Self.pasteGroupsDefaultsKey))

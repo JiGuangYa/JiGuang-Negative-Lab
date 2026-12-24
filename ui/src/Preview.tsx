@@ -26,7 +26,7 @@ import {
   LayoutColumnTwo20Regular,
   FullScreenMaximize20Regular,
 } from '@fluentui/react-icons'
-import { get, ui, useUI, client, current, command, revise, fail, notice, subscribeDraft } from './store'
+import { get, ui, useUI, client, current, command, fail, notice, subscribeDraft } from './store'
 import { mark, execute, can } from './commands'
 import { Action } from './Action'
 import { t } from './i18n'
@@ -38,8 +38,10 @@ import { at, Handles, type Handle } from './Geometry'
 import { around, flipY, inside, reach, through } from './bridge/picture'
 import { spot } from './bridge/helpers'
 import { useSize } from './Library'
-import { analyzeHistogram, Ratio, samplePreview } from './Inspector'
+import { analyzeHistogram, Ratio, samplePreview, sampleScope } from './Inspector'
 import { FilmMark } from './design/FilmMark'
+import { MaskTint, editPart, parts, sampleMask } from './Mask'
+import { paintDust } from './DustView'
 import { paintClipping } from './Clipping'
 import { DensitometerLayer, measure, useZoneTint } from './Densitometer'
 import { Compare } from './Compare'
@@ -175,6 +177,7 @@ function Photo({ a }: { a: FilmAsset }) {
     [head, headSize] = useSize<HTMLDivElement>(),
     [bar, barSize] = useSize<HTMLDivElement>(),
     canvas = useRef<HTMLCanvasElement>(null),
+    mini = useRef<HTMLCanvasElement>(null),
     detail = useRef<HTMLCanvasElement>(null),
     warning = useRef<HTMLCanvasElement>(null),
     detailWarning = useRef<HTMLCanvasElement>(null),
@@ -190,12 +193,23 @@ function Photo({ a }: { a: FilmAsset }) {
     m = useUI((s) => s.state.metadata[a.id]),
     renderRevision = useUI((s) => s.state.renderRevisions[a.id])
   const degraded = useUI((s) => s.state.degraded[a.id])
+  const perspective = useUI((s) => s.perspective)
+  useEffect(() => {
+    if (mode !== 'crop' && get().perspective) ui({ perspective: undefined })
+  }, [mode])
+  const maskOverlay = useUI((s) => s.maskOverlay)
   const clipping = useUI((s) => !!s.state.preferences.showClipping)
-  const warn = useRef(clipping)
+  const dust = useUI((s) => s.tool === 'healSpots' && s.dustView ? s.sensitivity : undefined)
+  useEffect(() => {
+    if (mode !== 'healSpots' && get().dustView) ui({ dustView: false })
+  }, [mode])
+  const warn = useRef({ clipping, dust })
   // Painted together with the pixels it describes, so a draft frame during a
   // drag never shows the warning of the previous one.
   function paintWarning(source: HTMLCanvasElement, target: HTMLCanvasElement) {
-    if (warn.current && source.width) paintClipping(source, target)
+    if (!source.width || !source.height) return
+    if (warn.current.dust !== undefined) paintDust(source, target, warn.current.dust)
+    else if (warn.current.clipping) paintClipping(source, target)
   }
   const [loading, load] = useState(true),
     [failed, setFailed] = useState(false),
@@ -372,6 +386,7 @@ function Photo({ a }: { a: FilmAsset }) {
         { assetID: a.id, renderRevision: get().state.renderRevisions[a.id], original, purpose: 'preview', editing, draft: true, maxDimension: 320 },
         (header, buffer) => {
           upload(canvas.current!, header, buffer)
+          paintNavigator()
           paintWarning(canvas.current!, warning.current!)
           paintTint()
         },
@@ -396,10 +411,12 @@ function Photo({ a }: { a: FilmAsset }) {
         { assetID: a.id, renderRevision, original, purpose: 'preview', editing, maxDimension: quality[q] },
         (header, buffer) => {
           upload(canvas.current!, header, buffer)
+          paintNavigator()
           paintWarning(canvas.current!, warning.current!)
           paintTint()
           // The real backend sends its own histogram; the canvas sample then only tints the glass.
           sample.current = real && !original && !cropFrame && mode !== 'aperture' ? samplePreview(canvas.current!) : analyzeHistogram(canvas.current!)
+          sampleScope(sample.current)
           if (!ref.current!.dataset.moving) tintGlass(ref.current!, sample.current)
           setFailed(false)
           load(false)
@@ -466,11 +483,11 @@ function Photo({ a }: { a: FilmAsset }) {
     }
   }, [loading, failed, view, a.id, renderRevision, original, px, py, q, editing, settled])
   useLayoutEffect(() => {
-    warn.current = clipping
+    warn.current = { clipping, dust }
     if (loading) return
     paintWarning(canvas.current!, warning.current!)
     if (!detail.current!.hidden) paintWarning(detail.current!, detailWarning.current!)
-  }, [clipping])
+  }, [clipping, dust])
   // The densitometer reads the finished picture, not what a tool shows.
   const bend = useCurveTool(a.id, size.height)
   const bending = !!bend.channel && mode === 'none' && !overlay && !original && !compare
@@ -488,6 +505,18 @@ function Photo({ a }: { a: FilmAsset }) {
     y: size.height / 2 + view.y - (py * view.z) / 2,
     width: px * view.z,
     height: py * view.z,
+  }
+  const miniScale = Math.min(156 / w, size.width * 0.32 / w, 112 / h, Math.max(1, size.height - headSize.height - barSize.height - 64) / h)
+  function paintNavigator() {
+    const el = mini.current
+    if (el && canvas.current) el.getContext('2d')!.drawImage(canvas.current, 0, 0, el.width, el.height)
+  }
+  const navigating = view.z > 1 && !loading && !failed
+  useLayoutEffect(paintNavigator, [navigating, w, h, miniScale])
+  const navigate = (e: PointerEvent<HTMLCanvasElement>) => {
+    const b = e.currentTarget.getBoundingClientRect()
+    go({ ...view, x: (0.5 - (e.clientX - b.left) / b.width) * onStage.width,
+      y: (0.5 - (e.clientY - b.top) / b.height) * onStage.height })
   }
   const spotAt = (e: { clientX: number; clientY: number }) => {
     const b = ref.current!.getBoundingClientRect()
@@ -540,7 +569,7 @@ function Photo({ a }: { a: FilmAsset }) {
         data-tool={mode}
         data-metering={metering || undefined}
         style={{ cursor: bending ? 'crosshair' : active || metering ? undefined : view.z === 1 ? 'zoom-in' : 'grab' }}
-        onDoubleClick={(e) => (mode === 'crop' ? ui({ tool: 'none' }) : !bending && !active && !metering && toggleZoom(...fromMiddle(e)))}
+        onDoubleClick={(e) => (mode === 'crop' ? execute('edit.finish') : !bending && !active && !metering && toggleZoom(...fromMiddle(e)))}
         onClick={(e) => {
           const from = pressed.current
           pressed.current = undefined
@@ -571,7 +600,7 @@ function Photo({ a }: { a: FilmAsset }) {
           }
         }}
         onPointerDown={(e) => {
-          if (mode === 'crop' && e.button === 0) startCrop('straighten', e)
+          if (mode === 'crop' && !perspective && e.button === 0) startCrop('straighten', e)
         }}
         onPointerMove={(e) => {
           if (bending) bend.move(local(e))
@@ -608,13 +637,14 @@ function Photo({ a }: { a: FilmAsset }) {
           {/* The handles of a tool reach over the edge of the picture. */}
           <div className={s.picture} style={{ clipPath: outline && `polygon(${outline.map((p) => p.x * 100 + '% ' + p.y * 100 + '%').join(',')})` }}>
           <canvas ref={canvas} />
-          <div className={s.warning} data-feature="preview.clipping" hidden={!clipping}>
+          <div className={s.warning} data-feature="preview.clipping" hidden={!clipping && dust === undefined}>
             <canvas ref={warning} />
           </div>
           <canvas ref={detail} hidden />
-          <div className={s.warning} hidden={!clipping}>
+          <div className={s.warning} hidden={!clipping && dust === undefined}>
             <canvas ref={detailWarning} hidden />
           </div>
+          {maskOverlay && mode === 'radialMask' && !original && <MaskTint a={a} />}
           <div className={s.warning} hidden={!tinted}>
             <canvas ref={tint} />
           </div>
@@ -651,6 +681,25 @@ function Photo({ a }: { a: FilmAsset }) {
           />
         )}
       </div>
+      {navigating && (
+        <div data-feature="preview.navigator" className={s.navigator + ' floating'} style={{ top: headSize.height + 24 }}>
+          <canvas ref={mini} title={t('preview.navigator')}
+            width={Math.ceil(w * miniScale * devicePixelRatio)} height={Math.ceil(h * miniScale * devicePixelRatio)}
+            style={{ width: w * miniScale, height: h * miniScale }}
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId)
+              navigate(e)
+            }}
+            onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) navigate(e) }}
+          />
+          <span style={{
+            left: 5 + Math.max(0, -onStage.x) / view.z / scale * miniScale,
+            top: 5 + Math.max(0, -onStage.y) / view.z / scale * miniScale,
+            right: 5 + Math.max(0, onStage.x + onStage.width - size.width) / view.z / scale * miniScale,
+            bottom: 5 + Math.max(0, onStage.y + onStage.height - size.height) / view.z / scale * miniScale,
+          }} />
+        </div>
+      )}
       {failed && (
         <div className={'acrylic stack ' + s.retry}>
           <strong>{t('unavailable')}</strong>
@@ -684,21 +733,32 @@ function Photo({ a }: { a: FilmAsset }) {
           <div className="floating wrap">
             {mode === 'crop' ? (
               <>
-                <span data-feature="canvas.dimensions">
-                  {turning ? signed(d.straightenDegrees ?? 0) : dimensions}
-                </span>
-                <Ratio a={a} />
-                <Action data-feature="inspector.frame.orientation" />
-                <Pick
-                  data-feature="canvas.guide"
-                  compact
-                  title={t('canvas.guide')}
-                  options={cropGuides as readonly CropGuide[]}
-                  value={guide}
-                  format={(value) => t('crop.guide.' + value)}
-                  change={(cropGuide) => command({ type: 'preferences', values: { cropGuide } })}
-                />
-                <Action data-feature="inspector.frame.clear" />
+                <B data-feature="canvas.perspective" active={!!perspective} onClick={() => {
+                  const { x, y, width: w, height: h } = cropRect
+                  ui({ perspective: perspective ? undefined : [
+                    { x: x + 0.12 * w, y: y + 0.12 * h }, { x: x + 0.88 * w, y: y + 0.12 * h },
+                    { x: x + 0.88 * w, y: y + 0.88 * h }, { x: x + 0.12 * w, y: y + 0.88 * h },
+                  ] })
+                }} />
+                {perspective ? <span>{t('crop.corners')}</span> : (
+                  <>
+                    <span data-feature="canvas.dimensions">
+                      {turning ? signed(d.straightenDegrees ?? 0) : dimensions}
+                    </span>
+                    <Ratio a={a} />
+                    <Action data-feature="inspector.frame.orientation" />
+                    <Pick
+                      data-feature="canvas.guide"
+                      compact
+                      title={t('canvas.guide')}
+                      options={cropGuides as readonly CropGuide[]}
+                      value={guide}
+                      format={(value) => t('crop.guide.' + value)}
+                      change={(cropGuide) => command({ type: 'preferences', values: { cropGuide } })}
+                    />
+                    <Action data-feature="inspector.frame.clear" />
+                  </>
+                )}
               </>
             ) : (
               <span>{t('tool.' + mode)}</span>
@@ -723,7 +783,7 @@ function Photo({ a }: { a: FilmAsset }) {
             {mode === 'crop' && <Action data-feature="canvas.cancel">{t('cancel')}</Action>}
             <B
               primary={mode === 'crop'}
-              onClick={() => ui({ tool: 'none' })}
+              onClick={() => mode === 'crop' ? execute('edit.finish') : ui({ tool: 'none' })}
               label={t(
                 [
                   'colorChecker',
@@ -855,7 +915,9 @@ function Overlay({
     overlay = useUI((s) => s.overlay),
     compare = useUI((s) => s.compare),
     mask = useUI((s) => s.mask),
+    maskPart = useUI((s) => s.maskPart ?? 0),
     selected = useUI((s) => s.spot),
+    perspective = useUI((s) => s.perspective),
     guides = useUI((s) => s.state.cropGuideLines)
   const [path, draw] = useState<Point[]>([]),
     d = a.adjustments,
@@ -896,6 +958,13 @@ function Overlay({
   function start(e: PointerEvent) {
     if (mode === 'none' || e.button !== 0 || !map) return
     const p = point(e)
+    if (mode === 'radialMask') {
+      const entry = d.localAdjustments?.find((item) => item.id === mask) ?? d.localAdjustments?.[0]
+      if (!entry || !inside(map.frame, p)) return
+      const all = parts(entry), index = Math.min(maskPart, all.length - 1)
+      if (all[index].kind === 'luminance' || all[index].kind === 'color') sampleMask(a, entry.id, index, p)
+      return
+    }
     if (mode === 'densityFilmBase' || mode === 'densityMaximum' || mode === 'neutralWhiteBalance') {
       if (mode === 'neutralWhiteBalance' && !inside(map.frame, p)) return notice(t('inside'))
       void command({ type: 'sample', mode, points: [onScan(p)] })
@@ -962,7 +1031,26 @@ function Overlay({
         draw([])
       }}
     >
-      {mode === 'crop' && (
+      {mode === 'crop' && perspective && (
+        <g data-perspective="">
+          <path fillRule="evenodd" fill="#06070b90" d={'M0 0h1v1h-1ZM' + perspective.map((p) => p.x + ' ' + p.y).join('L') + 'Z'} />
+          <polygon points={line(perspective)} fill="none" stroke="white" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+          <g transform={pixels}>
+            {perspective.map((p, i) => (
+              <circle key={i} cx={p.x * size.width} cy={p.y * size.height} r="8"
+                fill="white" stroke="var(--accent)" strokeWidth="2" style={{ cursor: 'move' }}
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return
+                  const from = point(e)
+                  capture(e, (v) => ui({ perspective: perspective.map((corner, j) => i === j
+                    ? { x: clamp(p.x + v.x - from.x), y: clamp(p.y + v.y - from.y) } : corner) }))
+                }}
+              />
+            ))}
+          </g>
+        </g>
+      )}
+      {mode === 'crop' && !perspective && (
         <>
           <path fillRule="evenodd" d={'M0 0h1v1h-1Z' + outlined(d.crop?.rect ?? full)} fill="#06070ba8" />
           <g data-feature="canvas.crop">
@@ -1043,7 +1131,36 @@ function Overlay({
           )}
           {mode === 'radialMask' &&
             d.localAdjustments?.map((item, i) => {
-              const m = item.mask,
+              if (mask && d.localAdjustments?.some((m) => m.id === mask) ? item.id !== mask : i !== 0) return null
+              const all = parts(item), index = Math.min(maskPart, all.length - 1), part = all[index]
+              if (part.kind === 'linear') {
+                const a = onScreen(part.shape.center), b = onScreen(part.end)
+                const angle = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI
+                const length = Math.hypot(size.width, size.height)
+                const gradient = (e: PointerEvent, handle: number) => {
+                  const group = crypto.randomUUID(), from = point(e)
+                  capture(e, (v) => {
+                    const moved = (p: Point) => onScan({ x: p.x / size.width + v.x - from.x, y: p.y / size.height + v.y - from.y })
+                    editPart(item.id, index, {
+                      shape: { ...part.shape, center: handle === 2 ? part.shape.center : moved(a) },
+                      end: handle === 0 ? part.end : moved(b),
+                    }, group)
+                  })
+                }
+                return (
+                  <g key={item.id} data-feature="canvas.gradient" stroke="white" style={{ filter: 'drop-shadow(0 1px 1px #000)' }}>
+                    {[0, 1, 2].map((j) => (
+                      <g key={j} transform={`translate(${a.x + (b.x - a.x) * j / 2} ${a.y + (b.y - a.y) * j / 2}) rotate(${angle})`}>
+                        <line y1={-length} y2={length} opacity={j === 1 ? 0.5 : 0.9} pointerEvents="none" />
+                        <circle r="7" fill={['white', 'var(--accent)', 'black'][j]} style={{ cursor: 'move' }}
+                          onPointerDown={(e) => gradient(e, j)} />
+                      </g>
+                    ))}
+                  </g>
+                )
+              }
+              if (part.kind !== 'radial') return null
+              const m = part.shape,
                 odd = !!((d.rotationQuarterTurns ?? 0) % 2),
                 // Photos of older versions turned their masks with the picture.
                 angle = d.geometryOrder ? 0 : (d.straightenDegrees ?? 0),
@@ -1073,11 +1190,7 @@ function Overlay({
                       radiusY: clamp((odd ? across : down) / scale.y, 0.015),
                     }
                   } else changed = { center: onScan({ x: (c.x + by.x) / size.width, y: (c.y + by.y) / size.height }) }
-                  revise(
-                    'localAdjustments',
-                    (all) => all?.map((l) => (l.id === item.id ? { ...l, mask: { ...l.mask, ...changed } } : l)),
-                    group,
-                  )
+                  editPart(item.id, index, { shape: { ...m, ...changed } }, group)
                 })
               }
               return (

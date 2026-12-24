@@ -13,6 +13,13 @@
   margin-inline: 12px;
   width: calc(100% - 24px);
 }
+.hist > label {
+  height: 32px;
+  margin-bottom: 4px;
+}
+.hist > canvas[data-scope='vectorscope'] {
+  object-fit: contain;
+}
 .hist > canvas {
   display: block;
   width: 100%;
@@ -24,7 +31,7 @@
 }
 .clipping {
   position: absolute;
-  inset: 5px 5px auto;
+  inset: 41px 5px auto;
   display: flex;
   justify-content: space-between;
   pointer-events: none;

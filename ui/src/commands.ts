@@ -712,6 +712,12 @@ export function execute(name: string, keyboard = false) {
     case 'library.empty':
       return studioPrompt(t(name), () => simple('empty'), t('safe'))
     case 'edit.finish':
+      if (s.tool === 'crop' && s.perspective && a) {
+        return client.invoke('studio.command', { type: 'crop', id: a.id, action: 'perspective', corners: s.perspective })
+          .then(() => {
+            if (get().perspective === s.perspective) ui({ perspective: undefined, tool: 'none' })
+          }).catch(fail)
+      }
       if (s.tool === 'none' && !comparing(s) && state.densitometer)
         return void command({ type: 'densitometer', action: 'toggle' })
       return ui(s.tool === 'none' ? { comparison: undefined } : { tool: 'none' })
@@ -883,6 +889,7 @@ export function execute(name: string, keyboard = false) {
       return ui({
         tool: 'radialMask',
         mask: mask.id,
+        maskPart: 0,
         tab: 'local',
         inspector: true,
         compare: false,

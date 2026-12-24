@@ -52,3 +52,15 @@ package extension CropGuide {
         return L10n.catalogueTitle("crop.guide." + rawValue, fallback: fallback)
     }
 }
+
+package extension PhotoScope {
+    var title: String {
+        let fallback = switch self {
+        case .histogram: "直方图"
+        case .waveform: "波形图"
+        case .parade: "RGB 分量图"
+        case .vectorscope: "矢量图"
+        }
+        return L10n.catalogueTitle("windows.scope." + rawValue, fallback: fallback)
+    }
+}

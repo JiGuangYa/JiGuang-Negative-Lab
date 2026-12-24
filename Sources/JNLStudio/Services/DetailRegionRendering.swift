@@ -94,6 +94,14 @@ package struct PreviewViewport: Equatable {
         ))
     }
 
+    /// Place a point of the whole photo at the centre of the stage.
+    package mutating func navigate(to point: CGPoint) {
+        panOffset = clampedPan(CGSize(
+            width: (0.5 - point.x) * fittedSize.width * zoomScale,
+            height: (0.5 - point.y) * fittedSize.height * zoomScale
+        ))
+    }
+
     /// Top-left, normalized to the whole displayed image, excluding letterboxing.
     package var visibleRect: CGRect {
         let width = fittedSize.width * zoomScale

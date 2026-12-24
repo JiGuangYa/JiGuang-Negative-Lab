@@ -232,7 +232,7 @@ public enum DustDetector {
                     }
                 }
                 // Large blobs are picture detail, but a hair or scratch may
-                // be long: thin lines are exempt (infrared only).
+                // be long. Visible ridges are traced separately below.
                 if members.count > maximumArea {
                     guard options.channel == .infrared,
                           isThinLine(members, width: width, maximumThickness: Double(2 * radius + 1))
@@ -261,6 +261,11 @@ public enum DustDetector {
                 }
             }
         }
+        if options.channel == .visible {
+            for line in visibleStrokes(values, width: width, bounds: bounds, sensitivity: sensitivity, noise: sigma, rgb: rgb) {
+                defects.append((line, line.depth * Double(line.area).squareRoot()))
+            }
+        }
         return defects
             .sorted { $0.score > $1.score }
             .prefix(options.maximumDefects)
@@ -284,7 +289,9 @@ public enum DustDetector {
                 points: points,
                 radius: defect.radius / shortSide,
                 feather: 0.3,
-                origin: origin
+                origin: origin,
+                isEnabled: origin != .automatic,
+                isPendingReview: origin == .automatic ? true : nil
             )
         }
     }

@@ -142,12 +142,14 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
     /// The whole way from the scan (bottom-left origin) to the displayed
     /// picture (top-left origin) and back, as row-major projective transforms.
     public var matrices: (toPicture: [Double], toScan: [Double]) {
+        // Scan corners can lie beyond the aperture. Going from the four
+        // display corners avoids snapping them onto the edges of the frame.
         let corners = [(0.0, 0.0), (1, 0), (1, 1), (0, 1)].map { corner -> (x: Double, y: Double) in
-            let p = displayPoint(forSourcePoint: NormalizedPoint(x: corner.0, y: corner.1))
+            let p = unclampedSourcePoint(forDisplayPoint: NormalizedPoint(x: corner.0, y: corner.1))
             return (x: p.x, y: p.y)
         }
-        let transform = Homography.unitSquare(to: corners)
-        return (transform.m, transform.inverted.m)
+        let inverse = Homography.unitSquare(to: corners)
+        return (inverse.inverted.m, inverse.m)
     }
 
     /// Width / height of the source image in pixels, derived from the
@@ -488,6 +490,53 @@ public struct LocalToneAdjustment: Codable, Hashable, Sendable {
     }
 }
 
+public enum MaskKind: String, Codable, CaseIterable, Sendable {
+    case radial, linear, luminance, color
+}
+
+/// Positions are on the original scan. The ellipse centre is also the
+/// full-strength end of a gradient. Range samples are display RGB.
+public struct MaskComponent: Codable, Hashable, Sendable {
+    public static let limit = 8
+    public var kind: MaskKind
+    public var subtract: Bool
+    public var shape: RadialMask
+    public var end: NormalizedPoint
+    public var sample: RGBValue
+    public var tolerance: Double
+
+    public init(kind: MaskKind = .radial, subtract: Bool = false, shape: RadialMask = RadialMask(),
+                end: NormalizedPoint = NormalizedPoint(x: 0.5, y: 0.2),
+                sample: RGBValue = RGBValue(red: 0.5, green: 0.5, blue: 0.5), tolerance: Double = 0.25) {
+        self.kind = kind
+        self.subtract = subtract
+        self.shape = shape.clamped
+        self.end = end.clamped()
+        self.sample = sample.clamped
+        self.tolerance = min(1, max(0.01, finiteOr(tolerance, fallback: 0.25)))
+    }
+
+    public var clamped: Self {
+        Self(kind: kind, subtract: subtract, shape: shape, end: end, sample: sample, tolerance: tolerance)
+    }
+
+    public func weight(at point: NormalizedPoint, color: RGBValue, aspect: Double) -> Double {
+        switch kind {
+        case .radial: return shape.weight(at: point)
+        case .linear:
+            let x = (end.x - shape.center.x) * aspect, y = end.y - shape.center.y
+            let projection = (point.x - shape.center.x) * aspect * x + (point.y - shape.center.y) * y
+            return clampUnit(1 - projection / max(1e-10, x * x + y * y))
+        case .luminance, .color:
+            let r = color.red - sample.red, g = color.green - sample.green, b = color.blue - sample.blue
+            let distance = kind == .luminance ? abs(0.2126 * r + 0.7152 * g + 0.0722 * b)
+                : sqrt((r * r + g * g + b * b) / 3)
+            let v = clampUnit(1 - distance / max(0.01, tolerance))
+            return v * v * (3 - 2 * v)
+        }
+    }
+}
+
 public struct RadialLocalAdjustment: Codable, Hashable, Identifiable, Sendable {
     public static let maximumCount = 8
 
@@ -496,23 +545,54 @@ public struct RadialLocalAdjustment: Codable, Hashable, Identifiable, Sendable {
     public var isEnabled: Bool
     public var mask: RadialMask
     public var tone: LocalToneAdjustment
+    /// Absent on a single ellipse from an older library.
+    public var components: [MaskComponent]?
+    public var amount: Double?
+    public var inverted: Bool?
+
+    public var parts: [MaskComponent] {
+        if let components, !components.isEmpty { return components }
+        return [MaskComponent(shape: mask)]
+    }
+
+    public var usesSingleEllipse: Bool {
+        components == nil && (amount ?? 1) == 1 && inverted != true
+    }
+
+    public func weight(at point: NormalizedPoint, color: RGBValue, aspect: Double = 1) -> Double {
+        var result = 0.0
+        if let components, !components.isEmpty {
+            for part in components.prefix(MaskComponent.limit) {
+                let value = part.weight(at: point, color: color, aspect: aspect)
+                result = part.subtract ? result * (1 - value) : max(result, value)
+            }
+        } else {
+            result = mask.weight(at: point)
+        }
+        return (inverted == true ? 1 - result : result) * clampUnit(amount ?? 1)
+    }
 
     public init(
         id: UUID = UUID(),
         name: String = "径向蒙版",
         isEnabled: Bool = true,
         mask: RadialMask = RadialMask(),
-        tone: LocalToneAdjustment = LocalToneAdjustment()
+        tone: LocalToneAdjustment = LocalToneAdjustment(),
+        components: [MaskComponent]? = nil, amount: Double? = nil, inverted: Bool? = nil
     ) {
         self.id = id
         self.name = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "径向蒙版" : name
         self.isEnabled = isEnabled
         self.mask = mask.clamped
         self.tone = tone.clamped
+        self.components = components?.prefix(MaskComponent.limit).map(\.clamped)
+        self.amount = amount.map(clampUnit)
+        self.inverted = inverted
     }
 
     public var clamped: RadialLocalAdjustment {
-        RadialLocalAdjustment(id: id, name: name, isEnabled: isEnabled, mask: mask, tone: tone)
+        RadialLocalAdjustment(id: id, name: name, isEnabled: isEnabled, mask: mask, tone: tone,
+                              components: components, amount: amount, inverted: inverted)
     }
 }
 
@@ -582,7 +662,7 @@ public enum LocalAdjustmentProcessor {
 
         for entry in masks {
             let safe = entry.clamped
-            let weight = safe.mask.weight(at: point)
+            let weight = safe.weight(at: point, color: result.clamped)
             guard weight > 0 else { continue }
             let colorWeight = weight * (
                 1 - protection * SkinToneProtection.confidence(for: result)

@@ -403,3 +403,21 @@
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
+
+.stage .navigator {
+  position: absolute;
+  right: 14px;
+  padding: 5px;
+  border-radius: 8px;
+  touch-action: none;
+}
+.navigator canvas {
+  display: block;
+  cursor: crosshair;
+}
+.navigator span {
+  position: absolute;
+  pointer-events: none;
+  border: 1.5px solid white;
+  box-shadow: 0 0 0 1px #0008, inset 0 0 0 1px #0008;
+}
