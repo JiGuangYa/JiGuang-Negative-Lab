@@ -2427,6 +2427,36 @@
         "close"
       ]
     },
+    "ShortcutCommand": {
+      "type": "object",
+      "properties": {
+        "slot": {
+          "type": "string"
+        },
+        "binding": {
+          "$ref": "#/$defs/ShortcutBinding"
+        },
+        "resetAll": {
+          "type": "boolean"
+        }
+      },
+      "required": []
+    },
+    "ShortcutBinding": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "modifiers": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "key",
+        "modifiers"
+      ]
+    },
     "StudioCommand": {
       "oneOf": [
         {
@@ -3717,6 +3747,26 @@
             "type",
             "action"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "shortcut"
+            },
+            "slot": {
+              "type": "string"
+            },
+            "binding": {
+              "$ref": "#/$defs/ShortcutBinding"
+            },
+            "resetAll": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type"
+          ]
         }
       ]
     },
@@ -3938,6 +3988,18 @@
         "searchText": {
           "type": "string"
         },
+        "shortcutOverrides": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ShortcutBinding"
+          }
+        },
+        "shortcutIssue": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
         "selectedAlbumID": {
           "type": "string"
         },
@@ -4130,6 +4192,7 @@
         "selectedAssetIDs",
         "selectedSection",
         "searchText",
+        "shortcutOverrides",
         "smartAlbums",
         "libraryFilter",
         "sortOrder",
@@ -5160,6 +5223,30 @@
         "orientedPixelHeight"
       ]
     },
+    "StudioPhrase": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "arguments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "argumentKeys": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "key",
+        "arguments"
+      ]
+    },
     "AlbumDraftState": {
       "type": "object",
       "properties": {
@@ -5874,30 +5961,6 @@
       "required": [
         "title",
         "value"
-      ]
-    },
-    "StudioPhrase": {
-      "type": "object",
-      "properties": {
-        "key": {
-          "type": "string"
-        },
-        "arguments": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "argumentKeys": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "key",
-        "arguments"
       ]
     },
     "ConsistencyState": {

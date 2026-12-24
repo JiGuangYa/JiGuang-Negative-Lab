@@ -1,5 +1,6 @@
 import {
   client,
+  subscribe,
   get,
   ui,
   command,
@@ -164,31 +165,46 @@ export const shortcuts: Record<string, string> = {}
 export const lightboxKeys: Record<string, string> = {}
 /** The same for an open crop: Escape discards it and the arrows nudge it. */
 export const cropKeys: Record<string, string> = {}
-for (const { key, modifiers, id, scope } of shortcutSpecs) {
-  const chord =
-    (modifiers & 1 ? 'Ctrl+' : '') +
-    (modifiers & 12 ? 'Alt+' : '') +
-    (modifiers & 2 ? 'Shift+' : '') +
-    (keyNames[key] ?? key)
-  const name = id.startsWith('rate.')
-    ? 'rating' + id.slice(5)
-    : id.startsWith('label.')
-      ? 'label' + id.slice(6)
-      : id.startsWith('nudgeCrop.')
-        ? id
-        : modifiers & 2 && ['previous', 'next', 'previousRow', 'nextRow', 'first', 'last'].includes(id)
-          ? id + 'Range'
-          : features[id]
-  if (!name) throw Error('No action for ' + id)
-  if (scope === 'lightbox') lightboxKeys[chord] = name
-  else if (scope === 'crop') cropKeys[chord] = name
-  else shortcuts[chord] = name
+export const shortcutSlots: Record<string, string> = {}
+let installed = ''
+function installKeys() {
+  const overrides = get().state.shortcutOverrides
+  const next = JSON.stringify(overrides ?? {})
+  if (installed === next) return
+  installed = next
+  for (const table of [shortcuts, lightboxKeys, cropKeys, shortcutSlots])
+    for (const key of Object.keys(table)) delete table[key]
+  for (const spec of shortcutSpecs) {
+    const { id, scope, slot } = spec
+    const { key, modifiers } = overrides?.[slot] ?? spec
+    const chord =
+      (modifiers & 1 ? 'Ctrl+' : '') +
+      (modifiers & 12 ? 'Alt+' : '') +
+      (modifiers & 2 ? 'Shift+' : '') +
+      (keyNames[key] ?? key)
+    const name = id.startsWith('rate.')
+      ? 'rating' + id.slice(5)
+      : id.startsWith('label.')
+        ? 'label' + id.slice(6)
+        : id.startsWith('nudgeCrop.')
+          ? id
+          : modifiers & 2 && ['previous', 'next', 'previousRow', 'nextRow', 'first', 'last'].includes(id)
+            ? id + 'Range'
+            : features[id]
+    if (!name) throw Error('No action for ' + id)
+    if (slot) shortcutSlots[(scope === 'lightbox' ? 'lightbox:' : '') + chord] = slot
+    if (scope === 'lightbox') lightboxKeys[chord] = name
+    else if (scope === 'crop') cropKeys[chord] = name
+    else shortcuts[chord] = name
+  }
+  Object.assign(shortcuts, {
+    'Ctrl+y': 'edit.redo',
+    Backspace: shortcuts.Delete,
+    'Ctrl+Backspace': shortcuts['Ctrl+Delete'],
+  })
 }
-Object.assign(shortcuts, {
-  'Ctrl+y': 'edit.redo',
-  Backspace: shortcuts.Delete,
-  'Ctrl+Backspace': shortcuts['Ctrl+Delete'],
-})
+installKeys()
+subscribe(installKeys)
 export const menus = Object.fromEntries(menuSpecs.map(({ id, sections }) => [id, sections]))
 /** The control a submenu of choices stands for. */
 export const pickers: Record<string, string> = {

@@ -1901,3 +1901,11 @@
 "windows.lightbox.survey" = "Survey";
 "command.survey" = "Survey";
 "windows.survey.remove" = "Remove from Survey";
+"windows.settings.shortcuts" = "Customize shortcuts";
+"shortcut.reset" = "Reset";
+"shortcut.resetAll" = "Reset all";
+"shortcut.menu" = "Menus";
+"shortcut.workspace" = "Browsing";
+"shortcut.record" = "Press keys…";
+"shortcut.taken" = "Already assigned to “%@”.";
+"shortcut.reserved" = "Unavailable. Use a modified key for menus or a single key for browsing.";

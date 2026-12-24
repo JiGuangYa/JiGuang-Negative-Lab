@@ -35,10 +35,11 @@ import { Lightbox } from './Lightbox'
 import { Sheets, Prompt } from './Sheets'
 import { Action } from './Action'
 import { B, Sheet, below, clamp } from './design/Controls'
-import { execute, holdMilliseconds, shortcut, takesHand, keyTitle, activeJobs, can } from './commands'
+import { execute, holdMilliseconds, shortcut, takesHand, keyOf, activeJobs, can } from './commands'
 import { searchFields } from './bridge/generated/spec'
 import s from './Workspace.module.css'
 function Toolbar() {
+  useUI((s) => s.state.shortcutOverrides)
   const [menu, open] = useState<OpenMenu>()
   const jobs = useUI((s) => s.state.exportJobs),
     paused = useUI((s) => s.state.queuePaused),
@@ -140,7 +141,7 @@ function Toolbar() {
         </div>
         <B
           label={t('palette')}
-          title={t('palette') + '  ' + keyTitle('Ctrl+k')}
+          title={t('palette') + '  ' + keyOf('palette')}
           icon={<WindowConsole20Regular />}
           onClick={() => sheet('palette')}
         />

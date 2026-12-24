@@ -198,6 +198,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     selectedSection: 'roll',
     smartAlbums: [],
     searchText: '',
+    shortcutOverrides: {},
     sortOrder: 'filenameAscending',
     libraryFilter: { minimumRating: 0, favoritesOnly: false, developmentState: 'any' },
     filteredAssets: [],

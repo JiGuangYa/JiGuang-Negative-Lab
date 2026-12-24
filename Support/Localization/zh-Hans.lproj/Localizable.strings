@@ -1901,3 +1901,11 @@
 "windows.lightbox.survey" = "并排选片";
 "command.survey" = "并排选片";
 "windows.survey.remove" = "移出并排选片";
+"windows.settings.shortcuts" = "自定快捷键";
+"shortcut.reset" = "还原";
+"shortcut.resetAll" = "全部还原";
+"shortcut.menu" = "菜单";
+"shortcut.workspace" = "浏览";
+"shortcut.record" = "请按键…";
+"shortcut.taken" = "此快捷键已用于“%@”。";
+"shortcut.reserved" = "此按键不可用。菜单命令请用组合键，浏览请用单键。";

@@ -96,3 +96,33 @@ test('survey focuses a photo, marks it, removes a different frame and exits', as
   await expect(survey).toBeHidden()
   await expect(cells.and(page.locator('[aria-pressed=true]'))).toHaveCount(2)
 })
+
+test('records a shortcut, names conflicts and resets one or all', async ({ page }) => {
+  await load(page, 'lang=en')
+  const settings = async () => {
+    await page.keyboard.press('Control+,')
+    await page.getByRole('tab').last().click()
+  }
+  await settings()
+  const shortcut = page.locator('[data-slot="menu.palette.k"]')
+  const assign = async (key: string) => {
+    await shortcut.click()
+    await shortcut.press(key)
+  }
+  await assign('Control+f')
+  await expect(page.getByRole('alert')).toContainText('Search photos')
+  await assign('Alt+f')
+  await expect(page.getByRole('alert')).toContainText('Unavailable')
+  await assign('Control+u')
+  await expect(shortcut).toHaveText('Ctrl+U')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+u')
+  await expect(feature(page, 'shell.palette')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await settings()
+  await shortcut.locator('..').getByRole('button', { name: 'Reset' }).click()
+  await expect(shortcut).toHaveText('Ctrl+K')
+  await assign('Control+u')
+  await page.getByRole('button', { name: 'Reset all', exact: true }).click()
+  await expect(shortcut).toHaveText('Ctrl+K')
+})

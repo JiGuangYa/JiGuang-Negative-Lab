@@ -118,7 +118,7 @@ const store = createStore<UI>({
   sensitivity: 0.5,
   mode: 'heal',
 })
-export const { use: useUI, set: ui, get } = store
+export const { use: useUI, set: ui, get, subscribe } = store
 export const current = (s: UI) => s.assets.get(s.state.selectedAssetID ?? '')
 export const currentRoll = (s: UI) => s.rollFor.get(s.state.selectedAssetID ?? '')
 function reuseInputs(old: FilmAsset | undefined, asset: FilmAsset) {

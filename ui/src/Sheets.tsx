@@ -13,11 +13,11 @@ import {
 } from '@fluentui/react-icons'
 import { useState } from 'react'
 import { B, Check, Menu, Slider, Pick, Sheet, Tabs, Badge, below, type Position } from './design/Controls'
-import { t } from './i18n'
+import { t, studioText } from './i18n'
 import { displayPath } from './design/paths'
 import { sheet, command, useUI, get, ui, confirmAction, current } from './store'
 import { standard, groups, recipe, sizes, ranges, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths } from './bridge/generated/spec'
-import { execute, allCommands, can, keyOf, rowTitle, type Listed, keyTitle, shortcuts, lightboxKeys, pick, reveal, activeJobs } from './commands'
+import { execute, allCommands, can, keyOf, rowTitle, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
 import { Split } from './Split'
 import { FrameSettings } from './ExportFrame'
@@ -484,19 +484,49 @@ export const canvasHelp = [
   ['help.cropNudgeKeys', 'help.cropNudge'],
   ['help.cropDragKeys', 'help.cropDrag'],
 ]
-function Help() {
-  const row = ([key, id]: string[]) => (
-    <div className="row" key={key}>
-      <kbd>{keyTitle(key)}</kbd>
-      <span>{t(id)}</span>
-    </div>
-  )
+function Help({ edit = false }: { edit?: boolean }) {
+  const [record, listen] = useState('')
+  const overrides = useUI((s) => s.state.shortcutOverrides)
+  const issue = useUI((s) => s.state.shortcutIssue)
+  const row = ([key, id]: string[], lightbox = false) => {
+    const slot = shortcutSlots[(lightbox ? 'lightbox:' : '') + key]
+    return (
+      <div className="row" key={slot || key}>
+        <span className="grow">{t(id)}</span>
+        {edit && slot ? (
+          <>
+            <button data-slot={slot} onClick={() => listen(slot)} onBlur={() => listen('')}
+              onKeyDown={(e) => {
+                if (record !== slot || ['Alt', 'Control', 'Shift', 'Meta'].includes(e.key)) return
+                e.stopPropagation()
+                e.preventDefault()
+                listen('')
+                if (e.key === 'Escape') return
+                const modifiers = +e.ctrlKey + 2 * +e.shiftKey + 4 * +e.altKey + 16 * +e.metaKey
+                command({ type: 'shortcut', slot, binding: { key: e.key.toLowerCase(), modifiers } })
+              }}>
+              {record === slot ? t('shortcut.record') : keyTitle(key)}
+            </button>
+            {overrides[slot] && <B label={t('shortcut.reset')} onClick={() => command({ type: 'shortcut', slot })} />}
+          </>
+        ) : <kbd>{keyTitle(key)}</kbd>}
+      </div>
+    )
+  }
   return (
     <>
-      <div className={s.help}>{Object.entries(shortcuts).map(row)}</div>
+      {edit && (
+        <div data-feature="settings.shortcuts" className={'row ' + s.shortcutBar}>
+          <strong className="grow">{t('settings.shortcuts')}</strong>
+          {!!issue && !record && <span role="alert" className="danger">{studioText(issue)}</span>}
+          <B label={t('shortcut.resetAll')} disabled={!Object.keys(overrides).length}
+            onClick={() => command({ type: 'shortcut', resetAll: true })} />
+        </div>
+      )}
+      <div className={s.help}>{Object.entries(shortcuts).map((item) => row(item))}</div>
       <h2>{t('help.lightbox')}</h2>
       <div className={s.help}>
-        {Object.entries(lightboxKeys).map(row)}
+        {Object.entries(lightboxKeys).map((item) => row(item, true))}
         <div className="row">
           <kbd>{t('key.Space')}</kbd>
           <span>{t('help.loupe')}</span>
@@ -579,7 +609,7 @@ function Settings() {
         </div>
       ) : (
         <div data-feature="settings.help">
-          <Help />
+          <Help edit />
         </div>
       )}
     </Sheet>

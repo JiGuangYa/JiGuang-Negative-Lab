@@ -112,6 +112,7 @@ struct JiGuangNegativeLabApp: App {
 
         Window("JiGuang Negative Lab 快捷键", id: "shortcuts") {
             KeyboardShortcutsView()
+                .environment(store)
                 .padding(20)
                 .frame(width: 520)
         }
@@ -259,7 +260,7 @@ private struct MenuRow: View {
         return switch command {
         case .finishEditing where !store.isSpatialEditing && !store.isComparing: nil
         case .cancelBatch where !store.isBatchRunning: nil
-        default: command.menuShortcut
+        default: store.menuShortcuts.first { $0.command == command }?.menuShortcut
         }
     }
 
@@ -287,9 +288,9 @@ private extension LibraryStore {
     }
 }
 
-private extension StudioCommand {
+private extension ShortcutSpec {
     var menuShortcut: KeyboardShortcut? {
-        guard let spec = ShortcutSpec.menu.first(where: { $0.command == self }) else { return nil }
+        let spec = self
         let key: KeyEquivalent
         switch spec.key {
         case "delete": key = .delete

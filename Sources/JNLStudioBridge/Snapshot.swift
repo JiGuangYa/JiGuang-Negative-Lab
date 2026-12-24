@@ -140,6 +140,7 @@ extension StudioBridge {
             rolls: s.rolls, missingOriginals: missing, degraded: degraded, renderRevisions: revisions, metadata: metadata,
             selectedAssetID: s.selectedAssetID, selectedAssetIDs: s.selectedAssets.map(\.id),
             selectedRollID: s.selectedRollID, selectedSection: s.selectedSection, searchText: s.searchText,
+            shortcutOverrides: s.shortcutOverrides, shortcutIssue: s.shortcutIssue?.parts,
             selectedAlbumID: s.selectedAlbumID, smartAlbums: s.smartAlbums,
             albumDraft: s.albumDraft.map { draft in
                 .init(album: draft.album, isNew: draft.isNew, count: s.photos(in: draft.album).count, canSave: s.canSaveAlbumDraft,

@@ -180,6 +180,7 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await key('Control+,')
   await page.getByRole('tab').nth(-2).click()
   await page.getByRole('tab').last().click()
+  await expect(feature(page, 'settings.shortcuts')).toBeVisible()
   await esc()
   await tab(page, 'develop')
   await use('snapshot.save')

@@ -6020,5 +6020,17 @@
       "Tests/JNLStudioTests/SurveyTests.swift",
       "ui/e2e/library-tools.spec.ts"
     ]
+  },
+  {
+    "id": "settings.shortcuts",
+    "area": "settings",
+    "titleZh": "自定快捷键",
+    "titleEn": "Customize shortcuts",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#KeyboardShortcutsView",
+    "windows": "ui/src/Sheets.tsx#Help",
+    "tests": [
+      "Tests/JNLStudioTests/ShortcutOverrideTests.swift",
+      "ui/e2e/library-tools.spec.ts"
+    ]
   }
 ]

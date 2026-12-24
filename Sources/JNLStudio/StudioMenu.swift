@@ -217,7 +217,7 @@ package extension LibraryStore {
                      inspector: Bool? = nil, filmstrip: Bool? = nil) -> [MenuAction] {
         var named: [MenuAction] = [], related: [MenuAction] = []
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let keys = ShortcutSpec.menu + ShortcutSpec.workspace.filter { $0.scope == .workspace }
+        let keys = menuShortcuts + workspaceShortcuts.filter { $0.scope == .workspace }
         func visit(_ sections: [[StudioMenu.Item]], path: String) {
             for item in rows(sections).joined() {
                 let command: StudioCommand, source: StudioCommand.Source

@@ -163,6 +163,11 @@ extension StudioBridge {
             case .reveal: if let folder = s.tether?.folder { s.platform.reveal(folder) }
             case .close: s.endTetherSetup()
             }
+        case .shortcut:
+            let c = try read(ShortcutCommand.self)
+            if c.resetAll == true { s.resetShortcuts() }
+            else if let slot = c.slot { s.setShortcut(slot, binding: c.binding) }
+            else { throw StudioError.invalid }
         case .renameFiles:
             let c = try read(RenameFilesCommand.self)
             switch c.action {

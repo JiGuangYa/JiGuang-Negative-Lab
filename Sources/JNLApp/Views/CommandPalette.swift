@@ -67,14 +67,14 @@ struct CommandPalette: View {
     }
 }
 
-private extension ShortcutSpec {
+extension ShortcutSpec {
     var display: String {
         var value = ""
         if modifiers.contains(.control) { value += "⌃" }
         if modifiers.contains(.option) { value += "⌥" }
         if modifiers.contains(.shift) { value += "⇧" }
         if modifiers.contains(.command) { value += "⌘" }
-        let glyphs = ["left": "←", "right": "→", "delete": "⌫", "escape": "⎋"]
+        let glyphs = ["left": "←", "right": "→", "up": "↑", "down": "↓", "return": "↩", "delete": "⌫", "escape": "⎋"]
         return value + (glyphs[key] ?? key.uppercased())
     }
 }

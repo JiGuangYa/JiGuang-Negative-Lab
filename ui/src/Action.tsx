@@ -7,7 +7,7 @@ export function Action(p: ComponentProps<typeof B> & { menu?: boolean }) {
   const { menu, ...props } = p,
     id = props['data-feature']!
   const enabled = useUI(() => can(id))
-  const key = Object.keys(shortcuts).find((k) => shortcuts[k] === id)
+  const key = useUI(() => Object.keys(shortcuts).find((k) => shortcuts[k] === id))
   const label = props.label ?? t(id)
   return (
     <B

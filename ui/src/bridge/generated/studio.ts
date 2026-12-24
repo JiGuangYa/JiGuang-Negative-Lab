@@ -567,6 +567,15 @@ export interface RenameFilesCommand {
   template?: string
 }
 export type RenameFilesAction = "open" | "preview" | "apply" | "close"
+export interface ShortcutCommand {
+  slot?: string
+  binding?: ShortcutBinding
+  resetAll?: boolean
+}
+export interface ShortcutBinding {
+  key: string
+  modifiers: number
+}
 export interface Hello {
   version: string
   build: number
@@ -622,6 +631,8 @@ export interface StudioState {
   selectedRollID?: string
   selectedSection: LibrarySection
   searchText: string
+  shortcutOverrides: Record<string, ShortcutBinding>
+  shortcutIssue?: StudioPhrase[]
   selectedAlbumID?: string
   smartAlbums: SmartAlbum[]
   albumDraft?: AlbumDraftState
@@ -935,6 +946,11 @@ export interface ImageMetadata {
   orientedPixelWidth: number
   orientedPixelHeight: number
 }
+export interface StudioPhrase {
+  key: string
+  arguments: string[]
+  argumentKeys?: Record<string, string>
+}
 export interface AlbumDraftState {
   album: SmartAlbum
   isNew: boolean
@@ -1111,11 +1127,6 @@ export type RecipeMode = "share" | "open"
 export interface RecipeValue {
   title: StudioPhrase[]
   value: StudioPhrase[]
-}
-export interface StudioPhrase {
-  key: string
-  arguments: string[]
-  argumentKeys?: Record<string, string>
 }
 export interface ConsistencyState {
   rollID: string
@@ -1401,3 +1412,4 @@ export type StudioCommand =
   | ({ type: "tether" } & TetherCommand)
   | ({ type: "explain" } & ExplainCommand)
   | ({ type: "renameFiles" } & RenameFilesCommand)
+  | ({ type: "shortcut" } & ShortcutCommand)

@@ -138,6 +138,8 @@ package final class LibraryStore {
     @ObservationIgnored var renameMoves: [FileRename] = []
     @ObservationIgnored var renameDate = Date.now
     package var yearbook: Yearbook?
+    package internal(set) var shortcutOverrides: [String: ShortcutBinding] = [:]
+    package internal(set) var shortcutIssue: StudioMessage?
     package var showsCommandPalette = false
     package var searchText = "" {
         didSet {
@@ -639,6 +641,7 @@ package final class LibraryStore {
            let path = defaults.string(forKey: Self.exportFolderDefaultsKey) {
             exportDestinationFolder = URL(fileURLWithPath: path, isDirectory: true)
         }
+        restoreShortcuts()
         libraryWriter.observeLockLoss { [weak self] in
             self?.exportQueueTask?.cancel()
             self?.updateDockBadge()

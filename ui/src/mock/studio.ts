@@ -11,7 +11,7 @@ import type {
   FrameRecord,
   UpdatePhase,
 } from '../bridge/generated/studio'
-import { archiveLimits, contactGrid, snapshotLimits, defaults, frame, full, ratios, stocks } from '../bridge/generated/spec'
+import { shortcutSpecs, archiveLimits, contactGrid, snapshotLimits, defaults, frame, full, ratios, stocks } from '../bridge/generated/spec'
 import { link, read, values, type Recipe } from './recipe'
 import {
   makeLibrary,
@@ -638,6 +638,27 @@ export function mock(q: URLSearchParams): Transport {
         else notice(message)
         refresh = true
         break
+      }
+      case 'shortcut': {
+        const overrides = { ...s.shortcutOverrides }
+        const spec = shortcutSpecs.find((v) => v.slot === c.slot)
+        const binding = c.binding
+        const reject = (key: string, ...args: string[]) => patch({ shortcutIssue: [{ key, arguments: args }] })
+        if (c.resetAll) return patch({ shortcutOverrides: {}, shortcutIssue: undefined })
+        if (!spec || !c.slot) return
+        if (!binding || (binding.key === spec.key && binding.modifiers === spec.modifiers)) delete overrides[c.slot]
+        else {
+          const { key, modifiers } = binding
+          const windows = (n: number) => (n & 3) | (n & 12 ? 4 : 0)
+          const conflict = shortcutSpecs.find((v) => v !== spec && [v, overrides[v.slot]].some((b) =>
+            b?.key === key && windows(b.modifiers) === modifiers))
+          if (conflict) return reject('shortcut.taken', t('command.' + conflict.id.split('.')[0]))
+          if (!/^[a-z0-9]$/.test(key) || (spec.scope === 'menu' ? ![1, 3, 5, 7].includes(modifiers) : modifiers !== 0)
+            || (modifiers === 1 && 'qwhmxcvzy'.includes(key)) || (modifiers === 3 && 'qz'.includes(key))
+            || (modifiers === 5 && 'dy'.includes(key))) return reject('shortcut.reserved')
+          overrides[c.slot] = binding
+        }
+        return patch({ shortcutOverrides: overrides, shortcutIssue: undefined })
       }
       case 'renameFiles': {
         if (c.action === 'close') return patch({ renameDraft: undefined })
