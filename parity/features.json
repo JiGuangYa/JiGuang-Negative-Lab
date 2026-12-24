@@ -2504,7 +2504,8 @@
     "tests": [
       "ui/e2e/parity.spec.ts",
       "ui/e2e/habits.spec.ts",
-      "Tests/JNLStudioTests/LibraryStoreTests.swift"
+      "Tests/JNLStudioTests/LibraryStoreTests.swift",
+      "ui/e2e-real/hands.spec.ts"
     ]
   },
   {
