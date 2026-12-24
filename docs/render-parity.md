@@ -1017,6 +1017,45 @@ Windows UI on target hardware, including decoding and presentation.
 | curve-mono | JPEG adobeRGB1998 | 480×320 | 0.0581 | 0.9799 | — | pass |
 | curve-mono | TIFF8 adobeRGB1998 | 480×320 | 0.0581 | 0.9799 | — | pass |
 | curve-mono | TIFF16 adobeRGB1998 | 480×320 | 0.0115 | 0.0501 | — | pass |
+| roll-off | preview | 480×320 | 0.0180 | 0.5957 | 0.2197 | pass |
+| roll-off | preview thumb | 240×160 | 0.1638 | 0.9797 | — | pass |
+| roll-off | detail | 279×164 | 0.0231 | 0.5607 | — | pass |
+| roll-off | thumb | 240×160 | 0.0197 | 0.6008 | — | pass |
+| roll-off | JPEG sRGB | 480×320 | 0.0168 | 0.5327 | — | pass |
+| roll-off | TIFF8 sRGB | 480×320 | 0.0168 | 0.5327 | — | pass |
+| roll-off | TIFF16 sRGB | 480×320 | 0.0106 | 0.0667 | — | pass |
+| roll-off | JPEG displayP3 | 480×320 | 0.0180 | 0.5957 | — | pass |
+| roll-off | TIFF8 displayP3 | 480×320 | 0.0180 | 0.5957 | — | pass |
+| roll-off | TIFF16 displayP3 | 480×320 | 0.0109 | 0.0674 | — | pass |
+| roll-off | JPEG adobeRGB1998 | 480×320 | 0.0926 | 1.1051 | — | pass |
+| roll-off | TIFF8 adobeRGB1998 | 480×320 | 0.0926 | 1.1051 | — | pass |
+| roll-off | TIFF16 adobeRGB1998 | 480×320 | 0.0150 | 0.0681 | — | pass |
+| eight-colour | preview | 480×320 | 0.0196 | 0.5007 | 0.2148 | pass |
+| eight-colour | preview thumb | 240×160 | 0.1129 | 0.8126 | — | pass |
+| eight-colour | detail | 279×164 | 0.0267 | 0.4572 | — | pass |
+| eight-colour | thumb | 240×160 | 0.0210 | 0.5416 | — | pass |
+| eight-colour | JPEG sRGB | 480×320 | 0.0171 | 0.4503 | — | pass |
+| eight-colour | TIFF8 sRGB | 480×320 | 0.0171 | 0.4503 | — | pass |
+| eight-colour | TIFF16 sRGB | 480×320 | 0.0121 | 0.0991 | — | pass |
+| eight-colour | JPEG displayP3 | 480×320 | 0.0196 | 0.5007 | — | pass |
+| eight-colour | TIFF8 displayP3 | 480×320 | 0.0196 | 0.5007 | — | pass |
+| eight-colour | TIFF16 displayP3 | 480×320 | 0.0128 | 0.1012 | — | pass |
+| eight-colour | JPEG adobeRGB1998 | 480×320 | 0.0230 | 0.5590 | — | pass |
+| eight-colour | TIFF8 adobeRGB1998 | 480×320 | 0.0230 | 0.5590 | — | pass |
+| eight-colour | TIFF16 adobeRGB1998 | 480×320 | 0.0169 | 0.1055 | — | pass |
+| paused-groups | preview | 480×320 | 0.0012 | 0.0000 | 0.1831 | pass |
+| paused-groups | preview thumb | 240×160 | 0.1139 | 0.9009 | — | pass |
+| paused-groups | detail | 279×164 | 0.0019 | 0.0000 | — | pass |
+| paused-groups | thumb | 240×160 | 0.0011 | 0.0000 | — | pass |
+| paused-groups | JPEG sRGB | 480×320 | 0.0000 | 0.0000 | — | pass |
+| paused-groups | TIFF8 sRGB | 480×320 | 0.0000 | 0.0000 | — | pass |
+| paused-groups | TIFF16 sRGB | 480×320 | 0.0000 | 0.0007 | — | pass |
+| paused-groups | JPEG displayP3 | 480×320 | 0.0012 | 0.0000 | — | pass |
+| paused-groups | TIFF8 displayP3 | 480×320 | 0.0012 | 0.0000 | — | pass |
+| paused-groups | TIFF16 displayP3 | 480×320 | 0.0012 | 0.0052 | — | pass |
+| paused-groups | JPEG adobeRGB1998 | 480×320 | 0.0136 | 0.4439 | — | pass |
+| paused-groups | TIFF8 adobeRGB1998 | 480×320 | 0.0136 | 0.4439 | — | pass |
+| paused-groups | TIFF16 adobeRGB1998 | 480×320 | 0.0080 | 0.0158 | — | pass |
 | transparent | preview | 480×320 | 0.0168 | 0.5220 | 0.1587 | pass |
 | transparent | preview thumb | 240×160 | 0.1210 | 0.8786 | — | pass |
 | transparent | detail | 279×164 | 0.0195 | 0.4332 | — | pass |
@@ -1446,6 +1485,45 @@ Windows UI on target hardware, including decoding and presentation.
 | level-local | JPEG adobeRGB1998 | 444×296 | 0.0092 | 0.3292 | — | pass |
 | level-local | TIFF8 adobeRGB1998 | 444×296 | 0.0092 | 0.3292 | — | pass |
 | level-local | TIFF16 adobeRGB1998 | 444×296 | 0.0117 | 0.0477 | — | pass |
+| level-component-linear | preview | 274×416 | 0.0170 | 0.5210 | 0.0220 | pass |
+| level-component-linear | preview thumb | 159×240 | 0.0268 | 0.5829 | — | pass |
+| level-component-linear | detail | 160×213 | 0.0142 | 0.4087 | — | pass |
+| level-component-linear | thumb | 159×240 | 0.0178 | 0.5267 | — | pass |
+| level-component-linear | JPEG sRGB | 274×416 | 0.0151 | 0.4463 | — | pass |
+| level-component-linear | TIFF8 sRGB | 274×416 | 0.0151 | 0.4463 | — | pass |
+| level-component-linear | TIFF16 sRGB | 274×416 | 0.0110 | 0.0742 | — | pass |
+| level-component-linear | JPEG displayP3 | 274×416 | 0.0170 | 0.5210 | — | pass |
+| level-component-linear | TIFF8 displayP3 | 274×416 | 0.0170 | 0.5210 | — | pass |
+| level-component-linear | TIFF16 displayP3 | 274×416 | 0.0114 | 0.0824 | — | pass |
+| level-component-linear | JPEG adobeRGB1998 | 274×416 | 0.0211 | 0.5354 | — | pass |
+| level-component-linear | TIFF8 adobeRGB1998 | 274×416 | 0.0211 | 0.5354 | — | pass |
+| level-component-linear | TIFF16 adobeRGB1998 | 274×416 | 0.0147 | 0.0870 | — | pass |
+| level-component-luminance | preview | 274×416 | 0.0192 | 0.5390 | 0.0366 | pass |
+| level-component-luminance | preview thumb | 159×240 | 0.0335 | 0.6025 | — | pass |
+| level-component-luminance | detail | 160×213 | 0.0172 | 0.4204 | — | pass |
+| level-component-luminance | thumb | 159×240 | 0.0195 | 0.5559 | — | pass |
+| level-component-luminance | JPEG sRGB | 274×416 | 0.0172 | 0.4645 | — | pass |
+| level-component-luminance | TIFF8 sRGB | 274×416 | 0.0172 | 0.4645 | — | pass |
+| level-component-luminance | TIFF16 sRGB | 274×416 | 0.0124 | 0.0783 | — | pass |
+| level-component-luminance | JPEG displayP3 | 274×416 | 0.0192 | 0.5390 | — | pass |
+| level-component-luminance | TIFF8 displayP3 | 274×416 | 0.0192 | 0.5390 | — | pass |
+| level-component-luminance | TIFF16 displayP3 | 274×416 | 0.0129 | 0.0856 | — | pass |
+| level-component-luminance | JPEG adobeRGB1998 | 274×416 | 0.0234 | 0.5650 | — | pass |
+| level-component-luminance | TIFF8 adobeRGB1998 | 274×416 | 0.0234 | 0.5650 | — | pass |
+| level-component-luminance | TIFF16 adobeRGB1998 | 274×416 | 0.0164 | 0.0890 | — | pass |
+| level-component-color | preview | 274×416 | 0.0180 | 0.5803 | 0.0342 | pass |
+| level-component-color | preview thumb | 159×240 | 0.0298 | 0.6081 | — | pass |
+| level-component-color | detail | 160×213 | 0.0147 | 0.3975 | — | pass |
+| level-component-color | thumb | 159×240 | 0.0172 | 0.5566 | — | pass |
+| level-component-color | JPEG sRGB | 274×416 | 0.0159 | 0.4657 | — | pass |
+| level-component-color | TIFF8 sRGB | 274×416 | 0.0159 | 0.4657 | — | pass |
+| level-component-color | TIFF16 sRGB | 274×416 | 0.0110 | 0.0759 | — | pass |
+| level-component-color | JPEG displayP3 | 274×416 | 0.0180 | 0.5803 | — | pass |
+| level-component-color | TIFF8 displayP3 | 274×416 | 0.0180 | 0.5803 | — | pass |
+| level-component-color | TIFF16 displayP3 | 274×416 | 0.0113 | 0.0804 | — | pass |
+| level-component-color | JPEG adobeRGB1998 | 274×416 | 0.0212 | 0.5770 | — | pass |
+| level-component-color | TIFF8 adobeRGB1998 | 274×416 | 0.0212 | 0.5770 | — | pass |
+| level-component-color | TIFF16 adobeRGB1998 | 274×416 | 0.0146 | 0.0854 | — | pass |
 | level-measured-refresh | preview | 440×294 | 0.0092 | 0.3447 | 0.0244 | pass |
 | level-measured-refresh | preview thumb | 240×161 | 0.0231 | 0.5115 | — | pass |
 | level-measured-refresh | detail | 256×151 | 0.0150 | 0.3904 | — | pass |
