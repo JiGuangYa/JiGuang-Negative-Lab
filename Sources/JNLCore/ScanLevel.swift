@@ -73,6 +73,12 @@ extension FilmAdjustments {
         return resolvedLocalAdjustments.map {
             var moved = $0
             moved.mask = canvas.mask($0.mask)
+            moved.components = $0.components?.map { part in
+                var copy = part
+                copy.shape = canvas.mask(part.shape)
+                copy.end = canvas.point(forScanPoint: part.end)
+                return copy
+            }
             return moved
         }
     }

@@ -102,6 +102,7 @@ package struct PixelRequest: Codable, Sendable {
     package let original: Bool
     package let region: NormalizedRect?
     package let editing: String?
+    package var maskID: UUID?
     package let draft: Bool?
     /// One side of a comparison, as a finished picture: "current" for the
     /// photo itself, or "original", "snapshot:<id>", "preset:<id>" or

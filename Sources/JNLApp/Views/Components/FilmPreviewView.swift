@@ -221,7 +221,17 @@ struct FilmPreviewView: View {
 
                             if let adjustment = store.selectedLocalAdjustment,
                                store.spatialEditingMode == .radialMask {
-                                radialMaskGuide(adjustment, canvas: fittedSize)
+                                if store.showsMaskOverlay {
+                                    MaskTint(entry: adjustment)
+                                        .frame(width: fittedSize.width, height: fittedSize.height)
+                                }
+                                if let part = store.selectedPart {
+                                    if part.kind == .linear {
+                                        GradientGuide(part: part, canvas: fittedSize)
+                                    } else if part.kind == .radial {
+                                        radialMaskGuide(adjustment, shape: part.shape, canvas: fittedSize)
+                                    }
+                                }
                             }
                         }
 
@@ -386,17 +396,17 @@ struct FilmPreviewView: View {
 
     // jnl-feature: canvas.mask
     private func radialMaskGuide(
-        _ adjustment: RadialLocalAdjustment,
+        _ adjustment: RadialLocalAdjustment, shape: RadialMask,
         canvas: CGSize
     ) -> some View {
         let mapper = store.previewCoordinateMapper
-        let displayCenter = mapper.displayPoint(forSourcePoint: adjustment.mask.center)
+        let displayCenter = mapper.displayPoint(forSourcePoint: shape.center)
         let displayRadii = mapper.displayRadii(
             forSourceRadii: NormalizedPoint(
-                x: adjustment.mask.radiusX,
-                y: adjustment.mask.radiusY
+                x: shape.radiusX,
+                y: shape.radiusY
             ),
-            at: adjustment.mask.center
+            at: shape.center
         )
         let width = max(30, canvas.width * displayRadii.x * 2)
         let height = max(30, canvas.height * displayRadii.y * 2)
@@ -429,20 +439,20 @@ struct FilmPreviewView: View {
         }
         .frame(width: canvas.width, height: canvas.height)
         .contentShape(Rectangle())
-        .gesture(radialMaskDragGesture(adjustment, canvas: canvas))
+        .gesture(radialMaskDragGesture(shape, canvas: canvas))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(adjustment.name)径向蒙版")
-        .accessibilityValue("中心横向 \(Int(adjustment.mask.center.x * 100))%，纵向 \(Int(adjustment.mask.center.y * 100))%")
+        .accessibilityValue("中心横向 \(Int(shape.center.x * 100))%，纵向 \(Int(shape.center.y * 100))%")
         .help("拖动移动蒙版；右侧滑杆可精确调整中心、大小和羽化")
     }
 
     // jnl-feature: canvas.radius
     private func radialMaskDragGesture(
-        _ adjustment: RadialLocalAdjustment,
+        _ shape: RadialMask,
         canvas: CGSize
     ) -> some Gesture {
         DragGesture(minimumDistance: 0)
-            .editing($maskDrag, in: store, startingAt: { _ in adjustment.mask }) { value, start in
+            .editing($maskDrag, in: store, startingAt: { _ in shape }) { value, start in
                 store.dragLocalMask(
                     start, startLocation: value.startLocation, location: value.location,
                     translation: value.translation, canvas: canvas
@@ -1737,5 +1747,72 @@ private struct CropOverlay: View {
                 store.dragCrop(origin, to: value.location, canvas: canvas,
                                keepsShape: keys.contains(.shift), fromCenter: keys.contains(.option))
             }
+    }
+}
+
+private struct MaskTint: View {
+    @Environment(LibraryStore.self) private var store
+    let entry: RadialLocalAdjustment
+    @State private var coverage: StudioImage?
+
+    var body: some View {
+        ZStack {
+            if let coverage {
+                Color.red.opacity(0.55).mask {
+                    Image(decorative: coverage.cgImage, scale: 1).resizable().luminanceToAlpha()
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .task(id: entry) {
+            let image = try? await store.maskPreview(for: entry.id, source: false)
+            if !Task.isCancelled { coverage = image }
+        }
+    }
+}
+
+// jnl-feature: canvas.gradient
+private struct GradientGuide: View {
+    @Environment(LibraryStore.self) private var store
+    let part: MaskComponent
+    let canvas: CGSize
+    @GestureState private var drag: JNLStudio.DragSession<MaskComponent>?
+
+    var body: some View {
+        let mapper = store.previewCoordinateMapper
+        let a = mapper.displayPoint(forSourcePoint: part.shape.center)
+        let b = mapper.displayPoint(forSourcePoint: part.end)
+        let angle = atan2((b.y - a.y) * canvas.height, (b.x - a.x) * canvas.width)
+        ZStack {
+            ForEach(0..<3) { i in
+                let t = Double(i) / 2
+                let x = (a.x + (b.x - a.x) * t) * canvas.width
+                let y = (a.y + (b.y - a.y) * t) * canvas.height
+                Rectangle().fill(.white.opacity(i == 1 ? 0.5 : 0.9))
+                    .frame(width: 1, height: 2 * hypot(canvas.width, canvas.height))
+                    .rotationEffect(.radians(angle)).position(x: x, y: y)
+                    .allowsHitTesting(false)
+                Circle().fill(i == 0 ? Color.white : i == 1 ? AppTheme.accent : Color.black)
+                    .overlay(Circle().stroke(.white, lineWidth: 1))
+                    .frame(width: 14, height: 14)
+                    .gesture(DragGesture(minimumDistance: 0)
+                        .editing($drag, in: store, startingAt: { _ in part }) { value, start in
+                            func moved(_ p: NormalizedPoint) -> NormalizedPoint {
+                                let d = mapper.displayPoint(forSourcePoint: p)
+                                return mapper.sourcePoint(forDisplayPoint: .init(
+                                    x: d.x + value.translation.width / canvas.width,
+                                    y: d.y + value.translation.height / canvas.height))
+                            }
+                            store.editMaskPart {
+                                if i != 2 { $0.shape.center = moved(start.shape.center) }
+                                if i != 0 { $0.end = moved(start.end) }
+                            }
+                        })
+                    .position(x: x, y: y)
+            }
+        }
+        .shadow(color: .black, radius: 1)
+        .frame(width: canvas.width, height: canvas.height)
+        .clipped()
     }
 }

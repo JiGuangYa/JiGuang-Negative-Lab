@@ -2113,6 +2113,12 @@ actor ImagePipeline: StudioSourceReader {
         for entry in adjustments.prefix(RadialLocalAdjustment.maximumCount)
         where entry.isEnabled && !entry.tone.isNeutral {
             let safe = entry.clamped
+            if !safe.usesSingleEllipse {
+                output = applyCompositeMask(to: output, entry: safe, protection: skinProtection,
+                                            aperture: aperture, limit: limitToAperture)
+                    ?? status.fallback("局部调整", to: output)
+                continue
+            }
             output = localToneKernel?.apply(
                 extent: extent,
                 arguments: [
@@ -2140,6 +2146,38 @@ actor ImagePipeline: StudioSourceReader {
             ) ?? status.fallback("局部调整", to: output)
         }
         return output
+    }
+
+    private func applyCompositeMask(to image: CIImage, entry: RadialLocalAdjustment, protection: Double,
+                                    aperture: NormalizedRect, limit: Bool) -> CIImage? {
+        let extent = image.extent
+        let bounds = CIVector(x: extent.minX, y: extent.minY, z: extent.width, w: extent.height)
+        let kernels = PipelineKernels.shared
+        var coverage = CIImage(color: .black).cropped(to: extent)
+        for part in entry.parts {
+            let shape = part.shape
+            let geometry = CIVector(x: shape.center.x, y: shape.center.y,
+                                    z: part.kind == .linear ? part.end.x : shape.radiusX,
+                                    w: part.kind == .linear ? part.end.y : shape.radiusY)
+            let sample = CIVector(x: part.sample.red, y: part.sample.green, z: part.sample.blue, w: part.tolerance)
+            let kind = switch part.kind {
+            case .radial: 0.0
+            case .linear: 1.0
+            case .luminance: 2.0
+            case .color: 3.0
+            }
+            let mode = CIVector(x: kind, y: shape.feather, z: part.subtract ? 1 : 0, w: 0)
+            guard let next = kernels.maskPart?.apply(extent: extent, arguments: [image, coverage, bounds, geometry, sample, mode])
+            else { return nil }
+            coverage = next
+        }
+        let t = entry.tone
+        let options = CIVector(x: limit ? 1 : 0, y: entry.inverted == true ? 1 : 0, z: entry.amount ?? 1,
+                               w: t.resolvedExposureModel == .linearV1 ? 1 : 0)
+        return kernels.maskedTone?.apply(extent: extent, arguments: [
+            image, coverage, bounds, CIVector(x: aperture.x, y: aperture.y, z: aperture.width, w: aperture.height),
+            options, CIVector(x: t.exposure, y: t.contrast, z: t.saturation, w: t.temperature), t.tint, protection
+        ])
     }
 
     private func applySkinProtection(
@@ -2665,6 +2703,8 @@ struct PipelineKernels: Sendable {
     let filmEdge: CIColorKernel?
     let whiteBalance: CIColorKernel?
     let localTone: CIColorKernel?
+    let maskPart: CIColorKernel?
+    let maskedTone: CIColorKernel?
     let skinProtection: CIColorKernel?
     let flatField: CIColorKernel?
     let healBackground: CIColorKernel?
@@ -2699,6 +2739,8 @@ struct PipelineKernels: Sendable {
         filmEdge = kernel("jnlFilmEdge")
         whiteBalance = kernel("jnlNeutralWhiteBalance")
         localTone = kernel("jnlLocalTone")
+        maskPart = kernel("jnlMaskPart")
+        maskedTone = kernel("jnlMaskedTone")
         skinProtection = kernel("jnlSkinProtection")
         flatField = kernel("jnlFlatField")
         healBackground = kernel("jnlHealBackground")

@@ -408,6 +408,9 @@ package final class StudioBridge {
         // A tile can still be visible for one publication interval after
         // Undo, replacing a strip, or removing a roll has retired its asset.
         guard var asset = store.asset(id: p.assetID) else { throw CancellationError() }
+        if let maskID = p.maskID, p.assetID == store.selectedAssetID {
+            return try await store.maskPreview(for: maskID, source: p.purpose == "maskSource")
+        }
         if p.purpose.hasPrefix("split"), let draft = store.filmStripSplitDraft,
            draft.sourceAssetID == p.assetID { return draft.previewImage }
         let thumbnail = p.purpose.hasPrefix("thumb")

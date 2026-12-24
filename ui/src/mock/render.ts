@@ -1,5 +1,5 @@
 import type {
-  ContactSheetAnnotation, ContactSheetRecipe, ExportFrame, FilmAsset, HealSpot, MonochromeSettings, NormalizedPoint, NormalizedRect, PixelRequest,
+  RadialLocalAdjustment, ContactSheetAnnotation, ContactSheetRecipe, ExportFrame, FilmAsset, HealSpot, MonochromeSettings, NormalizedPoint, NormalizedRect, PixelRequest,
 } from '../bridge/generated/studio'
 import { curveValues } from '../bridge/curve'
 import { around, flipY } from '../bridge/picture'
@@ -168,6 +168,31 @@ function source(job: Work) {
   cache.set(key, image)
   return image
 }
+// The mock sees a synthetic positive, in the coordinates of its scan.
+function maskWeight(entry: RadialLocalAdjustment, x: number, y: number, aspect: number, r: number, g: number, b: number) {
+  const smooth = (n: number) => {
+    const t = Math.min(1, Math.max(0, n))
+    return t * t * (3 - 2 * t)
+  }
+  const radial = (m: RadialLocalAdjustment['mask']) =>
+    smooth((1 - Math.hypot((x - m.center.x) / m.radiusX, (y - m.center.y) / m.radiusY)) / Math.max(1e-6, m.feather))
+  let result = entry.components?.length ? 0 : radial(entry.mask)
+  for (const { kind, shape, end, subtract, sample, tolerance } of entry.components ?? []) {
+    const a = shape.center
+    let value: number
+    if (kind === 'linear') {
+      const dx = (end.x - a.x) * aspect, dy = end.y - a.y
+      value = Math.max(0, Math.min(1, 1 - ((x - a.x) * aspect * dx + (y - a.y) * dy) / Math.max(1e-10, dx * dx + dy * dy)))
+    } else if (kind === 'radial') value = radial(shape)
+    else {
+      const dr = r / 255 - sample.red, dg = g / 255 - sample.green, db = b / 255 - sample.blue
+      const distance = kind === 'color' ? Math.hypot(dr, dg, db) / Math.sqrt(3) : Math.abs(0.2126 * dr + 0.7152 * dg + 0.0722 * db)
+      value = smooth(1 - distance / tolerance)
+    }
+    result = subtract ? result * (1 - value) : Math.max(result, value)
+  }
+  return (entry.inverted ? 1 - result : result) * (entry.amount ?? 1)
+}
 function render(job: Work) {
   const { asset: a, request, mono, flat, look } = job,
     d = a.adjustments,
@@ -203,7 +228,9 @@ function render(job: Work) {
   const tones = [grade?.shadows, grade?.midtones, grade?.highlights].map((g) =>
     [0, 120, 240].map((h) => (g ? Math.cos(((g.hueDegrees - h) * Math.PI) / 180) * g.amount * 80 : 0)),
   )
-  const masks = (d.localAdjustments ?? []).filter((m) => m.isEnabled)
+  const all = d.localAdjustments ?? []
+  const selected = all.find((m) => m.id === request.maskID)
+  const masks = (selected ? all.slice(0, all.indexOf(selected)) : all).filter((m) => m.isEnabled)
   const negative = request.original || !a.isConverted
   const p = negative ? img.data : healed(img, d.healSpots ?? [], clip)
   const print = darkroomPrint(d.monochrome)
@@ -242,6 +269,10 @@ function render(job: Work) {
         g = (180 - p[offset + 1]) / 0.62,
         b = (123 - p[offset + 2]) / 0.42
       const outside = u < edge.x || u > edge.x + edge.width || v < edge.y || v > edge.y + edge.height
+      if (selected && request.purpose === 'maskCoverage') {
+        dst[k] = dst[k + 1] = dst[k + 2] = outside ? 0 : 255 * maskWeight(selected, x, y, scan.width / scan.height, r, g, b)
+        continue
+      }
       if (cut && !whole && !outside && (u < cut.left || u > cut.right || v < cut.top || v > cut.bottom)) {
         const tone = { warmWhite: [255, 244, 223, 255], charcoal: [25, 25, 27, 255], transparent: [0, 0, 0, 0] }[d.borderTone]
         for (let n = 0; n < 4; n++) dst[k + n] = tone[n]
@@ -264,9 +295,9 @@ function render(job: Work) {
         contrast = d.contrast,
         gain = ev
       if (flat) gain *= 1 + ((x - 0.5) ** 2 + (y - 0.5) ** 2) * 0.55
-      for (const { mask: m, tone: v } of masks) {
-        const dist = Math.hypot((x - m.center.x) / m.radiusX, (y - m.center.y) / m.radiusY)
-        const f = Math.min(1, Math.max(0, (1 - dist) / Math.max(0.001, m.feather)))
+      for (const item of masks) {
+        const v = item.tone
+        const f = maskWeight(item, x, y, scan.width / scan.height, r, g, b)
         gain *= 2 ** (v.exposure * f * 0.55)
         contrast += v.contrast * f
         sat += v.saturation * f

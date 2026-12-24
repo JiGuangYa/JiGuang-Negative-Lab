@@ -1853,7 +1853,14 @@ export const loupeScales = [
   2,
   4
 ]
+export const maskKinds = [
+  "radial",
+  "linear",
+  "luminance",
+  "color"
+] as const
 export const maskLimit = 8
+export const maskPartLimit = 8
 export const mattes = [
   "white",
   "warmWhite",

@@ -139,7 +139,8 @@ extension StudioBridge {
         guard clear.isSubset(of: ["colorLookID", "neutralWhiteBalance", "densityCalibration", "colorGrading",
                                    "crop", "localAdjustments", "toneCurve"]) else { throw StudioError.invalid }
         if let masks = v.localAdjustments {
-            guard masks.count <= RadialLocalAdjustment.maximumCount, Set(masks.map(\.id)).count == masks.count
+            guard masks.allSatisfy({ ($0.components?.count ?? 0) <= MaskComponent.limit }),
+                  masks.count <= RadialLocalAdjustment.maximumCount, Set(masks.map(\.id)).count == masks.count
             else { throw StudioError.invalid }
         }
         let scalars: [(AdjustmentControlSpec.ID, Double?)] = [

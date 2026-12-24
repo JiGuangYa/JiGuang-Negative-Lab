@@ -721,6 +721,18 @@
         },
         "tone": {
           "$ref": "#/$defs/LocalToneAdjustment"
+        },
+        "components": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MaskComponent"
+          }
+        },
+        "amount": {
+          "type": "number"
+        },
+        "inverted": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -788,6 +800,45 @@
       "enum": [
         "encodedLegacy",
         "linearV1"
+      ]
+    },
+    "MaskComponent": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/MaskKind"
+        },
+        "subtract": {
+          "type": "boolean"
+        },
+        "shape": {
+          "$ref": "#/$defs/RadialMask"
+        },
+        "end": {
+          "$ref": "#/$defs/NormalizedPoint"
+        },
+        "sample": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "tolerance": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "subtract",
+        "shape",
+        "end",
+        "sample",
+        "tolerance"
+      ]
+    },
+    "MaskKind": {
+      "enum": [
+        "radial",
+        "linear",
+        "luminance",
+        "color"
       ]
     },
     "NegativeConversionMethod": {
@@ -6422,6 +6473,9 @@
           "$ref": "#/$defs/NormalizedRect"
         },
         "editing": {
+          "type": "string"
+        },
+        "maskID": {
           "type": "string"
         },
         "draft": {

@@ -883,6 +883,7 @@ export function execute(name: string, keyboard = false) {
       return ui({
         tool: 'radialMask',
         mask: mask.id,
+        maskPart: 0,
         tab: 'local',
         inspector: true,
         compare: false,

@@ -100,3 +100,41 @@ struct DarkroomTests {
         #expect(try await compare("nonsense", 13)?["ok"] as? Bool == false)
     }
 }
+
+extension DarkroomTests {
+    @Test func maskOverlayAndSampleUseTheUnadjustedInput() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let asset = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset { $0.isConverted = true }
+        await store.renderSelectedPreview()
+        store.addRadialLocalAdjustment()
+        let id = try #require(store.selectedLocalAdjustmentID)
+        store.editMaskPart { $0.kind = .linear }
+        store.addMaskPart(subtract: true)
+        #expect(store.selectedLocalAdjustment?.parts.count == 2)
+        #expect(store.selectedPart?.subtract == true)
+        store.setMaskAmount(0.6)
+        store.invertMask(true)
+        await store.awaitPreview()
+        let overlay = try await store.maskPreview(for: id, source: false)
+        let pixels = try store.pipeline.raster(overlay)
+        #expect(pixels.rgba[0] <= 154)
+        #expect(pixels.color(pixels.width / 2, pixels.height / 2).red > 0.5)
+        store.editMaskPart { $0.kind = .color }
+        await store.awaitPreview()
+        await store.sampleMask(at: .center)
+        let sample = try #require(store.selectedPart?.sample)
+        store.setLocalExposure(2)
+        await store.awaitPreview()
+        await store.sampleMask(at: .center)
+        #expect(store.selectedPart?.sample == sample)
+        try await session.send("preview", [
+            "assetID": asset.uuidString, "purpose": "maskCoverage", "maskID": id.uuidString,
+            "revision": 401, "original": false, "maxDimension": 512
+        ])
+        for _ in 0..<200 where !session.frames.contains(401) { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(session.frames.contains(401))
+    }
+}

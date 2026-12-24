@@ -54,6 +54,7 @@ import type {
   HealProperties,
   RadialLocalAdjustment,
 } from './bridge/generated/studio'
+import { MaskControls, parts, editPart } from './Mask'
 import { ToneCurveGroup } from './ToneCurve'
 import { clippingOf, percentage } from './Clipping'
 import { DensitometerPanel } from './Densitometer'
@@ -776,6 +777,8 @@ function Local({ a }: Photo) {
     masks = d.localAdjustments ?? [],
     maskID = useUI((s) => s.mask),
     m = masks.find((m) => m.id === maskID) ?? masks[0],
+    partIndex = useUI((s) => Math.min(s.maskPart ?? 0, m ? parts(m).length - 1 : 0)),
+    part = m && parts(m)[partIndex],
     mode = useUI((s) => s.tool)
   function update(change: (item: RadialLocalAdjustment) => Partial<RadialLocalAdjustment>, g?: string) {
     revise('localAdjustments', (all) => all?.map((item) => (item.id === m.id ? { ...item, ...change(item) } : item)), g)
@@ -784,14 +787,11 @@ function Local({ a }: Photo) {
     const center = key === 'x' || key === 'y',
       radius = key.startsWith('radius')
     return {
-      value: center ? m.mask.center[key] : m.mask[key],
+      value: center ? part.shape.center[key] : part.shape[key],
       reset: center ? 0.5 : key === 'radiusX' ? 0.24 : key === 'radiusY' ? 0.32 : 0.55,
       range: radius ? ranges.localRadius : ranges.amount,
       change: (v: number, g?: string) =>
-        update(
-          ({ mask }) => ({ mask: { ...mask, ...(center ? { center: { ...mask.center, [key]: v } } : { [key]: v }) } }),
-          g,
-        ),
+        editPart(m.id, partIndex, { shape: { ...part.shape, ...(center ? { center: { ...part.shape.center, [key]: v } } : { [key]: v }) } }, g),
     }
   }
   function tone(key: 'exposure' | 'contrast' | 'saturation' | 'temperature' | 'tint') {
@@ -845,7 +845,7 @@ function Local({ a }: Photo) {
                 <B
                   key={item.id}
                   active={m === item}
-                  onClick={() => ui({ mask: item.id, tool: 'radialMask' })}
+                  onClick={() => ui({ mask: item.id, maskPart: 0, tool: 'radialMask' })}
                 >
                   {t('studio.maskName', index + 1)}
                 </B>
@@ -862,15 +862,20 @@ function Local({ a }: Photo) {
                 icon={<Delete20Regular />}
                 onClick={() => {
                   revise('localAdjustments', (all) => all?.filter((item) => item.id !== m.id))
-                  ui({ mask: undefined, tool: masks.length > 1 ? 'radialMask' : 'none' })
+                  ui({ mask: undefined, maskPart: 0, tool: masks.length > 1 ? 'radialMask' : 'none' })
                 }}
               />
             </div>
-            <Slider data-feature="inspector.local.x" {...geometry('x')} />
-            <Slider data-feature="inspector.local.y" {...geometry('y')} />
-            <Slider data-feature="inspector.local.rx" {...geometry('radiusX')} />
-            <Slider data-feature="inspector.local.ry" {...geometry('radiusY')} />
-            <Slider data-feature="inspector.local.feather" {...geometry('feather')} />
+            <MaskControls entry={m} />
+            {part.kind === 'radial' && (
+              <>
+                <Slider data-feature="inspector.local.x" {...geometry('x')} />
+                <Slider data-feature="inspector.local.y" {...geometry('y')} />
+                <Slider data-feature="inspector.local.rx" {...geometry('radiusX')} />
+                <Slider data-feature="inspector.local.ry" {...geometry('radiusY')} />
+                <Slider data-feature="inspector.local.feather" {...geometry('feather')} />
+              </>
+            )}
             <hr />
             <div className="row">
               <h3 className="grow">{t('maskTone')}</h3>

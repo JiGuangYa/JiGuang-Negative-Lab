@@ -5996,5 +5996,41 @@
       "Tests/JNLCoreTests/PhotoScopeTests.swift",
       "ui/e2e/canvas-tools.spec.ts"
     ]
+  },
+  {
+    "id": "inspector.local.components",
+    "area": "inspector",
+    "titleZh": "蒙版区域",
+    "titleEn": "Mask areas",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#MaskControls",
+    "windows": "ui/src/Mask.tsx#MaskControls",
+    "tests": [
+      "Tests/JNLCoreTests/CompositeMaskTests.swift",
+      "ui/e2e/canvas-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.local.overlay",
+    "area": "inspector",
+    "titleZh": "显示蒙版",
+    "titleEn": "Show mask",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#MaskControls",
+    "windows": "ui/src/Mask.tsx#MaskControls",
+    "tests": [
+      "Tests/JNLCoreTests/CompositeMaskTests.swift",
+      "ui/e2e/canvas-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "canvas.gradient",
+    "area": "canvas",
+    "titleZh": "拖动渐变",
+    "titleEn": "Move gradient",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#GradientGuide",
+    "windows": "ui/src/Preview.tsx#Overlay",
+    "tests": [
+      "Tests/JNLCoreTests/CompositeMaskTests.swift",
+      "ui/e2e/canvas-tools.spec.ts"
+    ]
   }
 ]

@@ -25,7 +25,7 @@ import {
   LayoutColumnTwo20Regular,
   FullScreenMaximize20Regular,
 } from '@fluentui/react-icons'
-import { get, ui, useUI, client, current, command, revise, fail, notice, subscribeDraft } from './store'
+import { get, ui, useUI, client, current, command, fail, notice, subscribeDraft } from './store'
 import { mark, execute, can } from './commands'
 import { Action } from './Action'
 import { t } from './i18n'
@@ -39,6 +39,7 @@ import { spot } from './bridge/helpers'
 import { useSize } from './Library'
 import { analyzeHistogram, Ratio, samplePreview, sampleScope } from './Inspector'
 import { FilmMark } from './design/FilmMark'
+import { MaskTint, editPart, parts, sampleMask } from './Mask'
 import { paintDust } from './DustView'
 import { paintClipping } from './Clipping'
 import { DensitometerLayer, measure, useZoneTint } from './Densitometer'
@@ -191,6 +192,7 @@ function Photo({ a }: { a: FilmAsset }) {
     m = useUI((s) => s.state.metadata[a.id]),
     renderRevision = useUI((s) => s.state.renderRevisions[a.id])
   const degraded = useUI((s) => s.state.degraded[a.id])
+  const maskOverlay = useUI((s) => s.maskOverlay)
   const clipping = useUI((s) => !!s.state.preferences.showClipping)
   const dust = useUI((s) => s.tool === 'healSpots' && s.dustView ? s.sensitivity : undefined)
   useEffect(() => {
@@ -623,6 +625,7 @@ function Photo({ a }: { a: FilmAsset }) {
           <div className={s.warning} hidden={!clipping && dust === undefined}>
             <canvas ref={detailWarning} hidden />
           </div>
+          {maskOverlay && mode === 'radialMask' && !original && <MaskTint a={a} />}
           <div className={s.warning} hidden={!tinted}>
             <canvas ref={tint} />
           </div>
@@ -876,6 +879,7 @@ function Overlay({
     overlay = useUI((s) => s.overlay),
     compare = useUI((s) => s.compare),
     mask = useUI((s) => s.mask),
+    maskPart = useUI((s) => s.maskPart ?? 0),
     selected = useUI((s) => s.spot),
     guides = useUI((s) => s.state.cropGuideLines)
   const [path, draw] = useState<Point[]>([]),
@@ -917,6 +921,13 @@ function Overlay({
   function start(e: PointerEvent) {
     if (mode === 'none' || e.button !== 0 || !map) return
     const p = point(e)
+    if (mode === 'radialMask') {
+      const entry = d.localAdjustments?.find((item) => item.id === mask) ?? d.localAdjustments?.[0]
+      if (!entry || !inside(map.frame, p)) return
+      const all = parts(entry), index = Math.min(maskPart, all.length - 1)
+      if (all[index].kind === 'luminance' || all[index].kind === 'color') sampleMask(a, entry.id, index, p)
+      return
+    }
     if (mode === 'densityFilmBase' || mode === 'densityMaximum' || mode === 'neutralWhiteBalance') {
       if (mode === 'neutralWhiteBalance' && !inside(map.frame, p)) return notice(t('inside'))
       void command({ type: 'sample', mode, points: [onScan(p)] })
@@ -1064,7 +1075,36 @@ function Overlay({
           )}
           {mode === 'radialMask' &&
             d.localAdjustments?.map((item, i) => {
-              const m = item.mask,
+              if (mask && d.localAdjustments?.some((m) => m.id === mask) ? item.id !== mask : i !== 0) return null
+              const all = parts(item), index = Math.min(maskPart, all.length - 1), part = all[index]
+              if (part.kind === 'linear') {
+                const a = onScreen(part.shape.center), b = onScreen(part.end)
+                const angle = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI
+                const length = Math.hypot(size.width, size.height)
+                const gradient = (e: PointerEvent, handle: number) => {
+                  const group = crypto.randomUUID(), from = point(e)
+                  capture(e, (v) => {
+                    const moved = (p: Point) => onScan({ x: p.x / size.width + v.x - from.x, y: p.y / size.height + v.y - from.y })
+                    editPart(item.id, index, {
+                      shape: { ...part.shape, center: handle === 2 ? part.shape.center : moved(a) },
+                      end: handle === 0 ? part.end : moved(b),
+                    }, group)
+                  })
+                }
+                return (
+                  <g key={item.id} data-feature="canvas.gradient" stroke="white" style={{ filter: 'drop-shadow(0 1px 1px #000)' }}>
+                    {[0, 1, 2].map((j) => (
+                      <g key={j} transform={`translate(${a.x + (b.x - a.x) * j / 2} ${a.y + (b.y - a.y) * j / 2}) rotate(${angle})`}>
+                        <line y1={-length} y2={length} opacity={j === 1 ? 0.5 : 0.9} pointerEvents="none" />
+                        <circle r="7" fill={['white', 'var(--accent)', 'black'][j]} style={{ cursor: 'move' }}
+                          onPointerDown={(e) => gradient(e, j)} />
+                      </g>
+                    ))}
+                  </g>
+                )
+              }
+              if (part.kind !== 'radial') return null
+              const m = part.shape,
                 odd = !!((d.rotationQuarterTurns ?? 0) % 2),
                 // Photos of older versions turned their masks with the picture.
                 angle = d.geometryOrder ? 0 : (d.straightenDegrees ?? 0),
@@ -1094,11 +1134,7 @@ function Overlay({
                       radiusY: clamp((odd ? across : down) / scale.y, 0.015),
                     }
                   } else changed = { center: onScan({ x: (c.x + by.x) / size.width, y: (c.y + by.y) / size.height }) }
-                  revise(
-                    'localAdjustments',
-                    (all) => all?.map((l) => (l.id === item.id ? { ...l, mask: { ...l.mask, ...changed } } : l)),
-                    group,
-                  )
+                  editPart(item.id, index, { shape: { ...m, ...changed } }, group)
                 })
               }
               return (

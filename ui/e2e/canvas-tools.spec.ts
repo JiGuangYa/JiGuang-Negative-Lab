@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { feature, click, load, preview, drag } from './helpers'
+import { feature, click, load, preview, drag, tab } from './helpers'
 
 test('navigator follows the viewport without moving the floating controls', async ({ page }) => {
   await load(page)
@@ -50,4 +50,39 @@ test('scopes draw from the displayed frame and remember the selection', async ({
   }
   await page.reload()
   await expect(mode).toHaveValue('vectorscope')
+})
+
+test('mask parts combine a movable gradient with sampled colour and tone', async ({ page }) => {
+  await load(page, 'lang=en')
+  await tab(page, 'local')
+  await click(page, 'inspector.local.add')
+  const local = page.locator('div[data-feature="inspector.local"]')
+  const kind = local.getByRole('combobox', { name: 'Type', exact: true })
+  const areas = feature(page, 'inspector.local.components')
+  await kind.selectOption('linear')
+  const mid = feature(page, 'canvas.gradient').locator('circle').nth(1)
+  const before = (await mid.boundingBox())!
+  await drag(page, mid, 38, 0)
+  await expect.poll(async () => (await mid.boundingBox())!.x).toBeGreaterThan(before.x + 25)
+  await click(page, 'inspector.local.overlay')
+  const overlay = page.locator('[data-mask-tint]')
+  await expect.poll(() => overlay.evaluate((el: HTMLCanvasElement) =>
+    el.getContext('2d')!.getImageData(0, 0, el.width, el.height).data.some((v, i) => i % 4 === 3 && v > 80),
+  )).toBe(true)
+  await local.getByRole('button', { name: 'Subtract area' }).click()
+  await expect(areas).toHaveValue('1')
+  await kind.selectOption('color')
+  const swatch = local.locator('[data-sample]')
+  const initial = await swatch.getAttribute('style')
+  await preview(page).click()
+  await expect(swatch).not.toHaveAttribute('style', initial!)
+  await local.getByRole('button', { name: 'Add area' }).click()
+  await kind.selectOption('luminance')
+  await preview(page).click()
+  await expect(swatch).not.toHaveAttribute('style', initial!)
+  await local.getByText('Invert', { exact: true }).click()
+  await local.getByRole('button', { name: 'Remove area' }).click()
+  await expect(areas.locator('option')).toHaveCount(2)
+  await click(page, 'inspector.local.overlay')
+  await expect(overlay).toHaveCount(0)
 })

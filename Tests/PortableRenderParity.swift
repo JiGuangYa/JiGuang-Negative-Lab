@@ -150,6 +150,19 @@ struct PortableParity {
                 name: "A", mask: RadialMask(center: NormalizedPoint(x: 0.4, y: 0.55), radiusX: 0.2, radiusY: 0.3),
                 tone: LocalToneAdjustment(exposure: 0.8, saturation: 0.3))]
         }
+        for kind in [MaskKind.linear, .luminance, .color] {
+            level("component-" + kind.rawValue, 3.7) {
+                $0.rotationQuarterTurns = 1
+                $0.isHorizontallyFlipped = true
+                $0.keystoneVertical = 0.17
+                $0.localAdjustments = [RadialLocalAdjustment(
+                    tone: LocalToneAdjustment(exposure: 1.2, saturation: 0.3),
+                    components: [
+                        MaskComponent(kind: kind, end: NormalizedPoint(x: 0.7, y: 0.24), tolerance: 0.42),
+                        MaskComponent(subtract: true, shape: RadialMask(radiusX: 0.14, radiusY: 0.2))
+                    ], amount: 0.74, inverted: kind == .color)]
+            }
+        }
         for name in ["level-measured-refresh", "level-manual-refresh"] {
             var measured = base
             measured.name = name

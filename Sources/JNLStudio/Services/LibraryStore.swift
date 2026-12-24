@@ -262,7 +262,11 @@ package final class LibraryStore {
     /// Space is down: a drag moves the photo, whatever tool is open.
     package var isHandHeld = false
     @ObservationIgnored var originalHeldSince: ContinuousClock.Instant?
-    package var selectedLocalAdjustmentID: UUID?
+    package var selectedLocalAdjustmentID: UUID? {
+        didSet { if oldValue != selectedLocalAdjustmentID { maskPartIndex = 0 } }
+    }
+    package var maskPartIndex = 0
+    package var showsMaskOverlay = false
     package var selectedHealSpotID: UUID?
     /// Spots waiting for their automatic source, drawn as provisional.
     package var pendingHealSpots: [HealSpot] = []

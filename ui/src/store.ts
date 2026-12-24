@@ -97,6 +97,8 @@ export interface UI {
   sensitivity: number
   mode: 'heal' | 'clone'
   mask?: UUID
+  maskPart?: number
+  maskOverlay?: boolean
   spot?: UUID
   /** What the densitometer reads under the pointer, relative to the picture. */
   pointed?: { x: number; y: number; reading?: DensityReading }
@@ -198,6 +200,8 @@ export function receive(state: StudioState, delta?: StateDelta) {
       tool: 'none',
       overlay: false,
       mask: undefined,
+      maskPart: 0,
+      maskOverlay: false,
       spot: undefined,
     })
   if (state.protection === 'damaged' && prev.state.protection !== 'damaged') patch.sheet = 'recover'

@@ -175,6 +175,9 @@ export interface RadialLocalAdjustment {
   isEnabled: boolean
   mask: RadialMask
   tone: LocalToneAdjustment
+  components?: MaskComponent[]
+  amount?: number
+  inverted?: boolean
 }
 export interface RadialMask {
   center: NormalizedPoint
@@ -191,6 +194,15 @@ export interface LocalToneAdjustment {
   exposureModel?: LocalExposureModel
 }
 export type LocalExposureModel = "encodedLegacy" | "linearV1"
+export interface MaskComponent {
+  kind: MaskKind
+  subtract: boolean
+  shape: RadialMask
+  end: NormalizedPoint
+  sample: RGBValue
+  tolerance: number
+}
+export type MaskKind = "radial" | "linear" | "luminance" | "color"
 export type NegativeConversionMethod = "densityV1" | "adaptiveLegacy"
 export interface DensityCalibration {
   filmBase?: DensityReference
@@ -1251,6 +1263,7 @@ export interface PixelRequest {
   original: boolean
   region?: NormalizedRect
   editing?: string
+  maskID?: string
   draft?: boolean
   reference?: string
   frame?: ExportFrame

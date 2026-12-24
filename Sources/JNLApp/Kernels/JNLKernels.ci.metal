@@ -312,32 +312,7 @@ inline float skin(float3 color) {
     return float4(jnl::decodeSRGB(perceptual), pixel.a);
 }
 
-/// One feathered radial mask: exposure, contrast, saturation, temperature and
-/// tint, with colour edits optionally held back on skin.
-[[stitchable]] float4 jnlLocalTone(
-    coreimage::sample_t pixel,
-    float4 bounds,
-    float4 aperture,
-    float limitToAperture,
-    float4 ellipse,
-    float feather,
-    float4 tone,
-    float tint,
-    float skinProtection,
-    float linearExposure,
-    coreimage::destination dest
-) {
-    float2 uv = (dest.coord() - bounds.xy) / bounds.zw;
-    if (limitToAperture > 0.5 && jnl::outsideAperture(uv, aperture)) return pixel;
-
-    float2 delta = (uv - ellipse.xy) / max(ellipse.zw, float2(0.015));
-    float distance = length(delta);
-    if (distance >= 1.0) return pixel;
-    float innerEdge = 1.0 - clamp(feather, 0.0, 1.0);
-    float weight = distance <= innerEdge || feather <= 0.000001
-        ? 1.0
-        : jnl::smooth((1.0 - distance) / feather);
-
+inline float4 localTone(float4 pixel, float weight, float4 tone, float tint, float skinProtection, float linearExposure) {
     if (linearExposure > 0.5) {
         // Only the skin classifier needs a bounded copy of the unedited pixel.
         float colorWeight = weight;
@@ -372,6 +347,69 @@ inline float skin(float3 color) {
     color = float3(luma) + (color - float3(luma)) * (1.0 + clamp(tone.z, -1.0, 1.0) * colorWeight);
     color = clamp(color, 0.0, 1.0);
     return float4(jnl::decodeSRGB(color), pixel.a);
+}
+
+/// One feathered radial mask: exposure, contrast, saturation, temperature and
+/// tint, with colour edits optionally held back on skin.
+[[stitchable]] float4 jnlLocalTone(
+    coreimage::sample_t pixel,
+    float4 bounds,
+    float4 aperture,
+    float limitToAperture,
+    float4 ellipse,
+    float feather,
+    float4 tone,
+    float tint,
+    float skinProtection,
+    float linearExposure,
+    coreimage::destination dest
+) {
+    float2 uv = (dest.coord() - bounds.xy) / bounds.zw;
+    if (limitToAperture > 0.5 && jnl::outsideAperture(uv, aperture)) return pixel;
+
+    float2 delta = (uv - ellipse.xy) / max(ellipse.zw, float2(0.015));
+    float distance = length(delta);
+    if (distance >= 1.0) return pixel;
+    float innerEdge = 1.0 - clamp(feather, 0.0, 1.0);
+    float weight = distance <= innerEdge || feather <= 0.000001
+        ? 1.0
+        : jnl::smooth((1.0 - distance) / feather);
+
+    return localTone(pixel, weight, tone, tint, skinProtection, linearExposure);
+}
+
+/// Accumulate one component against the same input for the entire mask.
+/// The red channel holds coverage, independent of the photo's alpha.
+[[stitchable]] float4 jnlMaskPart(
+    coreimage::sample_t pixel, coreimage::sample_t previous, float4 bounds,
+    float4 shape, float4 sampleRange, float4 mode, coreimage::destination dest
+) {
+    float2 uv = (dest.coord() - bounds.xy) / bounds.zw;
+    float value;
+    if (mode.x < 0.5) {
+        float d = length((uv - shape.xy) / max(shape.zw, float2(0.015)));
+        value = d >= 1.0 ? 0.0 : mode.y <= 0.000001 ? 1.0 : jnl::smooth((1.0 - d) / mode.y);
+    } else if (mode.x < 1.5) {
+        float2 scale = float2(bounds.z / bounds.w, 1.0);
+        float2 axis = (shape.zw - shape.xy) * scale;
+        value = clamp(1.0 - dot((uv - shape.xy) * scale, axis) / max(1e-10, dot(axis, axis)), 0.0, 1.0);
+    } else {
+        float3 delta = jnl::encodeSRGB(clamp(pixel.rgb, 0.0, 1.0)) - sampleRange.rgb;
+        float distance = mode.x < 2.5 ? abs(dot(delta, float3(0.2126, 0.7152, 0.0722))) : sqrt(dot(delta, delta) / 3.0);
+        value = jnl::smooth(1.0 - distance / sampleRange.w);
+    }
+    float coverage = mode.z > 0.5 ? previous.r * (1.0 - value) : max(previous.r, value);
+    return float4(coverage, 0.0, 0.0, 1.0);
+}
+
+[[stitchable]] float4 jnlMaskedTone(
+    coreimage::sample_t pixel, coreimage::sample_t mask, float4 bounds, float4 aperture,
+    float4 options, float4 tone, float tint, float skinProtection, coreimage::destination dest
+) {
+    float2 uv = (dest.coord() - bounds.xy) / bounds.zw;
+    if (options.x > 0.5 && jnl::outsideAperture(uv, aperture)) return pixel;
+    float weight = (options.y > 0.5 ? 1.0 - mask.r : mask.r) * options.z;
+    return weight <= 0.0 ? pixel : localTone(pixel, weight, tone, tint, skinProtection, options.w);
 }
 
 /// Puts the result of the tone curves into the picture area. The curve table
