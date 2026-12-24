@@ -333,6 +333,8 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await use('protection.later')
   await next('locked')
   await key('Control+Shift+j')
+  await next('updating')
+  await expect(feature(page, 'update.progress')).toBeVisible()
   await next('invalid&pickerError')
   await key('Control+i')
   await esc()

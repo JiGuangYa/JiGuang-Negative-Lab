@@ -60,7 +60,11 @@ package protocol StudioUpdateHost: Sendable {
     var canUpdate: Bool { get }
     func clearSwap()
     func fetch(_ url: URL, timeout: TimeInterval) async throws -> (Data, Int)
-    func download(_ url: URL, timeout: TimeInterval) async throws -> (URL, Int)
+    /// One attempt. What has arrived stays with the host, and the next attempt
+    /// carries on from there. `progress` takes the bytes on hand and may be
+    /// called from any thread.
+    func download(_ url: URL, length: Int64, timeout: TimeInterval,
+                  progress: @escaping @Sendable (_ received: Int64) -> Void) async throws -> (URL, Int)
     nonisolated func stage(_ archive: VerifiedUpdateArchive, into directory: URL, currentBuild: Int) throws -> StagedUpdate
     func readiness(of update: StagedUpdate) -> UpdateReadiness
     func install(_ update: StagedUpdate, elevated: Bool) throws
@@ -75,17 +79,30 @@ package protocol StudioUpdateHost: Sendable {
 /// Checks the update server 5 s after launch and every 4 hours, downloads and
 /// verifies a newer build in the background, and swaps it in when the app
 /// quits or the user restarts from the banner.
+///
+/// There is one check at a time. Someone who asks while the automatic one is
+/// downloading joins it and sees how far it has come.
 @MainActor
 @Observable
 package final class UpdateController {
+    /// A check the user asked for and still follows.
     package private(set) var isChecking = false
     package private(set) var readyUpdate: StagedUpdate?
     package var isBannerDismissed = false
+    private var progress: UpdateProgress?
+    /// The web host forwards progress on its own. As part of the state it
+    /// would have the whole library compared several times a second.
+    @ObservationIgnored package var onProgress: (UpdateProgress?) -> Void = { _ in }
     /// Work a restart would cut short; set by the app once the store exists.
     @ObservationIgnored package var isBusy: () -> Bool = { false }
 
     package static let initialDelay: Duration = .seconds(5)
     package static let checkInterval: Duration = .seconds(4 * 60 * 60)
+    /// After a check the network cut short.
+    package static let retryInterval: Duration = .seconds(15 * 60)
+    /// Waits between attempts that brought nothing new. As long as every
+    /// attempt gets further than the last, a download goes on.
+    @ObservationIgnored package var attemptPauses: [Duration] = [.seconds(1), .seconds(3), .seconds(8), .seconds(15)]
     package let currentVersion: String
     private let currentBuild: Int?
     private let feedURL: URL
@@ -93,6 +110,8 @@ package final class UpdateController {
     private let host: any StudioUpdateHost
     private let verifier: any UpdateSignatureVerifying
     @ObservationIgnored private var periodicCheck: Task<Void, Never>?
+    @ObservationIgnored private var running: Task<Outcome, any Error>?
+    @ObservationIgnored private var request = 0
 
     package init(host: any StudioUpdateHost, verifier: any UpdateSignatureVerifying, feedURL: URL,
                  updatesDirectory: URL, currentVersion: String, currentBuild: Int?) {
@@ -109,6 +128,12 @@ package final class UpdateController {
     package var isEnabled: Bool { currentBuild != nil }
     package var canCheck: Bool { isEnabled && !isChecking }
     package var needsPassword: Bool { host.needsPassword }
+    /// Automatic downloads stay out of sight.
+    package var shownProgress: UpdateProgress? { isChecking ? progress ?? UpdateProgress() : nil }
+
+    private enum Outcome {
+        case current, needsMoving, waiting(StagedUpdate), downloaded
+    }
 
     package func start() {
         guard isEnabled, periodicCheck == nil else { return }
@@ -120,8 +145,8 @@ package final class UpdateController {
         periodicCheck = Task { [weak self] in
             try? await Task.sleep(for: Self.initialDelay)
             while !Task.isCancelled {
-                await self?.check(userInitiated: false)
-                try? await Task.sleep(for: Self.checkInterval)
+                guard let pause = await self?.checkQuietly() else { return }
+                try? await Task.sleep(for: pause)
             }
         }
     }
@@ -180,45 +205,109 @@ package final class UpdateController {
 
     /// Automatic checks fail silently; only 检查更新… reports anything.
     package func check(userInitiated: Bool) async {
-        guard canCheck, let currentBuild else { return }
-        isChecking = true
-        defer { isChecking = false }
-
+        guard userInitiated else {
+            _ = await checkQuietly()
+            return
+        }
+        guard canCheck else { return }
         do {
-            try await fetchAndStage(currentBuild: currentBuild, userInitiated: userInitiated)
+            switch try await follow() {
+            case .current: host.showUpToDate(version: currentVersion)
+            case .needsMoving: host.showMoveToApplications()
+            case .waiting(let update): offerRestart(for: update)
+            // The banner takes the place of the progress. A download can take
+            // minutes, and a dialog would cut into whatever is being done by then.
+            case .downloaded, nil: break
+            }
         } catch {
-            if userInitiated { host.showFailure(error) }
+            host.showFailure(error)
         }
     }
 
     /// Same policy as the automatic check, with errors returned to the
     /// calling UI and no calls to the platform's modal presentation methods.
-    package func checkWithoutDialogs() async throws {
-        guard canCheck, let currentBuild else { throw CocoaError(.featureUnsupported) }
-        isChecking = true
-        defer { isChecking = false }
-        try await fetchAndStage(currentBuild: currentBuild, userInitiated: false)
+    /// False when the user stopped following it in the meantime.
+    @discardableResult
+    package func checkWithoutDialogs() async throws -> Bool {
+        guard canCheck else { throw CocoaError(.featureUnsupported) }
+        let outcome = try await follow()
+        if case .needsMoving = outcome { throw CocoaError(.featureUnsupported) }
+        return outcome != nil
     }
 
-    private func fetchAndStage(currentBuild: Int, userInitiated: Bool) async throws {
+    /// The download goes on out of sight, and 检查更新… brings it back.
+    package func hideProgress() {
+        guard isChecking else { return }
+        request += 1
+        isChecking = false
+        onProgress(nil)
+    }
+
+    /// Nil once the user has hidden the progress: neither the result nor a
+    /// failure is to come up then.
+    private func follow() async throws -> Outcome? {
+        request += 1
+        let current = request
+        isChecking = true
+        onProgress(shownProgress)
+        defer {
+            if request == current {
+                isChecking = false
+                onProgress(nil)
+            }
+        }
+        do {
+            let outcome = try await join()
+            return request == current ? outcome : nil
+        } catch {
+            guard request == current else { return nil }
+            throw error
+        }
+    }
+
+    /// Returns when to look again.
+    private func checkQuietly() async -> Duration {
+        guard isEnabled else { return Self.checkInterval }
+        do {
+            _ = try await join()
+            return Self.checkInterval
+        } catch is StudioUpdateError {
+            // What the server offers is wrong. Fetching it again soon is no help.
+            return Self.checkInterval
+        } catch {
+            return Self.retryInterval
+        }
+    }
+
+    private func join() async throws -> Outcome {
+        guard let currentBuild else { throw CocoaError(.featureUnsupported) }
+        if let running { return try await running.value }
+        let task = Task {
+            defer {
+                running = nil
+                progress = nil
+            }
+            return try await fetchAndStage(currentBuild: currentBuild)
+        }
+        running = task
+        return try await task.value
+    }
+
+    private func show(_ value: UpdateProgress) {
+        guard value != progress else { return }
+        progress = value
+        if isChecking { onProgress(value) }
+    }
+
+    private func fetchAndStage(currentBuild: Int) async throws -> Outcome {
         let manifest = try await fetchManifest()
         let newestBuild = max(currentBuild, readyUpdate?.manifest.build ?? 0)
         guard manifest.build > newestBuild, manifest.runsOnThisSystem else {
-            if userInitiated {
-                if let readyUpdate {
-                    offerRestart(for: readyUpdate)
-                } else {
-                    host.showUpToDate(version: currentVersion)
-                }
-            }
-            return
+            return readyUpdate.map(Outcome.waiting) ?? .current
         }
-        guard host.canUpdate else {
-            guard userInitiated else { throw CocoaError(.featureUnsupported) }
-            host.showMoveToApplications()
-            return
-        }
+        guard host.canUpdate else { return .needsMoving }
         let archive = try await download(manifest)
+        show(.init(phase: .verifying, version: manifest.version, received: Int(manifest.length), total: Int(manifest.length)))
         let directory = updatesDirectory.appendingPathComponent(String(manifest.build), isDirectory: true)
         let host = host
         let verifier = verifier
@@ -232,9 +321,7 @@ package final class UpdateController {
         }
         readyUpdate = update
         isBannerDismissed = false
-        if userInitiated {
-            offerRestart(for: update)
-        }
+        return .downloaded
     }
 
     private func offerRestart(for update: StagedUpdate) {
@@ -261,7 +348,7 @@ package final class UpdateController {
         guard let url = manifest.archiveURL(relativeTo: feedURL) else {
             throw StudioUpdateError.invalidManifest
         }
-        let (temporaryURL, status) = try await host.download(url, timeout: 60)
+        let (temporaryURL, status) = try await transfer(manifest, from: url)
         defer { try? FileManager.default.removeItem(at: temporaryURL) }
         guard status == 200 else { throw URLError(.badServerResponse) }
 
@@ -270,6 +357,55 @@ package final class UpdateController {
         try? FileManager.default.removeItem(at: archive)
         try FileManager.default.moveItem(at: temporaryURL, to: archive)
         return archive
+    }
+
+    /// A slow connection breaks now and then. Carry on where it stopped, and
+    /// give up only after several attempts in a row that got no further.
+    private func transfer(_ manifest: UpdateManifest, from url: URL) async throws -> (URL, Int) {
+        var shown = UpdateProgress(phase: .downloading, version: manifest.version, total: Int(manifest.length))
+        var rate = TransferRate()
+        var furthest: Int64 = 0
+        var idle = 0
+        show(shown)
+        while true {
+            let count = TransferCount()
+            func update() {
+                guard let received = count.received else { return }
+                rate.add(received)
+                shown.phase = .downloading
+                shown.received = Int(received)
+                shown.minutesLeft = rate.minutesLeft(until: manifest.length)
+                show(shown)
+            }
+            let meter = Task {
+                while !Task.isCancelled {
+                    update()
+                    try? await Task.sleep(for: .milliseconds(250))
+                }
+            }
+            defer { meter.cancel() }
+            do {
+                return try await host.download(url, length: manifest.length, timeout: 30) { count.report($0) }
+            } catch where Self.isInterruption(error) {
+                meter.cancel()
+                update()
+                let received = count.received ?? 0
+                idle = received > furthest ? 0 : idle + 1
+                furthest = max(furthest, received)
+                guard idle < attemptPauses.count else { throw error }
+                shown.phase = .interrupted
+                shown.minutesLeft = nil
+                rate = TransferRate()
+                show(shown)
+                try await Task.sleep(for: attemptPauses[idle])
+            }
+        }
+    }
+
+    /// The connection, as opposed to a refusal, a full disk or a bad package.
+    private static func isInterruption(_ error: Error) -> Bool {
+        if error is StudioUpdateError || error is CancellationError || error is CocoaError { return false }
+        return (error as? URLError)?.code != .badServerResponse
     }
 
     /// `-UpdateFeedURL <url>` on the command line points a packaged app at a

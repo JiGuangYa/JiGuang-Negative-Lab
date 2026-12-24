@@ -8,6 +8,7 @@ final class OfflineUpdates: StudioUpdateHost {
     private let directory: URL
     private let feed = URL(string: "https://updates.invalid/test/update.json")!
     private var checks = 0
+    private var attempts = 0
     let needsPassword = false
     let canUpdate = true
 
@@ -37,10 +38,16 @@ final class OfflineUpdates: StudioUpdateHost {
         return (try JSONEncoder().encode(manifest), 200)
     }
 
-    func download(_ url: URL, timeout: TimeInterval) async throws -> (URL, Int) {
+    func download(_ url: URL, length: Int64, timeout: TimeInterval,
+                  progress: @escaping @Sendable (Int64) -> Void) async throws -> (URL, Int) {
         guard url == feed.deletingLastPathComponent().appendingPathComponent("build.zip") else {
             throw URLError(.badURL)
         }
+        // Broken off once, long enough for a person or a browser to see.
+        attempts += 1
+        progress(Int64(attempts))
+        try await Task.sleep(for: .milliseconds(400))
+        if attempts == 1 { throw URLError(.networkConnectionLost) }
         let file = directory.appendingPathComponent("download")
         try Data([1, 2, 3]).write(to: file)
         return (file, 200)

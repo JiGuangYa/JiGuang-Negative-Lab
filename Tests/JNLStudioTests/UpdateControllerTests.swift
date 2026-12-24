@@ -21,6 +21,11 @@ private final class UpdateHost: StudioUpdateHost {
     var readiness = UpdateReadiness.installable
     var requests: [URL] = []
     var events: [String] = []
+    /// What each attempt has on hand when the connection breaks.
+    var breaks: [Int64] = []
+    var breakError: any Error = URLError(.networkConnectionLost)
+    /// Holds the download until the test lets go.
+    var gate: AsyncStream<Void>?
 
     init() throws { root = try temporaryFolder() }
     deinit { try? FileManager.default.removeItem(at: root) }
@@ -47,9 +52,18 @@ private final class UpdateHost: StudioUpdateHost {
         return (malformed ? Data("[]".utf8) : try JSONEncoder().encode(value), feedStatus)
     }
 
-    func download(_ url: URL, timeout: TimeInterval) async throws -> (URL, Int) {
-        #expect(timeout == 60)
+    func download(_ url: URL, length: Int64, timeout: TimeInterval,
+                  progress: @escaping @Sendable (Int64) -> Void) async throws -> (URL, Int) {
+        #expect(timeout == 30 && length == self.length)
         requests.append(url)
+        if !breaks.isEmpty {
+            progress(breaks.removeFirst())
+            throw breakError
+        }
+        if let gate {
+            progress(1)
+            for await _ in gate {}
+        }
         let file = root.appendingPathComponent("download")
         try Data([1, 2, 3]).write(to: file)
         return (file, downloadStatus)
@@ -169,6 +183,10 @@ struct UpdateControllerTests {
         controller.isBusy = { true }
         await controller.check(userInitiated: true)
         #expect(controller.readyUpdate?.manifest.build == 13 && !controller.isBannerDismissed)
+        // The banner says so. A dialog minutes after the question would cut
+        // into other work, and comes only when asking about a finished one.
+        #expect(host.events.isEmpty)
+        await controller.check(userInitiated: true)
         #expect(!FileManager.default.fileExists(atPath: first.bundleURL.path))
         controller.restartToUpdate()
         host.needsPassword = true
@@ -192,5 +210,98 @@ struct UpdateControllerTests {
             #expect(controller.readyUpdate == nil)
         }
         #expect(host.events == ["failure", "restart", "install"])
+    }
+
+    @Test func askingDuringTheAutomaticDownloadJoinsIt() async throws {
+        let host = try UpdateHost()
+        let controller = host.controller()
+        var shown: [UpdateProgress?] = []
+        controller.onProgress = { shown.append($0) }
+        let (gate, release) = AsyncStream<Void>.makeStream()
+        host.gate = gate
+        let automatic = Task { await controller.check(userInitiated: false) }
+        while host.requests.count < 2 { await Task.yield() }
+        // Out of sight, and no reason to refuse someone who asks.
+        #expect(controller.canCheck && controller.shownProgress == nil && shown.isEmpty)
+        let asked = Task { await controller.check(userInitiated: true) }
+        while !controller.isChecking { await Task.yield() }
+        #expect(!controller.canCheck)
+        #expect(controller.shownProgress?.phase == .downloading && controller.shownProgress?.version == "1.2.0")
+        while controller.shownProgress?.received != 1 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(controller.shownProgress?.total == 3 && controller.shownProgress?.minutesLeft == nil)
+
+        // Put away, it may be asked for again. The first question has lost its answer.
+        controller.hideProgress()
+        #expect(controller.canCheck && controller.shownProgress == nil && shown.last == .some(nil))
+        let again = Task { try await controller.checkWithoutDialogs() }
+        while !controller.isChecking { await Task.yield() }
+        #expect(controller.shownProgress?.received == 1)
+        release.finish()
+        await automatic.value
+        await asked.value
+        #expect(try await again.value)
+        #expect(host.requests.count == 2 && host.events.isEmpty)
+        #expect(controller.readyUpdate?.manifest.build == 12 && controller.shownProgress == nil)
+        #expect(shown.contains { $0?.phase == .verifying } && shown.last == .some(nil))
+    }
+
+    @Test func aFailureNobodyWaitsForStaysSilent() async throws {
+        let host = try UpdateHost()
+        let controller = host.controller()
+        let (gate, release) = AsyncStream<Void>.makeStream()
+        host.gate = gate
+        host.signature = "rejected"
+        let asked = Task { await controller.check(userInitiated: true) }
+        while host.requests.count < 2 { await Task.yield() }
+        controller.hideProgress()
+        release.finish()
+        await asked.value
+        #expect(host.events.isEmpty && controller.readyUpdate == nil && controller.canCheck)
+    }
+
+    @Test func aBrokenConnectionGoesOnAsLongAsItGetsFurther() async throws {
+        let host = try UpdateHost()
+        host.length = 90
+        let controller = host.controller()
+        controller.attemptPauses = Array(repeating: .zero, count: 3)
+        var phases: [UpdatePhase] = []
+        controller.onProgress = { if let phase = $0?.phase, phases.last != phase { phases.append(phase) } }
+        // Far more breaks than idle attempts allowed.
+        host.breaks = Array(stride(from: 10, through: 90, by: 10))
+        await controller.check(userInitiated: true)
+        #expect(host.breaks.isEmpty && host.requests.count == 11)
+        #expect(phases.first == .checking && phases.contains(.interrupted) && phases.last == .verifying)
+        // The stub hands over three bytes, which is no package of ninety.
+        #expect(host.events == ["failure"])
+
+        host.requests = []
+        host.breaks = [40, 40, 20, 40, 40, 40]
+        await controller.check(userInitiated: true)
+        #expect(host.breaks == [40, 40] && host.requests.count == 5)
+        #expect(host.events == ["failure", "failure"])
+
+        // A full disk is not a matter of trying again.
+        host.requests = []
+        host.breakError = CocoaError(.fileWriteOutOfSpace)
+        await controller.check(userInitiated: true)
+        #expect(host.breaks == [40] && host.requests.count == 2)
+    }
+
+    @Test func remainingTimeFollowsTheLastTenSeconds() {
+        let start = ContinuousClock.now
+        var rate = TransferRate()
+        rate.add(0, at: start)
+        rate.add(1_000_000, at: start + .seconds(1))
+        #expect(rate.minutesLeft(until: 45_000_000) == nil)
+        rate.add(2_000_000, at: start + .seconds(2))
+        #expect(rate.minutesLeft(until: 45_000_000) == 1)
+        // The fast start is forgotten: 100 KB/s, 42 MB to go.
+        for second in 3...20 { rate.add(2_000_000 + Int64(second - 2) * 100_000, at: start + .seconds(second)) }
+        #expect(rate.minutesLeft(until: 45_800_000) == 7)
+        // Starting over is not a negative speed.
+        rate.add(0, at: start + .seconds(21))
+        #expect(rate.minutesLeft(until: 45_000_000) == nil)
+        #expect(UpdateProgress.megabytes(12_340_000) == "12.3")
+        #expect(UpdateProgress(received: 5, total: 20).fraction == 0.25 && UpdateProgress().fraction == 0)
     }
 }

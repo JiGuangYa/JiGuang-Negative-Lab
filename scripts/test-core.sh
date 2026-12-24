@@ -196,6 +196,7 @@ $swift_compiler \
   -package-name JNL -I "$diagnostics_dir" -L "$diagnostics_dir" -lJNLStudio -lJNLCore \
   -Xlinker -rpath -Xlinker "$diagnostics_dir" \
   "$project_dir/Sources/JNLApp/Services/UpdateInstaller.swift" \
+  "$project_dir/Sources/JNLApp/Services/UpdateDownload.swift" \
   "$project_dir/Tests/JNLUpdateDiagnostics.swift" \
   -framework AppKit \
   -framework Security \

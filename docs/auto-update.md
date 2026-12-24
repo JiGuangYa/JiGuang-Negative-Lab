@@ -4,7 +4,7 @@
 
 ## 工作方式
 
-`UpdateController`（`Sources/JNLApp/Services/UpdateController.swift`）在启动 5 秒后检查一次，之后每 4 小时检查一次。`update.json`（`UpdateManifest`）包含：
+`UpdateController`（`Sources/JNLStudio/Services/UpdateController.swift`，两端共用）在启动 5 秒后检查一次，之后每 4 小时检查一次；因网络失败时 15 分钟后重试。`update.json`（`UpdateManifest`）包含：
 
 | 字段 | 含义 |
 | --- | --- |
@@ -16,7 +16,7 @@
 | `signature` | 对 zip 全部字节的 Ed25519 签名，Base64 |
 | `notes` | 可选的更新说明，显示在提示的悬停说明和“检查更新…”的对话框里 |
 
-只有 `build` 大于正在运行的 `CFBundleVersion`、并且满足最低系统版本时才下载。zip 下载到 `~/Library/Caches/com.jiguang.negative-lab/Updates`，这个目录在每次启动时清空。`UpdateInstaller.stage` 只在下列条件全部满足时接受更新：
+只有 `build` 大于正在运行的 `CFBundleVersion`、并且满足最低系统版本时才下载。下载中的文件是 `~/Library/Caches/com.jiguang.negative-lab/UpdatesPartial/<archive>.part`（`UpdateDownload`），断线或退出后用 HTTP `Range` 从断开处继续，只保留最新一个包；下完后移到同级的 `Updates`，这个目录在每次启动时清空。连续几次没有新进展才算失败。`UpdateInstaller.stage` 只在下列条件全部满足时接受更新：
 
 1. zip 长度等于 `length`；
 2. 签名能用应用内置的公钥（`UpdateConfiguration.publicKey`）验证；
@@ -35,7 +35,7 @@
 - 应用属于 root（例如从 .pkg 安装）时，退出时不安装；点按钮时通过 `NSAppleScript` 的 `with administrator privileges` 要一次管理员密码，取消则不做任何事。新包仍属于当前用户，以后不再需要密码；
 - 在只读卷上运行（直接从磁盘映像打开）或被 Gatekeeper 转移（路径含 `/AppTranslocation/`）时不更新；手动“检查更新…”会提示先移到「应用程序」文件夹。
 
-“JNL › 检查更新…”紧跟在“关于”之后：没有新版本时提示已是最新，出错时说明原因，有新版本时询问是否现在重新启动。自动检查失败一律静默。更新相关文案在 `Support/Localization/<语言>.lproj/Localizable.strings`（简体中文与英文），由 `build-app.sh` 复制进应用。
+“JNL › 检查更新…”紧跟在“关于”之后：先在接触印样上方显示进度（大小、进度条、预计剩余时间；关闭后在后台继续下载），没有新版本时提示已是最新，出错时说明原因，下载完成后换成上面的玻璃提示；新版本早已下载好时直接询问是否现在重新启动。同一时间只有一次检查，自动检查正在下载时手动检查会接上它的进度。自动检查失败一律静默。更新相关文案在 `Support/Localization/<语言>.lproj/Localizable.strings`（简体中文与英文），由 `build-app.sh` 复制进应用。
 
 测试时可用命令行参数 `-UpdateFeedURL <url>` 把打包好的应用指向别的更新源，只接受 HTTPS 或本机 HTTP；更新包仍须带真实签名。
 

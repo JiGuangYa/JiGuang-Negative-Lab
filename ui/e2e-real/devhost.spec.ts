@@ -134,8 +134,12 @@ test('show offline feed failures, stage a fixture and confirm restart in Glass',
       await expect(feature(page, 'update.failed')).toHaveCount(0)
       await check()
       await expect(feature(page, 'update.current')).toBeVisible()
+      // The connection breaks once on the way. The page follows it to the end.
       await check()
+      await expect(feature(page, 'update.progress')).toHaveAttribute('value', '1')
+      await expect(feature(page, 'update.progress')).toHaveAttribute('value', '2')
       await expect(feature(page, 'update.ready')).toBeVisible()
+      await expect(feature(page, 'workspace.alert')).toHaveCount(0)
       await page.keyboard.press('Control+Shift+e')
       await click(page, 'export.archive')
       await click(page, 'export.enqueue')

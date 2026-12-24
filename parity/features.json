@@ -3508,6 +3508,32 @@
     ]
   },
   {
+    "id": "update.progress",
+    "area": "update",
+    "titleZh": "下载进度",
+    "titleEn": "Download progress",
+    "mac": "Sources/JNLApp/Views/UpdateBanner.swift#UpdateProgressBanner",
+    "windows": "ui/src/Workspace.tsx#UpdateDownload",
+    "tests": [
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/update.spec.ts",
+      "Tests/JNLStudioTests/UpdateControllerTests.swift"
+    ]
+  },
+  {
+    "id": "update.hide",
+    "area": "update",
+    "titleZh": "隐藏，在后台继续下载",
+    "titleEn": "Hide and go on in the background",
+    "mac": "Sources/JNLApp/Views/UpdateBanner.swift#UpdateProgressBanner",
+    "windows": "ui/src/Workspace.tsx#Notices",
+    "tests": [
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/update.spec.ts",
+      "Tests/JNLStudioTests/UpdateControllerTests.swift"
+    ]
+  },
+  {
     "id": "update.ready",
     "area": "update",
     "titleZh": "更新已下载",

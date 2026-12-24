@@ -160,6 +160,13 @@
 .notice > svg {
   font-size: 20px;
 }
+.download {
+  flex: 0 1 240px;
+  min-width: 80px;
+}
+.notice:has(.download) small {
+  font-variant-numeric: tabular-nums;
+}
 .notice button:last-child {
   margin-left: auto;
 }

@@ -10,6 +10,7 @@ import type {
   FrameCrop,
   FrameRecord,
   NormalizedRect as Rect,
+  UpdatePhase,
 } from '../bridge/generated/studio'
 import { archiveLimits, contactGrid, snapshotLimits, defaults, frame, full, ratios, stocks } from '../bridge/generated/spec'
 import { link, read, values, type Recipe } from './recipe'
@@ -195,6 +196,21 @@ export function mock(q: URLSearchParams): Transport {
   let failedOnce = false,
     queueTimer = 0
   const exported = { completed: 0, failed: 0, file: '' }
+  // A 45 MB installer over a slow line.
+  const packageSize = 45_120_000
+  let received = 0,
+    broken = 0,
+    updateTimer = 0
+  function updateProgress(phase: UpdatePhase) {
+    const found = phase !== 'checking'
+    receive({
+      v: 1, kind: 'event', event: 'studio.update',
+      payload: {
+        phase, version: found ? state.availableVersion : '', received: found ? received : 0, total: found ? packageSize : 0,
+        minutesLeft: phase === 'downloading' ? Math.ceil((packageSize - received) / 115_000 / 60) : undefined,
+      },
+    })
+  }
   function pump() {
     if (queueTimer || state.queuePaused || state.protection === 'locked') return
     const job = state.exportJobs.find((j) => j.status === 'queued')
@@ -1544,11 +1560,24 @@ export function mock(q: URLSearchParams): Transport {
         return notice(t('mockRestart'))
       case 'checkUpdates':
         patch({ update: 'checking' })
-        setTimeout(
-          () => patch({ update: q.has('current') ? 'current' : q.has('invalid') ? 'failed' : 'ready' }),
-          450,
-        )
+        updateProgress('checking')
+        clearInterval(updateTimer)
+        if (q.has('current') || q.has('invalid')) {
+          setTimeout(() => patch({ update: q.has('current') ? 'current' : 'failed' }), 450)
+          return
+        }
+        updateTimer = window.setInterval(() => {
+          // The line breaks half-way, for about a second.
+          if (received === packageSize / 2 && broken++ < 7) return updateProgress('interrupted')
+          received = Math.min(packageSize, received + packageSize / 12)
+          updateProgress(received === packageSize ? 'verifying' : 'downloading')
+          if (received < packageSize) return
+          clearInterval(updateTimer)
+          setTimeout(() => patch({ update: 'ready' }), 200)
+        }, 150)
         return
+      case 'hideUpdate':
+        return patch({ update: 'idle' })
       default: {
         const exhaustive: never = c
         throw Error(String(exhaustive))
@@ -1712,6 +1741,12 @@ export function mock(q: URLSearchParams): Transport {
           case 'studio.close': result = true; break
           case 'studio.state':
             result = state
+            // Holds one moment of the download still.
+            if (state.update === 'checking' && !updateTimer) {
+              const phase = (q.get('updating') || 'downloading') as UpdatePhase
+              received = phase === 'verifying' ? packageSize : 12_340_000
+              setTimeout(() => updateProgress(phase), 50)
+            }
             break
           case 'studio.command':
             run(params as StudioCommand)

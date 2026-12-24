@@ -152,6 +152,30 @@ function Toolbar() {
     </header>
   )
 }
+/** Megabytes the way both systems count them. */
+const megabytes = (bytes: number) => (bytes / 1e6).toFixed(1)
+function UpdateDownload() {
+  const p = useUI((s) => s.updateProgress)
+  if (!p?.total) return (
+    <>
+      <span>{t('update.checking')}</span>
+      <progress className={s.download} aria-label={t('update.checking')} />
+    </>
+  )
+  const title = t(p.phase === 'verifying' ? 'update.verifying' : 'update.downloading', p.version)
+  return (
+    <>
+      <strong>{title}</strong>
+      <progress className={s.download} data-feature="update.progress" aria-label={title} max={p.total} value={p.received} />
+      {/* The title is announced. Numbers that change all the time are not. */}
+      <small aria-live="off">
+        {p.phase === 'interrupted' ? t('update.interrupted') : t('update.received', megabytes(p.received), megabytes(p.total))}
+        {p.phase === 'downloading' && !!p.minutesLeft &&
+          ` · ${p.minutesLeft === 1 ? t('update.underMinute') : t('update.minutesLeft', p.minutesLeft)}`}
+      </small>
+    </>
+  )
+}
 function Notices() {
   const state = useUI((s) => s.state),
     [hidden, hide] = useState(false)
@@ -199,9 +223,13 @@ function Notices() {
           ) : state.update === 'current' ? (
             <span data-feature="update.current">{t('update.upToDateTitle')}</span>
           ) : (
-            <span>{t('checking')}</span>
+            <UpdateDownload />
           )}
-          <B data-feature="update.dismiss" icon={<Dismiss20Regular />} onClick={() => hide(true)} />
+          {state.update === 'checking' ? (
+            <B data-feature="update.hide" icon={<Dismiss20Regular />} onClick={() => command({ type: 'hideUpdate' })} />
+          ) : (
+            <B data-feature="update.dismiss" icon={<Dismiss20Regular />} onClick={() => hide(true)} />
+          )}
         </div>
       )}
     </>

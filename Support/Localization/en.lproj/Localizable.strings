@@ -17,6 +17,14 @@
 
 /* Automatic updates */
 "update.check" = "Check for Updates…";
+"update.checking" = "Checking for updates…";
+"update.downloading" = "Downloading %@";
+"update.received" = "%@ of %@ MB";
+"update.underMinute" = "less than a minute left";
+"update.minutesLeft" = "about %@ minutes left";
+"update.interrupted" = "The connection broke. Picking up where it stopped…";
+"update.verifying" = "Verifying %@…";
+"update.hide" = "Hide and go on downloading in the background";
 "update.ready" = "JiGuang Negative Lab %@ is ready";
 "update.readyDetail" = "Installs when you quit · current version %@";
 "update.passwordDetail" = "Installing asks for an administrator password · current version %@";
@@ -686,7 +694,6 @@
 "windows.menu.develop" = "Develop";
 "windows.menu.help" = "Help";
 "windows.export" = "Export";
-"windows.checking" = "Checking for updates…";
 "windows.first" = "First";
 "windows.last" = "Last";
 "windows.previousRange" = "Extend selection left";
@@ -1849,3 +1856,4 @@
 "windows.command.revealRoll" = "Show folder in File Explorer";
 "windows.command.shortcuts" = "Keyboard shortcuts";
 "windows.command.finishEditing" = "Finish editing";
+"windows.update.progress" = "Download progress";

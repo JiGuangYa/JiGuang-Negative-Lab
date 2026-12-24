@@ -22,6 +22,9 @@ enum Event: String, Codable {
     case delta = "studio.delta"
     case state = "studio.state"
     case progress = "studio.progress"
+    /// How far a check the user asked for has come. Not part of the state,
+    /// which would have to be compared again several times a second.
+    case update = "studio.update"
     case startup = "studio.startup"
     case notice = "studio.notice"
     case prompt = "studio.prompt"
@@ -497,7 +500,7 @@ enum CommandName: String, Codable {
     case photo, crop, cropDrag, resetGeometry, prepareExport, cancelExport
     case select, browse, mark, adjust, aperture, convert, reanalyze, reset, undo, redo
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
-    case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, restartUpdate, paste, sample
+    case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
     case explain

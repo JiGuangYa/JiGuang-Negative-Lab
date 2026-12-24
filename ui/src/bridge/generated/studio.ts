@@ -16,6 +16,7 @@ export interface Events extends HostEvents {
   "studio.delta": StateDelta
   "studio.state": StudioState
   "studio.progress": Progress
+  "studio.update": UpdateProgress
   "studio.startup": StartupProgress
   "studio.notice": Notice
   "studio.prompt": Prompt
@@ -1243,6 +1244,14 @@ export interface Progress {
   revision: number
   batch?: BatchOperationState
 }
+export interface UpdateProgress {
+  phase: UpdatePhase
+  version: string
+  received: number
+  total: number
+  minutesLeft?: number
+}
+export type UpdatePhase = "checking" | "downloading" | "interrupted" | "verifying"
 export interface StartupProgress {
   phase: StartupPhase
   current?: number
@@ -1300,6 +1309,7 @@ export type StudioCommand =
   | ({ type: "flip" })
   | ({ type: "dismissWarning" })
   | ({ type: "checkUpdates" })
+  | ({ type: "hideUpdate" })
   | ({ type: "restartUpdate" })
   | ({ type: "paste" } & PasteCommand)
   | ({ type: "sample" } & SampleCommand)

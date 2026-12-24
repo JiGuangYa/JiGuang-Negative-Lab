@@ -67,7 +67,9 @@ final class Session {
     var sizes = [String: [Int]]()
     lazy var platform = WebPlatform(environment: [:], root: root, defaults: UserDefaults(suiteName: root.lastPathComponent)!,
         choose: { _ in [] }, reveal: { _ in }, open: { _ in }, badge: { _ in }, attention: {})
-    lazy var bridge = StudioBridge(platform: platform, version: "1.2.3.42",
+    /// Set before the first message.
+    var updater: UpdateController?
+    lazy var bridge = StudioBridge(platform: platform, version: "1.2.3.42", updater: updater,
         makeEngine: { PortableEngine(decoder: GradientDecoder(), encoder: CompositeEncoder(jpeg: PlainJPEG.encode)) },
         post: { [weak self] data in self?.messages.append(try! JSONSerialization.jsonObject(with: data) as! [String: Any]) },
         pixels: { [weak self] p, frame in

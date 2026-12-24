@@ -257,7 +257,9 @@ installation (`unins000.exe` beside the executable) and never under
 checks. The web UI confirms restarts and reports results, so the native
 notice and confirmation callbacks present nothing. Staged installers live in
 `%LOCALAPPDATA%\JiGuang Negative Lab\Updates\Staged`, partial downloads in
-the sibling `Partial` folder. After an upgrade Inno relaunches the app; the
+the sibling `Partial` folder. The shared controller owns retries and progress;
+the bridge sends the latter as `studio.update`, outside the state, so that a
+download does not have the library compared several times a second. After an upgrade Inno relaunches the app; the
 host reopens it itself only when an already superseding build is installed.
 Builds without the updater disable the check command.
 
