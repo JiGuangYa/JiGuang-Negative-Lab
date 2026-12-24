@@ -56,7 +56,7 @@ extension StudioBridge {
     }
 
     func missingLook(for asset: FilmAsset) -> Bool {
-        asset.adjustments.colorLookID != nil && store.colorLook(for: asset) == nil
+        asset.adjustments.rendered.colorLookID != nil && store.colorLook(for: asset) == nil
     }
 
     private func albumSuggestions(for album: SmartAlbum) -> [String: [String]] {
