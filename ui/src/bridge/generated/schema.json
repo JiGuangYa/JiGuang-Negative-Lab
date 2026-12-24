@@ -429,6 +429,12 @@
     "AdjustmentPatch": {
       "type": "object",
       "properties": {
+        "pausedSections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DevelopmentSection"
+          }
+        },
         "exposure": {
           "type": "number"
         },
@@ -500,6 +506,19 @@
         }
       },
       "required": []
+    },
+    "DevelopmentSection": {
+      "enum": [
+        "tone",
+        "whiteBalance",
+        "curve",
+        "grading",
+        "lut",
+        "monochrome",
+        "mixer",
+        "local",
+        "dust"
+      ]
     },
     "BorderTone": {
       "enum": [
@@ -4667,6 +4686,12 @@
     "FilmAdjustments": {
       "type": "object",
       "properties": {
+        "pausedSections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DevelopmentSection"
+          }
+        },
         "exposure": {
           "type": "number"
         },

@@ -1213,6 +1213,19 @@ package final class LibraryStore {
         }
     }
 
+    package func toggleSection(_ section: DevelopmentSection) {
+        guard let current = selectedAsset?.adjustments, registerUndo("切换调整组") else { return }
+        let paused = DevelopmentSection.allCases.filter {
+            (current.pausedSections?.contains($0) == true) != ($0 == section)
+        }
+        isShowingOriginal = false
+        mutateSelectedAsset {
+            $0.adjustments.pausedSections = paused.isEmpty ? nil : paused
+            $0.isEdited = true
+        }
+        schedulePreviewRender()
+    }
+
     package func setExposure(_ value: Double) { updateAdjustment(\.exposure, value, actionName: "曝光") }
     package func setContrast(_ value: Double) { updateAdjustment(\.contrast, value, actionName: "对比度") }
     package func setHighlights(_ value: Double) {

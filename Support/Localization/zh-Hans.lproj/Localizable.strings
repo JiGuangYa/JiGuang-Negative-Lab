@@ -1881,3 +1881,5 @@
 "windows.canvas.guide" = "裁剪参考线";
 "windows.canvas.guides" = "参考线叠加";
 "windows.canvas.frame-size" = "画幅尺寸";
+"windows.inspector.pause" = "暂停这组调整";
+"windows.inspector.resume" = "恢复这组调整";

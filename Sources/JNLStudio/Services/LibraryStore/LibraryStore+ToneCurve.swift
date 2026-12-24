@@ -9,7 +9,7 @@ package extension LibraryStore {
 
     /// Channel curves would tint a black-and-white picture.
     var curveChannels: [CurveChannel] {
-        selectedAsset?.adjustments.activeMonochrome == nil ? CurveChannel.allCases : [.master]
+        selectedAsset?.adjustments.rendered.activeMonochrome == nil ? CurveChannel.allCases : [.master]
     }
 
     var canResetToneCurve: Bool { !toneCurve.isNeutral && !inspectorEditingDisabled }

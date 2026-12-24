@@ -63,6 +63,12 @@ struct PortableParity {
             $0.toneCurve = ToneCurve(master: CurveStyle.strong.points, red: bend)
             $0.monochrome = MonochromeSettings(filter: .orange, toning: .sepia)
         }
+        variant("paused-groups") {
+            $0.exposure = 2
+            $0.monochrome = MonochromeSettings(filter: .orange)
+            $0.toneCurve = ToneCurve(master: CurveStyle.strong.points)
+            $0.pausedSections = DevelopmentSection.allCases
+        }
         variant("transparent") { $0.borderTone = .transparent }
         variant("straighten") { $0.straightenDegrees = 6.3 }
         variant("keystone") {

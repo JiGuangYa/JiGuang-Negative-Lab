@@ -5960,5 +5960,17 @@
       "Tests/JNLStudioTests/TetheringTests.swift",
       "ui/e2e/tether.spec.ts"
     ]
+  },
+  {
+    "id": "inspector.pause",
+    "area": "inspector",
+    "titleZh": "暂停这组调整",
+    "titleEn": "Pause adjustments",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Inspector",
+    "tests": [
+      "Tests/JNLStudioTests/LibraryStoreTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
   }
 ]

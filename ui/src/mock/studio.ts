@@ -894,7 +894,7 @@ export function mock(q: URLSearchParams): Transport {
           patch({
             adjustmentClipboard: {
               sourceFilename: a.filename,
-              adjustments: a.adjustments,
+              adjustments: { ...a.adjustments, pausedSections: undefined },
               sourceWasConverted: a.isConverted,
             },
           })

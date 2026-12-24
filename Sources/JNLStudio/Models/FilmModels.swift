@@ -402,7 +402,7 @@ package extension Array where Element == DevelopmentPreset {
 package extension ExportJob {
     /// A queued job renders its own snapshot even if the catalog later changes.
     var missingColorLookWarning: String? {
-        asset.adjustments.colorLookID != nil && colorLook == nil ? "LUT 不可用，本次按无 LUT 导出" : nil
+        asset.adjustments.rendered.colorLookID != nil && colorLook == nil ? "LUT 不可用，本次按无 LUT 导出" : nil
     }
 }
 

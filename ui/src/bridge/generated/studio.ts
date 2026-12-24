@@ -99,6 +99,7 @@ export interface AdjustCommand {
   group?: string
 }
 export interface AdjustmentPatch {
+  pausedSections?: DevelopmentSection[]
   exposure?: number
   contrast?: number
   highlights?: number
@@ -122,6 +123,7 @@ export interface AdjustmentPatch {
   keystoneHorizontal?: number
   crop?: FrameCrop
 }
+export type DevelopmentSection = "tone" | "whiteBalance" | "curve" | "grading" | "lut" | "monochrome" | "mixer" | "local" | "dust"
 export type BorderTone = "warmWhite" | "charcoal" | "transparent"
 export interface ThreeWayColorGrading {
   shadows: TonalColorAdjustment
@@ -806,6 +808,7 @@ export interface FilmAsset {
   record?: FrameRecord
 }
 export interface FilmAdjustments {
+  pausedSections?: DevelopmentSection[]
   exposure: number
   contrast: number
   highlights: number

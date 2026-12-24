@@ -85,6 +85,7 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
     await load(page, q)
   }
   await load(page, 'missingLUT&warning&update&fail&paused&measuring')
+  await expect(feature(page, 'inspector.pause')).toBeVisible()
   for (const btn of await page.locator('nav button').all()) {
     await btn.click()
     await esc()

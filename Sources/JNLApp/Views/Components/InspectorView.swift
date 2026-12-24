@@ -14,6 +14,25 @@ extension InspectorTab {
     }
 }
 
+// jnl-feature: inspector.pause
+struct SectionEye: View {
+    @Environment(LibraryStore.self) private var store
+    let section: DevelopmentSection
+
+    var body: some View {
+        let paused = store.selectedAsset?.adjustments.pausedSections?.contains(section) == true
+        let title = paused ? L10n.catalogueTitle("windows.inspector.resume", fallback: "恢复这组调整")
+            : L10n.catalogueTitle("windows.inspector.pause", fallback: "暂停这组调整")
+        Button { store.toggleSection(section) } label: {
+            Image(systemName: paused ? "eye.slash" : "eye")
+                .foregroundStyle(paused ? Color.accentColor : Color.secondary)
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel(title)
+    }
+}
+
 struct InspectorView: View {
     @Environment(LibraryStore.self) private var store
     @AppStorage("JNLInspectorTab") private var tab: InspectorTab = .develop
@@ -1455,6 +1474,7 @@ struct InspectorView: View {
     private var adjustmentSection: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
+                SectionEye(section: .tone)
                 Text("基础调整")
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
@@ -1497,9 +1517,11 @@ struct InspectorView: View {
                     store.control(.blacks), value: adjustments.blacks, store: store
                 )
 
-                Text("白平衡")
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .padding(.top, 3)
+                HStack {
+                    SectionEye(section: .whiteBalance)
+                    Text("白平衡").font(.system(size: 12.5, weight: .semibold))
+                }
+                .padding(.top, 3)
 
                 AdjustmentSlider(
                     // jnl-feature: inspector.develop.temperature
@@ -1522,6 +1544,7 @@ struct InspectorView: View {
     private var colorLabSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
+                SectionEye(section: .grading)
                 Text("色彩实验室")
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
@@ -1594,6 +1617,7 @@ struct InspectorView: View {
             let lookName = look?.name ?? (unavailable ? "LUT 不可用" : "无 LUT")
             HStack {
                 // jnl-feature: inspector.color.lut
+                SectionEye(section: .lut)
                 Text(store.control(.lut).title)
                     .font(.system(size: 12, weight: .semibold))
                 Spacer()
@@ -1699,6 +1723,7 @@ struct InspectorView: View {
     private var localCorrectionSection: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
+                SectionEye(section: .local)
                 Text("局部校正")
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
@@ -2049,6 +2074,7 @@ struct InspectorView: View {
         let hasInfrared = store.metadata.mayHaveInfraredChannel
         return VStack(alignment: .leading, spacing: 9) {
             HStack {
+                SectionEye(section: .dust)
                 Text("除尘")
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
@@ -2252,6 +2278,7 @@ struct InspectorView: View {
             let settings = store.monochromeSettings
             HStack {
                 // jnl-feature: inspector.color.mono
+                SectionEye(section: .monochrome)
                 Text(store.control(.monochrome).title)
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()

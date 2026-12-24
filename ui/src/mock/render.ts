@@ -169,9 +169,19 @@ function source(job: Work) {
   return image
 }
 function render(job: Work) {
-  const { asset: a, request, mono, flat, look } = job,
-    d = a.adjustments,
-    img = source(job),
+  const { asset: a, request, mono, flat } = job,
+    d = { ...a.adjustments },
+    look = d.pausedSections?.includes('lut') ? -1 : job.look
+  for (const group of d.pausedSections ?? []) {
+    if (group === 'tone') Object.assign(d, { exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, gamma: 1, saturation: 0 })
+    if (group === 'whiteBalance') Object.assign(d, { temperature: 0, tint: 0, neutralWhiteBalance: undefined })
+    if (group === 'curve') d.toneCurve = undefined
+    if (group === 'grading') d.colorGrading = undefined
+    if (group === 'monochrome') d.monochrome = undefined
+    if (group === 'local') d.localAdjustments = undefined
+    if (group === 'dust') d.healSpots = undefined
+  }
+  const img = source(job),
     clip = a.sourceCrop ?? full,
     scan = { width: img.width * clip.width, height: img.height * clip.height },
     region = flipY(request.region ?? full),

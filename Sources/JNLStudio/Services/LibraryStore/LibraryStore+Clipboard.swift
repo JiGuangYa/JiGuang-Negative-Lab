@@ -16,8 +16,10 @@ package extension LibraryStore {
 
     func copyAdjustments() {
         guard canCopyAdjustments, let asset = selectedAsset else { return }
+        var values = asset.adjustments
+        values.pausedSections = nil
         adjustmentClipboard = AdjustmentClipboard(
-            adjustments: asset.adjustments,
+            adjustments: values,
             sourceWasConverted: asset.isConverted,
             sourceFilename: asset.filename
         )

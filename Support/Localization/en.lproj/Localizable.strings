@@ -1881,3 +1881,5 @@
 "windows.canvas.guide" = "Crop guide";
 "windows.canvas.guides" = "Guide lines";
 "windows.canvas.frame-size" = "Frame size";
+"windows.inspector.pause" = "Pause adjustments";
+"windows.inspector.resume" = "Resume adjustments";

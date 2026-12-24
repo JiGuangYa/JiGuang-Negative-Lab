@@ -16,6 +16,7 @@ struct ToneCurveSection: View {
         let curve = store.toneCurve
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
+                SectionEye(section: .curve)
                 Text(store.control(.toneCurve).title)
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()

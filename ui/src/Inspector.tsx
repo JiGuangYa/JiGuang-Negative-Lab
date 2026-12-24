@@ -1,6 +1,8 @@
 import { ScrollViewer } from './design/ScrollViewer'
 import { useLayoutEffect, useEffect, useRef, useState, type ReactNode, type KeyboardEvent } from 'react'
 import {
+  Eye20Regular,
+  EyeOff20Regular,
   Eyedropper20Regular,
   Eyedropper20Filled,
   Options20Regular,
@@ -45,6 +47,7 @@ import type { Edge } from './Geometry'
 import { around } from './bridge/picture'
 import { defaults, ranges, frame, ratios, stocks, brushDefault, filters, tonings } from './bridge/generated/spec'
 import type {
+  DevelopmentSection,
   FilmAsset,
   FilmRoll,
   RollArchiveField,
@@ -155,10 +158,26 @@ function ClippingButton({ zone, any = 0, full = 0 }: { zone: 'shadows' | 'highli
     </B>
   )
 }
-export function Group({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
+function SectionEye({ section }: { section: DevelopmentSection }) {
+  const paused = useUI((s) => current(s)?.adjustments.pausedSections?.includes(section) ?? false)
+  return (
+    <B
+      data-feature="inspector.pause"
+      data-section={section}
+      icon={paused ? <EyeOff20Regular /> : <Eye20Regular />}
+      label={t(paused ? 'inspector.resume' : 'inspector.pause')}
+      active={paused}
+      onClick={() => revise('pausedSections', (v = []) => v.includes(section) ? v.filter((k) => k !== section) : [...v, section])}
+    />
+  )
+}
+export function Group({ title, extra, children, section }: {
+  title: string; extra?: ReactNode; children: ReactNode; section?: DevelopmentSection
+}) {
   return (
     <section className={s.group}>
       <div className="row">
+        {section && <SectionEye section={section} />}
         <h2 className="grow">{t(title)}</h2>
         {extra}
       </div>
@@ -445,7 +464,7 @@ function Develop({ a }: Photo) {
       </Group>
       <Versions a={a} />
       <Snapshots a={a} />
-      <Group title="tone" extra={<Action className="ghost" data-feature="edit.reset" />}>
+      <Group section="tone" title="tone" extra={<Action className="ghost" data-feature="edit.reset" />}>
         <Slider data-feature="inspector.develop.exposure" {...tone('exposure')} />
         <Slider data-feature="inspector.develop.contrast" {...tone('contrast')} />
         <Slider data-feature="inspector.develop.highlights" {...tone('highlights')} />
@@ -454,7 +473,7 @@ function Develop({ a }: Photo) {
         <Slider data-feature="inspector.develop.blacks" {...tone('blacks')} />
       </Group>
       <ToneCurveGroup a={a} />
-      <Group title="white">
+      <Group section="whiteBalance" title="white">
         <Slider
           data-feature="inspector.develop.temperature"
           track="linear-gradient(90deg,#60aaff,#ffc171)"
@@ -601,7 +620,7 @@ function Color({ a }: Photo) {
   return (
     <div data-feature="inspector.color">
       <Group
-        title="grade"
+        section="grading" title="grade"
         extra={
           <B
             data-feature="inspector.color.reset"
@@ -635,7 +654,7 @@ function Color({ a }: Photo) {
           change={(v, g) => wheel(range).change({ ...grading[range], amount: v }, g)}
         />
       </Group>
-      <Group title="inspector.color.lut" extra={look && <Badge>{look.cube.size}³</Badge>}>
+      <Group section="lut" title="inspector.color.lut" extra={look && <Badge>{look.cube.size}³</Badge>}>
         <Pick
           compact
           data-feature="inspector.color.lut"
@@ -693,7 +712,7 @@ function Monochrome({ a }: Photo) {
   const set = (values: Partial<MonochromeSettings>, g?: string) =>
     revise('monochrome', (v) => ({ ...(v ?? colour), ...values }), g)
   return (
-    <Group title="monochrome">
+    <Group section="monochrome" title="monochrome">
       <Check
         data-feature="inspector.color.mono"
         value={mono.isEnabled}
@@ -779,7 +798,7 @@ function Local({ a }: Photo) {
   }
   return (
     <div data-feature="inspector.local">
-      <Group title="local" extra={mode !== 'none' && <Action data-feature="edit.finish" />}>
+      <Group section="local" title="local" extra={mode !== 'none' && <Action data-feature="edit.finish" />}>
         <div className={s.two}>
           <Action data-feature="inspector.local.sample" active={mode === 'neutralWhiteBalance'} />
           <Action data-feature="inspector.local.add" />
@@ -892,7 +911,7 @@ function Dust({ a }: Photo) {
     command({ type: 'heal', assetID: a.id, action: 'properties', id, values, group })
   return (
     <div data-section="healSpots">
-      <Group title="dust" extra={<Badge>{spots.length}</Badge>}>
+      <Group section="dust" title="dust" extra={<Badge>{spots.length}</Badge>}>
         <div className={s.two}>
           <Action
             data-feature="heal.brush"

@@ -8,9 +8,47 @@ public enum BorderTone: String, CaseIterable, Codable, Hashable, Identifiable, S
     public var id: String { rawValue }
 }
 
+public enum DevelopmentSection: String, Codable, CaseIterable, Sendable {
+    case tone, whiteBalance, curve, grading, lut, monochrome, mixer, local, dust
+}
+
 /// Non-destructive settings shared by the macOS library and future Windows UI.
 /// Aperture analysis remains separate because it is specific to each source frame.
 public struct FilmAdjustments: Codable, Hashable, Sendable {
+    public var pausedSections: [DevelopmentSection]?
+
+    /// Pause only at render time. Snapshots and versions keep the original settings.
+    public var rendered: Self {
+        guard let pausedSections else { return self }
+        var a = self
+        for section in pausedSections {
+            switch section {
+            case .tone:
+                a.exposure = 0
+                a.contrast = 0
+                a.highlights = 0
+                a.shadows = 0
+                a.whites = 0
+                a.blacks = 0
+                a.gamma = 1
+                a.saturation = 0
+            case .whiteBalance:
+                a.temperature = 0
+                a.tint = 0
+                a.neutralWhiteBalance = nil
+            case .curve: a.toneCurve = nil
+            case .grading: a.colorGrading = nil
+            case .lut: a.colorLookID = nil
+            case .monochrome: a.monochrome = nil
+            case .mixer: break
+            case .local: a.localAdjustments = nil
+            case .dust: a.healSpots = nil
+            }
+        }
+        a.pausedSections = nil
+        return a
+    }
+
     public var exposure: Double
     public var contrast: Double
     public var highlights: Double
@@ -146,6 +184,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     /// Applies a reusable look without changing per-frame orientation.
     public func applyingPreset(_ preset: FilmAdjustments) -> FilmAdjustments {
         var applied = preset
+        applied.pausedSections = pausedSections
         applied.rotationQuarterTurns = rotationQuarterTurns
         applied.isHorizontallyFlipped = isHorizontallyFlipped
         applied.straightenDegrees = straightenDegrees
@@ -235,6 +274,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     /// Development presets may safely retain global look settings only.
     public var reusablePresetAdjustments: FilmAdjustments {
         var reusable = self
+        reusable.pausedSections = nil
         reusable.rotationQuarterTurns = nil
         reusable.isHorizontallyFlipped = nil
         reusable.straightenDegrees = nil

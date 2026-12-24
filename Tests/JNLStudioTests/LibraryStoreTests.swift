@@ -292,6 +292,37 @@ final class LibraryStoreTests {
         return value
     }
 
+    private func editingStore(_ undo: StudioUndoHistory) async throws -> LibraryStore {
+        let assets = try (1...3).map {
+            FilmAsset(url: try writeSampleNegative(to: root.appendingPathComponent("photo-\($0).png")))
+        }
+        let roll = FilmRoll(name: "胶卷", sourceFolder: root, assets: assets)
+        try JSONEncoder().encode([roll]).write(to: root.appendingPathComponent("library.json"))
+        let store = makeStore()
+        try await waitUntil("图库载入") { store.selectedAssetID != nil }
+        store.undoManager = undo
+        return store
+    }
+
+    @Test func pausedSections() async throws {
+        let undo = StudioUndoHistory()
+        let store = try await editingStore(undo)
+        let original = try #require(store.selectedAsset?.adjustments)
+        store.toggleSection(.tone)
+        let paused = try #require(store.selectedAsset?.adjustments)
+        #expect(paused.rendered.exposure == 0 && paused.rendered.gamma == 1)
+        #expect(paused.exposure == original.exposure && paused.matchesPreset(original))
+        #expect(paused.reusablePresetAdjustments.pausedSections == nil)
+        store.copyAdjustments()
+        #expect(store.adjustmentClipboard?.adjustments.pausedSections == nil)
+        undo.undo()
+        #expect(store.selectedAsset?.adjustments == original)
+        var all = FilmAdjustments(colorLookID: UUID(), toneCurve: ToneCurve(master: CurveStyle.soft.points))
+        all.pausedSections = DevelopmentSection.allCases
+        #expect(all.rendered == .neutral)
+        #expect(all.applyingPreset(original).pausedSections == all.pausedSections)
+    }
+
     @Test func editingAndObservation() async throws {
         let images = try (1...4).map { index in
             try writeSampleNegative(to: root.appendingPathComponent(String(format: "frame-%02d.png", index)))

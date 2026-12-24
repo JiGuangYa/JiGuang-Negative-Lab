@@ -27,7 +27,7 @@ const path = (points: CurvePoint[]) =>
 export function ToneCurveGroup({ a }: { a: FilmAsset }) {
   const curve = a.adjustments.toneCurve ?? straight,
     // Channel curves would tint a black-and-white picture.
-    channels = a.adjustments.monochrome?.isEnabled ? (['master'] as const) : curveChannels
+    channels = a.adjustments.monochrome?.isEnabled && !a.adjustments.pausedSections?.includes('monochrome') ? (['master'] as const) : curveChannels
   const [picked, pick] = useState<Channel>('master')
   const [selected, select] = useState<number>()
   const [menu, openMenu] = useState<Position>()
@@ -40,7 +40,7 @@ export function ToneCurveGroup({ a }: { a: FilmAsset }) {
   return (
     <div data-feature="inspector.curve">
       <Group
-        title="inspector.curve"
+        section="curve" title="inspector.curve"
         extra={
           <>
             <B

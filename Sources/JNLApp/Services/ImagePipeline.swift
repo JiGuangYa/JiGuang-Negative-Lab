@@ -73,8 +73,9 @@ private struct HealPreviewKey: Equatable {
     var extent = CGRect.zero
 
     init?(asset: FilmAsset, dimension: CGFloat?, source: PreviewSourceIdentity?) {
-        guard let dimension, let repairs = asset.adjustments.healSpots, !repairs.isEmpty else { return nil }
-        spots = asset.adjustments.resolvedHealSpots.filter(\.isEnabled)
+        let adjustments = asset.adjustments.rendered
+        guard let dimension, let repairs = adjustments.healSpots, !repairs.isEmpty else { return nil }
+        spots = adjustments.resolvedHealSpots.filter(\.isEnabled)
         guard !spots.isEmpty, let identity = source ?? PreviewSourceIdentity(asset) else { return nil }
         self.source = identity
         self.dimension = dimension
@@ -476,6 +477,8 @@ actor ImagePipeline: StudioSourceReader {
         defer { context.clearCaches() }
         try Task.checkCancellation()
         guard asset.isConverted else { throw ImagePipelineError.whiteBalanceRequiresConversion }
+        var asset = asset
+        asset.adjustments = asset.adjustments.rendered
         let source = try preparedSource(
             for: asset,
             flatFieldProfile: flatFieldProfile,
@@ -1506,6 +1509,9 @@ actor ImagePipeline: StudioSourceReader {
         forceAnalysis: Bool = false,
         rollDensityReference: RollDensityReference? = nil
     ) throws -> ProcessedFrame {
+        var asset = asset
+        let colorLook = asset.adjustments.pausedSections?.contains(.lut) == true ? nil : colorLook
+        asset.adjustments = asset.adjustments.rendered
         let status = RenderStatus(missingStep: prepared.flatFieldFailure)
         var repairs: PreviewRepairs?
         // Dust is repaired on the linear scan, so the repair follows every
