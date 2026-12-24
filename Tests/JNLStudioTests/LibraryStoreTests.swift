@@ -379,6 +379,10 @@ final class LibraryStoreTests {
         #expect(store.filteredAssets.allSatisfy { $0.adjustments.matchesPreset(preset.adjustments) })
         store.setContrast(0.3)
         #expect(store.presetAmount == nil)
+        undo.undo()
+        #expect(store.presetAmount == 100)
+        store.setRating(4)
+        #expect(store.presetAmount == nil)
         var look = FilmAdjustments.neutral
         look.toneCurve = ToneCurve(master: CurveStyle.strong.points)
         look.colorGrading = ThreeWayColorGrading(shadows: .init(hueDegrees: 270, amount: 0.6))

@@ -12,6 +12,7 @@ package struct EditStep: Codable, Identifiable, Sendable {
 
 package extension LibraryStore {
     func clearEditHistory() {
+        presetBlend = nil
         editHistory = []
         editPosition = 0
         lastUndoCoalescingKey = nil
@@ -205,7 +206,8 @@ package extension LibraryStore {
         selectedAssetIDs = selection
         selectedAssetID = primary
         selectionAnchorID = primary
-        presetBlend = snapshot.presetBlend
+        // A filter can hide some of the original targets while moving through history.
+        presetBlend = snapshot.presetBlend.flatMap { selection == Set($0.originals.keys) ? $0 : nil }
         filmAnalysis = selectedAsset?.filmAnalysis
         // Taking back one crop drag or dust stroke must not put the tool away.
         if let asset = selectedAsset, asset.id == focus, asset.isConverted {

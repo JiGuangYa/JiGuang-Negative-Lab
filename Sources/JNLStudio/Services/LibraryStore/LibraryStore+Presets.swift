@@ -6,7 +6,7 @@ import JNLCore
 struct PresetBlend: Sendable {
     var amount = 100.0
     let preset: FilmAdjustments
-    var originals: [UUID: (FilmAdjustments, Bool, Bool)] = [:]
+    var originals: [UUID: (adjustments: FilmAdjustments, converted: Bool, edited: Bool)] = [:]
 }
 
 package extension LibraryStore {
@@ -20,9 +20,9 @@ package extension LibraryStore {
         presetBlend = blend
         for (id, original) in blend.originals {
             mutateAsset(id) { asset in
-                asset.adjustments = original.0.applyingPreset(blend.preset, amount: amount)
-                asset.isConverted = amount > 0 || original.1
-                asset.isEdited = amount > 0 || original.2
+                asset.adjustments = original.adjustments.applyingPreset(blend.preset, amount: amount)
+                asset.isConverted = amount > 0 || original.converted
+                asset.isEdited = amount > 0 || original.edited
             }
         }
         isShowingOriginal = false

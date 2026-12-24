@@ -13,7 +13,7 @@ import type {
   FrameRecord,
   UpdatePhase,
 } from '../bridge/generated/studio'
-import { archiveLimits, contactGrid, snapshotLimits, defaults, frame, full, ratios, stocks } from '../bridge/generated/spec'
+import { archiveLimits, contactGrid, snapshotLimits, defaults, frame, full, ranges, ratios, stocks } from '../bridge/generated/spec'
 import { link, read, values, type Recipe } from './recipe'
 import {
   makeLibrary,
@@ -1017,7 +1017,12 @@ export function mock(q: URLSearchParams): Transport {
             const d = applyingPreset(start.adjustments, preset)
             for (const key of ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'temperature', 'tint', 'gamma', 'saturation'] as const) {
               const v = start.adjustments[key]
-              d[key] = v + (d[key] - v) * amount / 100
+              const [min, max] = key === 'gamma' ? [0.4, 2] : key === 'saturation' ? [-1, 1] : ranges[key]
+              d[key] = clamp(v + (d[key] - v) * amount / 100, min, max)
+            }
+            for (const key of ['highlightRollOff', 'shadowRollOff'] as const) {
+              const v = start.adjustments[key] ?? 0
+              d[key] = clamp(v + ((d[key] ?? 0) - v) * amount / 100) || undefined
             }
             return { adjustments: d, isConverted: true, isEdited: true }
           })

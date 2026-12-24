@@ -163,6 +163,7 @@ private struct AssetMarks: Sendable, Equatable {
 
 package extension LibraryStore {
     fileprivate func registerMarksUndo(_ actionName: String, ids: Set<UUID>) {
+        presetBlend = nil
         guard !isApplyingUndoSnapshot, let undoManager else { return }
         lastUndoCoalescingKey = nil
         let before = currentMarks(for: ids)
