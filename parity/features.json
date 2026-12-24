@@ -5972,5 +5972,17 @@
       "Tests/JNLStudioTests/SmartAlbumTests.swift",
       "ui/e2e/library-tools.spec.ts"
     ]
+  },
+  {
+    "id": "shell.palette",
+    "area": "shell",
+    "titleZh": "命令面板",
+    "titleEn": "Commands",
+    "mac": "Sources/JNLApp/Views/CommandPalette.swift#CommandPalette",
+    "windows": "ui/src/Sheets.tsx#Palette",
+    "tests": [
+      "Tests/JNLStudioTests/StudioMenuTests.swift",
+      "ui/e2e/library-tools.spec.ts"
+    ]
   }
 ]

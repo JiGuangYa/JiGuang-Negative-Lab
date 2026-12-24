@@ -135,6 +135,7 @@ package final class LibraryStore {
     package var albumDraft: SmartAlbumDraft?
     /// Counted when it is opened. Nothing changes behind the panel.
     package var yearbook: Yearbook?
+    package var showsCommandPalette = false
     package var searchText = "" {
         didSet {
             guard oldValue != searchText else { return }

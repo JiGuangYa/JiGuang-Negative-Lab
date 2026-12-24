@@ -1882,3 +1882,5 @@
 "windows.canvas.guides" = "Guide lines";
 "windows.canvas.frame-size" = "Frame size";
 "windows.workspace.search-fields" = "Search by field";
+"command.palette" = "Commands";
+"windows.shell.palette" = "Commands";

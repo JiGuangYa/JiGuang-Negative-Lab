@@ -13,7 +13,25 @@ struct AppShellView: View {
     // jnl-feature: shell.sidebar
     @State private var columnVisibility = NavigationSplitViewVisibility.all
     @State private var hostWindow: NSWindow?
+    @Environment(UpdateController.self) private var updater
+    @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
+    @State private var pendingCommand: MenuAction?
     @FocusState private var searching: Bool
+
+    private func runPendingCommand() {
+        guard let row = pendingCommand else { return }
+        pendingCommand = nil
+        switch row.command {
+        case .sidebar: columnVisibility = columnVisibility == .all ? .doubleColumn : .all
+        case .inspector: showsInspector.toggle()
+        case .filmstrip: showsFilmstrip.toggle()
+        case .shortcuts: openWindow(id: "shortcuts")
+        case .settings: openSettings()
+        case .checkUpdates: if updater.canCheck { updater.checkForUpdates() }
+        default: store.perform(row.command, source: row.source)
+        }
+    }
 
     // jnl-feature: workspace.resize
     var body: some View {
@@ -100,6 +118,12 @@ struct AppShellView: View {
             showsFilmstrip: $showsFilmstrip,
             columnVisibility: $columnVisibility
         ))
+        .sheet(isPresented: $store.showsCommandPalette, onDismiss: runPendingCommand) {
+            CommandPalette(inspector: showsInspector, filmstrip: showsFilmstrip) { action in
+                pendingCommand = action
+                store.showsCommandPalette = false
+            }
+        }
         .sheet(item: $store.filmStripSplitDraft) { draft in
             FilmStripSplitView(draft: draft)
                 .environment(store)

@@ -34,7 +34,7 @@ package enum StudioCommand: Hashable, Sendable {
     case nextRow
     case selectAll
     case deselect
-    case search
+    case search, palette
     case rate(Int)
     case label(FilmColorLabel)
     case favorite
@@ -160,6 +160,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .selectAll: "selectAll"
         case .deselect: "deselect"
         case .search: "search"
+        case .palette: "palette"
         case .rate: "rate"
         case .label: "label"
         case .favorite: "favorite"
@@ -292,7 +293,7 @@ package extension LibraryStore {
         var result: [StudioCommand] = [
             .importPhotos, .tether, .exportSelection, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .recoverLibrary, .copy, .paste,
             .selectivePaste, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
-            .selectAll, .deselect, .search, .favorite, .split, .virtualCopy, .reveal, .restore,
+            .selectAll, .deselect, .search, .palette, .favorite, .split, .virtualCopy, .reveal, .restore,
             .emptyTrash, .trash, .convert, .reset, .neutralBalance, .addMask,
             .heal, .detectDust, .finishEditing, .savePreset, .importPresets, .exportPreset, .shareRecipe, .importRecipe,
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
@@ -403,6 +404,7 @@ package extension LibraryStore {
         case .nextRow: L10n.catalogueTitle("command.nextRow", fallback: "下一行")
         case .selectAll: "全选可见照片"
         case .deselect: "取消选择"
+        case .palette: L10n.catalogueTitle("command.palette", fallback: "命令面板")
         case .search: L10n.catalogueTitle("command.search", fallback: "搜索照片")
         case .rate(let value): value == 0 ? "无评分（0）" : String(repeating: "★", count: min(5, max(0, value))) + "（\(value)）"
         case .label(let label): label.keyboardDigit.map { "\(label.title)（\(String($0))）" } ?? label.title
@@ -551,6 +553,7 @@ package extension LibraryStore {
         case .previousRow, .nextRow: source == .keyboard || !filteredAssets.isEmpty
         case .selectAll: !filteredAssets.isEmpty
         case .deselect: selectedAssetCount > 0
+        case .palette: hasLayout
         case .search: !rolls.isEmpty
         case .rate(let value): canMark && StudioOptions.ratings.contains(value)
         case .label: canMark
@@ -711,6 +714,7 @@ package extension LibraryStore {
         case .nextRow: Task { await self.selectAdjacentRow(down: true, extendingSelection: extending) }
         case .selectAll: selectAllVisible()
         case .deselect: clearSelection()
+        case .palette: showsCommandPalette = true
         case .search: searchRequest &+= 1
         case .rate(let value): setRating(value)
         case .label(let label): setColorLabel(label)

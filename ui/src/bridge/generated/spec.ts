@@ -325,6 +325,10 @@ export const commands = [
     "title": "command.search"
   },
   {
+    "id": "palette",
+    "title": "command.palette"
+  },
+  {
     "id": "favorite",
     "title": "command.favorite"
   },
@@ -2349,6 +2353,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
       [
         {
           "command": "shortcuts"
+        },
+        {
+          "command": "palette"
         }
       ],
       [
@@ -2657,6 +2664,12 @@ export const shortcutSpecs = [
     "id": "deselect",
     "key": "a",
     "modifiers": 3,
+    "scope": "menu"
+  },
+  {
+    "id": "palette",
+    "key": "k",
+    "modifiers": 1,
     "scope": "menu"
   },
   {

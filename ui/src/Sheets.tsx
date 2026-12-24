@@ -592,7 +592,7 @@ function Palette() {
   const text = query.trim().toLowerCase(),
     named = (x: Listed) => t(rowTitle(x.row)).toLowerCase().includes(text),
     way = (x: Listed) => x.path.map((id) => t(id)).join(' › ')
-  const possible = allCommands.filter((x) => can(x.name))
+  const possible = allCommands.filter((x) => x.name !== 'palette' && can(x.name))
   const filtered = [
     ...possible.filter(named),
     ...possible.filter((x) => !named(x) && way(x).toLowerCase().includes(text)),
@@ -618,7 +618,7 @@ function Palette() {
   }
   return (
     <Sheet title={t('palette')} close={close} onEnter={() => go(filtered[index]?.name)}>
-      <label className={s.find}>
+      <label className={s.find} data-feature="shell.palette">
         <Search20Regular />
         <input
           autoFocus

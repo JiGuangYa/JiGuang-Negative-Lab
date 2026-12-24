@@ -62,6 +62,7 @@ const features: Record<string, string> = {
   virtualCopy: 'version.create',
   selectAll: 'contact.all',
   deselect: 'contact.clear',
+  palette: 'palette',
   search: 'workspace.search',
   reveal: 'contact.reveal',
   convert: 'edit.convert',
@@ -182,7 +183,6 @@ for (const { key, modifiers, id, scope } of shortcutSpecs) {
   else shortcuts[chord] = name
 }
 Object.assign(shortcuts, {
-  'Ctrl+k': 'palette',
   'Ctrl+y': 'edit.redo',
   Backspace: shortcuts.Delete,
   'Ctrl+Backspace': shortcuts['Ctrl+Delete'],

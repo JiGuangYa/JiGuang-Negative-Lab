@@ -85,6 +85,9 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
     await load(page, q)
   }
   await load(page)
+  await key('Control+k')
+  await expect(feature(page, 'shell.palette')).toBeVisible()
+  await esc()
   await feature(page, 'workspace.search').fill('rat')
   await expect(feature(page, 'workspace.search-fields')).toBeVisible()
   await collect()

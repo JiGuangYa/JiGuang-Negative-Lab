@@ -19,3 +19,18 @@ test('completes fields and combines text, values and exclusions', async ({ page 
   await search.fill('评分:5 -filename:004')
   await expect(cells.first()).toBeVisible()
 })
+
+test('command search supports keyboard selection and dismissal', async ({ page }) => {
+  await load(page, 'lang=en')
+  await page.keyboard.press('Control+k')
+  const query = feature(page, 'shell.palette').locator('input')
+  await query.fill('contact')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(feature(page, 'print.layout')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+k')
+  await expect(query).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(query).toBeHidden()
+})

@@ -1,5 +1,5 @@
 import { useRef, type ReactNode } from 'react'
-import { useUI, current, command, sheet, get, client, confirmAction, fail } from './store'
+import { useUI, current, command, get, client, confirmAction, fail } from './store'
 import { language, presetText, t } from './i18n'
 import { menuSpecs, labels, ratios, cropGuides, type MenuRow } from './bridge/generated/spec'
 import type { CropAspectPreset } from './bridge/generated/studio'
@@ -77,7 +77,6 @@ function CommandMenu({ name, point, close, turn }: OpenMenu & { close: () => voi
       )}
       {name === 'help' && (
         <>
-          <MenuItem label={t('palette')} hint={keyOf('palette')} onClick={() => sheet('palette')} />
           <MenuItem data-feature="shell.about" label={t('shell.about')} onClick={() => execute('shell.about')} />
         </>
       )}

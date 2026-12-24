@@ -1882,3 +1882,5 @@
 "windows.canvas.guides" = "参考线叠加";
 "windows.canvas.frame-size" = "画幅尺寸";
 "windows.workspace.search-fields" = "按字段搜索";
+"command.palette" = "命令面板";
+"windows.shell.palette" = "命令面板";
