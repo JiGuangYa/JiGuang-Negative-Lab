@@ -35,13 +35,17 @@ enum ImportDuplicates {
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
         var hash = Hasher()
-        let first = size <= length * 2 ? size : length
-        guard let data = try file.read(upToCount: first), data.count == first else { return nil }
-        data.withUnsafeBytes { hash.combine(bytes: $0) }
-        if size > length * 2 {
-            try file.seek(toOffset: UInt64(size - length))
-            guard let tail = try file.read(upToCount: length), tail.count == length else { return nil }
-            tail.withUnsafeBytes { hash.combine(bytes: $0) }
+        // Uncompressed scans often share a size and identical clipped borders.
+        let blocks = size <= length * 16 ? 1 : 16
+        let count = blocks == 1 ? size : length
+        for index in 0..<blocks {
+            if index > 0 {
+                let span = size - length
+                let offset = span / 15 * index + (span % 15 * index) / 15
+                try file.seek(toOffset: UInt64(offset))
+            }
+            guard let data = try file.read(upToCount: count), data.count == count else { return nil }
+            data.withUnsafeBytes { hash.combine(bytes: $0) }
         }
         return hash.finalize()
     }

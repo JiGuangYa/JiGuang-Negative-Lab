@@ -37,7 +37,21 @@ struct ImportDuplicateTests {
         #expect(ImportDuplicates.find(in: files, originals: [copy]) == [files[999]])
     }
 
-    @Test func samplesBothEndsAndOnlyMatchingSizes() throws {
+    @Test func equalHeadersAndBordersDoNotHideDifferentFrames() throws {
+        let root = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let original = root.appendingPathComponent("frame1.tif")
+        let other = root.appendingPathComponent("frame2.tif")
+        let copy = root.appendingPathComponent("copy.tif")
+        var pixels = Data(repeating: 0, count: 4 * 1024 * 1024)
+        try pixels.write(to: original)
+        try pixels.write(to: copy)
+        pixels.replaceSubrange(1_000_000..<3_000_000, with: Data(repeating: 128, count: 2_000_000))
+        try pixels.write(to: other)
+        #expect(ImportDuplicates.find(in: [copy, other], originals: [original]) == [copy])
+    }
+
+    @Test func smallFilesAreComparedInFull() throws {
         let root = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: root) }
         let files = (0..<5).map { root.appendingPathComponent("\($0).png") }
@@ -49,6 +63,6 @@ struct ImportDuplicateTests {
             if index == 4 { data.append(0) }
             try data.write(to: url)
         }
-        #expect(ImportDuplicates.find(in: files, originals: [files[0]]) == [files[0], files[3]])
+        #expect(ImportDuplicates.find(in: files, originals: [files[0]]) == [files[0]])
     }
 }
