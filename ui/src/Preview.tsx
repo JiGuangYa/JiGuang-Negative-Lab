@@ -39,6 +39,7 @@ import { spot } from './bridge/helpers'
 import { useSize } from './Library'
 import { analyzeHistogram, Ratio, samplePreview } from './Inspector'
 import { FilmMark } from './design/FilmMark'
+import { paintDust } from './DustView'
 import { paintClipping } from './Clipping'
 import { DensitometerLayer, measure, useZoneTint } from './Densitometer'
 import { Compare } from './Compare'
@@ -191,11 +192,17 @@ function Photo({ a }: { a: FilmAsset }) {
     renderRevision = useUI((s) => s.state.renderRevisions[a.id])
   const degraded = useUI((s) => s.state.degraded[a.id])
   const clipping = useUI((s) => !!s.state.preferences.showClipping)
-  const warn = useRef(clipping)
+  const dust = useUI((s) => s.tool === 'healSpots' && s.dustView ? s.sensitivity : undefined)
+  useEffect(() => {
+    if (mode !== 'healSpots' && get().dustView) ui({ dustView: false })
+  }, [mode])
+  const warn = useRef({ clipping, dust })
   // Painted together with the pixels it describes, so a draft frame during a
   // drag never shows the warning of the previous one.
   function paintWarning(source: HTMLCanvasElement, target: HTMLCanvasElement) {
-    if (warn.current && source.width) paintClipping(source, target)
+    if (!source.width || !source.height) return
+    if (warn.current.dust !== undefined) paintDust(source, target, warn.current.dust)
+    else if (warn.current.clipping) paintClipping(source, target)
   }
   const [loading, load] = useState(true),
     [failed, setFailed] = useState(false),
@@ -468,11 +475,11 @@ function Photo({ a }: { a: FilmAsset }) {
     }
   }, [loading, failed, view, a.id, renderRevision, original, px, py, q, editing, settled])
   useLayoutEffect(() => {
-    warn.current = clipping
+    warn.current = { clipping, dust }
     if (loading) return
     paintWarning(canvas.current!, warning.current!)
     if (!detail.current!.hidden) paintWarning(detail.current!, detailWarning.current!)
-  }, [clipping])
+  }, [clipping, dust])
   // The densitometer reads the finished picture, not what a tool shows.
   const metered = useUI((s) => s.state.densitometer),
     metering = !!metered && mode === 'none' && !overlay && !original && !loading && !failed
@@ -608,11 +615,11 @@ function Photo({ a }: { a: FilmAsset }) {
           {/* The handles of a tool reach over the edge of the picture. */}
           <div className={s.picture} style={{ clipPath: outline && `polygon(${outline.map((p) => p.x * 100 + '% ' + p.y * 100 + '%').join(',')})` }}>
           <canvas ref={canvas} />
-          <div className={s.warning} data-feature="preview.clipping" hidden={!clipping}>
+          <div className={s.warning} data-feature="preview.clipping" hidden={!clipping && dust === undefined}>
             <canvas ref={warning} />
           </div>
           <canvas ref={detail} hidden />
-          <div className={s.warning} hidden={!clipping}>
+          <div className={s.warning} hidden={!clipping && dust === undefined}>
             <canvas ref={detailWarning} hidden />
           </div>
           <div className={s.warning} hidden={!tinted}>

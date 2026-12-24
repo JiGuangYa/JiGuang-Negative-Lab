@@ -243,6 +243,7 @@ package final class LibraryStore {
                 isCalibratingColorChecker = false
             }
             if oldValue == .healSpots, spatialEditingMode != .healSpots {
+                showsDustView = false
                 selectedHealSpotID = nil
             }
             // Crop editing shows the whole picture; entering or leaving it
@@ -274,6 +275,7 @@ package final class LibraryStore {
         }
     }
     package var healSpotMode: HealSpotMode = .heal
+    package var showsDustView = false
     package var dustDetectionSensitivity: Double {
         didSet { platform.defaults.set(dustDetectionSensitivity, forKey: Self.dustSensitivityDefaultsKey) }
     }

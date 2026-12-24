@@ -885,6 +885,7 @@ function Dust({ a }: Photo) {
     h = spots.find((p) => p.id === id),
     brush = useUI((s) => s.brush),
     mode = useUI((s) => s.mode),
+    dustView = useUI((s) => !!s.dustView),
     sensitivity = useUI((s) => s.sensitivity),
     ir = useUI((s) => s.state.metadata[a.id].mayHaveInfraredChannel),
     editing = useUI((s) => s.tool === 'healSpots')
@@ -921,6 +922,7 @@ function Dust({ a }: Photo) {
           reset={0.5}
           change={(sensitivity) => command({type: 'preferences', values: {sensitivity}})}
         />
+        {editing && <Check data-feature="heal.contrast" value={dustView} change={(dustView) => ui({ dustView })} />}
         {spots.some((h) => h.isPendingReview) && (
           <>
             {editing ? (

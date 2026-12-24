@@ -5972,5 +5972,17 @@
       "Tests/JNLStudioTests/HabitTests.swift",
       "ui/e2e/canvas-tools.spec.ts"
     ]
+  },
+  {
+    "id": "heal.contrast",
+    "area": "heal",
+    "titleZh": "突出灰尘与划痕",
+    "titleEn": "Highlight dust and scratches",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#dustSection",
+    "windows": "ui/src/Inspector.tsx#Dust",
+    "tests": [
+      "Tests/JNLCoreTests/DustViewTests.swift",
+      "ui/e2e/canvas-tools.spec.ts"
+    ]
   }
 ]

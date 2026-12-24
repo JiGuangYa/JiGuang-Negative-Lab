@@ -148,11 +148,20 @@ struct FilmPreviewView: View {
                                 .interpolation(.high)
                                 .frame(width: fittedSize.width, height: fittedSize.height)
 
+                            if store.showsDustView {
+                                DustOverlayImage(image: store.detailPreviewImage ?? image, sensitivity: store.dustDetectionSensitivity)
+                                    .frame(width: fittedSize.width, height: fittedSize.height)
+                            }
                             if let region = store.detailRegion {
                                 let rect = region.rect
                                 Image(decorative: region.image.cgImage, scale: 1)
                                     .resizable()
                                     .interpolation(.high)
+                                    .overlay {
+                                        if store.showsDustView {
+                                            DustOverlayImage(image: region.image, sensitivity: store.dustDetectionSensitivity)
+                                        }
+                                    }
                                     .frame(width: rect.width * fittedSize.width, height: rect.height * fittedSize.height)
                                     .offset(
                                         x: (rect.midX - 0.5) * fittedSize.width,
@@ -161,7 +170,7 @@ struct FilmPreviewView: View {
                                     .allowsHitTesting(false)
                             }
 
-                            if store.showsClippingOverlay {
+                            if store.showsClippingOverlay && !store.showsDustView {
                                 ClippingOverlayImage(image: store.detailPreviewImage ?? image)
                                     .frame(width: fittedSize.width, height: fittedSize.height)
                             }
@@ -1105,6 +1114,41 @@ struct PreviewScrollMonitor: NSViewRepresentable {
 
         isolated deinit {
             if let monitor { NSEvent.removeMonitor(monitor) }
+        }
+    }
+}
+
+private struct DustOverlayImage: View {
+    let image: StudioImage
+    let sensitivity: Double
+    @State private var overlay: CGImage?
+
+    private struct Request: Equatable {
+        let image: ObjectIdentifier
+        let sensitivity: Double
+    }
+
+    var body: some View {
+        ZStack {
+            if let overlay {
+                Image(decorative: overlay, scale: 1).resizable().interpolation(.none)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .task(id: Request(image: ObjectIdentifier(image), sensitivity: sensitivity)) {
+            let source = image.cgImage
+            let task = Task.detached(priority: .userInitiated) { [sensitivity] () -> CGImage? in
+                guard source.bitsPerPixel == 32, source.bitsPerComponent == 8,
+                      source.alphaInfo == .premultipliedLast, let data = source.dataProvider?.data as Data? else { return nil }
+                let pixels = data.withUnsafeBytes {
+                    DustView.overlay(rgba: $0, width: source.width, height: source.height,
+                                     rowBytes: source.bytesPerRow, sensitivity: sensitivity)
+                }
+                return pixels.isEmpty ? nil : CGImage.overlay(pixels, width: source.width, height: source.height)
+            }
+            let result = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+            if !Task.isCancelled { overlay = result }
         }
     }
 }

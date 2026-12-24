@@ -153,6 +153,7 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await key('r')
   await use('canvas.cancel')
   await use('heal.brush')
+  await use('heal.contrast')
   await preview(page).hover()
   await expect(feature(page, 'heal.ring')).toBeVisible()
   await esc()

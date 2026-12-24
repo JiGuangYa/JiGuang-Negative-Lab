@@ -17,3 +17,22 @@ test('navigator follows the viewport without moving the floating controls', asyn
   await click(page, 'preview.zoom')
   await expect(nav).toHaveCount(0)
 })
+
+test('dust contrast only covers the photo while the brush is active', async ({ page }) => {
+  await load(page)
+  await click(page, 'heal.brush')
+  const toggle = feature(page, 'heal.contrast')
+  const overlay = feature(page, 'preview.clipping').locator('canvas')
+  await expect(overlay).toBeHidden()
+  await toggle.click()
+  await expect(overlay).toBeVisible()
+  expect(await overlay.evaluate((el: HTMLCanvasElement) => {
+    const bytes = el.getContext('2d')!.getImageData(0, 0, el.width, el.height).data
+    return bytes.some((v, i) => i % 4 === 0 && v > 0) &&
+      bytes.every((v, i) => i % 4 !== 0 || (v === bytes[i + 1] && v === bytes[i + 2]))
+  })).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(toggle).toHaveCount(0)
+  await click(page, 'heal.brush')
+  await expect(overlay).toBeHidden()
+})

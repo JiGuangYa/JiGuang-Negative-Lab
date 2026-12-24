@@ -2120,6 +2120,13 @@ struct InspectorView: View {
                 store.control(.dustSensitivity), value: store.dustDetectionSensitivity, store: store
             )
 
+            // jnl-feature: heal.contrast
+            if isEditing {
+                Toggle(L10n.catalogueTitle("windows.heal.contrast", fallback: "突出灰尘与划痕"), isOn: $store.showsDustView)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+            }
+
             if store.healProposalCount > 0 {
                 VStack(alignment: .leading, spacing: 7) {
                     Label("\(store.healProposalCount) 处候选尚未修复", systemImage: "sparkle.magnifyingglass")

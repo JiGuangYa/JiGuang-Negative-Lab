@@ -93,6 +93,7 @@ export interface UI {
     accept: (text: string) => void
   }
   brush: number
+  dustView?: boolean
   sensitivity: number
   mode: 'heal' | 'clone'
   mask?: UUID
