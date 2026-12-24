@@ -25,6 +25,19 @@ const pixels = (page: Page, points: [number, number][]) =>
     })
   }, points)
 
+test('the hint of the crop makes way for the hand', async ({ page }) => {
+  await load(page)
+  await page.keyboard.press('r')
+  const hint = page.getByRole('status').filter({ hasText: '拖动四角或四边调整' })
+  await expect(hint).toBeVisible()
+  await still(page, '[data-feature="canvas.crop"]')
+  const crop = await box(page, '[data-feature="canvas.crop"]')
+  await page.mouse.move(crop.x + crop.width / 2, crop.y + crop.height / 2)
+  await page.mouse.down()
+  await expect(hint).toHaveCount(0, { timeout: 1000 })
+  await page.mouse.up()
+})
+
 test('one click sets tilted film upright and frames it', async ({ page }) => {
   await load(page, 'tilt=4')
   await tab(page, 'frame')

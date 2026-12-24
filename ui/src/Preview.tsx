@@ -545,6 +545,8 @@ function Photo({ a }: { a: FilmAsset }) {
         onPointerDownCapture={(e) => {
           // React also reports the menu of a spot here, which is not on the photo.
           if (!e.currentTarget.contains(e.target as Node)) return
+          // The hint has been read, and it may lie on the edge to be grabbed.
+          if (hasEdges(mode) && get().toast) ui({ toast: undefined, toastAction: undefined })
           if (e.button === 0) pressed.current = { x: e.clientX, y: e.clientY }
           // Space or the wheel button moves the photo under any tool.
           const onSpot = (e.target as Element).closest('[data-feature="preview.densitometer.spot"]')
