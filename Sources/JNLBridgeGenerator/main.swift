@@ -30,6 +30,15 @@ private func generate() throws {
     let shortcuts: [[String: Any]] = (ShortcutSpec.menu + ShortcutSpec.workspace).map {
         ["id": $0.command.id, "key": $0.key, "modifiers": $0.modifiers.rawValue, "scope": String(describing: $0.scope)]
     }
+    func row(_ item: StudioMenu.Item) -> [String: Any] {
+        switch item {
+        case .command(let command): ["command": command.id]
+        case .roll(let command): ["roll": command.id]
+        case .choices(let choices): ["choices": choices.rawValue]
+        case .submenu(let family, let sections): ["menu": family.rawValue, "sections": sections.map { $0.map(row) }]
+        }
+    }
+    let menus = StudioMenu.all.map { ["id": $0.id.rawValue, "sections": $0.sections.map { $0.map(row) }] as [String: Any] }
     let options = StudioOptions.self
     func limits(_ bounds: ClosedRange<Double>, step: Double = StudioOptions.stripEdgeStep) -> [Double] {
         [bounds.lowerBound, bounds.upperBound, step]
@@ -40,7 +49,7 @@ private func generate() throws {
         "spotLimit": HealSpot.maximumCount, "strokeLimit": HealSpot.maximumPathPoints,
         "maskLimit": RadialLocalAdjustment.maximumCount, "brushDefault": HealSpot.defaultRadius,
         "controls": controls, "commands": store.commands.map { ["id": $0.id, "title": $0.titleKey] },
-        "shortcutSpecs": shortcuts, "bridgeVersion": bridgeVersion,
+        "shortcutSpecs": shortcuts, "menuSpecs": menus, "bridgeVersion": bridgeVersion,
         "sizes": options.longEdges, "labels": options.colorLabels.map { String(describing: $0) },
         "ratios": Dictionary(uniqueKeysWithValues: options.cropRatios.map { ($0.rawValue, $0.longToShort ?? 0) }),
         "quality": Dictionary(uniqueKeysWithValues: PreviewQuality.allCases.map { ($0.rawValue, Int($0.maxDimension)) }),

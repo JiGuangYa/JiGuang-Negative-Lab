@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { click, feature, load, shot } from './helpers'
+import { click, feature, load, shot, submenu } from './helpers'
 
 test('a web album is described, previewed and written', async ({ page }) => {
   await load(page)
@@ -28,6 +28,7 @@ test('a web album is described, previewed and written', async ({ page }) => {
 
   // What was chosen is offered again, for one roll this time.
   await feature(page, 'library.roll').click({ button: 'right' })
+  await submenu(page, 'rollOutput').click()
   await click(page, 'library.web-album')
   await expect(feature(page, 'webalbum.packaging')).toHaveValue('file')
   await expect(feature(page, 'webalbum.size')).toHaveValue('1600')

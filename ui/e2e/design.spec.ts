@@ -7,8 +7,10 @@ test('caption commands clear the reserved native buttons and each other', async 
     await load(page, 'lang=' + lang)
     for (const [width, caption] of [
       [960, 148],
+      [1031, 148],
       [1080, 148],
       [1128, 148],
+      [1181, 148],
       [1280, 148],
       [1424, 185],
       [1440, 148],

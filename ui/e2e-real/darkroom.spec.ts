@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { convert, negative, run, sandbox } from './host'
-import { click, feature, preview, tab } from '../e2e/helpers'
+import { click, feature, preview, tab, submenu } from '../e2e/helpers'
 
 /** A roll of one scene. Gains change the density of single frames, not of the film base. */
 function roll(root: string, gains: number[]) {
@@ -327,7 +327,9 @@ test('gallery margins, contact sheets and recipe cards are real files', async ()
     await expect(feature(page, 'print.reveal')).toBeVisible({ timeout: 60000 })
     await page.keyboard.press('Escape')
     await feature(page, 'library.roll').click({ button: 'right' })
+    await submenu(page, 'rollOutput').click()
     await expect(feature(page, 'library.contact-sheet')).toBeVisible()
+    await page.keyboard.press('Escape')
     await page.keyboard.press('Escape')
 
     await click(page, 'recipe.share')
@@ -405,7 +407,7 @@ test('exposure notes are read, filled, written to a table and exported', async (
     await page.keyboard.press('Escape')
 
     // The notes add up in the yearbook.
-    await feature(page, 'shell.menu').getByRole('button').first().click()
+    await feature(page, 'shell.menu').getByRole('button').nth(3).click()
     await click(page, 'yearbook.show')
     await expect(feature(page, 'yearbook.summary')).toContainText('October')
     await expect(feature(page, 'yearbook.timeline').getByRole('listitem')).toHaveCount(12)
@@ -417,7 +419,7 @@ test('exposure notes are read, filled, written to a table and exported', async (
     await expect(feature(page, 'yearbook.summary')).toHaveCount(0)
     // A bar of it opens the album of its photos.
     await page.keyboard.press('5')
-    await feature(page, 'shell.menu').getByRole('button').first().click()
+    await feature(page, 'shell.menu').getByRole('button').nth(3).click()
     await click(page, 'yearbook.show')
     await click(page, 'yearbook.album')
     await expect(feature(page, 'yearbook.summary')).toHaveCount(0)
@@ -487,6 +489,7 @@ test('a web album opens in any browser without the network', async () => {
     await click(page, 'library.batch')
     await expect(page.locator('[data-feature="contact.negative"]')).toHaveCount(0, { timeout: 30_000 })
     await feature(page, 'library.roll').click({ button: 'right' })
+    await submenu(page, 'rollOutput').click()
     await click(page, 'library.web-album')
     await expect(feature(page, 'webalbum.preview').locator('canvas[data-ready]')).toHaveCount(3)
     await feature(page, 'webalbum.title').fill('Rain & <light>')

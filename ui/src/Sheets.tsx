@@ -17,7 +17,7 @@ import { t } from './i18n'
 import { displayPath } from './design/paths'
 import { sheet, command, useUI, get, ui, confirmAction, current } from './store'
 import { standard, groups, recipe, sizes, ranges, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths } from './bridge/generated/spec'
-import { execute, allCommands, can, keyTitle, shortcuts, lightboxKeys, pick, reveal, activeJobs } from './commands'
+import { execute, allCommands, can, keyOf, rowTitle, type Listed, keyTitle, shortcuts, lightboxKeys, pick, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
 import { Split } from './Split'
 import { FrameSettings } from './ExportFrame'
@@ -588,8 +588,16 @@ function Settings() {
 function Palette() {
   const [query, search] = useState(''),
     [index, select] = useState(0)
-  const filtered = allCommands.filter((k) => can(k) && t(k).toLowerCase().includes(query.toLowerCase()))
-  function go(k: string) {
+  // The name first, then whatever shares its submenu.
+  const text = query.trim().toLowerCase(),
+    named = (x: Listed) => t(rowTitle(x.row)).toLowerCase().includes(text),
+    way = (x: Listed) => x.path.map((id) => t(id)).join(' › ')
+  const possible = allCommands.filter((x) => can(x.name))
+  const filtered = [
+    ...possible.filter(named),
+    ...possible.filter((x) => !named(x) && way(x).toLowerCase().includes(text)),
+  ]
+  function go(k?: string) {
     if (!k) return
     close()
     // Picker commands expose their choices through the appropriate inspector tab.
@@ -609,7 +617,7 @@ function Palette() {
     execute(k)
   }
   return (
-    <Sheet title={t('palette')} close={close} onEnter={() => go(filtered[index])}>
+    <Sheet title={t('palette')} close={close} onEnter={() => go(filtered[index]?.name)}>
       <label className={s.find}>
         <Search20Regular />
         <input
@@ -632,12 +640,14 @@ function Palette() {
       </label>
       <div className={s.results}>
         {!filtered.length && <p role="status">{t('noCommands')}</p>}
-        {filtered.slice(Math.max(index - 6, 0), Math.max(index + 1, 7)).map((k) => {
-          const key = Object.keys(shortcuts).find((key) => shortcuts[key] === k)
+        {filtered.slice(Math.max(index - 6, 0), Math.max(index + 1, 7)).map((x) => {
+          const label = t(rowTitle(x.row)),
+            key = keyOf(x.name)
           return (
-            <B key={k} label={t(k)} className="ghost" active={k === filtered[index]} onClick={() => go(k)}>
-              <span className="cut">{t(k)}</span>
-              {key && <kbd className="end">{keyTitle(key)}</kbd>}
+            <B key={x.name} label={label} className="ghost" active={x === filtered[index]} onClick={() => go(x.name)}>
+              <span className="cut">{label}</span>
+              <small className="cut">{way(x)}</small>
+              {key && <kbd className="end">{key}</kbd>}
             </B>
           )
         })}

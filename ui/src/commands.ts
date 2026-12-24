@@ -11,6 +11,7 @@ import {
   currentRoll,
   tool,
   fail,
+  type UI,
 } from './store'
 import { t } from './i18n'
 import type {
@@ -19,10 +20,11 @@ import type {
   FilmRoll,
   RadialLocalAdjustment,
   LightboxSettings,
+  CropAspectPreset,
 } from './bridge/generated/studio'
-import { shortcutSpecs, ranges, maskLimit, lightboxBackdrops, loupeScales } from './bridge/generated/spec'
+import { menuSpecs, shortcutSpecs, ranges, maskLimit, lightboxBackdrops, loupeScales, type MenuRow } from './bridge/generated/spec'
 import { snapshotLimits } from './bridge/generated/spec'
-import { comparing, toggle } from './comparison'
+import { comparing, layout, toggle } from './comparison'
 import { clamp } from './design/Controls'
 // Studio owns the key catalogue. Keep only the Windows presentation names,
 // keyboard aliases and the binding between command IDs and view actions here.
@@ -112,6 +114,31 @@ const features: Record<string, string> = {
   automaticAperture: 'inspector.frame.auto',
   flip: 'preview.hud.flip',
   emptyTrash: 'library.empty',
+  recoverLibrary: 'protection.recover',
+  revealLibrary: 'settings.library',
+  detectDust: 'heal.detect',
+  overlay: 'inspector.frame.bounds',
+  resetCrop: 'inspector.frame.clear',
+  calibrate: 'inspector.develop.chart',
+}
+/** The same for a whole roll. */
+const rollFeatures: Record<string, string> = {
+  importRoll: 'library.add',
+  tether: 'library.tether',
+  convertRoll: 'library.batch',
+  exportRoll: 'library.export',
+  contactSheet: 'library.contact-sheet',
+  webAlbum: 'library.web-album',
+  renameRoll: 'library.rename',
+  relinkRoll: 'library.relink',
+  revealRoll: 'library.folder',
+  removeRoll: 'library.remove',
+}
+const rollRows = new Map(Object.entries(rollFeatures).map(([roll, name]) => [name, { roll }]))
+/** A command for one roll, worded as in the menus. */
+export const rollCommand = (name: string, r?: FilmRoll) => {
+  const row = rollRows.get(name)
+  return { label: t(row ? rowTitle(row) : name), disabled: !canRoll(name, r), onClick: () => rollAction(name, r!) }
 }
 const commandIDs = new Map(Object.entries(features).map(([id, feature]) => [feature, id]))
 const keyNames: Record<string, string> = {
@@ -158,89 +185,43 @@ Object.assign(shortcuts, {
   Backspace: shortcuts.Delete,
   'Ctrl+Backspace': shortcuts['Ctrl+Delete'],
 })
-export const menuGroups: Record<string, string[]> = {
-  file: ['shell.import', 'tether.setup', 'export.setup', 'album.new', 'print.sheet', 'webalbum.show', 'record.open', 'yearbook.show', 'queue.show', 'protection.recover', 'shell.settings'],
-  edit: [
-    'edit.undo',
-    'edit.redo',
-    'edit.copy',
-    'edit.paste',
-    'edit.selective',
-    'contact.all',
-    'contact.clear',
-  ],
-  view: [
-    'shell.sidebar',
-    'shell.inspector',
-    'shell.filmstrip',
-    'shell.histogram',
-    'preview.detail',
-    'preview.zoom',
-    'preview.compare',
-    'compare.wipe',
-    'compare.side',
-    'preview.clipping',
-    'preview.densitometer',
-    'consistency.show',
-    'lightbox.open',
-    'lightbox.play',
-  ],
-  photo: [
-    'preview.hud.previous',
-    'preview.hud.next',
-    'contact.rating',
-    'contact.label',
-    'contact.favorite',
-    'inspector.frame.split',
-    'version.create',
-    'contact.reveal',
-    'contact.trash',
-    'contact.restore',
-    'library.empty',
-  ],
-  develop: [
-    'edit.convert',
-    'edit.reset',
-    'edit.batch',
-    'edit.cancel',
-    'inspector.local.sample',
-    'inspector.local.add',
-    'heal.brush',
-    'heal.detect',
-    'edit.finish',
-    'preset.choose',
-    'preset.save',
-    'preset.import',
-    'preset.export',
-    'preset.rename',
-    'preset.delete',
-    'recipe.share',
-    'recipe.open',
-    'snapshot.save',
-    'inspector.frame.reanalyze',
-    'inspector.frame.bounds',
-    'inspector.frame.manual',
-    'inspector.frame.auto',
-    'preview.hud.rotate-left',
-    'preview.hud.rotate-right',
-    'preview.hud.flip',
-    'inspector.frame.level',
-    'level.show',
-    'inspector.frame.line',
-    'inspector.frame.reset',
-    'inspector.frame.crop',
-    'inspector.frame.ratio',
-    'inspector.frame.clear',
-    'inspector.develop.chart',
-  ],
-  help: ['shell.help', 'settings.library', 'update.check', 'shell.about'],
+export const menus = Object.fromEntries(menuSpecs.map(({ id, sections }) => [id, sections]))
+/** The control a submenu of choices stands for. */
+export const pickers: Record<string, string> = {
+  rating: 'contact.rating',
+  label: 'contact.label',
+  presets: 'preset.choose',
+  ratio: 'inspector.frame.ratio',
+  orientation: 'library.orientation',
 }
-export const allCommands = Object.values(menuGroups).flat()
+export const rowFeature = (row: MenuRow) =>
+  row.roll ? rollFeatures[row.roll] : row.command ? features[row.command] : undefined
+export const rowTitle = (row: MenuRow) =>
+  row.menu ? 'menu.' + row.menu
+    : row.command === 'checkUpdates' ? 'update.check'
+      : row.roll === 'tether' ? 'command.tetherRoll'
+        : row.command === 'tether' && get().state.tether?.session ? 'command.tetherStop'
+          : 'command.' + (row.command ?? row.roll)
+/** Everything the menus hold, with the way there, for the command palette. */
+export interface Listed { name: string; row: MenuRow; path: string[] }
+const listed = (sections: MenuRow[][], path: string[]): Listed[] =>
+  sections.flat().flatMap((row) => {
+    const name = row.menu ? pickers[row.menu] : rowFeature(row)
+    return [
+      ...(name && name !== 'library.orientation' ? [{ name, row, path }] : []),
+      ...listed(row.sections ?? [], [...path, 'menu.' + row.menu]),
+    ]
+  })
+export const allCommands = menuSpecs.flatMap(({ id, sections }) => listed(sections, ['menu.' + id]))
 export const keyTitle = (name: string) =>
   name
     .split('+')
     .map((k) => (k.length === 1 ? k.toUpperCase() : t('key.' + k)))
     .join('+')
+export const keyOf = (name: string) => {
+  const key = Object.keys(shortcuts).find((k) => shortcuts[k] === name)
+  return key && keyTitle(key)
+}
 // For looking and marking. Everything else belongs to the workspace and
 // brings it back first, as StudioCommand.staysInLightbox does.
 const staysInLightbox = (name: string) =>
@@ -301,8 +282,62 @@ export function mark(
 ) {
   void command({ type: 'mark', value, advance: advance || !!get().state.lightbox })
 }
+export function cropTo(aspect: CropAspectPreset) {
+  const a = current(get())
+  if (!a) return
+  if (get().tool !== 'crop') tool('crop')
+  void command({ type: 'crop', id: a.id, action: 'ratio', aspect })
+}
 export const activeJobs = () => get().state.exportJobs.some((j) => ['queued', 'running'].includes(j.status))
+/** The roll of the photo in view, otherwise the opened one. */
+export const rollInView = (s: UI) =>
+  currentRoll(s) ??
+  (s.state.selectedSection === 'roll' ? s.state.rolls.find((r) => r.id === s.state.selectedRollID) : undefined)
+export function canRoll(name: string, r = rollInView(get())) {
+  const { batch, tether } = get().state,
+    photos = r?.assets.filter((a) => !a.trashedAt) ?? []
+  switch (name) {
+    case 'library.tether':
+      return !!r && !tether?.session
+    case 'library.folder':
+      return !!(r?.sourceFolder ?? r?.assets[0])
+    case 'library.records':
+    case 'library.consistency':
+      return photos.length > 0
+    case 'library.level':
+    case 'library.contact-sheet':
+      return !batch && photos.length > 0
+    case 'library.batch':
+      return !batch && photos.some((a) => !a.isConverted)
+    case 'library.export':
+    case 'library.web-album':
+      return !batch && photos.some((a) => a.isConverted)
+    default:
+      return !!r && !batch
+  }
+}
+/** The check mark of a menu row, or undefined for a plain command. */
+export function checked(name: string, s: UI): boolean | undefined {
+  const { state } = s
+  switch (name) {
+    case 'shell.sidebar': return s.sidebar
+    case 'shell.inspector': return s.inspector
+    case 'shell.filmstrip': return state.preferences.showsFilmstrip
+    case 'shell.histogram': return state.preferences.showHistogram
+    case 'preview.clipping': return state.preferences.showClipping
+    case 'preview.densitometer': return !!state.densitometer
+    case 'preview.compare': return s.compare
+    case 'compare.wipe': return comparing(s) && layout(s) === 'wipe'
+    case 'compare.side': return comparing(s) && layout(s) === 'sideBySide'
+    case 'consistency.show': return !!state.consistency
+    case 'contact.favorite': return !!current(s)?.isFavorite
+    case 'inspector.frame.crop': return s.tool === 'crop'
+    case 'heal.brush': return s.tool === 'healSpots'
+    case 'inspector.frame.bounds': return s.overlay
+  }
+}
 export function can(name: string) {
+  if (rollRows.has(name)) return canRoll(name)
   const s = get(),
     state = s.state,
     a = current(s),
@@ -611,6 +646,7 @@ export function execute(name: string, keyboard = false) {
     const [, dx, dy] = name.split('.').map(Number)
     return void command({ type: 'crop', id: a.id, action: 'nudge', dx, dy })
   }
+  if (rollRows.has(name)) return rollAction(name, rollInView(s)!)
   switch (name) {
     case 'shell.import':
       return pick('import', (_, paths) => command({ type: 'import', paths }))
@@ -671,8 +707,6 @@ export function execute(name: string, keyboard = false) {
       return simple('restore')
     case 'library.empty':
       return studioPrompt(t(name), () => simple('empty'), t('safe'))
-    case 'library.relink':
-      return rollAction(name, currentRoll(s)!)
     case 'edit.finish':
       if (s.tool === 'none' && !comparing(s) && state.densitometer)
         return void command({ type: 'densitometer', action: 'toggle' })

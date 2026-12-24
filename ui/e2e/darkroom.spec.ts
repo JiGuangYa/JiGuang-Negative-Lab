@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { click, feature, load, tab } from './helpers'
+import { click, feature, load, tab, submenu } from './helpers'
 
 test('J toggles the clipping warning and the histogram reports the share', async ({ page }) => {
   await load(page)
@@ -253,6 +253,7 @@ test('a contact sheet follows its settings, prints and shows the file', async ({
   await expect(panel).toHaveCount(0)
   // The settings and a single roll from its menu.
   await feature(page, 'library.roll').click({ button: 'right' })
+  await submenu(page, 'rollOutput').click()
   await click(page, 'library.contact-sheet')
   await expect(feature(page, 'print.layout')).toHaveValue('medium')
   await expect(feature(page, 'print.format')).toHaveValue('jpeg')

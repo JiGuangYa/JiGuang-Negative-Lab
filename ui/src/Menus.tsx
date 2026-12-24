@@ -1,0 +1,190 @@
+import { useRef, type ReactNode } from 'react'
+import { useUI, current, command, sheet, get, client, confirmAction, fail } from './store'
+import { language, presetText, t } from './i18n'
+import { menuSpecs, labels, ratios, type MenuRow } from './bridge/generated/spec'
+import type { CropAspectPreset } from './bridge/generated/studio'
+import { can, checked, cropTo, execute, keyOf, mark, menus, pickers, rollInView, rowFeature, rowTitle } from './commands'
+import { activeSnapshot } from './Inspector'
+import { B, Dot, Menu, MenuItem, SubMenu, below, type Position } from './design/Controls'
+
+export type OpenMenu = { name: string; point: Position }
+const names = menuSpecs.map((menu) => menu.id)
+
+export function quit() {
+  const end = () => void client.invoke('host.close', {}).catch(fail)
+  if (get().state.enabledCommands) {
+    void client.invoke('studio.close', {}).then(ok => { if (ok) end() }).catch(fail)
+  } else if (get().state.protection) confirmAction(t('shell.quit'), end, t('unsaved'))
+  else end()
+}
+
+/** The titles. Once one menu is open, the pointer and the arrow keys go
+ * from one to the next. */
+export function MenuBar({ menu, open }: { menu?: OpenMenu; open: (menu?: OpenMenu) => void }) {
+  const bar = useRef<HTMLElement>(null)
+  const show = (index: number) => {
+    const el = bar.current!.children[(index + names.length) % names.length] as HTMLElement
+    open({ name: names[(index + names.length) % names.length], point: below(el) })
+  }
+  const shown = menu ? names.indexOf(menu.name) : -1
+  return (
+    <>
+      <nav className="row" ref={bar} data-feature="shell.menu" aria-label={t('shell.menu')}>
+        {names.map((name, index) => (
+          <B
+            className="ghost"
+            key={name}
+            label={t('menu.' + name)}
+            aria-haspopup="menu"
+            aria-expanded={index === shown}
+            active={index === shown}
+            onClick={() => (index === shown ? open() : show(index))}
+            onPointerEnter={(e) => {
+              if (e.pointerType === 'mouse' && shown >= 0 && index !== shown) show(index)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault()
+                show(index)
+              }
+              if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                e.preventDefault()
+                const next = (index + (e.key === 'ArrowLeft' ? -1 : 1) + names.length) % names.length
+                ;(bar.current!.children[next] as HTMLElement).focus()
+              }
+            }}
+          />
+        ))}
+      </nav>
+      {menu && (
+        <CommandMenu
+          key={menu.name}
+          {...menu}
+          close={() => open()}
+          turn={shown < 0 ? undefined : (step) => show(shown + step)}
+        />
+      )}
+    </>
+  )
+}
+
+function CommandMenu({ name, point, close, turn }: OpenMenu & { close: () => void; turn?: (step: -1 | 1) => void }) {
+  return (
+    <Menu role="menu" label={t(name === 'convert' ? 'edit.convert' : 'menu.' + name)} point={point} close={close} turn={turn}>
+      <Rows sections={name === 'convert' ? menus.develop.slice(0, 1) : menus[name]} />
+      {name === 'file' && (
+        <MenuItem data-feature="shell.quit" label={t('shell.quit')} onClick={quit} />
+      )}
+      {name === 'help' && (
+        <>
+          <MenuItem label={t('palette')} hint={keyOf('palette')} onClick={() => sheet('palette')} />
+          <MenuItem data-feature="shell.about" label={t('shell.about')} onClick={() => execute('shell.about')} />
+        </>
+      )}
+    </Menu>
+  )
+}
+
+function Rows({ sections }: { sections: MenuRow[][] }) {
+  // A list that is empty now takes its separator along.
+  const empty = useUI((s) =>
+    [
+      !s.state.developmentPresets.some((p) => !p.isBuiltIn) && 'customPresets',
+      !current(s)?.snapshots?.length && 'snapshots',
+    ].join(),
+  )
+  return sections
+    .map((rows) => rows.filter((row) => !row.choices || !empty.split(',').includes(row.choices)))
+    .filter((rows) => rows.length)
+    .map((rows, index) => [
+      index > 0 && <hr key={'line' + index} />,
+      ...rows.map((row) => {
+        const id = row.menu ?? row.choices ?? row.roll ?? row.command
+        return row.menu ? (
+          <SubMenu key={id} name={row.menu} data-feature={pickers[row.menu]}>
+            <Rows sections={row.sections!} />
+          </SubMenu>
+        ) : row.choices ? (
+          <Choices key={id} of={row.choices} />
+        ) : (
+          <Command key={id} row={row} />
+        )
+      }),
+    ])
+}
+
+function Command({ row }: { row: MenuRow }) {
+  const name = rowFeature(row)!
+  const on = useUI((s) => checked(name, s)),
+    enabled = useUI(() => can(name))
+  const props = {
+    label: t(rowTitle(row)),
+    checked: on,
+    disabled: !enabled,
+    hint: row.roll ? undefined : keyOf(name),
+    onClick: () => execute(name),
+  }
+  // These have no other control, so the parity check finds them here.
+  switch (name) {
+    case 'shell.histogram':
+      return <MenuItem {...props} data-feature="shell.histogram" />
+    case 'contact.all':
+      return <MenuItem {...props} data-feature="contact.all" />
+    case 'contact.clear':
+      return <MenuItem {...props} data-feature="contact.clear" />
+    case 'yearbook.show':
+      return <MenuItem {...props} data-feature="yearbook.show" />
+    case 'edit.batch':
+      return <MenuItem {...props} data-feature="edit.batch" />
+    case 'update.check':
+      return <MenuItem {...props} data-feature="update.check" />
+    default:
+      return <MenuItem {...props} data-feature={name} />
+  }
+}
+
+function Choices({ of }: { of: string }) {
+  const a = useUI(current),
+    roll = useUI(rollInView),
+    presets = useUI((s) => s.state.developmentPresets),
+    preset = useUI((s) => s.state.activeDevelopmentPresetID)
+  const picker = { ratings: 'contact.rating', labels: 'contact.label', ratios: 'inspector.frame.ratio', orientations: 'library.orientation' }[of] ?? 'preset.save'
+  const enabled = useUI(() => can(picker))
+  const choice = (key: string | number, label: string, on: boolean, pick: () => void, look?: ReactNode, hint?: string) => (
+    <MenuItem key={key} radio label={label} checked={on} disabled={!enabled} onClick={pick} hint={hint}>
+      {look ?? label}
+    </MenuItem>
+  )
+  switch (of) {
+    case 'ratings':
+      return [0, 1, 2, 3, 4, 5].map((n) =>
+        choice(n, n ? t('stars', n) : t('menu.unrated'), a?.rating === n, () => mark({ rating: n }), n ? '★'.repeat(n) : undefined, keyOf('rating' + n)),
+      )
+    case 'labels':
+      return labels.map((label, n) =>
+        choice(label, t(label), (a?.colorLabel ?? 0) === n && !!a, () => mark({ colorLabel: n }), <><Dot n={n} />{t(label)}</>, keyOf('label' + n)),
+      )
+    case 'ratios':
+      return (Object.keys(ratios) as CropAspectPreset[]).map((aspect) =>
+        choice(aspect, t(aspect), a?.adjustments.crop?.aspect === aspect, () => cropTo(aspect)),
+      )
+    case 'orientations':
+      return (['camera', 'ignore'] as const).map((policy) =>
+        choice(policy, t(policy), !!roll && (roll.rawOrientationPolicy ?? 'camera') === policy, () =>
+          command({ type: 'roll', id: roll!.id, action: policy }),
+        ),
+      )
+    case 'presets':
+    case 'customPresets':
+      return presets
+        .filter((p) => p.isBuiltIn === (of === 'presets'))
+        .map((p) => choice(p.id, presetText(p), p.id === preset, () => command({ type: 'preset', action: 'apply', id: p.id })))
+    case 'snapshots': {
+      const active = a && activeSnapshot(a)
+      return (a?.snapshots ?? []).map((x) =>
+        choice(x.id, x.name, x.id === active, () => command({ type: 'snapshot', action: 'apply', id: x.id }), undefined,
+          new Date((x.updatedAt ?? x.createdAt) * 1000 + 978307200000).toLocaleDateString(language, { dateStyle: 'medium' })),
+      )
+    }
+  }
+}

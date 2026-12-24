@@ -3,7 +3,7 @@ import { click, feature, load, shot } from './helpers'
 
 test('the yearbook counts the library and leads to its photos', async ({ page }) => {
   await load(page)
-  await feature(page, 'shell.menu').getByRole('button').first().click()
+  await feature(page, 'shell.menu').getByRole('button').nth(3).click()
   await click(page, 'yearbook.show')
   await expect(feature(page, 'yearbook.summary').locator('dt')).toHaveCount(4)
   await shot(page, 'yearbook')

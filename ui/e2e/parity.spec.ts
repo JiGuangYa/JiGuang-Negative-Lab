@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { feature, click, load, tab, preview, drag } from './helpers'
+import { feature, click, load, tab, preview, drag, submenu } from './helpers'
 
 test('film archive edits stay on the roll, respect typing and preview both filename tokens', async ({ page }) => {
   await load(page)
@@ -214,7 +214,7 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await expect(feature(page, 'record.ev')).toBeVisible()
   await use('record.open')
   await esc()
-  await feature(page, 'shell.menu').getByRole('button').first().click()
+  await feature(page, 'shell.menu').getByRole('button').nth(3).click()
   await use('yearbook.show')
   await use('yearbook.table')
   await use('yearbook.table')
@@ -257,6 +257,7 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await use('level.all')
   await use('level.apply')
   await feature(page, 'library.roll').click({ button: 'right' })
+  await submenu(page, 'rollOutput').click()
   await use('library.web-album')
   await use('webalbum.save')
   await expect(feature(page, 'webalbum.cancel')).toBeVisible()

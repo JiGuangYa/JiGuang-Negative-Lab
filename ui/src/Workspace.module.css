@@ -224,7 +224,7 @@
     padding-inline: 6px;
   }
 }
-@media (max-width: 1120px) {
+@media (max-width: 1180px) {
   .bar {
     gap: 2px;
     padding-left: 8px;

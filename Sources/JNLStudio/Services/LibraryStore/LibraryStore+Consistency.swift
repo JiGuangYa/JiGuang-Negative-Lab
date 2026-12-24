@@ -25,11 +25,8 @@ struct ConsistencyMeasurement {
 }
 
 package extension LibraryStore {
-    /// The roll of the previewed photo, otherwise the opened one.
     private var consistencyRoll: FilmRoll? {
-        if let selectedAssetID, let place = location(of: selectedAssetID) { return rolls[place.roll] }
-        if selectedSection == .roll, let selectedRollID { return rolls.first { $0.id == selectedRollID } }
-        return consistency.flatMap { session in rolls.first { $0.id == session.rollID } }
+        rollInView ?? consistency.flatMap { session in rolls.first { $0.id == session.rollID } }
     }
 
     var canShowConsistency: Bool {

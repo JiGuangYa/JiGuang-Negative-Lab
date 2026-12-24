@@ -413,7 +413,8 @@ package extension LibraryStore {
         case .detectDust: metadata.mayHaveInfraredChannel ? "红外除尘" : "自动检测灰尘"
         case .finishEditing: isSpatialEditing ? "完成局部编辑"
             : showsDensitometer && !isComparing ? L10n.catalogueTitle("densitometer.end", fallback: "收起密度计")
-            : L10n.catalogueTitle("compare.end", fallback: "结束对比")
+            : isComparing ? L10n.catalogueTitle("compare.end", fallback: "结束对比")
+            : L10n.catalogueTitle("windows.command.finishEditing", fallback: "完成编辑")
         case .savePreset: "存储当前显影预设…"
         case .importPresets: "导入显影预设…"
         case .shareRecipe: L10n.catalogueTitle("command.shareRecipe", fallback: "分享配方卡…")
@@ -519,7 +520,7 @@ package extension LibraryStore {
         return switch command {
         case .importPhotos: !isBatchRunning
         case .tether:
-            if case .roll = source { tether == nil } else { true }
+            if case .roll = source { roll != nil && tether == nil } else { true }
         case .exportSelection: canExportSelection && !isBatchRunning
         case .exportQueue: true
         case .contactSheet:

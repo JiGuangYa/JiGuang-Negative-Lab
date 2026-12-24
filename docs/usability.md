@@ -44,6 +44,7 @@ window in `ui/e2e/habits.spec.ts`; the order of quick commands in
 | 31 | Click a switch in the inspector while the film is measured again | The analysis above it changed its height, or vanished for a moment on macOS, and the click missed | The last analysis stays until the new one is there; nothing below moves |
 | 32 | Export the same photo twice in a row | On Windows the second time said nothing, because the answer was the same | Every action gets its answer, also the same one again |
 | 33 | Read the rating under a small thumbnail | On Windows the star lay over the number | The number stands beside the star |
+| 34 | Look for a function in the menus | Up to 33 rows in one column, most of them grey, laid over the menu bar on Windows, with labels that only made sense beside their panel | Seven menus named after what they work on, at most 16 rows in groups, one level of submenus, full names; the palette says where a command lives |
 
 Not changed on purpose: the same rating key twice does not clear the rating,
 since culling repeats keys often and a lost rating would go unnoticed; `0`
