@@ -1,17 +1,27 @@
-import { useEffect, useRef } from 'react'
-import { Delete20Regular } from '@fluentui/react-icons'
+import { useEffect, useRef, useState } from 'react'
+import {
+  Add16Regular, BrightnessHigh16Regular, ChevronDown16Regular, CircleHint16Regular,
+  Delete16Regular, Eyedropper16Regular, LineHorizontal316Regular, Subtract16Regular,
+} from '@fluentui/react-icons'
 import { maskKinds, maskPartLimit } from './bridge/generated/spec'
-import type { FilmAsset, MaskComponent, NormalizedPoint, RadialLocalAdjustment } from './bridge/generated/studio'
+import type { FilmAsset, MaskComponent, MaskKind, NormalizedPoint, RadialLocalAdjustment } from './bridge/generated/studio'
 import { upload } from './bridge/client'
 import { client, get, revise, ui, useUI } from './store'
-import { B, Check, Pick, Slider } from './design/Controls'
+import { B, Check, Menu, Slider, below, type Position } from './design/Controls'
 import { t } from './i18n'
 
+const icons = {
+  radial: CircleHint16Regular, linear: LineHorizontal316Regular,
+  luminance: BrightnessHigh16Regular, color: Eyedropper16Regular,
+}
+
+const area = (shape: MaskComponent['shape'], kind: MaskKind, subtract: boolean): MaskComponent => ({
+  kind, subtract, shape, end: { x: 0.5, y: 0.2 },
+  sample: { red: 0.5, green: 0.5, blue: 0.5 }, tolerance: 0.25,
+})
+
 export const parts = (entry: RadialLocalAdjustment): MaskComponent[] =>
-  entry.components?.length ? entry.components : [{
-    kind: 'radial', subtract: false, shape: entry.mask, end: { x: 0.5, y: 0.2 },
-    sample: { red: 0.5, green: 0.5, blue: 0.5 }, tolerance: 0.25,
-  }]
+  entry.components?.length ? entry.components : [area(entry.mask, 'radial', false)]
 
 export function editPart(id: string, index: number, change: Partial<MaskComponent>, group?: string) {
   revise('localAdjustments', (all) => all?.map((entry) => {
@@ -31,11 +41,20 @@ export function MaskControls({ entry }: { entry: RadialLocalAdjustment }) {
     revise('localAdjustments', (items) => items?.map((m) => m.id === entry.id ? { ...m, ...patch } : m), group)
   }
   const select = (maskPart: number) => ui({ tool: 'radialMask', mask: entry.id, maskPart })
-  const add = (subtract: boolean) => {
+  const [menu, open] = useState<{ point: Position; subtract: boolean }>()
+  const [hovered, hover] = useState<number>()
+  const add = (kind: MaskKind, subtract: boolean) => {
     const shape = { ...entry.mask, radiusX: 0.12, radiusY: 0.16 }
-    update({ components: [...all, { ...parts({ ...entry, components: undefined })[0], shape, subtract }] })
+    update({ components: [...all, area(shape, kind, subtract)] })
     select(all.length)
   }
+  const remove = (i: number) => {
+    const components = all.filter((_, j) => j !== i)
+    components[0] = { ...components[0], subtract: false }
+    update({ components })
+    select(i < index ? index - 1 : Math.min(index, components.length - 1))
+  }
+  const menuLabel = (subtract: boolean) => t(subtract ? 'mask.subtract' : 'mask.add')
   return (
     <>
       <div className="row">
@@ -46,21 +65,48 @@ export function MaskControls({ entry }: { entry: RadialLocalAdjustment }) {
         <Check label={t('mask.invert')} value={!!entry.inverted} change={(inverted) => update({ inverted })} />
       </div>
       <Slider label={t('mask.amount')} value={entry.amount ?? 1} reset={1} change={(amount, g) => update({ amount }, g)} />
-      <div className="row">
-        <B label={t('mask.add')} disabled={all.length >= maskPartLimit} onClick={() => add(false)} />
-        <B label={t('mask.subtract')} disabled={all.length >= maskPartLimit} onClick={() => add(true)} />
-        <B label={t('mask.remove')} icon={<Delete20Regular />} disabled={all.length === 1} onClick={() => {
-          const components = all.filter((_, i) => i !== index)
-          components[0] = { ...components[0], subtract: false }
-          update({ components })
-          select(Math.min(index, components.length - 1))
-        }} />
+      <div role="list" className="stack" style={{ gap: 2 }}
+        data-feature="inspector.local.components" aria-label={t('inspector.local.components')}>
+        {all.map(({ kind, subtract }, i) => {
+          const Icon = icons[kind]
+          const selected = index === i
+          return (
+            <div key={i} role="listitem" className="row" onMouseEnter={() => hover(i)} onMouseLeave={() => hover(undefined)}
+              style={{ gap: 0, borderRadius: 4, background: selected ? 'var(--select)' : undefined }}>
+              <B icon={subtract ? <Subtract16Regular /> : <Add16Regular />} disabled={i === 0}
+                label={t(i === 0 ? 'mask.first' : subtract ? 'mask.toAdd' : 'mask.toSubtract')}
+                onClick={() => editPart(entry.id, i, { subtract: !subtract })} />
+              <B className="ghost grow" active={selected} style={{ justifyContent: 'flex-start', paddingInline: 4,
+                whiteSpace: 'nowrap', background: 'transparent' }} onClick={() => select(i)}>
+                <Icon style={{ fontSize: 16 }} />{t('mask.' + kind)} {i + 1}
+              </B>
+              <B label={t('mask.remove')} icon={<Delete16Regular />} disabled={all.length === 1}
+                style={{ visibility: selected || hovered === i ? 'visible' : 'hidden' }} onClick={() => remove(i)} />
+            </div>
+          )
+        })}
       </div>
-      <Pick data-feature="inspector.local.components" value={String(index)} options={all.map((_, i) => String(i))}
-        format={(k) => (all[+k].subtract ? '− ' : '+ ') + (+k + 1) + ' · ' + t('mask.' + all[+k].kind)}
-        change={(k) => select(+k)} />
-      <Pick label={t('mask.kind')} options={maskKinds} value={part.kind} format={(k) => t('mask.' + k)}
-        change={(kind) => { select(index); editPart(entry.id, index, { kind }) }} />
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+        {[false, true].map((subtract) => (
+          <B key={String(subtract)} aria-haspopup="menu" aria-expanded={menu?.subtract === subtract}
+            disabled={all.length >= maskPartLimit}
+            onClick={(e) => open(menu?.subtract === subtract ? undefined : { point: below(e.currentTarget), subtract })}>
+            {menuLabel(subtract)}<ChevronDown16Regular style={{ fontSize: 14 }} />
+          </B>
+        ))}
+      </div>
+      {menu && (
+        <Menu point={menu.point} role="menu" label={menuLabel(menu.subtract)} close={() => open(undefined)}>
+          {maskKinds.map((kind) => {
+            const Icon = icons[kind]
+            return (
+              <B key={kind} role="menuitem" onClick={() => add(kind, menu.subtract)}>
+                <Icon style={{ fontSize: 16 }} />{t('mask.' + kind)}
+              </B>
+            )
+          })}
+        </Menu>
+      )}
       {(part.kind === 'color' || part.kind === 'luminance') && (
         <>
           <div className="row">

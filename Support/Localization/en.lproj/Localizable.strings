@@ -1965,3 +1965,6 @@
 "command.whatsNew" = "What’s new";
 "command.revealLog" = "Reveal diagnostic log";
 "windows.studio.noLog" = "Could not open the diagnostic log.";
+"windows.mask.first" = "The first area always adds";
+"windows.mask.toAdd" = "Switch to add";
+"windows.mask.toSubtract" = "Switch to subtract";
