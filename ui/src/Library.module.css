@@ -290,6 +290,8 @@ button.more {
 @container (max-width:69px) {
   .caption .count {
     display: inline;
+    /* As a container of its own it would be no pixel wide, under the star. */
+    container-type: normal;
     margin-inline-end: 2px;
   }
   .caption svg ~ svg {

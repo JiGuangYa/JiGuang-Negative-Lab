@@ -34,6 +34,9 @@ for (const [width, height] of [
         .toBeGreaterThan(500)
       await expect(page.locator('[data-feature="contact.grid"] canvas:not([width])')).toHaveCount(0)
       await save('contact')
+      // The window remembers its panes, after a moment.
+      await page.keyboard.press('Control+Alt+i')
+      await page.waitForTimeout(600)
       await load(page, q)
       await page.keyboard.press('z')
       await save('hud')
