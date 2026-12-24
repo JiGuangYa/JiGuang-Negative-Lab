@@ -19,10 +19,12 @@ permissions:
   contents: read
 
 jobs:
-  windows-core:
-    name: Swift 6.3.2 / Windows Server 2025
+  # Two machines share the work. A release needs both: the gates ask for a
+  # successful run of the whole workflow and the upload waits for both jobs.
+  windows-tests:
+    name: Shared, WIC and bridge tests
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 45
 
     steps:
       - name: Check out JNL
@@ -30,12 +32,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install official Swift 6.3.2 toolchain
-        uses: compnerd/gha-setup-swift@eeda069c5bc95ac8a9ac5cea7d4f588ae5420ca5
-        with:
-          cache: true
-          swift-version: swift-6.3.2-release
-          swift-build: 6.3.2-RELEASE
+      - name: Prepare Swift, codecs and resources
+        uses: ./.github/actions/windows-swift
 
       - name: Verify Windows-only package graph
         shell: pwsh
@@ -55,49 +53,12 @@ jobs:
           $targetNames = @($package.targets | ForEach-Object { $_.name })
           if ($targetNames -contains "JNLApp") { throw "JNLApp leaked into the Windows package graph" }
 
-      - name: Build pinned LibRaw and Little CMS with MSVC
-        run: ./packaging/windows/codecs.ps1
-
-      - name: Compile app resources
-        run: ./packaging/windows/resources.ps1
-
-      - name: Check Evergreen Runtime
-        run: ./packaging/windows/runtime.ps1
-
       - name: Use Node 23
         if: hashFiles('ui/package.json') != ''
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 23.11.1
           package-manager-cache: false
-
-      - name: Cache UI dependencies
-        if: hashFiles('ui/package.json') != ''
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: ~/.jnl-pnpm-store
-          key: windows-pnpm-10.15.1-${{ hashFiles('ui/pnpm-lock.yaml') }}
-
-      - name: Check and build Windows UI
-        if: hashFiles('ui/package.json') != ''
-        working-directory: ui
-        shell: pwsh
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          $pkg = "$env:RUNNER_TEMP/pnpm.tgz"
-          Invoke-WebRequest https://registry.npmjs.org/pnpm/-/pnpm-10.15.1.tgz -OutFile $pkg
-          if ((Get-FileHash $pkg).Hash -ne '8c53af02ae3ec1fb0ae75377f8d4d6217c2d7cbe6f03c16350cabf7493de6eff') {
-            throw 'pnpm SHA-256 mismatch'
-          }
-          npm install -g $pkg
-          pnpm install --frozen-lockfile --store-dir "$HOME/.jnl-pnpm-store"
-          pnpm typecheck
-          pnpm test
-          pnpm build
-          if (Test-Path ../scripts/check-parity.mjs) {
-            Set-Location ..
-            node scripts/check-parity.mjs --strict
-          }
 
       - name: Run shared, WIC and bridge tests
         run: swift test
@@ -140,6 +101,58 @@ jobs:
               $developmentReport.inputHeight -ne 1 -or
               -not $developmentReport.preserveSprockets) {
             throw "WIC/shared-developer CLI smoke test failed"
+          }
+
+  windows-package:
+    name: UI, packages and real app
+    runs-on: windows-2025
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out JNL
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+
+      - name: Prepare Swift, codecs and resources
+        uses: ./.github/actions/windows-swift
+
+      - name: Check Evergreen Runtime
+        run: ./packaging/windows/runtime.ps1
+
+      - name: Use Node 23
+        if: hashFiles('ui/package.json') != ''
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 23.11.1
+          package-manager-cache: false
+
+      - name: Cache UI dependencies
+        if: hashFiles('ui/package.json') != ''
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.jnl-pnpm-store
+          key: windows-pnpm-10.15.1-${{ hashFiles('ui/pnpm-lock.yaml') }}
+
+      - name: Check and build Windows UI
+        if: hashFiles('ui/package.json') != ''
+        working-directory: ui
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $pkg = "$env:RUNNER_TEMP/pnpm.tgz"
+          Invoke-WebRequest https://registry.npmjs.org/pnpm/-/pnpm-10.15.1.tgz -OutFile $pkg
+          if ((Get-FileHash $pkg).Hash -ne '8c53af02ae3ec1fb0ae75377f8d4d6217c2d7cbe6f03c16350cabf7493de6eff') {
+            throw 'pnpm SHA-256 mismatch'
+          }
+          npm install -g $pkg
+          pnpm install --frozen-lockfile --store-dir "$HOME/.jnl-pnpm-store"
+          pnpm typecheck
+          pnpm test
+          pnpm build
+          if (Test-Path ../scripts/check-parity.mjs) {
+            Set-Location ..
+            node scripts/check-parity.mjs --strict
           }
 
       - name: Build release executables
@@ -185,7 +198,7 @@ jobs:
   release-upload:
     name: Attach tagged Windows packages
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: windows-core
+    needs: [windows-tests, windows-package]
     runs-on: windows-2025
     permissions:
       contents: write

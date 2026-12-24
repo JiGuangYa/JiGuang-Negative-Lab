@@ -1,0 +1,40 @@
+name: Windows Swift build environment
+description: The pinned toolchain, codecs and resources every Swift target needs
+
+runs:
+  using: composite
+  steps:
+    - name: Install official Swift 6.3.2 toolchain
+      uses: compnerd/gha-setup-swift@eeda069c5bc95ac8a9ac5cea7d4f588ae5420ca5
+      with:
+        cache: true
+        swift-version: swift-6.3.2-release
+        swift-build: 6.3.2-RELEASE
+
+    # The libraries are static and never change between commits. The key holds
+    # everything they are made from: the script with its pinned source
+    # checksums, the vendored archive and the compiler.
+    - name: Find the MSVC toolset
+      id: msvc
+      shell: pwsh
+      run: |
+        $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+        $version = (Get-Content "$vs\VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt" -Raw).Trim()
+        if ($version -notmatch '^[\d.]+$') { throw "Unknown MSVC toolset: $version" }
+        "version=$version" >> $env:GITHUB_OUTPUT
+
+    - name: Cache LibRaw and Little CMS
+      id: codecs
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+      with:
+        path: .build/windows/codecs
+        key: windows-codecs-${{ steps.msvc.outputs.version }}-${{ hashFiles('packaging/windows/codecs.ps1', 'Vendor/LibRaw/*.tar.gz') }}
+
+    - name: Build pinned LibRaw and Little CMS with MSVC
+      if: steps.codecs.outputs.cache-hit != 'true'
+      shell: pwsh
+      run: ./packaging/windows/codecs.ps1
+
+    - name: Compile app resources
+      shell: pwsh
+      run: ./packaging/windows/resources.ps1
