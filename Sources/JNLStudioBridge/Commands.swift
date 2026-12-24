@@ -237,8 +237,6 @@ extension StudioBridge {
         case .explain:
             let action = try read(ExplainCommand.self).action
             guard let command = s.commands.first(where: { $0.id == action }), !s.canPerform(command, source: .keyboard) else { return }
-            // Asking twice deserves an answer twice.
-            repeatNotice()
             s.perform(command, source: .keyboard)
             publish()
         case .aperture:

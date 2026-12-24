@@ -1057,12 +1057,18 @@ function Frame({ a }: Photo) {
           }
         >
           {analysis && (
-            <small>
-              {t('samples', analysis.filmBaseSampleCount)} · RGB{' '}
-              {Object.values(analysis.filmBase)
-                .map((v) => Math.round(v * 255))
-                .join(' / ')}{' '}
-              · {analysis.low.red.toFixed(3)} – {analysis.high.red.toFixed(3)}
+            // Always two lines: numbers of another length must not move the
+            // controls below away from the pointer.
+            <small className={s.measured}>
+              <span className="cut">
+                {t('samples', analysis.filmBaseSampleCount)} · RGB{' '}
+                {Object.values(analysis.filmBase)
+                  .map((v) => Math.round(v * 255))
+                  .join(' / ')}
+              </span>
+              <span className="cut">
+                {analysis.low.red.toFixed(3)} – {analysis.high.red.toFixed(3)}
+              </span>
             </small>
           )}
           <div className={s.two}>

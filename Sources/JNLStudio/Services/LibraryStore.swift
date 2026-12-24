@@ -211,6 +211,11 @@ package final class LibraryStore {
     package var metadata = ImageMetadata()
     package var filmBase = FilmBaseColor.fallback
     package var filmAnalysis: FilmAnalysis?
+    /// For the inspector: the last analysis of the photo while it is measured
+    /// again, so the controls below do not jump away from the pointer.
+    package var shownFilmAnalysis: FilmAnalysis? {
+        filmAnalysis ?? selectedAsset.flatMap { $0.isConverted ? $0.filmAnalysis : nil }
+    }
     // Original comparison replaces the image but keeps the development analysis.
     private var previewAnalysisIsTemporary = false
     private var renderedAperture: NormalizedRect?
@@ -277,8 +282,12 @@ package final class LibraryStore {
         didSet {
             noticeTime = .now
             noticeAssetID = selectedAssetID
+            if statusNotice != renderNotice, !statusNotice.isTransient { answerCount += 1 }
         }
     }
+    /// Grows with every answer to an action, also when it says the same as the
+    /// one before. A host whose notices go away shows it again.
+    package private(set) var answerCount = 0
     @ObservationIgnored private var noticeTime = ContinuousClock.now
     @ObservationIgnored private var noticeAssetID: UUID?
     /// What the last finished render said by itself.

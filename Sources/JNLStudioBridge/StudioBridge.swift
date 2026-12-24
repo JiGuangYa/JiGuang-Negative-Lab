@@ -75,6 +75,7 @@ package final class StudioBridge {
     private var lastState: StudioState?
     private var previousBatch = BatchOperationState.idle
     private var lastStatus: StudioMessage?
+    private var lastAnswer = 0
     private var generation = 0
     private let encoder = JSONEncoder()
 
@@ -152,6 +153,7 @@ package final class StudioBridge {
         revision += 1
         return withObservationTracking {
             _ = store.statusNotice
+            _ = store.answerCount
             _ = store.showingError
             _ = store.isAnalyzingFilmStrip
             return snapshot()
@@ -161,8 +163,6 @@ package final class StudioBridge {
     }
 
     static let layoutKey = "JNLWindowsLayout"
-
-    func repeatNotice() { lastStatus = .empty }
 
     func invalidate() {
         guard subscribed, pendingState == nil else { return }
@@ -192,8 +192,10 @@ package final class StudioBridge {
         lastState = state
         if let error { emit(.error, StudioError.localized("studio_error", error)) }
         let status = store.statusNotice
-        if !status.parts.isEmpty, status != lastStatus {
+        // Doing the same twice deserves an answer twice.
+        if !status.parts.isEmpty, status != lastStatus || store.answerCount != lastAnswer {
             lastStatus = status
+            lastAnswer = store.answerCount
             emit(.notice, Notice(message: status.parts, action: store.exportNotice.flatMap { NoticeAction(rawValue: $0.rawValue) }))
         }
     }
@@ -243,6 +245,7 @@ package final class StudioBridge {
                 }
                 subscribed = true
                 lastStatus = store.statusNotice
+                lastAnswer = store.answerCount
                 let state = trackedSnapshot()
                 try reply(state)
                 lastState = state

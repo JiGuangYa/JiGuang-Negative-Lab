@@ -1293,7 +1293,7 @@ struct InspectorView: View {
                 Text("片基与画幅")
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
-                if let analysis = store.filmAnalysis {
+                if let analysis = store.shownFilmAnalysis {
                     Label(
                         analysis.isManuallyAdjusted ? "手动画幅" : store.analysisHealth(analysis),
                         systemImage: analysis.isManuallyAdjusted ? "hand.draw.fill" : analysisHealthSymbol(analysis)
@@ -1303,7 +1303,7 @@ struct InspectorView: View {
                 }
             }
 
-            if let analysis = store.filmAnalysis {
+            if let analysis = store.shownFilmAnalysis {
                 HStack(spacing: 8) {
                     RoundedRectangle(cornerRadius: 5, style: .continuous)
                         .fill(

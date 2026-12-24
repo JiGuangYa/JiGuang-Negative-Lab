@@ -884,6 +884,26 @@ extension BridgeTests {
         await store.awaitPreview()
     }
 
+    @Test func theSameAnswerIsGivenAgainButARenderDoesNotRepeatItself() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let bridge = session.bridge, store = bridge.store
+        bridge.stateDebounce = .seconds(60)
+        let done = StudioMessage("studio.done", "导出队列完成，共 %@ 项", 1)
+        func notices() -> Int { session.messages.count { $0["event"] as? String == "studio.notice" } }
+        store.statusNotice = done
+        bridge.publish()
+        session.messages.removeAll()
+        // The second export was over before its progress could be shown.
+        store.statusNotice = StudioMessage("studio.export", "正在导出 %@…", "A.png")
+        store.statusNotice = done
+        bridge.publish()
+        #expect(notices() == 1)
+        bridge.publish()
+        #expect(notices() == 1)
+    }
+
     @Test func keysExplainThemselvesRowsMoveAndTheLayoutStays() async throws {
         let session = try Session()
         defer { session.cleanup() }
