@@ -280,6 +280,7 @@ package extension LibraryStore {
         do {
             let data = try Data(contentsOf: url)
             var loaded = try JSONDecoder().decode([FilmRoll].self, from: data)
+            recoverRename(in: loaded)
             didReadLibraryIntact = true
             // Analyses and flat-field maps saved before the Core Image
             // row-order fix are mirrored; the backup keeps the file as read.

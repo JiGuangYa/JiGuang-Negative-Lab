@@ -15,7 +15,7 @@ package struct RenameDraft: Codable, Equatable {
     package var canApply = false
 }
 
-struct FileRename: Equatable {
+struct FileRename: Codable, Equatable {
     let from: URL
     let to: URL
     let identity: OriginalIdentity
@@ -34,11 +34,12 @@ struct FileRename: Equatable {
 
     enum Failure: Error { case rollback }
 
-    static func perform(_ moves: [Self], commit: () throws -> Void) throws {
+    static func perform(_ moves: [Self], canMove: () -> Bool = { true }, commit: () throws -> Void) throws {
         try validate(moves)
         var completed: [Self] = []
         do {
             for move in moves {
+                guard canMove() else { throw CocoaError(.fileWriteNoPermission) }
                 try move.identity.move(move.from, to: move.to)
                 completed.append(move)
             }
@@ -83,7 +84,12 @@ package extension LibraryStore {
         var seen = Set<URL>()
         var sidecars: [URL: [String: [URL]]] = [:]
         let files = FileManager.default
-        for asset in selectedAssets {
+        let catalogued = Set(allAssets.map { $0.url.standardizedFileURL.path.lowercased() })
+        let selected = selectedAssets
+        let rawStems = Set(selected.map(\.url).filter(StudioGeometry.isRAW).map {
+            $0.standardizedFileURL.deletingPathExtension().path.lowercased()
+        })
+        for asset in selected {
             let original = asset.url.standardizedFileURL
             guard seen.insert(original).inserted else { continue }
             guard files.fileExists(atPath: original.path) else { draft.offline += 1; continue }
@@ -94,6 +100,7 @@ package extension LibraryStore {
             let target = original.deletingLastPathComponent().appendingPathComponent(name)
             draft.rows.append(RenameRow(id: asset.id, before: original.lastPathComponent, after: name))
             guard original != target else { continue }
+            if catalogued.contains(target.path.lowercased()) { draft.conflict = true }
             do {
                 moves.append(try FileRename(from: original, to: target, identity: OriginalIdentity(original)))
                 // Lightroom uses frame.xmp. Some applications use frame.nef.xmp.
@@ -105,6 +112,9 @@ package extension LibraryStore {
                     }
                 }
                 for (old, new) in [(stem, target.deletingPathExtension()), (original, target)] {
+                    // A paired JPEG has its own appended sidecar. The shared
+                    // stem belongs to the RAW, even when the JPEG comes first.
+                    if old == stem && !StudioGeometry.isRAW(original) && rawStems.contains(stem.path.lowercased()) { continue }
                     let matches = sidecars[folder]?[old.lastPathComponent.lowercased()] ?? []
                     if matches.count > 1 || sidecars[folder]?[new.lastPathComponent.lowercased()] != nil {
                         draft.conflict = true
@@ -139,10 +149,17 @@ package extension LibraryStore {
 
     private func renameFiles(_ moves: [FileRename]) -> Bool {
         let previous = rolls
+        var started = false
         do {
             guard !blocksUpdateRestart, !isLibraryWriteProtected, flushPendingSave(),
                   libraryWriter.canWrite() else { throw CocoaError(.fileWriteNoPermission) }
-            try FileRename.perform(moves) {
+            try FileRename.validate(moves)
+            guard !FileManager.default.fileExists(atPath: renameRecoveryURL.path) else {
+                throw CocoaError(.fileWriteFileExists)
+            }
+            try libraryWriter.writeSideFile(try JSONEncoder().encode(moves), to: renameRecoveryURL)
+            started = true
+            try FileRename.perform(moves, canMove: libraryWriter.canWrite) {
                 let paths = Dictionary(uniqueKeysWithValues: moves.map { ($0.from, $0.to) })
                 var updated = previous
                 for r in updated.indices {
@@ -168,7 +185,11 @@ package extension LibraryStore {
                     throw CocoaError(.fileWriteUnknown)
                 }
             }
+            if libraryWriter.canWrite() { try? FileManager.default.removeItem(at: renameRecoveryURL) }
         } catch {
+            if started, !(error is FileRename.Failure), libraryWriter.canWrite() {
+                try? FileManager.default.removeItem(at: renameRecoveryURL)
+            }
             refreshSourceAvailability()
             alert = error is FileRename.Failure
                 ? StudioMessage("studio.rollbackFailed", "部分原片无法恢复原名，请检查文件夹并重新定位。")
@@ -185,5 +206,49 @@ package extension LibraryStore {
         lastUndoCoalescingKey = nil
         Task { [weak self] in await self?.renderSelectedPreview() }
         return true
+    }
+}
+
+extension LibraryStore {
+    var renameRecoveryURL: URL { storage.library.appendingPathExtension("rename.json") }
+
+    /// The atomically written library decides which names survived. Replaying
+    /// this after an interrupted rollback is safe as well.
+    func recoverRename(in loaded: [FilmRoll]) {
+        let journal = renameRecoveryURL
+        guard FileManager.default.fileExists(atPath: journal.path), libraryWriter.canWrite() else { return }
+        do {
+            let moves = try JSONDecoder().decode([FileRename].self, from: Data(contentsOf: journal))
+            let originals = moves.filter { StudioGeometry.supportedExtensions.contains($0.from.pathExtension.lowercased()) }
+            let paths = Set(loaded.flatMap(\.assets).map { $0.url.standardizedFileURL })
+            guard !originals.isEmpty else { throw FileRename.Failure.rollback }
+            let saved = originals.allSatisfy { paths.contains($0.to) }
+            guard saved || originals.allSatisfy({ paths.contains($0.from) }) else { throw FileRename.Failure.rollback }
+            // Only a photo in this library or its matching sidecar may move.
+            var sidecars: [URL: Set<URL>] = [:]
+            for move in originals {
+                guard move.from.isFileURL, move.to.isFileURL, move.from.pathExtension == move.to.pathExtension,
+                      move.from.deletingLastPathComponent() == move.to.deletingLastPathComponent() else {
+                    throw FileRename.Failure.rollback
+                }
+                sidecars[move.from, default: []].insert(move.to)
+                sidecars[move.from.deletingPathExtension(), default: []].insert(move.to.deletingPathExtension())
+            }
+            for move in moves where !StudioGeometry.supportedExtensions.contains(move.from.pathExtension.lowercased()) {
+                guard move.from.pathExtension.lowercased() == "xmp", move.to.pathExtension.lowercased() == "xmp",
+                      sidecars[move.from.deletingPathExtension()]?.contains(move.to.deletingPathExtension()) == true
+                else { throw FileRename.Failure.rollback }
+            }
+            for move in moves.reversed() {
+                let restore = saved ? move : move.inverse
+                if (try? OriginalIdentity(restore.to)) == restore.identity { continue }
+                guard libraryWriter.canWrite() else { throw FileRename.Failure.rollback }
+                try restore.identity.move(restore.from, to: restore.to)
+            }
+            guard libraryWriter.canWrite() else { return }
+            try FileManager.default.removeItem(at: journal)
+        } catch {
+            alert = StudioMessage("studio.rollbackFailed", "部分原片无法恢复原名，请检查文件夹并重新定位。")
+        }
     }
 }

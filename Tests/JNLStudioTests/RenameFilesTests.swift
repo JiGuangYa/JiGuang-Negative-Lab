@@ -36,6 +36,69 @@ struct RenameFilesTests {
         #expect(saved[0].assets.map(\.url) == store.rolls[0].assets.map(\.url))
     }
 
+    @Test func sharedXMPFollowsTheRAWOnce() async throws {
+        for template in ["Film-{seq}", "Film"] {
+            let library = try await DarkroomLibrary(["A.jpg", "A.nef"])
+            defer { library.close() }
+            let store = library.store
+            let xmp = library.root.appendingPathComponent("A.xmp")
+            try Data([7]).write(to: xmp)
+            store.selectAllVisible()
+            store.beginRename()
+            store.updateRename(template)
+            #expect(store.renameDraft?.canApply == true)
+            #expect(store.renameMoves.count == 3)
+            store.applyRename()
+            let raw = try #require(store.rolls[0].assets.first { $0.url.pathExtension == "nef" })
+            #expect(try Data(contentsOf: raw.url.deletingPathExtension().appendingPathExtension("xmp")) == Data([7]))
+            #expect(!FileManager.default.fileExists(atPath: store.renameRecoveryURL.path))
+            library.history.undo()
+            #expect(try Data(contentsOf: xmp) == Data([7]))
+        }
+    }
+
+    @Test func startupRecoversEveryInterruption() async throws {
+        // Two photos and an XMP. Stop before moving, after each move, or after writing the library.
+        for point in 0...4 {
+            let root = try temporaryFolder()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let url = root.appendingPathComponent("library.json")
+            let journal = url.appendingPathExtension("rename.json")
+            let moves = try ["A.png", "A.xmp", "B.png"].map { name in
+                let source = root.appendingPathComponent(name)
+                try Data(name.utf8).write(to: source)
+                return try FileRename(from: source, to: root.appendingPathComponent("New-" + name), identity: OriginalIdentity(source))
+            }
+            let saved = point == 4
+            let assets = [moves[0], moves[2]].map { FilmAsset(url: saved ? $0.to : $0.from, isConverted: true) }
+            try JSONEncoder().encode([FilmRoll(name: "Test", assets: assets)]).write(to: url, options: .atomic)
+            try JSONEncoder().encode(moves).write(to: journal, options: .atomic)
+            for move in moves.prefix(point) { try move.identity.move(move.from, to: move.to) }
+            let library = try await DarkroomLibrary(root: root)
+            defer { library.close() }
+            #expect(!FileManager.default.fileExists(atPath: journal.path))
+            for move in moves {
+                #expect(try OriginalIdentity(saved ? move.to : move.from) == move.identity)
+                #expect(!FileManager.default.fileExists(atPath: (saved ? move.from : move.to).path))
+            }
+        }
+    }
+
+    @Test func recoveryWillNotReplaceANewFile() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.close() }
+        let store = library.store
+        store.beginRename()
+        let move = try #require(store.renameMoves.first)
+        try JSONEncoder().encode([move]).write(to: store.renameRecoveryURL, options: .atomic)
+        try move.identity.move(move.from, to: move.to)
+        try Data([5]).write(to: move.from)
+        store.recoverRename(in: store.rolls)
+        #expect(store.alert != nil && FileManager.default.fileExists(atPath: store.renameRecoveryURL.path))
+        #expect(try Data(contentsOf: move.from) == Data([5]))
+        #expect(try OriginalIdentity(move.to) == move.identity)
+    }
+
     @Test func collisionsNeverOverwriteExistingFiles() async throws {
         let library = try await DarkroomLibrary(["A.png", "B.png"])
         defer { library.close() }

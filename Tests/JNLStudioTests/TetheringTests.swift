@@ -119,7 +119,9 @@ struct TetheringTests {
         store.perform(.tether)
         store.chooseTetherFolder()
         try await waitUntil { store.tetherDraft?.canStart == true }
+        #expect(store.canRenameFiles)
         store.startTether()
+        #expect(!store.canRenameFiles)
         #expect(library.platform.activity == [true])
         store.perform(.webAlbum)
         let job = try #require(store.writeWebAlbum(to: folder))
