@@ -1900,3 +1900,7 @@
 "windows.mixer.saturation" = "Saturation";
 "windows.mixer.luminance" = "Luminance";
 "windows.mixer.reset" = "Reset color mixer";
+"windows.inspector.highlight-roll-off" = "Highlight roll-off";
+"inspector.highlightRollOff" = "Highlight roll-off";
+"windows.inspector.shadow-roll-off" = "Shadow roll-off";
+"inspector.shadowRollOff" = "Shadow roll-off";

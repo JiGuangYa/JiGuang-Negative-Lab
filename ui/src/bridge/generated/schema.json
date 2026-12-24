@@ -455,6 +455,12 @@
         "contrast": {
           "type": "number"
         },
+        "highlightRollOff": {
+          "type": "number"
+        },
+        "shadowRollOff": {
+          "type": "number"
+        },
         "highlights": {
           "type": "number"
         },
@@ -4815,6 +4821,12 @@
     "FilmAdjustments": {
       "type": "object",
       "properties": {
+        "highlightRollOff": {
+          "type": "number"
+        },
+        "shadowRollOff": {
+          "type": "number"
+        },
         "colorMixer": {
           "type": "array",
           "items": {

@@ -14,6 +14,10 @@ public extension FilmAdjustments {
         for (key, range) in SharedRecipe.ranges {
             result[keyPath: key] = mix(self[keyPath: key], preset[keyPath: key], range)
         }
+        for key in [\Self.highlightRollOff, \Self.shadowRollOff] {
+            let value = mix(self[keyPath: key] ?? 0, preset[keyPath: key] ?? 0)
+            result[keyPath: key] = value == 0 ? nil : value
+        }
         // Interpolate the position on each wheel, including across the hue seam.
         var wheels = ThreeWayColorGrading()
         for range in TonalRange.allCases {

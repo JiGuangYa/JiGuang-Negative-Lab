@@ -129,7 +129,7 @@ const range = (id, step) => {
 }
 const ranges = {...specs.stripRanges, size:[72,220,4]}
 for (const [id, step] of Object.entries({exposure:.05,contrast:.01,highlights:.01,shadows:.01,whites:.01,
-  blacks:.01,temperature:10,tint:1,keystoneHorizontal:.01,keystoneVertical:.01})) ranges[id] = range(id,step)
+  blacks:.01,highlightRollOff:.01,shadowRollOff:.01,temperature:10,tint:1,keystoneHorizontal:.01,keystoneVertical:.01})) ranges[id] = range(id,step)
 Object.assign(ranges, {straightenDegrees:range('straighten',.1),amount:range('gradeAmount',.01),hue:range('gradeHue',1),
   brush:range('brushRadius',.001),radius:range('spotRadius',.001),paper:range('paperWarmth',.01),localRadius:range('radiusX',.005),localEV:range('localExposure',.05)})
 delete specs.stripRanges

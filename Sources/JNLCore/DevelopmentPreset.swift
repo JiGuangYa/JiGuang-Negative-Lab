@@ -15,6 +15,8 @@ public enum DevelopmentSection: String, Codable, CaseIterable, Sendable {
 /// Non-destructive settings shared by the macOS library and future Windows UI.
 /// Aperture analysis remains separate because it is specific to each source frame.
 public struct FilmAdjustments: Codable, Hashable, Sendable {
+    public var highlightRollOff: Double?
+    public var shadowRollOff: Double?
     public var colorMixer: [MixerBand]?
     public var pausedSections: [DevelopmentSection]?
 
@@ -27,6 +29,8 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
             case .tone:
                 a.exposure = 0
                 a.contrast = 0
+                a.highlightRollOff = nil
+                a.shadowRollOff = nil
                 a.highlights = 0
                 a.shadows = 0
                 a.whites = 0
@@ -263,10 +267,8 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         toneModel ?? .offsetLegacy
     }
 
-    /// The levels curve to render, or nil when the legacy model applies or
-    /// the curve changes nothing.
+    /// Both renderers skip the table entirely when it changes nothing.
     public var toneLevels: ToneLevels? {
-        guard resolvedToneModel == .levelsV1 else { return nil }
         let levels = ToneLevels(self)
         return levels.isIdentity ? nil : levels
     }

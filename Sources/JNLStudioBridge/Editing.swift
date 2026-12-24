@@ -10,6 +10,8 @@ struct AdjustmentPatch: Codable {
     let pausedSections: [DevelopmentSection]?
     let exposure: Double?
     let contrast: Double?
+    let highlightRollOff: Double?
+    let shadowRollOff: Double?
     let highlights: Double?
     let shadows: Double?
     let whites: Double?
@@ -148,6 +150,7 @@ extension StudioBridge {
         }
         let scalars: [(AdjustmentControlSpec.ID, Double?)] = [
             (.exposure, v.exposure), (.contrast, v.contrast), (.highlights, v.highlights), (.shadows, v.shadows),
+            (.highlightRollOff, v.highlightRollOff), (.shadowRollOff, v.shadowRollOff),
             (.whites, v.whites), (.blacks, v.blacks), (.temperature, v.temperature), (.tint, v.tint),
             (.straighten, v.straightenDegrees), (.keystoneHorizontal, v.keystoneHorizontal),
             (.keystoneVertical, v.keystoneVertical), (.skinProtection, v.skinProtection)

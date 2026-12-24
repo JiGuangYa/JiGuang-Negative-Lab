@@ -1579,6 +1579,11 @@ struct InspectorView: View {
                     store.control(.blacks), value: adjustments.blacks, store: store
                 )
 
+                // jnl-feature: inspector.highlight-roll-off
+                AdjustmentSlider(store.control(.highlightRollOff), value: adjustments.highlightRollOff ?? 0, store: store)
+                // jnl-feature: inspector.shadow-roll-off
+                AdjustmentSlider(store.control(.shadowRollOff), value: adjustments.shadowRollOff ?? 0, store: store)
+
                 HStack {
                     SectionEye(section: .whiteBalance)
                     Text("白平衡").font(.system(size: 12.5, weight: .semibold))

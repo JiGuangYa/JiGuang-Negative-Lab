@@ -6032,5 +6032,29 @@
       "Tests/JNLRenderTests/ColorTests.swift",
       "ui/e2e/development.spec.ts"
     ]
+  },
+  {
+    "id": "inspector.highlight-roll-off",
+    "area": "inspector",
+    "titleZh": "高光过渡",
+    "titleEn": "Highlight roll-off",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Inspector",
+    "tests": [
+      "Tests/JNLCoreTests/ToneLevelsTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.shadow-roll-off",
+    "area": "inspector",
+    "titleZh": "阴影过渡",
+    "titleEn": "Shadow roll-off",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Inspector",
+    "tests": [
+      "Tests/JNLCoreTests/ToneLevelsTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
   }
 ]

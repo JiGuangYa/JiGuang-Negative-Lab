@@ -14,6 +14,8 @@ export interface Recipe {
 const sliders = {
   e: 'exposure',
   c: 'contrast',
+  hr: 'highlightRollOff',
+  sr: 'shadowRollOff',
   hi: 'highlights',
   sh: 'shadows',
   w: 'whites',

@@ -1091,6 +1091,32 @@ export const controls = [
     "title": "inspector.blacks"
   },
   {
+    "defaultValue": 0,
+    "format": "scaled",
+    "id": "highlightRollOff",
+    "kind": "slider",
+    "range": [
+      0,
+      1
+    ],
+    "section": "tone",
+    "tab": "develop",
+    "title": "inspector.highlightRollOff"
+  },
+  {
+    "defaultValue": 0,
+    "format": "scaled",
+    "id": "shadowRollOff",
+    "kind": "slider",
+    "range": [
+      0,
+      1
+    ],
+    "section": "tone",
+    "tab": "develop",
+    "title": "inspector.shadowRollOff"
+  },
+  {
     "defaultValue": 200,
     "format": "signedInteger",
     "id": "temperature",
@@ -2417,6 +2443,11 @@ export const ranges = {
     0.08,
     0.001
   ],
+  "highlightRollOff": [
+    0,
+    1,
+    0.01
+  ],
   "highlights": [
     -1,
     1,
@@ -2481,6 +2512,11 @@ export const ranges = {
     0.0008,
     0.15,
     0.001
+  ],
+  "shadowRollOff": [
+    0,
+    1,
+    0.01
   ],
   "shadows": [
     -1,

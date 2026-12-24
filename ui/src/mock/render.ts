@@ -173,7 +173,7 @@ function render(job: Work) {
     d = { ...a.adjustments },
     look = d.pausedSections?.includes('lut') ? -1 : job.look
   for (const group of d.pausedSections ?? []) {
-    if (group === 'tone') Object.assign(d, { exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, gamma: 1, saturation: 0 })
+    if (group === 'tone') Object.assign(d, { highlightRollOff: 0, shadowRollOff: 0, exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, gamma: 1, saturation: 0 })
     if (group === 'whiteBalance') Object.assign(d, { temperature: 0, tint: 0, neutralWhiteBalance: undefined })
     if (group === 'curve') d.toneCurve = undefined
     if (group === 'mixer') d.colorMixer = undefined
@@ -300,6 +300,14 @@ function render(job: Work) {
       r = (r + (r - l * 255) * sat) * gain + level + temp + bias + protect * (tone[0] + lut)
       g = (g + (g - l * 255) * sat) * gain + level - tint + protect * tone[1]
       b = (b + (b - l * 255) * sat) * gain + level - temp + protect * (tone[2] - lut)
+      if (d.shadowRollOff || d.highlightRollOff) {
+        const toe = (d.shadowRollOff ?? 0) * 102, shoulder = (d.highlightRollOff ?? 0) * 102
+        const roll = (x: number) => toe && x < toe ? toe / (2 - x / toe)
+          : shoulder && x > 255 - shoulder ? 255 - shoulder / (2 - (255 - x) / shoulder) : x
+        r = roll(r)
+        g = roll(g)
+        b = roll(b)
+      }
       if (wb) {
         r *= 1 + (wb.gains.red - 1) * wb.strength
         b *= 1 + (wb.gains.blue - 1) * wb.strength

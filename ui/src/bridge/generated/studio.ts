@@ -105,6 +105,8 @@ export interface AdjustmentPatch {
   pausedSections?: DevelopmentSection[]
   exposure?: number
   contrast?: number
+  highlightRollOff?: number
+  shadowRollOff?: number
   highlights?: number
   shadows?: number
   whites?: number
@@ -835,6 +837,8 @@ export interface FilmAsset {
   record?: FrameRecord
 }
 export interface FilmAdjustments {
+  highlightRollOff?: number
+  shadowRollOff?: number
   colorMixer?: MixerBand[]
   pausedSections?: DevelopmentSection[]
   exposure: number

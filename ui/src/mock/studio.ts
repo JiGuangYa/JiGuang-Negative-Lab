@@ -340,6 +340,10 @@ export function mock(q: URLSearchParams): Transport {
     }
     tick()
   }
+  function applyingPreset(d: FilmAdjustments, preset: FilmAdjustments) {
+    const { negativeConversionMethod, densityCalibration, skinProtection } = d
+    return { ...paste(d, preset), negativeConversionMethod, densityCalibration, skinProtection }
+  }
   function run(c: StudioCommand) {
     const s = { ...state }
     const selected = new Set(s.selectedAssetIDs),
@@ -1010,7 +1014,7 @@ export function mock(q: URLSearchParams): Transport {
           change((item) => {
             const start = originals.get(item.id)!
             if (!amount) return { adjustments: start.adjustments, isConverted: start.isConverted, isEdited: start.isEdited }
-            const d = paste(start.adjustments, preset)
+            const d = applyingPreset(start.adjustments, preset)
             for (const key of ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'temperature', 'tint', 'gamma', 'saturation'] as const) {
               const v = start.adjustments[key]
               d[key] = v + (d[key] - v) * amount / 100
@@ -1358,7 +1362,7 @@ export function mock(q: URLSearchParams): Transport {
         if (c.action === 'apply' && preset) {
           blend = { before: s.rolls, preset: preset.adjustments }
           s.presetAmount = 100
-          edit((d) => paste(d, preset.adjustments), selected, true)
+          edit((d) => applyingPreset(d, preset.adjustments), selected, true)
           s.activeDevelopmentPresetID = c.id
         }
         if (c.action === 'save' || c.action === 'import') {
@@ -1714,7 +1718,7 @@ export function mock(q: URLSearchParams): Transport {
     }
     if (kind === 'preset') {
       const item = state.developmentPresets.find((x) => x.id === key)
-      return item && { ...a, isConverted: true, adjustments: { ...paste(d, item.adjustments), ...framing } }
+      return item && { ...a, isConverted: true, adjustments: { ...applyingPreset(d, item.adjustments), ...framing } }
     }
     return { ...a, isConverted: false, adjustments: { ...defaults, ...framing } }
   }

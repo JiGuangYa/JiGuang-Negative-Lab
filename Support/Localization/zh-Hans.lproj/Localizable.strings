@@ -1900,3 +1900,7 @@
 "windows.mixer.saturation" = "饱和度";
 "windows.mixer.luminance" = "明度";
 "windows.mixer.reset" = "重置混色器";
+"windows.inspector.highlight-roll-off" = "高光过渡";
+"inspector.highlightRollOff" = "高光过渡";
+"windows.inspector.shadow-roll-off" = "阴影过渡";
+"inspector.shadowRollOff" = "阴影过渡";

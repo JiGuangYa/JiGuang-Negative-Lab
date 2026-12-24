@@ -83,6 +83,8 @@ extension FilmAdjustments {
         if groups.contains(.tone) {
             result.exposure = source.exposure
             result.contrast = source.contrast
+            result.highlightRollOff = source.highlightRollOff
+            result.shadowRollOff = source.shadowRollOff
             result.highlights = source.highlights
             result.shadows = source.shadows
             result.whites = source.whites
@@ -177,6 +179,8 @@ public extension FilmAdjustments {
             if old[keyPath: key] != new[keyPath: key] { result[keyPath: key] = new[keyPath: key] }
         }
         for (key, _) in SharedRecipe.ranges { copy(key) }
+        copy(\.highlightRollOff)
+        copy(\.shadowRollOff)
         copy(\.toneModel)
         copy(\.negativeConversionMethod)
         copy(\.skinProtection)

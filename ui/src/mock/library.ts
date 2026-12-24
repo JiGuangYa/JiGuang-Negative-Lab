@@ -252,7 +252,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
 export function paste(target: FilmAdjustments, source: FilmAdjustments, groups = standard): FilmAdjustments {
   const fields: Record<string, (keyof FilmAdjustments)[]> = {
     conversion: ['negativeConversionMethod', 'densityCalibration', 'gamma', 'saturation'],
-    tone: ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'toneModel'],
+    tone: ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'toneModel', 'highlightRollOff', 'shadowRollOff'],
     curve: ['toneCurve'],
     white: ['temperature', 'tint'],
     mono: ['monochrome'],
