@@ -555,6 +555,80 @@ struct HabitTests {
         }
     }
 
+    /// One click finds the frame, sets it upright and cuts along it.
+    @Test(arguments: [false, true])
+    func fittingTheFrameTurnsAndCutsInOneStep(mirrored: Bool) async throws {
+        let film = rect(0.2, 0.18, 0.6, 0.6)
+        let library = try await DarkroomLibrary { assets in
+            assets[0].adjustments.preserveSprockets = false
+            assets[0].adjustments.rotationQuarterTurns = mirrored ? 1 : 0
+            assets[0].adjustments.isHorizontallyFlipped = mirrored ? true : nil
+        }
+        defer { library.close() }
+        let store = library.store
+        await library.engine.film(film, tilt: 3, forFile: "A.png")
+        let before = library.asset
+        #expect(store.canPerform(.fitFrame))
+        await store.fitFrame()?.value
+        try await library.settle()
+        #expect(close(abs(library.asset.adjustments.resolvedStraightenDegrees), 3, 0.06))
+        let framing = try #require(store.selectedFraming), canvas = try #require(framing.canvas)
+        #expect(close(canvas.level.degrees, -3, 0.06), "a mirrored photo is turned the other way, the scan is not")
+        // The cut runs a hair inside the frame, all around.
+        for (corner, x, y) in [(NormalizedPoint(x: framing.aperture.x, y: framing.aperture.maxY), film.x, 1 - film.maxY),
+                               (.init(x: framing.aperture.maxX, y: framing.aperture.y), film.maxX, 1 - film.y)] {
+            let at = canvas.scanPoint(for: corner), angle = 3 * Double.pi / 180
+            let dx = (x - 0.5) * 1.5, dy = y - 0.5
+            #expect(close(at.x, 0.5 + (dx * cos(angle) - dy * sin(angle)) / 1.5, 0.006), "\(at)")
+            #expect(close(1 - at.y, 0.5 + dx * sin(angle) + dy * cos(angle), 0.006), "\(at)")
+        }
+        #expect(store.statusMessage.hasPrefix("已框到画格"))
+        // Again: nothing left to turn.
+        let fitted = library.asset.adjustments.straightenDegrees
+        await store.fitFrame()?.value
+        #expect(library.asset.adjustments.straightenDegrees == fitted && store.statusMessage == "已框到画格")
+        library.undo()
+        library.undo()
+        try await library.settle()
+        #expect(library.asset.adjustments == before.adjustments && library.asset.filmAnalysis?.manualAperture == nil)
+    }
+
+    @Test func fittingSeveralPhotosLeavesTheUnclearOnesAlone() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png", "C.png"])
+        defer { library.close() }
+        let store = library.store
+        await library.engine.film(rect(0.2, 0.2, 0.6, 0.6), tilt: -2, forFile: "A.png")
+        await library.engine.film(rect(0.15, 0.2, 0.6, 0.6), tilt: 1, forFile: "B.png")
+        await library.engine.tilt(nil, forFile: "C.png")
+        store.selectAllVisible()
+        await store.fitFrame()?.value
+        let photos = store.rolls[0].assets
+        #expect(photos.map { ($0.adjustments.resolvedStraightenDegrees * 10).rounded() / 10 } == [2, -1, 0])
+        #expect(photos[2].filmAnalysis?.manualAperture == nil && !photos[2].isEdited)
+        #expect(store.statusMessage == "已把 2 张框到画格，1 张没有找到清楚的边缘")
+        library.undo()
+        #expect(store.rolls[0].assets.allSatisfy { $0.adjustments.straightenDegrees == nil && $0.filmAnalysis?.manualAperture == nil })
+    }
+
+    @Test func theCropGuideChangesWithOneKeyAndIsRemembered() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.close() }
+        let store = library.store
+        #expect(store.cropGuide == .thirds)
+        store.beginCropEditing()
+        try await library.settle()
+        var seen = [store.cropGuide]
+        for _ in 1..<CropGuide.allCases.count {
+            #expect(store.perform(.cropGuide(nil)))
+            seen.append(store.cropGuide)
+        }
+        #expect(Set(seen).count == CropGuide.allCases.count && store.cropGuideLines.isEmpty == (store.cropGuide == .none))
+        #expect(store.perform(.cropGuide(.golden)))
+        #expect(store.cropGuideLines.count == 4 && store.isOn(.cropGuide(.golden)) == true)
+        #expect(library.platform.defaults.string(forKey: LibraryStore.cropGuideDefaultsKey) == "golden")
+        #expect(!store.canPerform(.undo), "a guide is not part of the photo")
+    }
+
     @Test func aQuarterTurnOrMirrorNeverTiltsTheScan() {
         var adjustments = FilmAdjustments(straightenDegrees: 4, keystoneVertical: 0.3, keystoneHorizontal: -0.1, geometryOrder: .scanFirst)
         let level = adjustments.scanLevel(aspect: 1.5)

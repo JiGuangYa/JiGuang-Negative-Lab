@@ -126,12 +126,13 @@ extension StudioBridge {
             layout: defaults.data(forKey: Self.layoutKey).flatMap { try? JSONDecoder().decode(WorkspaceLayout.self, from: $0) })
         let protection: Protection? = s.libraryLockMessage != nil ? .locked : s.libraryLoadFailure != nil ? .damaged
             : s.isLibraryWriteProtected ? .readonly : s.hasFailedWrites ? .saveFailed : nil
-        let size = s.previewAssetID == s.selectedAssetID && s.detailPixelSize.width > 0 ? s.detailPixelSize : nil
+        let picture = s.pictureMap(whole: false)
         let crop = s.previewAssetID == s.selectedAssetID ? s.cropFramePixelSize : nil
         return StudioState(bridgeVersion: bridgeVersion, revision: revision,
-            displayWidth: size.map { Int($0.width) }, displayHeight: size.map { Int($0.height) },
+            picture: picture, wholePicture: s.pictureMap(whole: true),
+            cropGuide: s.cropGuide, cropGuideLines: s.spatialEditingMode == .crop ? s.cropGuideLines : nil,
             cropWidth: crop.map { Int($0.width) }, cropHeight: crop.map { Int($0.height) },
-            histogram: size != nil && s.showHistogram ? s.histogram : nil,
+            histogram: picture != nil && s.showHistogram ? s.histogram : nil,
             healProposals: s.selectedAsset?.adjustments.resolvedHealSpots.filter(\.needsReview).map(\.id),
             stripRevision: s.filmStripSplitDraft != nil ? stripRevision : nil,
             density: density, stripReady: s.filmStripSplitDraft?.sourceAssetID,

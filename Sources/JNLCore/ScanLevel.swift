@@ -366,6 +366,14 @@ public struct ScanFraming: Hashable, Sendable {
         }))
     }
 
+    /// The film frame turned back to lie along the scan, about its own middle.
+    /// The middles of its sides stay where they are to within a hair.
+    public var levelArea: NormalizedRect {
+        guard let canvas else { return aperture }
+        let middle = scanCenter, width = canvas.scaleX * aperture.width, height = canvas.scaleY * aperture.height
+        return NormalizedRect(x: middle.x - width / 2, y: middle.y - height / 2, width: width, height: height).clamped()
+    }
+
     /// The middle of the film frame.
     public var scanCenter: NormalizedPoint {
         let middle = NormalizedPoint(x: aperture.x + aperture.width / 2, y: aperture.y + aperture.height / 2)

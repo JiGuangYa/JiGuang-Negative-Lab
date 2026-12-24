@@ -58,6 +58,7 @@ package struct ShortcutSpec: Sendable {
         .init(.level, "l", [.command, .option]),
         .init(.autoLevel, "l", [.command]),
         .init(.levelRoll, "l", [.command, .shift]),
+        .init(.fitFrame, "f", [.command, .shift]),
         .init(.shortcuts, "/", [.command]),
         .init(.histogram, "h", [.command, .shift]),
         .init(.consistency, "k", [.command, .shift]),
@@ -88,7 +89,7 @@ package struct ShortcutSpec: Sendable {
             .init(.compareWipe, "y", scope: .workspace),
             .init(.compareSideBySide, "c", scope: .workspace), .init(.lightbox, "f", scope: .workspace),
             .init(.crop, "r", scope: .workspace), .init(.heal, "q", scope: .workspace),
-            .init(.cropOrientation, "x", scope: .crop), .init(.finishEditing, "return", scope: .crop),
+            .init(.cropOrientation, "x", scope: .crop), .init(.cropGuide(nil), "o", scope: .crop), .init(.finishEditing, "return", scope: .crop),
             .init(.brushSmaller, "[", scope: .heal), .init(.brushLarger, "]", scope: .heal),
             .init(.removeSpot, "delete", scope: .heal), .init(.trash, "delete", scope: .workspace)
         ]
@@ -246,9 +247,11 @@ package extension ShortcutSpec {
             ("⌘[ / ⌘]", "逆时针 / 顺时针旋转"),
             ("⌘L / ⇧⌘L", L10n.catalogueTitle("help.level", fallback: "自动扶正 / 整卷自动扶正")),
             ("⌥⌘L", "画线拉直"),
+            ("⇧⌘F", L10n.catalogueTitle("help.fitFrame", fallback: "框到画格：按画格边缘扶正并裁好")),
             ("⌃⌘W / ⌃⌘M", "取样白平衡 / 添加径向蒙版"),
             ("R / Q", "裁剪 / 除尘画笔"),
             ("X / ⏎ / Esc", L10n.catalogueTitle("help.crop", fallback: "裁剪时切换横竖 / 完成 / 放弃")),
+            ("O", L10n.catalogueTitle("help.cropGuide", fallback: "裁剪时切换参考线：三分、黄金比例、对角线、三角、方格、中心")),
             (L10n.catalogueTitle("help.cropNudgeKeys", fallback: "方向键"), L10n.catalogueTitle("help.cropNudge", fallback: "裁剪时微移裁剪框（按住 ⇧ 加快）")),
             (L10n.catalogueTitle("help.cropDragKeys", fallback: "拖动时 ⇧ / ⌥"), L10n.catalogueTitle("help.cropDrag", fallback: "裁剪保持形状 / 从中心缩放；框外拖动为旋转")),
             ("[ / ]", "除尘时缩小 / 放大画笔"),

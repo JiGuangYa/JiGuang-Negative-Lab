@@ -37,7 +37,8 @@ export function sandbox() {
 
 // A bordered colour negative with a continuous density ramp in both axes.
 // Use four-pixel-aligned rows to avoid BMP scan-line padding.
-export function negative(root: string, width = 1200, height = 800, frames = 1, border = frames > 1 ? 0.1 : 0.05) {
+/** A picture file; `light` tells how much of the lamp comes through at a point. */
+function bitmap(file: string, width: number, height: number, light: (x: number, y: number) => number) {
   const image = Buffer.alloc(54 + width * height * 3)
   image.write('BM')
   for (const [offset, value] of [
@@ -51,20 +52,40 @@ export function negative(root: string, width = 1200, height = 800, frames = 1, b
   ])
     image.writeUInt32LE(value, offset)
   let i = 54
-  const frameWidth = width / frames
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const v = (x % frameWidth) / frameWidth,
-        u = y / height
-      const k = Math.min(u, v, 1 - u, 1 - v) < border ? 1 : 0.06 + 0.8 * (v * 0.65 + u * 0.35)
+      const k = light(x, y)
       image[i++] = 100 * k
       image[i++] = 160 * k
       image[i++] = 242 * k
     }
   }
-  const file = join(root, '01-negative.bmp')
   writeFileSync(file, image)
   return file
+}
+
+export function negative(root: string, width = 1200, height = 800, frames = 1, border = frames > 1 ? 0.1 : 0.05) {
+  const frameWidth = width / frames
+  return bitmap(join(root, '01-negative.bmp'), width, height, (x, y) => {
+    const v = (x % frameWidth) / frameWidth,
+      u = y / height
+    return Math.min(u, v, 1 - u, 1 - v) < border ? 1 : 0.06 + 0.8 * (v * 0.65 + u * 0.35)
+  })
+}
+
+/** Film that lies askew under the camera, clockwise by so many degrees: a
+ *  frame of 840 × 560 pixels in the middle and clear film around it. */
+export function tiltedNegative(root: string, degrees: number) {
+  const angle = (degrees * Math.PI) / 180
+  return bitmap(join(root, '02-tilted-negative.bmp'), 1200, 800, (x, y) => {
+    // Rows of a bitmap run from the bottom up.
+    const dx = x + 0.5 - 600, dy = 400 - (y + 0.5),
+      u = (dx * Math.cos(angle) + dy * Math.sin(angle)) / 840 + 0.5,
+      v = (dy * Math.cos(angle) - dx * Math.sin(angle)) / 560 + 0.5
+    if (u < 0 || u > 1 || v < 0 || v > 1) return 1
+    const house = u > 0.2 && u < 0.45 && v > 0.4 && v < 0.75
+    return house ? 0.5 : v < 0.6 ? 0.08 + 0.12 * v : 0.3 - 0.1 * u
+  })
 }
 
 async function freePort() {
@@ -259,7 +280,7 @@ export async function confirm(page: Page) {
 
 export async function convert(page: Page) {
   await page.keyboard.press('Control+i')
-  await expect(feature(page, 'preview.status')).toContainText('01-negative')
+  await expect(feature(page, 'preview.status')).toContainText('-negative.bmp')
   await expect(feature(page, 'preview.loading')).toHaveCount(0)
   const status = await feature(page, 'preview.status').innerText()
   await page.keyboard.press('Control+n')

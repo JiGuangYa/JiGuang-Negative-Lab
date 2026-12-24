@@ -14,12 +14,12 @@ package struct StudioMenu: Identifiable, Sendable {
     }
 
     package enum Family: String, CaseIterable, Sendable {
-        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, geometry, film
+        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film
     }
 
     /// Rows that come from a list of options or from the library.
     package enum Choices: String, Sendable {
-        case ratings, labels, ratios, orientations, presets, customPresets, snapshots
+        case ratings, labels, ratios, guides, orientations, presets, customPresets, snapshots
     }
 
     package indirect enum Item: Hashable, Sendable {
@@ -53,7 +53,7 @@ package struct StudioMenu: Identifiable, Sendable {
             [.command(.zoom), .command(.actualPixels)],
             [.submenu(.compare, [[.command(.compare)], [.command(.compareWipe), .command(.compareSideBySide)]])],
             [.command(.lightbox), .command(.slideshow)],
-            [.command(.histogram), .command(.clipping), .command(.densitometer)],
+            [.command(.histogram), .command(.clipping), .command(.densitometer), .submenu(.guide, [[.choices(.guides)]])],
         ]),
         .init(id: .roll, sections: [
             [.roll(.importRoll), .roll(.tether), .submenu(.orientation, [[.choices(.orientations)]])],
@@ -92,7 +92,7 @@ package struct StudioMenu: Identifiable, Sendable {
                     [.command(.resetGeometry)],
                 ]),
                 .submenu(.film, [
-                    [.command(.reanalyze)], [.command(.editAperture), .command(.automaticAperture)], [.command(.overlay)],
+                    [.command(.fitFrame), .command(.reanalyze)], [.command(.editAperture), .command(.automaticAperture)], [.command(.overlay)],
                 ]),
             ],
             [.command(.neutralBalance), .command(.calibrate)],
@@ -130,6 +130,7 @@ package extension StudioMenu.Family {
         case .presets: L10n.catalogueTitle("windows.menu.presets", fallback: "预设与配方")
         case .snapshots: L10n.catalogueTitle("windows.menu.snapshots", fallback: "显影快照")
         case .ratio: L10n.catalogueTitle("windows.menu.ratio", fallback: "裁剪比例")
+        case .guide: L10n.catalogueTitle("windows.menu.guide", fallback: "裁剪参考线")
         case .geometry: L10n.catalogueTitle("windows.menu.geometry", fallback: "拉直与旋转")
         case .film: L10n.catalogueTitle("windows.menu.film", fallback: "画幅与片基")
         }
@@ -171,6 +172,7 @@ package extension LibraryStore {
         case .ratings: StudioOptions.ratings.map { .command(.rate($0)) }
         case .labels: StudioOptions.colorLabels.map { .command(.label($0)) }
         case .ratios: StudioOptions.cropRatios.map { .command(.cropRatio($0)) }
+        case .guides: CropGuide.allCases.map { .command(.cropGuide($0)) }
         case .orientations: StudioOptions.orientationPolicies.map { .roll(.rawPolicy($0)) }
         case .presets: builtInDevelopmentPresets.map { .command(.applyPreset($0.id)) }
         case .customPresets: customDevelopmentPresets.map { .command(.applyPreset($0.id)) }
@@ -192,6 +194,7 @@ package extension LibraryStore {
         case .rate(let rating): selectedAsset?.rating == rating
         case .label(let label): selectedAsset?.colorLabel == label.rawValue
         case .cropRatio(let ratio): selectedAsset?.adjustments.crop?.aspect == ratio
+        case .cropGuide(let guide?): cropGuide == guide
         case .applyPreset(let id): activeDevelopmentPresetID == id
         case .applySnapshot(let id): activeSnapshotID == id
         case .rawPolicy(let policy):

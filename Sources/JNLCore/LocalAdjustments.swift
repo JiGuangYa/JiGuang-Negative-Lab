@@ -139,6 +139,17 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
         return aspect * crop.height / crop.width
     }
 
+    /// The whole way from the scan (bottom-left origin) to the displayed
+    /// picture (top-left origin) and back, as row-major projective transforms.
+    public var matrices: (toPicture: [Double], toScan: [Double]) {
+        let corners = [(0.0, 0.0), (1, 0), (1, 1), (0, 1)].map { corner -> (x: Double, y: Double) in
+            let p = displayPoint(forSourcePoint: NormalizedPoint(x: corner.0, y: corner.1))
+            return (x: p.x, y: p.y)
+        }
+        let transform = Homography.unitSquare(to: corners)
+        return (transform.m, transform.inverted.m)
+    }
+
     /// Width / height of the source image in pixels, derived from the
     /// displayed aspect, the viewport and the quarter turns.
     public var sourceAspect: Double {

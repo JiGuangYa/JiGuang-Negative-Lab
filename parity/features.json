@@ -2495,6 +2495,30 @@
     ]
   },
   {
+    "id": "canvas.guide",
+    "area": "canvas",
+    "titleZh": "裁剪参考线",
+    "titleEn": "Crop guide",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#Photo",
+    "tests": [
+      "Tests/JNLStudioTests/HabitTests.swift",
+      "ui/e2e/tilted.spec.ts"
+    ]
+  },
+  {
+    "id": "canvas.guides",
+    "area": "canvas",
+    "titleZh": "参考线叠加",
+    "titleEn": "Guide lines",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Geometry.tsx#Handles",
+    "tests": [
+      "Tests/JNLStudioTests/HabitTests.swift",
+      "ui/e2e/tilted.spec.ts"
+    ]
+  },
+  {
     "id": "canvas.aperture",
     "area": "canvas",
     "titleZh": "画幅边界",
@@ -2506,6 +2530,17 @@
       "ui/e2e/habits.spec.ts",
       "Tests/JNLStudioTests/LibraryStoreTests.swift",
       "ui/e2e-real/hands.spec.ts"
+    ]
+  },
+  {
+    "id": "canvas.frame-size",
+    "area": "canvas",
+    "titleZh": "画幅尺寸",
+    "titleEn": "Frame size",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#Overlay",
+    "tests": [
+      "ui/e2e/tilted.spec.ts"
     ]
   },
   {
@@ -5646,6 +5681,19 @@
       "Tests/JNLCoreTests/AutoLevelTests.swift",
       "Tests/JNLStudioTests/DarkroomStoreTests.swift",
       "ui/e2e/level.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.frame.fit",
+    "area": "inspector.frame",
+    "titleZh": "框到画格",
+    "titleEn": "Fit to film frame",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Frame",
+    "tests": [
+      "Tests/JNLCoreTests/FrameFinderTests.swift",
+      "Tests/JNLStudioTests/HabitTests.swift",
+      "ui/e2e/tilted.spec.ts"
     ]
   },
   {

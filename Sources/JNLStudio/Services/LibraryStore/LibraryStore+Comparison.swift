@@ -215,6 +215,8 @@ package extension LibraryStore {
                     // The developed frame keeps its film edge and only masks
                     // the picture. The negative has no mask to compare.
                     variant.adjustments.crop = nil
+                } else if asset.adjustments.geometryOrder != nil {
+                    variant.adjustments.showOnly(asset.framing(aspect: scanAspect(of: asset)))
                 } else if let aperture = asset.filmAnalysis?.effectiveAperture.clamped(),
                           aperture.width > 0, aperture.height > 0 {
                     let frame = asset.sourceCrop?.clamped() ?? NormalizedRect(x: 0, y: 0, width: 1, height: 1)
@@ -254,5 +256,20 @@ package extension LibraryStore {
     func comparisonPixelSize(_ render: ComparisonRender) async -> CGSize {
         let tags = await detailPipeline.metadata(for: render.asset.url).oriented(for: render.asset)
         return StudioGeometry.detailPixelSize(metadata: tags, asset: render.asset)
+    }
+}
+
+private extension FilmAdjustments {
+    /// Cuts an undeveloped scan, which has no film frame of its own, to the
+    /// picture that a developed one shows.
+    mutating func showOnly(_ framing: ScanFraming) {
+        let turns = rotationQuarterTurns ?? 0, isFlipped = isHorizontallyFlipped == true
+        let frame = framing.aperture.verticallyFlipped().oriented(quarterTurns: turns, horizontallyFlipped: isFlipped)
+        let upright = framing.aspect(of: framing.aperture)
+        let part = crop?.resolvedRect(frameAspect: turns % 2 == 0 ? upright : 1 / upright) ?? .wholeFrame
+        geometryOrder = .wholeScan
+        crop = FrameCrop(aspect: .free, orientation: crop?.orientation ?? .landscape, rect: NormalizedRect(
+            x: frame.x + part.x * frame.width, y: frame.y + part.y * frame.height,
+            width: part.width * frame.width, height: part.height * frame.height))
     }
 }

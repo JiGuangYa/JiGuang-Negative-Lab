@@ -23,7 +23,7 @@ import type {
   CropAspectPreset,
 } from './bridge/generated/studio'
 import { menuSpecs, shortcutSpecs, ranges, maskLimit, lightboxBackdrops, loupeScales, type MenuRow } from './bridge/generated/spec'
-import { snapshotLimits } from './bridge/generated/spec'
+import { cropGuides, snapshotLimits } from './bridge/generated/spec'
 import { comparing, layout, toggle } from './comparison'
 import { clamp } from './design/Controls'
 // Studio owns the key catalogue. Keep only the Windows presentation names,
@@ -76,6 +76,8 @@ const features: Record<string, string> = {
   level: 'inspector.frame.line',
   autoLevel: 'inspector.frame.level',
   levelRoll: 'level.show',
+  fitFrame: 'inspector.frame.fit',
+  'cropGuide.next': 'canvas.guide',
   shortcuts: 'shell.help',
   settings: 'shell.settings',
   checkUpdates: 'update.check',
@@ -192,6 +194,7 @@ export const pickers: Record<string, string> = {
   label: 'contact.label',
   presets: 'preset.choose',
   ratio: 'inspector.frame.ratio',
+  guide: 'canvas.guide',
   orientation: 'library.orientation',
 }
 export const rowFeature = (row: MenuRow) =>
@@ -483,6 +486,7 @@ export function can(name: string) {
     case 'inspector.develop.chart':
     case 'inspector.frame.crop':
     case 'inspector.frame.ratio':
+    case 'inspector.frame.fit':
     case 'inspector.frame.bounds':
     case 'inspector.frame.manual':
     case 'inspector.frame.auto':
@@ -747,6 +751,13 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'autoLevel', action: 'open' })
     case 'inspector.frame.level':
       return void command({ type: 'autoLevel', action: 'photo' })
+    case 'inspector.frame.fit':
+      return void command({ type: 'autoLevel', action: 'fit' })
+    case 'canvas.guide':
+      return void command({
+        type: 'preferences',
+        values: { cropGuide: cropGuides[(cropGuides.indexOf(state.cropGuide) + 1) % cropGuides.length] },
+      })
     case 'yearbook.show':
       return void command({ type: 'yearbook', action: 'open' })
     case 'album.new':

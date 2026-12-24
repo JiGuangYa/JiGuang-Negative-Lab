@@ -41,7 +41,8 @@ import { execute, can, cropTo, keyTitle, mark, pick, rollAction } from './comman
 import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge, Menu, below, type Position } from './design/Controls'
 import { compare, comparing, reference, versions, versionTitle } from './comparison'
 import { Thumbnail } from './Library'
-import { sourceEdge, type Edge } from './Geometry'
+import type { Edge } from './Geometry'
+import { around } from './bridge/picture'
 import { defaults, ranges, frame, ratios, stocks, brushDefault, filters, tonings } from './bridge/generated/spec'
 import type {
   FilmAsset,
@@ -51,7 +52,6 @@ import type {
   ThreeWayColorGrading,
   CropAspectPreset,
   HealProperties,
-  NormalizedRect,
   RadialLocalAdjustment,
 } from './bridge/generated/studio'
 import { ToneCurveGroup } from './ToneCurve'
@@ -1014,35 +1014,19 @@ function Frame({ a }: Photo) {
     p = r.flatFieldProfile
   const d = a.adjustments,
     analysis = a.filmAnalysis,
-    ap = analysis?.manualAperture ?? analysis?.aperture ?? frame,
+    whole = useUI((s) => s.state.wholePicture),
     tool = useUI((s) => s.tool),
     overlay = useUI((s) => s.overlay)
-  /** Named after the sides one sees, also on a turned or mirrored photo. */
-  function inset(shown: Edge) {
-    const edge = sourceEdge(shown, d.rotationQuarterTurns, d.isHorizontallyFlipped)
-    const { x, y, width: w, height: h } = ap,
-      values = { left: x, right: 1 - x - w, top: 1 - y - h, bottom: y }
+  /** Named after the sides one sees, on the upright scan. */
+  function inset(edge: Edge) {
+    const { x, y, width, height } = whole ? around(whole.frame) : frame,
+      values = { left: x, right: 1 - x - width, top: y, bottom: 1 - y - height },
+      opposite = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' } as const
     return {
-      value: values[edge],
-      range: [
-        0,
-        1 - values[({ left: 'right', right: 'left', top: 'bottom', bottom: 'top' } as const)[edge]] - 0.06,
-        0.001,
-      ] as const,
+      value: Math.round(values[edge] * 1000) / 1000,
+      range: [0, 1 - values[opposite[edge]] - 0.06, 0.001] as const,
       reset: edge === 'left' || edge === 'right' ? frame.x : frame.y,
-      change: (v: number, group?: string) => {
-        const rect: NormalizedRect = {
-          ...ap,
-          ...(edge === 'left'
-            ? { x: v, width: w + x - v }
-            : edge === 'right'
-              ? { width: 1 - x - v }
-              : edge === 'bottom'
-                ? { y: v, height: h + y - v }
-                : { height: 1 - y - v }),
-        }
-        void command({ type: 'aperture', rect, group })
-      },
+      change: (value: number, group?: string) => void command({ type: 'aperture', edge, value, group }),
     }
   }
   return (
@@ -1073,9 +1057,10 @@ function Frame({ a }: Photo) {
               </span>
             </small>
           )}
+          <Action primary data-feature="inspector.frame.fit" />
           <div className={s.two}>
-            <Action data-feature="inspector.frame.bounds" active={overlay} />
             <Action data-feature="inspector.frame.manual" active={tool === 'aperture'} />
+            <Action data-feature="inspector.frame.bounds" active={overlay} />
             <Action data-feature="inspector.frame.auto" />
             <Action data-feature="inspector.frame.reanalyze" />
           </div>
@@ -1109,7 +1094,7 @@ function Frame({ a }: Photo) {
         </div>
         <Slider
           data-feature="inspector.frame.straighten"
-          value={d.straightenDegrees ?? 0}
+          value={Math.round((d.straightenDegrees ?? 0) * 10) / 10}
           range={ranges.straightenDegrees}
           change={(straightenDegrees, g) => adjust({ straightenDegrees }, g)}
         />

@@ -2565,6 +2565,14 @@ actor ImagePipeline: StudioSourceReader {
             if longest > maxDimension {
                 let scale = maxDimension / longest
                 output = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+                // A cut that starts between two pixels would touch one more
+                // than the limit allows.
+                let pixels = output.extent.insetBy(dx: 1e-6, dy: 1e-6).integral
+                if max(pixels.width, pixels.height) > maxDimension {
+                    output = image
+                        .transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
+                        .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+                }
             }
         }
 

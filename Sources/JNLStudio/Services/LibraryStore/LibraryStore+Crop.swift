@@ -160,6 +160,12 @@ package extension LibraryStore {
         return crop
     }
 
+    /// Relative to the crop.
+    var cropGuideLines: [CropGuideLine] {
+        let rect = currentCrop.rect
+        return cropGuide.lines(aspect: cropFrameAspect * rect.width / max(0.000_001, rect.height))
+    }
+
     func cropSizeLabel(for crop: FrameCrop) -> String {
         guard let frame = cropFramePixelSize else { return crop.aspect.title }
         let rect = crop.resolvedRect(frameAspect: cropFrameAspect)

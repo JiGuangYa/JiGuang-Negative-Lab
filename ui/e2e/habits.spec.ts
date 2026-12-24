@@ -63,11 +63,11 @@ test('dragging beside the crop turns the photo with the hand and shows the angle
   await page.mouse.move(at.x + 260, at.y)
   await page.mouse.down()
   await page.mouse.move(at.x + 260, at.y + 22.75, { steps: 5 })
-  await expect(feature(page, 'canvas.dimensions')).toHaveText('5.0°')
-  await expect(page.locator('[data-feature="canvas.crop"] path')).toHaveCount(8)
+  await expect(feature(page, 'canvas.dimensions')).toHaveText('+5.0°')
+  await expect(page.locator('[data-feature="canvas.guides"] line')).toHaveCount(32)
   await page.mouse.up()
   await expect(feature(page, 'canvas.dimensions')).toContainText('×')
-  await expect(page.locator('[data-feature="canvas.crop"] path')).toHaveCount(2)
+  await expect(page.locator('[data-feature="canvas.guides"] line')).toHaveCount(8)
   expect(Number(await angle.inputValue())).toBeCloseTo(5, 0)
 })
 
@@ -120,9 +120,9 @@ test('crop grips keep their size and shape on a tall window', async ({ page }) =
   const sizes = await page.locator('[data-feature="canvas.crop"] .grip').evaluateAll((els) =>
     els.map((el) => { const b = el.getBoundingClientRect(); return [el.getAttribute('data-edge-shape'), Math.round(b.width), Math.round(b.height)] }))
   expect(sizes.filter(([shape]) => shape === 'corner')).toEqual(Array(4).fill(['corner', 12, 12]))
-  // The simulated scan is turned as a whole, and its edges with it.
-  expect(sizes.filter(([shape]) => shape === 'vertical')).toEqual(Array(2).fill(['vertical', 22, 6]))
-  expect(sizes.filter(([shape]) => shape === 'horizontal')).toEqual(Array(2).fill(['horizontal', 6, 22]))
+  // On a turned photo the sides are the ones on screen.
+  expect(sizes.filter(([shape]) => shape === 'vertical')).toEqual(Array(2).fill(['vertical', 6, 22]))
+  expect(sizes.filter(([shape]) => shape === 'horizontal')).toEqual(Array(2).fill(['horizontal', 22, 6]))
 })
 
 test('a double-click shows the pixels under the pointer and the next one the whole photo', async ({ page }) => {

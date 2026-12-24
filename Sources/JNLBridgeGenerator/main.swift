@@ -74,7 +74,7 @@ private func generate() throws {
             ["id": style.rawValue, "points": style.points.map { ["x": $0.x, "y": $0.y] }] as [String: Any]
         },
         "curveLimits": ["points": Double(ToneCurve.maximumPoints), "gap": ToneCurve.minimumGap, "drop": CurveDrag.dropDistance],
-        "filters": options.monochromeFilters.map(\.rawValue), "tonings": options.monochromeTonings.map(\.rawValue),
+        "cropGuides": CropGuide.allCases.map(\.rawValue), "filters": options.monochromeFilters.map(\.rawValue), "tonings": options.monochromeTonings.map(\.rawValue),
         "tokens": options.namingTokens.map(\.key), "groups": pasteOptions.map { $0.0 },
         "archiveLimits": ["equipment": FilmRollArchive.equipmentLimit, "notes": FilmRollArchive.notesLimit,
                           "minISO": FilmRollArchive.isoRange.lowerBound, "maxISO": FilmRollArchive.isoRange.upperBound],

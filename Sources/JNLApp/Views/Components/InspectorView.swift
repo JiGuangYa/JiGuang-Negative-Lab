@@ -893,7 +893,7 @@ struct InspectorView: View {
                     store.control(.keystoneHorizontal), value: adjustments.resolvedKeystoneHorizontal, store: store
                 )
                 .help("正值加高左侧，校正左右两边高度不一")
-                Text("拉直顺时针为正；梯形校正修正翻拍时相机与底片不平行。校正后自动裁去空白区域，局部蒙版、取样点与画幅会一起变换。")
+                Text("拉直顺时针为正；梯形校正修正翻拍时相机与底片不平行。校正作用于整张扫描，画幅和裁剪随后在摆正的画面上进行。")
                     .font(.system(size: 10.5))
                     .foregroundStyle(AppTheme.tertiaryLabel)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1356,29 +1356,40 @@ struct InspectorView: View {
                 } else {
                     HStack(spacing: 7) {
                         Button {
-                            // jnl-feature: inspector.frame.bounds
-                            store.showFilmAnalysisOverlay.toggle()
+                            // jnl-feature: inspector.frame.fit
+                            store.perform(.fitFrame)
                         } label: {
-                            Label(
-                                store.showFilmAnalysisOverlay ? "隐藏边界" : "检查边界",
-                                systemImage: store.showFilmAnalysisOverlay ? "eye.slash" : "rectangle.dashed"
-                            )
-                            .frame(maxWidth: .infinity)
+                            Label(store.title(for: .fitFrame), systemImage: "viewfinder.rectangular")
+                                .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.glassProminent)
                         .controlSize(.small)
-                        .disabled(!store.canPerform(.overlay))
+                        .disabled(!store.canPerform(.fitFrame))
+                        .help(L10n.catalogueTitle("help.fitFrame", fallback: "框到画格：按画格边缘扶正并裁好") + "（⇧⌘F）")
 
                         // jnl-feature: inspector.frame.manual
                         Button(analysis.isManuallyAdjusted ? "继续微调" : "手动微调") {
                             store.beginManualApertureEditing()
                         }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.glass)
                         .controlSize(.small)
-                        .disabled(!store.canPerform(.overlay))
+                        .disabled(!store.canPerform(.editAperture))
                     }
 
                     HStack(spacing: 7) {
+                        Button {
+                            // jnl-feature: inspector.frame.bounds
+                            store.showFilmAnalysisOverlay.toggle()
+                        } label: {
+                            Image(systemName: store.showFilmAnalysisOverlay ? "eye.slash" : "rectangle.dashed")
+                                .frame(width: 24, height: 16)
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                        .disabled(!store.canPerform(.overlay))
+                        .help(store.showFilmAnalysisOverlay ? "隐藏边界" : "检查边界")
+                        .accessibilityLabel(store.showFilmAnalysisOverlay ? "隐藏边界" : "检查边界")
+
                         // jnl-feature: inspector.frame.auto
                         Button("恢复自动") {
                             store.restoreAutomaticAperture()

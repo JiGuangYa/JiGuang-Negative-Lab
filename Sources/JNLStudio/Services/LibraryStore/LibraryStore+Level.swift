@@ -108,6 +108,85 @@ package extension LibraryStore {
         return (tenths == 0 ? "" : degrees < 0 ? "−" : "+") + "\(tenths / 10).\(tenths % 10)°"
     }
 
+    // MARK: Along the film frame
+
+    var canFitFrame: Bool { canDevelopSelection && !isBatchRunning && selectedAssets.contains(where: \.isConverted) }
+
+    /// Finds the exposed frame on every selected photo, sets it upright and
+    /// cuts along it, in one step for undo.
+    @discardableResult
+    func fitFrame() -> Task<Void, Never>? {
+        guard canFitFrame else { return nil }
+        // Versions of a photo share its framing.
+        var seen = Set<UUID>()
+        let photos = selectedAssets.filter {
+            $0.isConverted && $0.trashedAt == nil && !isSourceMissing($0) && seen.insert($0.familyID).inserted
+        }
+        guard !photos.isEmpty else {
+            statusNotice = StudioMessage("studio.levelOffline", "原片不在线，暂时不能自动扶正")
+            return nil
+        }
+        finishSpatialEditing(silent: true)
+        isEditingFilmAperture = false
+        statusNotice = StudioMessage("studio.fitLooking", "正在寻找画格边缘…")
+        levelTask?.cancel()
+        let task = Task { [weak self] in
+            var found = [(photo: FilmAsset, frame: FrameFinder.Result)]()
+            for photo in photos {
+                guard let self else { return }
+                let frame = await filmFrame(of: photo)
+                guard !Task.isCancelled else { return }
+                if let frame { found.append((photo, frame)) }
+            }
+            await self?.fit(found, of: photos.count)
+        }
+        levelTask = task
+        return task
+    }
+
+    private func filmFrame(of asset: FilmAsset) async -> FrameFinder.Result? {
+        let flat = location(of: asset.id).flatMap { rolls[$0.roll].flatFieldProfile }
+        guard let scan = try? await exportPipeline.scanMap(for: asset, flatFieldProfile: flat, longEdge: ScanMap.longEdge)
+        else { return nil }
+        let aspect = Double(scan.width) / Double(scan.height)
+        levelAspects[asset.id] = aspect
+        var adjustments = asset.adjustments
+        adjustments.geometryOrder = .scanFirst
+        let keystone = adjustments.scanLevel(aspect: aspect)
+        return await Task.detached(priority: .userInitiated) { FrameFinder.find(in: scan, keystone: keystone) }.value
+    }
+
+    private func fit(_ found: [(photo: FilmAsset, frame: FrameFinder.Result)], of count: Int) async {
+        // The photo may have been turned or mirrored while it was looked at.
+        let ready = found.filter { asset(withID: $0.photo.id)?.adjustments.hasSameLevelFraming(as: $0.photo.adjustments) == true }
+        guard !ready.isEmpty else {
+            statusNotice = count == 1
+                ? StudioMessage("studio.fitUnknown", "没有找到清楚的画格边缘，可以先扶正，再手动微调画幅")
+                : StudioMessage("studio.fitNone", "%@ 张照片都没有找到清楚的画格边缘", count)
+            return
+        }
+        guard !refuseDuringBatch("框到画格"), registerUndo("框到画格") else { return }
+        frameSearchTask?.cancel()
+        isShowingOriginal = false
+        var turned = 0.0
+        for (photo, frame) in ready {
+            let aspect = scanAspect(of: photo), isFlipped = photo.adjustments.isHorizontallyFlipped == true
+            let degrees = ((isFlipped ? -1 : 1) * frame.level.degrees * 100).rounded() / 100
+            turned = degrees - photo.adjustments.resolvedStraightenDegrees
+            mutateAsset(photo.id) { $0.fit(to: frame, degrees: degrees, aspect: aspect) }
+        }
+        filmAnalysis = selectedAsset?.filmAnalysis
+        syncActiveDevelopmentPreset()
+        saveLibrary()
+        let missed = count - ready.count
+        let message = count == 1
+            ? abs(turned) < 0.05 ? StudioMessage("studio.fitted", "已框到画格")
+                : StudioMessage("studio.fittedTurned", "已框到画格，扶正 %@", Self.text(level: turned))
+            : missed == 0 ? StudioMessage("studio.fittedAll", "已把 %@ 张框到画格", ready.count)
+                : StudioMessage("studio.fittedSome", "已把 %@ 张框到画格，%@ 张没有找到清楚的边缘", ready.count, missed)
+        answer(message)
+    }
+
     // MARK: Several photos
 
     func beginLevelRoll() {
@@ -253,7 +332,10 @@ package extension LibraryStore {
         asset.filmAnalysis = analysis
         let aspect = Double(scan.width) / Double(scan.height)
         levelAspects[asset.id] = aspect
-        let aperture = ScanFraming(asset.adjustments, analysis: analysis, aspect: aspect).scanArea(inside: false).clamped()
+        // A photo that is turned already has a frame that lies askew on the
+        // scan. Its bounding box would take in the film around it, whose edges
+        // are not lines of the picture.
+        let aperture = ScanFraming(asset.adjustments, analysis: analysis, aspect: aspect).levelArea
         var upright = asset
         upright.adjustments.straightenDegrees = nil
         upright.adjustments.crop = nil

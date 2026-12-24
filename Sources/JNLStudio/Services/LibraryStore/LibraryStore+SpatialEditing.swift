@@ -272,6 +272,17 @@ package extension LibraryStore {
         return FilmApertureInsets(aperture: shown(framing.aperture, on: asset).verticallyFlipped())
     }
 
+    /// The size of the frame at 100 %, as the photo is turned.
+    var apertureSizeLabel: String {
+        guard let (asset, framing) = uprightFrame, asset.id == previewAssetID, metadata.orientedPixelWidth > 0 else { return "" }
+        let isTurned = FrameOrientation(asset.adjustments).quarterTurns % 2 == 1
+        let width = Double(isTurned ? metadata.orientedPixelHeight : metadata.orientedPixelWidth)
+        let height = Double(isTurned ? metadata.orientedPixelWidth : metadata.orientedPixelHeight)
+        let size = framing.size(of: framing.aperture, width: width, height: height)
+        let sides = isTurned ? (size.height, size.width) : (size.width, size.height)
+        return "\(Int(sides.0.rounded())) × \(Int(sides.1.rounded()))"
+    }
+
     func setManualApertureInset(_ edge: FilmApertureEdge, to value: Double) {
         guard let insets = shownApertureInsets else { return }
         setManualAperture(shown: insets.setting(edge, to: value).aperture().verticallyFlipped())

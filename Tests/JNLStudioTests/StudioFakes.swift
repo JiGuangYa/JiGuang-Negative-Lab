@@ -248,9 +248,33 @@ actor TestEngine: StudioImageEngine {
     func tilt(_ degrees: Double?, forFile name: String) { tilts[name] = .some(degrees) }
     private var tilts: [String: Double?] = [:]
 
+    /// A frame with clear film around it, turned clockwise by so many degrees
+    /// about the middle of the scan.
+    func film(_ frame: NormalizedRect, tilt: Double, forFile name: String) { films[name] = (frame, tilt) }
+    private var films: [String: (frame: NormalizedRect, tilt: Double)] = [:]
+
+    private static func filmMap(_ frame: NormalizedRect, tilt: Double) -> ScanMap {
+        let width = 480, height = 320, angle = tilt * .pi / 180
+        var pixels = [Float]()
+        for y in 0..<height {
+            for x in 0..<width {
+                var density = 0.0
+                for (sx, sy) in [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)] {
+                    let dx = Double(x) + sx - 240, dy = Double(y) + sy - 160
+                    let u = (240 + dx * cos(angle) + dy * sin(angle)) / 480, v = 1 - (160 - dx * sin(angle) + dy * cos(angle)) / 320
+                    density += u > frame.x && u < frame.maxX && v > frame.y && v < frame.maxY ? 0.7 + 0.7 * v : 0.3
+                }
+                let light = Float(0.8 * pow(10, -density / 4))
+                pixels += [light, light * 0.6, light * 0.4, 1]
+            }
+        }
+        return ScanMap(width: width, height: height, rgba: pixels)!
+    }
+
     /// The film base in the lower half and a tenth of its light above.
     func scanMap(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, longEdge: Int) async throws -> ScanMap {
         scanMaps += 1
+        if let film = films[asset.sourceFilename] { return Self.filmMap(film.frame, tilt: film.tilt) }
         if let tilt = tilts[asset.sourceFilename] {
             let width = 300, height = 200
             var pixels = [Float]()

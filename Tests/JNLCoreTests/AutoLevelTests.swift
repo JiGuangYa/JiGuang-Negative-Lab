@@ -70,6 +70,29 @@ private func horizon(_ degrees: Double) -> ScanMap {
         #expect(abs(reading.degrees + 1.5) < 0.25)
     }
 
+    @Test(arguments: [-2.0, 3.5, -6])
+    func aPhotoThatWasTurnedIsJudgedAsBefore(_ tilt: Double) throws {
+        // The film lies straight on the scan, the horizon on it does not.
+        let scan = scan { x, y in
+            guard x > 60, x < 540, y > 45, y < 355 else { return 0.05 }
+            return upright(x, y, tilt).y < 190 ? 1.1 : 0.4
+        }
+        var photo = FilmAdjustments.neutral
+        photo.geometryOrder = .scanFirst
+        photo.straightenDegrees = -tilt
+        var analysis = FilmAnalysis.fallback
+        let level = ScanLevel(aspect: 1.5, degrees: -tilt), canvas = ScanCanvas(level)
+        // The frame that is found once the scan is turned: as large, but upright.
+        let width = 0.8 / canvas.scaleX, height = 0.775 / canvas.scaleY
+        analysis.setManualAperture(.init(x: 0.5 - width / 2, y: 0.5 - height / 2, width: width, height: height), on: level)
+        let area = ScanFraming(photo, analysis: analysis, aspect: 1.5).levelArea
+        #expect(abs(area.x - 0.1) < 0.002 && abs(area.width - 0.8) < 0.002)
+        #expect(abs(area.y - 0.1125) < 0.002 && abs(area.height - 0.775) < 0.002)
+        let readings = LevelFinder.readings(of: scan, aperture: area, mapper: landscape)
+        #expect(abs(try #require(readings.picture).degrees + tilt) < 0.15)
+        #expect(abs(try #require(readings.frame).degrees) < 0.15)
+    }
+
     @Test func theEdgesOfTheFrameAreUsedWithoutLinesInThePicture() throws {
         let scan = scan { x, y in
             let p = upright(x, y, -1.8)

@@ -26,6 +26,23 @@ private func flattened(_ sections: [[Row]]) -> [Row] {
     }
 }
 
+/// Windows has one key, Alt, for both Option and Control.
+@Test func noKeyMeansTwoThingsOnEitherPlatform() {
+    for windows in [false, true] {
+        var taken: [String: String] = [:]
+        for spec in ShortcutSpec.menu {
+            var held = spec.modifiers
+            if windows, held.contains(.control) {
+                held.remove(.control)
+                held.insert(.option)
+            }
+            let chord = "\(held.rawValue)+\(spec.key)"
+            #expect(taken[chord] == nil, "\(spec.command.id) and \(taken[chord] ?? "") share a key")
+            taken[chord] = spec.command.id
+        }
+    }
+}
+
 @Test func everyCommandHasOnePlace() {
     let rows = StudioMenu.all.flatMap { flattened($0.sections) }
     #expect(Set(rows).count == rows.count)

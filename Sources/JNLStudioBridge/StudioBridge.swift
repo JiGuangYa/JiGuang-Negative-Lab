@@ -426,26 +426,15 @@ package final class StudioBridge {
             }
             return image
         }
-        if p.original {
+        // Tools work on the photo as it is turned. Some need more of the scan
+        // than the finished photo shows.
+        let shows: PreviewVariant = if p.original { p.editing == nil ? .finished : .wholeNegative }
+            else if p.editing == "crop" { .cropFrame } else if p.editing == "aperture" { .wholeScan } else { .finished }
+        if p.original, shows == .finished {
             asset.adjustments = .neutral
             asset.isConverted = false
-        }
-        // The editable SVG runs in scan coordinates. During spatial editing
-        // the canvas owns orientation and clipping so its handles stay aligned.
-        let overlay = p.editing != nil
-        if p.editing == "crop" {
-            // FrameCrop uses the already oriented and corrected picture,
-            // independently of whether the final print keeps the film edge.
-            asset.adjustments.crop = nil
-            asset.adjustments.preserveSprockets = false
-        } else if overlay {
-            asset.adjustments.rotationQuarterTurns = nil
-            asset.adjustments.isHorizontallyFlipped = nil
-            asset.adjustments.straightenDegrees = nil
-            asset.adjustments.keystoneHorizontal = nil
-            asset.adjustments.keystoneVertical = nil
-            asset.adjustments.crop = nil
-            asset.adjustments.preserveSprockets = true
+        } else {
+            asset = store.variant(shows, of: asset)
         }
         let look = store.colorLook(for: asset)
         let flat = p.original ? nil : store.flatFieldProfile(for: asset)
@@ -462,11 +451,11 @@ package final class StudioBridge {
                   store.previewAnalysisSource.map({ $0 == tile.sourceIdentity }) ?? true else { throw CancellationError() }
             return tile.image
         }
-        if p.purpose == "preview", p.draft != true, !p.original, !overlay, asset.id == store.selectedAssetID {
+        if p.purpose == "preview", p.draft != true, !p.original, shows == .finished, asset.id == store.selectedAssetID {
             store.finishManualApertureEditing()
             // Leaving a mask restores the actual-pixels command. Sampling
             // modes finish themselves asynchronously after committing.
-            if [.radialMask, .healSpots, .crop].contains(store.spatialEditingMode) {
+            if p.editing == nil, [.radialMask, .healSpots, .crop].contains(store.spatialEditingMode) {
                 store.finishSpatialEditing(silent: true)
             }
             try await waitForPreview(asset.id, settlingEdit: true)

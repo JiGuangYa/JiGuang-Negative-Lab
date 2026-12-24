@@ -464,8 +464,8 @@ function Loupe({
   const lens = useRef<HTMLDivElement>(null),
     canvas = useRef<HTMLCanvasElement>(null)
   const m = useUI((s) => s.state.metadata[a.id]),
-    width = useUI((s) => s.state.displayWidth ?? m.orientedPixelWidth ?? m.pixelWidth),
-    height = useUI((s) => s.state.displayHeight ?? m.orientedPixelHeight ?? m.pixelHeight),
+    width = useUI((s) => s.state.picture?.width ?? m.orientedPixelWidth ?? m.pixelWidth),
+    height = useUI((s) => s.state.picture?.height ?? m.orientedPixelHeight ?? m.pixelHeight),
     revision = useUI((s) => s.state.renderRevisions[a.id])
   const ratio = devicePixelRatio,
     fitted = (frame.width * ratio) / width,

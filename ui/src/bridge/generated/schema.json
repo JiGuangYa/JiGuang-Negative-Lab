@@ -940,14 +940,37 @@
     "ApertureCommand": {
       "type": "object",
       "properties": {
-        "rect": {
+        "handle": {
+          "$ref": "#/$defs/CropGrip"
+        },
+        "start": {
           "$ref": "#/$defs/NormalizedRect"
+        },
+        "dx": {
+          "type": "number"
+        },
+        "dy": {
+          "type": "number"
+        },
+        "edge": {
+          "$ref": "#/$defs/FilmApertureEdge"
+        },
+        "value": {
+          "type": "number"
         },
         "group": {
           "type": "string"
         }
       },
       "required": []
+    },
+    "FilmApertureEdge": {
+      "enum": [
+        "left",
+        "top",
+        "right",
+        "bottom"
+      ]
     },
     "PasteCommand": {
       "type": "object",
@@ -1304,6 +1327,9 @@
         },
         "showClipping": {
           "type": "boolean"
+        },
+        "cropGuide": {
+          "$ref": "#/$defs/CropGuide"
         }
       },
       "required": []
@@ -1352,6 +1378,17 @@
         "standard",
         "high",
         "maximum"
+      ]
+    },
+    "CropGuide": {
+      "enum": [
+        "thirds",
+        "golden",
+        "diagonal",
+        "triangle",
+        "grid",
+        "center",
+        "none"
       ]
     },
     "ExportCommand": {
@@ -2273,6 +2310,7 @@
     "AutoLevelAction": {
       "enum": [
         "photo",
+        "fit",
         "open",
         "reference",
         "include",
@@ -2583,8 +2621,23 @@
             "type": {
               "const": "aperture"
             },
-            "rect": {
+            "handle": {
+              "$ref": "#/$defs/CropGrip"
+            },
+            "start": {
               "$ref": "#/$defs/NormalizedRect"
+            },
+            "dx": {
+              "type": "number"
+            },
+            "dy": {
+              "type": "number"
+            },
+            "edge": {
+              "$ref": "#/$defs/FilmApertureEdge"
+            },
+            "value": {
+              "type": "number"
             },
             "group": {
               "type": "string"
@@ -3737,11 +3790,20 @@
         "revision": {
           "type": "integer"
         },
-        "displayWidth": {
-          "type": "integer"
+        "picture": {
+          "$ref": "#/$defs/PictureMap"
         },
-        "displayHeight": {
-          "type": "integer"
+        "wholePicture": {
+          "$ref": "#/$defs/PictureMap"
+        },
+        "cropGuide": {
+          "$ref": "#/$defs/CropGuide"
+        },
+        "cropGuideLines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CropGuideLine"
+          }
         },
         "cropWidth": {
           "type": "integer"
@@ -4005,6 +4067,7 @@
       "required": [
         "bridgeVersion",
         "revision",
+        "cropGuide",
         "density",
         "stripAnalyses",
         "rolls",
@@ -4040,6 +4103,71 @@
         "update",
         "version",
         "availableVersion"
+      ]
+    },
+    "PictureMap": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        },
+        "matrix": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "inverse": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "frame": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NormalizedPoint"
+          }
+        },
+        "scan": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NormalizedPoint"
+          }
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "matrix",
+        "inverse",
+        "frame"
+      ]
+    },
+    "CropGuideLine": {
+      "type": "object",
+      "properties": {
+        "x1": {
+          "type": "number"
+        },
+        "y1": {
+          "type": "number"
+        },
+        "x2": {
+          "type": "number"
+        },
+        "y2": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x1",
+        "y1",
+        "x2",
+        "y2"
       ]
     },
     "HistogramData": {
@@ -4614,6 +4742,9 @@
         "keystoneHorizontal": {
           "type": "number"
         },
+        "geometryOrder": {
+          "$ref": "#/$defs/GeometryOrder"
+        },
         "healSpots": {
           "type": "array",
           "items": {
@@ -4646,6 +4777,12 @@
         "gamma",
         "preserveSprockets",
         "borderTone"
+      ]
+    },
+    "GeometryOrder": {
+      "enum": [
+        "scanFirst",
+        "wholeScan"
       ]
     },
     "ToneModel": {
@@ -4690,6 +4827,12 @@
         "manualAperture": {
           "$ref": "#/$defs/NormalizedRect"
         },
+        "apertureLevel": {
+          "$ref": "#/$defs/ScanLevel"
+        },
+        "manualApertureLevel": {
+          "$ref": "#/$defs/ScanLevel"
+        },
         "densityStatistics": {
           "$ref": "#/$defs/DensityStatistics"
         },
@@ -4727,6 +4870,29 @@
         "red",
         "green",
         "blue"
+      ]
+    },
+    "ScanLevel": {
+      "type": "object",
+      "properties": {
+        "aspect": {
+          "type": "number"
+        },
+        "degrees": {
+          "type": "number"
+        },
+        "vertical": {
+          "type": "number"
+        },
+        "horizontal": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "aspect",
+        "degrees",
+        "vertical",
+        "horizontal"
       ]
     },
     "DensityStatistics": {
@@ -4842,6 +5008,9 @@
         },
         "manualAperture": {
           "$ref": "#/$defs/NormalizedRect"
+        },
+        "manualApertureLevel": {
+          "$ref": "#/$defs/ScanLevel"
         }
       },
       "required": [

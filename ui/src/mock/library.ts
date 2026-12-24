@@ -53,8 +53,8 @@ export function makeRoll(name: string, index: number, count: number, paths?: str
       isConverted,
       rawEXIFOrientation: /\.(nef|cr3|arw|dng)$/i.test(filename) ? 6 : 1,
       adjustments: /\.(nef|cr3|arw|dng)$/i.test(filename)
-        ? { ...defaults, rotationQuarterTurns: 1 }
-        : defaults,
+        ? { ...defaults, geometryOrder: 'scanFirst', rotationQuarterTurns: 1 }
+        : { ...defaults, geometryOrder: 'scanFirst' },
       filmAnalysis: isConverted ? analysis() : undefined,
       originalFileInfo: { width: wide ? 10800 : 5400, height: wide ? 1500 : 3600 },
     }
@@ -214,6 +214,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     filmStripTemplates,
     colorLooks: [look('Tungsten 80A'), look('Summer Print'), look('Bleach Bypass')],
     pasteGroups: standard,
+    cropGuide: 'thirds',
     canUndo: false,
     canRedo: false,
     exportRecipe: recipe,

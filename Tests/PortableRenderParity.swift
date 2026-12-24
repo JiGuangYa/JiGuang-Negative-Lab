@@ -112,6 +112,20 @@ struct PortableParity {
         all[all.count - 1].asset.filmAnalysis = .fallback
         all[all.count - 1].asset.filmAnalysis?.setManualAperture(
             .init(x: 0.14, y: 0.18, width: 0.53, height: 0.65), on: ScanLevel(aspect: 1.5, degrees: 2, vertical: 0.3))
+        level("whole-cut", -4) {
+            $0.geometryOrder = .wholeScan
+            $0.preserveSprockets = false
+            $0.rotationQuarterTurns = 1
+        }
+        // The negative beside the finished picture keeps its framing.
+        for order in [GeometryOrder.scanFirst, .wholeScan] {
+            level("negative-\(order.rawValue)", 3.7) {
+                $0.geometryOrder = order
+                $0.isHorizontallyFlipped = true
+                $0.crop = FrameCrop(aspect: .free, rect: NormalizedRect(x: 0.15, y: 0.1, width: 0.6, height: 0.7))
+            }
+            all[all.count - 1].asset.isConverted = false
+        }
         level("keystone", 0) {
             $0.keystoneVertical = 0.31
             $0.keystoneHorizontal = -0.22

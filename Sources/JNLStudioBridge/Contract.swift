@@ -152,6 +152,7 @@ struct PreferencePatch: Codable {
     let brush: Double?
     let sensitivity: Double?
     let showClipping: Bool?
+    let cropGuide: CropGuide?
 }
 
 enum Maximum: String, Codable {
@@ -409,8 +410,11 @@ struct RecipeState: Codable {
 struct StudioState: Codable {
     let bridgeVersion: Int
     let revision: Int
-    let displayWidth: Int?
-    let displayHeight: Int?
+    let picture: PictureMap?
+    let wholePicture: PictureMap?
+    /// The lines over the crop, on the crop.
+    let cropGuide: CropGuide
+    let cropGuideLines: [CropGuideLine]?
     let cropWidth: Int?
     let cropHeight: Int?
     let histogram: HistogramData?
@@ -618,7 +622,7 @@ struct WebAlbumCommand: Codable {
 }
 
 enum AutoLevelAction: String, Codable {
-    case photo, open, reference, include, all, apply, close
+    case photo, fit, open, reference, include, all, apply, close
 }
 
 struct AutoLevelCommand: Codable {
@@ -763,8 +767,17 @@ struct AdjustCommand: Codable {
     let group: String?
 }
 
+/// Empty, it brings back the frame that was found.
 struct ApertureCommand: Codable {
-    let rect: NormalizedRect?
+    /// The side or corner that is dragged and the frame when it was grabbed,
+    /// on the upright scan as it is shown. The distance is a share of that.
+    let handle: CropGrip?
+    let start: NormalizedRect?
+    let dx: Double?
+    let dy: Double?
+    /// The side that is set by number, seen on the photo as it is turned.
+    let edge: FilmApertureEdge?
+    let value: Double?
     let group: String?
 }
 

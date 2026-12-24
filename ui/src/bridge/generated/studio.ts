@@ -232,9 +232,15 @@ export interface NormalizedRect {
   height: number
 }
 export interface ApertureCommand {
-  rect?: NormalizedRect
+  handle?: CropGrip
+  start?: NormalizedRect
+  dx?: number
+  dy?: number
+  edge?: FilmApertureEdge
+  value?: number
   group?: string
 }
+export type FilmApertureEdge = "left" | "top" | "right" | "bottom"
 export interface PasteCommand {
   groups: string[]
 }
@@ -321,6 +327,7 @@ export interface PreferencePatch {
   brush?: number
   sensitivity?: number
   showClipping?: boolean
+  cropGuide?: CropGuide
 }
 export interface WorkspaceLayout {
   sidebar: boolean
@@ -332,6 +339,7 @@ export interface WorkspaceLayout {
 }
 export type Appearance = "dark" | "light" | "system" | "contrast"
 export type PreviewQuality = "standard" | "high" | "maximum"
+export type CropGuide = "thirds" | "golden" | "diagonal" | "triangle" | "grid" | "center" | "none"
 export interface ExportCommand {
   recipe: ExportRecipe
   folder: string
@@ -533,7 +541,7 @@ export interface AutoLevelCommand {
   reference?: LevelReference
   value?: boolean
 }
-export type AutoLevelAction = "photo" | "open" | "reference" | "include" | "all" | "apply" | "close"
+export type AutoLevelAction = "photo" | "fit" | "open" | "reference" | "include" | "all" | "apply" | "close"
 export type LevelReference = "automatic" | "picture" | "frame"
 export interface TetherCommand {
   action: TetherAction
@@ -585,8 +593,10 @@ export interface DensityReading {
 export interface StudioState {
   bridgeVersion: number
   revision: number
-  displayWidth?: number
-  displayHeight?: number
+  picture?: PictureMap
+  wholePicture?: PictureMap
+  cropGuide: CropGuide
+  cropGuideLines?: CropGuideLine[]
   cropWidth?: number
   cropHeight?: number
   histogram?: HistogramData
@@ -654,6 +664,20 @@ export interface StudioState {
   version: string
   availableVersion: string
   enabledCommands?: string[]
+}
+export interface PictureMap {
+  width: number
+  height: number
+  matrix: number[]
+  inverse: number[]
+  frame: NormalizedPoint[]
+  scan?: NormalizedPoint[]
+}
+export interface CropGuideLine {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
 }
 export interface HistogramData {
   red: number[]
@@ -806,12 +830,14 @@ export interface FilmAdjustments {
   straightenDegrees?: number
   keystoneVertical?: number
   keystoneHorizontal?: number
+  geometryOrder?: GeometryOrder
   healSpots?: HealSpot[]
   crop?: FrameCrop
   toneModel?: ToneModel
   monochrome?: MonochromeSettings
   toneCurve?: ToneCurve
 }
+export type GeometryOrder = "scanFirst" | "wholeScan"
 export type ToneModel = "offsetLegacy" | "levelsV1"
 export interface FilmAnalysis {
   version: number
@@ -825,6 +851,8 @@ export interface FilmAnalysis {
   filmBaseSampleCount: number
   analyzedAt: number
   manualAperture?: NormalizedRect
+  apertureLevel?: ScanLevel
+  manualApertureLevel?: ScanLevel
   densityStatistics?: DensityStatistics
   sourceFlatFieldRevision?: string
 }
@@ -832,6 +860,12 @@ export interface FilmBaseColor {
   red: number
   green: number
   blue: number
+}
+export interface ScanLevel {
+  aspect: number
+  degrees: number
+  vertical: number
+  horizontal: number
 }
 export interface DensityStatistics {
   filmBaseLinear: RGBValue
@@ -866,6 +900,7 @@ export interface DevelopmentSnapshot {
   adjustments: FilmAdjustments
   isConverted: boolean
   manualAperture?: NormalizedRect
+  manualApertureLevel?: ScanLevel
 }
 export interface FrameRecord {
   number?: string

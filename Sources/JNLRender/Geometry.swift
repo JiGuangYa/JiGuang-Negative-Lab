@@ -31,6 +31,9 @@ public struct RenderRect: Equatable, Sendable {
     var integral: Self {
         Self(x: floor(x), y: floor(y), width: ceil(maxX) - floor(x), height: ceil(maxY) - floor(y))
     }
+    func shrunk(_ by: Double) -> Self {
+        Self(x: x + by, y: y + by, width: width - 2 * by, height: height - 2 * by)
+    }
     func intersection(_ other: Self) -> Self {
         let l = max(x, other.x)
         let b = max(y, other.y)
@@ -262,7 +265,16 @@ struct OutputPlan: Sendable {
             shiftX = 0
             shiftY = h - Double(full.height)
         } else {
-            let bounds = RenderRect(x: ox * scale, y: oy * scale, width: w, height: h).integral
+            var bounds = RenderRect(x: ox * scale, y: oy * scale, width: w, height: h)
+            // A cut that starts between two pixels would touch one more than
+            // the limit allows.
+            let pixels = bounds.shrunk(1e-6).integral
+            if scale < 1, max(pixels.width, pixels.height) > target {
+                ox = 0
+                oy = 0
+                bounds = RenderRect(x: 0, y: 0, width: w, height: h).shrunk(1e-6)
+            }
+            bounds = bounds.integral
             full = RenderSize(width: Int(bounds.width), height: Int(bounds.height))
             shiftX = bounds.x - ox * scale
             shiftY = h + oy * scale - bounds.maxY

@@ -1,6 +1,10 @@
-import type { ContactSheetAnnotation, ContactSheetRecipe, ExportFrame, FilmAsset, MonochromeSettings, PixelRequest } from '../bridge/generated/studio'
+import type {
+  ContactSheetAnnotation, ContactSheetRecipe, ExportFrame, FilmAsset, HealSpot, MonochromeSettings, NormalizedPoint, NormalizedRect, PixelRequest,
+} from '../bridge/generated/studio'
 import { curveValues } from '../bridge/curve'
-import { contactGrid, contactPage, frame } from '../bridge/generated/spec'
+import { around, flipY } from '../bridge/picture'
+import { pictureOf } from './geometry'
+import { contactGrid, contactPage, frame, full } from '../bridge/generated/spec'
 type Work = {
   request: PixelRequest
   key: string
@@ -9,6 +13,7 @@ type Work = {
   mono: boolean
   flat: boolean
   look: number
+  tilt: number
   revision?: string
   caption?: (string | false | undefined)[]
   card?: { name: string; film: string; note: string; hint: string; link: string; rows: [string, string][] }
@@ -111,13 +116,17 @@ function source(job: Work) {
     ratio = wide ? 7.2 : 1.5,
     width = Math.min(job.request.maxDimension, job.request.region ? 5400 : 3600),
     height = Math.round(width / ratio)
-  const key = job.index + '/' + width
+  const key = job.index + '/' + width + '/' + job.tilt
   const prior = cache.get(key)
   if (prior) return prior
   const canvas = new OffscreenCanvas(width, height),
     c = canvas.getContext('2d', { willReadFrequently: true })!
   c.fillStyle = '#1e1210'
   c.fillRect(0, 0, width, height)
+  // Film that lies askew on the light table.
+  c.translate(width / 2, height / 2)
+  c.rotate((job.tilt * Math.PI) / 180)
+  c.translate(-width / 2, -height / 2)
   const n = wide ? 6 : 1
   for (let i = 0; i < n; i++) {
     c.save()
@@ -163,14 +172,26 @@ function render(job: Work) {
   const { asset: a, request, mono, flat, look } = job,
     d = a.adjustments,
     img = source(job),
-    p = img.data
-  const clip = a.sourceCrop ?? { x: 0, y: 0, width: 1, height: 1 }
-  const region = request.region ?? { x: 0, y: 0, width: 1, height: 1 }
-  const width = Math.max(1, Math.round(img.width * clip.width * region.width)),
-    height = Math.max(1, Math.round(img.height * clip.height * region.height))
-  const out = new ImageData(width, height),
-    dst = out.data
-  const ap = a.filmAnalysis?.manualAperture ?? a.filmAnalysis?.aperture ?? frame
+    clip = a.sourceCrop ?? full,
+    scan = { width: img.width * clip.width, height: img.height * clip.height },
+    region = flipY(request.region ?? full),
+    whole = request.editing === 'aperture' || (request.original && !!request.editing),
+    plain = request.original && !request.editing
+  // As StudioBridge.pixels: the scan as it is, or what the tool in hand shows.
+  const shown = plain
+    ? { ...scan, inverse: [1, 0, 0, 0, -1, 1, 0, 0, 1], frame: [] }
+    : pictureOf(a, scan, whole ? 'whole' : request.editing === 'crop' ? 'crop' : 'finished', a.isConverted || !!request.reference)
+  const width = Math.max(1, Math.round(shown.width * region.width)),
+    height = Math.max(1, Math.round(shown.height * region.height)),
+    out = new ImageData(width, height),
+    dst = out.data,
+    to = shown.inverse
+  const edge = plain ? full : around(shown.frame),
+    kept = d.preserveSprockets && request.editing !== 'crop' && d.crop?.rect
+  const cut = kept && {
+    left: edge.x + kept.x * edge.width, right: edge.x + (kept.x + kept.width) * edge.width,
+    top: edge.y + kept.y * edge.height, bottom: edge.y + (kept.y + kept.height) * edge.height,
+  }
   const legacy = d.negativeConversionMethod === 'adaptiveLegacy'
   const revision = job.revision
   const wb = d.neutralWhiteBalance?.sourceFlatFieldRevision === revision ? d.neutralWhiteBalance : undefined,
@@ -184,6 +205,7 @@ function render(job: Work) {
   )
   const masks = (d.localAdjustments ?? []).filter((m) => m.isEnabled)
   const negative = request.original || !a.isConverted
+  const p = negative ? img.data : healed(img, d.healSpots ?? [], clip)
   const print = darkroomPrint(d.monochrome)
   const inputs = Array.from({ length: 256 }, (_, i) => i / 255),
     curve = d.toneCurve
@@ -195,8 +217,13 @@ function render(job: Work) {
   const bend = (table: Float64Array, v: number) => table[Math.round(Math.min(255, Math.max(0, v)))]
   for (let j = 0, k = 0; j < height; j++)
     for (let i = 0; i < width; i++, k += 4) {
-      const x = region.x + (i / width) * region.width,
-        y = region.y + (1 - j / height) * region.height
+      const u = region.x + ((i + 0.5) / width) * region.width,
+        v = region.y + ((j + 0.5) / height) * region.height,
+        w = to[6] * u + to[7] * v + to[8],
+        x = (to[0] * u + to[1] * v + to[2]) / w,
+        y = (to[3] * u + to[4] * v + to[5]) / w
+      // Beside the scan.
+      if (x < 0 || x > 1 || y < 0 || y > 1) continue
       const offset =
         (Math.min(img.height - 1, Math.floor((1 - clip.y - y * clip.height) * img.height)) * img.width +
           Math.min(img.width - 1, Math.floor((clip.x + x * clip.width) * img.width))) *
@@ -214,11 +241,13 @@ function render(job: Work) {
       let r = (249 - p[offset]) / 0.85,
         g = (180 - p[offset + 1]) / 0.62,
         b = (123 - p[offset + 2]) / 0.42
-      if (
-        !a.sourceCrop &&
-        job.index !== 7 &&
-        (x < ap.x || x > ap.x + ap.width || y < ap.y || y > ap.y + ap.height)
-      ) {
+      const outside = u < edge.x || u > edge.x + edge.width || v < edge.y || v > edge.y + edge.height
+      if (cut && !whole && !outside && (u < cut.left || u > cut.right || v < cut.top || v > cut.bottom)) {
+        const tone = { warmWhite: [255, 244, 223, 255], charcoal: [25, 25, 27, 255], transparent: [0, 0, 0, 0] }[d.borderTone]
+        for (let n = 0; n < 4; n++) dst[k + n] = tone[n]
+        continue
+      }
+      if (!whole && !a.sourceCrop && job.index !== 7 && outside) {
         if (r > 215 && g > 214 && d.borderTone !== 'warmWhite') {
           r = g = b = 32
           if (d.borderTone === 'transparent') dst[k + 3] = 0
@@ -283,29 +312,33 @@ function render(job: Work) {
       dst[k + 1] = g
       dst[k + 2] = b
     }
-  if (!negative)
-    for (const h of d.healSpots ?? []) {
-      if (!h.isEnabled || h.isPendingReview) continue
-      const dx = Math.round(((h.source.x - h.points[0].x) * width) / region.width),
-        dy = Math.round(((h.points[0].y - h.source.y) * height) / region.height),
-        rad = (h.radius * height) / region.height
-      for (const pt of h.points) {
-        const cx = ((pt.x - region.x) * width) / region.width,
-          cy = (1 - (pt.y - region.y) / region.height) * height
-        for (let y = Math.max(0, Math.floor(cy - rad)); y < Math.min(height, cy + rad); y++)
-          for (let x = Math.max(0, Math.floor(cx - rad)); x < Math.min(width, cx + rad); x++) {
-            if (x + dx < 0 || x + dx >= width || y + dy < 0 || y + dy >= height) continue
-            const amount =
-              h.opacity *
-              Math.min(1, Math.max(0, (1 - Math.hypot(x - cx, y - cy) / rad) / Math.max(0.001, h.feather))) *
-              (h.mode === 'clone' ? 1 : 0.85)
-            const pos = (x + y * width) * 4
-            for (let k = 0; k < 3; k++)
-              dst[pos + k] += (dst[pos + (dy * width + dx) * 4 + k] - dst[pos + k]) * amount
-          }
-      }
+  return out
+}
+/** The negative without its dust. */
+function healed(img: ImageData, spots: HealSpot[], clip: NormalizedRect) {
+  const data = spots.length ? img.data.slice() : img.data,
+    { width, height } = img
+  const at = (q: NormalizedPoint) => ({ x: (clip.x + q.x * clip.width) * width, y: (1 - clip.y - q.y * clip.height) * height })
+  for (const h of spots) {
+    if (!h.isEnabled || h.isPendingReview) continue
+    const from = at(h.source), first = at(h.points[0]),
+      dx = Math.round(from.x - first.x), dy = Math.round(from.y - first.y),
+      rad = h.radius * Math.min(width * clip.width, height * clip.height)
+    for (const pt of h.points) {
+      const c = at(pt)
+      for (let y = Math.max(0, Math.floor(c.y - rad)); y < Math.min(height, c.y + rad); y++)
+        for (let x = Math.max(0, Math.floor(c.x - rad)); x < Math.min(width, c.x + rad); x++) {
+          if (x + dx < 0 || x + dx >= width || y + dy < 0 || y + dy >= height) continue
+          const amount =
+            h.opacity *
+            Math.min(1, Math.max(0, (1 - Math.hypot(x - c.x, y - c.y) / rad) / Math.max(0.001, h.feather))) *
+            (h.mode === 'clone' ? 1 : 0.85)
+          const pos = (x + y * width) * 4
+          for (let k = 0; k < 3; k++) data[pos + k] += (img.data[pos + (dy * width + dx) * 4 + k] - data[pos + k]) * amount
+        }
     }
-  return request.purpose.startsWith('thumb') || request.reference || request.frame ? thumbnail(out, a, ap, !!request.reference) : out
+  }
+  return data
 }
 
 // Close enough to judge the interface. The real look comes from the renderers.
@@ -509,53 +542,4 @@ function contactSheet(job: Work, { recipe, cells, title, details, page }: NonNul
     }
   })
   return ctx.getImageData(0, 0, canvas.width, canvas.height)
-}
-
-// Grid cells expect a finished thumbnail. The editable preview instead keeps
-// the full surface so handles and the detail layer can share source coordinates.
-function thumbnail(image: ImageData, asset: FilmAsset, ap: typeof frame, trimmed = false) {
-  const d = asset.adjustments,
-    turn = d.rotationQuarterTurns ?? 0,
-    flip = d.isHorizontallyFlipped
-  const crop = d.crop?.rect,
-    trim = (asset.isConverted || trimmed) && !d.preserveSprockets
-  const angle = ((d.straightenDegrees ?? 0) * Math.PI) / 180
-  const tiltX = ((d.keystoneHorizontal ?? 0) * 24 * Math.PI) / 180
-  const tiltY = (-(d.keystoneVertical ?? 0) * 24 * Math.PI) / 180
-  if (!turn && !flip && !trim && !crop && !angle && !tiltX && !tiltY) return image
-  const source = new OffscreenCanvas(image.width, image.height),
-    ctx = source.getContext('2d')!
-  ctx.putImageData(image, 0, 0)
-  const x = image.width * ap.x,
-    y = image.height * (1 - ap.y - ap.height)
-  const w = image.width * ap.width,
-    h = image.height * ap.height
-  const left = x + (crop?.x ?? 0) * w,
-    top = y + (crop ? 1 - crop.y - crop.height : 0) * h
-  const width = w * (crop?.width ?? 1),
-    height = h * (crop?.height ?? 1)
-  if (crop && !trim && asset.isConverted) {
-    ctx.beginPath()
-    ctx.rect(x, y, w, h)
-    ctx.rect(left, top, width, height)
-    ctx.clip('evenodd')
-    if (d.borderTone === 'transparent') ctx.clearRect(x, y, w, h)
-    else {
-      ctx.fillStyle = d.borderTone === 'warmWhite' ? '#fff4df' : '#19191b'
-      ctx.fillRect(x, y, w, h)
-    }
-  }
-  const tw = trim ? Math.max(1, Math.round(width)) : image.width,
-    th = trim ? Math.max(1, Math.round(height)) : image.height
-  const output = new OffscreenCanvas(turn % 2 ? th : tw, turn % 2 ? tw : th),
-    c = output.getContext('2d')!
-  c.translate(output.width / 2, output.height / 2)
-  c.scale(flip ? -1 : 1, 1)
-  c.rotate((turn * Math.PI) / 2)
-  // Orthographic approximation of the perspective layer at thumbnail scale.
-  c.transform(Math.cos(tiltX), Math.sin(tiltX) * Math.sin(tiltY), 0, Math.cos(tiltY), 0, 0)
-  c.rotate(angle)
-  if (trim) c.drawImage(source, left, top, width, height, -tw / 2, -th / 2, tw, th)
-  else c.drawImage(source, -tw / 2, -th / 2)
-  return c.getImageData(0, 0, output.width, output.height)
 }

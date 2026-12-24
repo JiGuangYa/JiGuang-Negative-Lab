@@ -9,7 +9,6 @@ import type {
   RecipeState,
   FrameCrop,
   FrameRecord,
-  NormalizedRect as Rect,
   UpdatePhase,
 } from '../bridge/generated/studio'
 import { archiveLimits, contactGrid, snapshotLimits, defaults, frame, full, ratios, stocks } from '../bridge/generated/spec'
@@ -33,6 +32,9 @@ import {
 import type { Transport, Receive } from '../bridge/client'
 import { simulatedLayout } from './strip'
 import { dragged } from './crop'
+import { drawnFrame, guideLines, pictureOf, place } from './geometry'
+import { around } from '../bridge/picture'
+import { clamp } from '../design/Controls'
 import { presetText, studioText, t } from '../i18n'
 import { filename, component, degrees, frameNumber, prefix, spot } from '../bridge/helpers'
 import { consistency } from './consistency'
@@ -139,6 +141,27 @@ export function mock(q: URLSearchParams): Transport {
     redo: Snapshot[] = []
   const notice = (message: string) =>
     receive({ v: 1, kind: 'event', event: 'studio.notice', payload: { message: [{ key: 'studio.literal', arguments: [message] }] } })
+  /** How far the simulated film lies askew, clockwise. */
+  const tilt = Number(q.get('tilt') ?? 0)
+  /** Where the photo in view lies on its scan, as StudioBridge+Snapshot tells. */
+  function shown(s: StudioState): Partial<StudioState> {
+    const a = s.rolls.flatMap((r) => r.assets).find((x) => x.id === s.selectedAssetID)
+    if (!a) return { picture: undefined, wholePicture: undefined, cropWidth: undefined, cropHeight: undefined, cropGuideLines: undefined }
+    const m = s.metadata[a.id],
+      scan = { width: m.pixelWidth, height: m.pixelHeight },
+      crop = pictureOf(a, scan, 'crop'),
+      rect = a.adjustments.crop?.rect ?? full,
+      odd = (a.adjustments.rotationQuarterTurns ?? 0) % 2
+    return {
+      metadata: { ...s.metadata, [a.id]: { ...m, orientedPixelWidth: odd ? m.pixelHeight : m.pixelWidth, orientedPixelHeight: odd ? m.pixelWidth : m.pixelHeight } },
+      picture: pictureOf(a, scan, 'finished'),
+      wholePicture: pictureOf(a, scan, 'whole'),
+      cropWidth: crop.width,
+      cropHeight: crop.height,
+      cropGuideLines: guideLines(s.cropGuide, (crop.width * rect.width) / (crop.height * rect.height)),
+    }
+  }
+  state = { ...state, ...shown(state) }
   function publish(next: StudioState, refresh = false) {
     const previous = state
     const renderRevisions = { ...state.renderRevisions }
@@ -153,6 +176,7 @@ export function mock(q: URLSearchParams): Transport {
     state = { ...(refresh ? browse(next) : next), revision: state.revision + 1, renderRevisions }
     const owner = state.rolls.find((r) => r.assets.some((a) => a.id === state.selectedAssetID))
     state.record = owner && recordState(owner.assets.find((a) => a.id === state.selectedAssetID)!.record, owner.ratedISO)
+    Object.assign(state, shown(state))
     if (state.consistency) {
       const roll = state.rolls.find((r) => r.assets.some((x) => x.id === state.selectedAssetID))
         ?? state.rolls.find((r) => r.id === state.consistency!.rollID)
@@ -328,7 +352,7 @@ export function mock(q: URLSearchParams): Transport {
     function edit(fn: (d: FilmAdjustments) => Partial<FilmAdjustments>, ids = selected, develop = false) {
       change(
         (item) => ({
-          adjustments: { ...item.adjustments, ...fn(item.adjustments) },
+          adjustments: { ...item.adjustments, ...fn(item.adjustments), geometryOrder: 'scanFirst' as const },
           isEdited: true,
           ...(develop ? { isConverted: true, filmAnalysis: item.filmAnalysis ?? analysis() } : {}),
         }),
@@ -426,6 +450,28 @@ export function mock(q: URLSearchParams): Transport {
         return
       }
       case 'autoLevel': {
+        if (c.action === 'fit') {
+          const now = a?.adjustments.straightenDegrees ?? 0,
+            level = (aspect: number, degrees: number) => ({ aspect, degrees, vertical: 0, horizontal: 0 })
+          change((item) => {
+            const { pixelWidth, pixelHeight } = s.metadata[item.id],
+              aspect = pixelWidth / pixelHeight,
+              upright = level(aspect, -tilt)
+            const turn = item.adjustments.isHorizontallyFlipped ? tilt : -tilt
+            return {
+              isEdited: true,
+              adjustments: { ...item.adjustments, straightenDegrees: turn || undefined, geometryOrder: 'scanFirst' },
+              filmAnalysis: {
+                ...(item.filmAnalysis ?? analysis()), manualAperture: place(frame, level(aspect, 0), upright), manualApertureLevel: upright,
+              },
+            }
+          }, one(s, selected))
+          const turned = (s.rolls.flatMap((r) => r.assets).find((x) => x.id === focus)?.adjustments.straightenDegrees ?? 0) - now
+          notice(selected.size > 1 ? t('studio.fittedAll', selected.size)
+            : Math.abs(turned) < 0.05 ? t('studio.fitted') : t('studio.fittedTurned', degrees(turned)))
+          refresh = true
+          break
+        }
         if (c.action === 'photo' && s.selectedAssetIDs.length < 2) {
           const now = a?.adjustments.straightenDegrees ?? 0
           if (Math.abs(now - 1.4) < 0.1) notice(t('studio.levelAlready'))
@@ -790,17 +836,11 @@ export function mock(q: URLSearchParams): Transport {
           const rect = before?.rect ?? full
           edit(() => ({ crop: {
             ...(before ?? { aspect: 'free', orientation: 'landscape' }),
-            // Stored with the origin at the bottom left here.
-            rect: dragged(rect, 'move', { x: 0, y: 0 }, { x: (c.dx ?? 0) / 400, y: -(c.dy ?? 0) / 400 }),
+            rect: dragged(rect, 'move', { x: 0, y: 0 }, { x: (c.dx ?? 0) / 400, y: (c.dy ?? 0) / 400 }),
           } }), current)
           break
         }
-        // The simulated scan includes borders. Its thumbnail renderer crops
-        // within the aperture, whose aspect differs from the full bitmap.
-        const ap = a.filmAnalysis?.manualAperture ?? a.filmAnalysis?.aperture ?? frame
-        const { pixelWidth, pixelHeight } = s.metadata[a.id]
-        const base = (pixelWidth * ap.width) / (pixelHeight * ap.height)
-        const surface = (a.adjustments.rotationQuarterTurns ?? 0) % 2 ? 1 / base : base
+        const surface = s.cropWidth! / s.cropHeight!
         const previous = a.adjustments.crop
         const aspect = c.aspect ?? previous?.aspect ?? 'original'
         const vertical = previous ? previous.orientation === 'portrait' : surface < 1
@@ -816,9 +856,8 @@ export function mock(q: URLSearchParams): Transport {
         if (!a || a.id !== c.id) return
         if (cropDrag?.group !== c.group)
           cropDrag = { group: c.group, crop: a.adjustments.crop, degrees: a.adjustments.straightenDegrees ?? 0 }
-        const { crop: start = { aspect: 'free', orientation: 'landscape', rect: full }, degrees } = cropDrag
-        const flip = (r: Rect) => ({ ...r, y: 1 - r.y - r.height }),
-          rect = flip(start.rect)
+        const { crop: start = { aspect: 'free', orientation: 'landscape', rect: full }, degrees } = cropDrag,
+          { rect } = start
         const at = (p: typeof c.point) => ({ x: p.x / c.width, y: p.y / c.height })
         if (c.grip === 'straighten') {
           const angle = (p: typeof c.point) =>
@@ -829,7 +868,7 @@ export function mock(q: URLSearchParams): Transport {
         }
         const locked = start.aspect !== 'free' || c.keepsShape
         const next = dragged(rect, c.grip, at(c.start), at(c.point), locked ? rect.width / rect.height : undefined, c.fromCenter)
-        edit(() => ({ crop: { ...start, rect: flip(next) } }), current)
+        edit(() => ({ crop: { ...start, rect: next } }), current)
         break
       }
       case 'mark': {
@@ -844,10 +883,12 @@ export function mock(q: URLSearchParams): Transport {
         if (next && c.advance && selected.size === 1 && s.preferences.autoAdvance) choose([next])
         break
       }
-      case 'preferences':
-        // Studio keeps this in its settings.
+      case 'preferences': {
+        // Studio keeps these in its settings.
         if (c.values.layout) globalThis.sessionStorage?.setItem(layoutKey, JSON.stringify(c.values.layout))
-        return patch({ preferences: { ...s.preferences, ...c.values } })
+        const { cropGuide = s.cropGuide, ...values } = c.values
+        return patch({ cropGuide, preferences: { ...s.preferences, ...values } })
+      }
       case 'copy':
         if (a) {
           patch({
@@ -927,8 +968,10 @@ export function mock(q: URLSearchParams): Transport {
               : ({ 6: 1, 3: 2, 8: 3 } as Record<number, number>)[item.rawEXIFOrientation ?? 1]
           const copies = s.rolls.some((r) => r.assets.includes(item) && family(r.assets, item).length > 1)
           return {
-            adjustments: copies ? { ...defaults, ...framing(item) }
-              : rotation ? { ...defaults, rotationQuarterTurns: rotation } : defaults,
+            adjustments: {
+              ...defaults, geometryOrder: 'scanFirst' as const,
+              ...(copies ? framing(item) : rotation ? { rotationQuarterTurns: rotation } : {}),
+            },
             filmAnalysis: undefined,
             isEdited: false,
             isConverted: false,
@@ -945,12 +988,24 @@ export function mock(q: URLSearchParams): Transport {
         refresh = !a?.isEdited
         break
       }
-      case 'aperture':
-        change(
-          (item) => ({ filmAnalysis: { ...(item.filmAnalysis ?? analysis()), manualAperture: c.rect } }),
-          current,
-        )
+      case 'aperture': {
+        if (!a) return
+        const { pixelWidth: width, pixelHeight: height } = s.metadata[a.id],
+          now = around(pictureOf(a, { width, height }, 'whole').frame),
+          { x, y } = c.start ?? now,
+          r = c.start ? { x, y, right: x + c.start.width, bottom: y + c.start.height } : { x, y, right: x + now.width, bottom: y + now.height },
+          grip = c.handle?.toLowerCase() ?? ''
+        if (c.edge) Object.assign(r, { left: { x: c.value }, top: { y: c.value }, right: { right: 1 - c.value! }, bottom: { bottom: 1 - c.value! } }[c.edge])
+        if (grip.includes('left')) r.x = clamp(r.x + c.dx!, 0, r.right - 0.06)
+        if (grip.includes('right')) r.right = clamp(r.right + c.dx!, r.x + 0.06)
+        if (grip.includes('top')) r.y = clamp(r.y + c.dy!, 0, r.bottom - 0.06)
+        if (grip.includes('bottom')) r.bottom = clamp(r.bottom + c.dy!, r.y + 0.06)
+        const drawn = c.handle || c.edge
+          ? drawnFrame(a, { width, height }, c.start ?? now, { x: r.x, y: r.y, width: r.right - r.x, height: r.bottom - r.y })
+          : { manualAperture: undefined, manualApertureLevel: undefined }
+        change((item) => ({ filmAnalysis: { ...(item.filmAnalysis ?? analysis()), ...drawn } }), current)
         break
+      }
       case 'rotateLeft':
       case 'rotateRight':
         edit((d) => ({
@@ -1618,6 +1673,7 @@ export function mock(q: URLSearchParams): Transport {
     const source = r.assets.find((item) => item.id === asset.sourceAssetID) ?? asset
     return {
       asset,
+      tilt,
       index: scene(source.url.split('/').pop()!),
       mono: [stocks[8], stocks[9], stocks[11]].includes(r.filmStock),
       flat: r.flatFieldProfile?.isEnabled,

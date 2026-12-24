@@ -87,6 +87,17 @@ package extension LibraryStore {
     }
 }
 
+/// What a tool shows of a photo, always the way the photo is turned.
+package enum PreviewVariant: Sendable {
+    case finished
+    /// Without its crop.
+    case cropFrame
+    /// All of the scan, developed, to see what lies outside the film frame.
+    case wholeScan
+    /// All of it as it was scanned, to pick the film base.
+    case wholeNegative
+}
+
 package extension LibraryStore {
     /// Re-renders when the on-screen preview's geometry no longer matches
     /// the current mode (original view, aperture editing or straightening).
@@ -95,42 +106,93 @@ package extension LibraryStore {
         let variant = previewRenderVariant(of: asset)
         let expected = PreviewRenderGeometry(
             isOriginal: isShowingOriginal,
-            adjustments: isShowingOriginal ? nil : variant.asset.adjustments,
+            adjustments: variant.asset.adjustments,
             isCropFrame: variant.isCropFrame
         )
         if !renderedPreviewGeometry.hasSameLayout(as: expected) { schedulePreviewRender() }
     }
 
     /// What the preview renders for the current mode: the original, the
-    /// whole upright scan while editing the film frame, or the uncropped
-    /// picture while editing the crop.
+    /// whole upright scan while editing the film frame or picking on the
+    /// film, or the uncropped picture while editing the crop.
     func previewRenderVariant(of asset: FilmAsset) -> (asset: FilmAsset, isCropFrame: Bool) {
         if isShowingOriginal {
             var original = asset
             original.isConverted = false
             original.adjustments = .neutral
+            if spatialEditingMode == .densityFilmBase || spatialEditingMode == .densityMaximum {
+                return (self.variant(.wholeNegative, of: asset), false)
+            }
             if let index = location(of: asset.id)?.roll {
                 original.resetOrientation(for: rolls[index].resolvedRAWOrientationPolicy)
             }
             return (original, false)
         }
-        if isEditingFilmAperture {
-            // The frame is drawn on the scan as it is turned, all of it
-            // developed, to see what lies outside.
-            var whole = asset
-            whole.adoptScanFirst(aspect: scanAspect(of: asset))
-            whole.adjustments.geometryOrder = .wholeScan
-            whole.adjustments.preserveSprockets = false
-            whole.adjustments.crop = nil
-            return (whole, false)
-        }
-        if spatialEditingMode == .crop {
-            var frame = asset
-            frame.adjustments.crop = nil
-            if frame.isConverted { frame.adjustments.preserveSprockets = false }
-            return (frame, true)
-        }
+        if isEditingFilmAperture { return (variant(.wholeScan, of: asset), false) }
+        if spatialEditingMode == .crop { return (variant(.cropFrame, of: asset), true) }
         return (asset, false)
+    }
+
+    func variant(_ kind: PreviewVariant, of asset: FilmAsset) -> FilmAsset {
+        var shown = asset
+        switch kind {
+        case .finished: break
+        case .cropFrame:
+            shown.adjustments.crop = nil
+            if shown.isConverted { shown.adjustments.preserveSprockets = false }
+        case .wholeScan:
+            shown.adoptScanFirst(aspect: scanAspect(of: asset))
+            shown.adjustments.geometryOrder = .wholeScan
+            shown.adjustments.preserveSprockets = false
+            shown.adjustments.crop = nil
+        case .wholeNegative:
+            shown.isConverted = false
+            shown.adjustments = FilmAdjustments.neutral.withFraming(of: asset.adjustments)
+            shown.adjustments.healSpots = nil
+            shown.adjustments.crop = nil
+            shown.adjustments.geometryOrder = .wholeScan
+        }
+        return shown
+    }
+}
+
+/// How a picture of the selected photo lies on its scan.
+package struct PictureMap: Codable, Equatable, Sendable {
+    /// Pixels at full resolution.
+    package let width: Int
+    package let height: Int
+    /// From the scan, measured from its bottom left corner, to the picture,
+    /// measured from its top left one, and back. Row by row.
+    package let matrix: [Double]
+    package let inverse: [Double]
+    /// The corners of the film frame on the picture.
+    package let frame: [NormalizedPoint]
+    /// The corners of a tilted scan that is shown as a whole. Nothing outside
+    /// belongs to the photo.
+    package let scan: [NormalizedPoint]?
+}
+
+package extension LibraryStore {
+    /// The finished photo, or all of its upright scan as the frame tool and
+    /// the film samples show it.
+    func pictureMap(whole: Bool) -> PictureMap? {
+        guard var asset = selectedAsset, asset.id == previewAssetID, metadata.orientedPixelWidth > 0 else { return nil }
+        if asset.isConverted { asset.filmAnalysis = filmAnalysis }
+        let aspect = scanAspect(of: asset)
+        if whole { asset = variant(.wholeScan, of: asset) }
+        let mapper = asset.displayMapper(aspect: aspect), framing = asset.framing(aspect: aspect)
+        let matrices = mapper.matrices
+        let size = StudioGeometry.detailPixelSize(metadata: metadata, asset: asset)
+        func shown(_ x: Double, _ y: Double) -> NormalizedPoint {
+            let point = NormalizedPoint(x: x, y: y)
+            return mapper.displayPoint(forSourcePoint: framing.canvas?.scanPoint(for: point) ?? point)
+        }
+        let a = framing.aperture
+        return PictureMap(
+            width: Int(size.width), height: Int(size.height), matrix: matrices.toPicture, inverse: matrices.toScan,
+            frame: [shown(a.x, a.maxY), shown(a.maxX, a.maxY), shown(a.maxX, a.y), shown(a.x, a.y)],
+            scan: whole ? framing.canvas.map { $0.outline.map { shown($0.x, $0.y) } } : nil
+        )
     }
 }
 

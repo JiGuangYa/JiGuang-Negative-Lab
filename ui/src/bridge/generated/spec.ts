@@ -457,6 +457,10 @@ export const commands = [
     "title": "command.level"
   },
   {
+    "id": "fitFrame",
+    "title": "command.fitFrame"
+  },
+  {
     "id": "resetGeometry",
     "title": "command.resetGeometry"
   },
@@ -707,6 +711,38 @@ export const commands = [
   {
     "id": "cropRatio.free",
     "title": "command.cropRatio"
+  },
+  {
+    "id": "cropGuide.next",
+    "title": "command.cropGuide"
+  },
+  {
+    "id": "cropGuide.thirds",
+    "title": "command.cropGuide"
+  },
+  {
+    "id": "cropGuide.golden",
+    "title": "command.cropGuide"
+  },
+  {
+    "id": "cropGuide.diagonal",
+    "title": "command.cropGuide"
+  },
+  {
+    "id": "cropGuide.triangle",
+    "title": "command.cropGuide"
+  },
+  {
+    "id": "cropGuide.grid",
+    "title": "command.cropGuide"
+  },
+  {
+    "id": "cropGuide.center",
+    "title": "command.cropGuide"
+  },
+  {
+    "id": "cropGuide.none",
+    "title": "command.cropGuide"
   },
   {
     "id": "nudgeCrop.-1.0",
@@ -1577,6 +1613,15 @@ export const controls = [
     "title": "inspector.toneCurve"
   }
 ]
+export const cropGuides = [
+  "thirds",
+  "golden",
+  "diagonal",
+  "triangle",
+  "grid",
+  "center",
+  "none"
+] as const
 export const curveChannels = [
   "master",
   "red",
@@ -1963,6 +2008,16 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
         },
         {
           "command": "densitometer"
+        },
+        {
+          "menu": "guide",
+          "sections": [
+            [
+              {
+                "choices": "guides"
+              }
+            ]
+          ]
         }
       ]
     ]
@@ -2244,6 +2299,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "menu": "film",
           "sections": [
             [
+              {
+                "command": "fitFrame"
+              },
               {
                 "command": "reanalyze"
               }
@@ -2676,6 +2734,12 @@ export const shortcutSpecs = [
     "scope": "menu"
   },
   {
+    "id": "fitFrame",
+    "key": "f",
+    "modifiers": 3,
+    "scope": "menu"
+  },
+  {
     "id": "shortcuts",
     "key": "/",
     "modifiers": 1,
@@ -2912,6 +2976,12 @@ export const shortcutSpecs = [
   {
     "id": "cropOrientation",
     "key": "x",
+    "modifiers": 0,
+    "scope": "crop"
+  },
+  {
+    "id": "cropGuide.next",
+    "key": "o",
     "modifiers": 0,
     "scope": "crop"
   },

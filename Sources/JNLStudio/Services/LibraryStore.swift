@@ -308,6 +308,8 @@ package final class LibraryStore {
     package var showHistogram = false
     /// Red and blue warnings over the parts of the preview at white or black.
     package var showsClippingOverlay = false
+    /// The lines over the crop.
+    package internal(set) var cropGuide = CropGuide.thirds
     package var isShowingOriginal = false
     /// See `LibraryStore+Densitometer.swift`. Never saved.
     package var showsDensitometer = false
@@ -583,6 +585,7 @@ package final class LibraryStore {
     package static let selectedRollDefaultsKey = "JNLSelectedRoll"
     package static let exportFolderDefaultsKey = "JNLExportFolder"
     package static let pasteGroupsDefaultsKey = "JNLPasteGroups"
+    package static let cropGuideDefaultsKey = "JNLCropGuide"
 
     @ObservationIgnored package var onStartupProgress: ((StartupProgress) -> Void)?
     @ObservationIgnored package private(set) var startup: Task<Void, Never>?
@@ -622,6 +625,7 @@ package final class LibraryStore {
            let order = AssetSortOrder(rawValue: raw) {
             sortOrder = order
         }
+        cropGuide = defaults.string(forKey: Self.cropGuideDefaultsKey).flatMap(CropGuide.init) ?? .thirds
         if defaults.object(forKey: Self.pasteGroupsDefaultsKey) != nil {
             let groups = AdjustmentSyncGroups(rawValue: defaults.integer(forKey: Self.pasteGroupsDefaultsKey))
                 .intersection(.all)
@@ -720,7 +724,7 @@ package final class LibraryStore {
     package var isSpatialEditing: Bool { spatialEditingMode != .none }
 
     package var previewCoordinateMapper: PreviewCoordinateMapper {
-        if renderedPreviewGeometry.isOriginal {
+        if renderedPreviewGeometry.isOriginal, renderedPreviewGeometry.order == nil {
             return PreviewCoordinateMapper(
                 quarterTurns: previewOrientation.quarterTurns, horizontallyFlipped: previewOrientation.isFlipped
             )
@@ -1896,12 +1900,12 @@ package final class LibraryStore {
                 let now = previewRenderVariant(of: current)
                 let expected = PreviewRenderGeometry(
                     isOriginal: isShowingOriginal,
-                    adjustments: isShowingOriginal ? nil : now.asset.adjustments,
+                    adjustments: now.asset.adjustments,
                     isCropFrame: now.isCropFrame
                 )
                 if PreviewRenderGeometry(
                     isOriginal: renderedAsOriginal,
-                    adjustments: renderedAsOriginal ? nil : renderAsset.adjustments,
+                    adjustments: renderAsset.adjustments,
                     isCropFrame: variant.isCropFrame
                 ).hasSameLayout(as: expected) == false {
                     schedulePreviewRender()

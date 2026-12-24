@@ -779,6 +779,23 @@ package extension FilmAsset {
         followFrame(of: start, aspect: aspect)
     }
 
+    /// Turns the scan and cuts it along a frame that was found on it, a hair
+    /// inside, where no clear film shines in. The crop stays on its part of
+    /// the photo.
+    mutating func fit(to found: FrameFinder.Result, degrees: Double, aspect: Double) {
+        adoptScanFirst(aspect: aspect)
+        let start = self
+        func turn(_ adjustments: inout FilmAdjustments) { adjustments.straightenDegrees = degrees == 0 ? nil : degrees }
+        var turned = adjustments
+        turn(&turned)
+        let level = turned.scanLevel(aspect: aspect), f = found.frame, inset = 0.0015
+        let inner = NormalizedRect(x: f.x + inset, y: f.y + inset, width: f.width - 2 * inset, height: f.height - 2 * inset)
+        setManualAperture(ScanCanvas.place(inner, from: found.level, on: level), on: level)
+        turnScan(aspect: aspect, from: start, turn)
+        measureAgain()
+        isEdited = true
+    }
+
     /// The next render measures the photo again.
     mutating func measureAgain() {
         if filmAnalysis != nil { filmAnalysis?.version = FilmAnalysis.pendingSourceVersion }

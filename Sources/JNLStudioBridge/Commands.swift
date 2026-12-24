@@ -133,6 +133,7 @@ extension StudioBridge {
             let c = try read(AutoLevelCommand.self)
             switch c.action {
             case .photo: try run(.autoLevel)
+            case .fit: try run(.fitFrame)
             case .open: try run(.levelRoll, c.rollID.map(StudioCommand.Source.roll) ?? .menu)
             case .reference:
                 guard let reference = c.reference else { throw StudioError.invalid }
@@ -241,8 +242,17 @@ extension StudioBridge {
             publish()
         case .aperture:
             let c = try read(ApertureCommand.self)
-            if let rect = c.rect { s.withBridgeGesture(c.group) { s.setManualAperture(rect) } }
-            else { s.restoreAutomaticAperture() }
+            if let grip = c.handle, let start = c.start {
+                guard let handle = CropHandle(rawValue: grip.rawValue) else { throw StudioError.invalid }
+                s.withBridgeGesture(c.group) {
+                    s.dragAperture(handle, from: start, translation: .init(width: c.dx ?? 0, height: c.dy ?? 0),
+                                   canvas: .init(width: 1, height: 1))
+                }
+            } else if let edge = c.edge, let value = c.value {
+                s.withBridgeGesture(c.group) { s.setManualApertureInset(edge, to: value) }
+            } else {
+                s.restoreAutomaticAperture()
+            }
         case .convert: try run(.convert)
         case .reanalyze: try run(.reanalyze)
         case .reset: try run(.reset)
@@ -383,6 +393,7 @@ extension StudioBridge {
             if let value = v.showsFilmstrip { d.set(value, forKey: "JNLShowsFilmstrip") }
             if let value = v.showHistogram { d.set(value, forKey: "JNLShowHistogram"); s.showHistogram = value }
             if let value = v.showClipping, value != s.showsClippingOverlay { try run(.clipping) }
+            if let value = v.cropGuide { s.setCropGuide(value) }
             if let value = v.previewQuality {
                 d.set(value.rawValue, forKey: PreviewQuality.defaultsKey)
                 s.previewQualityDidChange()

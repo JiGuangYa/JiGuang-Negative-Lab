@@ -103,6 +103,7 @@ package extension LibraryStore {
         selectedLocalAdjustmentID = nil
         selectedHealSpotID = nil
         cancelDustTasks()
+        let framed = isEditingFilmAperture
         isEditingFilmAperture = false
         isShowingOriginal = false
 
@@ -161,7 +162,8 @@ package extension LibraryStore {
         filmAnalysis = selectedAsset?.filmAnalysis
         // Taking back one crop drag or dust stroke must not put the tool away.
         if let asset = selectedAsset, asset.id == focus, asset.isConverted {
-            if tool == .crop || tool == .healSpots { spatialEditingMode = tool }
+            if framed, filmAnalysis != nil { isEditingFilmAperture = true }
+            else if tool == .crop || tool == .healSpots { spatialEditingMode = tool }
             else if tool == .radialMask, asset.adjustments.resolvedLocalAdjustments.contains(where: { $0.id == maskID }) {
                 selectedLocalAdjustmentID = maskID
                 spatialEditingMode = tool

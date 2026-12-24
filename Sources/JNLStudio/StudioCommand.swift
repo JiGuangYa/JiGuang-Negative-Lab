@@ -70,10 +70,14 @@ package enum StudioCommand: Hashable, Sendable {
     case level
     /// The photo in view, or a look at the selected ones; a whole roll.
     case autoLevel, levelRoll
+    /// Straightens by the edges of the exposed frame and cuts along them.
+    case fitFrame
     case resetGeometry
     case crop
     case cropRatio(CropAspectPreset)
     case resetCrop
+    /// The lines over the crop; nil takes the next kind.
+    case cropGuide(CropGuide?)
     case calibrate
     case shortcuts
     case revealLibrary
@@ -190,10 +194,12 @@ package enum StudioCommand: Hashable, Sendable {
         case .flip: "flip"
         case .level: "level"
         case .autoLevel: "autoLevel"
+        case .fitFrame: "fitFrame"
         case .levelRoll: "levelRoll"
         case .resetGeometry: "resetGeometry"
         case .crop: "crop"
         case .cropRatio: "cropRatio"
+        case .cropGuide: "cropGuide"
         case .resetCrop: "resetCrop"
         case .calibrate: "calibrate"
         case .shortcuts: "shortcuts"
@@ -256,6 +262,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .rate(let rating): action + "." + String(rating)
         case .label(let label): action + "." + String(label.rawValue)
         case .cropRatio(let preset): action + "." + preset.rawValue
+        case .cropGuide(let guide): action + "." + (guide?.rawValue ?? "next")
         case .nudgeCrop(let dx, let dy): "\(action).\(dx).\(dy)"
         case .rawPolicy(let policy): action + "." + policy.rawValue
         case .applyPreset(let id), .applyTemplate(let id), .exportTemplate(let id), .deleteTemplate(let id),
@@ -289,7 +296,7 @@ package extension LibraryStore {
             .emptyTrash, .trash, .convert, .reset, .neutralBalance, .addMask,
             .heal, .detectDust, .finishEditing, .savePreset, .importPresets, .exportPreset, .shareRecipe, .importRecipe,
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
-            .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .autoLevel, .levelRoll, .level,
+            .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .autoLevel, .levelRoll, .level, .fitFrame,
             .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .revealLibrary,
             .histogram, .overlay, .clipping, .densitometer, .consistency, .lightbox, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
             .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation, .cancelCrop,
@@ -300,6 +307,7 @@ package extension LibraryStore {
         result += StudioOptions.ratings.map(StudioCommand.rate)
         result += StudioOptions.colorLabels.map(StudioCommand.label)
         result += StudioOptions.cropRatios.map(StudioCommand.cropRatio)
+        result += [.cropGuide(nil)] + CropGuide.allCases.map { .cropGuide($0) }
         result += Self.cropNudges
         result += StudioOptions.orientationPolicies.map(StudioCommand.rawPolicy)
         result += allDevelopmentPresets.map { .applyPreset($0.id) }
@@ -329,7 +337,7 @@ package extension LibraryStore {
     /// for by key. Nil when silence is the natural answer.
     func refusal(of command: StudioCommand) -> StudioMessage? {
         switch command {
-        case .crop, .heal, .compare, .compareWipe, .compareSideBySide, .zoom, .rate, .label, .favorite: break
+        case .crop, .heal, .fitFrame, .editAperture, .compare, .compareWipe, .compareSideBySide, .zoom, .rate, .label, .favorite: break
         default: return nil
         }
         if selectedAsset == nil { return StudioMessage("studio.selectFirst", "先选择一张照片") }
@@ -433,10 +441,12 @@ package extension LibraryStore {
         case .flip: "水平翻转"
         case .level: "画线拉直…"
         case .autoLevel: L10n.catalogueTitle("command.autoLevel", fallback: "自动扶正")
+        case .fitFrame: L10n.catalogueTitle("command.fitFrame", fallback: "框到画格")
         case .levelRoll: L10n.catalogueTitle("command.levelRoll", fallback: "整卷自动扶正…")
         case .resetGeometry: "清除拉直与梯形校正"
         case .crop: spatialEditingMode == .crop ? "完成裁剪" : "裁剪…"
         case .cropRatio(let preset): preset.title
+        case .cropGuide(let guide): guide?.title ?? L10n.catalogueTitle("command.cropGuide", fallback: "切换裁剪参考线")
         case .resetCrop: "清除裁剪"
         case .calibrate: "色卡校准…"
         case .shortcuts: "JiGuang Negative Lab 快捷键"
@@ -569,7 +579,7 @@ package extension LibraryStore {
         case .renamePreset: canDeleteActiveDevelopmentPreset && !isBatchRunning
         case .deletePreset: canDeleteActiveDevelopmentPreset && !isBatchRunning
         case .reanalyze: canDevelopSelection && selectedAsset?.isConverted == true && !isBatchRunning
-        case .editAperture: filmAnalysis != nil && selectedAsset?.adjustments.preserveSprockets == true && !isBatchRunning
+        case .editAperture: filmAnalysis != nil && selectedAsset?.isConverted == true && canDevelopSelection && !isBatchRunning
         case .automaticAperture: filmAnalysis?.isManuallyAdjusted == true && !isBatchRunning
         case .batch: !batchConversionCandidates.isEmpty && !isBatchRunning
         case .cancelBatch: isBatchRunning
@@ -579,12 +589,14 @@ package extension LibraryStore {
         case .flip: canDevelopSelection && !isBatchRunning
         case .level: canDevelopSelection && !isBatchRunning && previewImage != nil
         case .autoLevel: canLevelSelection
+        case .fitFrame: canFitFrame
         case .levelRoll:
             if case .roll(let id) = source { canLevel(roll: id) } else { canLevelRoll }
         case .resetGeometry: selectedAsset?.adjustments.hasGeometryCorrection == true && !isBatchRunning
         case .crop: (canEditCrop || spatialEditingMode == .crop) && !isBatchRunning
         case .cropRatio: canEditCrop && !isBatchRunning
         case .resetCrop: selectedAsset?.adjustments.crop != nil && !isBatchRunning
+        case .cropGuide: true
         case .calibrate: canCalibrateColorChecker && !isBatchRunning
         case .shortcuts: true
         case .revealLibrary: true
@@ -740,10 +752,12 @@ package extension LibraryStore {
         case .flip: flipSelectionHorizontally()
         case .level: beginStraightenLine()
         case .autoLevel: levelSelection()
+        case .fitFrame: fitFrame()
         case .levelRoll: if let roll { beginLevel(ofRoll: roll.id) } else { beginLevelRoll() }
         case .resetGeometry: resetGeometryCorrection()
         case .crop: toggleCropEditing()
         case .cropRatio(let preset): setCropAspect(preset)
+        case .cropGuide(let guide): setCropGuide(guide ?? cropGuide.next)
         case .resetCrop: resetCrop()
         case .calibrate: beginColorCheckerCalibration()
         case .shortcuts: return false // Host UI

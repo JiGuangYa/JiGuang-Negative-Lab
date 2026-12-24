@@ -134,39 +134,45 @@ struct FilmPreviewView: View {
                     Color.black.opacity(0.36)
 
                     ZStack {
-                        Image(nsImage: (store.detailPreviewImage ?? image).nsImage)
-                            .resizable()
-                            .interpolation(.high)
-                            .frame(width: fittedSize.width, height: fittedSize.height)
-
-                        if let region = store.detailRegion {
-                            let rect = region.rect
-                            Image(decorative: region.image.cgImage, scale: 1)
+                        ZStack {
+                            Image(nsImage: (store.detailPreviewImage ?? image).nsImage)
                                 .resizable()
                                 .interpolation(.high)
-                                .frame(width: rect.width * fittedSize.width, height: rect.height * fittedSize.height)
-                                .offset(
-                                    x: (rect.midX - 0.5) * fittedSize.width,
-                                    y: (rect.midY - 0.5) * fittedSize.height
-                                )
-                                .allowsHitTesting(false)
-                        }
-
-                        if store.showsClippingOverlay {
-                            ClippingOverlayImage(image: store.detailPreviewImage ?? image)
                                 .frame(width: fittedSize.width, height: fittedSize.height)
+
+                            if let region = store.detailRegion {
+                                let rect = region.rect
+                                Image(decorative: region.image.cgImage, scale: 1)
+                                    .resizable()
+                                    .interpolation(.high)
+                                    .frame(width: rect.width * fittedSize.width, height: rect.height * fittedSize.height)
+                                    .offset(
+                                        x: (rect.midX - 0.5) * fittedSize.width,
+                                        y: (rect.midY - 0.5) * fittedSize.height
+                                    )
+                                    .allowsHitTesting(false)
+                            }
+
+                            if store.showsClippingOverlay {
+                                ClippingOverlayImage(image: store.detailPreviewImage ?? image)
+                                    .frame(width: fittedSize.width, height: fittedSize.height)
+                            }
+                            if store.showsDensitometer { DensitometerTint() }
                         }
-                        if store.showsDensitometer { DensitometerTint() }
+                        // Beside a tilted scan there is no photo.
+                        .clipShape(ScanShape(corners: store.scanOutline))
 
                         if let guide = store.analysisGuideRect {
                             // Straightening and keystone push the frame edge
                             // past the crop; keep the guide on the photo.
-                            // Editing waits for the level, uncropped picture.
-                            if store.previewCoordinateMapper.hasKeystone {
+                            // Editing waits for the whole, upright scan.
+                            if store.isEditingFilmAperture {
+                                if store.renderedPreviewGeometry.order == .wholeScan {
+                                    ApertureOverlay(guide: guide, canvas: fittedSize, zoom: viewport.zoomScale)
+                                }
+                            } else if store.previewCoordinateMapper.hasKeystone {
                                 keystoneGuide(guide, canvas: fittedSize)
                                     .clipped()
-                            } else if store.isEditingFilmAperture, store.previewCoordinateMapper.straightenRadians == 0 {
-                                ApertureOverlay(guide: guide, canvas: fittedSize, zoom: viewport.zoomScale)
                             } else {
                                 analysisGuide(guide, canvas: fittedSize)
                                     .frame(width: fittedSize.width, height: fittedSize.height)
@@ -660,6 +666,24 @@ struct FilmPreviewView: View {
         .disabled(!store.cropSupportsOrientation)
         .help("切换横向 / 竖向（X）")
         .accessibilityLabel("切换裁剪方向")
+        // jnl-feature: canvas.guide
+        Menu {
+            ForEach(CropGuide.allCases, id: \.self) { guide in
+                Button {
+                    store.perform(.cropGuide(guide))
+                } label: {
+                    if store.cropGuide == guide { Label(guide.title, systemImage: "checkmark") } else { Text(guide.title) }
+                }
+            }
+        } label: {
+            Image(systemName: "grid")
+        }
+        .menuStyle(.button)
+        .buttonStyle(.glass)
+        .controlSize(.small)
+        .fixedSize()
+        .help(StudioMenu.Family.guide.title + "（O）")
+        .accessibilityLabel(StudioMenu.Family.guide.title)
         Button("复位") { store.resetCrop() }
             .buttonStyle(.glass)
             .controlSize(.small)
@@ -1140,6 +1164,19 @@ private struct StraightenLineOverlay: View {
     }
 }
 
+/// The scan inside the upright rectangle around it.
+private struct ScanShape: Shape {
+    let corners: [NormalizedPoint]?
+
+    func path(in rect: CGRect) -> Path {
+        guard let corners else { return Path(rect) }
+        return Path { path in
+            path.addLines(corners.map { CGPoint(x: rect.minX + $0.x * rect.width, y: rect.minY + $0.y * rect.height) })
+            path.closeSubpath()
+        }
+    }
+}
+
 /// The film frame with its sides and corners to take hold of, anywhere along
 /// their length. The gesture belongs to the photo, which stays put. Measured
 /// against the frame, which moves with the pointer, every step would take
@@ -1166,6 +1203,9 @@ private struct ApertureOverlay: View {
         Canvas { context, _ in
             // Drawn beyond the photo, since a frame may reach its very edge.
             context.translateBy(x: Self.margin, y: Self.margin)
+            var shade = ScanShape(corners: store.scanOutline).path(in: CGRect(origin: .zero, size: canvas))
+            shade.addRect(rect)
+            context.fill(shade, with: .color(.black.opacity(drag?.start == nil ? 0.5 : 0.35)), style: FillStyle(eoFill: true))
             context.stroke(Path(rect), with: .color(.black.opacity(0.35)), lineWidth: 3.2 * unit)
             context.stroke(Path(rect), with: .color(AppTheme.accent), lineWidth: 1.6 * unit)
             let arm = min(16 * unit, rect.width / 4, rect.height / 4)
@@ -1190,6 +1230,12 @@ private struct ApertureOverlay: View {
         .frame(width: canvas.width + 2 * Self.margin, height: canvas.height + 2 * Self.margin)
         .allowsHitTesting(false)
         .frame(width: canvas.width, height: canvas.height)
+        // jnl-feature: canvas.frame-size
+        .overlay {
+            OverlayReadout(text: store.apertureSizeLabel)
+                .scaleEffect(unit)
+                .position(x: rect.midX, y: rect.maxY - 18 * unit)
+        }
         // Only the border takes the pointer. The rest of the photo keeps its
         // double click and scrolling.
         .contentShape(Path(rect).strokedPath(StrokeStyle(lineWidth: 32 * unit, lineJoin: .round)))
@@ -1485,8 +1531,24 @@ private struct HealSpotOverlay: View {
     }
 }
 
-/// The crop rectangle on the whole picture: darkened outside, rule of
-/// thirds inside, corner and edge handles. Dragging inside moves it;
+private struct OverlayReadout: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 10, weight: .semibold, design: .rounded))
+            .monospacedDigit()
+            .foregroundStyle(.white)
+            .padding(.horizontal, 7)
+            .frame(height: 20)
+            .background(.black.opacity(0.55), in: Capsule())
+            .fixedSize()
+            .allowsHitTesting(false)
+    }
+}
+
+/// The crop rectangle on the whole picture: darkened outside, lines to
+/// compose inside, corner and edge handles. Dragging inside moves it;
 /// double-clicking finishes.
 // jnl-feature: canvas.crop
 private struct CropOverlay: View {
@@ -1496,6 +1558,7 @@ private struct CropOverlay: View {
     let stage: CGRect
     @GestureState private var drag: JNLStudio.DragSession<CropDrag>?
     @State private var hovered: CropDragTarget?
+    @State private var pointerAt = CGPoint.zero
 
     private var isTurning: Bool { drag?.start.target == .straighten }
 
@@ -1513,19 +1576,15 @@ private struct CropOverlay: View {
                 shade.addRect(rect)
                 context.fill(shade, with: .color(.black.opacity(0.58)), style: FillStyle(eoFill: true))
 
-                // Thirds to compose, a fine grid to find the horizon.
-                var thirds = Path()
-                let parts = isTurning ? 9 : 3
-                for index in 1..<parts {
-                    let x = rect.minX + rect.width * CGFloat(index) / CGFloat(parts)
-                    let y = rect.minY + rect.height * CGFloat(index) / CGFloat(parts)
-                    thirds.move(to: CGPoint(x: x, y: rect.minY))
-                    thirds.addLine(to: CGPoint(x: x, y: rect.maxY))
-                    thirds.move(to: CGPoint(x: rect.minX, y: y))
-                    thirds.addLine(to: CGPoint(x: rect.maxX, y: y))
+                // Lines to compose, a fine grid to find the horizon.
+                // jnl-feature: canvas.guides
+                var guides = Path()
+                for line in isTurning ? CropGuide.turning : store.cropGuideLines {
+                    guides.move(to: CGPoint(x: rect.minX + rect.width * line.x1, y: rect.minY + rect.height * line.y1))
+                    guides.addLine(to: CGPoint(x: rect.minX + rect.width * line.x2, y: rect.minY + rect.height * line.y2))
                 }
-                context.stroke(thirds, with: .color(.black.opacity(0.35)), lineWidth: 1.6)
-                context.stroke(thirds, with: .color(.white.opacity(0.75)), lineWidth: 0.6)
+                context.stroke(guides, with: .color(.black.opacity(0.35)), lineWidth: 1.6)
+                context.stroke(guides, with: .color(.white.opacity(0.75)), lineWidth: 0.6)
                 context.stroke(Path(rect), with: .color(.black.opacity(0.4)), lineWidth: 2.4)
                 context.stroke(Path(rect), with: .color(.white), lineWidth: 1)
 
@@ -1552,19 +1611,11 @@ private struct CropOverlay: View {
             }
             .allowsHitTesting(false)
 
-            Text(isTurning ? String(format: "%+.1f°", store.selectedAsset?.adjustments.resolvedStraightenDegrees ?? 0)
-                 : store.cropSizeLabel(for: crop))
-                .font(.system(size: 10, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .padding(.horizontal, 7)
-                .frame(height: 20)
-                .background(.black.opacity(0.55), in: Capsule())
-                .position(
-                    x: min(max(rect.midX, 70), canvas.width - 70),
-                    y: rect.maxY + 16 < canvas.height ? rect.maxY + 16 : max(rect.minY + 16, 12)
-                )
-                .allowsHitTesting(false)
+            // While something is dragged the number is where the eyes are.
+            OverlayReadout(text: isTurning
+                ? String(format: "%+.1f°", store.selectedAsset?.adjustments.resolvedStraightenDegrees ?? 0)
+                : store.cropSizeLabel(for: crop))
+                .position(readoutPosition(rect))
         }
         .frame(width: canvas.width, height: canvas.height)
         .contentShape(Path(stage))
@@ -1579,6 +1630,16 @@ private struct CropOverlay: View {
         .accessibilityLabel("裁剪框")
         .accessibilityValue(store.cropSizeLabel(for: crop))
         .accessibilityHint("拖动四角或四边调整，拖动框内移动")
+    }
+
+    private func readoutPosition(_ rect: CGRect) -> CGPoint {
+        if let drag, drag.start.target != .move {
+            let at = pointerAt
+            return CGPoint(x: min(max(at.x, stage.minX + 70), stage.maxX - 70),
+                           y: at.y - 30 > stage.minY + 12 ? at.y - 30 : at.y + 34)
+        }
+        return CGPoint(x: min(max(rect.midX, 70), canvas.width - 70),
+                       y: rect.maxY + 16 < canvas.height ? rect.maxY + 16 : max(rect.minY + 16, 12))
     }
 
     private func pointer(_ target: CropDragTarget?) -> PointerStyle? {
@@ -1596,6 +1657,7 @@ private struct CropOverlay: View {
                 store.cropDrag(store.cropDragTarget(at: value.startLocation, rect: rect), from: value.startLocation)
             }) { value, origin in
                 let keys = NSEvent.modifierFlags
+                pointerAt = value.location
                 store.dragCrop(origin, to: value.location, canvas: canvas,
                                keepsShape: keys.contains(.shift), fromCenter: keys.contains(.option))
             }
