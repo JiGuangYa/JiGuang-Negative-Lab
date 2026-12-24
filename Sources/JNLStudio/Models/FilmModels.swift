@@ -600,9 +600,11 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         // Keep the user's aperture through a save/restart, but no measured
         // values. A non-current version also forces legacy reanalysis.
         if let aperture = filmAnalysis?.manualAperture {
+            let level = filmAnalysis?.manualApertureLevel
             filmAnalysis = .fallback
             filmAnalysis?.version = FilmAnalysis.pendingSourceVersion
             filmAnalysis?.manualAperture = aperture
+            filmAnalysis?.manualApertureLevel = level
         } else {
             filmAnalysis = nil
         }
@@ -610,13 +612,13 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
 
     /// Replaces only the user's aperture. A density measurement depends on
     /// the aperture and is taken again by the next render.
-    package mutating func setManualAperture(_ aperture: NormalizedRect?) {
-        guard filmAnalysis?.manualAperture != aperture else { return }
+    package mutating func setManualAperture(_ aperture: NormalizedRect?, on level: ScanLevel? = nil) {
+        guard filmAnalysis?.manualAperture != aperture || filmAnalysis?.manualApertureLevel != level else { return }
         if filmAnalysis == nil {
             filmAnalysis = .fallback
             filmAnalysis?.version = FilmAnalysis.pendingSourceVersion
         }
-        filmAnalysis?.setManualAperture(aperture)
+        filmAnalysis?.setManualAperture(aperture, on: level)
         if adjustments.resolvedNegativeConversionMethod == .densityV1 { filmAnalysis?.densityStatistics = nil }
     }
 
@@ -697,7 +699,12 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     /// Takes over what the copies of a photo have in common.
     package mutating func shareFraming(of other: FilmAsset) {
         adjustments = adjustments.withFraming(of: other.adjustments)
-        setManualAperture(other.filmAnalysis?.manualAperture)
+        setManualAperture(other.filmAnalysis?.manualAperture, on: other.filmAnalysis?.manualApertureLevel)
+        // The crop lies on the frame that was found for the other one.
+        if other.adjustments.geometryOrder != nil, let found = other.filmAnalysis, found.manualAperture == nil {
+            filmAnalysis?.aperture = found.aperture
+            filmAnalysis?.apertureLevel = found.apertureLevel
+        }
         cropBeforeRAWPolicyChange = other.cropBeforeRAWPolicyChange
         if other.isEdited { isEdited = true }
     }
@@ -705,6 +712,8 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     package func sharesFraming(with other: FilmAsset) -> Bool {
         adjustments == adjustments.withFraming(of: other.adjustments)
             && filmAnalysis?.manualAperture == other.filmAnalysis?.manualAperture
+            && filmAnalysis?.manualApertureLevel == other.filmAnalysis?.manualApertureLevel
+            && filmAnalysis?.apertureLevel == other.filmAnalysis?.apertureLevel
     }
 
     package var sourceFilename: String {
@@ -713,6 +722,80 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
 
     package var filenameStem: String {
         (filename as NSString).deletingPathExtension
+    }
+}
+
+package extension FilmAsset {
+    /// How the photo is cut from its scan, a scan of `aspect` = width / height.
+    func framing(aspect: Double) -> ScanFraming {
+        ScanFraming(adjustments, analysis: isConverted ? filmAnalysis : nil, aspect: aspect)
+    }
+
+    /// The same as `framing`, of the picture that a crop is taken from.
+    private func picture(aspect: Double) -> ScanFraming {
+        var bare = adjustments
+        bare.preserveSprockets = false
+        return ScanFraming(bare, analysis: isConverted ? filmAnalysis : nil, aspect: aspect)
+    }
+
+    /// Where the parts of the scan are seen on the finished photo.
+    func displayMapper(aspect: Double) -> PreviewCoordinateMapper {
+        let a = adjustments, framing = framing(aspect: aspect)
+        let turns = a.rotationQuarterTurns ?? 0
+        let upright = framing.aspect(of: framing.window)
+        let display = turns % 2 == 0 ? upright : 1 / upright
+        let rest = framing.canvas == nil ? a : a.afterLevelling
+        return PreviewCoordinateMapper(
+            sourceViewport: framing.window, quarterTurns: turns, horizontallyFlipped: a.isHorizontallyFlipped == true,
+            straightenDegrees: rest.resolvedStraightenDegrees, displayAspect: display,
+            keystoneVertical: rest.resolvedKeystoneVertical, keystoneHorizontal: rest.resolvedKeystoneHorizontal,
+            // With the film edge a crop is a mask, not a cut.
+            crop: a.preserveSprockets && isConverted ? nil : a.effectiveCrop(frameAspect: display),
+            level: framing.canvas?.level
+        )
+    }
+
+    /// Photos straightened before 0.29 were cut from the tilted scan. From
+    /// the first edit of their geometry or frame on, the whole scan is
+    /// turned. What they show stays the same.
+    mutating func adoptScanFirst(aspect: Double) {
+        guard adjustments.geometryOrder == nil else { return }
+        let old = adjustments
+        adjustments.geometryOrder = .scanFirst
+        guard let level = adjustments.scanLevel(aspect: aspect) else { return }
+        let turned = FrameOrientation(old).quarterTurns % 2 == 1
+        filmAnalysis?.adopt(level) { frame in
+            let shape = aspect * frame.width / max(0.000_001, frame.height)
+            return old.geometryCorrection(aspect: turned ? 1 / shape : shape).cropScale
+        }
+    }
+
+    /// Changes the angle or the keystone. The crop stays on its part of the
+    /// photo, as it was on `start`.
+    mutating func turnScan(aspect: Double, from start: FilmAsset? = nil, _ change: (inout FilmAdjustments) -> Void) {
+        adoptScanFirst(aspect: aspect)
+        let start = start ?? self
+        change(&adjustments)
+        followFrame(of: start, aspect: aspect)
+    }
+
+    /// The next render measures the photo again.
+    mutating func measureAgain() {
+        if filmAnalysis != nil { filmAnalysis?.version = FilmAnalysis.pendingSourceVersion }
+    }
+
+    /// Takes over a new measurement. The crop stays where it was on the photo.
+    mutating func reframe(_ analysis: FilmAnalysis, aspect: Double) {
+        let start = self
+        filmAnalysis = analysis
+        followFrame(of: start, aspect: aspect)
+    }
+
+    private mutating func followFrame(of start: FilmAsset, aspect: Double) {
+        let orientation = FrameOrientation(adjustments)
+        adjustments.crop = start.adjustments.crop?.following(
+            from: start.picture(aspect: aspect), to: picture(aspect: aspect),
+            quarterTurns: orientation.quarterTurns, horizontallyFlipped: orientation.isFlipped)
     }
 }
 

@@ -82,7 +82,9 @@ struct HabitTests {
             // point at this radius; clockwise on screen is positive.
             drag(store, from: CGPoint(x: 580, y: 200), to: CGPoint(x: 580, y: 224.5))
             #expect(close(store.selectedAsset?.adjustments.straightenDegrees ?? 0, 5, 0.05))
-            #expect(store.selectedAsset?.adjustments.crop?.rect == rect(0.2, 0.2, 0.6, 0.6), "the frame itself stays")
+            // The frame has room to turn in, so nothing moves under the hand.
+            let turned = try #require(store.selectedAsset?.adjustments.crop?.rect)
+            #expect(close(turned.x, 0.2) && close(turned.y, 0.2) && close(turned.width, 0.6) && close(turned.height, 0.6), "\(turned)")
             // Across the left side, where the angle jumps from 180° to −180°.
             store.setStraighten(0)
             drag(store, from: CGPoint(x: 20, y: 195), to: CGPoint(x: 20, y: 205))
@@ -435,5 +437,130 @@ struct HabitTests {
         #expect(store.selectedAsset?.adjustments.contrast == 0.2)
         store.undoManager?.undo()
         #expect(store.undoManager == nil || store.selectedAsset?.adjustments.contrast == old)
+    }
+
+    // MARK: Tilted scans
+
+    /// A photo that has been turned upright, with the frame drawn by hand.
+    private func tilted(_ degrees: Double = 5, frame: NormalizedRect = .init(x: 0.2, y: 0.2, width: 0.6, height: 0.6),
+                        prepare: @escaping (inout FilmAsset) -> Void = { _ in },
+                        _ body: (LibraryStore, DarkroomLibrary) async throws -> Void) async throws {
+        let library = try await DarkroomLibrary { assets in
+            assets[0].setManualAperture(frame)
+            assets[0].adjustments.preserveSprockets = false
+            prepare(&assets[0])
+        }
+        defer { library.close() }
+        library.store.frameSearchDelay = .milliseconds(1)
+        if degrees != 0 { library.store.setStraighten(degrees) }
+        try await library.settle()
+        try await body(library.store, library)
+    }
+
+    @Test func theFrameToolShowsTheUprightScan() async throws {
+        try await tilted { store, library in
+            store.beginManualApertureEditing()
+            try await library.settle()
+            #expect(store.renderedPreviewGeometry.order == .wholeScan && store.renderedFraming?.window == .wholeFrame)
+            // The whole canvas around the turned scan, with a level frame on it.
+            let canvas = try #require(store.renderedFraming?.canvas)
+            #expect(close(canvas.level.degrees, 5))
+            let guide = try #require(store.analysisGuideRect)
+            #expect(close(guide.width * canvas.scaleX, 0.6, 1e-4) && close(guide.height * canvas.scaleY, 0.6, 1e-4))
+            #expect(store.scanOutline?.count == 4)
+            // Its left side follows the pointer; the other three stay.
+            store.dragAperture(.left, from: guide, translation: CGSize(width: 30, height: 12), canvas: self.canvas)
+            let moved = try #require(store.analysisGuideRect)
+            #expect(close(moved.x - guide.x, 0.05) && close(moved.x + moved.width, guide.x + guide.width))
+            #expect(close(moved.y, guide.y) && close(moved.height, guide.height))
+            #expect(store.selectedAsset?.adjustments.straightenDegrees == 5, "the angle is not touched")
+            // Far outside it stops at the edge of the scan.
+            store.dragAperture(.topLeft, from: guide, translation: CGSize(width: -600, height: -400), canvas: self.canvas)
+            let limit = try #require(store.selectedFraming)
+            #expect(limit.canvas?.contains(limit.aperture) == true && limit.aperture.width > 0.6)
+            store.finishManualApertureEditing()
+            try await library.settle()
+            #expect(store.renderedPreviewGeometry.order == .scanFirst && store.scanOutline == nil)
+        }
+    }
+
+    @Test func turningBackGivesBackWhatTheTurnTook() async throws {
+        let crop = FrameCrop(aspect: .free, orientation: .landscape, rect: rect(0.02, 0.05, 0.9, 0.9))
+        try await tilted(0, frame: rect(0.02, 0.02, 0.96, 0.96), prepare: { $0.adjustments.crop = crop }) { store, library in
+            let before = store.cropFramePixelSize
+            for angle in stride(from: 1.0, through: 12, by: 1) { store.setStraighten(angle) }
+            #expect(try #require(store.selectedAsset?.adjustments.crop) != crop)
+            #expect(try #require(store.cropFramePixelSize?.width) < (try #require(before?.width)))
+            for angle in stride(from: 11.0, through: 0, by: -1) { store.setStraighten(angle) }
+            let back = try #require(store.selectedAsset?.adjustments.crop?.rect)
+            #expect(close(back.x, crop.rect.x) && close(back.width, crop.rect.width) && close(back.height, crop.rect.height), "\(back)")
+            #expect(store.selectedFraming?.aperture == store.filmAnalysis?.manualAperture)
+            try await library.settle()
+        }
+    }
+
+    @Test func theFrameIsFoundAgainOnTheUprightScan() async throws {
+        let library = try await DarkroomLibrary { assets in
+            assets[0].adjustments.preserveSprockets = false
+            assets[0].adjustments.crop = FrameCrop(aspect: .free, orientation: .landscape, rect: rect(0.3, 0.3, 0.4, 0.4))
+        }
+        defer { library.close() }
+        let store = library.store
+        store.frameSearchDelay = .milliseconds(1)
+        let found = rect(0.12, 0.14, 0.75, 0.7)
+        await library.engine.record(uprightFrame: found)
+        let before = try #require(store.selectedFraming)
+        let shown = store.currentCrop.rect
+        store.setStraighten(4)
+        for _ in 0..<400 where store.filmAnalysis?.aperture != found || store.isRendering { try await Task.sleep(for: .milliseconds(5)) }
+        try await library.settle()
+        let after = try #require(store.selectedFraming)
+        #expect(after.aperture == found && store.selectedAsset?.filmAnalysis?.apertureLevel?.degrees == 4)
+        // The crop still shows the same part, at the same size.
+        let crop = try #require(store.selectedAsset?.adjustments.crop?.rect)
+        #expect(close(crop.width * after.size(of: found, width: 1, height: 1).width,
+                      shown.width * before.size(of: before.aperture, width: 1, height: 1).width, 1e-3))
+        // One undo takes back the turn with everything that followed from it.
+        library.undo()
+        try await library.settle()
+        #expect(store.selectedAsset?.adjustments.straightenDegrees == nil && store.currentCrop.rect == shown)
+        #expect(store.selectedAsset?.filmAnalysis?.apertureLevel == nil)
+    }
+
+    @Test func aPhotoStraightenedInAnOlderVersionLooksTheSameUntilItIsEdited() async throws {
+        let frame = rect(0.1, 0.15, 0.7, 0.6)
+        try await tilted(0, frame: frame, prepare: {
+            $0.adjustments.straightenDegrees = 6
+            $0.adjustments.rotationQuarterTurns = 1
+            $0.adjustments.crop = FrameCrop(aspect: .free, orientation: .landscape, rect: self.rect(0.1, 0.2, 0.5, 0.6))
+        }) { store, library in
+            let old = try #require(store.selectedAsset)
+            #expect(old.adjustments.geometryOrder == nil)
+            // Looking at it in the frame tool changes nothing.
+            store.beginManualApertureEditing()
+            try await library.settle()
+            #expect(store.scanOutline != nil)
+            store.finishManualApertureEditing()
+            try await library.settle()
+            #expect(store.selectedAsset?.adjustments == old.adjustments && store.selectedAsset?.filmAnalysis?.manualApertureLevel == nil)
+            // Taken over, every corner still shows the same place of the scan.
+            var new = old
+            new.adoptScanFirst(aspect: 1.5)
+            #expect(new.adjustments.geometryOrder == .scanFirst && new.adjustments.crop == old.adjustments.crop)
+            let a = old.displayMapper(aspect: 1.5), b = new.displayMapper(aspect: 1.5)
+            for point in [(0.0, 0.0), (1, 0), (1, 1), (0, 1), (0.4, 0.7)].map({ NormalizedPoint(x: $0.0, y: $0.1) }) {
+                let x = a.unclampedSourcePoint(forDisplayPoint: point), y = b.unclampedSourcePoint(forDisplayPoint: point)
+                #expect(close(x.x, y.x, 1e-6) && close(x.y, y.y, 1e-6), "\(x) \(y)")
+            }
+        }
+    }
+
+    @Test func aQuarterTurnOrMirrorNeverTiltsTheScan() {
+        var adjustments = FilmAdjustments(straightenDegrees: 4, keystoneVertical: 0.3, keystoneHorizontal: -0.1, geometryOrder: .scanFirst)
+        let level = adjustments.scanLevel(aspect: 1.5)
+        for change in [FrameOrientation(turns: 1), .init(flipped: true), .init(turns: 1), .init(turns: 2, flipped: true), .init(turns: 3)] {
+            adjustments.applyOrientation(change)
+            #expect(adjustments.scanLevel(aspect: 1.5) == level)
+        }
     }
 }

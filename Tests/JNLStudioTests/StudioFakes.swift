@@ -69,6 +69,9 @@ actor TestEngine: StudioImageEngine {
 
     var scans: [String: DensityStatistics] = [:]
     private(set) var scanMaps = 0
+    /// The frame that is found once the scan is upright.
+    private var uprightFrame: NormalizedRect?
+    func record(uprightFrame: NormalizedRect) { self.uprightFrame = uprightFrame }
     /// What a measurement of the file finds.
     func record(_ value: DensityStatistics, forFile name: String) { scans[name] = value }
     private(set) var measurements: [String] = []
@@ -96,7 +99,7 @@ actor TestEngine: StudioImageEngine {
     }
 
     private func measured(_ asset: FilmAsset, reference: RollDensityReference?) -> FilmAnalysis {
-        if let stored = asset.filmAnalysis, let statistics = stored.densityStatistics,
+        if let stored = asset.filmAnalysis, stored.version != FilmAnalysis.pendingSourceVersion, let statistics = stored.densityStatistics,
            statistics.filmBaseSource == .filmBorder || statistics.maximumDensityBaseLinear == reference?.filmBaseLinear {
             return stored
         }
@@ -105,6 +108,11 @@ actor TestEngine: StudioImageEngine {
         // A new analysis must keep the user's aperture override even when
         // density statistics need refreshing for a different roll reference.
         analysis.manualAperture = asset.filmAnalysis?.manualAperture
+        analysis.manualApertureLevel = asset.filmAnalysis?.manualApertureLevel
+        if let level = asset.adjustments.scanLevel(aspect: 1.5) {
+            analysis.aperture = uprightFrame ?? ScanCanvas.place(analysis.aperture, from: nil, on: level)
+            analysis.apertureLevel = level
+        }
         analysis.densityStatistics = DensityStatistics(
             filmBaseLinear: RGBValue(red: 0.35, green: 0.2, blue: 0.12),
             maximumDensityLinear: RGBValue(red: 0.02, green: 0.012, blue: 0.008),

@@ -3,6 +3,7 @@ import JNLCore
 
 struct Pipeline: Sendable {
     let repairs: Repairs
+    let upright: UprightScan
     let processing: Processing
     let geometry: Geometry
     let plan: OutputPlan
@@ -43,14 +44,19 @@ struct Pipeline: Sendable {
         let scan = try Scan(request)
         repairs = try Repairs(scan, request, spots: a.resolvedHealSpots)
         let analysis = request.isConverted ? try Renderer.analyze(request, scan: scan, refresh: false) : nil
-        let aperture = analysis?.effectiveAperture ?? NormalizedRect(x: 0, y: 0, width: 1, height: 1)
+        // Everything after the repairs works on the upright scan, so the
+        // frame, the masks and the crop are upright as well.
+        let framing = scan.framing(a, analysis)
+        upright = UprightScan(repairs, framing.canvas)
+        let aperture = framing.aperture
         guard aperture.width > 0, aperture.height > 0, aperture.x >= 0, aperture.y >= 0,
             aperture.maxX <= 1.000001, aperture.maxY <= 1.000001
         else { throw RenderError.invalidSettings }
-        processing = Processing(request, scan: scan, analysis: analysis, aperture: aperture)
-        geometry = Geometry(scan, a, aperture, converted: analysis != nil)
+        processing = Processing(request, upright: upright, analysis: analysis, aperture: framing.edited)
+        geometry = Geometry(upright.extent, framing.canvas == nil ? a : a.afterLevelling, framing,
+                            converted: analysis != nil)
         direct =
-            repairs.unmodified && geometry.turns == 0 && !geometry.flip && geometry.correction.isIdentity
+            repairs.unmodified && framing.canvas == nil && geometry.turns == 0 && !geometry.flip && geometry.correction.isIdentity
             && processing.look == nil && processing.window == nil
         let plan = try OutputPlan(geometry, request.target, captionLines: request.frameLines.count)
         let artwork = plan.recipe?.frame.map {
@@ -73,7 +79,7 @@ struct Pipeline: Sendable {
     }
 
     @inline(__always) func process(_ x: Int, _ y: Int) -> RGB {
-        processing.apply(repairs.read(x, y), Float(x), Float(y))
+        processing.apply(upright.canvas == nil ? repairs.read(x, y) : upright.read(x, y), Float(x), Float(y))
     }
 
     func native(_ x: Int, _ y: Int) -> RGB {
@@ -94,19 +100,12 @@ struct Pipeline: Sendable {
         // Core Image fuses the affine preview scale into the source
         // sampler. Evaluate colour and aperture tests at that sample's
         // continuous image coordinate, including fractional crop origins.
-        var factor = 1
-        while !draft && Double(factor * 2) * plan.scale <= 1 { factor *= 2 }
-        let sx = (Double(x) + 0.5 + plan.shiftX) / (plan.scale * Double(factor)) - 0.5
-        let sy = (Double(y) + 0.5 + plan.shiftY) / (plan.scale * Double(factor)) - 0.5
-        if factor == 1 {
-            let (u, v) = geometry.inverse(sx + 0.5, sy + 0.5)
-            let color = bilinear(u, v) { i, j in
-                repairs.read(min(repairs.scan.width - 1, max(0, i)), min(repairs.scan.height - 1, max(0, j)))
-            }
-            return sampled(color, u, v)
-        }
-        let bottom = (Double(plan.full.height - 1 - y) + 0.5) / (plan.scale * Double(factor)) - 0.5
-        return bilinear(sx, bottom) { i, j in mip(i, j, factor) }
+        let factor = draft ? 1 : samplingFactor(1 / plan.scale)
+        let (u, v) = geometry.inverse((Double(x) + 0.5 + plan.shiftX) / plan.scale, (Double(y) + 0.5 + plan.shiftY) / plan.scale)
+        if factor == 1 { return sampled(upright.sample(u, v), u, v) }
+        // The halved copies belong to the upright scan and start at its
+        // corner, whatever is cut from it.
+        return bilinear((u + 0.5) / Double(factor) - 0.5, (v + 0.5) / Double(factor) - 0.5) { i, j in mip(i, j, factor) }
     }
 
     // The perspective window remains a separate mask until after the
@@ -114,9 +113,8 @@ struct Pipeline: Sendable {
     func masked(_ u: Double, _ v: Double) -> RGB {
         if processing.window?.masks(Float(u), Float(v)) == true { return processing.border }
         return bilinear(u, v) { x, y in
-            let i = min(repairs.scan.width - 1, max(0, x))
-            let j = min(repairs.scan.height - 1, max(0, y))
-            return processing.picture(repairs.read(i, j), Float(i), Float(j))
+            let (i, j) = processing.within(x, y)
+            return processing.picture(upright.read(i, j), Float(i), Float(j))
         }
     }
 
@@ -130,14 +128,12 @@ struct Pipeline: Sendable {
             && uv.y <= p.apertureMax.y
         if !inside && p.finalMatte { return p.matte(raw) }
         let color = bilinear(u, v) { x, y in
-            let i = min(repairs.scan.width - 1, max(0, x))
-            let j = min(repairs.scan.height - 1, max(0, y))
-            return truncateHalf(p.base(repairs.read(i, j), Float(i), Float(j)))
+            let (i, j) = p.within(x, y)
+            return truncateHalf(p.base(upright.read(i, j), Float(i), Float(j)))
         }
         let graded = bilinear(u, v) { x, y in
-            let i = min(repairs.scan.width - 1, max(0, x))
-            let j = min(repairs.scan.height - 1, max(0, y))
-            let base = p.base(repairs.read(i, j), Float(i), Float(j))
+            let (i, j) = p.within(x, y)
+            let base = p.base(upright.read(i, j), Float(i), Float(j))
             let point = SIMD2((Float(i) + 0.5) / p.width, (Float(j) + 0.5) / p.height)
             if p.edge
                 && (point.x < p.apertureMin.x || point.y < p.apertureMin.y || point.x > p.apertureMax.x
@@ -150,13 +146,16 @@ struct Pipeline: Sendable {
         return p.creative(color, inside, graded: graded)
     }
 
+    /// One pixel of the upright scan at a fraction of its size, from the
+    /// bottom left.
     func mip(_ i: Int, _ j: Int, _ factor: Int) -> RGB {
         var result = RGB.zero
-        let g = geometry
-        if direct && i >= 0 && j >= 0 && (i + 1) * factor <= g.width && (j + 1) * factor <= g.height {
+        let frame = geometry.picture
+        let x = i * factor
+        let y = j * factor
+        if direct && Double(x) >= frame.x && Double(y) >= frame.y
+            && Double(x + factor) <= frame.maxX && Double(y + factor) <= frame.maxY {
             let scan = repairs.scan
-            let x = Int(g.source.x + g.offsetX) + i * factor
-            let y = Int(g.source.maxY - g.offsetY) - g.height + j * factor
             let pitch = scan.image.width
             let index = scan.index(x, y)
             let pixels = scan.image.pixels
@@ -218,13 +217,9 @@ struct Pipeline: Sendable {
         }
         for row in stride(from: 0, to: factor, by: 2) {
             for col in stride(from: 0, to: factor, by: 2) {
-                let x = min(g.width - 1, max(0, i * factor + col))
-                let y = min(g.height - 1, max(0, g.height - (j * factor + row + 2)))
-                let (u, v) = g.inverse(Double(x + 1), Double(y + 1))
-                let raw = bilinear(u, v) { a, b in
-                    repairs.read(min(repairs.scan.width - 1, max(0, a)), min(repairs.scan.height - 1, max(0, b)))
-                }
-                result += sampled(raw, u, v)
+                let u = min(frame.maxX - 1, max(frame.x, Double(x + col) + 0.5))
+                let v = min(frame.maxY - 1, max(frame.y, Double(y + row) + 0.5))
+                result += sampled(upright.sample(u, v), u, v)
             }
         }
         return result / Float(factor * factor / 4)

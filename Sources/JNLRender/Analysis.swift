@@ -39,11 +39,16 @@ extension Renderer {
            canReuse(stored, adjustments: request.adjustments, revision: revision, reference: reference) {
             return stored
         }
-        let bytes = try scan.linearBytes(width: 128, height: 96)
+        // Measured as the photo is turned: on a tilted scan neither the frame
+        // nor the densities inside it could be found.
+        let framing = scan.framing(request.adjustments, stored)
+        let canvas = framing.canvas
+        let bytes = try scan.linearBytes(width: 128, height: 96, on: canvas)
         var result = FilmFrameAnalyzer.analyze(
             rgba8: bytes, width: 128, height: 96,
             transferFunction: .linearSRGB, rowOrder: .topToBottom)
-        let linear = try scan.resized(width: 256, height: 192).withUnsafeBytes {
+        result.settle(on: canvas)
+        let linear = try scan.resized(width: 256, height: 192, on: canvas).withUnsafeBytes {
             Array($0.bindMemory(to: Float.self))
         }
         let session = request.scanSession?.identifying
@@ -52,12 +57,12 @@ extension Renderer {
         }
         let manual = stored?.manualAperture
         result.densityStatistics = LinearDensityAnalyzer.analyze(
-            rgba: linear, width: 256, height: 192, aperture: manual ?? result.aperture,
+            rgba: linear, width: 256, height: 192, aperture: manual == nil ? result.frame(on: canvas?.level) : framing.aperture,
             rowOrder: .topToBottom, searchesFilmBorder: manual != nil || result.hasDetectedAperture,
             externalFilmBase: base)
         result.densityStatistics?.scanSession = session
         result.sourceFlatFieldRevision = revision
-        if let manual { result.setManualAperture(manual) }
+        if let manual { result.setManualAperture(manual, on: stored?.manualApertureLevel) }
         try Task.checkCancellation()
         return result
     }
@@ -144,8 +149,8 @@ extension Renderer {
 }
 
 extension Scan {
-    func linearBytes(width: Int, height: Int) throws -> [UInt8] {
-        let raster = try resized(width: width, height: height)
+    func linearBytes(width: Int, height: Int, on canvas: ScanCanvas? = nil) throws -> [UInt8] {
+        let raster = try resized(width: width, height: height, on: canvas)
         return raster.withUnsafeBytes { data in
             data.bindMemory(to: Float.self).map { UInt8((255 * min(1, max(0, $0))).rounded(.toNearestOrEven)) }
         }

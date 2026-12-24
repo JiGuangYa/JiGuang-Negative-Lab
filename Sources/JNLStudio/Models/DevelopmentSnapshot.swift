@@ -15,6 +15,8 @@ package struct DevelopmentSnapshot: Identifiable, Codable, Hashable, Sendable {
     package var isConverted: Bool
     /// Only the user's aperture. Measurements always follow the current file.
     package var manualAperture: NormalizedRect?
+    /// The turn of the scan it was drawn on.
+    package var manualApertureLevel: ScanLevel?
 
     package init(id: UUID = UUID(), name: String, createdAt: Date = .now, of asset: FilmAsset) {
         self.id = id
@@ -23,18 +25,21 @@ package struct DevelopmentSnapshot: Identifiable, Codable, Hashable, Sendable {
         adjustments = Self.settled(asset.adjustments)
         isConverted = asset.isConverted
         manualAperture = asset.filmAnalysis?.manualAperture
+        manualApertureLevel = asset.filmAnalysis?.manualApertureLevel
     }
 
     package mutating func update(from asset: FilmAsset) {
         adjustments = Self.settled(asset.adjustments)
         isConverted = asset.isConverted
         manualAperture = asset.filmAnalysis?.manualAperture
+        manualApertureLevel = asset.filmAnalysis?.manualApertureLevel
         updatedAt = .now
     }
 
     package func matches(_ asset: FilmAsset) -> Bool {
         adjustments == Self.settled(asset.adjustments) && isConverted == asset.isConverted
             && manualAperture == asset.filmAnalysis?.manualAperture
+            && manualApertureLevel == asset.filmAnalysis?.manualApertureLevel
     }
 
     /// Control characters and surrounding blanks never reach the library.

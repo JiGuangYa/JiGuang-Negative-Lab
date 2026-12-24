@@ -110,9 +110,9 @@ struct Scan: Sendable {
 
     /// Core Image affine downsampling repeatedly halves both axes, then
     /// bilinearly interpolates the remaining fractional step.
-    func resized(width w: Int, height h: Int) throws -> [Pixel] {
-        let sx = Double(width) / Double(w)
-        let sy = Double(height) / Double(h)
+    func resized(width w: Int, height h: Int, on canvas: ScanCanvas? = nil) throws -> [Pixel] {
+        let sx = Double(width) * (canvas?.scaleX ?? 1) / Double(w)
+        let sy = Double(height) * (canvas?.scaleY ?? 1) / Double(h)
         let dx = samplingFactor(sx)
         let dy = samplingFactor(sy)
         let phaseX = left % dx
@@ -127,8 +127,15 @@ struct Scan: Sendable {
             return dx * dy > 1 ? truncateHalf(result) : result
         }
         return try parallelRows(w, h) { x, row in
-            let u = (Double(x) + 0.5) * sx / Double(dx) + Double(phaseX) / Double(dx) - 0.5
-            let v = (Double(row) + 0.5) * sy / Double(dy) + Double(phaseY) / Double(dy) - 0.5
+            var px = (Double(x) + 0.5) * sx
+            var py = (Double(row) + 0.5) * sy
+            if let canvas {
+                let p = canvas.scanPoint((Double(x) + 0.5) / Double(w), 1 - (Double(row) + 0.5) / Double(h))
+                px = min(2, max(-1, p.x)) * Double(width)
+                py = (1 - min(2, max(-1, p.y))) * Double(height)
+            }
+            let u = px / Double(dx) + Double(phaseX) / Double(dx) - 0.5
+            let v = py / Double(dy) + Double(phaseY) / Double(dy) - 0.5
             let c = bilinear(u, v, texel)
             return Pixel(dx * dy > 1 ? roundedHalf(c) : c, 1)
         }

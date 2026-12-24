@@ -139,6 +139,7 @@ extension FilmAdjustments {
             result.straightenDegrees = source.straightenDegrees
             result.keystoneVertical = source.keystoneVertical
             result.keystoneHorizontal = source.keystoneHorizontal
+            result.geometryOrder = source.geometryOrder
         }
         if groups.contains(.crop) {
             // The crop is defined on the source's orientation; follow the

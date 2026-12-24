@@ -65,7 +65,7 @@ package extension LibraryStore {
             stored.adjustments.removeUnavailableColorLook(in: customColorLooks)
             stored.isConverted = snapshot.isConverted
             stored.isEdited = true
-            stored.setManualAperture(snapshot.manualAperture)
+            stored.setManualAperture(snapshot.manualAperture, on: snapshot.manualApertureLevel)
         }
         filmAnalysis = self.asset(withID: asset.id)?.filmAnalysis
         syncActiveDevelopmentPreset()

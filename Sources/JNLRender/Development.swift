@@ -182,11 +182,15 @@ struct Processing: Sendable {
     let window: CropWindow?
     let width, height: Float
 
-    init(_ request: RenderRequest, scan: Scan, analysis: FilmAnalysis?, aperture: NormalizedRect) {
-        let a = request.adjustments
-        let revision = scan.field?.revision
-        width = Float(scan.width)
-        height = Float(scan.height)
+    private let lastX, lastY: Int
+
+    init(_ request: RenderRequest, upright: UprightScan, analysis: FilmAnalysis?, aperture: NormalizedRect) {
+        let a = upright.canvas == nil ? request.adjustments : request.adjustments.afterLevelling
+        let revision = upright.repairs.scan.field?.revision
+        width = Float(upright.width)
+        height = Float(upright.height)
+        lastX = upright.width - 1
+        lastY = upright.height - 1
         apertureMin = SIMD2(Float(aperture.x), Float(aperture.y))
         apertureMax = apertureMin + SIMD2(Float(aperture.width), Float(aperture.height))
         development = analysis.map { Developer($0, a, revision, request.rollReference) }
@@ -198,7 +202,7 @@ struct Processing: Sendable {
         tone = GlobalTone(a)
         masks =
             analysis == nil
-            ? [] : a.resolvedLocalAdjustments.filter { $0.isEnabled && !$0.tone.isNeutral }.map(Local.init)
+            ? [] : a.localAdjustments(on: upright.canvas).filter { $0.isEnabled && !$0.tone.isNeutral }.map(Local.init)
         protection = analysis == nil ? 0 : Float(a.resolvedSkinProtection)
         grade = Grade(a.resolvedColorGrading)
         monochrome = a.activeMonochrome.map(Monochrome.init)
@@ -209,7 +213,12 @@ struct Processing: Sendable {
         paper = RGB(color.linearPaperColor)
         edge = a.preserveSprockets && analysis != nil
         finalMatte = edge && a.resolvedNegativeConversionMethod == .densityV1
-        window = edge ? CropWindow(scan, a, aperture) : nil
+        window = edge ? CropWindow(upright.extent, a, aperture) : nil
+    }
+
+    /// The nearest pixel of the picture.
+    @inline(__always) func within(_ x: Int, _ y: Int) -> (Int, Int) {
+        (min(lastX, max(0, x)), min(lastY, max(0, y)))
     }
 
     func matte(_ raw: RGB) -> RGB {

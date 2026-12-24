@@ -17,7 +17,7 @@ package enum StudioGeometry {
 
     /// Metadata includes the virtual frame and turns, but the aperture can
     /// change the aspect used by geometry, and a final crop can cut it again.
-    package static func detailPixelSize(metadata: ImageMetadata, asset: FilmAsset) -> CGSize {
+    package static func detailPixelSize(metadata: ImageMetadata, asset: FilmAsset, cropped: Bool = true) -> CGSize {
         let edits = asset.adjustments
         var width = CGFloat(metadata.orientedPixelWidth)
         var height = CGFloat(metadata.orientedPixelHeight)
@@ -25,23 +25,32 @@ package enum StudioGeometry {
             return CGSize(width: CGFloat(metadata.pixelWidth), height: CGFloat(metadata.pixelHeight))
         }
         let aperture = asset.isConverted ? asset.filmAnalysis?.effectiveAperture : nil
-        if !edits.preserveSprockets, let aperture {
-            let turned = FrameOrientation(edits).quarterTurns % 2 == 1
-            let w = turned ? height : width
-            let h = turned ? width : height
+        let turned = FrameOrientation(edits).quarterTurns % 2 == 1
+        let w = turned ? height : width
+        let h = turned ? width : height
+        let framing = asset.framing(aspect: Double(w / h)).onPixels(width: Int(w), height: Int(h))
+        if framing.canvas != nil {
+            let whole = framing.size(of: .wholeFrame, width: Double(w), height: Double(h)), window = framing.window
+            let pixels = wholePixels(inside: studioRect(
+                x: whole.width * window.x, y: whole.height * window.y,
+                width: whole.width * window.width, height: whole.height * window.height
+            ))
+            width = turned ? pixels.size.height : pixels.size.width
+            height = turned ? pixels.size.width : pixels.size.height
+        } else if !edits.preserveSprockets, edits.geometryOrder != .wholeScan, let aperture {
             let pixels = wholePixels(inside: studioRect(
                 x: w * aperture.x, y: h * aperture.y, width: w * aperture.width, height: h * aperture.height
             ))
             width = turned ? pixels.size.height : pixels.size.width
             height = turned ? pixels.size.width : pixels.size.height
         }
-        if edits.hasGeometryCorrection {
+        if framing.canvas == nil, edits.hasGeometryCorrection {
             let scale = edits.geometryCorrection(aspect: width / height).cropScale
             width = max(1, (width * scale).rounded(.down))
             height = max(1, (height * scale).rounded(.down))
         }
         let frame = studioRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(height))
-        if !(edits.preserveSprockets && aperture != nil),
+        if cropped, !(edits.preserveSprockets && aperture != nil),
            let crop = edits.effectiveCrop(frameAspect: width / height) {
             return pictureRect(crop, in: frame)?.size ?? frame.size
         }

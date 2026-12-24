@@ -101,15 +101,21 @@ extension Renderer {
     ) throws -> NeutralWhiteBalance {
         guard request.isConverted else { throw RenderError.requiresConversion }
         let scan = try Scan(request)
-        let p = point.clamped()
         let analysis = try analyze(request, scan: scan, refresh: false)
-        let aperture = analysis.effectiveAperture.clamped()
+        let framing = scan.framing(request.adjustments, analysis)
+        let p = framing.canvas?.point(forScanPoint: point.clamped()) ?? point.clamped()
+        let aperture = framing.aperture.clamped()
         guard p.x >= aperture.x, p.x <= aperture.maxX, p.y >= aperture.y, p.y <= aperture.maxY
         else { throw RenderError.outsideAperture }
+        let upright = UprightScan(
+            try Repairs(scan, request, spots: request.adjustments.resolvedHealSpots), framing.canvas)
         let rect = RenderRect(x: aperture.x, y: aperture.y, width: aperture.width, height: aperture.height)
-            .scaled(Double(scan.width), Double(scan.height))
+            .scaled(upright.extent.width, upright.extent.height)
         let radius = min(0.08, max(0.002, sampleRadius.isFinite ? sampleRadius : 0.012))
-        let patch = scan.sampleRect(at: p, radius: radius).intersection(rect)
+        let reach = Double(min(upright.width, upright.height)) * radius
+        let patch = RenderRect(x: p.x * upright.extent.width - reach, y: p.y * upright.extent.height - reach,
+                               width: 2 * reach, height: 2 * reach)
+            .intersection(upright.extent).intersection(rect)
         // CIAreaAverage includes the whole pixels strictly within the
         // sampling rectangle. A subpixel sliver contributes no colour.
         let left = Int(ceil(patch.x))
@@ -117,13 +123,12 @@ extension Renderer {
         let bottom = Int(ceil(patch.y))
         let top = Int(floor(patch.maxY))
         guard right > left, top > bottom else { throw RenderError.invalidSample }
-        let repaired = try Repairs(scan, request, spots: request.adjustments.resolvedHealSpots)
         let develop = Developer(analysis, request.adjustments, scan.field?.revision, request.rollReference)
         var sum = SIMD3<Double>.zero
         for y in bottom..<top {
             try Task.checkCancellation()
             for x in left..<right {
-                sum += SIMD3<Double>(develop.apply(repaired.read(x, y)))
+                sum += SIMD3<Double>(develop.apply(upright.read(x, y)))
             }
         }
         let average = truncateHalf(RGB(sum / Double((right - left) * (top - bottom))))
@@ -132,7 +137,7 @@ extension Renderer {
             red: Double(bytes.x) / 255, green: Double(bytes.y) / 255, blue: Double(bytes.z) / 255)
         guard
             let result = NeutralWhiteBalanceSampler.correction(
-                at: p, sampledColor: sampled,
+                at: point.clamped(), sampledColor: sampled,
                 sampleRadius: radius, sourceFlatFieldRevision: scan.field?.revision)
         else { throw RenderError.invalidSample }
         return result

@@ -19,18 +19,18 @@ package extension LibraryStore {
             asset.isConverted,
             asset.adjustments.resolvedLocalAdjustments.count < RadialLocalAdjustment.maximumCount
         else { return }
-        let aperture = effectiveFilmAperture ?? NormalizedRect(x: 0, y: 0, width: 1, height: 1)
+        let framing = selectedFraming ?? asset.framing(aspect: scanAspect(of: asset))
+        let aperture = framing.aperture, center = framing.scanCenter
+        let radii = NormalizedPoint(x: min(0.24, aperture.width * 0.32), y: min(0.32, aperture.height * 0.42))
+        let onScan = framing.canvas?.scanRadii(forRadii: radii, at: center) ?? radii
         let current = asset.adjustments.resolvedLocalAdjustments
         let adjustment = RadialLocalAdjustment(
             id: id,
             name: "局部 \(current.count + 1)",
             mask: RadialMask(
-                center: NormalizedPoint(
-                    x: aperture.x + aperture.width / 2,
-                    y: aperture.y + aperture.height / 2
-                ),
-                radiusX: min(0.24, aperture.width * 0.32),
-                radiusY: min(0.32, aperture.height * 0.42),
+                center: center,
+                radiusX: onScan.x,
+                radiusY: onScan.y,
                 feather: 0.55
             )
         )
@@ -172,15 +172,14 @@ package extension LibraryStore {
         guard
             filmAnalysis != nil,
             selectedAsset?.isConverted == true,
-            selectedAsset?.adjustments.preserveSprockets == true,
             selectedSection != .trash
         else { return }
         isShowingOriginal = false
         finishSpatialEditing(silent: true)
         showFilmAnalysisOverlay = true
         isEditingFilmAperture = true
-        // Edges are edited on the level, uncropped frame so all four handles
-        // stay reachable whatever the straighten angle (see the didSet).
+        // Edges are edited on the whole upright scan, so all four handles
+        // stay reachable (see the didSet).
         statusNotice = StudioMessage("studio.aperture", "拖动画幅边界，或使用右侧四边滑杆")
     }
 
@@ -190,10 +189,11 @@ package extension LibraryStore {
         statusNotice = filmAnalysis?.isManuallyAdjusted == true ? StudioMessage("studio.savedAperture", "手动画幅已保存") : StudioMessage("studio.autoAperture", "保持自动画幅")
     }
 
+    /// `aperture` lies on the upright scan.
     func setManualAperture(_ aperture: NormalizedRect) {
         guard previewShowsSelectedPhoto else { return }
         guard
-            var analysis = filmAnalysis,
+            filmAnalysis != nil,
             let asset = selectedAsset,
             asset.isConverted,
             selectedSection != .trash
@@ -201,12 +201,18 @@ package extension LibraryStore {
 
         // A click on an edge handle without dragging must not turn an
         // automatic aperture into a "manual" one or add an undo step.
+        let aspect = scanAspect(of: asset)
+        var upright = asset
+        upright.filmAnalysis = filmAnalysis
+        upright.adoptScanFirst(aspect: aspect)
+        guard var analysis = upright.filmAnalysis else { return }
+        let level = upright.adjustments.scanLevel(aspect: aspect)
         var proposed = analysis
-        proposed.setManualAperture(aperture)
-        guard !proposed.effectiveAperture.isApproximatelyEqual(to: analysis.effectiveAperture) else { return }
+        proposed.setManualAperture(aperture, on: level)
+        guard !proposed.frame(on: level).isApproximatelyEqual(to: analysis.frame(on: level)) else { return }
         invalidateWhiteBalanceSampling()
         guard registerUndo("手动画幅", coalescing: "aperture|\(asset.id)") else { return }
-        analysis.setManualAperture(aperture)
+        analysis.setManualAperture(aperture, on: level)
         if asset.adjustments.resolvedNegativeConversionMethod == .densityV1 {
             analysis.densityStatistics = nil
         }
@@ -214,8 +220,11 @@ package extension LibraryStore {
         isShowingOriginal = false
         showFilmAnalysisOverlay = true
         isEditingFilmAperture = true
-        let saved = apertureAnalysisToSave(analysis, for: asset)
+        var stored = asset
+        stored.adoptScanFirst(aspect: aspect)
+        let saved = apertureAnalysisToSave(analysis, for: stored)
         mutateAsset(asset.id) { storedAsset in
+            storedAsset.adoptScanFirst(aspect: aspect)
             storedAsset.filmAnalysis = saved
             storedAsset.isEdited = true
         }
@@ -223,31 +232,61 @@ package extension LibraryStore {
         schedulePreviewRender()
     }
 
-    /// The frame the way the photo is turned on screen, top-left origin.
-    private func shownAperture(_ analysis: FilmAnalysis, on asset: FilmAsset) -> NormalizedRect {
-        analysis.effectiveAperture.verticallyFlipped().oriented(
+    /// The film frame on the whole upright scan, which is what the frame tool
+    /// shows. A photo of the old order counts as if it had been taken over.
+    private var uprightFrame: (asset: FilmAsset, framing: ScanFraming)? {
+        guard var asset = selectedAsset, let filmAnalysis else { return nil }
+        asset.filmAnalysis = filmAnalysis
+        let aspect = scanAspect(of: asset)
+        asset.adoptScanFirst(aspect: aspect)
+        asset.adjustments.geometryOrder = .wholeScan
+        return (asset, asset.framing(aspect: aspect))
+    }
+
+    /// A rectangle of the upright scan the way the photo is turned on screen,
+    /// top-left origin.
+    private func shown(_ rect: NormalizedRect, on asset: FilmAsset) -> NormalizedRect {
+        rect.verticallyFlipped().oriented(
             quarterTurns: asset.adjustments.rotationQuarterTurns ?? 0,
             horizontallyFlipped: asset.adjustments.isHorizontallyFlipped == true
         )
     }
 
-    private func setManualAperture(shown rect: NormalizedRect) {
-        guard let adjustments = selectedAsset?.adjustments else { return }
-        setManualAperture(rect.unoriented(
-            quarterTurns: adjustments.rotationQuarterTurns ?? 0,
-            horizontallyFlipped: adjustments.isHorizontallyFlipped == true
-        ).verticallyFlipped())
+    /// Moves the frame to `rect` as shown on screen. Sides that would leave a
+    /// tilted scan stop at its edge; the others stay as in `start`.
+    private func setManualAperture(shown rect: NormalizedRect, from start: NormalizedRect? = nil) {
+        guard let (asset, framing) = uprightFrame else { return }
+        func onScan(_ rect: NormalizedRect) -> NormalizedRect {
+            rect.unoriented(
+                quarterTurns: asset.adjustments.rotationQuarterTurns ?? 0,
+                horizontallyFlipped: asset.adjustments.isHorizontallyFlipped == true
+            ).verticallyFlipped()
+        }
+        let target = onScan(rect)
+        setManualAperture(framing.canvas?.dragged(start.map(onScan) ?? framing.aperture, to: target) ?? target)
     }
 
     /// Named after the sides one sees, also on a turned or mirrored photo.
     var shownApertureInsets: FilmApertureInsets? {
-        guard let analysis = filmAnalysis, let asset = selectedAsset else { return nil }
-        return FilmApertureInsets(aperture: shownAperture(analysis, on: asset).verticallyFlipped())
+        guard let (asset, framing) = uprightFrame else { return nil }
+        return FilmApertureInsets(aperture: shown(framing.aperture, on: asset).verticallyFlipped())
     }
 
     func setManualApertureInset(_ edge: FilmApertureEdge, to value: Double) {
         guard let insets = shownApertureInsets else { return }
         setManualAperture(shown: insets.setting(edge, to: value).aperture().verticallyFlipped())
+    }
+
+    /// The scan's corners on screen while the frame tool shows a tilted one,
+    /// top-left origin. Nothing outside belongs to the photo.
+    var scanOutline: [NormalizedPoint]? {
+        guard renderedPreviewGeometry.order == .wholeScan, let canvas = renderedFraming?.canvas,
+              let asset = selectedAsset else { return nil }
+        return canvas.outline.map {
+            $0.verticallyFlipped().oriented(
+                quarterTurns: asset.adjustments.rotationQuarterTurns ?? 0,
+                horizontallyFlipped: asset.adjustments.isHorizontallyFlipped == true)
+        }
     }
 
     func setManualApertureLeft(_ value: Double) {
@@ -275,6 +314,13 @@ package extension LibraryStore {
 
         invalidateWhiteBalanceSampling()
         guard registerUndo("恢复自动画幅") else { return }
+        let aspect = scanAspect(of: asset)
+        if isEditingFilmAperture || asset.adjustments.geometryOrder != nil {
+            var upright = asset
+            upright.filmAnalysis = analysis
+            upright.adoptScanFirst(aspect: aspect)
+            analysis = upright.filmAnalysis ?? analysis
+        }
         analysis.setManualAperture(nil)
         if asset.adjustments.resolvedNegativeConversionMethod == .densityV1 {
             analysis.densityStatistics = nil
@@ -372,17 +418,24 @@ package extension LibraryStore {
         }
     }
 
+    /// The film frame on the photo as it is shown, top-left origin.
     var analysisGuideRect: NormalizedRect? {
         guard
             showFilmAnalysisOverlay,
             // Drawn on, and dragged against, this photo's own picture.
             previewShowsSelectedPhoto,
-            selectedAsset?.adjustments.preserveSprockets == true,
-            let analysis = filmAnalysis,
-            let asset = selectedAsset
+            spatialEditingMode != .crop,
+            let asset = selectedAsset, asset.isConverted
         else { return nil }
-
-        return shownAperture(analysis, on: asset)
+        if renderedPreviewGeometry.order == .wholeScan {
+            return uprightFrame.map { shown($0.framing.aperture, on: $0.asset) }
+        }
+        // Without the film edge the frame is the edge of the photo.
+        guard !isEditingFilmAperture, asset.adjustments.preserveSprockets, let framing = selectedFraming else { return nil }
+        let a = framing.aperture, w = framing.window
+        guard w.width > 0, w.height > 0 else { return nil }
+        return shown(NormalizedRect(x: (a.x - w.x) / w.width, y: (a.y - w.y) / w.height,
+                                    width: a.width / w.width, height: a.height / w.height), on: asset)
     }
 
     func dragLocalMask(
@@ -461,6 +514,6 @@ package extension LibraryStore {
             case .bottom: insets.setting(.bottom, to: insets.bottom - dy)
             }
         }
-        setManualAperture(shown: insets.aperture().verticallyFlipped())
+        setManualAperture(shown: insets.aperture().verticallyFlipped(), from: start)
     }
 }

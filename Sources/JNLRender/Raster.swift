@@ -107,6 +107,6 @@ struct Lanczos: Sendable {
 
 func samplingFactor(_ ratio: Double) -> Int {
     var step = 1
-    while Double(step) * 2.5 <= ratio { step *= 2 }
+    while Double(step) * 2.2973967 <= ratio { step *= 2 }  // 2^1.2
     return step
 }

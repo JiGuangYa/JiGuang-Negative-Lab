@@ -202,6 +202,10 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
     /// Optional user correction. Missing in v0.4/v0.5 libraries and therefore
     /// decodes as nil without a migration.
     public var manualAperture: NormalizedRect?
+    /// The turn of the scan each of the two was found or drawn on. Missing
+    /// for a level scan and in libraries before 0.29.
+    public var apertureLevel: ScanLevel?
+    public var manualApertureLevel: ScanLevel?
     /// Optional full-precision linear statistics used by the v0.15 density
     /// engine. Legacy analyses decode with nil and keep their old renderer.
     public var densityStatistics: DensityStatistics?
@@ -222,7 +226,9 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
         analyzedAt: Date = .now,
         manualAperture: NormalizedRect? = nil,
         densityStatistics: DensityStatistics? = nil,
-        sourceFlatFieldRevision: UUID? = nil
+        sourceFlatFieldRevision: UUID? = nil,
+        apertureLevel: ScanLevel? = nil,
+        manualApertureLevel: ScanLevel? = nil
     ) {
         self.version = version
         self.aperture = aperture
@@ -237,6 +243,8 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
         self.manualAperture = manualAperture
         self.densityStatistics = densityStatistics
         self.sourceFlatFieldRevision = sourceFlatFieldRevision
+        self.apertureLevel = apertureLevel
+        self.manualApertureLevel = manualApertureLevel
     }
 
     public var effectiveAperture: NormalizedRect {
@@ -253,10 +261,12 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
         manualAperture != nil || confidence >= FilmFrameAnalyzer.minimumApertureConfidence
     }
 
-    public mutating func setManualAperture(_ aperture: NormalizedRect?) {
+    /// `level` is the turn of the scan the frame was drawn on.
+    public mutating func setManualAperture(_ aperture: NormalizedRect?, on level: ScanLevel? = nil) {
         manualAperture = aperture.map {
             FilmApertureInsets(aperture: $0).aperture()
         }
+        manualApertureLevel = aperture == nil ? nil : level
     }
 
     public static let fallback = FilmAnalysis(

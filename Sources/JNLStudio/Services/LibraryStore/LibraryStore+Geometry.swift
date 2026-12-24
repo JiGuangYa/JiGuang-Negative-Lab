@@ -43,7 +43,7 @@ package extension LibraryStore {
     func setStraighten(_ degrees: Double) {
         let value = StraightenGeometry.clampedDegrees(degrees)
         let rounded = (value * 10).rounded() / 10
-        updateAdjustment(\.straightenDegrees, rounded == 0 ? nil : rounded, actionName: "拉直")
+        turnSelected("拉直", \.straightenDegrees, rounded == 0 ? nil : rounded)
     }
 
     /// Lets the user draw along a horizon or vertical edge on the preview.
@@ -102,7 +102,7 @@ package extension LibraryStore {
     }
 
     /// What the preview renders for the current mode: the original, the
-    /// level frame while editing aperture edges, or the whole aperture-only
+    /// whole upright scan while editing the film frame, or the uncropped
     /// picture while editing the crop.
     func previewRenderVariant(of asset: FilmAsset) -> (asset: FilmAsset, isCropFrame: Bool) {
         if isShowingOriginal {
@@ -115,13 +115,14 @@ package extension LibraryStore {
             return (original, false)
         }
         if isEditingFilmAperture {
-            // Aperture edges are edited on the unwarped, level, unmasked frame.
-            var level = asset
-            level.adjustments.straightenDegrees = nil
-            level.adjustments.keystoneVertical = nil
-            level.adjustments.keystoneHorizontal = nil
-            level.adjustments.crop = nil
-            return (level, false)
+            // The frame is drawn on the scan as it is turned, all of it
+            // developed, to see what lies outside.
+            var whole = asset
+            whole.adoptScanFirst(aspect: scanAspect(of: asset))
+            whole.adjustments.geometryOrder = .wholeScan
+            whole.adjustments.preserveSprockets = false
+            whole.adjustments.crop = nil
+            return (whole, false)
         }
         if spatialEditingMode == .crop {
             var frame = asset
@@ -138,26 +139,112 @@ package extension LibraryStore {
 package extension LibraryStore {
     func setKeystoneVertical(_ value: Double) {
         let rounded = (GeometryCorrection.clampedKeystone(value) * 100).rounded() / 100
-        updateAdjustment(\.keystoneVertical, rounded == 0 ? nil : rounded, actionName: "垂直梯形校正")
+        turnSelected("垂直梯形校正", \.keystoneVertical, rounded == 0 ? nil : rounded)
     }
 
     func setKeystoneHorizontal(_ value: Double) {
         let rounded = (GeometryCorrection.clampedKeystone(value) * 100).rounded() / 100
-        updateAdjustment(\.keystoneHorizontal, rounded == 0 ? nil : rounded, actionName: "水平梯形校正")
+        turnSelected("水平梯形校正", \.keystoneHorizontal, rounded == 0 ? nil : rounded)
     }
 
     /// Clears straightening and keystone together.
     func resetGeometryCorrection() {
         guard let asset = selectedAsset, asset.adjustments.hasGeometryCorrection else { return }
         guard registerUndo("清除几何校正") else { return }
-        isShowingOriginal = false
-        mutateSelectedAsset { asset in
-            asset.adjustments.straightenDegrees = nil
-            asset.adjustments.keystoneVertical = nil
-            asset.adjustments.keystoneHorizontal = nil
-            asset.isEdited = true
+        turn(asset) {
+            $0.straightenDegrees = nil
+            $0.keystoneVertical = nil
+            $0.keystoneHorizontal = nil
         }
-        schedulePreviewRender()
         statusNotice = StudioMessage("studio.geometry", "已清除拉直与梯形校正")
+    }
+}
+
+// MARK: - Turning the whole scan
+
+/// A photo as it was when the hand began to turn it. Turned back within the
+/// same movement, it gets back what its frame and crop had lost.
+package struct TurnStart {
+    let asset: FilmAsset
+    /// The crop the last step led to.
+    let crop: FrameCrop?
+}
+
+private extension LibraryStore {
+    func turnSelected(_ actionName: String, _ keyPath: WritableKeyPath<FilmAdjustments, Double?>, _ value: Double?) {
+        guard let asset = selectedAsset, asset.adjustments[keyPath: keyPath] != value,
+              registerUndo(actionName, coalescing: "\(keyPath)|\(asset.id)") else { return }
+        turn(asset) { $0[keyPath: keyPath] = value }
+        syncActiveDevelopmentPreset()
+    }
+
+    /// Turns the scan of the selected photo and takes the crop along.
+    func turn(_ asset: FilmAsset, _ change: (inout FilmAdjustments) -> Void) {
+        isShowingOriginal = false
+        let aspect = scanAspect(of: asset)
+        var start = asset
+        start.adoptScanFirst(aspect: aspect)
+        if let earlier = turnStart, earlier.asset.id == asset.id, earlier.crop == asset.adjustments.crop,
+           earlier.asset.filmAnalysis == start.filmAnalysis,
+           FrameOrientation(earlier.asset.adjustments) == FrameOrientation(asset.adjustments) {
+            start = earlier.asset
+        }
+        mutateAsset(asset.id) {
+            $0.turnScan(aspect: aspect, from: start, change)
+            $0.isEdited = true
+        }
+        turnStart = TurnStart(asset: start, crop: self.asset(withID: asset.id)?.adjustments.crop)
+        adoptScanFirstOnScreen(asset)
+        schedulePreviewRender()
+        measureWhenSettled(asset.id)
+    }
+}
+
+package extension LibraryStore {
+    /// The analysis on screen follows a photo that has taken over the new
+    /// order of geometry.
+    func adoptScanFirstOnScreen(_ before: FilmAsset) {
+        guard before.id == selectedAssetID, filmAnalysis != nil else { return }
+        var shown = before
+        shown.filmAnalysis = filmAnalysis
+        shown.adoptScanFirst(aspect: scanAspect(of: before))
+        filmAnalysis = shown.filmAnalysis
+    }
+
+    /// On a tilted scan the film frame can only be guessed, and the densities
+    /// are those of the border as well. Once the hand rests both are measured
+    /// again on the upright scan. A frame drawn by hand stays.
+    func measureWhenSettled(_ id: UUID) {
+        frameSearchTask?.cancel()
+        frameSearchTask = Task { [weak self] in
+            guard let delay = self?.frameSearchDelay else { return }
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self, !isBatchRunning, let asset = asset(withID: id),
+                  asset.isConverted, asset.filmAnalysis != nil else { return }
+            mutateAsset(id) { $0.measureAgain() }
+            if id == selectedAssetID {
+                await renderSelectedPreview()
+            } else {
+                await loadThumbnail(for: asset)
+            }
+        }
+    }
+
+    /// Takes over a new measurement of a photo with a crop, which stays where
+    /// it was on the photo. Returns the photo if that moved the crop.
+    func keepCrop(of asset: FilmAsset, on analysis: FilmAnalysis, aspect: Double) -> FilmAsset? {
+        guard asset.adjustments.crop != nil, asset.adjustments.geometryOrder == .scanFirst,
+              let old = asset.filmAnalysis, old != analysis, let current = self.asset(withID: asset.id),
+              current.filmAnalysis == old, current.url == asset.url, current.sourceCrop == asset.sourceCrop,
+              current.isConverted == asset.isConverted, current.adjustments == asset.adjustments else { return nil }
+        var framed = asset
+        framed.reframe(analysis, aspect: aspect)
+        guard framed.adjustments.crop != asset.adjustments.crop else { return nil }
+        mutateAsset(asset.id) {
+            $0.filmAnalysis = framed.filmAnalysis
+            $0.adjustments.crop = framed.adjustments.crop
+        }
+        saveLibrary()
+        return framed
     }
 }

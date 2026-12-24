@@ -175,8 +175,10 @@ package extension LibraryStore {
         for frame in frames {
             guard let reading = session.reading(frame) else { continue }
             let degrees = (reading.degrees * 10).rounded() / 10
+            let aspect = levelAspects[frame.id] ?? 1.5
             mutateAsset(frame.id) { asset in
-                asset.adjustments.straightenDegrees = degrees == 0 ? nil : degrees
+                asset.turnScan(aspect: aspect) { $0.straightenDegrees = degrees == 0 ? nil : degrees }
+                asset.measureAgain()
                 asset.isEdited = true
             }
         }
@@ -231,7 +233,7 @@ package extension LibraryStore {
     /// The edges a frame was judged by, on its thumbnail (top-left origin).
     func levelLines(_ frame: LevelSession.Frame) -> [LevelLine] {
         guard let reading = level?.reading(frame), let asset = asset(withID: frame.id) else { return [] }
-        let mapper = levelMapper(asset, aspect: levelAspects[asset.id] ?? 1.5)
+        let mapper = asset.displayMapper(aspect: levelAspects[asset.id] ?? 1.5)
         return reading.lines.map { LevelLine(start: mapper.screenPoint($0.start), end: mapper.screenPoint($0.end)) }
     }
 
@@ -249,32 +251,16 @@ package extension LibraryStore {
         guard !Task.isCancelled else { return nothing }
         var asset = asset
         asset.filmAnalysis = analysis
-        levelAspects[asset.id] = Double(scan.width) / Double(scan.height)
+        let aspect = Double(scan.width) / Double(scan.height)
+        levelAspects[asset.id] = aspect
+        let aperture = ScanFraming(asset.adjustments, analysis: analysis, aspect: aspect).scanArea(inside: false).clamped()
         var upright = asset
         upright.adjustments.straightenDegrees = nil
         upright.adjustments.crop = nil
-        let mapper = levelMapper(upright, aspect: Double(scan.width) / Double(scan.height))
-        let aperture = analysis?.effectiveAperture.clamped() ?? NormalizedRect(x: 0, y: 0, width: 1, height: 1)
+        let mapper = upright.displayMapper(aspect: aspect)
         return await Task.detached(priority: .userInitiated) {
             LevelFinder.readings(of: scan, aperture: aperture, mapper: mapper)
         }.value
-    }
-
-    /// How a photo is displayed. `aspect` is the width of its scan by the height.
-    private func levelMapper(_ asset: FilmAsset, aspect: Double) -> PreviewCoordinateMapper {
-        let a = asset.adjustments
-        let full = NormalizedRect(x: 0, y: 0, width: 1, height: 1)
-        let viewport = a.preserveSprockets ? full : asset.filmAnalysis?.effectiveAperture.clamped() ?? full
-        let turns = a.rotationQuarterTurns ?? 0
-        let upright = aspect * viewport.width / viewport.height
-        let displayAspect = turns % 2 == 0 ? upright : 1 / upright
-        return PreviewCoordinateMapper(
-            sourceViewport: viewport, quarterTurns: turns, horizontallyFlipped: a.isHorizontallyFlipped == true,
-            straightenDegrees: a.resolvedStraightenDegrees, displayAspect: displayAspect,
-            keystoneVertical: a.resolvedKeystoneVertical, keystoneHorizontal: a.resolvedKeystoneHorizontal,
-            // With the film edge a crop is a mask, not a cut.
-            crop: a.preserveSprockets && asset.isConverted ? nil : a.effectiveCrop(frameAspect: displayAspect)
-        )
     }
 }
 

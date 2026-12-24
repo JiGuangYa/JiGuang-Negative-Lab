@@ -454,16 +454,12 @@ actor ImagePipeline: StudioSourceReader {
             maxDimension: maxDimension
         )
         try Task.checkCancellation()
-        var analysis = try analyzeNegative(
+        return try analyzeNegative(
             { try measurementSource(for: source) },
-            densityApertureOverride: asset.filmAnalysis?.manualAperture,
+            for: asset,
             sourceFlatFieldRevision: source.flatFieldRevision,
             scanSession: metadata(for: asset.url).densityScanSession
         )
-        if let manualAperture = asset.filmAnalysis?.manualAperture {
-            analysis.setManualAperture(manualAperture)
-        }
-        return analysis
     }
 
     /// Samples the converted positive before global/local corrections. The
@@ -494,16 +490,19 @@ actor ImagePipeline: StudioSourceReader {
             rollDensityReference: rollDensityReference
         )
 
-        let samplePoint = point.clamped()
-        let aperture = analysis.effectiveAperture.clamped()
+        let framing = source.image.framing(of: asset, analysis)
+        let scanPoint = point.clamped()
+        let samplePoint = framing.canvas?.point(forScanPoint: scanPoint) ?? scanPoint
+        let aperture = framing.aperture.clamped()
         guard samplePoint.x >= aperture.x, samplePoint.x <= aperture.maxX,
               samplePoint.y >= aperture.y, samplePoint.y <= aperture.maxY else {
             throw ImagePipelineError.whiteBalanceSampleOutsideAperture
         }
 
         let developed = developNegative(
-            try healed(source.image, spots: asset.adjustments.resolvedHealSpots, input: source.healInput),
-            analysis: analysis,
+            levelled(try healed(source.image, spots: asset.adjustments.resolvedHealSpots, input: source.healInput),
+                     framing.canvas),
+            analysis: analysis.onCanvas(aperture),
             aperture: aperture,
             adjustments: asset.adjustments,
             sourceFlatFieldRevision: source.flatFieldRevision,
@@ -555,7 +554,7 @@ actor ImagePipeline: StudioSourceReader {
             blue: Double(pixel[2]) / 255
         )
         guard let correction = NeutralWhiteBalanceSampler.correction(
-            at: samplePoint,
+            at: scanPoint,
             sampledColor: sampledColor,
             sampleRadius: radius,
             sourceFlatFieldRevision: source.flatFieldRevision
@@ -1529,7 +1528,6 @@ actor ImagePipeline: StudioSourceReader {
                 repairs = (key, patches)
             }
         )
-        var image = healedSource
         var analysis: FilmAnalysis?
 
         if asset.isConverted {
@@ -1541,10 +1539,17 @@ actor ImagePipeline: StudioSourceReader {
                 rollDensityReference: rollDensityReference
             )
             analysis = resolvedAnalysis
+        }
+        // Everything from here on works on the upright scan, so the frame,
+        // the masks and the crop are upright as well.
+        let framing = source.framing(of: asset, analysis)
+        let uprightSource = levelled(healedSource, framing.canvas)
+        var image = uprightSource
+        if let resolved = analysis {
             image = developNegative(
                 image,
-                analysis: resolvedAnalysis,
-                aperture: resolvedAnalysis.effectiveAperture,
+                analysis: resolved.onCanvas(framing.aperture),
+                aperture: framing.aperture,
                 adjustments: asset.adjustments,
                 sourceFlatFieldRevision: sourceFlatFieldRevision,
                 rollDensityReference: rollDensityReference,
@@ -1552,8 +1557,8 @@ actor ImagePipeline: StudioSourceReader {
             )
         }
 
-        let adjustments = asset.adjustments
-        let aperture = analysis?.effectiveAperture ?? NormalizedRect(x: 0, y: 0, width: 1, height: 1)
+        let adjustments = framing.canvas == nil ? asset.adjustments : asset.adjustments.afterLevelling
+        let aperture = framing.edited
         if asset.isConverted,
            let correction = adjustments.neutralWhiteBalance,
            correction.sourceFlatFieldRevision == sourceFlatFieldRevision {
@@ -1607,7 +1612,7 @@ actor ImagePipeline: StudioSourceReader {
 
         image = applyLocalAdjustments(
             to: image,
-            adjustments: asset.isConverted ? adjustments.resolvedLocalAdjustments : [],
+            adjustments: asset.isConverted ? adjustments.localAdjustments(on: framing.canvas) : [],
             skinProtection: asset.isConverted ? adjustments.resolvedSkinProtection : 0,
             aperture: aperture,
             limitToAperture: analysis != nil,
@@ -1674,7 +1679,7 @@ actor ImagePipeline: StudioSourceReader {
            adjustments.resolvedNegativeConversionMethod == .densityV1 {
             image = compositeFilmEdge(
                 developed: image,
-                source: healedSource,
+                source: uprightSource,
                 aperture: aperture,
                 borderTone: NegativeBorderTone(rawValue: adjustments.borderTone.rawValue) ?? .warmWhite,
                 status: status
@@ -1696,13 +1701,14 @@ actor ImagePipeline: StudioSourceReader {
             )
         }
 
-        if !adjustments.preserveSprockets {
+        if !adjustments.preserveSprockets || framing.canvas != nil {
             let extent = image.extent
+            let window = framing.window
             let crop = CGRect(
-                x: extent.minX + extent.width * aperture.x,
-                y: extent.minY + extent.height * aperture.y,
-                width: extent.width * aperture.width,
-                height: extent.height * aperture.height
+                x: extent.minX + extent.width * window.x,
+                y: extent.minY + extent.height * window.y,
+                width: extent.width * window.width,
+                height: extent.height * window.height
             )
             // Core Image renders a crop edge that falls between pixels as a
             // partly transparent column: transparent in a TIFF, a dark line
@@ -1794,19 +1800,15 @@ actor ImagePipeline: StudioSourceReader {
            !needsRollMaximumDensity {
             return stored
         }
-        var refreshed = try analyzeNegative(
+        var measured = asset
+        measured.filmAnalysis = stored
+        return try analyzeNegative(
             source,
-            densityApertureOverride: stored?.manualAperture,
+            for: measured,
             sourceFlatFieldRevision: sourceFlatFieldRevision,
             rollDensityReference: rollDensityReference,
             scanSession: metadata(for: asset.url).densityScanSession
         )
-        // A density upgrade or explicit reanalysis must not discard a
-        // user's carefully corrected picture aperture.
-        if let manualAperture = stored?.manualAperture {
-            refreshed.setManualAperture(manualAperture)
-        }
-        return refreshed
     }
 
     private func croppedOutput(_ image: CIImage, to crop: NormalizedRect) -> CIImage {
@@ -1975,6 +1977,25 @@ actor ImagePipeline: StudioSourceReader {
             ?? status.fallback("除尘背景", to: image.insertingIntermediate())
     }
 
+    /// The whole scan turned upright, on the smallest canvas that holds it.
+    /// Beyond its corners the edge pixels go on.
+    private func levelled(_ image: CIImage, _ canvas: ScanCanvas?) -> CIImage {
+        guard let canvas else { return image }
+        let level = canvas.level, extent = image.extent
+        guard extent.width > 1, extent.height > 1 else { return image }
+        let correction = GeometryCorrection(
+            aspect: level.aspect, straightenDegrees: level.degrees,
+            keystoneVertical: level.vertical, keystoneHorizontal: level.horizontal
+        )
+        let unit = extent.height
+        return turned(image.clampedToExtent(), correction, around: extent)
+            .transformed(by: CGAffineTransform(
+                translationX: -extent.minX - canvas.originX * unit, y: -extent.minY - canvas.originY * unit
+            ))
+            .cropped(to: CGRect(x: 0, y: 0, width: (extent.width * canvas.scaleX).rounded(),
+                                height: (unit * canvas.scaleY).rounded()))
+    }
+
     /// Keystone, then straightening, on the finished oriented frame, cropped
     /// to the largest centered same-aspect rectangle with no empty areas.
     /// Uses `GeometryCorrection` so overlays and taps stay exactly aligned.
@@ -1985,8 +2006,24 @@ actor ImagePipeline: StudioSourceReader {
         let correction = adjustments.geometryCorrection(aspect: extent.width / extent.height)
         // Clamp first so resampling at the crop edge never sees the
         // transparent pixels outside the warped and rotated frame.
-        var output = image.clampedToExtent()
+        let output = turned(image.clampedToExtent(), correction, around: extent)
+        let center = CGPoint(x: extent.midX, y: extent.midY)
+        let width = max(1, (extent.width * correction.cropScale).rounded(.down))
+        let height = max(1, (extent.height * correction.cropScale).rounded(.down))
+        let crop = CGRect(
+            x: center.x - width / 2,
+            y: center.y - height / 2,
+            width: width,
+            height: height
+        )
+        return output
+            .cropped(to: crop)
+            .transformed(by: CGAffineTransform(translationX: -crop.minX, y: -crop.minY))
+    }
 
+    /// Keystone, then the turn, of an endless image around `extent`.
+    private func turned(_ image: CIImage, _ correction: GeometryCorrection, around extent: CGRect) -> CIImage {
+        var output = image
         if correction.hasKeystone {
             // Aspect space is measured in units of the frame height, y down;
             // Core Image is y up.
@@ -2021,18 +2058,7 @@ actor ImagePipeline: StudioSourceReader {
                 .translatedBy(x: -center.x, y: -center.y)
             output = output.transformed(by: rotation)
         }
-
-        let width = max(1, (extent.width * correction.cropScale).rounded(.down))
-        let height = max(1, (extent.height * correction.cropScale).rounded(.down))
-        let crop = CGRect(
-            x: center.x - width / 2,
-            y: center.y - height / 2,
-            width: width,
-            height: height
-        )
         return output
-            .cropped(to: crop)
-            .transformed(by: CGAffineTransform(translationX: -crop.minX, y: -crop.minY))
     }
 
     /// White point, black point and highlight lift as one curve on
@@ -2384,9 +2410,12 @@ actor ImagePipeline: StudioSourceReader {
     }
 
     /// Each of the two rasters renders its own decode: see `measurementSource`.
+    /// Measures the scan as the photo is turned: on a tilted one, neither the
+    /// frame nor the densities inside it could be found. A frame the user has
+    /// drawn is kept.
     private func analyzeNegative(
         _ source: () throws -> CIImage,
-        densityApertureOverride: NormalizedRect? = nil,
+        for asset: FilmAsset,
         sourceFlatFieldRevision: UUID? = nil,
         rollDensityReference: RollDensityReference? = nil,
         scanSession: DensityScanSession? = nil
@@ -2398,7 +2427,12 @@ actor ImagePipeline: StudioSourceReader {
         func normalized(_ image: CIImage) -> CIImage {
             image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
         }
-        let image = try source()
+        let scan = try source()
+        let framing = scan.framing(of: asset, asset.filmAnalysis)
+        let canvas = framing.canvas
+        let manual = asset.filmAnalysis?.manualAperture
+        let densityApertureOverride = manual.map { _ in framing.aperture }
+        let image = levelled(scan, canvas)
         let extent = image.extent
         let scaled = normalized(image).transformed(
             by: CGAffineTransform(
@@ -2426,12 +2460,13 @@ actor ImagePipeline: StudioSourceReader {
             transferFunction: .linearSRGB,
             rowOrder: .topToBottom
         )
+        analysis.settle(on: canvas)
 
         // Density inversion receives a separate Float32 analysis raster. The
         // legacy analyzer above remains unchanged for aperture and old renders.
         let densityWidth = 256
         let densityHeight = 192
-        let densityScaled = normalized(try source()).transformed(
+        let densityScaled = normalized(levelled(try source(), canvas)).transformed(
             by: CGAffineTransform(
                 scaleX: CGFloat(densityWidth) / max(extent.width, 1),
                 y: CGFloat(densityHeight) / max(extent.height, 1)
@@ -2459,13 +2494,14 @@ actor ImagePipeline: StudioSourceReader {
             rgba: linearPixels,
             width: densityWidth,
             height: densityHeight,
-            aperture: densityApertureOverride ?? analysis.aperture,
+            aperture: densityApertureOverride ?? analysis.frame(on: canvas?.level),
             rowOrder: .topToBottom,
             searchesFilmBorder: densityApertureOverride != nil || analysis.hasDetectedAperture,
             externalFilmBase: externalBase
         )
         analysis.densityStatistics?.scanSession = session
         analysis.sourceFlatFieldRevision = sourceFlatFieldRevision
+        if let manual { analysis.setManualAperture(manual, on: asset.filmAnalysis?.manualApertureLevel) }
         return analysis
     }
 
@@ -2545,6 +2581,15 @@ actor ImagePipeline: StudioSourceReader {
         ) else { throw ImagePipelineError.renderFailed }
         try Task.checkCancellation()
         return result
+    }
+}
+
+private extension CIImage {
+    /// How a photo is cut from this scan.
+    func framing(of asset: FilmAsset, _ analysis: FilmAnalysis?) -> ScanFraming {
+        let width = Int(extent.width.rounded()), height = Int(extent.height.rounded())
+        return ScanFraming(asset.adjustments, analysis: analysis, aspect: height > 0 ? Double(width) / Double(height) : 1)
+            .onPixels(width: width, height: height)
     }
 }
 

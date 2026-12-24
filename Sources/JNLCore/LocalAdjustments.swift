@@ -79,6 +79,11 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
     /// The picture crop applied last (top-left, normalized to the corrected
     /// picture), or nil when the preview shows the whole picture.
     public var crop: NormalizedRect?
+    /// The turn of the whole scan, for photos whose frame is cut from the
+    /// upright scan. The viewport then lies on that, and the three angles
+    /// above are zero.
+    public let level: ScanLevel?
+    private let canvas: ScanCanvas?
     private var correction: GeometryCorrection
 
     public init(
@@ -89,8 +94,11 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
         displayAspect: Double = 1,
         keystoneVertical: Double = 0,
         keystoneHorizontal: Double = 0,
-        crop: NormalizedRect? = nil
+        crop: NormalizedRect? = nil,
+        level: ScanLevel? = nil
     ) {
+        self.level = level
+        canvas = level.map(ScanCanvas.init)
         let viewport = sourceViewport.clamped()
         self.sourceViewport = viewport.width > 0.000_001 && viewport.height > 0.000_001
             ? viewport
@@ -134,6 +142,7 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
     /// Width / height of the source image in pixels, derived from the
     /// displayed aspect, the viewport and the quarter turns.
     public var sourceAspect: Double {
+        if let level { return level.aspect }
         let oriented = quarterTurns % 2 == 0 ? displayAspect : 1 / displayAspect
         return oriented * sourceViewport.height / sourceViewport.width
     }
@@ -193,7 +202,7 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
     /// Source (bottom-left) → oriented (top-left, pre-correction) point.
     public func orientedPoint(forSourcePoint sourcePoint: NormalizedPoint) -> NormalizedPoint {
         let viewport = sourceViewport
-        let source = sourcePoint.clamped()
+        let source = canvas?.point(forScanPoint: sourcePoint.clamped()) ?? sourcePoint.clamped()
         let local = NormalizedPoint(
             x: (source.x - viewport.x) / viewport.width,
             y: (source.y - viewport.y) / viewport.height
@@ -215,10 +224,11 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
             )
             .verticallyFlipped()
         let viewport = sourceViewport
-        return NormalizedPoint(
+        let point = NormalizedPoint(
             x: viewport.x + local.x * viewport.width,
             y: viewport.y + local.y * viewport.height
-        ).clamped()
+        )
+        return (canvas?.scanPoint(for: point) ?? point).clamped()
     }
 
     /// Oriented (top-left, pre-correction) → displayed point. Points in the
@@ -253,10 +263,11 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
         let local = orientedPoint(forDisplayPoint: displayPoint)
             .unclampedUnoriented(quarterTurns: quarterTurns, horizontallyFlipped: horizontallyFlipped)
         let viewport = sourceViewport
-        return NormalizedPoint(
+        let point = NormalizedPoint(
             x: viewport.x + local.x * viewport.width,
             y: viewport.y + (1 - local.y) * viewport.height
         )
+        return canvas?.scanPoint(for: point) ?? point
     }
 
     /// Ellipse radii in top-left rendered-preview coordinates, measured along
@@ -268,8 +279,9 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
         at sourceCenter: NormalizedPoint? = nil
     ) -> NormalizedPoint {
         let scale = localScale(at: sourceCenter)
-        let horizontal = max(0, sourceRadii.x) / sourceViewport.width
-        let vertical = max(0, sourceRadii.y) / sourceViewport.height
+        let radii = canvas?.radii(forScanRadii: sourceRadii, at: sourceCenter ?? .center) ?? sourceRadii
+        let horizontal = max(0, radii.x) / sourceViewport.width
+        let vertical = max(0, radii.y) / sourceViewport.height
         let cropWidth = crop?.width ?? 1
         let cropHeight = crop?.height ?? 1
         return quarterTurns % 2 == 0
@@ -284,16 +296,10 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
         let scale = localScale(at: sourceCenter)
         let horizontal = max(0, displayRadii.x) * (crop?.width ?? 1) / scale.x
         let vertical = max(0, displayRadii.y) * (crop?.height ?? 1) / scale.y
-        if quarterTurns % 2 == 0 {
-            return NormalizedPoint(
-                x: horizontal * sourceViewport.width,
-                y: vertical * sourceViewport.height
-            )
-        }
-        return NormalizedPoint(
-            x: vertical * sourceViewport.width,
-            y: horizontal * sourceViewport.height
-        )
+        let radii = quarterTurns % 2 == 0
+            ? NormalizedPoint(x: horizontal * sourceViewport.width, y: vertical * sourceViewport.height)
+            : NormalizedPoint(x: vertical * sourceViewport.width, y: horizontal * sourceViewport.height)
+        return canvas?.scanRadii(forRadii: radii, at: sourceCenter ?? .center) ?? radii
     }
 }
 

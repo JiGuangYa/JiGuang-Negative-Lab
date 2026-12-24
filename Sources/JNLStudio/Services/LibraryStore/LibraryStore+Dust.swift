@@ -30,7 +30,7 @@ package extension LibraryStore {
     /// Spots that can be repaired inside: the picture aperture of a
     /// converted frame, otherwise the whole scan.
     private var healSourceArea: NormalizedRect? {
-        selectedAsset?.isConverted == true ? effectiveFilmAperture : nil
+        selectedAsset?.isConverted == true ? selectedFraming?.scanArea(inside: true) : nil
     }
 
     func beginHealSpotEditing() {
@@ -258,7 +258,8 @@ package extension LibraryStore {
             return
         }
         let flatField = flatFieldProfile(for: asset)
-        let area = healSourceArea
+        let framing = asset.isConverted ? selectedFraming : nil
+        let area = framing?.scanArea(inside: false)
         let sensitivity = dustDetectionSensitivity
         let sourceAspect = previewCoordinateMapper.sourceAspect
         isDetectingDust = true
@@ -287,6 +288,8 @@ package extension LibraryStore {
                 // cover are skipped.
                 let currentSpots = current.adjustments.resolvedHealSpots
                 let fresh = result.spots.filter { find in
+                    // The searched area has corners outside of a tilted frame.
+                    (framing?.canvas == nil || find.points.contains { framing?.showsPoint($0) == true }) &&
                     !currentSpots.contains { Self.healSpot($0, covers: find, sourceAspect: sourceAspect) }
                 }
                 let added = Array(fresh.prefix(max(0, HealSpot.maximumCount - currentSpots.count)))

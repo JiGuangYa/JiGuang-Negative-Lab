@@ -41,6 +41,7 @@ package struct PreviewRenderGeometry: Equatable {
     package var straightenDegrees = 0.0
     package var keystoneVertical = 0.0
     package var keystoneHorizontal = 0.0
+    package var order: GeometryOrder?
     /// Only the picture aperture is shown (sprockets hidden).
     package var showsApertureOnly = false
     /// Rendered for crop editing: the whole picture, without its crop.
@@ -58,6 +59,8 @@ package struct PreviewRenderGeometry: Equatable {
         straightenDegrees = adjustments?.resolvedStraightenDegrees ?? 0
         keystoneVertical = adjustments?.resolvedKeystoneVertical ?? 0
         keystoneHorizontal = adjustments?.resolvedKeystoneHorizontal ?? 0
+        order = adjustments?.hasGeometryCorrection == true || adjustments?.geometryOrder == .wholeScan
+            ? adjustments?.geometryOrder : nil
         showsApertureOnly = adjustments?.preserveSprockets == false
         self.isCropFrame = isCropFrame
         self.crop = crop
@@ -218,7 +221,8 @@ package final class LibraryStore {
     }
     // Original comparison replaces the image but keeps the development analysis.
     private var previewAnalysisIsTemporary = false
-    private var renderedAperture: NormalizedRect?
+    /// How the photo on screen is cut from its scan.
+    package private(set) var renderedFraming: ScanFraming?
     package var showFilmAnalysisOverlay = false
     package var isEditingFilmAperture = false {
         // Aperture editing shows the level frame; entering or leaving it
@@ -377,6 +381,9 @@ package final class LibraryStore {
     package internal(set) var level: LevelSession?
     /// Width / height of the scans that were looked at.
     @ObservationIgnored var levelAspects: [UUID: Double] = [:]
+    @ObservationIgnored var turnStart: TurnStart?
+    @ObservationIgnored var frameSearchTask: Task<Void, Never>?
+    @ObservationIgnored package var frameSearchDelay: Duration = .milliseconds(400)
     @ObservationIgnored var levelTask: Task<Void, Never>?
     /// See `LibraryStore+Tethering.swift`.
     package var tetherDraft: TetherDraft?
@@ -696,8 +703,18 @@ package final class LibraryStore {
         return correction.sourceFlatFieldRevision != activeFlatFieldRevision
     }
 
-    package var effectiveFilmAperture: NormalizedRect? {
-        filmAnalysis?.effectiveAperture
+    /// The width of a photo's scan by its height, as the renderer reads it.
+    package func scanAspect(of asset: FilmAsset) -> Double {
+        if asset.id == previewAssetID, let aspect = metadata.scanAspect(of: asset) { return aspect }
+        return levelAspects[asset.id] ?? asset.filmAnalysis?.apertureLevel?.aspect
+            ?? asset.filmAnalysis?.manualApertureLevel?.aspect ?? 1.5
+    }
+
+    /// How the selected photo is cut from its scan, with the newest frame.
+    package var selectedFraming: ScanFraming? {
+        guard var asset = selectedAsset else { return nil }
+        if asset.isConverted { asset.filmAnalysis = filmAnalysis }
+        return asset.framing(aspect: scanAspect(of: asset))
     }
 
     package var isSpatialEditing: Bool { spatialEditingMode != .none }
@@ -710,25 +727,21 @@ package final class LibraryStore {
         }
         let adjustments = selectedAsset?.adjustments ?? .neutral
         let geometry = renderedPreviewGeometry
-        let viewport: NormalizedRect
-        if geometry.showsApertureOnly, let aperture = renderedAperture {
-            viewport = aperture
-        } else {
-            viewport = NormalizedRect(x: 0, y: 0, width: 1, height: 1)
-        }
+        let isUpright = renderedFraming?.canvas != nil
         let size = previewImage?.size ?? CGSize()
         let renderedAspect = size.height > 0 ? Double(size.width / size.height) : 1
         return PreviewCoordinateMapper(
-            sourceViewport: viewport,
+            sourceViewport: renderedFraming?.window ?? .wholeFrame,
             quarterTurns: adjustments.rotationQuarterTurns ?? 0,
             horizontallyFlipped: adjustments.isHorizontallyFlipped == true,
-            straightenDegrees: geometry.straightenDegrees,
+            straightenDegrees: isUpright ? 0 : geometry.straightenDegrees,
             // Geometry correction keeps the aspect ratio, so the picture's
             // aspect is the rendered preview's before its crop.
             displayAspect: PreviewCoordinateMapper.frameAspect(renderedAspect: renderedAspect, crop: geometry.crop),
-            keystoneVertical: geometry.keystoneVertical,
-            keystoneHorizontal: geometry.keystoneHorizontal,
-            crop: geometry.crop
+            keystoneVertical: isUpright ? 0 : geometry.keystoneVertical,
+            keystoneHorizontal: isUpright ? 0 : geometry.keystoneHorizontal,
+            crop: geometry.crop,
+            level: renderedFraming?.canvas?.level
         )
     }
 
@@ -1537,9 +1550,7 @@ package final class LibraryStore {
     }
 
     package func sampleNeutralWhiteBalanceAtApertureCenter() {
-        let rect = effectiveFilmAperture ?? NormalizedRect(x: 0, y: 0, width: 1, height: 1)
-        let center = NormalizedPoint(x: rect.x + rect.width / 2, y: rect.y + rect.height / 2)
-        requestNeutralWhiteBalanceSample(at: center)
+        requestNeutralWhiteBalanceSample(at: selectedFraming?.scanCenter ?? .center)
     }
 
     package func setNeutralWhiteBalanceStrength(_ value: Double) {
@@ -1632,6 +1643,7 @@ package final class LibraryStore {
             saved?.version = FilmAnalysis.pendingSourceVersion
         }
         saved?.manualAperture = analysis.manualAperture
+        saved?.manualApertureLevel = analysis.manualApertureLevel
         if asset.adjustments.resolvedNegativeConversionMethod == .densityV1 { saved?.densityStatistics = nil }
         return saved
     }
@@ -1820,7 +1832,7 @@ package final class LibraryStore {
         forceAnalysis: Bool, generation: Int, refreshingDetail: Bool
     ) async {
         guard !Task.isCancelled, generation == previewGeneration else { return }
-        guard let asset = selectedAsset else {
+        guard var asset = selectedAsset else {
             clearPreview(message: StudioMessage("studio.noSelection", "未选择照片"))
             return
         }
@@ -1832,8 +1844,8 @@ package final class LibraryStore {
             return
         }
 
-        let variant = previewRenderVariant(of: asset)
-        let renderAsset = variant.asset
+        var variant = previewRenderVariant(of: asset)
+        var renderAsset = variant.asset
         let renderedAsOriginal = isShowingOriginal
         var renderedFingerprint = thumbnailFingerprint(for: renderAsset, original: renderedAsOriginal)
 
@@ -1848,16 +1860,30 @@ package final class LibraryStore {
             let flatField = isShowingOriginal ? nil : flatFieldProfile(for: asset)
             let rollReference = renderedFingerprint.rollDensityReference
             let previewDimension = PreviewQuality.current(in: platform.defaults).maxDimension
+            let first = renderAsset, source = asset
             async let rendered = pipeline.preview(
-                for: renderAsset,
+                for: first,
                 colorLook: look,
                 flatFieldProfile: flatField,
                 rollDensityReference: rollReference,
                 maxDimension: previewDimension,
                 forceAnalysis: forceAnalysis
             )
-            async let loadedMetadata = pipeline.metadata(for: asset)
-            let (frame, metadataValue) = try await (rendered, loadedMetadata)
+            async let loadedMetadata = pipeline.metadata(for: source)
+            var (frame, metadataValue) = try await (rendered, loadedMetadata)
+            if let analysis = frame.analysisToSave, generation == previewGeneration,
+               let aspect = metadataValue.scanAspect(of: asset),
+               let framed = keepCrop(of: asset, on: analysis, aspect: aspect) {
+                asset = framed
+                variant = previewRenderVariant(of: framed)
+                renderAsset = variant.asset
+                renderedFingerprint = thumbnailFingerprint(for: renderAsset, original: renderedAsOriginal)
+                if renderAsset.adjustments.crop != nil {
+                    frame = try await pipeline.preview(
+                        for: renderAsset, colorLook: look, flatFieldProfile: flatField, rollDensityReference: rollReference,
+                        maxDimension: previewDimension, forceAnalysis: false)
+                }
+            }
             PreviewTrace.record("rendered \(generation)")
             #if JNL_STORE_DIAGNOSTICS
             await beforePreviewCommit?()
@@ -1898,7 +1924,9 @@ package final class LibraryStore {
                 isCropFrame: variant.isCropFrame,
                 crop: frame.crop
             )
-            renderedAperture = frame.analysis?.effectiveAperture
+            var shown = renderAsset
+            shown.filmAnalysis = frame.analysis
+            renderedFraming = shown.framing(aspect: metadataValue.scanAspect(of: renderAsset) ?? 1.5)
             histogram = frame.histogram
             filmBase = frame.filmBase
             metadata = metadataValue
@@ -1921,6 +1949,9 @@ package final class LibraryStore {
                 // made during the render wins. Tone edits do not matter.
                 if let analysis = frame.analysisToSave,
                    asset.filmAnalysis != analysis,
+                   // The frame tool shows a photo of the old order the new
+                   // way before anything has been changed.
+                   renderAsset.filmAnalysis == asset.filmAnalysis,
                    let current = self.asset(withID: asset.id),
                    current.filmAnalysis == asset.filmAnalysis,
                    current.url == asset.url,
@@ -2107,6 +2138,11 @@ package final class LibraryStore {
                    latestAsset.isConverted == currentAsset.isConverted,
                    latestAsset.adjustments.resolvedNegativeConversionMethod
                     == currentAsset.adjustments.resolvedNegativeConversionMethod {
+                    if let aspect = levelAspects[assetID] ?? analysis.apertureLevel?.aspect,
+                       keepCrop(of: currentAsset, on: analysis, aspect: aspect) != nil {
+                        renderAttempts += 1
+                        continue
+                    }
                     mutateAsset(assetID) { $0.filmAnalysis = analysis }
                     saveLibrary()
                     var rendered = fingerprint

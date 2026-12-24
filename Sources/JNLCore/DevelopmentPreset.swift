@@ -47,6 +47,9 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     /// Keystone correction (−1...1); optional so older libraries decode.
     public var keystoneVertical: Double?
     public var keystoneHorizontal: Double?
+    /// Missing in libraries before 0.29, where the frame was cut before the
+    /// scan was turned.
+    public var geometryOrder: GeometryOrder?
     /// Dust and scratch repairs in source coordinates. Per-frame only;
     /// optional so libraries before 0.18 decode unchanged.
     public var healSpots: [HealSpot]?
@@ -90,7 +93,8 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         crop: FrameCrop? = nil,
         toneModel: ToneModel? = .levelsV1,
         monochrome: MonochromeSettings? = nil,
-        toneCurve: ToneCurve? = nil
+        toneCurve: ToneCurve? = nil,
+        geometryOrder: GeometryOrder? = nil
     ) {
         self.exposure = exposure
         self.contrast = contrast
@@ -121,6 +125,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         self.toneModel = toneModel
         self.monochrome = monochrome
         self.toneCurve = toneCurve
+        self.geometryOrder = geometryOrder
     }
 
     public static let neutral = FilmAdjustments(
@@ -146,6 +151,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         applied.straightenDegrees = straightenDegrees
         applied.keystoneVertical = keystoneVertical
         applied.keystoneHorizontal = keystoneHorizontal
+        applied.geometryOrder = geometryOrder
         applied.healSpots = healSpots
         applied.crop = crop
         applied.neutralWhiteBalance = neutralWhiteBalance
@@ -165,6 +171,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         result.straightenDegrees = other.straightenDegrees
         result.keystoneVertical = other.keystoneVertical
         result.keystoneHorizontal = other.keystoneHorizontal
+        result.geometryOrder = other.geometryOrder
         result.crop = other.crop
         result.healSpots = other.healSpots
         return result
@@ -233,6 +240,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         reusable.straightenDegrees = nil
         reusable.keystoneVertical = nil
         reusable.keystoneHorizontal = nil
+        reusable.geometryOrder = nil
         reusable.healSpots = nil
         reusable.crop = nil
         reusable.neutralWhiteBalance = nil
