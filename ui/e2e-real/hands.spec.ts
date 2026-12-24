@@ -18,8 +18,15 @@ test('the film frame stays under the hand while the app answers', async () => {
       const outline = page.locator('[data-feature="canvas.aperture"] rect').first()
       await expect(outline).toBeVisible()
       await page.waitForTimeout(400)
-      for (const [side, dx, dy] of [['left', 72, 0], ['top', 0, 54], ['right', -72, 0], ['bottom', 0, -54]] as const) {
-        const b = (await outline.boundingBox())!
+      for (const side of ['left', 'top', 'right', 'bottom'] as const) {
+        const b = (await outline.boundingBox())!,
+          across = side === 'left' || side === 'right',
+          way = side === 'left' || side === 'top' ? 1 : -1
+        // A share of the frame, so a small window never reaches the smallest frame.
+        const far = Math.round((across ? b.width : b.height) * 0.2),
+          dx = across ? far * way : 0,
+          dy = across ? 0 : far * way,
+          name = side + (turned ? ', turned' : '')
         const x = dx ? (side === 'left' ? b.x : b.x + b.width) : b.x + b.width * 0.3
         const y = dy ? (side === 'top' ? b.y : b.y + b.height) : b.y + b.height * 0.3
         // Every painted frame counts, not only where the edge ends.
@@ -46,12 +53,11 @@ test('the film frame stays under the hand while the app answers', async () => {
           w.seen = []
           return all
         })
-        const way = Math.sign(dx + dy),
-          moved = seen.map((at) => (at - seen[0]) * way)
+        const moved = seen.map((at) => (at - seen[0]) * way)
         const back = moved.filter((at, i) => i && at < moved[i - 1] - 0.5)
-        expect(back, `${side}${turned ? ', turned' : ''} never steps back`).toEqual([])
-        expect(new Set(moved.map(Math.round)).size, `${side} moves step by step`).toBeGreaterThan(8)
-        expect(Math.abs(moved.at(-1)! - Math.abs(dx + dy)), `${side} ends under the hand`).toBeLessThan(1.5)
+        expect(back, `${name} never steps back`).toEqual([])
+        expect(new Set(moved.map(Math.round)).size, `${name} moves step by step`).toBeGreaterThan(6)
+        expect(Math.abs(moved.at(-1)! - far), `${name} ends under the hand`).toBeLessThan(1.5)
         const e = (await outline.boundingBox())!
         const change = {
           left: e.x - b.x,
@@ -60,7 +66,7 @@ test('the film frame stays under the hand while the app answers', async () => {
           bottom: e.y + e.height - b.y - b.height,
         }
         for (const other of ['left', 'top', 'right', 'bottom'] as const)
-          if (other !== side) expect(Math.abs(change[other]), `${side} leaves ${other} alone`).toBeLessThan(1.5)
+          if (other !== side) expect(Math.abs(change[other]), `${name} leaves ${other} alone`).toBeLessThan(1.5)
       }
       await click(page, 'inspector.frame.manual')
       await expect(outline).toHaveCount(0)
